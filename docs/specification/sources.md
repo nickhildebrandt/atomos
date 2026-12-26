@@ -230,6 +230,7 @@ entered by the block that adds it.
 | [0314](../decisions/0314-the-release-document-a-signed-archive-of-json-and-html.md) | - | in force | owed: RELEASE |
 | [0318](../decisions/0318-one-build-for-every-image.md) | - | in force | REQ-BUILD-1, REQ-BUILD-2, REQ-BUILD-3, REQ-BUILD-4, REQ-BUILD-5, REQ-BUILD-15, REQ-BUILD-694 |
 | [0319](../decisions/0319-every-name-atomos-coins-is-built-from-one-namespace.md) | - | in force | REQ-NAMESPACE-1, REQ-NAMESPACE-2, REQ-NAMESPACE-3, REQ-NAMESPACE-4, REQ-NAMESPACE-5, REQ-NAMESPACE-6 |
+| [0320](../decisions/0320-the-schema-registry-described-beside-the-reader-s-types.md) | - | in force | REQ-CI-58, REQ-CI-62 |
 | [0322](../decisions/0322-cbor-read-and-written-once.md) | - | in force | REQ-CBOR-1, REQ-CBOR-2, REQ-CBOR-3, REQ-CBOR-4, REQ-CBOR-5, REQ-CBOR-6, REQ-CBOR-7, REQ-CBOR-8, REQ-CBOR-9, REQ-CBOR-10 |
 | [0334](../decisions/0334-the-document-store.md) | - | in force | REQ-DOC-1, REQ-DOC-2, REQ-DOC-3, REQ-DOC-4, REQ-DOC-5, REQ-DOC-6, REQ-DOC-7, REQ-DOC-8, REQ-DOC-9, REQ-DOC-10, REQ-DOC-11, REQ-DOC-12, REQ-DOC-13; owed: DESKTOP |
 | [0335](../decisions/0335-every-app-s-long-work-runs-in-one-operations-service-of-the-person-s.md) | - | in force | REQ-OPS-1, REQ-OPS-2, REQ-OPS-3, REQ-OPS-4, REQ-OPS-5, REQ-OPS-6, REQ-OPS-7, REQ-OPS-8, REQ-OPS-9, REQ-OPS-10, REQ-OPS-11, REQ-OPS-12, REQ-OPS-13, REQ-OPS-14, REQ-OPS-15, REQ-OPS-16, REQ-OPS-17; owed: DESKTOP |

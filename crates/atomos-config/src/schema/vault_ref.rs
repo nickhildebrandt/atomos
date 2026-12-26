@@ -19,6 +19,7 @@ use serde::{Deserialize, Deserializer};
 
 use super::at;
 use crate::error::Error;
+use crate::schema::registry::{Shape, Shaped, Value};
 
 /// The longest entry name the vault keeps.
 const LONGEST: usize = super::units::NAME;
@@ -32,6 +33,10 @@ const LONGEST: usize = super::units::NAME;
 #[derive(Clone, PartialEq, Eq)]
 pub struct VaultRef {
     written: String,
+}
+
+impl Shaped for VaultRef {
+    const SHAPE: Shape = Shape::Value(Value::Secret);
 }
 
 /// The reference, never the value: a configuration printed for debugging is

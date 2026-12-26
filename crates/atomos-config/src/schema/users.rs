@@ -26,6 +26,7 @@ use serde::Deserialize;
 
 use super::at;
 use crate::error::Error;
+use crate::schema::registry::{Absence, Block, Described, Field, Kind};
 
 /// One account.
 #[derive(Debug, Deserialize)]
@@ -52,6 +53,69 @@ pub struct User {
     /// on every account (decision 0100): a person or a program is a fact,
     /// and taking it for a person's gave the account the more rights.
     pub service: Spanned<bool>,
+}
+
+impl Described for User {
+    const BLOCK: &'static Block = {
+        let (name, groups, shell, service) = match None::<&Self> {
+            Some(Self {
+                name,
+                groups,
+                shell,
+                service,
+            }) => (Some(name), Some(groups), Some(shell), Some(service)),
+            None => (None, None, None, None),
+        };
+        &Block {
+            name: "User",
+            help: "One account.",
+            closed: true,
+            fields: &[
+                Field::of(
+                    name,
+                    "name",
+                    Kind::Identity,
+                    Absence::Refused("the account's name"),
+                    "Login name.",
+                ),
+                Field::of(
+                    groups,
+                    "groups",
+                    Kind::Opening,
+                    Absence::Nothing("none: the account is let into no group's files or programs"),
+                    "Supplementary groups. The user's own group is created regardless.",
+                ),
+                Field::of(
+                    shell,
+                    "shell",
+                    Kind::Choice,
+                    Absence::Unwritten(
+                        "choice-not-written: on a person's account; /bin/bash is recommended; \
+                            refused on a service account, which has none",
+                    ),
+                    "Login shell: a person's choice, written for every person (decision 0100), and \
+                        never for a service account, which has none.",
+                )
+                .recommending(crate::choices::recommended_shell),
+                Field::of(
+                    service,
+                    "service",
+                    Kind::Fact,
+                    Absence::Refused(
+                        "a person's account or a program's, a fact; taken for a person's, an \
+                            account had the more rights (decision 0100)",
+                    ),
+                    "Whether this account exists for a service rather than for a person. One line, \
+                        and six consequences that are not negotiable (\u{a7}12b): a system id, a \
+                        group of its own containing only it, no password, no login shell, no home \
+                        directory, and nothing anywhere that would let anybody in. The point of \
+                        the marker is that nobody assembles those by hand. Written on every \
+                        account (decision 0100): a person or a program is a fact, and taking it \
+                        for a person's gave the account the more rights.",
+                ),
+            ],
+        }
+    };
 }
 
 /// The shell of an account that logs in nowhere: a service account's.

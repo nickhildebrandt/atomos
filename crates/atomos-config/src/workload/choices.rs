@@ -79,6 +79,32 @@ fn size(bytes: NonZeroU64) -> String {
     Size::of_bytes(bytes).to_string()
 }
 
+/// What atomos recommends for a workload's `replicas`, as a file writes it:
+/// the schema registry's recommendation (`Field::recommend`).
+pub(crate) fn recommended_replicas() -> String {
+    REPLICAS.to_string()
+}
+
+/// What atomos recommends for a database cluster's `memory`.
+pub(crate) fn recommended_cluster_memory() -> String {
+    size(CLUSTER_MEMORY)
+}
+
+/// What atomos recommends for a key-value store's `memory`.
+pub(crate) fn recommended_store_memory() -> String {
+    size(STORE_MEMORY)
+}
+
+/// What atomos recommends for the `restore` of a workload's use: to one
+/// instant, as one consistency group.
+pub const RESTORE: Restore = Restore::Together;
+
+/// What atomos recommends for the `restore` of a workload's use, as a file
+/// writes it.
+pub(crate) fn recommended_restore() -> String {
+    RESTORE.word().to_owned()
+}
+
 /// One missing choice of `project`'s at `path`.
 struct Asked<'a> {
     /// The project file.
@@ -349,11 +375,12 @@ fn workloads(asked: &mut Asked<'_>, platform: &Platform<'_>) {
                     field: "workloads.uses.restore".to_owned(),
                     after: used.workload.defined.line(),
                     text: format!(
-                        "{}restore: together  # restored to one instant with {}",
+                        "{}restore: {}  # restored to one instant with {}",
                         crate::choices::indent_of_key(&used.workload, "workload"),
+                        RESTORE.word(),
                         used.workload.value
                     ),
-                    recommended: Some("together".to_owned()),
+                    recommended: Some(recommended_restore()),
                     why: format!(
                         "{} and {} both keep data that is backed up: restored together, they \
                          come back to one instant, as one consistency group (per-service \
@@ -361,14 +388,12 @@ fn workloads(asked: &mut Asked<'_>, platform: &Platform<'_>) {
                         workload.name.value, used.workload.value
                     ),
                     command: format!(
-                        "atomos project set workloads.{}.uses.{}.restore=together",
-                        workload.name.value, used.workload.value
+                        "atomos project set workloads.{}.uses.{}.restore={}",
+                        workload.name.value,
+                        used.workload.value,
+                        RESTORE.word()
                     ),
-                    fill: crate::choices::Fill::Platform(Fill::Restore(
-                        index,
-                        use_index,
-                        Restore::Together,
-                    )),
+                    fill: crate::choices::Fill::Platform(Fill::Restore(index, use_index, RESTORE)),
                 });
             }
         }

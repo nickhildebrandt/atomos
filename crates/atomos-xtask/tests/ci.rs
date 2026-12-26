@@ -462,6 +462,10 @@ impl Fixture {
                 "# stage 1's bound\n# kind: data\n# columns:\tbound\tstep\twhy\n\
                  900\tM0.213\tthe fixture's\n",
             ),
+            (
+                "crates/atomos-config/src/schema/mod.rs",
+                "// SPDX-License-Identifier: Apache-2.0\n\n//! The schema.\n",
+            ),
             ("crates/atomos-xtask/src/main.rs", "fn main() {}\n"),
             // The owner table, which refuses no crate's product a path of
             // its own, and the configuration it is generated into: what the

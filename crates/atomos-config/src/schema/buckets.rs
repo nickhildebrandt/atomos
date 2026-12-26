@@ -23,6 +23,7 @@ use serde::Deserialize;
 use super::at;
 use super::units::{NAME, named};
 use crate::error::Error;
+use crate::schema::registry::{Absence, Block, Described, Field, Kind};
 
 /// One bucket.
 #[derive(Debug, Deserialize)]
@@ -36,6 +37,45 @@ pub struct Bucket {
     /// content that is fetched or rebuilt, a deviation acknowledged.
     #[serde(default)]
     pub backed_up: Option<Spanned<bool>>,
+}
+
+impl Described for Bucket {
+    const BLOCK: &'static Block = {
+        let (name, backed_up) = match None::<&Self> {
+            Some(Self { name, backed_up }) => (Some(name), Some(backed_up)),
+            None => (None, None),
+        };
+        &Block {
+            name: "Bucket",
+            help: "A bucket of object storage, reached over the S3 API.",
+            closed: true,
+            fields: &[
+                Field::of(
+                    name,
+                    "name",
+                    Kind::Identity,
+                    Absence::Refused(
+                        "the bucket's name, and its name in the S3 API; one namespace with the \
+                            databases, key-value stores and volumes",
+                    ),
+                    "Its name in the S3 API, by which a workload refers to it, and which no \
+                        other database, key-value store, bucket or volume of the project has.",
+                ),
+                Field::of(
+                    backed_up,
+                    "backed_up",
+                    Kind::Standard,
+                    Absence::Standard(
+                        "backed up, the standard; written only `false`, for content its workload \
+                            fetches or rebuilds -- the warning `not-backed-up`; `true`, the \
+                            standard written, is turned away",
+                    ),
+                    "Whether it is backed up; `false`, for content that can be fetched or \
+                        rebuilt, leaves it out, which the build warns of.",
+                ),
+            ],
+        }
+    };
 }
 
 /// The shortest bucket name S3 takes.

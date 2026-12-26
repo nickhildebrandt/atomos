@@ -1267,9 +1267,11 @@ workloads:
   a volume runs once, where the volume is, and `replicas` beside a mount is
   refused. Its `memory`, the memory one copy is granted, is a choice
   nothing recommends. Its `command` is the program and its arguments where
-  not the image's own, and `own_access: false` says the application keeps
-  no access rules of its own -- no users or roles a restore brings back --
-  where the conservative answer assumes it does.
+  not the image's own. Whether the application keeps access rules of its
+  own -- users or roles a restore brings back -- is no key yet:
+  `own_access` is refused until the per-service restore reads it (roadmap
+  M10.30, M10.31), as a key read and ignored would say what atomos does
+  not do (rules.md, S-CLASS-14).
 - **A database's own lines.** Its `extensions`, each created in it, named as
   `CREATE EXTENSION` takes them, from the reviewed list (DAS-108); its
   `connection_limit`, its share of the cluster's connections, a choice where

@@ -125,13 +125,13 @@ atomos-image = { workspace = true }
 # 32).
 atomos-testkit = { workspace = true }
 indoc = { workspace = true }
-# The derivation's string literals, read as its tokens
-# (tests/schema_fields.rs).
+# The derivation's string literals, read as its tokens (tests/registry,
+# the expectations' claims of every field of the schema).
 proc-macro2 = { workspace = true }
 proptest = { workspace = true }
-# Whether a file must write a field: serde's derive says so only in the
-# source of the blocks it fills in, read as Rust (tests/common/schema.rs).
-syn = { features = ["full", "parsing"], workspace = true }
+# A string literal's value, its escapes read as Rust reads them
+# (tests/registry, beside proc-macro2's tokens).
+syn = { features = ["parsing"], workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052).
 tempfile = { workspace = true }

@@ -93,6 +93,7 @@ use serde::Deserialize;
 use super::at;
 use super::units::{self, NAME};
 use crate::error::{Error, Location};
+use crate::schema::registry::{Absence, Block, Described, Field, Kind};
 use crate::warnings::{self, Warning};
 
 /// How many days before an administrator's key expires every command that
@@ -133,6 +134,128 @@ pub struct Administrator {
     pub renewed: Vec<Renewal>,
 }
 
+impl Described for Administrator {
+    const BLOCK: &'static Block = {
+        let (name, mail, external, key, created, expires, rights, admitted, renewed) =
+            match None::<&Self> {
+                Some(Self {
+                    name,
+                    mail,
+                    external,
+                    key,
+                    created,
+                    expires,
+                    rights,
+                    admitted,
+                    renewed,
+                }) => (
+                    Some(name),
+                    Some(mail),
+                    Some(external),
+                    Some(key),
+                    Some(created),
+                    Some(expires),
+                    Some(rights),
+                    Some(admitted),
+                    Some(renewed),
+                ),
+                None => (None, None, None, None, None, None, None, None, None),
+            };
+        &Block {
+            name: "Administrator",
+            help: "One administrator, as the project file lists them.",
+            closed: true,
+            fields: &[
+                Field::of(
+                    name,
+                    "name",
+                    Kind::Record,
+                    Absence::Refused(
+                        "written by atomos's admin commands and signed; never by hand",
+                    ),
+                    "Their name in the project.",
+                ),
+                Field::of(
+                    mail,
+                    "mail",
+                    Kind::Record,
+                    Absence::Refused(
+                        "written by atomos's admin commands and signed by the admission; never by \
+                            hand",
+                    ),
+                    "Their mail address: where they are told what needs them.",
+                ),
+                Field::of(
+                    external,
+                    "external",
+                    Kind::Record,
+                    Absence::Filled(
+                        "false: staff, a person of the organisation's own; written by atomos's \
+                            admin commands and signed by the admission",
+                    ),
+                    "Whether they are none of the organisation's staff: a contractor, a service \
+                        provider. Acknowledged by the project where it is so.",
+                ),
+                Field::of(
+                    key,
+                    "key",
+                    Kind::Record,
+                    Absence::Refused(
+                        "written by atomos's admin commands and signed; never by hand",
+                    ),
+                    "Their public key, as OpenSSH writes it: `ssh-ed25519 <base64>`.",
+                ),
+                Field::of(
+                    created,
+                    "created",
+                    Kind::Record,
+                    Absence::Refused(
+                        "written by atomos's admin commands and signed; never by hand",
+                    ),
+                    "The day the key was made, `YYYY-MM-DD`.",
+                ),
+                Field::of(
+                    expires,
+                    "expires",
+                    Kind::Record,
+                    Absence::Refused(
+                        "written by atomos's admin commands and signed; never by hand",
+                    ),
+                    "The day it expires: it signs until the day before.",
+                ),
+                Field::of(
+                    rights,
+                    "rights",
+                    Kind::Record,
+                    Absence::Nothing(
+                        "none, for a person who asked and is not admitted yet; Refused for an \
+                            administrator: written by atomos's admin commands and signed by the \
+                            admission",
+                    ),
+                    "The rights of the fixed catalogue they hold, each where it is held (decision \
+                        0096): granted by their admission, and none before it.",
+                ),
+                Field::of(
+                    admitted,
+                    "admitted",
+                    Kind::Record,
+                    Absence::Nothing("none: the first administrator admits itself"),
+                    "Who admitted them to those rights, and their signature over this entry -- \
+                        over the first of `renewed`, where the key was renewed since.",
+                ),
+                Field::of(
+                    renewed,
+                    "renewed",
+                    Kind::Record,
+                    Absence::Nothing("none: never renewed"),
+                    "The keys before this one, oldest first, each with its signature renewing it \
+                        to the next.",
+                ),
+            ],
+        }
+    };
+}
+
 /// A key an administrator held before, and its signature over the entry of
 /// the key that renewed it (Q-389).
 #[derive(Debug, Clone, Deserialize)]
@@ -147,6 +270,65 @@ pub struct Renewal {
     /// Its signature over the entry of the next key, armoured as `ssh-keygen
     /// -Y sign -n atomos-administrator-renewal` writes it.
     pub signature: Spanned<String>,
+}
+
+impl Described for Renewal {
+    const BLOCK: &'static Block = {
+        let (key, created, expires, signature) = match None::<&Self> {
+            Some(Self {
+                key,
+                created,
+                expires,
+                signature,
+            }) => (Some(key), Some(created), Some(expires), Some(signature)),
+            None => (None, None, None, None),
+        };
+        &Block {
+            name: "Renewal",
+            help: "A key an administrator held before, and its signature over the entry of the key \
+                that renewed it (Q-389).",
+            closed: true,
+            fields: &[
+                Field::of(
+                    key,
+                    "key",
+                    Kind::Record,
+                    Absence::Refused(
+                        "written by atomos's admin commands and signed; never by hand",
+                    ),
+                    "The key before, as OpenSSH writes it.",
+                ),
+                Field::of(
+                    created,
+                    "created",
+                    Kind::Record,
+                    Absence::Refused(
+                        "written by atomos's admin commands and signed; never by hand",
+                    ),
+                    "The day it was made.",
+                ),
+                Field::of(
+                    expires,
+                    "expires",
+                    Kind::Record,
+                    Absence::Refused(
+                        "written by atomos's admin commands and signed; never by hand",
+                    ),
+                    "The day it expired.",
+                ),
+                Field::of(
+                    signature,
+                    "signature",
+                    Kind::Record,
+                    Absence::Refused(
+                        "written by atomos's admin commands and signed; never by hand",
+                    ),
+                    "Its signature over the entry of the next key, armoured as `ssh-keygen -Y sign \
+                        -n atomos-administrator-renewal` writes it.",
+                ),
+            ],
+        }
+    };
 }
 
 impl Administrator {
@@ -176,6 +358,55 @@ pub struct Granted {
     pub sites: Option<Spanned<Vec<Spanned<String>>>>,
 }
 
+impl Described for Granted {
+    const BLOCK: &'static Block = {
+        let (right, machines, sites) = match None::<&Self> {
+            Some(Self {
+                right,
+                machines,
+                sites,
+            }) => (Some(right), Some(machines), Some(sites)),
+            None => (None, None, None),
+        };
+        &Block {
+            name: "Granted",
+            help: "One right granted to an administrator, and where it is held: on every machine \
+                of the project, on the machines named, or at the sites named.",
+            closed: true,
+            fields: &[
+                Field::of(
+                    right,
+                    "right",
+                    Kind::Record,
+                    Absence::Refused(
+                        "written by atomos's admin commands and signed; never by hand",
+                    ),
+                    "The right, a word of the catalogue: `full`, `rollout`, `enrol`, `diagnostics` \
+                        or `lock`.",
+                ),
+                Field::of(
+                    machines,
+                    "machines",
+                    Kind::Record,
+                    Absence::Filled(
+                        "every machine of the project, where `sites` is not written either",
+                    ),
+                    "The machines it is held on, by their names in the project.",
+                ),
+                Field::of(
+                    sites,
+                    "sites",
+                    Kind::Record,
+                    Absence::Filled(
+                        "every machine of the project, where `machines` is not written either",
+                    ),
+                    "The sites at whose machines it is held.",
+                ),
+            ],
+        }
+    };
+}
+
 /// The machines and sites of the project, by name: what a right's scope may
 /// name.
 #[derive(Debug, Clone, Copy, Default)]
@@ -195,6 +426,40 @@ pub struct Admission {
     /// Their signature over the entry, armoured as `ssh-keygen -Y sign`
     /// writes it.
     pub signature: Spanned<String>,
+}
+
+impl Described for Admission {
+    const BLOCK: &'static Block = {
+        let (by, signature) = match None::<&Self> {
+            Some(Self { by, signature }) => (Some(by), Some(signature)),
+            None => (None, None),
+        };
+        &Block {
+            name: "Admission",
+            help: "An administrator's admission of another: who, and their signature.",
+            closed: true,
+            fields: &[
+                Field::of(
+                    by,
+                    "by",
+                    Kind::Record,
+                    Absence::Refused(
+                        "written by atomos's admin commands and signed; never by hand",
+                    ),
+                    "The administrator who admitted them.",
+                ),
+                Field::of(
+                    signature,
+                    "signature",
+                    Kind::Record,
+                    Absence::Refused(
+                        "written by atomos's admin commands and signed; never by hand",
+                    ),
+                    "Their signature over the entry, armoured as `ssh-keygen -Y sign` writes it.",
+                ),
+            ],
+        }
+    };
 }
 
 /// A refusal of one field of an administrator's entry, or of the recovery

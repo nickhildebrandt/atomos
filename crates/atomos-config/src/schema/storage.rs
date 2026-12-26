@@ -20,6 +20,7 @@ use serde::Deserialize;
 
 use super::at;
 use crate::error::Error;
+use crate::schema::registry::{Absence, Block, Described, Field, Kind};
 
 /// A set of disks managed as one ZFS pool.
 #[derive(Debug, Deserialize)]
@@ -39,7 +40,7 @@ pub struct Pool {
     /// Defaults to **true**, which is why a single-disk pool has to say
     /// `mirrored: false` by name: ZFS can only heal a block from a second good
     /// copy, so one disk means errors are found and not fixed. §12 says the
-    /// safe setting is the default and the unsafe one is explicit.
+    /// safe setting is the default and the weaker one is explicit.
     #[serde(default = "default_mirrored")]
     pub mirrored: Spanned<bool>,
 
@@ -78,6 +79,130 @@ pub struct Pool {
     /// unless written.
     #[serde(default)]
     pub holds: Option<Spanned<super::backup::Holds>>,
+}
+
+impl Described for Pool {
+    const BLOCK: &'static Block = {
+        let (name, disks, mirrored, encrypted, external, datasets, capacity, holds) =
+            match None::<&Self> {
+                Some(Self {
+                    name,
+                    disks,
+                    mirrored,
+                    encrypted,
+                    external,
+                    datasets,
+                    capacity,
+                    holds,
+                }) => (
+                    Some(name),
+                    Some(disks),
+                    Some(mirrored),
+                    Some(encrypted),
+                    Some(external),
+                    Some(datasets),
+                    Some(capacity),
+                    Some(holds),
+                ),
+                None => (None, None, None, None, None, None, None, None),
+            };
+        &Block {
+            name: "Pool",
+            help: "A set of disks managed as one ZFS pool.",
+            closed: true,
+            fields: &[
+                Field::of(
+                    name,
+                    "name",
+                    Kind::Identity,
+                    Absence::Refused(
+                        "the pool's name, which the installer and the settings name it by",
+                    ),
+                    "Pool name. Becomes the ZFS pool's name, which `zpool import` finds it by, and \
+                        is how the installer and the settings file refer to it.",
+                ),
+                Field::of(
+                    disks,
+                    "disks",
+                    Kind::Fact,
+                    Absence::Refused(
+                        "how many disks; a wrong count silently changes what the pool keeps (D4)",
+                    ),
+                    "How many disks this pool needs. The installer refuses an assignment with \
+                        fewer.",
+                ),
+                Field::of(
+                    mirrored,
+                    "mirrored",
+                    Kind::Standard,
+                    Absence::Standard("true, the standard: its disks keep each other's copy"),
+                    "Whether every block is kept twice, on two disks, so that a checksum error is \
+                        *repaired* from the other copy, not merely found. Defaults to **true**, \
+                        which is why a single-disk pool has to say `mirrored: false` by name: ZFS \
+                        can only heal a block from a second good copy, so one disk means errors \
+                        are found and not fixed. \u{a7}12 says the safe setting is the default and \
+                        the weaker one is explicit.",
+                ),
+                Field::of(
+                    encrypted,
+                    "encrypted",
+                    Kind::Standard,
+                    Absence::Standard(
+                        "false, until the vault opens at boot by a TPM and encryption is the \
+                            standard (M8.4)",
+                    ),
+                    "ZFS's own encryption (Q-369): `aes-256-gcm`, with a key of the pool's own \
+                        derived from the vault (Q-131), loaded as a credential and written \
+                        nowhere. Off unless asked for. Kept with where it was written, so that a \
+                        claim about it can point there; read it through `Pool::is_encrypted`.",
+                ),
+                Field::of(
+                    external,
+                    "external",
+                    Kind::Fact,
+                    Absence::Filled("false"),
+                    "Whether the pool's members may be on a disk anybody can take out -- USB, an \
+                        SD card, Thunderbolt, IEEE 1394 (Q-370). Off unless asked for: the image \
+                        carries the answer, signed with it, and the machine refuses a member found \
+                        on such a disk of a pool that does not say so, whatever the list on the \
+                        ESP says of it. Kept with where it was written, for the warning it raises; \
+                        read it through `Pool::is_external`.",
+                ),
+                Field::of(
+                    datasets,
+                    "datasets",
+                    Kind::List,
+                    Absence::Nothing("none"),
+                    "What is mounted from this pool, and where.",
+                ),
+                Field::of(
+                    capacity,
+                    "capacity",
+                    Kind::Fact,
+                    Absence::Nothing(
+                        "none; on a virtual machine, refused: the room its partition offers, which \
+                            only the operator knows the machine will need; written nowhere else",
+                    ),
+                    "The room the pool's partition offers, on a virtual machine's disk, which the \
+                        build makes (Q-070) -- sparse, so that it costs the host what is written \
+                        alone: required there, as only the operator knows what the machine will \
+                        hold, and refused on any other target, whose pools are as large as the \
+                        disks the installer finds.",
+                ),
+                Field::of(
+                    holds,
+                    "holds",
+                    Kind::Fact,
+                    Absence::Nothing(
+                        "nothing but its datasets; `backups` makes its machine the backup hub of \
+                            its site, which pulls every single machine there with a pool (Q-454)",
+                    ),
+                    "What the pool holds besides its datasets: `backups`, which makes its machine \
+                        the backup hub of its site (Q-454, decision 0058). Nothing unless written.",
+                ),
+            ],
+        }
+    };
 }
 
 impl Pool {
@@ -132,6 +257,36 @@ pub struct Dataset {
 
     /// Absolute path it is mounted at: `path`, as a mount's is.
     pub path: Spanned<String>,
+}
+
+impl Described for Dataset {
+    const BLOCK: &'static Block = {
+        let (name, path) = match None::<&Self> {
+            Some(Self { name, path }) => (Some(name), Some(path)),
+            None => (None, None),
+        };
+        &Block {
+            name: "Dataset",
+            help: "One dataset of a pool and its mount point: `<pool>/<name>`, mounted at `path`.",
+            closed: true,
+            fields: &[
+                Field::of(
+                    name,
+                    "name",
+                    Kind::Identity,
+                    Absence::Refused("the dataset's name, `<pool>/<name>`"),
+                    "The dataset's name inside the pool.",
+                ),
+                Field::of(
+                    path,
+                    "path",
+                    Kind::Fact,
+                    Absence::Refused("where it is mounted; nothing else says it"),
+                    "Absolute path it is mounted at: `path`, as a mount's is.",
+                ),
+            ],
+        }
+    };
 }
 
 /// The field that says where a dataset is mounted.
