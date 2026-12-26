@@ -486,8 +486,9 @@ What is **deliberately absent** ([§12](../../CONTRIBUTING.md#two-directives-dec
     driver are files of root's, which the kernel checks by owner and no
     capability, so it holds no capability and no device and sees a `/dev`
     of its own (`Root::holds_nothing`); it hears the kernel's announcements
-    on netlink and logind on the system bus, in a network namespace of its
-    own; it reads the kernel's module tables (`ProtectKernelModules=` is
+    on netlink and the relay's word of logind on a socket of its own, never
+    the system bus (roadmap M4.176), in a network namespace of its own; it
+    reads the kernel's module tables (`ProtectKernelModules=` is
     lifted for it alone); it makes Landlock's three calls and no other
     beyond the baseline's; and it is the one case of root's that keeps
     running as the first of a PID namespace of its own, reading systemd's

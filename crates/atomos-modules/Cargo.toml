@@ -131,6 +131,11 @@ atomos-feeds = { workspace = true }
 # Where the updater's units record the hardware the machine has, which its
 # writer holds a version to (decision 0099).
 atomos-hardware = { workspace = true }
+# The USB admission service's relay (roadmap M4.176): the account it runs
+# as and the directory of the socket it tells the service on, which the
+# interface crate names for the service, its relay and its units alike
+# (C-DEPS-3).
+atomos-hardware-admission-interface = { workspace = true }
 # The commands the updater's units keep the minimum version and the
 # ledger's anchor in the TPM with, and the partition types its udev rules
 # link the slots by (decisions 0078, 0097): one description between the
@@ -215,6 +220,9 @@ atomos-time = { workspace = true }
 # threat feeds' loader tells it over: one place, as the ingress module's
 # names are with its loader (decision 0313).
 atomos-unbound-control = { workspace = true }
+# The socket of systemd's user database every image runs, which the
+# relay's account is asked of once at the start (decision 0317).
+atomos-user-database = { workspace = true }
 # The project's SSH host certificates and revocation list (decision 0268):
 # the host authority's key and the keys it revoked, written as
 # atomos-vault's `ssh` module reads them.

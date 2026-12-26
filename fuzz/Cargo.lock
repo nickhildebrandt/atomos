@@ -1039,6 +1039,7 @@ dependencies = [
  "atomos-greeter-model",
  "atomos-hardware",
  "atomos-hardware-harness",
+ "atomos-hotplug",
  "atomos-http",
  "atomos-https",
  "atomos-image",
@@ -1249,6 +1250,7 @@ dependencies = [
 name = "atomos-hardware-admission-interface"
 version = "0.1.0"
 dependencies = [
+ "atomos-namespace",
  "atomos-syscall",
  "atomos-syscall-process",
  "thiserror",
@@ -1279,6 +1281,27 @@ dependencies = [
  "hex",
  "memchr",
  "serde",
+ "serde_json",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-hotplug"
+version = "0.1.0"
+dependencies = [
+ "atomos-crc",
+ "atomos-dbus",
+ "atomos-error",
+ "atomos-hardware-admission-interface",
+ "atomos-init",
+ "atomos-journal",
+ "atomos-namespace",
+ "atomos-peer",
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "atomos-user-database",
+ "atomos-varlink",
+ "atomos-version",
  "serde_json",
  "thiserror",
 ]
