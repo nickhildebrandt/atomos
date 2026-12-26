@@ -1202,24 +1202,34 @@ fn sidebar_shown() {
 }
 
 /// The context menu of the selection on an item, the place's on the
-/// background, by the action and by a secondary click; Select All selects
-/// every item.
+/// background, by the action and by a secondary click, in the grid and in
+/// the list, each pointing into its view from the host around the views;
+/// Select All selects every item. The views' keys are shown beside their
+/// items.
 fn context_menus() {
     let project = AtHome::project();
     let window = window_in(project.path());
     let grid: gtk::GridView = part(&window, "grid");
     let view: gtk::Widget = grid.clone().upcast();
     act(&window, "win.context-menu", None);
-    let menu = super::popover(&view);
+    let menu = super::popover(&window);
+    points_into(&menu, &view);
     let background = menu.menu_model().unwrap_or_else(|| panic!("no model"));
     assert!(enabled(&window, "win.select-all"));
-    super::menu_closed(&menu, &view);
+    super::menu_closed(&menu, &window);
     act(&window, "win.select-all", None);
     assert_eq!(window.selected().len(), names(&window).len());
     act(&window, "win.context-menu", None);
-    let menu = super::popover(&view);
+    let menu = super::popover(&window);
+    points_into(&menu, &view);
     assert_ne!(menu.menu_model().as_ref(), Some(&background));
-    super::menu_closed(&menu, &view);
+    // The views' keys are shown beside their items, as the menu's holder
+    // has them bound.
+    assert_eq!(
+        keys_shown(&menu),
+        ["<Control>o", "<Control>x", "<Control>c", "F2", "Delete"]
+    );
+    super::menu_closed(&menu, &window);
     let click = grid
         .observe_controllers()
         .iter::<glib::Object>()
@@ -1228,15 +1238,58 @@ fn context_menus() {
         .filter(|click| click.button() == gtk::gdk::BUTTON_SECONDARY)
         .unwrap_or_else(|| panic!("no secondary click on the grid"));
     click.emit_by_name::<()>("pressed", &[&1_i32, &10.0_f64, &10.0_f64]);
-    let menu = super::popover(&view);
-    super::menu_closed(&menu, &view);
+    let menu = super::popover(&window);
+    points_into(&menu, &view);
+    super::menu_closed(&menu, &window);
     // In the list, from its own click.
     act(&window, "win.view", Some(&"list-view".to_variant()));
     let list: gtk::Widget = part::<gtk::ColumnView>(&window, "list").upcast();
+    until("the list is laid out", || list.height() > 0);
     act(&window, "win.context-menu", None);
-    let menu = super::popover(&list);
-    super::menu_closed(&menu, &list);
+    let menu = super::popover(&window);
+    points_into(&menu, &list);
+    super::menu_closed(&menu, &window);
     window.destroy();
+}
+
+/// The keys `menu`'s items show, in the order of the items; an item
+/// without a key shows none.
+fn keys_shown(menu: &gtk::PopoverMenu) -> Vec<String> {
+    let mut buttons: Vec<gtk::Widget> = super::descendants(menu.upcast_ref())
+        .into_iter()
+        .filter(|widget| widget.type_().name() == "GtkModelButton")
+        .filter(gtk::Widget::is_visible)
+        .collect();
+    buttons.sort_by(|one, other| {
+        let at = |widget: &gtk::Widget| {
+            widget
+                .compute_point(menu, &gtk::graphene::Point::zero())
+                .map_or(0.0, |point| point.y())
+        };
+        at(one).total_cmp(&at(other))
+    });
+    buttons
+        .iter()
+        .filter_map(|button| button.property::<Option<String>>("accel"))
+        .filter(|key| !key.is_empty())
+        .collect()
+}
+
+/// Asserts that `menu` points at a place inside `view`.
+#[track_caller]
+fn points_into(menu: &gtk::PopoverMenu, view: &gtk::Widget) {
+    let (pointing, at) = menu.pointing_to();
+    let bounds = menu
+        .parent()
+        .and_then(|host| view.compute_bounds(&host))
+        .unwrap_or_else(|| panic!("the view is not in the menu's host"));
+    let (x, y) = (f64::from(at.x()), f64::from(at.y()));
+    assert!(
+        pointing
+            && (f64::from(bounds.x())..f64::from(bounds.x() + bounds.width())).contains(&x)
+            && (f64::from(bounds.y())..f64::from(bounds.y() + bounds.height())).contains(&y),
+        "the menu points at {at:?}, the view is {bounds:?}"
+    );
 }
 
 /// Records the pages the window's stack shows, in order.

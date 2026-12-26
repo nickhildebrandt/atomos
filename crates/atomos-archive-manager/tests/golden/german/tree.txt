@@ -9,65 +9,66 @@ Window AtomosArchiveManagerWindow [named]
               Group AdwOverlaySplitView
                 Generic AdwBin
                   Group AdwToolbarView
-                    Group AdwViewStack
-                      TabPanel AdwViewStackPage
-                        Generic GtkScrolledWindow
-                          TreeGrid GtkColumnView [named]
-                            Row GtkColumnViewRowWidget
-                              ColumnHeader GtkColumnViewTitle
-                                Generic GtkBox
-                                  Label GtkLabel "Name" [named]
-                                  Generic GtkBuiltinIcon
-                              ColumnHeader GtkColumnViewTitle
-                                Generic GtkBox
-                                  Label GtkLabel "Gr\u{f6}\u{df}e" [named]
-                                  Generic GtkBuiltinIcon
-                              ColumnHeader GtkColumnViewTitle
-                                Generic GtkBox
-                                  Label GtkLabel "Typ" [named]
-                                  Generic GtkBuiltinIcon
-                            List GtkColumnListView
+                    Generic AdwBin
+                      Group AdwViewStack
+                        TabPanel AdwViewStackPage
+                          Generic GtkScrolledWindow
+                            TreeGrid GtkColumnView [named]
                               Row GtkColumnViewRowWidget
-                                GridCell GtkColumnViewCellWidget
+                                ColumnHeader GtkColumnViewTitle
                                   Generic GtkBox
-                                    Img GtkImage
-                                    Generic GtkBox
-                                      Label GtkLabel "docs" [named]
-                                GridCell GtkColumnViewCellWidget
-                                  Label GtkLabel "32 bytes" [named]
-                                GridCell GtkColumnViewCellWidget
-                                  Label GtkLabel "Ordner" [named]
-                              Row GtkColumnViewRowWidget
-                                GridCell GtkColumnViewCellWidget
+                                    Label GtkLabel "Name" [named]
+                                    Generic GtkBuiltinIcon
+                                ColumnHeader GtkColumnViewTitle
                                   Generic GtkBox
-                                    Img GtkImage
-                                    Generic GtkBox
-                                      Label GtkLabel "src" [named]
-                                GridCell GtkColumnViewCellWidget
-                                  Label GtkLabel "13 bytes" [named]
-                                GridCell GtkColumnViewCellWidget
-                                  Label GtkLabel "Ordner" [named]
-                              Row GtkColumnViewRowWidget
-                                GridCell GtkColumnViewCellWidget
+                                    Label GtkLabel "Gr\u{f6}\u{df}e" [named]
+                                    Generic GtkBuiltinIcon
+                                ColumnHeader GtkColumnViewTitle
                                   Generic GtkBox
-                                    Img GtkImage
+                                    Label GtkLabel "Typ" [named]
+                                    Generic GtkBuiltinIcon
+                              List GtkColumnListView
+                                Row GtkColumnViewRowWidget
+                                  GridCell GtkColumnViewCellWidget
                                     Generic GtkBox
-                                      Label GtkLabel "data.bin" [named]
-                                GridCell GtkColumnViewCellWidget
-                                  Label GtkLabel "3 bytes" [named]
-                                GridCell GtkColumnViewCellWidget
-                                  Label GtkLabel "Unknown" [named]
-                              Row GtkColumnViewRowWidget
-                                GridCell GtkColumnViewCellWidget
-                                  Generic GtkBox
-                                    Img GtkImage
+                                      Img GtkImage
+                                      Generic GtkBox
+                                        Label GtkLabel "docs" [named]
+                                  GridCell GtkColumnViewCellWidget
+                                    Label GtkLabel "32 bytes" [named]
+                                  GridCell GtkColumnViewCellWidget
+                                    Label GtkLabel "Ordner" [named]
+                                Row GtkColumnViewRowWidget
+                                  GridCell GtkColumnViewCellWidget
                                     Generic GtkBox
-                                      Label GtkLabel "notes.txt" [named]
-                                GridCell GtkColumnViewCellWidget
-                                  Label GtkLabel "7 bytes" [named]
-                                GridCell GtkColumnViewCellWidget
-                                  Label GtkLabel "Plain text document" [named]
-                      TabPanel AdwViewStackPage
+                                      Img GtkImage
+                                      Generic GtkBox
+                                        Label GtkLabel "src" [named]
+                                  GridCell GtkColumnViewCellWidget
+                                    Label GtkLabel "13 bytes" [named]
+                                  GridCell GtkColumnViewCellWidget
+                                    Label GtkLabel "Ordner" [named]
+                                Row GtkColumnViewRowWidget
+                                  GridCell GtkColumnViewCellWidget
+                                    Generic GtkBox
+                                      Img GtkImage
+                                      Generic GtkBox
+                                        Label GtkLabel "data.bin" [named]
+                                  GridCell GtkColumnViewCellWidget
+                                    Label GtkLabel "3 bytes" [named]
+                                  GridCell GtkColumnViewCellWidget
+                                    Label GtkLabel "Unknown" [named]
+                                Row GtkColumnViewRowWidget
+                                  GridCell GtkColumnViewCellWidget
+                                    Generic GtkBox
+                                      Img GtkImage
+                                      Generic GtkBox
+                                        Label GtkLabel "notes.txt" [named]
+                                  GridCell GtkColumnViewCellWidget
+                                    Label GtkLabel "7 bytes" [named]
+                                  GridCell GtkColumnViewCellWidget
+                                    Label GtkLabel "Plain text document" [named]
+                        TabPanel AdwViewStackPage
                     Group GtkRevealer
                       Generic GtkWindowHandle
                         Generic GtkBox
