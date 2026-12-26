@@ -402,6 +402,7 @@ dependencies = [
  "atomos-error",
  "atomos-event-loop",
  "atomos-graphics",
+ "atomos-hardware",
  "atomos-journal",
  "atomos-kiosk-options",
  "atomos-monitor",
@@ -1031,6 +1032,7 @@ dependencies = [
 name = "atomos-hardware"
 version = "0.1.0"
 dependencies = [
+ "atomos-error",
  "hex",
  "serde",
  "thiserror",
@@ -1045,6 +1047,7 @@ dependencies = [
  "atomos-dbus",
  "atomos-error",
  "atomos-frametrace",
+ "atomos-hardware",
  "atomos-journal",
  "atomos-mounts",
  "atomos-node",
