@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! `cargo xtask bench`: the performance of atomos measured -- its builds
-//! and `atomos test`, whole and by phase -- as a comparison of two
+//! and `atomos test`, whole and by phase, and its images' start, memory and
+//! size (roadmap M0.44) -- as a comparison of two
 //! versions on the same machine, the release before and the candidate,
 //! their runs taken in turn (roadmap M15.49, research performance-2026-12
 //! §10; decision 0059's stage 3: "the release before and the candidate,
@@ -29,16 +30,20 @@
 //!   regression in the wall time, it shows here); the threads the machine's
 //!   other work kept busy meanwhile and the load average, [`host`]; and its
 //!   timeline (`ATOMOS_TIMINGS`, [`timeline`]): every step's time, summed by
-//!   phase.
-//! - **The verdict**, per scenario, on processor time: the shift between
-//!   the versions and its exact 99 % interval
+//!   phase. A test keeps the consoles `atomos test` writes and reads what
+//!   coming up took the machine under test, as its daemon says it
+//!   ([`readings`]); a cold build says the bytes of every image it wrote.
+//! - **The verdict**, per scenario, on processor time -- the programs',
+//!   and for a test the machine's too, until its test daemon started: the
+//!   shift between the versions and its exact 99 % interval
 //!   ([`atomos_statistics::compared`]); slower where the whole interval is
-//!   above the scenario's least change (3 %, 10 % for a run of seconds),
+//!   above the measure's least change (3 %, 10 % for a run of seconds and
+//!   for a machine's start, [`scenario::MACHINE_LEAST`]),
 //!   the same only where it lies wholly within it either way, and
 //!   undecided where it reaches past it. Processor time alone gates: on a shared
 //!   machine the wall time varies with the others' load far more than any
 //!   change resolves (measurement 0191), and is said beside it with its
-//!   own interval. A scenario slower is measured again, as many rounds
+//!   own interval, as is every other quantity a run says. A scenario slower is measured again, as many rounds
 //!   more, and fails the bench only where that is slower too: so that one
 //!   run's chance -- each judged scenario's, at most half a percent --
 //!   does not hold a release. A slowdown `ci/bench-accepted.tsv` accepts
@@ -69,6 +74,7 @@ pub mod accepted;
 pub mod archive;
 pub mod host;
 pub mod operator;
+pub mod readings;
 pub mod scenario;
 pub mod timeline;
 
@@ -82,7 +88,7 @@ use atomos_output::{Output, Summary};
 use atomos_statistics::{Level, Sample, Verdict, compared};
 
 use crate::process::{self, Program};
-use scenario::{Lock, Rounds, Scenario, Start};
+use scenario::{Lock, MACHINE_LEAST, Rounds, Scenario, Start};
 
 /// What `cargo xtask bench help` says.
 pub const USAGE: &str = "\
@@ -229,12 +235,17 @@ pub fn read(arguments: &[String]) -> Result<Command, Misused> {
                 .cloned()
                 .ok_or_else(|| Misused::Unvalued(word.clone()))
         };
+        // A place made whole against the bench's own directory: every run
+        // starts in its project's, where a relative one would name another
+        // place -- its timeline, its consoles, the version's programs.
+        let mut place =
+            || std::path::absolute(value()?).map_err(|_| Misused::Unvalued(word.clone()));
         match word.as_str() {
             "help" | "--help" | "-h" => return Ok(Command::Help),
             "--list" => return Ok(Command::List),
-            "--before" => before = Some(PathBuf::from(value()?)),
-            "--candidate" => candidate = Some(PathBuf::from(value()?)),
-            "--into" => into = Some(PathBuf::from(value()?)),
+            "--before" => before = Some(place()?),
+            "--candidate" => candidate = Some(place()?),
+            "--into" => into = Some(place()?),
             "--rounds" => rounds = count(word, &value()?)?,
             "--warm-rounds" => warm_rounds = count(word, &value()?)?,
             "--accepted" => accepted = Some(PathBuf::from(value()?)),
@@ -327,7 +338,8 @@ pub fn main(arguments: &[String]) -> ExitCode {
 }
 
 /// The scenarios, a line each: name, project, what it starts from, what
-/// it measures, and what it waits for.
+/// it measures, and what it waits for; then the images' quantities that
+/// wait for a row, each with what it will measure.
 #[must_use]
 pub fn listed() -> String {
     let mut said = String::new();
@@ -350,6 +362,17 @@ pub fn listed() -> String {
                     "\n{:<22} not measured until {}: {}",
                     "", outstanding.carrier, outstanding.why
                 )),
+        );
+    }
+    for awaited in &scenario::AWAITED {
+        let _ = writeln!(
+            said,
+            "{:<22} {}\n{:<22} not measured until {}: {}",
+            awaited.name,
+            awaited.quantity,
+            "",
+            awaited.outstanding.carrier,
+            awaited.outstanding.why
         );
     }
     said
@@ -501,6 +524,12 @@ struct Measurement {
     phases: Vec<(String, f64)>,
     /// Its timeline's steps and spans.
     timed: Vec<timeline::Timed>,
+    /// What coming up took the machine under test, as its daemon said it:
+    /// a run of a test.
+    machine: Option<readings::Readings>,
+    /// The bytes of each image the run built, by its machine's name: a cold
+    /// build's ([`Scenario::sizes`]).
+    images: Vec<(String, u64)>,
 }
 
 impl Measurement {
@@ -545,8 +574,6 @@ const BEFORE_FAILED: &str = "the version before could not run it";
 const UNSEEDED: &str = "neither version could be seeded for it";
 /// The archive moved between the two versions' seeds.
 const ARCHIVE_MOVED: &str = "the archive moved between the two versions' seeds";
-/// A test whose claims did not all hold: its runs did unlike work.
-const CLAIMS_FAILED: &str = "measured, not judged: not every claim of its test held";
 /// Runs of one version that found the cache unlike each other.
 const CACHE_DIFFERED: &str =
     "measured, not judged: the runs of one version found the cache differently";
@@ -681,6 +708,12 @@ fn compare(asked: &Asked, output: &Output) -> Result<ExitCode, Error> {
         // every run it made.
         rows.written(&asked.into)?;
     }
+    // The images' quantities no scenario can measure yet, said whenever
+    // every scenario is compared, as one that waits is.
+    if asked.scenarios.is_empty() {
+        awaited(output, &mut rows);
+        rows.written(&asked.into)?;
+    }
     let (fetched, kept) = archive.counted();
     output.note(&format!(
         "the archive: {fetched} file(s) fetched from it once, {kept} answer(s) given from what \
@@ -702,6 +735,18 @@ fn compare(asked: &Asked, output: &Output) -> Result<ExitCode, Error> {
         }
     }
     Ok(status(&came))
+}
+
+/// The images' quantities no scenario can measure yet, each said and
+/// written to `outstanding.tsv` with the row it waits for.
+fn awaited(output: &Output, rows: &mut Rows) {
+    for awaited in &scenario::AWAITED {
+        output.note(&format!(
+            "{}: not measured until {}: {}",
+            awaited.name, awaited.outstanding.carrier, awaited.outstanding.why
+        ));
+        rows.outstanding(awaited.name, awaited.outstanding);
+    }
 }
 
 /// The status of a comparison whose scenarios came out as `came` says.
@@ -1167,6 +1212,18 @@ fn ran(
             .env("ATOMOS_ADMIN_KEY", operator_key(arm, scenario.project))
             .input(format!("{}\n", arm.passphrase));
     }
+    // A test keeps its consoles, where its daemon says what coming up
+    // took.
+    let consoles = directory.join("consoles");
+    if scenario.tests() {
+        program = program.env(CONSOLES, &consoles);
+    }
+    // A cold build's images taken away first, so that what is there after
+    // it is what it wrote.
+    let project = project_of(arm, scenario.project);
+    if lock == Lock::Taken && scenario.sizes() {
+        images_cleared(&project)?;
+    }
     let before = host::now().ok_or(Error::Unaccounted)?;
     let mut started = program.start(&log, None)?;
     let finished = started.finished(deadline, None);
@@ -1210,15 +1267,188 @@ fn ran(
             log_path.display()
         )),
     };
+    let Afterwards {
+        machine,
+        images,
+        ended,
+    } = afterwards((scenario, lock, ended), (&consoles, &project))?;
     Ok((
         Measurement {
             wall: took.as_secs_f64(),
             host: host::shared(before, after, took, cpu),
             phases: timeline::by_phase(&timed),
             timed,
+            machine,
+            images,
         },
         ended,
     ))
+}
+
+/// What names the directory `atomos test` keeps its machines' consoles in
+/// (docs/cli.md "Its machines' consoles").
+const CONSOLES: &str = "ATOMOS_TEST_CONSOLES";
+
+/// What a run left beyond its own account, and how it ended once that was
+/// read.
+struct Afterwards {
+    /// What coming up took the machine under test.
+    machine: Option<readings::Readings>,
+    /// The bytes of each image it built, by its machine's name.
+    images: Vec<(String, u64)>,
+    /// How it ended.
+    ended: Ended,
+}
+
+/// What a measured run that did its work left beyond its own account:
+/// what coming up took the machine under test, where its scenario judges
+/// the machine -- a run whose machine's start cannot be read failed, as its
+/// work's measure is missing; a test whose claims did not all hold is read
+/// as well, its start read before the first claim -- and the bytes of the
+/// images a cold build wrote into `project`. A seed's run, and a run that
+/// did not do its work, leave nothing.
+fn afterwards(
+    (scenario, lock, ended): (&Scenario, Lock, Ended),
+    (consoles, project): (&Path, &Path),
+) -> Result<Afterwards, Error> {
+    if lock == Lock::Written || matches!(ended, Ended::Failed(_)) {
+        return Ok(Afterwards {
+            machine: None,
+            images: Vec::new(),
+            ended,
+        });
+    }
+    let images = if scenario.sizes() {
+        images_built(project)?
+    } else {
+        Vec::new()
+    };
+    if !scenario.tests() {
+        return Ok(Afterwards {
+            machine: None,
+            images,
+            ended,
+        });
+    }
+    Ok(match machine_said(consoles) {
+        Ok(said) => Afterwards {
+            machine: Some(said),
+            images,
+            ended,
+        },
+        Err(unsaid) => Afterwards {
+            machine: None,
+            images,
+            ended: Ended::Failed(atomos_error::said(&unsaid)),
+        },
+    })
+}
+
+/// The endings of an image's parts beside its UKI, `<machine>.efi`: the
+/// boot loader, the system image and its verity partition (docs/cli.md,
+/// `atomos build --output`).
+const PARTS: [&str; 4] = [".efi", ".loader.efi", ".root.raw", ".root-verity.raw"];
+
+/// Every image's file in `project` -- a UKI or a part beside one --
+/// removed: a run's copy of the project, whose images are the runs'.
+fn images_cleared(project: &Path) -> Result<(), Error> {
+    for entry in std::fs::read_dir(project).map_err(file(project, "read"))? {
+        let path = entry.map_err(file(project, "read"))?.path();
+        let imaged = path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .is_some_and(|name| PARTS.iter().any(|part| name.ends_with(part)));
+        if imaged {
+            std::fs::remove_file(&path).map_err(file(&path, "removed"))?;
+        }
+    }
+    Ok(())
+}
+
+/// The bytes of every image in `project`, by its machine's name: its UKI
+/// and every part of it beside it -- what the run wrote, its images
+/// cleared before it ([`images_cleared`]) -- in the order of the names.
+fn images_built(project: &Path) -> Result<Vec<(String, u64)>, Error> {
+    let mut images: Vec<(String, u64)> = Vec::new();
+    for entry in std::fs::read_dir(project).map_err(file(project, "read"))? {
+        let entry = entry.map_err(file(project, "read"))?;
+        let name = entry.file_name();
+        let Some(machine) = name
+            .to_str()
+            .and_then(|name| name.strip_suffix(".efi"))
+            .filter(|machine| !machine.ends_with(".loader") && !machine.is_empty())
+        else {
+            continue;
+        };
+        let mut bytes = 0_u64;
+        for part in PARTS {
+            let path = project.join(format!("{machine}{part}"));
+            if let Ok(metadata) = std::fs::metadata(&path) {
+                bytes = bytes.saturating_add(metadata.len());
+            }
+        }
+        images.push((machine.to_owned(), bytes));
+    }
+    images.sort();
+    Ok(images)
+}
+
+/// Why the machine under test's readings were not taken from its console.
+#[derive(Debug, thiserror::Error)]
+enum Unsaid {
+    /// Not one console of a machine under test, the one a run keeps.
+    #[error("{} holds {kept} console(s) of a machine under test, and one run keeps one", .consoles.display())]
+    Kept {
+        /// Where `atomos test` kept them.
+        consoles: PathBuf,
+        /// How many it held.
+        kept: usize,
+    },
+    /// Its console could not be read.
+    #[error("{} could not be read", .console.display())]
+    Unreadable {
+        /// The console.
+        console: PathBuf,
+        /// Why.
+        #[source]
+        source: std::io::Error,
+    },
+    /// Its console holds no readings that read.
+    #[error("{}", .console.display())]
+    Unread {
+        /// The console.
+        console: PathBuf,
+        /// Why.
+        #[source]
+        source: readings::Unread,
+    },
+}
+
+/// What coming up took the machine under test, as its daemon said it on
+/// its console: `image.serial.log` of the one run `atomos test` kept in
+/// `consoles` -- the prober's and a neighbour's are other machines'.
+fn machine_said(consoles: &Path) -> Result<readings::Readings, Unsaid> {
+    let kept: Vec<PathBuf> = std::fs::read_dir(consoles)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|run| run.path().join("image.serial.log"))
+        .filter(|console| console.is_file())
+        .collect();
+    let [console] = kept.as_slice() else {
+        return Err(Unsaid::Kept {
+            consoles: consoles.to_path_buf(),
+            kept: kept.len(),
+        });
+    };
+    let bytes = std::fs::read(console).map_err(|source| Unsaid::Unreadable {
+        console: console.clone(),
+        source,
+    })?;
+    readings::read(&String::from_utf8_lossy(&bytes)).map_err(|source| Unsaid::Unread {
+        console: console.clone(),
+        source,
+    })
 }
 
 /// Whether a run that did not exit 0 did all its work all the same: a
@@ -1244,6 +1474,9 @@ struct Rows {
     runs: String,
     /// `phases.tsv`: a step of a run a line.
     phases: String,
+    /// `readings.tsv`: a reading of a run beyond its own account a line --
+    /// what its machine said coming up took, the bytes of an image it built.
+    readings: String,
     /// `verdicts.tsv`: a scenario's measure a line.
     verdicts: String,
     /// `left-out.tsv`: a scenario not compared a line.
@@ -1268,8 +1501,13 @@ impl Rows {
                 &self.phases,
             ),
             (
+                "readings.tsv",
+                "scenario\tversion\tround\tquantity\tof\tvalue\n",
+                &self.readings,
+            ),
+            (
                 "verdicts.tsv",
-                "scenario\tpass\tmeasure\tbefore_median_s\tcandidate_median_s\tfactor\tlow\t\
+                "scenario\tpass\tmeasure\tunit\tbefore_median\tcandidate_median\tfactor\tlow\t\
                  high\tconfidence\tleast\tverdict\tgate\n",
                 &self.verdicts,
             ),
@@ -1321,6 +1559,37 @@ impl Rows {
             run.cached(),
             ended.word()
         );
+        let mut readings: Vec<(&str, &str, u64)> = Vec::new();
+        if let Some(said) = &run.machine {
+            readings.extend([
+                ("started_ns", "-", said.started.clock),
+                ("started_processor_ns", "-", said.started.processor),
+            ]);
+            if let Ok(ready) = &said.ready {
+                readings.extend([
+                    ("ready_ns", "-", ready.clock),
+                    ("ready_processor_ns", "-", ready.processor),
+                ]);
+            }
+            readings.extend(
+                said.memory
+                    .iter()
+                    .flatten()
+                    .map(|(unit, bytes)| ("pss_bytes", unit.as_str(), *bytes)),
+            );
+        }
+        readings.extend(
+            run.images
+                .iter()
+                .map(|(image, bytes)| ("image_bytes", image.as_str(), *bytes)),
+        );
+        for (quantity, of, value) in readings {
+            let _ = writeln!(
+                self.readings,
+                "{scenario}\t{arm}\t{round}\t{quantity}\t{}\t{value}",
+                tsv(of)
+            );
+        }
         for timed in &run.timed {
             let _ = writeln!(
                 self.phases,
@@ -1443,6 +1712,16 @@ fn measured_scenario(
             std::fs::remove_dir_all(&cache).map_err(file(&cache, "removed"))?;
             let (measured, ended) = ran?;
             rows.run((scenario.name, arm.word, round), &measured, &ended);
+            // A reading said alone that its machine's console did not
+            // hold whole: said, its measure left unjudged.
+            for unread in measured.machine.iter().flat_map(readings::Readings::unread) {
+                output.note(&format!(
+                    "{}: the {} version's run {round}: {} (said, never judged)",
+                    scenario.name,
+                    arm.word,
+                    atomos_error::said(unread)
+                ));
+            }
             match ended {
                 Ended::Done => {}
                 Ended::Claimed => claimed = true,
@@ -1462,15 +1741,17 @@ fn measured_scenario(
     }
     Ok(judged(
         scenario,
-        &runs,
+        (&runs, claimed),
         (judging.accepted(scenario), pass),
         (output, rows),
     ))
 }
 
-/// Why runs of `scenario` compare nothing, where they do not: a test whose
-/// claims did not all hold (`claimed`), or runs of one version that found
-/// the cache unlike each other.
+/// Why runs of `scenario` compare nothing, where they do not: runs of one
+/// version that found the cache unlike each other. A test whose claims did
+/// not all hold (`claimed`) is said so, and compared all the same on its
+/// machine's start alone, which was read before the first claim was asked
+/// ([`measures`]).
 fn unjudged(
     scenario: &Scenario,
     (arms, runs, claimed): (&[Arm; 2], &[Vec<Measurement>; 2], bool),
@@ -1479,14 +1760,14 @@ fn unjudged(
     let at = into.join("runs").join(scenario.name);
     if claimed {
         // A test stops at its first claim that does not hold: such runs did
-        // less than the others, and their times compare nothing.
+        // less than the others, and the programs' times compare nothing.
         output.note(&format!(
-            "{}: measured, not judged -- not every claim held in every run (the effect \
-             stage's to judge), and a test that stops early did less: {}",
+            "{}: not every claim held in every run (the effect stage's to judge); the \
+             programs' time said, not judged, as a test that stops early did less; the \
+             machine's start, read before the first claim, judged all the same: {}",
             scenario.name,
             at.display()
         ));
-        return Some(Came::LeftOut(CLAIMS_FAILED.to_owned()));
     }
     // Runs of one version that found the cache unlike each other did unlike
     // work -- a prober built in one and taken in another -- and their times
@@ -1505,17 +1786,200 @@ fn unjudged(
     Some(Came::LeftOut(CACHE_DIFFERED.to_owned()))
 }
 
-/// What a run is judged by: its wall time, or its processor time.
-type Measure = fn(&Measurement) -> f64;
+/// The unit a measure is said in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Unit {
+    /// Seconds: of the wall clock, or of the processors.
+    Seconds,
+    /// Bytes: an image's, or the memory a machine's services hold.
+    Bytes,
+}
 
-/// A scenario's runs compared and said: slower where the processor time is,
-/// beyond its least change and any factor `accepted` for this release
-/// before; the wall time said beside it, with its interval, and never
-/// judged (measurement 0191: on a shared machine it varies with the others'
-/// load far beyond what a change shows).
+impl Unit {
+    /// How `verdicts.tsv` names it.
+    fn word(self) -> &'static str {
+        match self {
+            Self::Seconds => "s",
+            Self::Bytes => "bytes",
+        }
+    }
+
+    /// A value of it, as a summary says it.
+    fn said(self, value: f64) -> String {
+        match self {
+            Self::Seconds => format!("{value:.2} s"),
+            Self::Bytes => format!("{:.1} MiB", value / MEBIBYTE),
+        }
+    }
+
+    /// A verdict on it, in its words: bytes are larger or smaller, never
+    /// slower or faster.
+    fn verdict(self, verdict: Verdict) -> &'static str {
+        match (self, verdict) {
+            (Self::Bytes, Verdict::Slower) => "larger",
+            (Self::Bytes, Verdict::Faster) => "smaller",
+            _ => verdict.word(),
+        }
+    }
+}
+
+/// A mebibyte, in bytes, as a summary says memory and images in.
+const MEBIBYTE: f64 = 1_048_576.0;
+
+/// A count of bytes, as the statistic takes it.
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "bytes below 2^53, eight pebibytes, are exact in f64; an image's and a machine's \
+              memory are gigabytes"
+)]
+fn of_bytes(bytes: u64) -> f64 {
+    bytes as f64
+}
+
+/// A count of nanoseconds, in seconds.
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "nanoseconds below 2^53, a hundred days, are exact in f64; a start's are seconds"
+)]
+fn of_nanoseconds(nanoseconds: u64) -> f64 {
+    nanoseconds as f64 * 1e-9
+}
+
+/// One quantity of a scenario's runs: what it is, in what unit, whether it
+/// gates and from what change, and each version's values, a run each --
+/// none where a run did not say it.
+#[derive(Debug, Clone, PartialEq)]
+struct Measure {
+    /// Its name in `verdicts.tsv`: `cpu`, `machine-start-cpu`, `bytes:kiosk01`.
+    name: String,
+    /// Its unit.
+    unit: Unit,
+    /// Whether its verdict gates: processor time alone (CONTRIBUTING.md
+    /// §5d rule 45) -- the programs', and a test's machine's start.
+    gates: bool,
+    /// The least relative change its verdict counts: the scenario's, or
+    /// for the machine under test [`MACHINE_LEAST`].
+    least: f64,
+    /// The version before's values and the candidate's.
+    values: [Vec<Option<f64>>; 2],
+}
+
+impl Measure {
+    /// Each version's values, where every run of it said one.
+    fn said(&self) -> [Option<Vec<f64>>; 2] {
+        self.values
+            .clone()
+            .map(|values| values.into_iter().collect::<Option<Vec<f64>>>())
+    }
+
+    /// The shift between the versions: none where a run did not say its
+    /// value, or a value is nought -- a run that took no processor time, a
+    /// machine whose units hold nothing.
+    fn shift(&self) -> Option<atomos_statistics::Shift> {
+        let [before, candidate] = self.said();
+        compared(&before?, &candidate?, CONFIDENCE).ok()
+    }
+
+    /// The verdict against its least change, in the words of its unit, or
+    /// `unjudged` where there is no shift.
+    fn verdict(&self) -> &'static str {
+        self.shift().map_or("unjudged", |shift| {
+            self.unit.verdict(shift.verdict(self.least))
+        })
+    }
+}
+
+/// The quantities of `scenario`'s `runs`: the wall time, said, and the
+/// processor time of the programs the run started, gating unless a test's
+/// claims did not all hold (`claimed`), its runs then having done unlike
+/// work; for a test, the processor time its machine spent coming up until
+/// its daemon started -- the boot to `multi-user.target`, read before any
+/// claim was asked, and gating so -- and, said, that moment's clock, the
+/// processor time and clock once every claim was answered, and its units'
+/// memory; and for a cold build each image's bytes, said.
+fn measures(scenario: &Scenario, (runs, claimed): (&[Vec<Measurement>; 2], bool)) -> Vec<Measure> {
+    let of = |name: &str,
+              unit: Unit,
+              (gates, least): (bool, f64),
+              value: &dyn Fn(&Measurement) -> Option<f64>| Measure {
+        name: name.to_owned(),
+        unit,
+        gates,
+        least,
+        values: [0, 1].map(|index| runs[index].iter().map(value).collect()),
+    };
+    let programs = scenario.least;
+    let mut measures = vec![
+        of("wall", Unit::Seconds, (false, programs), &|run| {
+            Some(run.wall)
+        }),
+        of("cpu", Unit::Seconds, (!claimed, programs), &|run| {
+            Some(run.host.cpu)
+        }),
+    ];
+    if scenario.tests() {
+        let said = (false, MACHINE_LEAST);
+        measures.extend([
+            of(
+                "machine-start-cpu",
+                Unit::Seconds,
+                (true, MACHINE_LEAST),
+                &|run| {
+                    run.machine
+                        .as_ref()
+                        .map(|said| of_nanoseconds(said.started.processor))
+                },
+            ),
+            of("machine-start", Unit::Seconds, said, &|run| {
+                run.machine
+                    .as_ref()
+                    .map(|said| of_nanoseconds(said.started.clock))
+            }),
+            of("machine-ready-cpu", Unit::Seconds, said, &|run| {
+                let ready = run.machine.as_ref()?.ready.as_ref().ok()?;
+                Some(of_nanoseconds(ready.processor))
+            }),
+            of("machine-ready", Unit::Seconds, said, &|run| {
+                let ready = run.machine.as_ref()?.ready.as_ref().ok()?;
+                Some(of_nanoseconds(ready.clock))
+            }),
+            of("machine-memory", Unit::Bytes, said, &|run| {
+                Some(of_bytes(run.machine.as_ref()?.memory_total()?))
+            }),
+        ]);
+    }
+    let mut images: Vec<&str> = runs
+        .iter()
+        .flatten()
+        .flat_map(|run| run.images.iter().map(|(image, _)| image.as_str()))
+        .collect();
+    images.sort_unstable();
+    images.dedup();
+    for image in images {
+        measures.push(of(
+            &format!("bytes:{image}"),
+            Unit::Bytes,
+            (false, programs),
+            &|run| {
+                run.images
+                    .iter()
+                    .find(|(built, _)| built == image)
+                    .map(|(_, bytes)| of_bytes(*bytes))
+            },
+        ));
+    }
+    measures
+}
+
+/// A scenario's runs compared and said: slower where a processor time that
+/// gates ([`measures`]) is, beyond its least change and any factor
+/// `accepted` for this release before; every other measure said beside it,
+/// with its interval, and never judged -- the wall time (measurement 0191:
+/// on a shared machine it varies with the others' load far beyond what a
+/// change shows), a machine's moment and memory, an image's bytes.
 fn judged(
     scenario: &Scenario,
-    runs: &[Vec<Measurement>; 2],
+    (runs, claimed): (&[Vec<Measurement>; 2], bool),
     (accepted, pass): (Option<&accepted::Accepted>, Pass),
     (output, rows): (&Output, &mut Rows),
 ) -> Came {
@@ -1524,26 +1988,20 @@ fn judged(
         Pass::Again => format!("Bench {}, measured again", scenario.name),
     });
     let mut came = Came::Held;
-    let measures: [(&str, Measure, bool); 2] = [
-        ("wall", |run| run.wall, false),
-        ("cpu", |run| run.host.cpu, true),
-    ];
-    for (measure, of, gates) in measures {
-        let [before, candidate] =
-            [0, 1].map(|index| runs[index].iter().map(of).collect::<Vec<f64>>());
-        // None where a run took nought, which only a program that waits and
-        // does nothing takes of the processor: said, not judged.
-        let shift = compared(&before, &candidate, CONFIDENCE).ok();
-        let verdict = shift.map(|shift| shift.verdict(scenario.least));
+    for measure in measures(scenario, (runs, claimed)) {
+        // Every run's value, or none: a measure some run did not say is
+        // said as such, never compared on the runs that did.
+        let shift = measure.shift();
+        let verdict = shift.map(|shift| shift.verdict(measure.least));
         // Accepted where the interval does not lie above the accepted
         // factor beyond the least change: the factor the list allows, and
         // no more, taken from the release before's time.
         let within = |accepted: &accepted::Accepted| {
             shift.is_some_and(|shift| {
-                shift.verdict(accepted.factor * (1.0 + scenario.least) - 1.0) != Verdict::Slower
+                shift.verdict(accepted.factor * (1.0 + measure.least) - 1.0) != Verdict::Slower
             })
         };
-        let gate = match (gates, verdict) {
+        let gate = match (measure.gates, verdict) {
             (false, _) => "said",
             (true, Some(Verdict::Slower)) if accepted.is_some_and(within) => {
                 came = Came::Accepted;
@@ -1555,35 +2013,7 @@ fn judged(
             }
             (true, _) => "held",
         };
-        let word = verdict.map_or("unjudged", Verdict::word);
-        let (before_median, candidate_median) = (median(&before), median(&candidate));
-        let interval = shift.map_or(String::from("-\t-\t-\t-"), |shift| {
-            format!(
-                "{:.4}\t{:.4}\t{:.4}\t{:.4}",
-                shift.factor, shift.low, shift.high, shift.confidence
-            )
-        });
-        let _ = writeln!(
-            rows.verdicts,
-            "{}\t{}\t{measure}\t{before_median:.3}\t{candidate_median:.3}\t{interval}\t{:.2}\t\
-             {word}\t{gate}",
-            scenario.name,
-            pass.word(),
-            scenario.least,
-        );
-        summary.row([
-            measure.to_owned(),
-            format!("{before_median:.2} s"),
-            format!("{candidate_median:.2} s"),
-            shift.map_or(String::from("a run took nought"), |shift| {
-                format!(
-                    "\u{d7}{:.3} [{:.3}, {:.3}]",
-                    shift.factor, shift.low, shift.high
-                )
-            }) + " "
-                + word
-                + if gates { "" } else { " (said, not judged)" },
-        ]);
+        said((scenario, pass), &measure, gate, (rows, &mut summary));
     }
     if let Some(accepted) = accepted.filter(|_| came == Came::Accepted) {
         output.note(&format!(
@@ -1609,6 +2039,66 @@ fn judged(
     phases_said(runs, &mut summary);
     output.summary(&summary);
     came
+}
+
+/// One measure of a scenario's runs said: its row of `verdicts.tsv` and
+/// of the scenario's summary, its gate's word `gate`.
+fn said(
+    (scenario, pass): (&Scenario, Pass),
+    measure: &Measure,
+    gate: &str,
+    (rows, summary): (&mut Rows, &mut Summary),
+) {
+    let [before, candidate] = measure.said();
+    let shift = measure.shift();
+    let word = measure.verdict();
+    let [before_median, candidate_median] =
+        [&before, &candidate].map(|values| values.as_deref().map(median));
+    let medians = [before_median, candidate_median]
+        .map(|value| value.map_or_else(|| "-".to_owned(), |value| format!("{value:.3}")));
+    let interval = shift.map_or(String::from("-\t-\t-\t-"), |shift| {
+        format!(
+            "{:.4}\t{:.4}\t{:.4}\t{:.4}",
+            shift.factor, shift.low, shift.high, shift.confidence
+        )
+    });
+    let _ = writeln!(
+        rows.verdicts,
+        "{}\t{}\t{}\t{}\t{}\t{}\t{interval}\t{:.2}\t{word}\t{gate}",
+        scenario.name,
+        pass.word(),
+        measure.name,
+        measure.unit.word(),
+        medians[0],
+        medians[1],
+        measure.least,
+    );
+    let shown = |value: Option<f64>| {
+        value.map_or_else(
+            || "not said by every run".to_owned(),
+            |value| measure.unit.said(value),
+        )
+    };
+    summary.row([
+        measure.name.clone(),
+        shown(before_median),
+        shown(candidate_median),
+        shift.map_or(
+            String::from("not compared: a value of nought or missing"),
+            |shift| {
+                format!(
+                    "\u{d7}{:.3} [{:.3}, {:.3}]",
+                    shift.factor, shift.low, shift.high
+                )
+            },
+        ) + " "
+            + word
+            + if measure.gates {
+                ""
+            } else {
+                " (said, not judged)"
+            },
+    ]);
 }
 
 /// The median of `values`, as every measure is said
@@ -1662,1043 +2152,4 @@ fn phases_said(runs: &[Vec<Measurement>; 2], summary: &mut Summary) {
 }
 
 #[cfg(test)]
-mod tests {
-    //! The bench run end to end on two planted versions of `atomos`, a
-    //! shell script each that builds nothing, writes a timeline and sleeps
-    //! as long as it is told: the comparison's verdicts, its files and its
-    //! exit status held to the bench's definitions (roadmap M15.49).
-
-    use std::path::{Path, PathBuf};
-    use std::time::Duration;
-
-    use super::{Asked, Command, Misused, read};
-
-    /// A planted `atomos`'s timeline: one step of the fetch phase.
-    const TIMED: &str = r#"printf '[\n{"name":"Read package indexes","cat":"fetch","ph":"X","ts":0,"dur":%s,"pid":1,"tid":1,"args":{"route":"Build kiosk01","outcome":"ran"}}' 1000 > "$ATOMOS_TIMINGS""#;
-
-    /// A timeline of two steps, the second's result the cache's.
-    const CACHED: &str = r#"printf '[\n{"name":"Read package indexes","cat":"fetch","ph":"X","ts":0,"dur":1000,"pid":1,"tid":1,"args":{"route":"Build kiosk01","outcome":"ran"}},\n{"name":"Install packages","cat":"step","ph":"X","ts":1000,"dur":10,"pid":1,"tid":1,"args":{"route":"Build kiosk01","outcome":"cached","module":"kiosk"}}' > "$ATOMOS_TIMINGS""#;
-
-    /// A timeline cut off inside its first event.
-    const UNREADABLE: &str = r#"printf '[\n{' > "$ATOMOS_TIMINGS""#;
-
-    /// Every place of the cache a build makes.
-    const PLACES: &str =
-        r#"mkdir -p "$cache/steps" "$cache/recipes" "$cache/packages" "$cache/blobs""#;
-
-    /// A planted version of `atomos`: shell commands that write its
-    /// timeline, make its cache's places, and end it. Each run's arguments
-    /// are kept in its project's `asked.log`.
-    #[derive(Clone)]
-    struct Planted {
-        /// Writes the timeline.
-        timed: String,
-        /// Makes the cache's places.
-        made: String,
-        /// Ends it.
-        then: String,
-    }
-
-    impl Planted {
-        /// One that sleeps `sleep` seconds and exits `status`.
-        fn new(sleep: &str, status: u8) -> Self {
-            Self {
-                timed: TIMED.to_owned(),
-                made: PLACES.to_owned(),
-                then: format!("sleep {sleep}; exit {status}"),
-            }
-        }
-
-        /// Its timeline written by `timed` instead.
-        fn timed(mut self, timed: &str) -> Self {
-            self.timed = timed.to_owned();
-            self
-        }
-
-        /// Its places made by `made` instead.
-        fn made(mut self, made: &str) -> Self {
-            self.made = made.to_owned();
-            self
-        }
-
-        /// Ended by `then` instead.
-        fn then(mut self, then: &str) -> Self {
-            self.then = then.to_owned();
-            self
-        }
-
-        /// Keeping a processor busy for `count` turns of a loop before it
-        /// ends: some fifty thousand a hundredth of a second, the kernel's
-        /// tick.
-        fn busy(mut self, count: u32) -> Self {
-            self.then = format!(
-                "i=0; while [ $i -lt {count} ]; do i=$((i + 1)); done; {}",
-                self.then
-            );
-            self
-        }
-
-        /// Its checkout in `root`: its `atomos`, and the lobby's project.
-        fn checkout(&self, root: &Path) -> PathBuf {
-            let programs = root.join("target/release");
-            std::fs::create_dir_all(&programs).expect("made");
-            atomos_testkit::executable::write(
-                programs.join("atomos"),
-                format!(
-                    "#!/bin/sh\n\
-                     verb=$1; printf '%s\\n' \"$*\" >> asked.log\n\
-                     cache=; while [ $# -gt 0 ]; do [ \"$1\" = --cache ] && cache=$2; shift; done\n\
-                     {}\n{}\n{}\n",
-                    self.timed, self.made, self.then
-                ),
-                0o755,
-            );
-            let project = root.join("examples/lobby");
-            std::fs::create_dir_all(&project).expect("made");
-            std::fs::write(project.join("atomos.project.yaml"), "name: lobby\n").expect("written");
-            std::fs::write(project.join("kiosk01.atomos.yaml"), "description: kiosk\n")
-                .expect("written");
-            root.to_owned()
-        }
-    }
-
-    /// The bench run as a person runs it: its status, and the files it
-    /// wrote, by name.
-    fn benched(asked: &Asked) -> (u8, impl Fn(&str) -> String + use<>) {
-        let accepted = asked.accepted.iter().flat_map(|(list, base)| {
-            [
-                "--accepted".to_owned(),
-                list.display().to_string(),
-                "--base".to_owned(),
-                base.clone(),
-            ]
-        });
-        let arguments: Vec<String> = [
-            "--before",
-            &asked.before.display().to_string(),
-            "--candidate",
-            &asked.candidate.display().to_string(),
-            "--into",
-            &asked.into.display().to_string(),
-            "--rounds",
-            &asked.rounds.to_string(),
-            "--warm-rounds",
-            &asked.warm_rounds.to_string(),
-            "--seed-room",
-            &(asked.seed_room / super::GIB).to_string(),
-        ]
-        .iter()
-        .map(|word| (*word).to_owned())
-        .chain(
-            asked
-                .scenarios
-                .iter()
-                .flat_map(|name| ["--scenario".to_owned(), name.clone()]),
-        )
-        .chain(accepted)
-        .collect();
-        let into = asked.into.clone();
-        (status(super::main(&arguments)), move |name: &str| {
-            std::fs::read_to_string(into.join(name)).unwrap_or_default()
-        })
-    }
-
-    /// An exit code as its number.
-    fn status(code: std::process::ExitCode) -> u8 {
-        [0, 1, 2, 3]
-            .into_iter()
-            .find(|status| code == std::process::ExitCode::from(*status))
-            .expect("one of the bench's statuses")
-    }
-
-    fn asked(root: &Path, (before, candidate): (&Path, &Path), scenarios: &[&str]) -> Asked {
-        Asked {
-            before: before.to_owned(),
-            candidate: candidate.to_owned(),
-            into: root.join("into"),
-            deadline: super::DEADLINE,
-            rounds: 6,
-            warm_rounds: 6,
-            scenarios: scenarios.iter().map(|name| (*name).to_owned()).collect(),
-            accepted: None,
-            seed_room: 0,
-        }
-    }
-
-    #[test]
-    fn a_candidate_clearly_slower_fails_once_measured_again_and_says_so_with_the_load() {
-        // Technique: example, a planted regression eight times the version
-        // before's processor time. Oracle: the verdict's definition -- the
-        // whole interval of the processor time above 1.03, measured again
-        // and above again; the wall time said, never the gate -- the CI's
-        // exit status 1, the files every result names its runs, phases and
-        // verdicts in, the rounds in turn and each version first as often,
-        // and docs/cli.md's `--locked`: the seed writes the lock list,
-        // every measured run takes it.
-        let root = tempfile::tempdir().expect("a directory");
-        let before = Planted::new("0", 0)
-            .busy(50_000)
-            .checkout(&root.path().join("before"));
-        let candidate = Planted::new("0", 0)
-            .busy(400_000)
-            .timed(CACHED)
-            .checkout(&root.path().join("candidate"));
-        let (status, file) = benched(&asked(root.path(), (&before, &candidate), &["lobby-cold"]));
-        assert_eq!(status, 1);
-        let verdicts = file("verdicts.tsv");
-        assert!(
-            verdicts.starts_with("scenario\tpass\tmeasure\t"),
-            "{verdicts}"
-        );
-        for pass in ["first", "again"] {
-            let line = |measure: &str| {
-                verdicts
-                    .lines()
-                    .find(|line| line.starts_with(&format!("lobby-cold\t{pass}\t{measure}\t")))
-                    .unwrap_or_default()
-            };
-            assert!(line("cpu").ends_with("\tslower\tslower"), "{verdicts}");
-            assert!(line("wall").ends_with("\tsaid"), "{verdicts}");
-        }
-        let runs = file("runs.tsv");
-        assert!(runs.starts_with(
-            "scenario\tversion\tround\twall_s\tcpu_s\tother_threads\tload1_at_start\tsteps\tcached\tended\n"
-        ));
-        assert_eq!(
-            runs.lines().count(),
-            1 + 24,
-            "six rounds of two, twice: {runs}"
-        );
-        assert!(
-            runs.lines()
-                .skip(1)
-                .all(|line| line.ends_with(if line.contains("\tbefore\t") {
-                    "\t0\t0\tdone"
-                } else {
-                    "\t1\t1\tdone"
-                })),
-            "{runs}"
-        );
-        let order: Vec<(&str, &str)> = runs
-            .lines()
-            .skip(1)
-            .map(|line| {
-                let mut fields = line.split('\t').skip(1);
-                (
-                    fields.next().expect("version"),
-                    fields.next().expect("round"),
-                )
-            })
-            .collect();
-        assert_eq!(
-            order[..4],
-            [
-                ("before", "0"),
-                ("candidate", "0"),
-                ("candidate", "1"),
-                ("before", "1")
-            ],
-            "the versions in turn, the first changing every round"
-        );
-        assert_eq!(order[12], ("before", "6"), "measured again, numbered on");
-        let firsts = order
-            .iter()
-            .step_by(2)
-            .filter(|(version, _)| *version == "before");
-        assert_eq!(
-            firsts.count(),
-            6,
-            "each version first in six rounds of twelve"
-        );
-        assert!(
-            file("phases.tsv").contains(
-                "lobby-cold\tbefore\t0\tBuild kiosk01\tfetch\t-\tran\tRead package indexes"
-            ),
-            "{}",
-            file("phases.tsv")
-        );
-        assert_eq!(file("left-out.tsv"), "scenario\tcause\n");
-        laid_out_and_seeded_once(root.path(), 12);
-    }
-
-    /// The versions as the bench laid them out under `root`'s `into`: the
-    /// keys made once for both, the settings file written, the seed made
-    /// without `--locked` and each of the `measured` runs with it, and the
-    /// seeds and the archive's copy removed when it was done.
-    fn laid_out_and_seeded_once(root: &Path, measured: usize) {
-        let project = root.join("into/before/projects/lobby");
-        for key in ["secure-boot-db.key", "secure-boot-db.crt", "pcr-policy.key"] {
-            assert!(
-                project
-                    .join("atomos.project.keys/kiosk01")
-                    .join(key)
-                    .is_file(),
-                "{key}"
-            );
-        }
-        let commands = std::fs::read_to_string(project.join("asked.log")).expect("its runs");
-        let commands: Vec<&str> = commands.lines().collect();
-        assert_eq!(commands.len(), 1 + measured, "{commands:?}");
-        assert!(
-            commands[0]
-                .starts_with("build kiosk01.atomos.yaml --settings kiosk01.settings.yaml --yes")
-        );
-        assert!(
-            !commands[0].contains("--locked")
-                && commands[1..].iter().all(|line| line.contains(" --locked "))
-        );
-        assert!(
-            root.join("into/candidate/projects/lobby/kiosk01.settings.yaml")
-                .is_file()
-        );
-        for removed in ["into/before/seeds", "into/archive"] {
-            assert!(!root.join(removed).exists(), "{removed} removed when done");
-        }
-    }
-
-    #[test]
-    fn a_slowdown_not_seen_again_holds_and_one_accepted_for_this_release_is_said() {
-        // Technique: state transition -- a candidate slow in its first six
-        // measured runs alone -- and a decision table over the accepted
-        // list: a factor beyond the slowdown, one below it, one spent.
-        // Oracle: the rerun's rule (slower only where both are) and
-        // ci/bench-accepted.tsv's (accepted up to its factor, for its
-        // release before alone), and the CI's statuses.
-        let root = tempfile::tempdir().expect("a directory");
-        // Both versions count their runs the same way, so that their
-        // programs differ in the loop's turns alone: a counter in one of
-        // them only cost a tick of processor time on a loaded machine and
-        // made the rerun slower. Measured again, the candidate does half
-        // the turns the version before does -- not slower by a margin the
-        // interval cannot miss, not at the edge of the factor.
-        let counted = |first: u32, again: u32| {
-            format!(
-                "n=$(cat runs 2>/dev/null || echo 0); echo $((n + 1)) > runs; \
-                 if [ $n -ge 1 ] && [ $n -le 6 ]; then count={first}; else count={again}; fi; \
-                 i=0; while [ $i -lt $count ]; do i=$((i + 1)); done"
-            )
-        };
-        let before = Planted::new("0", 0)
-            .then(&counted(50_000, 50_000))
-            .checkout(&root.path().join("before"));
-        let once = Planted::new("0", 0)
-            .then(&counted(400_000, 25_000))
-            .checkout(&root.path().join("once"));
-        let (status, file) = benched(&asked(
-            &root.path().join("a"),
-            (&before, &once),
-            &["lobby-cold"],
-        ));
-        assert_eq!(status, 0, "{}", file("verdicts.tsv"));
-        let verdicts = file("verdicts.tsv");
-        assert!(verdicts.contains("\tfirst\tcpu\t") && verdicts.contains("\tagain\tcpu\t"));
-        assert!(
-            verdicts
-                .lines()
-                .any(|line| line.contains("\tagain\tcpu\t") && line.ends_with("\theld")),
-            "{verdicts}"
-        );
-        let slow = Planted::new("0", 0)
-            .busy(400_000)
-            .checkout(&root.path().join("slow"));
-        let base = "0123456789abcdef0123456789abcdef01234567";
-        for (name, factor, written, expected) in [
-            ("b", "100", base, 0),
-            ("c", "1.5", base, 1),
-            ("d", "100", "ffffffffffffffffffffffffffffffffffffffff", 1),
-        ] {
-            let list = root.path().join(format!("{name}.tsv"));
-            std::fs::write(
-                &list,
-                format!("# accepted\nlobby-cold\t{factor}\t{written}\tthe kiosk grows\tM15.70\n"),
-            )
-            .expect("written");
-            let mut asked = asked(&root.path().join(name), (&before, &slow), &["lobby-cold"]);
-            asked.accepted = Some((list, base.to_owned()));
-            let (status, file) = benched(&asked);
-            assert_eq!(status, expected, "{name}");
-            if name == "b" {
-                assert!(
-                    file("verdicts.tsv")
-                        .lines()
-                        .any(|line| line.contains("\tfirst\tcpu\t") && line.ends_with("\taccepted")),
-                    "{}",
-                    file("verdicts.tsv")
-                );
-                assert!(
-                    !file("verdicts.tsv").contains("\tagain\t"),
-                    "accepted is not measured again"
-                );
-            }
-            if name == "d" {
-                assert_eq!(
-                    file("runs.tsv"),
-                    "",
-                    "a spent line stops the bench before it runs"
-                );
-            }
-        }
-    }
-
-    #[test]
-    fn runs_of_one_version_that_found_the_cache_differently_are_not_judged() {
-        // Technique: fault injection, a version whose runs take the cache
-        // in turns and not. Oracle: the bench's rule -- runs that did
-        // unlike work compare nothing -- said in left-out.tsv by its fixed
-        // cause, and the CI's status 2 for a run with a skip.
-        let root = tempfile::tempdir().expect("a directory");
-        let good = Planted::new("0", 0)
-            .timed(CACHED)
-            .checkout(&root.path().join("good"));
-        let fickle = Planted::new("0", 0)
-            .timed(&format!(
-                "n=$(cat turns 2>/dev/null || echo 0); echo $((n + 1)) > turns; \
-                 if [ $((n % 2)) = 0 ]; then {CACHED}; else {TIMED}; fi"
-            ))
-            .checkout(&root.path().join("fickle"));
-        let (status, file) = benched(&asked(root.path(), (&good, &fickle), &["lobby-warm"]));
-        assert_eq!(status, 2);
-        assert!(!file("verdicts.tsv").contains("lobby-warm\t"));
-        assert_eq!(
-            file("left-out.tsv"),
-            format!("scenario\tcause\nlobby-warm\t{}\n", super::CACHE_DIFFERED)
-        );
-    }
-
-    #[test]
-    fn a_failed_candidate_fails_and_a_failed_before_or_an_outstanding_scenario_is_said() {
-        // Technique: fault injection, each side's run failing. Oracle: the
-        // exit statuses -- 1 for the candidate's failure, 2 for what could
-        // not be compared and is not the candidate's, and none changed by
-        // a scenario that waits for its row -- left-out.tsv's fixed causes,
-        // which the bench stage says as skips, and outstanding.tsv's rows.
-        let root = tempfile::tempdir().expect("a directory");
-        let good = Planted::new("0", 0).checkout(&root.path().join("good"));
-        let broken = Planted::new("0", 1).checkout(&root.path().join("broken"));
-        let in_runs = Planted::new("0", 0)
-            .then(r#"[ -d "$cache/blobs" ] && exit 2; exit 0"#)
-            .checkout(&root.path().join("in-runs"));
-        for (name, (before, candidate), expected, cause) in [
-            ("a", (&good, &broken), 1, None),
-            ("b", (&broken, &good), 2, Some(super::BEFORE_FAILED)),
-            ("c", (&good, &in_runs), 1, None),
-            ("d", (&in_runs, &good), 2, Some(super::BEFORE_FAILED)),
-            ("e", (&broken, &broken), 2, Some(super::UNSEEDED)),
-        ] {
-            let (status, file) = benched(&asked(
-                &root.path().join(name),
-                (before, candidate),
-                &["lobby-cold"],
-            ));
-            assert_eq!(status, expected, "{name}");
-            assert!(!file("verdicts.tsv").contains("lobby-cold\t"), "{name}");
-            let left = cause.map_or(String::new(), |cause| format!("lobby-cold\t{cause}\n"));
-            assert_eq!(
-                file("left-out.tsv"),
-                format!("scenario\tcause\n{left}"),
-                "{name}"
-            );
-        }
-        let (status, file) = benched(&asked(
-            &root.path().join("f"),
-            (&good, &good),
-            &["lobby-cold", "office-test"],
-        ));
-        assert_eq!(
-            status, 0,
-            "a scenario that waits for its row changes no status"
-        );
-        assert_eq!(file("left-out.tsv"), "scenario\tcause\n");
-        assert!(
-            file("outstanding.tsv").starts_with(
-                "scenario\tcarrier\twhy\noffice-test\tM3.198\tthe office's machines name no socket"
-            ),
-            "{}",
-            file("outstanding.tsv")
-        );
-        assert!(!file("runs.tsv").contains("office-test"));
-        let missing = root.path().join("nothing");
-        let (status, _) = benched(&asked(&root.path().join("g"), (&missing, &good), &[]));
-        assert_eq!(status, 1, "a version with no programs");
-    }
-
-    #[test]
-    fn a_version_without_the_project_or_a_place_of_the_cache_fails_only_as_the_candidate() {
-        // Technique: fault injection, a version that lacks what a scenario
-        // needs -- its example, a place of the cache docs/build/cache.md
-        // names. Oracle: the exit statuses, as for a failed run.
-        let root = tempfile::tempdir().expect("a directory");
-        let good = Planted::new("0", 0).checkout(&root.path().join("good"));
-        let projectless = Planted::new("0", 0).checkout(&root.path().join("projectless"));
-        std::fs::remove_dir_all(projectless.join("examples/lobby")).expect("removed");
-        let recipeless = Planted::new("0", 0)
-            .made(r#"mkdir -p "$cache/steps" "$cache/packages" "$cache/blobs""#)
-            .checkout(&root.path().join("recipeless"));
-        for (name, (before, candidate), expected) in [
-            ("a", (&projectless, &good), 2),
-            ("b", (&good, &projectless), 1),
-            ("c", (&recipeless, &good), 2),
-            ("d", (&good, &recipeless), 1),
-        ] {
-            let (status, file) = benched(&asked(
-                &root.path().join(name),
-                (before, candidate),
-                &["lobby-warm"],
-            ));
-            assert_eq!(status, expected, "{name}");
-            assert!(!file("verdicts.tsv").contains("lobby-warm\t"), "{name}");
-        }
-    }
-
-    #[test]
-    fn the_archive_moving_between_the_two_seeds_leaves_the_project_uncompared() {
-        // Technique: example, each version's lock list pinning an archive
-        // state, the same and another, and two scenarios of one project.
-        // Oracle: the scenario's premise -- both versions build the same
-        // packages -- the lock list's `archive` line
-        // (docs/build/packages.md), and one seed a project.
-        let root = tempfile::tempdir().expect("a directory");
-        let pinned = |state: &str, at: &str| {
-            Planted::new("0", 0)
-                .made(&format!(
-                    "{PLACES}; echo 'archive {state}' > atomos.project.lock"
-                ))
-                .checkout(&root.path().join(at))
-        };
-        let (one, same, other) = (
-            pinned("a1", "one"),
-            pinned("a1", "same"),
-            pinned("b2", "other"),
-        );
-        let (status, file) = benched(&asked(
-            &root.path().join("a"),
-            (&one, &other),
-            &["lobby-cold"],
-        ));
-        assert_eq!(status, 2);
-        assert!(!file("verdicts.tsv").contains("lobby-cold\t"));
-        assert_eq!(
-            file("left-out.tsv"),
-            format!("scenario\tcause\nlobby-cold\t{}\n", super::ARCHIVE_MOVED)
-        );
-        let (status, file) = benched(&asked(
-            &root.path().join("b"),
-            (&one, &same),
-            &["lobby-cold", "lobby-warm"],
-        ));
-        assert_eq!(status, 0);
-        let verdicts = file("verdicts.tsv");
-        assert!(
-            verdicts.contains("lobby-cold\tfirst\twall\t")
-                && verdicts.contains("lobby-warm\tfirst\twall\t"),
-            "two scenarios of one project, from its one seed: {verdicts}"
-        );
-        let seeded =
-            std::fs::read_to_string(root.path().join("b/into/before/projects/lobby/asked.log"))
-                .expect("its runs");
-        assert_eq!(
-            seeded
-                .lines()
-                .filter(|line| !line.contains("--locked"))
-                .count(),
-            1,
-            "seeded once: {seeded}"
-        );
-    }
-
-    #[test]
-    fn a_timeline_that_does_not_read_fails_its_run_and_none_at_all_is_timed_whole() {
-        // Technique: fault injection, a timeline cut off inside its first
-        // event in the seed's run and in a measured run, on either side,
-        // and none written. Oracle: §6a, nothing silent -- such a run
-        // failed (the candidate's: 1; the version before's: said, 2) --
-        // and the bench's rule for a version that writes no timeline yet:
-        // its runs measured whole, no phase of them.
-        let root = tempfile::tempdir().expect("a directory");
-        let good = Planted::new("0", 0).checkout(&root.path().join("good"));
-        let cut = Planted::new("0", 0)
-            .timed(UNREADABLE)
-            .checkout(&root.path().join("cut"));
-        let cut_in_runs = Planted::new("0", 0)
-            .timed(&format!(
-                r#"if [ -d "$cache/blobs" ]; then {UNREADABLE}; else {TIMED}; fi"#
-            ))
-            .checkout(&root.path().join("cut-in-runs"));
-        let untimed = Planted::new("0", 0)
-            .timed("true")
-            .checkout(&root.path().join("untimed"));
-        for (name, (before, candidate), expected) in [
-            ("a", (&good, &cut), 1),
-            ("b", (&cut, &good), 2),
-            ("c", (&good, &cut_in_runs), 1),
-            ("d", (&cut_in_runs, &good), 2),
-        ] {
-            let (status, file) = benched(&asked(
-                &root.path().join(name),
-                (before, candidate),
-                &["lobby-cold"],
-            ));
-            assert_eq!(status, expected, "{name}");
-            assert!(!file("verdicts.tsv").contains("lobby-cold\t"), "{name}");
-        }
-        let (status, file) = benched(&asked(
-            &root.path().join("e"),
-            (&untimed, &untimed),
-            &["lobby-cold"],
-        ));
-        assert_eq!(status, 0);
-        assert!(file("verdicts.tsv").contains("lobby-cold\tfirst\twall\t"));
-        assert_eq!(file("phases.tsv").lines().count(), 1, "its header alone");
-    }
-
-    #[test]
-    fn a_run_past_its_deadline_fails_as_its_version_fails() {
-        // Technique: fault injection, a run that would take half a minute,
-        // against a deadline of a third of a second. Oracle: the deadline's
-        // rule -- the run ended and failed, the candidate's failing the
-        // bench, which a run let take its time would not -- and the exit
-        // statuses.
-        let root = tempfile::tempdir().expect("a directory");
-        let good = Planted::new("0", 0).checkout(&root.path().join("good"));
-        let hung = Planted::new("30", 0).checkout(&root.path().join("hung"));
-        for (name, (before, candidate), expected) in
-            [("a", (&good, &hung), 1), ("b", (&hung, &good), 2)]
-        {
-            let mut asked = asked(
-                &root.path().join(name),
-                (before, candidate),
-                &["lobby-cold"],
-            );
-            asked.deadline = Duration::from_millis(300);
-            let code =
-                super::compare(&asked, &atomos_output::Output::new(false)).expect("compared");
-            assert_eq!(status(code), expected, "{name}");
-        }
-    }
-
-    #[test]
-    fn the_bench_writes_into_a_directory_of_its_own_and_stops_where_it_cannot_prepare() {
-        // Technique: fault injection -- a directory that holds something
-        // already, one that cannot be made, an example that cannot be
-        // copied. Oracle: §6a, each an error said, status 1, and nothing
-        // mixed into an earlier bench's files.
-        let root = tempfile::tempdir().expect("a directory");
-        let good = Planted::new("0", 0).checkout(&root.path().join("good"));
-        let (status, _) = benched(&asked(
-            &root.path().join("a"),
-            (&good, &good),
-            &["lobby-cold"],
-        ));
-        assert_eq!(status, 0);
-        let (status, file) = benched(&asked(
-            &root.path().join("a"),
-            (&good, &good),
-            &["lobby-cold"],
-        ));
-        assert_eq!(status, 1, "its directory holds the first bench's");
-        assert_eq!(
-            file("runs.tsv").lines().count(),
-            1 + 12,
-            "the first bench's, untouched"
-        );
-        std::fs::write(root.path().join("b"), "a file").expect("written");
-        let (status, _) = benched(&asked(
-            &root.path().join("b"),
-            (&good, &good),
-            &["lobby-cold"],
-        ));
-        assert_eq!(status, 1, "a directory under a file");
-        let unreadable = Planted::new("0", 0).checkout(&root.path().join("unreadable"));
-        let secret = unreadable.join("examples/lobby/unreadable.yaml");
-        std::fs::write(&secret, "x").expect("written");
-        std::fs::set_permissions(&secret, std::os::unix::fs::PermissionsExt::from_mode(0o000))
-            .expect("unreadable");
-        let (status, _) = benched(&asked(
-            &root.path().join("c"),
-            (&good, &unreadable),
-            &["lobby-cold"],
-        ));
-        assert_eq!(status, 1, "cp could not copy the example");
-    }
-
-    #[test]
-    fn a_test_alone_is_seeded_from_its_project_s_build_and_failed_claims_are_not_judged() {
-        // Technique: example and fault injection, `atomos test` named
-        // alone, its claims holding and not. Oracle: the seed's rule -- a
-        // tested seed is made from the project's build, laid out with its
-        // settings -- `atomos test`'s
-        // status 1 for claims that did not hold (docs/cli.md), and the
-        // bench's rule for such runs: measured, not judged.
-        let root = tempfile::tempdir().expect("a directory");
-        let route = r#"printf '[\n{"name":"Test kiosk01.efi","cat":"route","ph":"X","ts":0,"dur":5,"pid":1,"tid":1}' > "$ATOMOS_TIMINGS""#;
-        let tested = |status: u8, at: &str| {
-            Planted::new("0", 0)
-                .timed(&format!(
-                    r#"if [ "$verb" = test ]; then {route}; else {TIMED}; fi"#
-                ))
-                .then(&format!(r#"[ "$verb" = test ] && exit {status}; exit 0"#))
-                .checkout(&root.path().join(at))
-        };
-        let (held, unheld) = (tested(0, "held"), tested(1, "unheld"));
-        let unbuilt = Planted::new("0", 1).checkout(&root.path().join("unbuilt"));
-        let (status, file) = benched(&asked(
-            &root.path().join("a"),
-            (&held, &held),
-            &["lobby-test"],
-        ));
-        assert_eq!(status, 0);
-        assert!(
-            file("verdicts.tsv").contains("lobby-test\tfirst\twall\t"),
-            "{}",
-            file("verdicts.tsv")
-        );
-        assert!(
-            root.path()
-                .join("a/into/candidate/projects/lobby/kiosk01.settings.yaml")
-                .is_file(),
-            "the seed's settings, though its build was not asked for"
-        );
-        let (status, file) = benched(&asked(
-            &root.path().join("b"),
-            (&unheld, &unheld),
-            &["lobby-test"],
-        ));
-        assert_eq!(status, 2);
-        assert!(!file("verdicts.tsv").contains("lobby-test\t"));
-        assert_eq!(
-            file("left-out.tsv"),
-            format!("scenario\tcause\nlobby-test\t{}\n", super::CLAIMS_FAILED)
-        );
-        assert!(
-            file("runs.tsv")
-                .lines()
-                .skip(1)
-                .all(|line| line.ends_with("\tclaims-failed"))
-        );
-        let (status, _) = benched(&asked(
-            &root.path().join("c"),
-            (&held, &unbuilt),
-            &["lobby-test"],
-        ));
-        assert_eq!(
-            status, 1,
-            "the candidate's build, which its test is seeded from, failed"
-        );
-    }
-
-    #[test]
-    fn a_test_that_asked_every_claim_is_measured_whatever_its_claims_say() {
-        // Technique: decision table over the exit status, the scenario's
-        // kind, the test's route and a failed step. Oracle: `atomos
-        // test`'s exit status 1 for claims that did not hold (docs/cli.md),
-        // and the timeline's outcomes.
-        use crate::process::Exit;
-        let event = |phase: &str, name: &str, outcome: Option<&str>| super::timeline::Timed {
-            route: "Test kiosk01.efi".to_owned(),
-            name: name.to_owned(),
-            phase: phase.to_owned(),
-            module: None,
-            outcome: outcome.map(str::to_owned),
-            began: 0.0,
-            took: 1.0,
-        };
-        let route = event("route", "Test kiosk01.efi", None);
-        let asked = event("other", "Wait for its answers", Some("ran"));
-        let broke = event("other", "Start the prober on 1 wire", Some("failed"));
-        let test = super::scenario::named("lobby-test").expect("named");
-        let build = super::scenario::named("lobby-cold").expect("named");
-        let whole = [route.clone(), asked.clone()];
-        assert!(super::completed(test, Exit::Code(1), &whole));
-        assert!(!super::completed(test, Exit::Code(1), &[route, broke]));
-        assert!(!super::completed(test, Exit::Code(1), &[asked]));
-        assert!(!super::completed(test, Exit::Code(2), &whole));
-        assert!(!super::completed(test, Exit::Signal(9), &whole));
-        assert!(!super::completed(build, Exit::Code(1), &whole));
-    }
-
-    #[test]
-    fn a_directory_whose_disk_cannot_hold_the_seeds_is_refused_before_anything_is_laid_out() {
-        // Technique: boundary values of the room -- one byte short of each
-        // seed and a run's copy, and exactly that -- and fault injection,
-        // a directory df cannot answer for. Oracle: the rule the bench
-        // keeps since a run filled a build machine's system disk: room for
-        // every seed it makes and one copy, or nothing written.
-        let into = Path::new("/srv/bench");
-        let seed = 6_u64 << 30;
-        assert!(super::roomy(into, (seed * 5, seed), 4).is_ok());
-        assert!(matches!(
-            super::roomy(into, (seed * 5 - 1, seed), 4),
-            Err(super::Error::Cramped { seeds: 4, need, .. }) if need == seed * 5
-        ));
-        let said = super::roomy(into, (seed, seed), 4)
-            .expect_err("cramped")
-            .to_string();
-        assert!(
-            said.starts_with("/srv/bench has 6 GiB free, and the bench's 4 seed(s)"),
-            "{said}"
-        );
-        assert!(super::roomy(into, (0, 0), 10).is_ok());
-        // Each project's build, and a tested build where a scenario tests.
-        let named = |names: &[&str]| -> Vec<&'static super::Scenario> {
-            names
-                .iter()
-                .map(|name| super::scenario::named(name).expect("named"))
-                .collect()
-        };
-        assert_eq!(super::seeds(&named(&["office-cold", "office-warm"])), 1);
-        assert_eq!(
-            super::seeds(&named(&["lobby-cold", "lobby-test", "studio-warm"])),
-            3
-        );
-        assert_eq!(super::seeds(&[]), 0);
-        // df answers for a directory there is, and not for one there is not.
-        let here = tempfile::tempdir().expect("a directory");
-        assert!(super::room(here.path()).expect("df answers") > 0);
-        assert!(matches!(
-            super::room(&here.path().join("nowhere")),
-            Err(super::Error::Roomless { .. })
-        ));
-        // As a person runs it: a tebibyte a seed fits no test's disk, and
-        // the refusal leaves the directory as it found it, empty.
-        let version = Planted::new("0", 0).checkout(&here.path().join("version"));
-        let mut cramped = asked(
-            &here.path().join("a"),
-            (&version, &version),
-            &["lobby-cold"],
-        );
-        cramped.seed_room = 1024 << 30;
-        let (status, _) = benched(&cramped);
-        assert_eq!(status, 1, "the bench could not run");
-        assert_eq!(
-            std::fs::read_dir(here.path().join("a/into"))
-                .expect("made")
-                .count(),
-            0,
-            "nothing laid out"
-        );
-    }
-
-    #[test]
-    fn the_command_line_reads_as_its_usage_says() {
-        // Technique: equivalence classes of the grammar, and boundary
-        // values of the counts, odd and even. Oracle: USAGE -- an even
-        // count from 6 to 50, the accepted list with its base -- and its
-        // statuses: 0 for help and the list, 3 for a usage error.
-        let words =
-            |line: &str| -> Vec<String> { line.split_whitespace().map(str::to_owned).collect() };
-        assert_eq!(read(&words("--list")), Ok(Command::List));
-        assert_eq!(read(&words("help")), Ok(Command::Help));
-        let Ok(Command::Run(asked)) = read(&words(
-            "--before /b --candidate /c --into /i --rounds 50 --warm-rounds 6 --scenario office-cold \
-             --accepted /l --base abc",
-        )) else {
-            panic!("a run");
-        };
-        assert_eq!((asked.rounds, asked.warm_rounds), (50, 6));
-        assert_eq!(asked.scenarios, ["office-cold"]);
-        assert_eq!(asked.before, Path::new("/b"));
-        assert_eq!(asked.deadline, super::DEADLINE);
-        assert_eq!(
-            asked.accepted,
-            Some((PathBuf::from("/l"), "abc".to_owned()))
-        );
-        let Ok(Command::Run(defaults)) = read(&words("--before /b --candidate /c --into /i"))
-        else {
-            panic!("a run");
-        };
-        assert_eq!(
-            (defaults.rounds, defaults.warm_rounds, defaults.accepted),
-            (6, 12, None),
-            "even counts, each version first as often"
-        );
-        assert_eq!(
-            defaults.seed_room,
-            6 << 30,
-            "the room four seeds took, a quarter each"
-        );
-        // The room a seed is counted as: whole gibibytes, 0 to 1024.
-        for (given, room) in [("0", 0), ("1024", 1024_u64 << 30)] {
-            let Ok(Command::Run(asked)) = read(&words(&format!(
-                "--before /b --candidate /c --into /i --seed-room {given}"
-            ))) else {
-                panic!("a run");
-            };
-            assert_eq!(asked.seed_room, room, "{given}");
-        }
-        for given in ["1025", "-1", "1.5", "six"] {
-            assert_eq!(
-                read(&words(&format!("--seed-room {given}"))),
-                Err(Misused::Room(given.to_owned())),
-                "{given}"
-            );
-        }
-        for unpaired in ["--accepted /l", "--base abc"] {
-            assert_eq!(
-                read(&words(&format!(
-                    "--before /b --candidate /c --into /i {unpaired}"
-                ))),
-                Err(Misused::Unpaired),
-                "{unpaired}"
-            );
-        }
-        assert_eq!(read(&words("--before /b")), Err(Misused::Unnamed));
-        assert_eq!(
-            read(&words("--before")),
-            Err(Misused::Unvalued("--before".to_owned()))
-        );
-        assert_eq!(
-            read(&words("--fast")),
-            Err(Misused::Option("--fast".to_owned()))
-        );
-        for count in ["4", "5", "7", "49", "51", "52", "0", "five"] {
-            assert!(
-                matches!(
-                    read(&words(&format!("--rounds {count}"))),
-                    Err(Misused::Count { .. })
-                ),
-                "{count}"
-            );
-        }
-        assert_eq!(
-            read(&words("--scenario nowhere")),
-            Err(Misused::Scenario("nowhere".to_owned()))
-        );
-        let listed = super::listed();
-        assert_eq!(
-            listed.lines().filter(|line| !line.starts_with(' ')).count(),
-            super::scenario::ALL.len()
-        );
-        assert!(
-            listed.contains("not measured until M3.198: the office's machines"),
-            "{listed}"
-        );
-        assert!(listed.contains(" --locked "), "{listed}");
-        assert_eq!(status(super::main(&words("help"))), 0);
-        assert_eq!(status(super::main(&words("--list"))), 0);
-        assert_eq!(status(super::main(&words("--fast"))), 3);
-    }
-
-    /// A planted `atomos` that a project needs an operator for: its
-    /// administrator made and its vault entries generated as asked,
-    /// `atomos validate` saying the refusals of the round's file,
-    /// `refused.<n>`, a build of the desks refused for their socket, and
-    /// every other command run only as the administrator, its passphrase
-    /// on its standard input.
-    const OPERATED: &str = r#"case "$verb" in
-  admin|vault) printf '%s\n' "$ATOMOS_ADMIN_KEY" >> keys.log; exit 0 ;;
-  validate)
-    n=$(cat rounds 2>/dev/null || echo 0); echo $((n + 1)) > rounds
-    [ -s "refused.$n" ] || exit 0
-    cat "refused.$n" >&2; exit 1 ;;
-esac
-case "$(tail -n 1 asked.log)" in "build desk.atomos.yaml "*) echo 'error: ./desk.atomos.yaml:9:14: the network staff is bound to no socket, and this image is stateless' >&2; exit 1 ;; esac
-[ -n "$ATOMOS_ADMIN_KEY" ] || exit 8
-read -r passphrase && [ ${#passphrase} = 39 ] || exit 9"#;
-
-    /// What the studio's `atomos validate` refuses, round by round, the
-    /// version before's with `more` besides.
-    fn studio_refusals(more: &str) -> [String; 2] {
-        [
-            format!(
-                "error[choice-not-written]: ./router.atomos.yaml: `updates.reachable_from` is \
-                 not written\nerror[choice-not-written]: ./files.atomos.yaml: it is not \
-                 written\nerror[choice-not-written]: ./intranet.atomos.yaml: it is not \
-                 written\nerror[finding-not-acknowledged]: ./desk.atomos.yaml: \
-                 warning[unbuilt-receiver] holds the build\n{more}"
-            ),
-            "error: ./router.atomos.yaml:33:17: the vault holds no entry called \
-             \"uplink-login\"\nerror: ./router.atomos.yaml:85:13: the vault holds no entry \
-             called \"dyndns-password\"\n"
-                .to_owned(),
-        ]
-    }
-
-    /// A planted version in `root` with the repository's studio, operated
-    /// by [`OPERATED`], its validation refusing as `refused` says.
-    fn studio(root: &Path, refused: &[String; 2]) -> PathBuf {
-        let checkout = Planted::new("0", 0)
-            .timed(&format!("{OPERATED}\n{TIMED}"))
-            .checkout(root);
-        let project = checkout.join("examples/studio");
-        let said = crate::process::Program::new("cp")
-            .arg("-a")
-            .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/studio"))
-            .arg(&project)
-            .output(atomos_testkit::timeout::Timeout::Start.duration())
-            .expect("copied");
-        assert!(said.exit.success());
-        for (round, refusals) in refused.iter().enumerate() {
-            std::fs::write(project.join(format!("refused.{round}")), refusals).expect("written");
-        }
-        checkout
-    }
-
-    #[test]
-    fn the_studio_is_operated_as_atomos_asks_and_measured_as_its_administrator() {
-        // Technique: example, the studio's refusals as atomos said them on
-        // a build machine. Oracle: the operator's rules (bench/operator.rs)
-        // -- each write where its refusal asks, the administrator's key in
-        // the run's own directory and removed when it is done, every
-        // command given the run's passphrase -- and the statuses.
-        let root = tempfile::tempdir().expect("a directory");
-        let version = studio(&root.path().join("version"), &studio_refusals(""));
-        let (status, file) = benched(&asked(root.path(), (&version, &version), &["studio-warm"]));
-        assert_eq!(status, 0, "{}", file("runs.tsv"));
-        assert!(file("verdicts.tsv").contains("studio-warm\tfirst\tcpu\t"));
-        let copy = root.path().join("into/candidate/projects/studio");
-        let read = |name: &str| std::fs::read_to_string(copy.join(name)).expect("read");
-        assert!(read("desk.atomos.yaml").contains("socket: pci-0000:00:03.0\n"));
-        assert!(
-            read("router.atomos.yaml")
-                .contains("updates: { reachable_from: [staff, servers, remote] }")
-        );
-        assert!(read("desk.atomos.yaml").contains("warning: unbuilt-receiver"));
-        let keys = read("keys.log");
-        assert!(
-            keys.lines().count() == 3
-                && keys.lines().all(|line| line
-                    == root
-                        .path()
-                        .join("into/candidate/operator/studio/id_atomos")
-                        .display()
-                        .to_string()),
-            "{keys}"
-        );
-        assert!(!root.path().join("into/candidate/operator").exists());
-        assert!(!root.path().join("into/before/operator").exists());
-    }
-
-    #[test]
-    fn a_version_that_asks_beyond_the_operator_s_data_fails_only_as_the_candidate() {
-        // Technique: fault injection, a refusal no write of the data
-        // answers, on either side. Oracle: the operator's rule -- the
-        // candidate's data answers all its `atomos` asks, the version
-        // before is operated as far as it reaches -- and the statuses: 1
-        // for the candidate, 2 for the version before, whose scenarios of
-        // the project are not compared.
-        let root = tempfile::tempdir().expect("a directory");
-        let good = studio(&root.path().join("good"), &studio_refusals(""));
-        let more = studio(
-            &root.path().join("more"),
-            &studio_refusals("error[choice-not-written]: ./lab.atomos.yaml: it is not written\n"),
-        );
-        let (status, file) = benched(&asked(
-            &root.path().join("a"),
-            (&more, &good),
-            &["studio-cold"],
-        ));
-        assert_eq!(status, 2);
-        assert_eq!(
-            file("left-out.tsv"),
-            format!("scenario\tcause\nstudio-cold\t{}\n", super::BEFORE_FAILED)
-        );
-        assert!(!root.path().join("a/into/before/projects/studio").exists());
-        let (status, file) = benched(&asked(
-            &root.path().join("b"),
-            (&good, &more),
-            &["studio-cold"],
-        ));
-        assert_eq!(status, 1);
-        assert_eq!(file("runs.tsv"), "", "stopped before any run");
-    }
-}
+mod tests;
