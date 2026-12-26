@@ -1014,13 +1014,14 @@ fn no_person_is_granted_a_graphics_card_and_udev_reads_the_rule() {
 
 // --- new hardware at a locked machine ----------------------------------
 
-/// Verifies: REQ-PERIPHERAL-20, decision 0310 ("The unit"; "The service dies"), the coordinator's
-/// ruling of 2026-12-24 03:21. Technique: equivalence partitioning -- a machine nobody sits at and
-/// one with a person's session. Oracle: the decision's list of what the unit is: started where the
-/// kernel holds new USB devices, in a network namespace of its own, root with no capability and no
-/// device, the system bus's and the readiness's sockets alone of `/run`, kept out of the
-/// out-of-memory killer's reach, its runtime directory kept until the machine stops, started again
-/// at once and, failed for good, the unit that opens every gate.
+/// Verifies: REQ-PERIPHERAL-20, decision 0310 ("The unit"; "The service
+/// dies"), the coordinator's rulings of 2026-12-24 03:21 and 10:05. Technique: equivalence
+/// partitioning -- a machine nobody sits at and one with a person's session. Oracle: the decision's
+/// list of what the unit is: started where the kernel holds new USB devices, in a network namespace
+/// of its own, root with no capability and no device, the readiness's socket alone of `/run` -- the
+/// system bus out of its reach (roadmap M4.176) --, kept out of the out-of-memory killer's reach,
+/// its runtime directory kept until the machine stops, started again at once and, failed for good,
+/// the unit that opens every gate.
 #[test]
 fn every_image_carries_the_admission_service_started_where_the_kernel_holds_new_devices() {
     let unit_at = |image: &Rootfs, name: &str| text(image, &format!("/etc/systemd/system/{name}"));
@@ -1030,11 +1031,21 @@ fn every_image_carries_the_admission_service_started_where_the_kernel_holds_new_
          users: [ada]\n",
         &common::sandboxes::Recording::default(),
     );
-    for (image, start) in [
-        (&server, "ExecStart=/usr/lib/atomos/atomos-hotplug serve\n"),
+    // Of the machine's `/run`, systemd's readiness socket, and seated
+    // systemd's user database's, which names the relay's account (decision
+    // 0317).
+    let notify = "BindReadOnlyPaths=-/run/systemd/notify";
+    let user_database = "BindReadOnlyPaths=/run/systemd/userdb/io.systemd.Multiplexer";
+    for (image, start, seen) in [
+        (
+            &server,
+            "ExecStart=/usr/lib/atomos/atomos-hotplug serve\n",
+            &[notify][..],
+        ),
         (
             &desk,
             "ExecStart=/usr/lib/atomos/atomos-hotplug serve --seat seat0\n",
+            &[notify, user_database][..],
         ),
     ] {
         let unit = unit_at(image, "atomos-hotplug.service");
@@ -1052,8 +1063,6 @@ fn every_image_carries_the_admission_service_started_where_the_kernel_holds_new_
             "RuntimeDirectoryMode=0700\n",
             "ReadWritePaths=/sys/devices /sys/bus/usb/drivers_probe\n",
             "TemporaryFileSystem=/run\n",
-            "BindReadOnlyPaths=-/run/dbus/system_bus_socket\n",
-            "BindReadOnlyPaths=-/run/systemd/notify\n",
             "OOMScoreAdjust=-1000\n",
             "RestrictAddressFamilies=AF_UNIX AF_NETLINK\n",
             "PrivateNetwork=yes\n",
@@ -1062,6 +1071,16 @@ fn every_image_carries_the_admission_service_started_where_the_kernel_holds_new_
         ] {
             assert!(unit.contains(wanted), "{wanted:?} in:\n{unit}");
         }
+        let shown: Vec<&str> = unit
+            .lines()
+            .filter(|line| line.starts_with("BindReadOnlyPaths="))
+            .collect();
+        assert_eq!(shown, seen, "{unit}");
+        assert_eq!(
+            unit.contains("After=systemd-userdbd.socket\n"),
+            seen.len() == 2,
+            "{unit}"
+        );
         let opening = unit_at(image, "atomos-hotplug-open.service");
         for wanted in [
             "ExecStart=/usr/lib/atomos/atomos-hotplug open\n",
@@ -1079,8 +1098,134 @@ fn every_image_carries_the_admission_service_started_where_the_kernel_holds_new_
     }
 }
 
+/// Verifies: REQ-PERIPHERAL-132, roadmap M4.176. Technique: equivalence partitioning -- a machine
+/// nobody sits at and one with a person's session. Oracle: the M4.176 brief: the relay of logind's
+/// word, where a person sits at the machine alone, as an account of its own with no capability,
+/// local sockets alone, the first of its own PID namespace, of `/run` the system bus's socket,
+/// logind's sessions and the service's socket's directory alone, started again whatever ended it.
+#[test]
+fn where_a_person_sits_the_relay_hears_logind_as_an_account_of_its_own() {
+    let unit_at = |image: &Rootfs, name: &str| text(image, &format!("/etc/systemd/system/{name}"));
+    let server = build("", &Nothing);
+    let desk = build(
+        "users:\n  - name: ada\n    service: false\n    shell: /bin/bash\ndesktop:\n  \
+         users: [ada]\n",
+        &common::sandboxes::Recording::default(),
+    );
+    // The admission service's units of each image: the relay where a
+    // person sits at it alone.
+    let written = |image: &Rootfs| -> Vec<String> {
+        image
+            .under("/etc/systemd/system")
+            .into_iter()
+            .filter_map(|(path, _)| path.strip_prefix("etc/systemd/system/"))
+            .filter(|name| name.starts_with("atomos-hotplug") && !name.contains('/'))
+            .map(str::to_owned)
+            .collect()
+    };
+    assert_eq!(
+        written(&server),
+        ["atomos-hotplug-open.service", "atomos-hotplug.service"]
+    );
+    assert_eq!(
+        written(&desk),
+        [
+            "atomos-hotplug-open.service",
+            "atomos-hotplug-relay.service",
+            "atomos-hotplug-sleep.service",
+            "atomos-hotplug.service"
+        ]
+    );
+    let relay = unit_at(&desk, "atomos-hotplug-relay.service");
+    for wanted in [
+        "ExecStart=/usr/lib/atomos/atomos-hotplug relay --seat seat0\n",
+        "ConditionKernelCommandLine=usbcore.authorized_default=0\n",
+        "After=atomos-hotplug.service systemd-logind.service dbus.service\n",
+        "Before=systemd-user-sessions.service\n",
+        "Restart=always\n",
+        "RestartSec=100ms\n",
+        "RestartMaxDelaySec=5s\n",
+        "User=atomos-hotplug-relay\n",
+        "Group=atomos-hotplug-relay\n",
+        "PrivatePIDs=yes\n",
+        "TemporaryFileSystem=/run\n",
+        "RestrictAddressFamilies=AF_UNIX\n",
+        "PrivateNetwork=yes\n",
+        "CapabilityBoundingSet=\n",
+    ] {
+        assert!(relay.contains(wanted), "{wanted:?} in:\n{relay}");
+    }
+    // Of the machine's `/run`: the system bus's socket, logind's sessions
+    // and the admission service's socket's directory, each needed.
+    let shown: Vec<&str> = relay
+        .lines()
+        .filter(|line| line.starts_with("BindReadOnlyPaths="))
+        .collect();
+    assert_eq!(
+        shown,
+        [
+            "BindReadOnlyPaths=/run/dbus/system_bus_socket",
+            "BindReadOnlyPaths=/run/systemd/sessions",
+            "BindReadOnlyPaths=/run/atomos-hotplug/relay",
+        ],
+        "{relay}"
+    );
+    let passwd = text(&desk, "/etc/passwd");
+    assert!(
+        passwd
+            .lines()
+            .any(|line| line.starts_with("atomos-hotplug-relay:")),
+        "{passwd}"
+    );
+}
+
+/// Verifies: REQ-PERIPHERAL-17, REQ-PERIPHERAL-132, roadmap M4.176. Technique: equivalence
+/// partitioning -- a machine nobody sits at and one with a person's session. Oracle: the
+/// coordinator's ruling of 2026-12-26 on the review's finding 1: a oneshot before `sleep.target`
+/// in the relay's account that asks the service for the round of the sleep, bounded, with neither
+/// root nor polkit; of `/run` the service's socket's directory alone.
+#[test]
+fn where_a_person_sits_the_sleep_waits_for_the_round_of_the_sleep() {
+    let unit_at = |image: &Rootfs, name: &str| text(image, &format!("/etc/systemd/system/{name}"));
+    let desk = build(
+        "users:\n  - name: ada\n    service: false\n    shell: /bin/bash\ndesktop:\n  \
+         users: [ada]\n",
+        &common::sandboxes::Recording::default(),
+    );
+    let sleep = unit_at(&desk, "atomos-hotplug-sleep.service");
+    for wanted in [
+        "ExecStart=/usr/lib/atomos/atomos-hotplug sleep\n",
+        "Type=oneshot\n",
+        "ConditionKernelCommandLine=usbcore.authorized_default=0\n",
+        "After=atomos-hotplug.service\n",
+        "Before=sleep.target\n",
+        "WantedBy=sleep.target\n",
+        "TimeoutStartSec=10s\n",
+        "User=atomos-hotplug-relay\n",
+        "PrivatePIDs=yes\n",
+        "RestrictAddressFamilies=AF_UNIX\n",
+        "PrivateNetwork=yes\n",
+        "CapabilityBoundingSet=\n",
+    ] {
+        assert!(sleep.contains(wanted), "{wanted:?} in:\n{sleep}");
+    }
+    let shown: Vec<&str> = sleep
+        .lines()
+        .filter(|line| line.starts_with("BindReadOnlyPaths="))
+        .collect();
+    assert_eq!(
+        shown,
+        ["BindReadOnlyPaths=/run/atomos-hotplug/relay"],
+        "{sleep}"
+    );
+    assert!(
+        !sleep.contains("Restart=always"),
+        "run once a sleep: {sleep}"
+    );
+}
+
 /// Verifies: decision 0310 ("The unit"), the review of admissionport
-/// (finding 4). Requirement: the admission service and its opening are held
+/// (finding 4), roadmap M4.176. Requirement: the admission service, its opening and its relay are held
 /// under ceilings that are their scores and the room a systemd update moving
 /// a weight needs, no more -- a ceiling far above the score lets a
 /// regression that adds weight pass `hardening:confined/<unit>`. Technique:
@@ -1090,11 +1235,20 @@ fn every_image_carries_the_admission_service_started_where_the_kernel_holds_new_
 #[test]
 #[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
 fn systemd_analyze_scores_the_admission_units_just_under_their_ceilings() {
-    use expectations::{ADMISSION_EXPOSURE, ADMISSION_UNIT, OPENING_EXPOSURE, OPENING_UNIT};
-    let image = build("", &Nothing);
+    use expectations::{
+        ADMISSION_EXPOSURE, ADMISSION_UNIT, OPENING_EXPOSURE, OPENING_UNIT, RELAY_EXPOSURE,
+        RELAY_UNIT, SLEEP_EXPOSURE, SLEEP_UNIT,
+    };
+    let image = build(
+        "users:\n  - name: ada\n    service: false\n    shell: /bin/bash\ndesktop:\n  \
+         users: [ada]\n",
+        &Recording::default(),
+    );
     for (unit, ceiling) in [
         (ADMISSION_UNIT, ADMISSION_EXPOSURE),
         (OPENING_UNIT, OPENING_EXPOSURE),
+        (RELAY_UNIT, RELAY_EXPOSURE),
+        (SLEEP_UNIT, SLEEP_EXPOSURE),
     ] {
         let unit = format!("{unit}.service");
         let (passes, score, said) =

@@ -3,20 +3,21 @@
 //! What `atomos-hotplug` does run as a program, and its run driven by a
 //! test (decision 0310): it says its version; it refuses words it does not
 //! take; it decides what a machine started with before it says it is up;
-//! a round follows every announcement; and with a seat whose bus cannot
-//! be reached, nobody is present and it says so.
+//! a round follows every announcement; and with a seat whose relay is not
+//! connected, nobody is present and it says so. What the relay tells it is
+//! the integration test's (`tests/relayed.rs`).
 
 mod common;
 
 use std::io::Write as _;
-use std::os::fd::{AsFd, BorrowedFd};
 use std::os::unix::net::UnixStream;
 use std::sync::mpsc;
 
 use atomos_hotplug::kernel;
-use atomos_hotplug::program::{self, Announcements, Ended, Places, Stop};
+use atomos_hotplug::program::{self, Ended};
 use atomos_testkit::timeout::Timeout;
 
+use common::run::{Asked, Told, heard_now, heard_until, places, seated, serving, switched};
 use common::{KEYBOARD, Machine, STICK};
 
 /// Verifies: REQ-PERIPHERAL-19. Technique: partition. Oracle: specification.
@@ -38,7 +39,13 @@ fn the_program_says_its_version_and_the_commit_it_was_built_from() {
 /// Equivalence partitioning of the words it is given; its usage, said, and exit status 2.
 #[test]
 fn words_it_does_not_take_are_refused_with_its_usage() {
-    for words in [&[][..], &["serve", "--seat"][..], &["close"][..]] {
+    for words in [
+        &[][..],
+        &["serve", "--seat"][..],
+        &["relay"][..],
+        &["relay", "seat0"][..],
+        &["close"][..],
+    ] {
         let out = atomos_testkit::run::Run::new(env!("CARGO_BIN_EXE_atomos-hotplug"))
             .args(words)
             .output()
@@ -46,132 +53,35 @@ fn words_it_does_not_take_are_refused_with_its_usage() {
         assert_eq!(out.status.code(), Some(2), "{words:?}");
         assert_eq!(
             String::from_utf8_lossy(&out.stderr),
-            "<3>atomos-hotplug: it is run as `atomos-hotplug serve [--seat <seat>]` or `atomos-hotplug open`\n"
+            "<3>atomos-hotplug: it is run as `atomos-hotplug serve [--seat <seat>]`, \
+             `atomos-hotplug relay --seat <seat>`, `atomos-hotplug sleep` or `atomos-hotplug open`\n"
         );
     }
 }
 
-/// A test's announcements: a socket the test writes a byte to.
-struct Told(UnixStream);
-
-impl AsFd for Told {
-    fn as_fd(&self) -> BorrowedFd<'_> {
-        self.0.as_fd()
-    }
-}
-
-impl Announcements for Told {
-    /// A byte read is a round due; the test's end of the socket closed ends
-    /// the run, as a socket the kernel no longer serves would.
-    fn drained(&self) -> Result<bool, kernel::Error> {
-        let mut byte = [0_u8; 1];
-        // Woken by logind alone, nothing waits here: read without waiting.
-        self.0.set_nonblocking(true).map_err(|_| closed())?;
-        match std::io::Read::read(&mut &self.0, &mut byte) {
-            Ok(0) => Err(closed()),
-            // `n`: an announcement of a device of another bus.
-            Ok(_) => Ok(byte != *b"n"),
-            Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => Ok(false),
-            Err(_) => Err(closed()),
-        }
-    }
-}
-
-/// A test's stop: a socket the test writes a byte to, asking the run to
-/// end.
-struct Asked(UnixStream);
-
-impl AsFd for Asked {
-    fn as_fd(&self) -> BorrowedFd<'_> {
-        self.0.as_fd()
-    }
-}
-
-impl Stop for Asked {
-    fn asked(&self) -> bool {
-        let mut byte = [0_u8; 1];
-        std::io::Read::read(&mut &self.0, &mut byte).is_ok_and(|read| read == 1)
-    }
-}
-
-/// The test's end of the socket closed, as the run is told it.
-fn closed() -> kernel::Error {
-    kernel::Error::Read(atomos_syscall_process::Errno::PIPE)
-}
-
-/// Reads `heard` into `journal` until it contains `wanted`, or the test's
-/// patience is spent: whether it does.
-fn heard_until(heard: &mpsc::Receiver<Vec<u8>>, journal: &mut String, wanted: &str) -> bool {
-    let deadline = std::time::Instant::now() + Timeout::Answer.duration();
-    while !journal.contains(wanted) {
-        let left = deadline.saturating_duration_since(std::time::Instant::now());
-        match heard.recv_timeout(left) {
-            Ok(bytes) => journal.push_str(&String::from_utf8_lossy(&bytes)),
-            Err(_) => return false,
-        }
-    }
-    true
-}
-
-/// The places of `machine`, with a bus nobody listens on.
-fn places(machine: &Machine) -> Places {
-    Places {
-        sys: machine.sys(),
-        runtime: machine.runtime(),
-        modules: machine.modules(),
-        bus: atomos_testkit::bus::CLOSED.to_owned(),
-    }
-}
-
-/// Waits until the interface `name` on `port` is switched to `wanted`.
-fn switched(machine: &Machine, port: &str, name: &str, wanted: &str) -> bool {
-    let deadline = std::time::Instant::now() + Timeout::Answer.duration();
-    while std::time::Instant::now() < deadline {
-        if machine.switch(port, name) == wanted {
-            return true;
-        }
-        std::thread::yield_now();
-    }
-    false
-}
-
 /// Verifies: REQ-PERIPHERAL-1, REQ-PERIPHERAL-16. Technique: state-transition. Oracle: specification.
 /// State transition of a run -- started, ready, a device announced; decision 0310: a machine with
-/// no local session is locked at every moment, and a seat whose logind cannot be reached is too.
+/// no local session is locked at every moment, and a seat no relay tells of is too, which it says.
 #[test]
 fn a_run_decides_what_it_started_with_and_each_device_announced() {
-    for seat in [None, Some("seat0")] {
+    for seat in [false, true] {
         let machine = Machine::new();
         machine.plug("1-1", KEYBOARD, false);
-        let (wake, told) = UnixStream::pair().expect("a pair");
-        let (ready, readied) = mpsc::channel();
-        let (said, heard) = mpsc::channel::<Vec<u8>>();
-        let places = places(&machine);
-        std::thread::spawn(move || {
-            let mut journal = Journal(said);
-            let (_ask, stop) = UnixStream::pair().expect("a pair");
-            program::serve(
-                &places,
-                seat,
-                &Told(told),
-                &Asked(stop),
-                None,
-                &mut || ready.send(()).expect("told"),
-                &mut journal,
-            );
-        });
-        readied
-            .recv_timeout(Timeout::Answer.duration())
-            .expect("ready");
-        let mut wake = wake;
+        let places = if seat {
+            seated(&machine, Some(common::run::own(&machine)))
+        } else {
+            places(&machine)
+        };
+        let (said, heard) = mpsc::channel();
+        let mut run = serving(places, said);
         // The keyboard configured at the start: its interface comes with the
         // next round.
-        wake.write_all(b"x").expect("announced");
+        run.announce();
         assert!(switched(&machine, "1-1", "1-1:1.0", "1"), "{seat:?}");
         machine.plug("1-2", STICK, false);
-        wake.write_all(b"x").expect("announced");
+        run.announce();
         assert!(switched(&machine, "1-2", "1-2", "1"));
-        wake.write_all(b"x").expect("announced");
+        run.announce();
         let mut journal = String::new();
         assert!(
             heard_until(
@@ -182,310 +92,15 @@ fn a_run_decides_what_it_started_with_and_each_device_announced() {
             "{journal}"
         );
         assert!(journal.contains("the machine is locked"), "{journal}");
-        if seat.is_some() {
-            assert!(journal.contains("<4>atomos-hotplug: logind cannot be reached, so nobody counts as present until it is"), "{journal}");
-        }
-        assert_eq!(machine.switch("1-2", "1-2:1.0"), "0");
-        drop(wake);
-    }
-}
-
-/// Verifies: REQ-PERIPHERAL-2, REQ-PERIPHERAL-16. Technique: state-transition. Oracle: specification.
-/// State transition of a run on a seat -- logind heard and unlocked, then gone; decision 0310: an
-/// unlocked machine admits at once; where logind cannot be heard, nobody is present.
-#[test]
-fn a_run_on_a_seat_admits_at_once_while_unlocked_and_nothing_once_logind_is_gone() {
-    use atomos_testkit::bus::{Bus, Configuration};
-    let bus = Bus::configured(
-        "hotplug-run",
-        Configuration::system().owning(atomos_hotplug::presence::logind::LOGIND),
-    );
-    let logind = common::logind::Logind::start(&bus, common::logind::Seat::unlocked());
-    let machine = Machine::new();
-    machine.plug("1-2", STICK, false);
-    let (wake, told) = UnixStream::pair().expect("a pair");
-    let (ready, readied) = mpsc::channel();
-    let (said, heard) = mpsc::channel::<Vec<u8>>();
-    let places = Places {
-        bus: bus.address().to_owned(),
-        ..places(&machine)
-    };
-    std::thread::spawn(move || {
-        let mut journal = Journal(said);
-        let (_ask, stop) = UnixStream::pair().expect("a pair");
-        program::serve(
-            &places,
-            Some("seat0"),
-            &Told(told),
-            &Asked(stop),
-            None,
-            &mut || ready.send(()).expect("told"),
-            &mut journal,
-        );
-    });
-    readied
-        .recv_timeout(Timeout::Answer.duration())
-        .expect("ready");
-    let mut wake = wake;
-    wake.write_all(b"x").expect("announced");
-    assert!(
-        switched(&machine, "1-2", "1-2:1.0", "1"),
-        "admitted at once"
-    );
-    // A keyboard configured while unlocked; logind gone before its
-    // interface is decided: the round that finds logind gone admits it as
-    // a locked machine does, asking logind no more.
-    machine.plug("1-4", KEYBOARD, false);
-    wake.write_all(b"x").expect("announced");
-    assert!(switched(&machine, "1-4", "1-4", "1"));
-    logind.stop();
-    machine.plug("1-3", STICK, false);
-    let deadline = std::time::Instant::now() + Timeout::Answer.duration();
-    let mut journal = String::new();
-    while std::time::Instant::now() < deadline && !journal.contains("logind cannot be heard") {
-        wake.write_all(b"x").expect("announced");
-        journal.extend(
-            heard
-                .try_iter()
-                .map(|bytes| String::from_utf8_lossy(&bytes).into_owned()),
-        );
-        std::thread::yield_now();
-    }
-    assert!(journal.contains("<4>atomos-hotplug: logind cannot be heard, so nobody counts as present until it is again"), "{journal}");
-    wake.write_all(b"x").expect("announced");
-    assert!(switched(&machine, "1-3", "1-3", "1"));
-    wake.write_all(b"x").expect("announced");
-    assert!(
-        heard_until(
-            &heard,
-            &mut journal,
-            "the USB 1-3:1.0 is held while the machine is locked"
-        ),
-        "{journal}"
-    );
-    assert_eq!(machine.switch("1-3", "1-3:1.0"), "0");
-    assert_eq!(machine.switch("1-4", "1-4:1.0"), "1");
-    drop(wake);
-}
-
-/// A run of the service at `places` for `seat` on a thread, once it said
-/// it is ready: the test's end of its announcements, its journal, and the
-/// thread, which ends once that end is closed.
-fn serving(
-    places: Places,
-    seat: Option<&'static str>,
-) -> (
-    UnixStream,
-    mpsc::Receiver<Vec<u8>>,
-    std::thread::JoinHandle<()>,
-) {
-    let (wake, told) = UnixStream::pair().expect("a pair");
-    let (ready, readied) = mpsc::channel();
-    let (said, heard) = mpsc::channel::<Vec<u8>>();
-    let thread = std::thread::spawn(move || {
-        let mut journal = Journal(said);
-        let (_ask, stop) = UnixStream::pair().expect("a pair");
-        program::serve(
-            &places,
-            seat,
-            &Told(told),
-            &Asked(stop),
-            None,
-            &mut || ready.send(()).expect("told"),
-            &mut journal,
-        );
-    });
-    readied
-        .recv_timeout(Timeout::Answer.duration())
-        .expect("ready");
-    (wake, heard, thread)
-}
-
-/// Verifies: REQ-PERIPHERAL-5, REQ-PERIPHERAL-11. Technique: state-transition. Oracle: specification.
-/// The service started again: at an unlocked desk nothing changes, a new
-/// device works at once; after a lock it heard, the lock still holds until
-/// it is shown and taken away -- the latch is kept in the runtime directory
-/// (the coordinator, 2026-12-23, decision 0310's question 3).
-#[test]
-fn a_restart_keeps_the_latch_as_it_was() {
-    use std::sync::atomic::Ordering;
-
-    use atomos_testkit::bus::{Bus, Configuration};
-    let bus = Bus::configured(
-        "hotplug-again",
-        Configuration::system().owning(atomos_hotplug::presence::logind::LOGIND),
-    );
-    let seat = common::logind::Seat::unlocked();
-    let logind = common::logind::Logind::start(&bus, seat.clone());
-    let machine = Machine::new();
-    let places = Places {
-        bus: bus.address().to_owned(),
-        ..places(&machine)
-    };
-    // Unlocked, ended, started again: still unlocked.
-    let (wake, _, thread) = serving(places.clone(), Some("seat0"));
-    drop(wake);
-    thread.join().expect("ended");
-    let (mut wake, heard, thread) = serving(places.clone(), Some("seat0"));
-    let mut journal = String::new();
-    assert!(
-        heard_until(&heard, &mut journal, "the machine is unlocked"),
-        "{journal}"
-    );
-    machine.plug("1-2", STICK, false);
-    wake.write_all(b"x").expect("announced");
-    assert!(switched(&machine, "1-2", "1-2", "1"));
-    wake.write_all(b"x").expect("announced");
-    assert!(switched(&machine, "1-2", "1-2:1.0", "1"), "at once");
-    // Locked, heard, ended, started again: still locked.
-    logind.send(common::logind::lock());
-    assert!(
-        heard_until(&heard, &mut journal, "the machine is locked"),
-        "{journal}"
-    );
-    drop(wake);
-    thread.join().expect("ended");
-    machine.plug("1-3", STICK, false);
-    let (mut wake, heard, thread) = serving(places, Some("seat0"));
-    let mut journal = String::new();
-    wake.write_all(b"x").expect("announced");
-    assert!(
-        heard_until(
-            &heard,
-            &mut journal,
-            "the USB 1-3:1.0 is held while the machine is locked"
-        ),
-        "{journal}"
-    );
-    seat.locked.store(true, Ordering::SeqCst);
-    logind.send(common::logind::hint(true));
-    seat.locked.store(false, Ordering::SeqCst);
-    logind.send(common::logind::hint(false));
-    assert!(
-        heard_until(&heard, &mut journal, "the machine is unlocked"),
-        "{journal}"
-    );
-    machine.plug("1-4", STICK, false);
-    wake.write_all(b"x").expect("announced");
-    assert!(switched(&machine, "1-4", "1-4", "1"));
-    wake.write_all(b"x").expect("announced");
-    assert!(switched(&machine, "1-4", "1-4:1.0", "1"), "{journal}");
-    assert_eq!(
-        machine.switch("1-3", "1-3:1.0"),
-        "0",
-        "it came while locked"
-    );
-    drop(wake);
-    thread.join().expect("ended");
-    logind.stop();
-}
-
-/// Verifies: REQ-PERIPHERAL-18, REQ-PERIPHERAL-17. Technique: state-transition. Oracle: specification.
-/// Sleep: the run holds a `delay` inhibitor, lets it go only after the
-/// round that remembers what is admitted as the machine goes to sleep, and
-/// takes it again once it woke; a stick that comes back as the machine
-/// wakes is what was there -- the owner's rule, items 2 and 4.
-#[test]
-fn a_run_lets_the_sleep_wait_until_it_remembered_what_was_there() {
-    use std::sync::atomic::Ordering;
-
-    use atomos_testkit::bus::{Bus, Configuration};
-    let bus = Bus::configured(
-        "hotplug-sleep",
-        Configuration::system().owning(atomos_hotplug::presence::logind::LOGIND),
-    );
-    let seat = common::logind::Seat::unlocked();
-    let logind = common::logind::Logind::start(&bus, seat.clone());
-    let machine = Machine::new();
-    machine.plug("1-2", STICK, false);
-    let places = Places {
-        bus: bus.address().to_owned(),
-        ..places(&machine)
-    };
-    let (mut wake, heard, thread) = serving(places, Some("seat0"));
-    // Taken once the run is ready.
-    let deadline = std::time::Instant::now() + Timeout::Answer.duration();
-    while seat.inhibited() < 1 && std::time::Instant::now() < deadline {
-        std::thread::yield_now();
-    }
-    assert_eq!(seat.inhibited(), 1, "held from the start");
-    wake.write_all(b"x").expect("announced");
-    assert!(switched(&machine, "1-2", "1-2:1.0", "1"));
-    seat.sleeping.store(true, Ordering::SeqCst);
-    logind.send(common::logind::sleep(true));
-    let deadline = std::time::Instant::now() + Timeout::Answer.duration();
-    while !seat.let_go() && std::time::Instant::now() < deadline {
-        std::thread::yield_now();
-    }
-    assert!(seat.let_go(), "let go");
-    // Let go only once the round of the sleep said so: said already, not
-    // waited for.
-    let journal: String = heard
-        .try_iter()
-        .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
-        .collect();
-    assert!(
-        journal.contains("the machine is locked"),
-        "let go before the round of the sleep: {journal}"
-    );
-    // Woken: the stick comes back on its port, the same.
-    machine.unplug("1-2");
-    machine.plug("1-2", STICK, false);
-    seat.sleeping.store(false, Ordering::SeqCst);
-    logind.send(common::logind::sleep(false));
-    wake.write_all(b"x").expect("announced");
-    assert!(switched(&machine, "1-2", "1-2", "1"));
-    wake.write_all(b"x").expect("announced");
-    assert!(switched(&machine, "1-2", "1-2:1.0", "1"), "what was there");
-    let deadline = std::time::Instant::now() + Timeout::Answer.duration();
-    while seat.inhibited() < 2 && std::time::Instant::now() < deadline {
-        std::thread::yield_now();
-    }
-    assert_eq!(seat.inhibited(), 2, "taken again after the wake");
-    drop(wake);
-    thread.join().expect("ended");
-    logind.stop();
-}
-
-/// Verifies: REQ-PERIPHERAL-17. Technique: fault-injection. Oracle: specification.
-/// logind refusing the inhibitor, or answering in a shape it never gives:
-/// said once, and the run goes on.
-#[test]
-fn a_refused_inhibitor_is_said_once() {
-    use atomos_testkit::bus::{Bus, Configuration};
-    for garbled in ["Inhibit", "Inhibit's answer"] {
-        let bus = Bus::configured(
-            "hotplug-refused",
-            Configuration::system().owning(atomos_hotplug::presence::logind::LOGIND),
-        );
-        let seat = common::logind::Seat::unlocked();
-        *seat.garbled.lock().expect("the seat") = Some(garbled);
-        let logind = common::logind::Logind::start(&bus, seat.clone());
-        let machine = Machine::new();
-        let places = Places {
-            bus: bus.address().to_owned(),
-            ..places(&machine)
-        };
-        let (mut wake, heard, thread) = serving(places, Some("seat0"));
-        machine.plug("1-2", STICK, false);
-        for _ in 0..2 {
-            wake.write_all(b"x").expect("announced");
-        }
-        assert!(switched(&machine, "1-2", "1-2:1.0", "1"), "{garbled}");
-        drop(wake);
-        thread.join().expect("ended");
-        let journal: String = heard
-            .try_iter()
-            .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
-            .collect();
         assert_eq!(
-            journal
-                .matches("logind lets nothing delay the sleep")
-                .count(),
-            1,
-            "{garbled}: {journal}"
+            journal.contains(
+                "<6>atomos-hotplug: nobody counts as present until the relay tells what logind says"
+            ),
+            seat,
+            "{journal}"
         );
-        logind.stop();
+        assert_eq!(machine.switch("1-2", "1-2:1.0"), "0");
+        assert_eq!(run.end(), Ended::Failed);
     }
 }
 
@@ -496,11 +111,11 @@ fn a_refused_inhibitor_is_said_once() {
 #[test]
 fn an_announcement_of_another_bus_makes_no_round() {
     let machine = Machine::new();
-    let (mut wake, _, thread) = serving(places(&machine), None);
+    let (said, _heard) = mpsc::channel();
+    let mut run = serving(places(&machine), said);
     machine.plug("1-2", STICK, false);
-    wake.write_all(b"n").expect("announced");
-    drop(wake);
-    thread.join().expect("ended");
+    run.wake.write_all(b"n").expect("announced");
+    run.end();
     assert_eq!(machine.switch("1-2", "1-2"), "0", "no round");
 }
 
@@ -511,96 +126,20 @@ fn a_latch_that_cannot_be_kept_is_said_once() {
     let machine = Machine::new();
     std::fs::create_dir_all(machine.runtime()).expect("its runtime directory");
     std::fs::write(machine.runtime().join(program::PRESENCE), "").expect("a file in its place");
-    let (mut wake, heard, thread) = serving(places(&machine), None);
+    let (said, heard) = mpsc::channel();
+    let mut run = serving(places(&machine), said);
     machine.plug("1-2", STICK, false);
     for _ in 0..2 {
-        wake.write_all(b"x").expect("announced");
+        run.announce();
     }
     assert!(switched(&machine, "1-2", "1-2", "1"));
-    drop(wake);
-    thread.join().expect("ended");
-    let journal: String = heard
-        .try_iter()
-        .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
-        .collect();
+    run.end();
+    let journal = heard_now(&heard);
     assert_eq!(
         journal.matches("the latch cannot be kept").count(),
         1,
         "{journal}"
     );
-}
-
-/// Verifies: REQ-PERIPHERAL-16. Technique: fault-injection. Oracle: specification.
-/// The system bus gone while the run waits: logind can no longer be heard,
-/// which is said, and nobody counts as present; the run goes on.
-#[test]
-fn a_bus_gone_while_the_run_waits_is_said_and_nobody_is_present() {
-    use atomos_testkit::bus::{Bus, Configuration};
-    let mut bus = Bus::configured(
-        "hotplug-gone",
-        Configuration::system().owning(atomos_hotplug::presence::logind::LOGIND),
-    );
-    let seat = common::logind::Seat::unlocked();
-    let logind = common::logind::Logind::start(&bus, seat.clone());
-    let machine = Machine::new();
-    let (wake, told) = UnixStream::pair().expect("a pair");
-    let (ready, readied) = mpsc::channel();
-    let (said, heard) = mpsc::channel::<Vec<u8>>();
-    let places = Places {
-        bus: bus.address().to_owned(),
-        ..places(&machine)
-    };
-    std::thread::spawn(move || {
-        let mut journal = Journal(said);
-        let (_ask, stop) = UnixStream::pair().expect("a pair");
-        program::serve(
-            &places,
-            Some("seat0"),
-            &Told(told),
-            &Asked(stop),
-            None,
-            &mut || ready.send(()).expect("told"),
-            &mut journal,
-        );
-    });
-    readied
-        .recv_timeout(Timeout::Answer.duration())
-        .expect("ready");
-    let mut journal = String::new();
-    assert!(
-        heard_until(&heard, &mut journal, "the machine is unlocked"),
-        "{journal}"
-    );
-    // Its inhibitor handed out: nothing of logind's is in flight.
-    let deadline = std::time::Instant::now() + Timeout::Answer.duration();
-    while seat.inhibited() < 1 && std::time::Instant::now() < deadline {
-        std::thread::yield_now();
-    }
-    assert_eq!(seat.inhibited(), 1);
-    bus.stop();
-    assert!(
-        heard_until(
-            &heard,
-            &mut journal,
-            "<4>atomos-hotplug: logind cannot be heard, so nobody counts as present until it is again"
-        ),
-        "{journal}"
-    );
-    machine.plug("1-2", STICK, false);
-    let mut wake = wake;
-    wake.write_all(b"x").expect("announced");
-    assert!(switched(&machine, "1-2", "1-2", "1"));
-    wake.write_all(b"x").expect("announced");
-    assert!(
-        heard_until(
-            &heard,
-            &mut journal,
-            "the USB 1-2:1.0 is held while the machine is locked"
-        ),
-        "{journal}"
-    );
-    drop(wake);
-    logind.stop();
 }
 
 /// Verifies: REQ-PERIPHERAL-11. Technique: fault-injection. Oracle: specification.
@@ -666,145 +205,6 @@ fn kernel_tables_of_another_form_are_said_and_match_nothing() {
     );
 }
 
-/// A journal a test reads from another thread.
-struct Journal(mpsc::Sender<Vec<u8>>);
-
-impl std::io::Write for Journal {
-    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-        let _ = self.0.send(bytes.to_vec());
-        Ok(bytes.len())
-    }
-
-    fn flush(&mut self) -> std::io::Result<()> {
-        Ok(())
-    }
-}
-
-/// Verifies: REQ-PERIPHERAL-17, REQ-PERIPHERAL-5. Technique: state-transition. Oracle: specification.
-/// logind says the machine goes to sleep while the run's call for the
-/// inhibitor waits: what came is read already, and no wait would wake for
-/// it -- the round of the sleep runs at once, and the inhibitor is let go.
-#[test]
-fn a_sleep_said_while_the_inhibitor_is_asked_for_is_heard_at_once() {
-    use std::sync::atomic::Ordering;
-
-    use atomos_testkit::bus::{Bus, Configuration};
-    let bus = Bus::configured(
-        "hotplug-midcall",
-        Configuration::system().owning(atomos_hotplug::presence::logind::LOGIND),
-    );
-    let seat = common::logind::Seat::unlocked();
-    seat.sleep_at_inhibit.store(true, Ordering::SeqCst);
-    let logind = common::logind::Logind::start(&bus, seat.clone());
-    let machine = Machine::new();
-    let places = Places {
-        bus: bus.address().to_owned(),
-        ..places(&machine)
-    };
-    let (wake, heard, thread) = serving(places, Some("seat0"));
-    let mut journal = String::new();
-    assert!(
-        heard_until(&heard, &mut journal, "the machine is locked"),
-        "{journal}"
-    );
-    let deadline = std::time::Instant::now() + Timeout::Answer.duration();
-    while !seat.let_go() && std::time::Instant::now() < deadline {
-        std::thread::yield_now();
-    }
-    assert!(seat.let_go(), "let go");
-    drop(wake);
-    thread.join().expect("ended");
-    logind.stop();
-}
-
-/// Verifies: REQ-PERIPHERAL-16. Technique: state-transition. Oracle: specification.
-/// logind reached again after it could not be, woken by an announcement of
-/// another bus before the wait for logind ran out: what logind says is
-/// asked at once, and the unlocked machine admits again.
-#[test]
-fn logind_reached_again_is_asked_at_once() {
-    use atomos_testkit::bus::{Bus, Configuration};
-    let bus = Bus::configured(
-        "hotplug-again-reached",
-        Configuration::system().owning(atomos_hotplug::presence::logind::LOGIND),
-    );
-    let machine = Machine::new();
-    let places = Places {
-        bus: bus.address().to_owned(),
-        ..places(&machine)
-    };
-    let (mut wake, heard, thread) = serving(places, Some("seat0"));
-    let mut journal = String::new();
-    assert!(
-        heard_until(&heard, &mut journal, "logind cannot be reached"),
-        "{journal}"
-    );
-    let logind = common::logind::Logind::start(&bus, common::logind::Seat::unlocked());
-    wake.write_all(b"n").expect("announced");
-    assert!(
-        heard_until(&heard, &mut journal, "the machine is unlocked"),
-        "{journal}"
-    );
-    drop(wake);
-    thread.join().expect("ended");
-    logind.stop();
-}
-
-/// Verifies: REQ-PERIPHERAL-16. Technique: state-transition -- the seat's
-/// active session opening, then active, unannounced. Oracle: systemd's
-/// `session_get_state`, whose change logind tells of by no signal (the
-/// QEMU world, 2026-12-24): a person who logged in counts as present once
-/// the session's scope is started, asked again until then.
-#[test]
-fn a_session_still_opening_is_asked_again_until_it_counts() {
-    use atomos_testkit::bus::{Bus, Configuration};
-    let bus = Bus::configured(
-        "hotplug-opening",
-        Configuration::system().owning(atomos_hotplug::presence::logind::LOGIND),
-    );
-    let seat = common::logind::Seat::unlocked();
-    seat.opening
-        .store(true, std::sync::atomic::Ordering::SeqCst);
-    let logind = common::logind::Logind::start(&bus, seat.clone());
-    let machine = Machine::new();
-    let places = Places {
-        bus: bus.address().to_owned(),
-        ..places(&machine)
-    };
-    let (wake, heard, thread) = serving(places, Some("seat0"));
-    let mut journal = String::new();
-    assert!(
-        heard_until(&heard, &mut journal, "the machine is locked"),
-        "{journal}"
-    );
-    seat.opening
-        .store(false, std::sync::atomic::Ordering::SeqCst);
-    assert!(
-        heard_until(&heard, &mut journal, "the machine is unlocked"),
-        "{journal}"
-    );
-    drop(wake);
-    thread.join().expect("ended");
-    logind.stop();
-}
-
-/// Verifies: REQ-PERIPHERAL-5. Technique: boundary. Oracle: specification.
-/// Signals lost to a full connection are said, with how many; none lost,
-/// nothing -- only a signal truly lost latches, and then the journal says so
-/// (the coordinator, 2026-12-23).
-#[test]
-fn signals_lost_are_said_and_none_lost_is_not() {
-    let mut journal = Vec::new();
-    program::said_lost(0, &mut journal);
-    assert_eq!(journal, b"");
-    program::said_lost(3, &mut journal);
-    let said = String::from_utf8_lossy(&journal);
-    assert!(
-        said.contains("3 of logind's signals were lost to a full connection"),
-        "{said}"
-    );
-}
-
 /// `machine` laid out as a machine's root: its sysfs at `sys`, the runtime
 /// directory its unit makes, and the modules of the running kernel's
 /// release -- `uname(2)`'s, as the program reads it -- where it reads them.
@@ -848,11 +248,89 @@ fn started_apart(
     let root = root.to_path_buf();
     std::thread::spawn(move || {
         let mut journal = Vec::new();
-        let status = program::started(words, &root, waited_on, notify.as_deref(), &mut journal);
+        let made = std::cell::Cell::new(None);
+        let stopped = || {
+            waited_on().map(|(stop, announcements)| {
+                made.set(Some(announcements));
+                stop
+            })
+        };
+        let announced = || {
+            made.take()
+                .ok_or(program::Unstarted::Announcements(kernel::Error::Listen(
+                    atomos_syscall_process::Errno::NOSYS,
+                )))
+        };
+        let status = program::started(
+            words,
+            &root,
+            stopped,
+            announced,
+            notify.as_deref(),
+            &mut journal,
+        );
         (status, String::from_utf8(journal).expect("text"))
     })
     .join()
     .expect("the program ended")
+}
+
+/// Verifies: decision 0317 (programs find an account in systemd's user
+/// database). Technique: partition of the database's answer -- none, no
+/// such account, the account. Oracle: the records the test's multiplexer
+/// holds. The relay's account is the uid systemd's user database names it
+/// by; where the database cannot be reached or names no such account, it
+/// is none, said at error.
+#[test]
+fn the_relay_s_account_is_the_uid_systemd_s_user_database_names() {
+    use atomos_hotplug::relay::ACCOUNT;
+    use atomos_user_database::Database;
+    use atomos_user_database::multiplexer::{Multiplexer, Records, user};
+
+    // Short, as the client reaches the socket by its path, which must fit
+    // an address (CONTRIBUTING.md §5d rule 31).
+    let directory = atomos_testkit::shallow::directory("hotplug").expect("a directory");
+    let socket = directory.path().join("io.systemd.Multiplexer");
+    let database = Database::at(socket.clone(), Timeout::Answer.duration());
+    let asked = || {
+        let mut journal = Vec::new();
+        let account = program::account(&database, &mut journal);
+        (account, String::from_utf8(journal).expect("text"))
+    };
+    let (account, said) = asked();
+    assert_eq!(account, None);
+    assert!(
+        said.starts_with(&format!(
+            "<3>atomos-hotplug: the relay's account is not known -- the user database at {} \
+             cannot be reached",
+            socket.display()
+        )) && said
+            .ends_with(" -- so no relay can tell logind's state and nobody counts as present\n"),
+        "{said}"
+    );
+    let multiplexer = Multiplexer::serving(
+        &socket,
+        Records {
+            users: vec![user("someone", 1000)],
+            ..Records::default()
+        },
+    )
+    .expect("the multiplexer serving");
+    assert_eq!(
+        asked(),
+        (
+            None,
+            format!(
+                "<3>atomos-hotplug: the relay's account is not known -- it names no account \
+                 {ACCOUNT} -- so no relay can tell logind's state and nobody counts as present\n"
+            )
+        )
+    );
+    multiplexer.answer(Records {
+        users: vec![user("someone", 1000), user(ACCOUNT, 991)],
+        ..Records::default()
+    });
+    assert_eq!(asked(), (Some(991), String::new()));
 }
 
 /// Verifies: REQ-PERIPHERAL-14, REQ-PERIPHERAL-20. Technique: partition. Oracle: specification.
@@ -977,7 +455,6 @@ fn a_run_whose_stop_or_announcements_could_not_be_made_fails_and_says_why() {
     let mut journal = Vec::new();
     let ended = program::serving(
         &places(&machine),
-        None,
         Err::<(Asked, Told), _>(program::Unstarted::Stop(
             atomos_syscall_process::Errno::NOSYS,
         )),
@@ -1011,7 +488,6 @@ fn outgrown(writable: bool) -> (bool, Ended, Vec<String>, String) {
         let mut journal = Vec::new();
         let ended = program::serving(
             &places,
-            None,
             Ok((Asked(stop), Told(told))),
             &mut || ready.send(()).expect("told"),
             &mut journal,
@@ -1093,7 +569,6 @@ fn a_run_that_cannot_be_confined_says_so_and_serves_on() {
         let mut journal = Vec::new();
         let ended = program::serving(
             &places,
-            None,
             Ok((Asked(stop), Told(told))),
             &mut || ready.send(()).expect("told"),
             &mut journal,
@@ -1144,7 +619,6 @@ fn started_after_marks(confinable: bool, unremovable: bool) -> (Vec<String>, Str
         let mut journal = Vec::new();
         program::serving(
             &places,
-            None,
             Ok((Asked(stop), Told(told))),
             &mut || ready.send(()).expect("told"),
             &mut journal,

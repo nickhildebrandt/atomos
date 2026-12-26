@@ -100,6 +100,10 @@ atomos-feeds = { workspace = true }
 # Where the updater's units record the hardware the machine has, which its
 # writer holds a version to (decision 0099).
 atomos-hardware = { workspace = true }
+# The USB admission service's relay (roadmap M4.176): the account it runs
+# as and the directory of the socket it tells the service on -- one place,
+# the program's own, as the print service's are.
+atomos-hotplug = { workspace = true }
 # The commands the updater's units keep the minimum version and the
 # ledger's anchor in the TPM with, and the partition types its udev rules
 # link the slots by (decisions 0078, 0097): one description between the

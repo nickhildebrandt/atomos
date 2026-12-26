@@ -374,8 +374,11 @@ its line is its only trace.
 
 ### The USB admission service
 
-Every image carries `atomos-hotplug`, root's alone to run (`0700`), and two
-units of it that the [unit module](systemd-unit.md) writes
+Every image carries `atomos-hotplug` (`0755`: the relay's account runs it
+too -- the relay and the sleep's unit are subcommands of the one program,
+built once for every image, rather than programs of their own; the file's
+mode grants nothing, as it carries no capability and no set-id bit), and
+two units of it that the [unit module](systemd-unit.md) writes
 ([decision 0310](../decisions/0310-new-hardware-at-a-locked-machine-gets-no-driver.md),
 "The unit"): `atomos-hotplug.service`, which decides which USB device and
 interface gets a driver (`Root::Peripherals`), and
@@ -383,10 +386,28 @@ interface gets a driver (`Root::Peripherals`), and
 for good and which opens every gate, loudly (`Root::PeripheralsOpening`).
 Both start only where the kernel's command line holds new USB devices
 (`ConditionKernelCommandLine=usbcore.authorized_default=0`), and no image
-that ships carries that word yet: the build refuses a shipped line with it
-(`atomos_config::expectations::USB_HOLDING_UNRELAYED`) until presence reaches
-the service through a process that is not root (M4.176); only the QEMU
-world's fitting sets it. Each is held under an exposure ceiling,
+that ships carries that word yet (`USB_HOLDING_SHIPPED`, none; whether it
+does is the owner's); only the QEMU world's fitting sets it. Neither reaches
+the system bus. Where a person sits at the machine (a desktop), a third
+unit, `atomos-hotplug-relay.service`, runs `atomos-hotplug relay --seat
+seat0` as the account `atomos-hotplug-relay` this module makes, with no
+capability, `AF_UNIX` alone and the first of its own PID namespace,
+seeing of `/run` the system bus's socket, logind's sessions' directory and
+the service's socket's directory alone, read-only (roadmap M4.176): it
+hears logind and tells the service in Varlink on
+`/run/atomos-hotplug/relay/de.ts13.atomos.Hotplug.Presence`, and the
+service refuses every other peer. A fixed account rather than a user of the
+moment: the service asks systemd's user database for the relay's uid once
+at its start (decision 0317), seated seeing of `/run` its multiplexer's
+socket beside systemd's for its readiness. It is held under `RELAY_EXPOSURE` (1.1, scoring 0.8 with systemd
+257). Beside it, `atomos-hotplug-sleep.service` runs `atomos-hotplug sleep`
+in the same account before `sleep.target` (`WantedBy=sleep.target`), seeing
+of `/run` the service's socket's directory alone: it asks the service for
+the round of the sleep and ends once answered, or within 5 s all the same,
+said, systemd bounding it at 10 s -- so the sleep waits for that round
+without logind's `delay` inhibitor, which logind grants a process that is
+not root through polkit alone (decision 0209; the coordinator's ruling of
+2026-12-26). It is held under `SLEEP_EXPOSURE` (1.1, scoring 0.8). Each is held under an exposure ceiling,
 `ADMISSION_EXPOSURE` (1.5, the unit scoring 1.2 with systemd 257) and
 `OPENING_EXPOSURE` (1.2, scoring 0.9), by the claim
 `hardening:confined/<unit>` on every machine -- `systemd-analyze security`
