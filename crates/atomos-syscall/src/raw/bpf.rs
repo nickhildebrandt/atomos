@@ -34,10 +34,16 @@ pub(crate) const PROG_LOAD: u32 = 5;
 pub(crate) const OBJ_PIN: u32 = 6;
 /// `BPF_OBJ_GET`.
 pub(crate) const OBJ_GET: u32 = 7;
+/// `BPF_PROG_ATTACH`.
+pub(crate) const PROG_ATTACH: u32 = 8;
 /// `BPF_PROG_TEST_RUN`.
 pub(crate) const PROG_TEST_RUN: u32 = 10;
+/// `BPF_PROG_GET_FD_BY_ID`.
+pub(crate) const PROG_GET_FD_BY_ID: u32 = 13;
 /// `BPF_OBJ_GET_INFO_BY_FD`.
 pub(crate) const OBJ_GET_INFO_BY_FD: u32 = 15;
+/// `BPF_PROG_QUERY`.
+pub(crate) const PROG_QUERY: u32 = 16;
 /// `BPF_LINK_CREATE`.
 pub(crate) const LINK_CREATE: u32 = 28;
 
@@ -359,6 +365,104 @@ pub(crate) struct LinkCreate {
     pub(crate) flags: u32,
 }
 
+/// The command `BPF_PROG_ATTACH`'s part of `union bpf_attr`, up to
+/// `replace_bpf_fd`: descriptors and flags alone, no relative program and
+/// no revision, which the kernel reads as nought where they are not
+/// handed.
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct ProgAttach {
+    /// `target_fd`: the control group's directory.
+    pub(crate) target_fd: u32,
+    /// `attach_bpf_fd`: the program attached.
+    pub(crate) attach_bpf_fd: u32,
+    /// `attach_type`.
+    pub(crate) attach_type: u32,
+    /// `attach_flags`.
+    pub(crate) attach_flags: u32,
+    /// `replace_bpf_fd`: the program replaced, with `BPF_F_REPLACE`.
+    pub(crate) replace_bpf_fd: u32,
+}
+
+/// The command `BPF_PROG_QUERY`'s part of `union bpf_attr`, whole, to
+/// `revision`: a control group, and the buffer the numbers of the programs
+/// attached to it are written into, borrowed for `'a`. Whole, because the
+/// kernel writes what it answers through the caller's address whatever
+/// size it is handed -- a kernel that writes a revision writes it past a
+/// shorter structure.
+#[repr(C)]
+#[derive(Debug)]
+pub(crate) struct ProgQuery<'a> {
+    /// `query.target_fd`.
+    target_fd: u32,
+    /// `query.attach_type`.
+    attach_type: u32,
+    /// `query.query_flags`: none, the programs of this group alone.
+    query_flags: u32,
+    /// `query.attach_flags`: written by the kernel.
+    attach_flags: u32,
+    /// `query.prog_ids`.
+    prog_ids: u64,
+    /// `query.prog_cnt`: the buffer's room, and then how many there are --
+    /// private, so that no caller says more room than the buffer has.
+    prog_cnt: u32,
+    /// The padding to the structure's alignment.
+    padding: u32,
+    /// `query.prog_attach_flags`: no address, none asked.
+    prog_attach_flags: u64,
+    /// `query.link_ids`: no address, none asked.
+    link_ids: u64,
+    /// `query.link_attach_flags`: no address, none asked.
+    link_attach_flags: u64,
+    /// `query.revision`: written by a kernel that keeps one.
+    revision: u64,
+    /// What the address above borrows.
+    borrowed: PhantomData<&'a mut [u32]>,
+}
+
+impl<'a> ProgQuery<'a> {
+    /// The programs of `attach_type` attached to the group `target`, their
+    /// numbers written into `into`.
+    pub(crate) fn new(
+        target: BorrowedFd<'a>,
+        attach_type: u32,
+        into: &'a mut [u32],
+    ) -> Result<Self, Errno> {
+        Ok(Self {
+            target_fd: target.as_raw_fd().cast_unsigned(),
+            attach_type,
+            query_flags: 0,
+            attach_flags: 0,
+            prog_ids: address(into.as_mut_ptr().cast()),
+            prog_cnt: u32::try_from(into.len()).map_err(|_| Errno::OVERFLOW)?,
+            padding: 0,
+            prog_attach_flags: 0,
+            link_ids: 0,
+            link_attach_flags: 0,
+            revision: 0,
+            borrowed: PhantomData,
+        })
+    }
+
+    /// How many programs the kernel said are attached, once asked.
+    pub(crate) const fn count(&self) -> u32 {
+        self.prog_cnt
+    }
+}
+
+/// The command `BPF_PROG_GET_FD_BY_ID`'s part of `union bpf_attr`: a
+/// program's number, and no flags.
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct ById {
+    /// `prog_id`.
+    pub(crate) prog_id: u32,
+    /// `next_id`: not read.
+    pub(crate) next_id: u32,
+    /// `open_flags`: none.
+    pub(crate) open_flags: u32,
+}
+
 /// `bpf(BPF_MAP_CREATE)`: a map made as `attr` says.
 pub(crate) fn map_create(attr: &MapCreate) -> Result<OwnedFd, Errno> {
     // SAFETY: SC-4, SC-19 -- the kernel's layout of the command's part of
@@ -495,14 +599,63 @@ pub(crate) fn link_create(attr: &LinkCreate) -> Result<OwnedFd, Errno> {
     })
 }
 
+/// `bpf(BPF_PROG_ATTACH)`: a program attached to a control group as
+/// `attr` says.
+pub(crate) fn prog_attach(attr: &ProgAttach) -> Result<(), Errno> {
+    // SAFETY: SC-2, SC-4 -- the kernel's layout of integers alone, borrowed
+    // for the call, and its size.
+    checked_long(unsafe {
+        libc::syscall(
+            libc::SYS_bpf,
+            PROG_ATTACH,
+            std::ptr::from_ref(attr),
+            std::mem::size_of::<ProgAttach>(),
+        )
+    })
+    .map(drop)
+}
+
+/// `bpf(BPF_PROG_QUERY)`: the numbers of the programs `attr` asks for,
+/// written into its buffer and how many there are into `attr`.
+pub(crate) fn prog_query(attr: &mut ProgQuery<'_>) -> Result<(), Errno> {
+    // SAFETY: SC-2, SC-3, SC-4, SC-19 -- the kernel's layout, borrowed
+    // mutably for the call, whose buffer is a mutable borrow that outlives
+    // it, of the count of numbers the kernel is told and writes no more
+    // than; and its size.
+    checked_long(unsafe {
+        libc::syscall(
+            libc::SYS_bpf,
+            PROG_QUERY,
+            std::ptr::from_mut(attr),
+            std::mem::size_of::<ProgQuery<'_>>(),
+        )
+    })
+    .map(drop)
+}
+
+/// `bpf(BPF_PROG_GET_FD_BY_ID)`: the program `attr` numbers, opened.
+pub(crate) fn prog_get_fd_by_id(attr: &ById) -> Result<OwnedFd, Errno> {
+    // SAFETY: SC-2, SC-4 -- the kernel's layout of integers alone, borrowed
+    // for the call, and its size. SC-5 for the descriptor it returns.
+    owned_long(unsafe {
+        libc::syscall(
+            libc::SYS_bpf,
+            PROG_GET_FD_BY_ID,
+            std::ptr::from_ref(attr),
+            std::mem::size_of::<ById>(),
+        )
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use std::mem::{offset_of, size_of};
 
     use super::{
-        Element, Information, LINK_CREATE, LinkCreate, MAP_CREATE, MAP_DELETE_ELEM,
+        ById, Element, Information, LINK_CREATE, LinkCreate, MAP_CREATE, MAP_DELETE_ELEM,
         MAP_GET_NEXT_KEY, MAP_LOOKUP_ELEM, MAP_UPDATE_ELEM, MapCreate, OBJ_GET, OBJ_GET_INFO_BY_FD,
-        OBJ_NAME_LEN, OBJ_PIN, Object, PROG_LOAD, PROG_TEST_RUN, ProgLoad, TestRun,
+        OBJ_NAME_LEN, OBJ_PIN, Object, PROG_ATTACH, PROG_GET_FD_BY_ID, PROG_LOAD, PROG_QUERY,
+        PROG_TEST_RUN, ProgAttach, ProgLoad, ProgQuery, TestRun,
     };
 
     /// Every field's place this module gives the kernel, by the name
@@ -572,6 +725,34 @@ mod tests {
                 offset_of!(LinkCreate, attach_type),
             ),
             ("link_create.flags", offset_of!(LinkCreate, flags)),
+            ("target_fd", offset_of!(ProgAttach, target_fd)),
+            ("attach_bpf_fd", offset_of!(ProgAttach, attach_bpf_fd)),
+            ("attach_type", offset_of!(ProgAttach, attach_type)),
+            ("attach_flags", offset_of!(ProgAttach, attach_flags)),
+            ("replace_bpf_fd", offset_of!(ProgAttach, replace_bpf_fd)),
+            ("relative_fd", size_of::<ProgAttach>()),
+            ("query.target_fd", offset_of!(ProgQuery<'_>, target_fd)),
+            ("query.attach_type", offset_of!(ProgQuery<'_>, attach_type)),
+            ("query.query_flags", offset_of!(ProgQuery<'_>, query_flags)),
+            (
+                "query.attach_flags",
+                offset_of!(ProgQuery<'_>, attach_flags),
+            ),
+            ("query.prog_ids", offset_of!(ProgQuery<'_>, prog_ids)),
+            ("query.prog_cnt", offset_of!(ProgQuery<'_>, prog_cnt)),
+            (
+                "query.prog_attach_flags",
+                offset_of!(ProgQuery<'_>, prog_attach_flags),
+            ),
+            ("query.link_ids", offset_of!(ProgQuery<'_>, link_ids)),
+            (
+                "query.link_attach_flags",
+                offset_of!(ProgQuery<'_>, link_attach_flags),
+            ),
+            ("query.revision", offset_of!(ProgQuery<'_>, revision)),
+            ("prog_id", offset_of!(ById, prog_id)),
+            ("next_id", offset_of!(ById, next_id)),
+            ("open_flags", offset_of!(ById, open_flags)),
         ]
     }
 
@@ -609,11 +790,21 @@ mod tests {
             ("test.batch_size", 72),
             ("info.info", 8),
             ("link_create.flags", 12),
+            ("attach_type", 8),
+            ("replace_bpf_fd", 16),
+            ("relative_fd", 20),
+            ("query.prog_ids", 16),
+            ("query.prog_cnt", 24),
+            ("query.prog_attach_flags", 32),
+            ("query.revision", 56),
+            ("open_flags", 8),
         ] {
             assert_eq!(places.get(field), Some(&place), "{field}");
         }
         assert_eq!(size_of::<TestRun<'_>>(), 80);
         assert_eq!(size_of::<LinkCreate>(), 16);
+        assert_eq!(size_of::<ById>(), 12);
+        assert_eq!(size_of::<ProgQuery<'_>>(), 64);
         assert_eq!(
             [
                 MAP_CREATE,
@@ -624,13 +815,29 @@ mod tests {
                 PROG_LOAD,
                 OBJ_PIN,
                 OBJ_GET,
+                PROG_ATTACH,
                 PROG_TEST_RUN,
+                PROG_GET_FD_BY_ID,
                 OBJ_GET_INFO_BY_FD,
+                PROG_QUERY,
                 LINK_CREATE
             ],
-            [0, 1, 2, 3, 4, 5, 6, 7, 10, 15, 28]
+            [0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 13, 15, 16, 28]
         );
         assert_eq!(OBJ_NAME_LEN, 16);
+    }
+
+    /// A query is handed the buffer it is given, its room the count the
+    /// kernel may write no more than -- what it says once asked.
+    ///
+    /// Verifies: SC-19. Technique: known answers. Oracle: bpf(2).
+    #[test]
+    fn a_query_s_room_is_its_buffer_s() {
+        let null = std::fs::File::open("/dev/null").expect("/dev/null");
+        let mut ids = [0_u32; 3];
+        let at = super::address(ids.as_ptr().cast());
+        let query = ProgQuery::new(std::os::fd::AsFd::as_fd(&null), 6, &mut ids).expect("a query");
+        assert_eq!((query.count(), query.prog_ids), (3, at));
     }
 
     /// An empty buffer handed as no address, a log of none at level nought,
@@ -710,9 +917,24 @@ mod tests {
             ("BPF_PROG_LOAD", PROG_LOAD),
             ("BPF_OBJ_PIN", OBJ_PIN),
             ("BPF_OBJ_GET", OBJ_GET),
+            ("BPF_PROG_ATTACH", PROG_ATTACH),
             ("BPF_PROG_TEST_RUN", PROG_TEST_RUN),
+            ("BPF_PROG_GET_FD_BY_ID", PROG_GET_FD_BY_ID),
             ("BPF_OBJ_GET_INFO_BY_FD", OBJ_GET_INFO_BY_FD),
+            ("BPF_PROG_QUERY", PROG_QUERY),
             ("BPF_LINK_CREATE", LINK_CREATE),
+            (
+                "BPF_PROG_TYPE_CGROUP_DEVICE",
+                crate::bpf::PROG_TYPE_CGROUP_DEVICE,
+            ),
+            ("BPF_CGROUP_DEVICE", crate::bpf::ATTACH_TYPE_CGROUP_DEVICE),
+            ("BPF_F_ALLOW_MULTI", crate::bpf::ALLOW_MULTI),
+            ("BPF_F_REPLACE", crate::bpf::REPLACE),
+            ("BPF_DEVCG_ACC_MKNOD", crate::bpf::DEVICE_ACCESS_MKNOD),
+            ("BPF_DEVCG_ACC_READ", crate::bpf::DEVICE_ACCESS_READ),
+            ("BPF_DEVCG_ACC_WRITE", crate::bpf::DEVICE_ACCESS_WRITE),
+            ("BPF_DEVCG_DEV_BLOCK", crate::bpf::DEVICE_BLOCK),
+            ("BPF_DEVCG_DEV_CHAR", crate::bpf::DEVICE_CHARACTER),
             ("BPF_PROG_TYPE_XDP", crate::bpf::PROG_TYPE_XDP),
             ("BPF_XDP", crate::bpf::ATTACH_TYPE_XDP),
             ("BPF_LINK_TYPE_XDP", crate::bpf::LINK_TYPE_XDP),
@@ -740,6 +962,9 @@ mod tests {
             ("bpf_link_info", "id", 4),
             ("bpf_link_info", "prog_id", 8),
             ("bpf_link_info", "xdp.ifindex", 16),
+            ("bpf_cgroup_dev_ctx", "access_type", 0),
+            ("bpf_cgroup_dev_ctx", "major", 4),
+            ("bpf_cgroup_dev_ctx", "minor", 8),
         ] {
             assert(format!("offsetof(struct {structure}, {field}) == {place}"));
         }
