@@ -215,7 +215,7 @@ impl Disturbance {
 
 /// How long a machine is given to answer every claim again after it was
 /// disturbed: it may be starting again, and its claims settling.
-pub(crate) const RECOVERING: Duration = Duration::from_mins(5);
+const RECOVERING: Duration = Duration::from_mins(5);
 
 /// How long the long run leaves a machine to itself (Q-266): three
 /// quarters of the hour it is given, the rest its boot and its answers. On
@@ -396,11 +396,25 @@ impl Held {
 /// holds again (decision 0277 §3, F2 (b)).
 pub(crate) const SETTLING: Duration = Duration::from_mins(5);
 
+/// The first round of a settling after a test's act.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum FirstRound {
+    /// A round after a disturbance: waited for [`RECOVERING`], and within
+    /// the settling's time.
+    Again,
+    /// The machines' first round of the boot -- a world held to the main
+    /// world's record asked none as it started --: waited for a first
+    /// round's time ([`super::PROBING`]), as the main world's is, and the
+    /// settling's time begins where it ends (decision 0277 §3, by the
+    /// coordinator's ruling of 2026-12-26).
+    OfTheBoot,
+}
+
 /// Every claim of `held` asked of both machines again -- the image's and
 /// the prober, where there is one, across the networks `dialled` -- round
 /// after round, until each holds again or `within` is over: each round as
 /// long as the machines take to answer it, the daemons' own settling within
-/// it, the first given `first` to be answered and every later one
+/// it, the first as `first` says and every later one waited for
 /// [`RECOVERING`]. Those that did not hold in the last round, each with
 /// where it was written; none where the machine settled.
 ///
@@ -408,14 +422,29 @@ pub(crate) const SETTLING: Duration = Duration::from_mins(5);
 ///
 /// A machine that does not answer a round in time.
 pub(crate) fn settled(
+    machines: (&mut dyn Asked, Option<&mut dyn Asked>),
+    dialled: &[(&str, &Concentrator)],
+    held: &Held,
+    timing: (FirstRound, Duration),
+) -> Result<Vec<(String, String)>, Error> {
+    let origin = std::time::Instant::now();
+    settled_by(machines, dialled, held, timing, &mut || origin.elapsed())
+}
+
+/// [`settled`], its time read by `now`: how long since an origin of its
+/// own.
+fn settled_by(
     (image, mut prober): (&mut dyn Asked, Option<&mut dyn Asked>),
     dialled: &[(&str, &Concentrator)],
     held: &Held,
-    (first, within): (Duration, Duration),
+    (first, within): (FirstRound, Duration),
+    now: &mut dyn FnMut() -> Duration,
 ) -> Result<Vec<(String, String)>, Error> {
-    let started = std::time::Instant::now();
-    let mut patience = first;
+    let mut started = now();
+    let mut round = Some(first);
     loop {
+        let boot = round.take() == Some(FirstRound::OfTheBoot);
+        let patience = if boot { super::PROBING } else { RECOVERING };
         let again = asked_beside(
             &mut *image,
             prober
@@ -424,9 +453,12 @@ pub(crate) fn settled(
             (dialled, &held.tests),
             ("again", patience),
         )?;
-        patience = RECOVERING;
+        let at = now();
+        if boot {
+            started = at;
+        }
         let lost = lost(held, &again);
-        if lost.is_empty() || started.elapsed() >= within {
+        if lost.is_empty() || at.saturating_sub(started) >= within {
             return Ok(lost);
         }
     }
@@ -2095,17 +2127,10 @@ pub(super) mod tests {
         assert_eq!(why.to_string(), "every claim answered meanwhile: not said");
     }
 
-    #[test]
-    fn a_machine_is_asked_round_after_round_until_what_held_holds_again_or_the_bound_is_over() {
-        // F2 (b) -- requirement: after a test's act, every derived claim that
-        // held is asked again until it holds again, within a bound.
-        // Technique: state transition -- a round that finds one lost, then
-        // one that finds it again; and a bound already over after the
-        // first. The first round is waited for as long as it is given --
-        // a held world's first, its machines' first of the boot, a first
-        // round's time (the QEMU runs of 2026-12-26: two such probers'
-        // rounds took over five minutes) -- and every later one RECOVERING.
-        // Oracle: the daemons' own lines, and the waits each was given.
+    /// A claim that held, and a round of the image's daemon that finds it
+    /// failed, one that finds it again, and one of the prober that holds
+    /// its own.
+    fn a_settling() -> (Held, &'static str, &'static str, &'static str) {
         let held = Held::derived(
             "TESTD ok dns:asks/lan [networks.role:4]\n",
             "TESTD probed ok ssh:closed/lan [ssh:2]\n",
@@ -2117,15 +2142,37 @@ pub(super) mod tests {
                      TESTD summary 1 answered, 0 failed\n";
         let round = "TESTD probed ok ssh:closed/lan [ssh:2]\n\
                      TESTD probed summary 1 answered, 0 failed\n";
+        (held, lost, again, round)
+    }
+
+    /// A clock that reads `seconds`, one after the other, as the time since
+    /// its origin.
+    fn reading(seconds: &[u64]) -> impl FnMut() -> std::time::Duration + use<> {
+        let mut readings = seconds
+            .iter()
+            .map(|second| std::time::Duration::from_secs(*second))
+            .collect::<Vec<_>>()
+            .into_iter();
+        move || readings.next().expect("a reading of the clock")
+    }
+
+    #[test]
+    fn a_machine_is_asked_round_after_round_until_what_held_holds_again_or_the_bound_is_over() {
+        // F2 (b) -- requirement: after a test's act, every derived claim that
+        // held is asked again until it holds again, within a bound.
+        // Technique: state transition -- a round that finds one lost, then
+        // one that finds it again; and a bound already over after the
+        // first. Each round after a disturbance is waited for RECOVERING.
+        // Oracle: the daemons' own lines, and the waits each was given.
+        let (held, lost, again, round) = a_settling();
         let mut image = Scripted::saying(&[lost, again]);
         let mut prober = Scripted::saying(&[round, round]);
-        let first = crate::testing::PROBING;
-        let patience = (first, super::SETTLING);
+        let timing = (super::FirstRound::Again, super::SETTLING);
         let settled =
-            super::settled((&mut image, Some(&mut prober)), &[], &held, patience).expect("settled");
+            super::settled((&mut image, Some(&mut prober)), &[], &held, timing).expect("settled");
         assert!(settled.is_empty(), "{settled:?}");
         assert_eq!(image.told, ["ask", "ask"]);
-        let waits = [first, super::RECOVERING];
+        let waits = [super::RECOVERING, super::RECOVERING];
         assert_eq!(
             (image.waited, prober.waited),
             (waits.to_vec(), waits.to_vec())
@@ -2136,7 +2183,7 @@ pub(super) mod tests {
             (&mut image, Some(&mut prober)),
             &[],
             &held,
-            (super::RECOVERING, std::time::Duration::ZERO),
+            (super::FirstRound::Again, std::time::Duration::ZERO),
         )
         .expect("asked");
         assert_eq!(
@@ -2146,6 +2193,64 @@ pub(super) mod tests {
         assert_eq!(image.told, ["ask"]);
     }
 
+    /// Requirement decision 0277 §3, by the coordinator's ruling of
+    /// 2026-12-26: a held world's first settling begins with its machines'
+    /// first round of the boot, waited for a first round's time, and its
+    /// five minutes begin where that round ends. Technique: boundary value
+    /// analysis on a scripted clock -- a first round of six minutes, then
+    /// one that finds the claim again, passes (timed from the settling's
+    /// start, it would have ended after the first). Oracle: the daemons'
+    /// own lines, and the waits each was given.
+    #[test]
+    fn a_first_round_of_the_boot_longer_than_the_bound_is_asked_again_after_it() {
+        let (held, lost, again, round) = a_settling();
+        let mut image = Scripted::saying(&[lost, again]);
+        let mut prober = Scripted::saying(&[round, round]);
+        let timing = (super::FirstRound::OfTheBoot, super::SETTLING);
+        let settled = super::settled_by(
+            (&mut image, Some(&mut prober)),
+            &[],
+            &held,
+            timing,
+            &mut reading(&[0, 360, 420]),
+        )
+        .expect("settled");
+        assert!(settled.is_empty(), "{settled:?}");
+        assert_eq!(image.told, ["ask", "ask"]);
+        let waits = [crate::testing::PROBING, super::RECOVERING];
+        assert_eq!(
+            (image.waited, prober.waited),
+            (waits.to_vec(), waits.to_vec())
+        );
+    }
+
+    /// Requirement decision 0277 §3, by the coordinator's ruling of
+    /// 2026-12-26: a claim still failing five minutes after the machines'
+    /// first round of the boot ended fails the settling and is named.
+    /// Technique: boundary value analysis on a scripted clock -- rounds
+    /// that end 140 s and then 300 s after the first round's end. Oracle:
+    /// the claim and where it was written, as the daemon said them.
+    #[test]
+    fn a_claim_failing_five_minutes_after_the_first_round_of_the_boot_is_named() {
+        let (held, lost, _, round) = a_settling();
+        let mut image = Scripted::saying(&[lost, lost, lost]);
+        let mut prober = Scripted::saying(&[round, round, round]);
+        let timing = (super::FirstRound::OfTheBoot, super::SETTLING);
+        let unsettled = super::settled_by(
+            (&mut image, Some(&mut prober)),
+            &[],
+            &held,
+            timing,
+            &mut reading(&[0, 360, 500, 660]),
+        )
+        .expect("asked");
+        assert_eq!(
+            unsettled,
+            [("dns:asks/lan".to_owned(), "networks.role:4".to_owned())]
+        );
+        assert_eq!(image.told, ["ask", "ask", "ask"]);
+    }
+
     /// Requirement decision 0277 §3: error guessing -- a machine that does
     /// not answer a round after a test's act is the step's error, never a
     /// machine settled. Oracle: the daemon said nothing.
@@ -2153,9 +2258,9 @@ pub(super) mod tests {
     fn a_machine_that_does_not_answer_a_round_after_an_act_is_an_error() {
         let held = Held::derived("TESTD ok dns:asks/lan [networks.role:4]\n", "", "");
         let mut silent = Scripted::saying(&[]);
-        let patience = (super::RECOVERING, super::SETTLING);
-        let refused = super::settled((&mut silent, None), &[], &held, patience)
-            .expect_err("nothing answered");
+        let timing = (super::FirstRound::Again, super::SETTLING);
+        let refused =
+            super::settled((&mut silent, None), &[], &held, timing).expect_err("nothing answered");
         assert!(
             atomos_error::said(refused.as_ref()).contains("every claim answered again"),
             "{refused:?}"

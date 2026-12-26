@@ -378,19 +378,14 @@ pub(super) struct Booted<'p> {
     pub(super) unasked: bool,
 }
 
-/// How long the settling after an act waits for its first round, and how
-/// long it may take: where its first round is the machines' first round of
-/// the boot -- `unasked`, which it then clears -- a first round's time for
-/// both, as the main world's first round is given ([`super::PROBING`]):
-/// that round alone takes about five minutes, and what it finds not yet
-/// holding is asked again in the rounds after it. Else a round's after a
-/// disturbance ([`disturbing::RECOVERING`]) and the settling's bound
-/// ([`disturbing::SETTLING`], decision 0277 §3).
-fn settling(unasked: &mut bool) -> (std::time::Duration, std::time::Duration) {
+/// The first round of the settling after an act: the machines' first round
+/// of the boot where they asked none yet -- `unasked`, which it then
+/// clears -- else a round after a disturbance ([`disturbing::FirstRound`]).
+fn settling(unasked: &mut bool) -> disturbing::FirstRound {
     if std::mem::take(unasked) {
-        (super::PROBING, super::PROBING)
+        disturbing::FirstRound::OfTheBoot
     } else {
-        (disturbing::RECOVERING, disturbing::SETTLING)
+        disturbing::FirstRound::Again
     }
 }
 
@@ -721,8 +716,8 @@ impl World for Booted<'_> {
             prober,
             dialled,
         } = self.machines.lines();
-        let patience = settling(&mut self.unasked);
-        disturbing::settled((image, prober), dialled, &self.held, patience)
+        let timing = (settling(&mut self.unasked), disturbing::SETTLING);
+        disturbing::settled((image, prober), dialled, &self.held, timing)
     }
 }
 
@@ -1716,34 +1711,30 @@ mod tests {
     fn holds(held: &Held) -> Vec<(String, String)> {
         use crate::testing::disturbing::tests::Scripted;
         let mut image = Scripted::saying(&["TESTD summary 0 answered, 0 failed\n"]);
-        let patience = (crate::testing::disturbing::RECOVERING, Duration::ZERO);
-        crate::testing::disturbing::settled((&mut image, None), &[], held, patience).expect("asked")
+        let timing = (
+            crate::testing::disturbing::FirstRound::Again,
+            Duration::ZERO,
+        );
+        crate::testing::disturbing::settled((&mut image, None), &[], held, timing).expect("asked")
     }
 
-    /// Requirement decision 0277 §3 with the coordinator's ruling of
+    /// Requirement decision 0277 §3 with the coordinator's rulings of
     /// 2026-12-26: a world held to the main world's record asked no round
     /// as it started, so the first round of its first settling is its
-    /// machines' first round of the boot, and that settling is given a
-    /// first round's time, for the round and in all; every later one, and
-    /// every one of a world that asked its own round, a round's after a
-    /// disturbance and the settling's bound. Technique: scenario (a held
-    /// world settling twice; a world that asked). Oracle: the QEMU runs of
-    /// 2026-12-26 -- five held worlds' probers did not end that round in
-    /// five minutes, their voice floods answered one by one after the
-    /// rest; and where it ended, after five minutes, a voice flood not yet
-    /// holding was asked no round again.
+    /// machines' first round of the boot; every later one, and every one of
+    /// a world that asked its own round, is a round after a disturbance.
+    /// Technique: scenario (a held world settling twice; a world that
+    /// asked). Oracle: the QEMU runs of 2026-12-26 -- five held worlds'
+    /// probers did not end that round in five minutes, their voice floods
+    /// answered one by one after the rest.
     #[test]
-    fn a_held_world_s_first_settling_has_a_first_round_s_time() {
+    fn a_held_world_s_first_settling_begins_with_the_first_round_of_the_boot() {
+        use crate::testing::disturbing::FirstRound;
         let mut unasked = true;
-        let first = (crate::testing::PROBING, crate::testing::PROBING);
-        assert_eq!(super::settling(&mut unasked), first);
-        let disturbing = (
-            crate::testing::disturbing::RECOVERING,
-            crate::testing::disturbing::SETTLING,
-        );
-        assert_eq!(super::settling(&mut unasked), disturbing);
+        assert_eq!(super::settling(&mut unasked), FirstRound::OfTheBoot);
+        assert_eq!(super::settling(&mut unasked), FirstRound::Again);
         let mut asked = false;
-        assert_eq!(super::settling(&mut asked), disturbing);
+        assert_eq!(super::settling(&mut asked), FirstRound::Again);
     }
 
     /// Requirement decision 0277 §3 with the coordinator's ruling of
