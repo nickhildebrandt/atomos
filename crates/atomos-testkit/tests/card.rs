@@ -51,6 +51,11 @@ fn main() -> ExitCode {
             body: a_card_whose_peer_is_down_never_transmits_and_the_wait_says_what_it_saw,
         },
         Test {
+            name: "a_card_that_comes_to_transmit_while_it_is_waited_for_is_answered_by_its_announcement",
+            body:
+                a_card_that_comes_to_transmit_while_it_is_waited_for_is_answered_by_its_announcement,
+        },
+        Test {
             name: "a_card_not_there_a_name_taken_and_a_kind_unknown_are_refused",
             body: a_card_not_there_a_name_taken_and_a_kind_unknown_are_refused,
         },
@@ -250,6 +255,43 @@ fn a_card_whose_peer_is_down_never_transmits_and_the_wait_says_what_it_saw() {
     );
     let lonely = card::observed("lonely0").expect("the card");
     assert!(!lonely.transmits() && !lonely.coming_up(), "{lonely:?}");
+}
+
+/// Verifies: REQ-NETLINK-9. Technique: scenario. Oracle: observation.
+/// A card that does not transmit when first asked -- a wire's end whose
+/// peer is down -- and comes to while [`card::transmitting`] waits is
+/// answered by the kernel's announcement of it, not by the wait's bound:
+/// the peer is brought up only once the waiting thread sleeps on the
+/// announcements, as its wait channel says, so that the first answer is
+/// always "not yet".
+fn a_card_that_comes_to_transmit_while_it_is_waited_for_is_answered_by_its_announcement() {
+    card::wire("late0", "late1").expect("the wire made");
+    card::up("late0").expect("brought up, its peer down");
+    let (told, thread) = std::sync::mpsc::channel();
+    let waiting = std::thread::spawn(move || {
+        told.send(atomos_syscall::thread::gettid().expect("its ID"))
+            .expect("told");
+        card::transmitting("late0")
+    });
+    let thread = thread.recv().expect("its ID");
+    let channel = format!("/proc/self/task/{}/wchan", thread.as_raw_nonzero());
+    let until = std::time::Instant::now() + Timeout::Answer.duration();
+    // The waiting thread's wait channel names the kernel's poll once it
+    // sleeps on the announcements; before, it asks the card.
+    while !std::fs::read_to_string(&channel).is_ok_and(|said| said.contains("poll")) {
+        assert!(
+            std::time::Instant::now() < until && !waiting.is_finished(),
+            "the waiting thread never slept on the announcements"
+        );
+        std::thread::yield_now();
+    }
+    card::up("late1").expect("the peer brought up");
+    waiting
+        .join()
+        .expect("the waiting thread")
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let late = card::observed("late0").expect("the card");
+    assert!(late.transmits(), "{late:?}");
 }
 
 /// Verifies: STD-TEST-12. Technique: partition. Oracle: specification.
