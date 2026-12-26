@@ -20,3 +20,4 @@ crates/atomos-giac/src/input.rs	Refusal	debt	until: 2027-03-24	row: M0.300	an in
 crates/atomos-calculator-model/src/algebra/answer.rs	Error	debt	until: 2027-03-24	row: M0.300	Giac's answer is refused at a byte of its text; ends when the answer's reader computes a Location
 crates/atomos-pgwire/src/lexer.rs	Error	debt	until: 2027-03-24	row: M0.300	SQL is refused at a byte of the statement; ends when the lexer computes a Location, which the wire's error response then gives as PostgreSQL's position
 crates/atomos-testd/src/manual.rs	Error	debt	until: 2027-03-24	row: M0.300	a page of the Manual is refused at a byte of its HTML; ends when the page's reader computes a Location
+crates/atomos-acme/src/json.rs	Malformed	located	ACME's JSON bodies (decision 0385), read by serde_json and refused at the line and column it stood at

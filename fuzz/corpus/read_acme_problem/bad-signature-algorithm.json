@@ -1,0 +1,1 @@
+{"type":"urn:ietf:params:acme:error:badSignatureAlgorithm","detail":"the algorithm `RS256` is not ES256 or ES384","status":400,"algorithms":["ES384","ES256"]}

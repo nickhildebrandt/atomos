@@ -29,6 +29,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | --- | --- | --- | --- | --- |
 | atomos-access | no -- every module held through its public interface, by the tests of `tests/`, as the authority and every asker use it | yes | yes | yes |
 | atomos-accounts | yes | yes | yes | yes |
+| atomos-acme | yes | yes | yes | yes |
 | atomos-archive | yes | yes | yes | yes |
 | atomos-archive-decoder | yes | yes | yes | yes |
 | atomos-archive-read | yes | yes | yes | yes |

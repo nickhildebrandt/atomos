@@ -151,6 +151,7 @@ pub mod cipher;
 pub mod cipher_ctx;
 pub mod derive;
 pub mod ec;
+pub mod ecdsa;
 pub mod error;
 pub mod ex_data;
 pub mod hash;
