@@ -3,16 +3,19 @@
 //! What the daemon's tests share: a bed -- the accounts, a PAM stack of the
 //! test's own, the attempts' file and the socket, in a directory of the
 //! test's -- with the daemon served on it from a thread, each connection
-//! taken for the caller the test names; and a client that speaks Varlink.
+//! taken for the caller the test names, what it says kept for the test to
+//! read by the messages' identities; and a client that speaks Varlink.
 
+use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::io::{BufRead as _, BufReader, Write as _};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicUsize;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, mpsc};
 use std::time::Duration;
 
+use atomos_journal::{Recorded, Recording, Sending};
 use atomos_json::Value;
 use atomos_login::caller::Caller;
 use atomos_login::protocol;
@@ -91,6 +94,11 @@ pub(crate) struct Bed {
     pub(crate) callers: Arc<Mutex<VecDeque<Caller>>>,
     pub(crate) started: Arc<Started>,
     pub(crate) daemon: Arc<Daemon>,
+    /// The daemon's journal, as the test hears it: each entry as it is
+    /// said.
+    pub(crate) heard: mpsc::Receiver<Recorded>,
+    /// What was heard so far, every entry kept.
+    pub(crate) kept: RefCell<Recording>,
 }
 
 /// What a bed is made with.
@@ -147,6 +155,7 @@ impl Bed {
             refuse: made.refuse,
         });
         let taken = Arc::clone(&callers);
+        let (sender, heard) = mpsc::channel::<Recorded>();
         let daemon = Arc::new(Daemon {
             passwd: root.join("passwd"),
             confdir: Some(pam),
@@ -165,6 +174,7 @@ impl Bed {
             }),
             served: AtomicUsize::new(0),
             running: Arc::default(),
+            journal: Mutex::new(Box::new(Sending(sender))),
         });
         let listener = UnixListener::bind(&socket).expect("bound");
         let serving = Arc::clone(&daemon);
@@ -175,7 +185,16 @@ impl Bed {
             callers,
             started,
             daemon,
+            heard,
+            kept: RefCell::default(),
         }
+    }
+
+    /// What the daemon said so far, each entry whole and in order.
+    pub(crate) fn said(&self) -> Recording {
+        let mut kept = self.kept.borrow_mut();
+        kept.entries.extend(self.heard.try_iter());
+        kept.clone()
     }
 
     /// A connection, as `caller`.
