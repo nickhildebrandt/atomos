@@ -364,7 +364,9 @@ fn rotated(
     output: &Output,
 ) -> Result<(), Error> {
     let path: PathBuf = vault::existing(project)?;
-    let (keys, machines) = chosen(project, (kind, of))?;
+    let (mut keys, machines) = chosen(project, (kind, of))?;
+    // The root before what it issues (Q-485).
+    derived::in_issuing_order(&mut keys);
     vault::asked_for_opening(project, asking)?;
 
     let entries = keys
