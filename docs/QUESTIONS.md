@@ -104,6 +104,42 @@ For Chromium, D-20261224-0147 has since decided its build (2026-12-24
 without the consent); whether that closes Chromium's half is the
 coordinator's to say. Mesa's half stays open.
 
+## Q-703 -- How is a program's detail switched at run time: a signal, or systemd's LogControl1?
+
+The owner's, open (2026-12-25). [Decision
+0256](decisions/0256-one-standard-of-logging-and-diagnosis.md) leaves it
+open ("Open (the owner's)"): its standard is a switch at run time, never
+a rebuild and never on by default. The compositor now has the first
+entry below info: its attribution of frames (`frames-attributed`, roadmap
+M22.426). No signal changes what a shipped program does (the
+coordinator's ruling of 2026-12-27), so for now only a test asks for it,
+by the compositor's argument `--frame-records`, with the rest of its
+debug detail, that a test image's drop-in alone gives; the shipped
+program cannot be switched at all, and 0256's amendment says so, waiting
+for this answer.
+
+- **(a) A signal of the program's own.** Nothing new is served. Whoever
+  may signal the process, its own user or root, switches it.
+  - It has no level and no standard tool: a person must know which
+    signal does what.
+  - A program has only two such signals.
+  - The coordinator's ruling of 2026-12-27 refuses it: no signal changes
+    what a shipped program does.
+- **(b) systemd's `org.freedesktop.LogControl1`.** This is what
+  `systemctl service-log-level <unit> debug` speaks, and systemd's own
+  services take it. One tool and one level work for every program.
+  - The interface's three properties would be written once in
+    atomos-journal, for every program.
+  - Each unit names a bus name (`BusName=`), and a bus policy lets the
+    program own it.
+  - For the compositor this is its first connection to the system bus:
+    its unit is the system's, and its interfaces are on the person's bus
+    ([decision 0219](decisions/0219-the-compositor-s-privileged-interfaces.md)).
+
+Recommended: (b), written once for every program. It is the standard tool, it scales past two switches, and
+it is what 0256's open item already points to. Until it is answered,
+the detail is a test image's alone.
+
 ## Settled
 
 | | Decision, and where it now lives |

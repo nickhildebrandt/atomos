@@ -260,6 +260,9 @@ pub fn serve<S: Screen + 'static>(
         if stopping {
             session.give_up_screen();
         }
+        // A switch's summary before the line that says it was switched:
+        // whoever reads that line finds the summary in the journal.
+        session.record_attributed(journal);
         session.say_said(&mut say, journal);
         session.say_records(journal);
         if stopping {
@@ -280,6 +283,11 @@ pub fn serve<S: Screen + 'static>(
         turn(event_loop, session, longest)?;
     }
     say(Priority::Info, &session.statistics().said());
+    if session.desktop.is_attributing() {
+        session.set_attributing(false);
+    }
+    session.record_attributed(journal);
+    session.say_said(&mut say, journal);
     session.finish_record(session.now_us()?);
     session.say_records(journal);
     Ok(())

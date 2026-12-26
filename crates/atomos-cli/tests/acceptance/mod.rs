@@ -22,6 +22,7 @@ pub(crate) mod desktop_memory;
 pub(crate) mod desktop_menus;
 pub(crate) mod desktop_mode_set;
 pub(crate) mod desktop_overview;
+pub(crate) mod desktop_rest;
 pub(crate) mod desktop_shell;
 pub(crate) mod disclosure;
 pub(crate) mod dock_progress;
