@@ -20,3 +20,7 @@ retention:
 machines:
   - name: box
     instances: one
+
+organisation: Example Bench
+title: The test bench of the fixture installed
+language: en

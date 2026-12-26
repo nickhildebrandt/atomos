@@ -56,3 +56,7 @@ time:
 threats:
   - feed: feodo  # abuse.ch Feodo Tracker, CC0: the addresses of botnets' command-and-control servers
   - feed: drop  # Spamhaus DROP, free of charge, credit to Spamhaus: the netblocks hijacked or leased by spam and cybercrime operations
+
+organisation: Example Bench
+title: The test bench of the fixture linked-uplinks
+language: en

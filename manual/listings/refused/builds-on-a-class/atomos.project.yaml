@@ -4,6 +4,13 @@
 
 name: lab
 
+# The organisation the project is of, as it names itself, and the
+# project's title: what the document of every release says first, and
+# facts only you know. The language it is written in, a BCP 47 tag.
+organisation: Example Lab
+title: The lab's machines
+language: en
+
 # The one name the machines answer to, inside and out.
 # domain: example.com
 

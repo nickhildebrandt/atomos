@@ -354,7 +354,8 @@ fn a_project_without_its_retention_is_refused_with_the_line_to_copy() {
     let project = atomos_config::project::read(
         atomos_config::project::FILE,
         "name: solo\nsites:\n  - name: here\n    timezone: UTC\n    people: 1\nproprietary: \
-         true\nmachines:\n  - name: solo\n    instances: one\n",
+         true\norganisation: Example Studio\ntitle: The studio's machine\nlanguage: \
+         en\nmachines:\n  - name: solo\n    instances: one\n",
     )
     .expect("the project reads");
     let entry = &project.machines[0];
@@ -374,7 +375,7 @@ fn a_project_without_its_retention_is_refused_with_the_line_to_copy() {
         panic!("one choice missing: {unwritten}");
     };
     assert_eq!(missing.field, "retention");
-    assert_eq!(missing.after, 9);
+    assert_eq!(missing.after, 12);
     assert_eq!(
         missing.text,
         "retention:\n  security_evidence: 90d  # the journal, incidents, the audit: attacks \

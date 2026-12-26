@@ -474,6 +474,8 @@ backup:
 ```yaml
 # atomos.project.yaml
 name: office
+organisation: Example Organisation
+title: The office's machines
 sites:
   - name: berlin
     timezone: Europe/Berlin

@@ -597,6 +597,11 @@ pub(crate) fn resolution(project: &Path) -> Result<Resolution, Error> {
 }
 
 impl Resolution {
+    /// The project's file, read with its variables filled.
+    pub(crate) fn project(&self) -> &atomos_config::project::Project {
+        &self.project
+    }
+
     /// The project whose file is `file`, shown as `display`, read as `read`
     /// with its `variables` filled, and every machine's file of it, each
     /// file's own variables resolved.
@@ -1716,7 +1721,8 @@ mod tests {
              timezone: UTC\n    people: 1\nmachines:\n  - name: a\n    instances: one\n  - name: \
              b\n    instances: one\n    file: machines/b.atomos.yaml\nproprietary: \
              true\nretention:\n  security_evidence: 90d\nvariables:\n  - name: edition\n    value: one\n  - name: shared\n    value: \
-             s\n  - name: rev\n    value: r\n",
+             s\n  - name: rev\n    value: r\norganisation: Example Studio\ntitle: Two \
+             machines\nlanguage: en\n",
         )
         .expect("written");
         std::fs::write(

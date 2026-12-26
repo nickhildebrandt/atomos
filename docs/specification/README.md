@@ -66,6 +66,7 @@ source that owes them named in the inventory.
 | FLEET | The management plane, the fleet, publishing | `REQ-FLEET-<n>` | -- | `atomos-cli`, `atomos-update`, `atomos-brake` |
 | PLANE | The project's kind and the Management Plane's place: how a project is told managed, where its plane runs, and what that machine is held to | `REQ-PLANE-<n>` | [plane.md](plane.md) | `crates/atomos-config/src/project/plane.rs` |
 | RELEASE | atomos's own releases and versions | `REQ-RELEASE-<n>` | -- | `atomos-version`, `atomos-manual-build` |
+| DOCUMENT | The release document: its model, `atomos.doc/1`, the model's canonical JSON, schema and design digest, the parts collected from a project's sources, and the project's metadata it begins with | `REQ-DOCUMENT-<n>` | [document.md](document.md) | `atomos-doc-model`; `crates/atomos-cli/src/doc/`, `crates/atomos-config/src/project/metadata.rs` |
 | DOCS | Documentation, the manual, the website | `REQ-DOCS-<n>` | -- | `atomos-manual-build` |
 | SCAN | The vulnerability scan and its feeds | `REQ-SCAN-<n>` | -- | `atomos-scan`, `atomos-feeds` |
 | BUS | D-Bus and Varlink | `REQ-BUS-<n>` | -- | `atomos-bus`, `atomos-dbus`, `atomos-varlink` |
@@ -365,6 +366,7 @@ at the rates that measurement assumes.
 | crates/atomos-cli/src/device.rs | critical | [0133](../decisions/0133-the-installer-lays-out-the-disk-s-own-sectors.md) | writes a disk image onto a device; a wrong device or a torn write loses a disk's data or leaves a machine unbootable |
 | crates/atomos-cli/src/direct.rs | critical | [0133](../decisions/0133-the-installer-lays-out-the-disk-s-own-sectors.md) | O_DIRECT I/O aligned as the kernel requires for the device written; a misaligned or short write silently corrupts the disk |
 | crates/atomos-cli/src/dns.rs | major | [0089](../decisions/0089-dns-threat-feeds.md) | atomos dns why, a diagnosis of the resolver's refusals; read only |
+| crates/atomos-cli/src/doc/ | major | REQ-DOCUMENT-5, REQ-DOCUMENT-8, REQ-DOCUMENT-9 ([0314](../decisions/0314-the-release-document-a-signed-archive-of-json-and-html.md)) | `atomos doc show`: the release document's collectors, reading the project, its machines and the bills named; a fault is a refused or a wrong document, seen before it is signed |
 | crates/atomos-cli/src/doctor.rs | major | [0099](../decisions/0099-hardware-requirements-per-image.md); REQ-BOOT-137 | the machine's hardware held to an image's needs; a wrong verdict is said |
 | crates/atomos-cli/src/examples.rs | minor | [0071](../decisions/0071-the-command-reference-from-the-grammar.md) | the examples of every command, declared once |
 | crates/atomos-cli/src/fetching.rs | major | [0102](../decisions/0102-the-image-s-own-command-line.md) | the one fetch scheduler and its proxy; every fetched file is checked against its digest by the engine |
@@ -836,6 +838,7 @@ at the rates that measurement assumes.
 | crates/atomos-dns/src/message.rs | major | [0271](../decisions/0271-dns-s-wire-format-read-once.md) | a message read totally from outside bytes and written whole; a misread is refused |
 | crates/atomos-dns/src/name.rs | major | [0271](../decisions/0271-dns-s-wire-format-read-once.md) | a name and its compression pointers held to RFC 1035's and RFC 9267's bounds; a misread is refused |
 | crates/atomos-dns/src/tsig.rs | critical | [0271](../decisions/0271-dns-s-wire-format-read-once.md); Q-237 | a transaction signature's framing and what its MAC covers; a wrong cover lets a forged update or answer pass as signed |
+| crates/atomos-doc-model/ | major | REQ-DOCUMENT-1 to REQ-DOCUMENT-5, REQ-DOCUMENT-10 ([0314](../decisions/0314-the-release-document-a-signed-archive-of-json-and-html.md)) | the release document's model, read back from anyone's archive; a fault is a refused or a wrong document, seen before it is signed |
 | crates/atomos-document-scanner-model/ | major | [0224](../decisions/0224-the-scan-service-escl-over-tls-to-a-confirmed-key.md); [0246](../decisions/0246-the-document-scanner-s-pages-decoded-in-process-encoded-by-gdkpixbuf.md) | the Document Scanner's pages and the scan service's records |
 | crates/atomos-document-scanner-model/src/advice.rs | major | [0224](../decisions/0224-the-scan-service-escl-over-tls-to-a-confirmed-key.md) | part of the model's pages and options; a fault is visible |
 | crates/atomos-document-scanner-model/src/book.rs | major | [0224](../decisions/0224-the-scan-service-escl-over-tls-to-a-confirmed-key.md) | part of the model's pages and options; a fault is visible |

@@ -19,3 +19,7 @@ retention:
 machines:
   - name: kept
     instances: one
+
+organisation: Example Bench
+title: The test bench of the fixture kept
+language: en

@@ -37,7 +37,7 @@ use atomos_output::{Output, Summary};
 pub(crate) fn init(
     directory: Option<&Path>,
     (administrator, mail, recovery_key_file): (Option<&str>, Option<&str>, Option<&Path>),
-    (proprietary, people): (Option<bool>, Option<u32>),
+    (proprietary, facts): (Option<bool>, &Facts),
     yes: bool,
     output: &Output,
 ) -> Result<(), Error> {
@@ -86,7 +86,7 @@ pub(crate) fn init(
         mode: 0o644,
     };
     edit::replaced(&[
-        made(&project, project_file(&name, proprietary, people)),
+        made(&project, project_file(&name, proprietary, facts)?),
         made(&machine, machine_file(&name)),
     ])
     .with_context(|| format!("writing {} and {}", project.display(), machine.display()))?;
@@ -137,8 +137,22 @@ pub(crate) fn init(
         },
     ]);
     summary.row([AGENTS_FILE, agents]);
+    next(&mut summary, facts);
+    output.summary(&summary);
+    Ok(())
+}
+
+/// The summary's last section: what the person does next -- the facts
+/// init was not told among it.
+fn next(summary: &mut Summary, facts: &Facts) {
     summary.section("Next");
-    if people.is_none() {
+    if facts.organisation.is_none() || facts.title.is_none() {
+        summary.row([
+            "organisation, title",
+            "whose the project is, and what: write them in the project's file",
+        ]);
+    }
+    if facts.people.is_none() {
         summary.row([
             "people",
             "how many work from the site: write it in the project's file",
@@ -149,8 +163,6 @@ pub(crate) fn init(
         "atomos vault set <entry>".to_owned(),
         "a secret a block names as vault:<entry>".to_owned(),
     ]);
-    output.summary(&summary);
-    Ok(())
 }
 
 /// What `atomos init` says of the project's one consent for everything
@@ -546,23 +558,61 @@ fn agents_after(before: Option<&str>) -> String {
     after
 }
 
-/// The project file `atomos init` writes for `name`: one site, of the
-/// `people` it was told work from it -- a fact, written only where it was
-/// given, which `atomos validate` asks for otherwise (decision 0084) -- one
-/// machine, the project's consent for everything proprietary as it was
-/// answered (Q-521), and the project's other choices that apply, as atomos
-/// recommends them (decision 0100) -- until the assistant asks them (M3.61).
-fn project_file(name: &str, proprietary: bool, people: Option<u32>) -> String {
-    let people = people.map_or_else(
+/// The facts of the project `atomos init` is told: each written where it
+/// is given, and left to the person who knows it where it is not -- a
+/// comment the project's file holds, whose line `atomos validate` asks for.
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct Facts<'a> {
+    /// The organisation the project is of, as it names itself (Q-504).
+    pub(crate) organisation: Option<&'a str>,
+    /// The project's title, for a reader (Q-504).
+    pub(crate) title: Option<&'a str>,
+    /// How many people work from its site (decision 0084).
+    pub(crate) people: Option<u32>,
+}
+
+/// The project file `atomos init` writes for `name`: its organisation and
+/// title as it was told them, or as comments -- facts only the person
+/// knows, which `atomos validate` asks for (Q-504) -- and its language as
+/// atomos recommends it; one site, of the `people` it was told work from
+/// it -- a fact, written only where it was given, which `atomos validate`
+/// asks for otherwise (decision 0084) -- one machine, the project's consent
+/// for everything proprietary as it was answered (Q-521), and the
+/// project's other choices that apply, as atomos recommends them (decision
+/// 0100) -- until the assistant asks them (M3.61). A fact given is written
+/// by the configuration's editor, quoted where it must be, so that it
+/// reads back as the very text given.
+fn project_file(name: &str, proprietary: bool, facts: &Facts) -> Result<String, Error> {
+    use atomos_config::choices::LANGUAGE;
+    let people = facts.people.map_or_else(
         || "\x20   # people: how many work from the site -- a fact only you know\n".to_owned(),
         |count| format!("\x20   people: {count}\n"),
     );
-    format!(
+    let stated = |key: &str, given: Option<&str>, unknown: &str| {
+        given.map_or_else(
+            || format!("# {key}: {unknown} -- a fact only you know\n"),
+            |_| format!("{key}: ''\n"),
+        )
+    };
+    let organisation = stated(
+        "organisation",
+        facts.organisation,
+        "the organisation's name",
+    );
+    let title = stated("title", facts.title, "what the project is, for a reader");
+    let written = format!(
         "# {name} -- made by `atomos init`: what the project's machines share. The\n\
          # rules every block follows are in docs/schema/rules.md, the project in\n\
          # docs/planning/projects.md.\n\
          \n\
          name: {name}\n\
+         \n\
+         # The organisation the project is of, as it names itself, and the\n\
+         # project's title: what the document of every release says first, and\n\
+         # facts only you know. The language it is written in, a BCP 47 tag.\n\
+         {organisation}\
+         {title}\
+         language: {LANGUAGE}\n\
          \n\
          # The one name the machines answer to, inside and out.\n\
          # domain: example.com\n\
@@ -608,7 +658,20 @@ fn project_file(name: &str, proprietary: bool, people: Option<u32>) -> String {
          \n\
          # The secrets the blocks name as vault:<entry> are in atomos.project.vault\n\
          # beside this file -- `atomos vault set <entry>` puts one in.\n"
-    )
+    );
+    let mut document = edit::read(&written).context("reading the project's file init writes")?;
+    for (key, given) in [("organisation", facts.organisation), ("title", facts.title)] {
+        if let Some(value) = given {
+            let set = edit::Operation::Set {
+                path: edit::Path::root().key(key),
+                value: edit::Scalar::Text(value.to_owned()),
+                substitution: edit::Substitution::Kept,
+            };
+            let writing = format!("writing the project's {key}");
+            document.apply(&set).context(writing)?;
+        }
+    }
+    Ok(document.into_text())
 }
 
 /// The machine's file `atomos init` writes: its choices as atomos
@@ -671,8 +734,9 @@ mod tests {
     use proptest::prelude::{Just, Strategy as _, prop_assert_eq, prop_assume, proptest};
 
     use super::{
-        AGENTS, Agents, administrator_named, agents_after, agents_planned, agents_written, held,
-        ignored, keys_directory, machine_file, named, policy_key, project_file, secure_boot_keys,
+        AGENTS, Agents, Facts, administrator_named, agents_after, agents_planned, agents_written,
+        held, ignored, keys_directory, machine_file, named, policy_key, project_file,
+        secure_boot_keys,
     };
 
     /// A directory of the test's own.
@@ -1041,15 +1105,40 @@ mod tests {
         assert!(named(Path::new("/")).is_err());
     }
 
+    /// A project file `atomos init` writes, told every fact but the
+    /// consent and the headcount given here.
+    fn told(proprietary: bool, people: Option<u32>) -> String {
+        project_file(
+            "office",
+            proprietary,
+            &Facts {
+                organisation: Some("Example: Studio & Co."),
+                title: Some("The studio's machines"),
+                people,
+            },
+        )
+        .expect("written")
+    }
+
     #[test]
     fn what_init_writes_is_a_project_that_builds() {
         // One site, one machine, every block of the machine a comment: a
-        // minimal, hardened Debian that boots to a console.
-        let project = atomos_config::project::read(
-            "atomos.project.yaml",
-            &project_file("office", true, Some(12)),
-        )
-        .expect("the project reads");
+        // minimal, hardened Debian that boots to a console -- told the
+        // organisation and the title only the person knows, each read back
+        // as the very text given, a colon and an ampersand in it.
+        let project = atomos_config::project::read("atomos.project.yaml", &told(true, Some(12)))
+            .expect("the project reads");
+        assert_eq!(
+            project
+                .organisation
+                .as_ref()
+                .map(|value| value.value.as_str()),
+            Some("Example: Studio & Co.")
+        );
+        assert_eq!(
+            project.title.as_ref().map(|value| value.value.as_str()),
+            Some("The studio's machines")
+        );
         let entry = &project.machines[0];
         assert_eq!(entry.file(), "office.atomos.yaml");
         let machine =
@@ -1067,11 +1156,8 @@ mod tests {
         assert!(config.proprietary.value, "as it was answered");
         // And as it was answered the other way: a project that takes
         // nothing proprietary, whose machine an installation, says so.
-        let project = atomos_config::project::read(
-            "atomos.project.yaml",
-            &project_file("office", false, Some(3)),
-        )
-        .expect("the project reads");
+        let project = atomos_config::project::read("atomos.project.yaml", &told(false, Some(3)))
+            .expect("the project reads");
         let machine =
             atomos_config::project::machine("office.atomos.yaml", &machine_file("office"))
                 .expect("the machine reads");
@@ -1098,8 +1184,8 @@ mod tests {
     fn a_site_init_was_told_no_headcount_of_is_written_without_one_and_asked_for() {
         // A fact only the person knows (decision 0084): written where it was
         // given, and otherwise left for `atomos validate` to ask.
-        assert!(project_file("office", true, Some(12)).contains("\n    people: 12\n"));
-        let unwritten = project_file("office", true, None);
+        assert!(told(true, Some(12)).contains("\n    people: 12\n"));
+        let unwritten = told(true, None);
         assert!(
             unwritten.contains("\n    # people: how many work from the site"),
             "{unwritten}"
@@ -1125,6 +1211,50 @@ mod tests {
                 "atomos.project.yaml: `sites.people` is not \
                            written"
             ) && said.contains("nothing is recommended here"),
+            "{said}"
+        );
+    }
+
+    /// Verifies: REQ-DOCUMENT-6. Technique: partition. Oracle: specification.
+    /// The facts only the person knows, not told, and the choice init
+    /// writes as recommended: `atomos validate` asks for each fact left as
+    /// a comment.
+    #[test]
+    fn init_leaves_the_organisation_and_the_title_it_is_not_told_to_the_person() {
+        let written = project_file(
+            "office",
+            true,
+            &Facts {
+                people: Some(12),
+                ..Facts::default()
+            },
+        )
+        .expect("written");
+        assert!(
+            written.contains("\n# organisation: ") && written.contains("\n# title: "),
+            "{written}"
+        );
+        assert!(written.contains("\nlanguage: en\n"), "{written}");
+        let project = atomos_config::project::read("atomos.project.yaml", &written)
+            .expect("the project reads");
+        let machine =
+            atomos_config::project::machine("office.atomos.yaml", &machine_file("office"))
+                .expect("the machine reads");
+        let refused = atomos_config::project::assemble_every(
+            &project,
+            "atomos.project.yaml",
+            vec![(
+                &project.machines[0],
+                "office.atomos.yaml".to_owned(),
+                machine,
+            )],
+        )
+        .expect_err("refused without its organisation and title");
+        let said = atomos_error::said(&refused);
+        assert!(
+            said.contains("atomos.project.yaml: `organisation` is not written")
+                && said.contains("atomos.project.yaml: `title` is not written")
+                && !said.contains("`language` is not written"),
             "{said}"
         );
     }

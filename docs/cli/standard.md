@@ -64,8 +64,8 @@ builds it); until it lands, by the intake's review.
 | --- | --- | --- | --- | --- |
 | CLI-001 | MUST | A command is `atomos <verb>` for a verb of the top-level list, or `atomos <noun> <verb>`: nothing deeper. | gh, az, kubectl's groups; API-102 | tree (P) |
 | CLI-002 | MUST | The top-level list is closed (the table below) and acts on the project, or on the tool, as its implicit object; a new entry is a change to this page, argued. | cargo, git; Q-501 | tree (P) |
-| CLI-003 | MUST | A noun names a kind of thing, singular, as the configuration or the API names it, from the closed noun list below; `admin` is the one abbreviation (the owner, Q-422). | Rulebook "Words"; API-103 | tree (P) |
-| CLI-004 | MUST | Every name -- command, verb, flag -- is lower-case ASCII words joined by single hyphens, each a word of the vocabulary below: whole words, the acronyms the configuration and the API write, and `admin` the one abbreviation. | POSIX 12.2; Rulebook "Words" | tree (P) |
+| CLI-003 | MUST | A noun names a kind of thing, singular, as the configuration or the API names it, from the closed noun list below; `admin` (the owner, Q-422) and `doc` (the owner's `atomos doc`, Q-318, R-69) are the two abbreviations. | Rulebook "Words"; API-103 | tree (P) |
+| CLI-004 | MUST | Every name -- command, verb, flag -- is lower-case ASCII words joined by single hyphens, each a word of the vocabulary below: whole words, the acronyms the configuration and the API write, and the two abbreviations, `admin` and `doc`. | POSIX 12.2; Rulebook "Words" | tree (P) |
 | CLI-005 | MUST | A subcommand where the effect differs; a flag where the same effect differs in its input, target or detail. No switch turns a command into another; a flag may add a dependent act that must happen with the command's own, said in its help. | git 2.23 (`switch`, `restore`) | review |
 | CLI-006 | MUST | A command not for people begins with `__` and is hidden; nothing else is hidden. | builder | tree (P) |
 
@@ -92,7 +92,7 @@ generated from the API (M6.19) one mechanical step.
 
 | Noun | What it names | Decided by |
 | --- | --- | --- |
-| `admin` | The project's administrators | Q-422 (the one abbreviation) |
+| `admin` | The project's administrators | Q-422 (an abbreviation) |
 | `vault` | The project's secrets | Q-422 |
 | `key` | Key material of the project and its machines | Q-501 |
 | `lock` | The project's lock list of pinned versions | Q-422 |
@@ -104,6 +104,7 @@ generated from the API (M6.19) one mechanical step.
 | `backup` | A machine's backups on its hub | Q-501 |
 | `coverage` | How much of the surface a project declares its own tests reach | decision 0277 §9 |
 | `module` | The modules atomos builds images from, and what each needs | Q-464 (roadmap M3.60) |
+| `doc` | The project's release document | Q-318, R-69 (the owner kept `atomos doc`); decision 0314 |
 
 `image`, in the review's noun list for `image write`, is not a noun: decision
 0133 named the medium's noun `installer`, as what is written is no image as
@@ -116,9 +117,9 @@ a unit.
 
 | Kind | Words |
 | --- | --- |
-| abbreviation | `admin` |
+| abbreviation | `admin`, `doc` |
 | acronym | `dns`, `json`, `pcr`, `sha256`, `ssh` |
-| word | `accept`, `acknowledge`, `add`, `administrator`, `admit`, `against`, `another`, `approve`, `at`, `backup`, `because`, `beside`, `bill`, `brake`, `build`, `cache`, `check`, `clean`, `collect`, `commits`, `completion`, `completions`, `confirm`, `coverage`, `create`, `delete`, `desktop`, `directory`, `disk`, `doctor`, `dry`, `escrow`, `expectations`, `external`, `feeds`, `file`, `fingerprint`, `for`, `forget`, `fresh`, `from`, `generate`, `image`, `images`, `ingress`, `init`, `install`, `installer`, `journal`, `keep`, `key`, `keyring`, `keys`, `leave`, `length`, `list`, `lock`, `locked`, `machine`, `mail`, `manual`, `materials`, `memory`, `module`, `new`, `node`, `of`, `once`, `only`, `out`, `output`, `peer`, `people`, `plan`, `planned`, `policy`, `pool`, `pools`, `port`, `previous`, `program`, `project`, `proprietary`, `prune`, `publish`, `recipes`, `record`, `recovery`, `reflect`, `remove`, `rename`, `render`, `renew`, `report`, `restore`, `retire`, `reveal`, `revoke`, `right`, `rights`, `rotate`, `run`, `sandbox`, `scan`, `sector`, `set`, `settings`, `show`, `sign`, `size`, `staff`, `test`, `threats`, `trust`, `unbroken`, `update`, `validate`, `vault`, `verbose`, `verify`, `why`, `write`, `yes`
+| word | `accept`, `acknowledge`, `add`, `administrator`, `admit`, `against`, `another`, `approve`, `at`, `backup`, `because`, `beside`, `bill`, `brake`, `build`, `cache`, `check`, `clean`, `collect`, `commits`, `completion`, `completions`, `confirm`, `coverage`, `create`, `delete`, `desktop`, `directory`, `disk`, `doctor`, `dry`, `escrow`, `expectations`, `external`, `feeds`, `file`, `fingerprint`, `for`, `forget`, `fresh`, `from`, `generate`, `image`, `images`, `ingress`, `init`, `install`, `installer`, `journal`, `keep`, `key`, `keyring`, `keys`, `leave`, `length`, `list`, `lock`, `locked`, `machine`, `mail`, `manual`, `materials`, `memory`, `module`, `new`, `node`, `of`, `once`, `only`, `organisation`, `out`, `output`, `peer`, `people`, `plan`, `planned`, `policy`, `pool`, `pools`, `port`, `previous`, `program`, `project`, `proprietary`, `prune`, `publish`, `recipes`, `record`, `recovery`, `reflect`, `remove`, `rename`, `render`, `renew`, `report`, `restore`, `retire`, `reveal`, `revoke`, `right`, `rights`, `rotate`, `run`, `sandbox`, `scan`, `sector`, `set`, `settings`, `show`, `sign`, `size`, `staff`, `test`, `threats`, `title`, `trust`, `unbroken`, `update`, `validate`, `vault`, `verbose`, `verify`, `why`, `write`, `yes`
 
 ## Verbs
 

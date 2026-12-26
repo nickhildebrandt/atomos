@@ -15,6 +15,7 @@ mod cluster;
 mod host_keys;
 mod introduce;
 mod links;
+mod metadata;
 mod network_plan;
 mod pair;
 pub mod placement;
@@ -46,6 +47,10 @@ pub use cluster::{
 pub use host_keys::{HostKey, SshHosts};
 pub use introduce::{NamedBy, Neighbour, Reached, Trust};
 pub use links::{Link, LinkEnd, LinkPeer};
+pub use metadata::{
+    EmergencyContact, LONGEST_METADATA, PHONE_DIGITS_FEWEST, PHONE_DIGITS_MOST,
+    contacts_named_like_people, is_phone, named_like_a_person,
+};
 pub use network_plan::{AddressFromName, HeldBefore};
 pub use pair::{FAILOVER_PORT, Member, Membership, Pair, Shared, awaiting_vrrp};
 
@@ -66,6 +71,22 @@ pub struct Project {
     /// For a human reader.
     #[serde(default)]
     pub description: Option<Spanned<String>>,
+    /// The organisation the project is of, as it names itself: the release
+    /// document's first line (Q-504).
+    #[serde(default)]
+    pub organisation: Option<Spanned<String>>,
+    /// The project's title for a human reader: the release document's title
+    /// (Q-504).
+    #[serde(default)]
+    pub title: Option<Spanned<String>>,
+    /// The organisation's language, a BCP 47 tag (RFC 5646): the language of
+    /// the release document's first page (Q-504).
+    #[serde(default)]
+    pub language: Option<Spanned<String>>,
+    /// Whom to reach in an emergency, each by the duty they hold, never by a
+    /// person's name (Q-504, Q-489): optional.
+    #[serde(default)]
+    pub emergency_contacts: Vec<EmergencyContact>,
     /// Values looked up before the file is read: each `${name}` in this file
     /// and in every machine's file of the project (decision 0282, T4).
     #[serde(default)]
@@ -686,6 +707,7 @@ impl Project {
         if let Some(description) = &self.description {
             crate::schema::validate_description(path, description)?;
         }
+        metadata::check(self, path)?;
         if let Some(domain) = &self.domain {
             crate::schema::validate_domain(path, domain)?;
         }
@@ -1575,6 +1597,7 @@ fn assemble_one(
         administrators: crate::schema::administrators::appointed(&project.administrators),
         brake: project.brake.clone(),
         passwords: project.passwords.clone(),
+        emergency_contacts: project.emergency_contacts.clone(),
         administration: administration(project, project_path),
         scale: scale(project),
         pair,
@@ -1904,23 +1927,7 @@ fn from_the_project(config: &Config) -> Vec<FromTheProject> {
     if let Some(administration) = &config.administration {
         take(administration.at, "administrators", "administrators");
     }
-    for (_, _, _, rate) in config
-        .brake
-        .iter()
-        .flat_map(crate::schema::brake::Brake::rates)
-    {
-        take(at(rate), "brake", "brake");
-    }
-    if let Some(passwords) = &config.passwords {
-        take(
-            at(&passwords.minimum_length),
-            "passwords.minimum_length",
-            "passwords.minimum_length",
-        );
-    }
-    if let Some(domain) = &config.domain {
-        take(at(domain), "domain", "domain");
-    }
+    written_of_the_policies(config, &mut take);
     if let plane::Management::Plane {
         perimeter: Some(perimeter),
     } = &config.management
@@ -1960,6 +1967,39 @@ fn from_the_project(config: &Config) -> Vec<FromTheProject> {
         }
     }
     owned
+}
+
+/// Where the project's policies and metadata the configuration takes were
+/// written there: the brake's rates, the password policy, the domain and
+/// each emergency contact's duty.
+fn written_of_the_policies(
+    config: &Config,
+    take: &mut impl FnMut(Location, &'static str, &'static str),
+) {
+    for (_, _, _, rate) in config
+        .brake
+        .iter()
+        .flat_map(crate::schema::brake::Brake::rates)
+    {
+        take(at(rate), "brake", "brake");
+    }
+    if let Some(passwords) = &config.passwords {
+        take(
+            at(&passwords.minimum_length),
+            "passwords.minimum_length",
+            "passwords.minimum_length",
+        );
+    }
+    if let Some(domain) = &config.domain {
+        take(at(domain), "domain", "domain");
+    }
+    for contact in &config.emergency_contacts {
+        take(
+            at(&contact.duty),
+            "emergency_contacts.duty",
+            "emergency_contacts.duty",
+        );
+    }
 }
 
 /// Where a network's values from the project file were written there, each

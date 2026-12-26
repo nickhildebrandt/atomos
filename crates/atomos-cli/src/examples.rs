@@ -79,6 +79,10 @@ const MACHINE: &str = "it works on the hardware it runs on, or on what an instal
 /// run.
 const RECORDED: &str = "it needs the coverage record a run of `atomos test` wrote";
 
+/// Why an example that needs a bill of materials a build wrote is run
+/// elsewhere.
+const BILLED: &str = "it needs the bill of materials a build of the image wrote";
+
 /// Why an example that restores a machine's pools is not run.
 const BACKED_UP: &str = "it needs a machine whose pools a hub backs up";
 
@@ -301,6 +305,29 @@ pub const EXAMPLES: &[(&str, &[Example])] = &[
             line: "atomos dns why www.example.com first-image.atomos.yaml",
             runs: Runs::Elsewhere(REACHES),
         }],
+    ),
+    (
+        "atomos doc",
+        &[Example {
+            does: "Write the project's release document's model, as canonical JSON.",
+            line: "atomos doc show",
+            runs: Runs::InTheProject,
+        }],
+    ),
+    (
+        "atomos doc show",
+        &[
+            Example {
+                does: "Write the project's release document's model, as canonical JSON.",
+                line: "atomos doc show",
+                runs: Runs::InTheProject,
+            },
+            Example {
+                does: "Write it with the image's software inventory, from the bill its build wrote.",
+                line: "atomos doc show --bill first-image.cdx.json",
+                runs: Runs::Elsewhere(BILLED),
+            },
+        ],
     ),
     (
         "atomos doctor",

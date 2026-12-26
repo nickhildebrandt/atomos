@@ -1,0 +1,12 @@
+# desk -- the one machine of docs/listings/refused/unnamed: a virtual
+# machine, its disk in QEMU's format.
+
+# How the image reaches its machine: as the disk of a virtual machine.
+target: vm
+
+# The keyboard and the language of the console.
+keyboard: gb
+locale: en_GB.UTF-8
+
+# Whether a lid, a sleep key or idle time may suspend it.
+sleep: allowed

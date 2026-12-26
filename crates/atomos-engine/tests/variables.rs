@@ -656,8 +656,7 @@ description: \"${{who}}\"
 "
         );
         let resolved = resolve(&source, &directory);
-        let alone = project::read(project::FILE, &project::alone_s("gw"))
-            .expect("the project of one machine");
+        let alone = project::lone("gw").expect("the project of one machine");
         let file = machine_read_with(&source, &resolved.values);
         let config = project::assemble_every(
             &alone,

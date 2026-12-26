@@ -227,7 +227,7 @@ entered by the block that adds it.
 | [0308](../decisions/0308-the-hardware-s-parts-read-from-the-kernel.md) | - | in force | owed: IMAGE |
 | [0310](../decisions/0310-new-hardware-at-a-locked-machine-gets-no-driver.md) | - | in force | REQ-PERIPHERAL-1, REQ-PERIPHERAL-2, REQ-PERIPHERAL-3, REQ-PERIPHERAL-4, REQ-PERIPHERAL-5, REQ-PERIPHERAL-6, REQ-PERIPHERAL-7, REQ-PERIPHERAL-11, REQ-PERIPHERAL-14, REQ-PERIPHERAL-15, REQ-PERIPHERAL-16, REQ-PERIPHERAL-17, REQ-PERIPHERAL-18, REQ-PERIPHERAL-19 |
 | [0313](../decisions/0313-unbound-s-control-spoken-by-atomos-s-own-client.md) | - | in force | REQ-UNBOUND-1, REQ-UNBOUND-2, REQ-UNBOUND-3, REQ-UNBOUND-4, REQ-UNBOUND-5 |
-| [0314](../decisions/0314-the-release-document-a-signed-archive-of-json-and-html.md) | - | in force | owed: RELEASE |
+| [0314](../decisions/0314-the-release-document-a-signed-archive-of-json-and-html.md) | - | in force | REQ-DOCUMENT-1, REQ-DOCUMENT-3, REQ-DOCUMENT-8, REQ-DOCUMENT-9, REQ-DOCUMENT-10, REQ-DOCUMENT-22, REQ-DOCUMENT-23; owed: RELEASE |
 | [0318](../decisions/0318-one-build-for-every-image.md) | - | in force | REQ-BUILD-1, REQ-BUILD-2, REQ-BUILD-3, REQ-BUILD-4, REQ-BUILD-5 |
 | [0319](../decisions/0319-every-name-atomos-coins-is-built-from-one-namespace.md) | - | in force | REQ-NAMESPACE-1, REQ-NAMESPACE-2, REQ-NAMESPACE-3, REQ-NAMESPACE-4, REQ-NAMESPACE-5, REQ-NAMESPACE-6 |
 | [0322](../decisions/0322-cbor-read-and-written-once.md) | - | in force | REQ-CBOR-1, REQ-CBOR-2, REQ-CBOR-3, REQ-CBOR-4, REQ-CBOR-5, REQ-CBOR-6, REQ-CBOR-7, REQ-CBOR-8, REQ-CBOR-9, REQ-CBOR-10 |
@@ -595,7 +595,7 @@ entered by the block that adds it.
 | Q-355 | - | in force | owed: FLEET |
 | Q-356 | amended by Q-491 | in force | REQ-PERM-15, REQ-PERM-164; owed: CONFIG, FLEET |
 | Q-357 | amended by Q-487 | in force | owed: CONFIG, FLEET |
-| Q-358 | amended by Q-480 | in force | REQ-PLANE-27; owed: FLEET |
+| Q-358 | amended by Q-480 | in force | REQ-DOCUMENT-4, REQ-DOCUMENT-24, REQ-PLANE-27; owed: FLEET |
 | Q-359 | - | in force | owed: OBSERVE |
 | Q-360 | amended by Q-467 | in force | none: carried by 0058 |
 | Q-361 | amended by Q-440, Q-441 | in force | none: carried by 0058 |
@@ -698,7 +698,7 @@ entered by the block that adds it.
 | Q-458 | - | in force | REQ-FIREWALL-113 |
 | Q-459 | - | in force | REQ-FIREWALL-99, REQ-FIREWALL-103 |
 | Q-460 | - | in force | REQ-FIREWALL-112, REQ-FIREWALL-117; owed: SCAN |
-| Q-461 | - | in force | REQ-FIREWALL-120; owed: OBSERVE |
+| Q-461 | - | in force | REQ-DOCUMENT-2, REQ-DOCUMENT-8, REQ-DOCUMENT-22, REQ-FIREWALL-120; owed: OBSERVE |
 | Q-462 | - | in force | REQ-PERM-60, REQ-UPDATE-135 |
 | Q-463 | - | in force | REQ-UPDATE-141, REQ-UPDATE-144 |
 | Q-464 | - | in force | owed: MODULE, CONFIG |
@@ -726,7 +726,7 @@ entered by the block that adds it.
 | Q-486 | amended 2026-12-20 | in force in part; superseded in part by Q-511, Q-512 | owed: IDENTITY, FLEET |
 | Q-487 | - | in force | REQ-FIREWALL-48, REQ-FIREWALL-64, REQ-FIREWALL-67, REQ-FIREWALL-190, REQ-FIREWALL-191; owed: IDENTITY, CONFIG, NET |
 | Q-488 | amended 2026-12-20 | in force | owed: CLUSTER, CONFIG |
-| Q-489 | amended 2026-12-20 | in force | REQ-SIGN-76, REQ-VAULT-107, REQ-VAULT-123, REQ-VAULT-153, REQ-VAULT-187; owed: IDENTITY |
+| Q-489 | amended 2026-12-20 | in force | REQ-DOCUMENT-5, REQ-DOCUMENT-7, REQ-DOCUMENT-23, REQ-SIGN-76, REQ-VAULT-107, REQ-VAULT-123, REQ-VAULT-153, REQ-VAULT-187; owed: IDENTITY |
 | Q-490 | - | in force | REQ-BOOT-124, REQ-VAULT-113; owed: DEP |
 | Q-491 | amended 2026-12-20 | in force | REQ-SIGN-125, REQ-VAULT-184; owed: CONFIG, FLEET |
 | Q-492 | amended 2026-12-20 | in force | REQ-FIREWALL-68, REQ-FIREWALL-70, REQ-FIREWALL-71; owed: NET |
@@ -741,7 +741,7 @@ entered by the block that adds it.
 | Q-501 | - | in force | owed: CLI |
 | Q-502 | - | in force | owed: DOCS |
 | Q-503 | - | in force | owed: DOCS |
-| Q-504 | - | in force | owed: DOCS, CONFIG |
+| Q-504 | - | in force | REQ-DOCUMENT-6, REQ-DOCUMENT-7; owed: DOCS |
 | Q-505 | - | in force | REQ-SIGN-104, REQ-UPDATE-147; owed: IMAGE, INSTALL |
 | Q-506 | - | in force | REQ-UPDATE-124, REQ-UPDATE-125, REQ-UPDATE-157, REQ-UPDATE-161, REQ-UPDATE-163, REQ-UPDATE-169, REQ-UPDATE-170, REQ-UPDATE-172 |
 | Q-507 | amended by Q-518 | in force | owed: STORAGE |

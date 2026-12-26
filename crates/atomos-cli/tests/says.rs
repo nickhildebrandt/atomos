@@ -606,6 +606,7 @@ fn by_their_words(commands: &[&[&str]]) -> Vec<String> {
                         "journal",
                         "brake",
                         "coverage",
+                        "doc",
                         "installer",
                         "ssh",
                         "module",
@@ -733,6 +734,10 @@ const UNATTENDED: &[&[&str]] = &[
     // Ends at the project, a machine of no project: coverage is of a
     // project's machines, refused before anything is read of a record.
     &["coverage", "show", "-p", "gw.atomos.yaml"],
+    // Ends at the project's metadata, a machine of no project: the release
+    // document is of a project, whose organisation and title a machine
+    // read alone has none of (Q-504).
+    &["doc", "show", "-p", "gw.atomos.yaml"],
     // Ends at the configuration, a machine of no project: a version is
     // published to a machine of a project, refused before any key is
     // asked for or the machine reached.

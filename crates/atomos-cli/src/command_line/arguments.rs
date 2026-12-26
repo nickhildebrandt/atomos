@@ -526,6 +526,18 @@ pub enum Command {
         what: Coverages,
     },
 
+    /// The project's release document, as its model
+    ///
+    /// The document every release of the project carries (decision 0314):
+    /// its model, `atomos.doc/1`, collected from the configuration, the
+    /// risk analysis, the claims the build carries and each image's bill of
+    /// materials.
+    Doc {
+        /// What to do.
+        #[command(subcommand)]
+        what: Docs,
+    },
+
     /// Ask what a machine's resolver refuses as a DNS threat, and why
     /// (decision 0089).
     Dns {
@@ -559,6 +571,36 @@ pub enum Modules {
         /// The module, by its name: `zfs`.
         name: String,
     },
+}
+
+/// What can be asked of the project's release document.
+#[derive(Debug, Subcommand)]
+pub enum Docs {
+    /// Show the release document's model, as canonical JSON
+    ///
+    /// The model, `atomos.doc/1` (decision 0314), written to standard
+    /// output as `model.json` holds it: canonical JSON by RFC 8785, with no
+    /// line end after it, so that what is stored is what its digest is
+    /// taken of. Its schema is in the manual's reference. It holds the
+    /// project's metadata, the sites and machines, each machine's risk
+    /// analysis and findings, the claims each test image carries and the
+    /// emergency contacts, and each image's bill of materials named by
+    /// `--bill`. Reads the configuration and the bills, and writes nothing.
+    Show(DocShowArguments),
+}
+
+/// What `atomos doc show` is told.
+#[derive(Debug, clap::Args)]
+pub struct DocShowArguments {
+    /// The project: its file, or its directory. Defaults to the project in
+    /// the working directory.
+    #[arg(short, long, value_name = "PATH")]
+    pub project: Option<PathBuf>,
+
+    /// A bill of materials `atomos build` wrote for an image of the
+    /// project: the image's software inventory. Given again for each.
+    #[arg(long = "bill", value_name = "BILL")]
+    pub bills: Vec<PathBuf>,
 }
 
 /// What can be asked of the coverage of a project's surface.
@@ -1040,6 +1082,18 @@ pub struct InitArguments {
     /// for the line.
     #[arg(long, value_name = "COUNT")]
     pub people: Option<u32>,
+    /// The organisation the project is of, as it names itself: a fact only
+    /// you know, which the document of every release says first (Q-504).
+    /// Where it is not given, the project's file holds its line as a
+    /// comment, and `atomos validate` asks for it.
+    #[arg(long, value_name = "NAME")]
+    pub organisation: Option<String>,
+    /// The project's title, what it is for a reader: a fact only you know,
+    /// which the document of every release says first (Q-504). Where it is
+    /// not given, the project's file holds its line as a comment, and
+    /// `atomos validate` asks for it.
+    #[arg(long, value_name = "TITLE")]
+    pub title: Option<String>,
 }
 
 /// What `atomos admin add` appoints the one it admits to (decision 0096).

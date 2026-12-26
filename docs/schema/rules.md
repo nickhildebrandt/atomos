@@ -508,8 +508,8 @@ nothing is written -- does not exist: what was one is now the
 | Kind | Class | Examples |
 | --- | --- | --- |
 | **identity** | -- | `name`: a pool's, a dataset's, a test's, a service's. Never absent: required |
-| **fact** | Fact | `disks`, `range`, `vlan`, `instances`, a bond's `mode`, an account's `service`, a machine's `address`, `site` and `way_out` |
-| **choice** | Choice | `target`, `keyboard`, `locale`, `sleep`, `file_cache`, `updates.reachable_from`, `vault.unlock`; the project's `sites`, `proprietary`, `retention`'s periods, `time.servers`, `threats`, `backup.every`, `backup.keep`, `plane` and, with a desktop, `location.lookup` |
+| **fact** | Fact | `disks`, `range`, `vlan`, `instances`, a bond's `mode`, an account's `service`, a machine's `address`, `site` and `way_out`, the project's `organisation` and `title` |
+| **choice** | Choice | `target`, `keyboard`, `locale`, `sleep`, `file_cache`, `updates.reachable_from`, `vault.unlock`; the project's `language`, `sites`, `proprietary`, `retention`'s periods, `time.servers`, `threats`, `backup.every`, `backup.keep`, `plane` and, with a desktop, `location.lookup` |
 | **standard** | Standard | `dnssec`, `isolation`, a pool's `encrypted`, a network's `connections`, the project's `brake` limits |
 | **consequence** | Consequence | a machine's `file` in the project's entry; the half of a field that does not apply (below) |
 | **opening** | Nothing | `reachable_from`, a service's `speaks`, an account's `groups`, a kiosk's `allow` |
@@ -675,7 +675,8 @@ And, for every field:
   (`threats`), how often its backups run and how long they are kept
   (`backup`), its sites and their timezones, whether its images take what
   is proprietary (`proprietary`), how long each class of its data is kept
-  (`retention`, decision 0160) -- is the project file's; what is a
+  (`retention`, decision 0160), the language its release document is
+  written in (`language`, Q-504) -- is the project file's; what is a
   machine's -- how its image reaches it, its console's layout, its file
   cache, where its versions arrive -- is its own file's. Nothing is
   inherited or overridden: a choice whose home is the project is refused in
@@ -1037,8 +1038,10 @@ today, with what ends it.
 | `domain` | The one domain name the project's instance answers to, inside its networks and from the internet, `home.arpa` for a home. | singular; value | standard: RFC 1034 | `fqdn`, `zone`, `hostname` |
 | `dot_files` | Whether a recursive copy takes along the names beginning with a dot, required beside `recursive` and meaningless without it. *Departs:* A yes/no named by a noun where S-BOOLEAN-6 asks for an adjective or a participle; roadmap M3.247 decides it. | plural; value | English | `hidden`, `include_hidden` |
 | `download` | A rate held apart for what comes back through a machine, to a network's clients through every route from it or through one forwarding rule. | mass; value | English | `ingress`, `downstream` |
+| `duty` | The duty whoever an emergency contact reaches holds, `IT service desk`, on one line and never a person's name. | singular; value | English | `role`, `person`, `name` |
 | `dyndns` | The machine's dynamic DNS, the project's domain kept pointing at the machine's public address by one of two update protocols, written as `dyndns2` or `rfc2136`. | singular; variant | English | `ddns`, `dynamic_dns` |
 | `dyndns2` | The update URL of a provider that speaks the dyndns2 protocol, `https://.../nic/update`, written in place of `rfc2136` as the kind of a machine's `dyndns`. | singular; value | tool: ddclient | `url`, `server` |
+| `emergency_contacts` | Whom to reach in an emergency, each by the duty they hold with a telephone number, a mailbox or both, which the project's release document names. | plural; entries | English | `contacts`, `emergency`, `on_call` |
 | `encrypted` | Whether a pool is encrypted by ZFS's own encryption with a key derived from the vault, and in a test a TCP port, `tcp/443`, that is to speak TLS. | participle; value; a test's kind | English | `encryption`, `tls` |
 | `every` | How often something is done, a duration, the project's backups in whole days. | determiner; value | English | `interval`, `period`, `frequency` |
 | `evicting` | Whether a key-value store drops the least recently used key when it is full, a cache, or keeps every key and persists. | participle; value | English | `persistent`, `eviction`, `mode` |
@@ -1077,6 +1080,7 @@ today, with what ends it.
 | `keys` | The public keys an SSH account logs in with, each as an OpenSSH `.pub` file holds it, or `generate` for a pair the build makes. | plural; values | tool: OpenSSH | `authorized_keys`, `public_keys` |
 | `kiosk` | One page, by its URL, or one program, shown full-screen on the machine's display as one user and nothing else. | singular; variant | English | `appliance`, `signage` |
 | `label` | A filesystem to mount, by the label it carries, as `blkid` and `/dev/disk/by-label` show it, written instead of its `uuid`. | singular; value | tool: util-linux |  |
+| `language` | The organisation's language, a tag of BCP 47 such as `en`, `de-DE` or `sr-Latn-RS`, which the first page of the project's release document is written in; not a machine's `locale`, a POSIX locale. | singular; value | standard: BCP 47 (RFC 5646) | `locale`, `lang` |
 | `latency` | In a test, a TCP port of the machine's whose connection set-up time, the median of five tries asked from `from` at its address on `network`, is to be at most `within`. | mass; value | English | `delay`, `rtt` |
 | `latitude` | A position's angle north of the equator in decimal degrees, from -90 to 90, on the WGS 84 datum a map shows. | singular; value | standard: WGS 84 (NGA.STND.0036) | `lat` |
 | `layout` | The checksum of the storage layout a machine was installed against, which the settings file records so that no update changes the layout unnoticed. | singular; value | English | `storage`, `partitioning` |
@@ -1091,7 +1095,7 @@ today, with what ends it.
 | `machine` | The machine an entry is about, by its name in the project, a single machine or a member of a router pair by its own name. | singular; reference | English | `host`, `node` |
 | `machines` | The machines of the project, each declared once with its name, file, site and instances, and named elsewhere by those names, as the machines an administrator's right is held on and those that hold an entry of workloads' data. | plural; entries; a reference named for its list | English | `hosts`, `nodes` |
 | `made` | The record of the recovery key's making, the administrator who vouched for it, by name, and their signature over it. | participle; block | English |  |
-| `mail` | A person's mail address, a plain address as RFC 5322 writes one, where they are told what needs them. | mass; value | standard: RFC 5322 | `email`, `e-mail`, `contact` |
+| `mail` | A person's mail address, or the mailbox an emergency contact reaches, a plain address as RFC 5322 writes one, where they are told what needs them. | mass; value | standard: RFC 5322 | `email`, `e-mail`, `contact` |
 | `memory` | The memory a thing has or is granted, as a size, `256MiB` -- in a test, what the machine has available at least; a database cluster's instance's, a key-value store's most, and one copy of a workload's. | mass; value | English | `ram`, `max_memory`, `resources` |
 | `message_id` | The identifier a journal line carries, `MESSAGE_ID`, 32 hexadecimal digits in small letters, which a test's line is to carry. | singular; value | tool: systemd (journal field MESSAGE_ID) | `id`, `message`, `event` |
 | `method` | What a request in a test asks with, `GET` unless written. | singular; value | standard: RFC 9110 | `verb`, `request` |
@@ -1107,6 +1111,7 @@ today, with what ends it.
 | `new` | How many new forwarded connections each client of a network may start a second, a rate, `256/s`, with four seconds' worth allowed at once. | adjective; value | tool: nftables | `rate`, `per_second` |
 | `ntp` | In a test, the network at whose address of the machine its clock answers an NTP time request sent from `from`. | singular; reference | standard: RFC 5905 | `time`, `clock` |
 | `on` | In a project's test, the machine of the project the test is of, and in a recorded use of the recovery key, the day it was used. *Departs:* `on` is a word YAML 1.1 reads as true (S-WORD-5), and names two things, a test's machine and the day of a use of the recovery key; M3.178 renames the test's `of`, and the recovery's leaves the file for the signed ledger (M9.43). | preposition; reference | English |  |
+| `organisation` | The organisation the project is of, as it names itself, the first line of the project's release document. | singular; value | English | `company`, `tenant`, `customer`, `owner` |
 | `own_access` | Whether a workload keeps access rules of its own inside its application, assumed so where it is not written. *Departs:* A yes/no named by a noun where S-BOOLEAN-6 asks for an adjective or a participle; roadmap M3.247 decides it. | singular; value | English | `authorization`, `rbac` |
 | `owner` | The user who owns a file the build or a test places, by name, `root` unless written. | singular; reference | standard: POSIX.1-2017 | `user`, `uid` |
 | `package` | A Debian package by its name, the one a service's program comes in, or one a test asks to be installed. | singular; value; a test's kind | tool: Debian | `pkg` |
@@ -1120,6 +1125,7 @@ today, with what ends it.
 | `peers` | The devices that may join a network through WireGuard, each with its name, its address on the network and its public key. | plural; entries | tool: WireGuard | `clients`, `devices` |
 | `people` | How many people work from a site, its headcount, which the continuity analysis weighs an outage by. | plural; value | English | `headcount`, `staff`, `users` |
 | `personal_detail` | In the project's `retention`, how long what names a person or a client -- flow records, DNS queries, an application's own logs -- is kept, a duration in whole days, `7d`. | mass; value | English | `personal_data`, `pii` |
+| `phone` | A telephone number that reaches whoever holds an emergency contact's duty, as ITU-T E.164 writes it, `+` and 8 to 15 digits, a space allowed between groups. | singular; value | standard: ITU-T E.164 | `telephone`, `tel`, `phone_number` |
 | `ping` | In a test, a network on which a host answers an ICMP echo request sent from `from` through the machine. | singular; reference | tool: iputils ping | `echo`, `icmp` |
 | `plane` | The single machine the project's atomos Management Plane runs on, whole, by its name, written in a managed project and in no other. | singular; reference | standard: RFC 7426 | `management`, `controller`, `server` |
 | `pool` | A ZFS pool of the machine, by its name, whose disks an entry of the settings file binds. | singular; reference | tool: ZFS | `zpool` |
@@ -1190,6 +1196,7 @@ today, with what ends it.
 | `time` | Where the project's machines take their time from, the servers every machine that takes time from the internet keeps its clock by, over NTS. | mass; block | English | `ntp`, `clock` |
 | `timeout` | How long a command or a page may take before it is stopped, a duration (`30s`), which for a variable's command may also be `unlimited`. | singular; value | English | `limit`, `deadline` |
 | `timezone` | The time zone of a site, the clock every machine at it keeps, by its name in the IANA time zone database (`Europe/Berlin`, `UTC`). | singular; value | tool: the IANA time zone database | `tz`, `zone` |
+| `title` | The project's title for a human reader, the title of its release document, on one line. | singular; value | English | `display_name`, `heading`, `label` |
 | `tls` | In a test, a name the machine is asked to serve a TLS certificate for that the world or the instance trusts, on port 443 or on the port after a colon. | singular; value; a test's kind | standard: RFC 8446 | `https`, `ssl`, `certificate` |
 | `tls_name` | The name the DNS resolvers a machine forwards to prove with their certificates when asked over TLS (`dns.quad9.net`), or today `none` for resolvers asked in the clear. | singular; value | atomos: RFC 8310 calls this name the authentication domain name, and the field also holds the sentinel `none`, which switches encryption off; M3.178 moves that switch to the yes/no `dns.tls` beside it, so that `tls_name` holds a name alone. | `auth_name`, `server_name`, `sni` |
 | `to` | Where something goes, the end its entry relates, the absolute path a copied file is placed at, where a symbolic link points, the network a forwarding permission reaches, or the URL telemetry is sent to. *Departs:* Today `to` is a path (a copied file's or a test's file's place, a symbolic link's target), a network (a forwarding permission's destination) and a URL (`telemetry.to`); M3.178 renames the last `url`. | preposition; value; a relation word | English | `destination`, `dest`, `target` |

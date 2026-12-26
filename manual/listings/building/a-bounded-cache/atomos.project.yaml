@@ -20,3 +20,9 @@ sites:
   - name: office
     timezone: UTC  # the machines' clocks: the zone they stand in
     people: 10
+
+# The organisation the project is of, its title and its language: what
+# the release document of every version says first (Q-504).
+organisation: Example Office
+title: The office's builds in a bounded cache
+language: en

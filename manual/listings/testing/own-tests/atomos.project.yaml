@@ -15,3 +15,9 @@ sites:
   - name: office
     timezone: UTC  # the machines' clocks: the zone they stand in
     people: 12  # how many people work from the site
+
+# The organisation the project is of, its title and its language: what
+# the release document of every version says first (Q-504).
+organisation: Example Office
+title: The office's own tests
+language: en

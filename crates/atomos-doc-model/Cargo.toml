@@ -1,0 +1,34 @@
+[package]
+name = "atomos-doc-model"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The release document's model, atomos.doc/1 (decision 0314): its parts each present or not applicable with the reason, its canonical JSON by RFC 8785 for integers and strings alone, read back exactly, its JSON Schema 2020-12 generated from the types, and the design part's SHA-512 -- pure"
+
+[dependencies]
+# The design part's SHA-512 (decision 0074, Q-363).
+atomos-cryptography = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The JSON Schema checker every generated model is held to its generated
+# schema by: atomos's one, independent of this crate (decision 0119 as
+# amended for the 2020-12 dialect).
+atomos-cyclonedx = { workspace = true }
+# An error a test reports, said with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51), and the goldens' one mode (§5d rule 32).
+atomos-testkit = { workspace = true }
+hex = { workspace = true }
+# Models of every shape, held to their schema and read back (§7).
+proptest = { workspace = true }
+# The oracle's inputs read as any JSON reader reads them, and the documents
+# the schema checker takes.
+serde_json = { workspace = true }
+
+[lints]
+workspace = true

@@ -96,7 +96,13 @@ states how many people work from it as `--people <count>` says it -- a fact
 only the project knows, which the continuity model weighs (decision 0084,
 required by decision 0154); without it the site is written with a comment
 in its place, `atomos validate` refuses it until the line is written, and
-the summary's Next names it. A
+the summary's Next names it. So are the organisation the project is of and
+its title (Q-504), as `--organisation <name>` and `--title <title>` say
+them: facts only the person knows, which the document of every release
+begins with -- written by the configuration's editor, quoted where they
+must be, and without them written as comments that `atomos validate` asks
+for until they are written; its language, a BCP 47 tag, is written as
+atomos recommends it, `en`. A
 single machine is a project of one: a second machine joins it with a line in
 the project's file and a file of its own. **The vault is committed, not
 ignored**: it is encrypted, and whoever builds the project needs it. A
@@ -141,6 +147,7 @@ the same passphrase again:
 │ .gitignore   /atomos.project.keys/                                                               │
 │ AGENTS.md    written: the loop and the limits for agents                                         │
 ├─ Next ───────────────────────────────────────────────────────────────────────────────────────────┤
+│ organisation, title       whose the project is, and what: write them in the project's file       │
 │ atomos validate           what it describes                                                      │
 │ atomos vault set <entry>  a secret a block names as vault:<entry>                                │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
@@ -2856,6 +2863,54 @@ which no machine's surface counts yet. A run that keeps no capture -- an
 image that claims nothing of what crosses its wires -- says so, and so does
 a class's device, whose name is made at boot: the record holds nothing of
 either.
+
+## `atomos doc show`
+
+The project's release document, as its model: `atomos.doc/1`, the
+`model.json` every release's document carries and every form of it is
+rendered from ([decision
+0314](decisions/0314-the-release-document-a-signed-archive-of-json-and-html.md),
+roadmap M14.1). The answer on standard output is the model's canonical
+JSON (RFC 8785) as it is, with no line end after it, so that what is stored
+is what its digest is taken of; its schema, JSON Schema 2020-12 generated
+from the model's types, is in the manual's reference.
+
+The model holds what atomos builds a source for, and nothing else: the
+project's metadata -- its organisation, title and language, mandatory in
+the project's file (Q-504) -- the sites and machines, each machine's risk
+analysis with the findings its configuration raises and the answer to
+each, the claims each machine's test image carries with how each is broken,
+the emergency contacts by their duty where the project writes any, and,
+for each `--bill` named, the image's bill of materials. Nothing in it names
+a person (Q-489): an account a claim names is `account-<n>`, its place
+among the machine's accounts. A part whose source is not there is not in
+the model, and nothing in it says so.
+
+A project that does not say whose it is has no document, and is refused as
+[`atomos validate`](#atomos-validate-config) refuses it
+([docs/listings/refused/unnamed](listings/refused/unnamed/atomos.project.yaml)):
+
+```
+$ atomos doc show -p docs/listings/refused/unnamed
+? failed
+Collect the release document of docs/listings/refused/unnamed/atomos.project.yaml · 4 steps
+ ✓ [1/4] Read the project and every machine of it                                              [..] s
+   [2/4] Assemble each machine                                                    failed after [..] s
+error[choice-not-written]: docs/listings/refused/unnamed/atomos.project.yaml: `organisation` is not written
+                             --> docs/listings/refused/unnamed/atomos.project.yaml, after line 19
+                              |
+                              | organisation: <organisation>  # the organisation the project is of, as it names itself
+                              |
+                              = every choice is written where it applies (rules.md, D7); nothing is recommended here: the organisation a project is of is a fact only the project knows: the first line of the release document every version comes with (Q-504, decision 0314), which nothing derives
+                              = or run, once the assistant is built (M3.61): atomos project set organisation=<organisation>
+error[choice-not-written]: docs/listings/refused/unnamed/atomos.project.yaml: `title` is not written
+                             --> docs/listings/refused/unnamed/atomos.project.yaml, after line 19
+                              |
+                              | title: <title>  # the project's title for a reader: the release document's
+                              |
+                              = every choice is written where it applies (rules.md, D7); nothing is recommended here: a project's title is a fact only the project knows: the title of the release document every version comes with (Q-504, decision 0314), which nothing derives
+                              = or run, once the assistant is built (M3.61): atomos project set title=<title>
+```
 
 ## `atomos installer write <destination> [config]`
 

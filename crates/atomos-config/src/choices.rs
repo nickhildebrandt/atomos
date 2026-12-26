@@ -140,6 +140,13 @@ pub enum Fill {
     TimeServers(Vec<String>),
     /// The project's `threats`, each feed by its word.
     Threats(Vec<String>),
+    /// The project's `organisation`: a fact the helper writes as one of its
+    /// own (`atomos_config::recommended`, the tests' feature).
+    Organisation,
+    /// The project's `title`, a fact the helper writes as one of its own.
+    Title,
+    /// The project's `language`.
+    Language(String),
     /// The project's `proprietary`.
     Proprietary(bool),
     /// The project's `location.lookup`.
@@ -886,6 +893,7 @@ fn project_choices(
     read: &[(&Entry, &str, &MachineFile)],
     missing: &mut Vec<Missing>,
 ) -> Result<Option<BackupDays>, Error> {
+    metadata(project, path, missing);
     sites(project, path, missing);
     proprietary(project, path, missing);
     retention(project, path, missing)?;
@@ -968,6 +976,98 @@ fn plane(
         fill: Fill::Plane(machine.clone()),
     });
     Ok(Some(machine))
+}
+
+/// What a project's missing `organisation` is proposed with: no name,
+/// which the reader would take as the organisation's, but a placeholder the
+/// project's check refuses where it is left in, as [`COUNT`] is read as
+/// none.
+pub const ORGANISATION: &str = "<organisation>";
+
+/// What a project's missing `title` is proposed with, refused where it is
+/// left in, as [`ORGANISATION`] is.
+pub const TITLE: &str = "<title>";
+
+/// The language atomos recommends for a project's release document, and
+/// `atomos init` writes: English, `en` as BCP 47 tags it (RFC 5646), the
+/// language a reader anywhere is likeliest to read -- an organisation that
+/// writes in another writes its own.
+pub const LANGUAGE: &str = "en";
+
+/// The project's metadata (Q-504, decision 0314): its `organisation` and
+/// its `title`, facts only the project knows, with nothing recommended, and
+/// its `language`, `en` recommended -- each written in every project a
+/// person wrote, and proposed after the file's last line, as its other
+/// choices are. Nothing is asked of the project a machine's file is read in
+/// alone ([`crate::project::lone`]), which is no organisation's.
+fn metadata(project: &Project, path: &str, missing: &mut Vec<Missing>) {
+    if project.lone {
+        return;
+    }
+    let after = project.ends;
+    let at_the_end =
+        |field: &str, (text, value): (String, &str), recommended: bool, why: &str, fill: Fill| {
+            Missing {
+                path: path.to_owned(),
+                field: field.to_owned(),
+                after,
+                replaces: None,
+                text,
+                recommended: recommended.then(|| value.to_owned()),
+                why: why.to_owned(),
+                command: format!("atomos project set {field}={value}"),
+                fill,
+            }
+        };
+    if project.organisation.is_none() {
+        missing.push(at_the_end(
+            "organisation",
+            (
+                format!(
+                    "organisation: {ORGANISATION}  # the organisation the project is of, as it \
+                     names itself"
+                ),
+                ORGANISATION,
+            ),
+            false,
+            "the organisation a project is of is a fact only the project knows: the first line \
+             of the release document every version comes with (Q-504, decision 0314), which \
+             nothing derives",
+            Fill::Organisation,
+        ));
+    }
+    if project.title.is_none() {
+        missing.push(at_the_end(
+            "title",
+            (
+                format!(
+                    "title: {TITLE}  # the project's title for a reader: the release document's"
+                ),
+                TITLE,
+            ),
+            false,
+            "a project's title is a fact only the project knows: the title of the release \
+             document every version comes with (Q-504, decision 0314), which nothing derives",
+            Fill::Title,
+        ));
+    }
+    if project.language.is_none() {
+        missing.push(at_the_end(
+            "language",
+            (
+                format!(
+                    "language: {LANGUAGE}  # the organisation's language, a BCP 47 tag: its \
+                     documents'"
+                ),
+                LANGUAGE,
+            ),
+            true,
+            "the language the release document's first page is written in, a tag of BCP 47 \
+             (RFC 5646): English, which a reader anywhere is likeliest to read; an organisation \
+             that writes in another writes its own, `de` (Q-504, decision 0314)",
+            Fill::Language(LANGUAGE.to_owned()),
+        ));
+    }
 }
 
 /// The project's `sites`: one at least, where every machine of it stands,
@@ -1557,4 +1657,92 @@ fn follows(path: &str, location: Location, field: &str, found: &str, because: &s
              (Q-518, decision 0100)"
         ),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Fill, LANGUAGE, ORGANISATION, TITLE, gathered};
+
+    /// Every choice `project`, with no machine's file read, leaves out:
+    /// each its field, the line it goes after, the value recommended and
+    /// why.
+    fn asked(project: &crate::project::Project) -> Vec<super::Missing> {
+        gathered(project, crate::project::FILE, &[])
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+            .2
+    }
+
+    /// Verifies: REQ-DOCUMENT-6. Technique: partition. Oracle: specification.
+    /// A project that writes none of its metadata, and one that writes all
+    /// of it, judged by decision 0314 and decision 0100's form of a missing
+    /// choice.
+    #[test]
+    fn a_project_without_its_organisation_title_and_language_is_asked_for_them() {
+        let source = "description: the office\nname: office\nmachines:\n  - name: office\n    \
+                      instances: one\n";
+        let project = crate::project::read(crate::project::FILE, source).expect("it reads");
+        let missing = asked(&project);
+        let metadata: Vec<&super::Missing> = missing
+            .iter()
+            .filter(|missing| {
+                ["organisation", "title", "language"].contains(&missing.field.as_str())
+            })
+            .collect();
+        let fields: Vec<&str> = metadata
+            .iter()
+            .map(|missing| missing.field.as_str())
+            .collect();
+        assert_eq!(fields, ["organisation", "title", "language"]);
+        // The first a refusal says, after the file's last line.
+        assert_eq!(missing[0].field, "organisation");
+        for missing in &metadata {
+            assert_eq!(missing.after, 5, "{missing:?}");
+            assert!(missing.why.contains("Q-504"), "{}", missing.why);
+            assert!(missing.why.contains("decision 0314"), "{}", missing.why);
+        }
+        // The facts only the project knows: a placeholder, nothing
+        // recommended.
+        assert!(
+            metadata[0]
+                .text
+                .starts_with(&format!("organisation: {ORGANISATION}  # "))
+        );
+        assert_eq!(metadata[0].recommended, None);
+        assert_eq!(metadata[0].fill, Fill::Organisation);
+        assert!(metadata[1].text.starts_with(&format!("title: {TITLE}  # ")));
+        assert_eq!(metadata[1].recommended, None);
+        assert_eq!(metadata[1].fill, Fill::Title);
+        // The language recommended.
+        assert!(metadata[2].text.starts_with("language: en  # "));
+        assert_eq!(metadata[2].recommended.as_deref(), Some(LANGUAGE));
+        assert_eq!(metadata[2].command, "atomos project set language=en");
+        assert_eq!(metadata[2].fill, Fill::Language("en".to_owned()));
+        // Written, none is asked.
+        let written = crate::project::read(
+            crate::project::FILE,
+            &format!(
+                "{source}organisation: Example Studio\ntitle: The studio's network\nlanguage: \
+                 de-DE\n"
+            ),
+        )
+        .expect("it reads");
+        assert!(!asked(&written).iter().any(|missing| {
+            ["organisation", "title", "language"].contains(&missing.field.as_str())
+        }));
+    }
+
+    /// Verifies: REQ-DOCUMENT-6. Technique: partition. Oracle: specification.
+    /// The project a machine's file is read in alone: a machine of nobody's
+    /// project is no organisation's.
+    #[test]
+    fn a_machine_read_alone_is_asked_none_of_the_project_s_metadata() {
+        let lone = crate::project::lone("solo").expect("the lone project");
+        assert!(
+            !asked(&lone)
+                .iter()
+                .any(|missing| ["organisation", "title", "language"]
+                    .contains(&missing.field.as_str())),
+            "a lone project's"
+        );
+    }
 }

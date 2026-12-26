@@ -82,7 +82,7 @@ row of each.
 | `acknowledge.because` | fact | Refused: why the machine is right anyway; an acknowledgement without a reason is a dismissal |
 | `acknowledge.digest` | fact | required of every finding of the configuration, as the refusal of the finding says it to copy: it answers the facts of that digest alone; without it the acknowledgement answers nothing, and the refusal names the digest. A finding of the hardware takes none |
 | `acknowledge.expires` | fact | none: the acknowledgement answers until it is taken out; written, until that day, YYYY-MM-DD |
-| `acknowledge.subject` | fact | none, where its warning is raised once at most, and refused there; refused where its warning is raised once for each pool, network, account, administrator, limit or thing the internet reaches: which of its findings the acknowledgement answers, as the warning's page names it (decision 0154) |
+| `acknowledge.subject` | fact | none, where its warning is raised once at most, and refused there; refused where its warning is raised once for each pool, network, account, administrator, limit, emergency contact or thing the internet reaches: which of its findings the acknowledgement answers, as the warning's page names it (decision 0154) |
 | `acknowledge.warning` | identity | Refused: the warning acknowledged; an acknowledgement of nothing says nothing |
 | `bonds` | list | none |
 | `bonds.mode` | fact | Refused: what the switch the bond is plugged into is set to, a fact atomos does not guess -- a bond whose mode the switch does not share never comes up (decision 0100) |
@@ -274,7 +274,7 @@ row of each.
 | `acknowledge.because` | fact | Refused: why the machine is right anyway; an acknowledgement without a reason is a dismissal |
 | `acknowledge.digest` | fact | required of every finding of the configuration, as the refusal of the finding says it to copy: it answers the facts of that digest alone; without it the acknowledgement answers nothing, and the refusal names the digest. A finding of the hardware takes none |
 | `acknowledge.expires` | fact | none: the acknowledgement answers until it is taken out; written, until that day, YYYY-MM-DD |
-| `acknowledge.subject` | fact | none, where its warning is raised once at most, and refused there; refused where its warning is raised once for each pool, network, account, administrator, limit or thing the internet reaches: which of its findings the acknowledgement answers, as the warning's page names it (decision 0154) |
+| `acknowledge.subject` | fact | none, where its warning is raised once at most, and refused there; refused where its warning is raised once for each pool, network, account, administrator, limit, emergency contact or thing the internet reaches: which of its findings the acknowledgement answers, as the warning's page names it (decision 0154) |
 | `acknowledge.warning` | identity | Refused: the warning acknowledged; an acknowledgement of nothing says nothing |
 | `administrators` | record | none |
 | `administrators.admitted` | record | none: the first administrator admits itself |
@@ -353,6 +353,10 @@ row of each.
 | `dns.allowances.networks` | narrowing | every client of every machine |
 | `dns.threat_protection` | removed | none: refused wherever it is written: the feeds a machine that asks upstream takes are the project's `threats` (Q-518, decision 0100) |
 | `domain` | fact | none |
+| `emergency_contacts` | list | none: the release document names nobody to reach in an emergency (Q-504) |
+| `emergency_contacts.duty` | fact | Refused: the duty whoever is reached holds, on one line, each once -- never a person's name, which the project's history does not hold (Q-489); one that reads like one is `contact-named-like-a-person` |
+| `emergency_contacts.mail` | fact | none, where `phone` is written; refused where neither is, as a contact nobody can reach is none: a mailbox, as an administrator's `mail` is written -- a shared one, never a person's; one whose mailbox reads like a name is `contact-named-like-a-person` |
+| `emergency_contacts.phone` | fact | none, where `mail` is written; refused where neither is: a number as ITU-T E.164 writes it, `+` and 8 to 15 digits |
 | `firewall` | removed | none: refused wherever it is written: the threat feeds a machine that forwards takes are the project's `threats` (Q-518, decision 0100) |
 | `host_keys` | list | none: no machine is certified, and every client that trusts the project's SSH host authority refuses its key -- the project's machines, and each administrator's computer `atomos ssh trust` wrote for; a client without the authority asks about it, as OpenSSH's default does |
 | `host_keys.key` | fact | Refused: the machine's Ed25519 host key, as the machine made it; `atomos ssh admit` writes it, vouched for by its fingerprint on the machine's console (decision 0268) |
@@ -363,6 +367,7 @@ row of each.
 | `key_value_stores.machines` | choice | choice-not-written: on a store that does not evict, where several single machines that provide no network may hold workloads' data, the one whose pool holds it; refused on one that evicts, where one machine may, and naming a machine that provides a network (F11) |
 | `key_value_stores.memory` | choice | choice-not-written: on every store, its maxmemory; 256MiB is recommended |
 | `key_value_stores.name` | identity | Refused: the store's name, which a workload's `key_value_stores` names; one namespace with the databases, buckets and volumes |
+| `language` | choice | choice-not-written: in every project a person wrote, the organisation's language, a tag of BCP 47 (RFC 5646) the release document's first page is written in; `en` is recommended (Q-504, decision 0314) |
 | `links` | list | none |
 | `links.between` | fact | Refused: the two machines it joins |
 | `links.name` | identity | Refused: the link's own name, its interface's |
@@ -401,6 +406,7 @@ row of each.
 | `networks.wireguard.peers.name` | identity | Refused: the device's name, which the files made for it carry |
 | `networks.wireguard.peers.tunnel` | choice | choice-not-written: on every peer; split is recommended |
 | `networks.wireguard.port` | fact | 51820, WireGuard's own: the UDP port a router in front of the provider forwards |
+| `organisation` | fact | none is assumed: `atomos validate` refuses a project a person wrote without it, all at once with the line to copy -- the organisation the project is of is a fact only the project knows, the release document's first line (Q-504, decision 0314) |
 | `passwords` | part | the standard, NIST SP 800-63B-4's, for every password a person of the project chooses: fifteen characters at least, up to 120 of all of Unicode in its normal form, no rule of composition, no expiry, the shipped list of compromised passwords and a growing wait after failures that never locks for good (decision 0270) |
 | `passwords.minimum_length` | standard | Refused: the block's one field: `passwords` is written only to depart from the standard's fifteen, from 8 to 64, and below fifteen it is `passwords-below-standard`, right only where every login asks a second factor; fifteen written is turned away |
 | `plane` | choice | choice-not-written: in a managed project -- a machine of it serves a network, offers a service, ends a site link or holds its site's backups, or it has two administrators or more (Q-511, Q-515, Q-621) -- the single machine its atomos Management Plane runs on, whole and indivisible; the placement model's machine is recommended -- off the perimeter, no desktop session, a redundant pool, never asleep -- and a class, a router pair or an unknown machine is refused at its line; nothing in an image project, which a plane written makes a managed one |
@@ -518,6 +524,7 @@ row of each.
 | `threats.key` | fact | none, for a free feed, where it is refused; refused where not written beside a feed published under a key, or a collection, whose key is its credentials, `<user>:<password>` |
 | `time` | part | choice-not-written: where a machine of the project reaches the internet, its `servers`; nothing elsewhere |
 | `time.servers` | choice | choice-not-written: where a machine of the project reaches the internet; PTB's, Netnod's and TimeNL's, two each over NTS, are recommended |
+| `title` | fact | none is assumed: `atomos validate` refuses a project a person wrote without it, all at once with the line to copy -- the project's title for a reader, the release document's, is a fact only the project knows (Q-504, decision 0314) |
 | `use` | removed | none: refused wherever it is written: the feeds a project takes, under their terms, are its `threats` (Q-496, Q-518, decision 0100) |
 | `variables` | list | none |
 | `variables.command` | fact | none; one of `value`, `file` and `command` is written |

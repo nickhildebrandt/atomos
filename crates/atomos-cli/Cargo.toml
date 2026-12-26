@@ -129,6 +129,9 @@ atomos-config = { workspace = true }
 # The cost a vault is made at, digests, randomness and base64: the policy's
 # (decision 0074).
 atomos-cryptography = { workspace = true }
+# `atomos doc show`: the release document's model, collected here
+# (decision 0314).
+atomos-doc-model = { workspace = true }
 atomos-engine = { workspace = true }
 # The top-level error, said with every cause under it as every program
 # says its last word (§5d rule 39).
