@@ -358,6 +358,8 @@ mod tests {
             ("RUN+=\"/bin/x \\\"a b\\\"\"", words(&["/bin/x", "a b"])),
             ("KERNEL==\"lan\"RUN+=\"/bin/x\"", words(&["/bin/x"])),
             ("RUN+=\"/bin/x 'a  b' c\"", words(&["/bin/x", "a  b", "c"])),
+            // Blanks before the first word and a run of them between two.
+            ("RUN+=\" /bin/x  a\"", words(&["/bin/x", "a"])),
             ("RUN+=\"/bin/x a\\\\b\"", words(&["/bin/x", "a\\\\b"])),
             ("RUN+=\"x\"", words(&["/usr/lib/udev/x"])),
             // Plain, a backslash before a backslash is kept and the second
