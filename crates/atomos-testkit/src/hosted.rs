@@ -171,6 +171,23 @@ impl Hosted {
         })
     }
 
+    /// When the host did what a client of `path` waits on, for each answer
+    /// of it in the order each was answered: its request heard, then each
+    /// write of its answer from its start to its end
+    /// ([`http::Exchange::writes`]) -- what a test holds a client's reading
+    /// of the host's pace against, whatever held the host up.
+    #[must_use]
+    pub fn writes(&self, path: &str) -> Vec<Vec<std::ops::Range<std::time::Instant>>> {
+        self.server.record(|record| {
+            record
+                .exchanges
+                .iter()
+                .filter(|exchange| exchange.request.target() == path)
+                .map(|exchange| exchange.writes.clone())
+                .collect()
+        })
+    }
+
     /// The most connections its clients held open at once, as the kernel
     /// and this process's descriptors said of the client's end of each when
     /// the host accepted the next. A client in another process holds no

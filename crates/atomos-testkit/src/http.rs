@@ -45,10 +45,11 @@
 
 use std::io::{BufReader, Read, Write};
 use std::net::{Ipv4Addr, Shutdown, SocketAddr, TcpListener, TcpStream};
+use std::ops::Range;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread::{JoinHandle, ScopedJoinHandle};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use atomos_cryptography::tls::{self, Uninterrupted};
 use atomos_device_simulator::port::{self, Kept};
@@ -307,6 +308,14 @@ pub struct Exchange {
     /// whether it was [`Exchange::written`] is not yet known -- a client
     /// may have read the answer before the server marks it.
     pub settled: bool,
+    /// When the server did what a client waits on, in order, each from its
+    /// start to its end: the request heard (an instant), then each write of
+    /// its answer -- the head and the body at once, or the head and each
+    /// piece of a paced body. What a test holds a client's reading of the
+    /// server's pace against: from one write's start to the next one's end
+    /// is the longest silence a client of it can have met, whatever held
+    /// the server up.
+    pub writes: Vec<Range<Instant>>,
 }
 
 /// What a server heard, as long as it served.
@@ -715,11 +724,13 @@ impl<O: Origin> Serving<O> {
                         Answer::new(status).written(true),
                         &[],
                         None,
+                        |_| {},
                     );
                     return Ending::Closed;
                 }
                 Err(Unread::Broken) => return Ending::Closed,
             };
+            let heard = Instant::now();
             let closing = !self.settings.persistent || closes(&request);
             let head_only = request.method() == "HEAD";
             let answer = self.origin.answer(&Asked {
@@ -735,11 +746,19 @@ impl<O: Origin> Serving<O> {
                     resumed,
                     written: false,
                     settled: false,
+                    writes: vec![heard..heard],
                 });
                 record.exchanges.len() - 1
             });
             let sent = if head_only { Vec::new() } else { answer.sent() };
-            let written = send(reader.get_mut(), answer.head(closing), &sent, answer.pace).is_ok();
+            let written = send(
+                reader.get_mut(),
+                answer.head(closing),
+                &sent,
+                answer.pace,
+                |write| self.noted(|record| record.exchanges[at].writes.push(write)),
+            )
+            .is_ok();
             self.noted(|record| {
                 let exchange = &mut record.exchanges[at];
                 exchange.written = written;
@@ -837,21 +856,30 @@ fn body_of(reader: &mut impl Read, request: &Request, largest: usize) -> Result<
 }
 
 /// `head` and `body` written to `stream` and flushed: at once, or the body
-/// at no more than `pace` bytes a second.
+/// at no more than `pace` bytes a second; `wrote` told of each write, from
+/// its start to its end ([`Exchange::writes`]).
 fn send(
     stream: &mut impl Write,
     mut head: Vec<u8>,
     body: &[u8],
     pace: Option<usize>,
+    mut wrote: impl FnMut(Range<Instant>),
 ) -> Result<(), std::io::Error> {
     let Some(rate) = pace else {
+        let begun = Instant::now();
         head.extend_from_slice(body);
         stream.write_all(&head)?;
-        return stream.flush();
+        stream.flush()?;
+        wrote(begun..Instant::now());
+        return Ok(());
     };
+    let begun = Instant::now();
     stream.write_all(&head)?;
+    wrote(begun..Instant::now());
     for chunk in body.chunks((rate / 20).max(1)) {
+        let begun = Instant::now();
         stream.write_all(chunk)?;
+        wrote(begun..Instant::now());
         let (sent, rate) = (
             u32::try_from(chunk.len()).unwrap_or(u32::MAX),
             u32::try_from(rate).unwrap_or(u32::MAX).max(1),
