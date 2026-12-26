@@ -239,9 +239,13 @@
                         <property name="title" translatable="yes">No Archive Opened</property>
                         <property name="description" translatable="yes">Open an archive or create a new one.</property>
                         <property name="child">
-                          <object class="GtkBox">
-                            <property name="spacing">12</property>
-                            <property name="homogeneous">true</property>
+                          <!-- Side by side where they fit, one above the other where they -->
+                          <!-- do not: side by side alone, the two were wider than 360 in -->
+                          <!-- German and fourteen other shipped languages (R23.7). -->
+                          <object class="AdwWrapBox">
+                            <property name="child-spacing">12</property>
+                            <property name="line-spacing">12</property>
+                            <property name="align">0.5</property>
                             <property name="halign">center</property>
                             <child>
                               <object class="GtkButton">
