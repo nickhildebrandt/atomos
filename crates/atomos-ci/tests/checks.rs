@@ -716,3 +716,100 @@ tests_to_run() {
 ";
     assert_eq!(bodies(script)["tests_to_run"].len(), 1);
 }
+
+/// Verifies: REQ-CI-492. Technique: equivalence classes of the shell's
+/// place (a slice of the user's manager below others, its app.slice, a
+/// session outside the manager, a system service), and a stand-in for the
+/// manager's bus. Oracle: specification: the acceptance tests' scope is
+/// asked for in the innermost slice of the manager's that the asking shell
+/// runs in -- the run's, whose bound then holds the machines -- and in none
+/// where the shell runs in no slice of the manager's. Asked without one, the
+/// manager made it in its app.slice, outside every bound of the run
+/// (atomos-build12 and atomos-build23, 2026-12-26).
+#[test]
+fn the_acceptance_scope_is_asked_for_in_the_slice_its_shell_runs_in() {
+    let script = std::fs::read_to_string(LEGACY).expect("ci/legacy.sh read");
+    let bodies = bodies(&script);
+    let function = |name: &str| format!("{name}() {{\n{}\n}}\n", bodies[name].join("\n"));
+    let place = tempfile::Builder::new()
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory");
+    let bash = |body: &str, argument: &std::path::Path| {
+        let path = std::env::var("PATH").unwrap_or_default();
+        let ran = atomos_testkit::run::Run::new("/bin/bash")
+            .args([
+                std::ffi::OsStr::new("-c"),
+                std::ffi::OsStr::new(body),
+                std::ffi::OsStr::new("bash"),
+                argument.as_os_str(),
+            ])
+            .env("PATH", format!("{}:{path}", place.path().display()))
+            .env("XDG_RUNTIME_DIR", place.path())
+            .env("LC_ALL", "C")
+            .output()
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        (
+            ran.status.success(),
+            String::from_utf8_lossy(&ran.stdout).into_owned(),
+        )
+    };
+    let cgroup = place.path().join("cgroup");
+    let manager = "0::/user.slice/user-1036.slice/user@1036.service";
+    for (line, slice) in [
+        (
+            format!(
+                "{manager}/atomos.slice/atomos-lane.slice/atomos-lane-run-1.slice/run-u7.service"
+            ),
+            "atomos-lane-run-1.slice",
+        ),
+        (format!("{manager}/app.slice/run-u3.scope"), "app.slice"),
+        (
+            "0::/user.slice/user-1036.slice/session-4.scope".to_owned(),
+            "",
+        ),
+        ("0::/system.slice/ssh.service".to_owned(), ""),
+    ] {
+        std::fs::write(&cgroup, format!("{line}\n")).expect("written");
+        let body = format!("{}manager_slice \"$1\"", function("manager_slice"));
+        assert_eq!(bash(&body, &cgroup), (true, format!("{slice}\n")), "{line}");
+    }
+    // The scope asked for of a stand-in bus that notes what it is asked and
+    // makes nothing, the shell's slice the one `manager_slice` names.
+    let asked = place.path().join("asked");
+    atomos_testkit::executable::write(
+        place.path().join("busctl"),
+        format!(
+            "#!/bin/sh\nprintf '%s\\n' \"$@\" >'{}'\nexit 1\n",
+            asked.display()
+        ),
+        0o755,
+    );
+    for (slice, placed) in [
+        (
+            "atomos-lane-run-1.slice",
+            "5 Slice s atomos-lane-run-1.slice PIDs",
+        ),
+        ("", "4 PIDs"),
+    ] {
+        let body = format!(
+            "{}manager_slice() {{ echo '{slice}'; }}\n\
+             delegated_scope atomos-acceptance-1-1 3 2>&1; echo \"returned $?\"",
+            function("delegated_scope")
+        );
+        let (_, said) = bash(&body, std::path::Path::new(""));
+        assert_eq!(
+            said,
+            "the user's service manager made no scope atomos-acceptance-1-1.scope for the \
+             acceptance tests\nreturned 1\n"
+        );
+        let words = std::fs::read_to_string(&asked).expect("asked of the bus");
+        let words = words.lines().collect::<Vec<_>>().join(" ");
+        assert!(
+            words.contains(&format!(
+                "StartTransientUnit ssa(sv)a(sa(sv)) atomos-acceptance-1-1.scope fail {placed} au 1 "
+            )),
+            "{words}"
+        );
+        assert!(words.ends_with(" CPUWeight t 300 0"), "{words}");
+    }
+}

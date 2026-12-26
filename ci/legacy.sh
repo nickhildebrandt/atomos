@@ -6444,6 +6444,17 @@ user_scope_bound() {
     fi
 }
 
+# The innermost slice below the user's service manager of the group a
+# process's cgroup file $1 (`/proc/<pid>/cgroup`) names, by its unit's name,
+# which says its whole place (systemd.slice(5)); nothing where the process
+# runs in no slice of the manager's.
+manager_slice() {
+    awk -F/ '/^0::/ { for (i = 2; i <= NF; i++) {
+            if ($i ~ /^user@[0-9]+\.service$/) managed = 1
+            else if (managed && $i ~ /\.slice$/) slice = $i
+        } } END { print slice }' "$1"
+}
+
 # The shell that calls it, $BASHPID, moved into a scope of the user's
 # service manager named $1 (a unit `$1.scope`), its control group delegated
 # to it (`Delegate=yes`): the scope `systemd-run --user --scope` makes for
@@ -6464,13 +6475,24 @@ user_scope_bound() {
 # programs the tests start (atomos_ci::task::NO_BUS): the scope is the
 # CI's own, and busctl speaks only to a bus, never to the manager's
 # private socket, which systemd-run and systemctl reach without one.
+# It is made in the slice of the manager's the shell runs in (`Slice=`,
+# manager_slice), where there is one: a scope asked for without one is
+# made in the manager's app.slice, outside the bound of the run that asked
+# for it, and the machines of a gate's tests were held to no bound of the
+# gate's slice (atomos-build12, 2026-12-26: the scope of a gate's run lay
+# in app.slice; atomos-build23 the same day: its guests took the host's
+# whole memory). In the run's slice, machines that pass its bound are
+# killed by the kernel there, not elsewhere on the host.
 delegated_scope() {
-    local unit="$1.scope" self="$BASHPID" listed="" until=$((SECONDS + 10))
+    local unit="$1.scope" self="$BASHPID" listed="" until=$((SECONDS + 10)) slice
     local weight=$(( $2 * 100 > 10000 ? 10000 : $2 * 100 ))
+    local placed=(4)
+    slice="$(manager_slice "/proc/$self/cgroup")"
+    [ -n "$slice" ] && placed=(5 Slice s "$slice")
     if ! busctl --address="unix:path=$XDG_RUNTIME_DIR/bus" --quiet call \
         org.freedesktop.systemd1 /org/freedesktop/systemd1 \
         org.freedesktop.systemd1.Manager StartTransientUnit 'ssa(sv)a(sa(sv))' "$unit" fail \
-        4 PIDs au 1 "$self" Delegate b true CollectMode s inactive-or-failed \
+        "${placed[@]}" PIDs au 1 "$self" Delegate b true CollectMode s inactive-or-failed \
         CPUWeight t "$weight" 0; then
         printf 'the user'"'"'s service manager made no scope %s for the acceptance tests\n' "$unit" >&2
         return 1
