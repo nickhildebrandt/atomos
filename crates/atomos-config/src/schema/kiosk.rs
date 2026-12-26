@@ -40,6 +40,7 @@ use serde::Deserialize;
 use super::at;
 use super::units::{Duration, Program};
 use crate::error::Error;
+use crate::schema::registry::{Absence, Block, Described, Field, Kind, Shape, Shaped, Value, Word};
 
 /// The unit the kiosk runs in, without `.service`: named once, for the module
 /// that writes it and the claims that ask the machine about it. On a
@@ -135,6 +136,11 @@ pub const LONGEST_LIT: u64 = atomos_kiosk_options::LONGEST_BLANK_AFTER_S;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct AdministratorKey(pub Chord);
 
+/// A key chord, read by its own grammar ([`Chord::read`]).
+impl Shaped for AdministratorKey {
+    const SHAPE: Shape = Shape::Value(Value::Chord);
+}
+
 impl std::fmt::Display for AdministratorKey {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         self.0.fmt(formatter)
@@ -156,6 +162,122 @@ impl<'de> Deserialize<'de> for AdministratorKey {
     }
 }
 
+impl Described for Kiosk {
+    const BLOCK: &'static Block = {
+        let (user, url, command, allow, deny, display, administrator_key, blank_after) =
+            match None::<&Self> {
+                Some(Self {
+                    user,
+                    url,
+                    command,
+                    allow,
+                    deny,
+                    display,
+                    administrator_key,
+                    blank_after,
+                }) => (
+                    Some(user),
+                    Some(url),
+                    Some(command),
+                    Some(allow),
+                    Some(deny),
+                    Some(display),
+                    Some(administrator_key),
+                    Some(blank_after),
+                ),
+                None => (None, None, None, None, None, None, None, None),
+            };
+        &Block {
+            name: "Kiosk",
+            help: "The kiosk.",
+            closed: true,
+            fields: &[
+                Field::of(
+                    user,
+                    "user",
+                    Kind::Fact,
+                    Absence::Refused(
+                        "the account the kiosk runs as; never guessed, and never root",
+                    ),
+                    "The account it runs as -- on a graphical display, its program, the \
+                        compositor running as `atomos-kiosk-screen` -- which must be declared \
+                        under `users`: a requirement, never filled in with an account nobody \
+                        declared.",
+                ),
+                Field::of(
+                    url,
+                    "url",
+                    Kind::Fact,
+                    Absence::Nothing("none; one of `url` and `command` is written"),
+                    "The page it shows: an absolute `http` or `https` address. This or `command`.",
+                ),
+                Field::of(
+                    command,
+                    "command",
+                    Kind::Fact,
+                    Absence::Nothing("none; one of `url` and `command` is written"),
+                    "The application it shows instead of a page: an absolute path and its \
+                        arguments, run as they are written.",
+                ),
+                Field::of(
+                    allow,
+                    "allow",
+                    Kind::Opening,
+                    Absence::Nothing("none"),
+                    "Where a page may go besides its own origin: `https://intranet.example.com`, \
+                        `https://*.example.com` for a domain and every name under it, \
+                        `https://example.com/docs/` for the addresses whose path starts so.",
+                ),
+                Field::of(
+                    deny,
+                    "deny",
+                    Kind::Narrowing,
+                    Absence::Nothing("none"),
+                    "Where it may not go, though `allow` or its own origin would let it: the same \
+                        form. The entry that says the most about an address decides it, and where \
+                        an allowing and a denying one say as much, it is denied.",
+                ),
+                Field::of(
+                    display,
+                    "display",
+                    Kind::Fact,
+                    Absence::Derived(
+                        "graphical beside `url`, which a page is shown on, and written there \
+                            refused; refused where not written beside `command`, as what a program \
+                            draws on is a fact of the program (D4)",
+                    ),
+                    "What an application is shown on: written beside `command`, and never beside \
+                        `url`, whose page is shown on a graphical display.",
+                ),
+                Field::of(
+                    administrator_key,
+                    "administrator_key",
+                    Kind::Opening,
+                    Absence::Nothing(
+                        "none: no key leads out of the kiosk; refused on `display: text`, which \
+                            has no compositor to read it",
+                    ),
+                    "The chord that takes an administrator from a graphical kiosk to the \
+                        machine's second console, where its login prompt is: `Ctrl+Alt+F12`. \
+                        Absent, no key leaves the kiosk.",
+                ),
+                Field::of(
+                    blank_after,
+                    "blank_after",
+                    Kind::Narrowing,
+                    Absence::Nothing(
+                        "none: the screen never blanks; written for a kiosk on `display: text`, \
+                            which has no compositor to blank it, an error",
+                    ),
+                    "How long a graphical kiosk's screen stays lit with nobody touching the \
+                        machine, `10min`; the first touch after lights it again and presses \
+                        nothing. Absent, it never blanks.",
+                ),
+            ],
+        }
+    };
+}
+
 /// What a kiosk is shown on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -165,6 +287,23 @@ pub enum Display {
     Graphical,
     /// Text alone, with no display server: the first console.
     Text,
+}
+
+impl Shaped for Display {
+    const SHAPE: Shape = {
+        let (Some(Self::Graphical | Self::Text) | None) = None::<Self>;
+        Shape::Value(Value::Word(&[
+            Word {
+                word: "graphical",
+                help: "A graphical screen: Weston's kiosk shell, on Wayland. What a page is shown \
+                    on.",
+            },
+            Word {
+                word: "text",
+                help: "Text alone, with no display server: the first console.",
+            },
+        ]))
+    };
 }
 
 impl Kiosk {

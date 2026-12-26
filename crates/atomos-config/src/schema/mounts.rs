@@ -23,6 +23,7 @@ use serde::Deserialize;
 
 use super::at;
 use crate::error::Error;
+use crate::schema::registry::{Absence, Block, Described, Field, Kind};
 
 /// The rules that make a person's home that a mount holds the person's at
 /// every start, as `tmpfiles.d(5)` reads `d` once the local filesystems are
@@ -52,6 +53,57 @@ pub struct Mount {
     /// subvolume's path inside it.
     #[serde(default)]
     pub subvolume: Option<Spanned<String>>,
+}
+
+impl Described for Mount {
+    const BLOCK: &'static Block = {
+        let (path, uuid, label, subvolume) = match None::<&Self> {
+            Some(Self {
+                path,
+                uuid,
+                label,
+                subvolume,
+            }) => (Some(path), Some(uuid), Some(label), Some(subvolume)),
+            None => (None, None, None, None),
+        };
+        &Block {
+            name: "Mount",
+            help: "One filesystem, and where it is mounted.",
+            closed: true,
+            fields: &[
+                Field::of(
+                    path,
+                    "path",
+                    Kind::Fact,
+                    Absence::Refused("where the filesystem is mounted; nothing else says it"),
+                    "The absolute path it is mounted at.",
+                ),
+                Field::of(
+                    uuid,
+                    "uuid",
+                    Kind::Fact,
+                    Absence::Nothing("none; one of `uuid` and `label` is written"),
+                    "The filesystem, by the UUID it carries -- as `blkid` and `/dev/disk/by-uuid` \
+                        show it. This or `label`, not both.",
+                ),
+                Field::of(
+                    label,
+                    "label",
+                    Kind::Fact,
+                    Absence::Nothing("none; one of `uuid` and `label` is written"),
+                    "The filesystem, by its label. This or `uuid`, not both.",
+                ),
+                Field::of(
+                    subvolume,
+                    "subvolume",
+                    Kind::Fact,
+                    Absence::Filled("its top"),
+                    "A subvolume of a btrfs filesystem, mounted instead of its top: the \
+                        subvolume's path inside it.",
+                ),
+            ],
+        }
+    };
 }
 
 /// Which of its two names a mount finds its filesystem by.
