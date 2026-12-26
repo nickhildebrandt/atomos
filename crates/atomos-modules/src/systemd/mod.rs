@@ -83,7 +83,9 @@ use sockets::SocketUnit;
 
 pub(crate) use accepting::interface_name;
 pub use accepting::{Accepting, Address, Answers, Together};
-pub use activation::{Activation, AtBoot, STARTED_BECAUSE, Stage, With, is_reason};
+pub use activation::{
+    Activation, AtBoot, BeforeSleep, SLEEP, STARTED_BECAUSE, Stage, With, is_reason,
+};
 pub use drop_ins::{
     Amount, BOOT_CHECK, BootCheck, Bounded, Carried, Changed, Conditions, Daemon, Failed, PLACED,
     Prerequisite, Protection, UPHOLDS, boot_check, bound, carried, change, condition, for_root,
@@ -314,6 +316,14 @@ impl Service {
         self
     }
 
+    /// Run to its end before every sleep of the machine, for `because`
+    /// ([`BeforeSleep`]): a oneshot alone.
+    #[must_use]
+    pub fn before_sleep(mut self, because: &'static str) -> Self {
+        self.activation.before_sleep = Some(BeforeSleep { because });
+        self
+    }
+
     /// Started whenever `unit` -- a service, or a target of atomos's own --
     /// starts, as a part of it ([`Activation::with`]), for the reason
     /// `because`, beside whatever else starts it.
@@ -399,7 +409,13 @@ fn what_it_is(out: &mut String, service: &Service) {
     } else {
         Vec::new()
     };
-    let before: Vec<String> = service.before.iter().chain(&shutdown).cloned().collect();
+    let before: Vec<String> = service
+        .before
+        .iter()
+        .chain(&shutdown)
+        .cloned()
+        .chain(service.activation.ordered_before().map(str::to_owned))
+        .collect();
     for (directive, units) in [
         ("Requires", &service.requires),
         ("Requisite", &service.requisite),
@@ -421,6 +437,14 @@ fn what_it_is(out: &mut String, service: &Service) {
     for (directive, value) in &service.conditions {
         let _ = writeln!(out, "{directive}={}", literal(value));
     }
+    what_it_waits_for(out, service);
+}
+
+/// What a unit waits for beyond the lists it is given: its socket unit,
+/// which hands it its sockets; the vault, where a secret of its is the
+/// keyring's ([`needs_the_vault`], [`waits_for_the_vault`]); and, for a
+/// session, the logins being allowed and its console's holder.
+fn what_it_waits_for(out: &mut String, service: &Service) {
     if service.listening.is_some() || service.serving.is_some() {
         // Its socket unit, which hands it its sockets.
         let _ = writeln!(out, "Requires={}.socket", service.program.name);
