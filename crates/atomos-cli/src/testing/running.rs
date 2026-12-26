@@ -132,9 +132,9 @@ fn asked_and_recorded(
     let boot = boot((path, &display, carried), (asked, recorder), &made, ids);
 
     let mut windows = Windows::of(run, carried.wires.len(), capture);
-    let (image_said, prober_said, disturbed, answers) =
-        boot.booted(run, false, |image, prober, beside| {
-            asked_by_both(
+    let ((image_said, prober_said, disturbed, answers), images) =
+        boot.booted(run, (false, None), |image, prober, beside, begun| {
+            let said = asked_by_both(
                 output,
                 (&display, &disturbing, &left, asked.measured),
                 carried,
@@ -142,11 +142,15 @@ fn asked_and_recorded(
                 (image, prober),
                 beside,
                 recorder.listening(Phase::First),
-            )
+            )?;
+            Ok((said, begun.images))
         })?;
     // Each test of steps in a world of its own (decision 0277 §3): its
-    // checks' lines read with the rest, and what the run answers itself.
-    let stepped = super::steps::asked(output, &boot, run, (&left, breaking))?;
+    // checks' lines read with the rest, and what the run answers itself --
+    // each world of the main world's machines held to the main world's
+    // record of them and of what both said here.
+    let main = super::steps::Main::new(images, (&image_said, &prober_said));
+    let stepped = super::steps::asked(output, (&boot, &main), run, (&left, breaking))?;
     let here = answered_here(carried, run, capture)?;
     let mut claims = stepped.answers(&carried.claims, (&image_said, &prober_said), (&left, here));
     told(&mut claims, carried, run, &display)?;
@@ -441,7 +445,7 @@ fn broke(
     let display = boot.display;
     let at = run.join("broken");
     std::fs::create_dir_all(&at).with_context(|| format!("creating {}", at.display()))?;
-    let said = boot.booted(&at, true, |image, prober, _| {
+    let said = boot.booted(&at, (true, None), |image, prober, _, _| {
         broken_by(
             output,
             (display, first),
@@ -1014,6 +1018,39 @@ mod tests {
         assert!(super::can_be_tested("gw.atomos.yaml", &end, false).is_ok());
         let alone = wired("", "base:hostname\tgw\n", Vec::new());
         assert!(super::can_be_tested("gw.atomos.yaml", &alone, true).is_ok());
+    }
+
+    /// Verifies: Q-274 (an end of a link between sites is tested only beside
+    /// its project's other end) through the whole of a test of an image, as
+    /// `atomos test` asks it. Technique: example -- an end of a link tested
+    /// alone. Oracle: the refusal's sentence, said before anything of the
+    /// run is made or booted, and the run's directory kept as a failed
+    /// run's is ([`super::super::building::finished`]).
+    #[test]
+    fn a_test_of_an_end_of_a_link_alone_fails_before_anything_of_its_run_is_made() {
+        let asking = crate::vault::Asking::new(true);
+        let asked = asked_plainly(&asking);
+        let output = Output::new(false);
+        let run = tempfile::tempdir().expect("a directory of the test's own");
+        let end = wired(
+            "",
+            "links:carries/berlin-hamburg\tlan\n",
+            vec![wire("52:54:00:00:00:02", "lan")],
+        );
+        let path = run.path().join("gw.efi");
+        let refused = super::tested((&path, "gw.atomos.yaml"), &end, run.path(), &asked, &output)
+            .expect_err("tested alone");
+        assert_eq!(
+            atomos_error::said(refused.as_ref()),
+            "gw.atomos.yaml is an end of the link \"berlin-hamburg\", whose other end only its \
+             project's test boots beside it: test the machine as a machine of its project"
+        );
+        assert!(run.path().is_dir(), "a failed run's directory is kept");
+        assert_eq!(
+            std::fs::read_dir(run.path()).expect("read").count(),
+            0,
+            "nothing of the run made"
+        );
     }
 
     #[test]
