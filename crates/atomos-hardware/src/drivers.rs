@@ -1,10 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! Which drivers would take an interface, by family: the kernel's own
-//! tables of the modules it was built with -- `modules.alias` and
-//! `modules.builtin.alias`, each a pattern a `modalias` is matched against
-//! and the module it names, and `modules.dep` and `modules.builtin`, where
-//! each module lies in the kernel's tree (`kmod(8)`, `depmod(8)`).
+//! Which drivers would take a device, by family: the kernel's own tables
+//! of the modules it was built with -- `modules.alias` and the built-in
+//! modules' aliases, each a pattern a `modalias` is matched against and
+//! the module it names, and `modules.dep` and `modules.builtin`, where
+//! each module lies in the kernel's tree (`kmod(8)`, `depmod(8)`). The
+//! built-in modules' aliases are `modules.builtin.alias` where a kernel has
+//! that text, and otherwise their `alias` entries in
+//! `modules.builtin.modinfo`, which Kbuild writes for every kernel: `depmod`
+//! lists them in `modules.builtin.alias.bin` alone, and Debian's kernels
+//! carry no text of them.
+//!
+//! The one reader of an image's driver tables, and two users: the decision
+//! of decision 0310 -- which interface of a USB device gets its driver,
+//! made by PID 1 while it looks for the system and by `atomos-hotplug` --
+//! and the judgement of a device the image has no driver for
+//! ([`crate::devices`], M8.46), which matches a PCI function's or a USB
+//! interface's `modalias` the same way.
 //!
 //! Five families, by where a driver lies in the kernel's tree:
 //!
@@ -35,8 +47,6 @@ use std::path::{Path, PathBuf};
 
 use atomos_kernel_modules::aliases::Aliases;
 use atomos_kernel_modules::{Name, aliases, builtin, dependencies};
-
-use crate::boot::ModuleTable;
 
 /// How many drivers of each family match an interface.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -75,12 +85,18 @@ impl Matched {
             .sum()
     }
 
+    /// Whether any driver matches, of any family.
+    #[must_use]
+    pub fn any(self) -> bool {
+        self.counts().iter().any(|(_, count)| *count > 0)
+    }
+
     /// Whether some driver matches, and every one that does is of the
     /// families `allowed` says.
     #[must_use]
     pub fn only(self, allowed: impl Fn(Family) -> bool) -> bool {
         let counts = self.counts();
-        counts.iter().any(|(_, count)| *count > 0)
+        self.any()
             && counts
                 .iter()
                 .all(|(family, count)| *count == 0 || allowed(*family))
@@ -101,6 +117,11 @@ pub enum Family {
     /// Anywhere else.
     Other,
 }
+
+/// What the modules built into the kernel say of themselves, as Kbuild
+/// writes it: `module.key=value`, each entry ended by a zero byte
+/// (`scripts/Makefile.vmlinux_o`, `modules.builtin.modinfo`).
+const BUILTIN_MODINFO: &str = "modules.builtin.modinfo";
 
 /// The kernel's tables, read once. The default is a kernel with none of
 /// them, whose drivers match nothing.
@@ -133,6 +154,9 @@ pub enum Error {
 /// reader knows.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Unformed {
+    /// An entry of `modules.builtin.modinfo` that is not text.
+    #[error("an entry of modules.builtin.modinfo is not UTF-8")]
+    BuiltinModinfo,
     /// `modules.alias`.
     #[error(transparent)]
     Aliases(#[from] aliases::Error),
@@ -179,26 +203,44 @@ impl Families {
 
     /// The tables of the kernel's modules in `directory`, each by its
     /// file's name; a file the kernel does not have (`ENOENT`) is an empty
-    /// table, so that no module of it matches ([`Families::of`]).
+    /// table, so that no module of it matches ([`Families::of`]). The
+    /// built-in modules' aliases are `modules.builtin.alias`'s where it is
+    /// there, and otherwise those `modules.builtin.modinfo` says.
     ///
     /// # Errors
     ///
-    /// [`Error::Unread`] where a table the kernel has could not be read,
-    /// and [`Error::Unformed`] where a table is not of its file's form.
+    /// [`Error::Unread`] where a table the kernel has could not be read or
+    /// is not text, and [`Error::Unformed`] where a table is not of its
+    /// file's form.
     pub fn read(directory: &Path) -> Result<Self, Error> {
-        let read = |table: ModuleTable| {
-            let path = directory.join(table.word());
-            match std::fs::read_to_string(&path) {
-                Ok(text) => Ok(text),
-                Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
+        let read = |name: &str| {
+            let path = directory.join(name);
+            match std::fs::read(&path) {
+                Ok(bytes) => Ok(Some((path, bytes))),
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
                 Err(source) => Err(Error::Unread { path, source }),
             }
         };
+        let text = |table: Option<(PathBuf, Vec<u8>)>| {
+            table.map_or_else(
+                || Ok(String::new()),
+                |(path, bytes)| {
+                    String::from_utf8(bytes).map_err(|error| Error::Unread {
+                        path,
+                        source: std::io::Error::new(std::io::ErrorKind::InvalidData, error),
+                    })
+                },
+            )
+        };
+        let builtin_aliases = match read(aliases::BUILTIN_FILE)? {
+            Some(table) => text(Some(table))?,
+            None => builtin_aliases(&read(BUILTIN_MODINFO)?.map_or_default(|(_, bytes)| bytes))?,
+        };
         Ok(Self::of(
-            &read(ModuleTable::Aliases)?,
-            &read(ModuleTable::BuiltinAliases)?,
-            &read(ModuleTable::Dependencies)?,
-            &read(ModuleTable::Builtin)?,
+            &text(read(aliases::FILE)?)?,
+            &builtin_aliases,
+            &text(read(dependencies::FILE)?)?,
+            &text(read(builtin::FILE)?)?,
         )?)
     }
 
@@ -242,9 +284,36 @@ fn family(path: &str) -> Family {
     }
 }
 
+/// The aliases of the modules built into the kernel that `modinfo`, the
+/// bytes of `modules.builtin.modinfo`, says -- each `module.alias=pattern`
+/// entry -- written as `modules.alias` writes them, `alias pattern module`
+/// a line.
+///
+/// # Errors
+///
+/// [`Unformed::BuiltinModinfo`], where an entry is not text.
+fn builtin_aliases(modinfo: &[u8]) -> Result<String, Unformed> {
+    let mut written = String::new();
+    for entry in modinfo.split(|byte| *byte == 0) {
+        let entry = std::str::from_utf8(entry).map_err(|_| Unformed::BuiltinModinfo)?;
+        let Some((module, said)) = entry.split_once('.') else {
+            continue;
+        };
+        if let Some(pattern) = said.strip_prefix("alias=") {
+            for part in ["alias ", pattern, " ", module, "\n"] {
+                written.push_str(part);
+            }
+        }
+    }
+    Ok(written)
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{Error, Families, Family, Matched, Unformed};
+    use super::{
+        BUILTIN_MODINFO, Error, Families, Family, Matched, Unformed, aliases, builtin,
+        builtin_aliases, dependencies,
+    };
 
     /// Debian 6.12's lines for the drivers the tests match, word for word.
     const ALIAS: &str = "\
@@ -362,6 +431,13 @@ kernel/drivers/net/mii.ko.xz:
         assert!(!Matched::default().only(|_| true));
         assert!(matched([1, 1, 1, 0, 1]).only(|_| true));
         assert!(matched([0, 0, 1, 0, 0]).only(|family| family == Family::Display));
+        for (counts, any) in [
+            ([0; 5], false),
+            ([0, 0, 0, 0, 1], true),
+            ([1, 0, 0, 0, 0], true),
+        ] {
+            assert_eq!(matched(counts).any(), any, "{counts:?}");
+        }
         assert!(matched([0, 0, 0, 2, 0]).only(|family| family == Family::Storage));
         assert_eq!(matched([1, 2, 3, 4, 5]).beside(Family::Storage), 11);
         assert_eq!(matched([1, 0, 0, 0, 0]).beside(Family::Input), 0);
@@ -450,5 +526,114 @@ kernel/drivers/net/mii.ko.xz:
             Families::of("", "", "", "usbcore\n"),
             Err(Unformed::Builtin(_))
         ));
+    }
+
+    /// Verifies: REQ-PERIPHERAL-122 and M8.46. Technique: partition by the
+    /// files a kernel's directory has. Oracle: Kbuild's
+    /// `modules.builtin.modinfo` (`module.key=value`, each ended by a zero
+    /// byte; Debian 6.12 carries it and no text `modules.builtin.alias`,
+    /// seen on a build VM 2026-12-26) and `depmod(8)`. The built-in
+    /// modules' aliases are read from their modinfo where no text lists
+    /// them, and from the text where it does; a table that is there and
+    /// does not read is refused, never read as empty, so that a device is
+    /// never judged by less than its kernel has.
+    #[test]
+    fn the_built_in_aliases_are_read_from_their_modinfo_and_an_unread_table_is_refused() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let at = |file: &str| directory.path().join(file);
+        std::fs::write(at("modules.builtin"), BUILTIN).expect("written");
+        std::fs::write(
+            at(BUILTIN_MODINFO),
+            b"usbcore.license=GPL\0usbcore.alias=usb:v*p*d*dc*dsc*dp*ic09isc*ip*in*\0\
+              nvme.alias=pci:v*d*sv*sd*bc01sc08i02*\0nvme.file=drivers/nvme/host/nvme\0",
+        )
+        .expect("written");
+        let hub = "usb:v1D6Bp0002d0612dc09dsc00dp01ic09isc00ip00in00";
+        let read = Families::read(directory.path()).expect("the tables");
+        assert_eq!(read.matched(hub), matched([0, 1, 0, 0, 0]));
+        assert!(
+            read.matched("pci:v0000144Dd0000A808sv0000144Dsd0000A801bc01sc08i02")
+                .any()
+        );
+        // A text of them is read in their modinfo's place.
+        std::fs::write(at(aliases::BUILTIN_FILE), "").expect("written");
+        let read = Families::read(directory.path()).expect("the tables");
+        assert_eq!(read.matched(hub), Matched::default());
+        // The breaker: a table that is there and does not read.
+        std::fs::create_dir(at(aliases::FILE)).expect("a directory in its place");
+        assert!(matches!(
+            Families::read(directory.path()),
+            Err(Error::Unread { path, .. }) if path == at(aliases::FILE)
+        ));
+        std::fs::remove_dir(at(aliases::FILE)).expect("removed");
+        std::fs::write(at(dependencies::FILE), b"\xff\n").expect("written");
+        assert!(matches!(
+            Families::read(directory.path()),
+            Err(Error::Unread { path, source })
+                if path == at(dependencies::FILE)
+                    && source.kind() == std::io::ErrorKind::InvalidData
+        ));
+        assert_eq!(
+            builtin_aliases(b"x.alias=\xff\0"),
+            Err(Unformed::BuiltinModinfo)
+        );
+        assert_eq!(
+            builtin_aliases(b"nonsense\0usbcore.alias=usb:v*\0").as_deref(),
+            Ok("alias usb:v* usbcore\n")
+        );
+    }
+
+    /// Verifies: REQ-PERIPHERAL-1, REQ-PERIPHERAL-3 and REQ-PERIPHERAL-122.
+    /// Technique: equivalence partitioning over a HID interface and a hub,
+    /// on a real kernel's tables. Oracle: Debian 6.12.122's own files, read
+    /// on a build VM 2026-12-26 -- its `modules.builtin.modinfo` says ten
+    /// aliases, none a PCI or USB device's (explicit `MODULE_ALIAS` lines:
+    /// `platform:`, `xen:`, `spi:`, `cxl:`, a device's number, `devname:`),
+    /// `usbcore` and `usbhid` are modules, and `mac_hid` is built in. Read
+    /// with the built-in modules' aliases, a keyboard is still input's
+    /// alone and a hub the hub driver's: decision 0310's verdicts on that
+    /// kernel are what they were before they were read.
+    #[test]
+    fn debian_s_built_in_aliases_change_no_verdict_of_a_keyboard_or_a_hub() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let at = |file: &str| directory.path().join(file);
+        std::fs::write(
+            at(aliases::FILE),
+            "alias usb:v*p*d*dc*dsc*dp*ic03isc*ip*in* usbhid\n\
+             alias usb:v*p*d*dc09dsc*dp*ic*isc*ip*in* usbcore\n\
+             alias usb:v*p*d*dc*dsc*dp*ic09isc*ip*in* usbcore\n",
+        )
+        .expect("written");
+        std::fs::write(
+            at(dependencies::FILE),
+            "kernel/drivers/hid/usbhid/usbhid.ko.xz: kernel/drivers/usb/core/usbcore.ko.xz\n\
+             kernel/drivers/usb/core/usbcore.ko.xz:\n",
+        )
+        .expect("written");
+        std::fs::write(at(builtin::FILE), "kernel/drivers/macintosh/mac_hid.ko\n")
+            .expect("written");
+        std::fs::write(
+            at(BUILTIN_MODINFO),
+            b"fuse.alias=devname:fuse\0pwm_crc.alias=platform:crystal_cove_pwm\0\
+              xen_fbfront.alias=xen:vfb\08250.alias=char-major-4-*\0\
+              8250_dw.alias=platform:dw-apb-uart\0cxl_core.alias=cxl:t6*\0\
+              cxl_port.alias=cxl:t3*\0spidev.alias=spi:spidev\0\
+              xen_kbdfront.alias=xen:vkbd\0rtc_cmos.alias=platform:rtc_cmos\0",
+        )
+        .expect("written");
+        let read = Families::read(directory.path()).expect("the tables");
+        let keyboard = "usb:v046DpC31Cd6400dc00dsc00dp00ic03isc01ip01in00";
+        assert_eq!(read.matched(keyboard), matched([1, 0, 0, 0, 0]));
+        assert!(
+            read.matched(keyboard)
+                .only(|family| family == Family::Input)
+        );
+        let hub = "usb:v1D6Bp0002d0612dc09dsc00dp01ic09isc00ip00in00";
+        assert_eq!(read.matched(hub), matched([0, 1, 0, 0, 0]));
+        assert!(
+            !read
+                .matched("pci:v00001AF4d00001050sv00001AF4sd00001100bc03sc80i00")
+                .any()
+        );
     }
 }
