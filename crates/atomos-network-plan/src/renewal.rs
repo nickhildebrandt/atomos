@@ -323,6 +323,15 @@ mod tests {
         assert_eq!(across.to_string(), "22:00-02:00");
     }
 
+    /// Requirement: a time of day is read as it is written, its minutes as
+    /// its hours (`HH:MM` on 24 hours). Technique: one case, minutes other
+    /// than nought. Oracle: specification (docs/schema/rules -- a time of
+    /// day).
+    #[test]
+    fn a_time_of_day_is_read_with_its_minutes() {
+        assert_eq!(super::minute_of_day("03:30"), Some(3 * 60 + 30));
+    }
+
     /// Verifies: REQ-NET-806. Technique: partition. Oracle: specification
     /// (systemd.unit(5)'s names).
     #[test]
