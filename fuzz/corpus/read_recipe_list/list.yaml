@@ -125,11 +125,11 @@ mesa:
     libraries: [libgbm.so.1]
   development: [libgbm-dev]
 
-# The system recipes: Linux-PAM, and the TPM Software Stack 02-systembase
-# carries (M24.19).
+# Linux-PAM, which atomos's own login replaces (D-20261227-1044), and the
+# TPM Software Stack's recipe, which 02-systembase carries (M24.19).
 pam:
-  planned:
-    row: M24.19
+  replaced:
+    decision: D-20261227-1044
     libraries: [libpam.so.0]
   development: [libpam0g-dev]
 tpm2-tss:

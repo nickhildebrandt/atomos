@@ -185,7 +185,7 @@ impl Loaded {
     /// compositor holding no terminal. A unit of another name shaped like
     /// one is none.
     pub(crate) fn is_a_builder_s_session(&self) -> bool {
-        atomos_config::expectations::CONSOLE_SESSIONS.contains(&self.name())
+        atomos_config::expectations::console_session(self.name()).is_some()
             && self.path.starts_with(&format!("/{WRITTEN}"))
             && self
                 .service

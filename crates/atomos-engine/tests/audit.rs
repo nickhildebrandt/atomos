@@ -2564,7 +2564,12 @@ fn a_session_on_a_console_is_one_of_the_builder_s_by_name_and_by_shape() {
     // Each of the builder's names, as the builder writes it, is one: a
     // session that holds its console, and a compositor's whose console its
     // holder holds for it (decision 0293, rule 2).
-    for unit in atomos_config::expectations::CONSOLE_SESSIONS {
+    // The login screen's is held to more, below.
+    for unit in atomos_config::expectations::CONSOLE_SESSIONS
+        .iter()
+        .filter(|session| session.kind != atomos_config::expectations::SessionKind::Greeter)
+        .map(|session| session.unit)
+    {
         let path = format!("{WRITTEN}/{unit}");
         assert_eq!(
             console_beside(&[(
@@ -2583,6 +2588,98 @@ fn a_session_on_a_console_is_one_of_the_builder_s_by_name_and_by_shape() {
     }
 }
 
+/// Verifies: REQ-LOGIN-169, and the coordinator's ruling of 2026-12-27 on
+/// D-20261226-1715: the login screen's session holds its console only
+/// while it logs nobody in. Technique: equivalence partitioning of the
+/// session -- as the desktop module writes it, and each of what would let
+/// it log somebody in as the breakers: another class, another program, an
+/// account with a shell, root, an account the image lacks, a PAM service
+/// that authenticates or includes another. Oracle: `pam_systemd(8)` for the
+/// class, pam.conf(5) for `auth` and `@include`, passwd(5) and nologin(8)
+/// for the account.
+#[test]
+fn the_login_screen_s_session_holds_its_console_only_while_it_logs_nobody_in() {
+    use atomos_config::expectations::{GREETER_SESSION_RUNS, GREETER_SESSION_UNIT};
+
+    let session = format!("{WRITTEN}/{GREETER_SESSION_UNIT}");
+    let unit = |environment: &str, runs: &str, user: &str| {
+        format!(
+            "[Unit]\nBindsTo=atomos-greeter-session-console.service\n[Service]\n\
+             ExecStart={runs}\nUser={user}\nPAMName=atomos-greeter\nTTYPath=/dev/tty1\n\
+             Environment={environment}\nStandardOutput=journal\n"
+        )
+    };
+    let passwd = "root:x:0:0:root:/root:/bin/bash\n\
+                  atomos-greeter:x:990:990::/nonexistent:/usr/sbin/nologin\n\
+                  ada:x:1000:1000::/home/ada:/bin/bash\n";
+    let pam = "account  required  pam_unix.so\nsession  required  pam_unix.so\n\
+               session  required  pam_systemd.so\n";
+    let runs = GREETER_SESSION_RUNS.join(" ");
+    let class = "XDG_SESSION_CLASS=greeter";
+    let judged = |unit: &str, passwd: &str, pam: &str| {
+        let systemd = systemd_s_consoles();
+        let all: Vec<(&str, &str)> = systemd
+            .iter()
+            .map(|(path, contents)| (path.as_str(), *contents))
+            .chain([
+                (session.as_str(), unit),
+                ("/etc/passwd", passwd),
+                ("/etc/pam.d/atomos-greeter", pam),
+            ])
+            .collect();
+        match audit::every_console_is_declared(&unit_files(&all)) {
+            Ok(()) => None,
+            Err(audit::Carries::GreeterLogsIn { unit, why }) => {
+                assert_eq!(unit, session);
+                Some(why)
+            }
+            Err(error) => panic!("refused for something else: {}", atomos_error::said(&error)),
+        }
+    };
+    assert_eq!(
+        judged(&unit(class, &runs, "atomos-greeter"), passwd, pam),
+        None
+    );
+    let breakers = [
+        (
+            unit("XDG_SESSION_CLASS=user", &runs, "atomos-greeter"),
+            passwd,
+            pam,
+            "class",
+        ),
+        (
+            unit(class, &format!("{runs} --and-a-shell"), "atomos-greeter"),
+            passwd,
+            pam,
+            "alone",
+        ),
+        (unit(class, &runs, "ada"), passwd, pam, "shell"),
+        (unit(class, &runs, "root"), passwd, pam, "root"),
+        (
+            unit(class, &runs, "nobody-here"),
+            passwd,
+            pam,
+            "not in /etc/passwd",
+        ),
+        (
+            unit(class, &runs, "atomos-greeter"),
+            passwd,
+            "auth  required  pam_unix.so\naccount  required  pam_unix.so\n",
+            "authenticate nobody",
+        ),
+        (
+            unit(class, &runs, "atomos-greeter"),
+            passwd,
+            "@include common-auth\nsession  required  pam_systemd.so\n",
+            "@include",
+        ),
+    ];
+    for (unit, passwd, pam, said) in &breakers {
+        let why = judged(unit, passwd, pam).unwrap_or_else(|| panic!("held: {unit}\n{pam}"));
+        assert!(why.contains(said), "{said:?} in {why}");
+    }
+}
+
 /// Verifies: REQ-LOGIN-169. Technique: equivalence partitioning of a
 /// session's console holder -- as the unit builder writes it, and running
 /// another program. Oracle: `atomos_config::expectations::CONSOLES`, which
@@ -2593,6 +2690,7 @@ fn a_session_s_console_holder_is_declared_by_what_it_runs() {
     for unit in [
         "atomos-kiosk-console.service",
         "atomos-desktop-console.service",
+        "atomos-greeter-session-console.service",
     ] {
         let path = format!("{WRITTEN}/{unit}");
         let held = format!(

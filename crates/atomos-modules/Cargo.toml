@@ -270,9 +270,6 @@ atomos-init = { workspace = true }
 # The libraries the keyring is linked against, which the keyring module's
 # oracle asks Debian about: held in one place with the program's own test.
 atomos-keyring = { workspace = true }
-# BlueZ's name the bus policy's test asks the bus for, a standard's
-# atomos does not coin (decision 0319).
-atomos-namespace = { workspace = true }
 # Where a link's engine's socket is and the limits the engine sets itself,
 # which the engines' units name by constants of their own, held here to
 # the program's (roadmap M21.6).
