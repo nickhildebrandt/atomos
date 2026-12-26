@@ -10,7 +10,7 @@ use atomos_program_manifest::{
     Root, SESSION_UNSET, Screen, Slice, Succeeding, SystemCalls, User,
 };
 
-use super::{Service, families, literal, unloadable};
+use super::{Service, Starts, families, literal, unloadable};
 
 /// A word of any command of a service's that holds a NUL byte, said, if
 /// any: where a program's argument ends, so that the unit would run another
@@ -58,13 +58,11 @@ pub(super) fn unsayable(service: &Service) -> Option<String> {
     if let Some(problem) = unsayable_user(service).or_else(|| unsayable_commands(service)) {
         return Some(problem);
     }
-    if let Some(problem) = unsayable_run(service) {
-        return Some(problem);
-    }
-    if let Some(problem) = unsayable_persons_own(service) {
-        return Some(problem);
-    }
-    if let Some(problem) = a_nul_in_its_commands(service) {
+    if let Some(problem) = unsayable_run(service)
+        .or_else(|| unsayable_persons_own(service))
+        .or_else(|| unsayable_starts(service))
+        .or_else(|| a_nul_in_its_commands(service))
+    {
         return Some(problem);
     }
     for (name, value) in &service.program.environment {
@@ -107,6 +105,10 @@ pub(super) fn unsayable(service: &Service) -> Option<String> {
     }
     if let Some(problem) = unsayable_conditions(&service.conditions)
         .or_else(|| unsayable_time(service.program.limits.time.as_deref()))
+        .or_else(|| match service.program.restart {
+            Restart::OnFailureAfter(wait) => unsayable_time(Some(wait)),
+            _ => None,
+        })
         .or_else(|| unraised_files(service.program.limits.files))
     {
         return Some(problem);
@@ -144,6 +146,33 @@ pub(super) fn unsayable(service: &Service) -> Option<String> {
             .iter()
             .map(|(name, source)| (name.as_str(), source.as_str())),
     )
+}
+
+/// What a unit cannot say of how often `service` may be started, if
+/// anything: a window or a count of none, which systemd reads as no limit
+/// at all ([`Starts::Unlimited`] says that), or a limit beside a restart
+/// that sets its own (systemd.unit(5): the last line read is the one
+/// held).
+fn unsayable_starts(service: &Service) -> Option<String> {
+    let Starts::AtMost { starts, seconds } = service.starts else {
+        return None;
+    };
+    if starts == 0 || seconds == 0 {
+        return Some(format!(
+            "it may be started {starts} times in {seconds} seconds, and a limit of nought turns \
+             systemd's limit off: say that it is unlimited"
+        ));
+    }
+    if matches!(
+        service.program.restart,
+        Restart::OnceABoot | Restart::Recovering(_) | Restart::Persisting(_)
+    ) {
+        return Some(format!(
+            "it may be started {starts} times in {seconds} seconds, and its restart sets a \
+             start limit of its own"
+        ));
+    }
+    None
 }
 
 /// What in a service's commands a unit cannot say, if anything: steps
@@ -547,13 +576,19 @@ fn unsayable_user(service: &Service) -> Option<String> {
 /// other unit opens one.
 fn outside_the_console_sessions(service: &Service) -> Option<String> {
     let unit = format!("{}.service", service.program.name);
-    (!atomos_config::expectations::CONSOLE_SESSIONS.contains(&unit.as_str())).then(|| {
-        format!(
-            "{unit} would open a login session on a console, which only {} do -- the set the \
+    atomos_config::expectations::console_session(&unit)
+        .is_none()
+        .then(|| {
+            format!(
+                "{unit} would open a login session on a console, which only {} do -- the set the \
              image's audit lets hold a console (atomos_config::expectations::CONSOLE_SESSIONS)",
-            atomos_config::expectations::CONSOLE_SESSIONS.join(" and ")
-        )
-    })
+                atomos_config::expectations::CONSOLE_SESSIONS
+                    .iter()
+                    .map(|session| session.unit)
+                    .collect::<Vec<_>>()
+                    .join(" and ")
+            )
+        })
 }
 
 /// What in a service's login session, or in the account's slice it is in, a

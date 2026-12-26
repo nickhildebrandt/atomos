@@ -44,7 +44,7 @@ use consoles::consoles;
 use helpers::{confined_helpers, helper_layers};
 
 pub use consoles::{
-    CONSOLE_HOLDER_RUNS, CONSOLE_SESSIONS, CONSOLES, CONSOLES_LOGIND, CONSOLES_LOGIND_SAYS,
+    CONSOLE_HOLDER_RUNS, CONSOLE_SESSIONS, CONSOLES, CONSOLES_LOGIND, CONSOLES_LOGIND_SAYS, ConsoleSession, GREETER_SESSION_CLASS, GREETER_SESSION_RUNS, SessionKind, console_session,
     Console, SERIAL_PASSWORD_AGENT, SERIAL_PASSWORD_AGENT_RUNS,
 };
 pub use media::{
@@ -443,6 +443,33 @@ pub const DRAWING_UNIT: &str = "atomos-drawing.service";
 /// the local socket, 2026-12-25). 1.6 leaves the room a systemd update
 /// moving a weight needs, as the other ceilings do.
 pub const DRAWING_EXPOSURE: u32 = 16;
+
+/// The login screen's compositor's unit (roadmap M22.366, Q-652), which
+/// the desktop module lays wherever a desktop opens a session: installed,
+/// started by the wiring's boot to the login screen.
+pub const GREETER_SESSION_UNIT: &str = "atomos-greeter-session.service";
+
+/// The ceiling for [`GREETER_SESSION_UNIT`], in tenths: a unit of atomos's
+/// own, written through the unit module and so under its baseline, scoring
+/// 1.1 -- the compositor as the login screen's account in a session of the
+/// greeter class, no capability, the devices logind hands it, netlink for
+/// udev and local sockets alone, as the person's session's unit scores
+/// (systemd 257, `systemd-analyze security --offline`, 2026-12-25). 1.4
+/// leaves the room a systemd update moving a weight needs, as the other
+/// ceilings do.
+pub const GREETER_SESSION_EXPOSURE: u32 = 14;
+
+/// The login screen's unit (roadmap M22.366, Q-652), which the desktop
+/// module lays beside its compositor's.
+pub const GREETER_UNIT: &str = "atomos-greeter.service";
+
+/// The ceiling for [`GREETER_UNIT`], in tenths: a unit of atomos's own,
+/// written through the unit module and so under its baseline, scoring 0.8
+/// -- the greeter as its own account, no capability, the GPU's render node
+/// its one device, local sockets alone and no network of its own (systemd
+/// 257, `systemd-analyze security --offline`, 2026-12-25). 1.1 leaves the
+/// room a systemd update moving a weight needs, as the other ceilings do.
+pub const GREETER_EXPOSURE: u32 = 11;
 
 /// The power service's unit (decision 0202), which the desktop module lays
 /// wherever the Desktop root takes a program that needs it -- the Settings,
@@ -1646,6 +1673,8 @@ pub const UNPROFILED: &[Debt] = &[
     unprofiled(SCAND_UNIT),
     unprofiled(DRAWING_UNIT),
     unprofiled(SESSION_MANAGER_UNIT),
+    unprofiled(GREETER_SESSION_UNIT),
+    unprofiled(GREETER_UNIT),
     unprofiled(POWER_UNIT),
     unprofiled("atomos-time-serve.service"),
     unprofiled(crate::project::K3S_UNIT),
@@ -1911,12 +1940,16 @@ fn confinement_of(units: Vec<(String, u32)>) -> Vec<Expectation> {
         // started by the bus for its name's first call, whenever that comes,
         // and serves the calls its own tests make; the time service's
         // steerer starts once a boot, by its socket, which a stop would end
-        // for the boot -- whether it runs is `time:steerer_alone`'s.
+        // for the boot -- whether it runs is `time:steerer_alone`'s; the
+        // login screen and its compositor are laid, and started only by
+        // the boot to the login screen, which is the wiring's (M22.16).
         if unit == super::health::UNIT
             || unit == BLUETOOTH
             || unit == REALTIME_UNIT
             || once(unit)
             || unit == crate::schema::time::STEERER_UNIT
+            || unit == GREETER_SESSION_UNIT
+            || unit == GREETER_UNIT
         {
             continue;
         }
@@ -2165,6 +2198,10 @@ fn confined(config: &Config) -> Vec<(String, u32)> {
         daemons.push((REALTIME_UNIT.to_owned(), REALTIME_EXPOSURE));
         daemons.push((DRAWING_UNIT.to_owned(), DRAWING_EXPOSURE));
         daemons.push((SESSION_MANAGER_UNIT.to_owned(), SESSION_MANAGER_EXPOSURE));
+        // And the login screen and its compositor, laid there and started
+        // by the boot to the login screen (M22.366).
+        daemons.push((GREETER_SESSION_UNIT.to_owned(), GREETER_SESSION_EXPOSURE));
+        daemons.push((GREETER_UNIT.to_owned(), GREETER_EXPOSURE));
     }
     // And the unit that lays the cluster's authorities down, on a member
     // of a site's cluster; k3s's own is held by its grant ([`Excepted`]).
