@@ -419,6 +419,8 @@ impl Object for Joiner {
     fn get_value(self: &Arc<Self>, key: &Value) -> Option<Value> {
         match key.as_str()? {
             "sep" => Some(self.separator.clone()),
+            // Ordering: Relaxed -- only the flag's own value is read; the separator is
+            // immutable and nothing else is published through the flag.
             "used" => Some(Value::from(
                 self.used.load(std::sync::atomic::Ordering::Relaxed),
             )),
@@ -437,6 +439,8 @@ impl Object for Joiner {
                 "a joiner is called with no arguments",
             ));
         }
+        // Ordering: Relaxed -- the swap is atomic, so exactly one call sees `false`;
+        // only the flag's own value is read and no other data is published through it.
         Ok(
             if self.used.swap(true, std::sync::atomic::Ordering::Relaxed) {
                 self.separator.clone()

@@ -6,6 +6,7 @@
 //! owner, 2026-12-23 06:24). The decision itself is
 //! [`atomos_init::peripherals`], which PID 1 makes too.
 //!
+//! - [`confinement`]: where the program may write, narrowed by itself;
 //! - [`kernel`]: the kernel's announcements that make a round due;
 //! - [`presence`]: whether a person is at the machine, from logind, and the
 //!   latch on its `Lock`;
@@ -15,6 +16,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod confinement;
 pub mod kernel;
 pub mod opening;
 pub mod presence;

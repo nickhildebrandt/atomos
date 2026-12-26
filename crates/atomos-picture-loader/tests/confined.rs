@@ -272,6 +272,7 @@ fn lay(layers: &str) -> Result<(), layers::Error> {
             layers::confine(&Confinement {
                 limits: LIMITS,
                 system_calls: &AllowList::traced_run(),
+                beneath: &[],
             });
             Ok(())
         }
@@ -284,7 +285,7 @@ fn lay(layers: &str) -> Result<(), layers::Error> {
                 forbid_privileges()?;
             }
             if named.contains(&"access") {
-                restrict_access()?;
+                restrict_access(&[])?;
             }
             if named.contains(&"calls") {
                 restrict_system_calls(&system_calls())?;
@@ -1426,12 +1427,16 @@ fn beside_a_neighbour<T>(processor: usize, measured: impl FnOnce() -> T) -> T {
         scope.spawn(|| {
             hold_to(processor);
             started.wait();
+            // Ordering: Acquire -- pairs with the Release store below; the flag publishes no
+            // data, and on seeing it the thread only ends.
             while !stop.load(Ordering::Acquire) {
                 decode::decode(Format::Jpeg, photo(), Some(SCREEN)).expect("decoded");
             }
         });
         started.wait();
         let value = measured();
+        // Ordering: Release -- pairs with the Acquire load of the decoding thread; the flag
+        // publishes no data.
         stop.store(true, Ordering::Release);
         value
     })

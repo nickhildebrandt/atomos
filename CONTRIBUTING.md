@@ -448,9 +448,23 @@ program carrying a C library of its own. It follows that:
   the image is. `atomos-init` runs before the root file system is there, so
   the initramfs carries the image's own dynamic loader and C library beside
   it, from the same build.
-- **What a program links is checked**: the libraries each binary needs are
-  the ones its decision record names, and none carries a copy of a library
-  Debian ships.
+- **What a program links is checked, on the bytes a release ships**: every
+  program a release ships -- `atomos` and every program an image carries --
+  declares the shared objects it needs in its crate's
+  `[package.metadata.atomos]` (`libraries`, by their sonames, in byte
+  order), which the table of programs (`atomos-programs`) refuses a shipped
+  program without, and refuses on any other: nothing would hold them to a
+  build. The effect stage reads each program's ELF header where it built
+  the release (atomos-cli's acceptance test `linked`): glibc's loader runs
+  it, and it needs exactly its row. A `-sys` crate that found no library
+  and compiled a copy of its own leaves that library out of what the build
+  needs, and the row names it; a dependency that brings a library is one
+  more entry in the row of every shipped program it reaches, each written
+  in that program's own manifest (REQ-BUILD-15). Two rules of the same
+  check wait for what they read: no program defines `malloc` but the one
+  whose row names jemalloc (REQ-BUILD-693, the ELF reader's dynamic
+  symbols), and each `-sys` crate in a shipped program's graph yields its
+  soname in that program's row (REQ-BUILD-694, the table of C libraries).
 
 **Status:** libzstd, liblzma, zlib, jemalloc and OpenSSL are Debian's
 (libdbus left atomos's own code with decision 0150 and its amendment of
@@ -908,12 +922,16 @@ The owner's rule (2026-10-18), and not one to argue with:
   `atomos_cryptography::tls::GROUPS`, never a default -- `-groups` to `openssl
   s_client`, `--curves` to curl, a test holding a script's text to the
   constant; a client that cannot be told is a named exception in the
-  decision, with why. TLS 1.2, where a client takes it, agrees its key by
-  ECDHE alone. Every TLS server atomos configures agrees the hybrid wherever
-  its software can say so, in a tuple of its own ahead of the classical
-  groups, and is held by its claim to the group it agrees -- read from its
-  hello, which never decides whether a handshake was agreed -- where it
-  cannot, named in the decision with what it takes.
+  decision, with why. A client of atomos's speaks TLS 1.3 alone
+  (D-20261222-2056-2), one value of `atomos_cryptography::tls` every client
+  reads: TLS 1.2 is only an acknowledged exception for a named service, of
+  which none is granted. *Amended 2026-12-24 (standardscrypto):* until then
+  the client took TLS 1.2 from every server. Every TLS server
+  atomos configures agrees the hybrid wherever its software can say so, in
+  a tuple of its own ahead of the classical groups, and is held by its claim
+  to the group it agrees -- read from its hello, which never decides whether
+  a handshake was agreed -- where it cannot, named in the decision with what
+  it takes.
   The one link between two atomos devices, the link attestation (roadmap
   M4.189), has a profile of its own beside `tls::GROUPS`: TLS 1.3
   in its external-PSK mode `psk_dhe_ke` alone, the PSK derived from the
@@ -1003,9 +1021,18 @@ however it is renamed, and through whatever crate pulls it in:
    matches nothing fails.
 
 Its tests hold the fixed cases and a breaker for each way around the
-rule. What it cannot see, said: an algorithm named in a string
-literal or a configuration line (the standard's item 21 adds the token
-audit), and one assembled at run time (the claims on a running machine).
+rule. This audit, with its one table, is what holds the one cryptography
+library: no list of forbidden crates stands beside it in `deny.toml`,
+since every cryptographic package of either lock is a row of its kind or
+fails here, and two tables of the same crates drift (the coordinator's
+ruling of 2026-12-24 on standardscrypto's review). What it cannot see,
+said: an algorithm named in a string literal or a configuration line, and
+one assembled at run time (the claims on a running machine). The token
+audit of string literals the standard's item 21 named is dropped (the same
+ruling, on the owner's of 2026-12-22 against scans for what must not be):
+no crate but `atomos-cryptography` reaches OpenSSL (C-CRYPTO-1), so a name
+elsewhere reaches only an outside program's configuration, which the one
+machine-wide OpenSSL configuration is to hold (roadmap M4.34, item 6).
 
 The two fences around the policy are the `deps` stage's rules of
 `atomos-conformance` (`crates/atomos-conformance/src/cryptography.rs`),
@@ -1217,7 +1244,8 @@ and, amended on 2026-12-23, the eSCL simulator a crate of its own: test
 code the scan's tests and the test daemon in a QEMU machine both serve
 scanners with, which neither could hold for the other -- served by the one
 server of a simulated device, `atomos-device-simulator`, which the
-testkit's IPP printer answers through too;
+IPP printer simulator, `atomos-ipp-simulator`, a crate of its own for the
+same reason, answers through too (decision 0249, 2026-12-24);
 and [decision 0156](docs/decisions/0156-simplification-audit-first-measured-cuts.md),
 which removed `atomos-installer`, a program that said it was not built yet
 and was never placed: the installer is atomos Setup (roadmap M8.24), and
@@ -1284,6 +1312,12 @@ and [decision 0227](docs/decisions/0227-the-portal-front-end-is-atomos-s-own.md)
 which made the portal front end atomos's own, `atomos-portal`: one program
 on the person's bus that tells each caller by the unit it runs in, and
 serves the person's settings without GLib;
+and [decision 0334](docs/decisions/0334-the-document-store.md), which
+made the document store a program of its own beside it,
+`atomos-document-store`: a file a confined app was given seen in a FUSE
+view of that app's alone, mounted with no privilege and handed to the
+app's sandbox helper, so that a file system that hangs stalls the views
+and never a portal;
 and the owner's shell layout of 2026-12-20 with Q-641 of 2026-12-21, which
 made the shell's top bar, overview and window switcher processes of their
 own the compositor starts -- a model and a program, as every app of the
@@ -1466,7 +1500,7 @@ can test.
 | `atomos-image` | squashfs, initramfs and UKI encoders |
 | `atomos-testkit` | Test harness, QEMU driver, the level hierarchy and the configuration's pairwise variants |
 | `atomos-init` | PID 1 inside the built image, and an ESP read and written in place: FAT32 with its long names; and which interface of a USB device gets its driver, decided for PID 1 and atomos-hotplug alike (decision 0310) |
-| `atomos-pools` | The members of a pool the machine creates at its first start (Q-370): found by the list on the ESP and their marks, on whatever carries their disks, looked at -- ZFS's labels, their checksums and whose pool they say, and the signatures of other formats -- what a creation cut short left cleared, and the GUID it was created with kept on the ESP; and the ARC's most, a share of the machine's memory, written to OpenZFS at every start (decision 0054) |
+| `atomos-pools` | The members of a pool the machine creates at its first start (Q-370): found by the list on the ESP and their marks, on whatever carries their disks, looked at -- ZFS's labels, their checksums and whose pool they say, and the signatures of other formats -- what a creation cut short left cleared, and the GUID it was created with kept on the ESP; and the ARC's most, a share of the machine's memory, and the host ID, of the machine's ID, written for OpenZFS at every start (decision 0054) |
 | `atomos-connection-table` | The connection table of a machine that carries other machines' connections, sized for its memory at every start, and the SYN proxy's thresholds of that table (measurement 0097): the one arithmetic the sizing unit's program and the ruleset's loader share, and the program, which writes both for systemd-sysctl and the ruleset before either reads them |
 | `atomos-trial-generator` | The systemd generator that, on a boot systemd-boot counts, lays the image's drop-in over each unit of atomos's that stops the machine when it fails, and over emergency and rescue mode, so that a version on trial starts the machine again where it would stop (decision 0067) |
 | `atomos-update` | A newer version of the machine written into its free slot (decision 0067): pushed by an administrator's command over mutual TLS (decision 0098), and written by a process with the slot's two partitions and the ESP alone, which trusts nothing it is handed |
@@ -1512,7 +1546,7 @@ can test.
 | `atomos-dyndns` | Determines the public address and keeps the record current |
 | `atomos-ntp` | The Network Time Protocol as atomos keeps time by it (decision 0153): NTPv4's packets, NTS's key exchange and cookies, and the filter, selection and clock control of ntp-proto adopted, pure, with no process, socket or clock of its own |
 | `atomos-time` | The time service (decision 0207): the clock kept over NTS from servers of independent operators, and from the hypervisor's clock on a virtual machine, by a process with the network and no privilege, and set by one that holds CAP_SYS_TIME alone and every step and slew to its bounds; and served, over NTS and plain NTP, by a fourth process with an account of its own where the machine runs networks; and the journal kept for its days by the clock as it set it (decision 0295) |
-| `atomos-time-record` | The time service's status record (decision 0207), its one definition -- its types, its place, its reader and its writer: what the synchroniser knows of the clock and of each source, which `atomos-time status` and its server read, and which atomos-testd writes for the world's time servers |
+| `atomos-time-interface` | The time service's interface (decision 0207), de.ts13.atomos.Time on atomos's own Varlink, its one definition: the clock's synchronisation -- how it stands, how exact, from whom, or why nothing can set it -- as the interface carries it and `atomos-time status` prints it, the one client every program that asks or waits for the clock calls, and the one server the synchronising process and atomos-testd's world serve it by, judging each caller by its user |
 | `atomos-node` | The agent every machine runs (Q-366): the journal shipped as OpenTelemetry's logs over HTTPS with mutual TLS to the project's telemetry receiver, read from journald's own files by a cursor kept per file, so that the journal is the buffer and nothing is lost while the receiver is away; the machine's metrics, read from the providers of `io.systemd.Metrics` its configuration installs at one clock and shipped as OpenTelemetry's metrics over the same client, a buffer on disk while the receiver is away (decision 0324); and, on a member of a site's cluster, the cluster's authorities laid down, how k3s joins and what its kubelet keeps of the machine for the base |
 | `atomos-settings` | The settings file: the machine's own bindings, with a parser and a writer |
 | `atomos-template` | Rendering a file template with a set of values: the pure half, with no process and no filesystem. The configuration is never rendered; its variables are substituted by `atomos-config` |
@@ -1536,8 +1570,8 @@ can test.
 | `atomos-kernel-modules` | The kernel's modules as depmod and the modules themselves describe them, read by one pure reader for both sides of the workspace: modules.dep, the soft and weak dependencies, the aliases, the modules built in and a module's .modinfo with the firmware it may ask for; what a name resolves to, the order modprobe loads a module in, and the modules a set of roots carries |
 | `atomos-recipe` | The recipes of the base line: how atomos builds one upstream release -- its pinned source and how its project vouches for it, its build system's typed switches each with its reason, the one build profile and processor baseline, its check, its outputs and its watch -- read from atomos's configuration language, planned and keyed; and the effective switches, each build system's record of what it took, read and held to what the recipe asks |
 | `atomos-release-index` | The release index and its timestamp (decision 0300, roadmap M24.7): what a line's version holds -- each recipe's release, the moment its project signed it, its build's key and its result's digest -- until when, its date the base's SOURCE_DATE_EPOCH, TUF's snapshot and timestamp as two C2SP signed notes under the composite; the release signer's two typed requests with every check of their own, and a reader's checks of freshness, mix-and-match, rollback and a pin |
-| `atomos-hardware` | What an image needs of a machine's hardware, at a minimum and a recommended level, as its manifest carries it; what a machine has, read from its kernel's files and its processor; what carries a disk; the one comparison of the two the installer, the updater and `atomos doctor` make (decision 0099); and the parts a machine is made of, each with its serials, their record and what changed between two of them (decision 0308) |
-| `atomos-test-world` | The world file `atomos test` hands the prober, the escaped, tab-separated line it shares with the claims, and the test daemons' answer line with its values: each kind of line and how many fields it has, written and read by one definition for both sides of the workspace |
+| `atomos-hardware` | What an image needs of a machine's hardware, at a minimum and a recommended level, as its manifest carries it; what a machine has, read from its kernel's files and its processor; what carries a disk; the one comparison of the two the installer, the updater and `atomos doctor` make (decision 0099); and the parts a machine is made of, each with its serials, their record and what changed between two of them (decision 0308); and what a display says it is, read from its EDID by the one reader the compositor and the hardware harness share |
+| `atomos-test-world` | The world file `atomos test` hands the prober, the escaped, tab-separated line it shares with the claims, the test daemons' answer line with its values, the summary each round is held to, the breaking run's line of each claim, and the record each of their lines travels to the harness in: each kind of line and how many fields it has, written and read by one definition for both sides of the workspace |
 | `atomos-image-names` | The test-image paths and names one side writes into an image and the other reads -- the image's own command line and the test's layer in its initramfs, the rescue shell's and the breaking run's parameters -- each written once, for the build, atomos-init, the test fitting and the test daemon alike |
 | `atomos-test-image` | The image a machine under test boots, made from the image that ships: the test fitting, every way the two differ declared once with the decision that makes it, and the test's layer, for `atomos test` and the acceptance tests -- test code, never in an image that ships |
 | `atomos-removal` | A directory taken away whole -- renamed out of its name, the rename synced, and only then removed -- and a directory's names sorted out into what such removals left and the rest, each in order (§5d rule 41) |
@@ -1566,6 +1600,8 @@ can test.
 | `atomos-palette` | The atomos Desktop's colours drawn without a stylesheet: libadwaita's accent colours, the overview's backdrop and the background where no window is, as sRGB bytes -- a leaf on nothing, which the compositor draws by, the portal tells apps, and the tests look for |
 | `atomos-label-colour` | The desktop's label colours (decision 0267, R23.16): libadwaita's nine accent colours by their words, the colour a person gives an item they name -- a leaf on nothing, which the kit draws, an app's model keeps and the shell's model reads from a provider's live item |
 | `atomos-namespace` | One namespace for every name atomos coins (Q-417, decision 0319): atomos.ts13.de and its reverse, de.ts13.atomos, spelled once, the text of a name built from them as the program is compiled, and a reverse-domain name typed -- atomos's own within the namespace, a standard's naming its standard -- which a Varlink service serves and a program asks a bus for; a leaf on nothing |
+| `atomos-openapi` | An OpenAPI 3.2 document of the atomos API Standard's profile, read (Q-355): an I-JSON text into a typed model of the specification's objects and the JSON Schema keywords the standard's rules use, what the standard forbids -- a webhook, a PUT, a discriminator, an extension it does not name -- refused where it stands by its rule; the one reader of an API's description, on atomos-error and the workspace's one matcher of patterns |
+| `atomos-ecmascript-pattern` | The regular expression of a JSON Schema's pattern keyword, ECMA-262's Pattern in Unicode mode: read, every construct it does not hold refused by name, and matched by a Pike machine that never backtracks, each step granted by its caller -- the workspace's one matcher of that dialect, which CycloneDX's schema and an OpenAPI document's are held to; a leaf on nothing |
 | `atomos-desktop-testkit` | The atomos Desktop's test harness: a headless display a GTK test draws on, a widget's rendering held to its reference image, its accessibility tree asserted, a label colour measured as drawn and by its contrast, an app's translations compiled for a test and held to the template its sources make, fakes of the session's services -- the session manager's inhibitions, notifications, an app reached by D-Bus activation -- read back, and an app held to the rulebook's interaction patterns |
 | `atomos-multiprecision` | GNU GMP, MPFR and MPC, Debian's, behind a safe interface: exact integers and fractions, and floating-point and complex numbers of any precision, correctly rounded, as the Calculator counts with them (adopted from rug) |
 | `atomos-giac` | Giac, Debian's computer algebra, behind a safe interface: one session per process, a text in and Giac's answer out, its watchdog never armed -- linked only by the Calculator's helper process and the model's tests (decision 0204) |
@@ -1603,13 +1639,15 @@ can test.
 | `atomos-bus` | atomos's own D-Bus broker, its core: one bus's connections, names and their queues, match rules, every message routed and checked in full, the bus's own interface, file descriptors, monitoring and credentials (decision 0228); who may own which name, and each connection's budget (decision 0240) |
 | `atomos-bus-launch` | The launcher of atomos's own D-Bus broker (roadmap M22.37): the program that takes the bus's socket from systemd, compiles its policy, starts the broker confined with its end of the controller and judges each connection by its unit before its `Hello` is answered; its work is `atomos-bus`'s `launcher` |
 | `atomos-portal` | atomos's own portal front end (decision 0227): org.freedesktop.portal.Desktop on the person's session bus, each caller told by the unit it runs in, the Settings portal read from dconf without GLib and the Trash portal by descriptor |
+| `atomos-document-store` | atomos's own document store (decision 0334): org.freedesktop.portal.Documents on the person's session bus, each file a confined app was given seen in a FUSE file system of that app's alone, mounted by the store in a user namespace of its own with no setuid fusermount3 |
 | `atomos-confinement` | The confinement of the atomos Desktop's helpers and of the Network Manager's engines: a helper started with an explicit map of descriptors, the layers it confines itself by before its work -- limits, no new privileges, a Landlock domain without paths and a seccomp allow-list, a call on it restricted by its arguments where the program says so -- and the trace its allow-list is made from |
 | `atomos-mdns` | DNS-SD over multicast DNS, asked once (decision 0224): a question for a service sent as a legacy-unicast query from a port of its own (RFC 6762 section 6.7), the answers read -- PTR, SRV, TXT, A, AAAA -- and the instances they describe, bounded in number, size and rate, with no listener left behind; and what multicast DNS sent on a link is held to (RFC 6762), which the traffic classification and the reflector ask alike |
 | `atomos-escl` | eSCL, the scan protocol of AirScan and Mopria, as a client speaks it (decision 0224): a scanner's capabilities and status read, a job's settings chosen and written, its pages fetched as a stream, retried, and cancelled as devices need, over the one HTTPS client |
-| `atomos-ipp` | IPP as atomos speaks it (decision 0249): one encoding of its messages for the client and the print service, a printer's description and a job read from its answers, a job held to what the printer supports, the printer asked over IPPS alone through the one HTTPS client, and the printers a DNS-SD browse found |
-| `atomos-printd` | The atomos print service (decision 0249): an IPP printer on one local socket, its caller named by the kernel and held to its print right, each job queued, retried and sent onward over IPPS alone to a printer of the device directory by the key confirmed for it, its outcome said on the journal |
+| `atomos-ipp` | IPP as atomos speaks it (decision 0249): one encoding of its messages for the client and the print service, a printer's description and a job read from its answers, a job held to what the printer supports, and the printer named by its ipps URI asked over IPPS alone through the one HTTPS client |
+| `atomos-printd` | The atomos print service (decision 0249): an IPP printer on one local socket, its caller named by the kernel and held to its print right, each job queued, retried and sent onward over IPPS alone to the ipps address the device directory names for its printer, on the local networks, by the key confirmed for it, its outcome said on the journal |
 | `atomos-device-simulator` | A device of the local network simulated, as its one HTTP/1.1 server -- over TCP at an address it is given and may move from, plainly or over TLS, or over IPP over USB's in-memory interfaces -- which the eSCL scanner and the IPP printer simulators answer through (decision 0224) -- test code, never shipped |
 | `atomos-escl-simulator` | An eSCL scanner simulated, as real devices answer and fail, on the one simulated device's server: the scan's tests' and the test daemon's scanners (decision 0224) -- test code, never shipped |
+| `atomos-ipp-simulator` | An IPP Everywhere printer simulated, as real printers answer and fail, on the one simulated device's server: the print's tests' and the test daemon's printers (decision 0249) -- test code, never shipped |
 | `atomos-scand` | The atomos scan service (decision 0224): the one owner of every scanner the machine reaches, found by DNS-SD, spoken to in eSCL over TLS held to a key a person confirmed, and served to the desktop's apps over Varlink as de.ts13.atomos.Scanner, each page a descriptor streamed in bounded pieces |
 | `atomos-reflect` | mDNS and SSDP reflected one way along the firewall's allowances (decision 0284): a router's announcements heard on one network it provides re-sent into another only where that network's clients may reach what is announced, its questions passed the other way, from a table the build computes, rate-limited, by a service with no capability |
 | `atomos-usb` | USB as the scan service reaches it (roadmap M22.95): the devices attached, read from sysfs with their descriptors, a device's node opened, an interface claimed at its setting through the kernel's usbfs, and IPP over USB's interfaces chosen of a configuration, their transfers carried in whole packets and its devices' quirks as rows |
@@ -1627,18 +1665,22 @@ can test.
 | `atomos-settingsd` | The settings daemon of the atomos Desktop: a person's session's power -- the panel's brightness, the dim, lock, dark display and suspend of an absence with logind's inhibitors honoured, the lid and the battery's warnings -- ported from gnome-settings-daemon, and Bluetooth hosted for Settings and the shell |
 | `atomos-cyclonedx` | A bill of materials held to CycloneDX's own JSON Schema: the schema as CycloneDX published it, pinned by its hashes, and the part of JSON Schema draft 7 it uses, every other keyword refused |
 | `atomos-report-oracles` | The reports of atomos test held to their formats' own specifications: CTRF 0.4's normative schema written out, CTRF Stream's lifecycle and TAP 14's grammar, each reader held to its specification's own examples |
+| `atomos-suite-report` | What people's own test suites report, read: JUnit's XML, CTRF 0.4 and TAP 14, each by what the document is and never by its file's name, each total -- every input read or refused |
 | `atomos-textdomain` | The C library's message domains: a domain bound to the directory its catalogues are under and its messages to UTF-8, by bindtextdomain(3) and bind_textdomain_codeset(3) behind a safe interface |
 | `atomos-text-editor-model` | The Text Editor's model, without a screen: the settings a document discovers from its modelines, its EditorConfig files and its language, and the session, drafts and recent documents kept between runs, every input bounded |
 | `atomos-text-editor` | The Text Editor of the atomos Desktop: GNOME Text Editor ported to Rust on GTK 4, libadwaita and GtkSourceView |
 | `atomos-graph` | The one dependency model's engine (decision 0159): nodes of the caller's own types, the relations atomos names, and the analyses every graph of atomos is read by -- an order in levels with every cycle and why, closures and the chain that explains each, list scheduling by a priority under resources with a schedule's lower bounds, and k-of-n structure functions with their minimal cut sets -- pure, and the same to the byte for the same graph |
 | `atomos-migrate` | The executor of migrations (roadmap M16.7) and its contract with the fleet and the world (M16.12): a planner handed the fleet and answering with the plan, and a reconciler handed the signed plan, an observation and a context of time, life and chance, and deciding effects fenced by the plan's digest and the lease's generation and holder, each written under an optimistic precondition, and waits each with its limit and its declared consequence -- no input or output of its own, so that the device, the cluster controller and the driver host it alike |
 | `atomos-migrate-simulator` | The deterministic simulation of the planner and the executor (roadmap M16.12): an in-memory fleet of units, groups, budgets and a clock, a seeded adversary that crashes units, delays, reorders and repeats observations, fails steps, cuts the driver off, takes the reconciler down between any two effects and takes it for dead while it decides on, a scheduler of its own, the invariants judged over every trace against the fleet, and a reference planner and reconciler with a breaker for each invariant -- test code, never shipped |
-| `atomos-composition` | The composition model's vocabulary and record (decisions 0264 and 0275): what an image is made of -- artefacts, roots of intent, components, the interfaces they need and provide, the objects a resource owns, and files -- with every edge's derivation and evidence, one table of namespaces, a file's owner and its writer apart, a resource's provenance, the accounts and groups Debian makes, and the record in one canonical text with its digest, read back by a fuzzed reader; and the resource vocabulary modules declare in (decision 0275, M3.136): the closed set of resource kinds with validated parameters, each kind's footprint, place and grants derived, objects in one spelling with containment, the locked core's mark, and a machine's catalogue of declarations in one canonical text with its digest -- pure, no input or output |
-| `atomos-programs` | atomos's own programs, each declared once with its crate (`[package.metadata.atomos]`): the role that starts each and so where it lives, the kinds of data it carries, the programs it needs and whether an image carries it yet -- the one table, derived from the workspace's manifests by its test and never typed by hand, and the sets the Desktop root and the release derive from it |
+| `atomos-composition` | The composition model's vocabulary and record (decisions 0264 and 0275): what an image is made of -- artefacts, roots of intent, components, the interfaces they need and provide, the objects a resource owns, and files -- with every edge's derivation and evidence, a file's owner and its writer apart, a resource's provenance, the accounts and groups Debian makes, and the record in one canonical text with its digest, read back by a fuzzed reader; and the resource vocabulary modules declare in (decision 0275, M3.136): the closed set of resource kinds with validated parameters, each kind's footprint, place and grants derived, keyed in `atomos-objects`'s owned objects, and a machine's catalogue of declarations in one canonical text with its digest -- pure, no input or output |
+| `atomos-objects` | The owned objects of decision 0275 and the words they are spelled in, for both sides of the workspace: the validated names and paths of the vocabulary, a socket's key as the kernel decides whether two binds overlap, a bus name, the one table of namespaces, every object in one spelling with containment and the locked core's mark -- pure, no input or output; the composition keys an image's declarations in them, and the test daemon a booted machine's sockets and bus names (roadmap M3.170) |
+| `atomos-programs` | atomos's own programs, each declared once with its crate (`[package.metadata.atomos]`): the role that starts each and so where it lives, the kinds of data it carries, the programs it needs, whether an image carries it yet and the shared objects a shipped one links -- the one table, derived from the workspace's manifests by its test and never typed by hand, and the sets the Desktop root and the release derive from it |
 | `atomos-files-model` | Files's model, without a screen: folders listed and sorted, locations read, names checked, a folder searched, files copied, moved, renamed and put in the trash with undo, starred files, and the thumbnailer's protocol, every input bounded |
 | `atomos-files` | Files of the atomos Desktop: GNOME Files ported to Rust on GTK 4 and libadwaita |
 | `atomos-files-thumbnailer` | The helper that makes Files's thumbnails: an image it must not trust decoded and scaled in a confinement it lays before it reads a byte |
+| `atomos-operations` | The operations service of the atomos Desktop: the long work of every app of a person's, described and handed over with its folders, run beyond the app's process in one service of the person's, each job in a confined helper, journaled, staged and published whole, so that it survives the app's crash, its own and the machine's restart |
 | `atomos-crc` | The one CRC-32 of atomos: the reflected IEEE polynomial a GPT, a PNG and a ZIP check with, and Castagnoli's the btrfs writer does until it is removed (M19.12), from tables made at compile time and read eight bytes a step |
+| `atomos-erasure` | The erasure code of atomos's S3: a Cauchy Reed-Solomon code over GF(2^8) in its XOR form, systematic, its first parity the exclusive or and its parity shards stable as more are added, each codec recorded per blob, in safe Rust with no dependency |
 | `atomos-png` | The one reader of a PNG's framing: its signature and its chunks, each held to its length bound, its four letters and its CRC-32, up to its end and what follows it, and a chunk framed for writing |
 | `atomos-openraster` | OpenRaster, the image editor's project file: the layer stack, the layers' PNG framing and the SVG subset of its editable drawings, read strictly under stated limits and written byte for byte the same from the same project, through atomos's own ZIP |
 | `atomos-xml` | The one XML reader of atomos: a document from anyone read into a tree of elements, each with the comment before it, names resolved by their namespace's URI into the caller's own, under bounds the caller states, with no document type and no entity of its own, every element and every refusal at its line and column; and the escaping it is written with |
@@ -1668,6 +1710,8 @@ can test.
 | `atomos-login-client` | The login daemon's client of the atomos Desktop: the connection a session's leader hands on, watched on GLib's main loop, and GNOME Shell's prompt of a login conversation, which the greeter and the lock screen show |
 | `atomos-realtime` | The one process that holds CAP_SYS_NICE (decision 0253): realtime scheduling granted, as RealtimeKit's interface asks for it, to a thread of the compositor of the session at a seat's screen and of that person's sound server, within bounds, and to nobody else |
 | `atomos-toolchain-file` | The workspace's one reader of rustup's toolchain file, `rust-toolchain.toml`: a release of Rust's by its whole version, and the components, targets and profile rustup installs from that release, every other line refused -- for the CI's deps stage and the image programs' build |
+| `atomos-git-configuration` | The one reader of Git's configuration file, `.git/config`, read as Git reads it -- sections, subsections, variables and their values, every refusal at Git's line -- and a value written in its grammar, so that what atomos tells a repository reads back as meant |
+| `atomos-pki` | The project CA's certificate profiles (decision 0346): one profile per purpose over atomos-cryptography's one encoder, the name constraints of the project domain (Q-365) and its matcher, SPIFFE IDs in the project's trust domain, and chain verification for a profile's handshake and names |
 | `atomos-security-documents` | What software's suppliers and tools say about it, read (decision 0281): the one reader of each format of security documents -- CycloneDX's bills and statements, OSV's records, package URLs -- pure, bounded and fuzzed, and the evidence model they are read into, where a document comes from, which bytes it is about and who wrote it kept apart |
 | `atomos-s3` | The S3 protocol as atomos serves it, adopted from s3s (decision 0348): a request read and verified without input or output -- SigV4 in its header or its query, an aws-chunked body pushed through a bounded decoder, every header and body read by a fuzzed parser -- and the operations generated from AWS's model, each one atomos does not serve refused |
 | `atomos-s3-generator` | Rust code generated from AWS's Smithy model of S3, the model held to its pin: the operations atomos serves and refuses, each served one's members as a request carries them, read or refused, and the errors and enumerations, adopted from s3s's generator and run by cargo xtask, never at build time |
@@ -1677,6 +1721,7 @@ can test.
 | `atomos-program-manifest` | One manifest per program (decision 0323): identity -- one of atomos's own programs by its entry in their one table --, start and end, paths, devices, network and its address families, capabilities, system calls and the helpers that confine themselves, resources and credentials, the baseline, the facts a unit and its claims share, and the compiler that writes from it at build the unit's walls -- a leaf but for that table, nothing of it on the machine |
 | `atomos-recovery` | The one engine for every recovery code of atomos: its kinds as types, the one format -- 24 words of a list of 2,048 and three Reed-Solomon check words over GF(2048) bound to a header -- the one reader, the derivation of a code's keys, the ceremony that makes one, and the words of every passphrase atomos proposes |
 | `atomos-intake` | The intake rule of the one upstream watch (roadmap M24.9): an upstream's version read and ordered, its cadence class, whether a release is taken now, held until a day, passed over or put to a person, and the dated work item it makes -- one pure function, for the CI's driver and the product alike |
+| `atomos-user-database` | systemd's user database, asked over Varlink through its multiplexer: a user's and a group's JSON record read and held to systemd's rules, by number, by name or all of them, each answer bounded -- the one way atomos's programs find an account |
 
 Dependency direction is a rule the pipeline enforces, not an intention, on
 every edge a manifest declares as Cargo reads it (`cargo metadata`): one
@@ -1692,7 +1737,7 @@ inherited from the workspace, each by the crate it is:
 - `atomos-init`, `atomos-pools`, `atomos-connection-table`,
   `atomos-trial-generator`, `atomos-update`, `atomos-feeds`, `atomos-ingress`,
   `atomos-wake`, `atomos-hotplug`, `atomos-peer`, `atomos-location`,
-  `atomos-portal`, `atomos-settingsd`,
+  `atomos-portal`, `atomos-document-store`, `atomos-settingsd`,
   `atomos-scand`, `atomos-escl`, `atomos-ipp`, `atomos-printd`, `atomos-mdns`,
   `atomos-reflect`, `atomos-usb`, `atomos-testd`,
   `atomos-vault`, `atomos-keyring`, `atomos-secret-service`,
@@ -1847,15 +1892,27 @@ inherited from the workspace, each by the crate it is:
   the person's in `session.slice`, and links no GLib: it reads dconf's
   databases and the compiled schemas itself. None of the atomos Desktop's
   GTK crates is its, and it starts no program.
+- `atomos-document-store` depends on `atomos-dbus`, the session's bus it
+  serves on and asks who a caller is, on `atomos-peer`, which reads the
+  unit a caller's pidfd runs in, on `atomos-syscall` and
+  `atomos-syscall-process`, whose descriptors, `openat2`, user namespace
+  and `fsopen`/`fsmount` reach a document's file and mount an app's view
+  and whose error number a FUSE reply carries, on `atomos-error`, which
+  says an error whole, and on `atomos-journal` and `atomos-version`, as
+  every program of atomos does; of the libraries, on `bitflags` for its
+  permissions (decision 0334). It runs on the target, a service of the
+  person's beside the portal front end, links no GLib and no libfuse, and
+  holds no capability outside a user namespace of its own.
 - `atomos-forecasts` depends on `atomos-https`, over which it asks MET
   Norway, on `atomos-varlink`, over which it serves the forecasts, on
-  `atomos-peer`, by which it names who connected (decision 0216) and
-  reads the persons' lines of `/etc/passwd` by its one reader of the
-  machine's accounts, on
+  `atomos-peer`, by which it names who connected (decision 0216) and by
+  whose one rule of an account's name it takes the persons it keeps
+  forecasts for, on
   `atomos-syscall`, whose descriptors systemd handed it it takes, and
   `atomos-syscall-process`, the error number they fail with, on
-  `atomos-error`, which says an error whole, on `atomos-journal` and on
-  `atomos-version`, whose line it says to
+  `atomos-error`, which says an error whole, on `atomos-user-database`,
+  which it finds the accounts it keeps forecasts for with (decision 0317),
+  on `atomos-journal` and on `atomos-version`, whose line it says to
   `--version`; of the libraries, on `flate2` over Debian's zlib, which unpacks
   MET's answer (decision 0206). It runs where the atomos Desktop's Weather
   app does, the one process with the network for the weather; nothing
@@ -1878,8 +1935,11 @@ inherited from the workspace, each by the crate it is:
   judges every caller of its privileged interfaces by the pidfd the bus
   hands over (decision 0219); on `atomos-motion`, whose duration and
   curves its overview and a capture's flash move by, as the apps do
-  (decision 0257); and on `atomos-palette`, whose colours it draws where
-  no stylesheet reaches.
+  (decision 0257); on `atomos-palette`, whose colours it draws where
+  no stylesheet reaches; and on `atomos-hardware`, whose one reader of
+  EDIDs it reads a connector's monitor with -- an Apache leaf, which the
+  hardware test harness reads and scrubs a captured panel's with too
+  (§11, §5d rule 28).
 - `atomos-motion` depends on nothing: the desktop's one motion, which the
   kit and the compositor both reach.
 - `atomos-palette` depends on nothing: the colours drawn without a
@@ -1894,6 +1954,20 @@ inherited from the workspace, each by the crate it is:
 - `atomos-namespace` depends on nothing: the one namespace, which every
   crate that coins a name, serves an interface or owns a bus name reaches,
   PID 1's side and the build's alike (decision 0319).
+- `atomos-openapi` depends on `atomos-error`, which says a malformed
+  text's reason whole, and on `atomos-ecmascript-pattern`, which reads a
+  schema's patterns: the one reader of an API's description, which
+  `atomos-conformance`'s lint of the API Standard reads by, as the
+  standard's diff and the APIs' builders will (Q-355).
+- `atomos-ecmascript-pattern` depends on nothing of this project: the
+  workspace's one matcher of ECMA-262's patterns, which JSON Schema asks a
+  `pattern` to be read as, so that CycloneDX's schema and an API's
+  description mean one thing by a pattern (decision 0119, Q-418).
+- `atomos-erasure` depends on nothing, as its roadmap row asks (M23.9):
+  the code its S3 keeps every blob in is a format kept for as long as the
+  data exists, so nothing of another's decides a byte of it; the gateway
+  that stripes a blob and the storage daemons that rebuild a shard both
+  reach it.
 - `atomos-feeds` depends on `atomos-https`, which it fetches the feeds
   over, on `atomos-cryptography`, whose SHA-256 numbers a zone's version, on
   `atomos-journal`, on `atomos-version` and on `atomos-dns`, which reads a
@@ -2019,8 +2093,8 @@ inherited from the workspace, each by the crate it is:
 - `atomos-peer` depends on `atomos-syscall`, whose `SO_PEERCRED`,
   `SO_PEERPIDFD` and `poll(2)` name the peer and tell that it is still
   there (decision 0216), on `atomos-syscall-process`, the error number
-  they fail with, and on `atomos-accounts`, the one reader of the account
-  databases (decision 0290), by which it names the account a caller is.
+  they fail with, and on `atomos-user-database`, systemd's user database
+  (decision 0317), by which it names the account a caller is.
   It reads the files that say who a process is -- its
   pidfd's information, logind's record of its person and its sessions, the
   processes of a control group, the process's own control group -- and
@@ -2063,7 +2137,8 @@ inherited from the workspace, each by the crate it is:
   take the socket systemd hands, on `atomos-peer`, which names the
   steerer's caller (decision 0216), on `atomos-secret`, the one reader of
   the credentials its server's certificate and key are handed in (decision
-  0156), on `atomos-time-record`, its status record's one definition, on
+  0156), on `atomos-time-interface`, its interface's one definition, its
+  one server and its one client (D-20261224-1329-4), on
   `jiff`, which writes a saved time as RFC 3339 says it, on
   `atomos-version` and on `atomos-yaml`, which reads the file the build
   writes for it (decision 0207). It runs on the target,
@@ -2071,23 +2146,31 @@ inherited from the workspace, each by the crate it is:
   keyring, not the vault, nothing from the build side: a clock is what
   every certificate and signature beneath them is judged by.
   `atomos-modules` reads its writer of that file and the places of the
-  machine its units name -- the socket, the status record, the lists it
-  reads (`program::Context::of_the_machine`) -- pure functions and data,
+  machine its units name -- the steerer's socket, the interface's, the
+  lists it reads (`program::Context::of_the_machine`) -- pure functions and data,
   so that what the build writes and what the program reads are one format.
   `atomos-testd` links none of it, as a program's library is no other
   program's dependency (§5d rule 4): it reads the hypervisor's clock and
-  sets and marks the prober's through `atomos-syscall`, and writes the
-  record the world's time servers -- `atomos-time serve` itself -- answer
-  from through `atomos-time-record` (decision 0132); the oracle of its own
+  sets and marks the prober's through `atomos-syscall`, and serves the
+  world's clock to the world's time servers -- `atomos-time serve` itself
+  -- over the time service's interface through `atomos-time-interface`'s
+  server (decision 0132); the oracle of its own
   NTS client runs the server's function, a development dependency alone.
-- `atomos-time-record` depends on nothing of this project but
-  `atomos-syscall-process`, whose `replace` is the one way a file's content
-  is replaced (§5d rule 52). It is the time service's status record's one
-  definition -- its types, its place, its reader and its writer -- which
-  the synchroniser writes, `atomos-time status` and `atomos-time serve`
-  read, and `atomos-testd` writes for the world's time servers (decision
-  0132): two programs write it, so whoever reads or writes the record
-  inherits nothing else through it.
+- `atomos-time-interface` depends on `atomos-varlink`, the protocol it is
+  carried by (decision 0136), on `atomos-peer`, by which its server names
+  every caller's user (decision 0216), on `atomos-syscall` for the flags
+  its server's owner waits with and the eventfd that wakes a server on a
+  thread of its own, on `atomos-syscall-process`, whose error number a
+  wait fails with (decision 0200), on `atomos-error`, which says why a
+  connection was ended, and on `atomos-namespace`, which builds the
+  interface's name and its socket's (decision 0319). It is the time service's interface's one
+  definition -- its types, their wire form and printed form, its one
+  client and its one server -- which the synchronising process serves,
+  `atomos-time wait`, `status` and `serve` ask, and `atomos-testd` serves
+  for the world's time servers (decision 0132) and asks for a claim of a
+  source's part in the clock: two programs serve it and
+  more ask it, so it is a crate of its own, and whoever serves or asks the
+  interface inherits nothing of the time service through it.
 - `atomos-release-index` depends on nothing of this project but
   `atomos-cryptography`, whose composite signs each note under a namespace
   of its own and whose SHA-512 names an index in its timestamp, and
@@ -2129,6 +2212,17 @@ inherited from the workspace, each by the crate it is:
   holds of the text, not of the generator's meaning. `atomos-modules`
   depends on it, the `firewall` module proving the ruleset its step
   writes.
+- `atomos-user-database` depends on `atomos-varlink`, over which it asks
+  the multiplexer, and of the libraries on `serde_json`, which reads a
+  record, and `thiserror` (decision 0317). It is the one way a program
+  running on a machine finds who has an account: the System Monitor's
+  model, the login daemon, the polkit agent and its model, the network
+  manager, the forecast service and the test daemon depend on it, and
+  none reads `/etc/passwd` or `/etc/group` to find one. What a line of
+  those files says is `atomos-accounts`' (decision 0290), for the build,
+  the modules, the configuration's check and the tests of a tree. Its
+  test multiplexer is behind the feature `multiplexer`, which only the
+  tests turn on.
 - `atomos-network-manager` depends on `atomos-network-plan`, the plan it
   drives the kernel towards, on `atomos-journal` and `atomos-error`,
   through which it says what it does and tells systemd, and on
@@ -2139,20 +2233,19 @@ inherited from the workspace, each by the crate it is:
   built in, and on
   `atomos-syscall` and `atomos-syscall-process`, the socket they go over
   and its error number (decisions 0121, 0125), on `atomos-varlink`, over which it
-  serves its model (decision 0136), and on `atomos-peer`, by which it names
-  who connected (decision 0216); and, for Wi-Fi, on `atomos-dbus`, the
+  serves its model (decision 0136), on `atomos-peer`, by which it names
+  who connected (decision 0216), and on `atomos-user-database`, which it
+  finds its agents' service accounts with (decision 0317); and, for Wi-Fi, on `atomos-dbus`, the
   synchronous client it talks to `wpa_supplicant` with (decisions 0150,
   0243), on `atomos-cryptography`, whose HKDF derives a card's address on
   each network (decision 0137), and on `hex`, the SSID and the file name
-  of a person's profile in hexadecimal (decision 0245); and on
-  `atomos-accounts`, by which it reads the uids of the accounts its scopes
-  are granted to (decision 0290); on `atomos-dns`, DNS's one reader of a
-  host name's text, by which it reads a served client's host name
-  (decision 0271); and on `atomos-confinement`, by which a link's engine
-  confines itself, its list restricted by arguments to its slots, starting
-  no helper (decision 0139 as amended 2026-12-24, roadmap M21.6). It runs
-  on the target, the one writer of a machine's links, their addresses,
-  routes and rules, and nothing from the build side reaches it.
+  of a person's profile in hexadecimal (decision 0245); on `atomos-dns`,
+  DNS's one reader of a host name's text, by which it reads a served
+  client's host name (decision 0271); and on `atomos-confinement`, by which
+  a link's engine confines itself, its list restricted by arguments to its
+  slots, starting no helper (decision 0139 as amended 2026-12-24, roadmap
+  M21.6). It runs on the target, the one writer of a machine's links, their
+  addresses, routes and rules, and nothing from the build side reaches it.
 - `atomos-location` depends on `atomos-varlink`, over which it serves
   `de.ts13.atomos.Location`, on `atomos-peer`, by which it judges a caller
   (decision 0216), on `atomos-syscall` and `atomos-syscall-process`, the
@@ -2251,9 +2344,10 @@ inherited from the workspace, each by the crate it is:
   0290](docs/decisions/0290-one-reader-of-the-account-databases.md)): it
   reads a line of passwd(5) or group(5) as text and opens no file, so
   that the build reading an image's tree, the modules writing it, the
-  configuration's check against base-passwd, a service and the test
-  daemon on a machine, and a desktop model without a screen read the
-  same lines by one code.
+  configuration's check against base-passwd and the tests of a tree read
+  the same lines by one code. It says what a line says; who has an account
+  on a running machine is asked of `atomos-user-database` (decision 0317),
+  and no program on a machine depends on it.
 - `atomos-varlink` depends on `atomos-syscall`, the socket's messages with
   the descriptors beside them, on `atomos-syscall-process`, the error
   number they fail with (decision 0136), on `atomos-secret`, whose
@@ -2399,7 +2493,12 @@ inherited from the workspace, each by the crate it is:
   to reach it. It is the world outside an image, simulated (§7): a test
   stands it in front of a network the image dials, and nothing it does
   reaches into what it tests; no crate of the product depends on it.
-- `atomos-qemu` depends on nothing of this project. It is the machine
+- `atomos-qemu` depends, of this project, on `atomos-syscall` (and the
+  error number of `atomos-syscall-process`) for the kernel's word on a
+  running QEMU: its start with exactly the descriptors it is handed and a
+  pidfd of it, its end, and its serial line's log as QEMU writes it
+  (`serial`, roadmap M0.186); and on `atomos-namespace`, which names its
+  ports and the firmware's files (decision 0319). It is the machine
   a test starts an image on -- QEMU and its firmware, at the paths Debian
   installs them, the machine described once (`machine`: its processors,
   memory, disks -- each in the logical block it answers in, in bytes, as
@@ -2407,17 +2506,21 @@ inherited from the workspace, each by the crate it is:
   cards, slots and identity) and told to QEMU by one
   function, the variables that firmware starts with, a project's db
   certificate enrolled in them (roadmap M0.47), and QMP, which a machine's
-  buttons and cables are worked over -- and two sides start one: `atomos
-  test` (§15.9) and the harness. Neither writes a word of QEMU's command
+  buttons and cables are worked over -- and two sides ask it to start
+  one: `atomos test` (§15.9) and the harness. Neither writes a word of QEMU's command
   line of its own, and nothing else in the project does: a switch or a
   provider a card is plugged into hands what the card is plugged into, as
-  the description says it, and the description tells QEMU. The `contract`
-  stage holds it (`check_one_hypervisor_command_line`): no source but
-  `atomos_qemu::machine` names an option of QEMU's command line or starts
-  QEMU by its program's name, tests and CI scripts among them, but those
-  `ci/qemu-command-lines.tsv` lists with why -- the CI's Debian cloud host,
-  which is no atomos machine, and an operator's error message -- a list
-  that only shrinks.
+  the description says it, and the description tells QEMU. It holds by
+  construction (roadmap M0.265): QEMU is started by `Machine::started`
+  alone, which names its program -- a name no other module has -- and tells
+  it what `Machine::arguments` says, an `atomos_qemu::machine::CommandLine`
+  no other module makes; both sides ask it for their machines and start
+  none themselves. Each still reads the command line, for its goldens and
+  what it prints, so a test that wrote QEMU's path out itself could start
+  one with it: no row refuses that literal (roadmap M0.265). The golden command lines of
+  `atomos-cli` and `atomos-testkit` (`tests/golden/machine/`) hold what it
+  says. The CI's Debian cloud host, which is no atomos machine, is started
+  by a script until roadmap M3.67 starts it through `atomos run`.
   The product holds it, and the harness uses it (§5d rule 3).
 - `atomos-hardware` depends on nothing of this project, and is handed the
   one cryptography library's SHA-256 by the program that reads a machine's
@@ -2430,8 +2533,9 @@ inherited from the workspace, each by the crate it is:
   (`atomos-testd`), the recipes compile for its baseline (`atomos-recipe`),
   the `updates` module of `atomos-modules` names where the
   updater's units record the hardware, which the writer holds a version to,
-  and the updater carries none of the configuration's
-  dependencies for it (§5d rule 28).
+  the compositor and the hardware test harness read a display's EDID by
+  its one reader (`edid`), and the updater carries none of the
+  configuration's dependencies for it (§5d rule 28).
 - `atomos-kiosk-options` depends on nothing of this project. A kiosk's
   administrator's chord and the time its screen stays lit are written in
   the configuration and read again by the compositor they are handed to:
@@ -2445,10 +2549,12 @@ inherited from the workspace, each by the crate it is:
   xtask` the oracles' tree: one rule of taking a directory away (§5d rule
   41) that no crate both may reach held (§5d rule 28).
 - `atomos-error`, `atomos-mounts` and `atomos-test-world` depend on nothing
-  of this project, and `atomos-journal` on `atomos-error` and on
-  `atomos-syscall` alone, whose socket call sends systemd's notification
-  with the descriptors a service keeps in its store and whose taking of
-  inherited descriptors reads them back by name. Both sides
+  of this project but `atomos-crc`, which the test daemon's records are
+  checked by (`atomos-test-world`'s alone), and `atomos-journal` on
+  `atomos-error` and on `atomos-syscall` alone, whose socket call sends
+  systemd's notification with the descriptors a service keeps in its store
+  and whose taking of inherited descriptors reads them back by name. Both
+  sides
   need them and no crate both may reach holds what they hold (§5d rule 28):
   every program, `atomos` and `cargo xtask` among them, says an error as
   one line through `atomos-error` -- its last word, a journal line, a
@@ -2497,12 +2603,14 @@ inherited from the workspace, each by the crate it is:
   pins each feed (decision 0074), on `atomos-error`, whose one form it
   says a feed's errors in (§5d rule 39), on `atomos-archive-read`, whose
   ZIP reader reads OSV's archive, on `atomos-output`, whose one envelope of
-  every `--json` answer its report is written in, and on
+  every `--json` answer its report is written in, on
   `atomos-security-documents`, whose readers read the image's bill and
-  OSV's records, and on `atomos-intake`, the one upstream watch's intake
+  OSV's records, on `atomos-intake`, the one upstream watch's intake
   rule, which weighs a release by the vulnerabilities it fixes as the
   scan rates them -- its `urgent` the rule's one predicate of a severe
-  fix (roadmap M24.9); its build script on
+  fix (roadmap M24.9), and on `atomos-journal`, whose priorities and their
+  one pairing with OCSF's severity a finding's rating is said in, as a
+  security event shipped to a SIEM is (decision 0356); its build script on
   `atomos-epoch`, which works out the epoch of the form it keeps NVD's
   assessments in (§13). It is the build side's: a scan runs where
   images are built, never on a device (round 16), and nothing on the target
@@ -2635,8 +2743,9 @@ inherited from the workspace, each by the crate it is:
   a dependency (roadmap M16.12), and no program depends on it.
 - `atomos-composition` depends on `atomos-graph`, whose graph it keeps,
   on `atomos-cryptography`, for the record's and the catalogue's digests,
-  and on `atomos-kernel-modules`, whose module tree it draws a module's
-  edges from, and on nothing else of this project. It is the vocabulary of
+  on `atomos-kernel-modules`, whose module tree it draws a module's
+  edges from, and on `atomos-objects`, the owned objects and the words its
+  declarations are keyed in, and on nothing else of this project. It is the vocabulary of
   what an image is made of -- artefacts, roots of intent, components,
   interfaces, owned objects and files, why each edge is drawn, and the
   record they are kept in -- and of what a module declares ([decision
@@ -2645,6 +2754,12 @@ inherited from the workspace, each by the crate it is:
   that draw its edges, the checks of every artefact and the bill of
   materials depend on it, never it on them ([decision
   0264](docs/decisions/0264-one-composition-model-for-everything-an-image-ships.md)).
+- `atomos-objects` depends on nothing of this project. It holds decision
+  0275's owned objects and the words they are spelled in, pure, so that
+  the build, which keys a resource's claims in them, and a program on the
+  target, the test daemon, which says a booted machine's sockets and bus
+  names in them, speak of one object one way -- and the target links
+  nothing from the build side to do so (roadmap M3.170).
 - `atomos-reflect` depends on `atomos-mdns` and `atomos-dns`, for the
   messages of multicast DNS it filters record by record, read and written
   by the one codec (decision 0271); on `atomos-event-loop`, for its one
@@ -2716,14 +2831,13 @@ inherited from the workspace, each by the crate it is:
   whose pipe and error numbers its interfaces of IPP over USB are and
   answer with as usbfs does, and on `thiserror` for why a device could not
   be stood up. `atomos-escl-simulator` depends on it and on
-  `atomos-cryptography`, for the fingerprint of a scanner's key, alone; the
-  testkit's IPP printer (`atomos_testkit::ipp`) is served by it too. Both
-  are the world a device is, simulated (§7): test code, never shipped, and
-  no crate of the product depends on them -- the scan's and the print's
-  tests as a development dependency, and `atomos-testd`, in test images
-  alone, whose `serve-scanners` stands its scanners up behind a guest, so
-  that the service meets in QEMU the scanner it is tested against
-  in-process.
+  `atomos-cryptography`, for the fingerprint of a scanner's key, alone; and
+  so does `atomos-ipp-simulator`, for a printer's. They are the world a
+  device is, simulated (§7): test code, never shipped, and no crate of the
+  product depends on them -- the scan's and the print's tests as a
+  development dependency, and `atomos-testd`, in test images alone, whose
+  `serve-scanners` stands its scanners up behind a guest, so that the
+  service meets in QEMU the scanner it is tested against in-process.
   `atomos-testd` depends on `atomos-mdns` too, whose reader takes the
   queries its responder answers for those scanners, and on
   `atomos-varlink`, over which its `ask-scanner` asks the scan service as
@@ -2742,20 +2856,24 @@ inherited from the workspace, each by the crate it is:
   `atomos-engine` reads the release the image programs' toolchain is
   fetched as -- a leaf, so that both may link it and the driver still
   links nothing of the product.
-- `atomos-ipp` depends on `atomos-mdns` and `atomos-dns` alone: the
-  browse's instances it reads as printers, at the address `atomos-mdns`'s
-  admission takes for the scan and the print services alike (roadmap
-  M12.75), their services named as DNS's one codec names them; like
-  `atomos-escl` it is handed an agent of `atomos-https` and knows no socket of its own, so that the print service
-  and its client reach a printer one way ([decision
+- `atomos-ipp` depends on `atomos-https` alone: like `atomos-escl` it is
+  handed an agent of it and knows no socket of its own, so that the print
+  service and its client reach a printer one way, at the `ipps` URI that
+  names it or at an address of it its caller chose ([decision
   0249](docs/decisions/0249-ipp-one-codec-for-the-print-service-and-its-client-printers-by-a-confirmed-key.md)).
 - `atomos-printd` depends on `atomos-ipp`, the one encoding of IPP it
   answers its callers in and asks the printers in, and on what
-  `atomos-scand` depends on to find a device of the local network and
-  take it by its key -- `atomos-mdns` and `atomos-dns` for the browse,
-  `atomos-https` and `atomos-cryptography` for the agent and the key --,
+  `atomos-scand` depends on to reach a device of the local network and
+  take it by its key -- `atomos-mdns` for the one admission of the
+  addresses a device may be reached at (roadmap M12.75), which judges
+  every address a printer's `ipps` URI names or its name resolves to,
+  `atomos-https` and `atomos-cryptography` for the agent and the key --;
+  printers are not searched for, the directory names each by its address
+  (the owner, 2026-12-24);
   on `atomos-peer` for who connected and the account it is,
-  `atomos-syscall` and `atomos-syscall-process` for the wait on its
+  `atomos-user-database`, the systemd user database that account is
+  asked of (decision 0317), `atomos-syscall` and `atomos-syscall-process`
+  for the wait on its
   socket, and on `atomos-journal`, `atomos-error` and `atomos-version` as
   every program; nothing depends on it but the fuzz targets of what a
   caller sends and of the directory it is handed ([decision
@@ -2770,6 +2888,13 @@ inherited from the workspace, each by the crate it is:
   leaf, so that both may link it and the driver still links nothing of
   the product; severe is no word of its own, but the finding's predicate
   it asks (`Finding::urgent`).
+- `atomos-git-configuration` depends on nothing of this project: the
+  one reader of Git's configuration file, Git's own grammar read
+  character by character, and a value quoted in it, by which
+  `atomos-cli` tells a project's repository to sign its commits
+  (Q-349) without running Git (§3) and judges whether it already does
+  from the values Git takes -- a leaf, so that a fuzz target links it
+  and nothing else (roadmap M3.231).
 - `atomos-epoch` depends on `atomos-cargo`, which reads the workspace
   for it, on `atomos-graph`, the one engine its closures are made by
   (decision 0159), and on `atomos-error`, the form it says why it stops a
@@ -2831,17 +2956,18 @@ inherited from the workspace, each by the crate it is:
   reads its records by its own copy of their format, linking nothing of
   the harness (decision 0263);
   `atomos-secret-patterns`, `atomos-cargo`, `atomos-debian` and
-  `atomos-dns` are leaves, and `atomos-conformance` links leaves alone
-  (`atomos-cargo`, `atomos-error`, `atomos-xml`). None of them links the
-  product, so that the driver compiles in seconds after a change of it and
-  builds while a product crate does not, as the commit-msg hook needs
-  (decisions 0059 and 0200); nothing depends on them but the test kit on
-  `atomos-secret-patterns`, its records' redaction, while product crates
-  depend on `atomos-dns`, whose own edit alone can keep the driver from
-  building (decision 0200, amended 2026-12-24), and nothing but
-  `atomos-xtask` depends on `atomos-ci`. The program runs in the
-  repository, or copied into a test guest to record a trace there, never on
-  a machine atomos builds.
+  `atomos-dns` are leaves, and `atomos-conformance` links leaves and
+  readers on leaves alone -- Cargo's configuration, the error, the
+  namespace, the matcher of patterns, the reader of an OpenAPI document and
+  the XML reader. None of them links the product, so that the driver
+  compiles in seconds after a change of it and builds while a product crate
+  does not, as the commit-msg hook needs (decisions 0059 and 0200); nothing
+  depends on them but the test kit on `atomos-secret-patterns`, its
+  records' redaction, while product crates depend on `atomos-dns`, whose
+  own edit alone can keep the driver from building (decision 0200, amended
+  2026-12-24), and nothing but `atomos-xtask` depends on `atomos-ci`. The
+  program runs in the repository, or copied into a test guest to record a
+  trace there, never on a machine atomos builds.
 - `atomos-manual-build` depends on `atomos-cli`, whose grammar the manual's command
   reference is written from and whose manual pages it holds to that grammar
   (decision 0071), on `atomos-output`, on `atomos-error`, whose one line
@@ -2862,8 +2988,9 @@ inherited from the workspace, each by the crate it is:
   0254 section 8); nothing
   depends on it. It runs in the repository, never on a
   machine atomos builds, and nothing it links is shipped.
-- `atomos-cyclonedx` depends on nothing of this project, and nothing
-  depends on it but as a development dependency: `atomos-engine`'s tests
+- `atomos-cyclonedx` depends on nothing of this project but
+  `atomos-ecmascript-pattern`, by which its schema's patterns are read,
+  and nothing depends on it but as a development dependency: `atomos-engine`'s tests
   hold every bill of materials a build writes to CycloneDX's own schema
   through it (decision 0119). It is a check, not the product's, and the
   direction table names it on no crate's line.
@@ -2875,6 +3002,16 @@ inherited from the workspace, each by the crate it is:
   test of a project's run (decision 0277 §6). It is a check, as
   `atomos-cyclonedx` is, and the direction table names it on no crate's
   line.
+- `atomos-suite-report` depends on `atomos-xml`, the one XML reader a
+  JUnit report is read by, and on `atomos-yaml`, which reads a TAP test
+  point's YAML block, and on nothing else of this project; its CTRF is
+  read as JSON by serde_json until atomos's own reader of JSON is built
+  (roadmap M3.104). `atomos-testd` reads with it the report a person's
+  own suite wrote, each case said as a result of its own (decision 0277
+  §5). It is the product's reader of people's reports, inside a test
+  machine, and kept apart from `atomos-report-oracles`, the check of
+  atomos's own reports, which holds them to their specifications strictly
+  where a consumer reads what it needs.
 - `atomos-frametrace` depends on `atomos-output`, through which its
   commands say what they judged, and on nothing else of this project.
   `atomos-ci` depends on it, whose `cargo xtask frametrace` gives its
@@ -2907,13 +3044,15 @@ inherited from the workspace, each by the crate it is:
   is said to the machine's journal as (decision 0256), on `atomos-node`,
   whose reader of the journal's files -- the journal's one reader of their
   format (decision 0095) -- its `renderer` claim reads the compositor's
-  lines with (decision 0263, amended 2026-12-23), on
-  `atomos-syscall-process`, `atomos-version` and `atomos-error`, as every
-  program does; nothing depends on it but its fuzz targets. It is a program
-  of its own, not a task of `atomos-ci`, because it links `atomos-syscall`,
-  which the driver may not (decision 0059): `cargo xtask hardware` copies
-  it to the machine under test for one run and keeps the records it writes,
-  by its own copy of their format
+  lines with (decision 0263, amended 2026-12-23), on `atomos-hardware`,
+  whose one reader of EDIDs its display capture reads a panel's EDID with
+  and takes its serials out by -- pure Rust, so the program still links the
+  C library alone --, on `atomos-syscall-process`, `atomos-version` and
+  `atomos-error`, as every program does; nothing depends on it but its
+  fuzz targets. It is a program of its own, not a task of `atomos-ci`,
+  because it links `atomos-syscall`, which the driver may not (decision
+  0059): `cargo xtask hardware` copies it to the machine under test for one
+  run and keeps the records it writes, by its own copy of their format
   ([decision 0263](docs/decisions/0263-the-hardware-test-harness.md)). No
   image carries it.
 - `atomos-testkit` is the exception that proves it: **it
@@ -2925,11 +3064,9 @@ inherited from the workspace, each by the crate it is:
   `atomos-image` and the journal's crate, and, for the D-Bus bus of a
   test's own, `atomos-bus`, the broker it hosts, and `atomos-dbus`, its
   client, and, for the stand-in resolvers of a network of a test's own,
-  `atomos-dns`, DNS's wire format (decision 0271), for the IPP printer a
-  test stands up, `atomos-device-simulator`, the one server of a simulated
-  device (decision 0224), for the heads its servers read and write,
-  `atomos-http` (decision 0336), and, for a QEMU test's evidence,
-  `atomos-output`, the one writer of a timeline, and
+  `atomos-dns`, DNS's wire format (decision 0271), for the heads its
+  servers read and write, `atomos-http` (decision 0336), and, for a QEMU
+  test's evidence, `atomos-output`, the one writer of a timeline, and
   `atomos-secret-patterns`, the secrets scan, the one redaction of evidence
   -- a leaf on `regex` alone, never the repository's rules, which every
   crate's tests would reach through it; the table in `ci/dependency-direction.tsv` permits those edges alone: one to
@@ -2959,9 +3096,9 @@ inherited from the workspace, each by the crate it is:
   `atomos-archive`, the formats' writers it writes by and never their
   readers (decision 0135, REQ-SEC-25), and
   the Clocks' and the Weather's on `atomos-places`, the one table of
-  places they both show (decision 0206), the System Monitor's and the
-  polkit agent's on `atomos-accounts`, the one reader of the account
-  databases' lines, by which they name a user (decision 0290), the Clocks' on
+  places they both show (decision 0206), and the System Monitor's and the
+  polkit agent's on `atomos-user-database`, systemd's user database, by
+  which they name a user (decision 0317), and the Clocks' on
   `atomos-label-colour`, the colours a person gives what they name
   (decision 0267), a model that keeps a file or a directory of its own
   on `atomos-syscall-process`, whose replacement, move and temporary
@@ -3162,10 +3299,12 @@ what each binary crate declares in `[package.metadata.atomos]` -- `role`,
 root whatever app is chosen), `carried`, `tested_on_machines`, `profile`,
 or `host`
 for a program of the build host (the command line, `command-line`; the
-workspace's tools, `tool`), and beside either the `licence` it is conveyed
-under where that is not its crate's own (§11) -- and never typed by hand: a binary crate that
-declares neither is refused by the table's test, and so is an installed
-program that does not link `atomos-version` ([decision
+workspace's tools, `tool`), beside either the `licence` it is conveyed
+under where that is not its crate's own (§11), and `libraries` for every
+program a release ships (§3, "Linked dynamically") -- and never typed by
+hand: a binary crate that declares neither `role` nor `host` is refused by
+the table's test, and so is an installed program that does not link
+`atomos-version` ([decision
 0068](docs/decisions/0068-every-program-names-its-commit.md)). **Where a
 program lives is its role's**, atomos's own rule: one a unit, D-Bus
 activation, the session's supervisor or systemd as a generator starts is a
@@ -3333,12 +3472,14 @@ let fragment = format!("kind: systemd-service\nname: {name}\nexec: {path}\n");
 engine.run_yaml(&fragment)?;
 ```
 
-**Enforcement:** the `contract` stage. A module that constructs a string
-containing a schema key and hands it to a parser fails; a module that writes a
-`[Unit]` or `[Service]` section without going through the shared
-module fails (§12 already checks the directives, this checks the route).
-Roadmap M0.266 makes the first a construction: the modules read no
-configuration text because no type they are handed can.
+**Enforcement:** by construction for the first (roadmap M0.266): the operator's
+file is read by the CLI, which hands the build its `Config`, and the product of
+atomos-modules, atomos-modulekit and atomos-engine calls none of the
+configuration's readers -- `atomos_config::project`'s, the variables' block,
+`atomos_yaml`'s -- each refused there by its resolved path (§7a rule 17,
+`clippy/refusals`). A module that writes a `[Unit]` or `[Service]` section
+without going through the shared module fails the `contract` stage (§12 already
+checks the directives, this checks the route).
 
 ### One way, no relocation
 
@@ -3623,8 +3764,11 @@ stage fails a `src/bin/`, a crate README and a non-Rust file under `src/`
 but a property test's kept cases beside its own file (§5d rule 51); the
 `lint` stage's rule of rule 7, atomos-conformance's `data_places`, fails a
 path that reaches into another crate's `src/` or `tests/`, against
-`ci/data-places.tsv`, which only shrinks: two files that read another
-crate's source as source; and its rule §5d rule 8 fails a `fn` or a `const`
+`ci/data-places.tsv`, which only shrinks and has held no file since
+M0.164: what a crate needs of another's code it asks through that crate's
+API, as the module contract asks `atomos-config` for the claims' ids and the
+harness for the tests of other crates, each of which holds its own; and its
+rule §5d rule 8 fails a `fn` or a `const`
 two build scripts both define.
 Stage 1's conformance rule `C-FORM-2` (decision 0286) reads every crate root
 -- a library's, a program's, a build script and each test, bench and example
@@ -3664,14 +3808,14 @@ it.
     once, at the root, with a comment saying why (`atomos_config::Spanned`).
     A crate whose modules are its vocabulary has `pub` modules and at its root
     only what `lib.rs` defines: access, accounts, archive, attestation, authority-model, archive-read, config, confinement,
-    cryptography, dns, dyndns, engine, escl, hardware, image, init,
+    cryptography, dns, document-store, dyndns, engine, escl, hardware, image, init,
     kernel-modules, keyring, location, mdns, migrate, migrate-simulator, modulekit, modules, netlink,
-    oci, paint, peer, permissions, portal, pppoe, qemu, reflect, scan, scand, secret, test-image, testkit, unbound-control. A crate with a small surface keeps its modules private behind the root: cbor, http, jinja,
+    oci, paint, peer, permissions, portal, pppoe, qemu, reflect, scan, scand, secret, test-image, testkit, unbound-control. A crate with a small surface keeps its modules private behind the root: cbor, erasure, http, jinja,
     network-pppoe, output, provider-simulator, resample, settings, template, terminal-text. A crate may
     have a module of each kind -- vault's `authority` is `pub` beside a
     private rest, jsonpath's `iregexp` beside its query's private modules, device-simulator's `usb` beside its
     server at the root, cache's `arriving`, `collection`, `lease`, `roots` and
-    `usage` beside its store at the root -- and escl-simulator, https, revision, tui and version are one file each.
+    `usage` beside its store at the root -- and escl-simulator, https, ipp-simulator, revision, tui and version are one file each.
 12. **A struct's fields are all public — a record — or all private — a type
     with an invariant.**
 13. **Every item visible beyond its module** (C-RUSTDOC-2) (`pub`, `pub(crate)`,
@@ -3767,8 +3911,9 @@ grammars: for the Wayland scanner, review: until M22.74
 
 22. **A library's error is a type of its own crate** (C-ERROR-4, C-ERROR-5), made with `thiserror`,
     which says its cause once (§6) — but in `atomos-jinja`, which depends on
-    nothing at all (decision 0030) and writes its one `impl Error` by hand,
-    listed in `ci/hand-written-errors.tsv`. `String` and `&str` are never an error
+    nothing at all (decision 0030), and in `atomos-erasure`, which depends
+    on nothing by its roadmap row (M23.9): each writes its one `impl Error`
+    by hand, listed in `ci/hand-written-errors.tsv`. `String` and `&str` are never an error
     type outside `atomos-cli` and test code. There is no `type Result` alias:
     a `Result` in a signature the workspace writes names its error, both its
     parameters -- `Result<Vec<u8>, io::Error>`, not `io::Result<Vec<u8>>`;
@@ -4005,8 +4150,13 @@ again to write it (`atomos_syscall_process::file::openat2`,
     default, 256), which the testkit's configuration reads (rule 51) --
     never through proptest's own `PROPTEST_CASES`, which proptest lays over
     every block and so over a test's own count too; a test sets its own
-    only with `atomos_testkit::properties::with_cases` and a comment on the
-    line above saying why. A float is drawn from a range by
+    only with `atomos_testkit::properties::with_cases(n, why)`, which takes
+    the count together with its reason, so that no count is written without
+    one and a blank reason fails the test. Proptest's own `with_cases` is
+    refused everywhere else by its row of the owner table (§7a rule 17),
+    Clippy's `disallowed-methods`. Not held yet: the configuration written
+    by hand, as a struct or a field set on the one `with_cases` hands
+    (M0.403). A float is drawn from a range by
     `atomos_testkit::floats::within`, an integer scaled onto the range,
     never by the range itself: proptest 1.12.0's sampler of a range of
     floats fails its own debug assertion at random, before the test's body
@@ -4023,7 +4173,8 @@ again to write it (`atomos_syscall_process::file::openat2`,
     to remove, the day the lock takes a release that holds the fix; its
     file is the rule's one exemption.
 
-    **Enforcement:** the lint stage's repository rule (`atomos-conformance`,
+    **Enforcement:** of the case count, the owner table's row; of the
+    float, the lint stage's repository rule (`atomos-conformance`,
     decision 0200), C-TESTCODE-6 (§5d rule 34). It reads every Rust file of the crates and
     the fuzz targets but the tests' fixtures and goldens and that one test's
     file, and fails a range
@@ -4039,9 +4190,29 @@ again to write it (`atomos_syscall_process::file::openat2`,
     a literal; a test without one gets the strictest (§7). A category's value
     is never shorter than a bound a test of it had: a test that passes is
     not slowed, and one that fails may take up to its category's value to
-    say so. A program of the workspace a test runs to its end -- `atomos`,
-    which derives keys, builds and signs -- is run by
-    `atomos_testkit::run`, its category counted on its own time -- the
+    say so. This holds by construction for every timed wait the standard
+    library offers: each takes a `Timeout`, never a `Duration`. A value on
+    a channel, a
+    change a condition variable is told of and a connection are waited for
+    through `atomos_testkit::waited` -- `received`, `notified`,
+    `connected` -- and the standard library's timed waits, which take any
+    duration -- `Receiver::recv_timeout`, `Condvar::wait_timeout`,
+    `wait_timeout_while` and `wait_timeout_ms`, `TcpStream::connect_timeout`
+    -- are refused by their rows of the owner table everywhere but there,
+    in a product that keeps a bound of its own and says why in an `expect`,
+    and in the kit's own machinery that waits for the rest of a bound the
+    code keeps (§7a rule 17). The kit's own waits take a category too:
+    `processes::ended_within`, `watched::until` and `made`,
+    `heard::awaited`, `received::Received::refused_within`, the QEMU
+    machine's `until`, `waiting_for`, `finished` and the rest, and
+    `atomos_desktop_testkit::main_loop::ran_until`. A window -- nothing to
+    arrive within a while -- is no timeout: it is written as the event it
+    waits for (rule 44), or kept as a pause's debt in `ci/pauses.tsv`.
+    Every program a test runs to its end -- `atomos`, which
+    derives keys, builds and signs, and every program of the system a test
+    asks -- is run by `atomos_testkit::run` (`Run`, or the `output` and
+    `status` of `run::command`'s `Command`, which speaks the standard
+    library's words), its category counted on its own time -- the
     clock less what each of its threads waited for a processor, added --
     not on the clock alone: a category bounds what the program does, not
     the machine's load, and the clock still ends the wait, at ten times the
@@ -4050,7 +4221,18 @@ again to write it (`atomos_syscall_process::file::openat2`,
     block I/O, what it had in swap -- so that a wait for memory or a disk,
     which counts as its own, is read rather than guessed. A program a test
     drives while it runs is waited for to its end by
-    `atomos_testkit::run::ended`, on the same terms.
+    `atomos_testkit::run::ended` and reaped by `run::reaped`, read to its
+    end by `atomos_testkit::run::finished`, or ended at once by
+    `run::stopped`, on the same terms. The standard library's own waits for
+    a program's end -- `Command::output`, `Command::status`,
+    `Child::wait_with_output`, `Child::wait`, and `Child::try_wait`, which
+    a loop makes a wait by the clock -- have none, and the owner table
+    refuses them outside a product's own child and the kit's machinery,
+    each of which says why in an `expect` (§7a rule 17). Not held by any
+    check yet, each a row of the roadmap: a wait a test writes itself as a
+    loop to a deadline of `Instant`s, and a verdict by the clock (rule 45;
+    M0.386); and a started program's pipe read to its end, which waits as
+    long as the program holds it (M0.401).
     This is a mechanism, not a cause found: reproduced on one processor
     beside forty busy loops, `atomos admin init`, an Argon2id derivation
     of a second and a half, waited out the 60 s of `Timeout::Start` for a
@@ -4095,11 +4277,16 @@ again to write it (`atomos_syscall_process::file::openat2`,
     `O_CLOEXEC` closes the copy only at the exec, and a rename moves the
     name, not the file the copy holds; the testkit's module says why each
     falls short. A program a test needs from the system is read and written
-    the same way, not copied. A file a test has another process hold open
-    for writing is opened by that process itself, never handed it as a
-    descriptor of the test process: every fork made while the test held
-    that descriptor holds the file too, and it stays busy past the holder's
-    end ([measurement 0242](docs/measurements/0242-the-testkit-s-busy-file-flake.md)).
+    the same way, not copied -- or copied alone by
+    `atomos_testkit::executable::alone`. Every other mode a test gives, and
+    every file it copies, goes through `atomos_testkit::mode`, which fails
+    the test that gives anything but a directory an execute bit, or copies a
+    program: a file the test process makes is never one a fork can start. A
+    file a test has another process hold open for writing is opened by that
+    process itself, never handed it as a descriptor of the test process:
+    every fork made while the test held that descriptor holds the file too,
+    and it stays busy past the holder's end
+    ([measurement 0242](docs/measurements/0242-the-testkit-s-busy-file-flake.md)).
     Outside the tests, a process writes a file it starts before it has a
     thread that forks, and a comment says so.
 37. **A server a test starts listens on a port proven its own.** A port
@@ -4150,7 +4337,20 @@ again to write it (`atomos_syscall_process::file::openat2`,
     `listening::refusing_datagrams`, held bound and connected to the
     discard port, so that the kernel answers anybody else's datagram with
     port unreachable; code under test in the test's own process that binds by
-    number and says when it cannot takes `listening::candidate`.
+    number and says when it cannot takes `listening::candidate`. A port a
+    test reads from a socket it bound -- a server of its own thread, told
+    port 0 -- is read through `atomos_testkit::port::Port`, the one way to
+    it: the standard library's `local_addr` of a listener or a datagram
+    socket is refused by its rows of `ci/owners.tsv`. A `Port` holds a
+    duplicate of the socket's descriptor, so the socket stays bound while
+    the `Port` lives, wherever the socket itself went, and a port found free
+    and given up fails at once where it is bound again; a `Port` lives, bound
+    to a name, as long as its number is used. That last is held by review
+    alone: a `Port` that is a temporary of the statement copying its number
+    out compiles, and its port is free again at the statement's end where
+    the socket was given up too (M0.402); where the socket moves into a
+    server's thread, the socket holds the port and a temporary `Port` is no
+    breach.
 38. **A socket given a timeout is read through
     `atomos_cryptography::tls::Uninterrupted`** -- the product's, a
     test's and the harness's alike, a stream's or a datagram socket's,
@@ -4240,10 +4440,14 @@ again to write it (`atomos_syscall_process::file::openat2`,
     by `atomos_qemu::directory::Directory::address` -- Linux has no
     `bindat` -- holding the `Directory` as long as the address is used; a
     program started on it is started in the directory and told the name:
-    QEMU in `Machine::directory`, whose `arguments` tell every socket by
-    its name there and refuse one outside it or longer than an address
-    holds; `swtpm`, started in its TPM's directory with names alone, is
-    handed its socket bound there as its standard input. Two machines on
+    QEMU in `Machine::directory`, whose `arguments` tell every socket it
+    connects to by its name there and refuse one outside it or longer than
+    an address holds -- and each socket it serves, bound there by this
+    process and listening before it starts, by the number it is handed at
+    (`Machine::started`), so that a client connects at once and waits for
+    no socket to appear (rule 44); `swtpm`, started in its TPM's directory
+    with names alone, is handed its socket bound there as its standard
+    input. Two machines on
     one wire are started in a directory both are below. A socket at a path the code fixes --
     `/run/atomos-keyring/give`, one systemd names -- is bound by that
     path; a socket a test binds for itself is rule 31's.
@@ -4283,7 +4487,13 @@ again to write it (`atomos_syscall_process::file::openat2`,
     `atomos_syscall_process::locked::Locked`, the one way a lock of the workspace is
     taken -- the cache's, the material's, the vault's, the store's, the
     build sandbox's, the configuration journal's, the pools' record's, the
-    advisory snapshot's refresh's. A test asserts what a
+    advisory snapshot's refresh's. A lock another holds is waited for by
+    the kernel, never looked for again after a pause (rule 44): for as long
+    as it takes (`Locked::exclusive`), or until a deadline
+    (`Locked::exclusive_by`) -- a blocking `flock(2)` that a timer of the
+    waiting thread's own ends with `EINTR` at the deadline, `SIGALRM` caught
+    by a handler that does nothing and asks no call made again (roadmap
+    M0.186). A test asserts what a
     close does on the process's own descriptors
     (`atomos_testkit::sockets::descriptors`), or waits for the event the last
     reference sends -- the peer's end of file, a lock taken -- never on the
@@ -4402,11 +4612,17 @@ again to write it (`atomos_syscall_process::file::openat2`,
     **A pause is refused by construction** (C-TEST-44, roadmap M0.170):
     clippy's `disallowed-methods` (`clippy.toml`) refuses
     `std::thread::sleep`, `sleep_until` and `park_timeout` in every crate,
-    so a wait is written on its event -- a channel's `recv_timeout`, a
+    so a wait is written on its event -- a value on a channel
+    (`atomos_testkit::waited::received`), a
     process's end on its pidfd (`atomos_testkit::processes::ended_within`),
     a program's word on a named pipe (`atomos_testkit::told`), a state of
     the file system as inotify says its directory changed
-    (`atomos_testkit::watched`), a server's readiness, a GLib main context
+    (`atomos_testkit::watched`), what a machine says on its serial line as
+    QEMU writes it (`atomos_testkit::watched::Growth`, under
+    `Machine::waiting_for`; the guest's journal is on that console), a
+    program's lines as it says them, `journalctl --follow` over one SSH
+    session among them (`atomos_testkit::followed`), a server's readiness,
+    a GLib main context
     blocked in `iteration(true)` (`atomos_desktop_testkit::main_loop`). A pause that is no wait says
     why in an `#[expect(clippy::disallowed_methods, reason = "...")]` on its
     statement: a product's backoff or pacing, a window or a slow start that
@@ -4493,7 +4709,12 @@ again to write it (`atomos_syscall_process::file::openat2`,
     refusal within five seconds, the engine's refused build before any
     download -- is no budget: it runs in the build measured for coverage
     too, whose lines it covers. The bounds of 2026-12-21 and what became of
-    each are measurement 0170's appendix.
+    each are measurement 0170's appendix. No check holds this rule yet: a
+    verdict by the clock, or a wait a test writes as a loop to a deadline
+    of `Instant`s, passes every gate, and the clock cannot be refused in
+    tests alone, since Clippy has no scope of tests and every product reads
+    it; the forms found, and the construction still to come, are roadmap
+    M0.386.
 
 46. **A macro is for generated code and for clear repetition alone** (C-MACROS-1) (the
     owner's decision of 2026-12-21): the code a generator's macro writes --
@@ -4544,39 +4765,67 @@ record of `atomos-conformance` a key only a build's record has -- `outputs`,
 `hardware_warnings`, `initramfs`, `steps`, `tooling` -- written as a JSON key, in a literal or a `json!`, outside
 atomos-engine's manifest module (rule 32; a record of `requirements` alone
 is beyond it, since the doctor's answer has that key too, and review holds
-it); `check_property_cases` a case count
-set as the struct's field or without its comment; and `check_test_durations`
-a `Duration` literal in a test outside the testkit's categories,
-`atomos_testkit::timeout::Timeout` -- a pause, `sleep(...)`, passed over, and
-a duration that is the test's subject rather than its timeout on
-`ci/test-durations.tsv` with why, a list that only shrinks;
-`check_executables_written_apart`, in test code -- the `tests/` of a crate,
-the testkit, and a file's test module -- a file one function writes and then
-gives a mode with an execute bit (a literal or a constant of the file), under
-any name a `let` bound it to; a file opened with such a mode; and a program
-copied from `/usr/bin`, `/usr/sbin`, `/bin` or `/sbin`, or the test binary or
-one of the crate's programs. Whether a file is started is beyond a reading of
-the source, so the check holds every file a test makes executable, started or
-not; a file named by a loop variable, or written and made executable in two
-functions, is beyond it, and so is code outside the tests -- review holds
-those; and `check_released_ports` a port found free and given up anywhere
-(rule 37): `ci/released-ports.py` reads a
-socket bound to port 0 whose port outlives it -- a temporary whose port the
-statement reads, a socket dropped before its port is used, or one that ends
-with a block its port leaves -- and asks itself its `FIXED` cases first.
-A server told port 0 and read for the port it got is no socket the test
-binds, and is not a finding, and neither is a fixed port in a network
-namespace of the server's own: a `FIXED` case holds the check to each. And
-`check_bounded_programs` (rule 35): `ci/bounded-programs.py` reads every
-Rust file of a crate for `Command::new` handed a program of the workspace --
-Cargo's `env!("CARGO_BIN_EXE_<name>")`, the acceptance tests'
-`released::alone()`, or a `let`, `const` or `static` of the file bound to
-either -- which `atomos_testkit::run::Run` runs instead; a program a test
-drives while it runs is a row of `ci/bounded-programs.tsv`, its file, its
-count, met exactly, and how each wait for its end is bounded, a list that
-only shrinks; it asks itself its `FIXED` cases first. A path handed to a
-function and started there under another name is beyond the reading, and
-review holds it. Rule 38
+it); rule 34 by construction: a test's own case count is an argument of
+`atomos_testkit::properties::with_cases`, beside its reason, which may not be
+blank, and `disallowed-methods` refuses proptest's `with_cases` everywhere
+but there, by its row of `ci/owners.tsv` -- a configuration written as
+proptest's struct with a `cases` field (`ProptestConfig { cases: n, .. }`),
+which no Clippy list can refuse by a path, is beyond it and held by review,
+and there is none in the tree today; rule 35 by construction, in the
+`clippy` stage: `disallowed-methods` refuses the standard library's timed
+waits -- `Receiver::recv_timeout`, `Condvar::wait_timeout`,
+`wait_timeout_while` and `wait_timeout_ms`, `TcpStream::connect_timeout` --
+everywhere but `atomos_testkit::waited`, whose `received`, `notified` and
+`connected` take a `Timeout`, the kit's own machinery and a product that
+keeps a bound of its own, each by its row of `ci/owners.tsv`, and a test's
+window kept as a pause's debt by its row of `ci/pauses.tsv`; the kit's
+waits rule 35 names take a `Timeout`, never a `Duration` or an `Instant`,
+so that a literal is never a test's timeout, and a literal that is a test's
+subject -- a value handed to the code, a time computed with, a lower bound
+-- stands where it is, listed nowhere. What it does not reach: a product's
+own function that takes a `Duration` as its patience, which a test hands a
+value of its subject, and the desktop test kit's `picture` and `layout`
+waits, whose own tests reach their failure at once with a bound of zero --
+review holds both;
+rule 36 by construction, in the `clippy` stage: the standard library's ways
+for the test process to give a file an execute bit -- `PermissionsExt`'s
+`from_mode` and `set_mode`, `OpenOptionsExt::mode`, and `std::fs::copy`,
+which keeps a program's mode -- are refused everywhere by their rows of
+`ci/owners.tsv`; a test gives a file or a directory its mode through
+`atomos_testkit::mode`, which fails the test that gives anything but a
+directory an execute bit, writes a file it starts through
+`atomos_testkit::executable::write` and copies a program by
+`executable::alone`; a product that sets a mode itself -- a secret its
+owner's alone, a socket its group's, a file of the image it lays out -- says
+why in an `expect`. A mode copied from another file's own metadata, which
+names no mode, atomos-syscall's own calls that take a mode, and a file the
+test process makes executable by any other means are beyond it, and review
+holds them. Rule 37's port found free and given up is made impossible by
+construction, in the `clippy` stage: the standard library's `local_addr` of
+a listener and of a datagram socket is refused by its rows of the owner
+table everywhere but in `atomos_testkit::port` and a product's own server
+that binds port 0 and says the address it got, each saying why in an
+`expect`; a test reads a port through `atomos_testkit::port::Port`, which
+holds a duplicate of the socket's descriptor and so keeps the socket bound
+while it lives, wherever the socket itself was moved or dropped -- a port
+read from a socket bound to port 0 and handed to a server while its `Port`
+lives fails that server's bind at once, never racing another test. A
+connection's own end, `TcpStream::local_addr`, is no port found free and is
+not refused. What it does not reach: a number copied out of a `Port` --
+a `Port` that is a temporary of the statement taking its number among
+them -- and used after the `Port` is dropped, which review holds.
+Rule 35's bound on a program run to its end is held by construction, in
+the `clippy` stage: the standard library's `Command::output`,
+`Command::status` and `Child::wait_with_output`, which wait without an end,
+are refused by their rows of the owner table everywhere but in a product's
+one way to start a program, which says why in an `expect`; a test starts
+every program through `atomos_testkit::run::command`, whose `Command`
+speaks the standard library's words and runs `output` and `status` within
+its `Timeout` category of the program's own time, ending its process group
+at the bound, and a program a test drives while it runs is waited for by
+`run::ended`, a `run::Bound` or `run::finished`. What it does not reach: a
+`Child::wait` of a program not known to have ended, which review holds.
+Rule 38
 is held by the compiler, not by this stage (its entries in `clippy.toml`,
 the `clippy` stage): a socket with no timeout is restarted after a stop, so
 what OpenSSL is handed needs no check of its own, and a TLS feature of
@@ -5065,7 +5314,7 @@ cases: review: until 06-waylandspec (wlcs) and 01-wlbackend
     first; committed, the file pins the case for everyone. Every block of
     `proptest!` opens with the testkit's one configuration --
     `#![proptest_config(atomos_testkit::properties::configuration())]`, or
-    `atomos_testkit::properties::with_cases(n)` under rule 34's comment --
+    `atomos_testkit::properties::with_cases(n, why)` with rule 34's reason --
     which keeps them as `<file>.proptest-regressions` beside the test's own
     `<file>.rs`, under `src/` and `tests/` alike. proptest's own default
     looks for a `lib.rs` or a `main.rs` above the test's file, finds none
@@ -5085,7 +5334,7 @@ cases: review: until 06-waylandspec (wlcs) and 01-wlbackend
 file of the crates but the tests' fixtures and goldens as the compiler
 reads it, and fails each invocation of a macro named `proptest` whose first
 inner attribute is not `proptest_config` with a call of
-`atomos_testkit::properties::configuration()` or `with_cases(n)` by that
+`atomos_testkit::properties::configuration()` or `with_cases(n, why)` by that
 path -- in the testkit's own code, `crate::properties` -- each
 `<file>.proptest-regressions` beside no `<file>.rs` of the index, or
 beside one that holds no block of `proptest!` -- the cases of a test
@@ -6193,6 +6442,21 @@ Two rules govern them, and the second is the one that gets forgotten:
   duration whose end the test expects, or hands to the code under test, is
   its subject and stays a literal.
 
+### A test writes nothing into the checkout
+
+A test reads the repository's files where they lie and writes only below a
+directory of its own -- Cargo's `CARGO_TARGET_TMPDIR`, a temporary
+directory, the workspace a machine is started in -- never into the source
+tree. A file a test leaves there is taken into the next commit, or changes
+what the next test reads, and no gate tells it from a file meant to be
+there ([ESC-5](docs/escapes.md)). So what a program writes beside what it
+reads is given a copy to read: an example's project is built from a copy
+of it in the test's directory (`flagship_in`, atomos-cli's acceptance
+tests), since a build writes its lock list, its keys and its machine's
+vault beside the project. A file the repository keeps that a program
+makes is written by its one command or blessed with `ATOMOS_BLESS=1`
+("Generated files" above), never by a test's run.
+
 ### A test never reaches the services of the machine it runs on
 
 A test that runs on the build machine -- a unit test, an integration test, an
@@ -6370,7 +6634,10 @@ held by `atomos-config`'s breakers test, and the rest by
 `crates/atomos-modules/tests/contract.rs`: a row for every module naming the
 tests that are its oracle, its virtual-machine scenario and its fault
 injections — each a test that is there — or why it has none
-([the contract](docs/build/modules.md#the-rest-of-the-contract)).
+([the contract](docs/build/modules.md#the-rest-of-the-contract)). A test of
+another crate is one `atomos-testkit`'s `module_contract::ELSEWHERE` lists
+for it, and that crate's `tests/module_contract.rs` holds it to its own
+tests.
 
 ### Expectations derived from the configuration
 
@@ -6608,8 +6875,14 @@ requirements' ISO/IEC/IEEE 29148's and EARS's, the quality model ISO/IEC
    implementation of an established format or protocol, adopted or
    atomos's own, has a `differential` test against a reference
    implementation** -- YAML, JSON and Jinja against their upstreams, the
-   PDF engine against MuPDF or pdf.js, time against ntpd-rs, its
-   upstream, and DNS against Unbound -- as §7's table asks of what atomos writes.
+   PDF engine against MuPDF or pdf.js, and DNS against Unbound -- as §7's
+   table asks of what atomos writes. **Time is held to no other
+   implementation** (the owner, D-20261222-1959, restating 2026-12-20: no
+   chrony, nor any other NTP program, in any test): NTP and NTS are tested
+   against the specification -- recorded packets of independent servers
+   and clients among the inputs, each field's expected value read from the
+   RFCs' layout by hand (`specification`, never atomos's own writer) --
+   and against a known true time, the virtual clock (`observation`).
 7. **The oracles**, of which a test names the one that decides it:
 
    | Oracle | What decides |
@@ -6732,6 +7005,22 @@ requirements' ISO/IEC/IEEE 29148's and EARS's, the quality model ISO/IEC
     | `localisation` | localisation | every string translated and nothing cut | every window in a language other than English, and in a pseudo-locale that lengthens and mirrors; plural forms held to CLDR's samples | `invariant` | window tests | R15.3, M0.141 |
     | `reproducibility` | reproducibility | the same image from the same inputs, byte for byte | two builds on two machines | `reference` (the other build), diffoscope on a difference | stage 3 | §13 |
 
+    An atomic ordering weaker than `SeqCst` -- `Relaxed`, `Acquire`,
+    `Release`, `AcqRel` -- says why where it is written: a line comment
+    `// Ordering: Relaxed -- <why>`, the orderings it explains named first
+    (several parted by `, `), in the comments directly above the line that
+    names it, or above the innermost statement, match arm, constant or
+    static that holds it; a statement that follows one with its reason and
+    uses an ordering too shares that reason. `Ordering` and the orderings
+    are brought in by their own names. The why names what the ordering
+    pairs with or why nothing needs ordering -- a counter read once the
+    threads are joined, a flag that publishes no other data. Where no such
+    reason holds, the ordering is `SeqCst`. The lint rule
+    (`atomos-conformance`, decision 0200), C-ORDERING-1, reads
+    every Rust file of the crates and the fuzz targets and finds an
+    ordering without its reason; whether the reason is true is review's
+    (rule 16).
+
 ### Escapes, flaky tests and reviews
 
 14. **Every defect that escaped its stage is an entry of [the escape
@@ -6852,6 +7141,23 @@ requirements' ISO/IEC/IEEE 29148's and EARS's, the quality model ISO/IEC
     every other such row is the table's review's. The `clippy` stage holds
     the fuzz targets, which are no member of the workspace, to the table's
     three lints alone, and cargo-deny their graph to its crates.
+    A path one crate's product may not call, though the rest of the
+    workspace calls it -- the standard library's files, sockets and
+    variables, which the modules resolve nothing by (§14b) -- is a row
+    whose fourth column says `product of <crate>,...` (roadmap M0.263):
+    it is in no file of the tree. The `clippy` stage's job
+    `clippy/refusals` writes, for each set of crates refused the same
+    paths, `clippy.toml` with those rows' refusals beside the workspace's
+    (`atomos_conformance::owners::products`) into a place of that set's
+    own below the target directory, the same from run to run and written
+    again only where it changed, and points Clippy at it
+    (`CLIPPY_CONF_DIR`, which no file of the tree names) over those
+    crates' libraries, programs and build scripts alone, at the stage's
+    levels, building in that place: Clippy takes the configuration as an
+    input of every crate it compiles, so a build shared with the stage's
+    other pass would be built again by each. Their tests, which make their
+    fixtures on the disk, are the other pass's. A crate such a row names
+    that is no crate of the workspace is the rule's finding.
 
 ### Real peers, recorded
 
@@ -7742,13 +8048,13 @@ than after a QEMU boot, and the tiers that run each:
 | --- | --- | --- |
 | `commit` | every commit message of the scope (§9) | commit, feature, release |
 | `format` | rustfmt | commit, feature, release |
-| `lint` | the order rules -- derive order (C-FORM-3), import groups (C-FORM-4) --, clippy.toml's and deny.toml's refusals what the owner table generates, its every grant used and every lift naming what its file is granted alone, every path dependency a crate of the workspace (C-OWNERS-1, §7a rule 17, which holds §3's and §15's places to start a program and §15.9's three programs), each data format's one owner and its libraries, and every format read fuzzed through its owner (C-FORMATS-1, C-FORMATS-2), one file starting a transient unit and one naming its method (C-PROCESS-3, §3 transient units), no starter's system-call number and no starter declared again (C-PROCESS-2, §3 starters), every YAML file beneath a place of the YAML differential (C-YAML-1, §5d.32), no secret printed (C-SECRET-1, §5d.48), the desktop's one motion (C-MOTION-1, §5d.49), the specification of requirements -- every page one table in §7a rule 1's form, every source of the inventory mapped to its requirements, every crate and every module of a crate with critical code levelled by path (C-SPEC-1 to C-SPEC-3, §7a.1, §7a.2, §7a.10) --, the screen lock no key switches off (the desktop's rulebook, R22.61), no conflict's marker (C-COMMIT-1, §9), the width table the Unicode Character Database's files make (C-UNICODE-1, §6b), each located reader of a text format refusing at its place (C-REFUSALS-1, §6, `ci/text-readers.tsv`), the records level with one another, an index's id naming one row among them (C-RECORDS-1, §8 records), the program behaviour catalogue held to the lock and to its controls (C-BEHAVIOUR-1, §13), the source form of decision 0286 -- a member manifest's keys (C-FORM-1), a crate root's attributes (C-FORM-2), every `Result` in a signature naming its error (C-ERROR-1) -- and every slowdown the bench accepts a line of `ci/bench-accepted.tsv` as its head says (C-BENCH-1, §10); since CI-5c (M0.86) the rules of the `contract` stage that read only the tree: English throughout (C-LANGUAGE-1, §1), the processor level (C-PROCESSOR-1, §5), the data's places (C-DATA-1, §5d rules 7 and 32), the licence notices (C-LICENCE-2, §11), the apps' conformance call and the manual's directory (the desktop's rulebook's R15.3, §23), the languages an app ships (R9.5), every search entry joined through the kit's `search::Search`, so that Enter acts on what is typed (R23.4), every key of the desktop's schemas held to its row of `docs/desktop/settings.tsv` within GNOME's bound (R1.8), and the module contract's test (C-MODULES-1, Q-230); no product code lifting Clippy's `unwrap_used` or `expect_used` (C-PANIC-1, §6); an error's form: no binding `e` or `err` and its name (C-ERROR-2 and C-ERROR-3, §5d rule 16), its derive (C-ERROR-4, §5d rule 22), a library's error typed (C-ERROR-5, §5d rule 22), its cause said once (C-ERROR-6, §6), said whole where reported (C-ERROR-7, §5d rule 39) and no error a secret passes through holding a cause that could echo it (C-ERROR-8, §6); how a test is written: its name a sentence (C-TESTCODE-1, §5d rule 21), its one module (C-TESTCODE-2, §5d rules 20 and 29), a helper written once (C-TESTCODE-3, §5d rule 30), an ignored test an oracle a group runs or a measurement (C-TESTCODE-4, §5d rule 33); the names of §5d rules 14 to 19 (C-NAMES-1 to C-NAMES-4), a suppression's reason (C-LINTS-1, §5d rule 23), no `#[non_exhaustive]`, `#[macro_use]` or silent `unreachable!` (C-FORM-5, §5d rule 26), every source file's `//!` and every item's doc beyond its module (C-RUSTDOC-1 and C-RUSTDOC-2, §5d rules 5 and 13), an example a library's root documentation runs, or its debt on `ci/root-examples.tsv` (C-EXAMPLES-1, §5d rule 5's example), every fuzz target's record of its format's checksums, recomputed or a debt on `ci/fuzz-checksums.tsv` (C-CHECKSUMS-1, §7 checksummed formats), one public path an item (C-SURFACE-1, §5d rule 11), no file over 3,000 lines but those listed (C-LENGTH-1, §5d rule 10) and no path of the test build's directory in a source but those listed (C-BINARIES-1, §10), every file that defines macros on its row of `ci/macros.tsv` and no crate of procedural macros (C-MACROS-1, §5d rule 46) and generated code in the protocols' crate alone (C-GENERATED-2, M22.74), a helper two places need written once (C-HELPERS-1 to C-HELPERS-5, §5d rules 8, 27, 28 and 32, §7), a name made by the one framed digest (C-DIGEST-1, §13) and the hardening of the units atomos writes (C-HARDENING-1 to C-HARDENING-3, §12); and the tests' inventory: every module's golden cases (C-MODULES-2, Q-230), every module named by a test (C-INVENTORY-1, §7), the core paths (C-INVENTORY-2, §7), and the test kinds' table (C-INVENTORY-3, §7); and a test's pause and a program's poll kept as a debt each with its row of `ci/pauses.tsv` or `ci/polls.tsv` (C-TEST-44, C-CODE-44), and no deadline on the clock in a window test (C-WAITS-1, §5d rule 44 deadlines); a float drawn in a property test by `atomos_testkit::floats::within`, never by proptest's range of floats (C-TESTCODE-6, §5d rule 34); every rounded result's accuracy stated and an unbounded one listed (C-ACCURACY-1, §7 accuracy statement); and every property test's failing cases kept beside it (C-TESTCODE-5, §5d rule 51): `atomos-conformance`'s rules read from the files the index holds, Rust by its syntax tree or its tokens; nothing compiled | commit, feature, release |
+| `lint` | the order rules -- derive order (C-FORM-3), import groups (C-FORM-4) --, clippy.toml's and deny.toml's refusals what the owner table generates, its every grant used and every lift naming what its file is granted alone, every path dependency a crate of the workspace (C-OWNERS-1, §7a rule 17, which holds §3's and §15's places to start a program and §15.9's three programs), each data format's one owner and its libraries, and every format read fuzzed through its owner (C-FORMATS-1, C-FORMATS-2), one file starting a transient unit and one naming its method (C-PROCESS-3, §3 transient units), no starter's system-call number and no starter declared again (C-PROCESS-2, §3 starters), every YAML file beneath a place of the YAML differential (C-YAML-1, §5d.32), no secret printed (C-SECRET-1, §5d.48), the desktop's one motion (C-MOTION-1, §5d.49), the specification of requirements -- every page one table in §7a rule 1's form, every source of the inventory mapped to its requirements, every crate and every module of a crate with critical code levelled by path (C-SPEC-1 to C-SPEC-3, §7a.1, §7a.2, §7a.10) --, the screen lock no key switches off (the desktop's rulebook, R22.61), no conflict's marker (C-COMMIT-1, §9), the width table the Unicode Character Database's files make (C-UNICODE-1, §6b), each located reader of a text format refusing at its place (C-REFUSALS-1, §6, `ci/text-readers.tsv`), the records level with one another, an index's id naming one row among them (C-RECORDS-1, §8 records), the program behaviour catalogue held to the lock and to its controls (C-BEHAVIOUR-1, §13), the source form of decision 0286 -- a member manifest's keys (C-FORM-1), a crate root's attributes (C-FORM-2), every `Result` in a signature naming its error (C-ERROR-1) -- and every slowdown the bench accepts a line of `ci/bench-accepted.tsv` as its head says (C-BENCH-1, §10); since CI-5c (M0.86) the rules of the `contract` stage that read only the tree: English throughout (C-LANGUAGE-1, §1), the processor level (C-PROCESSOR-1, §5), the data's places (C-DATA-1, §5d rules 7 and 32), the licence notices (C-LICENCE-2, §11), the apps' conformance call and the manual's directory (the desktop's rulebook's R15.3, §23), the languages an app ships (R9.5), every search entry joined through the kit's `search::Search`, so that Enter acts on what is typed (R23.4), every key of the desktop's schemas held to its row of `docs/desktop/settings.tsv` within GNOME's bound (R1.8), and the module contract's test (C-MODULES-1, Q-230); no product code lifting Clippy's `unwrap_used` or `expect_used` (C-PANIC-1, §6); an error's form: no binding `e` or `err` and its name (C-ERROR-2 and C-ERROR-3, §5d rule 16), its derive (C-ERROR-4, §5d rule 22), a library's error typed (C-ERROR-5, §5d rule 22), its cause said once (C-ERROR-6, §6), said whole where reported (C-ERROR-7, §5d rule 39) and no error a secret passes through holding a cause that could echo it (C-ERROR-8, §6); how a test is written: its name a sentence (C-TESTCODE-1, §5d rule 21), its one module (C-TESTCODE-2, §5d rules 20 and 29), a helper written once (C-TESTCODE-3, §5d rule 30), an ignored test an oracle a group runs or a measurement (C-TESTCODE-4, §5d rule 33); the names of §5d rules 14 to 19 (C-NAMES-1 to C-NAMES-4), a suppression's reason (C-LINTS-1, §5d rule 23), no `#[non_exhaustive]`, `#[macro_use]` or silent `unreachable!` (C-FORM-5, §5d rule 26), every source file's `//!` and every item's doc beyond its module (C-RUSTDOC-1 and C-RUSTDOC-2, §5d rules 5 and 13), an example a library's root documentation runs, or its debt on `ci/root-examples.tsv` (C-EXAMPLES-1, §5d rule 5's example), every fuzz target's record of its format's checksums, recomputed or a debt on `ci/fuzz-checksums.tsv` (C-CHECKSUMS-1, §7 checksummed formats), one public path an item (C-SURFACE-1, §5d rule 11), no file over 3,000 lines but those listed (C-LENGTH-1, §5d rule 10) and no path of the test build's directory in a source but those listed (C-BINARIES-1, §10), every file that defines macros on its row of `ci/macros.tsv` and no crate of procedural macros (C-MACROS-1, §5d rule 46) and generated code in the protocols' crate alone (C-GENERATED-2, M22.74), a helper two places need written once (C-HELPERS-1 to C-HELPERS-5, §5d rules 8, 27, 28 and 32, §7), a name made by the one framed digest (C-DIGEST-1, §13) and the hardening of the units atomos writes (C-HARDENING-1 to C-HARDENING-3, §12); and the tests' inventory: every module's golden cases (C-MODULES-2, Q-230), every module named by a test (C-INVENTORY-1, §7), the core paths (C-INVENTORY-2, §7), and the test kinds' table (C-INVENTORY-3, §7); and a test's pause and a program's poll kept as a debt each with its row of `ci/pauses.tsv` or `ci/polls.tsv` (C-TEST-44, C-CODE-44), and no deadline on the clock in a window test (C-WAITS-1, §5d rule 44 deadlines); every atomic ordering weaker than `SeqCst` with its reason (C-ORDERING-1, §7a rule 13 orderings); a float drawn in a property test by `atomos_testkit::floats::within`, never by proptest's range of floats (C-TESTCODE-6, §5d rule 34); every rounded result's accuracy stated and an unbounded one listed (C-ACCURACY-1, §7 accuracy statement); every property test's failing cases kept beside it (C-TESTCODE-5, §5d rule 51); and every OpenAPI document of the workspace keeping each rule of the API Standard its lint checks (C-API-2, Q-355): `atomos-conformance`'s rules read from the files the index holds, Rust by its syntax tree or its tokens; nothing compiled | commit, feature, release |
 | `unsafe` | `unsafe` only where §3 allows it, each use under its `SAFETY` comment (C-UNSAFE-1), only the gtk-rs macros `ci/gtk-macros.tsv` allows (the desktop's rulebook R6.5), and every precondition of an exception crate held by a running test (C-UNSAFE-2), read from the tokens of every Rust file the index holds | commit, feature, release |
 | `deps` | the dependency rules of `atomos-conformance` over the index (C-DEPS-1, §4; C-CRATES-1 and C-WORKSPACE-1, §5; C-DEPS-2 and C-MANIFEST-1, §5d; every crate's origin declared, C-ORIGIN-1, §5d rule 47; and §4's two fences around the cryptography crate, C-CRYPTO-1 and C-CRYPTO-2), and since CI-5c (M0.86) the crates' direction by `ci/dependency-direction.tsv` (C-CRATES-2, §5); the graph both workspaces resolve, from their locks as the index holds them -- Cargo and every tool handed the index's files out of the repository, never the working tree -- the licence rule with each program's licence computed, every package published or adopted, every C library Debian's; `cargo deny` over both and over each program a release ships; `cargo audit` against the local advisory snapshot, never fetched; `cargo machete`; the advisories against adopted code (`cargo xtask adopted`); the features cargo resolves held to the file the cache epochs read (§13) | commit, feature, release |
 | `secrets` | private keys, token forms, high-entropy values given to a secret's name, unsealed vault files (`atomos-secret-patterns`' scan, the driver reading with Git); the changed files in a block, staged and as the working tree holds them, every file in a release, and in each every version a commit since the base wrote; `ci/secrets-allowed.tsv` the named exceptions, each one finding by its digest, never a whole file | commit, feature, release |
 | `docs` | the documentation's structure: links, references and heading jumps (C-DOCS-6), the links of the code's documentation comments (C-DOCS-8), every module's page (C-DOCS-3) and its cut to atomos (C-DOCS-7, §12e), the warnings catalogue (C-WARNINGS-1), the API and database standards' tables (C-API-1, C-DATABASE-1), the register of technology choices (C-TECHNOLOGY-1, §13), `atomos-conformance`'s rules read from the files the index holds; and the manual's style by Vale over the working tree (§8a) | commit, feature, release |
 | `contract` | the contracts between configuration, modules, plan and documentation; every test target in the stages of its suite (below, "Every test target is run") | feature, release |
-| `clippy` | clippy, all features, every warning an error; and one more pass over the product's code alone, without its tests and the two test kits, that denies `unwrap_used` and `expect_used` (§6) | feature, release |
+| `clippy` | clippy, all features, every warning an error; one more pass over the product's code alone, without its tests and the two test kits, that denies `unwrap_used` and `expect_used` (§6); and the driver's job `clippy/refusals`, a pass over the product's code of each crate the owner table refuses a path of its own, with the configuration the table generates for it (§7a rule 17) | feature, release |
 | `docbuild` | rustdoc without a warning, every documented YAML example, every shown command output; and every crate's doc tests, `cargo test --locked --doc --workspace`, a job the driver starts itself -- rustdoc runs them, outside the runner of test programs (decision 0144), and its `compile_fail` blocks are the proof that a type is not `Send` | feature, release |
 | `replay` | every fuzz target built and run once over every input its committed corpus holds: a crash, an input past 20 s of the processor or 120 s of the clock, a target without a corpus and a corpus of no target fail it (§7); the driver's own job, an ordinary test and no fuzzing | feature, release |
 | `affected` | the tests of the crates a block changed and of those depending on them, their targets over the network among them | feature |
@@ -9876,15 +10182,26 @@ evidence's period (`retention.security_evidence`) has passed, from journald's
 directories, which are root's (decision 0295), what keeps the SSH host key
 sealed to the TPM, the keyring and its early half, which hold the vault's
 keys (Q-115, Q-399), systemd's password agent on the serial line, the
-updater's units, whose slots, ESP, TPM and firmware variables are root's, and
+updater's units, whose slots, ESP, TPM and firmware variables are root's,
 what sizes one of the kernel's tables by the machine's memory at every start
 -- the ARC's most, the connection table -- whose module parameter and image
-files are root's and ask no capability, so that it holds none. Root adds
+files are root's and ask no capability, so that it holds none, and the USB
+admission service and the unit that opens its gates where it cannot run
+(decision 0310), whose switches in sysfs -- each device's and interface's
+`authorized` -- are files of root's that the kernel checks by owner and no
+capability: those two run with no capability and no device at all. Root adds
 ownership and nothing else; its powers stay the capabilities it is granted,
 under the whole baseline, and it opens no socket of any family
 (`RestrictAddressFamilies=none`) but where its case answers or asks over a
 local one and says why -- the keyring, its early half and the password agent,
-`AF_UNIX` alone, never the network. systemd and
+`AF_UNIX` alone, never the network -- and the one case of netlink beside it:
+the admission service hears the kernel announce a device on the uevent
+netlink socket, received only, which is the kernel's and no network, in a
+network namespace of its own (`AF_NETLINK AF_UNIX`, `PrivateNetwork=yes`; the
+coordinator, 2026-12-24 10:05): the kernel sends its announcements into every
+network namespace the initial user namespace owns (since Linux 4.18), a
+system unit's own among them, so the machine's routes, sockets and abstract
+sockets stay out of its netlink's and `AF_UNIX`'s reach. systemd and
 D-Bus take any process of
 root's that reaches them for an administrator, whatever its capabilities,
 and the keyring takes a process of root's in a unit for systemd setting
@@ -9894,18 +10211,30 @@ since `kill(2)` lets root signal every process of root's -- the keyring and
 PID 1 among them -- capability or none; so root runs only what runs to its
 end, as the first of a PID namespace is given no signal it has no handler
 for. A unit of root's that needs the machine's process numbers says why
-(`X-AtomosMachinePIDs=`) in place of the namespace, and is the one kind of
+(`X-AtomosMachinePIDs=`) in place of the namespace, and is one kind of
 root that keeps running: the keyring and its early half, which find who
 asks them in `/proc/<pid>`, and the serial line's password agent -- each a
 case of the unit module's that writes the declaration itself (the rule of
-2026-12-14, roadmap M19.5).
+2026-12-14, roadmap M19.5). The other is the one root unit that keeps
+running as the first of its own PID namespace: the USB admission service,
+which reads systemd's `SIGTERM` itself from a signalfd, so the stop reaches
+it as no other signal but `SIGKILL` does (the argument `Pids::Own` gives a
+service account's program; the coordinator, 2026-12-24).
 
 **Enforcement:** the `account` module is the only place an account comes into
 existence (§5a), and a service account made through it has no shell, no home and
 a group of its own by construction. A test asserts each of the six, because a
 pattern nobody checks is a habit. The unit module refuses `root` or `0` as a
-named user; root with the network or netlink, or with a local socket its
-case gives no reason for; a user of the moment that
+named user; root with the network, or with netlink or a local socket its
+case gives no reason for -- netlink beside local sockets is the admission
+service's case alone, in a network namespace of its own, and a local socket
+its case gives no reason for the updater's units' alone that ask the time
+service whether the clock is set (`Root::Update`), with a `/run` of their
+own (`TemporaryFileSystem=/run`) that shows the time service's socket and no
+other path, and a network and a PID namespace of their own, so that no
+socket of systemd's or D-Bus's is there to reach; root of the admission
+service's two cases, which hold nothing but ownership, with a capability, a
+device or the machine's `/dev`; a user of the moment that
 reaches ZFS or may write a path beside its own directories without its
 declaration; and, as a second guard whatever it declares, one whose commands
 — or a script of atomos's own the same step wrote — run `zpool create` or
@@ -9934,7 +10263,8 @@ without saying so (`X-AtomosWholeProc=`), which the unit module writes
 beside a granted exception of §15 that lifts `ProcSubset=` and nowhere else
 (decision 0099). The unit module writes `PrivatePIDs=yes` for every case of
 root that does not declare the machine's process numbers, and refuses root
-of a kind that keeps running but for those that do; the claim
+of a kind that keeps running but for those that do and the case that
+handles its own stop; the claim
 `hardening:root_in_its_own_pids` asks systemd the same on the running
 machine. A
 configuration may not declare an account under a name atomos makes for
@@ -10381,10 +10711,12 @@ to.
 
 **Enforcement:** the `effect` stage builds the flagship example twice as it
 ships, each time in a store of its own so that every step runs, both from
-the one machine's keys directory -- a key is an input, and what it signs (the
-UKI, the loader, the OpenZFS modules) is part of the image, as is the vault of
-the machine's own that the directory keeps and the image carries, made once
-and sealed again only where what it holds changed -- and fails when the two
+the one machine's keys directory and the one project's vault -- a key is an
+input, and what it signs (the UKI, the loader, the OpenZFS modules) is part of
+the image, as is the vault of the machine's own that the project's vault keeps
+in the machine's compartment, `machines/<machine>` (Q-489), and the image
+carries, made once and sealed again only where what it holds changed -- and
+fails when the two
 images differ in one byte or their records in anything but when they were
 built: `built`, and `version`, the minute the system was packed (Q-325).
 
@@ -10589,21 +10921,22 @@ phases or as a list (Q-106, [the plan](docs/build/plan.md#the-order-is-worked-ou
   only, never a field — the order is a property of what the steps do.
 
 **Enforcement:** a step that ran is compared with its declaration, and one that
-wrote or read outside it — or ran a program while declaring less than anywhere
-— stops the build, naming the path. A read is one of what the step was given,
+wrote or read outside it — or ran a program while declaring less than anywhere —
+stops the build, naming the path. A read is one of what the step was given,
 before it wrote there; a directory made on the way to a declared path, where
 there was none, is part of the declaration — one the step made itself, or one
-that was there and was changed, is not. The record it is
-compared with is the engine's to take: the `contract` stage fails when a
-module's code takes it (roadmap M0.266 makes it a construction: a view of
-the tree without the `take_*` methods). So are the notes of the packages atomos built
-(Q-084), which a module adds through `Rootfs::note_built` and which are
-held beside the tree, never in it: what the build's record relies on is
-never read back from a tree that the step's programs or a configuration's
-files can write. Property tests hold the order to every edge,
-to programs first and to giving the same order for the same steps however they
-are listed; the `effect` stage boots what the order builds and checks that two
-builds of the flagship example are the same bytes.
+that was there and was changed, is not. The record it is compared with is the
+engine's to take, by construction (roadmap M0.266): only the `Record` that
+`Rootfs::recorded` hands back takes it, and the engine begins the step's
+custody; the modules' product may not call `Rootfs::recorded` (the owner table,
+§7a rule 17), and a module that puts another tree in the one's place is refused
+at the step. So are the notes of the packages atomos built (Q-084), which a
+module adds through `Rootfs::note_built` and which are held beside the tree,
+never in it: what the build's record relies on is never read back from a tree
+that the step's programs or a configuration's files can write. Property tests
+hold the order to every edge, to programs first and to giving the same order for
+the same steps however they are listed; the `effect` stage boots what the order
+builds and checks that two builds of the flagship example are the same bytes.
 
 ### Two caches across every build, and never a stale one
 
@@ -11040,11 +11373,20 @@ build would say which one the machine got.
   the manifest all see the same configuration, and `atomos validate` shows
   the operator each variable's value and where it came from.
 
-**Enforcement:** the `contract` stage fails on a module that resolves anything
-— no process, no file read outside the declared inputs — and the resolution
-phase is the only place values that came from outside enter the
-configuration (§15.7). The template library is called only for file
-templates; the configuration is never rendered.
+**Enforcement:** by construction (roadmap M0.263). A step is handed the sources
+as far as it declared them (`Sources::declared`): a read of anything else is
+refused by its path, so what a step reads is what its key was derived over. The
+modules' product -- the library and build script of atomos-modules -- names none
+of the standard library's ways to a file, a socket, a directory or a variable of
+the build machine's, none of the readers of a path its dependencies offer that
+the owner table lists (atomos-time's), and makes no `Sources` of its own: the
+owner table refuses each by its resolved path in their product's code (§7a rule
+17, `clippy/refusals`). It is a list, not a capability: a dependency that comes
+to offer another reader of a path is a row the table gains with it. The modules
+run no process but through the sandbox they are handed (§15.5), and the
+resolution phase is the only place values that came from outside enter the
+configuration (§15.7). The template library is called only for file templates;
+the configuration is never rendered.
 
 ## §15 Exceptions
 
@@ -11188,17 +11530,17 @@ and the fifth narrowed to dpkg when apt left:
    Debian's `swtpm_localca`, finds `certtool` and `swtpm_cert` along it.
 
    It does not widen: two commands, one hypervisor with its firmware and
-   its TPM emulator with what manufactures it, one file --
-   `crates/atomos-cli/src/testing/qemu.rs`, which starts `QEMU`, `SWTPM` and
-   `SWTPM_SETUP` and nothing else, as the `lint` stage's rule of §7a rule 17
-   holds it: each `Command::new` the file's lifts name is called with one of
-   the three constants -- whose
-   paths, what QEMU is told of a machine and what `swtpm` and
-   `swtpm_setup` are told of a TPM are named once, in `atomos-qemu`
-   (`machine::Machine::arguments`, `tpm`), by which the acceptance tests'
-   harness starts its machines too; and the command says what is
-   missing, and that KVM is, before it builds anything. No build starts
-   QEMU: an image is built without it.
+   its TPM emulator with what manufactures it, started from one file --
+   `crates/atomos-cli/src/testing/qemu/mod.rs` -- and these three alone: QEMU
+   by `atomos_qemu::machine::Machine::started`, where QEMU's start is made
+   and its program named (roadmap M0.265), and `SWTPM` and `SWTPM_SETUP` by
+   `Command::new` with their constants, as the `lint` stage's rule of §7a
+   rule 17 holds it. QEMU's path, what it is told of a machine and what
+   `swtpm` and `swtpm_setup` are told of a TPM are named once, in
+   `atomos-qemu` (`machine`, `tpm`), by which the acceptance tests' harness
+   starts its machines too; and the command says what is missing, and that
+   KVM is, before it builds anything. No build starts QEMU: an image is
+   built without it.
 
 10. **Withdrawn** with the apps module (F12, 2026-12-08). An app's build
     command ran through a shell in the sandbox (Q-252); atomos builds no app
@@ -11460,7 +11802,7 @@ entries and no others -- the sixteenth's is one file,
 `atomos-compositor/src/shell/greeter.rs`, and the nineteenth's two
 files come with the blocks that write them -- and more that are test
 environment, never on a build path: `atomos-testkit/src/qemu/mod.rs` starts QEMU for the
-acceptance tests, `atomos-testkit/src/run.rs` runs a program a test runs
+acceptance tests, `atomos-testkit/src/run/` runs a program a test runs
 to its end -- `atomos` as a reader of the manual runs it -- and ends its
 process group at its deadline, `atomos-desktop-testkit/src/display.rs` starts, each
 under `setpriv --pdeathsig KILL` and by that one program, the headless

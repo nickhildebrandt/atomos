@@ -10,6 +10,7 @@ description = "Determines the public address and keeps the record current"
 
 [package.metadata.atomos]
 domain = "network"
+libraries = ["libc.so.6", "libcrypto.so.3", "libgcc_s.so.1", "libssl.so.3"]
 # What this crate's program is, declared once for atomos's one table of
 # programs (crates/atomos-programs): who starts it, the data it carries,
 # what it needs, whether an image carries it yet.
@@ -52,8 +53,8 @@ ureq = { workspace = true }
 # A request's head read by the one reader of HTTP/1.1's heads (decision
 # 0336).
 atomos-http = { workspace = true }
-# What the program is linked against (tests/linked.rs, decision 0039), and
-# the loopback server a test's provider is.
+# The program run, how long a test waits (§5d rule 35), and the servers it
+# asks played by the test.
 atomos-testkit = { workspace = true }
 # Property tests over what a server answers (§7: every parser boundary); the
 # afl targets are fuzz/targets/read_dns_answer.rs and read_dyndns_answer.rs.

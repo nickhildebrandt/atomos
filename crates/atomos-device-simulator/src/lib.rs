@@ -2,7 +2,7 @@
 
 //! A device of the local network simulated, as its one HTTP/1.1 server
 //! (decision 0224): what the eSCL scanner (`atomos-escl-simulator`) and the
-//! IPP printer (`atomos_testkit::ipp`) share, each answering its own
+//! IPP printer (`atomos-ipp-simulator`) share, each answering its own
 //! requests by a function over its own state ([`Answering`]).
 //!
 //! Test code, never shipped (CONTRIBUTING §7): the tests of the scan and
@@ -507,6 +507,10 @@ impl<S> DeviceServer<S> {
 
     /// Whether `done` came to hold of what it shares within `within`: the
     /// test waits for the device's word, never in a loop of its own.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the simulated device's word that what it shares changed, within the bound its caller keeps"
+    )]
     #[must_use]
     pub fn wait_until(&self, within: Duration, done: impl Fn(&DeviceState<S>) -> bool) -> bool {
         let (held, _) = self
@@ -578,6 +582,14 @@ impl<S> Log<S> {
         let new = held.server.requests.get(beyond..).unwrap_or_default();
         (!new.is_empty()).then(|| new.to_vec())
     }
+
+    /// What the device shares with its answers, whoever held it last and
+    /// panicked -- as [`DeviceServer::locked`], and past the device: a
+    /// request is heard and answered under one lock, so that once
+    /// [`Log::after`] gives a request, what its answer changed holds here.
+    pub fn locked(&self) -> MutexGuard<'_, DeviceState<S>> {
+        locked(&self.shared)
+    }
 }
 
 /// Where a device takes connections, until it is stopped: the address its
@@ -645,6 +657,10 @@ fn authority(address: SocketAddr) -> String {
 /// A listener at `address`, which does not wait to take a connection -- the
 /// thread that takes them waits by poll(2), beside the pipe that wakes it
 /// -- and the address it got.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the simulated device's own listener, the address it got told to who asks"
+)]
 fn bound(address: SocketAddr) -> Result<Bound, Unstarted> {
     let unbound = |source| Unstarted::Unbound { address, source };
     let listener = TcpListener::bind(address).map_err(unbound)?;
@@ -817,6 +833,10 @@ fn exchanged<S>(
         std::thread::sleep(answer.after);
         if answer.withheld {
             // Sent once the test lets it go, or the device stops.
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "an answer withheld until the test lets it go, within the device's own patience"
+            )]
             let _ = changed
                 .wait_timeout_while(locked(shared), PATIENCE, |held| !held.server.let_go)
                 .unwrap_or_else(PoisonError::into_inner);
@@ -1153,7 +1173,10 @@ mod tests {
         let thread = listening.thread.take().expect("its thread");
         let (told, ended) = std::sync::mpsc::channel();
         std::thread::spawn(move || told.send(thread.join().is_ok()));
-        assert_eq!(ended.recv_timeout(PATIENCE), Ok(true));
+        assert_eq!(
+            atomos_testkit::waited::received(&ended, atomos_testkit::timeout::Timeout::Answer),
+            Ok(true)
+        );
         assert!(!listening.stop.load(std::sync::atomic::Ordering::SeqCst));
         for (kind, passes) in [
             (std::io::ErrorKind::WouldBlock, true),
@@ -1245,5 +1268,44 @@ mod tests {
         assert_eq!(name, device.name);
         assert_eq!(device.certificate(), presented, "the one it presented");
         assert_eq!(device.fingerprint(), fingerprint);
+    }
+
+    #[test]
+    fn a_log_holds_what_a_request_s_answer_changed_once_it_gives_the_request() {
+        // Requirement: whoever logs what a device hears on a thread of its
+        // own reads, with a request, what its answer changed, and keeps it
+        // past the device (the test daemon's printers, decision 0249).
+        // Technique: state transition -- before a request, after it, after
+        // the device is dropped. Oracle: the count of answers the device
+        // kept, one per request.
+        let device = DeviceServer::start(
+            LOOPBACK,
+            0_u32,
+            None,
+            Manner::default(),
+            |held: &mut DeviceState<u32>, request, _| {
+                held.state += 1;
+                Answer::document("text/plain", request.path.clone().into_bytes())
+            },
+        )
+        .expect("a device");
+        let log = device.log();
+        assert_eq!(log.locked().state, 0);
+        let stream =
+            TcpStream::connect(device.address().expect("an address")).expect("a connection");
+        let mut stream = Uninterrupted::new(stream, PATIENCE);
+        stream
+            .write_all(b"GET /counted HTTP/1.1\r\nConnection: close\r\n\r\n")
+            .expect("written");
+        assert_eq!(log.after(0), Some(vec!["GET /counted".to_owned()]));
+        assert_eq!(log.locked().state, 1);
+        let mut answer = Vec::new();
+        let _ = stream.read_to_end(&mut answer);
+        assert!(answer.ends_with(b"/counted"), "{answer:?}");
+        drop(device);
+        assert_eq!(log.after(1), None);
+        let kept = log.locked();
+        assert_eq!(kept.state, 1);
+        assert_eq!(kept.server.requests, ["GET /counted"]);
     }
 }

@@ -16,7 +16,7 @@ use std::fs::OpenOptions;
 use std::os::unix::process::ExitStatusExt as _;
 use std::process::Child;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, mpsc};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
@@ -98,8 +98,13 @@ pub(crate) struct State {
     pub(crate) started: Vec<(String, BTreeMap<String, Value>)>,
     /// How a start job ends: `done` where it is empty.
     pub(crate) result: String,
-    /// How long it waits before it announces a job's end.
-    pub(crate) delay: Duration,
+    /// Told, where set, of each start job it was asked for, once it has
+    /// answered the call and before it says the job's end: the manager's
+    /// word that it was asked to start a shell.
+    pub(crate) asked: Option<mpsc::Sender<()>>,
+    /// Where set, the test's word that the next start job ends: the job's
+    /// end is said only once it came, within [`Timeout::Answer`].
+    pub(crate) held: Option<mpsc::Receiver<()>>,
     /// The shells it started, each with its unit.
     pub(crate) children: Vec<(String, Child)>,
     /// How the main process of each unit whose shell ended ended: the
@@ -116,6 +121,10 @@ pub(crate) struct State {
     pub(crate) ending: Option<std::os::fd::OwnedFd>,
     /// Where it departs from systemd's behaviour, if anywhere.
     pub(crate) fault: Fault,
+    /// Where it is set, told the name of every unit `GetUnit` is asked
+    /// about, as it is asked: the event a test waits on for the service's
+    /// questions.
+    pub(crate) units_asked: Option<std::sync::mpsc::Sender<String>>,
 }
 
 /// The one way the manager departs from systemd's behaviour in a test.
@@ -188,6 +197,8 @@ impl Systemd {
             let stop = Arc::clone(&stop);
             let state = Arc::clone(&state);
             move || {
+                // Ordering: Relaxed -- a stop flag that is only polled and publishes no data:
+                // on seeing it the thread only ends; the state is shared under its mutex.
                 while !stop.load(Ordering::Relaxed) {
                     match connection.receive(Duration::from_millis(20)) {
                         Ok(Some(message)) if message.kind() == Kind::MethodCall => {
@@ -219,13 +230,14 @@ impl Systemd {
 
 impl Drop for Systemd {
     fn drop(&mut self) {
+        // Ordering: Relaxed -- a stop flag that publishes no data: the thread that polls it
+        // only ends, and `join` below synchronises with it.
         self.stop.store(true, Ordering::Relaxed);
         if let Some(thread) = self.thread.take() {
             let _ = thread.join();
         }
         for (_, child) in &mut self.state.lock().expect("the state").children {
-            let _ = child.kill();
-            let _ = child.wait();
+            atomos_testkit::run::stopped(child);
         }
     }
 }
@@ -254,7 +266,9 @@ fn ended(state: &Mutex<State>) -> Vec<(String, i32, i32)> {
     let mut state = state.lock().expect("the state");
     let mut found = Vec::new();
     for (name, child) in &mut state.children {
-        if let Ok(Some(status)) = child.try_wait() {
+        if atomos_testkit::run::has_ended(child).unwrap_or(false)
+            && let Ok(status) = atomos_testkit::run::reaped(child, Timeout::Answer)
+        {
             let how = match (status.code(), status.signal()) {
                 (Some(code), _) => (1, code),
                 (None, Some(signal)) if status.core_dumped() => (3, signal),
@@ -320,6 +334,8 @@ fn answer(connection: &mut Connection, state: &Mutex<State>, call: &Message) {
     let mut later = None;
     let mut silent = false;
     let mut late = false;
+    let mut asked = None;
+    let mut held = None;
     let answer = {
         let mut state = state.lock().expect("the state");
         if member == "Subscribe" && state.fault == Fault::Deaf {
@@ -354,6 +370,8 @@ fn answer(connection: &mut Connection, state: &Mutex<State>, call: &Message) {
                 let (answer, job) = start_transient_unit(call, &body, &mut state);
                 later = Some(job);
                 silent = state.fault == Fault::Silent;
+                asked.clone_from(&state.asked);
+                held = state.held.take();
                 answer
             }
             _ => Message::error(call, "org.freedesktop.DBus.Error.UnknownMethod", &member),
@@ -369,14 +387,16 @@ fn answer(connection: &mut Connection, state: &Mutex<State>, call: &Message) {
         std::thread::sleep(manager::PATIENCE + manager::PATIENCE / 10);
     }
     let _ = connection.send(&answer.expect("an answer"), Timeout::Answer.duration());
-    let Some((name, result, delay)) = later.filter(|_| !silent) else {
+    let Some((name, result)) = later.filter(|_| !silent) else {
         return;
     };
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "debt (ci/pauses.tsv): the stand-in manager's job, ended the delay a test gives it after its start; the event would be the test's own word that the job ends, a channel the stand-in waits on"
-    )]
-    std::thread::sleep(delay);
+    if let Some(asked) = asked {
+        let _: Result<_, mpsc::SendError<()>> = asked.send(());
+    }
+    if let Some(held) = held {
+        atomos_testkit::waited::received(&held, Timeout::Answer)
+            .expect("the test's word that the start job ends, within its bound");
+    }
     // Another job's end comes first, as the manager's other work ends
     // meanwhile.
     for (job, unit, result) in [
@@ -405,6 +425,10 @@ fn answer(connection: &mut Connection, state: &Mutex<State>, call: &Message) {
 /// The answer to `GetUnit`: the unit's path where it is loaded.
 fn get_unit(call: &Message, body: &[Value], state: &mut State) -> Result<Message, message::Error> {
     let name = body[0].string().expect("a name").to_owned();
+    if let Some(asked) = &state.units_asked {
+        // A test that stopped listening has what it waited for.
+        let _: Result<(), _> = asked.send(name.clone());
+    }
     if state.fault == Fault::EndsCaller {
         state.fault = Fault::None;
         // Placed in its unit, and ended before the answer is read; once.
@@ -583,12 +607,12 @@ fn get(call: &Message, body: &[Value], state: &State) -> Result<Message, message
 }
 
 /// The answer to `StartTransientUnit`, the shell started where the job
-/// succeeds, and the job's name, result and delay.
+/// succeeds, and the job's name and result.
 fn start_transient_unit(
     call: &Message,
     body: &[Value],
     state: &mut State,
-) -> (Result<Message, message::Error>, (String, String, Duration)) {
+) -> (Result<Message, message::Error>, (String, String)) {
     let name = body[0].string().expect("a name").to_owned();
     let properties: BTreeMap<String, Value> = body[2]
         .array()
@@ -628,7 +652,7 @@ fn start_transient_unit(
                 .expect("a path"),
         )])
     });
-    (answer, (name, result, state.delay))
+    (answer, (name, result))
 }
 
 /// The shell a transient unit's properties ask for, started as systemd

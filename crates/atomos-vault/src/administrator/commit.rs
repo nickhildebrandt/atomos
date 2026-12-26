@@ -250,6 +250,7 @@ the message\n";
         ));
     }
 
+    /// Verifies: REQ-SIGN-124. Technique: boundary. Oracle: specification.
     #[test]
     fn a_key_signs_nothing_after_it_expires_nor_before_it_was_made() {
         let key = PrivateKey::generate().expect("a key");

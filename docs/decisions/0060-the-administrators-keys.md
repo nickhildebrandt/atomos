@@ -59,7 +59,12 @@ key's fingerprint as `ssh-keygen -l` prints it. The entries and the whole
 file are sealed with the vault's key as before (AES-256-GCM-SIV, 0019);
 an entry atomos made is marked `generated`. The first line,
 `atomos project vault`, tells it from a machine's vault, which stays a
-vault under its machine's passphrase.
+vault under its machine's passphrase. **Amended 2026-12-24** (Q-489, roadmap
+M4.58): after the entries, the vault's compartments, a line each --
+`compartment <name> <sealed>`, the body of what atomos keeps of its own
+sealed whole with the vault's key and bound to its name: a machine's vault
+and its passphrase in `machines/<machine>`
+([projects](../planning/projects.md#the-compartments)).
 
 **Admission is a chain to the first administrator.** The project's first
 administrator admits themselves; every other admission is signed by an

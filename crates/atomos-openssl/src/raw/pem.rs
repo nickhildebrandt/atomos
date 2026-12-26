@@ -21,7 +21,7 @@ use std::ptr;
 use libc::{c_char, c_uchar, c_void};
 
 use crate::cvt;
-use crate::error::ErrorStack;
+use crate::error::{ErrorStack, Refusal};
 use crate::raw::bio::{MemBio, MemBioSlice};
 use crate::raw::sys as ffi;
 use crate::raw::util;
@@ -123,7 +123,9 @@ unsafe fn copied(text: *const c_char) -> String {
 /// told from a failure by.
 pub fn encode(label: &CStr, bytes: &[u8]) -> Result<String, ErrorStack> {
     if bytes.is_empty() {
-        return Err(ErrorStack::internal_error("a PEM block of no bytes"));
+        return Err(ErrorStack::refused(Refusal::Malformed(
+            "a PEM block of no bytes",
+        )));
     }
     // A slice holds at most `isize::MAX` bytes, which a C `long` counts on
     // the 64-bit Linux atomos runs on (LP64): the conversion loses nothing.

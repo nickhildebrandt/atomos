@@ -33,7 +33,7 @@ use atomos_clocks_model::stopwatch::{Kept, LAP_LIMIT, LIMIT, Named, State};
 use atomos_clocks_model::{TimeZone, Timestamp};
 use atomos_desktop_kit::empty_state::EmptyState;
 use atomos_desktop_testkit::harness::Test;
-use atomos_desktop_testkit::main_loop::ran_for;
+use atomos_desktop_testkit::main_loop::{self, ran_for};
 use atomos_desktop_testkit::picture;
 use atomos_label_colour::Colour;
 use atomos_testkit::own_time::Within;
@@ -244,11 +244,31 @@ fn file_holding(directory: &tempfile::TempDir, name: &str, text: &str) -> gio::F
     gio::File::for_path(path)
 }
 
+/// Waits until each of `readings`, a face's readings of what it keeps, has
+/// ended: their ends dispatched on the main context, as each reading's
+/// last step is.
+fn ended(what: &str, readings: impl IntoIterator<Item = glib::JoinHandle<()>>) {
+    let all: Vec<glib::JoinHandle<()>> = readings.into_iter().collect();
+    let done = Rc::new(Cell::new(false));
+    glib::spawn_future_local({
+        let done = Rc::clone(&done);
+        async move {
+            for reading in all {
+                reading
+                    .await
+                    .unwrap_or_else(|error| panic!("a reading: {}", atomos_error::said(&error)));
+            }
+            done.set(true);
+        }
+    });
+    until(&format!("{what} ended"), || done.get());
+}
+
 /// Keeps a window's stopwatches in `file`, the boot's identity read from
 /// `boot`, once they are read.
 fn keep_in_files(window: &Window, file: &gio::File, boot: &gio::File) {
     let face = window.stopwatch();
-    face.keep_in(file.clone(), boot.clone());
+    let _reading = face.keep_in(file.clone(), boot.clone());
     until("the stopwatches read", || face.is_kept());
 }
 
@@ -941,28 +961,23 @@ fn no_boot() {
     let directory = scratch("stopwatch-no-boot");
     let file = gio::File::for_path(directory.path().join("stopwatches"));
     let face = window.stopwatch();
-    face.keep_in(
-        file.clone(),
-        gio::File::for_path(directory.path().join("missing")),
-    );
-    face.keep_in(file, file_holding(&directory, "boot_id", "not a boot\n"));
     // A directory where the file is: there, and not readable.
     let unread = directory.path().join("unread");
     std::fs::create_dir(&unread).unwrap_or_else(|error| panic!("{}", said(&error)));
-    face.keep_in(
-        gio::File::for_path(&unread),
-        file_holding(&directory, "good_boot_id", BOOT),
+    ended(
+        "the three readings",
+        [
+            face.keep_in(
+                file.clone(),
+                gio::File::for_path(directory.path().join("missing")),
+            ),
+            face.keep_in(file, file_holding(&directory, "boot_id", "not a boot\n")),
+            face.keep_in(
+                gio::File::for_path(&unread),
+                file_holding(&directory, "good_boot_id", BOOT),
+            ),
+        ],
     );
-    let mut waited = std::time::Duration::ZERO;
-    while waited < TENTH * 5 {
-        settled();
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the three reads of the boot's identity and the file to fail; the event would be the face's word that its reading ended, which it does not give"
-        )]
-        std::thread::sleep(TENTH);
-        waited += TENTH;
-    }
     assert!(!face.is_kept());
     let item = first(&window);
     item.primary();
@@ -1128,7 +1143,7 @@ fn stopwatches_alone() {
     )
     .unwrap_or_else(|error| panic!("{}", said(&error)));
     let unattached: StopwatchFace = glib::Object::new();
-    unattached.keep_in(file, file_holding(&directory, "boot_id", BOOT));
+    let _reading = unattached.keep_in(file, file_holding(&directory, "boot_id", BOOT));
     until("the stopwatches read", || unattached.is_kept());
     settled();
     assert_eq!(unattached.stopwatches(), Vec::<StopwatchItem>::new());
@@ -1148,7 +1163,7 @@ fn changed_before_read() {
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     let face = window.stopwatch();
     let fresh = first(&window);
-    face.keep_in(
+    let _reading = face.keep_in(
         gio::File::for_path(&path),
         file_holding(&directory, "boot_id", BOOT),
     );
@@ -1195,7 +1210,7 @@ fn changed_before_full() {
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     let face = window.stopwatch();
     let fresh = first(&window);
-    face.keep_in(
+    let _reading = face.keep_in(
         gio::File::for_path(&path),
         file_holding(&directory, "boot_id", BOOT),
     );
@@ -1231,31 +1246,22 @@ fn names_kept(path: &Path) -> Vec<String> {
 }
 
 /// Runs the main context, with `held` the thread's own, until the write
-/// of a change that settles is begun there: the write stays under way until
-/// `held` is run.
+/// of a change that settles is begun there: the settling's timer, on the
+/// main context, begins it, and its first step is put on `held`, the
+/// thread's own context then; the write stays under way until `held` is
+/// run.
 fn write_begun_on(held: &glib::MainContext) {
-    held.with_thread_default(|| {
-        let context = glib::MainContext::default();
-        // The kit's wait would add its tick to `held`, the thread's own
-        // context now, and find it pending at once: the look is by hand.
-        let within = Within::new(Timeout::Answer.duration());
-        while !held.pending() {
-            assert!(!within.passed(), "the write did not begin in time");
-            context.iteration(false);
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "debt (ci/pauses.tsv): the write's first step to complete onto the held context; the event would be that context's own wakeup, which a wait on the default context does not see"
-            )]
-            std::thread::sleep(TENTH / 10);
-        }
-    })
-    .unwrap_or_else(|error| panic!("{}", said(&error)));
+    held.with_thread_default(|| until("the write begun", || held.pending()))
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
 }
 
-/// Runs `held`, the thread's own meanwhile, until nothing is pending.
-fn ran_dry(held: &glib::MainContext) {
-    held.with_thread_default(|| while held.iteration(false) {})
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
+/// Runs `held`, the thread's own meanwhile, until `done` holds, an
+/// answer's bound at most: woken by its own wakeup -- a step's end a worker
+/// puts there -- or by the bound (`main_loop::waited_on`).
+fn until_on(held: &glib::MainContext, what: &str, done: impl Fn() -> bool) {
+    held.with_thread_default(|| main_loop::waited_on(held, Timeout::Answer, done))
+        .unwrap_or_else(|error| panic!("{}", said(&error)))
+        .unwrap_or_else(|missed| panic!("{what} {}", said(&missed)));
 }
 
 /// A change that settles while a write is under way waits for it, and is
@@ -1281,22 +1287,12 @@ fn written_in_turn() {
         !path.exists(),
         "the second change waits for the first write"
     );
-    // The write's steps go to `held`, which the test runs itself: a wait on
-    // the default context is not woken by them.
-    let within = Within::new(Timeout::Answer.duration());
-    loop {
-        ran_dry(&held);
-        if face.is_written() {
-            break;
-        }
-        assert!(!within.passed(), "the stopwatches were not written in time");
-        glib::MainContext::default().iteration(false);
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the write's steps on the held context, which the test runs itself, to end; the event would be that context's own wakeup, which a wait on the default context does not see"
-        )]
-        std::thread::sleep(TENTH / 10);
-    }
+    // The first write's steps go to `held`, which the test runs itself: its
+    // end comes back there, woken by its worker. The second is begun on the
+    // main context once its change settled, and ends there.
+    until_on(&held, "the first write's end", || !face.is_writing());
+    assert_eq!(names_kept(&path), ["Tea"]);
+    until("the stopwatches written", || face.is_written());
     assert_eq!(names_kept(&path), ["Coffee"]);
     window.destroy();
 }
@@ -1323,7 +1319,7 @@ fn flush_bounded() {
     face.flush();
     assert_eq!(names_kept(&path), ["Coffee"]);
     assert!(
-        !face.is_written(),
+        face.is_writing() && !face.is_written(),
         "the write left on its own context is still under way"
     );
     window.destroy();
@@ -1368,7 +1364,7 @@ fn given_up() {
     first(&window).primary();
     let unread = directory.path().join("unread");
     std::fs::create_dir(&unread).unwrap_or_else(|error| panic!("{}", said(&error)));
-    face.keep_in(gio::File::for_path(&unread), boot);
+    let _reading = face.keep_in(gio::File::for_path(&unread), boot);
     until("the stopwatches no longer kept", || !face.is_kept());
     settles_twice();
     assert!(!path.exists(), "nothing written once they are not kept");

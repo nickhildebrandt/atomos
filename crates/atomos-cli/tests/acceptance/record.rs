@@ -52,8 +52,10 @@ fn named_for(format: &str) -> (&str, &str) {
 /// The SHA-256 of a file, as `sha256sum` says; a file that is not there is
 /// said, never an empty digest.
 fn sha256_of(file: &Path) -> String {
+    // A whole image's digest: longer than an answer.
     let out = atomos_testkit::run::command("sha256sum")
         .arg(file)
+        .timeout(atomos_testkit::timeout::Timeout::Start)
         .output()
         .expect("sha256sum runs");
     assert!(
@@ -313,10 +315,12 @@ fn the_bill_s_packages_are_the_image_s(
     assert_eq!(formed, removed, "the tooling taken out formed the image");
     // The image's own list of its packages, which every claim that asked
     // dpkg asks (decision 0064): the system's packages of the bill.
+    // A file read out of the whole system image: longer than an answer.
     let list = atomos_testkit::run::command("/usr/bin/unsquashfs")
         .args(["-cat"])
         .arg(system)
         .arg(atomos_config::expectations::PACKAGE_LIST.trim_start_matches('/'))
+        .timeout(atomos_testkit::timeout::Timeout::Start)
         .output()
         .expect("unsquashfs runs");
     assert!(
@@ -340,10 +344,12 @@ fn the_bill_s_packages_are_the_image_s(
     );
     // And not by the list alone, which the record writes too: the program
     // of each tool taken out is not in the system.
+    // The whole system image read for a listing: longer than an answer.
     let programs = atomos_testkit::run::command("/usr/bin/unsquashfs")
         .args(["-lc"])
         .arg(system)
         .arg("usr/bin")
+        .timeout(atomos_testkit::timeout::Timeout::Start)
         .output()
         .expect("unsquashfs runs");
     let programs = String::from_utf8_lossy(&programs.stdout);
@@ -506,12 +512,14 @@ fn what_atomos_laid_is_in_the_bill_as_the_image_holds_it(
         .iter()
         .map(|(path, _)| path.trim_start_matches('/'))
         .filter(|path| !path.starts_with(&format!("{PROGRAMS}/")));
+    // The system image unpacked: as long as a build.
     let out = atomos_testkit::run::command("/usr/bin/unsquashfs")
         .args(["-no-xattrs", "-quiet", "-match", "-d"])
         .arg(&unpacked)
         .arg(system)
         .arg(PROGRAMS)
         .args(elsewhere)
+        .timeout(atomos_testkit::timeout::Timeout::Build)
         .output()
         .expect("unsquashfs runs");
     assert!(

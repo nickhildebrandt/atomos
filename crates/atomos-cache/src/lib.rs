@@ -434,6 +434,8 @@ impl Store {
     /// another container -- is passed over rather than written into.
     fn temporary(&self) -> Result<(PathBuf, std::fs::File), std::io::Error> {
         loop {
+            // Ordering: Relaxed -- a sequence that makes names unique; the read-modify-write
+            // alone yields distinct values, and no other data is published through it.
             let sequence = SEQUENCE.fetch_add(1, Ordering::Relaxed);
             let temporary = self
                 .staging()

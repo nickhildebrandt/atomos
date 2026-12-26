@@ -213,6 +213,8 @@ fn an_encrypted_pool_is_claimed_from_the_line_that_says_so() {
     assert_eq!(claim.origin.line, Some(4));
 }
 
+/// Verifies: REQ-UPDATE-143, REQ-UPDATE-144. Technique: decision-table.
+/// Oracle: specification (no receiver on a class or without a vault at boot, `unbuilt-receiver`).
 #[test]
 fn a_machine_pushed_to_with_no_vault_has_no_receiver_and_says_so() {
     // Decision 0098: the receiver answers with the key the project made for

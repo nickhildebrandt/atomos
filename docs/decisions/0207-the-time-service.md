@@ -50,7 +50,26 @@ of a second goes from the step and stays for the raise to the time saved.
 Written in *The first setting*. · **Amended 2026-12-22** by [decision
 0295](0295-the-journal-kept-by-the-clock-as-set.md): a sixth role,
 `retain-journal`, keeps the journal for `journal.keep` days by the clock
-as the steerer's records say it was set.
+as the steerer's records say it was set. · **Amended 2026-12-24** (the
+owner, D-20261224-1329-4, U1 of his report: "programs learn the clock's
+state through a proper interface of the time service, not through
+files"; the form, Varlink as the network service has it, the
+coordinator's; brief timeinterface): the time service has an interface,
+`de.ts13.atomos.Time` -- `Status`, and `Watch`, which answers at once and
+again at each change -- served by the synchronising process on a socket
+systemd listens on and hands it (socket activation), and asked by
+`atomos-time wait`, `status` and `serve` and every other program through
+its one client (`atomos-time-interface`). The two marker files the
+waiter was woken by, `synchronised` and `unsettable`, and the status
+record `/run/atomos-time/status` the server and `atomos-time status`
+read, are gone. Before it the text read "No listener ... Nothing answers
+on a socket for it", for the reason that ntpd-rs's observation socket,
+mode 0666 and bounded by nothing, was its audit finding NTP-041; and the
+waiter was woken by the markers and released by the kernel's word alone.
+NTP-041 is answered by what the interface may do and by its bounds: it
+reads, changes nothing, judges every caller by its user, and never waits
+on one. Written in *The kernel's flag is the signal*, *The interface* and
+*The server*.
 
 ## Context
 
@@ -177,8 +196,8 @@ unsynchronised at every step (`ntp_clear`) until `steer` marks it again.
 A `synchronise` started afresh reads the kernel's mark before it marks the
 clock unsynchronised itself, as the steerer does, and finds the clock set
 where it is marked synchronised (a kernel that will not say counts as
-set) or where an earlier process of the boot left the marker `set` beside
-its status record (amended 2026-12-24: every process marks the clock
+set) or where an earlier process of the boot left the marker `set` in
+its runtime directory (amended 2026-12-24: every process marks the clock
 unsynchronised as it starts, and one cut off from its sources leaves it
 so; the next asked the steerer for a step of a few milliseconds, refused,
 once the first step had no floor -- the marker is the synchroniser's own
@@ -284,7 +303,18 @@ sets the maximum error, and `atomos-time wait` reads them -- as
 waitsync`: synchronised when the kernel says so with a maximum error of a
 second at most. It looks at them only when something happened that may
 have changed them, never on a timer of its own (amended 2026-12-24), as
-`systemd-time-wait-sync` does: the clock set -- a timer on the wall clock
+`systemd-time-wait-sync` does. **Amended again 2026-12-24
+(D-20261224-1329-4): the waiter asks the time service, not the kernel,
+and no file.** `atomos-time wait` follows the service's interface
+(`Watch`, *The interface* below) and is released where it says the clock
+`synchronised` -- the quorum met *and* the kernel's mark clear with a
+maximum error of a second at most, the same bound, read by the
+synchronising process after each round -- and ends at once, with the
+status its time-out gives, 3, where it says `unsettable`, with why. A
+service started again ends the watch, which the waiter makes again on a
+new connection; the socket outlives the process, so its question waits
+for the new one's answer. The text before this amendment, kept as
+history: the clock set -- a timer on the wall clock
 the kernel cancels as it is set (`TFD_TIMER_CANCEL_ON_SET`) -- or the
 synchroniser's marker, `synchronised` beside its status record in its
 runtime directory, which it keeps while the quorum and the kernel hold the
@@ -326,12 +356,41 @@ root distance (the dispersion and half the round trip) and the offset
 still to be slewed away, so that nothing waits on a clock as set while it
 is still that far off.
 
-**No listener.** What the service knows is a record written whole after
-every poll into `/run/atomos-time/status` (beside it, then renamed over
-it) and read by `atomos-time status`, which the claims and `atomos-node`
-ask (`atomos-time-record`, the record's one definition, a leaf the
-time service and atomos-testd's keeper of the world's clock both write
-by). Nothing answers on a socket for it.
+**The interface** (amended 2026-12-24, D-20261224-1329-4; the text
+before it said "No listener": a record written whole after every poll
+into `/run/atomos-time/status`, read by `atomos-time status`, and nothing
+answering on a socket for it, for NTP-041). What the service knows it
+says over `de.ts13.atomos.Time`, on atomos's own Varlink ([decision
+0136](0136-varlink-synchronous-for-the-network-manager-s-model.md)), at
+`/run/atomos-time/de.ts13.atomos.Time`: `Status` -- how the clock stands
+(`unset`; `synchronised`; `holdover`, set since the boot and no longer
+synchronised; `unsettable`, with why), how far off it is thought and how
+surely, from whom (each source's part), and what a server of it says
+(RFC 5905 section 7.3) -- and `Watch`, the same at once and, called with
+more, again at each change, as the synchronising process publishes it
+after each round. systemd listens on the socket from the start of the
+boot (`atomos-time.socket`) and hands it the synchronising process, which
+it starts at the first connection: a program that starts before the time
+service -- the waiter, ordered after the socket alone -- connects all the
+same and is answered once the service has started, with no polling.
+`atomos-time status` prints the answer; a person and the claims ask it
+so. One crate, `atomos-time-interface`, holds its types, their wire
+form, its one client and its one server, which atomos-testd's keeper of
+the world's clock serves its world's time servers by too.
+**Who may ask, and NTP-041.** Anyone on the machine: nothing it says is
+secret -- the servers are the image's, the state is what `timedatectl`
+tells anyone -- and no method changes anything. The server judges every
+connection by the user the kernel names ([decision
+0216](0216-a-peer-s-identity-by-its-pidfd.md)): 64 at once, 8 of one
+account's, and the people of the machine (user IDs from 1000 on, a
+subordinate ID a person maps among them, but not systemd's dynamic
+users, 61184 to 65519, which the waiter runs as) 32 together, so that no person
+crowds out the system's own callers -- the waiter, the updater, the
+server of the clock. A call is 4 KiB at most and parameters are refused;
+a connection's calls are answered in order, a few at a time; a watcher
+more than four replies behind is cut off; every socket is read and
+written without waiting, so the synchronising process never waits on a
+caller. Nothing answers on the network.
 
 **Names asked with checking disabled.** A validating resolver judges
 signatures by its clock, and a clock far off finds every one invalid: the
@@ -376,9 +435,10 @@ verified at may not be the time, so:
 
 The server a key exchange names for NTP (RFC 8915 section 4.1.7) reaches
 the journal and the resolver. It is checked where it is read: an IP
-address, or a host name by the rule the configuration names its own
-servers by (`atomos_ntp::key_exchange::host_name`), and the answer is
-refused otherwise.
+address, or a host name by the one rule every crate holds a host's name
+to (`atomos_dns::name::is_host_name`, whose top label is never a number,
+so that neither `127.1` nor `0x7f.1` names a host; amended 2026-12-25,
+ntpsound), and the answer is refused otherwise.
 
 The owner decided this on 2026-12-22 (voice: "no Roughtime"), against the
 alternative put to him the same morning, a Roughtime bootstrap
@@ -470,25 +530,31 @@ address no network is served on. `IPAddressAllow=` names the served
 networks and `IPAddressDeny=any` the rest, said twice with the firewall,
 as chrony's `allow` lines were.
 
-**What it answers with** is what the time service knows: the status record
-(`/run/atomos-time/status`, still no listener) holds, besides what it held,
+**What it answers with** is what the time service knows, followed over
+its interface (*The interface*; amended 2026-12-24, D-20261224-1329-4:
+before, the status record `/run/atomos-time/status`, read again at most
+once a second): `Watch` says, besides the clock's standing and sources,
 what a server says of its clock by RFC 5905 section 7.3 -- the stratum it
 answers with, the reference ID of its system peer, the root delay and the
-root dispersion at the last update (the estimate's own standard deviation
-at its moment, grown by PHI to the record's -- its moment a reading of the
+root dispersion at the last update (five of the estimate's own standard
+deviations at its moment, a bound as RFC 5905 has it -- one deviation
+until 2026-12-25, decision 0153's amendment -- grown by PHI to the
+record's -- its moment a reading of the
 clock, moved with a step, so that a step never counts as time elapsed;
 the estimate's frequency variance is not extrapolated, as that of filters
 still starting is no bound: grown so, the record said 7.07 times every
 step), that update's time and the leap second
-announced -- written by `synchronise` after every poll. `serve` reads it
-again at most once a second and adds to the root dispersion the clock's
-dispersion since the update (PHI, 15 parts per million). The recorded
-root dispersion holds the offset still to be slewed, as RFC 5905's clock
+announced -- published by `synchronise` after every round. `serve` keeps
+the newest it was told and adds to the root dispersion the clock's
+dispersion since the update (PHI, 15 parts per million). The root
+dispersion said holds the offset still to be slewed, as RFC 5905's clock
 update adds it, so that a clock found far off after it was set -- a
-virtual machine paused for long -- reads as far off as it is. A record that
-is missing, unreadable, says the clock is not synchronised, is stale, is
-dated more than a second ahead of the clock (written before the clock was
-set back, it would otherwise never grow stale), or puts the root distance (half the root delay and the root dispersion) past
+virtual machine paused for long -- reads as far off as it is. While it
+holds none -- none said yet, or the service stopped with its socket --
+and where the one it holds says the clock is not synchronised, is stale,
+is dated more than a second ahead of the clock (taken before the clock
+was set back, it would otherwise never grow stale), or puts the root
+distance (half the root delay and the root dispersion) past
 RFC 5905's MAXDIST, 1 second (section 7.2), is answered with the alarm (leap indicator 3, stratum 0 on the wire), which
 no client takes the time from -- a router never serves a clock it does not
 know set.

@@ -29,6 +29,7 @@ use std::time::{Duration, Instant};
 
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::Test;
+use atomos_desktop_testkit::main_loop;
 use atomos_testkit::timeout::Timeout;
 use atomos_text_editor::document::{Document, LARGE, LARGEST, LONG_LINE, LargeFileMode, refusal};
 use atomos_text_editor::messages::{self, translated};
@@ -659,19 +660,12 @@ fn milliseconds(duration: Duration) -> String {
     format!("{:.2}", duration.as_secs_f64() * 1000.0)
 }
 
-/// Runs the main loop until `done`, within [`STEP`].
+/// Runs the main loop until `done`, within [`STEP`], dispatching nothing
+/// after: blocked in its poll, woken by the dispatch that tells of it
+/// (`atomos_desktop_testkit::main_loop::waited`).
 fn within_step(what: &str, done: impl Fn() -> bool) {
-    let within = atomos_testkit::own_time::Within::new(STEP.duration());
-    let context = glib::MainContext::default();
-    while !done() {
-        assert!(!within.passed(), "{what} took longer than {STEP:?}'s bound");
-        if !context.iteration(false) {
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "debt (ci/pauses.tsv): the main context turned, every 1 ms while idle, until it holds; the event it should wait on instead: iteration(true), its timeout a source of the remaining bound"
-            )]
-            std::thread::sleep(Duration::from_millis(1));
-        }
+    if let Err(missed) = main_loop::waited(STEP, done) {
+        panic!("{what} {}", said(&missed));
     }
 }
 
@@ -750,9 +744,10 @@ fn frames_after(window: &Window, action: impl FnOnce()) -> Frames {
     let start = Instant::now();
     action();
     window.queue_draw();
-    within_step("a frame", || {
-        start.elapsed() >= watched && !painted.borrow().is_empty()
-    });
+    // The refreshes watched are the case's window: the frames drawn in it
+    // are its subject, the window run on the main loop's own timer.
+    main_loop::ran_for(watched.saturating_sub(start.elapsed()));
+    within_step("a frame", || !painted.borrow().is_empty());
     clock.disconnect(before);
     clock.disconnect(after);
     let painted = painted.borrow();

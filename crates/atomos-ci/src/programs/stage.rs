@@ -195,7 +195,7 @@ fn waited(child: &mut std::process::Child) -> Result<Exit, std::io::Error> {
         // Its end learnt without reaping it, as an orphan's is.
         let ended = waitid(WaitId::All, WaitIdOptions::EXITED | WaitIdOptions::NOWAIT)?;
         if ended == program {
-            return child.wait().map(Exit::of);
+            return crate::reaper::reaped_once_ended(child);
         }
         // An orphan handed over while the program runs, ended: reaped.
         // (Without `WNOHANG` the kernel names a child, never none.)

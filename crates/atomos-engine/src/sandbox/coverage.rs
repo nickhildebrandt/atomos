@@ -4,9 +4,9 @@
 //! with `--cfg=coverage`): keep the record of what the programs' process ran.
 //!
 //! That process stands in the sandbox's own `/dev` as it ends, so that its
-//! record is not the image's ([`runner`](super::runner)) -- and so it was nobody's, and what
-//! it does before the programs start went unmeasured. So a file system of its
-//! own, nothing of the host's in it, is mounted in
+//! record is not the image's ([`runner`](super::runner)) -- and so it was
+//! nobody's, and what it does before the programs start went unmeasured. So
+//! a file system of its own, nothing of the host's in it, is mounted in
 //! that `/dev` for the record, and the process told to write there; once it
 //! has ended, this process copies the records out to where the build keeps
 //! its own. Nothing of the host is writable from inside: a program in the
@@ -16,7 +16,7 @@
 use std::ffi::OsStr;
 use std::path::Path;
 
-use super::OrUnavailable as _;
+use super::{At as _, OrUnavailable as _};
 
 /// Where in the sandbox's own `/dev` the records are written.
 const PLACE: &str = ".coverage";
@@ -31,10 +31,7 @@ pub(super) const LARGEST: u64 = 256 << 20;
 /// measuring, and an empty place costs nothing.
 pub(super) fn mounted_in(dev: &Path) -> Result<(), super::Error> {
     let place = dev.join(PLACE);
-    std::fs::create_dir(&place).map_err(|source| super::Error::Io {
-        path: place.display().to_string(),
-        source,
-    })?;
+    std::fs::create_dir(&place).at(place.display())?;
     atomos_syscall::mount::mount(
         "tmpfs",
         &place,
@@ -45,6 +42,24 @@ pub(super) fn mounted_in(dev: &Path) -> Result<(), super::Error> {
         c"mode=0700,size=512m,nr_inodes=64",
     )
     .or_unavailable("the coverage records' place could not be made in /dev")
+}
+
+/// The records' place in `merged`'s `/dev` seen at `/dev/.coverage` in
+/// the programs' process's own mount table from before its root changes
+/// as well: its record is named for where the place is once the tree is
+/// the root ([`as_the_runner_writes_it`]), and a process that fails
+/// before that -- refusing a link where `/proc` goes, say -- writes it
+/// there as it ends too, rather than into the build machine's `/dev`,
+/// where nothing is, and the lines it ran count. The sandbox's own
+/// `/dev` over the machine's, and the place over its own mount point
+/// there: a bind takes no mount below its source with it.
+pub(super) fn reachable_before_the_root(merged: &Path) -> Result<(), super::Error> {
+    let dev = merged.join("dev");
+    atomos_syscall::mount::mount_bind(&dev, "/dev")
+        .and_then(|()| {
+            atomos_syscall::mount::mount_bind(&dev.join(PLACE), &Path::new("/dev").join(PLACE))
+        })
+        .or_unavailable("the coverage records' place could not be reached before the root")
 }
 
 /// The record's name, as the programs' process standing in `/dev` reaches
@@ -123,5 +138,104 @@ pub(super) fn copied(place: &Path, directory: &Path) {
             continue;
         };
         let _ = std::io::copy(&mut file.take(LARGEST), &mut out);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    /// A directory of the test's own, gone when the test is.
+    fn fresh(name: &str) -> tempfile::TempDir {
+        tempfile::Builder::new()
+            .prefix(&format!("atomos-{name}-"))
+            .tempdir()
+            .expect("a directory of the test's own")
+    }
+
+    fn names(directory: &Path) -> Vec<String> {
+        let mut names: Vec<String> = std::fs::read_dir(directory)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        names
+    }
+
+    #[test]
+    fn only_regular_records_of_a_bounded_size_are_copied_out() {
+        let temporary = fresh("records-copied");
+        let root = temporary.path();
+        let (place, into) = (root.join("place"), root.join("into"));
+        std::fs::create_dir(&place).unwrap();
+        std::fs::create_dir(&into).unwrap();
+        std::fs::write(place.join("ran.profraw"), b"counts").unwrap();
+        std::fs::write(place.join("notes.txt"), b"not a record").unwrap();
+        std::fs::write(root.join("outside"), b"the host's").unwrap();
+        std::os::unix::fs::symlink(root.join("outside"), place.join("link.profraw")).unwrap();
+        std::fs::create_dir(place.join("directory.profraw")).unwrap();
+        std::fs::File::create(place.join("large.profraw"))
+            .unwrap()
+            .set_len(super::LARGEST + 1)
+            .unwrap();
+
+        super::copied(&place, &into);
+
+        let copied = names(&into);
+        assert_eq!(copied.len(), 1, "{copied:?}");
+        assert!(copied[0].starts_with("atomos-sandbox-"), "{copied:?}");
+        assert!(copied[0].ends_with(".profraw"), "{copied:?}");
+        assert_eq!(std::fs::read(into.join(&copied[0])).unwrap(), b"counts");
+    }
+
+    #[test]
+    fn the_records_go_beside_the_profile_and_nowhere_without_one() {
+        let temporary = fresh("records-out");
+        let root = temporary.path();
+        let (dev, into) = (root.join("dev"), root.join("into"));
+        std::fs::create_dir_all(dev.join(".coverage")).unwrap();
+        std::fs::create_dir(&into).unwrap();
+        std::fs::write(dev.join(".coverage/ran.profraw"), b"counts").unwrap();
+
+        // No record named: nothing is copied.
+        super::copied_out(&dev, None);
+        assert_eq!(names(&into), [] as [String; 0]);
+        // Named: the record lands beside it.
+        let profile = into.join("atomos-1-2.profraw");
+        super::copied_out(&dev, Some(profile.as_os_str()));
+        let copied = names(&into);
+        assert_eq!(copied.len(), 1, "{copied:?}");
+        assert_eq!(std::fs::read(into.join(&copied[0])).unwrap(), b"counts");
+    }
+
+    #[test]
+    fn records_with_nowhere_to_go_or_no_place_are_left() {
+        let temporary = fresh("records-left");
+        let root = temporary.path();
+        let place = root.join("place");
+        std::fs::create_dir(&place).unwrap();
+        std::fs::write(place.join("ran.profraw"), b"counts").unwrap();
+
+        // A directory that is not there takes nothing, and says nothing.
+        super::copied(&place, &root.join("missing"));
+        assert!(!root.join("missing").exists());
+        // Neither does a place that is not there.
+        super::copied(&root.join("no-place"), &root);
+        assert_eq!(names(&root), ["place"]);
+    }
+
+    #[test]
+    fn the_place_is_refused_where_dev_is_missing_or_mounting_is_not_allowed() {
+        let temporary = fresh("records-mounted");
+        let root = temporary.path();
+        assert!(matches!(
+            super::mounted_in(&root.join("missing")),
+            Err(crate::sandbox::Error::Io { path, .. }) if path.ends_with("missing/.coverage")
+        ));
+        // The tests run unprivileged, outside a namespace of their own.
+        assert!(matches!(
+            super::mounted_in(&root),
+            Err(crate::sandbox::Error::Unavailable { why }) if why.contains("coverage records")
+        ));
     }
 }

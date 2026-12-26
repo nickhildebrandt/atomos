@@ -252,6 +252,7 @@ mod tests {
     use super::{Handed, Handing, PIECE, Request, Source, bounded};
     use crate::manifest::Part;
 
+    /// Verifies: REQ-UPDATE-100. Technique: syntax, partition. Oracle: specification.
     #[test]
     fn the_writer_may_ask_for_the_manifest_and_a_version_s_three_files_alone() {
         assert_eq!(
@@ -322,6 +323,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-SIGN-89. Technique: boundary, fault-injection. Oracle: specification.
     #[test]
     fn the_manifest_is_read_whole_up_to_its_bound_and_refused_beyond_it() {
         let source = Holding(Some(b"atomos-update\n"));
@@ -342,6 +344,7 @@ mod tests {
         assert_eq!(unreached.kind(), std::io::ErrorKind::ConnectionRefused);
     }
 
+    /// Verifies: REQ-UPDATE-17. Technique: partition, fault-injection. Oracle: specification.
     #[test]
     fn a_file_is_handed_in_pieces_and_read_whole_only_to_its_last() {
         let file: Vec<u8> = (0..=u8::MAX).cycle().take(PIECE * 2 + 3).collect();

@@ -228,6 +228,98 @@ fn bert_released() -> (Workspace, String, [u8; 32]) {
     (at, name, statement)
 }
 
+/// Requirement: the owner, 2026-12-24 14:52, and the review of 12-24,
+/// finding 3 -- a release that waits for another signature and goes past a
+/// limit as well shows the one who signs past which limit, how many and
+/// since when, and that the signature acknowledges it: with a second
+/// person's it passes planned and raises no alert. Technique: equivalence
+/// partitioning, a release past a limit not yet executed beside the one
+/// executed and open (`a_publication_past_a_limit_is_said_first...`).
+/// Oracle: the owner's words, "until a second person has acknowledged it".
+#[test]
+fn a_release_past_a_limit_that_waits_for_the_recovery_key_says_the_signature_acknowledges_it() {
+    let (at, name) = project_of_ada("pastwaiting");
+    let ada = opened(&common::administrator_key(&at));
+    let to = at.join("atomos.project.keys");
+    let ada_alone = vec![administrator("ada", ada.public().expect("public"))];
+    let declared = |administrators: Vec<Administrator>| Declared {
+        recovery: Some(recovery_of(&at)),
+        limits: atomos_brake::limits::Limits::default().with(
+            Class::Publications,
+            atomos_brake::limits::Scope::Actor,
+            atomos_brake::limits::Limit { hour: 1, day: 9 },
+        ),
+        ..Declared::administrators(administrators)
+    };
+    published(
+        (&to, &name),
+        ("manifest.before", "20261216T0000Z"),
+        declared(ada_alone.clone()),
+        &ada,
+    );
+    let mut with_bert = ada_alone;
+    with_bert.push(administrator(
+        "bert",
+        PrivateKey::generate()
+            .expect("a key")
+            .public()
+            .expect("public"),
+    ));
+    let statement = published(
+        (&to, &name),
+        ("manifest", "20261216T0100Z"),
+        declared(with_bert),
+        &ada,
+    );
+    // Ada published the version before a moment ago: this one is her
+    // second within the hour.
+    let mut record = atomos_brake::ledger::Ledger::default();
+    record
+        .append(
+            read_now(),
+            atomos_brake::ledger::Record::Act(atomos_brake::ledger::Acted {
+                class: Class::Publications,
+                actor: "ada".to_owned(),
+                weight: 1,
+                objects: vec!["20261216T0000Z".to_owned()],
+                statement: [7; 32],
+                outcome: atomos_brake::ledger::Outcome::Executed,
+            }),
+        )
+        .expect("appended");
+    let records = at.join("atomos.project.brake");
+    std::fs::create_dir_all(&records).expect("made");
+    std::fs::write(records.join(format!("{name}.ledger")), record.text()).expect("recorded");
+    let (ok, said) = run(
+        &at,
+        &[
+            "--yes",
+            "approve",
+            &hex::encode(statement),
+            "--because",
+            "bert joins the team",
+        ],
+        &[PHRASE],
+    );
+    assert!(ok, "{said}");
+    assert!(
+        says_whole(&said, "the actor's limit of 1 in the last hour, at 2")
+            && says_whole(
+                &said,
+                "1 publications by ada (20261216T0100Z): the actor's 2 in the last hour of a \
+                 limit of 1"
+            )
+            && says_whole(
+                &said,
+                "that it goes past its limit: with a second person's signature it passes \
+                 planned, and raises no alert"
+            )
+            && says_whole(&said, "the recovery key's signature"),
+        "{said}"
+    );
+    assert!(!says_whole(&said, "its alert, open since"), "{said}");
+}
+
 #[test]
 fn a_second_administrator_is_admitted_to_a_project_of_one_with_the_recovery_key() {
     let (at, name, statement) = bert_released();
@@ -433,6 +525,20 @@ fn three_granted(label: &str) -> (Workspace, String, [u8; 32]) {
 /// recorded in the project's record as a machine blocks it: three grants
 /// to a project of one want the recovery key.
 fn recorded_blocked(at: &Path, name: &str, statement: [u8; 32]) {
+    recorded_as(
+        at,
+        (name, statement),
+        &atomos_brake::ledger::Outcome::Blocked(atomos_brake::ledger::Block::Consent),
+    );
+}
+
+/// The publication of `name` under `at`'s `published`, of `statement`,
+/// recorded in the project's record with `outcome`.
+fn recorded_as(
+    at: &Path,
+    (name, statement): (&str, [u8; 32]),
+    outcome: &atomos_brake::ledger::Outcome,
+) {
     let to = at.join("atomos.project.keys");
     let manifest = atomos_update::manifest::read(
         &std::fs::read(to.join(name).join("published").join("manifest")).expect("the manifest"),
@@ -454,20 +560,8 @@ fn recorded_blocked(at: &Path, name: &str, statement: [u8; 32]) {
             version: &manifest.version,
             declared: &manifest.declared,
         },
-        &[],
     );
-    let now = atomos_brake::clock::Reading {
-        wall: i64::try_from(
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .expect("after 1970")
-                .as_millis(),
-        )
-        .expect("in range"),
-        synchronised: true,
-        boot: None,
-        tpm: None,
-    };
+    let now = read_now();
     for act in &acts {
         ledger
             .append(
@@ -478,9 +572,7 @@ fn recorded_blocked(at: &Path, name: &str, statement: [u8; 32]) {
                     weight: act.weight,
                     objects: act.objects.clone(),
                     statement,
-                    outcome: atomos_brake::ledger::Outcome::Blocked(
-                        atomos_brake::ledger::Block::Consent,
-                    ),
+                    outcome: outcome.clone(),
                 }),
             )
             .expect("appended");
@@ -488,6 +580,22 @@ fn recorded_blocked(at: &Path, name: &str, statement: [u8; 32]) {
     let records = at.join("atomos.project.brake");
     std::fs::create_dir_all(&records).expect("made");
     std::fs::write(records.join(format!("{name}.ledger")), ledger.text()).expect("recorded");
+}
+
+/// The wall clock now, synchronised, as the project's record reads it.
+fn read_now() -> atomos_brake::clock::Reading {
+    atomos_brake::clock::Reading {
+        wall: i64::try_from(
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("after 1970")
+                .as_millis(),
+        )
+        .expect("in range"),
+        synchronised: true,
+        boot: None,
+        tpm: None,
+    }
 }
 
 #[test]
@@ -502,6 +610,225 @@ fn what_is_blocked_is_said_first_by_every_run() {
     assert!(
         shown.contains(&format!("ALERT: {}", &alert[name.len() + 2..])),
         "{shown}"
+    );
+}
+
+/// The project's record of the machine `name` in `at`.
+fn brake_record(at: &Path, name: &str) -> atomos_brake::ledger::Ledger {
+    atomos_brake::ledger::Ledger::read(
+        &std::fs::read(
+            at.join("atomos.project.brake")
+                .join(format!("{name}.ledger")),
+        )
+        .expect("the record"),
+    )
+    .expect("it reads")
+}
+
+/// A project of ada alone, with its recovery key and one publication an
+/// hour, whose record holds two publications of ada's past a limit and
+/// open: one replaced since and kept nowhere, and the one in place after
+/// it, the second within the hour -- the directory, the project's name,
+/// and the two statements, the one in place first.
+fn two_open(name: &str) -> (Workspace, String, [u8; 32], [u8; 32]) {
+    let (at, name) = project_of_ada(name);
+    let ada = opened(&common::administrator_key(&at));
+    let to = at.join("atomos.project.keys");
+    let ada_alone = || Declared {
+        recovery: Some(recovery_of(&at)),
+        limits: atomos_brake::limits::Limits::default().with(
+            Class::Publications,
+            atomos_brake::limits::Scope::Actor,
+            atomos_brake::limits::Limit { hour: 1, day: 9 },
+        ),
+        ..Declared::administrators(vec![administrator("ada", ada.public().expect("public"))])
+    };
+    published(
+        (&to, &name),
+        ("manifest.before", "20261216T0000Z"),
+        ada_alone(),
+        &ada,
+    );
+    let statement = published(
+        (&to, &name),
+        ("manifest", "20261216T0100Z"),
+        ada_alone(),
+        &ada,
+    );
+    recorded_as(
+        &at,
+        (&name, statement),
+        &atomos_brake::ledger::Outcome::Exceeded,
+    );
+    let earlier = [7; 32];
+    let recorded = brake_record(&at, &name);
+    let first = recorded.entries()[0].at;
+    let mut record = atomos_brake::ledger::Ledger::default();
+    record
+        .append(
+            first,
+            atomos_brake::ledger::Record::Act(atomos_brake::ledger::Acted {
+                class: Class::Publications,
+                actor: "ada".to_owned(),
+                weight: 1,
+                objects: vec!["20261215T2300Z".to_owned()],
+                statement: earlier,
+                outcome: atomos_brake::ledger::Outcome::Exceeded,
+            }),
+        )
+        .expect("appended");
+    for entry in recorded.entries() {
+        record
+            .append(entry.at, entry.record.clone())
+            .expect("appended");
+    }
+    std::fs::write(
+        at.join("atomos.project.brake")
+            .join(format!("{name}.ledger")),
+        record.text(),
+    )
+    .expect("recorded");
+    (at, name, statement, earlier)
+}
+
+/// `atomos approve <statement>` in `at` with the recovery key, from its
+/// file, with `because` -- whether it went well, and what it said.
+fn recovering(at: &Path, statement: [u8; 32], because: &[&str]) -> (bool, String) {
+    let hex = hex::encode(statement);
+    let mut arguments = vec![
+        "--yes",
+        "approve",
+        &hex,
+        "--recovery",
+        "--recovery-key-file",
+        "recovery.txt",
+    ];
+    arguments.extend_from_slice(because);
+    run(at, &arguments, &[])
+}
+
+const BECAUSE: &str = "the night's break-in, looked at in the morning";
+
+/// Requirement: the owner, 2026-12-24 14:52; REQ-UPDATE-114, 192 -- a
+/// publication an owner made past a limit is said first by every run
+/// until a second person acknowledges it -- never its signer: in a project
+/// of one, the recovery key (the security review, finding 3) -- and
+/// `atomos approve` acknowledges it: the alert closed in the project's
+/// record, the approval written beside the publication for the machine.
+/// Technique: scenario, state transition. Oracle: the owner's words,
+/// "until a second person has acknowledged it".
+#[test]
+fn a_publication_past_a_limit_is_said_first_until_a_second_person_acknowledges_it() {
+    let (at, name, statement, earlier) = two_open("acknowledged");
+    let open = |statement: [u8; 32]| {
+        format!(
+            "{name}: 1 publications by ada executed past its limit, open until a second \
+             administrator acknowledges it -- `atomos approve {}`",
+            hex::encode(statement)
+        )
+    };
+    let (_, said) = run(&at, &["validate"], &[]);
+    assert!(said.contains(&open(statement)), "{said}");
+    assert!(said.contains(&open(earlier)), "{said}");
+    // Its signer's own signature: no second person's, nothing closed.
+    let (ok, said) = run(
+        &at,
+        &[
+            "--yes",
+            "approve",
+            &hex::encode(statement),
+            "--because",
+            BECAUSE,
+        ],
+        &[PHRASE],
+    );
+    assert!(ok, "{said}");
+    assert!(
+        says_whole(&said, "Approval awaiting another signature")
+            && says_whole(&said, "a second person's signature"),
+        "{said}"
+    );
+    // Shown before it was signed: how many, past which limit, since when,
+    // and that the signature acknowledges it (the review, finding 3).
+    assert!(
+        says_whole(
+            &said,
+            "1 publications by ada (20261216T0100Z): the actor's 2 in the last hour of a \
+             limit of 1"
+        ) && says_whole(&said, "the actor's limit of 1 in the last hour, at 2")
+            && says_whole(&said, "the first of them in the last day")
+            && says_whole(
+                &said,
+                "its alert, open since it was executed past its limit"
+            ),
+        "{said}"
+    );
+    assert_eq!(brake_record(&at, &name).unacknowledged().len(), 2);
+    // The recovery key's, co-signing: acknowledged.
+    let (ok, said) = recovering(&at, statement, &[]);
+    assert!(ok, "{said}");
+    assert!(said.contains("now acknowledged"), "{said}");
+    let ledger = brake_record(&at, &name);
+    assert_eq!(
+        ledger.entries().last().map(|entry| &entry.record),
+        Some(&atomos_brake::ledger::Record::Acknowledged {
+            statement,
+            by: vec!["ada".to_owned(), "+recovery".to_owned()],
+        })
+    );
+    assert_eq!(ledger.unacknowledged().len(), 1);
+    let (_, said) = run(&at, &["validate"], &[]);
+    assert!(!said.contains(&open(statement)), "{said}");
+    // Beside the publication, for the machine's next pass to ask for.
+    let directory = at.join("atomos.project.keys").join(&name).join("published");
+    assert_eq!(
+        approval_beside(&directory, statement).approval.statements[0].digest,
+        statement
+    );
+}
+
+/// Requirement: REQ-UPDATE-114 -- `atomos approve` acknowledges a
+/// publication the record holds open after a later one replaced it, by
+/// the acts the record holds (the security review, finding 2), several
+/// open on one machine at once (its second pass, finding 4), each held to
+/// the version in place -- none kept before it needed (finding 3) -- and
+/// refuses a statement neither kept nor open. Technique: scenario,
+/// equivalence partitioning of where a statement is. Oracle: the alert,
+/// which names the statement to approve.
+#[test]
+fn a_publication_replaced_since_is_acknowledged_as_the_record_holds_it() {
+    let (at, name, statement, earlier) = two_open("replaced");
+    let directory = at.join("atomos.project.keys").join(&name).join("published");
+    std::fs::remove_file(directory.join("manifest.before")).expect("taken away");
+    let (ok, said) = recovering(
+        &at,
+        earlier,
+        &[&hex::encode(statement), "--because", BECAUSE],
+    );
+    assert!(ok, "{said}");
+    assert!(
+        said.contains("past a limit and replaced since") && said.contains("now acknowledged"),
+        "{said}"
+    );
+    let ledger = brake_record(&at, &name);
+    for statement in [earlier, statement] {
+        assert_eq!(
+            ledger.acknowledged(&statement),
+            Some(["+recovery".to_owned()].as_slice())
+        );
+    }
+    assert_eq!(
+        ledger.unacknowledged(),
+        Vec::<&atomos_brake::ledger::Acted>::new()
+    );
+    let named = approval_beside(&directory, earlier).approval.statements[0]
+        .acts
+        .clone();
+    assert_eq!(named[0].objects, ["20261215T2300Z"]);
+    let (ok, said) = recovering(&at, [9; 32], &["--because", BECAUSE]);
+    assert!(
+        !ok && said.contains("no machine's record holds it open"),
+        "{said}"
     );
 }
 
@@ -643,7 +970,7 @@ fn an_approval_is_refused_for_what_it_cannot_count_or_read() {
     refused(&["--machine", "other"], "is no machine of");
     let other = at.join("other-keys");
     std::fs::create_dir_all(other.join("published")).expect("made");
-    std::fs::copy(
+    atomos_testkit::mode::copied(
         to.join(&name).join("published").join("manifest"),
         other.join("published/manifest"),
     )
@@ -743,15 +1070,11 @@ fn an_approval_that_cannot_be_written_or_put_in_place_is_said() {
     // nothing written. Root writes into any directory: only where this is
     // not root.
     if !atomos_syscall::process::geteuid().is_root() {
-        use std::os::unix::fs::PermissionsExt as _;
-
-        std::fs::set_permissions(&directory, std::fs::Permissions::from_mode(0o500))
-            .expect("read-only");
+        atomos_testkit::mode::set(&directory, 0o500).expect("read-only");
         let mut arguments = vec![hex.as_str()];
         arguments.extend(recovered);
         let (ok, said) = approving(&at, &ada, &arguments);
-        std::fs::set_permissions(&directory, std::fs::Permissions::from_mode(0o700))
-            .expect("writable again");
+        atomos_testkit::mode::set(&directory, 0o700).expect("writable again");
         assert!(!ok && said.contains("writing "), "{said}");
     }
     // A release held back, complete with the recovery key, over a

@@ -8,11 +8,10 @@
 //! session's do: each made by a `pw-cli` of its own and destroyed with that
 //! client as it quits.
 
-use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Stdio};
-use std::time::Duration;
 
+use atomos_syscall::fs::inotify::WatchFlags;
 use atomos_syscall_process::process::{Pid, Signal, kill_process};
 use atomos_testkit::bus::{CLOSED, SESSION_BUS};
 use atomos_testkit::timeout::Timeout;
@@ -118,8 +117,7 @@ impl Daemon {
     /// The daemon stopped, its socket gone and its directory kept: a server
     /// that went away.
     pub(crate) fn stop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+        atomos_testkit::run::stopped(&mut self.child);
         let _ = std::fs::remove_file(self.socket());
     }
 
@@ -151,21 +149,26 @@ impl Daemon {
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&std::io::Error::from(error))));
     }
 
-    /// Waits for the socket to accept, within the bound of an answer.
+    /// Waits until the `PulseAudio` server says it listens on its socket,
+    /// within the bound of an answer: its word in the daemon's log, looked
+    /// for again each time the kernel says the log was written to. The
+    /// server says it once `listen(2)` returned (PipeWire 1.4.2,
+    /// module-protocol-pulse's `start_unix_server`: bind, listen, then
+    /// "listening on unix:<path>", an informational message), after which a
+    /// client is never refused -- never as its socket's file is made, at
+    /// `bind(2)`, before it listens.
     fn accepting(&self) {
-        let within = atomos_testkit::own_time::Within::new(Timeout::Answer.duration());
-        while UnixStream::connect(self.socket()).is_err() {
-            assert!(
-                !within.passed(),
-                "the PulseAudio socket did not accept in time: {}",
-                self.log()
-            );
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "debt (ci/pauses.tsv): PulseAudio's socket accepting, a connect tried every 20 ms; the event it should wait on instead: the socket's creation in its directory, inotify's IN_CREATE, then one connect"
-            )]
-            std::thread::sleep(Duration::from_millis(20));
-        }
+        let listening = format!("listening on unix:{}", self.socket().display());
+        assert!(
+            atomos_testkit::watched::until(
+                self.directory.path(),
+                WatchFlags::MODIFY,
+                Timeout::Answer,
+                || self.log().lines().any(|line| line.ends_with(&listening)),
+            ),
+            "the PulseAudio server did not say it listens in time: {}",
+            self.log()
+        );
     }
 
     /// The `PulseAudio` server's socket.
@@ -195,6 +198,8 @@ fn spawned(directory: &Path, configuration: &Path) -> Child {
         .env_remove("PIPEWIRE_REMOTE")
         .env_remove("PULSE_SERVER")
         .env(SESSION_BUS, CLOSED)
+        // Its informational messages, the word that it listens among them.
+        .env("PIPEWIRE_DEBUG", "3")
         .stdin(Stdio::null())
         .stdout(log)
         .stderr(errors)
@@ -256,16 +261,13 @@ impl Drop for Device {
         }
         // Its end is told by its pidfd; past an answer's bound, it is
         // killed below.
-        let _ =
-            atomos_testkit::processes::ended_within(self.child.id(), Timeout::Answer.duration());
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+        let _ = atomos_testkit::processes::ended_within(self.child.id(), Timeout::Answer);
+        atomos_testkit::run::stopped(&mut self.child);
     }
 }
 
 impl Drop for Daemon {
     fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+        atomos_testkit::run::stopped(&mut self.child);
     }
 }

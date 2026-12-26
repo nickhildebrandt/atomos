@@ -735,6 +735,7 @@ mod tests {
         )
     }
 
+    /// Verifies: REQ-SIGN-103. Technique: partition. Oracle: relation.
     #[test]
     fn a_signed_manifest_reads_back_as_it_was_written() {
         let key = PrivateKey::generate().expect("a key");
@@ -769,6 +770,7 @@ mod tests {
         assert_eq!(read_twice.text(), twice);
     }
 
+    /// Verifies: REQ-UPDATE-124. Technique: partition. Oracle: specification.
     #[test]
     fn a_barrier_s_requirement_is_signed_and_read_back() {
         let key = PrivateKey::generate().expect("a key");
@@ -795,6 +797,7 @@ mod tests {
         assert!(manifest().statement().contains("\nrequires none\n"));
     }
 
+    /// Verifies: REQ-SIGN-91, REQ-SIGN-103. Technique: syntax. Oracle: specification.
     #[test]
     fn a_signature_of_a_scheme_atomos_does_not_know_is_refused_where_it_is() {
         let key = PrivateKey::generate().expect("a key");
@@ -828,6 +831,7 @@ mod tests {
         ));
     }
 
+    /// Verifies: REQ-UPDATE-29. Technique: exhaustive. Oracle: specification.
     #[test]
     fn each_part_has_its_file_and_its_bound() {
         let version = "20261213T1200Z";
@@ -846,6 +850,7 @@ mod tests {
         assert_eq!(manifest().held(Part::Verity).bytes, 8192);
     }
 
+    /// Verifies: REQ-SIGN-91, REQ-SIGN-89. Technique: partition. Oracle: specification.
     #[test]
     fn a_manifest_with_no_signature_is_refused_as_unsigned() {
         let statement = manifest().statement();
@@ -866,6 +871,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-SIGN-103. Technique: syntax. Oracle: specification.
     #[test]
     fn every_line_is_read_only_in_its_one_way_of_being_written() {
         let key = PrivateKey::generate().expect("a key");
@@ -955,6 +961,7 @@ mod tests {
         assert!(matches!(read(b""), Err(Error::Line { line: 1, .. })));
     }
 
+    /// Verifies: REQ-SIGN-104, REQ-SIGN-103. Technique: syntax. Oracle: specification.
     #[test]
     fn the_hardware_lines_are_read_by_their_keys_each_in_its_one_way() {
         let key = PrivateKey::generate().expect("a key");
@@ -1004,6 +1011,8 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-UPDATE-93, REQ-SIGN-103. Technique: syntax, partition.
+    /// Oracle: specification.
     #[test]
     fn a_build_s_declaration_reads_back_as_it_was_written_and_nothing_else() {
         let declared = manifest().declared;
@@ -1112,6 +1121,7 @@ mod tests {
 
     proptest::proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: REQ-SIGN-103. Technique: property. Oracle: invariant (no panic).
         #[test]
         fn any_bytes_read_as_a_manifest_or_are_refused(bytes: Vec<u8>) {
             // §7: a reader of what the network hands it panics on nothing.
@@ -1132,6 +1142,7 @@ mod tests {
             );
         }
 
+        /// Verifies: REQ-SIGN-103. Technique: property. Oracle: relation (the round trip).
         #[test]
         fn what_reads_is_what_its_statement_says(
             project in "[a-z][a-z0-9-]{0,20}[a-z0-9]",

@@ -10,6 +10,8 @@
 //! usual harness.
 
 mod common;
+#[path = "sandbox/held.rs"]
+mod held;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -69,9 +71,9 @@ const WITNESS: &str = "__witness";
 /// kept from run to run keeps as an id of the range (QA, 2026-12-22, uid
 /// 100997 under `root/base/run/systemd/netif`).
 const OWNED_BY_THE_RANGE: &str = "busybox mkdir -p /run/systemd/netif/links \
-     && echo up > /run/systemd/netif/state \
-     && busybox chown -R 997:997 /run/systemd/netif \
-     && busybox chmod 0755 /run/systemd/netif";
+   && echo up > /run/systemd/netif/state \
+   && busybox chown -R 997:997 /run/systemd/netif \
+   && busybox chmod 0755 /run/systemd/netif";
 
 /// What the program put in place of this one says, as a file.
 const ANOTHER_PROGRAM: &str = "#!/bin/sh\nexit 97\n";
@@ -106,7 +108,7 @@ const TESTS: &[(&str, Test)] = &[
     ),
     (
         "what a maintainer script gives an account it made is the account's, in the image \
-         and on the build machine",
+       and on the build machine",
         an_account_a_script_made,
     ),
     (
@@ -180,7 +182,7 @@ const TESTS: &[(&str, Test)] = &[
     ("a program asked a question answers it", answers),
     (
         "what a build hands its programs lasts from run to run and goes with it, and its pool \
-         stays",
+       stays",
         its_own_packages_last_the_build,
     ),
     (
@@ -216,6 +218,14 @@ const TESTS: &[(&str, Test)] = &[
         "a program that is not there is said to be not there",
         not_there,
     ),
+    (
+        "a record of what was staged that does not read stops the run, saying why",
+        a_record_that_does_not_read,
+    ),
+    (
+        "a helper gone between two runs refuses the second, naming it",
+        a_helper_gone,
+    ),
     ("a machine that can run it says it is ready", ready),
     ("two builds at once keep their trees apart", side_by_side),
     (
@@ -233,22 +243,27 @@ const TESTS: &[(&str, Test)] = &[
     ),
     (
         "what the programs leave with the packages is nowhere in the image, with a cache or \
-         without",
+       without",
         downloads_nowhere,
     ),
     (
         "a command reaches the programs on no command line of the sandbox's own, any word \
-         carried",
+       carried",
         on_no_command_line,
     ),
     (
         "where every part of the sandbox carries a word of the command, each is found \
-         carrying it",
+       carrying it",
         a_command_line_that_carries_is_found,
     ),
     (
         "a sandbox that ends before it has a namespace is heard of as it ends, saying how",
         stopped_before_its_namespace,
+    ),
+    (
+        "a run during which the layer below the programs changed keeps nothing, naming the \
+       change",
+        held::the_layer_below_changed,
     ),
     (
         "the programs see their own processes and nothing of the machine's, in either sandbox",
@@ -299,7 +314,7 @@ const TESTS: &[(&str, Test)] = &[
     ),
     (
         "a tree of the range's ids an earlier run left is taken away whole, and nothing a link \
-         in it leads to",
+       in it leads to",
         taken_away_whoever_owns_it,
     ),
     (
@@ -321,7 +336,7 @@ const TESTS: &[(&str, Test)] = &[
     ),
     (
         "a run's first process whose starter was killed before it could end with it runs \
-         nothing",
+       nothing",
         a_first_process_left_runs_nothing,
     ),
 ];
@@ -361,7 +376,7 @@ fn main() -> ExitCode {
     if !Path::new(SHELL).exists() {
         eprintln!(
             "{SHELL} is not installed, and the sandbox needs something to run: run \
-             ci/host-setup.sh"
+           ci/host-setup.sh"
         );
         return ExitCode::FAILURE;
     }
@@ -613,6 +628,8 @@ fn goes_in(work: &Path) {
     assert!(produced.exists("/etc/hostname"));
 }
 
+/// Verifies: REQ-PERM-34. Technique: partition. Oracle: specification (umask 022: 0755, 0644).
+///
 /// What the program did is what comes back, with the ownership it chose.
 /// A build started from a shell with an unusual umask makes the same image as
 /// any other: the programs inside run under Debian's.
@@ -632,6 +649,7 @@ fn whatever_the_umask(work: &Path) {
     assert_eq!(produced.read("/made/root").expect("written"), b"755\n");
 }
 
+/// Verifies: REQ-PERM-41. Technique: partition. Oracle: specification.
 fn comes_back(work: &Path) {
     let produced = run(
         work,
@@ -665,6 +683,8 @@ fn comes_back(work: &Path) {
     );
 }
 
+/// Verifies: REQ-PERM-41. Technique: scenario. Oracle: specification.
+///
 /// `su` as the programs do it: what the account makes is the account's --
 /// a directory, a file renamed into place the moment it is written, and what
 /// a process it leaves running makes after it is gone, ended or killed, and
@@ -723,6 +743,8 @@ fn somebody_else(work: &Path) {
     assert_eq!(produced.read("/home/id").expect("written"), b"42\n");
 }
 
+/// Verifies: REQ-PERM-41. Technique: partition. Oracle: specification.
+///
 /// A process started before its parent became somebody else is still root;
 /// a link given away keeps its owner where it is renamed to, one removed
 /// takes its owner along, and one renamed over leaves its owner behind; a name that is no UTF-8 is a name; and somebody who
@@ -846,6 +868,8 @@ fn a_pipe_given_away(work: &Path) {
     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
 }
 
+/// Verifies: REQ-PERM-41. Technique: scenario, boundary. Oracle: specification.
+///
 /// What a package's maintainer script does when it makes a system account:
 /// adds it, gives it a directory, writes there as it, and gives files to ids
 /// at both ends of the range -- `daemon`'s 1 and `nobody`'s 65534. Each owner
@@ -1013,6 +1037,8 @@ fn under_no_new_privs(work: &Path) {
     );
 }
 
+/// Verifies: REQ-PERM-41. Technique: partition. Oracle: specification.
+///
 /// A program that changed its root gives owners to paths in it -- an
 /// absolute link there leads to its root's file, not the tree's, and one that
 /// ends in a slash to a directory or nothing -- and the image keeps them.
@@ -1041,6 +1067,8 @@ fn a_root_of_its_own(work: &Path) {
     );
 }
 
+/// Verifies: REQ-PERM-41. Technique: partition. Oracle: specification.
+///
 /// The mode and the extended attribute come back on, and what raises a
 /// privilege does not come back at all.
 ///
@@ -1267,7 +1295,7 @@ fn fails_and_leaves_nothing(work: &Path) {
     let failed = run(
         work,
         "mkdir -p /var/lib/theirs && echo x > /var/lib/theirs/file && \
-         chown -R 42:42 /var/lib/theirs && exit 5",
+       chown -R 42:42 /var/lib/theirs && exit 5",
     );
     assert!(failed.is_err(), "a program that fails is a step that fails");
     let left: Vec<String> = std::fs::read_dir(work)
@@ -1336,7 +1364,7 @@ fn in_order(work: &Path) {
 /// since no command line carries them, a word the way in once could not --
 /// the marks the parts are told apart by -- is carried as any other.
 fn on_no_command_line(work: &Path) {
-    let seen = seen_while_held(work, &carried_in(work));
+    let seen = held::seen_while_held(work, &held::carried_in(work));
     assert!(
         seen.carrying.is_empty(),
         "a part of the sandbox carries a word of the command: {:?}",
@@ -1352,8 +1380,8 @@ fn on_no_command_line(work: &Path) {
 /// does carry the word -- in the path of its directory, which is on each
 /// one's command line -- each of the five is found carrying it.
 fn a_command_line_that_carries_is_found(work: &Path) {
-    let carried = carried_in(work);
-    let seen = seen_while_held(&work.join(&carried), &carried);
+    let carried = held::carried_in(work);
+    let seen = held::seen_while_held(&work.join(&carried), &carried);
     assert_eq!(seen.parts, 5, "{:?}", seen.carrying);
     assert_eq!(seen.carrying.len(), 5, "{:?}", seen.carrying);
 }
@@ -1434,140 +1462,6 @@ fn stopped_before_its_namespace(work: &Path) {
             assert!(refusal.contains("it said: no warden here"), "{refusal}");
         }
     }
-}
-
-/// The word [`on_no_command_line`] looks for, before what makes it this
-/// run's.
-const CARRIED: &str = "a-word-no-command-line-of-the-sandbox-carries";
-
-/// The word a run in `work` carries: [`CARRIED`] and the name of the run's
-/// own directory, which no other run in the same temporary directory has
-/// while this one runs, and a run in another only by a chance of one in
-/// 62^6 -- a second guard, behind finding the program by descent, against
-/// taking a program another run holds for this one's. Each part's command
-/// line names the directory, never [`CARRIED`] before it: the word stays
-/// one no part carries but where its directory is made to.
-fn carried_in(work: &Path) -> String {
-    let name = work.file_name().expect("a directory of its own");
-    format!("{CARRIED}-{}", name.to_string_lossy())
-}
-
-/// The name, in the programs' tree, of the pipe the program is held at.
-const HELD: &str = "/held";
-
-/// What was seen of the sandbox's processes while its program was held.
-struct Seen {
-    /// The parts of the sandbox running then.
-    parts: usize,
-    /// The command line of each part that carried the word, then or before.
-    carrying: Vec<Vec<String>>,
-}
-
-/// Every process this test started read while a program carrying `carried`
-/// runs in a sandbox in `work`.
-///
-/// Held, not timed: the program makes a pipe in its tree and waits to read
-/// a line from it, and the line is written from out here only once every
-/// process has been read -- so each part of the sandbox, which starts before
-/// the program and ends after it, is running while it is read, however
-/// loaded the machine. It is found among the processes this test started
-/// ([`atomos_testkit::processes`]), never among the machine's, where
-/// another run of this test holds a program of its own: by the word it
-/// carries, and its pipe through its root in `/proc`, as any process of the
-/// person building's can be.
-fn seen_while_held(work: &Path, carried: &str) -> Seen {
-    let sandbox = sandbox_in(work);
-    let directory = work.display().to_string();
-    let running = std::sync::atomic::AtomicBool::new(true);
-    std::thread::scope(|scope| {
-        let watching = scope.spawn(|| hold(&directory, carried, &running));
-        let ran = sandbox.ran(
-            with_a_shell(),
-            &[vec![
-                "/usr/bin/busybox".to_owned(),
-                "sh".to_owned(),
-                "-c".to_owned(),
-                format!("mkfifo {HELD} && read -r go < {HELD} && rm {HELD} && echo \"$1\" > /said"),
-                carried.to_owned(),
-                ";;".to_owned(),
-            ]],
-            &path_only(),
-        );
-        running.store(false, std::sync::atomic::Ordering::Release);
-        let watched = watching.join();
-        // How the run ended says most, then why the watcher failed, if it did.
-        let tree = ran.unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        let seen = watched.unwrap_or_else(|failed| std::panic::resume_unwind(failed));
-        assert_eq!(
-            tree.read("/said"),
-            Some(b";;\n".as_slice()),
-            "the mark, carried as any other word"
-        );
-        seen
-    })
-}
-
-/// Read every process this test started until the program carrying
-/// `carried` is held at its pipe, then once more, and let it go.
-///
-/// A program not yet there, or not yet at its pipe, is asked for again: the
-/// program cannot end before this lets it, so nothing here waits against a
-/// clock. A watcher that fails lets the program go too, as its end of the
-/// pipe closes. A run that ends without the program having been held is a
-/// failure, said by the run or by the missing pipe's having been read.
-fn hold(directory: &str, carried: &str, running: &std::sync::atomic::AtomicBool) -> Seen {
-    use std::io::Write as _;
-
-    let mut carrying = Vec::new();
-    let mut read = |processes: Vec<(u32, Vec<String>)>| {
-        let (mut parts, mut program) = (0, None);
-        for (process, words) in processes {
-            let ours = words.get(1).map(String::as_str) == Some(SENTINEL)
-                && words.get(2).is_some_and(|at| at.starts_with(directory));
-            if ours {
-                parts += 1;
-                if words.iter().any(|word| word.contains(carried)) && !carrying.contains(&words) {
-                    carrying.push(words);
-                }
-            } else if words.iter().any(|word| word == carried) {
-                program = Some(process);
-            }
-        }
-        (parts, program)
-    };
-    while running.load(std::sync::atomic::Ordering::Acquire) {
-        if let (_, Some(program)) = read(processes()) {
-            match atomos_syscall::fs::open(
-                format!("/proc/{program}/root{HELD}"),
-                atomos_syscall::fs::OFlags::WRONLY
-                    | atomos_syscall::fs::OFlags::NONBLOCK
-                    | atomos_syscall::fs::OFlags::CLOEXEC,
-                atomos_syscall::fs::Mode::empty(),
-            ) {
-                Ok(pipe) => {
-                    let (parts, still) = read(processes());
-                    assert_eq!(still, Some(program), "the program, held, is running");
-                    std::fs::File::from(pipe)
-                        .write_all(b"go\n")
-                        .expect("the program let go");
-                    return Seen { parts, carrying };
-                }
-                // Not made yet, or nobody reading it yet.
-                Err(atomos_syscall_process::Errno::NOENT | atomos_syscall_process::Errno::NXIO) => {
-                }
-                Err(error) => panic!("the program's pipe: {}", atomos_error::said(&error)),
-            }
-        }
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the sandboxed program's held pipe, opened, looked \
-                      for among the run's processes every 10 ms; the event it should wait on \
-                      instead: the program's word that it holds, carried out of the sandbox on a \
-                      pipe the test reads"
-        )]
-        std::thread::sleep(std::time::Duration::from_millis(10));
-    }
-    panic!("the run ended without its program having been held");
 }
 
 /// Every process this test started, and theirs, and its command line, a
@@ -1900,7 +1794,7 @@ fn handed_over_from_the_pool(work: &Path) {
                 &mut tree,
                 &shell(
                     "cat /var/cache/atomos/packages/one_1_all.deb > /seen \
-                     && echo written over > /var/cache/atomos/packages/one_1_all.deb",
+                   && echo written over > /var/cache/atomos/packages/one_1_all.deb",
                 ),
                 &path_only(),
             )
@@ -2090,7 +1984,7 @@ fn each_its_own(work: &Path) {
     let run = |mark: &str| {
         let script = format!(
             "cd /var/cache/atomos/packages && test ! -e mine && touch mine && sleep 1 \
-             && test -e mine && rm mine && echo {mark} > /ran"
+           && test -e mine && rm mine && echo {mark} > /ran"
         );
         sandbox_with(&beside, &packages).ran(with_a_shell(), &shell(&script), &path_only())
     };
@@ -2127,7 +2021,7 @@ fn each_its_own(work: &Path) {
 fn downloads_nowhere(work: &Path) {
     let packages = work.join("packages");
     let script = "echo deb > /var/cache/atomos/packages/one.deb \
-                  && mkdir /var/cache/atomos/packages/partial";
+                && mkdir /var/cache/atomos/packages/partial";
     let cached = sandbox_with(&work.join("cached"), &packages)
         .ran(with_a_shell(), &shell(script), &path_only())
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -2167,8 +2061,7 @@ fn directories(work: &Path) -> Vec<PathBuf> {
 }
 
 fn set_mode(path: &Path, mode: u32) {
-    use std::os::unix::fs::PermissionsExt as _;
-    std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).expect("a mode");
+    atomos_testkit::mode::set(path, mode).expect("a mode");
 }
 
 /// The file this process was started from, replaced as a package manager
@@ -2309,6 +2202,54 @@ fn not_there(work: &Path) {
     assert!(!said.contains("stopped before"), "{said}");
 }
 
+/// What the build leaves the inside to bring the tree on disk up to date
+/// by, where it does not read, stops the run before anything runs, saying
+/// what the system said. A run whose inside cannot read what
+/// the build left it is no run. Technique: equivalence partition of the
+/// record (a file, or something no read takes -- a directory). Oracle:
+/// read(2) on a directory, `EISDIR`.
+fn a_record_that_does_not_read(work: &Path) {
+    let sandbox = sandbox_in(work);
+    let own = directories(work);
+    assert_eq!(own.len(), 1, "a sandbox makes one directory");
+    std::fs::create_dir(own[0].join("sync")).expect("a directory where the record goes");
+    let Err(error) = sandbox.ran(with_a_shell(), &shell("true"), &path_only()) else {
+        panic!("a run whose record of what was staged does not read ran");
+    };
+    let said = atomos_error::said(&error);
+    assert!(said.contains("Is a directory"), "{said}");
+    assert!(said.contains("stopped before it ran"), "{said}");
+}
+
+/// A sandbox whose helper is gone by its second run -- its warden started
+/// at the first, from the helper as it was then -- refuses that run, naming
+/// the helper, and runs nothing. What cannot be started is said
+/// by the name it was given. Technique: state transition (a run, the helper
+/// taken away, a run). Oracle: execve(2), `ENOENT` for a path that names
+/// nothing.
+fn a_helper_gone(work: &Path) {
+    let helper = work.join("helper");
+    std::os::unix::fs::symlink(std::env::current_exe().expect("this binary"), &helper)
+        .expect("a link to this binary");
+    // Beside the link rather than with it: a file among the sandboxes'
+    // directories is one the layout before Q-077 left, and taken away.
+    let sandbox = Sandbox::with_helper(work.join("sandboxes"), pool_of(work), &helper, SENTINEL)
+        .expect("a sandbox of its own");
+    let tree = sandbox
+        .ran(with_a_shell(), &shell("true"), &path_only())
+        .expect("the first run");
+    std::fs::remove_file(&helper).expect("the helper taken away");
+    let Err(error) = sandbox.ran(tree, &shell("echo ran > /ran"), &path_only()) else {
+        panic!("a run whose helper is gone ran");
+    };
+    let said = atomos_error::said(&error);
+    assert!(
+        said.contains(&format!("{} could not be started", helper.display())),
+        "{said}"
+    );
+    assert!(said.contains("No such file or directory"), "{said}");
+}
+
 /// This machine runs the sandbox (the harness skips otherwise), so it says it
 /// is ready -- and the sandbox a build has when it has none says it is not.
 fn ready(work: &Path) {
@@ -2354,6 +2295,13 @@ fn nothing_to_write_to_outside(work: &Path) {
 /// recipe's program, named by its command line (requirement M24.6;
 /// technique: one hung program per sandbox; oracle: the watchdog's report
 /// and the next run's result).
+///
+/// State transition of a run: begun, past its limit, ended, and the sandbox
+/// ready for the next. Oracle: decision 0051 and the watchdog's contract. The
+/// end is held by its cause, never by how soon it came (§5d rule 45): the
+/// script, left alone, sleeps ten minutes and succeeds, so a run that fails
+/// was ended, and the overrun names what the watchdog found running. The ten
+/// minutes are the only bound on a watchdog that never ends it.
 fn ended_past_its_limit(work: &Path) {
     use atomos_engine::progress::Silent;
     use atomos_engine::watchdog::{self, Bound, Running};
@@ -2386,16 +2334,13 @@ fn ended_past_its_limit(work: &Path) {
         what: "step \"Install demo\" (module demo)".to_owned(),
         limit: atomos_modulekit::limit::Limit::seconds(3),
     }];
-    let started = std::time::Instant::now();
     let (ran, overran) = watchdog::within(&bounds, (&Silent, &sandbox), None, |progress| {
         progress.began(0);
         sandbox.run(&mut image, &hangs, &environment)
     });
-    let took = started.elapsed();
-    assert!(ran.is_err(), "a run whose programs were killed fails");
     assert!(
-        took < std::time::Duration::from_secs(60),
-        "ended in {took:?}"
+        ran.is_err(),
+        "a run whose programs were killed fails; one left to its end succeeds"
     );
     let overran = overran.expect("past its limit");
     assert_eq!(
@@ -2437,13 +2382,10 @@ fn ended_past_its_limit(work: &Path) {
             sandbox.build(&recipe, &commands, &environment)
         })
     };
-    let started = std::time::Instant::now();
     let (built, overran) = recipe("busybox sleep 600");
-    let took = started.elapsed();
-    assert!(built.is_err(), "a build whose programs were killed fails");
     assert!(
-        took < std::time::Duration::from_secs(60),
-        "ended in {took:?}"
+        built.is_err(),
+        "a build whose programs were killed fails; one left to its end succeeds"
     );
     let overran = overran.expect("past its limit");
     assert!(
@@ -2569,8 +2511,10 @@ fn killed_build(beside: &Path) -> ExitCode {
                 &path_only(),
             );
         }));
-        let until = std::time::Instant::now() + atomos_testkit::timeout::Timeout::Start.duration();
-        if log.awaited(|line| line.trim() == "started", until) {
+        if log.awaited(
+            |line| line.trim() == "started",
+            atomos_testkit::timeout::Timeout::Start,
+        ) {
             let own = atomos_syscall_process::process::Pid::from_child(std::process::id())
                 .expect("this process's ID");
             let _ = atomos_syscall_process::process::kill_process(
@@ -2677,7 +2621,8 @@ fn a_first_process_left_runs_nothing(work: &Path) {
         .expect("started");
     let in_time = atomos_testkit::run::ended(&child, atomos_testkit::timeout::Timeout::Start)
         .expect("waited for");
-    let ended = child.wait_with_output().expect("its end");
+    let ended = atomos_testkit::run::finished(child, atomos_testkit::timeout::Timeout::Answer)
+        .expect("its end");
     assert!(in_time, "it ended at once");
     let said = String::from_utf8_lossy(&ended.stderr);
     assert!(!ended.status.success(), "{said}");

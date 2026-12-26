@@ -14,7 +14,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use atomos_desktop_testkit::main_loop::ran_on;
+use atomos_desktop_testkit::main_loop::{self, ran_on};
 use atomos_microphones::choice::Unavailable;
 use atomos_microphones::{Captured, Microphones};
 use atomos_sound_recorder::devices::Devices;
@@ -48,12 +48,13 @@ fn on_context(body: impl FnOnce(&glib::MainContext)) {
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
 }
 
-/// Runs `context` until `done` holds, within an answer's bound.
+/// Runs `context`, the thread's own, until `done` holds, within an
+/// answer's bound: woken by the dispatch that changes what `done` reads --
+/// a start come back from its worker, a message of the provider's bus --
+/// or by the bound (`main_loop::waited_on`).
 fn awaited(context: &glib::MainContext, what: &str, done: impl Fn() -> bool) {
-    let deadline = Instant::now() + Timeout::Answer.duration();
-    while !done() {
-        assert!(Instant::now() < deadline, "{what} did not happen in time");
-        context.iteration(true);
+    if let Err(missed) = main_loop::waited_on(context, Timeout::Answer, done) {
+        panic!("{what} {}", atomos_error::said(&missed));
     }
 }
 
@@ -889,11 +890,15 @@ fn followed(
     assert_eq!(changes.get(), settled);
     microphones.stop();
     microphones.stop();
-    // Started again, it lists anew.
+    // Started again, it lists anew -- what it found before stays listed
+    // meanwhile, so the start is waited out by its return: the start holds
+    // the microphones until it comes back from its thread, on this context.
+    let held = microphones.ref_count();
     microphones.start(provider::NAME);
-    awaited(context, "the sources again", || {
-        microphones.found().len() == 2
+    awaited(context, "the start's return", || {
+        microphones.ref_count() == held
     });
+    assert_eq!(microphones.found().len(), 2, "the sources again");
     microphones.stop();
     // Stopped before its provider started, it lets the provider go.
     let early = Microphones::new();
@@ -904,15 +909,12 @@ fn followed(
     );
     early.start(provider::NAME);
     early.stop();
-    // The worker's start comes back, and is stopped again.
-    for _ in 0..100 {
-        context.iteration(false);
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the worker's start to come back and be stopped again; the event would be the microphones' word that a start came back, which they do not give"
-        )]
-        std::thread::sleep(std::time::Duration::from_millis(5));
-    }
+    // The worker's start comes back, and is stopped again: the start holds
+    // the microphones until it comes back from its thread, on this
+    // context, and then the test's is the only reference.
+    awaited(context, "the early start's return", || {
+        early.ref_count() == 1
+    });
     assert_eq!(early.found(), Vec::new());
     // Started, stopped and started again before the first start came
     // back: one start followed, the other stopped, and stopped, nothing
@@ -922,14 +924,7 @@ fn followed(
     again.stop();
     again.start(provider::NAME);
     awaited(context, "the sources", || again.found().len() == 2);
-    for _ in 0..100 {
-        context.iteration(false);
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the worker's start to come back and be stopped again; the event would be the microphones' word that a start came back, which they do not give"
-        )]
-        std::thread::sleep(std::time::Duration::from_millis(5));
-    }
+    awaited(context, "both starts' return", || again.ref_count() == 1);
     again.stop();
     assert!(
         !gstreamer::prelude::DeviceProviderExt::is_started(&provider_),
@@ -973,7 +968,7 @@ fn nothing_listed(context: &glib::MainContext) {
     let absent = Microphones::new();
     let absent_changes = counted(&absent);
     absent.start("atomosnosuchprovider");
-    polled(context, "the absent provider's end", || {
+    awaited(context, "the absent provider's end", || {
         absent.unavailable() == Some(Unavailable::NoSoundServer)
     });
     assert_eq!(absent_changes.get(), 1, "the absent provider said once");
@@ -986,7 +981,7 @@ fn nothing_listed(context: &glib::MainContext) {
     // this context: a pause before the provider may start again was
     // outrun by a loaded machine, which started it after (the flake hunt,
     // 2026-12-21). Waited for is the refusal as the microphones hold it.
-    polled(context, "the provider's refusal", || {
+    awaited(context, "the provider's refusal", || {
         refused.unavailable() == Some(Unavailable::NoSoundServer)
     });
     provider::refuse(false);
@@ -1004,7 +999,7 @@ fn nothing_listed(context: &glib::MainContext) {
     provider::refuse(true);
     let asked = provider::starts();
     refused_again.start(provider::NAME);
-    polled(context, "the provider's second refusal", || {
+    awaited(context, "the provider's second refusal", || {
         refused_again.unavailable() == Some(Unavailable::NoSoundServer)
     });
     provider::refuse(false);
@@ -1042,7 +1037,7 @@ fn refusal_after_the_stop(context: &glib::MainContext) {
     stopped.stop();
     // The start holds the microphones until it comes back from its
     // thread: then the test's is the only reference.
-    polled(context, "the refused start's return", || {
+    awaited(context, "the refused start's return", || {
         stopped.ref_count() == 1
     });
     provider::refuse(false);

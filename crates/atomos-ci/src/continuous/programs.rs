@@ -432,7 +432,7 @@ esac
         let directory = tempfile::tempdir().expect("a directory");
         let root = directory.path().join("checkout");
         std::fs::create_dir_all(root.join("ci")).expect("made");
-        std::fs::copy(MEASURE, root.join("ci/fuzz-seeds.py")).expect("copied");
+        atomos_testkit::mode::copied(MEASURE, root.join("ci/fuzz-seeds.py")).expect("copied");
         let cargo = directory.path().join("cargo");
         atomos_testkit::executable::write(&cargo, CARGO, 0o755);
         (directory, root, cargo)

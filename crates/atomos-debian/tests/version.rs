@@ -45,10 +45,12 @@ fn version() -> impl Strategy<Value = String> {
 }
 
 proptest! {
-    // More than the tier's count: two versions drawn at random seldom share
-    // an epoch and the start of their upstream part, and only where they do
-    // do `~` and `+` decide the order; dpkg answers a pair in a moment.
-    #![proptest_config(atomos_testkit::properties::with_cases(400))]
+    #![proptest_config(atomos_testkit::properties::with_cases(
+        400,
+        "More than the tier's count: two versions drawn at random seldom share an epoch and \
+        the start of their upstream part, and only where they do do `~` and `+` decide the \
+        order; dpkg answers a pair in a moment."
+    ))]
 
     #[test]
     #[ignore = "an oracle: needs dpkg, and the mechanism stage runs it"]

@@ -22,7 +22,7 @@ use atomos_modulekit::facility::{Facility, Made, Package, Pinned, Recipe};
 use atomos_modulekit::module::ModuleId;
 use atomos_modulekit::packages::{Built, Chosen, Implied, Packages, Root, Variant};
 use atomos_modulekit::registry::Registry;
-use atomos_modulekit::rootfs::{Looked, Rootfs};
+use atomos_modulekit::rootfs::{Looked, Record, Rootfs, Unrecorded};
 use atomos_modulekit::sandbox::{Grant, Refusal, Sandbox, Wanted};
 use atomos_modulekit::sources::Sources;
 use atomos_modulekit::step::{Declared, Step};
@@ -157,6 +157,23 @@ pub enum Error {
         stopped: crate::layer::Error,
     },
 
+    /// A step took its image out of the build's custody (roadmap M0.266):
+    /// its module made the record of what was done through the image its
+    /// own, or put another tree in the place of the one it was handed.
+    #[error(
+        "the {module} module took the image out of the build's custody{}: it took the record \
+         of what was done through it, or put another tree in the place of the one it was \
+         handed. A step is held to what it declared by that record (Q-106), and the cache \
+         keeps its layer by it, so the build takes it, once a step, and no module does",
+        crate::plan::declared_as(.declared.as_deref())
+    )]
+    Unrecorded {
+        /// Which module.
+        module: ModuleId,
+        /// Where the configuration asked for the step.
+        declared: Option<Box<Declared>>,
+    },
+
     /// A module failed.
     #[error("step {position} of {total}, {summary:?}{}", crate::plan::declared_as(.declared.as_deref()))]
     Step {
@@ -239,14 +256,14 @@ pub struct Report {
 impl Report {
     /// What a step noted, taken out of the image, after what the steps before
     /// it noted.
-    fn noted(&mut self, image: &mut Rootfs) {
-        for built in image.take_built() {
+    fn noted(&mut self, (noted, implied): (Vec<Built>, Vec<Implied>)) {
+        for built in noted {
             self.built.retain(|noted| {
                 (&noted.name, &noted.architecture) != (&built.name, &built.architecture)
             });
             self.built.push(built);
         }
-        self.implied.extend(image.take_implied());
+        self.implied.extend(implied);
     }
 }
 
@@ -616,6 +633,8 @@ impl Downloads for Watched<'_> {
 
 impl Sandbox for Watched<'_> {
     fn run(&self, image: &mut Rootfs, grant: &Grant) -> Result<(), Refusal> {
+        // Ordering: Relaxed -- a mark that publishes no data; it is read once the step's
+        // `run`, which borrows this sandbox, has returned (`ran`).
         self.used.store(true, Ordering::Relaxed);
         self.supplied.run(image, grant)
     }
@@ -964,7 +983,7 @@ fn ran(
     implementation: &dyn atomos_modulekit::module::Module,
     planned: &Planned,
     (position, total): (usize, usize),
-    image: &mut Rootfs,
+    (image, record): (&mut Rootfs, &Record),
     sources: &Sources,
     (sandbox, supplies): (&dyn Sandbox, Option<&Supplies<'_>>),
     written: &Written,
@@ -972,7 +991,9 @@ fn ran(
     let Planned { step, module, .. } = planned;
     let module = *module;
     // What was read before the step is nobody's step's.
-    image.take_looked_at();
+    record
+        .take_looked_at(image)
+        .map_err(unrecorded(step, module))?;
     let watched = Watched {
         module,
         supplied: Supplied { sandbox, supplies },
@@ -986,9 +1007,11 @@ fn ran(
         }),
         downloads: &step.downloads,
     };
+    // What the step declared it reads, and nothing else: each is in its key.
+    let declared = sources.declared(&step.needs);
     let mut build = Build {
         image,
-        sources,
+        sources: &declared,
         sandbox: &watched,
         written,
     };
@@ -1001,13 +1024,38 @@ fn ran(
             declared: step.declared.clone().map(Box::new),
             source,
         })?;
+    // Ordering: Relaxed -- a mark that publishes no data; every store happened on this
+    // thread, or on one that borrowed `watched` and so ended, joined, before `run` returned.
     held_to_the_rules(
         step,
         module,
-        image,
+        (image, record),
         written,
         watched.used.load(Ordering::Relaxed),
     )
+}
+
+/// The refusal of a step whose image is no longer in the build's custody
+/// ([`Error::Unrecorded`]).
+fn unrecorded(step: &Step, module: ModuleId) -> impl FnOnce(Unrecorded) -> Error {
+    let declared = step.declared.clone().map(Box::new);
+    move |Unrecorded| Error::Unrecorded { module, declared }
+}
+
+/// The packages a step's layer built and the ones it implied, taken from
+/// `record`, so that what the next step's layer notes is the next step's.
+fn built_and_implied(
+    record: &Record,
+    image: &mut Rootfs,
+    step: &Step,
+    module: ModuleId,
+) -> Result<(Vec<Built>, Vec<Implied>), Error> {
+    Ok((
+        record.take_built(image).map_err(unrecorded(step, module))?,
+        record
+            .take_implied(image)
+            .map_err(unrecorded(step, module))?,
+    ))
 }
 
 /// What a step that ran changed -- all of it, and what its module wrote itself
@@ -1020,18 +1068,24 @@ fn ran(
 /// writing its own units is not a module writing into the packages' place, and
 /// a package's file is no module's to guard -- but a module that also ran the
 /// sandbox wrote its own files as well, and those are checked and recorded as
-/// any other module's.
+/// any other module's. And first, that the image is still in the build's
+/// custody: a module that took its record, or swapped the image for
+/// another, left nothing to hold it to.
 fn held_to_the_rules(
     step: &Step,
     module: ModuleId,
-    image: &mut Rootfs,
+    (image, record): (&mut Rootfs, &Record),
     written: &Written,
     ran_a_program: bool,
 ) -> Result<(BTreeSet<String>, BTreeSet<String>), Error> {
-    let looked = image.take_looked_at();
+    let looked = record
+        .take_looked_at(image)
+        .map_err(unrecorded(step, module))?;
     let by_module = image.by_modules().clone();
     let new_directories = image.new_directories().clone();
-    let changed = image.take_changes();
+    let changed = record
+        .take_changes(image)
+        .map_err(unrecorded(step, module))?;
     if let Some(path) = a_packaged_unit(&by_module) {
         return Err(Error::PackagedUnit {
             module,
@@ -1204,8 +1258,8 @@ pub fn watched(
     let mut written = who_writes_what(registry);
 
     // What was in the image before the first step is nobody's work: a step's
-    // changes start here.
-    image.take_changes();
+    // changes start here, and the record of them is the build's alone.
+    let record = image.recorded();
 
     // From the first step that installs packages on, a result depends on the
     // archive as well as on its key: everything after it is built on whatever
@@ -1255,6 +1309,12 @@ pub fn watched(
             _ => None,
         };
         if let Some(by_module) = restored {
+            // The changes the layer made are the step's own, and the step is
+            // not going to run: taken here, so that the next step's layer is
+            // what the next step did.
+            record
+                .take_changes(image)
+                .map_err(unrecorded(step, module))?;
             // Recorded as the step would have recorded it, so that whether a
             // second writer is refused does not depend on what was in the
             // cache: the layer marks which of its paths the module wrote
@@ -1262,7 +1322,7 @@ pub fn watched(
             one_writer(step, module, &by_module, image, &written)?;
             written.wrote(module, &by_module);
             report.wrote.push(by_module);
-            report.noted(image);
+            report.noted(built_and_implied(&record, image, step, module)?);
             let summary = &step.summary;
             tracing::info!("step {position} of {total}, {summary:?}: from the cache");
             tracing::debug!("step {position}: {key}");
@@ -1289,7 +1349,7 @@ pub fn watched(
             implementation,
             planned,
             (position, total),
-            image,
+            (image, &record),
             sources,
             (sandbox, supplies),
             &written,
@@ -1302,7 +1362,7 @@ pub fn watched(
         });
         // Kept with the step's layer first, so that a step from the cache
         // notes them again.
-        report.noted(image);
+        report.noted(built_and_implied(&record, image, step, module)?);
         // Worked out whether anybody listens: each is a line of its own, and
         // the log reads them only when it is asked to.
         let (summary, took, paths) = (&step.summary, started.elapsed(), changed.len());
@@ -1445,11 +1505,15 @@ mod tests {
             sources: &[],
             declared: &BTreeMap::new(),
         };
+        // Ordering: Relaxed -- a mark that publishes no data, read on the thread that made
+        // it, before anything borrowed `watched`.
         assert!(!watched.used.load(Ordering::Relaxed));
         let built = facility
             .build(&recipe, &commands, &BTreeMap::new())
             .expect("built");
         assert!(built.entries().is_empty());
+        // Ordering: Relaxed -- a mark that publishes no data; every store happened on this
+        // thread, or on one that borrowed `watched` and so ended before `build` returned.
         assert!(
             !watched.used.load(Ordering::Relaxed),
             "no program of the step's ran over the image"
@@ -1651,6 +1715,7 @@ mod tests {
         sandbox
             .dpkg(&mut image, &[Dpkg::Audit], &BTreeMap::new())
             .expect("ran");
+        // Ordering: Relaxed -- the mark is set and read on this same thread.
         assert!(running.used.load(Ordering::Relaxed));
         assert_eq!(
             answering.ran.lock().expect("held by nobody").as_slice(),
@@ -1671,6 +1736,7 @@ mod tests {
                 .expect("answered"),
             b"asked dpkg --print-architecture"
         );
+        // Ordering: Relaxed -- the mark would be set and is read on this same thread.
         assert!(!asking.used.load(Ordering::Relaxed));
         // What the programs want fetched is the build's to fetch, and this
         // one read no index: refused, and nothing ran for it.
@@ -1682,6 +1748,7 @@ mod tests {
                 .to_string()
                 .contains("reach no network themselves")
         );
+        // Ordering: Relaxed -- the mark would be set and is read on this same thread.
         assert!(!fetching.used.load(Ordering::Relaxed));
         // What the watchdog ends at a step's limit is the sandbox's own runs,
         // through every wrapper (decision 0051): not the default of none,
@@ -1993,7 +2060,6 @@ mod tests {
 
     #[test]
     fn a_fetch_with_nowhere_to_put_the_file_or_no_address_is_refused_and_says_why() {
-        use std::os::unix::fs::PermissionsExt;
         let catalogue = catalogue();
         let fetch =
             |_: &str, _: u64| -> Result<Vec<u8>, crate::upstream::Unfetched> { Ok(DEB.to_vec()) };
@@ -2041,11 +2107,9 @@ mod tests {
         // A directory nothing may be written into: the file it would have
         // been is named.
         let archives = at.join("archives");
-        std::fs::set_permissions(&archives, std::fs::Permissions::from_mode(0o500))
-            .expect("closed");
+        atomos_testkit::mode::set(&archives, 0o500).expect("closed");
         let said = refused(&Keeping(at.to_path_buf()), wanted());
-        std::fs::set_permissions(&archives, std::fs::Permissions::from_mode(0o700))
-            .expect("open again");
+        atomos_testkit::mode::set(&archives, 0o700).expect("open again");
         assert!(said.contains("libc6_2.41-12+deb13u4_amd64.deb: "), "{said}");
     }
 

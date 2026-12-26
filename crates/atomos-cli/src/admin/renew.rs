@@ -40,11 +40,11 @@ use atomos_vault::administrator::{self, Administrator, PrivateKey, PublicKey};
 use atomos_vault::project;
 
 use super::{
-    PRIVATE, READABLE, Recipient, Undoing, admitted_in, applied, directory_of, file_name,
-    public_file, read, readable, recipients_of, recovery, renewed_in, same_recipients, taken_away,
-    today, without_renewals,
+    READABLE, Recipient, Undoing, admitted_in, applied, directory_of, file_name, public_file, read,
+    readable, recipients_of, recovery, renewed_in, same_recipients, taken_away, today,
+    without_renewals,
 };
-use crate::vault::{self, Asking};
+use crate::vault::{self, Asking, PRIVATE};
 
 /// Where a new key waits until it is in place: `<key>.renewing`.
 fn renewing_file(key: &Path) -> PathBuf {
@@ -192,8 +192,7 @@ pub(crate) fn renew(
     if forget_previous {
         return forgotten(project, &held, &listing, output);
     }
-    let path = vault::beside(project);
-    let _lock = vault::locked(&path, vault::LOCK_WAIT)?;
+    let guard = vault::Guard::taken(project)?;
     match listing {
         Listed::Current if held.in_place()? => {
             taken_away(&renewing)?;
@@ -203,18 +202,19 @@ pub(crate) fn renew(
                 "Renewal finished, which a run cut short began",
                 &held.file,
                 output,
-            )
+            );
+            Ok(())
         }
         Listed::Current => {
             // A key left by a run cut short before the project named it was
             // never anybody's: it goes, and the renewal begins anew.
             taken_away(&renewing)?;
             let new = PrivateKey::generate().context("making the new key")?;
-            let renewed = renewed(project, &read, &record, (&held.current, &new))?;
+            let renewed = renewed(&guard, &read, &record, (&held.current, &new))?;
             let kept = new
                 .written(&held.passphrase)
                 .context("encrypting the new key")?;
-            let mut changes = renewed.replacements(project, &path)?;
+            let mut changes = renewed.replacements();
             changes.extend(put_in_place(&held, kept.expose_secret(), &new.public()?)?);
             // The new key, kept before anything names it: what finishes a
             // run cut short.
@@ -234,14 +234,15 @@ pub(crate) fn renew(
                 "Key renewed",
                 &held.file,
                 output,
-            )
+            );
+            Ok(())
         }
         Listed::Renewing(new) => {
             let mut changes = Vec::new();
             if owner(project, &read, &record)
-                && let Some(vault) = finished_vault(project, &read, (&held.current, &new))?
+                && let Some(vault) = finished_vault(&guard, &read, (&held.current, &new))?
             {
-                changes.push(Replacement::of(&path, Some(vault), PRIVATE)?);
+                changes.push(vault.replacement());
             }
             let reading = format!("reading {}", renewing.display());
             let kept = std::fs::read_to_string(&renewing).context(reading)?;
@@ -254,18 +255,20 @@ pub(crate) fn renew(
                 "Renewal finished, which a run cut short began",
                 &held.file,
                 output,
-            )
+            );
+            Ok(())
         }
         Listed::Previous(previous) => {
-            let renewed = renewed(project, &read, &record, (&previous, &held.current))?;
-            applied(&renewed.replacements(project, &path)?, RENEWAL)?;
+            let renewed = renewed(&guard, &read, &record, (&previous, &held.current))?;
+            applied(&renewed.replacements(), RENEWAL)?;
             said(
                 project,
                 (&record, &renewed.next),
                 "Key renewed here, as it was in another project",
                 &held.file,
                 output,
-            )
+            );
+            Ok(())
         }
     }
 }
@@ -337,57 +340,54 @@ fn owner(project: &Path, read: &atomos_config::project::Project, record: &Admini
     .any(|owner| owner.key == record.key)
 }
 
-/// What a renewal writes, made and checked.
-struct Renewed {
+/// What a renewal writes, made and checked under the vault's guard.
+struct Renewed<'guard> {
+    /// The project's file.
+    project: &'guard Path,
     /// The project's file as it was read.
     original: String,
     /// The project's file, with the renewal.
     source: String,
     /// The vault, encrypted to the new key in place of the old -- an
     /// owner's alone, as no other right holds it (decision 0096).
-    vault: Option<String>,
+    vault: Option<vault::Prepared<'guard>>,
     /// The administrator's entry, with the new key.
     next: Administrator,
 }
 
-impl Renewed {
-    /// The project's file, at `project`, and -- an owner's -- the vault at
-    /// `path`, as the renewal writes them.
-    ///
-    /// # Errors
-    ///
-    /// A vault that cannot be read.
-    fn replacements(&self, project: &Path, path: &Path) -> Result<Vec<Replacement>, Error> {
+impl Renewed<'_> {
+    /// The project's file and -- an owner's -- its vault, as the renewal
+    /// writes them.
+    fn replacements(&self) -> Vec<Replacement> {
         let mut changes = vec![Replacement {
-            path: project.to_owned(),
+            path: self.project.to_owned(),
             before: Some(self.original.clone()),
             after: Some(self.source.clone()),
             mode: READABLE,
         }];
-        if let Some(vault) = &self.vault {
-            changes.push(Replacement::of(path, Some(vault.clone()), PRIVATE)?);
-        }
-        Ok(changes)
+        changes.extend(self.vault.as_ref().map(vault::Prepared::replacement));
+        changes
     }
 }
 
 /// `record`, the entry of the person at the keyboard in the project whose
-/// file is `project` -- which reads as `read` -- renewed from `old` to `new`:
-/// the new entry signed by the old key, every admission the person made, and
-/// the recovery key where they vouched for it, signed again by the new, and
-/// the vault encrypted to the new key in place of the old -- all of it
-/// checked, and nothing written.
+/// vault `guard` holds -- whose file reads as `read` -- renewed from `old`
+/// to `new`: the new entry signed by the old key, every admission the person
+/// made, and the recovery key where they vouched for it, signed again by the
+/// new, and the vault encrypted to the new key in place of the old -- all of
+/// it checked, and nothing written.
 ///
 /// # Errors
 ///
 /// The old key past the days it renews itself on, a vault whose recipients
 /// differ from the list, or a renewal that does not read as a project.
-fn renewed(
-    project: &Path,
+fn renewed<'guard>(
+    guard: &'guard vault::Guard,
     read: &atomos_config::project::Project,
     record: &Administrator,
     (old, new): (&PrivateKey, &PrivateKey),
-) -> Result<Renewed, Error> {
+) -> Result<Renewed<'guard>, Error> {
+    let project = guard.project();
     let listed = &read.administrators;
     let display = project.display().to_string();
     let today = today();
@@ -421,23 +421,26 @@ fn renewed(
     readable(project, &source)?;
     if !owner(project, read, record) {
         return Ok(Renewed {
+            project,
             original,
             source,
             vault: None,
             next,
         });
     }
-    let opened = vault::opened_with(project, old)?;
+    let opened = guard.opened_with(old)?;
     let before = recipients_of(project, read)?;
     same_recipients(project, &opened, &before)?;
     let anchor = vault::anchor_for(project, &source)?;
     let vault = Some(rekeyed(
+        guard,
         &opened,
         (&before, &anchor),
         (&record.key, &next.key),
         new,
     )?);
     Ok(Renewed {
+        project,
         original,
         source,
         vault,
@@ -447,18 +450,19 @@ fn renewed(
 
 /// `opened`, encrypted to a new key of its own for `listed` -- the
 /// administrators and the recovery key -- with `next` in place of `old`,
-/// keeping `anchor`, opened again with `new` -- `next`'s private half -- and
-/// each entry held to the old: its text.
+/// keeping `anchor`, sealed by `guard`, opened again with `new` -- `next`'s
+/// private half -- and each entry held to the old.
 ///
 /// # Errors
 ///
 /// An entry that does not open, or one that opens as another.
-fn rekeyed(
+fn rekeyed<'guard>(
+    guard: &'guard vault::Guard,
     opened: &project::Vault,
     (listed, anchor): (&[Recipient], &project::Anchor),
     (old, next): (&PublicKey, &PublicKey),
     new: &PrivateKey,
-) -> Result<String, Error> {
+) -> Result<vault::Prepared<'guard>, Error> {
     let recipients: Vec<PublicKey> = listed
         .iter()
         .map(|each| {
@@ -471,11 +475,11 @@ fn rekeyed(
         .collect();
     let mut rekeyed = opened.rekeyed(&recipients)?;
     rekeyed.anchored(anchor)?;
-    let written = rekeyed.written().context("sealing the vault")?;
+    let sealed = guard.prepared(&rekeyed)?;
     let again =
-        project::Vault::open(&written, new).context("opening the vault with the new key")?;
+        project::Vault::open(sealed.text(), new).context("opening the vault with the new key")?;
     alike(opened, &again)?;
-    Ok(written)
+    Ok(sealed)
 }
 
 /// Refused where `again` does not hold every entry `before` holds, as it
@@ -496,10 +500,24 @@ pub(super) fn alike(before: &project::Vault, again: &project::Vault) -> Result<(
             "the entry {name:?} of the vault encrypted anew is another"
         );
     }
+    // And what it keeps of its own, compartment by compartment (Q-489).
+    anyhow::ensure!(
+        again.compartments().eq(before.compartments()),
+        "the vault encrypted anew holds other compartments than it did"
+    );
+    for compartment in before.compartments() {
+        anyhow::ensure!(
+            atomos_cryptography::secret::equal(
+                again.compartment(compartment)?.bytes().expose_secret(),
+                before.compartment(compartment)?.bytes().expose_secret(),
+            ),
+            "the compartment {compartment} of the vault encrypted anew is another"
+        );
+    }
     Ok(())
 }
 
-/// The vault beside `project`, of a renewal cut short after the project's
+/// The vault `guard` holds, of a renewal cut short after the project's
 /// file named the new key: none to write where it opens with `new`
 /// already, and otherwise -- encrypted still to `old` -- encrypted to `new`
 /// in its place.
@@ -508,17 +526,18 @@ pub(super) fn alike(before: &project::Vault, again: &project::Vault) -> Result<(
 ///
 /// A vault neither key opens, or whose recipients differ from the list with
 /// the old key in the new one's place.
-fn finished_vault(
-    project: &Path,
+fn finished_vault<'guard>(
+    guard: &'guard vault::Guard,
     read: &atomos_config::project::Project,
     (old, new): (&PrivateKey, &PrivateKey),
-) -> Result<Option<String>, Error> {
-    if vault::opened_with(project, new).is_ok() {
+) -> Result<Option<vault::Prepared<'guard>>, Error> {
+    if guard.opened_with(new).is_ok() {
         return Ok(None);
     }
+    let project = guard.project();
     // The file names the new key and the vault the old: held to the file
     // with the old key in the new one's place.
-    let mut opened = vault::opened_unanchored(project, old)?;
+    let mut opened = guard.opened_unanchored(old)?;
     let (was, is) = (old.public()?, new.public()?);
     let anchor = vault::anchor_now(project)?;
     let mut before_anchor = anchor.clone();
@@ -539,7 +558,7 @@ fn finished_vault(
         })
         .collect();
     same_recipients(project, &opened, &before)?;
-    rekeyed(&opened, (&before, &anchor), (&was, &is), new).map(Some)
+    rekeyed(guard, &opened, (&before, &anchor), (&was, &is), new).map(Some)
 }
 
 /// The files that put the key `kept` -- whose public half is `public` -- in
@@ -564,19 +583,15 @@ fn put_in_place(held: &Held, kept: &str, public: &PublicKey) -> Result<Vec<Repla
 }
 
 /// What a renewal of `before` to `next` in the project whose file is
-/// `project` did, said under `title`, with the repository told to sign with
-/// the key's file where it signed with another.
-///
-/// # Errors
-///
-/// A repository's configuration that cannot be written.
+/// `project` did, said under `title`, and whether the project's repository
+/// signs with the key's file, which holds the new key now.
 fn said(
     project: &Path,
     (before, next): (&Administrator, &Administrator),
     title: &str,
     file: &Path,
     output: &Output,
-) -> Result<(), Error> {
+) {
     let mut summary = Summary::new(title);
     summary.row(["Name", &next.name]);
     summary.row(["Key", &file.display().to_string()]);
@@ -607,12 +622,10 @@ fn said(
             },
         ]);
     }
-    if let Some(config) = crate::git_signing::config_of_project(project)
-        .ok()
-        .filter(|config| crate::git_signing::configured_key(config).is_some())
-    {
-        crate::git_signing::configure(&config, file)?;
-        summary.row(["Git signs with it", &config.display().to_string()]);
+    // The renewed key is in the old one's file: a repository Git signs
+    // with that file signs with the new key, as its configuration says.
+    if let Some(row) = crate::git_signing::summarised(project, file) {
+        summary.row(row);
     }
     summary.section("Next");
     summary.row([
@@ -629,7 +642,6 @@ fn said(
         ),
     ]);
     output.summary(&summary);
-    Ok(())
 }
 
 #[cfg(test)]
@@ -687,6 +699,29 @@ mod tests {
             .expect_err("other entries")
             .to_string();
         assert!(said.contains("holds other entries"), "{said}");
+        // What it keeps of its own, compartment by compartment (Q-489).
+        let compartment = atomos_vault::compartment::Compartment::machine("gw").expect("a name");
+        let kept = |vault: &mut Vault, value: &[u8]| {
+            let mut body = atomos_vault::compartment::Body::default();
+            body.put("passphrase", value).expect("put");
+            vault.keep(&compartment, &body).expect("kept");
+        };
+        let mut before = with(&[("isp", b"hunter2", false)]);
+        kept(&mut before, b"one");
+        alike(&before, &before.rekeyed(&public).expect("rekeyed")).expect("alike");
+        let said = alike(&before, &with(&[("isp", b"hunter2", false)]))
+            .expect_err("no compartment")
+            .to_string();
+        assert!(said.contains("holds other compartments"), "{said}");
+        let mut other = with(&[("isp", b"hunter2", false)]);
+        kept(&mut other, b"two");
+        let said = alike(&before, &other)
+            .expect_err("another body")
+            .to_string();
+        assert!(
+            said.contains("the compartment machines/gw of the vault encrypted anew is another"),
+            "{said}"
+        );
     }
 
     #[test]

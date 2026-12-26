@@ -229,22 +229,28 @@ fn bound(display: &str, read: &mut Read, file: Option<&PathBuf>) -> Result<(), E
     })
 }
 
-/// The machine's vault in `kept_in` and its passphrase in its project's
-/// vault one pair ([`crate::vault::paired_as_kept`]), for a machine of a
-/// project with a vault, held before the build writes anything. A project
-/// without its vault is [`own_vault`]'s to say.
-fn whole_pair(
+/// What a build holds of the machine's vault before it writes anything: no
+/// vault of the machine's left in `kept_in`, the keys directory it reads
+/// ([`material::no_machine_vault`]); and, for a machine of a project with a
+/// vault, its compartment of the project's vault there wherever a build
+/// here kept it, keeping the vault a build here kept
+/// ([`crate::vault::witnessed_as_kept`], which asks for the administrator's
+/// key by `asking` only where a build here kept one). A project without its
+/// vault is [`own_vault`]'s to say.
+fn machine_vault_held(
     place: &Place,
     config: &atomos_config::schema::Config,
     kept_in: &Path,
+    asking: &crate::vault::Asking,
 ) -> Result<(), Error> {
+    material::no_machine_vault(kept_in)?;
     let (Place::Machine { name, .. }, Some(_)) = (place, &config.vault) else {
         return Ok(());
     };
     if !crate::vault::beside(place.home()).is_file() {
         return Ok(());
     }
-    crate::vault::paired_as_kept(place.home(), name, kept_in)
+    crate::vault::witnessed_as_kept(place.home(), name, asking)
 }
 
 /// How the machine's vault opens, where it opens at boot -- and, for a
@@ -253,7 +259,6 @@ fn whole_pair(
 fn own_vault(
     place: &Place,
     config: &atomos_config::schema::Config,
-    kept_in: &Path,
     (route, asking): (&Route, &crate::vault::Asking),
 ) -> Result<
     (
@@ -280,10 +285,7 @@ fn own_vault(
     );
     crate::vault::asked_for_opening(place.home(), asking)?;
     let own = route.step(
-        format!(
-            "Bring the machine's vault in {} up to date",
-            kept_in.display()
-        ),
+        format!("Bring the machine's vault in compartment machines/{name} up to date"),
         || {
             let mut wanted: std::collections::BTreeMap<String, Vec<crate::vault::Reason>> =
                 std::collections::BTreeMap::new();
@@ -310,7 +312,7 @@ fn own_vault(
                         floor: reference.floor(),
                     });
             }
-            crate::vault::of_the_machine(place.home(), asking, name, &wanted, kept_in)
+            crate::vault::of_the_machine(place.home(), asking, name, &wanted)
         },
     )?;
     Ok((opens, Some(own)))
@@ -395,9 +397,11 @@ fn ready(
     let programs = shipped_programs(&read.config, &registry, asked)?;
     // Where the build keeps what is the machine's own.
     let kept_in = asked.keys.cloned().unwrap_or_else(|| place.keys());
-    // The machine's vault and its passphrase one pair before anything is
-    // written: a build on another computer, without the vault, stops here.
-    whole_pair(place, &read.config, &kept_in)?;
+    // The machine's vault held before anything is written: a compartment
+    // lost where a build here kept it, or keeping another vault than it
+    // kept, stops the build here, as does a vault left beside the machine's
+    // keys.
+    machine_vault_held(place, &read.config, &kept_in, asking)?;
     // What the project derives and its vault lacks, made before anything of
     // it is read from beside the project: the root the machine trusts, the
     // key the other end of a link is configured with (M3.5).
@@ -439,10 +443,7 @@ fn ready(
     let (made, handed) = key_material(route, &kept_in, &wants, &mut read.config)?;
     bound_where_asked(route, &display, &mut read, asked.settings)?;
     let config = &read.config;
-    let (opens, own) = own_vault(place, config, &kept_in, (route, asking))?;
-    if let Some(made) = own.as_ref().and_then(|own| own.pair_made(place.home())) {
-        output.note(&made);
-    }
+    let (opens, own) = own_vault(place, config, (route, asking))?;
     let (booted, vaulted, crates, named, servers) =
         route.step("Check output paths and boot programs", || {
             let booted = Booted {
@@ -577,9 +578,10 @@ pub(crate) struct Made {
     /// what it says -- after a test, where one follows.
     pub(crate) warnings: Vec<Said>,
     /// The machine's own vault the image carries, for a machine of a project
-    /// whose vault opens at boot: where it is kept, and its passphrase, which
-    /// a test opens a copy of it by rather than asking again.
-    pub(crate) vault: Option<(PathBuf, atomos_secret::SecretBox<str>)>,
+    /// whose vault opens at boot: as the image carries it, and its
+    /// passphrase, which a test opens a copy of it by rather than asking
+    /// again.
+    pub(crate) vault: Option<(String, atomos_secret::SecretBox<str>)>,
     /// For a class's image, the class's name: each device it boots is named
     /// of it at boot (Q-273), and a test boots two.
     pub(crate) class: Option<String>,
@@ -840,7 +842,7 @@ impl Made {
     fn carrying(mut self, vaulted: Option<Carried>, output: &Output) -> Self {
         if let Some(own) = vaulted.and_then(|carried| carried.own) {
             output.note(&own.said());
-            self.vault = Some((own.path, own.passphrase));
+            self.vault = Some((own.written, own.passphrase));
         }
         self
     }
@@ -966,7 +968,7 @@ fn beside_the_images<'a>(
 
 /// The engine's stages, each a step on the route, timed as what it is
 /// (roadmap M15.49); the first of them.
-fn staged(route: &Route, stages: &atomos_engine::progress::Stages) -> usize {
+pub(crate) fn staged(route: &Route, stages: &atomos_engine::progress::Stages) -> usize {
     let placed: Vec<usize> = stages
         .names()
         .iter()
@@ -1039,8 +1041,17 @@ fn needs(requirements: &atomos_hardware::requirements::Requirements) -> Summary 
 /// build's last, and `atomos doctor`'s beside what the machine has.
 pub(crate) const NEEDS: &str = "What the image needs";
 
+/// How a stage that ended is shown on the route: done where it ran, cached
+/// where the cache served it.
+fn shown(how: Ended) -> atomos_output::Ended {
+    match how {
+        Ended::Ran => atomos_output::Ended::Done,
+        Ended::FromTheCache => atomos_output::Ended::Cached,
+    }
+}
+
 /// The engine's stages, as steps on the route from `first` on.
-struct Leg<'a> {
+pub(crate) struct Leg<'a> {
     route: &'a Route,
     first: usize,
     /// Stages that began and have not ended: the one a build fails in is one
@@ -1051,7 +1062,7 @@ struct Leg<'a> {
 impl<'a> Leg<'a> {
     /// The stages on `route`, the first of them its step `first`: none
     /// running yet.
-    fn from(route: &'a Route, first: usize) -> Self {
+    pub(crate) fn from(route: &'a Route, first: usize) -> Self {
         Self {
             route,
             first,
@@ -1079,7 +1090,7 @@ impl<'a> Leg<'a> {
     }
 
     /// The build failed: in every stage still running.
-    fn failed(&self) {
+    pub(crate) fn failed(&self) {
         for stage in std::mem::take(&mut *self.running()) {
             self.route.fail(self.first + stage);
         }
@@ -1094,13 +1105,7 @@ impl Progress for Leg<'_> {
 
     fn ended(&self, stage: usize, how: Ended) {
         self.running().retain(|running| *running != stage);
-        self.route.end(
-            self.first + stage,
-            match how {
-                Ended::Ran => atomos_output::Ended::Done,
-                Ended::FromTheCache => atomos_output::Ended::Cached,
-            },
-        );
+        self.route.end(self.first + stage, shown(how));
     }
 }
 
@@ -1322,8 +1327,8 @@ mod tests {
     use atomos_output::Summary;
 
     use super::{
-        Made, archive_said, beside_the_images, files_said, packages_said, placing, ran_because,
-        sized, testable, version_asked, why_ran,
+        Made, archive_said, beside_the_images, files_said, kept, packages_said, placing,
+        ran_because, shown, sized, testable, version_asked, why_ran,
     };
 
     /// The rows of the table titled `title` in a transcript of the page
@@ -1485,6 +1490,64 @@ mod tests {
         }
     }
 
+    /// A build loads the key material it wants from where it
+    /// keeps it, and makes that directory ready for what it makes, before
+    /// anything is built -- or stops, naming the directory (§13, `given` and
+    /// `ready`). Technique: partition of the directory -- under a file, so
+    /// that nothing in it can be read; one that cannot be made; one that can.
+    /// Oracle: the refusal says which of the two failed and where; where it
+    /// can, the pair wanted is made now.
+    #[test]
+    fn a_build_s_material_is_loaded_and_made_ready_or_refused_naming_where() {
+        use atomos_engine::material::{Kind, Want};
+        let directory = tempfile::Builder::new()
+            .prefix("atomos-key-material-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let mut config = atomos_config::recommended::alone("gw.atomos.yaml", "gw", "target: vm\n")
+            .expect("parses");
+        let wants = [Want {
+            name: "ssh-nick".to_owned(),
+            comment: "nick@gw".to_owned(),
+            kind: Kind::Ssh,
+        }];
+        let route = atomos_output::Output::new(false).route("Build gw");
+        let file = directory.path().join("a-file");
+        std::fs::write(&file, "").expect("written");
+        let under = file.join("keys");
+        let Err(unread) = super::key_material(&route, &under, &wants, &mut config) else {
+            panic!("nothing under a file can be read");
+        };
+        let said = atomos_error::said(unread.as_ref());
+        assert!(
+            said.starts_with(&format!("reading the material in {}: ", under.display())),
+            "{said}"
+        );
+        let (made, handed) =
+            super::key_material(&route, &directory.path().join("keys"), &wants, &mut config)
+                .expect("made");
+        assert_eq!(made.fresh(), ["ssh-nick"]);
+        assert!(handed.is_empty(), "no peer of the build's");
+
+        // Root may write anywhere, its permissions or not: what follows only
+        // where this is not root.
+        if atomos_syscall::process::geteuid().is_root() {
+            return;
+        }
+        let closed = directory.path().join("closed");
+        std::fs::create_dir(&closed).expect("made");
+        atomos_testkit::mode::set(&closed, 0o500).expect("closed");
+        let unmade = closed.join("keys");
+        let refused = super::key_material(&route, &unmade, &wants, &mut config).map(|_| ());
+        atomos_testkit::mode::set(&closed, 0o700).expect("open again");
+        let unkept = refused.expect_err("its directory cannot be made");
+        let said = atomos_error::said(unkept.as_ref());
+        assert!(
+            said.starts_with(&format!("keeping the material in {}: ", unmade.display())),
+            "{said}"
+        );
+    }
+
     #[test]
     fn a_build_s_material_is_kept_with_its_peers_files_or_said_where_it_could_not_be() {
         use atomos_engine::material::{Given, Kind, Material, Want};
@@ -1556,7 +1619,9 @@ mod tests {
 
     /// The programs [`super::shipped_programs`] reads for `config`, each
     /// handed as `/bin/true` by `--program`: by name, with the place and
-    /// the mode its module lays it with.
+    /// the mode its module lays it with -- beside the time service and the
+    /// USB admission service, which every machine runs, and which are
+    /// asserted there.
     fn shipped(config: &atomos_config::schema::Config) -> Vec<(String, String, u32)> {
         let program = std::path::PathBuf::from("/bin/true");
         let every = crate::program::every_program_at(&program);
@@ -1572,13 +1637,12 @@ mod tests {
             "{:?}",
             read.keys()
         );
-        // The time service, which every machine's modules run (decision
-        // 0207), read for each; said apart from those a condition brings.
-        assert!(
-            read.remove(atomos_programs::TIME.name).is_some(),
-            "{:?}",
-            read.keys()
-        );
+        // The time service and the USB admission service, which every
+        // machine's modules run (decisions 0207 and 0310), read for each;
+        // said apart from those a condition brings.
+        for every in [&atomos_programs::TIME, &atomos_programs::HOTPLUG] {
+            assert!(read.remove(every.name).is_some(), "{:?}", read.keys());
+        }
         let runs = registry.runs(config);
         read.into_keys()
             .map(|name| {
@@ -1773,7 +1837,13 @@ mod tests {
              mirrored: false\n    datasets:\n      - name: srv\n        path: /srv\n",
         )
         .expect("parses");
+        // Every image's admission service and time service found, the
+        // pools' program not.
         let missing = [
+            crate::command_line::arguments::ProgramAt {
+                program: &atomos_programs::HOTPLUG,
+                path: std::path::PathBuf::from("/bin/true"),
+            },
             crate::command_line::arguments::ProgramAt {
                 program: &atomos_programs::POOLS,
                 path: std::path::PathBuf::from("/nonexistent/atomos-pools"),
@@ -2084,6 +2154,226 @@ mod tests {
         ] {
             assert!(said.contains(row), "{row:?} in {said}");
         }
+        // Where the packages came from, where the build asked: its row --
+        // right after the configuration's where no Debian release is known.
+        let mut answered = built();
+        answered.release = String::new();
+        answered.upstream = Asked::Answered {
+            source: "deb.debian.org trixie".to_owned(),
+            state: [0; 32],
+            releases: Vec::new(),
+        };
+        let said = format!(
+            "{:?}",
+            super::summary(
+                &display,
+                &named,
+                &read,
+                &answered,
+                std::path::Path::new("keys"),
+                &route,
+            )
+        );
+        assert!(
+            said.contains(&format!(
+                "[\"Configuration\", {display:?}], [\"Archive\", \"deb.debian.org trixie, \
+                 asked now\"]"
+            )),
+            "{said}"
+        );
+    }
+
+    /// Each stage of a build is shown as it ended -- done, or
+    /// served from the cache (decision 0022's cache, the route's two
+    /// endings). Technique: partition of the engine's two endings. Oracle:
+    /// the route's ending of the same name.
+    #[test]
+    fn a_stage_is_shown_as_it_ended() {
+        use atomos_engine::progress::Ended;
+        assert_eq!(shown(Ended::Ran), atomos_output::Ended::Done);
+        assert_eq!(shown(Ended::FromTheCache), atomos_output::Ended::Cached);
+    }
+
+    /// The key material is said plainly after a build -- what
+    /// was made now, the only copy of its private half, and what was kept
+    /// from an earlier build -- and every file written (`kept`, §6a, §13).
+    /// Technique: partition of a pair's origin, made or kept, and of the
+    /// files, some or none. Oracle: the table's words, its rows in the
+    /// order the material names its pairs.
+    #[test]
+    fn the_key_material_is_said_made_now_or_kept_and_each_file_written() {
+        use atomos_engine::material::{Given, Kind, Want};
+        let want = |name: &str| Want {
+            name: name.to_owned(),
+            comment: format!("{name}@gw"),
+            kind: Kind::Ssh,
+        };
+        let earlier =
+            Material::produced(&[want("ssh-anna")], &Given::new()).expect("an earlier key");
+        let mut given = Given::new();
+        for (name, pair) in earlier.pairs() {
+            given.insert(
+                name.to_owned(),
+                atomos_secret::SecretString::from(pair.private()),
+            );
+        }
+        let material = Material::produced(&[want("ssh-anna"), want("ssh-nick")], &given)
+            .expect("one kept, one made");
+        let written = [
+            std::path::PathBuf::from("keys/ssh-nick"),
+            std::path::PathBuf::from("keys/ssh-nick.pub"),
+        ];
+        let mut expected = Summary::new("Key material in keys");
+        expected.row(["ssh-anna", "kept from an earlier build"]);
+        expected.row([
+            "ssh-nick",
+            "made now -- this is the only copy of the private half",
+        ]);
+        expected.section("Written");
+        expected.row(["keys/ssh-nick"]);
+        expected.row(["keys/ssh-nick.pub"]);
+        assert_eq!(
+            kept(std::path::Path::new("keys"), &material, &written),
+            expected
+        );
+        // Nothing written: no section for it.
+        let mut unwritten = Summary::new("Key material in keys");
+        unwritten.row(["ssh-anna", "kept from an earlier build"]);
+        unwritten.row([
+            "ssh-nick",
+            "made now -- this is the only copy of the private half",
+        ]);
+        assert_eq!(
+            kept(std::path::Path::new("keys"), &material, &[]),
+            unwritten
+        );
+    }
+
+    /// An image whose vault opens at boot carries the
+    /// machine's own vault where it has one, and otherwise the vault beside
+    /// its configuration (Q-115, round 15). Technique: partition -- the
+    /// machine's own vault; none of its own and none beside. Oracle:
+    /// `Carried::of`'s documentation; `vault::carried`'s refusal of a vault
+    /// that is not there.
+    #[test]
+    fn an_image_whose_vault_opens_at_boot_carries_the_machine_s_own_or_the_one_beside() {
+        use atomos_config::schema::vault::Unlock;
+        let directory = tempfile::Builder::new()
+            .prefix("atomos-carried-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let place = crate::reading::Place::File(directory.path().join("gw.atomos.yaml"));
+        let own = crate::vault::MachineVault {
+            compartment: atomos_vault::compartment::Compartment::machine("gw").expect("a name"),
+            written: "the machine's own vault".to_owned(),
+            passphrase: atomos_secret::SecretBox::new(Box::from("passphrase")),
+            holds: Vec::new(),
+            kept: crate::vault::Kept::Unchanged,
+        };
+        let carried = super::Carried::of(Unlock::Passphrase, Some(own), &place).expect("its own");
+        assert_eq!(carried.vault, "the machine's own vault");
+        assert!(carried.own.is_some(), "the machine's own, kept with it");
+        let Err(none) = super::Carried::of(Unlock::Tpm, None, &place) else {
+            panic!("no vault beside the configuration to carry");
+        };
+        let said = atomos_error::said(none.as_ref());
+        assert!(
+            said.starts_with(
+                "the configuration's vault opens by its tpm at boot, so the image carries it, \
+                 and there is no vault to carry at "
+            ),
+            "{said}"
+        );
+    }
+
+    /// A build binds its configuration to the machine it is
+    /// for -- by the sockets the configuration names, by a settings file,
+    /// or both -- and leaves the networks of an installed machine nobody
+    /// bound to its installer (Q-052, Q-119, `bound`). Technique:
+    /// partition -- nothing bound and no file; a file that binds the
+    /// network; a file that binds a network the image does not declare; a
+    /// file and the configuration binding one network both. Oracle: the
+    /// machine bound as the file says; each refusal names the file or the
+    /// rule, as `bound` documents.
+    #[test]
+    fn a_build_binds_by_a_settings_file_or_leaves_an_installed_machine_s_networks_to_its_installer()
+    {
+        let directory = tempfile::Builder::new()
+            .prefix("atomos-bound-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let file = directory.path().join("prober.atomos.yaml");
+        std::fs::write(&file, "target: vm\n").expect("a configuration");
+        atomos_config::recommended::write(&file).expect("its choices written");
+        let route = atomos_output::Output::new(false).route("Build gw");
+        let reading = crate::reading::Reading::on(&route);
+        let (_, mut read) =
+            crate::reading::checked(&crate::reading::Place::File(file), &route, &reading)
+                .expect("it reads");
+        // An installed machine on one network, bound to a socket by
+        // `socket` -- its file's lines -- or by nothing.
+        let gw = |socket: &str| {
+            atomos_config::recommended::machine(
+                "networks:\n  - name: lan\n    internet: none\nname: gw\nmachines:\n  - name: gw\n    \
+                 instances: one\n",
+                "gw",
+                &format!(
+                    "networks:\n  - network: lan\n{socket}pools:\n  - name: data\n    disks: 1\n    \
+                     mirrored: false\n    datasets:\n      - name: srv\n        path: /srv\n"
+                ),
+            )
+            .expect("it assembles")
+        };
+        let settings = |name: &str, network: &str| {
+            let path = directory.path().join(format!("{name}.settings.yaml"));
+            std::fs::write(
+                &path,
+                format!(
+                    "hostname: gw\nnetworks:\n  - network: {network}\n    socket: \
+                     52:54:00:12:34:56\n    tagged: false\n"
+                ),
+            )
+            .expect("settings");
+            path
+        };
+
+        // Nothing bound, no file: the installer's to bind.
+        read.config = gw("");
+        super::bound("gw.yaml", &mut read, None).expect("the installer's");
+        assert!(read.config.machine.is_none(), "left to the installer");
+
+        // A file that binds it: the machine it names, on that socket.
+        let lan = settings("lan", "lan");
+        super::bound("gw.yaml", &mut read, Some(&lan)).expect("bound");
+        let machine = read.config.machine.as_ref().expect("bound");
+        assert_eq!(
+            (machine.hostname.as_str(), machine.bound.as_slice()),
+            ("gw", &["lan".to_owned()][..])
+        );
+
+        // A file that binds a network the image does not declare.
+        read.config = gw("");
+        let lab = settings("lab", "lab");
+        let said = format!(
+            "{:#}",
+            super::bound("gw.yaml", &mut read, Some(&lab)).expect_err("not declared")
+        );
+        assert!(
+            said.starts_with(&format!("gw.yaml for the machine in {}: ", lab.display()))
+                && said.contains("lab"),
+            "{said}"
+        );
+
+        // The configuration and the file binding one network both.
+        read.config = gw("    socket: a4:bb:6d:00:1f:01\n    tagged: false\n");
+        let said = format!(
+            "{:#}",
+            super::bound("gw.yaml", &mut read, Some(&lan)).expect_err("bound twice")
+        );
+        assert!(
+            said.contains("the network \"lan\" is bound here and in the settings"),
+            "{said}"
+        );
     }
 
     #[test]
@@ -2354,7 +2644,7 @@ mod tests {
 
     #[test]
     fn each_program_taken_is_built_from_the_list_beside_it_and_one_without_from_none() {
-        // Requirement: the bill names, beneath each program the image
+        // The bill names, beneath each program the image
         // holds, the crates of the list the release wrote beside it -- a
         // program handed in place of the release's with its own -- and
         // makes up none where no list is (roadmap M4.102). Technique: one
@@ -2482,7 +2772,7 @@ mod tests {
 
     #[test]
     fn every_program_an_image_takes_is_recorded_with_the_list_beside_it() {
-        // Requirement: the record names each program of atomos's an image
+        // The record names each program of atomos's an image
         // takes with the crates its release listed beside it (roadmap
         // M4.102) -- atomos-reflect once taken and not read (line K's first
         // run on real machines, 2026-12-23). Technique: exhaustive over the
@@ -2540,7 +2830,7 @@ mod tests {
 
     #[test]
     fn a_list_beside_a_program_that_is_no_list_is_refused_naming_it() {
-        // Requirement: a list the release did not write is said, never
+        // A list the release did not write is said, never
         // read in part or passed over (roadmap M4.102). Technique: one
         // breaker of each kind -- no list's lines, no file to read, no
         // file named. Oracle: the refusal's words.

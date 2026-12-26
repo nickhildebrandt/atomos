@@ -496,6 +496,10 @@ pub fn keep(bytes: &[u8], directory: &Path, key: &Key) -> Result<(), Error> {
 /// # Errors
 ///
 /// What the kernel said where it could not be made.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the store's directory is the person's alone at 0700"
+)]
 pub fn directory(directory: &Path) -> Result<(), std::io::Error> {
     std::fs::DirBuilder::new()
         .recursive(true)
@@ -736,6 +740,8 @@ mod tests {
         one.bytes().expose_secret() == other.bytes().expose_secret()
     }
 
+    /// Verifies: REQ-VAULT-46. Technique: partition. Oracle: relation (the length said is the
+    /// length written, and a store read back writes the same bytes).
     #[test]
     fn a_store_reads_back_as_it_was_written_and_says_its_length() {
         for store in [Store::default(), Store::first(5), full()] {
@@ -991,8 +997,7 @@ mod tests {
         assert_eq!(mode(&deeper), 0o700);
         let found = dir.path().join("found");
         std::fs::create_dir(&found).expect("made");
-        std::fs::set_permissions(&found, std::fs::Permissions::from_mode(0o755))
-            .expect("opened to others");
+        atomos_testkit::mode::set(&found, 0o755).expect("opened to others");
         directory(&found).expect("taken");
         assert_eq!(mode(&found), 0o700);
     }

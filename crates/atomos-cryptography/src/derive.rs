@@ -278,7 +278,9 @@ mod tests {
         #![proptest_config(atomos_testkit::properties::configuration())]
         /// Any number k (n - 1) + j, j below n - 1 and k of 64 bits, reduces
         /// to j + 1: the specification, by multiplication and addition
-        /// alone, held to OpenSSL's constant-time division.
+        /// alone, held to OpenSSL's constant-time division. Both are taken
+        /// modulo 2^448, which no such number reaches -- k (n - 1) is below
+        /// 2^448 - 2^384 and j below 2^376 -- so the modulus never cuts one.
         #[test]
         fn a_multiple_of_the_order_less_one_and_a_rest_reduce_to_the_rest_and_one(
             k in any::<u64>(),
@@ -286,17 +288,19 @@ mod tests {
         ) {
             let (order, less_one) = p384();
             let mut context = BigNumContext::new().expect("a context");
+            let mut above = [0u8; SCALAR_WIDE + 1];
+            above[0] = 1;
+            let above = BigNum::from_slice(&above).expect("2^448");
             let k = BigNum::from_slice(&k.to_be_bytes()).expect("a number");
+            let mut expected = BigNum::from_slice(&j).expect("a number");
             let j = BigNum::from_slice(&j).expect("a number");
             let mut multiple = BigNum::new().expect("a number");
-            multiple.checked_mul(&k, &less_one, &mut context).expect("multiplied");
+            multiple.mod_mul(&k, &less_one, &above, &mut context).expect("multiplied");
             let mut wide = BigNum::new().expect("a number");
-            wide.checked_add(&multiple, &j).expect("added");
-            prop_assert!(wide.num_bits() <= 448);
+            wide.mod_add(&multiple, &j, &above, &mut context).expect("added");
             let scalar = reduced(&wide.to_vec_padded(56).expect("56 bytes"))
                 .expect("reduced");
-            let mut expected = BigNum::new().expect("a number");
-            expected.checked_add(&j, &BigNum::from_u32(1).expect("one")).expect("added");
+            expected.add_word(1).expect("added");
             prop_assert_eq!(scalar.to_vec(), expected.to_vec());
             prop_assert_eq!(scalar.ucmp(&order), std::cmp::Ordering::Less);
         }

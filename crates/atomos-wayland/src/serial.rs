@@ -79,6 +79,8 @@ impl SerialCounter {
     /// The next serial.
     pub fn next_serial(&self) -> Serial {
         // Nought is never handed out: a client may take it for "none".
+        // Ordering: AcqRel, Acquire -- a counter whose own value is all that is read; no
+        // other data is published through it, so these orderings are more than it needs.
         let _ = self
             .next
             .compare_exchange(0, 1, Ordering::AcqRel, Ordering::Acquire);
@@ -88,6 +90,8 @@ impl SerialCounter {
     /// The serial last handed out; nought before the first.
     #[must_use]
     pub fn latest(&self) -> Serial {
+        // Ordering: Acquire -- pairs with the AcqRel increment in `next_serial`; only the
+        // counter's own value is read, no other data is published through it.
         Serial(self.next.load(Ordering::Acquire).wrapping_sub(1))
     }
 }

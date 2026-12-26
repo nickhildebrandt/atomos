@@ -114,7 +114,8 @@ fn journald_takes_an_entry_s_fields_and_journalctl_explains_it_from_the_catalogu
         .with(&own);
     journal.record(&entry);
     std::fs::write(out.join("sent"), "").expect("the mark written");
-    let ended = child.wait_with_output().expect("journald ended");
+    let ended = atomos_testkit::run::finished(child, atomos_testkit::timeout::Timeout::Answer)
+        .expect("journald ended");
     assert!(
         ended.status.success(),
         "journald did not run:\n{}",

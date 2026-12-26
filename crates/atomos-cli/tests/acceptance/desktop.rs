@@ -349,14 +349,12 @@ pub(crate) fn timed_by_fences(said: &str) {
 /// that hangs, at its liveness bound, `Timeout::Boot`, saying the guest's
 /// whole journal as its console carried it.
 pub(crate) fn served(machine: &Machine) -> Duration {
-    atomos_testkit::timed::reached(|| machine.said(), SERVING, Timeout::Boot).unwrap_or_else(
-        |unreached| {
-            panic!(
-                "the compositor never served on the screen: {}",
-                atomos_error::said(&*unreached)
-            )
-        },
-    )
+    atomos_testkit::timed::reached(machine, SERVING, Timeout::Boot).unwrap_or_else(|unreached| {
+        panic!(
+            "the compositor never served on the screen: {}",
+            atomos_error::said(&*unreached)
+        )
+    })
 }
 
 /// What a measurement's `times` say, each by the nearest rank: how many,
@@ -442,7 +440,7 @@ pub(crate) fn first_app_frame(
                 );
             panic!(
                 "no app's window was shown {waited:?} after the kernel started, past a \
-                 boot's patience of {patience:?}, the screen mostly {:?}\n\
+               boot's patience of {patience:?}, the screen mostly {:?}\n\
                  its slowest stretch by then: {stretch}\n\
                  the load it met: {}",
                 picture.commonest(),
@@ -451,7 +449,7 @@ pub(crate) fn first_app_frame(
         }
         #[expect(
             clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the screen read every 250 ms until the app's first frame; the event it should wait on instead: the compositor's line of the app's first frame, watched on the serial console as said_times waits"
+            reason = "debt (ci/pauses.tsv): the screen read every 250 ms until the app's first frame; the event it should wait on instead: the compositor's line of the app's first frame, watched on the serial console as Machine::until_said waits"
         )]
         std::thread::sleep(Duration::from_millis(250));
     }
@@ -477,7 +475,9 @@ const REVEALED_AT_ONCE: &str =
 const REVEALED_AT_THE_DEADLINE: &str = "no client drew within 3000 ms of the first frame";
 
 /// What the compositor says once the reveal ended, before how long it
-/// took and in how many frames: "... over 200 ms in 13 frames".
+/// took and in how many frames: "... over 200 ms in 13 frames". It says it
+/// from the presentation times of the frames it flipped, so the reveal's
+/// last frame is on the screen by the time the line is read.
 pub(crate) const PASSAGE: &str = "the content was revealed over ";
 
 /// Whether `said` holds the compositor's word that it reveals the session:
@@ -493,10 +493,6 @@ fn says_revealed(said: &str) -> bool {
 /// the text console that wipes the firmware's logo (measurement 0187).
 const CONSOLE_TAKEN: &str = "Console: switching to colour frame buffer device";
 
-/// How long the screen is watched after the compositor said it reveals
-/// the session: the reveal's 200 ms and a margin for a loaded VM.
-const AFTER_THE_REVEAL: Duration = Duration::from_secs(3);
-
 /// The side of the square cells a picture is compared in, in pixels: what
 /// changed is kept by cell, so that the logo's own place is judged once
 /// the compositor has said where it is, and the firmware's own text in a
@@ -504,28 +500,26 @@ const AFTER_THE_REVEAL: Duration = Duration::from_secs(3);
 /// for the logo changing.
 const CELL: usize = 32;
 
-/// The longest the screen may be black at the compositor's mode set, on
-/// QEMU's standard VGA alone: `bochs-drm` sets a mode by enabling the
-/// display anew, which QEMU answers by clearing the first screen of video
-/// memory (`hw/display/vga.c`, without `VBE_DISPI_NOCLEARMEM`), the frame
-/// that set the mode with it where it lies there; the compositor draws it
-/// again at once (`kms/mod.rs`), and the screen is black until that frame's
-/// flip. Measured from the first black picture to the next that is not:
-/// two frames of the software rasteriser on the reference VM, which drew
-/// three in 621 ms (measurement 0187). A GPU that keeps a buffer through a
-/// mode set shows none: [`black_allowed`].
-const BLACK_AT_THE_MODE_SET: Duration = Duration::from_millis(600);
-
-/// How long the screen may be black at the compositor's mode set on
-/// `display`: [`BLACK_AT_THE_MODE_SET`] on QEMU's standard VGA, which
-/// clears its video memory there; nothing on a virtio GPU, which scans out
-/// the buffer the compositor drew and clears none.
-fn black_allowed(display: machine::Display) -> Duration {
-    if display == machine::Display::Vga {
-        BLACK_AT_THE_MODE_SET
-    } else {
-        Duration::ZERO
-    }
+/// Whether the screen may be black at the compositor's mode set on
+/// `display`, until the compositor's next frame is flipped: on QEMU's
+/// standard VGA, where `bochs-drm` sets a mode by enabling the display
+/// anew, which QEMU answers by clearing the first screen of video memory
+/// (`hw/display/vga.c`, without `VBE_DISPI_NOCLEARMEM`), the frame that set
+/// the mode with it where it lies there; the compositor draws it again at
+/// once (`kms/mod.rs`), and the screen is black until that frame's flip.
+/// Not on a virtio GPU, which scans out the buffer the compositor drew and
+/// clears none.
+///
+/// What is held is the order -- one run of black pictures, the first after
+/// the compositor said it serves, ended by a picture of a frame of its own
+/// ([`black_at_the_mode_set`]) -- and never how long it lasted: QEMU draws
+/// in software, so that time is the rasteriser's pace on a shared host --
+/// two frames, three of which took 621 ms on the reference VM (measurement
+/// 0187) -- and a bound on it is a claim on the hardware it holds on, real
+/// hardware's (decision 0269), not on a gate's VM (CONTRIBUTING rule 45). The
+/// pictures' times are said.
+fn black_allowed(display: machine::Display) -> bool {
+    display == machine::Display::Vga
 }
 
 /// One picture after the firmware's logo, as it is judged: when it was
@@ -660,15 +654,21 @@ fn the_session_s_lines(said: &str) -> String {
 }
 
 /// Watches the screen of `machine`, started at `started`, from power-on
-/// until [`AFTER_THE_REVEAL`] after the compositor said it reveals the
-/// session. Each picture that differs in kind from the one before -- black
-/// or not, how many cells differ, revealed or not -- is kept in `at`, the
-/// test's directory, named by its time, for a failure's reader.
+/// until the first picture taken after the compositor's word that the
+/// reveal ended ([`PASSAGE`]) was read: that word comes once the reveal's
+/// last frame was on the screen, so the picture after it shows the session
+/// revealed -- the event, where a window of seconds after the reveal began
+/// was a guess that load could outrun. Each picture that differs in kind
+/// from the one before -- black or not, how many cells differ, revealed or
+/// not -- is kept in `at`, the test's directory, named by its time, for a
+/// failure's reader. Waited for within a boot's category, a liveness
+/// bound (CONTRIBUTING rule 35).
 pub(crate) fn from_power_on(machine: &Machine, started: Instant, at: &Path) -> FromPowerOn {
     let deadline = started + Timeout::Boot.duration();
     let mut logo: Option<(Picture, Duration)> = None;
     let mut taken = Vec::new();
-    let mut revealed: Option<Instant> = None;
+    // Whether the reveal's end had been read before this picture was taken.
+    let mut ended = false;
     loop {
         let picture = machine
             .screen()
@@ -711,7 +711,7 @@ pub(crate) fn from_power_on(machine: &Machine, started: Instant, at: &Path) -> F
                     )
                 };
                 if taken.last().is_none_or(|last| kind(last) != kind(&this)) {
-                    let _kept = std::fs::copy(
+                    let _kept = atomos_testkit::mode::copied(
                         at.join("screen.ppm"),
                         at.join(format!("picture-{:09.3}.ppm", when.as_secs_f64())),
                     );
@@ -719,10 +719,7 @@ pub(crate) fn from_power_on(machine: &Machine, started: Instant, at: &Path) -> F
                 taken.push(this);
             }
         }
-        if revealed.is_none() && revealing {
-            revealed = Some(Instant::now());
-        }
-        if revealed.is_some_and(|when| when.elapsed() >= AFTER_THE_REVEAL) {
+        if ended {
             let (logo, logo_at) = logo.unwrap_or_else(|| {
                 panic!(
                     "the firmware's logo was never on the screen\n{}",
@@ -737,9 +734,10 @@ pub(crate) fn from_power_on(machine: &Machine, started: Instant, at: &Path) -> F
                 said,
             };
         }
+        ended = said.contains(PASSAGE);
         assert!(
             Instant::now() < deadline,
-            "the compositor never revealed the session\n{}\n{}\n{}",
+            "the compositor never said it revealed the session to its end\n{}\n{}\n{}",
             timeline(&taken),
             the_session_s_lines(&said),
             tail(&said)
@@ -774,13 +772,13 @@ pub(crate) fn said_at(said: &str, marker: &str) -> Option<Duration> {
         .and_then(atomos_testkit::timed::kernel_time)
 }
 
-/// The pictures that were black where the compositor set the mode, for no
-/// longer than `allowed` ([`black_allowed`]): the first black ones in a row after it
-/// said it serves, where the next picture came within the bound of the
-/// first -- a reveal from the first frame is under way by then, and no
-/// frame of it is black. Any other black picture is a black
-/// frame.
-fn black_at_the_mode_set(taken: &[Taken], allowed: Duration) -> Vec<Duration> {
+/// The pictures that were black where the compositor set the mode, where
+/// it may be ([`black_allowed`]): the first black ones in a row after it
+/// said it serves, ended by a picture that is not black -- the frame it drew
+/// again, flipped; a reveal from the first frame is under way by then, and
+/// no frame of it is black. Any other black picture is a black frame, and
+/// so is a run no picture of the compositor's own ends.
+fn black_at_the_mode_set(taken: &[Taken], allowed: bool) -> Vec<Duration> {
     let Some(first) = taken.iter().position(|taken| taken.serving && taken.black) else {
         return Vec::new();
     };
@@ -788,8 +786,7 @@ fn black_at_the_mode_set(taken: &[Taken], allowed: Duration) -> Vec<Duration> {
         .iter()
         .position(|taken| !taken.black)
         .map_or(taken.len(), |after| first + after);
-    let ended = taken.get(end).map_or(Duration::MAX, |taken| taken.at);
-    if allowed.is_zero() || ended.saturating_sub(taken[first].at) > allowed {
+    if !allowed || end == taken.len() {
         return Vec::new();
     }
     taken[first..end].iter().map(|taken| taken.at).collect()
@@ -812,7 +809,7 @@ fn black_at_the_mode_set(taken: &[Taken], allowed: Duration) -> Vec<Duration> {
 /// said 531 ms later). Where the compositor waits for a client of its own,
 /// whose word reveals the session, a picture with the logo changed before
 /// that word was read is a change before the reveal as well.
-fn the_logo_held_until_the_reveal(watched: &FromPowerOn, logo_line: &str, allowed: Duration) {
+fn the_logo_held_until_the_reveal(watched: &FromPowerOn, logo_line: &str, allowed: bool) {
     let said = &watched.said;
     let (width, height, x, y) =
         logo_place(logo_line).unwrap_or_else(|| panic!("no place in {logo_line:?}"));
@@ -858,7 +855,7 @@ fn the_logo_held_until_the_reveal(watched: &FromPowerOn, logo_line: &str, allowe
         .count();
     println!(
         "the logo held, untouched, in {} pictures, {served} of them the compositor's handover \
-         frame",
+       frame",
         watched.taken.iter().filter(|taken| !taken.revealed).count()
     );
 }
@@ -905,9 +902,10 @@ pub(crate) fn handed_over_from_the_firmware(watched: &FromPowerOn, display: mach
         tail(said)
     );
     println!(
-        "{} black picture(s) at the compositor's mode set on {display:?}, {allowed:?} allowed: \
-         {cleared:?}",
-        cleared.len()
+        "{} black picture(s) at the compositor's mode set on {display:?}, which {} its video \
+       memory there: {cleared:?}",
+        cleared.len(),
+        if allowed { "clears" } else { "keeps" }
     );
     the_logo_held_until_the_reveal(watched, logo_line, allowed);
     // The reveal is a passage, not a cut: the compositor flipped its first
@@ -941,7 +939,7 @@ pub(crate) fn handed_over_from_the_firmware(watched: &FromPowerOn, display: mach
         .count();
     println!(
         "the session was revealed over {passage}; {between} picture(s) between the handover \
-         frame and the session"
+       frame and the session"
     );
     let duration = u64::from(atomos_motion::MILLISECONDS);
     assert!(
@@ -957,7 +955,7 @@ pub(crate) fn handed_over_from_the_firmware(watched: &FromPowerOn, display: mach
     assert!(
         black < 0.1 && background > 0.1,
         "the session is not shown: {black:.3} of the screen is black, {background:.3} the \
-         background, the commonest colour {:?}",
+       background, the commonest colour {:?}",
         watched.last.commonest()
     );
     let kernel = |marker: &str| {
@@ -980,8 +978,8 @@ pub(crate) fn handed_over_from_the_firmware(watched: &FromPowerOn, display: mach
     );
     println!(
         "from the kernel's start: the compositor served and drew the handover frame at \
-         {serving_at:?}; the session was revealed from {revealed_at:?}, {:?} after it served \
-         ({how})",
+       {serving_at:?}; the session was revealed from {revealed_at:?}, {:?} after it served \
+       ({how})",
         revealed_at.saturating_sub(serving_at)
     );
 }
@@ -1051,8 +1049,8 @@ pub(crate) fn the_compositor_s_cost(watched: &FromPowerOn, port: u16, root: &Pat
     );
     println!(
         "the compositor: started {started:?} after the kernel, its first frame {:?} later \
-         (EGL's display and context within it), {pss} KiB proportional set size once the \
-         session is revealed",
+       (EGL's display and context within it), {pss} KiB proportional set size once the \
+       session is revealed",
         served.saturating_sub(started)
     );
 }
@@ -1089,7 +1087,7 @@ pub(crate) fn a_stopped_session_leaves_its_handover_frame(
     );
     let said = plain(&machine.waiting_for(
         "whether the handover frame was left",
-        Timeout::Boot.duration(),
+        Timeout::Boot,
         |said| {
             let said = plain(said);
             said.contains(LEFT) || said.contains(NOT_LEFT)
@@ -1115,7 +1113,7 @@ pub(crate) fn a_stopped_session_leaves_its_handover_frame(
 /// What `ada` reads of the session's unit: what systemd keeps for its
 /// compositor across a restart, and how often it was started again.
 const THE_UNIT_S_STORE: &str = "systemctl show -p FileDescriptorStoreMax -p NFileDescriptorStore \
-     -p NRestarts -p ActiveState atomos-desktop.service";
+   -p NRestarts -p ActiveState atomos-desktop.service";
 
 /// What the compositor says once it took back the record of a session left
 /// unlocked (`atomos_compositor::lock_record`).
@@ -1168,11 +1166,11 @@ pub(crate) fn a_killed_compositor_takes_its_lock_s_record_back(
         "kill -KILL \"$(systemctl show -p MainPID --value atomos-desktop.service)\"",
         "the compositor killed",
     );
-    let said = plain(&machine.waiting_for(
-        &format!("{UNLOCKED_AGAIN:?}"),
-        Timeout::Boot.duration(),
-        |said| plain(said).contains(UNLOCKED_AGAIN),
-    ));
+    let said = plain(
+        &machine.waiting_for(&format!("{UNLOCKED_AGAIN:?}"), Timeout::Boot, |said| {
+            plain(said).contains(UNLOCKED_AGAIN)
+        }),
+    );
     let lines = the_session_s_lines(&said);
     assert!(said.contains(UNLOCKED_AGAIN), "{lines}");
     let again = as_ada(port, key, THE_UNIT_S_STORE, "the unit's store read again");
@@ -1196,7 +1194,7 @@ pub(crate) fn a_killed_compositor_takes_its_lock_s_record_back(
     .commonest();
     println!(
         "killed and back: the commonest colour {colour:?} at {share:.3} of the screen, \
-         {colour_before:?} at {share_before:.3} before"
+       {colour_before:?} at {share_before:.3} before"
     );
 }
 
@@ -1205,10 +1203,10 @@ pub(crate) fn a_killed_compositor_takes_its_lock_s_record_back(
 /// unit's result, and the framebuffer console's name and whether it is
 /// bound to the virtual consoles.
 const AFTER_THE_FAILURE: &str = "systemctl show -p ActiveState -p Result atomos-desktop.service; \
-     systemctl show -p Result -p ExecMainStatus -p ExecMainExitTimestampMonotonic \
-     atomos-consoles.service | sed 's/^/consoles /'; \
-     for console in /sys/class/vtconsole/vtcon*; do \
-     echo \"vtconsole $(cat $console/bind) $(cat $console/name)\"; done";
+   systemctl show -p Result -p ExecMainStatus -p ExecMainExitTimestampMonotonic \
+   atomos-consoles.service | sed 's/^/consoles /'; \
+   for console in /sys/class/vtconsole/vtcon*; do \
+   echo \"vtconsole $(cat $console/bind) $(cat $console/name)\"; done";
 
 /// A session that cannot start leaves no logo standing (decision 0269):
 /// its compositor killed, by `ada` whose it is, each time systemd starts it
@@ -1222,51 +1220,58 @@ pub(crate) fn a_session_that_cannot_start_gives_the_screen_to_the_consoles(
     port: u16,
     key: &Path,
 ) {
-    let until = Instant::now() + Timeout::Boot.duration();
-    let said = loop {
-        let (_, said) = logged_in(
-            port,
-            key,
-            &format!(
-                "pid=$(systemctl show -p MainPID --value atomos-desktop.service); \
-                 [ \"$pid\" -gt 0 ] && kill -KILL \"$pid\"; {AFTER_THE_FAILURE}"
-            ),
-        );
-        if said.contains("ActiveState=failed") {
-            break said;
-        }
-        assert!(
-            Instant::now() < until,
-            "the session never failed for good:\n{said}\n{}",
-            tail(&plain(&machine.said()))
-        );
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the session's state asked over ssh every 300 ms; the event it should wait on instead: the user manager's line of the failure, watched on the serial console as said_times waits"
-        )]
-        std::thread::sleep(Duration::from_millis(300));
-    };
-    // The consoles' unit runs once the session's has failed: read until it
-    // ran, within the bound.
+    // Its compositor killed, and killed again as the service manager says
+    // it started the session anew, until it says it failed to start it.
+    let mut said = String::new();
+    let failed = asked_as_said(
+        machine,
+        Timeout::Boot,
+        || {
+            said = logged_in(
+                port,
+                key,
+                &format!(
+                    "pid=$(systemctl show -p MainPID --value atomos-desktop.service); \
+                   [ \"$pid\" -gt 0 ] && kill -KILL \"$pid\"; {AFTER_THE_FAILURE}"
+                ),
+            )
+            .1;
+            said.contains("ActiveState=failed").then_some(())
+        },
+        |line| {
+            line.contains("]: Started atomos-desktop.service")
+                || line.contains("]: Failed to start atomos-desktop.service")
+        },
+    );
+    assert!(
+        failed.is_some(),
+        "the session never failed for good:\n{said}\n{}",
+        tail(&plain(&machine.said()))
+    );
+    // The consoles' unit runs once the session's has failed: read again as
+    // the service manager says something of it, until it ran, within the
+    // bound.
     let ran = |said: &str| {
         said.lines().any(|line| {
             line.strip_prefix("consoles ExecMainExitTimestampMonotonic=")
                 .is_some_and(|at| at.trim() != "0")
         })
     };
-    let mut said = said;
-    while !ran(&said) {
+    if !ran(&said) {
+        let consoles = asked_as_said(
+            machine,
+            Timeout::Boot,
+            || {
+                said = as_ada(port, key, AFTER_THE_FAILURE, "the state after the failure");
+                ran(&said).then_some(())
+            },
+            |line| line.contains(" atomos-consoles.service"),
+        );
         assert!(
-            Instant::now() < until,
+            consoles.is_some(),
             "the consoles' unit never ran:\n{said}\n{}",
             tail(&plain(&machine.said()))
         );
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the session's state asked over ssh every 300 ms; the event it should wait on instead: the user manager's line of the failure, watched on the serial console as said_times waits"
-        )]
-        std::thread::sleep(Duration::from_millis(300));
-        said = as_ada(port, key, AFTER_THE_FAILURE, "the state after the failure");
     }
     println!("after the session failed for good:\n{said}");
     for line in [
@@ -1349,6 +1354,90 @@ pub(crate) fn quoted(names: &[String]) -> String {
         })
         .collect::<Vec<_>>()
         .join(" ")
+}
+
+/// What `said` -- a machine's console -- holds after its first `from`
+/// bytes, from the character that holds the byte `from` on; nothing where
+/// it holds no more.
+pub(crate) fn after(said: &str, from: usize) -> &str {
+    let at = (0..=from.min(said.len()))
+        .rev()
+        .find(|at| said.is_char_boundary(*at))
+        .unwrap_or_default();
+    said.get(at..).unwrap_or_default()
+}
+
+/// The first line of `machine`'s console after its first `from` bytes
+/// that `holds` holds of, escape sequences taken out ([`plain`]): looked
+/// for as QEMU writes to the console ([`Machine::waiting_for`]), within
+/// `patience`. Where none is said by then, or QEMU ended first, all the
+/// console said, escape sequences taken out.
+pub(crate) fn line_said_after(
+    machine: &Machine,
+    from: usize,
+    patience: Timeout,
+    holds: impl Fn(&str) -> bool,
+) -> Result<String, String> {
+    let found = |said: &str| {
+        plain(after(said, from))
+            .lines()
+            .find(|line| holds(line))
+            .map(str::to_owned)
+    };
+    let said = machine
+        .try_waiting_for(patience, |said| found(said).is_some())
+        .unwrap_or_else(|unheard| unheard.said);
+    found(&said).ok_or_else(|| plain(&said))
+}
+
+/// What `ask` answers once it answers at all, asked within `patience`:
+/// asked, and asked again each time `machine`'s console says a line after
+/// the last ask that `changes` holds of -- the guest's own word that what
+/// is asked may have changed, a unit started or a session made, as its
+/// journal says it on the console -- never after a while. None where no
+/// such line was said within `patience` of the last ask without `ask`
+/// answering, where `patience` passed since the first -- however often
+/// such lines were said -- or QEMU ended.
+pub(crate) fn asked_as_said<T>(
+    machine: &Machine,
+    patience: Timeout,
+    mut ask: impl FnMut() -> Option<T>,
+    changes: impl Fn(&str) -> bool,
+) -> Option<T> {
+    let deadline = Instant::now() + patience.duration();
+    loop {
+        // Read before it is asked: a line said while it is asked is after it.
+        let from = machine.said().len();
+        if let Some(answer) = ask() {
+            return Some(answer);
+        }
+        // Lines said at every ask -- a unit started again and again -- ask
+        // no more once the patience passed.
+        deadline.checked_duration_since(Instant::now())?;
+        line_said_after(machine, from, patience, &changes).ok()?;
+    }
+}
+
+/// What the guest's service manager says once people may log in over SSH:
+/// its SSH server started, and `systemd-user-sessions` finished, which
+/// lifts `/run/nologin` for everyone but root (`systemd-user-sessions(8)`).
+const LOGINS_OPEN: [&str; 2] = [
+    "Started ssh.service",
+    "Finished systemd-user-sessions.service",
+];
+
+/// Waits until `machine` lets people log in over SSH, as its service
+/// manager says it on the console ([`LOGINS_OPEN`]), within a boot's
+/// patience.
+pub(crate) fn logins_open(machine: &Machine) {
+    let _ = machine.waiting_for(
+        &format!("{LOGINS_OPEN:?}: nobody may log in"),
+        Timeout::Boot,
+        |said| {
+            let said = plain(said);
+            LOGINS_OPEN.iter().all(|marker| said.contains(marker))
+        },
+    );
 }
 
 /// A value of a person's setting, as dconf keeps it.
@@ -1434,7 +1523,7 @@ pub(crate) fn her_setting(port: u16, key: &Path, setting: &str, value: Setting) 
         key,
         &format!(
             "busctl --user call ca.desrt.dconf /ca/desrt/dconf/Writer/user \
-             ca.desrt.dconf.Writer Change ay {} {}",
+           ca.desrt.dconf.Writer Change ay {} {}",
             change.len(),
             bytes.join(" ")
         ),
@@ -1474,21 +1563,16 @@ fn changeset(key: &str, value: Setting) -> Vec<u8> {
     entry
 }
 
-/// Waits until `ada` can log in over SSH.
+/// Waits until `ada` can log in over SSH: until the machine lets people
+/// log in ([`logins_open`]), and then she logs in once.
 pub(crate) fn until_logged_in(machine: &Machine, port: u16, key: &Path) {
-    let until = Instant::now() + Timeout::Boot.duration();
-    while !logged_in(port, key, "true").0 {
-        assert!(
-            Instant::now() < until,
-            "ada could not log in:\n{}",
-            tail(&plain(&machine.said()))
-        );
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): ada's first login over ssh after the boot, asked again every three seconds; the event it should wait on instead: systemd-user-sessions' start, which lifts /run/nologin for every user but root, on the serial console (the serial log's growth, told by inotify's IN_MODIFY on the file QEMU writes the console to, each growth read once), after which the login is asked once"
-        )]
-        std::thread::sleep(Duration::from_secs(3));
-    }
+    logins_open(machine);
+    let (ran, said) = logged_in(port, key, "true");
+    assert!(
+        ran,
+        "ada could not log in, logins open: {said}\n{}",
+        tail(&plain(&machine.said()))
+    );
 }
 
 /// The unit of every app of the kit, in the order of the table of programs:
@@ -1515,12 +1599,8 @@ pub(crate) fn the_session_s_apps_run(machine: &Machine, port: u16, key: &Path) -
     // The image's claims answered first: one of them kills the workload and
     // starts it again (`layers:lower_layers_serve`), the person's session
     // among it, which a screen read meanwhile would see go.
-    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
-    assert!(
-        said.contains("TESTD summary"),
-        "the image's claims were not all answered:\n{}",
-        tail(&said)
-    );
+    // That its summary was said is asserted there.
+    crate::acceptance::booted::reported_at(machine, 0, Timeout::Boot);
     until_logged_in(machine, port, key);
     let units = app_units();
     // The session started every one: each is running, once it has come
@@ -1536,7 +1616,7 @@ pub(crate) fn the_session_s_apps_run(machine: &Machine, port: u16, key: &Path) -
             key,
             &format!(
                 "systemctl show -p ExecMainStartTimestampMonotonic atomos-desktop.service && \
-                 systemctl --user show -p Id -p ActiveState -p ActiveEnterTimestampMonotonic {}",
+               systemctl --user show -p Id -p ActiveState -p ActiveEnterTimestampMonotonic {}",
                 quoted(&units)
             ),
         );
@@ -1553,7 +1633,7 @@ pub(crate) fn the_session_s_apps_run(machine: &Machine, port: u16, key: &Path) -
         assert!(
             Instant::now() < up_by,
             "the session's apps did not all come up after the compositor that serves now \
-             started:\n{said}"
+           started:\n{said}"
         );
         #[expect(
             clippy::disallowed_methods,
@@ -1745,7 +1825,7 @@ fn until_answered(machine: &Machine, (name, since): (&str, usize), lines: &[&str
     };
     let said = machine.waiting_for(
         &format!("{name}'s answer, any of {lines:?}"),
-        Timeout::Start.duration(),
+        Timeout::Start,
         |said| answered(said).is_some(),
     );
     let line = answered(&said)
@@ -1921,30 +2001,31 @@ pub(crate) fn an_alarm_opens_the_clocks(machine: &Machine, port: u16, key: &Path
         key,
         &format!(
             "{CALL} SetAlarm 'a{{sv}}' 9 id s {id} name s Tea hour x {hour} minute x {minute} \
-             days ax 7 1 2 3 4 5 6 7 state s ready snooze-minutes x 5 ring-minutes x 5 \
-             sound s beep-beep"
+           days ax 7 1 2 3 4 5 6 7 state s ready snooze-minutes x 5 ring-minutes x 5 \
+           sound s beep-beep"
         ),
         "the alarm could not be set",
     );
     println!("the alarm rings at {hour}:{minute:0>2}");
+    // Asked again as her service manager says it started the Clocks.
     let deadline = Instant::now() + Timeout::Boot.duration();
-    while state("the Clocks' state") != "active" {
-        assert!(
-            Instant::now() < deadline,
-            "the Clocks were not opened for the ringing alarm:\n{}",
-            as_ada(
-                port,
-                key,
-                "journalctl --user -b -q --no-pager -u atomos-clocks-alarms.service || true",
-                "the alarm service's journal",
-            )
-        );
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the Clocks started for the ringing alarm, their unit's state asked over ssh every two seconds; the event it should wait on instead: the unit's start as ada's service manager says it, the JobRemoved signal for it on her session bus, watched by one `busctl --user monitor` over a single ssh session"
-        )]
-        std::thread::sleep(Duration::from_secs(2));
-    }
+    let started = format!("]: Started {clocks}");
+    let opened = asked_as_said(
+        machine,
+        Timeout::Boot,
+        || (state("the Clocks' state") == "active").then_some(()),
+        |line| line.contains(&started),
+    );
+    assert!(
+        opened.is_some(),
+        "the Clocks were not opened for the ringing alarm:\n{}",
+        as_ada(
+            port,
+            key,
+            "journalctl --user -b -q --no-pager -u atomos-clocks-alarms.service || true",
+            "the alarm service's journal",
+        )
+    );
     let alarms = as_ada(port, key, &format!("{CALL} Get"), "the alarms read");
     assert!(
         alarms.contains("\"ringing\""),
@@ -1989,9 +2070,14 @@ pub(crate) fn an_alarm_opens_the_clocks(machine: &Machine, port: u16, key: &Path
 /// opens it, each step held to its reference picture. Files calls the Text
 /// Editor's `org.freedesktop.Application.Open`; the bus starts the Text
 /// Editor by its own unit, as its file of the session bus names it -- the
-/// name's owner runs in that unit, without the loader's variable -- within
-/// the 25 s a launcher waits, and the Text Editor shows the file: its
-/// session names it, and its window is held to its reference picture.
+/// name's owner runs in that unit, without the loader's variable -- and the
+/// Text Editor shows the file: its session names it, and its window is
+/// held to its reference picture. How long the bus took to start it is
+/// said, never judged: a launcher gives an app GDBus's default 25 s
+/// (decision 0239), and in QEMU, which draws in software on a shared host,
+/// an app's start is the host's pace -- a bound on it is a claim on real
+/// hardware, the test laptop's, while this test holds the order and
+/// waits within its categories (CONTRIBUTING rule 45).
 pub(crate) fn a_file_opened_in_files_opens_in_its_app(machine: &Machine, port: u16, key: &Path) {
     const EDITOR: &str = "de.ts13.atomos.TextEditor";
     const FILES: &str = "de.ts13.atomos.Files";
@@ -2006,7 +2092,7 @@ pub(crate) fn a_file_opened_in_files_opens_in_its_app(machine: &Machine, port: u
         port,
         key,
         "mkdir -p ~/Opened && printf 'Opened from Files\\n' > ~/Opened/note.txt && \
-         systemctl --user set-environment LD_PRELOAD=/nonexistent/preloaded.so",
+       systemctl --user set-environment LD_PRELOAD=/nonexistent/preloaded.so",
         "the note could not be written",
     );
     let state = as_ada(
@@ -2026,7 +2112,7 @@ pub(crate) fn a_file_opened_in_files_opens_in_its_app(machine: &Machine, port: u
         key,
         &format!(
             "busctl --user --timeout={} call {FILES} {} org.freedesktop.Application Open \
-             'asa{{sv}}' 1 file:///home/ada/Opened 0",
+           'asa{{sv}}' 1 file:///home/ada/Opened 0",
             Timeout::Start.duration().as_secs(),
             atomos_activation::object_path(FILES)
         ),
@@ -2039,22 +2125,37 @@ pub(crate) fn a_file_opened_in_files_opens_in_its_app(machine: &Machine, port: u
     machine
         .press_together(&["ctrl", "o"])
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    as_ada_until(
-        port,
-        key,
-        &format!("systemctl --user is-active '{editor}' || true"),
-        "Files started no Text Editor",
-        |state| state.trim() == "active",
+    // Asked again as her service manager says it started the Text Editor.
+    let started = format!("]: Started {editor}");
+    let mut state = String::new();
+    let opened = asked_as_said(
+        machine,
+        Timeout::Answer,
+        || {
+            state = as_ada(
+                port,
+                key,
+                &format!("systemctl --user is-active '{editor}' || true"),
+                "the Text Editor's state",
+            );
+            (state.trim() == "active").then_some(())
+        },
+        |line| line.contains(&started),
     );
     let answered = asked.elapsed();
+    assert!(
+        opened.is_some(),
+        "Files started no Text Editor: {state}\n{}",
+        as_ada(
+            port,
+            key,
+            "journalctl --user -b -q --no-pager -n 40 || true",
+            "the journal"
+        )
+    );
     println!(
         "Files opened the note in the Text Editor in {:.1} s, the bus starting it",
         answered.as_secs_f64()
-    );
-    // A launcher waits GDBus's default 25 s for the answer (decision 0239).
-    assert!(
-        answered < Duration::from_secs(25),
-        "Files would have given up on the Text Editor"
     );
     ran_in_its_unit(port, key, EDITOR, &editor);
     let session = format!("~/.local/share/{EDITOR}/session.json");
@@ -2071,7 +2172,7 @@ pub(crate) fn a_file_opened_in_files_opens_in_its_app(machine: &Machine, port: u
         key,
         &format!(
             "systemctl --user unset-environment LD_PRELOAD && \
-             systemctl --user stop '{editor}' '{files}'"
+           systemctl --user stop '{editor}' '{files}'"
         ),
         "the apps could not be stopped",
     );
@@ -2101,7 +2202,7 @@ pub(crate) fn a_folder_s_action_opens_it_in_the_console(machine: &Machine, port:
         port,
         key,
         "mkdir -p ~/Acted/inside && \
-         systemctl --user set-environment LD_PRELOAD=/nonexistent/preloaded.so",
+       systemctl --user set-environment LD_PRELOAD=/nonexistent/preloaded.so",
         "the folder could not be made",
     );
     as_ada(
@@ -2109,7 +2210,7 @@ pub(crate) fn a_folder_s_action_opens_it_in_the_console(machine: &Machine, port:
         key,
         &format!(
             "busctl --user --timeout={} call {FILES} {} org.freedesktop.Application Open \
-             'asa{{sv}}' 1 file:///home/ada/Acted 0",
+           'asa{{sv}}' 1 file:///home/ada/Acted 0",
             Timeout::Start.duration().as_secs(),
             atomos_activation::object_path(FILES)
         ),
@@ -2149,7 +2250,7 @@ pub(crate) fn a_folder_s_action_opens_it_in_the_console(machine: &Machine, port:
         key,
         &format!(
             "systemctl --user unset-environment LD_PRELOAD && \
-             systemctl --user stop {console} {files}"
+           systemctl --user stop {console} {files}"
         ),
         "the apps could not be stopped",
     );
@@ -2178,8 +2279,8 @@ fn ran_in_its_unit(port: u16, key: &Path, name: &str, unit: &str) {
         key,
         &format!(
             "pid=$(systemctl --user show -P MainPID '{unit}') && [ \"$pid\" -gt 0 ] && \
-             systemctl --user show-environment | grep -c '^LD_PRELOAD=' && \
-             {{ tr '\\0' '\\n' < /proc/$pid/environ | grep -c '^LD_PRELOAD=' || true; }}"
+           systemctl --user show-environment | grep -c '^LD_PRELOAD=' && \
+           {{ tr '\\0' '\\n' < /proc/$pid/environ | grep -c '^LD_PRELOAD=' || true; }}"
         ),
         "the app's environment",
     );
@@ -2226,12 +2327,12 @@ const CHROMIUM_APP: &str = "org.chromium.Chromium";
 /// unified line -- of Chromium's unit and of every scope of Chromium's own,
 /// the groups a delegated scope makes below it included.
 const CHROMIUM_PLACES: &str = "for name in $(systemctl --user list-units --all --plain \
-     --no-legend 'app-org.chromium.Chromium*' | cut -d' ' -f1); do \
-     group=$(systemctl --user show -P ControlGroup \"$name\"); \
-     for pid in $(cat \"/sys/fs/cgroup$group/cgroup.procs\" \"/sys/fs/cgroup$group\"/*/cgroup.procs \
-     2>/dev/null); do \
-     printf '%s %s %s\\n' \"$name\" \"$pid\" \"$(grep '^0::' /proc/$pid/cgroup)\"; \
-     done; done";
+   --no-legend 'app-org.chromium.Chromium*' | cut -d' ' -f1); do \
+   group=$(systemctl --user show -P ControlGroup \"$name\"); \
+   for pid in $(cat \"/sys/fs/cgroup$group/cgroup.procs\" \"/sys/fs/cgroup$group\"/*/cgroup.procs \
+   2>/dev/null); do \
+   printf '%s %s %s\\n' \"$name\" \"$pid\" \"$(grep '^0::' /proc/$pid/cgroup)\"; \
+   done; done";
 
 /// The lines of [`CHROMIUM_PLACES`]'s readout that name a process and its
 /// group: a process that ended between the two reads names none.
@@ -2267,8 +2368,8 @@ pub(crate) fn chromium_keeps_its_app_identity(port: u16, key: &Path) {
         key,
         &format!(
             "rm -rf /tmp/chromium-identity && systemd-run --user --quiet --unit='{unit}' \
-             --slice=app.slice /usr/lib/chromium/chromium --headless=new --no-first-run \
-             --user-data-dir=/tmp/chromium-identity about:blank"
+           --slice=app.slice /usr/lib/chromium/chromium --headless=new --no-first-run \
+           --user-data-dir=/tmp/chromium-identity about:blank"
         ),
         "Chromium could not be started",
     );
@@ -2308,7 +2409,7 @@ pub(crate) fn chromium_keeps_its_app_identity(port: u16, key: &Path) {
         key,
         &format!(
             "systemctl --user stop '{unit}' 'app-org.chromium.Chromium-*.scope' && \
-             rm -rf /tmp/chromium-identity"
+           rm -rf /tmp/chromium-identity"
         ),
         "Chromium could not be stopped",
     );
@@ -2342,7 +2443,7 @@ pub(crate) fn as_ada_until(
         );
         #[expect(
             clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): ada's state asked over ssh every second; the event it should wait on instead: the journal's line of the state, watched on the serial console as said_times waits"
+            reason = "debt (ci/pauses.tsv): ada's state asked over ssh every second; the event it should wait on instead: the journal's line of the state, watched on the serial console as Machine::until_said waits"
         )]
         std::thread::sleep(Duration::from_secs(1));
     }
@@ -2459,7 +2560,7 @@ pub(crate) fn kept_picture(what: &str, picture: &Picture) -> PathBuf {
 pub(crate) fn look_at(kept: &Path) -> String {
     format!(
         "look at the picture drawn, kept at {}, and where the change is meant, write it as \
-         the reference with ATOMOS_BLESS=1",
+       the reference with ATOMOS_BLESS=1",
         kept.display()
     )
 }
@@ -2527,7 +2628,7 @@ pub(crate) fn a_frozen_app_is_shown_as_not_responding(
     // Waited for on the console as the line comes.
     let said = machine.waiting_for(
         "the frozen app said not to respond",
-        Timeout::Answer.duration(),
+        Timeout::Answer,
         |said| counted_saying(said, NOT_RESPONDING) > said_before,
     );
     assert!(
@@ -2548,7 +2649,7 @@ pub(crate) fn a_frozen_app_is_shown_as_not_responding(
     freeze_apps(port, root, false);
     let said = machine.waiting_for(
         "the thawed app said to answer again",
-        Timeout::Answer.duration(),
+        Timeout::Answer,
         |said| counted_saying(said, ANSWERS_AGAIN) > answered_before,
     );
     assert!(
@@ -2597,7 +2698,7 @@ fn darkened_with_the_close_dialog(before: &Picture, darkened: &Picture) {
     let dialog = bounds(&other, before.width);
     println!(
         "the frozen app's window: {} pixels darkened by a third, {} changed otherwise; \
-         changed within {window:?}, otherwise within {dialog:?}",
+       changed within {window:?}, otherwise within {dialog:?}",
         changed.len() - other.len(),
         other.len()
     );
@@ -2616,8 +2717,8 @@ fn darkened_with_the_close_dialog(before: &Picture, darkened: &Picture) {
     assert!(
         window_x.abs_diff(dialog_x) <= CENTRED && window_y.abs_diff(dialog_y) <= CENTRED,
         "the screen changed other than by a window darkened and the close dialog centred \
-         over it: the window's centre ({window_x}, {window_y}), the rest's ({dialog_x}, \
-         {dialog_y})"
+       over it: the window's centre ({window_x}, {window_y}), the rest's ({dialog_x}, \
+       {dialog_y})"
     );
 }
 
@@ -2875,4 +2976,18 @@ fn an_app_runs_for_the_compositor_that_serves_where_it_came_up_after_it_started(
         ),
         Vec::<&str>::new()
     );
+}
+
+/// Verifies: STD-TEST-12. Technique: boundary. Oracle: specification.
+#[test]
+fn a_console_s_rest_after_a_byte_begins_at_a_whole_character() {
+    // A two-byte character at bytes 2 and 3: a rest from its second byte
+    // begins with it whole, and one past the end is empty.
+    let said = "ab\u{e9}c\n";
+    assert_eq!(after(said, 0), said);
+    assert_eq!(after(said, 2), "\u{e9}c\n");
+    assert_eq!(after(said, 3), "\u{e9}c\n");
+    assert_eq!(after(said, 4), "c\n");
+    assert_eq!(after(said, said.len()), "");
+    assert_eq!(after(said, said.len() + 1), "");
 }

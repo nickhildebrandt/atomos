@@ -6,17 +6,29 @@
 //! the model's own check is passed, the kernel refuses another user's
 //! process all the same.
 
+use std::os::fd::AsFd as _;
 use std::os::unix::process::ExitStatusExt as _;
 use std::path::Path;
 use std::process::Child;
-use std::time::{Duration, Instant};
 
+use atomos_syscall::process::{PidfdFlags, pidfd_open};
+use atomos_syscall_process::process::{Pid, WaitId, WaitIdOptions, waitid};
 use atomos_system_monitor_model::proc::stat::{self, State};
 use atomos_system_monitor_model::proc::status;
 use atomos_system_monitor_model::reader::Reader;
 use atomos_system_monitor_model::sample::Source as _;
 use atomos_system_monitor_model::signal::{Action, Error, Target};
 use atomos_testkit::timeout::Timeout;
+use atomos_user_database::{Database, WITHIN};
+
+/// A user database these tests never ask: a signal names no account, and
+/// a test never asks the machine's own (§7).
+fn never_asked() -> Database {
+    Database::at(
+        std::path::PathBuf::from("/nonexistent/io.systemd.Multiplexer"),
+        WITHIN,
+    )
+}
 
 /// A process of this user's that waits, long enough for any test.
 fn sleeper() -> Child {
@@ -42,50 +54,67 @@ fn read_stat(pid: u32) -> stat::Stat {
     stat::read(&written).expect("a stat line")
 }
 
-/// Waits until `pid` is in `state`.
-fn reaches(pid: u32, state: State) {
-    let deadline = Instant::now() + Timeout::Answer.duration();
-    while read_stat(pid).state != state {
-        assert!(Instant::now() < deadline, "{pid} never reached {state:?}");
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the child stopped or running again, its stat read \
-                      every 5 ms; the event it should wait on instead: waitid's report of the stop \
-                      and the continue (WSTOPPED, WCONTINUED), which atomos-syscall-process does \
-                      not yet name"
-        )]
-        std::thread::sleep(Duration::from_millis(5));
-    }
+/// The state `child` is in, as its `stat` says, once the kernel told this
+/// process's wait that it is in the state `options` asks for -- stopped,
+/// or continued -- or that it ended; the report is left for the next wait
+/// (`WNOWAIT`). The wait is bounded by [`Timeout::Answer`]: past it the
+/// child is killed, which ends the wait, and its state is a zombie's then.
+fn reaches(child: &Child, options: WaitIdOptions) -> State {
+    let pid = Pid::from_child(child.id()).expect("a child's ID");
+    let named = pidfd_open(pid, PidfdFlags::empty()).expect("its pidfd");
+    let told = atomos_testkit::run::watched(named.as_fd(), Timeout::Answer, || {
+        waitid(
+            WaitId::Pid(pid),
+            options | WaitIdOptions::EXITED | WaitIdOptions::NOWAIT,
+        )
+    })
+    .expect("watched");
+    assert_eq!(told, Ok(Some(pid)), "the kernel's report");
+    read_stat(child.id()).state
 }
 
 #[test]
 fn end_pause_and_resume_reach_the_person_s_own_process() {
-    let reader = Reader::open(Path::new("/")).expect("a reader");
+    let reader = Reader::open(Path::new("/"), never_asked()).expect("a reader");
     let mut child = sleeper();
     let target = target_of(&child, &reader);
     reader.send(&target, Action::Pause).expect("paused");
-    reaches(child.id(), State::Stopped);
+    assert_eq!(
+        reaches(&child, WaitIdOptions::STOPPED),
+        State::Stopped,
+        "paused, as waitid's WSTOPPED said; a zombie: no stop said within the bound"
+    );
+    // Continued: running again, or already back asleep.
     reader.send(&target, Action::Resume).expect("resumed");
-    reaches(child.id(), State::Sleeping);
+    let resumed = reaches(&child, WaitIdOptions::CONTINUED);
+    assert!(
+        matches!(resumed, State::Running | State::Sleeping),
+        "{resumed:?}: resumed, as waitid's WCONTINUED said; a zombie: none said within the bound"
+    );
     reader.send(&target, Action::End).expect("ended");
-    let status = child.wait().expect("its end");
+    let status = atomos_testkit::run::reaped(&mut child, Timeout::Answer).expect("its end");
     // `SIGTERM`, 15 on Linux.
     assert_eq!(status.signal(), Some(15));
 }
 
 #[test]
 fn force_stop_ends_the_process_at_once() {
-    let reader = Reader::open(Path::new("/")).expect("a reader");
+    let reader = Reader::open(Path::new("/"), never_asked()).expect("a reader");
     let mut child = sleeper();
     let target = target_of(&child, &reader);
     reader.send(&target, Action::ForceStop).expect("stopped");
     // `SIGKILL`, 9 on Linux.
-    assert_eq!(child.wait().expect("its end").signal(), Some(9));
+    assert_eq!(
+        atomos_testkit::run::reaped(&mut child, Timeout::Answer)
+            .expect("its end")
+            .signal(),
+        Some(9)
+    );
 }
 
 #[test]
 fn another_user_s_process_is_refused_before_any_signal() {
-    let reader = Reader::open(Path::new("/")).expect("a reader");
+    let reader = Reader::open(Path::new("/"), never_asked()).expect("a reader");
     let mut child = sleeper();
     let mut target = target_of(&child, &reader);
     target.uid = reader.own_uid().wrapping_add(1);
@@ -93,38 +122,36 @@ fn another_user_s_process_is_refused_before_any_signal() {
         reader.send(&target, Action::ForceStop),
         Err(Error::NotPermitted)
     );
-    assert_eq!(
-        child.try_wait().expect("a status"),
-        None,
+    assert!(
+        !atomos_testkit::run::has_ended(&child).expect("a status"),
         "the process lives on"
     );
     child.kill().expect("killed");
-    child.wait().expect("its end");
+    atomos_testkit::run::reaped(&mut child, Timeout::Answer).expect("its end");
 }
 
 #[test]
 fn a_process_whose_start_differs_is_gone_and_untouched() {
-    let reader = Reader::open(Path::new("/")).expect("a reader");
+    let reader = Reader::open(Path::new("/"), never_asked()).expect("a reader");
     let mut child = sleeper();
     let mut target = target_of(&child, &reader);
     target.start_ticks += 1;
     assert_eq!(reader.send(&target, Action::ForceStop), Err(Error::Gone));
-    assert_eq!(
-        child.try_wait().expect("a status"),
-        None,
+    assert!(
+        !atomos_testkit::run::has_ended(&child).expect("a status"),
         "the process lives on"
     );
     child.kill().expect("killed");
-    child.wait().expect("its end");
+    atomos_testkit::run::reaped(&mut child, Timeout::Answer).expect("its end");
 }
 
 #[test]
 fn a_process_that_ended_is_gone() {
-    let reader = Reader::open(Path::new("/")).expect("a reader");
+    let reader = Reader::open(Path::new("/"), never_asked()).expect("a reader");
     let mut child = sleeper();
     let target = target_of(&child, &reader);
     child.kill().expect("killed");
-    child.wait().expect("its end");
+    atomos_testkit::run::reaped(&mut child, Timeout::Answer).expect("its end");
     assert_eq!(reader.send(&target, Action::End), Err(Error::Gone));
     let mut beyond = target;
     beyond.pid = u32::MAX;
@@ -137,7 +164,7 @@ fn a_process_that_ended_is_gone() {
 
 #[test]
 fn the_kernel_refuses_another_user_s_process_the_model_let_through() {
-    let reader = Reader::open(Path::new("/")).expect("a reader");
+    let reader = Reader::open(Path::new("/"), never_asked()).expect("a reader");
     let owner = status::read(&std::fs::read("/proc/1/status").expect("the first process's status"))
         .expect("a status")
         .real_uid;

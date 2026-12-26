@@ -333,7 +333,9 @@ mod tests {
     use std::collections::BTreeMap;
     use std::os::unix::fs::MetadataExt;
     use std::path::Path;
-    use std::time::Duration;
+    use std::time::{Duration, Instant};
+
+    use atomos_syscall::fs::inotify::WatchFlags;
 
     use super::{Assessed, Tables, assessed, kea_serves, missing, run, tables_of};
     use crate::program::{Context, Kernel};
@@ -459,6 +461,7 @@ mod tests {
         (code, String::from_utf8(journal).expect("text"))
     }
 
+    /// Verifies: REQ-FIREWALL-144. Technique: partition. Oracle: specification.
     #[test]
     fn a_network_there_is_protected_where_the_kernel_runs_the_program_for_it() {
         let root = tempfile::tempdir().expect("a directory");
@@ -477,6 +480,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-FIREWALL-144. Technique: partition. Oracle: specification.
     #[test]
     fn a_network_there_and_unprotected_is_the_version_s_fault_saying_why() {
         let root = tempfile::tempdir().expect("a directory");
@@ -528,6 +532,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-FIREWALL-144. Technique: partition. Oracle: specification.
     #[test]
     fn a_network_not_there_is_the_hardware_s_fault_unless_its_socket_is_there() {
         let root = tempfile::tempdir().expect("a directory");
@@ -559,6 +564,7 @@ mod tests {
         assert!(Assessed::Unmade(Vec::new()).faults_the_version());
     }
 
+    /// Verifies: REQ-FIREWALL-144. Technique: decision-table. Oracle: specification.
     #[test]
     fn the_assessment_fails_for_the_version_s_faults_alone_and_says_each() {
         let root = tempfile::tempdir().expect("a directory");
@@ -637,6 +643,7 @@ mod tests {
         std::fs::write(&context.packets, listed).expect("the sockets");
     }
 
+    /// Verifies: REQ-FIREWALL-144. Technique: partition, fault-injection. Oracle: specification.
     #[test]
     fn a_network_kea_serves_is_served_where_its_kea_holds_a_socket_on_its_interface() {
         let root = tempfile::tempdir().expect("a directory");
@@ -686,6 +693,7 @@ mod tests {
         assert!(Assessed::Unserved(3).faults_the_version());
     }
 
+    /// Verifies: REQ-FIREWALL-144. Technique: scenario. Oracle: specification.
     #[test]
     fn a_kea_is_waited_for_within_the_patience() {
         let root = tempfile::tempdir().expect("a directory");
@@ -693,14 +701,17 @@ mod tests {
         let kea = std::fs::metadata(&context.kea).expect("Kea's state").uid();
         sockets(&context, &[]);
         let packets = context.packets.clone();
+        // Kea's socket is made late: once the assessment's first look has
+        // found none, its read of the list of packet sockets ended, as
+        // inotify says (`IN_CLOSE_NOWRITE`, inotify(7)).
+        let looked = atomos_testkit::watched::Watch::on(&packets, WatchFlags::CLOSE_NOWRITE)
+            .expect("the list of packet sockets is there");
         let late = std::thread::spawn(move || {
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "debt (ci/pauses.tsv): Kea's socket is made late, after the first look \
-                          found none; the event it should wait on instead: the assessment's first read \
-                          of the list of packet sockets, which inotify's IN_CLOSE_NOWRITE says"
-            )]
-            std::thread::sleep(Duration::from_millis(300));
+            let patience = atomos_testkit::timeout::Timeout::Answer.duration();
+            assert!(
+                looked.awaited(Instant::now() + patience),
+                "the assessment did not read the list of packet sockets within {patience:?}"
+            );
             std::fs::write(
                 &packets,
                 format!("header\nffff8a0b4c1d2e00 3 3 0003 3 1 0 {kea} 4711\n"),

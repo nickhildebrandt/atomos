@@ -206,7 +206,11 @@ impl Connector for TcpConnector {
                         })
                     })?;
                 resolver
-                    .resolve(&uri, details.config, left(ends, details.timeout.reason)?)
+                    .resolve(
+                        &uri,
+                        details.config,
+                        left(ends, Instant::now(), details.timeout.reason)?,
+                    )
                     .map_err(|error| match error {
                         ureq::Error::Io(error) => ureq::Error::Io(unreached(Some(proxy), error)),
                         ureq::Error::HostNotFound => ureq::Error::Io(unreached(
@@ -219,6 +223,10 @@ impl Connector for TcpConnector {
             None => details.addrs.clone(),
         };
         let within = ends.map(|ends| ends.saturating_duration_since(Instant::now()));
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "each address is given its share of the request's own deadline, which its caller set"
+        )]
         let stream = connected(&addresses, within, |address, share| match share {
             Some(share) => TcpStream::connect_timeout(address, share),
             None => TcpStream::connect(address),
@@ -412,17 +420,18 @@ pub(crate) fn deadline(from: Instant, timeout: NextTimeout) -> Option<Instant> {
     bound(timeout).map(|after| from + after)
 }
 
-/// What is left before `deadline`, as `ureq` names a timeout for `reason`:
-/// no bound where there is no deadline, and the timeout itself once it
-/// has passed.
+/// What is left before `deadline` at `now`, as `ureq` names a timeout for
+/// `reason`: no bound where there is no deadline, and the timeout itself
+/// once it has passed.
 pub(crate) fn left(
     deadline: Option<Instant>,
+    now: Instant,
     reason: ureq::Timeout,
 ) -> Result<NextTimeout, ureq::Error> {
     let after = match deadline {
         None => time::Duration::NotHappening,
         Some(deadline) => {
-            let left = deadline.saturating_duration_since(Instant::now());
+            let left = deadline.saturating_duration_since(now);
             if left.is_zero() {
                 return Err(ureq::Error::Timeout(reason));
             }
@@ -636,10 +645,11 @@ fn open(socket: &TcpStream) -> bool {
 mod tests {
     use std::io::{ErrorKind, Read as _, Write as _};
     use std::net::{SocketAddr, TcpListener, TcpStream};
-    use std::time::Duration;
+    use std::time::{Duration, Instant};
 
     use atomos_cryptography::tls::Uninterrupted;
     use atomos_testkit::http::{self, Answer, Asked, Settings};
+    use atomos_testkit::port::Port;
     use atomos_testkit::timeout::Timeout;
     use ureq::unversioned::transport::time;
     use ureq::unversioned::transport::{LazyBuffers, NextTimeout, Transport as _};
@@ -671,8 +681,8 @@ mod tests {
     /// end of it.
     fn pair() -> (TcpStream, TcpStream) {
         let listener = TcpListener::bind(address(0)).expect("a port");
-        let client =
-            TcpStream::connect(listener.local_addr().expect("its address")).expect("a connection");
+        let listening = Port::of_listener(&listener).expect("its port");
+        let client = TcpStream::connect(listening.address()).expect("a connection");
         let (server, _) = listener.accept().expect("accepted");
         (client, server)
     }
@@ -816,17 +826,21 @@ mod tests {
 
     #[test]
     fn what_is_left_of_a_deadline_is_a_timeout_until_it_has_passed() {
-        let left = |deadline| super::left(deadline, ureq::Timeout::Connect);
+        let left = |deadline| super::left(deadline, Instant::now(), ureq::Timeout::Connect);
         let unbounded = left(None).expect("no deadline");
         assert_eq!(unbounded.after, time::Duration::NotHappening);
         assert_eq!(unbounded.reason, ureq::Timeout::Connect);
         let ahead = Timeout::Answer.duration();
-        let bounded = left(Some(std::time::Instant::now() + ahead)).expect("time left");
+        let bounded = left(Some(Instant::now() + ahead)).expect("time left");
         assert!(
             *bounded.after <= ahead && *bounded.after > ahead / 2,
             "{bounded:?}"
         );
-        let passed = left(Some(std::time::Instant::now())).expect_err("passed");
+        // Reckoned at the moment given, never at the clock's own now.
+        let now = Instant::now();
+        let exact = super::left(Some(now + ahead), now, ureq::Timeout::Connect).expect("time left");
+        assert_eq!(exact.after, time::Duration::Exact(ahead));
+        let passed = left(Some(Instant::now())).expect_err("passed");
         assert!(
             matches!(passed, ureq::Error::Timeout(ureq::Timeout::Connect)),
             "{passed:?}"
@@ -839,7 +853,8 @@ mod tests {
         // refuses, a firewall of the machine's refusing a third, and the
         // fourth listening: each moves on, in the resolver's order.
         let listener = TcpListener::bind(address(0)).expect("a port");
-        let port = listener.local_addr().expect("its address").port();
+        let listening = Port::of_listener(&listener).expect("its port");
+        let port = listening.number();
         let unreachable = SocketAddr::from((std::net::Ipv6Addr::LOCALHOST, 1));
         let addresses = [unreachable, address(2), address(3), address(port)];
         let mut given = Vec::new();
@@ -933,6 +948,10 @@ mod tests {
         assert_eq!(late.to_string(), "no address of 1 taken in time");
     }
 
+    /// State transition of a connection: written, silent, answered, closed.
+    /// Oracle: ureq's `Transport` contract -- what is written is sent, what
+    /// comes back is read, a read past its bound is the timeout of a
+    /// response, and a connection the peer closed is done.
     #[test]
     fn a_watched_connection_is_probed_and_ended_as_its_liveness_says() {
         // Oracle: tcp(7) -- what the kernel keeps of a connection's
@@ -976,7 +995,10 @@ mod tests {
         server.read_exact(&mut asked).expect("heard");
         assert_eq!(&asked, b"GET");
         // Nothing said back: the read waits out its bound, and is the
-        // timeout ureq named.
+        // timeout ureq named. The 30 ms are the bound under test, handed to
+        // the code, and held by their cause -- the timeout the read says --
+        // never by how soon it came (§5d rule 45); nothing can arrive within
+        // them, since the server writes only after the read has answered.
         let silent = transport
             .await_input(next(Some(Duration::from_millis(30))))
             .expect_err("nothing came");

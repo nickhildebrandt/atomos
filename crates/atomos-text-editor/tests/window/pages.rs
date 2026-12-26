@@ -193,25 +193,28 @@ const PAUSE: Duration = page_settings::MODELINE_PAUSE.saturating_mul(2);
 
 /// Sets the permission bits of `path`.
 fn set_mode(path: &Path, mode: u32) {
-    std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode))
+    atomos_testkit::mode::set(path, mode)
         .unwrap_or_else(|error| panic!("{}: {}", path.display(), said(&error)));
 }
 
-/// A directory whose permissions a test took away, given back when the
-/// test ends, failed or not, so that its scratch directory is removed.
-struct Withheld(PathBuf);
+/// A directory or a file whose permissions a test took away, given back
+/// when the test ends, failed or not, so that its scratch directory is
+/// removed: a directory's searchable again, a file's readable and writable
+/// -- never executable, which no file a test writes is (§5d rule 36).
+struct Withheld(PathBuf, u32);
 
 impl Withheld {
     /// Takes `path`'s permissions away, leaving `mode`.
     fn new(path: &Path, mode: u32) -> Self {
+        let given_back = if path.is_dir() { 0o755 } else { 0o644 };
         set_mode(path, mode);
-        Self(path.to_owned())
+        Self(path.to_owned(), given_back)
     }
 }
 
 impl Drop for Withheld {
     fn drop(&mut self) {
-        let _ = std::fs::set_permissions(&self.0, std::fs::Permissions::from_mode(0o755));
+        let _ = atomos_testkit::mode::set(&self.0, self.1);
     }
 }
 

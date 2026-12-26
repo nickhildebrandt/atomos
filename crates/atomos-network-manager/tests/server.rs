@@ -1525,10 +1525,9 @@ fn two_changes_in_one_round_are_each_sent_as_its_generation_made_it() {
 #[test]
 fn enforcement_is_refused_where_the_image_has_no_firewall_s_writer() {
     let uid = atomos_syscall::process::geteuid().as_raw();
-    let mut socket = Socket::with(Scopes::of(
-        &format!("tester:x:{uid}:{uid}::/:/bin/false\n"),
-        &[("tester", EVERYTHING)],
-    ));
+    let mut socket = Socket::with(Scopes::of(&[("tester", EVERYTHING)], |account| {
+        (account == "tester").then_some(uid)
+    }));
     let mut client = socket.client();
     client
         .send(
@@ -1684,6 +1683,8 @@ fn systemd_s_varlinkctl_speaks_with_the_socket() {
         } = socket;
         std::thread::spawn(move || {
             let deadline = Instant::now() + Timeout::Answer.duration();
+            // Ordering: Relaxed -- a stop flag that is only polled; on seeing it the
+            // thread ends and reads nothing the test wrote before setting it.
             while !stop.load(Ordering::Relaxed) && Instant::now() < deadline {
                 server.serve(&model, &plan);
                 server.flush();
@@ -1699,6 +1700,7 @@ fn systemd_s_varlinkctl_speaks_with_the_socket() {
         "de.ts13.atomos.NetworkManager.Configured",
         r#"{"networks":["lan"]}"#,
     ]);
+    // Ordering: Relaxed -- the stop flag publishes no data; the join below synchronises.
     stop.store(true, Ordering::Relaxed);
     // A connection, which wakes the server's wait to see the stop.
     drop(UnixStream::connect(&path).expect("a connection that wakes the server"));

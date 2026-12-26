@@ -6,7 +6,10 @@
 //! a TCP segment as the prober reads it off a network's wire, from
 //! anybody ([`segment`]), and what a desktop session's claims read of the
 //! machine's files: a desktop entry or a `mimeapps.list` ([`keyfile`]) and
-//! a page of the manual ([`manual`]).
+//! a page of the manual ([`manual`]); a kernel setting's name, as a
+//! claim, a breaker and the prober name one ([`setting`]); and a
+//! configuration file of systemd's with its drop-ins, as systemd reads it
+//! ([`configuration`]).
 //! The rest is the program's, `src/main.rs`, and no crate can link it. The
 //! checker's handshake, which offers what the policy refuses, is
 //! atomos-cryptography's `tls::audit`, behind the feature `audit` that this
@@ -14,7 +17,9 @@
 
 #![forbid(unsafe_code)]
 
+pub mod configuration;
 pub mod kexinit;
 pub mod keyfile;
 pub mod manual;
 pub mod segment;
+pub mod setting;

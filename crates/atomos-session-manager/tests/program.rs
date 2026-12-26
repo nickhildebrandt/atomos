@@ -68,7 +68,8 @@ impl Driven {
     fn ended(&mut self, within: Timeout) -> Option<ExitStatus> {
         let mut child = self.0.take()?;
         let ended = atomos_testkit::run::ended(&child, within).unwrap_or(false);
-        let status = child.wait().ok();
+        let status =
+            atomos_testkit::run::reaped(&mut child, atomos_testkit::timeout::Timeout::Answer).ok();
         status.filter(|_| ended)
     }
 }
@@ -83,8 +84,7 @@ impl Drop for Driven {
 /// [`Timeout::Answer`].
 fn seen(said: &mpsc::Receiver<String>, prefix: &str) -> String {
     loop {
-        let line = said
-            .recv_timeout(Timeout::Answer.duration())
+        let line = atomos_testkit::waited::received(said, Timeout::Answer)
             .unwrap_or_else(|_| panic!("{prefix} said in time"));
         if line.starts_with(prefix) {
             return line;

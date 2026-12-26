@@ -134,17 +134,14 @@ fn the_way_it_opens_is_the_targets(path: &str, config: &Config) -> Result<(), Er
     };
     let unlock = &vault.value.unlock;
     let target = config.target.value;
-    let (needs, why) = match unlock.value {
+    let why = match unlock.value {
         Unlock::Passphrase | Unlock::Tpm => return Ok(()),
-        Unlock::Hypervisor => (
-            Target::Vm,
+        Unlock::Hypervisor if target.virtual_machine() => return Ok(()),
+        Unlock::Hypervisor => {
             "only a virtual machine has a hypervisor to hand it a credential, and nothing \
-             else is opened that way -- never as a fallback",
-        ),
+             else is opened that way -- never as a fallback"
+        }
     };
-    if target == needs {
-        return Ok(());
-    }
     let related = vec![Anchor {
         location: location(&config.target),
         field: "target".to_owned(),
@@ -160,7 +157,12 @@ fn the_way_it_opens_is_the_targets(path: &str, config: &Config) -> Result<(), Er
         primary: Anchor {
             location: location(unlock),
             field: "vault.unlock".to_owned(),
-            note: format!("{}: for target {} alone", unlock.value.word(), needs.word()),
+            note: format!(
+                "{}: for a virtual machine alone, target {} or {}",
+                unlock.value.word(),
+                Target::Vm.word(),
+                Target::TestWorld.word()
+            ),
         },
         related,
         remedy: format!(

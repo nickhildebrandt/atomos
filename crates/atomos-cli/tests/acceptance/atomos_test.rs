@@ -51,8 +51,9 @@ pub(crate) fn release_tier() -> bool {
 
 /// What every breaking test but the gateway's answers and does not break in
 /// a merge (measurement 0073): a scan of every port of a network, twice for
-/// each, which the gateway's test breaks on every network it has and the
-/// release tier on every machine.
+/// each, which the threat feed's router test breaks on every network its
+/// gateway has (`BROKEN_WITH_THE_FEEDS`, measurement 0342) and the release
+/// tier on every machine.
 pub(crate) const FIREWALL_ANSWERS: &str = "firewall:answers/";
 
 /// What every breaking test but the flagship's asks and does not break in a
@@ -303,8 +304,8 @@ pub(crate) fn tested_elsewhere_it_places_nothing(at: &Path, configuration: &Path
     let elsewhere = at.join("elsewhere");
     std::fs::create_dir_all(&elsewhere).expect("a directory of its own");
     let moved = elsewhere.join("tested.atomos.yaml");
-    std::fs::copy(configuration, &moved).expect("the machine");
-    std::fs::copy(
+    atomos_testkit::mode::copied(configuration, &moved).expect("the machine");
+    atomos_testkit::mode::copied(
         configuration.with_file_name(atomos_config::project::FILE),
         elsewhere.join(atomos_config::project::FILE),
     )
@@ -662,14 +663,16 @@ pub(crate) fn the_prober_held_its_own_claims(said: &str) {
 
 /// The claims the breaking run of `said` answered and did not break, each by
 /// its id, with the `--unbroken` that said so: a line each, `<id> [<origin>]
-/// <n> of <all>: answered, and not broken in this run: --unbroken <it>`.
+/// <n> of <all>: answered, and not broken in this run: --unbroken <it>` --
+/// the prober's; the image's daemon, handed the ids alone, says no `<it>`,
+/// and its claims come with none.
 pub(crate) fn left_unbroken(said: &str) -> std::collections::BTreeMap<String, String> {
     said.lines()
         .filter_map(|line| {
             let (told, selector) =
-                line.split_once(": answered, and not broken in this run: --unbroken ")?;
+                line.split_once(": answered, and not broken in this run: --unbroken")?;
             let id = told.split(" [").next()?.split_whitespace().last()?;
-            Some((id.to_owned(), selector.trim_end().to_owned()))
+            Some((id.to_owned(), selector.trim().to_owned()))
         })
         .collect()
 }
@@ -736,8 +739,17 @@ pub(crate) fn not_asked(said: &str) -> std::collections::BTreeMap<String, String
 /// of the run unseen. Then that it said so of each, and as it should: none
 /// held while broken, none was left unmended, and none was without a
 /// breaker -- a claim its module says is unbreakable says why.
-pub(crate) fn broke_as_it_should(said: &str, not_built: &[(&str, &str)]) {
-    broke_as_it_should_on(said, not_built, &[]);
+///
+/// `said` is what the serial console said until the daemon's first summary,
+/// before it was told to break anything (`Machine::broken`); `answered` all
+/// the daemon said on its own line, the breaking run included
+/// (`Machine::answered`).
+pub(crate) fn broke_as_it_should(
+    said: &str,
+    answered: &atomos_testkit::qemu::Answered,
+    not_built: &[(&str, &str)],
+) {
+    broke_as_it_should_on(said, answered, not_built, &[]);
 }
 
 /// [`broke_as_it_should`], on hardware where the claims `unbreakable` hold
@@ -746,30 +758,30 @@ pub(crate) fn broke_as_it_should(said: &str, not_built: &[(&str, &str)]) {
 /// and every other claim broke.
 pub(crate) fn broke_as_it_should_on(
     said: &str,
+    answered: &atomos_testkit::qemu::Answered,
     not_built: &[(&str, &str)],
     unbreakable: &[(&str, &str)],
 ) {
-    // What it said until its daemon's first summary: the boot, and every
-    // claim asked once before anything was broken.
-    let holding = said
-        .find("TESTD summary ")
-        .and_then(|at| said[at..].find('\n').map(|end| &said[..at + end]))
-        .unwrap_or_else(|| panic!("the daemon did not report before it broke:\n{}", tail(said)));
-    every_claim_it_makes_about_itself(holding, not_built, 20);
-    nothing_failed_to_start(holding);
-    // Once each: the journal says on the console again what the daemon said.
-    let lines: Vec<&str> = reported(said)
+    // What the daemon said until its first summary: every claim asked once
+    // before anything was broken.
+    let holding = answered.through("TESTD summary ").unwrap_or_else(|| {
+        panic!(
+            "the daemon did not report before it broke:\n{}",
+            tail(answered)
+        )
+    });
+    every_claim_it_makes_about_itself(&holding, not_built, 20);
+    nothing_failed_to_start(said);
+    let lines: Vec<&str> = reported(answered)
         .into_iter()
         .filter(|line| line.starts_with("TESTD broken "))
-        .collect::<std::collections::BTreeSet<_>>()
-        .into_iter()
         .collect();
     assert!(
         lines
             .iter()
             .any(|line| line.starts_with("TESTD broken summary ")),
         "the breaking run did not end:\n{}",
-        tail(said)
+        tail(answered)
     );
     // For whoever runs it by hand, with --nocapture: what was broken how.
     println!("{}", lines.join("\n"));

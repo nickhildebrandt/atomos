@@ -228,7 +228,7 @@ Slice=base-network.slice
 RemainAfterExit=yes
 ExecStart=/usr/lib/atomos/atomos-connection-table
 Restart=no
-# As root (§12b): this unit sizes what the kernel holds by the machine's memory: what it writes -- a module's parameter, or files systemd-sysctl and the ruleset read -- is root's, and none asks a capability.
+# As root (§12b): this unit gives the kernel a parameter only the running machine knows: what it writes -- a module's parameter, or files OpenZFS, systemd-sysctl and the ruleset read -- is root's, and none asks a capability.
 User=root
 Group=root
 PrivatePIDs=yes
@@ -304,6 +304,9 @@ enable fstrim.timer
 enable atomos-connection-table.service
 enable nftables.service
 
+# The units the hardening module runs:
+enable atomos-hotplug.service
+
 # The units the health module runs:
 enable atomos-memory-errors.timer
 enable atomos-sensors.service
@@ -326,6 +329,9 @@ enable NetworkManager-dispatcher.service
 enable NetworkManager-wait-online.service
 enable NetworkManager.service
 
+# The units the nss module runs:
+enable systemd-userdbd.socket
+
 # The units the services module runs:
 enable releases.service
 
@@ -338,6 +344,7 @@ enable systemd-pstore.service
 enable atomos-time-steer.socket
 enable atomos-time-wait.service
 enable atomos-time.service
+enable atomos-time.socket
 
 # The units the updates module runs:
 enable systemd-boot-check-no-failures.service

@@ -10,7 +10,7 @@
 //! `raw` module, one of the two places §3 lets say it (the other
 //! atomos-graphics' calls into Mesa, §15.1); this module has none.
 
-use std::ffi::{CString, OsStr};
+use std::ffi::{CStr, CString, OsStr};
 use std::io;
 use std::os::fd::{AsFd, OwnedFd};
 use std::path::Path;
@@ -151,7 +151,9 @@ pub(crate) fn move_mount(from: &Path, to: &Path) -> Result<(), io::Error> {
     Ok(atomos_syscall::mount::mount_move(from, to)?)
 }
 
-/// Load a kernel module.
+/// Load a kernel module, given `parameters` (`<option>[=<value>]`,
+/// spaced, as [`atomos_init::boot::module_parameters`] reads them off the
+/// kernel's line).
 ///
 /// The compressed flag is set from the file's name, because that is the only
 /// thing that says so — a module is a module whatever it is wrapped in. The
@@ -165,7 +167,7 @@ pub(crate) fn move_mount(from: &Path, to: &Path) -> Result<(), io::Error> {
 /// Whatever the kernel said, its number kept, for the caller to name the
 /// module with: `ENODEV` from a module written for hardware the machine
 /// does not have reads apart from a refusal.
-pub(crate) fn load_module(path: &Path) -> Result<(), io::Error> {
+pub(crate) fn load_module(path: &Path, parameters: &CStr) -> Result<(), io::Error> {
     let file = std::fs::File::open(path)?;
     let compressed = matches!(
         path.extension().and_then(OsStr::to_str),
@@ -176,7 +178,9 @@ pub(crate) fn load_module(path: &Path) -> Result<(), io::Error> {
     } else {
         ModuleFlags::empty()
     };
-    Ok(atomos_syscall::system::finit_module(&file, c"", flags)?)
+    Ok(atomos_syscall::system::finit_module(
+        &file, parameters, flags,
+    )?)
 }
 
 /// A socket that hears every announcement the kernel makes of its devices
@@ -424,12 +428,15 @@ mod tests {
         assert!(super::enter_root(Path::new("/mnt/mer\0ged")).is_err());
     }
 
+    /// Verifies: REQ-BOOT-152. Technique: fault-injection. Oracle: specification.
     #[test]
     fn a_program_that_is_not_there_is_not_become() {
         let error = super::exec(Path::new("/nonexistent/atomos-init"), "init");
         assert_eq!(error.kind(), std::io::ErrorKind::NotFound);
     }
 
+    /// Verifies: REQ-BOOT-59. Technique: fault-injection. Oracle: observation (the
+    /// process's working directory, read from the kernel).
     #[test]
     fn a_root_that_is_not_there_is_entered_no_further_than_the_first_step() {
         // The first call is a chdir: if it fails, nothing is moved and nothing
@@ -444,7 +451,7 @@ mod tests {
         // /dev/null is open but no module, and the call is the kernel's to
         // refuse -- without CAP_SYS_MODULE, which no test has: its own
         // number, which tells hardware the machine lacks from a refusal.
-        let error = super::load_module(Path::new("/dev/null")).expect_err("no module");
+        let error = super::load_module(Path::new("/dev/null"), c"").expect_err("no module");
         assert_eq!(
             error.raw_os_error(),
             Some(atomos_syscall_process::Errno::PERM.raw_os_error()),
@@ -452,10 +459,12 @@ mod tests {
             atomos_error::said(&error)
         );
         let compressed =
-            super::load_module(Path::new("/nonexistent/module.ko.xz")).expect_err("not there");
+            super::load_module(Path::new("/nonexistent/module.ko.xz"), c"").expect_err("not there");
         assert_eq!(compressed.kind(), std::io::ErrorKind::NotFound);
     }
 
+    /// Verifies: REQ-BOOT-54. Technique: differential. Oracle: reference (atomos-syscall's
+    /// device-mapper header).
     #[test]
     fn the_device_mapper_s_header_is_the_one_atomos_init_writes() {
         // atomos-syscall makes no request whose header says a length beyond
@@ -470,6 +479,8 @@ mod tests {
     /// the file it makes its streams.
     const STARTED_WITH_NO_STREAMS: &str = "ATOMOS_INIT_TEST_STARTED_WITH_NO_STREAMS";
 
+    /// Verifies: REQ-BOOT-147. Technique: scenario. Oracle: observation (the console file
+    /// and the kernel's `/proc/self/fd`).
     #[test]
     #[expect(
         clippy::disallowed_methods,

@@ -49,6 +49,7 @@ fn links(image: &atomos_modulekit::rootfs::Rootfs, link: &str, target: &str) -> 
     )
 }
 
+/// Verifies: REQ-BOOT-154. Technique: partition. Oracle: specification.
 #[test]
 fn every_dataset_is_mounted_by_a_unit_of_its_own_once_its_pool_is_imported() {
     let image = build(INSTALLED, &Recording::default());
@@ -106,6 +107,7 @@ fn every_dataset_is_mounted_by_a_unit_of_its_own_once_its_pool_is_imported() {
     );
 }
 
+/// Verifies: REQ-PERM-26. Technique: partition. Oracle: specification.
 #[test]
 fn a_kept_place_is_its_service_s_from_every_start_though_the_service_has_not_started() {
     // The flagship keeps Kea's leases on its pool (decision 0094); its
@@ -225,6 +227,7 @@ fn a_desktop_on_a_pool_keeps_the_scanners_keys_in_a_dataset_where_it_runs_the_sc
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
 }
 
+/// Verifies: REQ-PERM-26. Technique: partition. Oracle: reference (`systemd-tmpfiles`).
 #[test]
 #[ignore = "an oracle: needs the pinned systemd-tmpfiles, and the mechanism stage runs it"]
 fn systemd_tmpfiles_reads_the_owners_of_the_kept_places() {
@@ -308,7 +311,7 @@ fn systemd_tmpfiles_reads_the_owners_of_the_kept_places() {
 #[test]
 #[ignore = "an oracle: needs the pinned systemd-tmpfiles, and the mechanism stage runs it"]
 fn systemd_tmpfiles_makes_her_session_s_places_hers_and_keeps_what_she_changed() {
-    use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
+    use std::os::unix::fs::MetadataExt as _;
 
     let image = build(
         "users:\n  - name: ada\n    service: false\n    shell: /bin/bash\ndesktop:\n  users: \
@@ -345,16 +348,13 @@ fn systemd_tmpfiles_makes_her_session_s_places_hers_and_keeps_what_she_changed()
     for place in [".config", ".config/dconf"] {
         assert_eq!(mode(place), (0o700, uid), "{place}");
     }
-    std::fs::set_permissions(
-        root.join("home/ada/.config/dconf"),
-        std::fs::Permissions::from_mode(0o750),
-    )
-    .expect("changed");
+    atomos_testkit::mode::set(root.join("home/ada/.config/dconf"), 0o750).expect("changed");
     let again = applied();
     assert!(again.status.success(), "{again:?}");
     assert_eq!(mode(".config/dconf"), (0o750, uid));
 }
 
+/// Verifies: REQ-BOOT-154. Technique: partition. Oracle: specification.
 #[test]
 fn a_pool_is_imported_by_a_unit_of_its_own_within_a_time_limit_and_never_forced() {
     let image = build(INSTALLED, &Recording::default());
@@ -619,26 +619,113 @@ fn zfs_is_loaded_at_boot_with_its_arc_held_to_the_share_derived() {
 }
 
 #[test]
+fn the_host_id_is_written_before_any_pool_by_root_holding_no_capability() {
+    // Decision 0054: the machine's host ID, of its machine ID, written at
+    // every start before any pool is created or imported -- by root holding
+    // no capability, who may write the host ID's file and nothing else; the
+    // file laid empty by the build, as the one path granted has to be there,
+    // and empty is no host ID to OpenZFS, which reads four bytes or none.
+    let image = build(INSTALLED, &Recording::default());
+    let unit = text(
+        &image,
+        &format!(
+            "/etc/systemd/system/{}",
+            atomos_config::schema::storage::HOSTID_UNIT
+        ),
+    );
+    for line in [
+        format!(
+            "ExecStart={} hostid\n",
+            atomos_config::schema::storage::CHECKER
+        ),
+        "User=root\n".to_owned(),
+        "Type=oneshot\n".to_owned(),
+        "DefaultDependencies=no\n".to_owned(),
+        format!("ReadWritePaths={}\n", atomos_pools::hostid::FILE),
+        "Conflicts=shutdown.target\n".to_owned(),
+        "Before=atomos-pool-create-system.service atomos-pool-import-system.service \
+         shutdown.target\n"
+            .to_owned(),
+        "CapabilityBoundingSet=\n".to_owned(),
+        "ProtectSystem=strict\n".to_owned(),
+    ] {
+        assert!(unit.contains(&line), "{line:?} not in\n{unit}");
+    }
+    // The one path it may write.
+    assert_eq!(
+        unit.lines()
+            .filter(|line| line.starts_with("ReadWritePaths="))
+            .count(),
+        1,
+        "{unit}"
+    );
+    assert!(image.exists(&format!(
+        "/etc/systemd/system/local-fs.target.wants/{}",
+        atomos_config::schema::storage::HOSTID_UNIT
+    )));
+    assert_eq!(
+        atomos_pools::hostid::FILE,
+        atomos_modules::storage::HOSTID_FILE
+    );
+    let file = image
+        .entries()
+        .get(&atomos_pools::hostid::FILE[1..])
+        .expect("the host ID's file");
+    assert_eq!((file.mode, file.owner.uid, file.owner.gid), (0o644, 0, 0));
+    assert_eq!(text(&image, atomos_pools::hostid::FILE), "");
+}
+
+#[test]
 #[ignore = "an oracle: needs the pinned systemd-analyze, and the mechanism stage runs it"]
-fn systemd_analyze_scores_the_arc_s_unit_under_the_sizing_ceiling() {
-    // Requirement: the ARC's unit holds root's rights only as far as writing
+fn systemd_analyze_scores_the_host_id_s_unit_under_the_kernel_parameters_ceiling() {
+    // Requirement: the host ID's unit holds root's rights only as far as
+    // writing the host ID's file needs (decision 0054). Technique: an
+    // oracle, systemd's own measure of the unit as the build writes it.
+    // Oracle: `systemd-analyze security --offline`.
+    use atomos_config::expectations::KERNEL_PARAMETERS_EXPOSURE;
+    let image = build(INSTALLED, &Recording::default());
+    let unit = atomos_config::schema::storage::HOSTID_UNIT;
+    let (passes, score, said) = common::oracle::exposure(
+        &image,
+        unit,
+        &[atomos_config::schema::storage::CHECKER],
+        KERNEL_PARAMETERS_EXPOSURE,
+    );
+    assert!(
+        !said.contains("System call deny list defined"),
+        "{unit} runs on a deny list:\n{said}"
+    );
+    assert!(
+        passes,
+        "{unit} over {KERNEL_PARAMETERS_EXPOSURE}: {score}\n{said}"
+    );
+    eprintln!("{unit}: {score}");
+}
+
+#[test]
+#[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
+fn systemd_analyze_scores_the_arc_s_unit_under_the_kernel_parameters_ceiling() {
+    // The ARC's unit holds root's rights only as far as writing
     // OpenZFS's parameter needs (decision 0067's amendment of 2026-12-23).
     // Technique: an oracle, systemd's own measure of the unit as the build
     // writes it. Oracle: `systemd-analyze security --offline`.
-    use atomos_config::expectations::SIZING_EXPOSURE;
+    use atomos_config::expectations::KERNEL_PARAMETERS_EXPOSURE;
     let image = build(INSTALLED, &Recording::default());
     let unit = atomos_config::schema::storage::ARC_UNIT;
     let (passes, score, said) = common::oracle::exposure(
         &image,
         unit,
         &[atomos_config::schema::storage::CHECKER],
-        SIZING_EXPOSURE,
+        KERNEL_PARAMETERS_EXPOSURE,
     );
     assert!(
         !said.contains("System call deny list defined"),
         "{unit} runs on a deny list:\n{said}"
     );
-    assert!(passes, "{unit} over {SIZING_EXPOSURE}: {score}\n{said}");
+    assert!(
+        passes,
+        "{unit} over {KERNEL_PARAMETERS_EXPOSURE}: {score}\n{said}"
+    );
     eprintln!("{unit}: {score}");
 }
 
@@ -663,6 +750,7 @@ pools:
         path: /var/papers
 ";
 
+/// Verifies: REQ-VAULT-73. Technique: partition. Oracle: specification.
 #[test]
 fn an_encrypted_pool_s_key_is_loaded_as_a_credential_and_written_nowhere() {
     let image = build(ENCRYPTED, &Recording::default());
@@ -735,6 +823,8 @@ pools:
         path: /srv
 ";
 
+/// Verifies: REQ-VAULT-64, REQ-VAULT-110, REQ-VAULT-274. Technique: partition.
+/// Oracle: specification.
 #[test]
 fn an_encrypted_first_pool_s_early_datasets_are_opened_by_the_early_key_before_the_rest() {
     let image = build(ENCRYPTED_FIRST, &Recording::default());
@@ -1260,6 +1350,7 @@ fn of_roots(image: &atomos_modulekit::rootfs::Rootfs) -> Vec<String> {
         .collect()
 }
 
+/// Verifies: REQ-PERM-22. Technique: partition. Oracle: specification.
 #[test]
 fn every_unit_of_roots_runs_in_a_pid_namespace_of_its_own_or_says_why_not_which_the_audit_holds() {
     use atomos_config::schema::storage::{create_unit, import_unit, key_unit};
@@ -1318,4 +1409,144 @@ fn every_unit_of_roots_runs_in_a_pid_namespace_of_its_own_or_says_why_not_which_
         panic!("a key unit of root's in the machine's PID namespace is refused");
     };
     assert_eq!(unit, path);
+}
+
+#[test]
+fn the_pools_step_names_every_dataset_it_mounts_the_journal_among_them() {
+    // Invariant of `Config::datasets`: the declared datasets, and the
+    // journal on the pool that holds the machine's state -- so the step
+    // always mounts something (a pool with no dataset is refused, and the
+    // journal is there besides) and says what, in that order.
+    use atomos_modulekit::material::Generated;
+    use atomos_modulekit::module::Module as _;
+    let config = common::alone(INSTALLED);
+    let steps = atomos_modules::storage::Storage
+        .steps(&config, &Generated::default())
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let summaries: Vec<&str> = steps.iter().map(|step| step.summary.as_str()).collect();
+    assert!(
+        summaries.iter().any(|summary| summary.starts_with(
+            "Create and import the pools system and mount /var/www, /srv, /var/lib/metrics, \
+             /var/log/journal"
+        )),
+        "{summaries:?}"
+    );
+}
+
+#[test]
+fn a_mount_without_a_filesystem_to_find_is_planned_as_none() {
+    // The schema refuses a mount with neither `uuid` nor `label`; one made
+    // in a program without its reader is no unit, never one of nothing.
+    // Partition: a mount by label beside one with neither.
+    use atomos_modulekit::material::Generated;
+    use atomos_modulekit::module::Module as _;
+    let mut config = common::alone(
+        "target: vm\nmounts:\n  - path: /srv/cache\n    label: cache\n  - path: \
+         /var/lib/builds\n    label: scratch\n",
+    );
+    let unfound = config
+        .mounts
+        .iter_mut()
+        .find(|mount| mount.path.value == "/var/lib/builds")
+        .expect("the second mount");
+    unfound.label = None;
+    let steps = atomos_modules::storage::Storage
+        .steps(&config, &Generated::default())
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let found: Vec<&String> = steps
+        .iter()
+        .flat_map(|step| step.inputs.keys())
+        .filter(|key| key.starts_with("found:"))
+        .collect();
+    assert_eq!(found, ["found:/srv/cache"]);
+}
+
+/// Run the storage module's step of `inputs` on `image`, which a test has
+/// made ready first.
+fn run_storage_on(
+    mut image: atomos_modulekit::rootfs::Rootfs,
+    inputs: &[(&str, &str)],
+) -> Result<(), atomos_modulekit::module::Error> {
+    use atomos_modulekit::build::Build;
+    use atomos_modulekit::module::Module as _;
+    use atomos_modulekit::step::Step;
+
+    let mut step = Step::new(
+        atomos_modules::storage::ID,
+        "mount what is there",
+        atomos_modulekit::limit::Limit::minutes(1),
+    );
+    for (key, value) in inputs {
+        step = step.with(*key, *value);
+    }
+    atomos_modules::storage::Storage.run(
+        &step,
+        &mut Build {
+            image: &mut image,
+            sources: &Sources::new("/nonexistent"),
+            sandbox: &Recording::default(),
+            written: &atomos_modulekit::written::Written::default(),
+        },
+    )
+}
+
+/// The stand-in image with a directory where the unit `unit` goes, which
+/// the tree refuses to turn into a file.
+fn a_directory_at_the_unit(unit: &str) -> atomos_modulekit::rootfs::Rootfs {
+    let mut image = common::image();
+    image
+        .directory(
+            &format!("/etc/systemd/system/{unit}"),
+            0o755,
+            atomos_modulekit::rootfs::Owner::ROOT,
+        )
+        .expect("a directory");
+    image
+}
+
+#[test]
+fn a_unit_or_table_the_tree_cannot_hold_fails_the_build_by_its_path() {
+    // Partition of what the module writes: a found filesystem's mount, a
+    // dataset's mount, and the keyring's table, each where the tree holds
+    // something it will not replace. Oracle: the module's contract, the
+    // tree's refusal under the path or the part being written.
+    let found = [("found:/srv/cache", "/dev/disk/by-label/cache\n")];
+    run_storage_on(common::image(), &found)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let refused = run_storage_on(a_directory_at_the_unit("srv-cache.mount"), &found)
+        .expect_err("a directory at the unit");
+    let said = atomos_error::said(&refused);
+    assert!(
+        said.contains("/etc/systemd/system/srv-cache.mount"),
+        "{said}"
+    );
+
+    let dataset = [
+        ("pool:data", "plain 1 single internal"),
+        ("arc", "50"),
+        ("mount:/srv", "data\nsrv\n0\nplain\nThe dataset srv"),
+    ];
+    run_storage_on(common::image(), &dataset)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let refused = run_storage_on(a_directory_at_the_unit("srv.mount"), &dataset)
+        .expect_err("a directory at the unit");
+    let said = atomos_error::said(&refused);
+    assert!(said.contains("/etc/systemd/system/srv.mount"), "{said}");
+
+    let encrypted = [
+        ("pool:data", "encrypted 1 single internal"),
+        ("arc", "50"),
+        ("mount:/srv", "data\nsrv\n0\npool\nThe dataset srv"),
+    ];
+    run_storage_on(common::image(), &encrypted)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let mut image = common::image();
+    image
+        .write("/etc/atomos/credentials.d", b"a file\n", 0o644)
+        .expect("written");
+    let refused = run_storage_on(image, &encrypted).expect_err("no table's directory");
+    assert_eq!(
+        refused.to_string(),
+        "storage: its part of the keyring's table"
+    );
 }

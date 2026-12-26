@@ -1,0 +1,84 @@
+# The cases of x509-limbo (tests/limbo.rs) where atomos's verifier --
+# OpenSSL's, at security level 2, with the purpose of the handshake and
+# the host checked without partial wildcards and never against the
+# subject's common name -- does not reach the corpus's verdict. Each line:
+# the case's id, a tab, the verdict atomos reaches, a tab, why. The test
+# holds the list exact: a divergence not here fails it, and so does a line
+# whose case no longer diverges.
+bettertls::pathbuilding::tc2	FAILURE	OpenSSL builds one path and does not search the others the corpus offers (an expired, a cross-signed or a constrained alternative): stricter, never looser
+bettertls::pathbuilding::tc23	FAILURE	OpenSSL builds one path and does not search the others the corpus offers (an expired, a cross-signed or a constrained alternative): stricter, never looser
+bettertls::pathbuilding::tc30	FAILURE	OpenSSL builds one path and does not search the others the corpus offers (an expired, a cross-signed or a constrained alternative): stricter, never looser
+bettertls::pathbuilding::tc31	FAILURE	OpenSSL builds one path and does not search the others the corpus offers (an expired, a cross-signed or a constrained alternative): stricter, never looser
+bettertls::pathbuilding::tc32	FAILURE	OpenSSL builds one path and does not search the others the corpus offers (an expired, a cross-signed or a constrained alternative): stricter, never looser
+bettertls::pathbuilding::tc33	FAILURE	OpenSSL builds one path and does not search the others the corpus offers (an expired, a cross-signed or a constrained alternative): stricter, never looser
+bettertls::pathbuilding::tc34	FAILURE	OpenSSL builds one path and does not search the others the corpus offers (an expired, a cross-signed or a constrained alternative): stricter, never looser
+bettertls::pathbuilding::tc35	FAILURE	OpenSSL builds one path and does not search the others the corpus offers (an expired, a cross-signed or a constrained alternative): stricter, never looser
+bettertls::pathbuilding::tc50	FAILURE	OpenSSL builds one path and does not search the others the corpus offers (an expired, a cross-signed or a constrained alternative): stricter, never looser
+bettertls::pathbuilding::tc51	FAILURE	OpenSSL builds one path and does not search the others the corpus offers (an expired, a cross-signed or a constrained alternative): stricter, never looser
+bettertls::pathbuilding::tc52	FAILURE	OpenSSL builds one path and does not search the others the corpus offers (an expired, a cross-signed or a constrained alternative): stricter, never looser
+bettertls::pathbuilding::tc53	FAILURE	OpenSSL builds one path and does not search the others the corpus offers (an expired, a cross-signed or a constrained alternative): stricter, never looser
+bettertls::pathbuilding::tc54	FAILURE	OpenSSL builds one path and does not search the others the corpus offers (an expired, a cross-signed or a constrained alternative): stricter, never looser
+bettertls::pathbuilding::tc56	FAILURE	OpenSSL builds one path and does not search the others the corpus offers (an expired, a cross-signed or a constrained alternative): stricter, never looser
+bettertls::pathbuilding::tc57	FAILURE	OpenSSL builds one path and does not search the others the corpus offers (an expired, a cross-signed or a constrained alternative): stricter, never looser
+bettertls::pathbuilding::tc58	FAILURE	OpenSSL builds one path and does not search the others the corpus offers (an expired, a cross-signed or a constrained alternative): stricter, never looser
+bettertls::pathbuilding::tc59	FAILURE	OpenSSL builds one path and does not search the others the corpus offers (an expired, a cross-signed or a constrained alternative): stricter, never looser
+bettertls::pathbuilding::tc60	FAILURE	OpenSSL builds one path and does not search the others the corpus offers (an expired, a cross-signed or a constrained alternative): stricter, never looser
+bettertls::pathbuilding::tc61	FAILURE	OpenSSL builds one path and does not search the others the corpus offers (an expired, a cross-signed or a constrained alternative): stricter, never looser
+bettertls::pathbuilding::tc62	FAILURE	OpenSSL builds one path and does not search the others the corpus offers (an expired, a cross-signed or a constrained alternative): stricter, never looser
+bettertls::pathbuilding::tc63	FAILURE	OpenSSL builds one path and does not search the others the corpus offers (an expired, a cross-signed or a constrained alternative): stricter, never looser
+bettertls::pathbuilding::tc64	FAILURE	OpenSSL builds one path and does not search the others the corpus offers (an expired, a cross-signed or a constrained alternative): stricter, never looser
+bettertls::pathbuilding::tc65	FAILURE	OpenSSL builds one path and does not search the others the corpus offers (an expired, a cross-signed or a constrained alternative): stricter, never looser
+bettertls::pathbuilding::tc66	FAILURE	OpenSSL builds one path and does not search the others the corpus offers (an expired, a cross-signed or a constrained alternative): stricter, never looser
+bettertls::pathbuilding::tc67	FAILURE	OpenSSL builds one path and does not search the others the corpus offers (an expired, a cross-signed or a constrained alternative): stricter, never looser
+bettertls::pathbuilding::tc68	FAILURE	OpenSSL builds one path and does not search the others the corpus offers (an expired, a cross-signed or a constrained alternative): stricter, never looser
+cve::cve-2024-0567	FAILURE	OpenSSL builds one path and does not search the others the corpus offers (an expired, a cross-signed or a constrained alternative): stricter, never looser
+cve::cve-2025-61727	SUCCESS	OpenSSL does not hold a wildcard SAN to an excluded name below it; atomos's profiles issue no wildcard and its verification permits none (HostName refuses '*')
+pathlen::validation-ignores-pathlen-in-leaf	FAILURE	OpenSSL's TLS purpose takes no authority's certificate as the peer's: stricter, as atomos wants a leaf
+rfc5280::aki::intermediate-missing-aki	SUCCESS	an issuer's conformance to RFC 5280 that OpenSSL does not check -- every certificate atomos trusts is made by its own profiles (decision 0346), which hold it
+rfc5280::aki::leaf-missing-aki	SUCCESS	an issuer's conformance to RFC 5280 that OpenSSL does not check -- every certificate atomos trusts is made by its own profiles (decision 0346), which hold it
+rfc5280::ca-as-leaf	FAILURE	OpenSSL's TLS purpose takes no authority's certificate as the peer's: stricter, as atomos wants a leaf
+rfc5280::leaf-ku-keycertsign	SUCCESS	an issuer's conformance to RFC 5280 that OpenSSL does not check -- every certificate atomos trusts is made by its own profiles (decision 0346), which hold it
+rfc5280::nc::invalid-dnsname-leading-period	SUCCESS	an issuer's conformance to RFC 5280 that OpenSSL does not check -- every certificate atomos trusts is made by its own profiles (decision 0346), which hold it
+rfc5280::nc::nc-forbids-alternate-chain-ica	FAILURE	OpenSSL builds one path and does not search the others the corpus offers (an expired, a cross-signed or a constrained alternative): stricter, never looser
+rfc5280::nc::nc-forbids-dnsname-wildcard-san	SUCCESS	OpenSSL does not hold a wildcard SAN to an excluded name below it; atomos's profiles issue no wildcard and its verification permits none (HostName refuses '*')
+rfc5280::nc::nc-forbids-same-chain-ica	FAILURE	OpenSSL builds one path and does not search the others the corpus offers (an expired, a cross-signed or a constrained alternative): stricter, never looser
+rfc5280::nc::nc-permits-invalid-dns-san	SUCCESS	OpenSSL does not hold a dNSName's syntax (RFC 5280, 4.2.1.6); atomos's verification refuses a name that is no host's (HostName) where it is asked for hosts
+rfc5280::nc::nc-permits-invalid-email-san	SUCCESS	an issuer's conformance to RFC 5280 that OpenSSL does not check -- every certificate atomos trusts is made by its own profiles (decision 0346), which hold it
+rfc5280::nc::not-allowed-in-ee-critical	SUCCESS	an issuer's conformance to RFC 5280 that OpenSSL does not check -- every certificate atomos trusts is made by its own profiles (decision 0346), which hold it
+rfc5280::nc::not-allowed-in-ee-noncritical	SUCCESS	an issuer's conformance to RFC 5280 that OpenSSL does not check -- every certificate atomos trusts is made by its own profiles (decision 0346), which hold it
+rfc5280::nc::permitted-dns-match-noncritical	SUCCESS	an issuer's conformance to RFC 5280 that OpenSSL does not check -- every certificate atomos trusts is made by its own profiles (decision 0346), which hold it
+rfc5280::nc::permitted-empty-sequence-excluded-nonempty	SUCCESS	an issuer's conformance to RFC 5280 that OpenSSL does not check -- every certificate atomos trusts is made by its own profiles (decision 0346), which hold it
+rfc5280::nc::permitted-nonempty-excluded-empty-sequence	SUCCESS	an issuer's conformance to RFC 5280 that OpenSSL does not check -- every certificate atomos trusts is made by its own profiles (decision 0346), which hold it
+rfc5280::pc::ica-noncritical-pc	SUCCESS	an issuer's conformance to RFC 5280 that OpenSSL does not check -- every certificate atomos trusts is made by its own profiles (decision 0346), which hold it
+rfc5280::root-and-intermediate-swapped	FAILURE	an anchor that did not sign itself is trusted only with X509_V_FLAG_PARTIAL_CHAIN, which atomos does not set: its anchors are roots
+rfc5280::root-missing-basic-constraints	SUCCESS	an issuer's conformance to RFC 5280 that OpenSSL does not check -- every certificate atomos trusts is made by its own profiles (decision 0346), which hold it
+rfc5280::root-non-critical-basic-constraints	SUCCESS	an issuer's conformance to RFC 5280 that OpenSSL does not check -- every certificate atomos trusts is made by its own profiles (decision 0346), which hold it
+rfc5280::san::noncritical-with-empty-subject	SUCCESS	an issuer's conformance to RFC 5280 that OpenSSL does not check -- every certificate atomos trusts is made by its own profiles (decision 0346), which hold it
+rfc5280::san::underscore-dns	SUCCESS	OpenSSL does not hold a dNSName's syntax (RFC 5280, 4.2.1.6); atomos's verification refuses a name that is no host's (HostName) where it is asked for hosts
+rfc5280::serial::too-long	SUCCESS	an issuer's conformance to RFC 5280 that OpenSSL does not check -- every certificate atomos trusts is made by its own profiles (decision 0346), which hold it
+rfc5280::serial::zero	SUCCESS	an issuer's conformance to RFC 5280 that OpenSSL does not check -- every certificate atomos trusts is made by its own profiles (decision 0346), which hold it
+rfc5280::ski::intermediate-missing-ski	SUCCESS	an issuer's conformance to RFC 5280 that OpenSSL does not check -- every certificate atomos trusts is made by its own profiles (decision 0346), which hold it
+rfc5280::ski::root-missing-ski	SUCCESS	an issuer's conformance to RFC 5280 that OpenSSL does not check -- every certificate atomos trusts is made by its own profiles (decision 0346), which hold it
+rfc5280::validity::notafter-exact	FAILURE	OpenSSL holds notAfter exclusive, RFC 5280 4.1.2.5 inclusive: a second earlier, stricter
+rfc5280::validity::notafter-fractional	FAILURE	the corpus calls it ambiguous; whole seconds as OpenSSL counts them make it notafter-exact's case
+rfc9881::ml-dsa-44-key-agreement	SUCCESS	OpenSSL does not hold an ML-DSA key's keyUsage to RFC 9881, 5; atomos's chain carries ECDSA P-384 alone (the policy row)
+rfc9881::ml-dsa-44-key-encipherment	SUCCESS	OpenSSL does not hold an ML-DSA key's keyUsage to RFC 9881, 5; atomos's chain carries ECDSA P-384 alone (the policy row)
+webpki::aki::root-with-aki-missing-keyidentifier	SUCCESS	the CA/Browser Forum's Web PKI profile, which the project CA is not and its verifier does not apply
+webpki::cn::case-mismatch	SUCCESS	the CA/Browser Forum's Web PKI profile, which the project CA is not and its verifier does not apply
+webpki::cn::not-in-san	SUCCESS	the CA/Browser Forum's Web PKI profile, which the project CA is not and its verifier does not apply
+webpki::cn::punycode-not-in-san	SUCCESS	the CA/Browser Forum's Web PKI profile, which the project CA is not and its verifier does not apply
+webpki::cn::utf8-vs-punycode-mismatch	SUCCESS	the CA/Browser Forum's Web PKI profile, which the project CA is not and its verifier does not apply
+webpki::ee-basicconstraints-ca	SUCCESS	the CA/Browser Forum's Web PKI profile, which the project CA is not and its verifier does not apply
+webpki::eku::ee-anyeku	SUCCESS	the CA/Browser Forum's Web PKI profile, which the project CA is not and its verifier does not apply
+webpki::eku::ee-critical-eku	SUCCESS	the CA/Browser Forum's Web PKI profile, which the project CA is not and its verifier does not apply
+webpki::eku::ee-without-eku	SUCCESS	the CA/Browser Forum's Web PKI profile, which the project CA is not and its verifier does not apply
+webpki::eku::root-has-eku	SUCCESS	the CA/Browser Forum's Web PKI profile, which the project CA is not and its verifier does not apply
+webpki::forbidden-dsa-leaf	SUCCESS	the CA/Browser Forum's Web PKI profile, which the project CA is not and its verifier does not apply
+webpki::forbidden-dsa-root	SUCCESS	the CA/Browser Forum's Web PKI profile, which the project CA is not and its verifier does not apply
+webpki::forbidden-rsa-key-not-divisible-by-8-in-leaf	SUCCESS	the CA/Browser Forum's Web PKI profile, which the project CA is not and its verifier does not apply
+webpki::forbidden-rsa-not-divisible-by-8-in-root	SUCCESS	the CA/Browser Forum's Web PKI profile, which the project CA is not and its verifier does not apply
+webpki::malformed-aia	SUCCESS	the CA/Browser Forum's Web PKI profile, which the project CA is not and its verifier does not apply
+webpki::nc::intermediate-permitted-excluded-subtrees-both-empty-sequences	SUCCESS	the CA/Browser Forum's Web PKI profile, which the project CA is not and its verifier does not apply
+webpki::nc::intermediate-permitted-excluded-subtrees-both-null	SUCCESS	the CA/Browser Forum's Web PKI profile, which the project CA is not and its verifier does not apply
+webpki::san::public-suffix-multi-label-wildcard-san	SUCCESS	the CA/Browser Forum's Web PKI profile, which the project CA is not and its verifier does not apply
+webpki::san::san-critical-with-nonempty-subject	SUCCESS	the CA/Browser Forum's Web PKI profile, which the project CA is not and its verifier does not apply

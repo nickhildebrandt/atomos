@@ -95,7 +95,7 @@ fn the_worked_example_validates() {
     );
     let stdout = String::from_utf8_lossy(&out.stdout);
     assert!(stdout.contains("Configuration valid"), "{stdout}");
-    assert!(stdout.contains("\u{2502} Expectations  428"), "{stdout}");
+    assert!(stdout.contains("\u{2502} Expectations  437"), "{stdout}");
 }
 
 fn the_studio_validates_each_machine_told_of_the_others() {
@@ -329,7 +329,7 @@ fn every_file_copied(from: &std::path::Path, to: &std::path::Path) {
         if path.is_dir() {
             every_file_copied(&path, &copy);
         } else {
-            std::fs::copy(&path, &copy).expect("copied");
+            atomos_testkit::mode::copied(&path, &copy).expect("copied");
         }
     }
 }
@@ -509,7 +509,7 @@ fn every_acceptance_fixture_validates_as_its_tests_build_it() {
         atomos_config::project::alone_s("prober"),
     )
     .expect("its project");
-    std::fs::copy("data/prober.atomos.yaml", prober.join("prober.atomos.yaml"))
+    atomos_testkit::mode::copied("data/prober.atomos.yaml", prober.join("prober.atomos.yaml"))
         .expect("the prober");
     if let Err(why) = validates(&prober, 1) {
         refused.push(format!("the prober:\n{why}"));
@@ -1268,8 +1268,8 @@ fn a_finding_of_the_project_s_lines_is_said_once_however_many_machines_raise_it(
         "{said}"
     );
     // Its receiver acknowledged (the digest of its facts, its one
-    // `administrators: pushed versions`), the project's finding is all
-    // that holds it, and said once still.
+    // `administrators: pushed versions`), the project's findings are what
+    // hold it, and its owner is said once still.
     let files = std::fs::read_to_string(at.join("files.atomos.yaml")).expect("written");
     std::fs::write(
         at.join("files.atomos.yaml"),
@@ -1295,6 +1295,145 @@ fn a_finding_of_the_project_s_lines_is_said_once_however_many_machines_raise_it(
             "{machine}"
         );
     }
+}
+
+/// Each finding that holds `machine`, of the project in `at`, acknowledged
+/// in its own file as its stop says to copy it -- identifier, subject and
+/// digest -- with `because`.
+fn answered_by_its_own_file(at: &std::path::Path, machine: &str, because: &str) {
+    use std::fmt::Write as _;
+    let out = atomos()
+        .args(["validate", machine])
+        .current_dir(at)
+        .output()
+        .expect("run");
+    let said = String::from_utf8_lossy(&out.stderr);
+    assert!(!out.status.success(), "{said}");
+    let mut blocks = String::new();
+    for block in said.split("- warning: ").skip(1) {
+        let mut lines = block.lines();
+        let id = lines.next().expect("its identifier");
+        writeln!(blocks, "  - warning: {id}").expect("written");
+        for line in lines.map(str::trim) {
+            if line.starts_with("because: ") {
+                break;
+            }
+            if line.starts_with("subject: ") || line.starts_with("digest: ") {
+                writeln!(blocks, "    {line}").expect("written");
+            }
+        }
+        writeln!(blocks, "    because: {because}").expect("written");
+    }
+    let file = at.join(format!("{machine}.atomos.yaml"));
+    let text = std::fs::read_to_string(&file).expect("written");
+    let opened = if text.contains("\nacknowledge:\n") {
+        ""
+    } else {
+        "acknowledge:\n"
+    };
+    std::fs::write(&file, format!("{text}{opened}{blocks}")).expect("written");
+    let out = atomos()
+        .args(["validate", machine])
+        .current_dir(at)
+        .output()
+        .expect("run");
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+}
+
+/// Verifies: REQ-RISK-1. Technique: state-transition (the second machine's
+/// stop, after the first answered the same finding in its own file; then
+/// the second's answer, with a reason of its own). Oracle: specification
+/// (decision 0154: a machine's file answers for that machine alone).
+fn one_machine_s_answer_to_a_place_s_finding_is_no_other_s() {
+    // A large project -- 300 people -- whose router and file server stand
+    // at one site of one feed: both are named by one single-power-feed
+    // finding. The router answers every finding that holds it in its own
+    // file; the file server answers none, and the whole project's run is
+    // held by it and says so.
+    let temporary = office_project("one-answer");
+    let at = temporary.path();
+    let project = std::fs::read_to_string(at.join("atomos.project.yaml")).expect("written");
+    let grown: String = project
+        .lines()
+        .map(|line| match line.split_once("people: ") {
+            Some((indent, _)) => format!("{indent}people: 300\n"),
+            None => format!("{line}\n"),
+        })
+        .collect();
+    assert!(grown.contains("people: 300\n"), "{project}");
+    std::fs::write(at.join("atomos.project.yaml"), grown).expect("written");
+    // The file server hosts a service: it never sleeps, which follows, and
+    // the choice written for it before goes.
+    let mut files = String::new();
+    for line in std::fs::read_to_string(at.join("files.atomos.yaml"))
+        .expect("written")
+        .lines()
+        .filter(|line| !line.starts_with("sleep: "))
+    {
+        files.push_str(line);
+        files.push('\n');
+    }
+    std::fs::write(
+        at.join("files.atomos.yaml"),
+        format!(
+            "{files}services:\n  - name: shares\n    command: [/usr/sbin/smbd, --foreground]\n    \
+             speaks: [smb]\n    reachable_from: [lan]\n"
+        ),
+    )
+    .expect("written");
+    atomos_config::recommended::write(at).expect("its choices written");
+    answered_by_its_own_file(at, "gw", "the router stands on the building's own feed");
+    let out = atomos()
+        .args(["validate"])
+        .current_dir(at)
+        .output()
+        .expect("run");
+    let said = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(!out.status.success(), "{said}");
+    assert!(
+        said.contains("warning[single-power-feed] acknowledged:")
+            && said.contains("the router stands on the building's own feed"),
+        "{said}"
+    );
+    assert!(
+        said.contains(
+            "./files.atomos.yaml: warning[single-power-feed] holds the build until it is \
+             acknowledged"
+        ),
+        "{said}"
+    );
+    // The file server answers it too, with a reason of its own: each
+    // machine's answer is said with its own reason, the router's said once
+    // never standing for the file server's.
+    answered_by_its_own_file(at, "files", "the shares wait out an outage of the feed");
+    let out = atomos()
+        .args(["validate"])
+        .current_dir(at)
+        .output()
+        .expect("run");
+    let said = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert_eq!(
+        said.matches("warning[single-power-feed] acknowledged:")
+            .count(),
+        2,
+        "{said}"
+    );
+    assert!(
+        said.contains("the shares wait out an outage of the feed"),
+        "{said}"
+    );
 }
 
 fn a_machine_held_is_said_although_a_later_one_is_refused_otherwise() {
@@ -1606,6 +1745,10 @@ const TESTS: &[Test] = &[
     Test {
         name: "every_machine_of_a_project_held_by_its_findings_is_said_in_one_run",
         body: every_machine_of_a_project_held_by_its_findings_is_said_in_one_run,
+    },
+    Test {
+        name: "one_machine_s_answer_to_a_place_s_finding_is_no_other_s",
+        body: one_machine_s_answer_to_a_place_s_finding_is_no_other_s,
     },
     Test {
         name: "a_machine_held_is_said_although_a_later_one_is_refused_otherwise",

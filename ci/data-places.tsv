@@ -1,10 +1,9 @@
 # Rust files that name a path into another crate's src/ or tests/, though
 # CONTRIBUTING.md 5d rule 7 has a crate read nothing from either (finding
-# S10) -- only ever fewer. None reads data there: each reads another crate's
-# source as source. Each line: <path>, a tab, then why it reads it and what
-# ends the exception. Held by the lint stage (atomos-conformance's rule of
-# 5d rule 7), which fails such a path in a file that is not here and an
-# entry whose file names none.
+# S10) -- only ever fewer, and none since M0.164. Each line: <path>, a tab,
+# then why it reads it and what ends the exception. Held by the lint stage
+# (atomos-conformance's rule of 5d rule 7), which fails such a path in a
+# file that is not here and an entry whose file names none.
 # The build scripts of atomos-engine, atomos-modules, atomos-scan and
 # atomos-test-image read the
 # source and data of every crate their results reach into their cache epochs
@@ -15,5 +14,3 @@
 # refuses: a debt.
 # kind: exceptions
 # columns:	path	why
-crates/atomos-modules/tests/contract.rs	until: 2027-02-28	row: M0.164	a row of the module contract names the tests that prove it, some in atomos-settings' and atomos-cli's tests, and the claims atomos-config's expectations write, which it reads from their source with syn; ends when a test's name and a claim's text are asked of the crate that owns them -- a list each crate's tests keep, or cargo's own list of tests
-crates/atomos-testkit/src/variants.rs	until: 2027-02-28	row: M0.164	its test reads the configuration's struct in atomos-config's schema to find every block the pairwise rows must vary or excuse; ends when atomos-config names its blocks in its API and the test asks that

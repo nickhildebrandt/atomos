@@ -797,7 +797,10 @@ mod tests {
 
     /// The accounts of the tests' machine: [`USER`]'s and [`OTHER`]'s.
     fn people() -> Accounts {
-        Accounts::read("user:x:1000:1000::/home/user:/bin/bash\nother:x:2000:2000::/:/bin/bash\n")
+        Accounts::of(&crate::accounts::tests::users(&[
+            r#"{"userName":"user","uid":1000}"#,
+            r#"{"userName":"other","uid":2000}"#,
+        ]))
     }
 
     /// The directory of `uid`'s forecasts, an account's.
@@ -832,7 +835,7 @@ mod tests {
 
     /// The mode of `path`, set.
     fn mode(path: &std::path::Path, mode: u32) {
-        std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).expect("its mode");
+        atomos_testkit::mode::set(path, mode).expect("its mode");
     }
 
     #[test]
@@ -889,7 +892,9 @@ mod tests {
         let directory = directory();
         let before = Cache::new(
             directory.path().to_owned(),
-            Accounts::read("alice:x:1000:1000::/home/alice:/bin/bash\n"),
+            Accounts::of(&crate::accounts::tests::users(&[
+                r#"{"userName":"alice","uid":1000}"#,
+            ])),
         );
         before
             .keep(USER, &oslo(), &kept(&oslo(), NOW), NOW)
@@ -898,7 +903,9 @@ mod tests {
         // answered nothing of hers, and nothing of hers is marked for him.
         let after = Cache::new(
             directory.path().to_owned(),
-            Accounts::read("bob:x:1000:1000::/home/bob:/bin/bash\n"),
+            Accounts::of(&crate::accounts::tests::users(&[
+                r#"{"userName":"bob","uid":1000}"#,
+            ])),
         );
         assert_eq!(after.held(USER, &oslo(), NOW + 60).expect("read"), None);
         assert_eq!(after.forecast(USER, &oslo(), NOW + 60).expect("read"), None);
@@ -1093,7 +1100,7 @@ mod tests {
         assert_eq!(
             atomos_error::said(&error),
             "a person's forecast holds nothing that reads: a value is of another cell than \
-             its file's name"
+           its file's name"
         );
         assert!(!path.exists());
         // Longer than any forecast written.

@@ -21,7 +21,23 @@
 //! which needs its interface named -- a zone an `https` or `ipps` URI
 //! cannot carry -- whatever an admission takes.
 
-use std::net::IpAddr;
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
+
+/// The local network's addresses ([`is_local`]) as networks, each its
+/// first address and the length of its prefix: private (RFC 1918), shared
+/// (RFC 6598) and link-local (RFC 3927) IPv4, and unique local IPv6 (RFC
+/// 4193) -- exactly the addresses [`is_local`] takes, and no other. What a
+/// unit that reaches the local network alone holds its reach to
+/// (`IPAddressAllow=`): the print service's, whose printers are reached at
+/// them (decision 0249).
+pub const LOCAL_NETWORKS: [(IpAddr, u8); 6] = [
+    (IpAddr::V4(Ipv4Addr::new(10, 0, 0, 0)), 8),
+    (IpAddr::V4(Ipv4Addr::new(172, 16, 0, 0)), 12),
+    (IpAddr::V4(Ipv4Addr::new(192, 168, 0, 0)), 16),
+    (IpAddr::V4(Ipv4Addr::new(100, 64, 0, 0)), 10),
+    (IpAddr::V4(Ipv4Addr::new(169, 254, 0, 0)), 16),
+    (IpAddr::V6(Ipv6Addr::new(0xfc00, 0, 0, 0, 0, 0, 0, 0)), 7),
+];
 
 /// Whether `address` is one of the local network's, as a device's that a
 /// browse finds is: a private (RFC 1918), shared (RFC 6598) or link-local
@@ -84,7 +100,76 @@ mod tests {
 
     use proptest::prelude::{any, proptest};
 
-    use super::{admits, is_local, reachable};
+    use super::{LOCAL_NETWORKS, admits, is_local, reachable};
+
+    /// Whether `address` lies in one of [`LOCAL_NETWORKS`]: its family's,
+    /// and its first bits the network's.
+    fn listed(address: IpAddr) -> bool {
+        LOCAL_NETWORKS.iter().any(|&(network, length)| {
+            let mask = |bits: u32| {
+                if length == 0 {
+                    0
+                } else {
+                    u128::MAX << (bits - u32::from(length))
+                }
+            };
+            match (network, address) {
+                (IpAddr::V4(network), IpAddr::V4(address)) => {
+                    let mask = mask(32);
+                    u128::from(u32::from(network)) & mask == u128::from(u32::from(address)) & mask
+                }
+                (IpAddr::V6(network), IpAddr::V6(address)) => {
+                    let mask = mask(128);
+                    u128::from(network) & mask == u128::from(address) & mask
+                }
+                _ => false,
+            }
+        })
+    }
+
+    /// Requirement: the local networks as prefixes are exactly the
+    /// addresses the admission takes as the local network's -- what a unit
+    /// reaching them alone (the print service's) is held to (decision
+    /// 0249, the review of 2026-12-24). Technique: boundary values, each
+    /// network's first and last address and the one past each end, and
+    /// IPv6's link-local block, which is no local network's. Oracle:
+    /// [`is_local`], the standard library's classification.
+    #[test]
+    fn the_local_networks_are_exactly_the_addresses_taken_as_local() {
+        for (first, last) in [
+            ("10.0.0.0", "10.255.255.255"),
+            ("172.16.0.0", "172.31.255.255"),
+            ("192.168.0.0", "192.168.255.255"),
+            ("100.64.0.0", "100.127.255.255"),
+            ("169.254.0.0", "169.254.255.255"),
+        ] {
+            let first: Ipv4Addr = first.parse().expect("an address");
+            let last: Ipv4Addr = last.parse().expect("an address");
+            for inside in [first, last] {
+                assert!(listed(inside.into()) && is_local(inside.into()), "{inside}");
+            }
+            for outside in [
+                Ipv4Addr::from(u32::from(first) - 1),
+                Ipv4Addr::from(u32::from(last) + 1),
+            ] {
+                assert!(
+                    !listed(outside.into()) && !is_local(outside.into()),
+                    "{outside}"
+                );
+            }
+        }
+        for (text, local) in [
+            ("fc00::", true),
+            ("fdff:ffff:ffff:ffff:ffff:ffff:ffff:ffff", true),
+            ("fbff:ffff:ffff:ffff:ffff:ffff:ffff:ffff", false),
+            ("fe00::", false),
+            ("fe80::1", false),
+            ("::1", false),
+        ] {
+            assert_eq!(listed(address(text)), local, "{text}");
+            assert_eq!(is_local(address(text)), local, "{text}");
+        }
+    }
 
     /// `text` as an address, which it is.
     fn address(text: &str) -> IpAddr {
@@ -161,6 +246,20 @@ mod tests {
 
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Requirement: as
+        /// `the_local_networks_are_exactly_the_addresses_taken_as_local`,
+        /// over every address of both families. Technique: property.
+        /// Oracle: [`is_local`].
+        #[test]
+        fn every_address_is_listed_exactly_where_it_is_taken_as_local(
+            four in any::<u32>(),
+            six in any::<u128>(),
+        ) {
+            for address in [IpAddr::V4(Ipv4Addr::from(four)), IpAddr::V6(Ipv6Addr::from(six))] {
+                proptest::prop_assert_eq!(listed(address), is_local(address));
+            }
+        }
+
         /// Requirement: the address reached is one of the device's, taken
         /// by the admission, never an IPv6 link-local one, and IPv4 where
         /// any IPv4 address is taken (M12.75). Technique: property over any

@@ -21,6 +21,8 @@ use atomos_dbus::matching::MatchRule;
 use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::value::Value;
 use atomos_namespace::name;
+use atomos_testkit::timeout::Timeout;
+use atomos_testkit::waited;
 
 use common::bus::{Bus, PATIENCE, listening, options, socket, started};
 
@@ -70,8 +72,9 @@ fn file(contents: &[u8]) -> OwnedFd {
     file.into()
 }
 
-/// Verifies: REQ-NAMESPACE-5. Technique: partition, a name of atomos's own
-/// asked for. Oracle: observation, the bus's answer.
+/// Verifies: REQ-NAMESPACE-5. Technique: partition. Oracle: observation (the bus's answer).
+///
+/// The partition: a name of atomos's own asked for.
 #[test]
 fn a_call_reaches_a_name_s_owner_and_its_reply_comes_back() {
     let bus = started();
@@ -411,7 +414,7 @@ fn a_connection_s_end_comes_before_what_another_sent_after_it_in_the_same_round(
                 return;
             }
             let _ = paused.send(());
-            if resumed.recv_timeout(PATIENCE).is_err() {
+            if waited::received(&resumed, Timeout::Answer).is_err() {
                 return;
             }
         }
@@ -427,7 +430,7 @@ fn a_connection_s_end_comes_before_what_another_sent_after_it_in_the_same_round(
             "round {round}"
         );
         pause.write_all(&[1]).expect("paused");
-        is_paused.recv_timeout(PATIENCE).expect("the loop paused");
+        waited::received(&is_paused, Timeout::Answer).expect("the loop paused");
         drop(owner);
         let request = Message::method_call("/org/freedesktop/DBus", "RequestName")
             .and_then(|call| call.with_interface("org.freedesktop.DBus"))
@@ -450,7 +453,7 @@ fn a_connection_s_end_comes_before_what_another_sent_after_it_in_the_same_round(
     }
     drop(pause);
     assert_eq!(
-        ended.recv_timeout(PATIENCE),
+        waited::received(&ended, Timeout::Answer),
         Err(std::sync::mpsc::RecvTimeoutError::Disconnected),
         "the loop ended"
     );

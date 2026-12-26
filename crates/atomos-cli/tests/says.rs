@@ -134,25 +134,24 @@ fn every_command_takes_one_switch_for_detail_and_one_for_nobody_there() {
     }
 }
 
-fn a_name_given_to_yes_is_read_only_where_a_device_is_written_over() {
+fn a_name_given_to_yes_is_read_only_where_a_name_confirms() {
     // `--yes=<name>` confirms writing over the device of that name, which
-    // only `installer write` does; anywhere else it is refused, not
+    // `installer write` does, or removing the vault of the machine of that
+    // name, which `vault remove` does; anywhere else it is refused, not
     // ignored. Without `=`, `--yes` takes no value: the command after it
     // is the command.
     let named = ran(&["--yes=sdc", "validate", EXAMPLE]);
     assert!(!named.status.success(), "{}", stderr(&named));
     assert!(
-        stderr(&named)
-            .contains("--yes=sdc names a device to write over, and this command writes over none"),
+        stderr(&named).contains(
+            "--yes=sdc names a device to write over, or a machine whose vault is removed, and \
+             this command confirms neither"
+        ),
         "{}",
         stderr(&named)
     );
     let plain = ran(&["--yes", "validate", EXAMPLE]);
-    assert!(
-        !stderr(&plain).contains("names a device to write over"),
-        "{}",
-        stderr(&plain)
-    );
+    assert!(plain.status.success(), "{}", stderr(&plain));
     let help = String::from_utf8_lossy(&ran(&["installer", "write", "--help"]).stdout).into_owned();
     assert!(help.contains("-y, --yes[=<NAME>]"), "{help}");
 }
@@ -353,17 +352,9 @@ fn the_manual_has_a_page_for_every_command_for_people_and_none_for_the_others() 
     }
 
     let closed = Workspace::new("manual-closed");
-    std::fs::set_permissions(
-        &*closed,
-        std::os::unix::fs::PermissionsExt::from_mode(0o500),
-    )
-    .expect("closed");
+    atomos_testkit::mode::set(&*closed, 0o500).expect("closed");
     let out = ran(&["__manual", &closed.display().to_string()]);
-    std::fs::set_permissions(
-        &*closed,
-        std::os::unix::fs::PermissionsExt::from_mode(0o700),
-    )
-    .expect("opened again");
+    atomos_testkit::mode::set(&*closed, 0o700).expect("opened again");
     assert!(
         !out.status.success() && stderr(&out).contains("writing the manual page "),
         "a directory it cannot write into: {}",
@@ -893,8 +884,8 @@ const TESTS: &[Test] = &[
         body: every_command_takes_one_switch_for_detail_and_one_for_nobody_there,
     },
     Test {
-        name: "a_name_given_to_yes_is_read_only_where_a_device_is_written_over",
-        body: a_name_given_to_yes_is_read_only_where_a_device_is_written_over,
+        name: "a_name_given_to_yes_is_read_only_where_a_name_confirms",
+        body: a_name_given_to_yes_is_read_only_where_a_name_confirms,
     },
     Test {
         name: "detail_is_a_switch_and_not_a_count",

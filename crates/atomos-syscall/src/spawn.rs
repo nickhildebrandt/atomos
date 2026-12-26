@@ -13,7 +13,8 @@
 //! parent's left open does not reach it. It starts with the environment it
 //! is given, no signal blocked and every signal's action the default, and
 //! the parent holds a pidfd of it, which names it for as long as it is
-//! open. No `PATH` is searched: the program is the file at its path.
+//! open. It works in the directory it is given, or in the parent's. No
+//! `PATH` is searched: the program is the file at its path.
 
 use std::ffi::CStr;
 use std::os::fd::{AsRawFd as _, BorrowedFd, OwnedFd, RawFd};
@@ -34,14 +35,17 @@ pub struct Descriptor<'a> {
 
 /// `pidfd_spawn(3)`: the program at `path` started as a child with
 /// `arguments` -- the first its name -- `environment` and `descriptors`
-/// alone; a pidfd of it, close-on-exec.
+/// alone, working in `directory` where one is given -- a relative `path`
+/// is found from there -- and in this process's otherwise; a pidfd of it,
+/// close-on-exec.
 ///
 /// # Errors
 ///
 /// [`Errno::INVAL`] for a number given twice or below nought, before any
 /// child is started; what the C library answered: [`Errno::NOENT`] or
-/// [`Errno::ACCESS`] for a program that is not there or may not be
-/// executed -- the child's `execve` failed, and the child is gone --
+/// [`Errno::ACCESS`] for a program -- or a directory -- that is not there
+/// or may not be executed or entered: the child's `chdir` or `execve`
+/// failed, and the child is gone --
 /// [`Errno::BADF`] where a number the map needs is beyond the process's
 /// limit of descriptors: the copies are staged in the numbers just above
 /// the highest the child is given, passing over the sources, so a source
@@ -53,12 +57,13 @@ pub fn pidfd_spawn(
     arguments: &[&CStr],
     environment: &[&CStr],
     descriptors: &[Descriptor<'_>],
+    directory: Option<&CStr>,
 ) -> Result<OwnedFd, Errno> {
     let map: Vec<(RawFd, RawFd)> = descriptors
         .iter()
         .map(|descriptor| (descriptor.source.as_raw_fd(), descriptor.number))
         .collect();
-    crate::raw::spawn::spawn(path, arguments, environment, &actions(&map)?)
+    crate::raw::spawn::spawn(path, arguments, environment, directory, &actions(&map)?)
 }
 
 /// The actions that leave the child's table exactly `map` -- each
@@ -149,6 +154,8 @@ mod tests {
         table
     }
 
+    /// Verifies: REQ-PERM-125. Technique: partition.
+    /// Oracle: specification (the map, applied by the test's model of the table).
     #[test]
     fn a_map_that_swaps_two_numbers_swaps_their_files() {
         let table = BTreeMap::from([(0, 10), (1, 11), (2, 12), (3, 13), (4, 14), (9, 19)]);
@@ -158,6 +165,7 @@ mod tests {
         assert_eq!(actions.last(), Some(&FileAction::CloseFrom(5)));
     }
 
+    /// Verifies: REQ-PERM-125. Technique: boundary. Oracle: specification.
     #[test]
     fn an_empty_map_closes_every_number() {
         let table = BTreeMap::from([(0, 10), (1, 11), (7, 17)]);
@@ -166,6 +174,7 @@ mod tests {
         assert!(applied(table, &actions).is_empty());
     }
 
+    /// Verifies: REQ-PERM-125. Technique: partition. Oracle: specification.
     #[test]
     fn a_number_given_twice_or_below_nought_is_refused() {
         assert_eq!(actions(&[(3, 0), (4, 0)]), Err(Errno::INVAL));
@@ -176,6 +185,7 @@ mod tests {
         assert_eq!(actions(&[(3, RawFd::MAX - 1), (4, 0)]), Err(Errno::INVAL));
     }
 
+    /// Verifies: REQ-PERM-125. Technique: partition. Oracle: specification.
     #[test]
     fn a_source_near_the_limit_is_staged_low_passing_over_the_sources() {
         // A parent holding a descriptor near its soft limit, as an app with
@@ -196,6 +206,8 @@ mod tests {
 
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: REQ-PERM-125. Technique: property.
+        /// Oracle: specification (the map, applied by the test's model of the table).
         #[test]
         fn the_child_s_table_is_the_map_and_nothing_else(
             (open, map) in prop::collection::btree_set(0..40_i32, 1..12).prop_flat_map(|open| {
@@ -242,6 +254,8 @@ mod tests {
             .expect("ended")
     }
 
+    /// Verifies: REQ-PERM-125. Technique: partition.
+    /// Oracle: observation (the child's own `/proc/self/fd`).
     #[test]
     fn a_child_holds_what_it_is_given_where_it_is_told_and_nothing_else() {
         use crate::fs::{Mode, OFlags};
@@ -274,6 +288,7 @@ mod tests {
                     number: 0,
                 },
             ],
+            None,
         )
         .expect("started");
         drop(theirs);
@@ -285,6 +300,8 @@ mod tests {
         assert!(leaked.as_raw_fd() > 2);
     }
 
+    /// Verifies: REQ-PERM-125. Technique: partition. Oracle: observation (what the child says).
+    ///
     /// The child `pidfd_spawn` starts, through its hand-written declaration,
     /// has exactly the environment and arguments it was handed.
     ///
@@ -306,6 +323,7 @@ mod tests {
                 source: theirs.as_fd(),
                 number: 1,
             }],
+            None,
         )
         .expect("started");
         drop(theirs);
@@ -327,7 +345,7 @@ mod tests {
     )]
     fn a_program_that_is_not_there_is_said_and_no_child_is_left() {
         assert_eq!(
-            pidfd_spawn(c"/nonexistent/atomos", &[c"atomos"], &[], &[]).map(drop),
+            pidfd_spawn(c"/nonexistent/atomos", &[c"atomos"], &[], &[], None).map(drop),
             Err(Errno::NOENT)
         );
         assert_eq!(
@@ -344,10 +362,55 @@ mod tests {
                         source: std::io::stdout().as_fd(),
                         number: 0,
                     },
-                ]
+                ],
+                None,
             )
             .map(drop),
             Err(Errno::INVAL)
+        );
+    }
+
+    /// Equivalence partitioning of the directory a child works in, oracle
+    /// `pwd(1)`, which says the directory it works in: one given -- whose
+    /// path holds a comma and a space, read as nothing but a path --, none,
+    /// the parent's, and one that is not there, which starts no child.
+    #[test]
+    fn a_child_works_in_the_directory_it_is_given_and_none_is_the_parent_s() {
+        use std::ffi::CString;
+        use std::os::unix::ffi::OsStrExt as _;
+
+        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = temporary.path().join("the run, 1");
+        std::fs::create_dir(&directory).expect("made");
+        let worked_in = |directory: Option<&std::ffi::CStr>| {
+            let (mut ours, theirs) = std::os::unix::net::UnixStream::pair().expect("a pair");
+            let child = pidfd_spawn(
+                c"/bin/pwd",
+                &[c"pwd", c"-P"],
+                &[],
+                &[Descriptor {
+                    source: theirs.as_fd(),
+                    number: 1,
+                }],
+                directory,
+            )
+            .expect("started");
+            drop(theirs);
+            let mut said = String::new();
+            ours.read_to_string(&mut said).expect("read");
+            assert_eq!(ended(&child), ChildStatus::Exited(0));
+            said
+        };
+        let given = CString::new(directory.as_os_str().as_bytes()).expect("no zero in a path");
+        let real = std::fs::canonicalize(&directory).expect("its real path");
+        assert_eq!(worked_in(Some(&given)), format!("{}\n", real.display()));
+        let own = std::fs::canonicalize(".").expect("this process's directory");
+        assert_eq!(worked_in(None), format!("{}\n", own.display()));
+        let missing = CString::new(directory.join("missing").as_os_str().as_bytes())
+            .expect("no zero in a path");
+        assert_eq!(
+            pidfd_spawn(c"/bin/pwd", &[c"pwd"], &[], &[], Some(&missing)).map(drop),
+            Err(Errno::NOENT)
         );
     }
 }

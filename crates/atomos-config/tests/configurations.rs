@@ -394,7 +394,7 @@ fn copied_tree(from: &Path, to: &Path) {
             std::fs::create_dir_all(&into).expect("a directory");
             copied_tree(&path, &into);
         } else {
-            std::fs::copy(&path, &into).expect("a file copied");
+            atomos_testkit::mode::copied(&path, &into).expect("a file copied");
         }
     }
 }

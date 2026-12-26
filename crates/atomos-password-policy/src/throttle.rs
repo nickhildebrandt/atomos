@@ -374,6 +374,7 @@ mod tests {
         std::fs::read_to_string(path).expect("the file")
     }
 
+    /// Verifies: REQ-LOGIN-12, REQ-LOGIN-13. Technique: boundary. Oracle: specification.
     #[test]
     fn the_wait_doubles_from_thirty_seconds_after_five_failures_up_to_an_hour() {
         let waits: Vec<u64> = (0..=13).map(wait).collect();
@@ -387,6 +388,8 @@ mod tests {
         assert_eq!(wait(FREE + 64), LONGEST_WAIT);
     }
 
+    /// Verifies: REQ-LOGIN-12, REQ-LOGIN-15. Technique: state-transition, boundary.
+    /// Oracle: specification.
     #[test]
     fn five_failures_are_free_and_the_sixth_attempt_waits_for_its_account_alone() {
         let (directory, mut throttle) = fresh();
@@ -426,6 +429,7 @@ mod tests {
         assert_eq!(again.waits("ada", NOW + 40), Some(2 * FIRST_WAIT - 6));
     }
 
+    /// Verifies: REQ-LOGIN-12. Technique: state-transition, boundary. Oracle: specification.
     #[test]
     fn a_success_ends_the_run_and_a_quiet_day_forgets_it() {
         let (directory, mut throttle) = fresh();
@@ -444,6 +448,8 @@ mod tests {
         assert_eq!(file(&directory), "");
     }
 
+    /// Verifies: REQ-LOGIN-14, REQ-LOGIN-15. Technique: state-transition.
+    /// Oracle: specification (the file's lines).
     #[test]
     fn a_guess_is_on_the_disk_before_it_is_judged_and_a_refund_takes_it_back() {
         let (directory, mut throttle) = fresh();
@@ -460,6 +466,7 @@ mod tests {
         assert_eq!(file(&directory), "");
     }
 
+    /// Verifies: REQ-LOGIN-18. Technique: state-transition. Oracle: specification.
     #[test]
     fn attempts_begun_together_take_their_places_and_the_next_waits() {
         let (_directory, mut throttle) = fresh();
@@ -474,6 +481,7 @@ mod tests {
         assert_eq!(throttle.begin("ada", NOW).expect("kept"), Place::Taken);
     }
 
+    /// Verifies: REQ-LOGIN-17. Technique: partition. Oracle: specification.
     #[test]
     fn a_clock_set_back_counts_the_failures_as_now() {
         let (directory, mut throttle) = fresh();
@@ -485,6 +493,7 @@ mod tests {
         assert_eq!(file(&directory), format!("ada 5 {back}\n"));
     }
 
+    /// Verifies: REQ-LOGIN-16. Technique: fault-injection, partition. Oracle: specification.
     #[test]
     fn a_file_that_cannot_be_read_holds_every_account_for_an_hour() {
         let directory = tempfile::tempdir().expect("a directory");
@@ -518,6 +527,7 @@ mod tests {
         assert_eq!(throttle.waits("ada", NOW), Some(LONGEST_WAIT));
     }
 
+    /// Verifies: REQ-LOGIN-14. Technique: fault-injection. Oracle: specification.
     #[test]
     fn a_failure_that_cannot_be_written_is_said_and_nothing_is_counted() {
         let directory = tempfile::tempdir().expect("a directory");
@@ -535,6 +545,7 @@ mod tests {
         assert!(throttle.succeeded("ada").is_err());
     }
 
+    /// Verifies: REQ-LOGIN-15, REQ-LOGIN-16. Technique: syntax. Oracle: specification.
     #[test]
     fn the_file_is_read_line_by_line_and_refused_whole_for_one_wrong_line() {
         assert_eq!(read(""), Some(Vec::new()));
@@ -552,6 +563,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-LOGIN-20. Technique: syntax, boundary. Oracle: specification.
     #[test]
     fn an_account_s_name_is_debian_s() {
         for good in ["a", "anna-lena", "x_1", &"a".repeat(32)] {
@@ -572,6 +584,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-LOGIN-20. Technique: partition. Oracle: specification.
     #[test]
     fn no_attempt_begins_for_what_is_no_account_s_name() {
         // A name the file could not read back would make every account

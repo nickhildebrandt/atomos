@@ -13,9 +13,9 @@
 //! }
 //! ```
 //!
-//! or, where a test runs more or fewer cases than its tier and says why on
-//! the line above, `#![proptest_config(atomos_testkit::properties::
-//! with_cases(n))]`. The tier's count is the testkit's to read, from
+//! or, where a test runs more or fewer cases than its tier,
+//! `#![proptest_config(atomos_testkit::properties::with_cases(n, why))]`,
+//! which takes the reason with the count. The tier's count is the testkit's to read, from
 //! [`TIER_CASES`], so that a test's own count holds in every run.
 //!
 //! ## Where a failing case is kept
@@ -68,10 +68,33 @@ pub fn configuration() -> Config {
 }
 
 /// The configuration of a property test that runs `cases` cases rather
-/// than its tier's, which the line above its use says why (§5d rule 34),
-/// whatever the tier: [`configuration`] otherwise.
+/// than its tier's, whatever the tier, and says `why` it runs that many
+/// (§5d rule 34): [`configuration`] otherwise. The reason is an argument,
+/// not a comment beside the count, so that no count is written without one.
+///
+/// This is the one place that sets a test's case count: proptest's own way
+/// to, `Config::with_cases`, is refused everywhere else by its row of the
+/// owner table, `ci/owners.tsv` (Clippy's `disallowed-methods`).
+///
+/// # Panics
+///
+/// Where `why` is empty or only whitespace: a test's own case count needs
+/// its reason; and where `cases` is none: a property test of no case proves
+/// nothing.
 #[must_use]
-pub fn with_cases(cases: u32) -> Config {
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the one way a test sets its own case count, with its reason (§5d rule 34)"
+)]
+pub fn with_cases(cases: u32, why: &'static str) -> Config {
+    assert!(
+        cases > 0,
+        "a property test of no case proves nothing: `{why}` (CONTRIBUTING.md §5d rule 34)"
+    );
+    assert!(
+        !why.trim().is_empty(),
+        "a test's own case count, {cases}, needs its reason (CONTRIBUTING.md §5d rule 34)"
+    );
     kept(Config::with_cases(cases))
 }
 
@@ -135,9 +158,9 @@ mod tests {
         assert_eq!(unkept(named), seven);
         // A test's own count, whatever the tier's: the oracle is proptest's
         // own configuration of that count.
-        let counted = super::with_cases(3);
+        let counted = super::with_cases(3, "a reason of the test's own");
         assert!(kept_beside_the_test(&counted), "{counted:?}");
-        assert_eq!(unkept(counted), unkept(Config::with_cases(3)));
+        assert_eq!(unkept(counted).cases, 3);
         assert_eq!(EXTENSION, "proptest-regressions");
         assert!(kept_beside_the_test(&super::configuration()));
     }
@@ -154,5 +177,55 @@ mod tests {
             said,
             "ATOMOS_PROPTEST_CASES=\"many\" is no count of cases: a whole number, as 256"
         );
+    }
+
+    /// Verifies: REQ-CI-643. Technique: boundary. Oracle: reference.
+    ///
+    /// A count given with its reason -- the least, one, a few dozen, and
+    /// the most a `u32` holds -- is the configuration's case count, and
+    /// every other field is what proptest's own default configuration
+    /// holds: the oracle is proptest's `Config::default()`, the tier's.
+    #[test]
+    fn a_count_given_with_its_reason_is_the_configuration_s_and_nothing_else() {
+        for count in [1, 24, u32::MAX] {
+            let mut given = unkept(super::with_cases(count, "a reason of the test's own"));
+            assert_eq!(given.cases, count);
+            given.cases = Config::default().cases;
+            assert_eq!(
+                given,
+                unkept(Config::default()),
+                "beside the count of {count}"
+            );
+        }
+    }
+
+    /// Verifies: REQ-CI-643. Technique: partition. Oracle: specification.
+    ///
+    /// The blank reasons' class, its empty member: a count without its
+    /// reason fails the test that gives it, saying so (rule 34).
+    #[test]
+    #[should_panic(expected = "a test's own case count, 64, needs its reason")]
+    fn a_count_given_with_an_empty_reason_fails_the_test() {
+        let _ = super::with_cases(64, "");
+    }
+
+    /// Verifies: REQ-CI-643. Technique: partition. Oracle: specification.
+    ///
+    /// The blank reasons' class, its member of whitespace alone: spaces say
+    /// no more than nothing, and fail as the empty reason does (rule 34).
+    #[test]
+    #[should_panic(expected = "a test's own case count, 64, needs its reason")]
+    fn a_count_given_with_a_reason_of_whitespace_alone_fails_the_test() {
+        let _ = super::with_cases(64, "   ");
+    }
+
+    /// Verifies: REQ-CI-643. Technique: boundary. Oracle: specification.
+    ///
+    /// Below the least count a test may give, one: a property test of no
+    /// case proves nothing, and fails the test that gives it, saying so.
+    #[test]
+    #[should_panic(expected = "a property test of no case proves nothing")]
+    fn a_count_of_no_case_fails_the_test() {
+        let _ = super::with_cases(0, "a reason of the test's own");
     }
 }

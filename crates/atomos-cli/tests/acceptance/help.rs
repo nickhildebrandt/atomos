@@ -14,9 +14,10 @@
 use super::booted::{reported, tail};
 
 /// The claims of the manual's desktop part and of the browser that opens
-/// it, read back as the machine's test daemon `said` them: every page
-/// answered with its search index, and text/html opening in Chromium.
-pub(crate) fn the_manual_and_its_browser_answered(said: &str) {
+/// it, read back as the machine's test daemon `answered` them on its own
+/// line (`Machine::answered`): every page answered with its search index,
+/// and text/html opening in Chromium.
+pub(crate) fn the_manual_and_its_browser_answered(answered: &atomos_testkit::qemu::Answered) {
     // Every page of the desktop part, and the browser, answered -- each line
     // read back as the daemon said it: what a page loads, its search index,
     // and what text/html opens in. The part is the manual's desktop
@@ -31,20 +32,20 @@ pub(crate) fn the_manual_and_its_browser_answered(said: &str) {
         "the manual's desktop part begins with its overview: {pages:?}"
     );
     for page in &pages {
-        let line = reported(said)
+        let line = reported(answered)
             .into_iter()
             .find(|line| line.starts_with(&format!("TESTD ok desktop:manual/{page} ")))
-            .unwrap_or_else(|| panic!("{page} was not answered:\n{}", tail(said)));
+            .unwrap_or_else(|| panic!("{page} was not answered:\n{}", tail(answered)));
         assert!(
             line.contains("and its search index, /usr/share/doc/atomos/html/searchindex"),
             "{line}"
         );
         println!("{line}");
     }
-    let opens = reported(said)
+    let opens = reported(answered)
         .into_iter()
         .find(|line| line.starts_with("TESTD ok desktop:opens/text/html "))
-        .unwrap_or_else(|| panic!("text/html was not answered:\n{}", tail(said)));
+        .unwrap_or_else(|| panic!("text/html was not answered:\n{}", tail(answered)));
     assert!(
         opens.contains(
             "text/html opens in chromium.desktop (/usr/share/applications/chromium.desktop), \

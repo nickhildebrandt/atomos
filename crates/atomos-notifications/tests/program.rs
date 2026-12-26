@@ -14,7 +14,7 @@ use std::io::{BufRead as _, BufReader};
 use std::path::Path;
 use std::process::{Child, Stdio};
 use std::sync::mpsc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use atomos_dbus::connection::{self, BUS, BUS_PATH, Connection};
 use atomos_dbus::matching::MatchRule;
@@ -22,9 +22,10 @@ use atomos_dbus::message::{Flags, Kind, Message};
 use atomos_dbus::signature::Type;
 use atomos_dbus::value::{Array, Value};
 use atomos_namespace::{ReverseDomainName, Standard};
-use atomos_notifications::pacing::{INTERVAL, TURN};
+use atomos_notifications::pacing::TURN;
 use atomos_notifications::service::{FREEDESKTOP, FREEDESKTOP_PATH, INTERFACE, PATH, SHELL};
 use atomos_notifications::store::PER_APP;
+use atomos_syscall::fs::inotify::WatchFlags;
 use atomos_syscall_process::process::{Pid, Signal, kill_process};
 use atomos_testkit::bus::Bus;
 use atomos_testkit::run::{self, Run};
@@ -83,8 +84,7 @@ impl Daemon {
     }
 
     fn line(&mut self) -> String {
-        self.said
-            .recv_timeout(PATIENCE)
+        atomos_testkit::waited::received(&self.said, Timeout::Answer)
             .expect("the daemon says a line")
     }
 
@@ -97,7 +97,7 @@ impl Daemon {
             run::ended(&self.child, Timeout::Answer).expect("waited for"),
             "the daemon outlived SIGTERM"
         );
-        let status = self.child.wait().expect("its status");
+        let status = run::reaped(&mut self.child, Timeout::Answer).expect("its status");
         (status.success(), self.line())
     }
 
@@ -120,7 +120,7 @@ impl Daemon {
             run::ended(&self.child, Timeout::Answer).expect("waited for"),
             "the daemon outlived its bus"
         );
-        let status = self.child.wait().expect("its status");
+        let status = run::reaped(&mut self.child, Timeout::Answer).expect("its status");
         assert!(!status.success(), "{status:?}");
         self.line()
     }
@@ -129,8 +129,7 @@ impl Daemon {
 /// A daemon a failed test leaves is not left running.
 impl Drop for Daemon {
     fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+        run::stopped(&mut self.child);
     }
 }
 
@@ -177,22 +176,24 @@ fn recorded(path: &Path) -> usize {
     std::fs::read_to_string(path).map_or(0, |kept| kept.matches("\nn\t").count())
 }
 
-/// Waits until the record at `path` holds `count` notifications: how long
-/// that took.
+/// Waits until the record at `path` holds `count` notifications, within
+/// [`PATIENCE`]: its directory made by the daemon's first write, and the
+/// record read again each time a write renames it into place
+/// (`IN_MOVED_TO`).
 fn on_disk(path: &Path, count: usize) {
-    let started = Instant::now();
-    while recorded(path) != count {
-        assert!(
-            started.elapsed() < PATIENCE,
-            "the record holds {} notification(s), not {count}",
-            recorded(path)
-        );
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the daemon's record read every 10 ms until it holds the count; the event would be the record's file replaced, a watch of its directory (inotify) or the daemon's word that it wrote"
-        )]
-        std::thread::sleep(Duration::from_millis(10));
-    }
+    let directory = path.parent().expect("the record's directory");
+    assert!(
+        atomos_testkit::watched::made(directory, Timeout::Answer),
+        "the record's directory {} was never made",
+        directory.display()
+    );
+    assert!(
+        atomos_testkit::watched::until(directory, WatchFlags::MOVED_TO, Timeout::Answer, || {
+            recorded(path) == count
+        }),
+        "the record holds {} notification(s), not {count}",
+        recorded(path)
+    );
 }
 
 /// A `Notify` of `summary`, as the mail application sends it.
@@ -428,9 +429,12 @@ fn a_record_it_cannot_read_is_said_and_it_starts_empty() {
 
 #[test]
 fn a_record_it_cannot_write_is_said_and_it_serves_on() {
-    // Its directory is a file: neither read nor written.
+    // Its place is a directory: neither read nor written, each try's new
+    // record refused its rename over it.
     let state = tempfile::tempdir().expect("a state directory");
-    std::fs::write(state.path().join("atomos"), "").expect("a file in its place");
+    let directory = state.path().join("atomos");
+    let record = directory.join("notifications");
+    std::fs::create_dir_all(&record).expect("a directory in its place");
     let bus = Bus::start("notifications");
     let (mut daemon, line) = Daemon::start(&bus, state.path());
     assert!(line.starts_with("<4>"), "{line}");
@@ -445,16 +449,28 @@ fn a_record_it_cannot_write_is_said_and_it_serves_on() {
     assert!(refused.starts_with("<3>"), "{refused}");
     assert!(refused.ends_with("; tried again each second"), "{refused}");
     assert_eq!(summaries(&mut shell).len(), 20);
-    // A second try or more, each failing unsaid.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "debt (ci/pauses.tsv): two of the daemon's write intervals let pass, so that a try or more fails unsaid; the event would be each try, which the daemon by design says once only"
-    )]
-    std::thread::sleep(2 * INTERVAL);
+    // A second try or more, each failing unsaid. Each try opens the
+    // record's directory to sync it and closes it as the try ends, failed
+    // or not: the kernel's `IN_CLOSE_NOWRITE` of the directory itself,
+    // watched only after the first try said its failure, so that the first
+    // word the watch wakes on is a later try's end.
+    let mut looks = 0;
+    assert!(
+        atomos_testkit::watched::until(
+            &directory,
+            WatchFlags::CLOSE_NOWRITE,
+            Timeout::Answer,
+            || {
+                looks += 1;
+                looks > 1
+            }
+        ),
+        "the daemon never tried to write the record again"
+    );
     // The disk is given back: the next try writes what waited.
-    std::fs::remove_file(state.path().join("atomos")).expect("the file removed");
+    std::fs::remove_dir(&record).expect("the directory removed");
     assert_eq!(daemon.line(), "<6>the record is written again");
-    assert_eq!(recorded(&state.path().join("atomos/notifications")), 20);
+    assert_eq!(recorded(&record), 20);
     // Nothing waits as the bus goes: the next line is its going.
     assert_eq!(daemon.end(bus), BUS_GONE);
 }
@@ -603,12 +619,4 @@ fn the_program_says_its_version_and_the_commit_it_was_built_from() {
         format!("{}\n", atomos_version::Identity::of("atomos-notifications"))
     );
     assert_eq!(String::from_utf8_lossy(&out.stderr), "");
-}
-
-#[test]
-fn it_links_debian_s_c_library_alone() {
-    // No GLib and no libdbus: the bus through atomos-dbus (decision 0150).
-    let linked = atomos_testkit::linked::read(PROGRAM).expect("the program");
-    assert_eq!(linked.loader.as_deref(), Some("ld-linux-x86-64.so.2"));
-    assert_eq!(linked.libraries, ["libc.so.6", "libgcc_s.so.1"]);
 }

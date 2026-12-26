@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "IPP as atomos speaks it (decision 0249): one encoding of its messages for the client and the print service, a printer's description and a job read from its answers, a job held to what the printer supports, the printer asked over IPPS alone through the one HTTPS client, and the printers a DNS-SD browse found"
+description = "IPP as atomos speaks it (decision 0249): one encoding of its messages for the client and the print service, a printer's description and a job read from its answers, a job held to what the printer supports, and the printer named by its ipps URI asked over IPPS alone through the one HTTPS client"
 
 [package.metadata.atomos]
 domain = "foundation"
@@ -15,18 +15,11 @@ domain = "foundation"
 kind = "own"
 
 [dependencies]
-# The names of the services browsed for, as DNS's one codec holds them
-# (decision 0271).
-atomos-dns = { workspace = true }
 # The one HTTPS client (Q-237), whose agents the client is handed: every
 # agent is its (§5d rule 38), the tests' as the print service's; and its
 # word on an answer cut short, over TLS too (decision 0261, amended
 # 2026-12-23).
 atomos-https = { workspace = true }
-# The instances a DNS-SD browse found, whose TXT records name a printer's
-# resource path, formats and UUID (decision 0224's browse), and the address
-# each is reached at, decided once for every service (roadmap M12.75).
-atomos-mdns = { workspace = true }
 thiserror = { workspace = true }
 # The agent's requests, as atomos-https makes the agent.
 ureq = { workspace = true }
@@ -36,8 +29,10 @@ ureq = { workspace = true }
 atomos-cryptography = { workspace = true }
 # An error a test reports, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
-# How long a test waits before it fails (§5d rule 35); and the IPP
-# Everywhere printer a test stands up, over HTTP and over TLS.
+# The IPP Everywhere printer a test stands up, over HTTP and over TLS
+# (decision 0249).
+atomos-ipp-simulator = { workspace = true }
+# How long a test waits before it fails (§5d rule 35).
 atomos-testkit = { workspace = true }
 # The readers of a printer's answers held to any input (§7); the afl
 # targets are fuzz/targets/read_ipp_*.rs.

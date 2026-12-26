@@ -290,6 +290,9 @@ fn each_fetched(
     std::thread::scope(|scope| {
         for _ in 0..ASKING {
             scope.spawn(|| {
+                // Ordering: Relaxed -- a counter that hands out distinct indices; the
+                // read-modify-write alone makes them unique, `files` is shared read-only, and
+                // what is fetched goes through its mutex, read once the scope has joined.
                 while let Some((name, origin)) = files.get(next.fetch_add(1, Ordering::Relaxed)) {
                     let answer = fetcher.bytes(origin, MOST_FILE_BYTES);
                     let mut done = done.lock().unwrap_or_else(PoisonError::into_inner);

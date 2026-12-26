@@ -28,8 +28,9 @@
 //! **A TPM's clock gone back** ([`went_back`]) -- its owner cleared, its
 //! firmware replaced -- is no clock an entry made before can be measured
 //! by: the executor records it as the start of a new epoch, as it does a
-//! ledger that did not read ([`crate::ledger`]), and every act is held for
-//! a day from then.
+//! ledger that did not read ([`crate::ledger`]), and for a day from then
+//! every act counted is taken as past its limit: an owner's executed and
+//! alerted, anyone else's held.
 
 /// The directory the units that read the clocks and the ledger's anchor
 /// leave what they read in, shown the executor read-only.
@@ -334,6 +335,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-UPDATE-104. Technique: partition. Oracle: specification.
     #[test]
     fn the_least_of_the_shared_clocks_is_what_passed() {
         let then = reading(1_000, Some((1, 500)), Some(10_000));
@@ -383,16 +385,16 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-UPDATE-104. Technique: boundary. Oracle: specification (decision 0097:
+    /// a clock set back only lengthens a window; what passed is never more than the boot's
+    /// clock says).
     #[test]
     fn a_step_back_before_the_clock_is_set_only_lengthens_a_window() {
-        // Requirement: decision 0207, amended 2026-12-24 -- the step that
-        // first sets the clock takes the whole offset, so an entry made
-        // before it may carry a wall time up to a second later than the
-        // clock reads after it. Technique: boundary values of the step
-        // back (a millisecond, gw-hamburg's 0.22 s, 0.6 s, gw-berlin's
-        // 1.02 s), each measured over a second and over two. Oracle: decision
-        // 0097 -- a clock set back only lengthens a window: what passed is
-        // never more than the boot's clock says.
+        // Decision 0207, amended 2026-12-24 -- the step that first sets the
+        // clock takes the whole offset, so an entry made before it may carry
+        // a wall time up to a second later than the clock reads after it.
+        // The step back's values: a millisecond, gw-hamburg's 0.22 s, 0.6 s
+        // and gw-berlin's 1.02 s, each measured over a second and over two.
         let then = reading(5_000, Some((1, 500)), Some(10_000));
         for back in [1, 220, 600, 1_020] {
             for passed in [1_000, 2_000] {
@@ -419,6 +421,7 @@ mod tests {
         assert_eq!(elapsed(&reading(5_000, Some((1, 500)), None), &after), 10);
     }
 
+    /// Verifies: REQ-UPDATE-104. Technique: decision-table. Oracle: specification.
     #[test]
     fn with_no_shared_clock_a_wall_clock_nts_set_then_and_now_is_what_passed() {
         let synchronised = |reading: Reading| Reading {
@@ -592,6 +595,8 @@ mod tests {
             let _ = read(&text);
         }
 
+        /// Verifies: REQ-UPDATE-104. Technique: property. Oracle: invariant (no more passes
+        /// than the least shared clock says).
         #[test]
         fn no_clock_set_forward_makes_more_pass_than_the_least_shared_says(
             wall in -1_000_000i64..1_000_000,

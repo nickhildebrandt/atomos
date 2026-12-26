@@ -419,11 +419,15 @@ mod tests {
                     None,
                     glib::Priority::DEFAULT,
                     move || {
+                        // Ordering: Relaxed -- a flag that publishes no data: the loop below
+                        // only stops on it, and the source runs on this thread's context.
                         bound.store(true, Ordering::Relaxed);
                         glib::ControlFlow::Break
                     },
                 );
                 timeout.attach(Some(&context));
+                // Ordering: Relaxed -- a flag that is only polled and publishes no data; the
+                // source that sets it runs on this same thread's context.
                 while client.inner.boot.borrow().is_empty() && !late.load(Ordering::Relaxed) {
                     context.iteration(true);
                 }

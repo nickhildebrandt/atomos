@@ -351,6 +351,8 @@ impl Bound {
         let out = Arc::new(AtomicBool::new(false));
         let marked = Arc::clone(&out);
         let source = glib::timeout_source_new(after, None, glib::Priority::DEFAULT, move || {
+            // Ordering: Relaxed -- a flag that publishes no data: who sees it (`passed`) only
+            // stops waiting, reading nothing written here before it.
             marked.store(true, Ordering::Relaxed);
             glib::ControlFlow::Break
         });
@@ -360,6 +362,8 @@ impl Bound {
 
     /// Whether the time is out.
     fn passed(&self) -> bool {
+        // Ordering: Relaxed -- a flag that is only polled and publishes no data: on seeing
+        // it the wait only ends, reading nothing the source wrote before it.
         self.out.load(Ordering::Relaxed)
     }
 }
@@ -1711,7 +1715,7 @@ impl Driven {
     fn ended(&mut self, within: Timeout) -> Option<std::process::ExitStatus> {
         let mut child = self.0.take()?;
         let ended = atomos_testkit::run::ended(&child, within).unwrap_or(false);
-        let status = child.wait().ok();
+        let status = atomos_testkit::run::reaped(&mut child, Timeout::Answer).ok();
         status.filter(|_| ended)
     }
 }

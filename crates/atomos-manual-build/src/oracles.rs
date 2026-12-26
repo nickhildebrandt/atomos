@@ -415,6 +415,11 @@ fn written(tree: &Rootfs, root: &Path) -> Result<(), Error> {
 }
 
 /// Permissions of this mode.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "Debian's programs are laid out with their packages' modes for the oracle tests, by \
+              a command that starts none of them"
+)]
 fn mode(bits: u32) -> std::fs::Permissions {
     std::fs::Permissions::from_mode(bits)
 }
@@ -772,7 +777,7 @@ pub(crate) mod tests {
             names
         };
         let set = |path: &Path, bits| {
-            std::fs::set_permissions(path, std::fs::Permissions::from_mode(bits)).expect("set");
+            atomos_testkit::mode::set(path, bits).expect("set");
         };
         let refused = |laid: Result<PathBuf, Error>| match laid {
             Err(Error::Removed(refused)) => refused,

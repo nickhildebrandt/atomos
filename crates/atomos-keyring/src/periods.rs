@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The periods the keyring keeps (Q-266): as an image ships -- a year's
-//! intermediate, renewed a month before it ends, looked at every day -- or,
+//! intermediate, renewed a month before it ends, what stands looked at
+//! again every day -- or,
 //! in the long run's test image, short ones, so that the hours of a
 //! machine's time on the virtual clock renew it several times. Short where
 //! its environment says `ATOMOS_PERIODS=short`, which systemd gives every
@@ -12,7 +13,7 @@
 
 use std::time::Duration;
 
-use atomos_vault::authority::INTERMEDIATE_DAYS;
+use atomos_cryptography::policy::INTERNAL_CERTIFICATES;
 
 /// The variable that makes the periods short.
 pub const VARIABLE: &str = "ATOMOS_PERIODS";
@@ -32,21 +33,23 @@ pub struct Periods {
     pub lasts: i64,
     /// How long before it ends another is issued, in seconds.
     pub renewed: i64,
-    /// How often the watch looks.
+    /// How often the watch looks again at what stands: a root that ends,
+    /// said again; what was not issued or not restarted, tried again.
     pub every: Duration,
 }
 
 impl Periods {
     /// As an image ships them.
     pub const SHIPPED: Self = Self {
-        lasts: INTERMEDIATE_DAYS * DAY,
+        lasts: INTERNAL_CERTIFICATES.intermediate_days * DAY,
         renewed: crate::watch::RENEWED * DAY,
         every: crate::watch::EVERY,
     };
 
     /// The long run's: an intermediate ending an hour after it is issued --
     /// two from the hour before, which a clock behind still takes -- renewed
-    /// five minutes before it ends, looked at every minute.
+    /// five minutes before it ends, what stands looked at again every
+    /// minute.
     pub const SHORT: Self = Self {
         lasts: 2 * 60 * 60,
         renewed: 5 * 60,

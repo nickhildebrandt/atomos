@@ -28,9 +28,6 @@ harness = false
 name = "engine"
 
 [dependencies]
-# The accounts' lines of passwd(5), read by the one reader of them
-# (decision 0290): the uids the scopes are granted to.
-atomos-accounts = { workspace = true }
 # A link's engine confines itself as every program of atomos's that reads
 # untrusted input does: its limits, no new privileges, Landlock and its
 # seccomp allow-list, keyed by its slots (decision 0139, roadmap M21.6).
@@ -68,6 +65,9 @@ atomos-secret = { workspace = true }
 # (§3, decision 0125).
 atomos-syscall = { workspace = true }
 atomos-syscall-process = { workspace = true }
+# The uids of the agents' accounts, asked of systemd's user database
+# (decision 0317).
+atomos-user-database = { workspace = true }
 # The model's interface, de.ts13.atomos.NetworkManager: Varlink, atomos's own
 # (decision 0136).
 atomos-varlink = { workspace = true }
@@ -87,8 +87,11 @@ serde_json = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
-# What the program is linked against (tests/linked.rs, decision 0039).
+# The program run, the peers it is handed to, and how long a test waits
+# (§5d rule 35).
 atomos-testkit = { workspace = true }
+# The user database of the tests' images, answering from their accounts.
+atomos-user-database = { features = ["multiplexer"], workspace = true }
 # The tests a `harness = false` target lists and runs, with libtest's
 # arguments and output (decision 0104): tests/engine.rs.
 libtest-mimic = { workspace = true }

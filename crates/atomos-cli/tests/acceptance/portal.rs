@@ -12,7 +12,7 @@
 )]
 
 use std::path::Path;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use atomos_modules::systemd::person;
 use atomos_palette::BACKGROUND;
@@ -23,6 +23,7 @@ use atomos_testkit::timeout::Timeout;
 use super::booted::tail;
 use super::desktop::{BAR_HEIGHT, SLACK, as_ada, every_app_stopped, settled, timeless};
 use super::login::{logged_in, logged_in_as};
+use super::pooled::line_followed_as;
 
 /// The portal's unit, as the image will have it from atomos's portal (roadmap
 /// M22.42) and the test lays it as root, in the running system's layer in
@@ -100,62 +101,47 @@ fn background(pixel: [u8; 3]) -> bool {
 }
 
 /// The console's line that says `what`, waited for within the boot's
-/// bound.
+/// bound as QEMU writes the serial line.
 fn console_line(machine: &Machine, what: &str) -> String {
-    let deadline = Instant::now() + Timeout::Boot.duration();
-    loop {
-        let said = plain(&machine.said());
-        if let Some(line) = said.lines().find(|line| line.contains(what)) {
-            return line.to_owned();
-        }
-        assert!(
-            Instant::now() < deadline,
-            "the console never said {what:?}\n{}",
-            tail(&said)
-        );
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): a line on the serial console, the console's log read again every half second; the event it should wait on instead: the serial log's growth, told by inotify's IN_MODIFY on the file QEMU writes the console to, each growth read once"
-        )]
-        std::thread::sleep(Duration::from_millis(500));
-    }
+    let said = plain(
+        &machine.waiting_for(&format!("a line of {what:?}"), Timeout::Boot, |said| {
+            plain(said).lines().any(|line| line.contains(what))
+        }),
+    );
+    said.lines()
+        .find(|line| line.contains(what))
+        .unwrap_or_else(|| panic!("the console never said {what:?}\n{}", tail(&said)))
+        .to_owned()
 }
+
+/// How the compositor's lines of this boot are read from the journal: by
+/// its program, as its process leaves the unit for logind's scope of the
+/// session, and its lines are the scope's.
+const COMPOSITOR_S: &str =
+    "journalctl -b -q --no-pager -o cat _EXE=/usr/lib/atomos/atomos-compositor";
 
 /// What the compositor said this boot, read from
 /// the journal as root (`root` its key): every line of it, where the
 /// console, under the load of a booting desktop, may carry fewer.
 fn compositor_said(port: u16, root: &Path) -> String {
-    let (read, said) = logged_in_as(
-        "root",
-        port,
-        root,
-        // By its program: its process leaves the unit for logind's scope of
-        // the session, and its lines are the scope's.
-        "journalctl -b -q --no-pager -o cat _EXE=/usr/lib/atomos/atomos-compositor",
-    );
+    let (read, said) = logged_in_as("root", port, root, COMPOSITOR_S);
     assert!(read, "the session's journal could not be read: {said}");
     said
 }
 
 /// The compositor's line that says `what` ([`compositor_said`]), waited
-/// for within the answer's bound.
+/// for within the answer's bound: the journal followed from the boot's
+/// first line as `journalctl --follow` says each.
 fn compositor_line(port: u16, root: &Path, what: &str) -> String {
-    let deadline = Instant::now() + Timeout::Answer.duration();
-    loop {
-        let said = compositor_said(port, root);
-        if let Some(line) = said.lines().find(|line| line.contains(what)) {
-            return line.to_owned();
-        }
-        assert!(
-            Instant::now() < deadline,
-            "the compositor never said {what:?}:\n{said}"
-        );
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): a line of the compositor's in the journal, read again over ssh every half second; the event it should wait on instead: the line as journald writes it, followed by one `journalctl --follow` over a single ssh session whose output is read until the line"
-        )]
-        std::thread::sleep(Duration::from_millis(500));
-    }
+    line_followed_as(
+        ("root", port, root),
+        &format!("{COMPOSITOR_S} --lines=all --follow"),
+        (
+            &format!("the compositor's {what:?}"),
+            Timeout::Answer.duration(),
+        ),
+        |line| line.contains(what),
+    )
 }
 
 /// The compositor's privileged interfaces on `ada`'s bus, as the portal
@@ -172,19 +158,20 @@ pub(crate) fn only_the_portal_takes_a_picture(
     pictures: &Path,
 ) {
     println!("{}", console_line(machine, INTERFACES_SERVED));
-    let until = Instant::now() + Timeout::Boot.duration();
-    while !logged_in(port, key, "true").0 {
-        assert!(
-            Instant::now() < until,
-            "ada could not log in:\n{}",
-            tail(&plain(&machine.said()))
-        );
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): ada's first login over ssh after the boot, asked again every three seconds; the event it should wait on instead: systemd-user-sessions' start, which lifts /run/nologin for every user but root, on the serial console (the serial log's growth, told by inotify's IN_MODIFY on the file QEMU writes the console to, each growth read once), after which the login is asked once"
-        )]
-        std::thread::sleep(Duration::from_secs(3));
-    }
+    // sshd ready, as its unit says it, and every user let in, as
+    // systemd-user-sessions lifts /run/nologin: then ada's login is asked
+    // once.
+    println!("{}", console_line(machine, "Started ssh.service"));
+    println!(
+        "{}",
+        console_line(machine, "Finished systemd-user-sessions.service")
+    );
+    let (logged_in, why) = logged_in(port, key, "true");
+    assert!(
+        logged_in,
+        "ada could not log in once logins were let in: {why}\n{}",
+        tail(&plain(&machine.said()))
+    );
     let (laid, said) = logged_in_as(
         "root",
         port,

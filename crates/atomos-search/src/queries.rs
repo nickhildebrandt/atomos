@@ -57,6 +57,9 @@ impl Ticket {
     /// Whether a later query of the same sender came.
     #[must_use]
     pub fn is_stale(&self) -> bool {
+        // Ordering: Acquire -- pairs with the increment in `Generations::ticket`; the count
+        // publishes no data -- a query that sees a later generation only gives up, and the
+        // job itself came through the jobs' channel, which orders it.
         self.current.load(Ordering::Acquire) != self.generation
     }
 }
@@ -75,6 +78,9 @@ impl Generations {
             self.forget();
         }
         let current = Arc::clone(self.senders.entry(sender.to_owned()).or_default());
+        // Ordering: AcqRel -- the release pairs with the load in `Ticket::is_stale`, and the
+        // read-modify-write alone gives each query its own generation; the count publishes no
+        // data, and only `Generations`, through `&mut self`, writes it.
         let generation = current.fetch_add(1, Ordering::AcqRel) + 1;
         Ticket {
             generation,

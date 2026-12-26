@@ -315,11 +315,11 @@ impl Bus {
     /// within [`Timeout::Answer`].
     #[must_use]
     pub fn ending(&self) -> Option<(PeerId, Ending)> {
-        self.endings
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .recv_timeout(Timeout::Answer.duration())
-            .ok()
+        crate::waited::received(
+            &self.endings.lock().unwrap_or_else(PoisonError::into_inner),
+            Timeout::Answer,
+        )
+        .ok()
     }
 
     /// Ends the bus, under every connection to it: they see their socket
@@ -340,7 +340,7 @@ impl Bus {
             return;
         };
         let ended = ended.into_inner().unwrap_or_else(PoisonError::into_inner);
-        match ended.recv_timeout(Timeout::Answer.duration()) {
+        match crate::waited::received(&ended, Timeout::Answer) {
             Ok(Ok(())) => {}
             failed => panic!(
                 "the bus's loop failed, or did not end within {:?} when told to: {failed:?}",
@@ -788,23 +788,22 @@ mod tests {
             &told,
         )
         .expect("the test to kill started");
-        // Named by a rename, so that a name there is a whole path.
-        let until = std::time::Instant::now() + Timeout::Start.duration();
+        // Named by a rename, so that a name there is a whole path: the
+        // rename into the directory is the event waited for (`inotify(7)`'s
+        // IN_MOVED_TO), or the killed test's end before it (its pidfd).
+        let deadline = std::time::Instant::now() + Timeout::Start.duration();
+        let mut naming = crate::watched::Growth::watched(&told, Some(killed.id()));
         while !told.exists() {
             assert!(
-                std::time::Instant::now() < until,
-                "the killed test named no socket"
+                naming.awaited(deadline),
+                "the killed test named no socket within {:?}, or ended first",
+                Timeout::Start
             );
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "debt (ci/pauses.tsv): a poll for the file the killed test names its daemon in; the event is the test's line on its standard output"
-            )]
-            std::thread::sleep(std::time::Duration::from_millis(10));
         }
         let socket = std::path::PathBuf::from(std::fs::read_to_string(&told).expect("read"));
         assert!(UnixStream::connect(&socket).is_ok(), "the bus listened");
         killed.kill().expect("killed");
-        killed.wait().expect("reaped");
+        crate::run::reaped(&mut killed, crate::timeout::Timeout::Answer).expect("reaped");
         // Its socket refuses at once: no process of the test's is left to
         // listen on it.
         let refused = UnixStream::connect(&socket).expect_err("refused");

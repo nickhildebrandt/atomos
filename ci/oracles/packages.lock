@@ -73,6 +73,8 @@ package fontconfig-config 2.15.0-2.3 amd64 0475c00d02660c07a15085051818625331bb5
 package fonts-dejavu-core 2.37-8 all 86635b3d25b3655fc11cb3ecc3af59f0bf19643b02b94f2de48bd10253cdba12 840460 http://deb.debian.org/debian/pool/main/f/fonts-dejavu/fonts-dejavu-core_2.37-8_all.deb oracles
 package fonts-dejavu-mono 2.37-8 all 3003e98a5debfdeadc7040a7f715fe9fe6fb67f68deacf6049b54e30f07fc014 488808 http://deb.debian.org/debian/pool/main/f/fonts-dejavu/fonts-dejavu-mono_2.37-8_all.deb oracles
 package gcc-14-base 14.2.0-19 amd64 5b6825de4263824b78c4c51f6476414f3b4e89c2ab63e81dc8b9b5501e867cf6 49432 http://deb.debian.org/debian/pool/main/g/gcc-14/gcc-14-base_14.2.0-19_amd64.deb oracles
+package git 1:2.47.3-0+deb13u1 amd64 3e35662fd5c46add561703e54031a1d8ad9df45811927689f0a51122b13be722 8861572 http://deb.debian.org/debian/pool/main/g/git/git_2.47.3-0+deb13u1_amd64.deb oracles
+package git-man 1:2.47.3-0+deb13u1 all b58306b60e1dff920e1e18bc7e1e499f2ef75184190ab3d98657b165969bf7c9 2204692 http://deb.debian.org/debian/pool/main/g/git/git-man_2.47.3-0+deb13u1_all.deb oracles
 package grep 3.11-4 amd64 2d78ed07d86a530ebf538f05cb2415f37c8daf908596bc32fc2563cc7e88c55a 431488 http://deb.debian.org/debian/pool/main/g/grep/grep_3.11-4_amd64.deb oracles
 package groff-base 1.23.0-9 amd64 cb13bd856be0837d683377d618f2c0cc9b56b4abb2a821aafe33baf2b8ac215c 1187176 http://deb.debian.org/debian/pool/main/g/groff/groff-base_1.23.0-9_amd64.deb oracles
 package gtk-update-icon-cache 4.18.6+ds-2 amd64 88378a48ac07d253fb9bf0503dfbfbee2037ed9cd83eeff1df398801ab183125 52700 http://deb.debian.org/debian/pool/main/g/gtk4/gtk-update-icon-cache_4.18.6+ds-2_amd64.deb oracles
@@ -147,6 +149,7 @@ package libedit2 3.1-20250104-1 amd64 b002ea172b9c1e34a67bc497c523c67bb74c3f0a4e
 package libelf1t64 0.192-4 amd64 94497b7e17b6f574a0605b380d454e20d3f01a9c63b70c2a2263f679d30053e1 189408 http://deb.debian.org/debian/pool/main/e/elfutils/libelf1t64_0.192-4_amd64.deb oracles
 package libenchant-2-2 2.8.2+dfsg1-3 amd64 83f208d89db1c48e6ede8a23e8ffa2bcddd4f99427bfd1279201247bbf27ca58 56756 http://deb.debian.org/debian/pool/main/e/enchant-2/libenchant-2-2_2.8.2+dfsg1-3_amd64.deb oracles
 package libepoxy0 1.5.10-2 amd64 4c4c8024f2175086de65bca9fdc3fbb967f2863ebf249d489c66d0c8103dd3a3 192728 http://deb.debian.org/debian/pool/main/libe/libepoxy/libepoxy0_1.5.10-2_amd64.deb oracles
+package liberror-perl 0.17030-1 all 06110a972bdc52f6c6d6615dddbe97f836c61d0e36c685ef4107c2eaa81f871f 26872 http://deb.debian.org/debian/pool/main/libe/liberror-perl/liberror-perl_0.17030-1_all.deb oracles
 package libevent-2.1-7t64 2.1.13-stable-1~deb13u1 amd64 9a2a9a6c4ceaafe280f8f39ffa217bb50719c5e79feb75f412755c4036a76ca0 182984 http://deb.debian.org/debian/pool/main/libe/libevent/libevent-2.1-7t64_2.1.13-stable-1~deb13u1_amd64.deb oracles
 package libexpat1 2.9.0-1~deb13u1 amd64 feff874772cae904ae4d24e917b35664952bec4b4ae9100a4edda5a7fa746832 125744 http://deb.debian.org/debian/pool/main/e/expat/libexpat1_2.9.0-1~deb13u1_amd64.deb oracles
 package libext2fs2t64 1.47.2-3+b12 amd64 9f5783fa48239e42260d41846fbc6c8b19c233251063524456096195660eaa09 212664 http://deb.debian.org/debian/pool/main/e/e2fsprogs/libext2fs2t64_1.47.2-3+b12_amd64.deb oracles

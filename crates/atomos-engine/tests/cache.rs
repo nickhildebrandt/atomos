@@ -61,10 +61,13 @@ fn crate_key(seed: &[u8]) -> Key {
 /// An image with one step's worth of change in it.
 fn stepped() -> (Rootfs, std::collections::BTreeSet<String>) {
     let mut image = Rootfs::new();
+    let record = image.recorded();
     image
         .put("/etc/hostname", Entry::file("gw01\n", 0o644))
         .expect("written");
-    let changed = image.take_changes();
+    let changed = record
+        .take_changes(&mut image)
+        .expect("in its record's custody");
     (image, changed)
 }
 
@@ -89,11 +92,15 @@ fn a_step_whose_result_was_kept_does_not_have_to_run() {
     assert!(!cache.holds(&crate_key(b"another step")));
 
     let mut fresh = Rootfs::new();
+    let fresh_record = fresh.recorded();
     assert!(restored(&cache, &key(), &mut fresh));
     assert_eq!(fresh.read("/etc/hostname").expect("read"), b"gw01\n");
-    assert!(
-        fresh.take_changes().is_empty(),
-        "what a layer put back is the step's own change, and the step is not running"
+    assert_eq!(
+        fresh_record
+            .take_changes(&mut fresh)
+            .expect("in its record's custody"),
+        changed,
+        "what a layer put back is recorded as the step's own change, for the build to take"
     );
 }
 
@@ -154,13 +161,16 @@ fn a_large_entry_is_checked_in_every_part_of_it() {
     let workspace = common::directory("damaged-large");
     let cache = cache_at(&workspace);
     let mut image = Rootfs::new();
+    let record = image.recorded();
     let large: Vec<u8> = (0..5u32 << 20)
         .map(|index| index.to_le_bytes()[1])
         .collect();
     image
         .write("/usr/lib/large", &large, 0o644)
         .expect("written");
-    let changed = image.take_changes();
+    let changed = record
+        .take_changes(&mut image)
+        .expect("in its record's custody");
     cache
         .keep(
             &key(),
@@ -230,18 +240,24 @@ fn a_directory_that_became_a_link_comes_back_as_one() {
     let cache = cache_at(&workspace);
     let base = || {
         let mut image = Rootfs::new();
+        let record = image.recorded();
         image.write("/opt/thing", b"x", 0o644).expect("written");
         image
             .write("/opt/deeper/other", b"y", 0o644)
             .expect("written");
-        image.take_changes();
+        record
+            .take_changes(&mut image)
+            .expect("in its record's custody");
         image
     };
 
     let mut image = base();
+    let record = image.recorded();
     image.remove("/opt").expect("removed");
     image.link("/opt", "/srv").expect("linked");
-    let changed = image.take_changes();
+    let changed = record
+        .take_changes(&mut image)
+        .expect("in its record's custody");
     cache
         .keep(
             &key(),
@@ -270,10 +286,15 @@ fn a_layer_that_cannot_go_back_whole_stops_the_build_rather_than_missing() {
     let workspace = common::directory("midway");
     let cache = cache_at(&workspace);
     let mut image = Rootfs::new();
+    let record = image.recorded();
     image.write("/opt/thing", b"x", 0o644).expect("written");
-    image.take_changes();
+    record
+        .take_changes(&mut image)
+        .expect("in its record's custody");
     image.remove("/opt/thing").expect("removed");
-    let changed = image.take_changes();
+    let changed = record
+        .take_changes(&mut image)
+        .expect("in its record's custody");
     cache
         .keep(
             &key(),
@@ -357,7 +378,7 @@ fn a_blob_that_is_not_what_it_says_it_is_is_not_served() {
 
 #[test]
 fn a_download_is_had_from_the_store_where_it_holds_and_fetched_kept_and_held_otherwise() {
-    // Requirement: Q-307 -- every download from the one cache, checked on
+    // Q-307 -- every download from the one cache, checked on
     // every read, fetched again if broken; never one that is not the file
     // named. Technique: state transition (empty, kept, damaged, fresh) with
     // fault injection (a byte of the kept file changed, a fetch that brings
@@ -591,7 +612,7 @@ fn files_under(root: &std::path::Path) -> Vec<PathBuf> {
 
 #[test]
 fn a_fresh_build_keeps_what_it_makes_and_hands_out_nothing_it_made() {
-    // Requirement: Q-307 -- `--fresh` runs every step again and nothing
+    // Q-307 -- `--fresh` runs every step again and nothing
     // more; a download still comes from the cache, held to its digest.
     // Technique: partition of what the cache holds -- what a build made
     // (a step's result, a remembered answer, a rescue shell) and what was
@@ -665,6 +686,8 @@ struct Counting(std::sync::atomic::AtomicUsize);
 
 impl atomos_image::squashfs::Compressor for Counting {
     fn compress(&self, data: &[u8]) -> Result<Vec<u8>, atomos_image::squashfs::Uncompressed> {
+        // Ordering: Relaxed -- a count whose own value is all that is read (`asked`); no
+        // other data is published through it.
         self.0.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         Ok(data.iter().rev().copied().collect())
     }
@@ -674,6 +697,8 @@ impl atomos_image::squashfs::Compressor for Counting {
 }
 
 fn asked(counting: &Counting) -> usize {
+    // Ordering: Relaxed -- the count is read once the compressing that made it has returned;
+    // no other data is published through it.
     counting.0.load(std::sync::atomic::Ordering::Relaxed)
 }
 
@@ -755,14 +780,12 @@ fn a_damaged_block_is_compressed_again_rather_than_served() {
 
 #[test]
 fn blocks_that_cannot_be_kept_are_counted_and_the_image_is_made_anyway() {
-    use std::os::unix::fs::PermissionsExt as _;
-
     use atomos_image::squashfs::Compressor as _;
 
     let workspace = common::directory("blocks-unkept");
     let cache = Cache::at(workspace.path()).expect("a usable cache");
     let steps = workspace.path().join("steps");
-    fs::set_permissions(&steps, fs::Permissions::from_mode(0o500)).expect("read-only");
+    atomos_testkit::mode::set(&steps, 0o500).expect("read-only");
 
     let counting = Counting::default();
     let remembering = cache.remembering(&counting, "test".to_owned());
@@ -775,7 +798,7 @@ fn blocks_that_cannot_be_kept_are_counted_and_the_image_is_made_anyway() {
         .compress(b"a block")
         .expect("compressed all the same");
     let said = remembering.finish().expect_err("said").to_string();
-    fs::set_permissions(&steps, fs::Permissions::from_mode(0o700)).expect("writable again");
+    atomos_testkit::mode::set(&steps, 0o700).expect("writable again");
     assert!(said.contains("1 compressed block"), "{said}");
 }
 
@@ -834,10 +857,15 @@ fn a_build_whose_cached_step_cannot_go_back_stops_and_says_which_step() {
     // What the step is kept as: a file under /opt removed. Put back into an
     // image where /opt is a link, it stops at the removal.
     let mut kept = Rootfs::new();
+    let kept_record = kept.recorded();
     kept.write("/opt/thing", b"x", 0o644).expect("written");
-    kept.take_changes();
+    kept_record
+        .take_changes(&mut kept)
+        .expect("in its record's custody");
     kept.remove("/opt/thing").expect("removed");
-    let changed = kept.take_changes();
+    let changed = kept_record
+        .take_changes(&mut kept)
+        .expect("in its record's custody");
     cache
         .keep(
             &plan.steps[0].key,

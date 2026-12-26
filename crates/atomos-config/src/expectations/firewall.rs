@@ -25,7 +25,8 @@ use std::collections::BTreeSet;
 use std::net::Ipv4Addr;
 
 use super::{
-    Breaker, Check, Expectation, Level, Origin, Why, answers, quoted, reassigned, request_taken,
+    Breaker, Check, Expectation, Level, Origin, Why, kernel_setting, quoted, request_taken,
+    setting_written,
 };
 use crate::filtering::{RECEIVE_BUFFER_ASKED, WINDOW_SCALE};
 use crate::schema::Config;
@@ -114,8 +115,8 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
 
 /// Each opening's limit per source (§12, Q-036), as the running machine's
 /// ruleset holds it: the opening's rule counts its sources in a set of its
-/// own, at the ceiling the opening carries, matched as `nft list ruleset`
-/// prints it back. Broken by the opening's rules taken out.
+/// own, at the ceiling the opening carries, matched as the terse listing
+/// ([`RULESET`]) prints it back. Broken by the opening's rules taken out.
 ///
 /// Verifies: STD-SEC-53
 /// Class: P.
@@ -155,7 +156,8 @@ fn opening_limits(config: &Config) -> Vec<Expectation> {
                         "sh".to_owned(),
                         "-c".to_owned(),
                         format!(
-                            "nft list ruleset | grep -F -- {} | grep -qF -- {}",
+                            "{} | grep -F -- {} | grep -qF -- {}",
+                            RULESET.join(" "),
                             quoted(&rule),
                             quoted(&limit)
                         ),
@@ -268,8 +270,8 @@ fn flood_and_forgery(config: &Config) -> Vec<Expectation> {
                 // A larger buffer a program may ask for: the listener's
                 // scale then grows past the proxy's.
                 breaker: Breaker::Commands {
-                    breaks: format!("sysctl -q -w net.core.rmem_max={LARGER_BUFFER}"),
-                    mends: format!("sysctl -q -w net.core.rmem_max={RECEIVE_BUFFER_ASKED}"),
+                    breaks: setting_written(RECEIVE_BUFFER_MOST, &LARGER_BUFFER.to_string()),
+                    mends: setting_written(RECEIVE_BUFFER_MOST, &RECEIVE_BUFFER_ASKED.to_string()),
                 },
                 id: format!("firewall:window_scale/{}/{}", opening.network, opening.port),
                 level: Level::Four,
@@ -345,9 +347,10 @@ fn reputation(config: &Config) -> Vec<Expectation> {
                 argv: vec![
                     "sh".to_owned(),
                     "-c".to_owned(),
-                    "said=$(nft list ruleset) && ! printf '%s\\n' \"$said\" | grep -qF \
-                     '@blocked.'"
-                        .to_owned(),
+                    format!(
+                        "said=$({}) && ! printf '%s\\n' \"$said\" | grep -qF '@blocked.'",
+                        RULESET.join(" ")
+                    ),
                 ],
             },
         });
@@ -549,6 +552,10 @@ fn floored(set: &str, service: &str, origin: Origin) -> Expectation {
 /// What the window-scale claim's breaker sets `net.core.rmem_max` to: four
 /// times what the scale fits, so that the listener's grows by two.
 const LARGER_BUFFER: u64 = 1 << (17 + WINDOW_SCALE);
+
+/// The most a program may ask its socket's receive buffer to hold,
+/// `net.core.rmem_max`, by its path under `/proc/sys`.
+const RECEIVE_BUFFER_MOST: &str = "net/core/rmem_max";
 
 /// That the firewall filters reverse paths loosely on `tunnel` and nowhere
 /// strictly there: its early chain's loose rule names it, and the strict one
@@ -757,7 +764,7 @@ fn without_rules_of(chains: &[(&str, &str)]) -> Breaker {
 fn tracking(config: &Config) -> Vec<Expectation> {
     use crate::filtering::{
         CONNECTION_BUCKETS_PER_PAGE, CONNECTION_ENTRY, CONNECTION_TABLE_MOST,
-        ESTABLISHED_DEFAULT_SECONDS, ESTABLISHED_SECONDS, connection_share, proxied, translated,
+        ESTABLISHED_DEFAULT_SECONDS, connection_share, proxied, translated,
     };
     use crate::schema::firewall::CONNECTION_TABLE;
     let origin = Origin::defaulted("firewall");
@@ -800,33 +807,22 @@ fn tracking(config: &Config) -> Vec<Expectation> {
     let proxied = proxied(config);
     if !proxied.is_empty() {
         out.push(Expectation {
-            breaker: reassigned("net.netfilter.nf_conntrack_tcp_loose", "0"),
+            breaker: Breaker::OfItsKind,
             id: "firewall:tracking/whole".to_owned(),
             level: Level::Three,
             origin: origin.clone(),
-            check: answers("sysctl -n net.netfilter.nf_conntrack_tcp_loose", "0"),
+            check: kernel_setting("net.netfilter.nf_conntrack_tcp_loose", "0"),
         });
         out.push(thresholds(&wanted, &proxied, origin.clone()));
     }
     if share.is_some() {
         out.push(Expectation {
-            // The global timeout lowered to the translator's, as it was
-            // once: an idle routed connection would end after it.
-            breaker: Breaker::Commands {
-                breaks: format!(
-                    "sysctl -q -w net.netfilter.nf_conntrack_tcp_timeout_established=\
-                     {ESTABLISHED_SECONDS}"
-                ),
-                mends: format!(
-                    "sysctl -q -w net.netfilter.nf_conntrack_tcp_timeout_established=\
-                     {ESTABLISHED_DEFAULT_SECONDS}"
-                ),
-            },
+            breaker: Breaker::OfItsKind,
             id: "firewall:tracking/routed".to_owned(),
             level: Level::Three,
             origin: origin.clone(),
-            check: answers(
-                "sysctl -n net.netfilter.nf_conntrack_tcp_timeout_established",
+            check: kernel_setting(
+                "net.netfilter.nf_conntrack_tcp_timeout_established",
                 &ESTABLISHED_DEFAULT_SECONDS.to_string(),
             ),
         });
@@ -1616,6 +1612,17 @@ fn flushed() -> Breaker {
     }
 }
 
+/// The loaded ruleset as a claim about its rules reads it: `nft -t list
+/// ruleset`, every table, chain, rule and set declaration as `nft list
+/// ruleset` prints them, without the elements of the named sets, which no
+/// rule's text holds. A machine whose sets hold a feed or the countries'
+/// floor -- 177,000 prefixes -- has nft fetch and print every element for
+/// the whole listing, some five seconds on a test machine for each claim
+/// asked; the terse listing reads the rules alone, in milliseconds
+/// (classtestcost, 2026-12-24: the same text, the elements' lines aside,
+/// on the office gateway's ruleset with 20,000 prefixes beside it).
+const RULESET: [&str; 4] = ["nft", "-t", "list", "ruleset"];
+
 fn nft_ruleset() -> Vec<String> {
-    vec!["nft".to_owned(), "list".to_owned(), "ruleset".to_owned()]
+    RULESET.map(str::to_owned).to_vec()
 }

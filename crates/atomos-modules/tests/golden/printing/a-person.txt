@@ -1,0 +1,175 @@
+== /etc/group  file, 0644, 0:0
+root:x:0:
+adm:x:4:
+sudo:x:27:
+audio:x:29:
+shadow:x:42:
+video:x:44:
+kvm:x:993:
+nogroup:x:65534:
+atomos-time:x:823:
+atomos-printd:x:220:
+atomos-realtime:x:513:
+atomos-drawing:x:702:
+atomos-search-feed:x:146:
+ada:x:36398:
+== /etc/gshadow  file, 0640, 0:42
+root:*::
+adm:*::
+sudo:*::
+audio:*::
+shadow:*::
+video:*::
+kvm:*::
+nogroup:*::
+atomos-time:!::
+atomos-printd:!::
+atomos-realtime:!::
+atomos-drawing:!::
+atomos-search-feed:!::
+ada:!::
+== /etc/passwd  file, 0644, 0:0
+root:x:0:0:root:/root:/bin/bash
+daemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin
+_apt:x:42:65534::/nonexistent:/usr/sbin/nologin
+nobody:x:65534:65534:nobody:/nonexistent:/usr/sbin/nologin
+atomos-time:x:823:823:atomos-time:/nonexistent:/usr/sbin/nologin
+atomos-printd:x:220:220:atomos-printd:/nonexistent:/usr/sbin/nologin
+atomos-realtime:x:513:513:atomos-realtime:/nonexistent:/usr/sbin/nologin
+atomos-drawing:x:702:702:atomos-drawing:/nonexistent:/usr/sbin/nologin
+atomos-search-feed:x:146:146:atomos-search-feed:/nonexistent:/usr/sbin/nologin
+ada:x:36398:36398:ada:/home/ada:/bin/bash
+== /etc/shadow  file, 0640, 0:42
+root:*:20714:0:99999:7:::
+daemon:*:20714:0:99999:7:::
+_apt:*:20714:0:99999:7:::
+nobody:*:20714:0:99999:7:::
+atomos-time:!:::::::
+atomos-printd:!:::::::
+atomos-realtime:!:::::::
+atomos-drawing:!:::::::
+atomos-search-feed:!:::::::
+ada:!:::::::
+== /etc/systemd/system/atomos-printd.service  file, 0644, 0:0
+# Written by atomos: the atomos-printd service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Print to the printers the directory names
+Requires=atomos-printd.socket
+After=atomos-printd.socket
+
+[Service]
+Type=notify
+Slice=workload.slice
+StandardInput=socket
+StandardOutput=journal
+StandardError=journal
+ExecStart=/usr/lib/atomos/atomos-printd
+Restart=on-failure
+User=atomos-printd
+Group=atomos-printd
+StateDirectory=atomos-printd
+ConfigurationDirectory=atomos-printd
+StateDirectoryMode=0700
+TasksMax=289
+
+# Decided by atomos, not by the service (§12).
+IPAddressDeny=any
+IPAddressAllow=10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 100.64.0.0/10 169.254.0.0/16 fc00::/7
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+PrivateDevices=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+== /etc/systemd/system/atomos-printd.socket  file, 0644, 0:0
+# Written by atomos: the socket of the atomos-printd service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=The socket of: Print to the printers the directory names
+
+[Socket]
+ListenStream=/run/atomos-printd/ipp
+SocketMode=0666
+DirectoryMode=0755
+Accept=no
+
+[Install]
+WantedBy=sockets.target
+== /etc/systemd/system/sockets.target.wants/atomos-printd.socket  link to ../atomos-printd.socket, 0777, 0:0
+== /usr/lib/systemd/system-preset/00-atomos.preset  file, 0644, 0:0
+# Written by atomos: the units this image starts, each under the module that runs it, and no other (Q-398).
+# Changes here are replaced on the next build; change the configuration instead.
+# A plain package brings programs, and a service runs only through a module.
+# This file sorts before every other preset, so the last line decides every
+# unit no line above names: `systemctl preset` changes nothing a package
+# ships.
+
+# The units the apt module runs:
+enable fstrim.timer
+
+# The units the desktop module runs:
+enable atomos-desktop.service
+enable atomos-search-feed.socket
+enable atomos-session-manager.service
+enable atomos-wake.socket
+
+# The units the firewall module runs:
+enable nftables.service
+
+# The units the hardening module runs:
+enable atomos-hotplug.service
+
+# The units the health module runs:
+enable atomos-memory-errors.timer
+enable atomos-sensors.service
+enable smartmontools.service
+
+# The units the journal module runs:
+enable atomos-time-retain-journal.timer
+
+# The units the keyboard module runs:
+enable console-setup.service
+enable keyboard-setup.service
+
+# The units the nss module runs:
+enable systemd-userdbd.socket
+
+# The units the printing module runs:
+enable atomos-printd.socket
+
+# The units the systemd-unit module runs:
+enable getty@.service tty1
+enable remote-fs.target
+enable systemd-pstore.service
+
+# The units the time module runs:
+enable atomos-time-steer.socket
+enable atomos-time.service
+enable atomos-time.socket
+
+# The units the updates module runs:
+enable systemd-boot-check-no-failures.service
+
+disable *

@@ -32,7 +32,6 @@
 )]
 
 use std::path::Path;
-use std::time::{Duration, Instant};
 
 use atomos_image::squashfs::{Content, Node, Tree, Zstd as SquashfsZstd, write as write_squashfs};
 use atomos_testkit::qemu::{Machine, booted_from, described, plain, workspace};
@@ -116,7 +115,9 @@ esac
 $B sync
 echo "PROBE uki $($B ls $L | $B tr '\n' ' ')"
 echo PROBE done
-$B sleep 1
+# Stopped on the host's word, once it has read every line said before
+# (`Machine::finished_after`).
+read -r _ < /dev/console
 $B poweroff -f
 "#;
 
@@ -217,7 +218,7 @@ fn generated(probe: &std::collections::BTreeMap<&str, &str>, on_trial: bool, sai
         assert_eq!(
             probe["trial"].trim(),
             "atomos-test-halts.service.d atomos-test-packaged.service.d emergency.service.d \
-             rescue.service.d none",
+           rescue.service.d none",
             "{said}"
         );
         assert_eq!(
@@ -239,7 +240,7 @@ fn generated(probe: &std::collections::BTreeMap<&str, &str>, on_trial: bool, sai
 /// one way to choose it there: `LoaderEntryOneShot` names the system's.
 fn started(at: &Path, disk: &Path, act: &str, setup: bool) -> String {
     let mut machine = starting(at, disk, act, setup);
-    let said = plain(&machine.finished(Timeout::Boot.duration()));
+    let said = plain(&machine.finished_after("PROBE done", Timeout::Boot));
     // The evidence, whole, in the run's log as well as in a failure's.
     eprintln!("{said}");
     assert!(
@@ -287,30 +288,32 @@ fn starting(at: &Path, disk: &Path, act: &str, setup: bool) -> Machine {
     machine
 }
 
+/// Setup's entry, as systemd-boot's menu names it.
+const SETUP_ENTRY: &str = "atomos Setup";
+
 /// atomos Setup chosen at the menu systemd-boot shows on `machine`'s
-/// serial line: once its entry is listed, one key down from the system's
-/// and the key that starts it.
+/// serial line: once its entry is listed, one key down from the system's,
+/// and once the menu has drawn that entry again -- highlighted, the old
+/// one drawn plain before it -- the key that starts it.
 fn chosen_at_the_menu(machine: &Machine) {
-    let deadline = Instant::now() + Timeout::Boot.duration();
-    while !plain(&machine.said()).contains("atomos Setup") {
-        assert!(
-            Instant::now() < deadline,
-            "systemd-boot showed no menu listing atomos Setup:\n{}",
-            plain(&machine.said())
-        );
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): systemd-boot's menu on the serial line, read again every 200 ms; the event it should wait on instead: the serial log's growth, told by inotify's IN_MODIFY on the file QEMU writes the console to, each growth read once"
-        )]
-        std::thread::sleep(Duration::from_millis(200));
-    }
+    drawn(machine, 1, "a menu listing atomos Setup");
+    let drawn_before = plain(&machine.said()).matches(SETUP_ENTRY).count();
     machine.press(&["down"]).expect("a key pressed");
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "debt (ci/pauses.tsv): the menu's move to the entry below, given 500 ms before the key that starts it; the event it should wait on instead: the menu redrawn with that entry highlighted, on the serial line"
-    )]
-    std::thread::sleep(Duration::from_millis(500));
+    drawn(machine, drawn_before + 1, "the menu's move to atomos Setup");
     machine.press(&["ret"]).expect("a key pressed");
+}
+
+/// Waits until systemd-boot has drawn [`SETUP_ENTRY`] `times` times on
+/// `machine`'s serial line -- a menu's lines are drawn in place, never
+/// ended, so the line left open is counted too ([`Machine::until_said`])
+/// -- within the boot's bound; and fails saying `what` was waited for.
+fn drawn(machine: &Machine, times: usize, what: &str) {
+    if let Err(unheard) = machine.try_until_said(SETUP_ENTRY, times, Timeout::Boot) {
+        panic!(
+            "systemd-boot drew no {what}: {}",
+            unheard.told(&format!("{SETUP_ENTRY:?} {times} times"))
+        );
+    }
 }
 
 /// The UKIs the probe found on the ESP, as it listed them.
@@ -396,7 +399,7 @@ fn setup_started_while_a_version_is_on_trial_gives_back_its_try_and_the_version_
     assert!(
         said.contains(&format!(
             "atomos Setup gave back the try systemd-boot counted for its start: EFI/Linux/{} is \
-             {} again",
+           {} again",
             file("+1-2"),
             file("+2-1")
         )),
@@ -441,7 +444,7 @@ fn setup_started_while_a_version_is_on_trial_gives_back_its_try_and_the_version_
     // rather than start again.
     let at = at.join("setup-stopped");
     let machine = starting(&at, &disk, "none", true);
-    let said = plain(&machine.until_any(&["reboot: System halted"], Timeout::Boot.duration()));
+    let said = plain(&machine.until_any(&["reboot: System halted"], Timeout::Boot));
     eprintln!("{said}");
     assert!(
         said.contains("atomos-init: cannot start this system."),
@@ -451,8 +454,8 @@ fn setup_started_while_a_version_is_on_trial_gives_back_its_try_and_the_version_
     assert!(
         said.contains(&format!(
             "atomos-init: atomos Setup stopped before it gave back the try systemd-boot counted \
-             for its start, so the try stays counted: /EFI/Linux/{} has one fewer than before \
-             Setup started",
+           for its start, so the try stays counted: /EFI/Linux/{} has one fewer than before \
+           Setup started",
             file("+2-1")
         )),
         "{said}"

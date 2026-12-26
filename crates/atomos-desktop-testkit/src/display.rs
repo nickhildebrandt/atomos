@@ -48,14 +48,13 @@ use std::ffi::OsString;
 use std::fmt::Write as _;
 use std::fs::File;
 use std::io;
-use std::os::unix::process::CommandExt as _;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use atomos_testkit::bus::{self, Bus, Configuration};
-use atomos_testkit::run::orphanless;
+use atomos_testkit::run::{Command, orphanless};
 use atomos_testkit::timeout::Timeout;
 use tempfile::TempDir;
 
@@ -211,7 +210,8 @@ impl Display {
             .join(LOCALE)
             .join("LC_MESSAGES");
         std::fs::create_dir_all(&messages).map_err(Error::Directory)?;
-        std::fs::copy(MESSAGES, messages.join("SYS_LC_MESSAGES")).map_err(Error::Directory)?;
+        atomos_testkit::mode::copied(MESSAGES, messages.join("SYS_LC_MESSAGES"))
+            .map_err(Error::Directory)?;
         shared(Path::new(SYSTEM_DATA), &runtime.path().join("share")).map_err(Error::Directory)?;
         std::fs::write(
             runtime.path().join("fonts.conf"),
@@ -396,7 +396,10 @@ fn listening(
         if atomos_testkit::accepting::accepts(socket) {
             return Ok(());
         }
-        if let Some(status) = child.try_wait().map_err(Error::Wait)? {
+        if atomos_testkit::run::has_ended(child).map_err(Error::Wait)? {
+            // Ended, so its status is taken at once.
+            let status =
+                atomos_testkit::run::reaped(child, Timeout::Answer).map_err(Error::Wait)?;
             return Err(Error::Ended {
                 program,
                 status,

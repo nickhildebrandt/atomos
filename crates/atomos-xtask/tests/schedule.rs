@@ -539,7 +539,7 @@ fn the_program_says_whether_it_is_the_schedule_of_a_checkout() {
         };
         let to = copy.join(path);
         std::fs::create_dir_all(to.parent().expect("a file's directory")).expect("made");
-        std::fs::copy(from, to).expect("copied");
+        atomos_testkit::mode::copied(from, to).expect("copied");
     }
     let workspace = copy.to_str().expect("a UTF-8 path");
     let said = home.run(&["schedule", "code", workspace], &[], &[]);
@@ -558,7 +558,7 @@ fn the_program_says_whether_it_is_the_schedule_of_a_checkout() {
         let from = copy.join(path);
         let to = older.join(path);
         std::fs::create_dir_all(to.parent().expect("a file's directory")).expect("made");
-        std::fs::copy(from, to).expect("copied");
+        atomos_testkit::mode::copied(from, to).expect("copied");
     }
     std::fs::write(
         older.join("crates/atomos-ci/src/adopted.rs"),
@@ -799,8 +799,7 @@ fn a_program_that_cannot_be_started_or_a_place_that_cannot_be_written_is_said() 
     let place = home.path("home/.cargo/advisory-dbs");
     std::fs::create_dir_all(&place).expect("made");
     let mode = |bits| {
-        std::fs::set_permissions(&place, std::os::unix::fs::PermissionsExt::from_mode(bits))
-            .expect("its mode");
+        atomos_testkit::mode::set(&place, bits).expect("its mode");
     };
     mode(0o555);
     let said = home.run(&["schedule", "run", "advisory-snapshot"], &[], &[]);

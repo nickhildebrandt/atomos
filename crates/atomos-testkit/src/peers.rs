@@ -29,7 +29,7 @@ use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::net::{AddressFamily, RecvFlags, SendFlags, SocketAddrUnix, SocketType};
 use atomos_syscall::time::Timespec;
 
-use crate::run::{Run, ended, test_started};
+use crate::run::{Run, test_started};
 use crate::timeout::Timeout;
 
 /// Where the files are written: the control groups' root and logind's
@@ -142,11 +142,9 @@ pub fn handed_over(
         .next()
         .expect("its end of the connection");
     assert!(
-        ended(&child, Timeout::Start).expect("waited for"),
-        "the run ended"
-    );
-    assert!(
-        child.wait().expect("waited for").success(),
+        crate::run::reaped(&mut child, Timeout::Start)
+            .expect("the run ended")
+            .success(),
         "the run ended well"
     );
     (UnixStream::from(connection), child.id())

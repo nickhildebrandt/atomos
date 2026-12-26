@@ -1284,8 +1284,7 @@ mod tests {
             raw::release(&display);
             left
         });
-        let (spare, token) = received
-            .recv_timeout(Timeout::Answer.duration())
+        let (spare, token) = atomos_testkit::waited::received(&received, Timeout::Answer)
             .expect("the other thread's context");
         let display = Display::surfaceless().expect("the surfaceless display");
         // EGL's one surfaceless display of the process: the spare fails for
@@ -1529,9 +1528,9 @@ mod tests {
             sent.send((before, refused, after, current))
                 .expect("the test is waiting");
         });
-        let (before, refused, after, current) = received
-            .recv_timeout(Timeout::Answer.duration())
-            .expect("the other thread's answer");
+        let (before, refused, after, current) =
+            atomos_testkit::waited::received(&received, Timeout::Answer)
+                .expect("the other thread's answer");
         other.join().expect("the other thread");
         assert!(!before, "current on the test thread, and on no other");
         assert!(refused, "the other thread's failure, read there");

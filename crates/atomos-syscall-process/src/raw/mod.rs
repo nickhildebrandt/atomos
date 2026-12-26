@@ -141,6 +141,10 @@ unsafe impl Zeroable for libc::rusage {}
 // SAFETY: SC-4 -- as above, integers and an array of them, read only
 // after `fstatfs` wrote them.
 unsafe impl Zeroable for libc::statfs {}
+// SAFETY: SC-4 -- as above, integers and a union of an integer and a
+// pointer, null when zero, which `timer_create` reads with
+// `SIGEV_THREAD_ID` as the thread's ID set before the call.
+unsafe impl Zeroable for libc::sigevent {}
 
 #[cfg(test)]
 mod tests {
@@ -162,8 +166,8 @@ mod tests {
         // library's call, after which nothing runs: the signal 0 asked of a
         // process ID beyond the kernel's largest. Not the standard library's
         // `metadata`, which after its first failure in a process asks the
-        // kernel whether `statx` is there and leaves EFAULT behind (the
-        // flake hunt, 2026-12-21).
+        // kernel whether `statx` is there and leaves EFAULT behind
+        // (measurement 0154, the flake hunt).
         let _ = super::process::kill(i32::MAX, 0);
         assert_eq!(checked(-1), Err(Errno::SRCH));
         assert_eq!(checked(3), Ok(3));
@@ -210,6 +214,186 @@ mod tests {
         sites
     }
 
+    /// And since the move, each by name and the decision that added it.
+    const SINCE: &[&str] = &[
+        // the central search's (decision 0205): a file system's
+        // identifier read as its two words, fanotify's group made and
+        // marked, and a file's handle asked for;
+        "fsid_words",
+        "fanotify_init",
+        "fanotify_mark",
+        "name_to_handle_at",
+        // the wall clock set (decision 0132);
+        "clock_settime",
+        // `eventfd(2)`, the event loop's ping (decision 0149, its
+        // amendment of 2026-12-21);
+        "eventfd",
+        // the descriptor a compositor hands the settings daemon by its
+        // number, marked close-on-exec once taken (decision 0215);
+        "fcntl_setfd",
+        // `UDMABUF_CREATE`, a DMA-BUF of a memfd's pages, as a client
+        // without a GPU of its own makes one (roadmap M22.5, decision
+        // 0113's amendment of 2026-12-22).
+        "udmabuf_create",
+        // uinput's requests, the hardware harness's injector (decision
+        // 0263): a capability's bit, the device's identity, an
+        // absolute axis, its making and taking away, and its name in
+        // sysfs;
+        "UI_SET_*BIT",
+        "UI_DEV_SETUP",
+        "UI_ABS_SETUP",
+        "UI_DEV_CREATE and UI_DEV_DESTROY",
+        "UI_GET_SYSNAME",
+        // `shutdown(2)` of a socket's reading, which bounds the broker's
+        // read of a connection it lets go (decision 0228's amendment);
+        "shutdown",
+        // atomic kernel mode setting (decision 0157's amendment of
+        // 2026-12-21): the client capabilities, the planes, every
+        // object's properties, the blobs and the commit;
+        "set_client_cap",
+        "get_plane_resources",
+        "get_plane",
+        "get_object_properties",
+        "get_property",
+        "get_blob",
+        "create_mode_blob",
+        "destroy_blob",
+        "atomic",
+        // udev's monitor group heard through a socket filter (decision
+        // 0112's amendment on hot plug);
+        "attach_filter",
+        // a connected pair of sockets, the archive reader's channel
+        // (decision 0139, roadmap M12.26): the call, and its two
+        // descriptors owned;
+        "socketpair",
+        "socketpair's descriptors",
+        // evdev's `EVIOCGABS`, an event device's absolute axis, which
+        // the hardware harness's input capture reads (decision 0263,
+        // its capture of 2026-12-22).
+        "EVIOCGABS",
+        // a scanned-out buffer's writers' fences as a sync file, and what
+        // a sync file's fences say: when the GPU finished a frame, which
+        // the compositor's frame clock counts (roadmap M22.241, decision
+        // 0157's atomic KMS).
+        "export_sync_file",
+        "file_info",
+        // the virtual consoles put on the screen again where a boot
+        // ends, on a machine whose kernel line keeps them off it
+        // (decision 0269).
+        "ioctl_fbioput_con2fbmap",
+        // `DRM_IOCTL_MODE_CLOSEFB`, a session's handover frame left on
+        // the screen for the next holder (decision 0294);
+        "close_framebuffer",
+        // usbfs's requests, the scan service's IPP over USB (roadmap
+        // M22.95, decision 0305): an interface claimed and released,
+        // its setting chosen, the kernel's driver let go of it, the
+        // device reset, a bulk transfer in and out, and a control
+        // transfer out.
+        "USBDEVFS_CLAIMINTERFACE and USBDEVFS_RELEASEINTERFACE",
+        "USBDEVFS_SETINTERFACE",
+        "USBDEVFS_DISCONNECT_CLAIM",
+        "USBDEVFS_RESET",
+        "USBDEVFS_BULK in",
+        "USBDEVFS_BULK out",
+        "USBDEVFS_CONTROL out",
+        // a rule of a file hierarchy added to a Landlock ruleset: where
+        // a confined program may reach, by a directory it holds open
+        // (decision 0310).
+        "landlock_add_rule",
+        // a thread's scheduling, set and read (decision 0253);
+        "sched_setscheduler",
+        "sched_getscheduler",
+        "sched_getparam",
+        // a thread's nice value and processors, the starvation
+        // canary's (decision 0253);
+        "setpriority",
+        "sched_setaffinity",
+        "sched_getaffinity",
+        // `openat2(2)` moved beneath, with its `unsafe` unchanged, so
+        // that the CI's fix opens each file beneath the repository's
+        // root through no symbolic link (decision 0200, roadmap M0.83):
+        // the descriptor it returns, owned here.
+        "owned_long",
+        // a child reaped with what it and what it waited for spent of
+        // the processor, `wait4(2)`, and the `rusage` it writes: each
+        // job's processor time, which stage 1's bound and the judge of
+        // a stage's time count (decision 0279, section 4; CONTRIBUTING
+        // §5d rule 45).
+        "wait4",
+        "Zeroable for rusage",
+        // the Network Manager's calls (roadmap M21.7, decision 0125's
+        // amendment of 2026-12-23): `send(2)` on a packet socket bound
+        // to its card, a socket bound to a card by its name, and the
+        // kernel's PPP -- a PPPoE channel's index, the ioctls of an int
+        // given (attaching the channel, connecting it to its unit, the
+        // MRU), a unit made, a network protocol's mode, the idle times.
+        // The socket filter's attach is the one above, none besides.
+        "send",
+        "bind_to_device",
+        "PPPIOCGCHAN",
+        "PPPIOCATTCHAN, PPPIOCCONNECT and PPPIOCSMRU",
+        "PPPIOCNEWUNIT",
+        "PPPIOCSNPMODE",
+        "PPPIOCGIDLE64",
+        // the time service's (decision 0207): a datagram sent, by the
+        // Network Manager's `send` above (a socket shut is the broker's
+        // `shutdown` above); the ioctls that read a structure the kernel
+        // writes, their trait, and the test's own structure under it;
+        // the three structures zeroed for the clock's discipline and the
+        // PTP clock's offsets, the two of those the ioctls write, and the
+        // discipline itself, `clock_adjtime`.
+        "Written",
+        "ioctl_written",
+        "Written for the test's Waiting",
+        "Zeroable for timex",
+        "Zeroable for ptp_sys_offset_precise",
+        "Zeroable for ptp_sys_offset",
+        "Written for ptp_sys_offset_precise",
+        "Written for ptp_sys_offset",
+        "clock_adjtime",
+        // the memory the kernel counts, `sysinfo(2)`, and the structure
+        // it fills: a unit under `ProcSubset=pid` reads no
+        // `/proc/meminfo` (decision 0067's amendment of 2026-12-23).
+        "sysinfo",
+        "Zeroable for sysinfo",
+        // the kernel's mount interface, by which the document store
+        // mounts each app's view in a user namespace of its own and an
+        // app's sandbox helper attaches it (decision 0334): a file
+        // system's context opened and configured, mounted detached, and
+        // the mount moved into place.
+        "fsopen",
+        "fsconfig",
+        "fsmount",
+        "move_mount",
+        // a lock waited for until a deadline (CONTRIBUTING §5d rule 42,
+        // roadmap M0.186): `flock(2)` made once, ended by a timer of the
+        // waiting thread's own -- its thread's ID, the timer made with
+        // its event zeroed, armed and deleted -- whose signal a handler
+        // that does nothing catches without `SA_RESTART`, unblocked in
+        // that thread for the wait: the set and the mask before, and the
+        // mask set again.
+        "flock",
+        "gettid",
+        "Zeroable for sigevent",
+        "timer_create",
+        "timer_settime",
+        "timer_delete",
+        "sigaction for interrupting",
+        "sigaddset for thread_mask",
+        "pthread_sigmask for thread_mask",
+        "pthread_sigmask for set_thread_mask",
+        // the directory a child of `pidfd_spawn` works in, its first action
+        // (decision 0139): QEMU started in its machine's directory with
+        // exactly the descriptors it is handed (roadmap M0.186).
+        "posix_spawn_file_actions_addchdir_np",
+        // every inherited descriptor marked to close at the next
+        // `execve(2)`, `close_range(2)`: the test programs' runner
+        // hands them none of its starter's -- the CI's jobserver among
+        // them -- as Python's runner did not (decision 0144's
+        // amendment of 2026-12-24).
+        "close_range",
+    ];
+
     #[test]
     fn the_move_kept_every_unsafe_site_and_added_only_the_named_ones() {
         // Decision 0200: the calls moved here from atomos-syscall with
@@ -247,152 +431,6 @@ mod tests {
             "get_cap",
             "crtc_get_sequence",
         ];
-        // And since the move, each by name and the decision that added it:
-        let since = [
-            // the central search's (decision 0205): a file system's
-            // identifier read as its two words, fanotify's group made and
-            // marked, and a file's handle asked for;
-            "fsid_words",
-            "fanotify_init",
-            "fanotify_mark",
-            "name_to_handle_at",
-            // the wall clock set (decision 0132);
-            "clock_settime",
-            // `eventfd(2)`, the event loop's ping (decision 0149, its
-            // amendment of 2026-12-21);
-            "eventfd",
-            // the descriptor a compositor hands the settings daemon by its
-            // number, marked close-on-exec once taken (decision 0215);
-            "fcntl_setfd",
-            // `UDMABUF_CREATE`, a DMA-BUF of a memfd's pages, as a client
-            // without a GPU of its own makes one (roadmap M22.5, decision
-            // 0113's amendment of 2026-12-22).
-            "udmabuf_create",
-            // uinput's requests, the hardware harness's injector (decision
-            // 0263): a capability's bit, the device's identity, an
-            // absolute axis, its making and taking away, and its name in
-            // sysfs;
-            "UI_SET_*BIT",
-            "UI_DEV_SETUP",
-            "UI_ABS_SETUP",
-            "UI_DEV_CREATE and UI_DEV_DESTROY",
-            "UI_GET_SYSNAME",
-            // `shutdown(2)` of a socket's reading, which bounds the broker's
-            // read of a connection it lets go (decision 0228's amendment);
-            "shutdown",
-            // atomic kernel mode setting (decision 0157's amendment of
-            // 2026-12-21): the client capabilities, the planes, every
-            // object's properties, the blobs and the commit;
-            "set_client_cap",
-            "get_plane_resources",
-            "get_plane",
-            "get_object_properties",
-            "get_property",
-            "get_blob",
-            "create_mode_blob",
-            "destroy_blob",
-            "atomic",
-            // udev's monitor group heard through a socket filter (decision
-            // 0112's amendment on hot plug);
-            "attach_filter",
-            // a connected pair of sockets, the archive reader's channel
-            // (decision 0139, roadmap M12.26): the call, and its two
-            // descriptors owned;
-            "socketpair",
-            "socketpair's descriptors",
-            // evdev's `EVIOCGABS`, an event device's absolute axis, which
-            // the hardware harness's input capture reads (decision 0263,
-            // its capture of 2026-12-22).
-            "EVIOCGABS",
-            // a scanned-out buffer's writers' fences as a sync file, and what
-            // a sync file's fences say: when the GPU finished a frame, which
-            // the compositor's frame clock counts (roadmap M22.241, decision
-            // 0157's atomic KMS).
-            "export_sync_file",
-            "file_info",
-            // the virtual consoles put on the screen again where a boot
-            // ends, on a machine whose kernel line keeps them off it
-            // (decision 0269).
-            "ioctl_fbioput_con2fbmap",
-            // `DRM_IOCTL_MODE_CLOSEFB`, a session's handover frame left on
-            // the screen for the next holder (decision 0294);
-            "close_framebuffer",
-            // usbfs's requests, the scan service's IPP over USB (roadmap
-            // M22.95, decision 0305): an interface claimed and released,
-            // its setting chosen, the kernel's driver let go of it, the
-            // device reset, a bulk transfer in and out, and a control
-            // transfer out.
-            "USBDEVFS_CLAIMINTERFACE and USBDEVFS_RELEASEINTERFACE",
-            "USBDEVFS_SETINTERFACE",
-            "USBDEVFS_DISCONNECT_CLAIM",
-            "USBDEVFS_RESET",
-            "USBDEVFS_BULK in",
-            "USBDEVFS_BULK out",
-            "USBDEVFS_CONTROL out",
-            // a thread's scheduling, set and read (decision 0253);
-            "sched_setscheduler",
-            "sched_getscheduler",
-            "sched_getparam",
-            // a thread's nice value and processors, the starvation
-            // canary's (decision 0253);
-            "setpriority",
-            "sched_setaffinity",
-            "sched_getaffinity",
-            // `openat2(2)` moved beneath, with its `unsafe` unchanged, so
-            // that the CI's fix opens each file beneath the repository's
-            // root through no symbolic link (decision 0200, roadmap M0.83):
-            // the descriptor it returns, owned here.
-            "owned_long",
-            // a child reaped with what it and what it waited for spent of
-            // the processor, `wait4(2)`, and the `rusage` it writes: each
-            // job's processor time, which stage 1's bound and the judge of
-            // a stage's time count (decision 0279, section 4; CONTRIBUTING
-            // §5d rule 45).
-            "wait4",
-            "Zeroable for rusage",
-            // the Network Manager's calls (roadmap M21.7, decision 0125's
-            // amendment of 2026-12-23): `send(2)` on a packet socket bound
-            // to its card, a socket bound to a card by its name, and the
-            // kernel's PPP -- a PPPoE channel's index, the ioctls of an int
-            // given (attaching the channel, connecting it to its unit, the
-            // MRU), a unit made, a network protocol's mode, the idle times.
-            // The socket filter's attach is the one above, none besides.
-            "send",
-            "bind_to_device",
-            "PPPIOCGCHAN",
-            "PPPIOCATTCHAN, PPPIOCCONNECT and PPPIOCSMRU",
-            "PPPIOCNEWUNIT",
-            "PPPIOCSNPMODE",
-            "PPPIOCGIDLE64",
-            // the time service's (decision 0207): a datagram sent, by the
-            // Network Manager's `send` above (a socket shut is the broker's
-            // `shutdown` above); the ioctls
-            // that read a structure the kernel writes, their trait, and the
-            // test's own structure under it; the three structures zeroed for
-            // the clock's discipline and the PTP clock's offsets, the two of
-            // those the ioctls write, and the discipline itself,
-            // `clock_adjtime`.
-            "Written",
-            "ioctl_written",
-            "Written for the test's Waiting",
-            "Zeroable for timex",
-            "Zeroable for ptp_sys_offset_precise",
-            "Zeroable for ptp_sys_offset",
-            "Written for ptp_sys_offset_precise",
-            "Written for ptp_sys_offset",
-            "clock_adjtime",
-            // the memory the kernel counts, `sysinfo(2)`, and the structure
-            // it fills: a unit under `ProcSubset=pid` reads no
-            // `/proc/meminfo` (decision 0067's amendment of 2026-12-23).
-            "sysinfo",
-            "Zeroable for sysinfo",
-            // every inherited descriptor marked to close at the next
-            // `execve(2)`, `close_range(2)`: the test programs' runner
-            // hands them none of its starter's -- the CI's jobserver among
-            // them -- as Python's runner did not (decision 0144's
-            // amendment of 2026-12-24).
-            "close_range",
-        ];
         // And moved since, unchanged, from atomos-syscall's `raw/` to this
         // crate's, which the count over both does not see: the calls of the
         // one replacement -- `openat`, `mkdirat`, `linkat`, `unlinkat`,
@@ -417,7 +455,7 @@ mod tests {
         let tested = ["the property's read of a released block"];
         assert_eq!(
             unsafe_sites(),
-            211 + added.len() + since.len() + moved_added.len() + generated.len() + tested.len()
+            211 + added.len() + SINCE.len() + moved_added.len() + generated.len() + tested.len()
                 - removed.len()
         );
     }

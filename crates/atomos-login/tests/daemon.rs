@@ -17,6 +17,7 @@ use std::time::Duration;
 use atomos_login::caller::Caller;
 use atomos_login::server::COMPROMISED;
 use atomos_password_policy::throttle::{FIRST_WAIT, FREE};
+use atomos_testkit::timeout::Timeout;
 use serde_json::{Value, json};
 
 use common::{Bed, Made};
@@ -32,6 +33,7 @@ fn step(answer: Result<Value, (String, Value)>) -> Value {
     answer.expect("a step")["step"].clone()
 }
 
+/// Verifies: REQ-LOGIN-41. Technique: partition. Oracle: specification.
 #[test]
 fn the_greeter_lists_the_persons_and_not_the_services() {
     let bed = Bed::new(&Made::default());
@@ -46,10 +48,14 @@ fn the_greeter_lists_the_persons_and_not_the_services() {
     // Shown, the daemon tells where its accounts and stack are, nothing
     // of its throttle.
     let shown = format!("{:?}", bed.daemon);
-    assert!(shown.starts_with("Daemon { passwd: \""), "{shown}");
+    assert!(
+        shown.starts_with("Daemon { accounts: Lookup { database: Database { socket: \""),
+        "{shown}"
+    );
     assert!(shown.ends_with(", .. }"), "{shown}");
 }
 
+/// Verifies: REQ-LOGIN-40. Technique: state-transition. Oracle: specification.
 #[test]
 fn the_right_password_starts_the_session_of_that_person_only() {
     let bed = Bed::new(&Made::default());
@@ -78,6 +84,7 @@ fn the_right_password_starts_the_session_of_that_person_only() {
     assert_eq!(bed.attempts(), "");
 }
 
+/// Verifies: REQ-LOGIN-14, REQ-LOGIN-40. Technique: partition. Oracle: specification.
 #[test]
 fn a_wrong_password_fails_counts_and_starts_nothing() {
     let bed = Bed::new(&Made::default());
@@ -109,6 +116,8 @@ fn wrong(client: &mut common::Client, account: &str, count: u32) {
     }
 }
 
+/// Verifies: REQ-LOGIN-12, REQ-LOGIN-15. Technique: boundary, partition.
+/// Oracle: specification (five free failures, then the first wait).
 #[test]
 fn five_failures_make_that_account_wait_and_no_other() {
     let bed = Bed::new(&Made::default());
@@ -134,6 +143,7 @@ fn five_failures_make_that_account_wait_and_no_other() {
     assert_eq!(bed.attempts(), format!("alice 5 {}\n", common::NOW));
 }
 
+/// Verifies: REQ-LOGIN-12. Technique: state-transition, boundary. Oracle: specification.
 #[test]
 fn the_right_password_ends_the_account_s_run() {
     let bed = Bed::new(&Made::default());
@@ -148,6 +158,7 @@ fn the_right_password_ends_the_account_s_run() {
     step(greeter.call("Begin", &json!({"account": "alice"})));
 }
 
+/// Verifies: REQ-LOGIN-15, REQ-LOGIN-30. Technique: partition. Oracle: specification.
 #[test]
 fn the_greeter_the_lock_screen_and_root_count_against_one_account() {
     // Root is PAM's program for the console's login and polkit's helper:
@@ -171,6 +182,7 @@ fn the_greeter_the_lock_screen_and_root_count_against_one_account() {
     assert_eq!(bed.attempts(), format!("alice 5 {}\n", common::NOW));
 }
 
+/// Verifies: REQ-LOGIN-39, REQ-LOGIN-41. Technique: partition. Oracle: specification.
 #[test]
 fn root_authenticates_any_person_and_starts_no_session() {
     let bed = Bed::new(&Made::default());
@@ -202,6 +214,7 @@ fn root_authenticates_any_person_and_starts_no_session() {
     assert!(bed.started.accounts.lock().expect("held").is_empty());
 }
 
+/// Verifies: REQ-LOGIN-2, REQ-LOGIN-30. Technique: partition. Oracle: specification.
 #[test]
 fn an_answer_is_judged_in_its_normal_form() {
     // Full-width letters, as an input method writes them, and a ligature:
@@ -220,6 +233,7 @@ fn an_answer_is_judged_in_its_normal_form() {
     assert_eq!(done.get("prompt"), None);
 }
 
+/// Verifies: REQ-LOGIN-21. Technique: partition. Oracle: specification.
 #[test]
 fn a_right_password_on_the_list_of_compromised_passwords_is_said_to_be_changed() {
     let bed = Bed::new(&Made {
@@ -253,6 +267,7 @@ fn a_right_password_on_the_list_of_compromised_passwords_is_said_to_be_changed()
     );
 }
 
+/// Verifies: REQ-LOGIN-14. Technique: state-transition. Oracle: specification.
 #[test]
 fn an_authentication_given_up_spends_no_guess() {
     let bed = Bed::new(&Made::default());
@@ -286,6 +301,7 @@ fn an_authentication_given_up_spends_no_guess() {
     assert_eq!(bed.attempts(), "");
 }
 
+/// Verifies: REQ-LOGIN-38. Technique: partition. Oracle: specification.
 #[test]
 fn a_lock_screen_authenticates_its_own_person_and_nobody_else() {
     let bed = Bed::new(&Made::default());
@@ -313,6 +329,7 @@ fn a_lock_screen_authenticates_its_own_person_and_nobody_else() {
     assert!(bed.started.accounts.lock().expect("held").is_empty());
 }
 
+/// Verifies: REQ-LOGIN-41. Technique: partition. Oracle: specification.
 #[test]
 fn the_greeter_names_a_person_of_this_machine() {
     let bed = Bed::new(&Made::default());
@@ -332,6 +349,7 @@ fn the_greeter_names_a_person_of_this_machine() {
     }
 }
 
+/// Verifies: REQ-LOGIN-36. Technique: partition. Oracle: specification.
 #[test]
 fn anybody_else_is_closed_unanswered() {
     let bed = Bed::new(&Made::default());
@@ -339,6 +357,106 @@ fn anybody_else_is_closed_unanswered() {
     // Closed already, or about to be: the write may find nobody.
     let _ = std::io::Write::write_all(&mut other.stream, &common::frame("ListPeople", &json!({})));
     assert_eq!(other.reply(), None);
+}
+
+/// Verifies: REQ-LOGIN-44, REQ-LOGIN-14. Technique: fault-injection. Oracle: specification.
+#[test]
+fn a_user_database_that_does_not_answer_lets_no_password_in() {
+    // Decision 0317 point 4, looked at for the block accountlookup2: the
+    // daemon knows the greeter and its persons only from systemd's user
+    // database, and reads no file where it does not answer. What each way
+    // in by a password meets then:
+    let mut bed = Bed::new(&Made {
+        database_answers: false,
+        ..Made::default()
+    });
+    // The login screen of a daemon the database never answered: the
+    // greeter is told apart by its account's uid, which only the database
+    // says, so its connection is closed unanswered.
+    let mut greeter = bed.connect(Caller::Greeter);
+    let _ = std::io::Write::write_all(
+        &mut greeter.stream,
+        &common::frame("ListPeople", &json!({})),
+    );
+    assert_eq!(greeter.reply(), None);
+    // A person's lock screen alike.
+    let mut lock = bed.connect(alice());
+    let _ = std::io::Write::write_all(&mut lock.stream, &common::frame("Begin", &json!({})));
+    assert_eq!(lock.reply(), None);
+    // The text console and polkit's dialog, which ask through `verify` as
+    // root: nobody can be looked up, unavailable, and no guess is counted.
+    assert_eq!(
+        verified(&bed, Some("alice"), "right"),
+        (Some(3), String::new())
+    );
+    let mut root = bed.connect(Caller::Root);
+    assert_eq!(
+        root.refused("Begin", &json!({"account": "alice"})),
+        "de.ts13.atomos.Login.Unavailable"
+    );
+    assert_eq!(bed.attempts(), "");
+    // Once it answers, the next connection is served as ever.
+    bed.answering();
+    let mut greeter = bed.connect(Caller::Greeter);
+    let listed = Ok(json!({"people": [
+        {"account": "alice", "name": "Alice Example"},
+        {"account": "bob", "name": "Bob Example"},
+    ]}));
+    assert_eq!(greeter.call("ListPeople", &json!({})), listed);
+    assert_eq!(
+        verified(&bed, Some("alice"), "right"),
+        (Some(0), String::new())
+    );
+}
+
+#[test]
+fn a_greeter_once_named_stays_answered_while_the_user_database_does_not() {
+    // Decision 0317 point 4 as the coordinator ruled on review: the
+    // greeter the database named once is still the greeter while it does
+    // not answer -- its connection kept, and a new one of a greeter started
+    // again taken -- told that nobody can be listed just now, as often as
+    // it asks, and listed once the database answers again; nobody is
+    // authenticated meanwhile, and no guess is counted.
+    let mut bed = Bed::new(&Made::default());
+    let mut greeter = bed.connect(Caller::Greeter);
+    let listed = Ok(json!({"people": [
+        {"account": "alice", "name": "Alice Example"},
+        {"account": "bob", "name": "Bob Example"},
+    ]}));
+    assert_eq!(greeter.call("ListPeople", &json!({})), listed);
+    bed.silenced();
+    for _ in 0..3 {
+        assert_eq!(
+            greeter.refused("ListPeople", &json!({})),
+            "de.ts13.atomos.Login.Unavailable"
+        );
+    }
+    assert_eq!(
+        greeter.refused("Begin", &json!({"account": "alice"})),
+        "de.ts13.atomos.Login.Unavailable"
+    );
+    let mut again = bed.connect(Caller::Greeter);
+    assert_eq!(
+        again.refused("ListPeople", &json!({})),
+        "de.ts13.atomos.Login.Unavailable"
+    );
+    // A person's lock screen is still told apart only by the database.
+    let mut lock = bed.connect(alice());
+    let _ = std::io::Write::write_all(&mut lock.stream, &common::frame("Begin", &json!({})));
+    assert_eq!(lock.reply(), None);
+    assert_eq!(bed.attempts(), "");
+    // Answering again: the same connection lists, and its person signs in.
+    bed.answering();
+    assert_eq!(greeter.call("ListPeople", &json!({})), listed);
+    let asked = step(greeter.call("Begin", &json!({"account": "alice"})));
+    assert_eq!(asked["prompt"]["style"], "secret");
+    let done = step(greeter.call("Answer", &json!({"answer": "right"})));
+    assert_eq!(done, json!({"notes": []}));
+    assert_eq!(greeter.call("StartSession", &json!({})), Ok(json!({})));
+    assert_eq!(
+        *bed.started.accounts.lock().expect("not poisoned"),
+        ["alice"]
+    );
 }
 
 #[test]
@@ -357,6 +475,7 @@ fn a_module_that_cannot_reach_what_it_needs_fails_closed_and_counts_nothing() {
     assert_eq!(bed.attempts(), "");
 }
 
+/// Verifies: REQ-LOGIN-42. Technique: partition. Oracle: specification.
 #[test]
 fn an_expired_account_is_refused_without_a_guess_spent() {
     let bed = Bed::new(&Made {
@@ -387,10 +506,19 @@ fn what_the_modules_say_reaches_the_greeter() {
     );
 }
 
+/// Verifies: REQ-LOGIN-44. Technique: fault-injection. Oracle: specification.
+///
+/// Boundary of the daemon's wait for PAM's next step, 500 ms, the bound
+/// under test: a module that has not returned when it ends. Oracle: the
+/// daemon fails closed (desktop-quality SE-24) -- a step that does not come
+/// within its time is the system's failure, said as `Unavailable`. The
+/// module is held by the test until the verdict is in (`HELD`), so that
+/// only the bound can have ended the wait, by its cause, however loaded
+/// the machine (§5d rule 45); nothing is to arrive before it.
 #[test]
 fn a_module_that_takes_too_long_fails_closed() {
     let bed = Bed::new(&Made {
-        stack: "auth required pam_exec.so quiet SLEEPER\n",
+        stack: "auth required pam_exec.so quiet HELD\n",
         step_within: Duration::from_millis(500),
         ..Made::default()
     });
@@ -399,8 +527,18 @@ fn a_module_that_takes_too_long_fails_closed() {
         greeter.refused("Begin", &json!({"account": "alice"})),
         "de.ts13.atomos.Login.Unavailable"
     );
+    bed.release();
 }
 
+/// Verifies: REQ-LOGIN-44, REQ-LOGIN-45. Technique: fault-injection. Oracle: specification.
+///
+/// Boundary of the daemon's wait for a person's answer, 200 ms, the bound
+/// under test: an answer sent once the transaction has ended for want of
+/// it. Oracle: the daemon fails closed (desktop-quality SE-24), and an
+/// answer it never judged spends no guess. The transaction ends only once
+/// the bound has ended its wait for the answer, and the answer is sent only
+/// once the daemon counts it ended: late by construction, never by a pause
+/// taken to be long enough (§5d rule 45).
 #[test]
 fn an_answer_that_comes_too_late_fails_closed() {
     let bed = Bed::new(&Made {
@@ -409,11 +547,15 @@ fn an_answer_that_comes_too_late_fails_closed() {
     });
     let mut greeter = bed.connect(Caller::Greeter);
     step(greeter.call("Begin", &json!({"account": "alice"})));
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "debt (ci/pauses.tsv): the daemon's time for an answer, 200 ms, let pass before the answer is sent; the event would be the transaction's end its timer causes, which the daemon says to nobody but its count of transactions running"
-    )]
-    std::thread::sleep(Duration::from_secs(1));
+    // No answer within its time: the transaction ends, and its place is
+    // given back -- the answer that comes now finds none to take it.
+    assert!(
+        bed.daemon
+            .running
+            .emptied_within(Timeout::Answer.duration()),
+        "still running: {}",
+        bed.daemon.running.taken()
+    );
     assert_eq!(
         greeter.refused("Answer", &json!({"answer": "right"})),
         "de.ts13.atomos.Login.Unavailable"
@@ -436,6 +578,7 @@ fn a_session_systemd_did_not_take_is_said() {
     );
 }
 
+/// Verifies: REQ-LOGIN-19. Technique: fault-injection. Oracle: specification.
 #[test]
 fn a_guess_that_cannot_be_counted_is_not_made() {
     let bed = Bed::new(&Made {
@@ -453,14 +596,26 @@ fn a_guess_that_cannot_be_counted_is_not_made() {
     assert!(bed.started.accounts.lock().expect("held").is_empty());
 }
 
+/// Verifies: REQ-LOGIN-49. Technique: partition. Oracle: specification.
+///
+/// State transition of a connection's silence, idle and under way. Oracle:
+/// the daemon's contract (`server`'s connection) -- an idle connection is
+/// kept however long it is silent, and one silent past an answer's and a
+/// step's time with an authentication under way is closed and its place
+/// given back. The idle pause is the subject, a lower bound that load only
+/// lengthens. Under way, the bound under test is the silence the daemon
+/// keeps, held by its cause -- the daemon's close, which the test reads
+/// until -- never by how soon it came (§5d rule 45): its step's time is a
+/// category, so that the first prompt comes within it however loaded the
+/// machine, and the client waits past the silence.
 #[test]
 fn an_idle_connection_is_kept_and_one_silent_under_way_is_closed() {
-    let bed = Bed::new(&Made {
+    let idle = Bed::new(&Made {
         answer_within: Duration::from_millis(100),
         step_within: Duration::from_millis(100),
         ..Made::default()
     });
-    let mut greeter = bed.connect(Caller::Greeter);
+    let mut listing = idle.connect(Caller::Greeter);
     // Idle -- the greeter on its list -- for several times an answer's and
     // a step's time, the connection is still served: the compositor
     // handed the greeter the one it has.
@@ -469,22 +624,27 @@ fn an_idle_connection_is_kept_and_one_silent_under_way_is_closed() {
         reason = "idle for several times an answer's and a step's time: the idle connection kept is the test's subject"
     )]
     std::thread::sleep(Duration::from_millis(600));
-    assert!(greeter.call("ListPeople", &json!({})).is_ok());
+    assert!(listing.call("ListPeople", &json!({})).is_ok());
     // Silent past an answer's and a step's time with an authentication
     // under way, the daemon ends it, and its place is free again.
+    let bed = Bed::new(&Made {
+        answer_within: Duration::from_millis(100),
+        step_within: atomos_testkit::timeout::Timeout::Answer.duration(),
+        ..Made::default()
+    });
+    let mut greeter = bed
+        .connect(Caller::Greeter)
+        .waiting(atomos_testkit::timeout::Timeout::Start);
     step(greeter.call("Begin", &json!({"account": "alice"})));
     assert_eq!(greeter.reply(), None);
-    let deadline = std::time::Instant::now() + atomos_testkit::timeout::Timeout::Answer.duration();
-    while bed.daemon.served.load(std::sync::atomic::Ordering::SeqCst) > 0 {
-        assert!(std::time::Instant::now() < deadline, "still served");
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the daemon's count of connections served, read every 50 ms until it is nought; the event would be the daemon's word as it gives a connection's place back, which its count does not say"
-        )]
-        std::thread::sleep(Duration::from_millis(50));
-    }
+    assert!(
+        bed.daemon.served.emptied_within(Timeout::Answer.duration()),
+        "still served: {}",
+        bed.daemon.served.taken()
+    );
 }
 
+/// Verifies: REQ-LOGIN-50. Technique: syntax. Oracle: specification (Varlink's error names).
 #[test]
 fn varlink_s_own_interface_is_answered() {
     let bed = Bed::new(&Made::default());
@@ -537,6 +697,7 @@ fn varlink_s_own_interface_is_answered() {
     assert_eq!(raw(&mut greeter, "not a call"), None);
 }
 
+/// Verifies: REQ-LOGIN-50. Technique: boundary. Oracle: specification.
 #[test]
 fn a_frame_longer_than_the_daemon_reads_ends_the_connection() {
     let bed = Bed::new(&Made::default());
@@ -548,16 +709,25 @@ fn a_frame_longer_than_the_daemon_reads_ends_the_connection() {
     assert_eq!(greeter.reply(), None);
 }
 
+/// Verifies: REQ-LOGIN-47. Technique: boundary. Oracle: specification.
+///
+/// Boundary of the transactions running at once, `MOST_RUNNING`: one more
+/// Begin than the most, each given up while its module blocks. Oracle: the
+/// authentication's contract -- a transaction given up runs on until its
+/// module returns, at most `MOST_RUNNING` run, and a further one is not
+/// begun. The modules are held by the test until the count is read
+/// (`HELD`), so that every one begun still runs then, however long the
+/// Begins took (§5d rule 45); the step's time, 50 ms, only keeps the test
+/// short, as no step is to come within it.
 #[test]
 fn no_more_transactions_run_than_the_most() {
     // A module that blocks: each Begin is given up while its transaction
     // runs on, and a client that begins anew leaves it behind.
     let bed = Bed::new(&Made {
-        stack: "auth required pam_exec.so quiet SLEEPER\n",
+        stack: "auth required pam_exec.so quiet HELD\n",
         step_within: Duration::from_millis(50),
         ..Made::default()
     });
-    let running = || bed.daemon.running.load(std::sync::atomic::Ordering::SeqCst);
     let mut greeter = bed.connect(Caller::Greeter);
     for _ in 0..=atomos_login::authentication::MOST_RUNNING {
         assert_eq!(
@@ -566,17 +736,19 @@ fn no_more_transactions_run_than_the_most() {
         );
     }
     // The last was not begun: as many run as the most, no more.
-    assert_eq!(running(), atomos_login::authentication::MOST_RUNNING);
+    assert_eq!(
+        bed.daemon.running.taken(),
+        atomos_login::authentication::MOST_RUNNING
+    );
     // Their modules return, their places are given back.
-    let deadline = std::time::Instant::now() + atomos_testkit::timeout::Timeout::Answer.duration();
-    while running() > 0 {
-        assert!(std::time::Instant::now() < deadline, "still running");
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the daemon's count of transactions running, read every 50 ms until it is nought; the event would be the daemon's word as a transaction gives its place back, which its count does not say"
-        )]
-        std::thread::sleep(Duration::from_millis(50));
-    }
+    bed.release();
+    assert!(
+        bed.daemon
+            .running
+            .emptied_within(Timeout::Answer.duration()),
+        "still running: {}",
+        bed.daemon.running.taken()
+    );
 }
 
 #[test]
@@ -586,21 +758,25 @@ fn a_reply_to_a_client_gone_ends_the_connection() {
         ..Made::default()
     });
     let mut greeter = bed.connect(Caller::Greeter);
+    // The greeter reads nothing more before it asks, so that its reply is
+    // refused whenever the daemon writes it (EPIPE, as the socket's other
+    // end will read no more): not only where the client was gone first.
+    greeter
+        .stream
+        .shutdown(std::net::Shutdown::Read)
+        .expect("its reading ended");
     greeter.send(&common::frame("Begin", &json!({"account": "alice"})));
     drop(greeter);
     // The daemon's reply finds nobody, and its place is given back: as
     // many connections as it serves are served again.
-    let deadline = std::time::Instant::now() + atomos_testkit::timeout::Timeout::Answer.duration();
-    while bed.daemon.served.load(std::sync::atomic::Ordering::SeqCst) > 0 {
-        assert!(std::time::Instant::now() < deadline, "still served");
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the daemon's count of connections served, read every 50 ms until it is nought; the event would be the daemon's word as it gives a connection's place back, which its count does not say"
-        )]
-        std::thread::sleep(Duration::from_millis(50));
-    }
+    assert!(
+        bed.daemon.served.emptied_within(Timeout::Answer.duration()),
+        "still served: {}",
+        bed.daemon.served.taken()
+    );
 }
 
+/// Verifies: REQ-LOGIN-48. Technique: boundary. Oracle: specification.
 #[test]
 fn no_more_connections_are_served_than_the_most() {
     let bed = Bed::new(&Made::default());
@@ -620,6 +796,7 @@ fn no_more_connections_are_served_than_the_most() {
     drop(held);
 }
 
+/// Verifies: REQ-LOGIN-48. Technique: boundary, partition. Oracle: specification.
 #[test]
 fn the_greeter_keeps_a_place_that_lock_screens_cannot_take() {
     let bed = Bed::new(&Made::default());
@@ -645,6 +822,16 @@ fn the_greeter_keeps_a_place_that_lock_screens_cannot_take() {
     drop(held);
 }
 
+/// Verifies: REQ-LOGIN-14, REQ-LOGIN-44. Technique: fault-injection. Oracle: specification.
+///
+/// State transition of a guess: counted when the answer is handed on, and
+/// kept where the verdict never comes. Oracle: the throttle of decision
+/// 0270 -- an answer that may have been judged spends its guess. The module
+/// after the judging one is held by the test until the verdict is in
+/// (`HELD`), so that only the daemon's wait for the step can have ended it,
+/// by its cause, however loaded the machine (§5d rule 45); that wait is a
+/// category, so that the first prompt comes within it too, and the client
+/// waits past it.
 #[test]
 fn a_verdict_that_never_comes_keeps_the_guess_counted() {
     // The right password, and then a module that outlasts the daemon's
@@ -652,20 +839,24 @@ fn a_verdict_that_never_comes_keeps_the_guess_counted() {
     let bed = Bed::new(&Made {
         stack: "auth [success=1 default=ignore] pam_exec.so expose_authtok quiet CHECKER\n\
                 auth requisite pam_deny.so\n\
-                auth required pam_exec.so quiet SLEEPER\n\
+                auth required pam_exec.so quiet HELD\n\
                 account required pam_permit.so\n",
-        step_within: Duration::from_millis(500),
+        step_within: atomos_testkit::timeout::Timeout::Answer.duration(),
         ..Made::default()
     });
-    let mut greeter = bed.connect(Caller::Greeter);
+    let mut greeter = bed
+        .connect(Caller::Greeter)
+        .waiting(atomos_testkit::timeout::Timeout::Start);
     step(greeter.call("Begin", &json!({"account": "alice"})));
     assert_eq!(
         greeter.refused("Answer", &json!({"answer": "right"})),
         "de.ts13.atomos.Login.Unavailable"
     );
     assert_eq!(bed.attempts(), format!("alice 1 {}\n", common::NOW));
+    bed.release();
 }
 
+/// Verifies: REQ-LOGIN-46. Technique: state-transition. Oracle: specification.
 #[test]
 fn a_prompt_after_a_judged_answer_keeps_its_guess_counted() {
     // A module that judges the answer and goes on, and one after it that
@@ -687,6 +878,7 @@ fn a_prompt_after_a_judged_answer_keeps_its_guess_counted() {
     assert_eq!(bed.attempts(), format!("alice 1 {}\n", common::NOW));
 }
 
+/// Verifies: REQ-LOGIN-55. Technique: fault-injection. Oracle: specification.
 #[test]
 fn a_success_that_cannot_be_written_still_lets_the_person_in() {
     // The right password, and a module that puts a directory where the
@@ -707,6 +899,8 @@ fn a_success_that_cannot_be_written_still_lets_the_person_in() {
     assert!(bed.directory.path().join("attempts").is_dir());
 }
 
+/// Verifies: REQ-LOGIN-53. Technique: partition.
+/// Oracle: observation (`PAM_RUSER` as Linux-PAM's `pam_exec` hands it on).
 #[test]
 fn pam_is_told_who_asks() {
     // A stack that admits only what the greeter asks: pam_exec hands its
@@ -729,6 +923,7 @@ fn pam_is_told_who_asks() {
     assert!(lock.call("Begin", &json!({})).is_err());
 }
 
+/// Verifies: REQ-LOGIN-42. Technique: partition. Oracle: specification.
 #[test]
 fn an_expired_password_is_refused_and_spends_no_guess() {
     // The right password of an account whose password has expired: refused
@@ -754,6 +949,7 @@ fn an_expired_password_is_refused_and_spends_no_guess() {
     assert_eq!(bed.attempts(), "");
 }
 
+/// Verifies: REQ-LOGIN-18, REQ-LOGIN-12. Technique: state-transition. Oracle: specification.
 #[test]
 fn an_answer_after_its_account_began_to_wait_is_refused() {
     let bed = Bed::new(&Made::default());
@@ -810,6 +1006,8 @@ fn verified_bytes(bed: &Bed, account: Option<&str>, written: Vec<u8>) -> (Option
     )
 }
 
+/// Verifies: REQ-LOGIN-32, REQ-LOGIN-30. Technique: partition.
+/// Oracle: specification (the exit codes the requirement gives).
 #[test]
 fn verify_is_zero_for_the_right_password_alone_and_counts_with_the_greeter() {
     let bed = Bed::new(&Made::default());
@@ -847,6 +1045,7 @@ fn verify_is_zero_for_the_right_password_alone_and_counts_with_the_greeter() {
     assert_eq!(verified(&bed, None, "right").0, Some(3));
 }
 
+/// Verifies: REQ-LOGIN-33. Technique: partition. Oracle: specification.
 #[test]
 fn verify_refuses_what_is_no_password_pam_gave_without_asking() {
     let bed = Bed::new(&Made::default());
@@ -863,6 +1062,8 @@ fn verify_refuses_what_is_no_password_pam_gave_without_asking() {
     assert_eq!(bed.attempts(), "");
 }
 
+/// Verifies: REQ-LOGIN-32, REQ-LOGIN-34, REQ-LOGIN-21. Technique: partition, fault-injection.
+/// Oracle: specification.
 #[test]
 fn verify_says_what_the_daemon_says_and_fails_closed() {
     let bed = Bed::new(&Made {
@@ -952,6 +1153,8 @@ fn console(bed: &Bed, password: &'static str) -> (Result<(), atomos_pam::Status>
     (ended, said.take())
 }
 
+/// Verifies: REQ-LOGIN-30, REQ-LOGIN-32. Technique: scenario.
+/// Oracle: reference (Linux-PAM's `pam_exec`, which reads the program's exit code).
 #[test]
 fn a_program_of_the_machine_s_authenticates_through_pam_exec_and_the_daemon() {
     let bed = Bed::new(&Made::default());

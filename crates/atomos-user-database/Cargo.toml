@@ -1,0 +1,48 @@
+[package]
+name = "atomos-user-database"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "systemd's user database, asked over Varlink through its multiplexer: a user's and a group's JSON record read and held to systemd's rules, by number, by name or all of them, each answer bounded -- the one way atomos's programs find an account"
+
+[package.metadata.atomos]
+domain = "foundation"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+# The test multiplexer's waits on its sockets, each a moment at most, with
+# the feature `multiplexer` alone.
+atomos-syscall = { optional = true, workspace = true }
+# The multiplexer's socket, the calls sent and the replies read, each wait
+# bounded by the lookup's deadline (decision 0136).
+atomos-varlink = { workspace = true }
+# A reply's parameters are a JSON object, the record in it one too
+# (systemd's JSON User Records); the fuzz target reads one from bytes.
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# An error said whole, with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
+# The timeouts a test waits by, each a category (§5d rule 35).
+atomos-testkit = { workspace = true }
+# The multiplexer this crate's own tests ask.
+atomos-user-database = { features = ["multiplexer"], workspace = true }
+# Any record read back as itself, over the records proptest makes.
+proptest = { workspace = true }
+# The socket's directory, removed when the test ends (§5d rule 31).
+tempfile = { workspace = true }
+
+[features]
+# systemd's multiplexer as a test stands it up, answering from the records
+# the test gives (`atomos_user_database::multiplexer`): the tests' one
+# helper, which no program is built with.
+multiplexer = ["dep:atomos-syscall"]
+
+[lints]
+workspace = true

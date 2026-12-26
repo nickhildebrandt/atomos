@@ -100,6 +100,8 @@ static NEXT_THREAD: AtomicU64 = AtomicU64::new(1 << 32);
 
 std::thread_local! {
     /// The track of this thread's spans, taken when it opens its first.
+    // Ordering: Relaxed -- a sequence that only makes the threads' track numbers
+    // unique; nothing else is published through it.
     static THREAD: u64 = NEXT_THREAD.fetch_add(1, Ordering::Relaxed);
 }
 
@@ -160,6 +162,8 @@ impl Timeline {
     /// A new route's track, named after its `title`: its number, and
     /// whether the name could be written.
     pub fn track(&self, title: &str) -> (u64, Result<(), Error>) {
+        // Ordering: Relaxed -- a sequence that only makes route track numbers unique;
+        // nothing else is published through it, the file being behind its mutex.
         let track = self.routes.fetch_add(1, Ordering::Relaxed);
         let named = self.write(&format!(
             "{{\"args\":{{\"name\":{}}},\"name\":\"thread_name\",\"ph\":\"M\",\"pid\":{},\"tid\":{track}}}",

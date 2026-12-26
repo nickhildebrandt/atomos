@@ -26,6 +26,7 @@ use atomos_dbus::names::ObjectPath;
 use atomos_dbus::signature::{Signature, Type};
 use atomos_dbus::value::{Array, Value};
 use atomos_namespace::name;
+use atomos_testkit::bus::Configuration;
 
 use common::bus::{Bus, PATIENCE, connected};
 use common::descriptors::{contents, file};
@@ -160,6 +161,36 @@ fn a_connection_is_greeted_with_a_unique_name_and_holds_a_name() {
     );
 }
 
+/// Verifies: REQ-OPS-5. Technique: partition. Oracle: observation.
+#[test]
+fn the_bus_names_a_connection_s_user_and_its_process_by_a_pidfd() {
+    let bus = Bus::start("dbus");
+    let mut asking = connected(&bus);
+    let told = connected(&bus);
+    let credentials = asking
+        .credentials(told.unique_name().as_ref(), PATIENCE)
+        .expect("told");
+    // The process is this one, as the kernel names the descriptor's.
+    let info = std::fs::read_to_string(format!(
+        "/proc/self/fdinfo/{}",
+        std::os::fd::AsRawFd::as_raw_fd(&credentials.process)
+    ))
+    .expect("its information");
+    assert!(
+        info.lines()
+            .any(|line| line == format!("Pid:\t{}", std::process::id())),
+        "{info}"
+    );
+    assert_eq!(
+        credentials.user,
+        std::fs::metadata("/proc/self")
+            .map(|meta| std::os::unix::fs::MetadataExt::uid(&meta))
+            .expect("its owner")
+    );
+    let refused = asking.credentials(":1.9999", PATIENCE).expect_err("nobody");
+    assert!(matches!(refused, Error::Refused { .. }), "{refused:?}");
+}
+
 /// Verifies: REQ-NAMESPACE-5. Technique: partition, a name of atomos's own
 /// asked for. Oracle: observation, the bus's answer.
 #[test]
@@ -207,6 +238,103 @@ fn a_connection_s_socket_taken_out_ends_the_connection_once_shut_whoever_holds_a
     assert!(let_go, "the name is still held");
     assert_eq!(asking.name_owner(SERVICE, PATIENCE).expect("asked"), None);
     drop(copy);
+}
+
+/// State transition of a name's owner -- nobody, a connection, nobody
+/// again -- oracle the bus's `GetNameOwner` and `NameOwnerChanged`: a
+/// wait for an owner the name has is answered at once; one for an owner
+/// it does not come to have ends with its window, nothing said; and one
+/// that a holder's leaving answers ends at the bus's word of it.
+#[test]
+fn a_name_s_owner_is_waited_for_until_the_bus_says_the_name_is_so_held() {
+    let bus = Bus::start("dbus");
+    let mut asking = connected(&bus);
+    let until = |asking: &mut Connection, owner: Option<&str>, within: Duration| {
+        asking
+            .until_name_owner(SERVICE, owner, within)
+            .unwrap_or_else(|error| panic!("asked: {}", atomos_error::said(&error)))
+    };
+    assert!(until(&mut asking, None, PATIENCE), "nobody holds it");
+    let mut holding = connected(&bus);
+    assert_eq!(
+        holding
+            .request_name(name!("Test"), DO_NOT_QUEUE, PATIENCE)
+            .expect("asked"),
+        1
+    );
+    let holder = holding.unique_name().to_string();
+    assert!(
+        until(&mut asking, Some(&holder), PATIENCE),
+        "{holder} holds it"
+    );
+    // Held, and left so: the window passes with nothing said.
+    let window = Duration::from_millis(500);
+    let asked = Instant::now();
+    assert!(!until(&mut asking, None, window), "it is held");
+    assert!(asked.elapsed() >= window, "{:?}", asked.elapsed());
+    // The holder gone: the bus says the name has no owner.
+    drop(holding);
+    assert!(until(&mut asking, None, PATIENCE), "its holder left");
+    assert_eq!(asking.name_owner(SERVICE, PATIENCE).expect("asked"), None);
+}
+
+/// State transition of a name's owner after the wait has asked -- held,
+/// then nobody -- oracle the bus's `NameOwnerChanged` and the order in
+/// which the one broker dispatches: a monitor (`BecomeMonitor`) sees the
+/// waiter's `GetNameOwner`, which the broker answers -- the holder -- as
+/// it dispatches it, and only then is the holder let go, so that the wait
+/// ends by nothing but the bus's word of the change, said after the
+/// answer.
+#[test]
+fn a_change_said_after_the_wait_asked_ends_the_wait() {
+    let bus = Bus::configured("dbus", Configuration::session().monitored());
+    let mut holding = connected(&bus);
+    assert_eq!(
+        holding
+            .request_name(name!("Test"), DO_NOT_QUEUE, PATIENCE)
+            .expect("asked"),
+        1
+    );
+    let mut watching = connected(&bus);
+    let monitor = Message::method_call("/org/freedesktop/DBus", "BecomeMonitor")
+        .and_then(|call| call.with_interface("org.freedesktop.DBus.Monitoring"))
+        .and_then(|call| call.with_destination("org.freedesktop.DBus"))
+        .and_then(|call| {
+            call.with_body(vec![
+                Value::Array(Array::new(Type::String, Vec::new()).expect("no rules")),
+                Value::Uint32(0),
+            ])
+        })
+        .expect("a call");
+    watching.call(&monitor, PATIENCE).expect("a monitor");
+    let mut asking = connected(&bus);
+    let asker = asking.unique_name().to_string();
+    let waiting = std::thread::spawn(move || asking.until_name_owner(SERVICE, None, PATIENCE));
+    loop {
+        let seen = watching
+            .receive(PATIENCE)
+            .expect("monitored")
+            .expect("the waiter's question, monitored");
+        if seen.kind() == Kind::MethodCall
+            && seen
+                .sender()
+                .is_some_and(|name| name.as_ref() == asker.as_str())
+            && seen
+                .member()
+                .is_some_and(|member| member.as_ref() == "GetNameOwner")
+        {
+            break;
+        }
+    }
+    drop(holding);
+    assert_eq!(
+        waiting
+            .join()
+            .expect("waited")
+            .map_err(|error| atomos_error::said(&error)),
+        Ok(true),
+        "its holder left"
+    );
 }
 
 #[test]

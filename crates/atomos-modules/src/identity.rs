@@ -60,7 +60,7 @@
 //!
 //! ## And how it reaches its machine
 //!
-//! `/etc/atomos/target` says `installation` or `vm`: how the image reached
+//! `/etc/atomos/target` says `installation`, `vm` or `test_world`: how the image reached
 //! its machine. Whether the **first boot** is remembered is not
 //! in it — that is the pools' (Q-114), decided when the image is built — but
 //! what an installer or an update may assume of the machine is.
@@ -162,15 +162,17 @@ pub fn forget_the_machine(image: &mut Rootfs) -> Result<(), Error> {
         .write(MACHINE_ID, b"", 0o444)
         .map_err(|source| Error::tree(ID, "emptying the machine id", source))?;
 
+    // Taken away first: the tree refuses to replace a file with a link
+    // silently, which is the right refusal everywhere else and exactly what is
+    // meant here. A path the tree cannot reach -- below a file or a link -- is
+    // refused rather than taken for no copy: one there would be the identity
+    // every machine built from the image shares.
+    let removed = image
+        .remove(DBUS_MACHINE_ID)
+        .map_err(|source| Error::tree(ID, "taking D-Bus's machine id away", source))?;
     // Only where something made one: an image with no D-Bus in it has no reason
     // to carry a link into `/etc` for a program it does not have.
-    if image.exists(DBUS_MACHINE_ID) {
-        // Taken away first: the tree refuses to replace a file with a link
-        // silently, which is the right refusal everywhere else and exactly what
-        // is meant here.
-        image
-            .remove(DBUS_MACHINE_ID)
-            .map_err(|source| Error::tree(ID, "taking D-Bus's machine id away", source))?;
+    if removed > 0 {
         systemfile::link(
             image,
             &SystemLink {

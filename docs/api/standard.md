@@ -25,7 +25,16 @@ Every claim about an outside source was read at the source on 2026-12-13,
 and every claim the review questioned was read there a second time: the
 guidelines on their current pages, the RFCs and drafts in the RFC Editor's
 and the IETF's records. A claim that cannot be read at its source is marked
-**[source check]**, a task until it is read; none stands now.
+**[source check]**, a task until it is read.
+
+Revised 2026-12-25 for the owner's decisions of 2026-12-13: the description
+is OpenAPI 3.2 (Q-418), atomos's identifiers are in its one namespace
+(Q-417), the contact is the project's one address (Q-420), and SCIM's two
+exceptions are decided (Q-419). The lint was built the same day ([The
+checks](#the-checks)). The places this revision cites inside OpenAPI 3.2 --
+its Discriminator, Security Scheme and Media Type Objects -- could not be
+read at the source in the session that wrote it, and are marked
+**[source check]** until they are.
 
 ## Contents
 
@@ -87,7 +96,7 @@ and the IETF's records. A claim that cannot be read at its source is marked
 
   | Check | What it is | When it runs |
   | --- | --- | --- |
-  | `lint` | A static check of the OpenAPI document, rule by rule | Stage 2, with the tests of the API's crate (stage 1 compiles nothing) |
+  | `lint` | A static check of the OpenAPI document, rule by rule | Stage 1, with the repository's other rules (`cargo xtask ci lint`): it compiles nothing of the API's crate, and reads its document as a file |
   | `diff` | The document compared with the one of the last release, every difference classed compatible or breaking ([Versioning and compatibility](#versioning-and-compatibility)) | Stage 2 |
   | `fuzz` | Requests generated from the description -- valid, boundary and invalid -- sent to the implementation in process, each response, ledger entry, log line and metric held to the description and to the rule | Stage 2 for the fixed corpus and every input that ever failed; around the clock on the server (CONTRIBUTING §10) |
   | `system` | The API served on a booted machine and reached over the network, a claim of `atomos test` with its breaker: the transport, the client certificates, the source addresses, a foreign machine | Stage 3 |
@@ -104,7 +113,7 @@ earlier source overrides a later one wherever both speak:
 
 | Rank | Source | Rules over |
 | --- | --- | --- |
-| 1 | **The IETF's RFCs**, and the specifications the owner's decisions name: OpenAPI 3.1 with JSON Schema 2020-12, and Server-Sent Events as the WHATWG's HTML defines them (both Q-354) | Everything they specify. An RFC is followed as written; where it leaves a choice, the ranks below choose |
+| 1 | **The IETF's RFCs**, and the specifications the owner's decisions name: OpenAPI 3.2 with JSON Schema 2020-12 (Q-354, Q-418), and Server-Sent Events as the WHATWG's HTML defines them (Q-354) | Everything they specify. An RFC is followed as written; where it leaves a choice, the ranks below choose |
 | 2 | **The configuration's rulebook** ([docs/schema/rules.md](../schema/rules.md)) and its principles | Names and values: how a field, a collection, an enumeration value and every kind of value is spelled, and the words of its glossary |
 | 3 | **Google's AIP** | The resource model: resources, names, collections, standard and custom methods, standard fields, long-running operations as resources |
 | 4 | **Microsoft's Azure REST API Guidelines** | Behaviour under load: throttling, retries, timeouts, the mechanics of long-running operations, limits |
@@ -156,10 +165,10 @@ the diff read it, the fuzzing is generated from it.
 
 | ID | Level | Rule | Source | Check |
 | --- | --- | --- | --- | --- |
-| API-010 | MUST | Every native API is described by one OpenAPI 3.1 document, in JSON, written before its implementation and kept in the repository beside the crate that serves it. | Q-354; Zalando #100, #101; OpenAPI 3.1 | lint |
+| API-010 | MUST | Every native API is described by one OpenAPI 3.2 document, in JSON that is I-JSON ([RFC 7493]), named `openapi.json`, written before its implementation and kept in the repository beside the crate that serves it. It uses the objects and members of OpenAPI 3.2 and JSON Schema 2020-12 that the profile of [The checks](#the-checks) reads, and no other; every `$ref` names a component the document holds. | Q-354; Q-418; Zalando #100, #101; OpenAPI 3.2 | lint |
 | API-011 | MUST | The description is complete: every path, method, parameter, header, request body, response status, response header and media type the implementation accepts or sends is in it, and nothing else is accepted or sent. | Zalando #151; builder | fuzz |
 | API-012 | MUST | The document uses no specification extension (`x-`) except those this standard names: `x-atomos-immutable` ([API-139](#the-resource-model)), `x-atomos-departure` (a SHOULD departed from, with its rule's ID and the reason), `x-atomos-personal-data` ([API-1115](#security)), and Zalando's `x-api-id` and `x-audience` ([API-013](#the-description)). | builder; Zalando #218 | lint |
-| API-013 | MUST | `info.version` is the API's version in Semantic Versioning 2.0.0, `MAJOR.MINOR.PATCH` with no pre-release or build suffix. `info.title`, `info.description` and `info.license` are given, and `info.contact` with its `name`, `url` and `email`, all three the atomos project's and never a person's, the address in the project's namespace ([API-507](#errors)). `info.x-api-id` is a UUID given once and never changed; `info.x-audience` is `external-partner` for an API third parties reach (the management API, Q-354) and `component-internal` for one that only atomos's own components call. | Zalando #116; Zalando #218, #219 | lint, diff |
+| API-013 | MUST | `info.version` is the API's version in Semantic Versioning 2.0.0, `MAJOR.MINOR.PATCH` with no pre-release or build suffix. `info.title`, `info.description` and `info.license` are given, and `info.contact` with its `name`, `url` and `email`, all three the atomos project's and never a person's: `url` the project's website, `https://` and the namespace's domain, and `email` the project's one address, both as `atomos-namespace` spells them. `info.x-api-id` is a UUID given once and never changed; `info.x-audience` is `external-partner` for an API third parties reach (the management API, Q-354) and `component-internal` for one that only atomos's own components call. | Zalando #116; Zalando #218, #219; Q-417; Q-420 | lint, diff |
 | API-014 | MUST | Every operation has an `operationId` in `snake_case` that names it as its method and resource: `list_people`, `create_person`, `get_person`, `update_person`, `delete_person`, `cancel_operation`. The `operationId` is the CLI verb's source and never changes: `list_` is `list`, `get_` is `show`, `update_` is `set`, `create_` and `delete_` are themselves, a custom method is its own verb ([CLI-011](../cli/standard.md#verbs)). | AIP-131--136; Rulebook "Words" | lint, diff |
 | API-015 | MUST | Every schema, parameter, response and operation has a `description`: a sentence for a human reader, in the project's British English. | Rulebook "The glossary" (`description`); Zalando #103 (overridden, see conflicts) | lint |
 | API-016 | MUST | Every example in the document is valid against its schema, and every schema that a request or response uses has at least one example. | builder (CONTRIBUTING §8) | lint |
@@ -168,8 +177,8 @@ the diff read it, the fuzzing is generated from it.
 | API-019 | MUST | A value type of [Values and representations](#values-and-representations) is referred to by `$ref` to its one component (`#/components/schemas/size`, `.../duration`, ...), generated from the Rust type that reads it; no schema restates a value type's pattern inline. | Rulebook "Values" (one type, one reader) | lint |
 | API-020 | MUST NOT | A value type of the rulebook does not carry a JSON Schema `format` whose meaning is another form: `format: duration` is RFC 3339 Appendix A's ISO 8601 duration (`PT30S`), not the rulebook's `30s`. Such a type is described by its `pattern` and its component's name alone. | JSON Schema 2020-12 Validation §7.3.1; Rulebook "Values" | lint |
 | API-021 | MUST | A value whose form is exactly that of a JSON Schema format carries it: `format: date` for a day, `date-time` for an instant, `uuid` for a UUID. | JSON Schema 2020-12 Validation §7.3.1, §7.3.5; builder | lint |
-| API-022 | MUST NOT | A member whose value may be one of several kinds of object is not described by `oneOf` with a `discriminator`: each kind is a member of its own, and exactly one of them is written ([API-305](#values-and-representations)). `oneOf` appears only to say that exactly one of such a set of members is present, its branches differing in `required` alone; `discriminator` is not used. | Rulebook "One spelling per field"; OpenAPI 3.1.2 §4.8.25 (a `discriminator` changes no validation, and readers differ in what they make of it) | lint |
-| API-023 | MUST | The document declares its means of authentication in `components.securitySchemes` and requires them by a top-level `security`: a scheme of type `mutualTLS` for the client certificate ([API-1102](#security)), and an `http` scheme only for a bound token ([API-1103](#security)), `DPoP` or `Bearer` for a certificate-bound one. No scheme of type `apiKey` and no `http` scheme `basic` is declared. An operation open without a credential ([API-1101](#security)) says so with `security: []`, and no other operation does. | OpenAPI 3.1.2 §4.8.27; RFC 9449 §7.1; RFC 8705 | lint, fuzz |
+| API-022 | MUST NOT | A member whose value may be one of several kinds of object is not described by `oneOf` with a `discriminator`: each kind is a member of its own, and exactly one of them is written ([API-305](#values-and-representations)). `oneOf` appears only to say that exactly one of such a set of members is present, its branches differing in `required` alone; `discriminator` is not used. | Rulebook "One spelling per field"; OpenAPI 3.2, the Discriminator Object **[source check]** (a `discriminator` changes no validation, and readers differ in what they make of it) | lint |
+| API-023 | MUST | The document declares its means of authentication in `components.securitySchemes` and requires them by a top-level `security`: a scheme of type `mutualTLS` for the client certificate ([API-1102](#security)), an `http` scheme only for a bound token ([API-1103](#security)), `DPoP` or `Bearer` for a certificate-bound one, and for SCIM's access token, the owner's exception ([API-1304](#dialects)), a scheme of type `oauth2` with the `clientCredentials` flow alone, whose `tokenUrl` is atomos's token endpoint, required by a dialect's own operations and by no other. No scheme of type `apiKey` or `openIdConnect`, no `http` scheme `basic` and no other OAuth 2.0 flow is declared. An operation open without a credential ([API-1101](#security)) says so with `security: []`, and no other operation does. | OpenAPI 3.2, the Security Scheme Object **[source check]**; RFC 9449 §7.1; RFC 8705; Q-419 (SCIM's token, [API-1304](#dialects)) | lint, fuzz |
 
 ## The resource model
 
@@ -216,15 +225,15 @@ and an API's JSON reads one language (Q-355: "`snake_case` as in the YAML").
 | ID | Level | Rule | Source | Check |
 | --- | --- | --- | --- | --- |
 | API-200 | MUST | Every JSON member name, query parameter, collection identifier, custom-method verb and `operationId` is English words in `snake_case`, lowercase ASCII letters and digits joined by single underscores, beginning with a letter: `^[a-z][a-z0-9]*(_[a-z0-9]+)*$`. | Rulebook "Words"; Q-355; Zalando #118, #130 | lint |
-| API-201 | MUST | A name is a whole word, never an abbreviation, except where the abbreviation is the thing's own name, as the rulebook allows (`dns`, `dhcp`, `vlan`, `mac`, `ssh`, `tls`, `url`, `vm`, ...); of the standard fields this is `uuid` alone, RFC 9562's name for the value it holds. The entity tag is `entity_tag`, the trace `trace`. | Rulebook "Words" | lint |
-| API-202 | MUST | One word for one thing, everywhere: a field takes the word the rulebook's glossary gives -- `name`, `address`, `network`, `port`, `from`, `to`, `reachable_from`, `user`, `command`, `timeout`, `every`, `at`, `keep`, `size`, `description` -- and never a word the glossary refuses for it (`id`, `ip`, `source`, `interval`, `retention`, `comment`, ...). | Rulebook "The glossary" | lint |
-| API-203 | MUST | Spelling is the project's British English (`cancelled`, `licence`, `authorisation` in prose and names); a name another specification fixes -- an HTTP field (`Authorization`), a SCIM attribute (`userName`), a CloudEvents attribute (`specversion`) -- keeps its owner's spelling. | CONTRIBUTING §5d rule 15; Rulebook "Words"; Zalando #103 (overridden, see conflicts) | lint |
-| API-204 | MUST | A yes/no field names the property positively (`locked`, `primary`, `mirrored`): never `is_`, `has_`, `enable_`, `disable_`, `no_`, `use_`. | Rulebook "Yes, no, or one of several"; AIP-140 (no `is` prefix); Azure "DO NOT use 'is' prefix" (ConsiderationsForServiceDesign) | lint |
+| API-201 | MUST | A name is a whole word, never an abbreviation, except where the abbreviation is the thing's own name, as the rulebook allows (`dns`, `dhcp`, `vlan`, `mac`, `ssh`, `tls`, `url`, `vm`, ...); of the standard fields this is `uuid` alone, RFC 9562's name for the value it holds. The entity tag is `entity_tag`, the trace `trace`. | Rulebook "Words" | review |
+| API-202 | MUST | One word for one thing, everywhere: a field takes the word the rulebook's glossary gives -- `name`, `address`, `network`, `port`, `from`, `to`, `reachable_from`, `user`, `command`, `timeout`, `every`, `at`, `keep`, `size`, `description` -- and never a word the glossary refuses for it (`id`, `ip`, `source`, `interval`, `retention`, `comment`, ...). | Rulebook "The glossary" | review |
+| API-203 | MUST | Spelling is the project's British English (`cancelled`, `licence`, `authorisation` in prose and names); a name another specification fixes -- an HTTP field (`Authorization`), a SCIM attribute (`userName`), a CloudEvents attribute (`specversion`) -- keeps its owner's spelling. | CONTRIBUTING §5d rule 15; Rulebook "Words"; Zalando #103 (overridden, see conflicts) | review |
+| API-204 | MUST | A yes/no field names the property positively (`locked`, `primary`, `mirrored`): never `is_`, `has_`, `enable_`, `disable_`, `no_`, `use_`. | Rulebook "Yes, no, or one of several"; AIP-140 (no `is` prefix); Azure "DO NOT use 'is' prefix" (ConsiderationsForServiceDesign) | review |
 | API-205 | MUST | Where a yes/no would hide a third answer, the field is an enumeration that names the values. | Rulebook "Yes, no, or one of several" | review |
 | API-206 | MUST | An enumeration's values are `snake_case` English words (`running`, `succeeded`, `cancelled`); a term of another specification keeps its owner's spelling. There is no `unspecified` value: an absent field means its documented default, and a field without a safe default is required. A problem's `code` is no enumeration of this rule: it is an identifier of the catalogue of errors, in the catalogue's own grammar ([API-502](#errors)). | Rulebook "Words", "Present, absent, empty"; AIP-126, Zalando #240 (overridden, see conflicts); decision 0042 | lint |
 | API-207 | MUST | A field holding a reference is named for what it refers to -- `person`, `group`, `device`, `network` -- and the plural for a list of them; or for the relation, where the relation is the point (`member_of`, `reachable_from`). | Rulebook "References" | review |
-| API-208 | MUST | An instant or a day is named for the event as the configuration names it, a past participle or the verb: `created`, `updated`, `deleted`, `expires`, `started`, `finished`. Never a `_at`, `_time`, `_date` or `_timestamp` suffix. | Rulebook "The glossary", the configuration's `created` and `expires` ([the schema](../schema/README.md)); AIP-142, Zalando #235 (overridden, see conflicts) | lint |
-| API-209 | MUST | A quantity names what it counts or measures, and its unit is in its value, never in its name: `size: "8GiB"`, `timeout: "30s"`; a count is a plural noun or ends in `count` where the plural alone would name the things themselves (`member_count`). | Rulebook "Values"; AIP-141 (overridden in its unit suffixes, see conflicts) | lint, review |
+| API-208 | MUST | An instant or a day is named for the event as the configuration names it, a past participle or the verb: `created`, `updated`, `deleted`, `expires`, `started`, `finished`. Never a `_at`, `_time`, `_date` or `_timestamp` suffix. | Rulebook "The glossary", the configuration's `created` and `expires` ([the schema](../schema/README.md)); AIP-142, Zalando #235 (overridden, see conflicts) | review |
+| API-209 | MUST | A quantity names what it counts or measures, and its unit is in its value, never in its name: `size: "8GiB"`, `timeout: "30s"`; a count is a plural noun or ends in `count` where the plural alone would name the things themselves (`member_count`). | Rulebook "Values"; AIP-141 (overridden in its unit suffixes, see conflicts) | review |
 | API-210 | MUST | A path segment is a collection identifier, a resource's name, or a custom method; never a verb (except a custom method's, after `:`), never a file extension, never an empty segment or a trailing slash, never `/api`, never a version. | AIP-122, AIP-136; Zalando #135, #136, #115 | lint |
 | API-211 | SHOULD | An HTTP field atomos defines is avoided where a registered one says the thing; one that must be defined is named in letters, digits and hyphens, beginning with a letter, each word capitalised as the registered fields are (`Idempotency-Key`), and never with an `X-` prefix. | RFC 9110 §16.3.1, §16.3.2.1 (letters, digits and hyphens; no `X-`); RFC 6648; Zalando #132; builder (the capitals, since field names are case-insensitive, RFC 9110 §5.1) | lint |
 
@@ -307,7 +316,7 @@ and of §6's rule that an error quotes no value a secret could be.
 
 ```json
 {
-  "type": "https://atomos.invalid/problems/precondition-failed",
+  "type": "https://atomos.ts13.de/problems/precondition-failed",
   "title": "The resource was changed since it was read",
   "status": 412,
   "detail": "The person was changed after the entity tag the request carries was read. Read the person again, apply the change to what it is now, and send the request with the new entity tag.",
@@ -318,7 +327,7 @@ and of §6's rule that an error quotes no value a secret could be.
 
 ```json
 {
-  "type": "https://atomos.invalid/problems/invalid-request",
+  "type": "https://atomos.ts13.de/problems/invalid-request",
   "title": "The request has values that are not valid",
   "status": 422,
   "detail": "Two members of the request are not valid; each is named below.",
@@ -348,7 +357,7 @@ and of §6's rule that an error quotes no value a secret could be.
 | API-504 | MUST NOT | A problem quotes no value other than that of a member the schema does not mark as a secret or as personal data ([API-1115](#security)), and never a credential, a header's value, a stack trace, an internal path, a query or a library's message. | RFC 9457 §5; Zalando #177; CONTRIBUTING §6 ("the place, not the text") | fuzz, review |
 | API-505 | MUST | Every problem carries `trace`, the trace identifier of the request ([Observability](#observability)), so that the server's log of it can be found. | builder; W3C Trace Context (adopted by API-1200) | fuzz |
 | API-506 | MUST | A client identifies a problem by its `type`, and the problem's `code` is the `type`'s last segment ([API-502](#errors)), so that the two never disagree; `title` and `detail` are for a person, and an API may improve their wording in any release. | RFC 9457 §3.1.1 (consumers MUST use `type` as the primary identifier), §3.1.3; builder | lint, review |
-| API-507 | MUST | The base of every `type` URI is one namespace, fixed for all of atomos (**the owner's to name**, see [Open points](#open-points)); until it is named, `https://atomos.invalid/problems/` stands for it, a domain that can never resolve ([RFC 6761] §6.4), and no API is released with it. | builder; RFC 6761 | lint |
+| API-507 | MUST | The base of every `type` URI is `https://atomos.ts13.de/problems/`, in atomos's one namespace, its domain as `atomos-namespace` spells it, the same for every API of atomos; no description spells another. | Q-417; builder (the path `problems/`) | lint |
 | API-508 | MUST | `title` and `detail` are in the project's British English, and every problem carries `Content-Language: en-GB`; the language is not negotiated, and `Accept-Language` is ignored. A client that shows a problem in another language translates it by its `type`. | RFC 9457 §1 (negotiation allowed, not required); RFC 9110 §12.5.4, §8.5; CONTRIBUTING §5d rule 15; builder | fuzz |
 
 ## Concurrency
@@ -448,21 +457,21 @@ position as each event's id (Q-354). Each event is a CloudEvent (M9.18).
 ```text
 id: 7f3a9c-000000000000412a
 event: change
-data: {"specversion":"1.0","id":"7f3a9c-000000000000412a","source":"https://management.example.org/","type":"invalid.atomos.person.updated","subject":"ada","time":"2026-12-13T14:05:31Z","datacontenttype":"application/json","data":{"name":"ada","entity_tag":"\"kq3Vx9Lw\""}}
+data: {"specversion":"1.0","id":"7f3a9c-000000000000412a","source":"https://management.example.org/","type":"de.ts13.atomos.person.updated","subject":"ada","time":"2026-12-13T14:05:31Z","datacontenttype":"application/json","data":{"name":"ada","entity_tag":"\"kq3Vx9Lw\""}}
 ```
 
 | ID | Level | Rule | Source | Check |
 | --- | --- | --- | --- | --- |
 | API-820 | MUST | The stream is `GET /events` answering `text/event-stream` as the WHATWG's Server-Sent Events define it; each event's `id` is the position in the ledger of the change it reports, and the stream is in the ledger's order. | Q-354; WHATWG HTML §9.2 | lint, fuzz |
 | API-821 | MUST | A client that reconnects sends `Last-Event-ID` with the last position it read, and gets every event after it, none twice and none missed; a position the server no longer holds is answered `410 Gone` with the problem `position-expired`, and the client reads the collections afresh. A position of another epoch of the ledger (after a restore) is answered alike. | Q-354; WHATWG HTML §9.2; M9.18 (epochs); builder | fuzz |
-| API-822 | MUST | Each event's `data` is one CloudEvent 1.0 in its JSON form: `id` the ledger position; `source` the API's root as an absolute URI; `type` the reverse-DNS form of atomos's namespace ([API-507](#errors)), then the kind and the change (`invalid.atomos.person.created`, `.updated`, `.deleted` while the stand-in holds); `subject` the resource's bare name, the kind being in `type` ([API-132](#the-resource-model)); `time` the instant of the change. Its own `data` holds the resource's `name`, its new `entity_tag` and, for a child resource, the reference to its parent, never the whole record unless the description says so. | CloudEvents 1.0.2 (`source` an absolute URI RECOMMENDED; `type` prefixed by a reverse-DNS name, SHOULD), adopted by M9.18; M9.18 | lint, fuzz |
+| API-822 | MUST | Each event's `data` is one CloudEvent 1.0 in its JSON form: `id` the ledger position; `source` the API's root as an absolute URI; `type` the reverse-DNS form of atomos's namespace, `de.ts13.atomos.` as `atomos-namespace` spells it, then the kind and the change (`de.ts13.atomos.person.created`, `.updated`, `.deleted`); `subject` the resource's bare name, the kind being in `type` ([API-132](#the-resource-model)); `time` the instant of the change. Its own `data` holds the resource's `name`, its new `entity_tag` and, for a child resource, the reference to its parent, never the whole record unless the description says so. | CloudEvents 1.0.2 (`source` an absolute URI RECOMMENDED; `type` prefixed by a reverse-DNS name, SHOULD), adopted by M9.18; M9.18; Q-417 | lint, fuzz |
 | API-823 | MUST | A client sees the events of exactly the resources it may read; an event of a resource it may not read is left out, and nothing in the stream says it was. | builder (security); Q-354 (scoped) | fuzz |
 | API-824 | MUST | The server sends a comment line at least every 15 seconds while nothing happens, and a `retry:` field, in milliseconds, when the stream opens; it closes a stream at the latest after an hour, so that a credential that expired is asked again. | WHATWG HTML §9.2.7 (a comment "every 15 seconds or so"); builder (the hour) | fuzz |
 | API-825 | MUST | `type` values of CloudEvents keep their spelling across releases: renaming one is a breaking change. | Zalando #106; builder | diff |
 | API-827 | MUST | A subject holds at most 8 open streams at once, and a further one is refused with `429` ([API-901](#behaviour-under-load)). The server holds at most 1000 events or 1 MiB unsent per stream; a stream whose reader falls further behind is closed, and the client resumes with `Last-Event-ID`, losing nothing ([API-821](#the-event-stream)). The description states both bounds. | CONTRIBUTING §12; builder (the figures) | fuzz |
 | API-828 | MUST | An event's `data` changes compatibly within a major version, by the diff's rules for a response ([API-1003](#versioning-and-compatibility), [API-1004](#versioning-and-compatibility)), and incompatibly only in a new major version. `dataschema` is not sent: the description served at `/openapi.json` ([API-017](#the-description)) holds the schema of every event's `data`, and the API's major version is the version of each. | CloudEvents 1.0.2 (`dataschema` OPTIONAL); CloudEvents Primer, "Versioning of CloudEvents"; Zalando #106 | diff |
 | API-829 | MUST NOT | No native API offers webhooks or any other call from the server to an address a client names: whoever follows changes reads the stream. The OpenAPI document has no `webhooks` and no `callbacks`. | Q-354 (the stream serves whoever follows changes); builder (a call to an address a client names exposes the server to request forgery, OWASP API Security Top 10 2023, API7) | lint |
-| API-826 | MUST | The event stream is described in the OpenAPI document as a `text/event-stream` response of `GET /events`, each CloudEvent's own `data` by a schema per `type` under `components`, so that the lint, the diff and the CLI read the events as they read the resources. | Q-354; builder (OpenAPI 3.1 has no item schema for a stream of events, 3.2 has; see [Open points](#open-points)) | lint, diff |
+| API-826 | MUST | The event stream is described in the OpenAPI document as a `text/event-stream` response of `GET /events` whose media type describes each event by its `itemSchema` -- the event's `id`, `event` and `data`, all three required, the `data` a string, as Server-Sent Events carry text, of `contentMediaType` `application/cloudevents+json`, the CloudEvent in its JSON form, whose `contentSchema` refers to the component that is the CloudEvent -- and never the stream by a whole `schema`; each CloudEvent's own `data` is a schema per `type` under `components`, so that the lint, the diff and the CLI read the events as they read the resources. | Q-354; Q-418; OpenAPI 3.2, the Media Type Object's `itemSchema` and its sequential media types **[source check]**; WHATWG HTML §9.2 (an event's `data` is text); JSON Schema 2020-12 Validation §8 (`contentMediaType`, `contentSchema`); CloudEvents' JSON Event Format (`application/cloudevents+json`) **[source check]** | lint, diff |
 
 ## Behaviour under load
 
@@ -519,13 +528,13 @@ practice.
 | --- | --- | --- | --- | --- |
 | API-1100 | MUST | Every native API is served over TLS 1.3 alone, by OpenSSL, with a certificate of atomos CA; there is no plaintext listener, not even a redirect. | Q-202 (TLS 1.3 only); Q-204, Q-363 (OpenSSL); CONTRIBUTING §12; RFC 8446; RFC 9325 | system, review |
 | API-1101 | MUST | Every request is authenticated, except `GET /`, `GET /openapi.json` and the API catalogue; there is no anonymous access to a resource. | CONTRIBUTING §12; Zalando #104 | lint, fuzz |
-| API-1102 | MUST | A client authenticates with a certificate, never a password (Q-264): an administrator by the session certificate `atomos login` obtains, a third party by a client certificate of atomos CA bound to its registered client and its scopes (M9.17). | Q-264; Q-353; M9.17; RFC 8446 §4.4.2 | system, review |
-| API-1103 | MUST NOT | A bearer credential alone is not accepted: where a token is used, it is bound to the client's key -- certificate-bound ([RFC 8705]) or by proof of possession ([RFC 9449]) -- so that a copied token cannot be used without that key. | RFC 9700 §2.2.1; RFC 8705; RFC 9449; Q-264 | system, review |
+| API-1102 | MUST | A client authenticates with a certificate, never a password (Q-264): an administrator by the session certificate `atomos login` obtains, a third party by a client certificate of atomos CA bound to its registered client and its scopes (M9.17). SCIM's provisioning client is the one exception, by the owner's decision ([API-1304](#dialects)). | Q-264; Q-353; M9.17; RFC 8446 §4.4.2 | system, review |
+| API-1103 | MUST NOT | A bearer credential alone is not accepted: where a token is used, it is bound to the client's key -- certificate-bound ([RFC 8705]) or by proof of possession ([RFC 9449]) -- so that a copied token cannot be used without that key. SCIM's access token is the one exception, by the owner's decision ([API-1304](#dialects)). | RFC 9700 §2.2.1; RFC 8705; RFC 9449; Q-264; Q-419 (the exception) | system, review |
 | API-1104 | MUST | A change that extends somebody's rights or reaches the vault carries a signature of the administrator's personal key over the request, as an HTTP Message Signature ([RFC 9421]): its covered components `@method`, `@target-uri`, `content-digest` ([RFC 9530]) and, where sent, `idempotency-key`; its parameters `created`, `expires` at most 300 seconds after `created`, a `nonce` of at least 128 random bits, `keyid` and `alg` `ed25519`. The server checks it against the key the configuration lists and accepts it only while its own clock lies between `created` less 60 seconds and `expires`, and only once: it keeps every nonce until its signature's `expires` has passed. A request without such a signature, or with one that is not valid, expired or seen before, is refused with `403` and the problem `signature-required`, `signature-invalid` or `signature-replayed`. | M9.17 (fresh signatures); decisions 0057, 0060 (Ed25519); RFC 9421 §2.3, §3.2.1 (maximum age, expiry, unique nonce), §3.3.6, §7.2.2 (replay); RFC 9530; builder (the form and the figures) | fuzz, review |
 | API-1105 | MUST | Authorisation follows the configuration alone: a right exists only by a role the configuration declares (Q-356), every method states in the description the right it requires, and every request is checked against it before anything is read. | Q-356; Zalando #105; AIP-211 | lint, fuzz |
 | API-1106 | MUST | Every change, every read of a secret and every refusal for want of a right is written to the ledger, with who, what, when and the request's trace. | Q-354 (audited), Q-393 (vault reads logged), Q-356 | review, fuzz |
-| API-1107 | MUST NOT | No secret, credential or token is ever in a path or a query string, and no personal data in a query string, where logs and proxies keep them; a path holds personal data only as a resource's own name, which no log line records ([API-1201](#observability)). | CONTRIBUTING §12; RFC 9110 §17.9; Q-393 | lint, review |
-| API-1108 | MUST | A member that holds a secret is `writeOnly` in the description, and no representation, problem, event or log line repeats it. | OpenAPI 3.1; CONTRIBUTING §6 | lint, fuzz |
+| API-1107 | MUST NOT | No secret, credential or token is ever in a path or a query string, and no personal data in a query string, where logs and proxies keep them, SCIM's filter alone excepted ([API-1305](#dialects)); a path holds personal data only as a resource's own name, which no log line records ([API-1201](#observability)). | CONTRIBUTING §12; RFC 9110 §17.9; Q-393; Q-419 (the exception) | lint, review |
+| API-1108 | MUST | A member that holds a secret is `writeOnly` in the description, and no representation, problem, event or log line repeats it -- but the answer of the custom method whose purpose is to hand it over ([API-1113](#security)), whose schema is a component of its own. | OpenAPI 3.2 (`writeOnly`, JSON Schema 2020-12 Validation §9.4); CONTRIBUTING §6 | lint, fuzz |
 | API-1109 | MUST NOT | No native API answers Cross-Origin Resource Sharing: there is no browser client (Q-358), and a request with `Origin` gets no `Access-Control-*` field. | Q-358; builder | fuzz |
 | API-1110 | MUST | Every request body, parameter and header is read by a parser that is a pure `read` function and fuzzed (CONTRIBUTING §5d rule 17, §7); the API's whole surface is fuzzed from its description. | CONTRIBUTING §7; Q-355 | fuzz |
 | API-1111 | MUST | Requests from a machine outside the project's networks reach only the restricted tier the description marks: no method that changes rights or reaches secrets answers there. | M9.17 (a restricted tier from a foreign machine) | review, system |
@@ -562,12 +571,21 @@ the kinds of the native API and their records, never onto records of its own
 (API-002), and every change through it is a change of the same record, in
 the same ledger.
 
+SCIM is served fully by its standard, so that every identity provider
+provisions through it (Q-419, F39); no one provider is a target in itself.
+Two parts of RFC 7644 that [Security](#security) forbids are the owner's
+accepted exceptions, each made safe as the decision says
+([API-1304](#dialects), [API-1305](#dialects)), and SCIM as a whole stays
+off unless the configuration declares it ([API-1301](#dialects)).
+
 | ID | Level | Rule | Source | Check |
 | --- | --- | --- | --- | --- |
-| API-1300 | MUST | A dialect's endpoints follow its RFCs in everything they specify -- path and version, names, media types, methods, status codes and errors, paging, filtering -- and no rule of this page outside [Security](#security), [Behaviour under load](#behaviour-under-load) and [Observability](#observability) applies to them. They are described in the API's OpenAPI document under their own tag, which the lint holds to those three sections alone. | Q-355; RFC 7643; RFC 7644 | lint |
+| API-1300 | MUST | A dialect's endpoints follow its RFCs in everything they specify -- path and version, names, media types, methods, status codes and errors, paging, filtering -- and no rule of this page outside [Security](#security), [Behaviour under load](#behaviour-under-load) and [Observability](#observability) applies to them. They are described in the API's OpenAPI document under their own tag, of `kind` `dialect`, and their paths below the dialect's base, SCIM's `/scim/v2/`; the lint holds them to those three sections alone. | Q-355; RFC 7643; RFC 7644; OpenAPI 3.2, the Tag Object's `kind` **[source check]** | lint |
 | API-1301 | MUST | A dialect is declared, off by default, scoped and audited: the configuration switches it on, the client that uses it has its own credential with its own scopes, and each change through it is in the ledger as the dialect's. | Q-354 | fuzz, review |
 | API-1302 | MUST | [Security](#security), [Behaviour under load](#behaviour-under-load) and [Observability](#observability) bind a dialect wholly. Where its RFC requires what a rule of these sections forbids, the part is not offered until the owner decides the conflict, and the part and the rule are named in [Open points](#open-points); where its RFC offers a choice, these sections choose. An ETag the dialect offers is honoured as its RFC says. | Q-355; CONTRIBUTING §11a, §12; RFC 7644 §3.14 | review, fuzz |
 | API-1303 | MUST | Where a dialect's RFCs leave a choice of paging, the cursor form is offered ([RFC 9865] for SCIM), and index paging only where the RFC requires it; this is a choice among the RFC's own forms, made under [Behaviour under load](#behaviour-under-load), since a cursor costs the server the same on every page. | Q-355 (cursor); RFC 9865 | review, fuzz |
+| API-1304 | MUST | SCIM accepts an OAuth 2.0 access token by the client-credentials grant, sent as a `Bearer` token ([RFC 6750]), as the owner's exception to [API-1102](#security) and [API-1103](#security); the description declares it as an `oauth2` scheme with the `clientCredentials` flow alone, its `tokenUrl` atomos's token endpoint, and the dialect's operations alone require it ([API-023](#the-description)). The identity provider holds the client secret, and atomos only a verifier of it, in the TPM-sealed vault. An access token lives minutes, is scoped to SCIM alone, is shown once, and can be rotated and revoked; every one issued, used, rotated or revoked is in the ledger. | Q-419; RFC 6749 §4.4; RFC 7644 §2 | fuzz, review |
+| API-1305 | MUST | SCIM's `filter` is accepted in the query string of a `GET` ([RFC 7644] §3.4.2.2), as the owner's exception to [API-1107](#security), beside `POST /.search`; a request's log line records its path alone, never the query string ([API-1201](#observability)), and no other part of SCIM puts personal data in a URL. | Q-419; RFC 7644 §3.4.2.2, §3.4.3 | fuzz, review |
 
 ## The checks
 
@@ -576,13 +594,89 @@ the description -- and every rule above names which of them holds it; the
 system tests hold what only a booted machine shows. What they are, and where
 they are to be built:
 
-- **The lint** reads an OpenAPI 3.1 document and checks every rule whose
-  check is `lint`. It reports each finding with the rule's ID, the JSON
-  Pointer into the document, what was expected and what was found, and what
-  to do -- CONTRIBUTING §6's shape. It reads this page's tables too, and
-  fails when a rule marked `lint` has no implementation or an implementation
+- **The lint** reads every OpenAPI 3.2 document of the workspace -- each
+  file named `openapi.json` under `crates/` and `docs/api/` -- and checks
+  every rule whose check is `lint`. It reports each finding with the rule's
+  ID, the JSON Pointer into the document, what was expected and what was
+  found, and what to do -- CONTRIBUTING §6's shape:
+  `API-701 at '/components/schemas/person_page': expected ..., found ...; ...`.
+  It reads this page's tables too, as it is built with them, and fails
+  when a rule marked `lint` has no implementation or an implementation
   names a rule that is not here, so that the standard and its check cannot
-  drift apart (roadmap M0.2, the rule registry).
+  drift apart (roadmap M0.2, the rule registry). It is built (2026-12-25) and lives in two places:
+  - **`atomos-openapi`** reads a document: an I-JSON text, a member named
+    twice refused, into a typed model of the **profile** -- the objects
+    and members of OpenAPI 3.2 and the JSON Schema 2020-12 keywords this
+    page's rules use, each with the JSON Pointer it was read at. What the
+    standard forbids has no place in the model, and the reader refuses it
+    where it stands, by its rule: `webhooks` and `callbacks`
+    ([API-829](#the-event-stream)), `put` outside a dialect
+    ([API-106](#the-resource-model)), `options`, `trace`, `query` and
+    `additionalOperations` ([API-105](#the-resource-model)), a
+    `discriminator` ([API-022](#the-description)), a scheme of type
+    `apiKey` or `openIdConnect`, an `http` scheme other than `Bearer` or
+    `DPoP` and an `oauth2` flow other than `clientCredentials`
+    ([API-023](#the-description)), `format: duration`
+    ([API-020](#the-description)), an extension this page does not name
+    ([API-012](#the-description)), a `pattern` that is no ECMA-262
+    pattern the workspace's matcher reads, and every other member the
+    profile does not read ([API-010](#the-description)). A native API's
+    parameter is refused by its name where the name is for what this page
+    forbids, as `put` is: `offset`, `skip`, `page`, `page_number` and
+    `start` ([API-704](#collections-pagination-filtering-ordering)),
+    `fields`, `read_mask`, `select`, `expand`, `embed` and `view`
+    ([API-708](#collections-pagination-filtering-ordering)), `version`,
+    `api_version` and `api-version`
+    ([API-1001](#versioning-and-compatibility)), and `show_deleted`, with
+    a path whose custom method is `:undelete`
+    ([API-144](#the-resource-model)); a dialect's paths speak their RFC's
+    names, and are read with them. The extensions are
+    `x-atomos-departure`, an array of objects `{"rule": "API-<n>",
+    "reason": "..."}` on a path, an operation or a schema;
+    `x-atomos-immutable` and `x-atomos-personal-data`, `true` on a schema;
+    and `x-api-id` and `x-audience` in `info`.
+  - **`atomos-conformance`**'s rule `Q-355 lint`, in
+    `crates/atomos-conformance/src/api/`, holds the document the reader
+    returns to every other `lint` rule, one check per rule or per few
+    related ones, and holds the registry. It is a rule of the repository
+    like any other, so stage 1 runs it with the others: locally
+    `cargo xtask ci lint` (or `cargo test --locked -p atomos-conformance`
+    for its own tests). The breaker table of its tests edits the example
+    once per rule and asserts that the rule's ID and pointer are found.
+
+  The example [docs/api/example/openapi.json](example/openapi.json) is a
+  small API written to this page -- people, their long-running operations
+  and the event stream -- which the lint holds like every other document
+  and which keeps every rule; a new API starts from it. A dialect's
+  operations carry a tag of `kind` `dialect` and stand below its base
+  ([API-1300](#dialects)): the lint holds them to Security, Behaviour under
+  load and Observability, and reads their RFC's own forms -- SCIM's `PUT`,
+  its names, its `filter` in the query string ([API-1305](#dialects)).
+  The rules of a name's words -- whole words, the glossary's word, British
+  spelling, a yes/no field named positively, an instant named for its
+  event, a quantity without its unit ([API-201](#names) to
+  [API-204](#names), [API-208](#names), [API-209](#names)) -- are held by
+  review: their positive form is the one dictionary of every name atomos
+  writes, the YAML's, the command line's, the code's and an API's ([decision
+  0279](../decisions/0279-the-rules-and-checks-of-the-test-strategy.md),
+  item 12.5; the owner's F6), and without it the only mechanical form is a
+  list of refused words, a scan decision 0279 admits as no new check
+  (section 2, class R). They become `lint` when the dictionary is built
+  (2026-12-25).
+  A `pattern` is ECMA-262's, as JSON Schema 2020-12 asks: the reader
+  reads it, and the lint matches an example against it, by
+  `atomos-ecmascript-pattern`, the workspace's one matcher of that
+  dialect, which CycloneDX's checker shares -- so that `\d`, `.` and `\s`
+  mean in the lint what they mean in a client generated from the
+  description. A match that takes more steps than it is granted is a
+  finding of the example held to it ([API-016](#the-description)), never a
+  pass. A string whose `contentMediaType` is JSON -- `application/json`, or
+  a type of the suffix `+json` such as `application/cloudevents+json` -- is
+  decoded and held to its `contentSchema`, as an event's `data` is. A
+  component a request reaches is judged as the request's, closed at every
+  depth and in its enumerations, as [API-306](#values-and-representations)
+  derives a request's schemas; the rules of a response's schema read the
+  components only responses reach.
 - **The diff** compares an API's document with the last release's, classes
   every difference by [API-1003](#versioning-and-compatibility) and
   [API-1004](#versioning-and-compatibility), and fails on a breaking one
@@ -612,9 +706,11 @@ each to get its check when the program it needs exists:
   deprecated; the diff holds it once the release's golden file records that
   day beside the document ([API-1007](#versioning-and-compatibility)).
 
-Where in the workspace they live is not decided yet: CONTRIBUTING §5 names
-no crate for them, and their place is written there before the first line of
-them is. Until they are built, the docs stage holds the form of this page:
+The lint's place is written above and in CONTRIBUTING §5. The diff, the
+fuzzing and the system tests read a document by the same reader,
+`atomos-openapi`; where each of them lives is written in CONTRIBUTING §5
+before the first line of it is (roadmap M0.35). Beside the lint, the docs
+stage holds the form of this page:
 every rule row has an identifier used once, a level of BCP 14 or
 `withdrawn`, a source and a check of the five kinds, and every rule the page
 names is one of its rows (the rule Q-355 of `atomos-conformance`, which
@@ -662,7 +758,7 @@ gives to the builder, decided by what is best and most usual.
 | C-32 | Deleting what does not exist | RFC 9110 permits `200`, `202`, `204`, `404` | -- | `NOT_FOUND` (AIP-135) | `204` even for a resource that does not exist, never `404` (DO) | `404`, or `410` when it was deleted (#148) | `204`; `404` for one that does not exist (API-137) | AIP (rank 3) over Azure: a delete that says it deleted what was never there tells the client something false, and the ledger records only what happened |
 | C-33 | Event attribute names | CloudEvents: lowercase letters and digits (`specversion`) | a term of its owner's keeps its owner's spelling | -- | -- | -- | CloudEvents' spelling inside the envelope (API-822) | A normative specification (rank 1), with the rulebook's own exception |
 | C-34 | SCIM's media type, names, methods, errors, paging, version | RFC 7643, RFC 7644: `application/scim+json`, `camelCase`, `PUT` and `PatchOp`, `400` with a `scimType`, index paging, `/v2` in the path; RFC 9865: cursor paging | `snake_case` | -- | -- | -- | SCIM literally, bound only by Security, Behaviour under load and Observability; cursor where RFC 9865 gives it (API-1300, API-1302, API-1303) | RFC (rank 1): a dialect follows its RFC literally (Q-355) |
-| C-35 | Bearer tokens | RFC 6750 bearer; RFC 9700 recommends sender-constrained tokens | across the network a certificate, never a password (Q-264) | -- | -- | OAuth 2.0 with scopes (#104, #105) | sender-constrained only (API-1103) | RFC 9700 (rank 1) with Q-264 |
+| C-35 | Bearer tokens | RFC 6750 bearer; RFC 9700 recommends sender-constrained tokens | across the network a certificate, never a password (Q-264) | -- | -- | OAuth 2.0 with scopes (#104, #105) | sender-constrained only (API-1103); SCIM's client-credential token the owner's exception (API-1304) | RFC 9700 (rank 1) with Q-264; the owner's Q-419 for SCIM |
 | C-36 | An open enumeration in the description | JSON Schema's `enum` is closed | -- | -- | `x-ms-enum` with `modelAsString` | `examples` and the marker `[Extensible enum]` (#112, SHOULD); `x-extensible-enum` historic, by the rule's note "until October 2025", by the changelog since 2025-11-27 | `examples` and the marker in the resource schema, a closed `enum` in the derived request schemas (API-1006) | Zalando (rank 5, its domain: compatibility); a closed `enum` in a response would make a client generated from it refuse a value added later |
 | C-37 | A create or an update that takes long | RFC 9110 permits `202` for any method | -- | a method that may take long should return an operation, and Create, Update and Delete may (AIP-151) | no long-running create through `POST`, no long-running `PATCH` (DO NOT) | a job resource (#253) | any method may be long-running, by its description (API-800, API-801) | AIP (rank 3, the resource model); Azure's rule follows from its `PUT` create, which atomos does not use (API-106) |
 | C-38 | An output-only member in a request | -- | a field that does nothing where it is written is refused | cleared silently, no error (AIP-203) | -- | ignored or rejected, documenting a rejection suggested (#252) | refused with `422` (API-131) | Rulebook (rank 2) over AIP; the cost, that a representation read cannot be sent back whole, is none under merge patch, which sends what changes |
@@ -714,7 +810,7 @@ define or describe.
 [RFC 8631]: https://www.rfc-editor.org/rfc/rfc8631
 [RFC 9727]: https://www.rfc-editor.org/rfc/rfc9727
 [RFC 8615]: https://www.rfc-editor.org/rfc/rfc8615
-[RFC 6761]: https://www.rfc-editor.org/rfc/rfc6761
+[RFC 6750]: https://www.rfc-editor.org/rfc/rfc6750
 [RFC 8705]: https://www.rfc-editor.org/rfc/rfc8705
 [RFC 9449]: https://www.rfc-editor.org/rfc/rfc9449
 [RFC 9421]: https://www.rfc-editor.org/rfc/rfc9421
@@ -752,10 +848,10 @@ define or describe.
 | [RFC 8705], mutual-TLS client authentication and certificate-bound tokens; [RFC 9449], DPoP; RFC 9700, OAuth 2.0 Security BCP (January 2025) | Credentials |
 | [RFC 9421], HTTP Message Signatures; [RFC 9530], Digest Fields | Fresh signatures over a request |
 | [RFC 7643], [RFC 7644], SCIM 2.0; [RFC 9865], SCIM cursor paging (October 2025) | The SCIM dialect |
-| [RFC 6761], special-use domain names | `.invalid`, the stand-in namespace |
+| RFC 6749, OAuth 2.0, its client-credentials grant; [RFC 6750], bearer tokens | SCIM's access token, the owner's exception |
 | draft-ietf-httpapi-idempotency-key-header-09 (21 November 2026), a working-group draft, <https://datatracker.ietf.org/doc/draft-ietf-httpapi-idempotency-key-header/> | `Idempotency-Key` |
 | draft-ietf-httpapi-ratelimit-headers-12 (20 November 2026), a working-group draft, <https://datatracker.ietf.org/doc/draft-ietf-httpapi-ratelimit-headers/> | `RateLimit`, `RateLimit-Policy` |
-| OpenAPI Specification 3.1, its latest patch 3.1.2, <https://spec.openapis.org/oas/v3.1.2>, with JSON Schema 2020-12 | The description (Q-354) |
+| OpenAPI Specification 3.2, <https://spec.openapis.org/oas/v3.2.0>, and its patches -- 3.2.1 of 10 September 2026 the latest -- **[source check]**, with JSON Schema 2020-12 | The description (Q-354, Q-418) |
 | JSON Schema 2020-12 Validation, <https://json-schema.org/draft/2020-12/json-schema-validation> | `format`, among it `duration` |
 | W3C Trace Context, <https://www.w3.org/TR/trace-context/> | `traceparent`, `tracestate` |
 | WHATWG HTML, Server-sent events, <https://html.spec.whatwg.org/multipage/server-sent-events.html> | The event stream |
@@ -764,29 +860,14 @@ define or describe.
 
 ### Open points
 
-- **The namespace of atomos's identifiers** -- the base URI of every problem
-  `type` and the prefix of every CloudEvent `type` -- is the owner's to name
-  (API-507); `atomos.invalid` stands for it until then, and no API is
-  released with it.
-- **OpenAPI 3.2** was published on 19 September 2025, and 3.2.1 on 10
-  September 2026, after Q-354 named 3.1. It describes a stream of
-  Server-Sent Events natively -- the media type's `itemSchema`, `text/event-stream` among the sequential media types (§4.14) --
-  which API-826 has to approximate in 3.1. Whether the description moves to
-  3.2 is the owner's, since Q-354 names the version.
-- **SCIM's authentication** ([API-1302](#dialects)). RFC 7644 §2 allows
-  TLS client authentication and bearer tokens. Microsoft Entra ID's
-  provisioning client, by its SCIM tutorial of 15 September 2026, presents
-  only a bearer token -- long-lived, by OAuth 2.0 client credentials, or by
-  workload identity federation (an RFC 7523 assertion) -- and no client
-  certificate, which [API-1102](#security) and [API-1103](#security) refuse.
-  Until the owner decides, SCIM is offered only to a client that
-  authenticates by certificate.
-- **SCIM's filter in the query string** ([API-1302](#dialects)). Entra ID
-  looks up a user by `GET /Users?filter=userName eq "..."`, which puts
-  personal data in a query string, refused by [API-1107](#security). RFC
-  7644 §3.4.3 offers `POST /.search` for the same query, and filtering is
-  OPTIONAL by §3.4.2.2. Until the owner decides, the filter is accepted by
-  `POST /.search` alone.
+- **Decided.** Four points that stood here are the owner's decisions of
+  2026-12-13, written into the rules on 2026-12-25: the namespace of
+  atomos's identifiers, `atomos.ts13.de` and `de.ts13.atomos` (Q-417;
+  [API-507](#errors), [API-822](#the-event-stream)); OpenAPI 3.2, whose
+  `itemSchema` describes the event stream (Q-418; [API-010](#the-description),
+  [API-826](#the-event-stream)); and SCIM's access token and its filter in
+  the query string, which an identity provider such as Microsoft Entra ID
+  needs (Q-419; [API-1304](#dialects), [API-1305](#dialects)).
 - **The guidelines move.** Zalando's #112 changed its form in November 2025
   (its changelog dates the change 2025-11-27; the rule's own note says
   October) and AIP-157 its pattern in October 2026; each source is read again when an

@@ -20,6 +20,7 @@ use atomos_program_manifest::{
 
 use common::units::{directives, plain, unit_of};
 
+/// Verifies: REQ-PERM-16. Technique: partition. Oracle: specification.
 #[test]
 fn a_service_runs_as_a_user_of_its_own() {
     // The decision that makes every other hardening decision smaller: root is
@@ -32,6 +33,8 @@ fn a_service_runs_as_a_user_of_its_own() {
     assert!(!rendered.contains_key("PrivatePIDs"), "{rendered:?}");
 }
 
+/// Verifies: REQ-PERM-16, REQ-PERM-20, REQ-PERM-21, REQ-PERM-22. Technique: partition.
+/// Oracle: specification.
 #[test]
 fn root_is_one_of_the_cases_argued_here_said_in_the_unit_and_never_a_name() {
     let unit = unit_of(&Service::declared(ProgramManifest {
@@ -130,6 +133,8 @@ fn root_is_one_of_the_cases_argued_here_said_in_the_unit_and_never_a_name() {
     }
 }
 
+/// Verifies: REQ-PERM-23, REQ-PERM-22. Technique: exhaustive. Oracle: specification (every
+/// kind of unit: refused where it keeps running, its own PID namespace where it runs to its end).
 #[test]
 fn root_runs_only_what_runs_to_its_end() {
     // Root that keeps running is refused: the first process of a PID
@@ -166,6 +171,7 @@ fn root_runs_only_what_runs_to_its_end() {
     }
 }
 
+/// Verifies: REQ-PERM-24. Technique: decision-table. Oracle: specification.
 #[test]
 fn a_user_of_the_moment_says_why_it_leaves_nothing_behind() {
     let refused = |program: &ProgramManifest, rootfs: &mut Rootfs| {
@@ -361,6 +367,7 @@ fn a_user_of_the_moment_that_makes_nothing_and_an_account_that_makes_its_own_are
     )
     .expect("no script");
     let mut given = Rootfs::new();
+    let given_record = given.recorded();
     given
         .write(
             "/usr/lib/atomos/make",
@@ -368,7 +375,9 @@ fn a_user_of_the_moment_that_makes_nothing_and_an_account_that_makes_its_own_are
             0o755,
         )
         .expect("a writable tree");
-    let _ = given.take_changes();
+    let _ = given_record
+        .take_changes(&mut given)
+        .expect("in its record's custody");
     systemd::install(
         &mut given,
         atomos_modules::systemd::ID,
@@ -376,7 +385,11 @@ fn a_user_of_the_moment_that_makes_nothing_and_an_account_that_makes_its_own_are
     )
     .expect("a script the image was given");
     assert!(
-        !given.take_looked_at().paths.contains("usr/lib/atomos/make"),
+        !given_record
+            .take_looked_at(&mut given)
+            .expect("in its record's custody")
+            .paths
+            .contains("usr/lib/atomos/make"),
         "a script the step did not write is not read"
     );
 
@@ -397,6 +410,7 @@ fn a_user_of_the_moment_that_makes_nothing_and_an_account_that_makes_its_own_are
     }
 }
 
+/// Verifies: REQ-PERM-16. Technique: partition. Oracle: specification.
 #[test]
 fn a_named_account_is_rendered_for_a_service_that_owns_files() {
     let service = Service::declared(ProgramManifest {
@@ -536,13 +550,12 @@ fn a_unit_that_mounts_or_backs_off_where_it_may_not_is_refused() {
     }
 }
 
-/// Requirement: decisions 0067 and 0098, Q-300 -- a unit starts the
-/// machine again as it succeeds only with no command at all, as a oneshot,
-/// on a condition of systemd's. Technique: equivalence partitioning over
-/// each kind of command a unit has, the kind of unit, and no condition.
-/// Oracle: systemd.unit(5) (`SuccessAction=`, `OnSuccess=` on entering
-/// "inactive") and the measurement of 2026-12-23 on systemd 257 (a unit
-/// skipped by its `ExecCondition=` triggers both).
+/// Decisions 0067 and 0098, Q-300: a unit starts the machine again as it
+/// succeeds only with no command at all, as a oneshot, on a condition of
+/// systemd's. The cases: each kind of command a unit has, the kind of
+/// unit, and no condition; decided by systemd.unit(5) (`SuccessAction=`,
+/// `OnSuccess=` on entering "inactive") and measurement 0234 on systemd
+/// 257 (a unit skipped by its `ExecCondition=` triggers both).
 #[test]
 fn a_unit_that_starts_the_machine_again_with_a_command_or_on_nothing_is_refused() {
     for (service, named) in [
@@ -648,13 +661,13 @@ fn restarting_with(program: ProgramManifest) -> Service {
     }
 }
 
-/// Requirement: a unit starts the machine again as it succeeds only where
-/// no command of its own could decide otherwise -- systemd's condition
-/// alone does (decisions 0067 and 0098, Q-300). Technique: the one shape
-/// the builder takes, rendered, beside the refusals above. Oracle:
-/// systemd.unit(5) (`SuccessAction=`, `Condition*=`) and systemd.service(5),
-/// which takes a oneshot with `SuccessAction=` and no `ExecStart=`
-/// (`systemd-analyze verify`, systemd 257: measurement 0234).
+/// A unit starts the machine again as it succeeds only where no command of
+/// its own could decide otherwise -- systemd's condition alone does
+/// (decisions 0067 and 0098, Q-300). The case: the one shape the builder
+/// takes, rendered, beside the refusals above; decided by systemd.unit(5)
+/// (`SuccessAction=`, `Condition*=`) and systemd.service(5), which takes a
+/// oneshot with `SuccessAction=` and no `ExecStart=` (`systemd-analyze
+/// verify`, systemd 257: measurement 0234).
 #[test]
 fn a_unit_that_starts_the_machine_again_runs_nothing_and_starts_on_its_condition() {
     let unit = unit_of(&restarting());

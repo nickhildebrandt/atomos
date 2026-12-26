@@ -362,11 +362,11 @@ impl Debian {
         match &heard.asked {
             Asked::Remembered { why, .. } => println!(
                 "Debian's archive could not be asked ({why}): the parts booted are those of its \
-                 last answer here"
+               last answer here"
             ),
             Asked::Unknown { why, .. } => panic!(
                 "Debian's archive could not be asked ({why}), and has never answered here: there \
-                 are no parts to boot"
+               are no parts to boot"
             ),
             Asked::Nothing | Asked::Answered { .. } | Asked::Recorded { .. } => {}
         }
@@ -752,6 +752,15 @@ fn root_filesystem(big: &[u8]) -> Vec<u8> {
 /// failure could be either. `atomos-init` has its own test below. The
 /// squashfs is read from slot A of the disk the machine started from, the
 /// second partition, as its system is.
+///
+/// The disk's partitions are there once `insmod` of its driver returns,
+/// with nothing to wait for: the kernel loads a module, runs its init --
+/// which binds the driver to the disk, probed there and then, as
+/// `virtio_blk` asks for no asynchronous probe -- and only then returns;
+/// the probe adds the disk, which scans its partitions as it is added
+/// (`device_add_disk`), and each device's node is made by devtmpfs while
+/// the device is added, before that returns (`devtmpfs_create_node` waits
+/// for it).
 const GUEST: &str = r#"#!/bin/busybox sh
 B=/bin/busybox
 $B mount -t proc proc /proc
@@ -759,8 +768,6 @@ $B mount -t devtmpfs dev /dev
 $B insmod /modules/virtio_blk.ko.xz
 $B insmod /modules/squashfs.ko.xz
 $B insmod /modules/overlay.ko.xz
-n=0
-while [ ! -b /dev/vda2 ] && [ $n -lt 100 ]; do $B usleep 100000; n=$((n + 1)); done
 $B mkdir -p /mnt/lower /mnt/upper /mnt/merged
 $B mount -t squashfs -o ro /dev/vda2 /mnt/lower && echo 'PROBE mounted'
 echo "PROBE hostname $($B cat /mnt/lower/etc/hostname)"
@@ -777,6 +784,9 @@ $B mount -t overlay overlay -o lowerdir=/mnt/lower,upperdir=/mnt/upper/upper,wor
 echo written > /mnt/merged/etc/newfile && echo "PROBE overlay $($B cat /mnt/lower/etc/hostname)"
 $B cmp /mnt/merged/usr/share/big /reference/big && echo "PROBE merged identical"
 echo PROBE done
+# Stopped on the host's word, once it has read every line said before
+# (`Machine::finished_after`).
+read -r _ < /dev/console
 $B poweroff -f
 "#;
 
@@ -944,9 +954,9 @@ fn boot(at: &Path, disk: &Path) -> String {
             ..described(at)
         },
     );
-    // This guest powers itself off when its script is done, so what is waited
-    // for is the machine stopping rather than a line in the log.
-    let said = plain(&machine.finished(Timeout::Boot.duration()));
+    // This guest says `PROBE done` when its script is done and powers itself
+    // off on the host's word, given once that line has come whole.
+    let said = plain(&machine.finished_after("PROBE done", Timeout::Boot));
     assert!(
         said.contains("PROBE done"),
         "the guest did not reach the end of its script:\n{said}"
@@ -1032,11 +1042,9 @@ $B grep -q ' /efi vfat ' /proc/mounts && echo "PROBE efi mounted" || echo "PROBE
 echo "PROBE upper $($B df -k / | $B tail -n 1 | $B awk '{print $2}') $($B awk '/^MemTotal:/ {print $2}' /proc/meminfo)"
 echo "PROBE cmdline $($B cat /proc/cmdline)"
 echo PROBE done
-# A second for the serial port to send what is still queued: the kernel's
-# own last lines, written straight to the port as it powers off, broke the
-# command line's long line in two -- a measured run's, longer by its
-# parameter (2026-12-21).
-$B sleep 1
+# Stopped on the host's word, once it has read every line said before
+# (`Machine::finished_after`).
+read -r _ < /dev/console
 $B poweroff -f
 "#;
 
@@ -1258,8 +1266,8 @@ fn atomos_init_brings_up_the_overlay_and_hands_over() {
     assert!(
         probe.contains_key("namespaces"),
         "a user namespace was refused: the root was entered as a chroot rather than moved \
-         onto /, and the kernel refuses user namespaces to a chrooted process -- every \
-         rootless sandbox and PrivateUsers= with them:\n{said}"
+       onto /, and the kernel refuses user namespaces to a chrooted process -- every \
+       rootless sandbox and PrivateUsers= with them:\n{said}"
     );
 }
 
@@ -1281,7 +1289,7 @@ fn a_boot_that_cannot_continue_says_so_and_stops() {
         said.matches("cannot start this system").count(),
         1,
         "no message a person could act on, or the same one twice -- the console is the \
-         init's standard error as well:\n{said}"
+       init's standard error as well:\n{said}"
     );
     // Every machine reads its system from its slot (decision 0063), and the
     // command line names none.
@@ -1330,7 +1338,7 @@ fn the_rescue_shell_appears_only_when_it_was_asked_for() {
     let said = plain(&machine.until_asked(
         SHELL_PROMPT,
         &["no shell to start", "Kernel panic"],
-        Timeout::Boot.duration(),
+        Timeout::Boot,
     ));
     assert!(
         said.contains("A rescue shell was asked for"),
@@ -1460,7 +1468,7 @@ fn a_firmware_s_load_options_end_at_systemd_boot_and_the_image_s_line_holds() {
             ..described(&at)
         },
     );
-    let said = plain(&machine.finished(Timeout::Boot.duration()));
+    let said = plain(&machine.finished_after("PROBE done", Timeout::Boot));
     handed_over_with(&said, &line);
 }
 
@@ -1494,7 +1502,7 @@ fn a_uki_started_with_a_firmware_s_load_options_stops_and_says_why() {
     );
     let said = plain(&machine.until_any(
         &["reboot: System halted", "PROBE done", "Kernel panic"],
-        Timeout::Boot.duration(),
+        Timeout::Boot,
     ));
     for needle in [
         "while: holding the kernel's command line to the image's own",
@@ -1531,7 +1539,7 @@ fn under_secure_boot_the_image_s_line_holds_whatever_an_entry_hands_the_uki() {
             ..described(&at)
         },
     );
-    let said = plain(&machine.finished(Timeout::Boot.duration()));
+    let said = plain(&machine.finished_after("PROBE done", Timeout::Boot));
     handed_over_with(&said, &line);
 }
 
@@ -1598,7 +1606,7 @@ fn boot_expecting_failure(at: &Path, until: &[&str]) -> String {
     );
     // Long enough for firmware, kernel and a failing init; short enough that a
     // hang is a failed test rather than a stopped pipeline.
-    plain(&machine.until_any(until, Timeout::Boot.duration()))
+    plain(&machine.until_any(until, Timeout::Boot))
 }
 
 // --- the vm target -------------------------------------------------------
@@ -1608,18 +1616,21 @@ fn boot_expecting_failure(at: &Path, until: &[&str]) -> String {
 /// It reports what the kernel sees of the disk it was started from: the
 /// partitions on it, by number, which is the claim the disk makes. The disk's
 /// driver is loaded here like any hardware's; nothing needed it to boot, since
-/// this guest is its initrd alone.
+/// this guest is its initrd alone. The disk and its partitions are in sysfs
+/// once `insmod` returns, as [`GUEST`] says.
 const DISK_GUEST: &str = r#"#!/bin/busybox sh
 B=/bin/busybox
 $B mount -t proc proc /proc
 $B mount -t sysfs sys /sys
 $B mount -t devtmpfs dev /dev
 $B insmod /modules/virtio_blk.ko.xz
-$B sleep 1
 echo "PROBE started from the disk"
 echo "PROBE partitions $($B ls /sys/block/vda | $B grep -c '^vda[0-9]')"
 echo "PROBE esp $($B cat /sys/block/vda/vda1/size)"
 echo PROBE done
+# Stopped on the host's word, once it has read every line said before
+# (`Machine::finished_after`).
+read -r _ < /dev/console
 $B poweroff -f
 "#;
 
@@ -1655,7 +1666,7 @@ fn a_vm_disk_boots_through_its_own_partition_table() {
             ..described(&at)
         },
     );
-    let said = plain(&machine.finished(Timeout::Boot.duration()));
+    let said = plain(&machine.finished_after("PROBE done", Timeout::Boot));
     let probe = reported(&said);
 
     assert!(
@@ -1984,9 +1995,11 @@ fn a_port_qemu_forwards_is_proven_its_own_by_its_own_listening_socket() {
 }
 
 proptest::proptest! {
-    // Each case starts QEMU and swtpm: a few dozen are what a run of the
-    // acceptance stage affords, against proptest's 256.
-    #![proptest_config(atomos_testkit::properties::with_cases(24))]
+    #![proptest_config(atomos_testkit::properties::with_cases(
+        24,
+        "Each case starts QEMU and swtpm: a few dozen are what a run of the acceptance stage \
+        affords, against proptest's 256."
+    ))]
 
     #[test]
     fn every_machine_described_is_one_qemu_takes_with_each_device_in_its_slot(
@@ -2081,6 +2094,7 @@ proptest::proptest! {
                 .map(|index| machine::Port {
                     name: format!("de.ts13.atomos.port{index}"),
                     socket: at.join(format!("port{index}.sock")),
+                    log: None,
                 })
                 .collect(),
             display,

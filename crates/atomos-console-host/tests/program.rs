@@ -14,7 +14,7 @@ use atomos_console_model::interface;
 use atomos_dbus::connection::Connection;
 use atomos_dbus::message::Message;
 use atomos_testkit::bus::Bus;
-use atomos_testkit::run::{Run, ended};
+use atomos_testkit::run::{Run, ended, reaped};
 use atomos_testkit::timeout::Timeout;
 
 use systemd::{Fault, State, Systemd, owner_until};
@@ -87,7 +87,7 @@ fn a_session_that_ends_while_it_starts_ends_it_normally() {
         ended(&child, Timeout::Start).expect("waited"),
         "it ends with its bus"
     );
-    let status = child.wait().expect("reaped");
+    let status = reaped(&mut child, Timeout::Answer).expect("reaped");
     let mut said = String::new();
     std::io::Read::read_to_string(&mut child.stderr.take().expect("its errors"), &mut said)
         .expect("read");
@@ -139,7 +139,7 @@ fn it_serves_until_the_bus_ends() {
         ended(&child, Timeout::Start).expect("waited"),
         "it ends with its bus"
     );
-    let status = child.wait().expect("reaped");
+    let status = reaped(&mut child, Timeout::Answer).expect("reaped");
     let mut said = String::new();
     std::io::Read::read_to_string(&mut child.stderr.take().expect("its errors"), &mut said)
         .expect("read");

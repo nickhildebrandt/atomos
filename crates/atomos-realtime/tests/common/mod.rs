@@ -18,8 +18,8 @@
 use std::io::{BufRead as _, BufReader};
 use std::os::fd::OwnedFd;
 use std::process::{Child, Stdio};
-use std::sync::{Mutex, mpsc};
-use std::time::{Duration, Instant};
+use std::sync::{Condvar, Mutex, mpsc};
+use std::time::Duration;
 
 use atomos_dbus::connection::Connection;
 use atomos_dbus::message::Message;
@@ -131,8 +131,7 @@ impl Bus {
             let _ = BufReader::new(said).read_line(&mut line);
             let _ = sender.send(line);
         });
-        let address = received
-            .recv_timeout(Timeout::Start.duration())
+        let address = atomos_testkit::waited::received(&received, Timeout::Start)
             .expect("dbus-daemon says its address once it listens")
             .trim()
             .to_owned();
@@ -150,8 +149,7 @@ impl Bus {
 
     /// Stops the bus: its connections see their socket closed.
     pub(crate) fn stop(&mut self) {
-        let _ = self.daemon.kill();
-        let _ = self.daemon.wait();
+        atomos_testkit::run::stopped(&mut self.daemon);
     }
 }
 
@@ -220,13 +218,16 @@ pub(crate) const BATCH: Scheduling = Scheduling {
 /// A scheduler of the test's own: what it was asked to set, in order;
 /// every thread's scheduling [`BATCH`] as it says it; and the canary's
 /// thread and its watchdog's, each by its name, as they set their own --
-/// which they may not, where it is to refuse them.
+/// which they may not, where it is to refuse them. Each scheduling it is
+/// asked to set wakes a test waiting for it ([`Kept::asked_until`]).
 #[derive(Debug, Default)]
 pub(crate) struct Kept {
     pub(crate) asked: Mutex<Vec<(i32, Scheduling)>>,
     pub(crate) then: Then,
     pub(crate) own: Mutex<Vec<(&'static str, Pid)>>,
     pub(crate) unguarded: bool,
+    /// Told each time it is asked to set a scheduling.
+    pub(crate) set: Condvar,
 }
 
 impl Scheduler for Kept {
@@ -242,6 +243,7 @@ impl Scheduler for Kept {
             .lock()
             .expect("the list")
             .push((thread.as_raw_nonzero().get(), scheduling));
+        self.set.notify_all();
         match &self.then {
             Then::Set | Then::Unread => Ok(()),
             Then::Refuse => Err(Errno::PERM),
@@ -274,6 +276,24 @@ impl Kept {
         self.asked.lock().expect("the list").clone()
     }
 
+    /// What it was asked to set, in order, once that is `enough`: looked
+    /// at again each time it is asked to set one, within
+    /// [`Timeout::Answer`], past which the test fails saying what it was
+    /// asked.
+    pub(crate) fn asked_until(
+        &self,
+        enough: impl Fn(&[(i32, Scheduling)]) -> bool,
+    ) -> Vec<(i32, Scheduling)> {
+        let asked = self.asked.lock().expect("the list");
+        let (asked, waited) =
+            atomos_testkit::waited::notified(&self.set, asked, Timeout::Answer, |asked| {
+                !enough(asked)
+            })
+            .expect("the list");
+        assert!(!waited.timed_out(), "never asked enough: {:?}", *asked);
+        asked.clone()
+    }
+
     /// The calling thread kept as `name`, or refused as the kernel does
     /// with `refused`.
     fn owned(&self, name: &'static str, refused: Errno) -> Result<(), Errno> {
@@ -298,17 +318,16 @@ impl Kept {
 
 /// Waits, within [`Timeout::Answer`], for the kernel to say the thread
 /// `pidfd` names ended: a joined thread has left its code, and the kernel
-/// says so of it a moment later.
+/// says so of it a moment later, its pidfd ready to read then.
 pub(crate) fn waited_out(pidfd: &OwnedFd) {
-    let until = Instant::now() + Timeout::Answer.duration();
-    while atomos_syscall::process::pidfd_ended(pidfd) != Ok(true) {
-        assert!(Instant::now() < until, "the thread never ended");
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the thread's pidfd asked every 1 ms; the event it should wait on instead: the pidfd readable, polled with the remaining bound"
-        )]
-        std::thread::sleep(Duration::from_millis(1));
-    }
+    assert_eq!(
+        atomos_syscall::process::pidfd_ended_by(
+            pidfd,
+            std::time::Instant::now() + Timeout::Answer.duration()
+        ),
+        Ok(true),
+        "the thread never ended"
+    );
 }
 
 /// A thread of this process that runs until its sender is dropped: its

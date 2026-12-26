@@ -22,6 +22,7 @@
 use std::collections::BTreeSet;
 
 use atomos_catalogue::Severity;
+use atomos_journal::Priority;
 use atomos_security_documents::osv;
 use serde::{Serialize, Serializer};
 
@@ -99,24 +100,29 @@ impl Rating {
     /// when in doubt (Q-479), never dismissed as low, and never ranked above
     /// what is known worse -- medium, SARIF's `warning` and the journal's
     /// `warning`. A format that can say it is unknown says so: OCSF's 0 and
-    /// CycloneDX's `unknown`.
+    /// CycloneDX's `unknown`. OCSF's severity of a known rating is its
+    /// journal priority's, by the one pairing of the two
+    /// ([`Priority::ocsf_severity`]), which a security event shipped to a
+    /// SIEM is classed by as well.
     #[must_use]
     pub fn mapped(self) -> Mapping {
-        let (severity, sarif_level, ocsf_severity_id, cyclonedx_severity, journal_priority) =
-            match self {
-                Self::Critical => (Severity::Critical, "error", 5, "critical", 2),
-                Self::High => (Severity::High, "error", 4, "high", 3),
-                Self::Medium => (Severity::Medium, "warning", 3, "medium", 4),
-                Self::Low => (Severity::Low, "note", 2, "low", 5),
-                Self::Negligible => (Severity::Low, "none", 1, "none", 6),
-                Self::Unknown => (Severity::Medium, "warning", 0, "unknown", 4),
-            };
+        let (severity, sarif_level, cyclonedx_severity, priority) = match self {
+            Self::Critical => (Severity::Critical, "error", "critical", Priority::Critical),
+            Self::High => (Severity::High, "error", "high", Priority::Error),
+            Self::Medium => (Severity::Medium, "warning", "medium", Priority::Warning),
+            Self::Low => (Severity::Low, "note", "low", Priority::Notice),
+            Self::Negligible => (Severity::Low, "none", "none", Priority::Info),
+            Self::Unknown => (Severity::Medium, "warning", "unknown", Priority::Warning),
+        };
         Mapping {
             severity,
             sarif_level,
-            ocsf_severity_id,
+            ocsf_severity_id: match self {
+                Self::Unknown => 0,
+                _ => priority.ocsf_severity(),
+            },
             cyclonedx_severity,
-            journal_priority,
+            journal_priority: priority.level(),
         }
     }
 }
@@ -1132,6 +1138,25 @@ mod tests {
                 "{rating:?}"
             );
         }
+    }
+
+    #[test]
+    fn a_known_rating_s_ocsf_severity_is_its_journal_priority_s() {
+        // Requirement (decision 0356): one pairing of the journal's
+        // priorities with OCSF's severities, which a security event shipped
+        // to a SIEM is classed by too -- a finding and an event of one
+        // priority are of one severity. Unknown alone is OCSF's own 0.
+        for rating in KNOWN {
+            let mapped = rating.mapped();
+            let priority = atomos_journal::Priority::of_level(mapped.journal_priority)
+                .unwrap_or_else(|| panic!("{rating:?}: a priority"));
+            assert_eq!(
+                mapped.ocsf_severity_id,
+                priority.ocsf_severity(),
+                "{rating:?}"
+            );
+        }
+        assert_eq!(Rating::Unknown.mapped().ocsf_severity_id, 0);
     }
 
     #[test]

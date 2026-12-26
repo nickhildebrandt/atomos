@@ -70,6 +70,9 @@ thiserror = { workspace = true }
 # The headless display, the harness, the reference pictures and the
 # accessibility trees of the UI tests (decision 0104).
 atomos-desktop-testkit = { workspace = true }
+# The tests' scan service waiting on its sockets: poll(2), for the app's
+# next bytes and for room for its replies.
+atomos-syscall = { workspace = true }
 # The bounds of the tests' waits (§5d rule 35).
 atomos-testkit = { workspace = true }
 # The scan service the window tests stand up in its place: Varlink,

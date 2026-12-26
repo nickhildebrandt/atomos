@@ -304,7 +304,7 @@ pub(crate) fn copied(from: &Path, to: &Path) {
         if kind.is_dir() {
             copied(&path, &to.join(entry.file_name()));
         } else {
-            std::fs::copy(&path, to.join(entry.file_name())).expect("copied");
+            atomos_testkit::mode::copied(&path, to.join(entry.file_name())).expect("copied");
         }
     }
 }

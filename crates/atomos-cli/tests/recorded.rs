@@ -98,6 +98,8 @@ fn build(at: &Path, arguments: &[&str]) -> (bool, String) {
             "atomos-init=program",
             "--program",
             "atomos-time=program",
+            "--program",
+            "atomos-hotplug=program",
             "--cache",
             "cache",
         ])

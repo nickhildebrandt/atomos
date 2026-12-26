@@ -217,24 +217,20 @@ fn key(directory: &Path, name: &str) -> (PathBuf, PathBuf) {
 /// answer's patience, signed with `credentials`.
 fn signer(exchange: PathBuf, credentials: PathBuf) -> std::thread::JoinHandle<Option<Answer>> {
     std::thread::spawn(move || {
-        let deadline = Instant::now() + Timeout::Answer.duration();
-        while !exchange.join(REQUEST).is_dir() {
-            if Instant::now() >= deadline {
-                return None;
-            }
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "debt (ci/pauses.tsv): the signer's request directory looked for every 20 ms; the event it should wait on instead: the directory made, watched by inotify as atomos_testkit::run::watched waits"
-            )]
-            std::thread::sleep(Duration::from_millis(20));
-        }
-        Some(sign(&exchange, &credentials).expect("the exchange is writable"))
+        // The request moved in whole, as inotify says a name was made in
+        // the exchange.
+        atomos_testkit::watched::made(&exchange.join(REQUEST), Timeout::Answer)
+            .then(|| sign(&exchange, &credentials).expect("the exchange is writable"))
     })
 }
 
 /// The lane's request of `commit` from the release build `build`, answered
 /// by a signer with `credentials` where one is given, its answer checked
-/// with the public halves in `keys`.
+/// with the public halves in `keys`. The lane's patience is the product's,
+/// on the clock: a category where a signer answers, a short one where none
+/// is there -- nothing answers then however long the lane waits, so its
+/// patience ends the wait by its cause, which the tests of an absent signer
+/// assert as the lane's refusal, and load only ends it later (§5d rule 45).
 fn requested(
     root: &Path,
     commit: &str,
@@ -302,12 +298,13 @@ fn names_in(directory: &Path) -> Vec<String> {
     names
 }
 
+/// Verifies: REQ-SIGN-128, REQ-SIGN-130. Technique: scenario. Oracle: reference (openssl
+/// pkeyutl and sha256sum, apart from the signer's own check).
 #[test]
 fn a_release_build_that_attests_its_commit_is_signed_by_both_halves_over_its_own_list() {
-    // Specification, decision 0115 §2 as amended 2026-12-24: the one
-    // build's statement checked against its list and the commit, then
-    // signed; each signature verified by its public half (an oracle:
-    // openssl, apart from the signer's own check).
+    // Decision 0115 §2 as amended 2026-12-24: the one build's statement
+    // checked against its list and the commit, then signed; each signature
+    // verified by its public half.
     let directory = tempfile::tempdir().expect("a directory of the test's own");
     let (root, commit) = repository(directory.path(), Some(ROOTED));
     let listed = entries(&[(PACKAGE, A), (BILL, B)]);
@@ -347,7 +344,7 @@ fn a_release_build_that_attests_its_commit_is_signed_by_both_halves_over_its_own
     );
     // CHECKS.txt (the coordinator's ruling (c)): the commit, the build, the
     // stage-3 run, and the statement, published beside it, by the SHA-256
-    // sha256sum gives of the file published -- an oracle of its own.
+    // sha256sum gives of the file published.
     let checks = fs::read_to_string(answer.join(CHECKS)).expect("CHECKS.txt");
     let statement = answer.join(&published);
     assert_eq!(
@@ -459,13 +456,14 @@ fn two_builds_of_the_same_list_agree_wherever_they_ran() {
     }
 }
 
+/// Verifies: REQ-SIGN-129. Technique: metamorphic. Oracle: relation.
 #[test]
 fn a_single_changed_byte_in_any_artefact_s_sum_is_refused_naming_that_artefact_with_its_evidence() {
-    // Metamorphic, each artefact in turn: two builds compared, one digit of
-    // one sum changed in the second. The refusal is kept first in the
-    // evidence's directory, and diffoscope's fate beside it -- here no
-    // artefact's file is in a build's directory, so it has nothing to
-    // compare (decision 0115 §3).
+    // Each artefact in turn: two builds compared, one digit of one sum
+    // changed in the second. The refusal is kept first in the evidence's
+    // directory, and diffoscope's fate beside it -- here no artefact's file
+    // is in a build's directory, so it has nothing to compare (decision
+    // 0115 §3).
     let directory = tempfile::tempdir().expect("a directory of the test's own");
     let names = [BILL, PACKAGE, "INSTALL.txt"];
     let listed = entries(&[(names[0], A), (names[1], A), (names[2], A)]);
@@ -503,6 +501,7 @@ fn a_single_changed_byte_in_any_artefact_s_sum_is_refused_naming_that_artefact_w
     }
 }
 
+/// Verifies: REQ-SIGN-129. Technique: partition. Oracle: specification.
 #[test]
 fn an_artefact_missing_or_extra_on_one_side_is_refused_naming_it_and_the_build_that_made_it() {
     // Partition: the artefact made by the first build alone, by the second
@@ -556,6 +555,7 @@ fn refused_build(
     refusal
 }
 
+/// Verifies: REQ-SIGN-128. Technique: partition, fault-injection. Oracle: specification.
 #[test]
 fn a_release_build_whose_statement_is_not_of_the_tested_package_of_the_commit_is_refused() {
     // Partition of what the one build's statement must say, one broken at
@@ -813,6 +813,7 @@ fn a_build_s_file_beyond_the_longest_is_refused_unread() {
     }
 }
 
+/// Verifies: REQ-SIGN-126. Technique: partition. Oracle: specification.
 #[test]
 fn a_signature_by_a_key_that_is_not_the_project_s_is_refused_by_the_lane() {
     // The TPM holds another key than the public halves the repository
@@ -916,11 +917,12 @@ fn handed(exchange: &Path, commit: &str, listed: &[Entry]) -> PathBuf {
     request.join(BUILD)
 }
 
+/// Verifies: REQ-SIGN-128. Technique: state-transition. Oracle: specification.
 #[test]
 fn the_signer_checks_for_itself_and_signs_nothing_it_was_not_given_to_check() {
-    // State transitions of the seam: no request, a request handed straight
-    // into the exchange whose list is not the one its statement attests,
-    // whose list is no list, which names no commit, and a half not opened.
+    // The seam's states: no request, a request handed straight into the
+    // exchange whose list is not the one its statement attests, whose list
+    // is no list, which names no commit, and a half not opened.
     let directory = tempfile::tempdir().expect("a directory of the test's own");
     let (credentials, _) = key(directory.path(), "release");
     let exchange = directory.path().join("exchange");
@@ -1016,11 +1018,12 @@ fn one_exchange_signs_twice_in_a_row_with_a_refusal_between() {
     }
 }
 
+/// Verifies: REQ-SIGN-128. Technique: metamorphic. Oracle: relation.
 #[test]
 fn checks_txt_is_the_same_bytes_for_the_same_request_and_nothing_where_one_thing_differs() {
-    // Invariant (the coordinator's ruling (c)): the same inputs give the
-    // same CHECKS.txt; metamorphic: one changed digest, commit, surroundings
-    // or run writes nothing and signs nothing.
+    // The coordinator's ruling (c): the same inputs give the same
+    // CHECKS.txt; one changed digest, commit, surroundings or run writes
+    // nothing and signs nothing.
     let directory = tempfile::tempdir().expect("a directory of the test's own");
     let (credentials, _) = key(directory.path(), "release");
     let exchange = directory.path().join("exchange");
@@ -1080,19 +1083,22 @@ fn lists() -> impl Strategy<Value = Vec<Entry>> {
 }
 
 proptest! {
-    // Each case makes two signatures with openssl, an ML-DSA-87 one
-    // among them: sixteen cases keep the property within seconds.
-    #![proptest_config(atomos_testkit::properties::with_cases(16))]
+    #![proptest_config(atomos_testkit::properties::with_cases(
+        16,
+        "Each case makes two signatures with openssl, an ML-DSA-87 one among them: sixteen \
+        cases keep the property within seconds."
+    ))]
 
+    /// Verifies: REQ-SIGN-128. Technique: property. Oracle: invariant (signed exactly where
+    /// the list is the one attested, and then the signed bytes are the list's, verified by
+    /// openssl).
     #[test]
     fn what_the_signer_signs_is_exactly_the_list_its_build_attests(
         attested in lists(),
         other in lists(),
         same in proptest::bool::ANY,
     ) {
-        // Invariant: a request's statement attests `attested`, its list is
-        // `listed`; signed exactly where the list is the one attested, and
-        // then the signed bytes are the list's, verified by openssl.
+        // A request's statement attests `attested`, its list is `listed`.
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let (credentials, keys) = key(directory.path(), "release");
         let listed = if same { attested.clone() } else { other };
@@ -1124,6 +1130,8 @@ proptest! {
     }
 }
 
+/// Verifies: REQ-SIGN-127. Technique: scenario. Oracle: observation (swtpm through
+/// systemd-creds).
 #[test]
 fn a_key_sealed_to_one_tpm_signs_where_that_tpm_opens_it_and_another_tpm_opens_nothing() {
     // The seam as the laptop holds it: each private half sealed to a TPM
@@ -1219,9 +1227,10 @@ fn a_key_sealed_to_one_tpm_signs_where_that_tpm_opens_it_and_another_tpm_opens_n
     ));
 }
 
+/// Verifies: REQ-SIGN-127. Technique: exhaustive. Oracle: specification.
 #[test]
 fn the_signer_s_unit_opens_each_half_the_signer_reads_and_starts_it_on_the_lane_s_request() {
-    // Specification: the unit and the program name the same credentials,
+    // The unit and the program name the same credentials,
     // the same exchange directory and the request the lane moves into it.
     let jobs = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../ci/jobs");
     let read = |name: &str| fs::read_to_string(jobs.join(name)).expect("the unit");
@@ -1261,6 +1270,7 @@ fn the_signer_s_unit_opens_each_half_the_signer_reads_and_starts_it_on_the_lane_
     );
 }
 
+/// Verifies: REQ-SIGN-128. Technique: fault-injection. Oracle: specification.
 #[test]
 fn a_signer_that_refuses_is_said_by_the_lane_and_an_answer_of_another_list_is_refused() {
     // The lane trusts no answer: the signer's refusal is said as its own,
@@ -1307,14 +1317,12 @@ fn a_signer_that_refuses_is_said_by_the_lane_and_an_answer_of_another_list_is_re
         let forger = {
             let exchange = exchange.clone();
             std::thread::spawn(move || {
-                let deadline = Instant::now() + Timeout::Answer.duration();
-                while !exchange.join(REQUEST).is_dir() && Instant::now() < deadline {
-                    #[expect(
-                        clippy::disallowed_methods,
-                        reason = "debt (ci/pauses.tsv): the signer's request directory looked for every 20 ms; the event it should wait on instead: the directory made, watched by inotify as atomos_testkit::run::watched waits"
-                    )]
-                    std::thread::sleep(Duration::from_millis(20));
-                }
+                // The request moved in whole, as inotify says a name was
+                // made in the exchange.
+                assert!(
+                    atomos_testkit::watched::made(&exchange.join(REQUEST), Timeout::Answer),
+                    "the lane made no request within Timeout::Answer"
+                );
                 let part = exchange.join("answer.part");
                 fs::create_dir_all(&part).expect("made");
                 for (file, bytes) in answer {
@@ -1385,7 +1393,12 @@ fn packaged_by(directory: &Path, script: &str) -> PathBuf {
 #[test]
 fn a_release_build_past_its_deadline_is_ended_and_leaves_no_release() {
     // Boundary of the deadline: a build of the commit's own script that
-    // sleeps past a second given to it.
+    // sleeps past a second given to it. The deadline is the build's own, on
+    // the clock, counted from the script's start; the script would sleep
+    // ten minutes, which no load brings within it, and then end as one that
+    // succeeded, so the build's word that it ran past its deadline and was
+    // ended is the deadline's cause, asserted (§5d rule 45). The whole
+    // build within a category is the liveness bound of rule 35.
     use atomos_ci::release::build::{Asked, Environment, build};
     let directory = tempfile::tempdir().expect("a directory of the test's own");
     // It sleeps as long as a test waits for an answer at the most: a build
@@ -1455,16 +1468,14 @@ fn a_release_build_whose_job_is_asked_to_end_ends_its_script_and_says_so() {
     let stop = AtomicBool::new(false);
     let (error, script) = std::thread::scope(|scope| {
         let asker = scope.spawn(|| {
-            let deadline = Instant::now() + Timeout::Answer.duration();
-            while !pid.is_file() && Instant::now() < deadline {
-                #[expect(
-                    clippy::disallowed_methods,
-                    reason = "debt (ci/pauses.tsv): the build's pid file looked for every 20 ms; the event it should wait on instead: the file made, watched by inotify as atomos_testkit::run::watched waits"
-                )]
-                std::thread::sleep(Duration::from_millis(20));
-            }
-            let script = fs::read_to_string(&pid).expect("the script's process");
+            let made = atomos_testkit::watched::made_with_parents(&pid, Timeout::Answer.duration());
+            let script = fs::read_to_string(&pid);
             stop.store(true, Ordering::SeqCst);
+            assert!(
+                made,
+                "the script never said its process within Timeout::Answer"
+            );
+            let script = script.expect("the script's process");
             script.trim().to_owned()
         });
         let error = build(

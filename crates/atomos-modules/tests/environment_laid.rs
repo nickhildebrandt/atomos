@@ -173,7 +173,7 @@ fn mmdebstrap(variant: &str, into: &Path, kept: Option<&Path>) -> Duration {
 
 /// Every package `tree`'s dpkg database names installed, by name, with its
 /// version, as the build's record reads one.
-fn installed(tree: &Rootfs) -> BTreeMap<String, String> {
+fn installed_versions(tree: &Rootfs) -> BTreeMap<String, String> {
     atomos_engine::manifest::versions(tree)
         .unwrap_or_else(|error| panic!("a dpkg database: {}", atomos_error::said(&error)))
         .into_iter()
@@ -270,8 +270,8 @@ fn an_environment_is_debian_s_own_and_mmdebstrap_s_set_and_timed() {
             if round == 0 {
                 whole_by_dpkg(&mut cold, &at.join("verify"));
                 // The same packages, at the same versions.
-                let ours = installed(&cold.root);
-                let theirs = installed(&status_in(&tarball));
+                let ours = installed_versions(&cold.root);
+                let theirs = installed_versions(&status_in(&tarball));
                 let only = |one: &BTreeMap<String, String>, other: &BTreeMap<String, String>| {
                     one.iter()
                         .filter(|(name, version)| other.get(*name) != Some(*version))

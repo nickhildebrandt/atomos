@@ -304,6 +304,7 @@ mod tests {
     use super::{Error, Limit, Limits, Scope, Window};
     use crate::class::Class;
 
+    /// Verifies: REQ-UPDATE-94. Technique: syntax. Oracle: specification.
     #[test]
     fn the_limits_read_back_as_they_are_written() {
         let limits = Limits::default()
@@ -334,6 +335,7 @@ mod tests {
         assert_eq!(Scope::ALL.map(Scope::word), ["actor", "project"]);
     }
 
+    /// Verifies: REQ-UPDATE-94. Technique: syntax. Oracle: specification.
     #[test]
     fn a_line_that_is_not_the_next_class_s_is_refused_at_its_number() {
         let text = Limits::default().text();
@@ -380,6 +382,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-UPDATE-94, REQ-UPDATE-105. Technique: decision-table. Oracle: specification.
     #[test]
     fn the_lower_of_two_takes_each_window_apart_and_a_raise_is_named() {
         let running = Limits::default();
@@ -436,6 +439,7 @@ mod tests {
             let _ = Limits::read(&text);
         }
 
+        /// Verifies: REQ-UPDATE-94. Technique: property. Oracle: relation (the round trip).
         #[test]
         fn any_limits_read_back_as_written(hour in 1u64..10_000, more in 0u64..10_000) {
             let day = hour + more;

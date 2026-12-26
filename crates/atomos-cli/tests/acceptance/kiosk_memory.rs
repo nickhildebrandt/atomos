@@ -403,11 +403,11 @@ pub(crate) fn a_page_that_grows_without_end_meets_the_seat_session_s_bound(page:
             .skip(said_before)
             .any(|line| line.contains("oom-kill:"))
     };
-    let said = kiosk.machine.waiting_for(
-        "an oom-kill of the page",
-        Timeout::Scenario.duration(),
-        |said| killed(said),
-    );
+    let said = kiosk
+        .machine
+        .waiting_for("an oom-kill of the page", Timeout::Scenario, |said| {
+            killed(said)
+        });
     refused_nothing(page);
     assert!(
         killed(&said),

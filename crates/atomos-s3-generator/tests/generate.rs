@@ -105,7 +105,7 @@ fn fixture() -> tempfile::TempDir {
     let model = directory.path().join(pins::MODEL);
     std::fs::create_dir_all(&model).expect("made");
     for file in ["s3.json", "codes.json"] {
-        std::fs::copy(
+        atomos_testkit::mode::copied(
             Path::new(FIXTURE).join(pins::MODEL).join(file),
             model.join(file),
         )

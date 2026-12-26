@@ -8,8 +8,9 @@
 //! which its image lists. An administrator's key never leaves the command
 //! that opened it: for each connection a key of the moment is made, P-384
 //! as every key of a TLS certificate of atomos's ([`super::Server`]), and
-//! the administrator's key signs an X.509 certificate over it
-//! ([`issued`]) -- for one **principal**, `update:<machine>` or
+//! the administrator's key signs an X.509 certificate over it -- by
+//! `atomos-pki`'s admission profile (decision 0346), handed to the client
+//! as a [`Credential`] -- for one **principal**, `update:<machine>` or
 //! `report:<machine>`, its one subject alternative name, a URI (a common
 //! name holds 64 characters, and a machine's name alone may hold 63),
 //! valid for minutes, and for a TLS client alone. The receiver holds what a client shows to it in
@@ -29,16 +30,13 @@
 
 use std::fmt;
 
-use atomos_openssl::asn1::{Asn1Integer, Asn1Time, Asn1TimeRef};
-use atomos_openssl::bn::BigNum;
-use atomos_openssl::ec::{EcGroup, EcKey};
-use atomos_openssl::hash::MessageDigest;
-use atomos_openssl::nid::Nid;
+use atomos_openssl::asn1::{Asn1Time, Asn1TimeRef};
 use atomos_openssl::pkey::{Id, PKey, Private};
-use atomos_openssl::x509::extension::{
-    BasicConstraints, ExtendedKeyUsage, KeyUsage, SubjectAlternativeName,
-};
-use atomos_openssl::x509::{X509, X509NameBuilder, X509Ref};
+use atomos_openssl::x509::{X509, X509Ref};
+
+use crate::Refused;
+use crate::certificate::Certificate;
+use crate::key::PrivateKey;
 
 /// The longest a certificate may be valid for, from its first second to
 /// its last, in seconds: an hour. `atomos publish` issues one valid five
@@ -50,30 +48,8 @@ pub const LONGEST: i64 = 60 * 60;
 /// The length of an Ed25519 public key, as the image lists one.
 pub const ED25519: usize = 32;
 
-/// Why a certificate could not be issued.
-#[derive(Debug, thiserror::Error)]
-#[error("the connection's certificate could not be issued: {why}")]
-pub struct Unissued {
-    why: String,
-}
-
-impl From<atomos_openssl::error::ErrorStack> for Unissued {
-    fn from(stack: atomos_openssl::error::ErrorStack) -> Self {
-        Self {
-            why: stack.to_string(),
-        }
-    }
-}
-
-impl From<crate::random::Unavailable> for Unissued {
-    fn from(unavailable: crate::random::Unavailable) -> Self {
-        Self {
-            why: format!("no serial could be drawn: {}", unavailable.why),
-        }
-    }
-}
-
-/// What a certificate is issued for.
+/// What a certificate is issued for: what `atomos-pki`'s admission
+/// profile is asked.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Asked<'a> {
     /// The administrator whose key issues it, as the project names them:
@@ -102,67 +78,33 @@ impl fmt::Debug for Credential {
 }
 
 impl Credential {
+    /// The credential `certificate` is over `key`: what `atomos-pki`'s
+    /// admission profile issued, and the key of the moment it was issued
+    /// over.
+    ///
+    /// # Errors
+    ///
+    /// [`Refused`] where `key` is not the key `certificate` certifies.
+    pub fn new(certificate: &Certificate, key: PrivateKey) -> Result<Self, Refused> {
+        if !certificate.certifies(&key) {
+            return Err(Refused::policy(
+                "a credential's key is the key its certificate certifies, and this is another",
+            ));
+        }
+        Ok(Self {
+            certificate: certificate.x509.clone(),
+            key: key.key,
+        })
+    }
+
     /// The certificate, DER-encoded: what a receiver is shown.
     ///
     /// # Errors
     ///
-    /// [`Unissued`] where OpenSSL cannot encode it.
-    pub fn certificate(&self) -> Result<Vec<u8>, Unissued> {
+    /// [`Refused`] where OpenSSL cannot encode it.
+    pub fn certificate(&self) -> Result<Vec<u8>, Refused> {
         Ok(self.certificate.to_der()?)
     }
-}
-
-/// A certificate for `asked`, over a P-384 key of the moment made here,
-/// issued by the administrator's Ed25519 key, its 32-byte seed `issuer`:
-/// version 3, a random serial, `asked.administrator` its issuer, an empty
-/// subject and `asked.principal` its one alternative name, critical as an
-/// empty subject's has to be (RFC 5280 4.2.1.6), valid from `asked.from` to
-/// `asked.until`, for a TLS client alone -- no certificate authority, a
-/// digital signature its one use.
-///
-/// # Errors
-///
-/// [`Unissued`] where OpenSSL cannot make the key or the certificate, or
-/// no randomness can be had for the serial.
-pub fn issued(issuer: &atomos_secret::Key, asked: &Asked<'_>) -> Result<Credential, Unissued> {
-    let authority = PKey::private_key_from_raw_bytes(issuer.expose_secret(), Id::ED25519)?;
-    let curve = EcGroup::from_curve_name(Nid::SECP384R1)?;
-    let key = PKey::from_ec_key(EcKey::generate(&curve)?)?;
-    let mut builder = X509::builder()?;
-    builder.set_version(2)?;
-    builder.set_serial_number(serial()?.as_ref())?;
-    let mut issuer = X509NameBuilder::new()?;
-    issuer.append_entry_by_nid(Nid::COMMONNAME, asked.administrator)?;
-    let issuer = issuer.build()?;
-    builder.set_issuer_name(&issuer)?;
-    let subject = X509NameBuilder::new()?.build()?;
-    builder.set_subject_name(&subject)?;
-    builder.set_pubkey(&key)?;
-    builder.set_not_before(Asn1Time::from_unix(asked.from)?.as_ref())?;
-    builder.set_not_after(Asn1Time::from_unix(asked.until)?.as_ref())?;
-    builder.append_extension(BasicConstraints::new().critical().build()?)?;
-    builder.append_extension(KeyUsage::new().critical().digital_signature().build()?)?;
-    builder.append_extension(ExtendedKeyUsage::new().client_auth().build()?)?;
-    let principal = SubjectAlternativeName::new()
-        .critical()
-        .uri(asked.principal)
-        .build()?;
-    builder.append_extension(principal)?;
-    // Ed25519 signs the message itself: no digest is named (RFC 8410).
-    builder.sign(&authority, MessageDigest::null())?;
-    Ok(Credential {
-        certificate: builder.build(),
-        key,
-    })
-}
-
-/// A serial of 128 random bits, positive and of its full length (RFC 5280
-/// 4.1.2.2): the first bit clear, the second set.
-fn serial() -> Result<Asn1Integer, Unissued> {
-    let mut bytes = [0u8; 16];
-    crate::random::public(&mut bytes)?;
-    bytes[0] = (bytes[0] & 0x7f) | 0x40;
-    Ok(BigNum::from_slice(&bytes)?.to_asn1_integer()?)
 }
 
 /// An administrator a machine admits: what its image lists of them.
@@ -333,10 +275,46 @@ fn after(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use atomos_secret::SecretBox;
 
-    use super::{Admission, Admitted, Asked, LONGEST, Refusal, issued, judged};
+    use super::{Admission, Admitted, Asked, Credential, LONGEST, Refusal, judged};
+    use crate::Refused;
+    use crate::certificate::{
+        self, AlternativeName, ExtendedKeyUsage, Issuer, Request, Role, Serial,
+    };
+    use crate::key::{Kind, PrivateKey};
+
+    /// What `atomos-pki`'s admission profile issues for `asked`, by the
+    /// administrator's key, its seed `issuer`: the same certificate, made
+    /// here by the encoder without the profile's bound on its lifetime, so
+    /// that a receiver is shown what no profile issues too.
+    pub(crate) fn issued(
+        issuer: &SecretBox<[u8; 32]>,
+        asked: &Asked<'_>,
+    ) -> Result<Credential, Refused> {
+        let authority = PrivateKey::ed25519_from_seed(issuer.expose_secret())?;
+        let key = PrivateKey::generate(Kind::EcdsaP384)?;
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "a receiver's tests show it certificates no profile issues (decision 0346)"
+        )]
+        let certificate = certificate::issue(
+            &Request {
+                subject: None,
+                serial: Serial::Random,
+                from: asked.from,
+                until: asked.until,
+                role: Role::Leaf,
+                usage: Some(ExtendedKeyUsage::Client),
+                names: &[AlternativeName::Uri(asked.principal)],
+                permitted: None,
+            },
+            &key.public()?,
+            Issuer::Named(asked.administrator, &authority),
+        )?;
+        Credential::new(&certificate, key)
+    }
 
     /// An administrator's key, its seed `seed` repeated, and its public
     /// half.
@@ -533,18 +511,6 @@ mod tests {
     }
 
     #[test]
-    fn a_machine_without_randomness_issues_nothing_and_says_why() {
-        let unissued = super::Unissued::from(crate::random::Unavailable {
-            why: atomos_openssl::error::ErrorStack::get().into(),
-        });
-        assert!(
-            atomos_error::said(&unissued).contains("no serial could be drawn: "),
-            "{}",
-            atomos_error::said(&unissued)
-        );
-    }
-
-    #[test]
     fn a_refusal_says_why_and_a_credential_says_nothing_of_itself() {
         assert_eq!(
             Refusal::Elsewhere {
@@ -569,22 +535,16 @@ mod tests {
         )
         .expect("issued");
         assert_eq!(format!("{credential:?}"), "Credential { .. }");
-        // A time no certificate can say is said as a certificate unissued.
-        let unissued = issued(
-            &key,
-            &Asked {
-                administrator: "ada",
-                principal: "report:gw",
-                from: 0,
-                until: i64::MAX,
-            },
-        )
-        .expect_err("refused");
-        assert!(
-            atomos_error::said(&unissued)
-                .starts_with("the connection's certificate could not be issued: "),
-            "{}",
-            atomos_error::said(&unissued)
+        // A credential is its certificate's key's, and no other key's.
+        let shown = credential.certificate().expect("encoded");
+        let read = crate::certificate::Certificate::read_der(&shown).expect("read");
+        let other = PrivateKey::generate(Kind::EcdsaP384).expect("a key");
+        assert_eq!(
+            Credential::new(&read, other)
+                .map(|_| ())
+                .expect_err("refused")
+                .to_string(),
+            "a credential's key is the key its certificate certifies, and this is another"
         );
     }
 }

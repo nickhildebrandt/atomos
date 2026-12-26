@@ -20,10 +20,18 @@
 //!
 //! **A job is refused before it is queued** where it cannot be printed as
 //! asked: a printer the directory does not name, a document that is no PDF,
-//! a ticket the printer's description does not hold, a printer that speaks
-//! no TLS, shows another key than the one confirmed, or takes no PDF
-//! ([`Standing::RasterOnly`]). A printer that does not answer now is no
-//! reason to refuse: its job is queued, and sent once it does.
+//! a ticket the printer's description does not hold, a printer at no
+//! address of the local networks, one that shows another key than the one
+//! confirmed -- each said naming the printer ([`Standing::is_refusal`]) --
+//! or one that takes no PDF ([`Standing::RasterOnly`]). A printer that
+//! does not answer now is no reason to refuse: its job is queued, and sent
+//! once it does.
+//!
+//! **Nothing leaves the machine for a printer the directory does not
+//! name.** A printer is reached only as its entry says, as it is asked
+//! about or sent a job; an empty directory resolves no name, judges no
+//! address and connects nowhere, whatever a caller asks (the coordinator,
+//! 2026-12-24).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::File;
@@ -32,7 +40,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 
-use atomos_ipp::dnssd::Advertised;
+use atomos_ipp::client::Printer;
 use atomos_ipp::message::{Attribute, Group, Message, OutOfBand, Tag, Value};
 use atomos_ipp::printer::Description;
 use atomos_ipp::status::Status;
@@ -42,7 +50,7 @@ use atomos_journal::Priority;
 use crate::directory::{self, Entry, Printers, Rights};
 use crate::jobs::{Job, Patience, State};
 use crate::outcome;
-use crate::printers::{self, Discovery, PDF, Standing};
+use crate::printers::{self, Admission, PDF, Standing};
 
 /// The most jobs not yet over the service holds.
 pub const MOST_JOBS: usize = 64;
@@ -160,7 +168,7 @@ pub struct Caller {
 /// Where the service reads and keeps what it does not hold in memory.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Places {
-    /// The device directory's printers ([`directory::PRINTERS`]).
+    /// The directory's printers ([`directory::PRINTERS`]).
     pub printers: PathBuf,
     /// The print rights ([`directory::RIGHTS`]).
     pub rights: PathBuf,
@@ -206,16 +214,14 @@ pub(crate) struct Held {
     pub(crate) due: BTreeMap<i32, (Instant, Instant)>,
     /// The printers whose worker runs.
     pub(crate) workers: BTreeSet<String>,
-    /// What the last browse found, and when.
-    found: Option<(Instant, Vec<Advertised>)>,
     /// How each printer stood when last asked, and when.
     standings: BTreeMap<String, (Instant, Standing)>,
 }
 
-/// The service: how it finds printers, where it reads and keeps its files,
-/// its patience, its jobs, and its journal.
+/// The service: which addresses its printers may be reached at, where it
+/// reads and keeps its files, its patience, its jobs, and its journal.
 pub struct Service {
-    discovery: Box<dyn Discovery>,
+    admission: Admission,
     places: Places,
     pub(crate) patience: Patience,
     held: Mutex<Held>,
@@ -236,18 +242,20 @@ impl std::fmt::Debug for Service {
 }
 
 impl Service {
-    /// The service, finding printers by `discovery`, its files at
-    /// `places`, waiting on printers with `patience`, saying what it does
-    /// on `journal`. Its spool is emptied of what a run before it left.
+    /// The service, reaching its printers at the addresses `admission`
+    /// takes -- on a machine `atomos_mdns::admission::admits` -- its files
+    /// at `places`, waiting on printers with `patience`, saying what it
+    /// does on `journal`. Its spool is emptied of what a run before it
+    /// left.
     #[must_use]
     pub fn new(
-        discovery: Box<dyn Discovery>,
+        admission: Admission,
         places: Places,
         patience: Patience,
         journal: Box<dyn atomos_journal::Journal + Send>,
     ) -> Self {
         let service = Self {
-            discovery,
+            admission,
             places,
             patience,
             held: Mutex::new(Held {
@@ -322,7 +330,7 @@ impl Service {
         self.places.spool.join(id.to_string())
     }
 
-    /// The device directory's printers and the print rights, as their files
+    /// The directory's printers and the print rights, as their files
     /// say now.
     fn directory(&self) -> Result<(Printers, Rights), Refusal> {
         let read = |path: &Path| std::fs::read_to_string(path).or_else(absent_is_empty);
@@ -358,58 +366,33 @@ impl Service {
         )
     }
 
-    /// The device directory's printer of `name`, as its file says now.
+    /// The directory's printer of `name`, as its file says now.
     pub(crate) fn entry(&self, name: &str) -> Option<Entry> {
         let (printers, _) = self.directory().ok()?;
         printers.named(name).cloned()
     }
 
-    /// What a browse finds now, taken from the last where it is
-    /// fresh ([`Patience::fresh`]).
-    pub(crate) fn advertised(&self) -> Vec<Advertised> {
-        if let Some((when, found)) = &self.held().found
-            && when.elapsed() < self.patience.fresh
-        {
-            return found.clone();
-        }
-        let found = match self.discovery.found() {
-            Ok(instances) => {
-                atomos_ipp::dnssd::printers(&instances, &|address| self.discovery.admits(address))
-            }
-            Err(error) => {
-                self.say(
-                    Priority::Warning,
-                    format_args!(
-                        "the local network could not be asked for printers: {}",
-                        atomos_error::said(&error)
-                    ),
-                );
-                Vec::new()
-            }
-        };
-        self.held().found = Some((Instant::now(), found.clone()));
-        found
+    /// The client of the printer `entry`, at an address the service's
+    /// admission takes -- or how it stands where it is reached at none.
+    pub(crate) fn client(&self, entry: &Entry) -> Result<Printer, Standing> {
+        printers::client(entry, &*self.admission)
     }
 
     /// How `entry` stands now, taken from when it was last asked where
-    /// that is fresh ([`Patience::fresh`]).
+    /// that is fresh ([`Patience::fresh`]); a printer that does not prove
+    /// itself, or is at no address the service reaches, said on the
+    /// journal by its name.
     fn standing(&self, entry: &Entry, account: &str) -> Standing {
         if let Some((when, standing)) = self.held().standings.get(&entry.name)
             && when.elapsed() < self.patience.fresh
         {
             return standing.clone();
         }
-        let advertised = self.advertised();
-        let standing =
-            printers::standing(entry, printers::advertised_as(entry, &advertised), account);
-        if let Standing::KeyChanged { presented } = &standing {
-            self.say(
-                Priority::Warning,
-                format_args!(
-                    "the printer {} showed the key {presented}, not the one confirmed for it",
-                    entry.name
-                ),
-            );
+        let standing = printers::standing(entry, &*self.admission, account);
+        if standing.is_refusal()
+            && let Some(hindrance) = standing.hindrance()
+        {
+            self.say(Priority::Warning, hindrance);
         }
         self.held()
             .standings
@@ -593,14 +576,14 @@ impl Service {
         }
         let standing = self.standing(entry, &asked.account);
         match &standing {
-            Standing::Ready(_) | Standing::Absent | Standing::Unreachable(_) => {}
+            Standing::Ready(_) | Standing::Unreachable(_) => {}
             Standing::RasterOnly(_) => {
                 return Err(Refusal::new(
                     status::FORMAT,
                     standing.hindrance().unwrap_or_default(),
                 ));
             }
-            Standing::Unencrypted | Standing::KeyChanged { .. } => {
+            Standing::Unadmitted { .. } | Standing::KeyChanged { .. } => {
                 return Err(Refusal::new(
                     status::NOT_ACCEPTING,
                     standing.hindrance().unwrap_or_default(),
@@ -1291,18 +1274,44 @@ fn bounded(text: &str) -> String {
 /// [`Unavailable`](atomos_cryptography::random::Unavailable), where the
 /// machine produced no randomness.
 fn job_uuid() -> Result<String, atomos_cryptography::random::Unavailable> {
-    let mut bytes: [u8; 16] = atomos_cryptography::random::public_array()?;
-    bytes[6] = (bytes[6] & 0x0F) | 0x40;
+    let bytes: [u8; 16] = atomos_cryptography::random::public_array()?;
+    Ok(urn(bytes, 4))
+}
+
+/// The domain a queue's UUID is named in.
+const QUEUE: &str = "atomos-printd queue";
+
+/// The UUID of the service's printer `entry`, a `urn:uuid:` URI: of
+/// version 8 (RFC 9562 section 5.8), the first sixteen bytes of the one
+/// framed digest of its name and its address, so that a queue is the same
+/// printer to its clients on every run and on every machine whose directory
+/// names it so -- and another once its name is given to another printer: a
+/// client that keeps what it knows of a printer by its UUID (PWG 5100.13)
+/// never carries one printer's over to another of the same name. The
+/// directory names a printer by its address, not by a UUID of its own.
+fn queue_uuid(entry: &Entry) -> String {
+    let address = entry.transport.to_string();
+    let digest =
+        atomos_cryptography::digest::framed(QUEUE, &[entry.name.as_bytes(), address.as_bytes()]);
+    let mut bytes = [0_u8; 16];
+    bytes.copy_from_slice(&digest[..16]);
+    urn(bytes, 8)
+}
+
+/// `bytes` as a `urn:uuid:` URI of `version` and variant 10 (RFC 9562
+/// section 4).
+fn urn(mut bytes: [u8; 16], version: u8) -> String {
+    bytes[6] = (bytes[6] & 0x0F) | (version << 4);
     bytes[8] = (bytes[8] & 0x3F) | 0x80;
     let hex = hex::encode(bytes);
-    Ok(format!(
+    format!(
         "urn:uuid:{}-{}-{}-{}-{}",
         &hex[..8],
         &hex[8..12],
         &hex[12..16],
         &hex[16..20],
         &hex[20..]
-    ))
+    )
 }
 
 /// A document read, remembering whether a read of it failed.
@@ -1475,10 +1484,7 @@ pub fn printer_attributes(entry: &Entry, standing: &Standing, queued: usize) -> 
         Attribute::new("uri-security-supported", vec![Value::keyword("none")]),
         Attribute::new("uri-authentication-supported", vec![Value::keyword("none")]),
         Attribute::new("auth-info-required", vec![Value::keyword("none")]),
-        Attribute::new(
-            "printer-uuid",
-            vec![Value::Uri(format!("urn:uuid:{}", entry.uuid))],
-        ),
+        Attribute::new("printer-uuid", vec![Value::Uri(queue_uuid(entry))]),
         Attribute::new("printer-state", vec![Value::Enum(state)]),
         Attribute::new(
             "printer-state-reasons",
@@ -1559,7 +1565,7 @@ pub fn printer_attributes(entry: &Entry, standing: &Standing, queued: usize) -> 
 fn printer_state(standing: &Standing) -> (i32, Vec<String>, bool) {
     let described = standing.described().map(|described| &described.description);
     let hindered = standing.hindrance().is_some();
-    let accepting = !hindered || matches!(standing, Standing::Absent | Standing::Unreachable(_));
+    let accepting = !hindered || matches!(standing, Standing::Unreachable(_));
     // A printer hindered is stopped to its callers, as is one that says
     // it is; one hindered has said nothing, or nothing that helps.
     let state = match described.map(|description| description.state) {
@@ -1721,18 +1727,18 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        Places, Service, bounded, job_number, job_uuid, media_size, printer_attributes,
-        printer_name,
+        Places, QUEUE, Service, bounded, job_number, job_uuid, media_size, printer_attributes,
+        printer_name, queue_uuid,
     };
-    use crate::directory::Entry;
+    use crate::directory::{Entry, Transport};
     use crate::jobs::{self, Job, PATIENCE};
-    use crate::printers::{Described, Network, Standing};
+    use crate::printers::{Described, Standing};
 
     /// The office printer of the directory, the default where `default`.
     fn entry(default: bool) -> Entry {
         Entry {
             name: "office".to_owned(),
-            uuid: "4d2a6c4e-1f0b-4c7d-9a51-0e2f3b6d7c81".to_owned(),
+            transport: Transport::Ipps("ipps://10.231.0.20/ipp/print".parse().expect("a URI")),
             key: Fingerprint::from_str("SHA256:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU")
                 .expect("a key"),
             default,
@@ -1971,10 +1977,57 @@ mod tests {
     fn a_job_s_uuid_is_a_random_uuid_of_version_four() {
         let uuid = job_uuid().expect("a UUID");
         let digits = uuid.strip_prefix("urn:uuid:").expect("a URN");
-        assert!(crate::directory::is_uuid(digits), "{digits}");
+        assert!(is_uuid(digits), "{digits}");
         assert_eq!(&digits[14..15], "4");
         assert!(matches!(&digits[19..20], "8" | "9" | "a" | "b"), "{digits}");
         assert_ne!(job_uuid().expect("a UUID"), uuid);
+    }
+
+    /// Whether `uuid` is a UUID in lower case: 32 hexadecimal digits in
+    /// groups of 8, 4, 4, 4 and 12, joined by hyphens.
+    fn is_uuid(uuid: &str) -> bool {
+        let groups: Vec<&str> = uuid.split('-').collect();
+        groups.len() == 5
+            && groups.iter().zip([8, 4, 4, 4, 12]).all(|(group, length)| {
+                group.len() == length
+                    && group
+                        .bytes()
+                        .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+            })
+    }
+
+    /// Verifies: RFC 9562 section 5.8, PWG 5100.13 and PWG 5100.14 (a
+    /// queue's `printer-uuid`, the same for its name and address on every
+    /// run; another for another name, and another once the directory gives
+    /// its name to a printer at another address -- the review of
+    /// 2026-12-24, finding 5). Technique: specification based, equivalence
+    /// classes of the name and the address. Oracle: the RFC's layout, and
+    /// the framed digest's first bytes over the name and the address.
+    #[test]
+    fn a_queue_s_uuid_is_its_name_and_address_s_of_version_eight() {
+        let office = queue_uuid(&entry(false));
+        let digits = office.strip_prefix("urn:uuid:").expect("a URN");
+        assert!(is_uuid(digits), "{digits}");
+        assert_eq!(&digits[14..15], "8");
+        assert!(matches!(&digits[19..20], "8" | "9" | "a" | "b"), "{digits}");
+        // The same printer on every run, the default or not.
+        assert_eq!(queue_uuid(&entry(true)), office);
+        let lab = Entry {
+            name: "lab".to_owned(),
+            ..entry(false)
+        };
+        assert_ne!(queue_uuid(&lab), office);
+        // The name given to another printer: another UUID.
+        let moved = Entry {
+            transport: Transport::Ipps("ipps://10.231.0.21/ipp/print".parse().expect("a URI")),
+            ..entry(false)
+        };
+        assert_ne!(queue_uuid(&moved), office);
+        let digest = atomos_cryptography::digest::framed(
+            QUEUE,
+            &[b"office", b"ipps://10.231.0.20/ipp/print"],
+        );
+        assert_eq!(&digits[..8], hex::encode(&digest[..4]));
     }
 
     /// Verifies: RFC 8011 section 5.1.2 (text held to its longest, at a
@@ -2055,26 +2108,25 @@ mod tests {
         );
         for (standing, accepting, said) in [
             (
-                Standing::Absent,
-                true,
-                "the printer does not answer on the local network: it may be off, or elsewhere",
-            ),
-            (
                 Standing::Unreachable("cut".to_owned()),
                 true,
                 "the printer could not be asked: cut",
             ),
             (
-                Standing::Unencrypted,
+                Standing::Unadmitted {
+                    printer: "office".to_owned(),
+                    addresses: vec![std::net::Ipv4Addr::LOCALHOST.into()],
+                },
                 false,
-                "the printer speaks no TLS, and the print service prints over IPPS alone",
+                "the printer office is at 127.0.0.1, none of which the print service reaches: it reaches printers at addresses of the local networks alone -- never this machine's own, the internet's, or an IPv6 link-local one, whose card a URI cannot name",
             ),
             (
                 Standing::KeyChanged {
+                    printer: "office".to_owned(),
                     presented: "SHA256:x".to_owned(),
                 },
                 false,
-                "the printer shows the key SHA256:x, not the one confirmed for it: it is not printed to until its key is confirmed again",
+                "the printer office shows the key SHA256:x, not the one confirmed for it: it is not printed to until its key is confirmed again",
             ),
         ] {
             let attributes = printer_attributes(&entry(false), &standing, 0);
@@ -2135,8 +2187,8 @@ mod tests {
         std::fs::create_dir(&spool).expect("the spool");
         let journal = std::fs::File::create(directory.path().join("journal")).expect("a journal");
         let service = std::sync::Arc::new(Service::new(
-            // No printer is named, and no network asked.
-            Box::new(Network::default()),
+            // No printer is named, and no address admitted.
+            Box::new(|_| false),
             Places {
                 printers: directory.path().join("printers"),
                 rights: directory.path().join("rights"),
@@ -2231,7 +2283,7 @@ mod tests {
         std::fs::create_dir(&spool).expect("the spool");
         let journal = std::fs::File::create(directory.path().join("journal")).expect("a journal");
         let service = std::sync::Arc::new(Service::new(
-            Box::new(Network::default()),
+            Box::new(|_| false),
             Places {
                 printers: directory.path().join("printers"),
                 rights: directory.path().join("rights"),
@@ -2309,7 +2361,7 @@ mod tests {
         std::fs::create_dir(&spool).expect("the spool");
         let journal = std::fs::File::create(directory.path().join("journal")).expect("a journal");
         let service = Service::new(
-            Box::new(Network::default()),
+            Box::new(|_| false),
             Places {
                 printers: directory.path().join("printers"),
                 rights: directory.path().join("rights"),

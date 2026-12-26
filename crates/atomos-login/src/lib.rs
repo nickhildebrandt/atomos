@@ -27,21 +27,11 @@ use atomos_journal::Priority;
 pub mod authentication;
 pub mod caller;
 pub mod people;
+pub mod places;
 pub mod protocol;
 pub mod server;
 pub mod session;
 pub mod verify;
-
-/// The shared objects the program is linked against, beside the loader:
-/// Debian's, by the names decision 0039 gives them -- PAM's library among
-/// them (DQ-12), and OpenSSL's, whose SHA-256 the list of compromised
-/// passwords is looked up by (decision 0270).
-pub const LINKED: [&str; 4] = [
-    "libc.so.6",
-    "libcrypto.so.3",
-    "libgcc_s.so.1",
-    "libpam.so.0",
-];
 
 /// Says `text` to the journal at `priority`, through the process's
 /// journal (decision 0256), from the line that calls it: the one place the
@@ -49,6 +39,25 @@ pub const LINKED: [&str; 4] = [
 #[track_caller]
 pub fn say(priority: Priority, text: impl std::fmt::Display) {
     atomos_journal::say(priority, &format!("atomos-login: {text}"));
+}
+
+/// Says `text` to the journal at `priority` as an instance of the
+/// catalogue's `message`, `fields` beside it (decision 0256): an entry a
+/// reader finds by its identity, not its words -- an authentication's
+/// outcome, which a security receiver takes by it (`atomos_node::security`).
+#[track_caller]
+pub fn record(
+    priority: Priority,
+    message: &'static atomos_journal::message::Message,
+    fields: &[(atomos_journal::entry::FieldName, &str)],
+    text: impl std::fmt::Display,
+) {
+    let text = format!("atomos-login: {text}");
+    atomos_journal::record(
+        &atomos_journal::entry::Entry::new(priority, &text)
+            .of(message)
+            .with(fields),
+    );
 }
 
 /// [`say()`], the words written as `format!` takes them.

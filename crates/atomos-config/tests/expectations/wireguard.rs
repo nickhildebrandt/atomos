@@ -4,7 +4,7 @@
 
 use std::collections::BTreeSet;
 
-use atomos_config::expectations::{Breaker, Check, Level, derive};
+use atomos_config::expectations::{Addressed, Breaker, Check, Level, LinkLayer, derive};
 use indoc::indoc;
 
 use super::common::claims::claims_on;
@@ -559,20 +559,21 @@ fn a_network_with_a_wire_is_joined_by_a_tunnel_beside_it() {
     // The wire answers for the peers.
     assert_eq!(
         check_of(&claims, "wireguard:proxied/headquarters"),
-        Check::FileEquals {
-            path: "/proc/sys/net/ipv4/conf/headquarters/proxy_arp".to_owned(),
-            content: "1".to_owned(),
+        Check::KernelSetting {
+            name: "net/ipv4/conf/headquarters/proxy_arp".to_owned(),
+            value: "1".to_owned(),
+            held: true,
         }
     );
     // Up, with the machine's address on the network and not the network's
     // prefix, which is the wire's.
-    let Check::CommandSucceeds { argv: script } = check_of(&claims, "wireguard:up/headquarters")
-    else {
-        panic!("a script")
-    };
-    assert!(
-        script[2].contains("show dev 'headquarters-wg' | grep -qF ' inet 192.168.10.1/32 '"),
-        "{script:?}"
+    assert_eq!(
+        check_of(&claims, "wireguard:up/headquarters"),
+        Check::LinkHeld {
+            interface: "headquarters-wg".to_owned(),
+            layer: LinkLayer::Carrier,
+            address: Addressed::Exactly("192.168.10.1/32".to_owned()),
+        }
     );
     // Asked on the wire, as a host there asks: the machine answers for the
     // peer, and for an address nobody holds it does not.
@@ -604,13 +605,14 @@ fn a_network_with_a_wire_is_joined_by_a_tunnel_beside_it() {
     }));
 }
 
+/// Verifies: STD-SEC-59. Technique: partition. Oracle: specification (decision 0284: a
+/// tunnel's peers are reached over the network the internet reaches into).
 #[test]
 fn a_tunnel_the_machine_provides_is_no_link_its_discovery_reaches() {
-    // Verifies: STD-SEC-59
     // Class: P.
-    // Technique: equivalence partitioning of a provided network: a
-    // tunnel's, no wire carrying it. Oracle: the networks file an image
-    // carries leaves a tunnel out ([`atomos_config::expectations::wire::networks`]),
+    // A provided network that is a tunnel's, no wire carrying it: the
+    // networks file an image carries leaves a tunnel out
+    // ([`atomos_config::expectations::wire::networks`]),
     // its peers reached over the network the internet reaches into -- so the
     // reflector's discovery toward one is judged (decision 0284).
     let claims = claims_on(

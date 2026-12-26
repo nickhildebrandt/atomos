@@ -20,6 +20,7 @@
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::Test;
 use atomos_greeter_model::conversation::{ALLOWED_FAILURES, Finish};
+use atomos_greeter_model::text;
 use atomos_login::server::COMPROMISED;
 use atomos_password_policy::throttle::{FIRST_WAIT, FREE};
 use atomos_testkit::timeout::Timeout;
@@ -57,6 +58,10 @@ pub(crate) fn daemon_tests() -> Vec<Test> {
         Test::new(
             "daemon::the_connection_ended_mid_conversation_fails_closed",
             the_connection_ended_mid_conversation_fails_closed,
+        ),
+        Test::new(
+            "daemon::a_minute_without_the_user_database_keeps_the_greeter_and_a_person_signs_in_after",
+            a_minute_without_the_user_database_keeps_the_greeter_and_a_person_signs_in_after,
         ),
     ]
 }
@@ -213,4 +218,41 @@ fn the_connection_ended_mid_conversation_fails_closed() {
     // The daemon judged the answer right, and started no session: none was
     // asked for.
     assert_eq!(daemon.sessions(), Vec::<String>::new());
+}
+
+fn a_minute_without_the_user_database_keeps_the_greeter_and_a_person_signs_in_after() {
+    // Decision 0317 point 4 as the coordinator ruled on review: systemd's
+    // user database not answering the daemon for a minute and more -- the
+    // greeter's listing asked again every RELISTING, thirteen times -- the
+    // greeter says so in plain words on its one connection and never ends,
+    // so its unit never starts it again; once the database answers, the
+    // list is shown on that same connection and alice signs in.
+    let daemon = Daemon::serve(&checked("", "right", ""), "");
+    daemon.answering(false);
+    let (peer, _) = Peer::pair();
+    let rig = Rig::on(peer, daemon.connect(), Timeout::Answer.duration());
+    let unreadable = text::ACCOUNTS_UNREADABLE.english(None);
+    until("the accounts said unreadable", || {
+        rig.message() == unreadable
+    });
+    let first = daemon.asked();
+    for listing in 1..=12 {
+        // Each RELISTING after the one before: a minute after the first
+        // once the twelfth is asked.
+        until(&format!("listing {listing} asked again"), || {
+            daemon.asked() >= first + listing
+        });
+        assert_eq!(rig.message(), unreadable);
+        assert!(rig.warned());
+        assert_eq!(rig.window.page().as_deref(), Some("prompt"));
+        assert_eq!(*rig.finished.borrow(), []);
+    }
+    daemon.answering(true);
+    rig.until_page("people");
+    assert_eq!(rig.message(), "");
+    alice_asked(&rig);
+    rig.answer("right");
+    rig.until_finished(Finish::Started);
+    assert_eq!(daemon.sessions(), ["alice"]);
+    assert_eq!(daemon.attempts(), "");
 }

@@ -4,8 +4,10 @@
 // rust-openssl contributors, under the Apache License 2.0; the notice is in
 // this crate's ATTRIBUTION.md; changed for atomos as that file records.
 
-//! The SHA family of FIPS 180-4 through OpenSSL's direct functions: the
-//! digest of bytes in one call, and SHA-256 taken in parts.
+//! The SHA family of FIPS 180-4: the digest of bytes in one call, through
+//! OpenSSL's direct functions, and SHA-256 taken in parts, through its
+//! digest context (`EVP_MD_CTX`) -- never the `SHA256_CTX` functions
+//! OpenSSL 3.0 deprecated.
 //!
 //! ```
 //! use atomos_openssl::sha::{Sha256, sha256};
@@ -18,7 +20,10 @@
 
 use std::fmt;
 use std::mem::MaybeUninit;
+use std::ptr;
+use std::sync::OnceLock;
 
+use crate::raw::foreign::{ForeignType, foreign_type_and_impl_send_sync};
 use crate::raw::sys as ffi;
 
 /// The SHA-1 digest of `data` (`SHA1`): for the formats that name it, such
@@ -87,10 +92,85 @@ pub fn sha512(data: &[u8]) -> [u8; 64] {
     }
 }
 
-/// A SHA-256 digest taken in parts (`SHA256_Init`, `SHA256_Update`,
-/// `SHA256_Final`); a clone continues from where it was cloned.
-#[derive(Clone)]
-pub struct Sha256(ffi::SHA256_CTX);
+foreign_type_and_impl_send_sync! {
+    type CType = ffi::EVP_MD_CTX;
+    fn drop = ffi::EVP_MD_CTX_free;
+
+    /// A digest context, owned: the state of a digest taken in parts.
+    pub(crate) struct MdCtx;
+    /// A digest context, borrowed.
+    pub(crate) struct MdCtxRef;
+}
+
+/// The message of a failure the SHA-256 of OpenSSL's default provider can
+/// only meet when memory runs out: its update and its end cannot fail
+/// otherwise (FIPS 180-4 takes any input), and its start fails only where
+/// it cannot allocate its state.
+const OUT_OF_MEMORY: &str = "OpenSSL could not allocate a SHA-256 state: out of memory";
+
+/// The message where OpenSSL has no SHA-256 to fetch: a library whose
+/// configuration loads no provider of it, which no atomos system is.
+const NO_SHA_256: &str = "OpenSSL offers no SHA-256: no provider of it is loaded";
+
+/// A digest fetched once and kept for the rest of the program.
+struct Fetched(*mut ffi::EVP_MD);
+
+// SAFETY: OS-9: a fetched `EVP_MD` is never changed after the fetch, and
+// OpenSSL lets any thread use it, several at once (openssl-threads(7)).
+unsafe impl Send for Fetched {}
+// SAFETY: OS-9: as for `Send`.
+unsafe impl Sync for Fetched {}
+
+/// OpenSSL's SHA-256, fetched once for the program (`EVP_MD_fetch`, the
+/// name `SHA2-256`) and never freed: a start with it skips the lookup in
+/// OpenSSL's store of algorithms that a start with `EVP_sha256` makes
+/// every time, which OpenSSL 3's migration guide names as the cost of an
+/// implicit fetch.
+///
+/// # Panics
+///
+/// Where OpenSSL has no SHA-256.
+fn sha_256() -> *mut ffi::EVP_MD {
+    static FETCHED: OnceLock<Fetched> = OnceLock::new();
+    FETCHED
+        .get_or_init(|| {
+            crate::init();
+            let name = c"SHA2-256".as_ptr();
+            // SAFETY: OS-2: initialised above. OS-7: the name is a C string
+            // literal; the null library context and properties ask for the
+            // default's. OS-4: the answer is checked for null below and kept
+            // for the program, its one reference never handed back.
+            let digest = unsafe { ffi::EVP_MD_fetch(ptr::null_mut(), name, ptr::null()) };
+            assert!(!digest.is_null(), "{NO_SHA_256}");
+            Fetched(digest)
+        })
+        .0
+}
+
+/// A context made anew (`EVP_MD_CTX_new`).
+///
+/// # Panics
+///
+/// Where OpenSSL cannot allocate it.
+fn context() -> MdCtx {
+    crate::init();
+    // SAFETY: OS-2: initialised above. OS-4: the pointer is checked for
+    // null before it is owned, and `new` hands its one reference over.
+    let made = unsafe { ffi::EVP_MD_CTX_new() };
+    assert!(!made.is_null(), "{OUT_OF_MEMORY}");
+    // SAFETY: OS-4, OS-5: the context's one reference, owned once.
+    unsafe { MdCtx::from_ptr(made) }
+}
+
+/// A SHA-256 digest taken in parts (`EVP_DigestInit_ex`,
+/// `EVP_DigestUpdate`, `EVP_DigestFinal_ex` over SHA-256 fetched once); a
+/// clone continues from where it was cloned (`EVP_MD_CTX_copy_ex`).
+///
+/// Its functions answer no error: SHA-256 takes any input, and what can
+/// fail is the allocation of its state, which panics, as an allocation of
+/// Rust's own aborts, and a library that offers no SHA-256 at all, which
+/// panics as a broken installation.
+pub struct Sha256(MdCtx);
 
 impl Default for Sha256 {
     #[inline]
@@ -106,42 +186,81 @@ impl fmt::Debug for Sha256 {
     }
 }
 
+impl Clone for Sha256 {
+    /// A digest that continues from where this one is.
+    ///
+    /// # Panics
+    ///
+    /// Where OpenSSL cannot allocate the copy's state.
+    fn clone(&self) -> Sha256 {
+        let copy = context();
+        // SAFETY: OS-3: both contexts are live for the call, the copy ours
+        // alone; OpenSSL copies the state into it.
+        let copied = unsafe { ffi::EVP_MD_CTX_copy_ex(copy.as_ptr(), self.0.as_ptr()) };
+        assert_eq!(copied, 1, "{OUT_OF_MEMORY}");
+        Sha256(copy)
+    }
+}
+
 impl Sha256 {
     /// A digest of nothing yet.
+    ///
+    /// # Panics
+    ///
+    /// Where OpenSSL cannot allocate its state, or offers no SHA-256.
     #[inline]
     #[must_use]
     pub fn new() -> Sha256 {
-        let mut state = MaybeUninit::uninit();
-        // SAFETY: OS-6: `SHA256_Init` writes the whole state, a
-        // `SHA256_CTX`, which `state` is room for; it is initialised after.
-        unsafe {
-            ffi::SHA256_Init(state.as_mut_ptr());
-            Sha256(state.assume_init())
-        }
+        let digest = sha_256();
+        let state = context();
+        // SAFETY: OS-3: the fetched digest lives as long as the program; the
+        // context is live and ours; a null engine is OpenSSL 3's only one.
+        let started = unsafe { ffi::EVP_DigestInit_ex(state.as_ptr(), digest, ptr::null_mut()) };
+        assert_eq!(started, 1, "{OUT_OF_MEMORY}");
+        Sha256(state)
     }
 
     /// Takes `data` in, after what was taken before.
+    ///
+    /// # Panics
+    ///
+    /// Never for a digest [`Sha256::new`] started: OpenSSL's answer is
+    /// held to its success all the same, so that a broken library cannot
+    /// leave a digest of nothing behind.
     #[inline]
     pub fn update(&mut self, data: &[u8]) {
-        // SAFETY: OS-3: the state is this value's, borrowed mutably. OS-6:
+        let (bytes, length) = (data.as_ptr().cast(), data.len());
+        // SAFETY: OS-3: the context is this value's, borrowed mutably. OS-6:
         // OpenSSL reads `data` as its length.
-        unsafe {
-            ffi::SHA256_Update(&raw mut self.0, data.as_ptr().cast(), data.len());
-        }
+        let taken = unsafe { ffi::EVP_DigestUpdate(self.0.as_ptr(), bytes, length) };
+        // SHA-256's update takes any input: an answer of 0 would be a
+        // context that was never started, which `new` rules out.
+        assert_eq!(taken, 1, "a started SHA-256 takes any input");
     }
 
     /// The digest of everything taken in.
+    ///
+    /// # Panics
+    ///
+    /// Never for a digest [`Sha256::new`] started, as for
+    /// [`Sha256::update`].
     #[inline]
     #[must_use]
-    pub fn finish(mut self) -> [u8; 32] {
-        let mut digest = MaybeUninit::<[u8; 32]>::uninit();
-        // SAFETY: OS-3: the state is this value's, owned. OS-6: OpenSSL
-        // writes the 32 bytes of a SHA-256 digest, which `digest` holds, all
-        // of them.
-        unsafe {
-            ffi::SHA256_Final(digest.as_mut_ptr().cast(), &raw mut self.0);
-            digest.assume_init()
-        }
+    pub fn finish(self) -> [u8; 32] {
+        let mut digest = [0_u8; 32];
+        let mut length = 0;
+        // SAFETY: OS-3: the context is this value's, owned. OS-6: OpenSSL
+        // writes the 32 bytes of a SHA-256 digest, which `digest` holds,
+        // and says how many in `length`.
+        let ended = unsafe {
+            ffi::EVP_DigestFinal_ex(self.0.as_ptr(), digest.as_mut_ptr(), &raw mut length)
+        };
+        assert_eq!(
+            (ended, length),
+            (1, 32),
+            "a started SHA-256 ends in 32 bytes"
+        );
+        digest
     }
 }
 

@@ -28,7 +28,7 @@
 use std::collections::BTreeMap;
 use std::convert::Infallible;
 use std::os::unix::net::{UnixListener, UnixStream};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -38,6 +38,7 @@ use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::io::retry_on_intr;
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
+use atomos_user_database::Database;
 use atomos_varlink::connection::{self, Connection, Descriptors, Filled};
 use atomos_varlink::message::Message;
 use atomos_varlink::service::Info;
@@ -111,15 +112,16 @@ pub fn handed(pid: Option<&str>, count: Option<&str>, ours: u32) -> Option<UnixL
 }
 
 /// The program, on `listener`, with its cache in `cache` (systemd's
-/// `CACHE_DIRECTORY`) for the persons of the accounts `passwd` holds
-/// ([`crate::accounts::PASSWD`] on a machine), ended once nobody connected
+/// `CACHE_DIRECTORY`) for the persons of the accounts `database` answers
+/// for ([`Database::machine`] on a machine), ended once nobody connected
 /// for `idle` ([`IDLE`] on a machine): the exit status. It asks MET itself,
-/// by the machine's clock. Accounts that cannot be read end it before it
-/// sweeps: read as none, they would take every person's forecasts away.
+/// by the machine's clock. A database that does not answer ends it before
+/// it sweeps: read as none, the accounts would take every person's
+/// forecasts away.
 #[must_use]
 pub fn run(
     listener: Option<UnixListener>,
-    (cache, passwd): (Option<PathBuf>, &Path),
+    (cache, database): (Option<PathBuf>, &Database),
     serving: Serving,
     journal: &Journal,
 ) -> u8 {
@@ -138,17 +140,19 @@ pub fn run(
         );
         return 1;
     };
-    // Read lossily: a byte of no UTF-8 spoils its line alone.
-    let accounts = match std::fs::read(passwd) {
-        Ok(passwd) => Accounts::read(&String::from_utf8_lossy(&passwd)),
-        Err(why) => {
+    let accounts = match database.users() {
+        Ok(listing) => {
+            if let Some(left_out) = listing.left_out() {
+                journal.say(Priority::Warning, left_out);
+            }
+            Accounts::of(&listing.users)
+        }
+        Err(error) => {
             journal.say(
                 Priority::Error,
                 format!(
-                    "it holds forecasts for the persons of the machine's accounts, and {} could \
-                     not be read: {}",
-                    passwd.display(),
-                    why.kind()
+                    "it holds forecasts for the persons of the machine's accounts, and {}",
+                    said(&error)
                 ),
             );
             return 1;
@@ -540,7 +544,10 @@ mod tests {
         let service = Service::new(
             Cache::new(
                 directory.to_owned(),
-                Accounts::read("user:x:1000:1000::/:/bin/sh\nother:x:2000:2000::/:/bin/sh\n"),
+                Accounts::of(&crate::accounts::tests::users(&[
+                    r#"{"userName":"user","uid":1000}"#,
+                    r#"{"userName":"other","uid":2000}"#,
+                ])),
             ),
             Fetcher::new(atomos_https::agent(configuration()), "https://localhost:1"),
             Arc::new(move || {

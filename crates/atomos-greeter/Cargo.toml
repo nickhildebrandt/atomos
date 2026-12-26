@@ -94,6 +94,9 @@ atomos-systemd-client = { workspace = true }
 # compares with its golden files or blesses them, the one reading of
 # `ATOMOS_BLESS` (§5d rule 32).
 atomos-testkit = { workspace = true }
+# The user database the real daemon asks, served by a multiplexer of the
+# test's own (decision 0317).
+atomos-user-database = { features = ["multiplexer"], workspace = true }
 # The scripted daemon's side of the connection: Varlink's messages read
 # and written as the daemon reads and writes them.
 atomos-varlink = { workspace = true }

@@ -598,11 +598,13 @@ mod tests {
     use super::{Agent, NETWORK_MANAGER, Refusal};
     use crate::secrets::Table;
 
-    /// Requirement: decision 0032 -- the keyring registers with each
+    /// Verifies: REQ-VAULT-131. Technique: state-transition. Oracle: specification.
+    ///
+    /// Decision 0032 -- the keyring registers with each
     /// NetworkManager once, and again whenever another holds its name.
-    /// Technique: state transition over the bus's word of the name, the
+    /// The transitions are over the bus's word of the name, the
     /// holder the bus named when it was asked arriving after the answer.
-    /// Oracle: the D-Bus specification's `NameOwnerChanged` -- the name, its
+    /// What decides is the D-Bus specification's `NameOwnerChanged` -- the name, its
     /// old and its new holder, empty for none.
     #[test]
     fn only_a_new_holder_of_network_manager_s_name_is_registered_with() {
@@ -703,8 +705,15 @@ mod tests {
                 "each key once: {on:?}"
             );
         }
-        // No profile's: no connection setting, no dictionary at all, an
-        // array of no settings, or a connection setting of no keys.
+        // No profile's: no connection setting -- settings of others alone,
+        // or none -- no dictionary at all, an array of no settings, or a
+        // connection setting of no keys.
+        let pppoe = keys(vec![("username", "office@isp.example".into())]);
+        let others = Value::from(
+            Array::dictionary(Type::String, pppoe.type_of(), vec![("pppoe".into(), pppoe)])
+                .expect("settings"),
+        );
+        assert_eq!(autoconnecting(&others), None);
         assert_eq!(autoconnecting(&keys(Vec::new())), None);
         assert_eq!(autoconnecting(&Value::from("wan")), None);
         let named = Array::new(Type::String, vec!["connection".into()]).expect("names");

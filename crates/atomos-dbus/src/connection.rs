@@ -8,10 +8,12 @@
 //!
 //! **Every wait is bounded.** Opening, sending, a call's answer and a
 //! receive each take how long they may wait, and the socket is never
-//! waited on beyond it: the socket does not block, and the connection
-//! waits on it with `poll(2)` for what remains -- made again with what is
-//! left where a signal interrupts it -- so no socket timeout is set and
-//! none is restarted wrongly.
+//! waited on beyond it. Connecting waits in `connect(2)` itself while the
+//! listener's queue is full, bounded by `SO_SNDTIMEO`, which is taken away
+//! once connected; from then on the socket does not block, and the
+//! connection waits on it with `poll(2)` for what remains -- made again
+//! with what is left where a signal interrupts it -- so no socket timeout
+//! is left set and none is restarted wrongly.
 //!
 //! **Nothing that arrives is lost unsaid.** While a call waits for its
 //! answer, every other message that comes -- a signal, a call to this
@@ -47,14 +49,14 @@ use atomos_namespace::ReverseDomainName;
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::fs::OFlags;
 use atomos_syscall::io::retry_on_intr;
+use atomos_syscall::net::sockopt::{Timeout, set_socket_timeout};
 use atomos_syscall::net::{AddressFamily, RecvFlags, SendFlags, SocketAddrUnix, SocketType};
-use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
 
 use crate::address::{self, Place};
 use crate::authentication::{self, Client, GREETING};
 use crate::matching::{self, MatchRule};
-use crate::message::{self, Kind, Message};
+use crate::message::{self, Argument, Kind, Message};
 use crate::names::BusName;
 use crate::value::Value;
 
@@ -100,9 +102,16 @@ pub const QUEUED_BYTES: usize = 16 << 20;
 /// The most descriptors those messages may carry, beyond the first's.
 pub const QUEUED_FDS: usize = 256;
 
-/// The longest the connection waits between two attempts to connect to a
-/// socket whose queue of connections is full.
-const LONGEST_BACKOFF: Duration = Duration::from_millis(100);
+/// What the bus says of a connection: who it runs as and which process
+/// it is ([`Connection::credentials`]).
+#[derive(Debug)]
+pub struct Credentials {
+    /// Its user.
+    pub user: u32,
+    /// A pidfd of its process: a descriptor that names that process
+    /// whatever reuses its number.
+    pub process: OwnedFd,
+}
 
 /// Why the connection could not be opened, or failed.
 #[derive(Debug, thiserror::Error)]
@@ -364,6 +373,76 @@ impl Connection {
         }
     }
 
+    /// What the bus says of the connection `sender` (`GetConnectionCredentials`):
+    /// its user and a pidfd of its process (`ProcessFD`, which
+    /// `dbus-daemon` 1.16 and atomos's own broker hand over) -- the one
+    /// reader of that answer for a service that tells its callers by the
+    /// kernel, never by what they say.
+    ///
+    /// # Errors
+    ///
+    /// As [`Connection::call`]; [`Error::Unexpected`] where the answer
+    /// names no user or no process.
+    pub fn credentials(&mut self, sender: &str, within: Duration) -> Result<Credentials, Error> {
+        let mut answer = self.call(
+            &driver("GetConnectionCredentials", vec![sender.into()])?,
+            within,
+        )?;
+        credentials_of(&mut answer)
+    }
+
+    /// Waits until `name` is held by `owner` -- a unique name -- or by
+    /// nobody, for `None`: whether it came to be within `within` of the
+    /// bus's answer of who holds it. The bus says each change of a name's
+    /// owner by its `NameOwnerChanged`, and sends what it says in the order
+    /// it says it: so the connection asks for that signal of `name` first,
+    /// then who holds the name now -- no change after that answer goes
+    /// unsaid -- and, where it is not held so already, waits for a signal
+    /// that comes after the answer and hands the name to `owner`. A signal
+    /// that came before the answer says no more than the answer does, and
+    /// is kept for [`Connection::receive`] as everything else that comes
+    /// meanwhile is, as while a call waits. Its calls -- the rule asked
+    /// for, who holds the name, the rule taken back before it returns --
+    /// are no part of the window: each waits for its answer as a caller
+    /// that names no wait of its own does, [`REPLY_TIMEOUT`].
+    ///
+    /// # Errors
+    ///
+    /// As [`Connection::call`]; [`Error::Rule`] for a name a match rule
+    /// cannot hold.
+    pub fn until_name_owner(
+        &mut self,
+        name: &str,
+        owner: Option<&str>,
+        within: Duration,
+    ) -> Result<bool, Error> {
+        let rule = MatchRule::new()
+            .kind(Kind::Signal)
+            .sender(BUS)
+            .and_then(|rule| rule.interface(BUS))
+            .and_then(|rule| rule.member("NameOwnerChanged"))
+            .and_then(|rule| rule.path(BUS_PATH))
+            .and_then(|rule| rule.argument(0, name))?;
+        let wanted = owner.unwrap_or_default();
+        self.add_match(&rule, REPLY_TIMEOUT)?;
+        let reached = self.name_owner(name, REPLY_TIMEOUT).and_then(|held| {
+            if held.as_deref().unwrap_or_default() == wanted {
+                return Ok(true);
+            }
+            let handed = |message: &Message| {
+                rule.matches(message) && message.argument(2) == Some(Argument::Text(wanted))
+            };
+            Ok(self
+                .wire
+                .arriving(handed, Deadline::after(within))?
+                .is_some())
+        });
+        let taken_back = self.remove_match(&rule, REPLY_TIMEOUT);
+        let reached = reached?;
+        taken_back?;
+        Ok(reached)
+    }
+
     /// Asks the bus for `name`, with the flags of `RequestName`: what it
     /// answered (1 the primary owner, 2 queued, 3 exists, 4 already the
     /// owner). The name is atomos's own, built from its namespace, or one a
@@ -588,6 +667,28 @@ impl Wire {
         }
     }
 
+    /// The first message `wanted` takes of those that come from now on,
+    /// before `deadline`: `None` where none came in time, though others
+    /// keep coming. What was kept before is left as it is, and every other
+    /// message that comes meanwhile is kept for [`Connection::receive`], as
+    /// while a call waits.
+    pub(crate) fn arriving(
+        &mut self,
+        wanted: impl Fn(&Message) -> bool,
+        deadline: Deadline,
+    ) -> Result<Option<Message>, Error> {
+        while !deadline.left().is_zero() {
+            let Some((length, message)) = self.next(deadline)? else {
+                break;
+            };
+            if wanted(&message) {
+                return Ok(Some(message));
+            }
+            self.queue(length, message);
+        }
+        Ok(None)
+    }
+
     /// `message`, of `length` bytes, kept for [`Connection::receive`]: where
     /// it is of a sender the program does not keep, discarded; where it
     /// would take the queue past its bounds, and is not the first in it,
@@ -785,13 +886,12 @@ impl Deadline {
 /// Whether `socket` became ready for `flags` before `deadline`; waited
 /// for again with what is left where a signal interrupts the wait.
 fn ready(socket: &OwnedFd, flags: PollFlags, deadline: Deadline) -> Result<bool, Error> {
-    let wait = || {
-        let timeout = Timespec::from(deadline.left());
-        atomos_syscall::event::poll(&mut [PollFd::new(socket, flags)], Some(&timeout))
-    };
     // poll(2) fails only for arguments this makes right -- one descriptor
     // that is open, a timeout of its own -- or the kernel's memory.
-    Ok(retry_on_intr(wait)? > 0)
+    Ok(
+        atomos_syscall::event::poll_until(&mut [PollFd::new(socket, flags)], Some(deadline.at))?
+            > 0,
+    )
 }
 
 /// A socket connected to the first of `address`'s addresses that takes
@@ -825,38 +925,182 @@ pub(crate) fn connected(address: &str, deadline: Deadline) -> Result<OwnedFd, Er
     Err(last)
 }
 
-/// A socket connected to `unix` before `deadline`: tried again, after a
-/// growing pause, while its queue of connections is full.
+/// A socket connected to `unix` before `deadline`, then made not to block.
+///
+/// While the listener's queue of connections is full, `connect(2)` waits
+/// in the kernel until an `accept(2)` makes room: `unix_stream_connect`
+/// sleeps in `unix_wait_for_peer` on the listener's `peer_wait`, which
+/// `unix_accept` wakes (`net/unix/af_unix.c`), bounded by the socket's
+/// `SO_SNDTIMEO` (`sock_sndtimeo`), here the deadline's time left. The
+/// kernel answers `EAGAIN` where that ran out with the queue still full,
+/// and `ECONNREFUSED` where the listener closed meanwhile. A signal ends the wait
+/// with `EINTR`, never restarted where a send timeout is set
+/// (`signal(7)`), and leaves the socket as it was: a Unix stream socket
+/// changes its state only once the queue has room and the connection is
+/// made (`TCP_CLOSE` until then; unix(7) has no connection in progress,
+/// so neither `EALREADY` nor `EINPROGRESS`), so it is asked again, whole,
+/// with what is left. A deadline already passed is given the shortest
+/// bound, a nanosecond, which atomos-syscall's `set_socket_timeout` rounds
+/// up to a microsecond -- the `timeval` `SO_SNDTIMEO` is counted in --
+/// since a time of zero there bounds nothing.
+///
+/// Once connected, the bound is taken away again: the wire waits by
+/// `poll(2)` alone, and the socket it lends ([`AsFd`]) carries no timeout
+/// of its own.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a connect, bounded by atomos-syscall's send timeout: an interrupted connect is asked again with the time left, and the timeout is taken away before the socket is read or written, so nothing reads it that Uninterrupted would (CONTRIBUTING.md §5d rule 38)"
+)]
 fn connect(unix: &SocketAddrUnix, deadline: Deadline) -> Result<OwnedFd, Errno> {
     let socket = atomos_syscall::net::socket(AddressFamily::UNIX, SocketType::STREAM, None)?;
+    retry_on_intr(|| {
+        let left = deadline.left().max(Duration::from_nanos(1));
+        set_socket_timeout(&socket, Timeout::Send, Some(left))?;
+        atomos_syscall::net::connect(&socket, unix)
+    })?;
+    set_socket_timeout(&socket, Timeout::Send, None)?;
     atomos_syscall::fs::fcntl_setfl(&socket, OFlags::NONBLOCK)?;
-    let mut pause = Duration::from_millis(1);
-    loop {
-        match retry_on_intr(|| atomos_syscall::net::connect(&socket, unix)) {
-            Err(Errno::AGAIN) if deadline.left() > Duration::ZERO => {
-                #[expect(
-                    clippy::disallowed_methods,
-                    reason = "debt (ci/polls.tsv): a poll of the listener's queue of connections, full; the event \
-                              would be a blocking connect(2), which the kernel wakes when the \
-                              queue has room, bounded by SO_SNDTIMEO"
-                )]
-                std::thread::sleep(pause.min(deadline.left()));
-                pause = (pause * 2).min(LONGEST_BACKOFF);
-            }
-            connected => return connected.map(|()| socket),
-        }
-    }
+    Ok(socket)
+}
+
+/// The user and the process the bus's `answer` to
+/// `GetConnectionCredentials` names, its descriptor taken out of it.
+fn credentials_of(answer: &mut Message) -> Result<Credentials, Error> {
+    let unexpected = || Error::Unexpected {
+        method: "GetConnectionCredentials",
+    };
+    let (user, index) = {
+        let credentials = answer.body()?.first().and_then(Value::array);
+        let field = |key| {
+            credentials
+                .and_then(|credentials| credentials.entry(key))
+                .and_then(Value::variant)
+        };
+        (
+            field("UnixUserID").and_then(Value::uint32),
+            field("ProcessFD").and_then(Value::unix_fd),
+        )
+    };
+    let process = index
+        .and_then(|index| usize::try_from(index).ok())
+        .and_then(|index| answer.take_fds().into_iter().nth(index))
+        .ok_or_else(unexpected)?;
+    Ok(Credentials {
+        user: user.ok_or_else(unexpected)?,
+        process,
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use std::io::Write as _;
+    use std::num::NonZeroU32;
     use std::os::fd::OwnedFd;
     use std::os::unix::net::UnixStream;
+    use std::path::Path;
+    use std::time::{Duration, Instant};
 
+    use atomos_syscall::fs::OFlags;
+    use atomos_syscall::net::sockopt::{Timeout, socket_timeout};
+    use atomos_syscall::net::{AddressFamily, SocketAddrUnix, SocketType};
     use atomos_syscall_process::Errno;
 
-    use super::{Deadline, Error, Wire, peer_closed};
+    use super::{Deadline, Error, Wire, connect, credentials_of, peer_closed};
+    use crate::message::Message;
+    use crate::signature::Type;
+    use crate::value::{Array, Value};
+
+    /// A Unix stream socket that listens at `path` with a backlog of
+    /// nought, its queue of connections filled: clients connected to it,
+    /// never accepted, until the next is refused for want of room
+    /// (`EAGAIN`, unix(7)). The listener, and the clients that hold the
+    /// queue.
+    fn full_listener(path: &Path) -> (OwnedFd, Vec<OwnedFd>) {
+        let unix = SocketAddrUnix::new(path).expect("a socket's path");
+        let listener = atomos_syscall::net::socket(AddressFamily::UNIX, SocketType::STREAM, None)
+            .expect("a socket");
+        atomos_syscall::net::bind(&listener, &unix).expect("bound");
+        atomos_syscall::net::listen(&listener, 0).expect("listening");
+        let mut queued = Vec::new();
+        loop {
+            let client = atomos_syscall::net::socket(AddressFamily::UNIX, SocketType::STREAM, None)
+                .expect("a socket");
+            atomos_syscall::fs::fcntl_setfl(&client, OFlags::NONBLOCK).expect("not blocking");
+            match atomos_syscall::net::connect(&client, &unix) {
+                Ok(()) => queued.push(client),
+                refused => {
+                    assert_eq!(refused, Err(Errno::AGAIN), "refused for want of room");
+                    break;
+                }
+            }
+            assert!(queued.len() <= 2, "a backlog of nought holds one or two");
+        }
+        (listener, queued)
+    }
+
+    /// State transition, oracles unix(7) and connect(2) (a full queue
+    /// makes a blocking connect wait until `accept(2)` makes room), and
+    /// socket(7) `SO_SNDTIMEO`: a connect to a listener whose queue is
+    /// full waits in `connect(2)` -- as `proc_pid_syscall(5)` says, never
+    /// in a pause of its own -- and the accept of a connection before it,
+    /// made only then, wakes it long before its bound. The socket is then the listener's next connection, does not
+    /// block, and keeps no send timeout. Its bound run out is
+    /// `tests/refusals.rs`'s.
+    #[test]
+    fn a_connect_to_a_full_queue_is_woken_by_an_accept_long_before_its_bound() {
+        // In a shallow directory, for the length of the socket's path
+        // (§5d rule 31).
+        let directory = atomos_testkit::shallow::directory("dbus-woken")
+            .expect("a directory of the test's own");
+        let path = directory.path().join("bus");
+        let (listener, queued) = full_listener(&path);
+        let unix = SocketAddrUnix::new(&path).expect("a socket's path");
+        let bound = atomos_testkit::timeout::Timeout::Answer.duration();
+        let (named, name) = std::sync::mpsc::channel();
+        let began = Instant::now();
+        let connecting = std::thread::spawn(move || {
+            named
+                .send(atomos_testkit::blocked::this_thread())
+                .expect("the test waits");
+            connect(&unix, Deadline::after(bound))
+        });
+        let thread = name.recv().expect("named");
+        assert!(
+            atomos_testkit::blocked::blocked_in(
+                &thread,
+                atomos_testkit::blocked::Call::Connect,
+                bound
+            ),
+            "the connect waits in connect(2)"
+        );
+        let first = atomos_syscall::net::accept(&listener).expect("the first accepted");
+        let socket = connecting
+            .join()
+            .expect("the connect ended")
+            .expect("connected once the queue had room");
+        assert!(
+            began.elapsed() < bound,
+            "woken by the accept, not the bound"
+        );
+        assert!(
+            atomos_syscall::fs::fcntl_getfl(&socket)
+                .expect("its flags")
+                .contains(OFlags::NONBLOCK),
+            "the wire's socket does not block"
+        );
+        assert_eq!(socket_timeout(&socket, Timeout::Send), Ok(None));
+        drop(first);
+        atomos_syscall::fs::fcntl_setfl(&listener, OFlags::NONBLOCK).expect("not blocking");
+        let mut waiting = 0;
+        while atomos_syscall::net::accept(&listener).is_ok() {
+            waiting += 1;
+        }
+        assert_eq!(
+            waiting,
+            queued.len(),
+            "the clients after the first, and the connect that waited"
+        );
+    }
 
     /// A wire on one end of a stream, and the peer's end.
     fn wire_and_peer() -> (Wire, UnixStream) {
@@ -933,5 +1177,105 @@ mod tests {
         for other in [Errno::IO, Errno::AGAIN, Errno::BADF, Errno::NOBUFS] {
             assert!(!peer_closed(other), "{other:?}");
         }
+    }
+
+    /// The bus's answer to `GetConnectionCredentials` of `entries`, with
+    /// `fds` beside it, as one that came.
+    fn answer(entries: Vec<(&str, Value)>, fds: Vec<OwnedFd>) -> Message {
+        let call = Message::method_call("/org/freedesktop/DBus", "GetConnectionCredentials")
+            .and_then(|call| call.encode(std::num::NonZeroU32::MIN))
+            .and_then(|bytes| Message::read(&bytes))
+            .expect("a call");
+        let dictionary = Array::dictionary(
+            Type::String,
+            Type::Variant,
+            entries
+                .into_iter()
+                .map(|(key, value)| (key.into(), Value::Variant(Box::new(value))))
+                .collect(),
+        )
+        .expect("a dictionary");
+        Message::method_return(&call)
+            .and_then(|answer| answer.with_body(vec![Value::Array(dictionary)]))
+            .map(|answer| answer.with_fds(fds))
+            .expect("an answer")
+    }
+
+    /// Verifies: REQ-OPS-5. Technique: partition. Oracle: specification.
+    #[test]
+    fn an_answer_that_names_no_user_or_no_process_is_unexpected() {
+        let descriptor = || OwnedFd::from(std::fs::File::open("/dev/null").expect("opened"));
+        let told = credentials_of(&mut answer(
+            vec![
+                ("UnixUserID", Value::Uint32(7)),
+                ("ProcessFD", Value::UnixFd(0)),
+            ],
+            vec![descriptor()],
+        ))
+        .expect("told");
+        assert_eq!(told.user, 7);
+        for (entries, fds) in [
+            (vec![("UnixUserID", Value::Uint32(7))], vec![descriptor()]),
+            (vec![("ProcessFD", Value::UnixFd(0))], vec![descriptor()]),
+            (
+                vec![
+                    ("UnixUserID", Value::Uint32(7)),
+                    ("ProcessFD", Value::UnixFd(1)),
+                ],
+                vec![descriptor()],
+            ),
+        ] {
+            assert!(matches!(
+                credentials_of(&mut answer(entries, fds)),
+                Err(Error::Unexpected {
+                    method: "GetConnectionCredentials"
+                })
+            ),);
+        }
+    }
+
+    /// The signal `member`, as the peer writes it.
+    fn signal(member: &str) -> Vec<u8> {
+        Message::signal("/org/atomos/Test", "org.atomos.Test", member)
+            .and_then(|signal| signal.encode(NonZeroU32::MIN))
+            .expect("a signal")
+    }
+
+    /// Whether `message` is the signal `wanted`.
+    fn is(wanted: &'static str) -> impl Fn(&Message) -> bool {
+        move |message| message.member().is_some_and(|member| &**member == wanted)
+    }
+
+    /// The member of what was awaited.
+    fn member_of(awaited: Option<Message>) -> Option<String> {
+        awaited.and_then(|message| message.member().map(ToString::to_string))
+    }
+
+    /// State transition of the kept messages, oracle the module's promise
+    /// that nothing that arrives is lost unsaid: a message waited for is
+    /// taken as it comes, and what came before it kept; one kept before is
+    /// no arrival -- the wait for it ends with its window, and it is still
+    /// there to receive; and past its deadline a wait reads nothing more,
+    /// though a message came.
+    #[test]
+    fn a_message_arriving_is_taken_as_it_comes_and_what_came_before_kept() {
+        let (mut wire, mut peer) = wire_and_peer();
+        peer.write_all(&[signal("First"), signal("Second")].concat())
+            .expect("written");
+        let second = wire.arriving(is("Second"), soon()).expect("read");
+        assert_eq!(member_of(second).as_deref(), Some("Second"));
+        assert_eq!(wire.queued.len(), 1);
+        let bound = Duration::from_millis(20);
+        let asked = Instant::now();
+        let first = wire.arriving(is("First"), Deadline::after(bound));
+        assert!(matches!(first, Ok(None)), "{first:?}");
+        assert!(asked.elapsed() >= bound, "{:?}", asked.elapsed());
+        let kept = wire.receive(Duration::ZERO).expect("received");
+        assert_eq!(member_of(kept).as_deref(), Some("First"));
+        peer.write_all(&signal("Third")).expect("written");
+        let late = wire.arriving(is("Third"), Deadline::after(Duration::ZERO));
+        assert!(matches!(late, Ok(None)), "{late:?}");
+        let third = wire.arriving(is("Third"), soon()).expect("read");
+        assert_eq!(member_of(third).as_deref(), Some("Third"));
     }
 }

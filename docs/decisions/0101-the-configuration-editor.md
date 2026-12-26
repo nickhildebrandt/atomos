@@ -52,7 +52,10 @@ with:
   and becomes a block in a block unless it fits in 100 columns as a flow
   collection; a flow collection with something in it stays one. Text is
   written plain where it reads back as the same text, a literal block
-  where it has a line break, quoted otherwise -- quoted wherever the
+  where it has a line break, quoted otherwise (double-quoted and as a
+  literal block by atomos-yaml's one writer, `atomos_yaml::write`, every
+  control, invisible or bidirectional character escaped: decision 0126's
+  amendment of 2026-12-24) -- quoted wherever the
   reader could take it for another type: a null in any case (`nULL`), a
   boolean of YAML 1.2 or 1.1 in any case, `nan` and `inf` without their
   point, whatever begins as a number does, the merge key and `=` -- a set

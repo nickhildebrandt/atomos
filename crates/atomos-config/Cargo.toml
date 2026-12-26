@@ -27,11 +27,6 @@ atomos-brake = { workspace = true }
 # 0154, roadmap M3.114): the entries are raised here, as that leaf's type,
 # which `atomos-output` says them as.
 atomos-catalogue = { workspace = true }
-# The socket a port is bound as and whether two can both be bound, by the
-# kernel's own rule held to the kernel (roadmap M3.163, the draft decision
-# on conflict detection): the rules that keep a port the machine's for one
-# thing ask it, never a comparison of their own.
-atomos-composition = { workspace = true }
 # The digest an account's id is derived from (Q-125), and the one list of
 # groups every TLS client of atomos's offers, which the scripts a machine
 # asks the others with are held to (decision 0066): the policy's (decision
@@ -93,6 +88,12 @@ atomos-namespace = { workspace = true }
 # PAP (A-7, Q-547's answer): one definition the configuration reads, the
 # profile writer writes and atomos's own client keeps -- a leaf.
 atomos-network-plan = { workspace = true }
+# The socket a port is bound as -- its port, its transport and its key --
+# and whether two can both be bound, by the kernel's own rule held to the
+# kernel, from the leaf of owned objects the composition keys by (roadmap
+# M3.163): the rules that keep a port the machine's for one thing ask it,
+# never a comparison of their own.
+atomos-objects = { workspace = true }
 # An image's reference read by its one reader, which a workload's `image` is
 # held to (roadmap M5.87): pinned by its digest, for every workload whoever
 # declares it.
@@ -156,8 +157,11 @@ indoc = { workspace = true }
 proc-macro2 = { workspace = true }
 proptest = { workspace = true }
 # Whether a file must write a field: serde's derive says so only in the
-# source of the blocks it fills in, read as Rust (tests/common/schema.rs).
-syn = { features = ["full", "parsing"], workspace = true }
+# source of the blocks it fills in, read as Rust (tests/common/schema.rs);
+# and the strings the claims' derivation writes shaped as an id, walked in
+# its syntax tree, which data/claim-ids keeps for the module contract
+# (tests/claim_ids.rs, decision 0007).
+syn = { features = ["full", "parsing", "visit"], workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052).
 tempfile = { workspace = true }

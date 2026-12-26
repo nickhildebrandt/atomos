@@ -16,9 +16,9 @@ use atomos_testkit::timeout::Timeout;
 use atomos_update::release::{Stated, root_hash};
 use atomos_update::report::Boot;
 
-use crate::acceptance::booted::tail;
+use crate::acceptance::booted::{reported_at, tail};
 use crate::acceptance::slots::{
-    PROJECT_AND_MACHINE, Started, Update, held_with_the_updater, until_said, updated,
+    PROJECT_AND_MACHINE, Started, Update, held_with_the_updater, said_whole, updated,
 };
 
 #[test]
@@ -34,14 +34,16 @@ fn a_booted_image_says_through_its_os_release_link_the_version_its_signed_uki_st
         "the version the build stamped into the UKI's .osrel"
     );
     let Started { machine, .. } = update.started(&at);
-    let said = until_said(&machine, "TESTD summary", Timeout::Boot.duration());
+    // Its claims as its daemon answered them on its own line.
+    let answered = reported_at(&machine, 0, Timeout::Boot);
     // `/etc/os-release` the link to `/usr/lib/os-release`, read back on the
     // machine (`identity:os_release`); the version it names there is the
     // name of the UKI systemd-boot started (`updates:slot`), and the
-    // minimum's unit read it from the verified root, as its image says it.
-    held_with_the_updater(&said, &["identity:os_release", "updates:slot"]);
+    // minimum's unit read it from the verified root, as its image says it --
+    // on the console, where `atomos-init` and that unit say what they read.
+    held_with_the_updater(&answered, &["identity:os_release", "updates:slot"]);
     let running = format!("and {} runs, as its image says", update.before);
-    assert!(said.contains(&running), "{running}:\n{}", tail(&said));
+    let said = said_whole(&machine, &running, Timeout::Boot);
     assert!(
         said.contains(&update.verified_before()),
         "the system read against the UKI's root hash:\n{}",
@@ -54,8 +56,8 @@ fn the_report_says_the_root_hash_of_the_signed_command_line_as_its_sandboxed_rep
     let at = workspace();
     let update = updated(&at, Update::AsBuilt);
     let Started { machine, port } = update.started(&at);
-    let said = until_said(&machine, "TESTD summary", Timeout::Boot.duration());
-    held_with_the_updater(&said, &["updates:slot", "updates:blessed"]);
+    let answered = reported_at(&machine, 0, Timeout::Boot);
+    held_with_the_updater(&answered, &["updates:slot", "updates:blessed"]);
     // Read over mutual TLS with the machine's receiver, which hands the
     // connection to the report's socket: `atomos-update report` in its own
     // unit's sandbox reads the root hash from the kernel's identifier of the

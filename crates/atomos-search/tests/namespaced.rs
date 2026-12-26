@@ -571,7 +571,7 @@ fn changes_found(heard: &mpsc::Receiver<String>, bus: &Bus) {
 
 /// The next line the follower said, within the bound.
 fn next_said(heard: &mpsc::Receiver<String>) -> String {
-    heard.recv_timeout(BOUND).expect("a line said")
+    atomos_testkit::waited::received(heard, Timeout::Answer).expect("a line said")
 }
 
 /// The provider's results for `term`, asked as the shell asks.

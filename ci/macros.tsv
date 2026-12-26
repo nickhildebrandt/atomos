@@ -11,13 +11,14 @@
 # kind: data
 # columns:	path	macros	why
 crates/atomos-camera/tests/common/decoder.rs	1	repetition: the tests' decoder for each way a graphics processor's fails, one type each, since GStreamer keeps one factory per type
-crates/atomos-composition/src/name.rs	1	repetition: text() and Display for each validated name type, one body for all
+crates/atomos-objects/src/name.rs	1	repetition: text() and Display for each validated name type, one body for all
 crates/atomos-composition/src/record_term.rs	1	repetition: a record's term, its kind's word and its fields in order, for each parameter type of the resource kinds and effects
 crates/atomos-composition/src/resource.rs	1	repetition: the term of each fieldless enumeration, its word
 crates/atomos-composition/src/term.rs	1	repetition: the term of each type written by its own text, an atom read by its own read
 crates/atomos-config/src/expectations/asks.rs	1	repetition: the TLS groups as one literal, which concat! joins into several scripts and takes from a macro alone
 crates/atomos-config/src/project/cluster.rs	1	repetition: k3s's release as one literal, which concat! joins into its download's address and takes from a macro alone
 crates/atomos-config/src/schema/brake.rs	1	repetition: the same written() for each block of per-class rates
+crates/atomos-config/src/schema/mod.rs	1	repetition: each field of the configuration named once, as its entry of Config::FIELDS and as its binding in the pattern by which the compiler holds the list to the struct
 crates/atomos-config/src/warnings.rs	1	repetition: each warning declared once, as its constant and its line of the catalogue
 crates/atomos-config/tests/common/schema.rs	1	repetition: the deserializer's value methods, one body for each
 crates/atomos-conformance/src/documents/standards.rs	1	repetition: the head of a standard's rule table, which concat! joins into each case's page and takes from a macro alone

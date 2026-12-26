@@ -424,7 +424,9 @@ fn a_source_the_cache_lacks_and_curl_cannot_fetch_fails_the_job() {
 fn a_job_asked_to_end_while_a_source_is_fetched_is_cancelled() {
     let fixture = Lists::new(READS);
     let silent = std::net::TcpListener::bind("127.0.0.1:0").expect("a socket of the test's own");
-    let port = silent.local_addr().expect("its address").port();
+    let port = atomos_testkit::port::Port::of_listener(&silent)
+        .expect("its address")
+        .number();
     fixture.write(
         password_lists::RECORD,
         &format!(

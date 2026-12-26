@@ -10,7 +10,6 @@ use std::collections::BTreeSet;
 use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::os::unix::ffi::OsStrExt as _;
-use std::os::unix::fs::PermissionsExt as _;
 use std::os::unix::net::UnixListener;
 use std::path::Path;
 use std::sync::atomic::AtomicBool;
@@ -50,7 +49,7 @@ fn listing_link(target: &str, link: &Path) {
 
 /// Gives `path` the permission bits `mode`.
 fn listing_mode(path: &Path, mode: u32) {
-    fs::set_permissions(path, fs::Permissions::from_mode(mode))
+    atomos_testkit::mode::set(path, mode)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
 }
 
@@ -164,8 +163,7 @@ fn listed_promptly(folder: &Path, name: &str) -> (Vec<Entry>, Entry) {
         let read = read(&folder, &Bounds::DEFAULT, &AtomicBool::new(false));
         let _ = sender.send((read.map(|listing| listing.entries), entry(&path)));
     });
-    let (entries, one) = receiver
-        .recv_timeout(Timeout::Answer.duration())
+    let (entries, one) = atomos_testkit::waited::received(&receiver, Timeout::Answer)
         .unwrap_or_else(|error| panic!("the listing waits: {}", atomos_error::said(&error)));
     (
         entries.unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
@@ -408,8 +406,10 @@ fn one_entry_is_read_with_its_folders_list() {
 }
 
 proptest! {
-    // Each case makes a folder on disk; a few dozen show the law.
-    #![proptest_config(atomos_testkit::properties::with_cases(24))]
+    #![proptest_config(atomos_testkit::properties::with_cases(
+        24,
+        "Each case makes a folder on disk; a few dozen show the law."
+    ))]
 
     #[test]
     fn a_listing_is_the_same_whatever_order_its_entries_were_made_in(

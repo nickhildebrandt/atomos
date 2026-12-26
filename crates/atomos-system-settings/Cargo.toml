@@ -15,6 +15,19 @@ description = "The Settings of the atomos Desktop: GNOME Settings ported to Rust
 data = ["entry", "icons", "schema", "catalogue"]
 domain = "desktop/apps/system-settings"
 identifier = "de.ts13.atomos.SystemSettings"
+libraries = [
+    "libadwaita-1.so.0",
+    "libc.so.6",
+    "libgcc_s.so.1",
+    "libgdk_pixbuf-2.0.so.0",
+    "libgio-2.0.so.0",
+    "libglib-2.0.so.0",
+    "libgobject-2.0.so.0",
+    "libgraphene-1.0.so.0",
+    "libgtk-4.so.1",
+    "libm.so.6",
+    "libpango-1.0.so.0",
+]
 needs = ["atomos-picture-loader"]
 role = "app"
 

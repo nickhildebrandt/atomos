@@ -285,13 +285,17 @@ impl StopwatchFace {
     /// Reads the stopwatches kept in `file`, the boot's identity from
     /// `boot`, and keeps them there from now on (decision 0138, section
     /// 4): the application's file and the kernel's identity
-    /// ([`stopwatches::file`], [`files::BOOT_ID`]), or a test's.
-    pub fn keep_in(&self, file: gio::File, boot: gio::File) {
+    /// ([`stopwatches::file`], [`files::BOOT_ID`]), or a test's. The
+    /// reading, on the thread-default main context: it completes once both are
+    /// read, or once either failed and the stopwatches are not kept; a
+    /// handle dropped lets it run on.
+    #[must_use = "the reading's end is said by its handle alone"]
+    pub fn keep_in(&self, file: gio::File, boot: gio::File) -> glib::JoinHandle<()> {
         glib::spawn_future_local(glib::clone!(
             #[weak(rename_to = face)]
             self,
             async move { face.restore(file, boot).await }
-        ));
+        ))
     }
 
     /// Reads the boot's identity, then the stopwatches kept.
@@ -539,6 +543,13 @@ impl StopwatchFace {
                 &error,
             );
         }
+    }
+
+    /// Whether a write is under way: begun, and its end not yet come back
+    /// to the context it was begun on.
+    #[must_use]
+    pub fn is_writing(&self) -> bool {
+        self.imp().writing.get()
     }
 
     /// Whether every change was written, and no write is under way.

@@ -170,8 +170,9 @@ fn weighed(
     ));
 }
 
-/// The decisions, by outcome -- plans and releases apart -- and the
-/// statements blocked and not approved since.
+/// The decisions, by outcome -- plans and releases apart -- the statements
+/// blocked and not approved since, and those executed past a limit and not
+/// acknowledged since.
 fn decided(families: &mut Vec<Family>, ledger: &Ledger) {
     families.push(gauge(
         metric_name!("Brake", "Decisions"),
@@ -210,6 +211,23 @@ fn decided(families: &mut Vec<Family>, ledger: &Ledger) {
                         .decided(statement, class)
                         .is_some_and(Outcome::blocked)
                 })
+                .collect();
+            (
+                LabelSet::new().with(CLASS, class.word()),
+                count(statements.len()),
+            )
+        }),
+    ));
+    let open = ledger.unacknowledged();
+    families.push(gauge(
+        metric_name!("Brake", "Unacknowledged"),
+        "How many statements' acts of a class an administrator of full rights made past a limit, \
+         open until a second administrator acknowledges them.",
+        Class::ALL.into_iter().map(|class| {
+            let statements: BTreeSet<[u8; 32]> = open
+                .iter()
+                .filter(|acted| acted.class == class)
+                .map(|acted| acted.statement)
                 .collect();
             (
                 LabelSet::new().with(CLASS, class.word()),
@@ -377,7 +395,9 @@ mod tests {
                     class.word()
                 )));
             }
-            assert!(text.contains(&format!("Blocked{{class=\"{}\"}} 0\n", class.word())));
+            for family in ["Blocked", "Unacknowledged"] {
+                assert!(text.contains(&format!("{family}{{class=\"{}\"}} 0\n", class.word())));
+            }
             assert!(text.contains(&format!(
                 "Enforced{{class=\"{}\"}} {}\n",
                 class.word(),
@@ -424,12 +444,25 @@ mod tests {
                 by: vec!["anna".to_owned(), "ben".to_owned()],
             },
         );
+        // Past a limit by an administrator of full rights: 5 open, 6
+        // acknowledged.
+        record(&mut ledger, "ben", 5, Outcome::Exceeded);
+        record(&mut ledger, "ben", 6, Outcome::Exceeded);
+        ledger
+            .append(
+                at(0, true),
+                Record::Acknowledged {
+                    statement: [6; 32],
+                    by: vec!["anna".to_owned()],
+                },
+            )
+            .expect("appended");
         ledger
             .append(at(0, true), Record::Anchored { count: 2 })
             .expect("appended");
         let text = in_lines(&families(&ledger, &Limits::default(), &at(10, true), &[]));
         for line in [
-            "Counted{class=\"administrator_grants\",window=\"hour\"} 9\n",
+            "Counted{class=\"administrator_grants\",window=\"hour\"} 15\n",
             "Alerting{class=\"administrator_grants\",window=\"hour\"} 2\n",
             "Alerting{class=\"administrator_grants\",window=\"day\"} 2\n",
             "ProjectAlerting{class=\"administrator_grants\",window=\"hour\"} 1\n",
@@ -437,8 +470,11 @@ mod tests {
             "Decisions{class=\"administrator_grants\",outcome=\"released\"} 1\n",
             "Decisions{class=\"administrator_grants\",outcome=\"planned\"} 1\n",
             "Decisions{class=\"administrator_grants\",outcome=\"blocked\"} 2\n",
+            "Decisions{class=\"administrator_grants\",outcome=\"exceeded\"} 2\n",
             "Blocked{class=\"administrator_grants\"} 1\n",
-            "LedgerEntries 6\n",
+            "Unacknowledged{class=\"administrator_grants\"} 1\n",
+            "Unacknowledged{class=\"publications\"} 0\n",
+            "LedgerEntries 9\n",
             "LedgerAnchored 1\n",
             "ClockAnchored 1\n",
         ] {

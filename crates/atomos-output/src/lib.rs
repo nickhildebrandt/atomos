@@ -41,7 +41,8 @@ mod route;
 mod summary;
 pub mod timeline;
 
-use std::io::{IsTerminal as _, Write as _};
+use std::ffi::OsString;
+use std::io::{IsTerminal, Write as _};
 use std::path::Path;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError, Weak};
 use std::time::Instant;
@@ -128,8 +129,13 @@ impl Output {
         reason = "atomos-output is the one crate every tool shows what it does through (CONTRIBUTING.md §6b)"
     )]
     pub fn new(verbose: bool) -> Self {
-        let drawn = std::io::stderr().is_terminal() && !dumb();
-        Self::with(verbose, drawn, drawn && coloured(), &Sink::Error)
+        let drawn = std::io::stderr().is_terminal() && !dumb(std::env::var_os("TERM"));
+        Self::with(
+            verbose,
+            drawn,
+            drawn && coloured(std::env::var_os("NO_COLOR")),
+            &Sink::Error,
+        )
     }
 
     #[expect(
@@ -248,14 +254,12 @@ impl Output {
         reason = "atomos-output is the one crate every tool shows what it does through (CONTRIBUTING.md §6b)"
     )]
     pub fn summary(&self, summary: &Summary) {
-        let terminal = std::io::stdout().is_terminal() && !dumb();
-        let look = look::Look::new(terminal && coloured());
-        let width = if terminal {
-            terminal_width(&std::io::stdout())
-        } else {
-            look::PLAIN_WIDTH
-        };
-        answer(&summary.framed(look, width));
+        answer(&shown_on(
+            summary,
+            &std::io::stdout(),
+            std::env::var_os("TERM"),
+            std::env::var_os("NO_COLOR"),
+        ));
     }
 
     /// Do something with nothing drawn: ask a question, between two steps.
@@ -546,16 +550,36 @@ pub(crate) fn escaped(text: impl AsRef<[u8]>) -> String {
     atomos_terminal_text::Foreign::new(text.as_ref()).escaped()
 }
 
+/// A summary as it is shown on `stream`: framed as wide as the terminal and
+/// coloured where `stream` is one that can draw -- `term`, the value of
+/// `TERM`, not [`dumb`] -- and colour is wanted, `no_colour` the value of
+/// `NO_COLOR` ([`coloured`]); as wide as a line of a log and plain where not.
+fn shown_on(
+    summary: &Summary,
+    stream: &(impl IsTerminal + std::os::fd::AsFd),
+    term: Option<OsString>,
+    no_colour: Option<OsString>,
+) -> String {
+    let terminal = stream.is_terminal() && !dumb(term);
+    let look = look::Look::new(terminal && coloured(no_colour));
+    let width = if terminal {
+        terminal_width(stream)
+    } else {
+        look::PLAIN_WIDTH
+    };
+    summary.framed(look, width)
+}
+
 /// Whether the terminal says it can draw nothing: `TERM=dumb`, as an editor's
-/// shell has it.
-fn dumb() -> bool {
-    std::env::var_os("TERM").is_some_and(|term| term == "dumb")
+/// shell has it -- `term` the variable's value.
+fn dumb(term: Option<OsString>) -> bool {
+    term.is_some_and(|term| term == "dumb")
 }
 
 /// Whether colour is wanted: always, unless `NO_COLOR` says otherwise -- set
-/// and not empty, as no-color.org has it.
-fn coloured() -> bool {
-    std::env::var_os("NO_COLOR").is_none_or(|value| value.is_empty())
+/// and not empty, as no-color.org has it; `no_colour` the variable's value.
+fn coloured(no_colour: Option<OsString>) -> bool {
+    no_colour.is_none_or(|value| value.is_empty())
 }
 
 /// The width of the terminal `stream` is, as the kernel has it -- or, where
@@ -745,6 +769,64 @@ mod tests {
             ["Check \u{b7} 0 steps", " \u{2713} [1/1] late"]
         );
         assert!(format!("{route:?}").contains("planned: true"));
+    }
+
+    #[test]
+    fn the_terminal_s_variables_say_whether_it_draws_and_in_colour() {
+        // Partition of each variable's values. Oracles: `TERM=dumb` is a
+        // terminal that draws nothing; no-color.org -- `NO_COLOR` set and
+        // not empty turns colour off, unset or empty leaves it on.
+        use std::ffi::OsString;
+        assert!(super::dumb(Some(OsString::from("dumb"))));
+        assert!(!super::dumb(Some(OsString::from("xterm-256color"))));
+        assert!(!super::dumb(None));
+        assert!(super::coloured(None));
+        assert!(super::coloured(Some(OsString::new())));
+        assert!(!super::coloured(Some(OsString::from("1"))));
+    }
+
+    #[test]
+    fn a_summary_on_a_terminal_is_as_wide_as_it_and_coloured_unless_told_otherwise() {
+        // Partition of where a summary is shown: a terminal that draws, one
+        // `TERM=dumb`, one `NO_COLOR` set, and no terminal. The terminal is a
+        // new pseudo-terminal's controlling side, which says no size: the
+        // width a terminal has by default. Oracle: `Output::summary`'s
+        // contract -- framed at the terminal's width and coloured, at a
+        // log's width and plain -- over `Summary::framed`, which the other
+        // tests hold to its layout.
+        use std::ffi::OsString;
+
+        use crate::look::{Look, PLAIN_WIDTH};
+        let terminal = std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open("/dev/ptmx")
+            .expect("a pseudo-terminal");
+        assert_eq!(super::terminal_width(&terminal), 80, "the default width");
+        let mut summary = Summary::new("Build complete");
+        summary.row(["Steps", "21 run, 0 cached"]);
+        let xterm = || Some(OsString::from("xterm-256color"));
+        assert_eq!(
+            super::shown_on(&summary, &terminal, xterm(), None),
+            summary.framed(Look::new(true), 80)
+        );
+        assert_eq!(
+            super::shown_on(&summary, &terminal, Some(OsString::from("dumb")), None),
+            summary.framed(Look::new(false), PLAIN_WIDTH)
+        );
+        assert_eq!(
+            super::shown_on(&summary, &terminal, xterm(), Some(OsString::from("1"))),
+            summary.framed(Look::new(false), 80)
+        );
+        let file = std::fs::File::open("/dev/null").expect("no terminal");
+        assert_eq!(
+            super::shown_on(&summary, &file, xterm(), None),
+            summary.framed(Look::new(false), PLAIN_WIDTH)
+        );
+        assert!(
+            summary.framed(Look::new(true), 80).contains('\u{1b}'),
+            "colour is in what a terminal is shown"
+        );
     }
 
     #[test]
@@ -1193,7 +1275,7 @@ mod tests {
 
     #[test]
     fn an_acknowledged_warning_is_said_with_its_reason_under_its_label() {
-        // Requirement: an acknowledged finding is said with its entry's
+        // An acknowledged finding is said with its entry's
         // label and its reason (round 16). Oracle: the label's form.
         let (output, kept) = Output::kept(false);
         output.acknowledged(&HELD, "the console\nis remote");

@@ -655,7 +655,7 @@ fn a_partition_table_that_is_none_is_said_to_be_none() {
                 &refused(&larger),
                 &format!(
                     "an EFI System Partition from sector {first} to {last}, and the disk's last \
-                     sector is {}",
+                   sector is {}",
                     disk_sectors - 1
                 ),
             );
@@ -1134,9 +1134,11 @@ fn a_directory_entry_is_found_by_its_name_kind_and_both_halves_of_its_cluster() 
 }
 
 proptest::proptest! {
-    // More than the tier's count: a change matters only where it lands on a
-    // field the reader trusts, and a disk is read in memory.
-    #![proptest_config(atomos_testkit::properties::with_cases(512))]
+    #![proptest_config(atomos_testkit::properties::with_cases(
+        512,
+        "More than the tier's count: a change matters only where it lands on a field the \
+        reader trusts, and a disk is read in memory."
+    ))]
 
     /// Whatever is changed in a disk -- bytes overwritten, most of them in
     /// the first pages where the headers, the GPT and the tables are, and

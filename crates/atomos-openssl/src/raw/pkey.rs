@@ -21,10 +21,9 @@
 //!
 //! ```rust
 //! use atomos_openssl::pkey::PKey;
-//! use atomos_openssl::rsa::Rsa;
 //!
 //! # fn main() -> Result<(), atomos_openssl::error::ErrorStack> {
-//! let key = PKey::from_rsa(Rsa::generate(2048)?)?;
+//! let key = PKey::generate_rsa(2048)?;
 //! let pem = key.public_key_to_pem()?;
 //! assert!(pem.starts_with(b"-----BEGIN PUBLIC KEY-----"));
 //! # Ok(()) }
@@ -37,8 +36,10 @@ use std::ptr;
 use libc::c_int;
 
 use crate::bio::MemBio;
-use crate::ec::EcKey;
-use crate::error::ErrorStack;
+use crate::bn::{BigNum, BigNumContext, BigNumRef};
+use crate::ec::{EcGroupRef, EcPointRef, PointConversionForm};
+use crate::error::{ErrorStack, Refusal};
+use crate::nid::Nid;
 use crate::ossl_param::{OsslParamArray, OsslParamBuilder};
 use crate::pkey_ctx::PkeyCtx;
 use crate::raw::foreign::{ForeignType, ForeignTypeRef, generic_foreign_type_and_impl_send_sync};
@@ -46,9 +47,13 @@ use crate::raw::macros::{
     from_der, from_pem, private_key_from_pem, private_key_to_pem, to_der, to_pem,
 };
 use crate::raw::sys as ffi;
-use crate::rsa::Rsa;
 use crate::util::check_up_ref;
 use crate::{LenType, cvt, cvt_p};
+
+/// The most bits OpenSSL takes in an RSA modulus
+/// (`OPENSSL_RSA_MAX_MODULUS_BITS`, `openssl/rsa.h`): a key beyond it is
+/// refused by every operation of OpenSSL's.
+const RSA_LARGEST_MODULUS: u32 = 16_384;
 
 /// The tag of a key that holds parameters alone (a group's or a domain's),
 /// no public or private part.
@@ -64,14 +69,14 @@ pub enum Public {}
 pub enum Private {}
 
 /// The kind of a key, as OpenSSL numbers it (`EVP_PKEY_get_id`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub struct Id(c_int);
 
 impl Id {
     /// An RSA key.
     pub const RSA: Id = Id(ffi::EVP_PKEY_RSA);
     /// A MAC key of HMAC.
-    pub const HMAC: Id = Id(ffi::EVP_PKEY_HMAC);
+    pub(crate) const HMAC: Id = Id(ffi::EVP_PKEY_HMAC);
     /// An elliptic curve key over a Weierstrass curve (ECDSA, ECDH).
     pub const EC: Id = Id(ffi::EVP_PKEY_EC);
     /// An Ed25519 key (RFC 8032).
@@ -91,6 +96,22 @@ impl Id {
     #[must_use]
     pub fn as_raw(self) -> c_int {
         self.0
+    }
+}
+
+impl fmt::Debug for Id {
+    /// The name the crate gives the value (`Id::RSA`), or the
+    /// number OpenSSL gives one the crate names not.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match *self {
+            Self::RSA => f.write_str("Id::RSA"),
+            Self::HMAC => f.write_str("Id::HMAC"),
+            Self::EC => f.write_str("Id::EC"),
+            Self::ED25519 => f.write_str("Id::ED25519"),
+            Self::ED448 => f.write_str("Id::ED448"),
+            Self::X25519 => f.write_str("Id::X25519"),
+            Self(other) => f.debug_tuple("Id").field(&other).finish(),
+        }
     }
 }
 
@@ -167,6 +188,17 @@ generic_foreign_type_and_impl_send_sync! {
     fn drop = ffi::EVP_PKEY_free;
 
     /// A key, owned: one reference to OpenSSL's `EVP_PKEY`.
+    ///
+    /// Its type parameter says which parts it holds (OS-11), and only a
+    /// key that holds its private part has the writers of it: a public
+    /// key has none.
+    ///
+    /// ```compile_fail,E0599
+    /// use atomos_openssl::pkey::PKey;
+    ///
+    /// let public = PKey::public_key_from_der(b"").expect("a public key");
+    /// let written = public.private_key_to_pkcs8();
+    /// ```
     pub struct PKey<T>;
     /// A key, borrowed.
     pub struct PKeyRef<T>;
@@ -188,37 +220,6 @@ impl<T> ToOwned for PKeyRef<T> {
 }
 
 impl<T> PKeyRef<T> {
-    /// The key's RSA key, a further reference to it (`EVP_PKEY_get1_RSA`).
-    ///
-    /// # Errors
-    ///
-    /// If the key is not an RSA key.
-    pub fn rsa(&self) -> Result<Rsa<T>, ErrorStack> {
-        // SAFETY: OS-3: `self` is a live key for the call. OS-4: the
-        // pointer is checked for null, and `get1` hands a reference over,
-        // which the owner gives back.
-        unsafe {
-            let rsa = cvt_p(ffi::EVP_PKEY_get1_RSA(self.as_ptr()))?;
-            Ok(Rsa::from_ptr(rsa))
-        }
-    }
-
-    /// The key's elliptic curve key, a further reference to it
-    /// (`EVP_PKEY_get1_EC_KEY`).
-    ///
-    /// # Errors
-    ///
-    /// If the key is not an elliptic curve key.
-    pub fn ec_key(&self) -> Result<EcKey<T>, ErrorStack> {
-        // SAFETY: OS-3: `self` is a live key for the call. OS-4: the
-        // pointer is checked for null, and `get1` hands a reference over,
-        // which the owner gives back.
-        unsafe {
-            let ec_key = cvt_p(ffi::EVP_PKEY_get1_EC_KEY(self.as_ptr()))?;
-            Ok(EcKey::from_ptr(ec_key))
-        }
-    }
-
     /// The key's kind.
     ///
     /// A key that OpenSSL 3 knows from a provider alone, such as ML-KEM,
@@ -272,11 +273,75 @@ where
         U: HasPublic,
     {
         // SAFETY: OS-3: both keys are live for the call.
-        let equal = unsafe { ffi::EVP_PKEY_cmp(self.as_ptr(), other.as_ptr()) } == 1;
+        let equal = unsafe { ffi::EVP_PKEY_eq(self.as_ptr(), other.as_ptr()) } == 1;
         // OpenSSL queues an error where the keys are of different kinds;
         // the answer is "not equal", so the queue is emptied.
         drop(ErrorStack::get());
         equal
+    }
+
+    /// The named curve of an elliptic curve key (`EVP_PKEY_get_group_name`,
+    /// `OBJ_sn2nid`): none for a key of another kind, or for one whose
+    /// group is of explicit parameters that match no named curve.
+    #[must_use]
+    pub fn ec_curve(&self) -> Option<Nid> {
+        if self.id() != Id::EC {
+            return None;
+        }
+        // OpenSSL's curve names are short (`wap-wsg-idm-ecid-wtls12`, the
+        // longest, 23 bytes); a longer one is refused, never cut.
+        let mut name = [0_u8; 64];
+        let mut length = 0;
+        // SAFETY: OS-3: the key is live for the call. OS-6: the buffer is
+        // passed with its length, and OpenSSL writes a name ended by its NUL
+        // into it, and its length, or answers 0.
+        let named = unsafe {
+            ffi::EVP_PKEY_get_group_name(
+                self.as_ptr(),
+                name.as_mut_ptr().cast(),
+                name.len(),
+                &raw mut length,
+            )
+        };
+        if named != 1 {
+            // A group of explicit parameters has no name: an answer, not an
+            // error the queue keeps.
+            drop(ErrorStack::get());
+            return None;
+        }
+        let name = CStr::from_bytes_until_nul(&name).ok()?;
+        // SAFETY: OS-7: `name` is a C string, ended by its only NUL.
+        let nid = unsafe { ffi::OBJ_sn2nid(name.as_ptr()) };
+        (nid > 0).then(|| Nid::from_raw(nid))
+    }
+
+    /// The modulus of an RSA key (`EVP_PKEY_get_bn_param` of `n`).
+    ///
+    /// # Errors
+    ///
+    /// If the key is not an RSA key.
+    pub fn rsa_modulus(&self) -> Result<BigNum, ErrorStack> {
+        self.number(c"n")
+    }
+
+    /// The public exponent of an RSA key (`EVP_PKEY_get_bn_param` of `e`).
+    ///
+    /// # Errors
+    ///
+    /// If the key is not an RSA key.
+    pub fn rsa_public_exponent(&self) -> Result<BigNum, ErrorStack> {
+        self.number(c"e")
+    }
+
+    /// The key's public number `name` (`EVP_PKEY_get_bn_param`).
+    fn number(&self, name: &CStr) -> Result<BigNum, ErrorStack> {
+        let mut value: *mut ffi::BIGNUM = ptr::null_mut();
+        // SAFETY: OS-3: the key is live for the call. OS-7: the name is a C
+        // string. OpenSSL writes a new number to `value`, or answers 0.
+        cvt(unsafe { ffi::EVP_PKEY_get_bn_param(self.as_ptr(), name.as_ptr(), &raw mut value) })?;
+        // SAFETY: OS-4: the pointer is checked for null, and the call hands
+        // its one reference over.
+        Ok(unsafe { BigNum::from_ptr(cvt_p(value)?) })
     }
 
     /// The public key's raw bytes, for a kind that has them: X25519,
@@ -436,50 +501,6 @@ impl<T> Clone for PKey<T> {
     }
 }
 
-impl<T> PKey<T> {
-    /// A key that holds `rsa`, taking a further reference to it
-    /// (`EVP_PKEY_set1_RSA`).
-    ///
-    /// # Errors
-    ///
-    /// If OpenSSL cannot make the key.
-    #[expect(
-        clippy::needless_pass_by_value,
-        reason = "the key is made of the RSA key, whose owner the caller hands in and which ends here"
-    )]
-    pub fn from_rsa(rsa: Rsa<T>) -> Result<PKey<T>, ErrorStack> {
-        crate::init();
-        // SAFETY: OS-2: initialised above. OS-4: the pointer is checked for
-        // null, and `EVP_PKEY_new` hands its one reference over.
-        let key = unsafe { PKey::from_ptr(cvt_p(ffi::EVP_PKEY_new())?) };
-        // SAFETY: OS-3: both objects are live for the call; `set1` takes a
-        // reference of its own to the RSA key, so `rsa` still frees its own.
-        cvt(unsafe { ffi::EVP_PKEY_set1_RSA(key.as_ptr(), rsa.as_ptr()) })?;
-        Ok(key)
-    }
-
-    /// A key that holds `ec_key`, taking a further reference to it
-    /// (`EVP_PKEY_set1_EC_KEY`).
-    ///
-    /// # Errors
-    ///
-    /// If OpenSSL cannot make the key.
-    #[expect(
-        clippy::needless_pass_by_value,
-        reason = "the key is made of the EC key, whose owner the caller hands in and which ends here"
-    )]
-    pub fn from_ec_key(ec_key: EcKey<T>) -> Result<PKey<T>, ErrorStack> {
-        crate::init();
-        // SAFETY: OS-2: initialised above. OS-4: the pointer is checked for
-        // null, and `EVP_PKEY_new` hands its one reference over.
-        let key = unsafe { PKey::from_ptr(cvt_p(ffi::EVP_PKEY_new())?) };
-        // SAFETY: OS-3: both objects are live for the call; `set1` takes a
-        // reference of its own to the EC key, so `ec_key` still frees its own.
-        cvt(unsafe { ffi::EVP_PKEY_set1_EC_KEY(key.as_ptr(), ec_key.as_ptr()) })?;
-        Ok(key)
-    }
-}
-
 impl PKey<Private> {
     /// An HMAC key of the bytes `key`; [`crate::sign::Signer`] computes
     /// its MACs.
@@ -489,8 +510,9 @@ impl PKey<Private> {
     /// If `key` is longer than a C `int` counts, or OpenSSL cannot make
     /// the key.
     pub fn hmac(key: &[u8]) -> Result<PKey<Private>, ErrorStack> {
-        let length = LenType::try_from(key.len())
-            .map_err(|_| ErrorStack::internal_error("an HMAC key longer than OpenSSL counts"))?;
+        let length = LenType::try_from(key.len()).map_err(|_| {
+            ErrorStack::refused(Refusal::TooLong("an HMAC key longer than OpenSSL counts"))
+        })?;
         crate::init();
         // SAFETY: OS-2: initialised above. OS-6: OpenSSL copies `length`
         // bytes, the slice's own length. OS-4: the pointer is checked for
@@ -560,6 +582,72 @@ impl PKey<Private> {
     /// ```
     pub fn generate_ed25519() -> Result<PKey<Private>, ErrorStack> {
         PKey::generate(Id::ED25519)
+    }
+
+    /// A new key pair on the named curve of `group` (`EVP_PKEY_keygen`, its
+    /// parameter `group` the curve's short name).
+    ///
+    /// # Errors
+    ///
+    /// If OpenSSL cannot make the key.
+    pub fn generate_ec(group: &EcGroupRef) -> Result<PKey<Private>, ErrorStack> {
+        let name = curve_name(group)?;
+        let mut builder = OsslParamBuilder::new()?;
+        builder.add_utf8_string(c"group", name.as_bytes())?;
+        let params = builder.finish()?;
+        let mut context = PkeyCtx::new_id(Id::EC)?;
+        context.keygen_init()?;
+        context.set_params(&params)?;
+        context.keygen()
+    }
+
+    /// A new RSA key pair of `bits` bits and the public exponent 65537
+    /// (`EVP_PKEY_keygen`, its parameter `bits`).
+    ///
+    /// # Errors
+    ///
+    /// [`Refusal::OutOfRange`] for more bits than OpenSSL takes in an RSA
+    /// modulus at all (`OPENSSL_RSA_MAX_MODULUS_BITS`, 16384), whose key no
+    /// operation of OpenSSL's would use; OpenSSL's error below its smallest
+    /// (512 bits), or where it cannot make the key.
+    pub fn generate_rsa(bits: u32) -> Result<PKey<Private>, ErrorStack> {
+        if bits > RSA_LARGEST_MODULUS {
+            return Err(ErrorStack::refused(Refusal::OutOfRange(
+                "an RSA modulus of more bits than OpenSSL takes",
+            )));
+        }
+        let mut builder = OsslParamBuilder::new()?;
+        builder.add_uint(c"bits", bits)?;
+        let params = builder.finish()?;
+        let mut context = PkeyCtx::new_id(Id::RSA)?;
+        context.keygen_init()?;
+        context.set_params(&params)?;
+        context.keygen()
+    }
+
+    /// The key pair of the private scalar `private_number` and its public
+    /// point `public_key` on the named curve of `group`
+    /// (`EVP_PKEY_fromdata`, its parameters `group`, `pub` and `priv`): the
+    /// caller computes the point ([`EcPointRef::mul_generator`]), which
+    /// OpenSSL takes as said.
+    ///
+    /// # Errors
+    ///
+    /// If the point is not of the group, or OpenSSL refuses the scalar or
+    /// the point.
+    pub fn private_key_from_ec_components(
+        group: &EcGroupRef,
+        private_number: &BigNumRef,
+        public_key: &EcPointRef,
+    ) -> Result<PKey<Private>, ErrorStack> {
+        let name = curve_name(group)?;
+        let point = point_bytes(group, public_key)?;
+        let mut builder = OsslParamBuilder::new()?;
+        builder.add_utf8_string(c"group", name.as_bytes())?;
+        builder.add_octet_string(c"pub", &point)?;
+        builder.add_bn(c"priv", private_number)?;
+        let params = builder.finish()?;
+        from_data(c"EC", ffi::EVP_PKEY_KEYPAIR, &params)
     }
 
     private_key_from_pem! {
@@ -673,7 +761,56 @@ pub(crate) fn from_data<T>(
     Ok(unsafe { PKey::from_ptr(cvt_p(made)?) })
 }
 
+/// The short name of `group`'s named curve (`secp384r1`), as OpenSSL 3's
+/// key parameter `group` takes it.
+fn curve_name(group: &EcGroupRef) -> Result<&'static str, ErrorStack> {
+    group.curve_name().short_name()
+}
+
+/// The point `point` of `group` written uncompressed, as OpenSSL 3's key
+/// parameter `pub` takes it.
+fn point_bytes(group: &EcGroupRef, point: &EcPointRef) -> Result<Vec<u8>, ErrorStack> {
+    let mut context = BigNumContext::new()?;
+    point.to_bytes(group, PointConversionForm::UNCOMPRESSED, &mut context)
+}
+
 impl PKey<Public> {
+    /// The public key of the point `public_key` on the named curve of
+    /// `group` (`EVP_PKEY_fromdata`, its parameters `group` and `pub`).
+    ///
+    /// # Errors
+    ///
+    /// If the point is not of the group.
+    pub fn public_key_from_ec_point(
+        group: &EcGroupRef,
+        public_key: &EcPointRef,
+    ) -> Result<PKey<Public>, ErrorStack> {
+        let name = curve_name(group)?;
+        let point = point_bytes(group, public_key)?;
+        let mut builder = OsslParamBuilder::new()?;
+        builder.add_utf8_string(c"group", name.as_bytes())?;
+        builder.add_octet_string(c"pub", &point)?;
+        let params = builder.finish()?;
+        from_data(c"EC", ffi::EVP_PKEY_PUBLIC_KEY, &params)
+    }
+
+    /// The RSA public key of `modulus` and `exponent` (`EVP_PKEY_fromdata`,
+    /// its parameters `n` and `e`).
+    ///
+    /// # Errors
+    ///
+    /// If OpenSSL refuses the numbers.
+    pub fn public_key_from_rsa_components(
+        modulus: &BigNumRef,
+        exponent: &BigNumRef,
+    ) -> Result<PKey<Public>, ErrorStack> {
+        let mut builder = OsslParamBuilder::new()?;
+        builder.add_bn(c"n", modulus)?;
+        builder.add_bn(c"e", exponent)?;
+        let params = builder.finish()?;
+        from_data(c"RSA", ffi::EVP_PKEY_PUBLIC_KEY, &params)
+    }
+
     from_pem! {
         /// The public key of a PEM-encoded `SubjectPublicKeyInfo` structure,
         /// under the header `-----BEGIN PUBLIC KEY-----`.
@@ -687,11 +824,13 @@ impl PKey<Public> {
     }
 
     from_der! {
-        /// The public key of a DER-encoded `SubjectPublicKeyInfo` structure.
+        /// The public key of a DER-encoded `SubjectPublicKeyInfo` structure,
+        /// whole.
         ///
         /// # Errors
         ///
-        /// If `der` is not such a structure.
+        /// If `der` begins with no such structure;
+        /// [`Refusal::TrailingBytes`] where bytes follow it.
         public_key_from_der,
         PKey<Public>,
         ffi::d2i_PUBKEY
@@ -755,41 +894,98 @@ impl PKey<Public> {
 
 #[cfg(test)]
 mod tests {
+    use std::panic::{self, AssertUnwindSafe};
+
     use super::{Id, KeyType, PKey, Private, Public};
-    use crate::ec::{EcGroup, EcKey};
-    use crate::error::Error;
+    use crate::bn::{BigNum, BigNumContext};
+    use crate::ec::{EcGroup, EcPoint};
+    use crate::error::{Error, ErrorStack, Refusal};
     use crate::nid::Nid;
-    use crate::rsa::Rsa;
     use crate::symm::Cipher;
 
     /// A P-256 key, made anew.
     fn p256() -> PKey<Private> {
         let group = EcGroup::from_curve_name(Nid::X9_62_PRIME256V1).expect("P-256");
-        PKey::from_ec_key(EcKey::generate(&group).expect("a key")).expect("a PKey")
+        PKey::generate_ec(&group).expect("a key")
     }
 
     /// An RSA key of 2048 bits, made anew.
     fn rsa() -> PKey<Private> {
-        PKey::from_rsa(Rsa::generate(2048).expect("a key")).expect("a PKey")
+        PKey::generate_rsa(2048).expect("a key")
     }
 
     #[test]
-    fn an_rsa_key_yields_its_rsa_key_and_no_ec_key() {
+    fn an_rsa_key_yields_its_numbers_and_no_curve() {
         let key = rsa();
         assert_eq!(key.id(), Id::RSA);
         assert_eq!(key.bits(), 2048);
-        assert_eq!(key.rsa().expect("the RSA key").modulus().num_bits(), 2048);
-        assert!(key.ec_key().is_err());
+        assert_eq!(key.rsa_modulus().expect("the modulus").num_bits(), 2048);
+        assert_eq!(
+            key.rsa_public_exponent().expect("the exponent").to_vec(),
+            [0x01, 0x00, 0x01]
+        );
+        assert_eq!(key.ec_curve(), None);
     }
 
     #[test]
-    fn an_ec_key_yields_its_ec_key_and_no_rsa_key() {
+    fn an_ec_key_yields_its_curve_and_no_rsa_numbers() {
         let key = p256();
         assert_eq!(key.id(), Id::EC);
         assert_eq!(key.bits(), 256);
-        let group = key.ec_key().expect("the EC key");
-        assert_eq!(group.group().curve_name(), Some(Nid::X9_62_PRIME256V1));
-        assert!(key.rsa().is_err());
+        assert_eq!(key.ec_curve(), Some(Nid::X9_62_PRIME256V1));
+        assert!(key.rsa_modulus().is_err());
+        assert!(key.rsa_public_exponent().is_err());
+    }
+
+    /// A size of RSA key OpenSSL makes or uses none of is refused: below
+    /// its smallest by OpenSSL, beyond its largest modulus before OpenSSL
+    /// is asked. Technique: boundary values (one bit beyond the largest
+    /// modulus, and the largest size the type holds; a key of 16384 bits
+    /// takes minutes to make, and is left to OpenSSL's own tests).
+    #[test]
+    fn a_length_openssl_makes_no_rsa_key_of_is_refused() {
+        assert!(PKey::generate_rsa(256).is_err(), "below 512 bits");
+        for bits in [super::RSA_LARGEST_MODULUS + 1, u32::MAX] {
+            let refused = PKey::generate_rsa(bits).expect_err("beyond the largest");
+            assert!(
+                matches!(refused.refusal(), Some(Refusal::OutOfRange(_))),
+                "{bits}: {}",
+                atomos_error::said(&refused)
+            );
+        }
+    }
+
+    #[test]
+    fn an_rsa_public_key_of_components_holds_them_and_is_the_key_they_came_from() {
+        let private = rsa();
+        let modulus = private.rsa_modulus().expect("n");
+        let exponent = private.rsa_public_exponent().expect("e");
+        let public =
+            PKey::public_key_from_rsa_components(&modulus, &exponent).expect("a public key");
+        assert_eq!(*public.rsa_modulus().expect("n"), *modulus);
+        assert_eq!(*public.rsa_public_exponent().expect("e"), *exponent);
+        assert!(public.public_eq(&private));
+        let three = BigNum::from_u32(3).expect("3");
+        let other =
+            PKey::public_key_from_rsa_components(&modulus, &three).expect("another public key");
+        assert!(!other.public_eq(&private));
+    }
+
+    #[test]
+    fn an_ec_key_of_its_components_is_the_key_they_came_from() {
+        let group = EcGroup::from_curve_name(Nid::SECP384R1).expect("P-384");
+        let mut context = BigNumContext::new().expect("a context");
+        let scalar = BigNum::from_u32(7).expect("7");
+        let mut point = EcPoint::new(&group).expect("a point");
+        point
+            .mul_generator(&group, &scalar, &mut context)
+            .expect("multiplied");
+        let pair =
+            PKey::private_key_from_ec_components(&group, &scalar, &point).expect("a key pair");
+        let public = PKey::public_key_from_ec_point(&group, &point).expect("a public key");
+        assert_eq!(pair.ec_curve(), Some(Nid::SECP384R1));
+        assert!(public.public_eq(&pair));
+        assert!(!public.public_eq(&PKey::generate_ec(&group).expect("another key")));
     }
 
     #[test]
@@ -806,9 +1002,10 @@ mod tests {
         // Zeroed and never touched: the pages are mapped, not filled.
         let long = vec![0u8; usize::try_from(libc::c_int::MAX).expect("fits") + 1];
         let refused = PKey::hmac(&long).expect_err("refused");
-        assert_eq!(
-            refused.errors()[0].data(),
-            Some("an HMAC key longer than OpenSSL counts")
+        assert!(
+            matches!(refused.refusal(), Some(Refusal::TooLong(_))),
+            "{}",
+            atomos_error::said(&refused)
         );
     }
 
@@ -894,8 +1091,7 @@ mod tests {
         assert!(pem.starts_with(b"-----BEGIN EC PRIVATE KEY-----"));
         let read = PKey::private_key_from_pem(&pem).expect("read");
         assert!(read.public_eq(&key));
-        let curve = read.ec_key().expect("the EC key").group().curve_name();
-        assert_eq!(curve, Some(Nid::X9_62_PRIME256V1));
+        assert_eq!(read.ec_curve(), Some(Nid::X9_62_PRIME256V1));
     }
 
     #[test]
@@ -938,6 +1134,15 @@ mod tests {
         let from_der = PKey::public_key_from_der(&der).expect("read");
         assert!(from_der.public_eq(&key));
         assert_eq!(from_der.public_key_to_der().expect("DER"), der);
+        // The key and the start of another value after it: refused whole.
+        let longer = [&der[..], &[0x30]].concat();
+        let refused = PKey::public_key_from_der(&longer).expect_err("refused");
+        assert_eq!(
+            refused.refusal(),
+            Some(Refusal::TrailingBytes),
+            "{}",
+            atomos_error::said(&refused)
+        );
     }
 
     #[test]
@@ -945,5 +1150,68 @@ mod tests {
         assert!(PKey::private_key_from_pem(b"-----BEGIN PRIVATE KEY-----\n").is_err());
         assert!(PKey::public_key_from_pem(b"not a key").is_err());
         assert!(PKey::public_key_from_der(&[0x30, 0x03, 0x02, 0x01, 0x01]).is_err());
+    }
+
+    /// An Ed25519 key, and its PKCS#8 PEM encrypted under `passphrase`.
+    fn encrypted(passphrase: &[u8]) -> (PKey<Private>, Vec<u8>) {
+        let key = PKey::generate_ed25519().expect("an Ed25519 key");
+        let pem = key
+            .private_key_to_pem_pkcs8_passphrase(Cipher::aes_256_cbc(), passphrase)
+            .expect("encrypted");
+        (key, pem)
+    }
+
+    #[test]
+    fn an_encrypted_key_opens_under_a_callback_s_passphrase() {
+        let (key, pem) = encrypted(b"a passphrase");
+        let opened = PKey::private_key_from_pem_callback(&pem, |buffer| {
+            buffer[..12].copy_from_slice(b"a passphrase");
+            Ok(12)
+        })
+        .expect("opened");
+        assert!(opened.public_eq(&key));
+    }
+
+    #[test]
+    fn a_panic_of_the_passphrase_callback_reaches_the_caller_after_openssl_returned() {
+        let (_, pem) = encrypted(b"a passphrase");
+        let unwound = panic::catch_unwind(AssertUnwindSafe(|| {
+            PKey::private_key_from_pem_callback(&pem, |_| panic!("the callback's own panic"))
+        }))
+        .expect_err("the panic resumed");
+        assert_eq!(
+            unwound.downcast_ref::<&str>(),
+            Some(&"the callback's own panic")
+        );
+        // OpenSSL returned normally: its queue on this thread is usable.
+        drop(ErrorStack::get());
+        assert!(PKey::private_key_from_pem_passphrase(&pem, b"a passphrase").is_ok());
+    }
+
+    #[test]
+    fn a_callback_s_error_or_overlong_answer_is_no_passphrase() {
+        let (_, pem) = encrypted(b"a passphrase");
+        let refused = PKey::private_key_from_pem_callback(&pem, |_| Err(ErrorStack::get()));
+        assert!(refused.is_err());
+        let refused = PKey::private_key_from_pem_callback(&pem, |buffer| Ok(buffer.len() + 1));
+        assert!(refused.is_err());
+    }
+
+    /// Every kind the crate names is shown by its name, and one it names
+    /// not by OpenSSL's number. Technique: equivalence classes, each named
+    /// kind one.
+    #[test]
+    fn a_kind_shows_its_name() {
+        for (kind, name) in [
+            (Id::RSA, "Id::RSA"),
+            (Id::HMAC, "Id::HMAC"),
+            (Id::EC, "Id::EC"),
+            (Id::ED25519, "Id::ED25519"),
+            (Id::ED448, "Id::ED448"),
+            (Id::X25519, "Id::X25519"),
+        ] {
+            assert_eq!(format!("{kind:?}"), name);
+        }
+        assert_eq!(format!("{:?}", Id::from_raw(-1)), "Id(-1)");
     }
 }

@@ -131,7 +131,7 @@ other units move to theirs by domain (roadmap M4.143).
 | `netlink` | Whether it asks the kernel over netlink — an interface's addresses, and each change of them — which adds `AF_NETLINK` to whatever the network allows |
 | `credentials` | One `LoadCredential=` each: a name, and the file or socket systemd reads it from into the unit's own credential directory as it starts it — the keyring's socket for a secret the vault holds ([decision 0033](../decisions/0033-the-runtime-vault.md)) |
 | `environment` | One `Environment=` each: a variable's name, and a value of one word with no quote, backslash, `$` or `%` in it — never a secret, which a credential is for |
-| `capabilities` | A closed list: `BindPrivilegedPort`, `ManageNetwork`, `RawSocket`, `ChangeOwner`, `SwitchUser`, `SetClock`, `OverridePermissions`, `SignalOthers`, `WriteAudit`, `Administer`, `ReachHardware`, `ReadEverything`, `LoadPrograms` — `CAP_NET_BIND_SERVICE`, `CAP_NET_ADMIN`, `CAP_NET_RAW`, `CAP_CHOWN`, `CAP_SETUID` with `CAP_SETGID`, `CAP_SYS_TIME`, `CAP_DAC_OVERRIDE`, `CAP_KILL`, `CAP_AUDIT_WRITE`, `CAP_SYS_ADMIN`, `CAP_SYS_RAWIO`, `CAP_DAC_READ_SEARCH`, `CAP_BPF` |
+| `capabilities` | A closed list: `BindPrivilegedPort`, `ManageNetwork`, `RawSocket`, `ChangeOwner`, `SwitchUser`, `DropCapabilities`, `SetClock`, `OverridePermissions`, `SignalOthers`, `WriteAudit`, `Administer`, `ReachHardware`, `ReadEverything`, `LoadPrograms` — `CAP_NET_BIND_SERVICE`, `CAP_NET_ADMIN`, `CAP_NET_RAW`, `CAP_CHOWN`, `CAP_SETUID` with `CAP_SETGID`, `CAP_SETPCAP`, `CAP_SYS_TIME`, `CAP_DAC_OVERRIDE`, `CAP_KILL`, `CAP_AUDIT_WRITE`, `CAP_SYS_ADMIN`, `CAP_SYS_RAWIO`, `CAP_DAC_READ_SEARCH`, `CAP_BPF` |
 | `devices` | A closed list: `Tunnel` (`/dev/net/tun`), `Virtualisation` (`/dev/kvm`), `Tpm` (`/dev/tpmrm0`), `GraphicsCompute` (`/dev/dri/renderD128`), `Zfs` (`/dev/zfs`), `Disks` (`block-sd`, `block-virtblk` and `block-blkext`, read and written: what a ZFS import opens), `Slot(slot)` (one update slot's root and verity partitions, by the names udev links them under, `/dev/disk/atomos/<slot>` and `<slot>-verity`: not the other slot, nor the disk, whose table no update writes -- [decision 0098](../decisions/0098-versions-pushed-without-a-management-server.md)), `SerialLine` (`/dev/ttyS0`, where a passphrase is asked beside the console) |
 | `refused_calls` | A closed list of the groups of system calls a service is refused by name, beside the baseline's `@system-service`: `Mount` (`@mount`), beyond the baseline's list, for what reaches the network and reads what a remote sends -- the [backup](backup.md)'s endpoint, pull and fetch; `Privileged` (`@privileged`) and `Resources` (`@resources`), taken out of it, for a service of root's that holds keys and was granted no capability -- the [keyring](keyring.md)'s. Sorted and deduplicated, a `SystemCallFilter=~` line each right after the baseline's, and none unless asked for |
 | `helpers` | `None`, or `Confined`: the service starts helpers that confine themselves ([decision 0139](../decisions/0139-the-desktop-s-helpers-confine-themselves.md)), each laying its own Landlock domain and seccomp filter, and its unit allows the calls that do it, systemd's `@sandbox`, after the baseline's `@system-service` and before any group refused -- without it a helper is refused them and ends before its work (the init study's F-I1) |
@@ -353,8 +353,11 @@ What is **deliberately absent** ([§12](../../CONTRIBUTING.md#two-directives-dec
   set is still the grant, the baseline is whole, and **root opens no socket
   but a local one its case argues for** -- `install` refuses root with a
   network, netlink or a session, and with local sockets (`AF_UNIX`) for every
-  case but the three that answer or ask over one (`Root::local_sockets`): the
-  keyring, its early half and the serial line's password agent. The
+  case but the three that answer or ask over one (`Root::sockets`): the
+  keyring, its early half and the serial line's password agent; and netlink
+  for every case but the USB admission service, which hears the kernel
+  announce its devices beside its local sockets, received only, in a network
+  namespace of its own (`AF_NETLINK AF_UNIX`, `PrivateNetwork=yes`). The
   updater's units open none: systemd starts the machine again as one
   succeeds, the boot loader's variables and the kernel's clock are read
   inside the sandbox, and a connection is handed in. systemd takes any process of root's that reaches
@@ -436,14 +439,31 @@ What is **deliberately absent** ([§12](../../CONTRIBUTING.md#two-directives-dec
     decisions 0067, 0078, 0097, 0098): the slots' partitions, the ESP, the
     TPM and the firmware's variables are root's. Each runs to its end in a
     namespace of its own, with no socket of any family.
-  - `Root::Sizing` -- what sizes one of the kernel's tables by the
-    machine's memory at every start: the ARC's most ([storage](storage.md#the-arc),
-    decision 0054) and the connection table with the SYN proxy's thresholds
-    of it ([firewall](firewall.md), measurement 0097). OpenZFS's parameter
-    and the files of the image's that `systemd-sysctl` and the ruleset read
-    are root's, and none asks a capability of root, so the unit holds none
-    and may write those paths alone (`ReadWritePaths=`, beneath
-    `ProtectKernelTunables=yes`).
+  - `Root::KernelParameters` -- what gives the kernel at every start a
+    parameter only the running machine knows: the ARC's most, of its memory,
+    and the host ID, of its machine ID ([storage](storage.md#the-arc),
+    decision 0054), and the connection table with the SYN proxy's thresholds,
+    of its memory ([firewall](firewall.md), measurement 0097). OpenZFS's
+    module parameter, `/etc/hostid` and the files of the image's that
+    `systemd-sysctl` and the ruleset read are root's, and none asks a
+    capability of root, so the unit holds none and may write those paths
+    alone (`ReadWritePaths=`, beneath `ProtectKernelTunables=yes`).
+  - `Root::Peripherals` -- the USB admission service, `atomos-hotplug
+    serve` ([hardening](hardening.md#the-usb-admission-service), decision
+    0310): the kernel's switches of which USB device and interface gets a
+    driver are files of root's, which the kernel checks by owner and no
+    capability, so it holds no capability and no device and sees a `/dev`
+    of its own (`Root::holds_nothing`); it hears the kernel's announcements
+    on netlink and logind on the system bus, in a network namespace of its
+    own; it reads the kernel's module tables (`ProtectKernelModules=` is
+    lifted for it alone); it makes Landlock's three calls and no other
+    beyond the baseline's; and it is the one case of root's that keeps
+    running as the first of a PID namespace of its own, reading systemd's
+    `SIGTERM` itself from a signalfd (`Root::handles_its_stop`).
+  - `Root::PeripheralsOpening` -- `atomos-hotplug open`, which opens every
+    USB gate where the admission service failed for good (`OnFailure=`):
+    the same switches, no capability, no device, no socket, Landlock's
+    calls; it runs to its end.
 
   A service that must own what it leaves and reach a network -- the
   [backup](backup.md)'s restore -- runs as a service account of its own,
@@ -563,7 +583,8 @@ written there without either breaks it.
 | `the_hardening_baseline_is_there_whatever_the_caller_asked_for` | L1 | A plain service, one reaching the network, and one with a capability, a writable path and a named user all carry the baseline |
 | `nothing_a_caller_can_say_turns_a_baseline_directive_off` | L1 | Granting paths, capabilities and the network leaves `ProtectSystem=strict` in place |
 | `a_service_runs_as_a_user_of_its_own`, `a_named_account_is_rendered_for_a_service_that_owns_files` | L1 | `DynamicUser=yes` by default; `User=` and `Group=` when named, and never both |
-| `root_is_one_of_the_cases_argued_here_said_in_the_unit_and_never_a_name`, `root_runs_only_what_runs_to_its_end` | L1 | A case of root's that runs in a namespace of its own (`Root::Storage`) writes `User=root` and `Group=root` with its reason above them and `PrivatePIDs=yes`, keeps its bounding set, the baseline and `RestrictAddressFamilies=none`; root with local sockets where its case gives no reason for them, the network or netlink refused; root of a kind that keeps running refused where its case does not share the machine's processes; `root`, `0` and `00` as a name refused; a user of the moment given no PID namespace. The cases that keep running among the machine's processes are the [keyring](keyring.md)'s, held by its tests |
+| `root_is_one_of_the_cases_argued_here_said_in_the_unit_and_never_a_name`, `root_runs_only_what_runs_to_its_end` | L1 | A case of root's that runs in a namespace of its own (`Root::Storage`) writes `User=root` and `Group=root` with its reason above them and `PrivatePIDs=yes`, keeps its bounding set, the baseline and `RestrictAddressFamilies=none`; root with local sockets where its case gives no reason for them, the network, or netlink but the admission service's, refused; root of a kind that keeps running refused where its case does not share the machine's processes and does not handle its own stop; `root`, `0` and `00` as a name refused; a user of the moment given no PID namespace. The cases that keep running among the machine's processes are the [keyring](keyring.md)'s, held by its tests |
+| `the_admission_service_s_root_holds_nothing_hears_the_kernel_and_handles_its_stop`, `the_admission_opening_opens_no_socket_and_the_service_alone_sees_the_module_tables` | L1 | `Root::Peripherals` writes no capability, `PrivateDevices=yes`, `AF_NETLINK AF_UNIX` in a network namespace of its own, Landlock's three calls and a stop it handles itself; refused with a capability, a device, the machine's `/dev`, another family or the machine's network; `Root::PeripheralsOpening` opens no socket, and only the service sees the module tables |
 | `a_unit_of_roots_written_for_the_machine_runs_in_a_pid_namespace_of_its_own` (engine, `tests/audit.rs`) | L1 | The audit's third rule: a unit of root's in `/etc/systemd/system` without `PrivatePIDs=yes` -- none, `no`, taken back by a later line or a drop-in, or written outside `[Service]` -- or with an empty declaration refused; every way systemd reads yes, the declaration, a drop-in that gives it, a user of the moment, an account and a package's unit let through |
 | `a_user_of_the_moment_says_why_it_leaves_nothing_behind` | L1 | A dynamic user that may write a path, or reaches ZFS, refused without `leaves_nothing` and let through with it, the unit saying `X-AtomosLeavesNothing=`; one that makes a dataset refused whatever it says; a declaration from a named account or root, or one that is not a line, refused |
 | `a_user_of_the_moment_that_may_leave_something_behind_is_refused`, `a_user_of_the_moment_that_leaves_nothing_behind_is_let_through`, `a_unit_of_roots_that_may_reach_the_keyring_it_is_given_by_is_refused`, `the_finished_image_is_asked_who_its_services_run_as` (engine, `tests/audit.rs`) | L1 | The audit of every unit: a path beside its own directories however it is said -- quoted, continued, bound -- and `/dev/zfs` by path or class refused, from a package's unit and through every kind of drop-in; its own directories, the declaration, a value taken back, a named account, `/etc` over a package's, and a masked unit let through. Root given the keyring's credential refused wherever `AF_UNIX` is left open, as systemd reads every way to say the list, and let through with none of it, or as another user |

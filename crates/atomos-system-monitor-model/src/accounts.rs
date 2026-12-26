@@ -1,26 +1,42 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The user accounts' names, from `/etc/passwd` (passwd(5)), which a
-//! search of the processes matches for a process's user ID, as upstream's
-//! `getpwuid(3)` lookup names it.
+//! The user accounts' names, which a search of the processes matches for a
+//! process's user ID, as upstream's `getpwuid(3)` lookup names it -- asked
+//! of systemd's user database (decision 0317), so that every account is
+//! named: the C library's, and a service's `DynamicUser=` account, which no
+//! file holds.
 //!
-//! An account that is not in the file -- a service's `DynamicUser=`, which
-//! systemd's own name service gives -- is shown by its number
-//! ([`Accounts::name_of`]); reaching systemd's user database over Varlink
-//! comes with the reading service (`docs/desktop/ports/system-monitor.md`).
+//! A sample asks for the IDs its processes run as and nothing else, over
+//! one connection, and only for those it has no name for yet: an
+//! ID's account cannot change while a process runs as it -- systemd hands a
+//! `DynamicUser=` number to another service only once the unit that had it
+//! has stopped, its processes with it -- and an ID no process has any more
+//! is forgotten, so that the next process of that number is named anew.
+//! An ID the database cannot name is shown by its number
+//! ([`Accounts::name_of`]); where the database does not answer at all, the
+//! IDs it was asked for are asked again at the next sample, and the
+//! program says it once ([`Accounts::fault_begun`]). A record systemd's
+//! rules refuse leaves its ID shown by its number, asked again at the next
+//! sample, and is said once, until what is refused changes
+//! ([`Accounts::refusal_begun`]).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
-use atomos_accounts::passwd;
+use atomos_user_database::Database;
 
-/// The names of the accounts the file lists, by user ID.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+/// The names of the accounts the processes run as, by user ID.
+#[derive(Debug, Clone, Default)]
 pub struct Accounts {
     names: BTreeMap<u32, String>,
+    fault: Option<Arc<atomos_user_database::Error>>,
+    begun: bool,
+    refusal: Option<String>,
+    refusal_begun: bool,
 }
 
 impl Accounts {
-    /// The account named for `uid`, where the file lists one.
+    /// The account named for `uid`, where the database named one.
     #[must_use]
     pub fn name(&self, uid: u32) -> Option<&str> {
         self.names.get(&uid).map(String::as_str)
@@ -33,51 +49,59 @@ impl Accounts {
         self.name(uid)
             .map_or_else(|| uid.to_string(), str::to_owned)
     }
-}
 
-/// Reads the file: an entry of passwd(5) a line, read by the one reader
-/// of it (`atomos_accounts::passwd`), the name in its first field and the
-/// user ID in its third, bytes that are no UTF-8 shown as the replacement
-/// character. Where two lines give one ID a name, the first is taken, as
-/// `getpwuid(3)` takes it. A line that names no account -- the C library's
-/// `compat` entries (`+`, `+@group::::::`), a line half written while an
-/// editor saves the file, an ID that is no number -- is passed over: the
-/// file only names users, and the others are still named.
-#[must_use]
-pub fn read(written: &[u8]) -> Accounts {
-    let text = String::from_utf8_lossy(written);
-    let mut names = BTreeMap::new();
-    for entry in passwd::entries(&text) {
-        names
-            .entry(entry.uid)
-            .or_insert_with(|| entry.name.to_owned());
-    }
-    Accounts { names }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::read;
-
-    #[test]
-    fn names_are_read_by_user_id_the_first_kept() {
-        let accounts = read(
-            b"root:x:0:0:root:/root:/bin/bash\nada:x:1000:1000:Ada,,,:/home/ada:/bin/bash\n\ntoor:x:0:0::/:/bin/sh\n",
-        );
-        assert_eq!(accounts.name(0), Some("root"));
-        assert_eq!(accounts.name(1000), Some("ada"));
-        assert_eq!(accounts.name(61234), None);
-        assert_eq!(accounts.name_of(1000), "ada");
-        assert_eq!(accounts.name_of(61234), "61234");
+    /// The names of `uids`: each named before kept, the others asked of
+    /// `database` over one connection, and every other forgotten. Where the
+    /// database does not answer, those not named before are left unnamed,
+    /// to be asked again.
+    pub fn ask(&mut self, uids: &BTreeSet<u32>, database: &Database) {
+        let failing = self.fault.is_some();
+        self.begun = false;
+        self.refusal_begun = false;
+        self.names.retain(|uid, _| uids.contains(uid));
+        let unnamed: Vec<u32> = uids
+            .iter()
+            .copied()
+            .filter(|uid| !self.names.contains_key(uid))
+            .collect();
+        if unnamed.is_empty() {
+            return;
+        }
+        match database.users_by_uid(unnamed) {
+            Ok(listing) => {
+                let refusal = listing.left_out();
+                self.refusal_begun = refusal.is_some() && refusal != self.refusal;
+                self.refusal = refusal;
+                self.names
+                    .extend(listing.users.into_iter().map(|user| (user.uid, user.name)));
+                self.fault = None;
+            }
+            Err(error) => {
+                self.begun = !failing;
+                self.fault = Some(Arc::new(error));
+            }
+        }
     }
 
-    #[test]
-    fn a_line_that_is_no_account_is_passed_over() {
-        let accounts = read(
-            b"+\n+@admins::::::\nroot:x:0\nbob:x:zero:0:Bob:/home/bob:/bin/sh\nada:x:1000:1000::/home/ada:/bin/sh\n",
-        );
-        assert_eq!(accounts.name(1000), Some("ada"));
-        assert_eq!(accounts.name(0), None);
-        assert_eq!(accounts, read(b"ada:x:1000:1000::/home/ada:/bin/sh\n"));
+    /// A sample that asked for no account -- the graphs' alone: what was
+    /// said of the database is not said again.
+    pub fn unasked(&mut self) {
+        self.begun = false;
+        self.refusal_begun = false;
+    }
+
+    /// Why the database did not answer, on the sample where it first did
+    /// not: what the program says once, until it answers again.
+    #[must_use]
+    pub fn fault_begun(&self) -> Option<&atomos_user_database::Error> {
+        self.fault.as_deref().filter(|_| self.begun)
+    }
+
+    /// Which accounts' records systemd's rules refused, as the line the
+    /// program says, on the sample where what is refused first came or
+    /// changed: said once, not at every sample that asks for them again.
+    #[must_use]
+    pub fn refusal_begun(&self) -> Option<&str> {
+        self.refusal.as_deref().filter(|_| self.refusal_begun)
     }
 }

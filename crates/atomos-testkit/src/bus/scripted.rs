@@ -251,9 +251,7 @@ impl Scripted {
     ///
     /// Where the script failed, or did not end in time.
     pub fn ended(self) {
-        let outcome = self
-            .ended
-            .recv_timeout(Timeout::Answer.duration())
+        let outcome = crate::waited::received(&self.ended, Timeout::Answer)
             .expect("the scripted bus's script ends");
         if let Err(panic) = outcome {
             std::panic::resume_unwind(panic);

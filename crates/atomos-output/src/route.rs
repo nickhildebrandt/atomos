@@ -22,7 +22,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use crate::Output;
-use crate::board::{Board, Id, Line};
+use crate::board::{Board, Id, Running};
 use crate::look::{self, CHECK, Look};
 use crate::timeline::{self, Timed};
 
@@ -61,8 +61,9 @@ pub(crate) struct Shared {
 struct State {
     steps: Vec<Step>,
     planned: bool,
-    /// Steps that ended before the route was planned, said once it is.
-    held: Vec<usize>,
+    /// Steps that ended before the route was planned, and how, said once
+    /// it is.
+    held: Vec<(usize, Ending)>,
     /// Running steps, in the order they began: the last is the one a log
     /// line is about.
     running: Vec<usize>,
@@ -83,18 +84,19 @@ enum Phase {
     Waiting,
     Running {
         since: Instant,
-        /// Its line on the board, where one is drawn.
+        /// Its entry on the board, where one is drawn: its line, and what it
+        /// is doing now under it.
         bar: Option<Id>,
-        /// What it is doing now, under it: there once anything is logged.
-        doing: Option<Id>,
     },
-    Done {
-        took: Duration,
-        cached: bool,
-    },
-    Failed {
-        took: Duration,
-    },
+    /// Done or failed: its line said, or held until the route is planned.
+    Ended,
+}
+
+/// How a step ended, and what it took.
+#[derive(Debug, Clone, Copy)]
+enum Ending {
+    Done { took: Duration, cached: bool },
+    Failed { took: Duration },
 }
 
 /// How a step ended, besides failing.
@@ -116,19 +118,14 @@ impl Shared {
     /// is doing now: on a line of its own under the step's, which it never
     /// makes longer.
     pub(crate) fn said(&self, board: &Board, text: &str) {
-        let mut state = self.state();
+        let state = self.state();
         let Some(&index) = state.running.last() else {
             return;
         };
         let Some(Step {
-            phase:
-                Phase::Running {
-                    bar: Some(bar),
-                    doing,
-                    ..
-                },
+            phase: Phase::Running { bar: Some(bar), .. },
             ..
-        }) = state.steps.get_mut(index)
+        }) = state.steps.get(index)
         else {
             return;
         };
@@ -138,10 +135,7 @@ impl Shared {
         if line.is_empty() {
             return;
         }
-        match doing {
-            Some(doing) => board.update(*doing, |shown| *shown = Line::Doing(line.to_owned())),
-            None => *doing = Some(board.add(Line::Doing(line.to_owned()), Some(*bar))),
-        }
+        board.update(*bar, |step| step.doing = Some(line.to_owned()));
     }
 }
 
@@ -209,18 +203,15 @@ impl Route {
                 if total == 1 { "" } else { "s" }
             ))
         ));
-        for index in std::mem::take(&mut state.held) {
+        for (index, ending) in std::mem::take(&mut state.held) {
             self.output
-                .emit(&line(look, &state, index, self.output.width()));
+                .emit(&line(look, &state, index, ending, self.output.width()));
         }
     }
 
     /// A step begins.
     pub fn begin(&self, index: usize) {
         let mut state = self.shared.state();
-        if index >= state.steps.len() {
-            return;
-        }
         let total = state.planned.then_some(state.steps.len());
         let since = Instant::now();
         let Some(step) = state.steps.get_mut(index) else {
@@ -228,21 +219,15 @@ impl Route {
         };
         // The place plain: the board puts the colour on.
         let bar = self.output.drawn().then(|| {
-            self.output.board().add(
-                Line::Step {
-                    place: Look::new(false).place(index, total),
-                    name: step.name.clone(),
-                    since,
-                    bytes: None,
-                },
-                None,
-            )
+            self.output.board().add(Running {
+                place: Look::new(false).place(index, total),
+                name: step.name.clone(),
+                since,
+                bytes: None,
+                doing: None,
+            })
         });
-        step.phase = Phase::Running {
-            since,
-            bar,
-            doing: None,
-        };
+        step.phase = Phase::Running { since, bar };
         state.running.push(index);
     }
 
@@ -256,50 +241,49 @@ impl Route {
         else {
             return;
         };
-        self.output.board().update(*bar, |line| {
-            if let Line::Step { bytes, .. } = line {
-                *bytes = Some((done, total));
-            }
-        });
+        self.output
+            .board()
+            .update(*bar, |step| step.bytes = Some((done, total)));
     }
 
     /// A step ended.
     pub fn end(&self, index: usize, how: Ended) {
         self.ended(index, |took| match how {
-            Ended::Done => Phase::Done {
+            Ended::Done => Ending::Done {
                 took,
                 cached: false,
             },
-            Ended::Cached => Phase::Done { took, cached: true },
+            Ended::Cached => Ending::Done { took, cached: true },
         });
     }
 
     /// A step failed: said in its place, and the route stops there. What
     /// failed is the error's to say, which the command says next.
     pub fn fail(&self, index: usize) {
-        self.ended(index, |took| Phase::Failed { took });
+        self.ended(index, |took| Ending::Failed { took });
     }
 
-    fn ended(&self, index: usize, phase: impl FnOnce(Duration) -> Phase) {
+    fn ended(&self, index: usize, ending: impl FnOnce(Duration) -> Ending) {
         let mut state = self.shared.state();
         let Some(step) = state.steps.get_mut(index) else {
             return;
         };
         let (since, took) = match std::mem::replace(&mut step.phase, Phase::Waiting) {
-            Phase::Running { since, bar, doing } => {
-                for line in bar.iter().chain(&doing) {
-                    self.output.board().remove(*line);
+            Phase::Running { since, bar } => {
+                if let Some(bar) = bar {
+                    self.output.board().remove(bar);
                 }
                 (Some(since), since.elapsed())
             }
             _ => (None, Duration::ZERO),
         };
-        step.phase = phase(took);
+        let ending = ending(took);
+        step.phase = Phase::Ended;
         if let (Some(track), Some(since)) = (self.shared.track, since) {
-            let outcome = match step.phase {
-                Phase::Done { cached: true, .. } => timeline::Outcome::Cached,
-                Phase::Failed { .. } => timeline::Outcome::Failed,
-                _ => timeline::Outcome::Ran,
+            let outcome = match ending {
+                Ending::Done { cached: false, .. } => timeline::Outcome::Ran,
+                Ending::Done { cached: true, .. } => timeline::Outcome::Cached,
+                Ending::Failed { .. } => timeline::Outcome::Failed,
             };
             let (name, timed) = (step.given.as_str(), step.timed);
             self.output.timed(|timeline| {
@@ -311,20 +295,20 @@ impl Route {
                 )
             });
         }
-        let failed = matches!(step.phase, Phase::Failed { .. });
+        let failed = matches!(ending, Ending::Failed { .. });
         state.running.retain(|running| *running != index);
         let (look, width) = (self.output.look(), self.output.width());
         if state.planned {
-            self.output.emit(&line(look, &state, index, width));
+            self.output.emit(&line(look, &state, index, ending, width));
         } else if failed {
             // The route will not be planned now. What did end is said first,
             // in its order: it is part of what the reader needs.
-            for held in std::mem::take(&mut state.held) {
-                self.output.emit(&line(look, &state, held, width));
+            for (held, how) in std::mem::take(&mut state.held) {
+                self.output.emit(&line(look, &state, held, how, width));
             }
-            self.output.emit(&line(look, &state, index, width));
+            self.output.emit(&line(look, &state, index, ending, width));
         } else {
-            state.held.push(index);
+            state.held.push((index, ending));
         }
     }
 
@@ -394,33 +378,30 @@ impl Drop for Route {
         }
         if !state.planned {
             let (look, width) = (self.output.look(), self.output.width());
-            for held in std::mem::take(&mut state.held) {
-                self.output.emit(&line(look, &state, held, width));
+            for (held, ending) in std::mem::take(&mut state.held) {
+                self.output.emit(&line(look, &state, held, ending, width));
             }
         }
         for step in &mut state.steps {
-            if let Phase::Running { bar, doing, .. } = &step.phase {
-                for line in bar.iter().chain(doing) {
-                    self.output.board().remove(*line);
-                }
+            if let Phase::Running { bar: Some(bar), .. } = &step.phase {
+                self.output.board().remove(*bar);
             }
         }
     }
 }
 
-/// The line of a step that ended.
-fn line(look: Look, state: &State, index: usize, width: usize) -> String {
+/// The line of a step that ended, `index` a step of the route's, as
+/// `ending` says.
+fn line(look: Look, state: &State, index: usize, ending: Ending, width: usize) -> String {
     let total = state.planned.then_some(state.steps.len());
-    let Some(step) = state.steps.get(index) else {
-        return String::new();
-    };
+    let step = &state.steps[index];
     let place = look.place(index, total);
-    match &step.phase {
-        Phase::Done { took, cached } => {
-            let right = if *cached {
+    match ending {
+        Ending::Done { took, cached } => {
+            let right = if cached {
                 look.dim("cached")
             } else {
-                look.dim(&look::duration(*took))
+                look.dim(&look::duration(took))
             };
             look::spread(
                 &format!(" {} {place} {}", look.good(CHECK), step.name),
@@ -428,12 +409,11 @@ fn line(look: Look, state: &State, index: usize, width: usize) -> String {
                 width,
             )
         }
-        Phase::Failed { took } => look::spread(
+        Ending::Failed { took } => look::spread(
             &format!("   {place} {}", step.name),
-            &look.bad(&format!("failed after {}", look::duration(*took))),
+            &look.bad(&format!("failed after {}", look::duration(took))),
             width,
         ),
-        Phase::Waiting | Phase::Running { .. } => format!("   {place} {}", step.name),
     }
 }
 
@@ -443,45 +423,52 @@ mod tests {
 
     use tracing::Level;
 
-    use super::{Ended, Phase};
-    use crate::board::Line;
+    use super::{Ended, Phase, Route};
+    use crate::board::Id;
     use crate::board::tests::screen;
     use crate::{Output, Sink};
+
+    /// A display that draws, kept for the test to read.
+    fn drawn() -> (Output, Arc<Mutex<Vec<u8>>>) {
+        let kept = Arc::new(Mutex::new(Vec::new()));
+        let output = Output::with(false, true, false, &Sink::Kept(Arc::clone(&kept)));
+        (output, kept)
+    }
+
+    /// The board's entry of a running step.
+    fn bar(route: &Route, step: usize) -> Id {
+        let state = route.shared.state();
+        let Phase::Running { bar: Some(bar), .. } = &state.steps[step].phase else {
+            panic!("a running step with its entry on the board");
+        };
+        *bar
+    }
 
     #[test]
     fn what_a_step_does_now_is_a_line_of_its_own_under_it() {
         // Drawn, so that a running step has a line to stay short: the newest
         // logged line goes under it, and the step's own line keeps its name.
-        let kept = Arc::new(Mutex::new(Vec::new()));
-        let output = Output::with(false, true, false, &Sink::Kept(Arc::clone(&kept)));
+        // State transition over what it is doing: nothing, a line, the
+        // next line in its place; a line with nothing to show changes
+        // nothing.
+        let (output, kept) = drawn();
         let route = output.route("Build gw");
         let step = route.add("Install packages: chromium");
         route.plan();
         route.begin(step);
+        let bar = bar(&route, step);
+        let board = output.board();
+        assert_eq!(board.step(bar).and_then(|shown| shown.doing), None);
         output.logged(
             Level::INFO,
             "sandbox",
             &crate::log::Record::of("Unpacking chromium (140.0-1) ...\nmore"),
         );
-        let (bar, doing) = {
-            let state = route.shared.state();
-            let Phase::Running {
-                bar: Some(bar),
-                doing: Some(doing),
-                ..
-            } = &state.steps[step].phase
-            else {
-                panic!("a running step with a line under it");
-            };
-            (*bar, *doing)
-        };
-        let board = output.board();
-        assert!(
-            matches!(board.line(bar), Some(Line::Step { name, .. }) if name == "Install packages: chromium")
-        );
+        let shown = board.step(bar).expect("on the board");
+        assert_eq!(shown.name, "Install packages: chromium");
         assert_eq!(
-            board.line(doing),
-            Some(Line::Doing("Unpacking chromium (140.0-1) ...".to_owned()))
+            shown.doing.as_deref(),
+            Some("Unpacking chromium (140.0-1) ...")
         );
         let shown = screen(&kept.lock().unwrap_or_else(PoisonError::into_inner));
         assert_eq!(
@@ -493,13 +480,28 @@ mod tests {
             shown[2].ends_with("Unpacking chromium (140.0-1) ..."),
             "{shown:?}"
         );
+        output.logged(
+            Level::INFO,
+            "sandbox",
+            &crate::log::Record::of("Setting up chromium (140.0-1) ..."),
+        );
+        output.logged(
+            Level::INFO,
+            "sandbox",
+            &crate::log::Record::of(" \u{1b}\t \nunder it"),
+        );
+        assert_eq!(
+            board.step(bar).and_then(|shown| shown.doing).as_deref(),
+            Some("Setting up chromium (140.0-1) ..."),
+            "the newest line with something to show"
+        );
 
         route.end(step, Ended::Done);
         assert!(matches!(
             route.shared.state().steps[step].phase,
-            Phase::Done { .. }
+            Phase::Ended
         ));
-        assert_eq!((board.line(bar), board.line(doing)), (None, None));
+        assert_eq!(board.step(bar), None);
         // What is left on the screen is the route's lines, and nothing drawn.
         let shown = screen(&kept.lock().unwrap_or_else(PoisonError::into_inner));
         assert!(shown[0].starts_with("Build gw"), "{shown:?}");
@@ -508,5 +510,31 @@ mod tests {
             "{shown:?}"
         );
         assert!(shown[2..].iter().all(String::is_empty), "{shown:?}");
+    }
+
+    #[test]
+    fn a_drawn_step_says_its_bytes_and_a_route_dropped_takes_its_steps_off() {
+        // What the module docs say: a running step's line shows the bytes
+        // it has moved, and nothing of a route outlives it on the screen.
+        // State transition: begun, its bytes told, the route dropped while
+        // it runs. Oracle: the board's entry, and the screen read back.
+        let (output, kept) = drawn();
+        let route = output.route("Write gw");
+        let step = route.add("Write the image");
+        route.plan();
+        route.begin(step);
+        let bar = bar(&route, step);
+        route.bytes(step, 12_900_000, 42_000_000);
+        let board = output.board();
+        assert_eq!(
+            board.step(bar).and_then(|shown| shown.bytes),
+            Some((12_900_000, 42_000_000))
+        );
+        let shown = screen(&kept.lock().unwrap_or_else(PoisonError::into_inner));
+        assert!(shown[1].contains("12.3 MiB of 40.1 MiB"), "{shown:?}");
+        drop(route);
+        let shown = screen(&kept.lock().unwrap_or_else(PoisonError::into_inner));
+        assert!(shown[0].starts_with("Write gw"), "{shown:?}");
+        assert!(shown[1..].iter().all(String::is_empty), "{shown:?}");
     }
 }

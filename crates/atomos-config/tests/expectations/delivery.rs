@@ -14,6 +14,8 @@ fn of_the_root(source: &str) -> Vec<Expectation> {
         .collect()
 }
 
+/// Verifies: REQ-BOOT-56. Technique: partition. Oracle: specification (`verified`, `hash`,
+/// `parity` and `slot`, each with its breaker or why it has none).
 #[test]
 fn a_machine_booted_from_a_disk_claims_its_root_is_verified_from_its_slot() {
     // Decisions 0061 and 0063: every machine reads its system from its slot
@@ -96,6 +98,8 @@ fn a_machine_booted_from_a_disk_claims_its_root_is_verified_from_its_slot() {
     }
 }
 
+/// Verifies: REQ-BOOT-56. Technique: syntax. Oracle: reference (`bash -n` reads each
+/// script, `sed` changes one word of the line).
 #[test]
 #[ignore = "an oracle: needs the pinned bash and sed, and the mechanism stage runs it"]
 fn the_root_s_claims_are_bash_and_their_breakers_name_another_root() {
@@ -148,7 +152,7 @@ fn the_root_s_claims_are_bash_and_their_breakers_name_another_root() {
                     .take()
                     .expect("its input")
                     .write_all(line.as_bytes())?;
-                sed.wait_with_output()
+                atomos_testkit::run::finished(sed, atomos_testkit::timeout::Timeout::Answer)
             })
             .expect("sed runs");
         let changed = String::from_utf8(out.stdout).expect("text");
@@ -334,6 +338,8 @@ fn the_hash_driver_claim_holds_where_dm_verity_took_the_processor_s_best() {
     assert!(!holds("shash \"sha256-ni\"", &broken));
 }
 
+/// Verifies: REQ-BOOT-77. Technique: partition. Oracle: specification
+/// (`boot:machine_id_kept` on every target booted from a disk).
 #[test]
 fn a_machine_booted_from_a_disk_claims_the_id_it_keeps_on_its_esp() {
     // Q-149: whatever the pools, a machine booted from a disk runs with the

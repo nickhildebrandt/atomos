@@ -157,7 +157,7 @@ pub enum Unkeyed {
     /// The credential is no key a URL's query carries as it is.
     #[error(
         "{} is no key a service is asked with: letters, digits, - and _ alone, at most {KEY} \
-         of them",
+       of them",
         path.display()
     )]
     Unusable {
@@ -703,7 +703,7 @@ fn accepted(
                 #[expect(
                     clippy::disallowed_methods,
                     reason = "a failed accept's backoff (atomos_journal::accepting): the descriptor or the \
-                              memory it wanted comes back when something is closed, which no event says"
+                            memory it wanted comes back when something is closed, which no event says"
                 )]
                 std::thread::sleep(pause);
                 return;
@@ -850,8 +850,8 @@ fn read(
                                     Priority::Info,
                                     format!(
                                         "a session is refused, {unmeasured} so far: \
-                                         {application} asks where the machine is, and nothing \
-                                         measures it: the project chose no lookup service"
+                                       {application} asks where the machine is, and nothing \
+                                       measures it: the project chose no lookup service"
                                     ),
                                 );
                             }

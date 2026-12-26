@@ -13,6 +13,7 @@ domain = "network"
 # What this crate's program is, declared once for atomos's one table of
 # programs (crates/atomos-programs): who starts it, the data it carries,
 # what it needs, whether an image carries it yet.
+libraries = ["libc.so.6", "libcrypto.so.3", "libgcc_s.so.1", "libssl.so.3", "libz.so.1"]
 role = "service"
 
 [package.metadata.atomos.origin]
@@ -64,8 +65,7 @@ thiserror = { workspace = true }
 ureq = { workspace = true }
 
 [dev-dependencies]
-# What the program is linked against (tests/linked.rs, decision 0039), and
-# the publisher of feeds its fetches are held to.
+# The publisher of feeds its fetches are held to.
 atomos-testkit = { workspace = true }
 # A reader's calls of `metrics`, as atomos-node makes them.
 atomos-varlink = { workspace = true }

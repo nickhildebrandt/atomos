@@ -2653,9 +2653,11 @@ mod tests {
     }
 
     proptest! {
-        // Fewer than the tier's count: each case builds a model of up to
-        // 16 KiB and codes and decodes up to 1200 symbols through it.
-        #![proptest_config(atomos_testkit::properties::with_cases(64))]
+        #![proptest_config(atomos_testkit::properties::with_cases(
+            64,
+            "Fewer than the tier's count: each case builds a model of up to 16 KiB and codes \
+            and decodes up to 1200 symbols through it."
+        ))]
 
         #[test]
         fn renormalisation_ends_within_seven_bytes(low in any::<u32>(), range in 1u32.., code in any::<u32>()) {

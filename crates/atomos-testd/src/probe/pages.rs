@@ -287,6 +287,7 @@ mod tests {
     use std::path::Path;
 
     use atomos_testkit::listening::{self, Transport};
+    use atomos_testkit::port::Port;
     use atomos_testkit::timeout::Timeout;
     use serde_json::json;
 
@@ -417,8 +418,7 @@ mod tests {
         };
         let (worked, there) = asked(port, "/");
         let (_, missing) = asked(port, "/missing");
-        let _ = server.kill();
-        let _ = server.wait();
+        atomos_testkit::run::stopped(&mut server);
         // How curl fails where nothing listens -- what the prober is asked
         // here, not whether the server ended, which its reaping says -- on a
         // port held where nothing listens: the server's own, given up, could
@@ -431,6 +431,14 @@ mod tests {
         assert!(!nobody, "nothing answers where nothing listens");
     }
 
+    /// Partition of a server that takes the connection and says nothing,
+    /// asked for a page and for a certificate. Oracle: curl(1)'s
+    /// `--max-time`, which ends a transfer past it with exit status 28, and
+    /// the daemon's patience for every command, which stops one past it and
+    /// says so. Each end is held by its cause, never by how soon it came
+    /// (§5d rule 45): curl's own exit status for its limit, well within the
+    /// daemon's patience of a minute, which is the liveness bound; and the
+    /// daemon's word that OpenSSL's client, which waits on, did not answer.
     #[test]
     fn a_page_or_a_certificate_nobody_answers_fails_in_its_time() {
         // A server that takes the connection and says nothing -- the kernel
@@ -439,23 +447,23 @@ mod tests {
         // limit a probe is run under ends it, which the claim takes as
         // failed. Neither holds, and neither waits past its time.
         let silent = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
-        let port = silent.local_addr().expect("its address").port();
+        let bound = Port::of_listener(&silent).expect("its port");
+        let port = bound.number();
         let resolve = format!("silent.example:{port}:127.0.0.1");
         let url = format!("http://silent.example:{port}/");
-        let started = std::time::Instant::now();
         let curl = curl_asking(&resolve, "1", None, &url, &GET);
         let paged = crate::answer::output_within(
             &curl.iter().map(String::as_str).collect::<Vec<_>>(),
             Timeout::Start.duration(),
         );
         assert!(
-            paged.as_ref().is_ok_and(|ran| !ran.worked),
-            "curl, given a second: {:?}",
-            paged.map(|ran| ran.said)
+            paged
+                .as_ref()
+                .is_ok_and(|ran| !ran.worked && ran.status() == "exit status: 28"),
+            "curl, given a second, gives up at it: {:?}",
+            paged.map(|ran| (ran.status().to_owned(), ran.said))
         );
-        assert!(started.elapsed() < std::time::Duration::from_secs(10));
         let connect = format!("127.0.0.1:{port}");
-        let started = std::time::Instant::now();
         let certified = crate::answer::output_within(
             &s_client_asking(
                 &connect,
@@ -465,11 +473,12 @@ mod tests {
             std::time::Duration::from_secs(1),
         );
         assert!(
-            certified.is_err(),
-            "openssl's client: {:?}",
+            certified
+                .as_ref()
+                .is_err_and(|why| why.contains("did not answer within 1 seconds")),
+            "openssl's client, stopped at the daemon's patience: {:?}",
             certified.map(|ran| ran.said)
         );
-        assert!(started.elapsed() < std::time::Duration::from_secs(10));
         drop(silent);
     }
 
@@ -611,7 +620,8 @@ mod tests {
         use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
-        let port = listener.local_addr().expect("its address").port();
+        let bound = Port::of_listener(&listener).expect("its port");
+        let port = bound.number();
         let server = std::thread::spawn(move || {
             let (stream, _) = listener.accept().expect("curl connects");
             let mut reader = BufReader::new(stream.try_clone().expect("the stream"));

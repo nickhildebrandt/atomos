@@ -61,12 +61,16 @@ impl LoopState {
 
     /// Whether the loop has had no item: where `{% else %}` is rendered.
     pub(crate) fn did_not_iterate(&self) -> bool {
+        // Ordering: Relaxed -- the index's own value is all that is read; the items
+        // around it are behind their own mutex, so nothing is published through it.
         self.object.index.load(Ordering::Relaxed) == 0
     }
 
     /// The next item, and the items around it kept where the body asks for
     /// `loop.previtem` or `loop.nextitem`.
     pub(crate) fn next(&mut self) -> Option<Value> {
+        // Ordering: Relaxed -- the index is a counter whose own value is all that is
+        // read; the adjacent items are published by their mutex, not by the index.
         self.object.index.fetch_add(1, Ordering::Relaxed);
         // The items around this one, for `loop.previtem` and `loop.nextitem`
         // -- kept only where the body may ask for them, which most loops do
@@ -189,6 +193,8 @@ impl Object for Loop {
                     "no items for cycling given",
                 ));
             };
+            // Ordering: Relaxed -- only the index's own value is read; no other data is
+            // published through it.
             let index = self.index.load(Ordering::Relaxed);
             Ok(args.get(index % count).cloned().unwrap_or(Value::UNDEFINED))
         } else {
@@ -201,6 +207,8 @@ impl Object for Loop {
     }
 
     fn get_value_by_str(self: &Arc<Self>, key: &str) -> Option<Value> {
+        // Ordering: Relaxed -- only the index's own value is read; the adjacent items
+        // read below are behind their own mutex, not published through the index.
         let index = self.index.load(Ordering::Relaxed) as u64;
         // if we never iterated, then all attributes are undefined.
         // this can happen in some rare circumstances where the engine
@@ -237,6 +245,8 @@ impl Object for Loop {
 
     fn render(self: &Arc<Self>, f: &mut fmt::Formatter<'_>) -> Result<(), fmt::Error> {
         // As Jinja2 shows its loop: the index from one, and the length.
+        // Ordering: Relaxed -- only the index's own value is read; no other data is
+        // published through it.
         let index = self.index.load(Ordering::Relaxed).wrapping_add(1);
         write!(f, "<LoopContext {index}/{}>", self.len)
     }

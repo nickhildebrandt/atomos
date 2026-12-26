@@ -468,12 +468,13 @@ fn swept(place: &Path) {
 /// sees the old entries or the new; the entries the link named before kept,
 /// older ones removed.
 fn linked(place: &Path, home: &Path) -> Result<(), Error> {
-    use std::os::unix::fs::PermissionsExt as _;
     let fail = |path: &Path| {
         let path = path.to_owned();
         move |source| Error::Written { path, source }
     };
-    std::fs::set_permissions(home, std::fs::Permissions::from_mode(0o755)).map_err(fail(home))?;
+    // The snapshot's directory is readable by every user of the machine at
+    // 0755: a directory, never started.
+    crate::modes::given(home, 0o755).map_err(fail(home))?;
     let link = place.join(INDEX);
     let previous = std::fs::canonicalize(&link).ok();
     let beside = place.join(format!(".{INDEX}.{}", std::process::id()));
@@ -552,13 +553,14 @@ if grep -q '"vanishing"' "$lock"; then rm -f "$lock"; fi
         names
     }
 
-    /// Verifies: REQ-CI-1, REQ-CI-651. Technique: partition, decision-table
-    /// -- a lock merged into none, a crate added beside one recorded, a
-    /// version given over one recorded, two versions of one crate given
-    /// over one recorded; a package's fields; fields that hold quotes and
-    /// line breaks. Oracle: specification -- a union by name, the versions
-    /// given in place of those recorded, each version kept, written in the
-    /// order of the names, each field its own value.
+    /// Verifies: REQ-CI-1, REQ-CI-651. Technique: partition, decision-table. Oracle:
+    /// specification (a union by name, the versions given in place of those recorded,
+    /// each version kept, written in the order of the names, each field its own value).
+    ///
+    /// The partitions are a lock merged into none, a crate added beside one
+    /// recorded, a version given over one recorded, two versions of one crate
+    /// given over one recorded; and then a package's fields, each there or
+    /// not, and fields that hold quotes and line breaks.
     #[test]
     fn the_crates_kept_are_a_union_by_name_the_given_version_winning() {
         let read = |text: &str| packages(text).expect("a lock");
@@ -636,9 +638,8 @@ if grep -q '"vanishing"' "$lock"; then rm -f "$lock"; fi
         assert_eq!(read(&lock_of(&hostile, Some("1.100.1"))), hostile);
     }
 
-    /// Verifies: REQ-CI-2. Technique: boundary values over the first
-    /// line's form. Oracle: specification -- `# toolchain = "x.y.z"`, three
-    /// numbers, on the first line alone.
+    /// Verifies: REQ-CI-2. Technique: boundary, syntax. Oracle: specification
+    /// (`# toolchain = "x.y.z"`, three numbers, on the first line alone).
     #[test]
     fn the_release_is_the_recorded_lock_s_first_line() {
         let crates = packages(&lock("rug", "1.28.0")).expect("a lock");
@@ -660,12 +661,13 @@ if grep -q '"vanishing"' "$lock"; then rm -f "$lock"; fi
         }
     }
 
-    /// Verifies: REQ-CI-3. Technique: scenario -- a checkout's crates
-    /// fetched and recorded, the recorded ones again, a newer checkout's,
-    /// the same again. Oracle: specification -- nothing to keep said, the
-    /// entries kept where cargo keeps them and fetched with the release
-    /// pinned, the link replaced whole, the entries before it kept and
-    /// older ones removed, a record the same lock gives not written anew.
+    /// Verifies: REQ-CI-3. Technique: scenario. Oracle: specification (nothing to keep
+    /// said, the entries kept where cargo keeps them and fetched with the release pinned,
+    /// the link replaced whole, the entries before it kept and older ones removed, a
+    /// record the same lock gives not written anew).
+    ///
+    /// The steps: a checkout's crates fetched and recorded, the recorded ones
+    /// again, a newer checkout's, the same again.
     #[test]
     fn the_entries_are_fetched_with_the_release_and_replaced_whole() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
@@ -775,11 +777,12 @@ if grep -q '"vanishing"' "$lock"; then rm -f "$lock"; fi
         );
     }
 
-    /// Verifies: REQ-CI-3. Technique: fault-injection, partition -- a
-    /// refresh killed between writing the lock it asks for, the link beside
-    /// the index, the record or the stamp, and renaming it, or while it
-    /// fetched the database (`timeout` ends one so). Oracle: specification
-    /// -- the next refresh, holding the lock, removes each, and nothing else.
+    /// Verifies: REQ-CI-3. Technique: fault-injection, partition. Oracle: specification
+    /// (the next refresh, holding the lock, removes each, and nothing else).
+    ///
+    /// The faults: a refresh killed between writing the lock it asks for, the
+    /// link beside the index, the record or the stamp, and renaming it, or
+    /// while it fetched the database (`timeout` ends one so).
     #[test]
     fn what_a_killed_refresh_left_beside_the_record_the_next_removes() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
@@ -803,11 +806,13 @@ if grep -q '"vanishing"' "$lock"; then rm -f "$lock"; fi
         assert_eq!(left, [".atomos-index-kept", "atomos-index.lock.other"]);
     }
 
-    /// Verifies: REQ-CI-3. Technique: fault injection -- the lock a
-    /// checkout changed cannot be laid beside the record (a directory holds
-    /// its name), or is gone when its entries are fetched. Oracle:
-    /// specification -- the refresh fails naming the file, its cargo home
-    /// removed, the record and the link as they were.
+    /// Verifies: REQ-CI-3. Technique: fault-injection. Oracle: specification (the refresh
+    /// fails naming the file, its cargo home removed, the record and the link as they
+    /// were).
+    ///
+    /// The faults: the lock a checkout changed cannot be laid beside the
+    /// record (a directory holds its name), or is gone when its entries are
+    /// fetched.
     #[test]
     fn a_lock_that_cannot_be_laid_beside_the_record_or_renamed_fails_the_refresh() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
@@ -860,11 +865,12 @@ if grep -q '"vanishing"' "$lock"; then rm -f "$lock"; fi
         assert!(!place.join("atomos-index").exists(), "nothing linked");
     }
 
-    /// Verifies: REQ-CI-3, REQ-CI-648. Technique: fault injection -- a
-    /// fetch that brings no entry, one whose entry lacks the version
-    /// followed, a cargo audit that cannot be started. Oracle:
-    /// specification -- each crate and version without its entry named,
-    /// the link and the entries left as they were.
+    /// Verifies: REQ-CI-3, REQ-CI-648. Technique: fault-injection. Oracle: specification
+    /// (each crate and version without its entry named, the link and the entries left as
+    /// they were).
+    ///
+    /// The faults: a fetch that brings no entry, one whose entry lacks the
+    /// version followed, a cargo audit that cannot be started.
     #[test]
     fn a_fetch_that_brings_no_entry_fails_naming_each_crate_and_leaves_the_link() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
@@ -957,9 +963,11 @@ if grep -q '"vanishing"' "$lock"; then rm -f "$lock"; fi
         assert_eq!(link(), fourth);
     }
 
-    /// Verifies: REQ-CI-2, REQ-CI-3. Technique: equivalence partitioning
-    /// over the record -- no release, no TOML, unreadable -- and over the
-    /// lock given. Oracle: specification -- each refused, saying what.
+    /// Verifies: REQ-CI-2, REQ-CI-3. Technique: partition. Oracle: specification (each
+    /// refused, saying what).
+    ///
+    /// The partitions are over the record -- no release, no TOML, unreadable --
+    /// and over the lock given.
     #[test]
     fn a_record_without_a_release_or_out_of_form_is_refused() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
@@ -1010,9 +1018,7 @@ if grep -q '"vanishing"' "$lock"; then rm -f "$lock"; fi
         )
         .expect("written");
         {
-            use std::os::unix::fs::PermissionsExt as _;
-            std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o500))
-                .expect("closed");
+            atomos_testkit::mode::set(&closed, 0o500).expect("closed");
         }
         let refused = refresh(&closed, &database, None, &audit).expect_err("closed");
         assert!(
@@ -1023,11 +1029,13 @@ if grep -q '"vanishing"' "$lock"; then rm -f "$lock"; fi
         );
     }
 
-    /// Verifies: REQ-CI-4. Technique: equivalence partitioning over a
-    /// checkout -- one that gives both, one that pins a channel or nothing,
-    /// one whose member declares no origin, one with no crates directory.
-    /// Oracle: specification -- the lock of the releases followed and the
-    /// release pinned, or why not, naming the file that says it.
+    /// Verifies: REQ-CI-4. Technique: partition. Oracle: specification (the lock of the
+    /// releases followed and the release pinned, or why not, naming the file that says
+    /// it).
+    ///
+    /// The partitions are over a checkout -- one that gives both, one that
+    /// pins a channel or nothing, one whose member declares no origin, one
+    /// with no crates directory.
     #[test]
     fn a_checkout_gives_its_adopted_crates_and_its_pinned_release() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
@@ -1069,8 +1077,8 @@ if grep -q '"vanishing"' "$lock"; then rm -f "$lock"; fi
             given(checkout),
             Err(format!(
                 "{} pins no release: line 2: the channel \"stable\" is no release of Rust's by its \
-                 whole version, such as 1.100.1: a channel moves under the pin (§2), and any other \
-                 name is a toolchain a machine links to any directory",
+               whole version, such as 1.100.1: a channel moves under the pin (§2), and any other \
+               name is a toolchain a machine links to any directory",
                 checkout.join("rust-toolchain.toml").display()
             ))
         );
@@ -1078,8 +1086,8 @@ if grep -q '"vanishing"' "$lock"; then rm -f "$lock"; fi
         assert!(
             given(checkout).is_err_and(|said| said.ends_with(
                 "pins no release: it names no release \
-                 of Rust's: [toolchain] and channel = \"<release>\" are the lines it must hold, or \
-                 rustup runs whichever toolchain the machine takes by default"
+               of Rust's: [toolchain] and channel = \"<release>\" are the lines it must hold, or \
+               rustup runs whichever toolchain the machine takes by default"
             )),
             "a checkout without a pin names none"
         );
@@ -1108,9 +1116,10 @@ if grep -q '"vanishing"' "$lock"; then rm -f "$lock"; fi
         );
     }
 
-    /// Verifies: REQ-CI-5. Technique: state transition -- the lock free,
-    /// held by another, let go; held past the wait. Oracle: specification
-    /// -- one refresh at a time, the second waiting at most its bound.
+    /// Verifies: REQ-CI-5. Technique: state-transition. Oracle: specification (one refresh
+    /// at a time, the second waiting at most its bound).
+    ///
+    /// The lock free, held by another, let go; held past the wait.
     #[test]
     fn a_refresh_holds_the_lock_alone_and_waits_at_most_its_bound() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");

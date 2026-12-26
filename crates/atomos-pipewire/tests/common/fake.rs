@@ -284,9 +284,7 @@ impl Fake {
 
     /// Waits for the script's end, and fails the test where it failed.
     pub(crate) fn ended(self) {
-        let outcome = self
-            .ended
-            .recv_timeout(Timeout::Answer.duration())
+        let outcome = atomos_testkit::waited::received(&self.ended, Timeout::Answer)
             .expect("the fake daemon's script ends");
         if let Err(panic) = outcome {
             std::panic::resume_unwind(panic);

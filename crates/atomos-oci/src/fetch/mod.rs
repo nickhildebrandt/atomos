@@ -449,6 +449,18 @@ impl Scheduler {
             .map(|(host, lane)| (host.clone(), lane.controller.bound()))
             .collect()
     }
+
+    /// Whether every transfer of its builds has ended within `within`:
+    /// none in flight -- a range's, a small file's -- and so none writing a
+    /// partial file any more. A file whose last range arrived may still be
+    /// joined from its ranges meanwhile; a file nobody wants any more never
+    /// is. Told by each transfer's end, as a build's own wait for its file
+    /// is told, never looked at again after a pause: for whoever needs what
+    /// a dropped fetcher's transfers left to stand still.
+    #[must_use]
+    pub fn transfers_ended_within(&self, within: Duration) -> bool {
+        self.inner.transfers_ended(self.inner.lock(), within)
+    }
 }
 
 /// One build's way to the invocation's scheduler. Dropped, it withdraws
@@ -988,6 +1000,10 @@ impl Inner {
 
     /// One worker of `host`'s: a job at a time, while there are jobs and
     /// its host's number of connections has room for it.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the worker waits until the earliest queued job's pause has passed, a time the fetch keeps itself, or for a change before it"
+    )]
     fn work(self: &Arc<Self>, host: &str) {
         let mut working = Working {
             inner: self,
@@ -1052,6 +1068,8 @@ impl Inner {
             }
             // Removed only under the lock this transfer held: no other
             // build writes the name meanwhile.
+            // Ordering: Relaxed -- read with the state mutex held, under which every
+            // store to the flag is made; the flag publishes no data of its own.
             if lock.is_some()
                 && task.superseded.load(Ordering::Relaxed)
                 && Self::outgrown(state.files.get(&job.sha256), task.span.start)
@@ -1175,6 +1193,8 @@ impl Inner {
             Outcome::Present => {
                 // Another build put it in its place: no file of this one's
                 // until it is had, and held to its hash then.
+                // Ordering: Relaxed -- a stop flag the transfer only polls; what it does
+                // on seeing it reads nothing written here before the state mutex is taken.
                 entry.superseded.store(true, Ordering::Relaxed);
                 files.remove(&job.sha256);
                 self.changed.notify_all();
@@ -1362,6 +1382,8 @@ impl Inner {
         };
         let host = host_of(&entry.wanted.sources[entry.source]);
         let ranges = self.lane(lanes, &host).ranges;
+        // Ordering: Relaxed -- a stop flag the transfer only polls; what it does on
+        // seeing it reads nothing written here before the state mutex is taken.
         entry.superseded.store(true, Ordering::Relaxed);
         entry.superseded = Arc::default();
         entry.cut = cut;
@@ -1380,6 +1402,8 @@ impl Inner {
             Hashed::Kept(identity) => {
                 entry.status = Status::Kept(identity);
                 entry.lock = None;
+                // Ordering: Relaxed -- a stop flag the transfer only polls; what it does
+                // on seeing it reads nothing written here before the state mutex is taken.
                 entry.superseded.store(true, Ordering::Relaxed);
                 state.totals.files += 1;
                 if entry.resumed {
@@ -1428,6 +1452,8 @@ impl Inner {
         // The ranges kept are another place's bytes: a file that comes out
         // wrong is fetched once more from its first byte.
         entry.resumed |= entry.parts.iter().any(|part| part.state == PartState::Done);
+        // Ordering: Relaxed -- a stop flag the transfer only polls; what it does on
+        // seeing it reads nothing written here before the state mutex is taken.
         entry.superseded.store(true, Ordering::Relaxed);
         entry.superseded = Arc::default();
         entry.cut = cut;
@@ -1459,6 +1485,8 @@ impl Inner {
             .collect();
         entry.status = Status::Failed(error);
         entry.lock = None;
+        // Ordering: Relaxed -- a stop flag the transfer only polls; what it does on
+        // seeing it reads nothing written here before the state mutex is taken.
         entry.superseded.store(true, Ordering::Relaxed);
         // Each is withdrawn from every file as it is stopped: none that
         // asked for this one is stopped already.
@@ -1483,6 +1511,8 @@ impl Inner {
                 && entry.askers.is_empty()
                 && matches!(entry.status, Status::Pending)
             {
+                // Ordering: Relaxed -- a stop flag the transfer only polls; what it does
+                // on seeing it reads nothing written here before the state mutex is taken.
                 entry.superseded.store(true, Ordering::Relaxed);
                 abandoned.push((sha256.clone(), host_of(&entry.wanted.sources[entry.source])));
             }
@@ -1498,6 +1528,10 @@ impl Inner {
     /// Wait for a change to the file `sha256`, which is pending: or, where
     /// neither it nor its host's queue moved for longer than one of their
     /// transfers may take, its end as stalled.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a pending file is waited for until it would have been quiet for longer than a transfer of it may take, the fetch's own bound on a stall"
+    )]
     fn waited<'s>(
         &'s self,
         mut state: MutexGuard<'s, State>,
@@ -1552,6 +1586,10 @@ impl Inner {
     fn paused(&self, asker: u64, attempt: u32, after: Option<Duration>) -> Option<Error> {
         let pause = self.pause(attempt, after);
         let state = self.lock();
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the pause before the next attempt, the fetch's own backoff, ended early once the fetch stops"
+        )]
         let (state, _) = self
             .changed
             .wait_timeout_while(state, pause, |state| Self::stopped(state, asker).is_none())
@@ -1559,9 +1597,27 @@ impl Inner {
         Self::stopped(&state, asker)
     }
 
+    /// [`Scheduler::transfers_ended_within`], from `state` held: a transfer
+    /// can end only once the wait has let it go.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the transfers in flight waited for as each ends, within the scheduler's own bound"
+    )]
+    fn transfers_ended(&self, state: MutexGuard<'_, State>, within: Duration) -> bool {
+        let (state, _) = self
+            .changed
+            .wait_timeout_while(state, within, |state| state.in_flight > 0)
+            .unwrap_or_else(PoisonError::into_inner);
+        state.in_flight == 0
+    }
+
     /// A connection of `host`'s for fetcher `asker` to ask `url` over, one
     /// of the number the host is given, counted in flight until
     /// [`Inner::unslot`]: waited for while the host's queue moves.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a connection of the host's is waited for until its queue would have been quiet for longer than a transfer may take, the fetch's own bound on a stall"
+    )]
     fn slot(&self, asker: u64, host: &str, url: &str, limit: u64) -> Result<ureq::Agent, Error> {
         let budget = self.attempt_budget(limit);
         let mut state = self.lock();
@@ -1730,6 +1786,7 @@ mod tests {
     use std::sync::{Arc, Condvar, Mutex};
     use std::time::{Duration, Instant};
 
+    use atomos_syscall::fs::inotify::WatchFlags;
     use atomos_syscall_process::replacement::{Existing, Name, moved};
     use atomos_testkit::hosted::{Fault, Hosted};
     use atomos_testkit::own_time::own_time;
@@ -1927,6 +1984,8 @@ mod tests {
         drop(state);
         drop(leaving);
         let state = inner.lock();
+        // Ordering: Relaxed -- the store was made on this thread, under the state mutex
+        // taken again here; only the flag's own value is read.
         assert!(
             superseded.load(Ordering::Relaxed),
             "stopped at its next read"
@@ -2054,6 +2113,8 @@ mod tests {
                 .is_none()
         );
         assert!(!state.files.contains_key(&wanted.sha256));
+        // Ordering: Relaxed -- the store was made on this thread, so program order
+        // suffices; only the flag's own value is read.
         assert!(superseded.load(Ordering::Relaxed));
     }
 
@@ -2295,6 +2356,42 @@ mod tests {
         }
     }
 
+    #[test]
+    fn the_end_of_every_transfer_is_told_to_whoever_waits_for_it_and_one_in_flight_is_not() {
+        let scheduler = Scheduler::new(Settings::default());
+        let inner = &scheduler.inner;
+        assert!(
+            scheduler.transfers_ended_within(Duration::ZERO),
+            "none ever began"
+        );
+        {
+            let mut state = inner.lock();
+            inner.lane(&mut state.lanes, HOST).active = 1;
+            state.in_flight = 1;
+        }
+        // One in flight that does not end: the bound, the case's subject,
+        // passes and says so.
+        let waited = Instant::now();
+        assert!(!scheduler.transfers_ended_within(BUSY_PAUSE));
+        assert!(waited.elapsed() >= BUSY_PAUSE, "{:?}", waited.elapsed());
+        // Its end, as a small file's transfer gives its connection back,
+        // wakes the wait: made only while the wait waits, since the state
+        // is held from before the transfer's thread starts until the wait
+        // lets it go -- and long before the wait's own bound.
+        std::thread::scope(|scope| {
+            let state = inner.lock();
+            scope.spawn(|| inner.unslot(HOST, (Instant::now(), Some(Ending::Answered)), false));
+            let (ended, took) =
+                own_time(|| inner.transfers_ended(state, Timeout::Start.duration()));
+            assert!(ended, "told of the end");
+            assert!(
+                took < Timeout::Answer.duration(),
+                "woken by its end: {took:?}"
+            );
+        });
+        assert_eq!(inner.lock().in_flight, 0);
+    }
+
     /// What is logged on this thread while `run` runs, at every level --
     /// tracing's own lines among them, which no build shows but `-v`.
     fn traced(run: impl FnOnce()) -> Vec<String> {
@@ -2522,32 +2619,33 @@ mod tests {
             assert_eq!(entry.parts.len(), 4);
             entry.lock = Some(Arc::clone(&lock));
         }
+        let partial = files::partial(&wanted, 0);
         std::thread::scope(|scope| {
             let worker = scope.spawn(|| inner.work(&host));
-            let deadline = Instant::now() + Timeout::Answer.duration();
-            while hosted.accepted() == 0 {
-                assert!(Instant::now() < deadline, "its first range never asked");
-                #[expect(
-                    clippy::disallowed_methods,
-                    reason = "debt (ci/pauses.tsv): the host's first connection is looked for each \
-                              millisecond; the event it should wait on instead: the host's accept, told \
-                              by atomos_testkit::hosted to a waiter"
-                )]
-                std::thread::sleep(Duration::from_millis(1));
-            }
+            // In flight: its first byte written to its partial file, as
+            // the kernel tells of each write in the file's directory.
+            let writes = WatchFlags::CREATE | WatchFlags::MODIFY;
+            let streaming =
+                atomos_testkit::watched::until(directory.path(), writes, Timeout::Answer, || {
+                    std::fs::metadata(&partial).is_ok_and(|metadata| metadata.len() > 0)
+                });
+            assert!(
+                streaming,
+                "its first range never arrived: {:?}",
+                hosted.heard()
+            );
             // Kept meanwhile, as far as this transfer knows by another.
             let identity = kept(directory.path(), &wanted, &content);
             let mut state = inner.lock();
             let entry = state.files.get_mut(&wanted.sha256).expect("asked");
+            // Ordering: Relaxed -- a stop flag the transfer only polls; the worker reads
+            // the status written next only under the state mutex, held here.
             entry.superseded.store(true, Ordering::Relaxed);
             entry.status = Status::Kept(identity);
             drop(state);
             worker.join().expect("the worker");
         });
-        assert!(
-            !files::partial(&wanted, 0).exists(),
-            "nothing left of the cut"
-        );
+        assert!(!partial.exists(), "nothing left of the cut");
         assert_eq!(std::fs::read(&wanted.into).expect("kept"), content);
         let state = inner.lock();
         assert!(state.writing.is_empty() && state.in_flight == 0);

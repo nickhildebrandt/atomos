@@ -1341,8 +1341,7 @@ fn a_root_s_file_a_crash_left_half_written_goes_once_it_is_a_day_old() {
 
 /// `path`'s permissions set to `mode`.
 fn permitted(path: &Path, mode: u32) {
-    use std::os::unix::fs::PermissionsExt as _;
-    fs::set_permissions(path, fs::Permissions::from_mode(mode)).expect("permitted");
+    atomos_testkit::mode::set(path, mode).expect("permitted");
 }
 
 #[test]
@@ -1436,7 +1435,7 @@ fn taken(path: &Path, within: atomos_testkit::timeout::Timeout) -> bool {
     until(
         directory,
         WatchFlags::DELETE | WatchFlags::MOVED_FROM,
-        within.duration(),
+        within,
         || !path.exists(),
     )
 }
@@ -1484,8 +1483,7 @@ fn a_collection_killed_midway_leaves_every_entry_whole_or_gone() {
         taken(&first, atomos_testkit::timeout::Timeout::Start),
         "the child took nothing"
     );
-    child.kill().expect("killed");
-    let _ = child.wait().expect("ended");
+    atomos_testkit::run::stopped(&mut child);
     // Every entry is there whole, or gone; every reached one is there. Read
     // as the files they are: a read through the store would use them.
     let mut left = 0;

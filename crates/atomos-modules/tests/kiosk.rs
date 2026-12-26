@@ -13,6 +13,7 @@ use atomos_cryptography::tls::Uninterrupted;
 use atomos_http::{Head as _, Limits, Request};
 use atomos_modulekit::packages::Packages as _;
 use atomos_modulekit::sources::Sources;
+use atomos_testkit::port::Port;
 use atomos_testkit::timeout::Timeout;
 
 use common::build;
@@ -122,6 +123,7 @@ fn the_compositor_is_the_desktop_s_alone_with_nothing_of_the_desktop_beside_it()
     }
 }
 
+/// Verifies: REQ-LOGIN-133. Technique: partition. Oracle: specification.
 #[test]
 fn the_session_is_opened_without_a_password_and_registered_with_logind() {
     let pam = text(&build(&kiosk(""), &Recording::default()), PAM);
@@ -595,6 +597,7 @@ fn an_application_runs_in_the_compositor_as_the_account_with_no_browser_anywhere
     assert!(!asked.iter().any(|word| word == "chromium"), "{asked:?}");
 }
 
+/// Verifies: REQ-LOGIN-133. Technique: partition. Oracle: specification.
 #[test]
 fn an_application_on_the_console_draws_in_text_with_no_compositor() {
     let sandbox = Recording::default();
@@ -769,7 +772,7 @@ const ORACLE_PAGE: &str = "atomos-kiosk-oracle-page";
 )]
 fn served() -> u16 {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port on the loopback");
-    let port = listener.local_addr().expect("its address").port();
+    let port = Port::of_listener(&listener).expect("its port").number();
     // A thread a connection, and none waited on for long: the browser opens
     // connections it sends nothing on.
     // A connection that could not be accepted is waited out as every server
@@ -981,4 +984,25 @@ fn chromium_goes_where_the_kiosk_s_list_says_and_nowhere_else() {
             );
         }
     }
+}
+
+#[test]
+fn a_kiosk_that_shows_neither_a_page_nor_a_program_plans_nothing() {
+    // The schema refuses a kiosk without `url` or `command`; one made in a
+    // program without its reader is planned as no kiosk, never as a session
+    // with nothing in it. Partition: a page, and neither.
+    use atomos_modulekit::material::Generated;
+    use atomos_modulekit::module::Module as _;
+    let planned = |config: &atomos_config::schema::Config| {
+        atomos_modules::kiosk::Kiosk
+            .steps(config, &Generated::default())
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+            .len()
+    };
+    let mut config = common::alone(&kiosk(""));
+    assert!(planned(&config) > 0, "a page is shown");
+    let shown = &mut config.kiosk.as_mut().expect("a kiosk").value;
+    shown.url = None;
+    shown.command = None;
+    assert_eq!(planned(&config), 0);
 }

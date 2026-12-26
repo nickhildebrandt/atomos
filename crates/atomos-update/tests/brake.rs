@@ -4,9 +4,12 @@
 //! directory (decision 0097): a publish counted by what it does to what the
 //! running image carries -- its publication, its administrators, its
 //! recovery key, its limits -- from the ledger on the ESP, as of the least
-//! of the wall clock, the boot's clock and the TPM's; passed below a limit,
-//! blocked past it or wanting a consent, and so until an approval naming
-//! every act gives it; the ledger never taken for one with nothing in it.
+//! of the wall clock, the boot's clock and the TPM's; passed below a limit;
+//! past it -- every signer a machine trusts is an owner of full rights,
+//! whom no count blocks (the owner, 2026-12-24 14:52) -- passed, recorded
+//! as exceeded and open until a second administrator acknowledges it;
+//! blocked where it wants a consent, and so until an approval naming every
+//! act gives it; the ledger never taken for one with nothing in it.
 
 mod common;
 
@@ -21,7 +24,7 @@ use atomos_ledger::anchor::BEGUN;
 use atomos_update::braked::{self, Clocks, Publish};
 use atomos_update::esp;
 use atomos_update::manifest::{Declared, Manifest};
-use atomos_update::written::{self, Error, Newest, Pass};
+use atomos_update::written::{self, Newest, Pass};
 use atomos_vault::administrator::{Administrator, PrivateKey};
 
 use common::{Handing, Machine, NEWER, Update, today};
@@ -159,7 +162,7 @@ fn named(machine: &Machine, manifest: &Manifest, signer: &str) -> Vec<Named> {
         version: &manifest.version,
         declared: &manifest.declared,
     };
-    braked::acts(&running, &publish, &[])
+    braked::acts(&running, &publish)
         .iter()
         .map(Named::of)
         .collect()
@@ -191,6 +194,41 @@ fn approval(
     )
 }
 
+/// The statements the machine's ledger holds executed past a limit and
+/// not acknowledged, each once, oldest first.
+fn unacknowledged(machine: &Machine) -> Vec<[u8; 32]> {
+    let mut open: Vec<[u8; 32]> = Vec::new();
+    for acted in ledger(machine).unacknowledged() {
+        if !open.contains(&acted.statement) {
+            open.push(acted.statement);
+        }
+    }
+    open
+}
+
+/// The acts an approval names of a publication of `version` alone.
+fn publication_of(version: &str) -> Vec<Named> {
+    vec![Named {
+        class: Class::Publications,
+        weight: 1,
+        objects: vec![version.to_owned()],
+    }]
+}
+
+/// The update to `version` the machine's administrator signs, declaring
+/// what `running` declares with the actor's publications held to one an
+/// hour: the second within an hour goes past the limit.
+fn one_an_hour(machine: &Machine, version: &str, running: &Declared) -> Update {
+    update(machine, version, running, |declared| {
+        declared.limits = declared.limits.clone().with(
+            Class::Publications,
+            Scope::Actor,
+            Limit { hour: 1, day: 9 },
+        );
+    })
+}
+
+/// Verifies: REQ-UPDATE-93. Technique: scenario. Oracle: specification.
 #[test]
 fn a_publish_is_one_publication_counted_once_and_decided_once() {
     let machine = Machine::new(None);
@@ -213,8 +251,16 @@ fn a_publish_is_one_publication_counted_once_and_decided_once() {
     );
 }
 
+/// Verifies: REQ-UPDATE-95, REQ-UPDATE-98. Technique: boundary, state-transition.
+/// Oracle: specification (the default limit of five publications an hour).
+///
+/// Requirement: the owner, 2026-12-24 14:52 -- no count ever blocks an
+/// administrator of full rights; past a limit the act passes, is recorded
+/// as exceeded, and is counted as every act done. Technique: boundary
+/// values of the hour's limit (half, at, one past, two past). Oracle: the
+/// owner's rule and decision 0097's counts.
 #[test]
-fn a_burst_of_publishes_alerts_at_half_is_blocked_past_and_stays_blocked_until_approved() {
+fn a_burst_of_publishes_alerts_at_half_and_passes_past_the_limit_recorded_and_counted() {
     let machine = Machine::new(None);
     machine.sensed(BOOT, Some(5 * HOUR));
     // Five an hour pass, the third on alerted.
@@ -228,80 +274,331 @@ fn a_burst_of_publishes_alerts_at_half_is_blocked_past_and_stays_blocked_until_a
         };
         assert_eq!(braked.judgements[0].stage, expected, "{n}");
     }
-    // The sixth is blocked, and nothing is written.
-    let (mut files, statement) = handed_over(&Update::of(&version(5), &machine.key), &machine.key);
-    let first = blocked(newest(&machine, &files, later(5 * MINUTE)));
-    assert_eq!(first.statement, statement);
-    assert!(!first.before);
-    assert_eq!(first.wants, Consent::FourEyes);
-    assert!(first.judgements[0].past());
-    let slot_b = machine.slot_b();
-    let error = written::written(
-        &machine.updater(),
-        &Handing::of(files.clone()),
-        at(later(6 * MINUTE)),
-        atomos_update::machine::SlotName::B,
-    )
-    .expect_err("blocked");
-    assert!(
-        matches!(&error, Error::Blocked { version: held, signer, blocked }
-            if *held == version(5) && signer == "nick" && blocked.statement == statement),
-        "{}",
-        atomos_error::said(&error)
+    // The sixth passes past the limit: to be written, recorded as exceeded.
+    let (files, statement) = handed_over(&Update::of(&version(5), &machine.key), &machine.key);
+    let sixth = passed(newest(&machine, &files, later(5 * MINUTE)));
+    assert_eq!(sixth.statement, statement);
+    assert_eq!(sixth.judgements[0].stage, Stage::Exceeded);
+    assert_eq!(sixth.judgements[0].act.consent, Consent::Counted);
+    assert!(sixth.judgements[0].past());
+    assert_eq!(sixth.judgements[0].counts[0].with, 6);
+    assert_eq!(sixth.approvers, None);
+    assert_eq!(sixth.unapproved, None);
+    assert_eq!(
+        outcomes(&machine).last(),
+        Some(&(Class::Publications, 1, Outcome::Exceeded))
     );
-    assert!(machine.slot_b() == slot_b, "slot B changed");
-    // Two days on, below every limit: still blocked, as waiting is no
-    // release -- and still wanting four eyes, the one administrator's
-    // where there is one, though its count alone would ask nothing (the
-    // security review, finding 2).
+    // Counted as every act done: the seventh sees six before it.
+    let (files, _) = handed_over(&Update::of(&version(6), &machine.key), &machine.key);
+    let seventh = passed(newest(&machine, &files, later(7 * MINUTE)));
+    assert_eq!(seventh.judgements[0].stage, Stage::Exceeded);
+    assert_eq!(seventh.judgements[0].counts[0].before, 6);
+    // Two days on, below every limit: the next passes as any other.
     machine.sensed(BOOT, Some(5 * HOUR + 2 * DAY));
-    let again = blocked(newest(&machine, &files, later(2 * DAY)));
-    assert!(again.before);
-    assert!(!again.judgements[0].past());
-    assert_eq!(again.wants, Consent::FourEyes);
-    // An approval nobody the machine trusts signed releases nothing.
-    let acts = named(
-        &machine,
-        &Update::of(&version(5), &machine.key).manifest,
-        "nick",
-    );
+    let (files, _) = handed_over(&Update::of(&version(7), &machine.key), &machine.key);
+    let calm = passed(newest(&machine, &files, later(2 * DAY)));
+    assert_eq!(calm.judgements[0].stage, Stage::Passed);
+}
+
+/// The machine's one administrator, nick, with a recovery key the machine
+/// trusts: what it runs, and the recovery key.
+fn alone_with_recovery(machine: &Machine) -> (Declared, PrivateKey) {
+    let recovery = PrivateKey::generate().expect("a key");
+    let running = Declared {
+        recovery: Some(recovery.public().expect("public")),
+        ..Declared::administrators(common::administrators(&machine.key))
+    };
+    machine.trusts(&running);
+    (running, recovery)
+}
+
+/// Requirement: the owner, 2026-12-24 14:52 -- an owner's act past a limit
+/// stays an alert until a second person acknowledges it; the actor's own
+/// signature closes nothing, so with one administrator the recovery key
+/// alone does; never a key the machine does not trust; each refusal said.
+/// Technique: state transitions of an exceeded statement over later
+/// passes (a stranger's approval, the actor's own, the recovery key's).
+/// Oracle: the owner's words, "until a second person has acknowledged it".
+#[test]
+fn an_owner_past_a_limit_passes_said_and_stays_open_until_a_second_person_acknowledges_it() {
+    let machine = Machine::new(None);
+    machine.sensed(BOOT, Some(5 * HOUR));
+    let (running, recovery) = alone_with_recovery(&machine);
+    let (files, _) = handed_over(&one_an_hour(&machine, &version(0), &running), &machine.key);
+    passed(newest(&machine, &files, common::now()));
+    let (files, past) = handed_over(&one_an_hour(&machine, &version(1), &running), &machine.key);
+    let braked = passed(newest(&machine, &files, later(MINUTE)));
+    assert_eq!(braked.judgements[0].stage, Stage::Exceeded);
+    assert_eq!(unacknowledged(&machine), [past]);
+    // Handed again: decided, and still open.
+    let again = passed(newest(&machine, &files, later(2 * MINUTE)));
+    assert_eq!(again.judgements, []);
+    assert_eq!(unacknowledged(&machine), [past]);
+    // A later push hands an approval of it by a key the machine does not
+    // trust: nothing acknowledged, and said why.
     let stranger = PrivateKey::generate().expect("a key");
-    let (name, bytes) = approval((statement, "nick", acts), &[&stranger]);
+    let (mut files, next) =
+        handed_over(&one_an_hour(&machine, &version(2), &running), &machine.key);
+    let (name, bytes) = approval((past, "nick", publication_of(&version(1))), &[&stranger]);
     files.insert(name, bytes);
-    let unsigned = blocked(newest(&machine, &files, later(2 * DAY + MINUTE / 2)));
+    let refused = passed(newest(&machine, &files, later(3 * MINUTE)));
+    assert_eq!(refused.kept.acknowledged, []);
+    assert_eq!(refused.kept.unacknowledged.len(), 1);
+    assert_eq!(refused.kept.unacknowledged[0].0, past);
+    assert_eq!(unacknowledged(&machine), [past, next]);
+    // The actor's own: no second person, refused and said.
+    let (mut files, mine) =
+        handed_over(&one_an_hour(&machine, &version(3), &running), &machine.key);
+    let (name, bytes) = approval((past, "nick", publication_of(&version(1))), &[&machine.key]);
+    files.insert(name, bytes);
+    let own = passed(newest(&machine, &files, later(4 * MINUTE)));
+    assert_eq!(own.kept.acknowledged, []);
     assert!(
-        unsigned
+        own.kept.unacknowledged[0]
+            .1
+            .contains("acknowledges nothing: an act past a limit is acknowledged by a second"),
+        "{own:?}"
+    );
+    assert_eq!(unacknowledged(&machine), [past, next, mine]);
+    // The recovery key's: acknowledged, recorded and said; the others stay
+    // open. It names acts the project's record holds otherwise -- as of a
+    // machine that missed a version -- and acknowledges all the same: its
+    // statement and actor pin what was executed (the security review's
+    // second pass, finding 2).
+    let (mut files, last) =
+        handed_over(&one_an_hour(&machine, &version(4), &running), &machine.key);
+    let (name, bytes) = approval((past, "nick", publication_of(&version(9))), &[&recovery]);
+    files.insert(name, bytes);
+    let acknowledged = passed(newest(&machine, &files, later(5 * MINUTE)));
+    assert_eq!(
+        acknowledged.kept.acknowledged,
+        [(past, vec!["+recovery".to_owned()])]
+    );
+    assert_eq!(acknowledged.kept.unacknowledged, []);
+    assert!(
+        ledger(&machine).entries().iter().any(|entry| entry.record
+            == Record::Acknowledged {
+                statement: past,
+                by: vec!["+recovery".to_owned()],
+            }),
+        "acknowledged"
+    );
+    assert_eq!(unacknowledged(&machine), [next, mine, last]);
+}
+
+/// Requirement: REQ-UPDATE-192 -- an acknowledgement closes its statement
+/// whole: a statement past two limits at once -- a publication and a limit
+/// raised, each the second within the hour -- holds two acts open, and one
+/// approval acknowledges it once, closing both. Technique: equivalence
+/// partitioning, a statement of two acts past their limits beside the one
+/// of one act above. Oracle: the owner's words, "until a second person has
+/// acknowledged it", said of what was executed: the statement.
+#[test]
+fn a_statement_past_two_limits_is_acknowledged_once_and_closed_whole() {
+    let machine = Machine::new(None);
+    machine.sensed(BOOT, Some(5 * HOUR));
+    let (running, recovery) = alone_with_recovery(&machine);
+    // Each publishes and raises the actor's limit of device locks, a
+    // weakening: one of each an hour.
+    let raising = |version: &str| {
+        update(&machine, version, &running, |declared| {
+            let locks = running.limits.of(Class::DeviceLocks, Scope::Actor);
+            let weakenings = running.limits.of(Class::Weakenings, Scope::Actor);
+            let publications = running.limits.of(Class::Publications, Scope::Actor);
+            declared.limits = declared
+                .limits
+                .clone()
+                .with(
+                    Class::Publications,
+                    Scope::Actor,
+                    Limit {
+                        hour: 1,
+                        ..publications
+                    },
+                )
+                .with(
+                    Class::Weakenings,
+                    Scope::Actor,
+                    Limit {
+                        hour: 1,
+                        ..weakenings
+                    },
+                )
+                .with(
+                    Class::DeviceLocks,
+                    Scope::Actor,
+                    Limit {
+                        hour: locks.hour + 1,
+                        ..locks
+                    },
+                );
+        })
+    };
+    let (files, _) = handed_over(&raising(&version(0)), &machine.key);
+    passed(newest(&machine, &files, common::now()));
+    let (files, past) = handed_over(&raising(&version(1)), &machine.key);
+    let braked = passed(newest(&machine, &files, later(MINUTE)));
+    assert_eq!(
+        braked
+            .judgements
+            .iter()
+            .map(|judgement| (judgement.act.class, judgement.stage))
+            .collect::<Vec<_>>(),
+        [
+            (Class::Publications, Stage::Exceeded),
+            (Class::Weakenings, Stage::Exceeded)
+        ]
+    );
+    assert_eq!(ledger(&machine).unacknowledged().len(), 2);
+    // The recovery key's approval of it: acknowledged once, both closed.
+    let (mut files, next) =
+        handed_over(&one_an_hour(&machine, &version(2), &running), &machine.key);
+    let (name, bytes) = approval((past, "nick", publication_of(&version(1))), &[&recovery]);
+    files.insert(name, bytes);
+    let closed = passed(newest(&machine, &files, later(2 * MINUTE)));
+    assert_eq!(
+        closed.kept.acknowledged,
+        [(past, vec!["+recovery".to_owned()])]
+    );
+    assert_eq!(
+        ledger(&machine)
+            .entries()
+            .iter()
+            .filter(|entry| matches!(
+                &entry.record,
+                Record::Acknowledged { statement, .. } if *statement == past
+            ))
+            .count(),
+        1
+    );
+    assert_eq!(unacknowledged(&machine), [next]);
+}
+
+/// Requirement: the owner, 2026-12-24 14:52, and decision 0097 -- an
+/// acknowledgement is a second person's: where several administrators are
+/// trusted, the actor alone gives none, and an administrator the actor
+/// added in the last day is no second person; after a day they are,
+/// alone. Technique: state transitions over a statement exceeded while one
+/// administrator was trusted, acknowledged once two are -- a
+/// machine of several never takes a publication past a limit, as each
+/// wants four eyes first. Oracle: decision 0097's co-signer rule.
+#[test]
+fn an_acknowledgement_where_several_are_trusted_wants_one_the_actor_did_not_just_add() {
+    let machine = Machine::new(None);
+    machine.sensed(BOOT, Some(5 * HOUR));
+    let (running, recovery) = alone_with_recovery(&machine);
+    let (files, _) = handed_over(&one_an_hour(&machine, &version(0), &running), &machine.key);
+    passed(newest(&machine, &files, common::now()));
+    let (files, past) = handed_over(&one_an_hour(&machine, &version(1), &running), &machine.key);
+    let exceeded = passed(newest(&machine, &files, later(MINUTE)));
+    assert_eq!(exceeded.judgements[0].stage, Stage::Exceeded);
+    // nick adds anna with the recovery key, and the machine runs it.
+    let anna = PrivateKey::generate().expect("a key");
+    let adding = update(&machine, &version(2), &running, |declared| {
+        declared.administrators.push(administrator("anna", &anna));
+    });
+    let (mut files, statement) = handed_over(&adding, &machine.key);
+    let acts = named(&machine, &adding.manifest, "nick");
+    let (name, bytes) = approval((statement, "nick", acts), &[&recovery]);
+    files.insert(name, bytes);
+    passed(newest(&machine, &files, later(2 * MINUTE)));
+    let both = adding.manifest.declared.clone();
+    machine.trusts(&both);
+    // Each later push wants four eyes; the acknowledgement it carries is
+    // judged whatever its own decision.
+    let offered = |n: u32, signers: &[&PrivateKey], after: u64| {
+        let (mut files, _) =
+            handed_over(&update(&machine, &version(n), &both, |_| ()), &machine.key);
+        let (name, bytes) = approval((past, "nick", publication_of(&version(1))), signers);
+        files.insert(name, bytes);
+        blocked(newest(&machine, &files, later(after)))
+            .kept
+            .acknowledged
+    };
+    // The actor alone: no second person.
+    assert_eq!(offered(3, &[&machine.key], 3 * MINUTE), []);
+    // With anna, whom nick added a minute ago: none either.
+    assert_eq!(offered(4, &[&machine.key, &anna], 4 * MINUTE), []);
+    assert_eq!(unacknowledged(&machine), [past]);
+    // Two days on, by every clock, anna is a second person: her signature
+    // alone acknowledges, the actor's not needed.
+    machine.sensed(BOOT, Some(5 * HOUR + 2 * DAY));
+    assert_eq!(
+        offered(5, &[&anna], 2 * DAY),
+        [(past, vec!["anna".to_owned()])]
+    );
+    assert_eq!(unacknowledged(&machine), Vec::<[u8; 32]>::new());
+}
+
+/// Requirement: decision 0097 -- known bulk work is approved before as a
+/// signed plan; past a limit, a plan a second person signed, given with
+/// the publish, records it planned and leaves no alert open, and one that
+/// does not hold -- a stranger's, the actor's own -- leaves it exceeded and
+/// says why. Technique: equivalence partitioning of the approval handed
+/// with a publish past a limit. Oracle: decision 0097 and the owner's rule.
+#[test]
+fn a_plan_a_second_person_signed_handed_with_a_publish_past_a_limit_leaves_no_alert_open() {
+    let machine = Machine::new(None);
+    machine.sensed(BOOT, Some(5 * HOUR));
+    let (running, recovery) = alone_with_recovery(&machine);
+    let (files, _) = handed_over(&one_an_hour(&machine, &version(0), &running), &machine.key);
+    passed(newest(&machine, &files, common::now()));
+    // A plan by a stranger: passed past the limit all the same, said why.
+    let stranger = PrivateKey::generate().expect("a key");
+    let (mut files, statement) =
+        handed_over(&one_an_hour(&machine, &version(1), &running), &machine.key);
+    let (name, bytes) = approval(
+        (statement, "nick", publication_of(&version(1))),
+        &[&stranger],
+    );
+    files.insert(name, bytes);
+    let unplanned = passed(newest(&machine, &files, later(MINUTE)));
+    assert_eq!(unplanned.approvers, None);
+    assert!(
+        unplanned
             .unapproved
             .as_deref()
             .is_some_and(|why| why.contains("no signature of an administrator's")),
-        "{unsigned:?}"
+        "{unplanned:?}"
     );
-    assert_eq!(
-        outcomes(&machine).last(),
-        Some(&(Class::Publications, 1, Outcome::Blocked(Block::Count)))
-    );
-    // The one administrator releases it alone.
-    let acts = named(
-        &machine,
-        &Update::of(&version(5), &machine.key).manifest,
-        "nick",
-    );
-    let (name, bytes) = approval((statement, "nick", acts), &[&machine.key]);
+    assert_eq!(unacknowledged(&machine), [statement]);
+    // The actor's own plan: no second person's, passed past the limit and
+    // open, said why.
+    let (mut files, own) = handed_over(&one_an_hour(&machine, &version(2), &running), &machine.key);
+    let (name, bytes) = approval((own, "nick", publication_of(&version(2))), &[&machine.key]);
     files.insert(name, bytes);
-    let braked = passed(newest(&machine, &files, later(2 * DAY + MINUTE)));
-    assert_eq!(braked.approvers.expect("approved").names, ["nick"]);
+    let alone = passed(newest(&machine, &files, later(2 * MINUTE)));
+    assert_eq!(alone.approvers, None);
+    assert!(
+        alone
+            .unapproved
+            .as_deref()
+            .is_some_and(|why| why.contains("a second person")),
+        "{alone:?}"
+    );
+    assert_eq!(unacknowledged(&machine), [statement, own]);
+    // The recovery key's plan: planned, nothing open for it.
+    let (mut files, planned) =
+        handed_over(&one_an_hour(&machine, &version(3), &running), &machine.key);
+    let (name, bytes) = approval((planned, "nick", publication_of(&version(3))), &[&recovery]);
+    files.insert(name, bytes);
+    let braked = passed(newest(&machine, &files, later(3 * MINUTE)));
+    assert_eq!(braked.judgements[0].stage, Stage::Exceeded);
+    assert!(braked.approvers.expect("planned").recovery);
     assert_eq!(
         outcomes(&machine).last(),
         Some(&(
             Class::Publications,
             1,
-            Outcome::Released {
-                by: vec!["nick".to_owned()]
+            Outcome::Planned {
+                by: vec!["+recovery".to_owned()]
             }
         ))
     );
+    assert_eq!(unacknowledged(&machine), [statement, own]);
 }
 
+/// Verifies: REQ-UPDATE-96, REQ-UPDATE-98. Technique: decision-table. Oracle: specification.
 #[test]
 fn a_lone_administrator_adds_a_second_only_with_the_recovery_key() {
     let machine = Machine::new(None);
@@ -346,6 +643,7 @@ fn a_lone_administrator_adds_a_second_only_with_the_recovery_key() {
     )));
 }
 
+/// Verifies: REQ-UPDATE-96, REQ-UPDATE-97. Technique: decision-table. Oracle: specification.
 #[test]
 fn every_publication_wants_four_eyes_where_several_administrators_are_trusted() {
     let machine = Machine::new(None);
@@ -389,6 +687,7 @@ fn every_publication_wants_four_eyes_where_several_administrators_are_trusted() 
     );
 }
 
+/// Verifies: REQ-UPDATE-97. Technique: decision-table. Oracle: specification.
 #[test]
 fn several_administrators_add_one_by_four_eyes_and_no_puppet_co_signs() {
     let machine = Machine::new(None);
@@ -441,6 +740,7 @@ fn several_administrators_add_one_by_four_eyes_and_no_puppet_co_signs() {
     passed(newest(&machine, &files, later(2 * MINUTE)));
 }
 
+/// Verifies: REQ-UPDATE-96. Technique: decision-table. Oracle: specification.
 #[test]
 fn removing_another_wants_four_eyes_and_one_s_own_key_goes_at_once() {
     let machine = Machine::new(None);
@@ -490,77 +790,82 @@ fn removing_another_wants_four_eyes_and_one_s_own_key_goes_at_once() {
     assert!(outcomes(&machine).contains(&(Class::AdministratorRemovals, 1, Outcome::Responded)));
 }
 
+/// Verifies: REQ-UPDATE-96, REQ-UPDATE-95. Technique: decision-table, state-transition.
+/// Oracle: specification.
+///
+/// Requirement: the owner, 2026-12-24 14:52, and Q-480 -- removing another
+/// administrator wants four eyes where several are trusted, even right
+/// after their acts went past a limit: no count is a ground to remove an
+/// owner alone; one's own removal stays a response. Technique: state
+/// transition from an actor past their own count to their removal.
+/// Oracle: Q-480 and the closed list of decision 0097.
 #[test]
-fn only_an_actor_blocked_by_their_own_count_is_removed_as_a_response() {
-    // The security review, finding 1: every publication of a machine that
-    // trusts several administrators wants four eyes, so each of them is
-    // blocked for a consent at once -- which stops nobody, and is no ground
-    // to remove them without four eyes.
+fn removing_another_wants_four_eyes_even_after_their_acts_passed_a_limit() {
     let machine = Machine::new(None);
     machine.sensed(BOOT, Some(5 * HOUR));
     let (mut running, anna, ben) = three(&machine);
     running.limits =
         Limits::default().with(Class::Publications, Scope::Actor, Limit { hour: 1, day: 9 });
     machine.trusts(&running);
-    let (files, _) = handed_over(&update(&machine, &version(0), &running, |_| ()), &ben);
-    blocked(newest(&machine, &files, common::now()));
-    assert_eq!(
-        outcomes(&machine).last(),
-        Some(&(Class::Publications, 1, Outcome::Blocked(Block::Consent)))
-    );
-    let without = |name: &'static str| {
-        move |declared: &mut Declared| declared.administrators.retain(|each| each.name != name)
+    // anna publishes twice in the hour where one is her limit, each with
+    // ben's second pair of eyes, as several are trusted.
+    let planned = |n: u32, after: u64| {
+        let publish = update(&machine, &version(n), &running, |_| ());
+        let (mut files, statement) = handed_over(&publish, &anna);
+        let acts = named(&machine, &publish.manifest, "anna");
+        let (name, bytes) = approval((statement, "anna", acts), &[&anna, &ben]);
+        files.insert(name, bytes);
+        passed(newest(&machine, &files, later(after)))
     };
-    let removal = |held: &braked::Blocked| {
-        held.judgements
-            .iter()
-            .find(|judgement| judgement.act.class == Class::AdministratorRemovals)
-            .map(|judgement| judgement.act.consent)
-    };
-    let (files, _) = handed_over(
-        &update(&machine, &version(1), &running, without("ben")),
-        &machine.key,
-    );
-    let held = blocked(newest(&machine, &files, later(MINUTE)));
-    assert_eq!(removal(&held), Some(Consent::FourEyes));
-    // anna past her own hour -- two publications where one is her limit:
-    // blocked by her count, whose removal is then a response.
-    let (files, _) = handed_over(&update(&machine, &version(2), &running, |_| ()), &anna);
-    let acts = named(
-        &machine,
-        &update(&machine, &version(2), &running, |_| ()).manifest,
-        "anna",
-    );
-    let statement = atomos_cryptography::digest::sha256(&files["manifest"]);
-    let mut files = files;
-    let (name, bytes) = approval((statement, "anna", acts), &[&anna, &ben]);
-    files.insert(name, bytes);
-    passed(newest(&machine, &files, later(2 * MINUTE)));
-    let (files, _) = handed_over(&update(&machine, &version(3), &running, |_| ()), &anna);
-    blocked(newest(&machine, &files, later(3 * MINUTE)));
-    assert_eq!(
-        outcomes(&machine).last(),
-        Some(&(Class::Publications, 1, Outcome::Blocked(Block::Count)))
-    );
-    let removing = update(&machine, &version(4), &running, without("anna"));
+    assert!(!planned(0, 0).judgements[0].past());
+    let second = planned(1, MINUTE);
+    assert!(second.judgements[0].past());
+    assert_eq!(second.approvers.expect("planned").names, ["anna", "ben"]);
+    // nick removes her: four eyes, not a response.
+    let removing = update(&machine, &version(2), &running, |declared| {
+        declared.administrators.retain(|each| each.name != "anna");
+    });
     let (mut files, statement) = handed_over(&removing, &machine.key);
-    let held = blocked(newest(&machine, &files, later(4 * MINUTE)));
-    assert_eq!(removal(&held), Some(Consent::Response));
-    // A response still signed by someone other than its actor, or by the
-    // recovery key: the version carrying it wants four eyes, so nick's
-    // own approval alone releases nothing, and ben's second pair of eyes
-    // does.
+    let held = blocked(newest(&machine, &files, later(2 * MINUTE)));
+    let removal = held
+        .judgements
+        .iter()
+        .find(|judgement| judgement.act.class == Class::AdministratorRemovals)
+        .expect("removal");
+    assert_eq!(removal.act.consent, Consent::FourEyes);
+    assert_eq!(removal.stage, Stage::Blocked);
+    // nick alone releases nothing; ben's second pair of eyes does.
     let acts = named(&machine, &removing.manifest, "nick");
     let (name, bytes) = approval((statement, "nick", acts.clone()), &[&machine.key]);
     files.insert(name.clone(), bytes);
-    let alone = blocked(newest(&machine, &files, later(5 * MINUTE)));
+    let alone = blocked(newest(&machine, &files, later(3 * MINUTE)));
     assert!(alone.unapproved.is_some(), "{alone:?}");
     let (_, bytes) = approval((statement, "nick", acts), &[&machine.key, &ben]);
     files.insert(name, bytes);
-    passed(newest(&machine, &files, later(6 * MINUTE)));
-    assert!(outcomes(&machine).contains(&(Class::AdministratorRemovals, 1, Outcome::Responded)));
+    passed(newest(&machine, &files, later(4 * MINUTE)));
+    assert!(outcomes(&machine).contains(&(
+        Class::AdministratorRemovals,
+        1,
+        Outcome::Released {
+            by: vec!["nick".to_owned(), "ben".to_owned()]
+        }
+    )));
+    // anna's own removal: a response still.
+    let leaving = update(&machine, &version(3), &running, |declared| {
+        declared.administrators.retain(|each| each.name != "anna");
+    });
+    let (files, _) = handed_over(&leaving, &anna);
+    let own = blocked(newest(&machine, &files, later(5 * MINUTE)));
+    let removal = own
+        .judgements
+        .iter()
+        .find(|judgement| judgement.act.class == Class::AdministratorRemovals)
+        .expect("removal");
+    assert_eq!(removal.act.consent, Consent::Response);
+    assert_ne!(removal.stage, Stage::Blocked);
 }
 
+/// Verifies: REQ-UPDATE-93, REQ-UPDATE-96. Technique: decision-table. Oracle: specification.
 #[test]
 fn extending_another_s_days_is_a_grant_wanting_four_eyes_and_one_s_own_is_counted() {
     let machine = Machine::new(None);
@@ -599,12 +904,16 @@ fn extending_another_s_days_is_a_grant_wanting_four_eyes_and_one_s_own_is_counte
     assert_eq!(held.judgements[0].act.consent, Consent::FourEyes);
 }
 
+/// Verifies: REQ-UPDATE-105, REQ-UPDATE-96. Technique: partition. Oracle: specification.
+///
+/// Requirement: Q-480 and decision 0097 -- a limit raised is a weakening:
+/// four eyes where several administrators are trusted, the one alone where
+/// one is; a limit lowered holds at once, the publish that lowers held to
+/// it itself. Technique: equivalence partitioning by how many are trusted;
+/// boundary of the lowered limit. Oracle: Q-480 and the closed list.
 #[test]
-fn a_limit_raised_wants_four_eyes_and_one_lowered_holds_at_once() {
-    let machine = Machine::new(None);
-    machine.sensed(BOOT, Some(5 * HOUR));
-    let running = machine.updater().declared().expect("carried");
-    let raised = update(&machine, NEWER, &running, |declared| {
+fn a_limit_raised_wants_four_eyes_where_several_are_trusted_and_one_lowered_holds_at_once() {
+    let raise = |declared: &mut Declared| {
         declared.limits = declared.limits.clone().with(
             Class::AdministratorGrants,
             Scope::Actor,
@@ -613,16 +922,34 @@ fn a_limit_raised_wants_four_eyes_and_one_lowered_holds_at_once() {
                 day: 300,
             },
         );
-    });
-    let (files, _) = handed_over(&raised, &machine.key);
-    let first = blocked(newest(&machine, &files, common::now()));
-    assert_eq!(first.judgements[1].act.class, Class::Weakenings);
+    };
+    // One administrator: the one acts alone.
+    let machine = Machine::new(None);
+    machine.sensed(BOOT, Some(5 * HOUR));
+    let running = machine.updater().declared().expect("carried");
+    let (files, _) = handed_over(&update(&machine, NEWER, &running, raise), &machine.key);
+    let alone = passed(newest(&machine, &files, common::now()));
+    assert_eq!(alone.judgements[1].act.class, Class::Weakenings);
     assert_eq!(
-        first.judgements[1].act.objects,
+        alone.judgements[1].act.objects,
         ["administrator_grants:actor"]
     );
+    assert_eq!(alone.judgements[1].act.consent, Consent::Counted);
+    assert!(outcomes(&machine).contains(&(Class::Weakenings, 1, Outcome::Executed)));
+    // Several: four eyes.
+    let several = Machine::new(None);
+    several.sensed(BOOT, Some(5 * HOUR));
+    let (trusted, _, _) = three(&several);
+    let (files, _) = handed_over(&update(&several, NEWER, &trusted, raise), &several.key);
+    let held = blocked(newest(&several, &files, common::now()));
+    assert_eq!(held.judgements[1].act.class, Class::Weakenings);
+    assert_eq!(held.judgements[1].act.consent, Consent::FourEyes);
+    assert_eq!(held.judgements[1].stage, Stage::Blocked);
     // Lowered: the publish that lowers is held to the lower limit itself,
-    // and the next, before the machine runs it, too.
+    // and the next, before the machine runs it, too -- past it, exceeded.
+    let machine = Machine::new(None);
+    machine.sensed(BOOT, Some(5 * HOUR));
+    let running = machine.updater().declared().expect("carried");
     let lower = |declared: &mut Declared| {
         declared.limits = declared.limits.clone().with(
             Class::Publications,
@@ -634,15 +961,25 @@ fn a_limit_raised_wants_four_eyes_and_one_lowered_holds_at_once() {
         &update(&machine, &version(1), &running, lower),
         &machine.key,
     );
-    passed(newest(&machine, &files, later(MINUTE)));
+    let first = passed(newest(&machine, &files, later(MINUTE)));
+    assert_eq!(first.judgements[0].counts[0].limit, 1);
+    assert!(!first.judgements[0].past());
     let (files, _) = handed_over(
         &update(&machine, &version(2), &running, lower),
         &machine.key,
     );
-    let held = blocked(newest(&machine, &files, later(2 * MINUTE)));
-    assert!(held.judgements[0].past());
+    let next = passed(newest(&machine, &files, later(2 * MINUTE)));
+    assert!(next.judgements[0].past());
+    assert_eq!(next.judgements[0].stage, Stage::Exceeded);
 }
 
+/// Verifies: REQ-UPDATE-94. Technique: boundary. Oracle: specification.
+///
+/// Requirement: decision 0097 -- every actor's acts are counted together
+/// against the project's limit; where several are trusted a publication
+/// wants four eyes, and past the project's count it wants no more.
+/// Technique: two actors, one within her own limit and past the project's.
+/// Oracle: decision 0097's two scopes.
 #[test]
 fn many_actors_are_held_to_the_project_s_limit_together() {
     let machine = Machine::new(None);
@@ -670,13 +1007,21 @@ fn many_actors_are_held_to_the_project_s_limit_together() {
         approved(n, (&machine.key, "nick"), &anna);
     }
     approved(3, (&anna, "anna"), &machine.key);
-    // anna's second: within her own limit, past the project's.
-    let (files, _) = handed_over(&update(&machine, &version(4), &running, |_| ()), &anna);
+    // anna's second: within her own limit, past the project's -- held for
+    // its four eyes, and wanting no more than them.
+    let publish = update(&machine, &version(4), &running, |_| ());
+    let (mut files, statement) = handed_over(&publish, &anna);
     let held = blocked(newest(&machine, &files, later(4 * MINUTE)));
     let counts = held.judgements[0].counts;
     assert!(!counts[0].past() && counts[2].past(), "{counts:?}");
+    assert_eq!(held.wants, Consent::FourEyes);
+    let acts = named(&machine, &publish.manifest, "anna");
+    let (file, bytes) = approval((statement, "anna", acts), &[&anna, &machine.key]);
+    files.insert(file, bytes);
+    passed(newest(&machine, &files, later(5 * MINUTE)));
 }
 
+/// Verifies: REQ-UPDATE-99. Technique: partition. Oracle: specification.
 #[test]
 fn an_approval_that_names_fewer_acts_than_the_machine_finds_releases_nothing() {
     let machine = Machine::new(None);
@@ -761,6 +1106,7 @@ fn an_approval_that_names_fewer_acts_than_the_machine_finds_releases_nothing() {
     }
 }
 
+/// Verifies: REQ-UPDATE-93, REQ-UPDATE-96. Technique: decision-table. Oracle: specification.
 #[test]
 fn a_key_replaced_by_another_is_a_grant_and_a_removal_and_the_recovery_key_is_counted_too() {
     let machine = Machine::new(None);
@@ -784,7 +1130,6 @@ fn a_key_replaced_by_another_is_a_grant_and_a_removal_and_the_recovery_key_is_co
                 version: NEWER,
                 declared: &declared,
             },
-            &[],
         )
         .into_iter()
         .map(|act| (act.class, act.objects, act.consent))
@@ -834,6 +1179,12 @@ fn a_key_replaced_by_another_is_a_grant_and_a_removal_and_the_recovery_key_is_co
     );
 }
 
+/// Verifies: REQ-UPDATE-104. Technique: partition. Oracle: specification.
+///
+/// Requirement: decision 0097 -- elapsed time is the least of three
+/// clocks: a wall clock set forward ends no window early. Technique: the
+/// wall clock a day ahead, the boot's and the TPM's a minute. Oracle: the
+/// sixth in the hour is past the limit.
 #[test]
 fn a_wall_clock_set_forward_does_not_shorten_a_window() {
     let machine = Machine::new(None);
@@ -849,9 +1200,16 @@ fn a_wall_clock_set_forward_does_not_shorten_a_window() {
         ..common::now()
     };
     let (files, _) = handed_over(&Update::of(&version(5), &machine.key), &machine.key);
-    blocked(newest(&machine, &files, jumped));
+    let braked = passed(newest(&machine, &files, jumped));
+    assert_eq!(braked.judgements[0].counts[0].before, 5);
+    assert_eq!(braked.judgements[0].stage, Stage::Exceeded);
 }
 
+/// Verifies: REQ-UPDATE-104. Technique: partition. Oracle: specification.
+///
+/// Requirement: decision 0097 -- a restart resets nothing: the TPM's clock
+/// carries over and the ledger is on disk. Technique: another boot a minute
+/// later. Oracle: the sixth in the hour is past the limit.
 #[test]
 fn a_restart_does_not_reset_the_count() {
     let machine = Machine::new(None);
@@ -867,9 +1225,12 @@ fn a_restart_does_not_reset_the_count() {
         ..common::now()
     };
     let (files, _) = handed_over(&Update::of(&version(5), &machine.key), &machine.key);
-    blocked(newest(&machine, &files, restarted));
+    let braked = passed(newest(&machine, &files, restarted));
+    assert_eq!(braked.judgements[0].counts[0].before, 5);
+    assert_eq!(braked.judgements[0].stage, Stage::Exceeded);
 }
 
+/// Verifies: REQ-UPDATE-104. Technique: partition. Oracle: specification.
 #[test]
 fn without_the_tpm_a_wall_clock_nts_set_ends_a_window_and_one_unset_does_not() {
     for synchronised in [false, true] {
@@ -890,11 +1251,15 @@ fn without_the_tpm_a_wall_clock_nts_set_ends_a_window_and_one_unset_does_not() {
             boottime: 10_000,
             ..later(2 * DAY)
         };
-        match newest(&machine, &files, after) {
-            Newest::Newer { .. } => assert!(synchronised),
-            Newest::Blocked { .. } => assert!(!synchronised),
-            _ => panic!("not judged"),
-        }
+        // Set by NTS, two days on: out of every window; unset, the boot
+        // that reads has run ten seconds: still in them.
+        let braked = passed(newest(&machine, &files, after));
+        let expected = if synchronised {
+            Stage::Passed
+        } else {
+            Stage::Exceeded
+        };
+        assert_eq!(braked.judgements[0].stage, expected, "{synchronised}");
         // Unset, a boot that has run a day: what was counted before it
         // began is a day old at least -- never counted for ever.
         if !synchronised {
@@ -903,8 +1268,9 @@ fn without_the_tpm_a_wall_clock_nts_set_ends_a_window_and_one_unset_does_not() {
                 boottime: DAY + 10_000,
                 ..later(DAY)
             };
-            assert!(
-                matches!(newest(&machine, &files, a_day_on), Newest::Newer { .. }),
+            assert_eq!(
+                passed(newest(&machine, &files, a_day_on)).judgements[0].stage,
+                Stage::Passed,
                 "a day of this boot ends the day's window"
             );
         }
@@ -923,6 +1289,8 @@ fn without_the_tpm_a_wall_clock_nts_set_ends_a_window_and_one_unset_does_not() {
     );
 }
 
+/// Verifies: REQ-UPDATE-107, REQ-UPDATE-109, REQ-UPDATE-102. Technique: state-transition.
+/// Oracle: specification.
 #[test]
 fn the_ledger_is_anchored_in_the_tpm_and_a_ledger_behind_its_anchor_begins_an_epoch() {
     let machine = Machine::new(None);
@@ -955,15 +1323,16 @@ fn the_ledger_is_anchored_in_the_tpm_and_a_ledger_behind_its_anchor_begins_an_ep
     // The counter ahead: the ledger lost its tail, or was put back.
     machine.anchor(9);
     let (files, _) = handed_over(&Update::of(&version(3), &machine.key), &machine.key);
-    let held = blocked(newest(&machine, &files, later(3 * MINUTE)));
-    assert_eq!(held.kept.epochs, [Cause::Anchor]);
+    let behind = passed(newest(&machine, &files, later(3 * MINUTE)));
+    assert_eq!(behind.kept.epochs, [Cause::Anchor]);
+    assert_eq!(behind.judgements[0].stage, Stage::Exceeded);
     assert_eq!(ledger(&machine).anchor(), Some(10));
     // The anchor not read: said, and held to the history alone.
     let (files, _) = handed_over(&Update::of(&version(4), &machine.key), &machine.key);
     std::fs::remove_dir_all(machine.path(atomos_brake::clock::ANCHOR.trim_start_matches('/')))
         .expect("taken away");
-    let held = blocked(newest(&machine, &files, later(4 * MINUTE)));
-    assert!(held.kept.unanchored.is_some());
+    let unread = passed(newest(&machine, &files, later(4 * MINUTE)));
+    assert!(unread.kept.unanchored.is_some());
     // The TPM refused it: said with what the unit recorded.
     machine.write(
         &format!(
@@ -973,9 +1342,9 @@ fn the_ledger_is_anchored_in_the_tpm_and_a_ledger_behind_its_anchor_begins_an_ep
         ),
         "read\nthe TPM is in lockout\n",
     );
-    let held = blocked(newest(&machine, &files, later(5 * MINUTE)));
+    let refused = passed(newest(&machine, &files, later(5 * MINUTE)));
     assert_eq!(
-        held.kept.unanchored.as_deref(),
+        refused.kept.unanchored.as_deref(),
         Some(
             "the TPM refused the velocity brake's ledger anchor, as the brake's clock unit read \
              it into /run/atomos-brake/anchor: read: the TPM is in lockout"
@@ -983,6 +1352,8 @@ fn the_ledger_is_anchored_in_the_tpm_and_a_ledger_behind_its_anchor_begins_an_ep
     );
 }
 
+/// Verifies: REQ-UPDATE-107, REQ-UPDATE-109. Technique: state-transition.
+/// Oracle: specification.
 #[test]
 fn the_anchor_is_begun_once_the_ledger_holds_something_and_a_ledger_taken_away_is_behind_it() {
     // An installed machine -- no update in its history to miss -- whose
@@ -1008,25 +1379,27 @@ fn the_anchor_is_begun_once_the_ledger_holds_something_and_a_ledger_taken_away_i
     assert_eq!(ledger(&machine).anchor(), Some(732));
     machine.anchor(732);
     // Taken away: no history says so on an installed machine, the TPM
-    // does -- every act held for a day, said.
+    // does -- for a day every count unknown, said.
     std::fs::remove_file(machine.path(&format!("efi/{}", esp::LEDGER))).expect("taken away");
     let (files, _) = handed_over(&Update::of(&version(2), &machine.key), &machine.key);
-    let held = blocked(newest(&machine, &files, later(2 * MINUTE)));
-    assert_eq!(held.kept.epochs, [Cause::Anchor]);
-    assert!(matches!(held.judgements[0].unsound, Some(Cause::Anchor)));
+    let behind = passed(newest(&machine, &files, later(2 * MINUTE)));
+    assert_eq!(behind.kept.epochs, [Cause::Anchor]);
+    assert!(matches!(behind.judgements[0].unsound, Some(Cause::Anchor)));
+    assert_eq!(behind.judgements[0].stage, Stage::Exceeded);
     // Emptied, the same.
     machine.write(&format!("efi/{}", esp::LEDGER), Ledger::default().text());
-    let held = blocked(newest(&machine, &files, later(3 * MINUTE)));
-    assert_eq!(held.kept.epochs, [Cause::Anchor]);
+    let emptied = passed(newest(&machine, &files, later(3 * MINUTE)));
+    assert_eq!(emptied.kept.epochs, [Cause::Anchor]);
     // The TPM cleared, its counter gone, under a ledger anchored: behind
     // too.
     machine.unanchored();
     let (files, _) = handed_over(&Update::of(&version(3), &machine.key), &machine.key);
-    let held = blocked(newest(&machine, &files, later(4 * MINUTE)));
-    assert_eq!(held.kept.epochs, [Cause::Anchor]);
+    let cleared = passed(newest(&machine, &files, later(4 * MINUTE)));
+    assert_eq!(cleared.kept.epochs, [Cause::Anchor]);
     assert_eq!(ledger(&machine).anchor(), Some(BEGUN));
 }
 
+/// Verifies: REQ-UPDATE-109. Technique: state-transition. Oracle: specification.
 #[test]
 fn a_ledger_put_back_to_a_copy_from_before_its_counter_was_begun_is_behind_it() {
     // The security review, finding 3: a ledger anchored at the begin was
@@ -1067,10 +1440,13 @@ fn a_ledger_put_back_to_a_copy_from_before_its_counter_was_begun_is_behind_it() 
     // count its record holds -- behind it.
     machine.write(&format!("efi/{}", esp::LEDGER), copy);
     let (files, _) = handed_over(&Update::of(&version(3), &machine.key), &machine.key);
-    let held = blocked(newest(&machine, &files, later(4 * MINUTE)));
-    assert_eq!(held.kept.epochs, [Cause::Anchor]);
+    let behind = passed(newest(&machine, &files, later(4 * MINUTE)));
+    assert_eq!(behind.kept.epochs, [Cause::Anchor]);
+    assert_eq!(behind.judgements[0].stage, Stage::Exceeded);
 }
 
+/// Verifies: REQ-UPDATE-108, REQ-UPDATE-109. Technique: state-transition.
+/// Oracle: specification.
 #[test]
 fn a_begin_outlives_a_restart_before_any_pass_and_the_pass_after_it_anchors_it() {
     // QA, 2026-12-22: a claim's start of the writer ran the unit, which
@@ -1104,6 +1480,8 @@ fn a_begin_outlives_a_restart_before_any_pass_and_the_pass_after_it_anchors_it()
     assert_eq!(ledger(&machine).anchor(), Some(733));
 }
 
+/// Verifies: REQ-UPDATE-108, REQ-UPDATE-109. Technique: state-transition, fault-injection.
+/// Oracle: specification.
 #[test]
 fn a_begin_stopped_before_its_record_was_written_is_begun_at_the_count_it_holds() {
     // Cut off between the first count and the record's write: the record
@@ -1130,8 +1508,8 @@ fn a_begin_stopped_before_its_record_was_written_is_begun_at_the_count_it_holds(
     machine.anchor(41);
     machine.write(&format!("efi/{}", esp::LEDGER), copy);
     let (files, _) = handed_over(&Update::of(&version(2), &machine.key), &machine.key);
-    let held = blocked(newest(&machine, &files, later(HOUR + MINUTE)));
-    assert_eq!(held.kept.epochs, [Cause::Anchor]);
+    let behind = passed(newest(&machine, &files, later(HOUR + MINUTE)));
+    assert_eq!(behind.kept.epochs, [Cause::Anchor]);
 }
 
 #[test]
@@ -1191,6 +1569,7 @@ fn a_record_that_is_not_atomos_s_or_was_refused_leaves_the_anchor_unknown_and_sa
     );
 }
 
+/// Verifies: REQ-UPDATE-102, REQ-UPDATE-104. Technique: partition. Oracle: specification.
 #[test]
 fn the_tpm_s_clock_gone_back_begins_an_epoch_and_a_shutdown_s_loss_does_not() {
     let machine = Machine::new(None);
@@ -1206,19 +1585,27 @@ fn the_tpm_s_clock_gone_back_begins_an_epoch_and_a_shutdown_s_loss_does_not() {
     // Back four hours: reset.
     machine.sensed(NEXT_BOOT, Some(HOUR));
     let (files, _) = handed_over(&Update::of(&version(2), &machine.key), &machine.key);
-    let held = blocked(newest(&machine, &files, later(2 * MINUTE)));
-    assert_eq!(held.kept.epochs, [Cause::Clock]);
+    let reset = passed(newest(&machine, &files, later(2 * MINUTE)));
+    assert_eq!(reset.kept.epochs, [Cause::Clock]);
+    assert_eq!(reset.judgements[0].stage, Stage::Exceeded);
 }
 
+/// Verifies: REQ-UPDATE-102. Technique: partition. Oracle: specification.
+///
+/// Requirement: decision 0097 -- a ledger that does not read is put aside
+/// and begun anew with an epoch: for a day no count is known, and an
+/// owner's act counted is exceeded, never blocked (the owner, 2026-12-24
+/// 14:52). Technique: a ledger of garbage. Oracle: decision 0097.
 #[test]
-fn a_ledger_that_does_not_read_is_put_aside_and_holds_every_act_a_day() {
+fn a_ledger_that_does_not_read_is_put_aside_and_leaves_every_count_unknown_a_day() {
     let machine = Machine::new(None);
     machine.sensed(BOOT, Some(5 * HOUR));
     machine.write(&format!("efi/{}", esp::LEDGER), "not a ledger\n");
-    let (mut files, statement) = handed_over(&Update::of(NEWER, &machine.key), &machine.key);
-    let held = blocked(newest(&machine, &files, common::now()));
-    assert!(held.kept.unread.is_some());
-    assert!(held.judgements[0].unsound.is_some());
+    let (files, _) = handed_over(&Update::of(NEWER, &machine.key), &machine.key);
+    let unread = passed(newest(&machine, &files, common::now()));
+    assert!(unread.kept.unread.is_some());
+    assert!(unread.judgements[0].unsound.is_some());
+    assert_eq!(unread.judgements[0].stage, Stage::Exceeded);
     assert_eq!(
         std::fs::read(machine.path(&format!("efi/{}", esp::LEDGER_ASIDE))).expect("aside"),
         b"not a ledger\n"
@@ -1227,13 +1614,12 @@ fn a_ledger_that_does_not_read_is_put_aside_and_holds_every_act_a_day() {
         ledger(&machine).entries()[0].record,
         Record::Broken(Cause::Unread { .. })
     ));
-    let acts = named(&machine, &Update::of(NEWER, &machine.key).manifest, "nick");
-    let (name, bytes) = approval((statement, "nick", acts), &[&machine.key]);
-    files.insert(name, bytes);
+    // The next pass reads the ledger begun anew.
     let braked = passed(newest(&machine, &files, later(MINUTE)));
     assert_eq!(braked.kept.unread, None);
 }
 
+/// Verifies: REQ-UPDATE-93. Technique: fault-injection. Oracle: specification.
 #[test]
 fn what_the_image_carries_that_does_not_read_judges_nothing() {
     let machine = Machine::new(None);
@@ -1265,6 +1651,36 @@ fn what_the_image_carries_that_does_not_read_judges_nothing() {
     );
 }
 
+/// The value the brake's `family` of `exposed` holds for the subject whose
+/// labels include every one of `labels`, as the one reader reads it; none
+/// where no subject has them.
+fn gauged(
+    exposed: &[atomos_metrics::Family],
+    family: &str,
+    labels: &[(&str, &str)],
+) -> Option<atomos_metrics::Number> {
+    let named = format!("{}.{family}", atomos_brake::metrics::INTERFACE);
+    let found = exposed
+        .iter()
+        .find(|exposed| exposed.name().as_str() == named)
+        .unwrap_or_else(|| panic!("the family {named}"));
+    let atomos_metrics::Points::Gauge(values) = found.points() else {
+        panic!("a gauge: {found:?}");
+    };
+    values
+        .iter()
+        .find(|(subject, _)| {
+            labels.iter().all(|(field, wanted)| {
+                subject
+                    .labels
+                    .iter()
+                    .any(|(named, said)| named.as_str() == *field && said == *wanted)
+            })
+        })
+        .map(|(_, found)| *found)
+}
+
+/// Verifies: REQ-UPDATE-112. Technique: scenario. Oracle: specification.
 #[test]
 fn what_the_brake_counts_is_shown_alerts_first_and_exposed() {
     let machine = Machine::new(None);
@@ -1279,14 +1695,22 @@ fn what_the_brake_counts_is_shown_alerts_first_and_exposed() {
     let now = machine.updater().reading(at).now;
     let shown = braked::overview(&ledger(&machine), &Limits::default(), &now);
     let alert = format!(
-        "ALERT: 1 publications by nick blocked until approved -- `atomos approve {}`",
+        "ALERT: 1 publications by nick executed past its limit, open until a second \
+         administrator acknowledges it -- `atomos approve {}`",
         hex::encode(statement)
     );
+    let past = format!(
+        "Past its limit: {} publications by nick, 1 ({}), open until a second administrator \
+         acknowledges it",
+        hex::encode(statement),
+        version(5)
+    );
     let counts = "publications: at most 5 an hour and 20 a day by one administrator, 10 and 40 \
-                  by all\n  all: 5 in the last hour, 5 in the last day\n  nick: 5 in the last \
+                  by all\n  all: 6 in the last hour, 6 in the last day\n  nick: 6 in the last \
                   hour";
     for said in [
         alert.as_str(),
+        past.as_str(),
         counts,
         "administrator grants: at most 3 an hour",
     ] {
@@ -1299,24 +1723,24 @@ fn what_the_brake_counts_is_shown_alerts_first_and_exposed() {
         &now,
         &["nick".to_owned()],
     );
-    let blocked = exposed
-        .iter()
-        .find(|family| family.name().as_str() == "de.ts13.atomos.Brake.Blocked")
-        .expect("the blocked family");
-    let atomos_metrics::Points::Gauge(values) = blocked.points() else {
-        panic!("a gauge: {blocked:?}");
-    };
-    assert_eq!(
-        values
-            .iter()
-            .find(|(subject, _)| subject
-                .labels
-                .iter()
-                .any(|(field, value)| field.as_str() == "class" && value == "publications"))
-            .map(|(_, value)| *value),
-        Some(atomos_metrics::Number::from(1_u32)),
-        "{blocked:?}"
-    );
+    // Each family's value for the class -- and the outcome -- named: the
+    // publication past its limit passed, open until acknowledged, and none
+    // blocked.
+    for (family, labels, expected) in [
+        ("Unacknowledged", &[("class", "publications")][..], 1_u32),
+        ("Blocked", &[("class", "publications")][..], 0),
+        (
+            "Decisions",
+            &[("class", "publications"), ("outcome", "exceeded")][..],
+            1,
+        ),
+    ] {
+        assert_eq!(
+            gauged(&exposed, family, labels),
+            Some(atomos_metrics::Number::from(expected)),
+            "{family} {labels:?}"
+        );
+    }
     // An act that names no object, decided twice: said once, as decided
     // last.
     let mut planned = Ledger::default();

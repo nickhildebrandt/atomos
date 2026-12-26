@@ -947,6 +947,9 @@ fn explore(
     Ok(seen.len())
 }
 
+/// Verifies: REQ-UPDATE-107, REQ-UPDATE-108, REQ-UPDATE-109, REQ-UPDATE-110.
+/// Technique: state-transition, exhaustive. Oracle: invariant (the module's four properties,
+/// held in every state reached within the bound).
 #[test]
 fn every_interleaving_of_acts_crashes_and_restarts_keeps_the_anchor_with_its_ledger() {
     let explored = explore(Mutant::Shipped, EVERY, None)
@@ -956,6 +959,9 @@ fn every_interleaving_of_acts_crashes_and_restarts_keeps_the_anchor_with_its_led
     assert!(explored > 10_000, "{explored} states");
 }
 
+/// Verifies: REQ-UPDATE-107, REQ-UPDATE-108, REQ-UPDATE-109, REQ-UPDATE-110.
+/// Technique: fault-injection. Oracle: specification (each rule of the protocol taken away,
+/// the property it is written to protect found broken).
 #[test]
 fn each_rule_is_needed_and_the_explorer_finds_what_it_protects_broken() {
     for (mutant, protects) in Mutant::TAKEN_AWAY {
@@ -966,6 +972,9 @@ fn each_rule_is_needed_and_the_explorer_finds_what_it_protects_broken() {
     }
 }
 
+/// Verifies: REQ-UPDATE-108, REQ-UPDATE-109. Technique: state-transition, exhaustive.
+/// Oracle: invariant (no copy put back past a held anchor, never held for ever, never
+/// stalled; a copy from before the begin is the one reach).
 #[test]
 fn whoever_writes_the_tpm_s_indices_reaches_with_the_record_no_more_than_without_it() {
     // Two attacks on a schedule: a ledger put back, and one of the TPM's

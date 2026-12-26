@@ -43,6 +43,9 @@ atomos-archive-decoder = { path = "../crates/atomos-archive-decoder", features =
 # (`read_brake_ledger`, `read_brake_approval`, `read_brake_limits`,
 # `read_brake_clock`).
 atomos-brake = { path = "../crates/atomos-brake" }
+# A host's name, the project domain's constraint and a SPIFFE ID, as the
+# CA's profiles read them (`read_host_name`, `read_spiffe_id`, decision 0346).
+atomos-pki = { path = "../crates/atomos-pki" }
 # The workspace's `rust-toolchain.toml`, read by the one reader of the pin
 # (`read_toolchain_file`).
 atomos-toolchain-file = { path = "../crates/atomos-toolchain-file" }
@@ -52,6 +55,10 @@ atomos-arguments = { path = "../crates/atomos-arguments" }
 # An upstream's version, read by the one upstream watch's intake
 # (`read_upstream_version`).
 atomos-intake = { path = "../crates/atomos-intake" }
+# A repository's `.git/config`, read by the one reader of Git's
+# configuration before atomos tells the repository to sign
+# (`read_git_configuration`).
+atomos-git-configuration = { path = "../crates/atomos-git-configuration" }
 # A kiosk's administrator's chord, as its configuration and its compositor
 # read it (`read_key_chord`).
 atomos-kiosk-options = { path = "../crates/atomos-kiosk-options" }
@@ -107,6 +114,12 @@ atomos-confinement = { path = "../crates/atomos-confinement" }
 # what is on its way out as its one reader types it (`read_obsolete_list`,
 # CONTRIBUTING §9).
 atomos-conformance = { path = "../crates/atomos-conformance" }
+# An API's description, an OpenAPI 3.2 document of the API Standard's
+# profile (`read_openapi_document`, Q-355).
+atomos-openapi = { path = "../crates/atomos-openapi" }
+# A JSON Schema's pattern, ECMA-262's, by the workspace's one matcher of
+# it (`read_ecmascript_pattern`, decision 0119, Q-418).
+atomos-ecmascript-pattern = { path = "../crates/atomos-ecmascript-pattern" }
 # An object sealed in segments, opened (`read_sealed_object`).
 atomos-cryptography = { path = "../crates/atomos-cryptography" }
 # A JSON schema as the checker of a bill of materials reads it, and a
@@ -137,6 +150,10 @@ atomos-debian = { path = "../crates/atomos-debian" }
 # answer believed (`read_dns_answer`), and messages on a stream after their
 # lengths (`read_dns_frames`).
 atomos-dns = { path = "../crates/atomos-dns" }
+# The kernel's FUSE requests as the document store reads and its views
+# answer them, and a call to the store (`read_document_store_input`,
+# decision 0334).
+atomos-document-store = { path = "../crates/atomos-document-store" }
 # What the dynamic DNS client reads from servers somebody else runs: a
 # zone's primary's answers (`read_dns_answer`), and a dyndns2 provider's
 # answer and an address service's body (`read_dyndns_answer`).
@@ -175,12 +192,16 @@ atomos-composition = { path = "../crates/atomos-composition" }
 # says it (`read_journal_entries`, §5d rule 39).
 atomos-error = { path = "../crates/atomos-error" }
 # A machine's hardware as its kernel says it and the record of it
-# (`read_hardware`), what an image needs of it (`read_requirements`), and
-# the parts it is made of (`read_hardware_parts`).
+# (`read_hardware`), what an image needs of it (`read_requirements`), the
+# parts it is made of (`read_hardware_parts`), and a display's EDID, read
+# as the compositor reads a monitor's and scrubbed of its serials as the
+# hardware harness's capture scrubs a panel's (`read_edid`).
 atomos-hardware = { path = "../crates/atomos-hardware" }
-# The CRC32 a GPT's header and entry array carry, taken anew over a
-# mutated table so that the fuzzer reaches what lies behind them
-# (`read_partition_table`; archreview-r28 R28-8; C-CHECKSUMS-1).
+# The CRC32 a GPT's header and entry array carry, a test world record's
+# CRC-32 and an operations journal record's CRC-32C, taken anew over a
+# mutated input so that the fuzzer reaches what lies behind them
+# (`read_partition_table`, `read_testd_records`, `read_operations_input`;
+# archreview-r28 R28-8; C-CHECKSUMS-1).
 atomos-crc = { path = "../crates/atomos-crc" }
 atomos-image = { path = "../crates/atomos-image" }
 atomos-init = { path = "../crates/atomos-init" }
@@ -267,10 +288,18 @@ atomos-network-pppoe = { path = "../crates/atomos-network-pppoe" }
 # requests `atomos-time serve` reads (`read_ntp_request`,
 # `read_nts_key_exchange_request`).
 atomos-ntp = { path = "../crates/atomos-ntp" }
+# A kernel setting's name as the build writes it into a claim and the test
+# daemon reads it under `/proc/sys`, its components and its glob
+# (`read_kernel_setting_name`, decision 0275).
+atomos-objects = { path = "../crates/atomos-objects" }
 # A registry's answers, a `Content-Range` as the fetch scheduler reads it
 # (`read_content_range`), and an answer to a part of a file as it judges it
 # (`judge_partial_answer`).
 atomos-oci = { path = "../crates/atomos-oci" }
+# What the operations service reads (`read_operations_input`, decision
+# 0335): a piece of work's journal, an app's call, and what a job's helper
+# says and is told.
+atomos-operations = { path = "../crates/atomos-operations" }
 # The files a peer is judged by: a control group's processes, a pidfd's
 # information and logind's record of a person (`read_wake_request`);
 # where a process runs in a person's service manager, read from its group
@@ -312,8 +341,9 @@ atomos-qemu = { path = "../crates/atomos-qemu" }
 # clock as the journal's retention reads them (`read_clock_record`),
 # decision 0295.
 atomos-time = { path = "../crates/atomos-time" }
-# The time service's status record (`read_time_status`), decision 0207.
-atomos-time-record = { path = "../crates/atomos-time-record" }
+# The time service's interface, a reply of its `Status` or `Watch` read as
+# its one client reads it (`read_time_status`), decision 0207.
+atomos-time-interface = { path = "../crates/atomos-time-interface" }
 # A recipe of the base line, read, planned and keyed (`read_recipe`,
 # roadmap M24.2), and the records of the switches its build took
 # (`read_kernel_configuration`, `read_meson_options`, `read_autoconf_log`,
@@ -358,13 +388,18 @@ atomos-template = { path = "../crates/atomos-template" }
 # The world file the prober is handed, as both its readers read it
 # (`read_world`), the world's clock as a line (`read_world_clock`), and a
 # test daemon's answer as `atomos test` reads it off a console
-# (`read_answer_line`), and a coverage run's answer as it reads that
-# (`read_coverage_answer`).
+# (`read_answer_line`), a coverage run's answer as it reads that
+# (`read_coverage_answer`), the records its lines travel in
+# (`read_testd_records`), and its rounds held to their summaries and its
+# breaking run's lines (`read_testd_rounds`).
 atomos-test-world = { path = "../crates/atomos-test-world" }
 # What an SSH server offers as the SSH auditor reads it (`read_ssh_offer`),
 # a TCP segment as the prober reads it off a wire (`read_tcp_segment`),
 # and a desktop session's key files and manual pages as its claims read
-# them (`read_key_file`, `read_manual_page`): the test daemon's library,
+# them (`read_key_file`, `read_manual_page`), and a kernel setting's value
+# as the kernel prints one and the breaker's other value for it
+# (`read_kernel_setting_name`), and a configuration file of systemd's as a
+# claim reads it (`look_up_systemd_setting`): the test daemon's library,
 # which holds those alone.
 atomos-testd = { path = "../crates/atomos-testd" }
 # The kernel's socket diagnostics, as a test's server's port is proven by
@@ -382,8 +417,7 @@ atomos-frametrace = { path = "../crates/atomos-frametrace" }
 # What the hardware test harness reads of a machine under test (decision
 # 0263): a DRM descriptor's fdinfo (`read_drm_fdinfo`), the kernel's
 # interrupt counts (`read_hardware_interrupts`), ALSA's list of sound cards
-# (`read_sound_cards`); and what its captures read: a display's EDID,
-# scrubbed of its serial (`scrub_edid`), and a TPM's public area
+# (`read_sound_cards`); and what its captures read: a TPM's public area
 # (`read_tpm_public`).
 atomos-hardware-harness = { path = "../crates/atomos-hardware-harness" }
 # A proxy's address as `atomos build` reads it from the environment
@@ -429,9 +463,11 @@ atomos-places = { path = "../crates/atomos-places" }
 atomos-weather-model = { path = "../crates/atomos-weather-model" }
 # The Sound Recorder's waveform cache (`read_waveform`).
 atomos-sound-recorder-model = { path = "../crates/atomos-sound-recorder-model" }
-# The kernel's files under /proc and the accounts the System Monitor reads
-# (`read_proc`).
+# The kernel's files under /proc the System Monitor reads (`read_proc`).
 atomos-system-monitor-model = { path = "../crates/atomos-system-monitor-model" }
+# A user's and a group's record as systemd's user database answers them
+# (`read_user_record`, `check_polkit_request`).
+atomos-user-database = { path = "../crates/atomos-user-database" }
 # The power service's state, the Network Manager's answers, XKB's list of
 # layouts, a search of the panels and a person's picture looked at for
 # GNOME's mark of the initials, as the Settings read them
@@ -457,6 +493,9 @@ atomos-metadata = { path = "../crates/atomos-metadata" }
 # A PNG's framing, its chunks walked and framed again by the one reader of
 # it (`read_png`).
 atomos-png = { path = "../crates/atomos-png" }
+# The erasure codec of the S3, its parameters and its framing of shards
+# (`code_erasure_shards`, roadmap M23.9).
+atomos-erasure = { path = "../crates/atomos-erasure" }
 # The image editor's project file: an OpenRaster file whole, its layer
 # stack, a layer's PNG framing and a drawing's subset of SVG
 # (`read_openraster`, `read_openraster_stack`, `read_openraster_png`,
@@ -465,6 +504,10 @@ atomos-openraster = { path = "../crates/atomos-openraster" }
 # atomos's one XML reader, under every document a scanner or a project file
 # holds (`read_xml`).
 atomos-xml = { path = "../crates/atomos-xml" }
+# The reports people's own suites write -- JUnit's XML, CTRF and TAP -- as
+# the test daemon reads them for their cases (`read_junit_report`,
+# `read_ctrf_report`, `read_tap_report`, decision 0277 §5).
+atomos-suite-report = { path = "../crates/atomos-suite-report" }
 # The decode helper's messages and requests (`read_picture_message`), and
 # a picture worked as the helper works it, JPEG and PNG
 # (`decode_picture_jpeg`, `decode_picture_png`, decision 0247).
@@ -503,11 +546,10 @@ atomos-graphics = { path = "../crates/atomos-graphics" }
 # feature).
 atomos-wayland = { path = "../crates/atomos-wayland", features = ["harness"] }
 # The machine's keyboard layout, its input devices' keys, the theme's
-# pointer image, a monitor's EDID, udev's events and the firmware's logo,
-# as the compositor reads them (`read_keyboard_layout`,
-# `read_key_capabilities`, `read_cursor`, `read_edid`, `read_udev_event`,
-# `decode_firmware_logo`); and the compositor's desktop, driven by a
-# client's requests (`drive_compositor`).
+# pointer image, udev's events and the firmware's logo, as the compositor
+# reads them (`read_keyboard_layout`, `read_key_capabilities`,
+# `read_cursor`, `read_udev_event`, `decode_firmware_logo`); and the
+# compositor's desktop, driven by a client's requests (`drive_compositor`).
 atomos-compositor = { path = "../crates/atomos-compositor" }
 # A Wayland protocol's XML, read and generated as the protocols' checked-in
 # code is (`read_wayland_protocol`, roadmap M22.74).
@@ -583,9 +625,8 @@ atomos-document-scanner-model = { path = "../crates/atomos-document-scanner-mode
 # The scan service's replies as the Document Scanner reads them
 # (`read_scanner_reply`).
 atomos-scanner-interface = { path = "../crates/atomos-scanner-interface" }
-# IPP's messages, a printer's answers and the printers a browse finds
-# (`read_ipp_message`, `read_ipp_answer`, `read_ipp_advertisement`,
-# decision 0249).
+# IPP's messages and a printer's answers (`read_ipp_message`,
+# `read_ipp_answer`, decision 0249).
 atomos-ipp = { path = "../crates/atomos-ipp" }
 # What a caller sends the print service, and the device directory's
 # printers and the print rights it is handed (`read_print_request`,
@@ -918,6 +959,14 @@ name = "read_manual_page"
 path = "targets/read_manual_page.rs"
 
 [[bin]]
+name = "read_kernel_setting_name"
+path = "targets/read_kernel_setting_name.rs"
+
+[[bin]]
+name = "look_up_systemd_setting"
+path = "targets/look_up_systemd_setting.rs"
+
+[[bin]]
 name = "read_dns_frames"
 path = "targets/read_dns_frames.rs"
 
@@ -968,6 +1017,10 @@ path = "targets/read_upstream_version.rs"
 [[bin]]
 name = "read_index_entry"
 path = "targets/read_index_entry.rs"
+
+[[bin]]
+name = "read_git_configuration"
+path = "targets/read_git_configuration.rs"
 
 [[bin]]
 name = "hold_zfs_answers"
@@ -1188,6 +1241,14 @@ name = "read_coverage_answer"
 path = "targets/read_coverage_answer.rs"
 
 [[bin]]
+name = "read_testd_records"
+path = "targets/read_testd_records.rs"
+
+[[bin]]
+name = "read_testd_rounds"
+path = "targets/read_testd_rounds.rs"
+
+[[bin]]
 name = "read_xdp_attachment"
 path = "targets/read_xdp_attachment.rs"
 
@@ -1202,6 +1263,10 @@ path = "targets/read_link_fdinfo.rs"
 [[bin]]
 name = "read_wake_request"
 path = "targets/read_wake_request.rs"
+
+[[bin]]
+name = "read_operations_input"
+path = "targets/read_operations_input.rs"
 
 [[bin]]
 name = "read_signer_request"
@@ -1888,6 +1953,10 @@ name = "read_portal_input"
 path = "targets/read_portal_input.rs"
 
 [[bin]]
+name = "read_document_store_input"
+path = "targets/read_document_store_input.rs"
+
+[[bin]]
 name = "read_polkit_helper"
 path = "targets/read_polkit_helper.rs"
 
@@ -2104,6 +2173,14 @@ name = "decode_certificate"
 path = "targets/decode_certificate.rs"
 
 [[bin]]
+name = "read_host_name"
+path = "targets/read_host_name.rs"
+
+[[bin]]
+name = "read_spiffe_id"
+path = "targets/read_spiffe_id.rs"
+
+[[bin]]
 name = "decode_encrypted_key"
 path = "targets/decode_encrypted_key.rs"
 
@@ -2112,8 +2189,8 @@ name = "decode_key"
 path = "targets/decode_key.rs"
 
 [[bin]]
-name = "scrub_edid"
-path = "targets/scrub_edid.rs"
+name = "decode_base64"
+path = "targets/decode_base64.rs"
 
 [[bin]]
 name = "read_tpm_public"
@@ -2134,6 +2211,10 @@ path = "targets/read_ledger_checkpoint.rs"
 [[bin]]
 name = "read_release_index"
 path = "targets/read_release_index.rs"
+
+[[bin]]
+name = "code_erasure_shards"
+path = "targets/code_erasure_shards.rs"
 
 [[bin]]
 name = "read_ledger_tile"
@@ -2226,10 +2307,6 @@ path = "targets/read_ipp_message.rs"
 [[bin]]
 name = "read_ipp_answer"
 path = "targets/read_ipp_answer.rs"
-
-[[bin]]
-name = "read_ipp_advertisement"
-path = "targets/read_ipp_advertisement.rs"
 
 [[bin]]
 name = "read_print_request"
@@ -2386,3 +2463,31 @@ path = "targets/decode_bzip2.rs"
 [[bin]]
 name = "read_obsolete_list"
 path = "targets/read_obsolete_list.rs"
+
+[[bin]]
+name = "derive_claim_programs"
+path = "targets/derive_claim_programs.rs"
+
+[[bin]]
+name = "read_junit_report"
+path = "targets/read_junit_report.rs"
+
+[[bin]]
+name = "read_ctrf_report"
+path = "targets/read_ctrf_report.rs"
+
+[[bin]]
+name = "read_tap_report"
+path = "targets/read_tap_report.rs"
+
+[[bin]]
+name = "read_user_record"
+path = "targets/read_user_record.rs"
+
+[[bin]]
+name = "read_openapi_document"
+path = "targets/read_openapi_document.rs"
+
+[[bin]]
+name = "read_ecmascript_pattern"
+path = "targets/read_ecmascript_pattern.rs"

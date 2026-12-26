@@ -20,10 +20,10 @@ mod common;
 
 use std::path::Path;
 
-use atomos_testkit::ipp::{self as simulator, Device, Faults};
+use atomos_ipp_simulator::{self as simulator, Device, Faults};
 use atomos_testkit::timeout::Timeout;
 
-use common::{PAGE, QUICK, Served, on_a_socket};
+use common::{OnASocket, PAGE, QUICK, Served, alice_named, on_a_socket};
 
 /// Where libcups looks for its server by default.
 const CUPS_SOCKET: &str = "/run/cups/cups.sock";
@@ -97,13 +97,18 @@ fn contained(socket: &Path, files: &Path, command: &[&str]) -> (bool, String) {
 #[test]
 #[ignore = "an oracle: needs lp, lpstat and bwrap, and the mechanism stage runs it"]
 fn libcups_s_lp_and_lpstat_print_from_a_development_environment() {
-    let simulated = simulator::Printer::start_tls(Device::office(), Faults::default(), "localhost");
+    let simulated = simulator::Printer::start_tls(Device::office(), Faults::default(), "localhost")
+        .expect("a printer");
     let directory = tempfile::tempdir().expect("a directory");
     let served = Served::office(&simulated, QUICK);
-    let (socket, _serving) = on_a_socket(
+    let OnASocket {
+        socket,
+        accounts: _accounts,
+        ..
+    } = on_a_socket(
         &served,
         directory.path(),
-        true,
+        alice_named(),
         Timeout::Scenario.duration(),
     );
     let files = directory.path().join("files");

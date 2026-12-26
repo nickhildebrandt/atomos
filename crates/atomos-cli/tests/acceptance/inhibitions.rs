@@ -164,7 +164,7 @@ pub(crate) fn the_session_manager_serves(machine: &Machine, port: u16, key: &Pat
     // Either end an answer: one without them is said with the manager's
     // own lines.
     let held_and_let_go = machine
-        .try_waiting_for(Timeout::Answer.duration(), |said| {
+        .try_waiting_for(Timeout::Answer, |said| {
             let said = plain(said);
             said.contains(&held) && said.contains(&let_go)
         })
@@ -226,10 +226,7 @@ pub(crate) fn unsaved_work_holds_the_end(machine: &Machine, port: u16, key: &Pat
             .press(&["x"])
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         // No hold in an answer's time is an answer too: the key again.
-        if machine
-            .try_waiting_for(Timeout::Answer.duration(), held)
-            .is_ok()
-        {
+        if machine.try_waiting_for(Timeout::Answer, held).is_ok() {
             break;
         }
         assert!(

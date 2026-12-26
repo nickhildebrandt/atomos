@@ -61,7 +61,7 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 
 use atomos_openssl::bn::{BigNumContext, BigNumContextRef, BigNumRef};
-use atomos_openssl::ec::{EcGroup, EcGroupRef, EcKey, EcPoint, PointConversionForm};
+use atomos_openssl::ec::{EcGroup, EcGroupRef, EcPoint, PointConversionForm};
 use atomos_openssl::error::ErrorStack;
 use atomos_openssl::hash::MessageDigest;
 use atomos_openssl::nid::Nid;
@@ -363,16 +363,10 @@ impl SigningKey {
     ) -> Result<Self, ErrorStack> {
         let mut point = EcPoint::new(group)?;
         point.mul_generator(group, scalar, context)?;
-        let ecdsa = PKey::from_ec_key(EcKey::from_private_components(group, scalar, &point)?)?;
+        let ecdsa = PKey::private_key_from_ec_components(group, scalar, &point)?;
         let ml_dsa = PKey::private_key_from_seed(KeyType::ML_DSA_87, xi)?;
         let mut written = ml_dsa.raw_public_key()?;
-        let point = ecdsa.ec_key()?;
-        let mut context = BigNumContext::new()?;
-        written.extend(point.public_key().to_bytes(
-            point.group(),
-            PointConversionForm::UNCOMPRESSED,
-            &mut context,
-        )?);
+        written.extend(point.to_bytes(group, PointConversionForm::UNCOMPRESSED, context)?);
         let public = PublicKey::of_halves(written.into_boxed_slice())?;
         Ok(Self {
             ml_dsa,
@@ -473,7 +467,7 @@ impl PublicKey {
         let group = EcGroup::from_curve_name(Nid::SECP384R1)?;
         let mut context = BigNumContext::new()?;
         let point = EcPoint::from_bytes(&group, point, &mut context)?;
-        let ecdsa = PKey::from_ec_key(EcKey::from_public_key(&group, &point)?)?;
+        let ecdsa = PKey::public_key_from_ec_point(&group, &point)?;
         Ok(Self {
             bytes,
             ml_dsa,
