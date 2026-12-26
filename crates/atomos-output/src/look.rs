@@ -113,6 +113,41 @@ pub fn duration(took: Duration) -> String {
     format!("{} min {:02} s", whole / 60, whole % 60)
 }
 
+/// A span of time as a person reads it at a glance, in its largest unit and
+/// the one below: `0.4 ms`, `250 ms`, `42 s`, `12 min`, `3 h 12 min`,
+/// `21 d 4 h` -- an age, a clock's offset, a certificate's days. A step's
+/// own time, which runs to the tenth of a second, is [`duration`]'s.
+#[must_use]
+pub fn span(took: Duration) -> String {
+    const MINUTE: u64 = 60;
+    const HOUR: u64 = 60 * MINUTE;
+    const DAY: u64 = 24 * HOUR;
+    let seconds = took.as_secs();
+    if seconds == 0 {
+        let micros = took.as_micros();
+        if micros < 10_000 {
+            // In tenths of a millisecond, rounded, and in integers.
+            let tenths = (micros + 50) / 100;
+            return format!("{}.{} ms", tenths / 10, tenths % 10);
+        }
+        return format!("{} ms", took.as_millis());
+    }
+    let (larger, unit, smaller, small) = if seconds < MINUTE {
+        return format!("{seconds} s");
+    } else if seconds < HOUR {
+        return format!("{} min", seconds / MINUTE);
+    } else if seconds < DAY {
+        (seconds / HOUR, "h", seconds % HOUR / MINUTE, "min")
+    } else {
+        (seconds / DAY, "d", seconds % DAY / HOUR, "h")
+    };
+    if smaller == 0 {
+        format!("{larger} {unit}")
+    } else {
+        format!("{larger} {unit} {smaller} {small}")
+    }
+}
+
 /// A size in bytes as a person reads it: `512 B`, `93.7 MiB`, `1.2 GiB`.
 #[must_use]
 pub fn size(bytes: u64) -> String {
@@ -224,7 +259,7 @@ mod tests {
 
     use proptest::prelude::*;
 
-    use super::{Look, cut, duration, size, spread, widest_word, width, wrap};
+    use super::{Look, cut, duration, size, span, spread, widest_word, width, wrap};
 
     #[test]
     fn a_duration_reads_as_seconds_and_then_as_minutes() {
@@ -232,6 +267,36 @@ mod tests {
         assert_eq!(duration(Duration::from_millis(4_250)), "4.2 s");
         assert_eq!(duration(Duration::from_millis(59_940)), "59.9 s");
         assert_eq!(duration(Duration::from_secs(187)), "3 min 07 s");
+    }
+
+    /// Verifies: REQ-STATUS-11. Technique: boundary. Oracle: specification.
+    ///
+    /// Each unit's bounds and the value past them: the tenths of a
+    /// millisecond up to ten, whole milliseconds, seconds, minutes, hours
+    /// with their minutes and days with their hours, the smaller unit left
+    /// out where it is nought.
+    #[test]
+    fn a_span_reads_in_its_largest_unit_and_the_one_below() {
+        let cases = [
+            (Duration::ZERO, "0.0 ms"),
+            (Duration::from_micros(449), "0.4 ms"),
+            (Duration::from_micros(9_949), "9.9 ms"),
+            (Duration::from_micros(9_950), "10.0 ms"),
+            (Duration::from_millis(10), "10 ms"),
+            (Duration::from_millis(999), "999 ms"),
+            (Duration::from_secs(1), "1 s"),
+            (Duration::from_secs(59), "59 s"),
+            (Duration::from_mins(1), "1 min"),
+            (Duration::from_secs(3_599), "59 min"),
+            (Duration::from_hours(1), "1 h"),
+            (Duration::from_secs(3 * 3_600 + 12 * 60 + 5), "3 h 12 min"),
+            (Duration::from_secs(86_399), "23 h 59 min"),
+            (Duration::from_hours(24), "1 d"),
+            (Duration::from_hours(21 * 24 + 4), "21 d 4 h"),
+        ];
+        for (took, said) in cases {
+            assert_eq!(span(took), said, "{took:?}");
+        }
     }
 
     #[test]

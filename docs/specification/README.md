@@ -93,6 +93,7 @@ source that owes them named in the inventory.
 | DESKTOP | The atomos Desktop: its requirement ids are the rulebook's R-ids, never REQ rows (decision 0259 section 1) | `R<section>.<rule>` | [the desktop rulebook](../desktop/rules.md) | `atomos-compositor`, `atomos-shell`, `atomos-desktop-kit`, `atomos-wayland`, `atomos-wayland-protocols` |
 | PIPEWIRE | PipeWire's native protocol: SPA's POD, the protocol's messages and their footer, a client of the registry and of a client's permissions | `REQ-PIPEWIRE-<n>` | [pipewire.md](pipewire.md) | `atomos-pipewire` |
 | COMPOSITOR | The compositor: the session's display server, its privileged interfaces and what it draws | `REQ-COMPOSITOR-<n>` | [compositor.md](compositor.md) | `atomos-compositor` |
+| STATUS | What a machine says of itself: the five verdicts and the categories, a reading judged, the two tiers, the summary and its exit code, the pages and the JSON of `atomos status` | `REQ-STATUS-<n>` | [status.md](status.md) | `atomos-status`; `crates/atomos-catalogue/src/status.rs` |
 
 ## The integrity level of every module
 
@@ -1874,6 +1875,7 @@ at the rates that measurement assumes.
 | crates/atomos-sound-recorder/src/settings.rs | major | [0111](../decisions/0111-the-sound-recorder-records-through-gstreamer.md), amended by [0143](../decisions/0143-the-sound-recorder-s-capture-settings.md) | the schema's keys |
 | crates/atomos-sound-recorder/src/waveform/ | major | [0111](../decisions/0111-the-sound-recorder-records-through-gstreamer.md), amended by [0143](../decisions/0143-the-sound-recorder-s-capture-settings.md) | the waveform drawn |
 | crates/atomos-sound-recorder/src/window/ | major | [0111](../decisions/0111-the-sound-recorder-records-through-gstreamer.md), amended by [0143](../decisions/0143-the-sound-recorder-s-capture-settings.md) | the window and its toasts |
+| crates/atomos-status/ | major | [0302](../decisions/0302-what-a-machine-says-of-itself.md); REQ-STATUS-1 to REQ-STATUS-15 | the status model; a fault says "All well." where something is wrong or unknown, or shows a value to a tier below its own, and a person acts on it |
 | crates/atomos-syscall-process/ | major | [0125](../decisions/0125-atomos-syscall.md), amended by [0157](../decisions/0157-kernel-mode-setting-through-atomos-syscall.md); [0200](../decisions/0200-the-ci-in-rust.md) | a process's own system calls, beneath atomos-syscall and the CI's driver |
 | crates/atomos-syscall-process/src/errno.rs | major | [0125](../decisions/0125-atomos-syscall.md), amended by [0157](../decisions/0157-kernel-mode-setting-through-atomos-syscall.md) | the error number a call failed with |
 | crates/atomos-syscall-process/src/file.rs | critical | [0125](../decisions/0125-atomos-syscall.md), amended by [0157](../decisions/0157-kernel-mode-setting-through-atomos-syscall.md); REQ-CI-28; REQ-FILE-1; REQ-FILE-6 | the calls a replacement makes in a directory and `openat2(2)` beneath one, through which the CI's driver reads and writes each file it mends; a fault refuses the call, visibly |

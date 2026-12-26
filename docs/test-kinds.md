@@ -252,4 +252,5 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-cbor | yes | yes | yes | yes |
 | atomos-security-documents | yes | yes | yes | yes |
 | atomos-recovery | yes | yes | yes | yes |
+| atomos-status | yes | yes | yes | yes |
 | atomos-system-clock | yes | yes | yes | no -- it reads nothing a person or a file hands it: the kernel's timers say a count, and the zone is jiff's to read |

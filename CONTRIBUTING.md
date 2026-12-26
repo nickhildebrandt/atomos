@@ -1572,7 +1572,7 @@ can test.
 | `atomos-code-coverage` | Code coverage of the software a project brings: line, function, branch and condition counts by source file, read from LCOV's tracefile and V8's coverage, joined, and written as LCOV and as Cobertura's XML |
 | `atomos-output` | How every atomos tool shows what it does: the route, its steps, the log and the summary (§6b) |
 | `atomos-terminal-text` | Text as a terminal shows it: what others wrote, as its bytes, classified and escaped so that it cannot drive the terminal, and the columns every character takes, from a table generated from the Unicode Character Database |
-| `atomos-catalogue` | The shape of the catalogue of findings and the one severity (§6a, decision 0154): the leaf beneath atomos-output every diagnostic is said as an entry of |
+| `atomos-catalogue` | The shape of the catalogue of findings and of runtime checks, the one severity, and the verdicts and categories a machine's status is said in (§6a, decisions 0154 and 0302): the leaf beneath atomos-output every diagnostic is said as an entry of |
 | `atomos-tui` | Everything an atomos tool asks a person: a secret, a confirmation, and the installer's screens (§6b) |
 | `atomos-https` | One HTTPS client over atomos-cryptography's TLS, with the machine's own trust store and no list of roots compiled in (Q-237): what `atomos-oci`, `atomos-dyndns`, `atomos-node`, `atomos-scan` and `atomos-forecasts` ask over |
 | `atomos-http` | HTTP/1.1's message heads (RFC 9112) read and written without any input or output: a request's line and fields, a response's status line and fields, every length bounded, a line feed alone and a field folded over lines refused, and a request's body framed (decision 0336) |
@@ -1731,6 +1731,7 @@ can test.
 | `atomos-recovery` | The one engine for every recovery code of atomos: its kinds as types, the one format -- 24 words of a list of 2,048 and three Reed-Solomon check words over GF(2048) bound to a header -- the one reader, the derivation of a code's keys, the ceremony that makes one, and the words of every passphrase atomos proposes |
 | `atomos-intake` | The intake rule of the one upstream watch (roadmap M24.9): an upstream's version read and ordered, its cadence class, whether a release is taken now, held until a day, passed over or put to a person, and the dated work item it makes -- one pure function, for the CI's driver and the product alike |
 | `atomos-system-clock` | The machine's clocks as the atomos Desktop watches them, on GLib without GTK: the wall clock's ticks and instants, the time since boot and its deadlines, and the zone, each a kernel timer or a file monitor rather than a poll, and a fixed clock a test moves (decision 0331) |
+| `atomos-status` | What a machine says of itself, as a model (decision 0302): its items by stable identifiers from one table, a reading judged into a verdict by one function alone, the two tiers that see a value, the summary and its exit code, a deviation from the plan, and the pages and the JSON of `atomos status`; it reads nothing |
 
 Dependency direction is a rule the pipeline enforces, not an intention, on
 every edge a manifest declares as Cargo reads it (`cargo metadata`): one
@@ -2253,6 +2254,14 @@ inherited from the workspace, each by the crate it is:
   signature over what it writes is its caller's (decision 0322) -- so
   that the attestation's evidence, ACME's device attestation, WebAuthn and
   the passkey store read with one reader and inherit nothing through it.
+- `atomos-status` depends on nothing of this project but
+  `atomos-catalogue`, whose verdicts and categories a status is said in
+  and whose runtime checks an item is judged by, `atomos-output`, the one
+  envelope of every `--json` answer and how a size and a span of time are
+  written, and `atomos-terminal-text`, through which every text from the
+  machine is escaped and every line measured. It reads nothing (decision
+  0302): the agent reads and judges, and the command, Settings and the
+  attested report render, so that each says one model alike.
 - `atomos-netlink` depends on nothing of this project but
   `atomos-network-plan`, whose prefixes and families the route family's
   objects are said in; of the libraries, on `netlink-packet-core` and
@@ -9497,10 +9506,13 @@ what is, itself. A single machine shows its deviations through the
 atomos tools (`atomos status`), a fleet in its dashboard (Grafana), both
 read from that one source.
 
-**Enforcement:** review: until 02-statusmodel, whose status model gives
-a deviation one type, `Deviation`, that every detector emits and every
-view only renders, compared with the planned side 05-statusproject reads
-from the project; and, for the list above, review: until
+**Enforcement:** a deviation has one type, `atomos_status::Deviation`
+(roadmap M17.43): its subject, what is wanted and what is, since when, the
+project's line that wanted it and its severity; review: until the
+detectors that emit it -- 03-nodestatus and 03-metricnames, which export
+it, and 05-statusproject, which fills the planned side from the project --
+each say what they find through it, and every view only renders it; and,
+for the list above, review: until
 01-programmanifest, whose description of a program names the act it may
 do unattended, so that a program acting unattended without one cannot be
 built (decision 0279's class C).

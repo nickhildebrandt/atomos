@@ -931,6 +931,7 @@ dependencies = [
  "atomos-shell-model",
  "atomos-signer",
  "atomos-sound-recorder-model",
+ "atomos-status",
  "atomos-syscall",
  "atomos-system-monitor-model",
  "atomos-system-settings-model",
@@ -2116,6 +2117,18 @@ dependencies = [
  "atomos-gettext",
  "atomos-matching",
  "thiserror",
+]
+
+[[package]]
+name = "atomos-status"
+version = "0.1.0"
+dependencies = [
+ "atomos-catalogue",
+ "atomos-output",
+ "atomos-terminal-text",
+ "jiff",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

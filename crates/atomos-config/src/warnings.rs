@@ -202,6 +202,7 @@ macro_rules! entries {
                 subject: $subject,
                 title: $title,
                 impact: entries!(@impact $($impact)?),
+                remedies: &[],
             };
         )+
 
