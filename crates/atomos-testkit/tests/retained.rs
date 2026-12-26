@@ -5,7 +5,10 @@
 //! sent, keeps the line's text, a descriptor or a thread -- or keeps
 //! nothing, the text made and dropped -- and says the line back once it is
 //! done. What it keeps is found where it was allocated, in every round;
-//! what it keeps not, nowhere.
+//! what it keeps not, nowhere -- and so where the worker made itself
+//! undumpable first, as the compositor does, which the kernel then guards
+//! from its parent's `ptrace(2)` and the parent's reading of its
+//! descriptors.
 
 use std::io::{BufRead as _, BufReader, Write as _};
 use std::os::fd::AsFd as _;
@@ -23,27 +26,56 @@ const CHILD: &str = "ATOMOS_TESTKIT_RETAINED_CHILD";
 /// The test that is the worker's part.
 const WORKER: &str = "the_worker_keeps_for_each_line_what_its_variable_says_when_it_is_one";
 
+/// The words of [`CHILD`] before what the worker keeps that make it
+/// undumpable before it reads its first line.
+const UNDUMPABLE: &str = "undumpable ";
+
+/// The words of [`CHILD`] before the numbers of the lines the worker
+/// keeps a descriptor for, and for no other.
+const DESCRIPTOR_AT: &str = "descriptor at ";
+
 /// The worker's part: for each line of its standard input, keep what
 /// [`CHILD`] says -- `text`, a `byte`, a `descriptor`, a `thread`, or
-/// `nothing` -- then say the line back.
+/// `nothing`; or a descriptor for the lines [`DESCRIPTOR_AT`] numbers
+/// alone; after [`UNDUMPABLE`] where it is to be undumpable -- then say
+/// the line back.
 #[test]
 fn the_worker_keeps_for_each_line_what_its_variable_says_when_it_is_one() {
-    let Some(keeping) = std::env::var_os(CHILD) else {
+    let Some(asked) = std::env::var_os(CHILD) else {
         return;
+    };
+    let asked = asked.into_string().expect("what it keeps, in words");
+    let keeping = match asked.strip_prefix(UNDUMPABLE) {
+        Some(keeping) => {
+            atomos_syscall::process::set_dumpable(false).expect("made undumpable");
+            keeping
+        }
+        None => asked.as_str(),
     };
     let mut texts: Vec<String> = Vec::new();
     let mut bytes: Vec<u8> = Vec::new();
     let mut descriptors = Vec::new();
     let mut threads = Vec::new();
+    let numbered: Vec<String> = keeping
+        .strip_prefix(DESCRIPTOR_AT)
+        .map_or_default(|numbers| {
+            numbers
+                .split(' ')
+                .map(|number| format!("line {number}"))
+                .collect()
+        });
     for line in std::io::stdin().lines() {
         let line = line.expect("a line");
-        match keeping.to_str() {
-            Some("text") => texts.push(line.repeat(64)),
-            Some("byte") => bytes.push(line.len().to_le_bytes()[0]),
-            Some("descriptor") => {
+        if numbered.contains(&line) {
+            descriptors.push(std::fs::File::open("/dev/null").expect("opened"));
+        }
+        match keeping {
+            "text" => texts.push(line.repeat(64)),
+            "byte" => bytes.push(line.len().to_le_bytes()[0]),
+            "descriptor" => {
                 descriptors.push(std::fs::File::open("/dev/null").expect("opened"));
             }
-            Some("thread") => {
+            "thread" => {
                 // Each thread waits for a message that never comes, until
                 // the worker ends: its sender is kept.
                 let (sender, receiver) = std::sync::mpsc::channel::<()>();
@@ -135,9 +167,7 @@ fn text_kept_for_each_line_is_found_where_the_worker_allocated_it() {
         })
         .collect();
     assert!(
-        places.iter().any(|frames| frames
-            .iter()
-            .any(|frame| frame.contains("the_worker_keeps_for_each_line_what_its_variable_says"))),
+        places.iter().any(|frames| the_worker_s(frames)),
         "{retention}{log}"
     );
     // 2 repetitions of warm-up asked, 8 done -- the least -- then 8, 16 and
@@ -154,32 +184,88 @@ fn text_kept_for_each_line_is_found_where_the_worker_allocated_it() {
     );
 }
 
+/// Whether `frames` name the worker's part.
+fn the_worker_s(frames: &[String]) -> bool {
+    frames
+        .iter()
+        .any(|frame| frame.contains("the_worker_keeps_for_each_line_what_its_variable_says"))
+}
+
 #[test]
-fn a_descriptor_and_a_thread_kept_for_each_line_are_counted() {
-    let (descriptors, log) = retained("descriptor", LEAST_WARM_UP);
+fn a_descriptor_and_a_thread_kept_for_each_line_are_counted_dumpable_or_not() {
+    for undumpable in ["", UNDUMPABLE] {
+        let (descriptors, log) = retained(&format!("{undumpable}descriptor"), LEAST_WARM_UP);
+        // Named by the stack that opened them: one more each line, from
+        // the warm-up's list on.
+        assert!(
+            descriptors.kept.iter().any(|kept| matches!(
+                kept,
+                Kept::Descriptors(opening)
+                    if the_worker_s(&opening.frames)
+                        && opening.kind == "file descriptor"
+                        && opening.on == "/dev/null"
+                        && opening.counts == [8, 16, 32, 64]
+            )),
+            "{undumpable}{descriptors}{log}"
+        );
+        let (threads, log) = retained(&format!("{undumpable}thread"), LEAST_WARM_UP);
+        assert!(
+            threads
+                .kept
+                .iter()
+                .any(|kept| matches!(kept, Kept::Threads(_))),
+            "{undumpable}{threads}{log}"
+        );
+    }
+}
+
+#[test]
+fn a_descriptor_kept_in_the_first_and_the_last_round_alone_is_counted() {
+    // A breaker of the later lists held to the first: a leak in some rounds
+    // only, as on an error or a race. Of the warm-up's 8 lines and the
+    // rounds' 8, 16 and 32, a descriptor is kept for the first line of the
+    // first round and of the last: one more in the first round, none in the
+    // second, one in the third -- no growth in every round.
+    let (retention, log) = retained(&format!("{DESCRIPTOR_AT}9 33"), LEAST_WARM_UP);
     assert!(
-        descriptors
-            .kept
-            .iter()
-            .any(|kept| matches!(kept, Kept::Descriptors(_))),
-        "{descriptors}{log}"
-    );
-    let (threads, log) = retained("thread", LEAST_WARM_UP);
-    assert!(
-        threads
-            .kept
-            .iter()
-            .any(|kept| matches!(kept, Kept::Threads(_))),
-        "{threads}{log}"
+        retention.kept.iter().any(|kept| matches!(
+            kept,
+            Kept::Descriptors(opening)
+                if the_worker_s(&opening.frames) && opening.counts == [0, 1, 1, 2]
+        )),
+        "{retention}{log}"
     );
 }
 
 #[test]
-fn a_worker_that_keeps_nothing_is_found_to_keep_nothing() {
-    // The passer: the same work, its text dropped at once.
-    let (retention, log) = retained("nothing", LEAST_WARM_UP);
+fn descriptors_a_worker_keeps_for_lives_of_its_warm_up_alone_are_said_and_not_kept() {
+    // A breaker of the warm-up's list as the measure: a cache bounded at
+    // three, filled by the warm-up's second to fourth lines. The later
+    // lists hold no more than the warm-up's, so nothing is kept; the list
+    // after one life holds none of them, so the three are said, with the
+    // stack that opened them.
+    let (retention, log) = retained(&format!("{DESCRIPTOR_AT}2 3 4"), LEAST_WARM_UP);
     assert_eq!(retention.kept, [], "{retention}{log}");
-    assert_eq!(retention.spread, [], "{retention}{log}");
+    assert!(
+        retention
+            .filled
+            .iter()
+            .any(|opening| the_worker_s(&opening.frames)
+                && opening.on == "/dev/null"
+                && opening.counts == [0, 3]),
+        "{retention}{log}"
+    );
+}
+
+#[test]
+fn a_worker_that_keeps_nothing_is_found_to_keep_nothing_dumpable_or_not() {
+    // The passer: the same work, its text dropped at once.
+    for undumpable in ["", UNDUMPABLE] {
+        let (retention, log) = retained(&format!("{undumpable}nothing"), LEAST_WARM_UP);
+        assert_eq!(retention.kept, [], "{undumpable}{retention}{log}");
+        assert_eq!(retention.filled, [], "{undumpable}{retention}{log}");
+        assert_eq!(retention.spread, [], "{undumpable}{retention}{log}");
+    }
 }
 
 #[test]
@@ -190,11 +276,7 @@ fn a_collection_of_bytes_that_gains_one_for_each_line_is_kept_however_short_the_
     let (retention, log) = retained("byte", 4);
     assert!(
         retention.kept.iter().any(|kept| match kept {
-            Kept::Memory(site) =>
-                site.frames
-                    .iter()
-                    .any(|frame| frame
-                        .contains("the_worker_keeps_for_each_line_what_its_variable_says")),
+            Kept::Memory(site) => the_worker_s(&site.frames),
             _ => false,
         }),
         "{retention}{log}"

@@ -124,7 +124,7 @@ package	dbus-user-session	-	effect,measurements	the person's own bus, over which
 package	clang-19	-	deps	clang -E, which says which header defines each macro of atomos-openssl's binding when it is generated again (decision 0261)
 package	clang-tools-19	-	deps	c-index-test, which says which header declares each item of atomos-openssl's binding when it is generated again (decision 0261)
 package	graphviz	-	docbuild,package,bench	dot, which draws the manual's diagrams, in docbuild and in the manual the package carries (decision 0087)
-package	util-linux	-	replay,tests	prlimit, which ends each fuzz target the replay runs past its bound of the processor (CONTRIBUTING section 7), and with which atomos-ci's tests/conservation.rs ends a program as its profiling runtime writes (measurement 0180)
+package	util-linux	-	replay,tests	prlimit, which ends each fuzz target the replay runs past its bound of the processor (CONTRIBUTING section 7), and with which atomos-ci's tests/conservation.rs ends a program as its profiling runtime writes (measurement 0180); and unshare, which starts a program under memcheck in a user namespace of its test's own, where vgdb reaches it however it guards itself (atomos_testkit::retained)
 package	e2fsprogs	-	tests	debugfs, with which the coverage stage reads the measured machines' records off their shares, and mkfs.ext4, with which atomos-ci's tests/conservation.rs lays such a share (measurement 0180)
 package	dpkg-dev	-	package	dpkg-shlibdeps, which reads the release package's dependencies from the command line's ELF (decision 0069)
 package	mmdebstrap	-	package	the new Debian 13 the release package is installed on and lintian runs in (decision 0069)

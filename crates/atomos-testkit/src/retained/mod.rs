@@ -28,63 +28,114 @@
 //! end, when a Rust program has dropped what it kept; GTK's own object
 //! counts see `GObject`s alone. Memcheck's search names every place, however
 //! small, and what it holds now, while the program runs. A program's
-//! descriptors and threads are not heap: they are counted from the
-//! kernel's lists of the process (`/proc/<pid>/fd`, `/proc/<pid>/task`).
+//! descriptors and threads are not heap. Its descriptors are memcheck's to
+//! say all the same: told to track them (`--track-fds=yes`), it follows
+//! every call that opens, receives or closes one, and lists those open when
+//! asked (`v.info open_fds`), each with the stack that opened it -- the
+//! list `/proc/<pid>/fd` would give, which the kernel refuses even to the
+//! program's parent once the program made itself undumpable
+//! (`PR_SET_DUMPABLE`, as the compositor does first thing), and with each
+//! descriptor's maker beside it. Its threads are counted from the kernel's
+//! list of them (`/proc/<pid>/task`), which the kernel lists of every
+//! process, undumpable or not (measured on the build VMs, 2026-12-25).
 //!
-//! **What is judged is a slope, never a figure.** A program's first
-//! repetitions fill what it fills once -- a cache, a pool, a font's glyphs
-//! -- so the work is done `warm_up` times, [`LEAST_WARM_UP`] at the least,
-//! before anything is counted. Then the heap is searched, and the work
-//! repeated in rounds that each double what was done before -- `warm_up`,
-//! twice and four times as many repetitions ([`ROUNDS`] rounds) -- with a
-//! search after each. A place that keeps memory for every repetition grows
-//! in every round; and so does a collection that only grows from empty,
-//! whose allocation doubles now and then rather than each time: its length
-//! doubles from one search to the next, and once it is past its first
-//! capacity -- four elements of a `Vec`, eight of one-byte ones --, which
-//! the warm-up's eight repetitions take it past, its capacity passes a
-//! power of two, and is reallocated, in every round. A place that filled
-//! once does not grow again, and what a repetition left in flight at a
-//! search is there at the next one as well: it cannot grow in three rounds
-//! running. So a loss record **kept** is one whose bytes grew in every
-//! round, by its stack -- the slope judged, the owner's choice of
-//! 2026-12-24 (roadmap M0.308): the whole heap's slope would judge every
-//! bounded cache that fills as a leak. Descriptors and threads are kept
-//! where their count grew in every round. The heap in use as a whole, and
-//! its slope in bytes per repetition, are said beside the verdict; and
-//! where the heap grew with the work -- in every round, each round's gain
-//! one to four times the one before, as a leak's grows with rounds that
-//! double -- with no place kept, a leak spread over many stacks, each too
-//! small to grow in every round, the verdict names that, with the ten
-//! places that grew most ([`Retention::spread`]), as a finding to look
-//! at.
+//! **What is judged of the heap is a slope, never a figure.** A program's
+//! first repetitions fill what it fills once -- a cache, a pool, a font's
+//! glyphs -- so the work is done `warm_up` times, [`LEAST_WARM_UP`] at the
+//! least, before anything is counted. Then the heap is searched, and the
+//! work repeated in rounds that each double what was done before --
+//! `warm_up`, twice and four times as many repetitions ([`ROUNDS`] rounds)
+//! -- with a search after each. A place that keeps memory for every
+//! repetition grows in every round; and so does a collection that only
+//! grows from empty, whose allocation doubles now and then rather than each
+//! time: its length doubles from one search to the next, and once it is
+//! past its first capacity -- four elements of a `Vec`, eight of one-byte
+//! ones --, which the warm-up's eight repetitions take it past, its
+//! capacity passes a power of two, and is reallocated, in every round. A
+//! place that filled once does not grow again, and what a repetition left
+//! in flight at a search is there at the next one as well: it cannot grow
+//! in three rounds running. So a loss record **kept** is one whose bytes
+//! grew in every round, by its stack -- the slope judged, the owner's
+//! choice of 2026-12-24 (roadmap M0.308): the whole heap's slope would
+//! judge every bounded cache that fills as a leak. Descriptors are held
+//! stricter, by memcheck's lists (the coordinator's ruling of 2026-12-26):
+//! a later list is to hold no more of each kind's descriptors one stack
+//! opened than the list after the warm-up -- fewer is a descriptor the
+//! program let go, no leak --, and those are **kept** of which more are
+//! open at any later checkpoint -- a leak in some rounds only, on an error
+//! or a race, is kept as one in every round is -- named by that stack, with
+//! how memcheck names one of them. So `work` ends only once the program
+//! says by an event that it let go of what the unit of work opened: a
+//! client that disconnects waits for the program's end of the connection
+//! (the kernel's word that no copy of it is open there), as the
+//! compositor's suite does -- without it, the compositor's last client's
+//! connection was still open at three checkpoints of four (measured on the
+//! build VMs, 2026-12-25). What the warm-up's list holds past the list
+//! after the first unit of work -- a cache bounded at a few lives, or a
+//! leak of the warm-up's lives alone -- is said with its stacks, to be read
+//! by a person ([`Retention::filled`]). Threads are kept where their count
+//! grew in every round: a pool of threads a library starts as it is needed
+//! grows once and stays. The heap in use as a whole, and its slope in bytes
+//! per repetition, are said beside the verdict; and where the heap grew
+//! with the work -- in every round, each round's gain one to four times the
+//! one before, as a leak's grows with rounds that double -- with no place
+//! kept, a leak spread over many stacks, each too small to grow in every
+//! round, the verdict names that, with the ten places that grew most
+//! ([`Retention::spread`]), as a finding to look at.
 //!
 //! **What it does not cover.** A collection that held entries before the
 //! warm-up, more than the rounds add, keeps its elements inline in a block
 //! reallocated only when it fills -- in one round of three, not in every
 //! round --, and a search counts blocks by their size: until it fills, its
 //! growth is seen nowhere, neither by its stack nor in the heap's slope. A
-//! test of such work repeats enough to fill it more than once a round, or
-//! a unit test counts the collection itself. A cache bounded at more
-//! entries than the eight times `warm_up` repetitions reach grows in every
-//! round as a leak does: the test chooses a `warm_up` past every bound it
-//! knows. Memory a
-//! program keeps outside its heap -- a mapping of its own, a GPU's
-//! buffers, the kernel's -- is no block memcheck sees; neither is memory
-//! its allocator holds after a free, which a long soak sees as the
-//! process's size. And memcheck runs a program some twenty to fifty times
-//! slower: a test of it repeats work of milliseconds, not of minutes.
+//! test of such work repeats enough to fill it more than once a round, or a
+//! unit test counts the collection itself. A cache bounded at more entries
+//! than four times `warm_up` repetitions fill -- the repetitions done by
+//! the last checkpoint but one -- grows in every round as a leak does, and
+//! a cache of descriptors bounded at more than `warm_up` lives is kept as
+//! one, since a later list holds more of them than the warm-up's: the test
+//! chooses a `warm_up` past every bound it knows. Memory a program keeps
+//! outside its heap -- a mapping of its own, a GPU's buffers, the kernel's
+//! -- is no block memcheck sees; neither is memory its allocator holds
+//! after a free, which a long soak sees as the process's size. And memcheck
+//! runs a program some twenty to fifty times slower: a test of it repeats
+//! work of milliseconds, not of minutes. Memcheck lists the descriptors
+//! made by the calls it follows as making one -- `open`, `socket`,
+//! `accept`, a descriptor received in a message, `dup`, a pipe, a memfd, an
+//! eventfd, a timerfd, an epoll instance --, not those an `ioctl(2)` makes
+//! (a DRM buffer or a sync file exported) nor a pidfd
+//! `getsockopt(SO_PEERPIDFD)` gives (its log of the compositor says such a
+//! descriptor closed is unknown to it, 2026-12-25): what a program keeps of
+//! those only a count by the kernel's word sees, and the kernel lists an
+//! undumpable program's descriptors to its namespace's root alone, whom the
+//! program would then have to run as. And in its namespace, which maps the
+//! test's user and group alone, every other user and group is the overflow
+//! ID (65534): a program that judges a file's owner or a peer's user by
+//! root's ID, or sets its supplementary groups, meets other answers there
+//! than on a machine.
 //!
 //! **How memcheck is reached.** The program is started under
-//! [`Memcheck::command`] -- or by the words [`Memcheck::words`], where a
-//! test starts it with descriptors of its own -- in a directory of the
-//! instrument's own: memcheck's log there, and its gdbserver's pipes, so
-//! that a search reaches this program and no other run's. A program that
-//! waits in a system call does not look at its pipes; `vgdb` then makes it
-//! by `ptrace(2)`, which the kernel allows a process of the same user
-//! where Yama's `ptrace_scope` is 0, as Debian's kernels have it: on a
-//! machine that forbids it, the search is said to have failed with what
-//! `vgdb` said.
+//! [`Memcheck::command`] -- or [`Memcheck::run`], where a test runs it to
+//! its end -- in a directory of the instrument's own: memcheck's log there,
+//! and its gdbserver's pipes, so that a question reaches this program and
+//! no other run's. A program that waits in a system call does not look at
+//! its pipes; `vgdb` then makes it by `ptrace(2)`. The kernel refuses that
+//! to every process without `CAP_SYS_PTRACE` over the program's user
+//! namespace once the program made itself undumpable -- `vgdb` then tries
+//! again until it is stopped, and no question is answered (measured on the
+//! build VMs, 2026-12-25). So memcheck and the program run in a user
+//! namespace of the test's own, mapping the test's user and group alone
+//! (`unshare --user --map-current-user`, [`UNSHARE`], which then runs
+//! Valgrind in its own process, the one the test started):
+//! `user_namespaces(7)` gives the namespace's owner, in the namespace it
+//! was made from, every capability over it, and so `vgdb` reaches the
+//! program however it guards itself. The program runs as it ships, as the
+//! user it would be, and its protection is not taken away: within the test,
+//! its owner holds the capability its parent would need. Where `vgdb`
+//! cannot reach it all the same, the question is said to have failed with
+//! what `vgdb` said.
+
+pub mod descriptors;
 
 use std::collections::BTreeMap;
 use std::ffi::{OsStr, OsString};
@@ -94,12 +145,18 @@ use std::process::Command;
 
 use crate::run::{self, Run};
 use crate::timeout::Timeout;
+use descriptors::Descriptor;
+
+/// util-linux's `unshare`, where Debian's package installs it, which runs
+/// Valgrind in a user namespace of the test's own (the module's words).
+pub const UNSHARE: &str = "/usr/bin/unshare";
 
 /// Valgrind, where Debian's package installs it.
 pub const VALGRIND: &str = "/usr/bin/valgrind";
 
 /// Valgrind's gdbserver's client, which asks a running program's memcheck
-/// for a leak search, where Debian's package installs it.
+/// for a leak search or the descriptors it has open ([`Question`]), where
+/// Debian's package installs it.
 pub const VGDB: &str = "/usr/bin/vgdb";
 
 /// The variable that names the servers Valgrind would fetch a library's
@@ -142,21 +199,25 @@ pub enum Error {
     #[error("memcheck's directory could not be made")]
     Directory(#[source] std::io::Error),
     /// `vgdb` could not be run to its end.
-    #[error("vgdb could not ask process {pid} for a leak search")]
+    #[error("vgdb could not ask process {pid} for {question}")]
     Asked {
         /// The program's process.
         pid: u32,
+        /// What it was to be asked for.
+        question: Question,
         /// Why.
         #[source]
         source: run::Error,
     },
-    /// `vgdb` ended without the search.
+    /// `vgdb` ended without the answer.
     #[error(
-        "vgdb asked process {pid} for a leak search and ended {status}: {said}; memcheck's log: {log}"
+        "vgdb asked process {pid} for {question} and ended {status}: {said}; memcheck's log: {log}"
     )]
     Refused {
         /// The program's process.
         pid: u32,
+        /// What it was asked for.
+        question: Question,
         /// How `vgdb` ended.
         status: std::process::ExitStatus,
         /// What it said.
@@ -164,30 +225,64 @@ pub enum Error {
         /// What memcheck wrote to its log until then.
         log: String,
     },
-    /// What memcheck answered is no leak search.
-    #[error("process {pid}'s leak search could not be read")]
+    /// What memcheck answered is not what it was asked for.
+    #[error("what process {pid} answered for {question} could not be read")]
     Unread {
         /// The program's process.
         pid: u32,
+        /// What it was asked for.
+        question: Question,
         /// Why.
         #[source]
         source: Unread,
     },
-    /// The kernel's list of the program's descriptors or threads could not
-    /// be read.
-    #[error("process {pid}'s {list} could not be counted")]
-    Counted {
+    /// The kernel's list of the program's threads could not be read.
+    #[error("process {pid}'s threads could not be counted")]
+    Threads {
         /// The program's process.
         pid: u32,
-        /// The list: its descriptors or its threads.
-        list: &'static str,
         /// Why.
         #[source]
         source: std::io::Error,
     },
 }
 
-/// Why a leak search's text is none memcheck wrote.
+/// What memcheck is asked for through `vgdb`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Question {
+    /// A leak search, `full` -- every loss record that changed -- or the
+    /// `summary` alone.
+    Search {
+        /// Whether every changed record is asked for, not the summary alone.
+        full: bool,
+    },
+    /// The descriptors the program has open (`v.info open_fds`).
+    Descriptors,
+}
+
+impl Question {
+    /// The words `vgdb` is told to send memcheck: every kind of block of a
+    /// search, its changes counted from the search before.
+    const fn words(self) -> &'static [&'static str] {
+        match self {
+            Self::Search { full: true } => &["leak_check", "full", "reachable", "changed"],
+            Self::Search { full: false } => &["leak_check", "summary", "reachable", "changed"],
+            Self::Descriptors => &["v.info", "open_fds"],
+        }
+    }
+}
+
+impl fmt::Display for Question {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(match self {
+            Self::Search { .. } => "a leak search",
+            Self::Descriptors => "its open descriptors",
+        })
+    }
+}
+
+/// Why a leak search's text, or a list of open descriptors, is none
+/// memcheck wrote.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Unread {
     /// A line that begins a loss record says it otherwise than memcheck.
@@ -209,6 +304,38 @@ pub enum Unread {
     /// The text has no leak summary, which every search ends with.
     #[error("the text has no leak summary: memcheck ends every leak search with one")]
     Unsummed,
+    /// A line that begins a descriptor's entry says it otherwise than
+    /// memcheck.
+    #[error("line {line}: {text:?} is no open descriptor memcheck lists")]
+    Descriptor {
+        /// The line's number, from 1.
+        line: usize,
+        /// The line.
+        text: String,
+    },
+    /// The line that heads a list of descriptors says it otherwise than
+    /// memcheck.
+    #[error("line {line}: {text:?} is no head of a list of open descriptors")]
+    Head {
+        /// The line's number, from 1.
+        line: usize,
+        /// The line.
+        text: String,
+    },
+    /// The text has no head, which every list of descriptors begins with.
+    #[error("the text has no head of a list of open descriptors: memcheck begins every one so")]
+    Headless,
+    /// The list holds another number of descriptors than its head says it
+    /// lists: every one open past the standard three.
+    #[error(
+        "the list's head says {said} descriptors past the standard three, and it lists {listed}"
+    )]
+    Miscounted {
+        /// What the head says.
+        said: usize,
+        /// The entries listed.
+        listed: usize,
+    },
 }
 
 /// A figure of a leak search: what it is now, and how much it changed
@@ -466,7 +593,7 @@ fn added(one: Figure, other: Figure) -> Figure {
 
 /// The program as it was after so many repetitions: its heap in use, its
 /// descriptors and its threads.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Checkpoint {
     /// The repetitions done, the warm-up's among them.
     pub repetitions: u32,
@@ -474,8 +601,9 @@ pub struct Checkpoint {
     pub bytes: u64,
     /// The heap's blocks in use.
     pub blocks: u64,
-    /// Its open descriptors.
-    pub descriptors: usize,
+    /// Its descriptors open past the standard three, as memcheck lists
+    /// them.
+    pub descriptors: Vec<Descriptor>,
     /// Its threads.
     pub threads: usize,
 }
@@ -492,13 +620,29 @@ pub struct Site {
     pub blocks: Vec<i64>,
 }
 
+/// The descriptors of one kind one stack opened, more of them open in a
+/// later list than in the first: kept past the warm-up's list, or held
+/// after the warm-up past one life's.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Opening {
+    /// Their kind, as memcheck says it.
+    pub kind: String,
+    /// What the last of them memcheck lists is open on, as memcheck says
+    /// it, in the last list that holds one.
+    pub on: String,
+    /// The stack that opened them, innermost first.
+    pub frames: Vec<String>,
+    /// How many of them each list holds.
+    pub counts: Vec<usize>,
+}
+
 /// What a program kept of work it repeated.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Kept {
     /// Memory, at a place of its heap.
     Memory(Site),
-    /// Descriptors: how many it had at each checkpoint.
-    Descriptors(Vec<usize>),
+    /// Descriptors, opened at one place.
+    Descriptors(Opening),
     /// Threads: how many it had at each checkpoint.
     Threads(Vec<usize>),
 }
@@ -509,8 +653,15 @@ pub enum Kept {
 pub struct Retention {
     /// Its state after the warm-up and after each round.
     pub checkpoints: Vec<Checkpoint>,
-    /// What grew in every round.
+    /// What it kept: the heap's places and the threads that grew in every
+    /// round, the descriptors past the first list.
     pub kept: Vec<Kept>,
+    /// The descriptors the list after the warm-up holds past the list after one
+    /// life, their counts in the two: what the warm-up filled -- a cache
+    /// bounded at a few lives, or a leak of the warm-up's lives alone -- a
+    /// finding for a person to read, not a verdict; the tests hold it empty, as
+    /// they do [`Retention::spread`].
+    pub filled: Vec<Opening>,
     /// Where the heap grew with the work in every round and no place of it
     /// is kept: the ten places that grew most over the rounds, the most
     /// first -- a finding to look at, not a verdict; otherwise none.
@@ -570,7 +721,7 @@ impl fmt::Display for Retention {
                 checkpoint.repetitions,
                 checkpoint.bytes,
                 checkpoint.blocks,
-                checkpoint.descriptors,
+                checkpoint.descriptors.len(),
                 checkpoint.threads
             )?;
         }
@@ -588,15 +739,20 @@ impl fmt::Display for Retention {
                 said_site(formatter, "grew", site)?;
             }
         }
+        for opening in &self.filled {
+            said_opening(
+                formatter,
+                "held after the warm-up past one life, to be looked at",
+                opening,
+            )?;
+        }
         if self.kept.is_empty() {
             return writeln!(formatter, "kept in every round: nothing");
         }
         for kept in &self.kept {
             match kept {
                 Kept::Memory(site) => said_site(formatter, "kept in every round", site)?,
-                Kept::Descriptors(counts) => {
-                    writeln!(formatter, "kept in every round: descriptors, {counts:?}")?;
-                }
+                Kept::Descriptors(opening) => said_opening(formatter, "kept", opening)?,
                 Kept::Threads(counts) => {
                     writeln!(formatter, "kept in every round: threads, {counts:?}")?;
                 }
@@ -618,7 +774,27 @@ fn said_site(
         "{what}: {:?} bytes in {:?} blocks, allocated",
         site.bytes, site.blocks
     )?;
-    for frame in site.frames.iter().take(SAID_FRAMES) {
+    said_frames(formatter, &site.frames)
+}
+
+/// `opening`'s descriptors, `what` they are: their counts list by list,
+/// their kind, what the last is open on, and the stack that opened them.
+fn said_opening(
+    formatter: &mut fmt::Formatter<'_>,
+    what: &str,
+    opening: &Opening,
+) -> Result<(), fmt::Error> {
+    writeln!(
+        formatter,
+        "{what}: descriptors, {:?} open, of the kind {} -- the last on {:?} --, opened",
+        opening.counts, opening.kind, opening.on
+    )?;
+    said_frames(formatter, &opening.frames)
+}
+
+/// The `frames` of a stack, as far as a person reads it.
+fn said_frames(formatter: &mut fmt::Formatter<'_>, frames: &[String]) -> Result<(), fmt::Error> {
+    for frame in frames.iter().take(SAID_FRAMES) {
         writeln!(formatter, "    {frame}")?;
     }
     Ok(())
@@ -643,18 +819,62 @@ fn grew_with_the_work(heap: &[u64]) -> bool {
             .all(|pair| pair[0] <= pair[1] && pair[1] <= pair[0] * 4)
 }
 
+/// A place descriptors are opened at: their kind, and the stack that opened
+/// them.
+type Place<'list> = (&'list str, &'list [String]);
+
+/// What the lists say of a [`Place`]'s descriptors: how many each holds,
+/// and what the last of them listed is open on.
+type Listed<'list> = (Vec<usize>, &'list str);
+
+/// The descriptors of `lists`, by their kind and the stack that opened
+/// them, of which more are open in a later list than in the first.
+fn openings_past_the_first(lists: &[&[Descriptor]]) -> Vec<Opening> {
+    let mut openings: BTreeMap<Place<'_>, Listed<'_>> = BTreeMap::new();
+    for (index, list) in lists.iter().enumerate() {
+        for descriptor in *list {
+            let (counts, on) = openings
+                .entry((descriptor.kind.as_str(), descriptor.frames.as_slice()))
+                .or_insert_with(|| (vec![0; lists.len()], ""));
+            counts[index] += 1;
+            *on = &descriptor.on;
+        }
+    }
+    openings
+        .into_iter()
+        .filter(|(_, (counts, _))| {
+            counts
+                .split_first()
+                .is_some_and(|(first, later)| later.iter().any(|count| count > first))
+        })
+        .map(|((kind, frames), (counts, on))| Opening {
+            kind: kind.to_owned(),
+            on: on.to_owned(),
+            frames: frames.to_vec(),
+            counts,
+        })
+        .collect()
+}
+
 /// The places [`Retention::spread`] names at most.
 pub const SPREAD: usize = 10;
 
 /// The verdict on `checkpoints` -- after the warm-up, then after each
 /// round -- and the searches after each round, `rounds`: each stack whose
-/// bytes grew in every round, the largest gain first; and the descriptors
-/// and the threads where their count grew from each checkpoint to the
-/// next; and, where the heap grew with the work -- in every round, each
-/// round's gain one to four times the one before -- and no stack is kept,
-/// the [`SPREAD`] stacks that gained most.
+/// bytes grew in every round, the largest gain first; the descriptors of
+/// each kind and stack of which a later checkpoint's list holds more than
+/// the first; the threads where their count grew from each checkpoint to
+/// the next; and, where the heap grew with the work -- in every round,
+/// each round's gain one to four times the one before -- and no stack is
+/// kept, the [`SPREAD`] stacks that gained most. Beside it, the
+/// descriptors the first checkpoint's list holds past `one_life`, the list
+/// after the work's first unit.
 #[must_use]
-pub fn judged(checkpoints: Vec<Checkpoint>, rounds: &[Census]) -> Retention {
+pub fn judged(
+    one_life: &[Descriptor],
+    checkpoints: Vec<Checkpoint>,
+    rounds: &[Census],
+) -> Retention {
     // A stack's gains, round by round; its kinds' records together, since
     // a block that is reached otherwise at the next search is still kept.
     let mut gains: BTreeMap<&[String], (Vec<i64>, Vec<i64>)> = BTreeMap::new();
@@ -690,19 +910,26 @@ pub fn judged(checkpoints: Vec<Checkpoint>, rounds: &[Census]) -> Retention {
         Vec::new()
     };
     let mut kept: Vec<Kept> = every_round.into_iter().map(Kept::Memory).collect();
-    let grew =
-        |counts: &[usize]| counts.len() > 1 && counts.windows(2).all(|pair| pair[1] > pair[0]);
-    let descriptors: Vec<usize> = checkpoints.iter().map(|point| point.descriptors).collect();
-    if grew(&descriptors) {
-        kept.push(Kept::Descriptors(descriptors));
-    }
+    let lists: Vec<&[Descriptor]> = checkpoints
+        .iter()
+        .map(|checkpoint| checkpoint.descriptors.as_slice())
+        .collect();
+    kept.extend(
+        openings_past_the_first(&lists)
+            .into_iter()
+            .map(Kept::Descriptors),
+    );
+    let filled = lists
+        .first()
+        .map_or_default(|warm| openings_past_the_first(&[one_life, warm]));
     let threads: Vec<usize> = checkpoints.iter().map(|point| point.threads).collect();
-    if grew(&threads) {
+    if threads.len() > 1 && threads.windows(2).all(|pair| pair[1] > pair[0]) {
         kept.push(Kept::Threads(threads));
     }
     Retention {
         checkpoints,
         kept,
+        filled,
         spread,
     }
 }
@@ -722,19 +949,27 @@ impl Memcheck {
             .map_err(Error::Directory)
     }
 
-    /// What [`VALGRIND`] is told to run `program` under memcheck, observed:
-    /// its options, then `program`, after which the program's own
-    /// arguments follow. Memcheck reads no option but these -- no
-    /// `.valgrindrc`, no `VALGRIND_OPTS` -- searches no leak at the end, and
-    /// counts no use of an undefined value, which a search needs nothing
-    /// of; it keeps [`FRAMES`] frames of every allocation's stack, says
-    /// what it says to its log in the instrument's directory, and keeps
-    /// its gdbserver's pipes there.
+    /// What [`UNSHARE`] is told to run `program` under memcheck, observed,
+    /// in a user namespace of the test's own that maps the test's user and
+    /// group alone (the module's words): its own options, then
+    /// [`VALGRIND`] and memcheck's, then `program`, after which the
+    /// program's own arguments follow. Memcheck reads no option but these
+    /// -- no `.valgrindrc`, no `VALGRIND_OPTS` -- searches no leak at the
+    /// end, and counts no use of an undefined value, which a search needs
+    /// nothing of; it follows every descriptor the program opens, keeps
+    /// [`FRAMES`] frames of every allocation's stack, says what it says to
+    /// its log in the instrument's directory, and keeps its gdbserver's
+    /// pipes there.
     #[must_use]
-    pub fn words(&self, program: impl AsRef<OsStr>) -> Vec<OsString> {
+    fn words(&self, program: impl AsRef<OsStr>) -> Vec<OsString> {
         let mut words: Vec<OsString> = [
+            "--user",
+            "--map-current-user",
+            "--",
+            VALGRIND,
             "--tool=memcheck",
             "--command-line-only=yes",
+            "--track-fds=yes",
             "--leak-check=no",
             "--undef-value-errors=no",
             "--keep-stacktraces=alloc",
@@ -751,14 +986,23 @@ impl Memcheck {
     }
 
     /// The command of `program` under memcheck, as the testkit starts every
-    /// program ([`run::command`]), observed: [`Memcheck::words`], and
-    /// without [`SYMBOL_SERVERS`]. The program's arguments are the
-    /// caller's to add.
+    /// program ([`run::command`]), observed: [`UNSHARE`] told
+    /// `Memcheck::words`, and without [`SYMBOL_SERVERS`]. The program's
+    /// arguments are the caller's to add.
     #[must_use]
     pub fn command(&self, program: impl AsRef<OsStr>) -> Command {
-        let mut command = run::command(VALGRIND);
+        let mut command = run::command(UNSHARE);
         command.args(self.words(program)).env_remove(SYMBOL_SERVERS);
         command
+    }
+
+    /// [`Memcheck::command`] as a [`Run`], for a test that runs the
+    /// program to its end within a bound and reads what it said.
+    #[must_use]
+    pub fn run(&self, program: impl AsRef<OsStr>) -> Run {
+        Run::new(UNSHARE)
+            .args(self.words(program))
+            .env_remove(SYMBOL_SERVERS)
     }
 
     /// What memcheck has written to its log so far: what it said of the
@@ -769,18 +1013,19 @@ impl Memcheck {
     }
 
     /// The verdict on what the program of process `pid` -- started under
-    /// [`Memcheck::command`] or [`Memcheck::words`] -- keeps of `work`: done
-    /// `warm_up` times, [`LEAST_WARM_UP`] at the least, then in [`ROUNDS`] rounds, each
-    /// twice the one before, the heap searched and the descriptors and
-    /// threads counted after the warm-up and after each round (the
-    /// module's words). `work` is one unit of the program's work, done and
-    /// ended: a client connected and gone, a window opened and closed.
+    /// [`Memcheck::command`] -- keeps of `work`: done `warm_up` times,
+    /// [`LEAST_WARM_UP`] at the least, then in [`ROUNDS`] rounds, each twice
+    /// the one before, its threads counted, its open descriptors listed and its
+    /// heap searched after the warm-up and after each round (the module's
+    /// words), and its descriptors listed after the first unit as well. `work`
+    /// is one unit of the program's work, done and ended: a client connected
+    /// and gone, a window opened and closed.
     ///
     /// # Errors
     ///
-    /// [`Error`]: a search that could not be asked or read -- the program
-    /// ended, or `vgdb` could not reach it -- or a list of the kernel's
-    /// that could not be read.
+    /// [`Error`]: a question to memcheck that could not be asked or read --
+    /// the program ended, or `vgdb` could not reach it -- or the kernel's
+    /// list of its threads that could not be read.
     pub fn retention(
         &self,
         pid: u32,
@@ -788,12 +1033,14 @@ impl Memcheck {
         mut work: impl FnMut(),
     ) -> Result<Retention, Error> {
         let warm_up = warm_up.max(LEAST_WARM_UP);
-        for _ in 0..warm_up {
+        work();
+        let one_life = self.answered(VGDB, pid, Question::Descriptors, descriptors::read)?;
+        for _ in 1..warm_up {
             work();
         }
         // The first search counts from nothing; its summary alone is
         // asked, and every later search counts its changes from it.
-        let mut checkpoints = vec![self.checkpoint(pid, warm_up, "summary")?.0];
+        let mut checkpoints = vec![self.checkpoint(pid, warm_up, false)?.0];
         let mut done = warm_up;
         let mut rounds = Vec::new();
         for round in 0..ROUNDS {
@@ -802,24 +1049,25 @@ impl Memcheck {
                 work();
             }
             done += repetitions;
-            let (checkpoint, census) = self.checkpoint(pid, done, "full")?;
+            let (checkpoint, census) = self.checkpoint(pid, done, true)?;
             checkpoints.push(checkpoint);
             rounds.push(census);
         }
-        Ok(judged(checkpoints, &rounds))
+        Ok(judged(&one_life, checkpoints, &rounds))
     }
 
-    /// The program of `pid` after `repetitions`: its descriptors and threads
-    /// counted, then its heap searched, `full` or `summary`.
+    /// The program of `pid` after `repetitions`: its threads counted, its
+    /// open descriptors listed, then its heap searched, `full` or its
+    /// summary alone.
     fn checkpoint(
         &self,
         pid: u32,
         repetitions: u32,
-        detail: &str,
+        full: bool,
     ) -> Result<(Checkpoint, Census), Error> {
-        let descriptors = listed(pid, "fd", "descriptors")?;
-        let threads = listed(pid, "task", "threads")?;
-        let census = self.searched(pid, detail)?;
+        let threads = threads(pid)?;
+        let descriptors = self.answered(VGDB, pid, Question::Descriptors, descriptors::read)?;
+        let census = self.answered(VGDB, pid, Question::Search { full }, read)?;
         Ok((
             Checkpoint {
                 repetitions,
@@ -832,24 +1080,29 @@ impl Memcheck {
         ))
     }
 
-    /// The leak search of the program of `pid`, `full` or `summary`, every
-    /// kind of block, its changes counted from the search before.
-    fn searched(&self, pid: u32, detail: &str) -> Result<Census, Error> {
-        self.searched_by(VGDB, pid, detail)
-    }
-
-    /// [`Memcheck::searched`], asked by the `vgdb` at `vgdb`.
-    fn searched_by(&self, vgdb: &str, pid: u32, detail: &str) -> Result<Census, Error> {
+    /// What memcheck in the program of `pid` answers for `question`, asked
+    /// by the `vgdb` at `vgdb` and read by `reader`.
+    fn answered<T>(
+        &self,
+        vgdb: &str,
+        pid: u32,
+        question: Question,
+        reader: impl FnOnce(&str) -> Result<T, Unread>,
+    ) -> Result<T, Error> {
         let output = Run::new(vgdb)
             .args([
                 prefixed("--vgdb-prefix=", &self.pipes()),
                 format!("--pid={pid}").into(),
             ])
-            .args(["leak_check", detail, "reachable", "changed"])
+            .args(question.words())
             .timeout(Timeout::Start)
             .output()
-            .map_err(|source| Error::Asked { pid, source })?;
-        census_of(pid, &output, &self.said())
+            .map_err(|source| Error::Asked {
+                pid,
+                question,
+                source,
+            })?;
+        answer_of(pid, question, &output, &self.said(), reader)
     }
 
     /// Memcheck's log.
@@ -863,19 +1116,31 @@ impl Memcheck {
     }
 }
 
-/// The search `vgdb` answered for the program of `pid` with `output`, what
-/// memcheck had written to its `log` beside it for a refusal to say.
-fn census_of(pid: u32, output: &std::process::Output, log: &str) -> Result<Census, Error> {
+/// What `vgdb` answered for the program of `pid` to `question` with
+/// `output`, read by `reader`; what memcheck had written to its `log`
+/// beside it for a refusal to say.
+fn answer_of<T>(
+    pid: u32,
+    question: Question,
+    output: &std::process::Output,
+    log: &str,
+    reader: impl FnOnce(&str) -> Result<T, Unread>,
+) -> Result<T, Error> {
     let said = String::from_utf8_lossy(&output.stdout);
     if !output.status.success() {
         return Err(Error::Refused {
             pid,
+            question,
             status: output.status,
             said: format!("{said}{}", String::from_utf8_lossy(&output.stderr)),
             log: log.to_owned(),
         });
     }
-    read(&said).map_err(|source| Error::Unread { pid, source })
+    reader(&said).map_err(|source| Error::Unread {
+        pid,
+        question,
+        source,
+    })
 }
 
 /// An option of Valgrind's, `name` and then `path`.
@@ -885,21 +1150,16 @@ fn prefixed(name: &str, path: &std::path::Path) -> OsString {
     option
 }
 
-/// How many entries the kernel lists for process `pid` under `list`:
-/// `fd`, its descriptors, or `task`, its threads.
-fn listed(pid: u32, list: &str, named: &'static str) -> Result<usize, Error> {
-    std::fs::read_dir(format!("/proc/{pid}/{list}"))
+/// How many threads the kernel lists of process `pid` (`/proc/<pid>/task`).
+fn threads(pid: u32) -> Result<usize, Error> {
+    std::fs::read_dir(format!("/proc/{pid}/task"))
         .and_then(|entries| {
             entries
                 .map(|entry| entry.map(|_| ()))
                 .collect::<Result<Vec<()>, _>>()
         })
         .map(|entries| entries.len())
-        .map_err(|source| Error::Counted {
-            pid,
-            list: named,
-            source,
-        })
+        .map_err(|source| Error::Threads { pid, source })
 }
 
 #[cfg(test)]
@@ -908,8 +1168,8 @@ mod tests {
     use std::process::{ExitStatus, Output};
 
     use super::{
-        Census, Checkpoint, Error, Figure, Kept, Kind, Memcheck, Record, Retention, Site, Unread,
-        census_of, judged, least_squares, read, run,
+        Census, Checkpoint, Descriptor, Error, Figure, Kept, Kind, Memcheck, Opening, Question,
+        Record, Retention, Site, Unread, answer_of, descriptors, judged, least_squares, read, run,
     };
 
     /// A search's summary, its figures and their changes as memcheck
@@ -1120,13 +1380,27 @@ mod tests {
         }
     }
 
-    /// A checkpoint after `repetitions`, of `descriptors` and `threads`.
-    fn at(repetitions: u32, bytes: u64, descriptors: usize, threads: usize) -> Checkpoint {
+    /// A descriptor numbered `number`, a file's opened at `frame` alone.
+    fn opened(number: u32, frame: &str) -> Descriptor {
+        Descriptor {
+            number,
+            kind: "file descriptor".to_owned(),
+            on: format!("/dev/null {number}"),
+            frames: vec![frame.to_owned()],
+            inherited: false,
+        }
+    }
+
+    /// A checkpoint after `repetitions`, of `descriptors` -- each opened at
+    /// one place -- and `threads`.
+    fn at(repetitions: u32, bytes: u64, descriptors: u32, threads: usize) -> Checkpoint {
         Checkpoint {
             repetitions,
             bytes,
             blocks: 0,
-            descriptors,
+            descriptors: (0..descriptors)
+                .map(|number| opened(number, "open"))
+                .collect(),
             threads,
         }
     }
@@ -1175,7 +1449,7 @@ mod tests {
             at(16, 40, 20, 7),
             at(32, 80, 20, 7),
         ];
-        let retention = judged(checkpoints, &rounds);
+        let retention = judged(&[], checkpoints, &rounds);
         assert_eq!(
             retention.kept,
             [
@@ -1215,7 +1489,7 @@ mod tests {
             at(32, 140, 20, 7),
             at(64, 160, 20, 7),
         ];
-        let retention = judged(growing.clone(), &rounds);
+        let retention = judged(&[], growing.clone(), &rounds);
         assert_eq!(retention.kept, []);
         // The ten that gained most, the most first; none that gave back.
         let named: Vec<&str> = retention
@@ -1234,7 +1508,7 @@ mod tests {
         // A heap that grew in two rounds of three only: nothing named.
         let mut level = growing.clone();
         level[2].bytes = 120;
-        assert_eq!(judged(level, &rounds).spread, []);
+        assert_eq!(judged(&[], level, &rounds).spread, []);
         // A heap that grew in every round, but not with the work: a cache
         // filled in the first round, then a few bytes; a few bytes, then a
         // cache filled in the last; and gains that shrank.
@@ -1247,57 +1521,195 @@ mod tests {
             for (checkpoint, bytes) in checkpoints.iter_mut().zip(bytes) {
                 checkpoint.bytes = bytes;
             }
-            assert_eq!(judged(checkpoints, &rounds).spread, [], "{bytes:?}");
+            assert_eq!(judged(&[], checkpoints, &rounds).spread, [], "{bytes:?}");
         }
         // Gains that double as the rounds do, as a leak's: named.
         let mut doubling = growing.clone();
         for (checkpoint, bytes) in doubling.iter_mut().zip([100, 180, 340, 660]) {
             checkpoint.bytes = bytes;
         }
-        assert_eq!(judged(doubling, &rounds).spread.len(), 10);
+        assert_eq!(judged(&[], doubling, &rounds).spread.len(), 10);
         // A heap that grew in every round with a place kept: the place is
         // the verdict, nothing spread.
         let mut kept = rounds.clone();
         for census in &mut kept {
             census.records.push(gained("each", 64, 1));
         }
-        let retention = judged(growing, &kept);
+        let retention = judged(&[], growing, &kept);
         assert_eq!(retention.kept.len(), 1);
         assert_eq!(retention.spread, []);
     }
 
+    /// A checkpoint whose list holds, for each `(frame, count)`, `count`
+    /// descriptors opened at `frame`, and a descriptor given at the start.
+    fn listing(repetitions: u32, opened_at: &[(&str, u32)], threads: usize) -> Checkpoint {
+        let given = Descriptor {
+            number: 3,
+            kind: "file descriptor".to_owned(),
+            on: "/dev/null".to_owned(),
+            frames: Vec::new(),
+            inherited: true,
+        };
+        let mut numbers = 4..;
+        Checkpoint {
+            repetitions,
+            bytes: 0,
+            blocks: 0,
+            descriptors: std::iter::once(given)
+                .chain(opened_at.iter().flat_map(|(frame, count)| {
+                    (0..*count)
+                        .zip(numbers.by_ref())
+                        .map(|(_, number)| opened(number, frame))
+                        .collect::<Vec<_>>()
+                }))
+                .collect(),
+            threads,
+        }
+    }
+
     #[test]
-    fn descriptors_and_threads_are_kept_where_they_grew_at_every_checkpoint() {
+    fn descriptors_past_the_first_list_and_threads_that_grew_at_every_checkpoint_are_kept() {
+        // Error guessing over the shapes a list takes from checkpoint to
+        // checkpoint: one kept for each repetition; one opened once in the
+        // first round and kept; one kept in the first and the last round
+        // only, as a leak on an error does; one at a single checkpoint
+        // alone; one closed after the warm-up; and those the program was
+        // given and keeps.
         let grew = judged(
+            &[],
             vec![
-                at(2, 0, 10, 3),
-                at(4, 0, 11, 4),
-                at(8, 0, 13, 5),
-                at(16, 0, 17, 6),
+                listing(8, &[("closed", 2)], 3),
+                listing(
+                    16,
+                    &[("each", 8), ("once", 1), ("some", 1), ("closed", 1)],
+                    4,
+                ),
+                listing(
+                    32,
+                    &[("each", 24), ("once", 1), ("some", 1), ("single", 1)],
+                    5,
+                ),
+                listing(64, &[("each", 56), ("once", 1), ("some", 2)], 6),
             ],
             &[],
         );
+        let kept: Vec<(&str, &[usize])> = grew
+            .kept
+            .iter()
+            .filter_map(|kept| match kept {
+                Kept::Descriptors(opening) => {
+                    Some((opening.frames[0].as_str(), opening.counts.as_slice()))
+                }
+                _ => None,
+            })
+            .collect();
         assert_eq!(
-            grew.kept,
+            kept,
             [
-                Kept::Descriptors(vec![10, 11, 13, 17]),
-                Kept::Threads(vec![3, 4, 5, 6])
+                ("each", &[0, 8, 24, 56][..]),
+                ("once", &[0, 1, 1, 1][..]),
+                ("single", &[0, 0, 1, 0][..]),
+                ("some", &[0, 1, 1, 2][..]),
             ]
         );
-        // Once level: a descriptor that came and went, a thread pool that
-        // filled in the first round.
+        // Each named with what the last of them listed at the last
+        // checkpoint is open on, and its kind.
+        assert_eq!(
+            grew.kept[0],
+            Kept::Descriptors(Opening {
+                kind: "file descriptor".to_owned(),
+                on: "/dev/null 59".to_owned(),
+                frames: vec!["each".to_owned()],
+                counts: vec![0, 8, 24, 56],
+            })
+        );
+        assert_eq!(grew.kept[4], Kept::Threads(vec![3, 4, 5, 6]));
+        assert_eq!(grew.kept.len(), 5);
+        // One stack's descriptors of two kinds are two places.
+        let mut socket = listing(16, &[], 3);
+        socket.descriptors.push(Descriptor {
+            kind: "AF_UNIX socket".to_owned(),
+            ..opened(4, "open")
+        });
+        let file = listing(32, &[("open", 1)], 3);
+        let kinds = judged(&[], vec![listing(8, &[("open", 1)], 3), socket, file], &[]);
+        assert_eq!(kinds.kept.len(), 1, "{kinds}");
+        assert!(
+            matches!(&kinds.kept[0], Kept::Descriptors(opening)
+                if opening.kind == "AF_UNIX socket" && opening.counts == [0, 1, 0]),
+            "{kinds}"
+        );
+        // Lists as the first, and a thread pool that filled in the first round.
         let level = judged(
+            &[],
             vec![
-                at(2, 0, 10, 3),
-                at(4, 0, 11, 9),
-                at(8, 0, 11, 9),
-                at(16, 0, 12, 9),
+                listing(2, &[("open", 2)], 3),
+                listing(4, &[("open", 2)], 9),
+                listing(8, &[("open", 2)], 9),
+                listing(16, &[("open", 2)], 9),
             ],
             &[],
         );
         assert_eq!(level.kept, []);
-        // One checkpoint is no slope.
-        assert_eq!(judged(vec![at(2, 0, 10, 3)], &[]).kept, []);
+        // One checkpoint is no comparison and no slope.
+        assert_eq!(
+            judged(&[], vec![listing(2, &[("open", 1)], 3)], &[]).kept,
+            []
+        );
+    }
+
+    #[test]
+    fn descriptors_the_warm_up_s_list_holds_past_one_life_s_are_said_beside_the_verdict() {
+        // After one life: one opened at "each", one at "cache", one at
+        // "flight". After the warm-up: eight at "each", as one kept for
+        // each life; three at "cache", as a cache bounded at three; none
+        // at "flight", let go; and one at "late", opened once by a later
+        // life. Each later list as the warm-up's: nothing is kept.
+        let one_life = listing(1, &[("each", 1), ("cache", 1), ("flight", 1)], 3).descriptors;
+        let warm = &[("each", 8), ("cache", 3), ("late", 1)];
+        let retention = judged(
+            &one_life,
+            vec![
+                listing(8, warm, 3),
+                listing(16, warm, 3),
+                listing(32, warm, 3),
+                listing(64, warm, 3),
+            ],
+            &[],
+        );
+        assert_eq!(retention.kept, [], "{retention}");
+        let filled: Vec<(&str, &[usize])> = retention
+            .filled
+            .iter()
+            .map(|opening| (opening.frames[0].as_str(), opening.counts.as_slice()))
+            .collect();
+        assert_eq!(
+            filled,
+            [
+                ("cache", &[1, 3][..]),
+                ("each", &[1, 8][..]),
+                ("late", &[0, 1][..]),
+            ]
+        );
+        // Said with their stacks, to be looked at.
+        let said = retention.to_string();
+        assert!(
+            said.contains(
+                "held after the warm-up past one life, to be looked at: descriptors, [1, 3] \
+                 open, of the kind file descriptor -- the last on \"/dev/null 14\" --, \
+                 opened\n    cache\n"
+            ),
+            "{said}"
+        );
+        // The same lists after one life and after the warm-up: nothing
+        // said; and no checkpoint, nothing to hold it to.
+        let level = judged(
+            &one_life,
+            vec![listing(8, &[("each", 1), ("cache", 1), ("flight", 1)], 3)],
+            &[],
+        );
+        assert_eq!(level.filled, [], "{level}");
+        assert_eq!(judged(&one_life, Vec::new(), &[]).filled, []);
     }
 
     #[test]
@@ -1310,6 +1722,7 @@ mod tests {
                 at(32, 3800, 0, 0),
             ],
             kept: Vec::new(),
+            filled: Vec::new(),
             spread: Vec::new(),
         };
         assert_eq!(retention.slope(), Some(100.0));
@@ -1330,9 +1743,15 @@ mod tests {
                     bytes: vec![64],
                     blocks: vec![1],
                 }),
-                Kept::Descriptors(vec![5, 6]),
+                Kept::Descriptors(Opening {
+                    kind: "AF_UNIX socket".to_owned(),
+                    on: "/run/wayland-1".to_owned(),
+                    frames: vec!["accept4".to_owned()],
+                    counts: vec![0, 1],
+                }),
                 Kept::Threads(vec![2, 3]),
             ],
+            filled: Vec::new(),
             spread: Vec::new(),
         };
         let said = retention.to_string();
@@ -1351,13 +1770,16 @@ mod tests {
         assert!(!said.contains("frame 16"), "{said}");
         assert!(
             said.ends_with(
-                "kept in every round: descriptors, [5, 6]\nkept in every round: threads, [2, 3]\n"
+                "kept: descriptors, [0, 1] open, of the kind AF_UNIX socket -- the last on \
+                 \"/run/wayland-1\" --, opened\n    accept4\n\
+                 kept in every round: threads, [2, 3]\n"
             ),
             "{said}"
         );
         let nothing = Retention {
             checkpoints: vec![at(1, 100, 5, 2)],
             kept: Vec::new(),
+            filled: Vec::new(),
             spread: Vec::new(),
         };
         assert!(nothing.to_string().ends_with(
@@ -1368,6 +1790,7 @@ mod tests {
         let spread = Retention {
             checkpoints: vec![at(1, 100, 5, 2), at(2, 108, 5, 2)],
             kept: Vec::new(),
+            filled: Vec::new(),
             spread: vec![Site {
                 frames: vec!["spread".to_owned()],
                 bytes: vec![0, 8, 0],
@@ -1411,9 +1834,15 @@ mod tests {
                     bytes: vec![64],
                     blocks: vec![1],
                 }),
-                Kept::Descriptors(vec![5, 6]),
+                Kept::Descriptors(Opening {
+                    kind: "AF_UNIX socket".to_owned(),
+                    on: "/run/wayland-1".to_owned(),
+                    frames: vec!["accept4".to_owned()],
+                    counts: vec![0, 1],
+                }),
                 Kept::Threads(vec![2, 3]),
             ],
+            filled: Vec::new(),
             spread: vec![Site {
                 frames: vec!["spread".to_owned()],
                 bytes: vec![0, 8, 0],
@@ -1444,17 +1873,32 @@ mod tests {
     }
 
     #[test]
-    fn a_vgdb_that_cannot_be_run_is_said_with_the_process_it_was_to_ask() {
+    fn a_vgdb_that_cannot_be_run_is_said_with_the_process_and_the_question() {
         let memcheck = Memcheck::new().expect("its directory");
-        let asked = memcheck.searched_by("/nonexistent/vgdb", 7, "summary");
-        assert!(
-            matches!(asked, Err(Error::Asked { pid: 7, .. })),
-            "{asked:?}"
-        );
+        for question in [Question::Search { full: false }, Question::Descriptors] {
+            let asked = memcheck.answered("/nonexistent/vgdb", 7, question, descriptors::read);
+            assert!(
+                matches!(asked, Err(Error::Asked { pid: 7, question: asked, .. }) if asked == question),
+                "{asked:?}"
+            );
+        }
     }
 
     #[test]
-    fn memcheck_is_told_its_options_its_log_and_its_pipes_then_the_program() {
+    fn each_question_is_told_vgdb_in_memcheck_s_words() {
+        assert_eq!(
+            Question::Search { full: true }.words(),
+            ["leak_check", "full", "reachable", "changed"]
+        );
+        assert_eq!(
+            Question::Search { full: false }.words(),
+            ["leak_check", "summary", "reachable", "changed"]
+        );
+        assert_eq!(Question::Descriptors.words(), ["v.info", "open_fds"]);
+    }
+
+    #[test]
+    fn memcheck_is_told_in_a_namespace_of_the_test_s_own_its_options_its_log_and_its_pipes() {
         let memcheck = Memcheck::new().expect("its directory");
         let words: Vec<String> = memcheck
             .words("/usr/bin/true")
@@ -1465,8 +1909,13 @@ mod tests {
         assert_eq!(
             words,
             [
+                "--user".to_owned(),
+                "--map-current-user".to_owned(),
+                "--".to_owned(),
+                "/usr/bin/valgrind".to_owned(),
                 "--tool=memcheck".to_owned(),
                 "--command-line-only=yes".to_owned(),
+                "--track-fds=yes".to_owned(),
                 "--leak-check=no".to_owned(),
                 "--undef-value-errors=no".to_owned(),
                 "--keep-stacktraces=alloc".to_owned(),
@@ -1476,6 +1925,15 @@ mod tests {
                 format!("--vgdb-prefix={directory}/vgdb"),
                 "/usr/bin/true".to_owned(),
             ]
+        );
+        let command = memcheck.command("/usr/bin/true");
+        assert_eq!(command.get_program(), "/usr/bin/unshare");
+        assert_eq!(command.get_args().count(), words.len());
+        assert!(
+            command
+                .get_envs()
+                .any(|(key, value)| key == "DEBUGINFOD_URLS" && value.is_none()),
+            "the symbol servers removed"
         );
         // Nothing said yet: no log.
         assert_eq!(memcheck.said(), "");
@@ -1492,18 +1950,42 @@ mod tests {
     }
 
     #[test]
-    fn vgdb_s_answer_is_the_search_it_said_a_refusal_with_memcheck_s_log_or_none() {
-        let census = census_of(7, &answered(0, SUMMARY, "sending command"), "").expect("a search");
+    fn vgdb_s_answer_is_what_it_said_read_a_refusal_with_memcheck_s_log_or_none() {
+        let search = Question::Search { full: true };
+        let census = answer_of(
+            7,
+            search,
+            &answered(0, SUMMARY, "sending command"),
+            "",
+            read,
+        )
+        .expect("a search");
         assert_eq!(census.blocks.change, 4);
+        let listed = answer_of(
+            7,
+            Question::Descriptors,
+            &answered(
+                0,
+                "==7== FILE DESCRIPTORS: 4 open (3 std) .\nOpen file descriptor 3: /dev/null\n",
+                "sending command",
+            ),
+            "",
+            descriptors::read,
+        )
+        .expect("a list");
+        assert_eq!(listed.len(), 1);
         // vgdb that found no program under memcheck: what it said on both
         // streams, and what memcheck logged.
-        let refused = census_of(
+        let refused = answer_of(
             7,
+            Question::Descriptors,
             &answered(1, "", "vgdb error: no FIFO found matching pid 7\n"),
             "==7== Memcheck, a memory error detector\n",
+            descriptors::read,
         );
         let Err(Error::Refused {
             pid,
+            question,
             status,
             said,
             log,
@@ -1512,41 +1994,61 @@ mod tests {
             panic!("{refused:?}");
         };
         assert_eq!(pid, 7);
+        assert_eq!(question, Question::Descriptors);
         assert_eq!(status.code(), Some(1));
         assert_eq!(said, "vgdb error: no FIFO found matching pid 7\n");
         assert_eq!(log, "==7== Memcheck, a memory error detector\n");
-        // A tool that knows no leak search answers, but with none.
-        let unread = census_of(
+        // A tool that knows no leak search answers, but with none; one
+        // started without following descriptors answers with no list.
+        let unread = answer_of(
             7,
+            search,
             &answered(0, "command 'leak_check' not recognised\n", ""),
             "",
+            read,
         );
         assert!(
             matches!(
                 unread,
                 Err(Error::Unread {
                     pid: 7,
+                    question: Question::Search { full: true },
                     source: Unread::Unsummed
                 })
             ),
             "{unread:?}"
         );
-    }
-
-    #[test]
-    fn a_process_the_kernel_lists_nothing_of_is_said_uncounted() {
-        // Process 0 is none: the kernel lists no descriptors of it.
-        let memcheck = Memcheck::new().expect("its directory");
-        let uncounted = memcheck.retention(0, 1, || {});
+        let untracked = answer_of(
+            7,
+            Question::Descriptors,
+            &answered(
+                0,
+                "Valgrind must be started with --track-fds=[yes|all] to show open fds\n",
+                "",
+            ),
+            "",
+            descriptors::read,
+        );
         assert!(
             matches!(
-                uncounted,
-                Err(Error::Counted {
-                    pid: 0,
-                    list: "descriptors",
+                untracked,
+                Err(Error::Unread {
+                    question: Question::Descriptors,
+                    source: Unread::Headless,
                     ..
                 })
             ),
+            "{untracked:?}"
+        );
+    }
+
+    #[test]
+    fn a_process_the_kernel_lists_no_threads_of_is_said_uncounted() {
+        // Process 0 is none: the kernel lists no threads of it.
+        let memcheck = Memcheck::new().expect("its directory");
+        let uncounted = memcheck.checkpoint(0, 1, false);
+        assert!(
+            matches!(uncounted, Err(Error::Threads { pid: 0, .. })),
             "{uncounted:?}"
         );
     }
@@ -1558,6 +2060,7 @@ mod tests {
             Error::Directory(gone()),
             Error::Asked {
                 pid: 7,
+                question: Question::Search { full: false },
                 source: run::Error::NotStarted {
                     ran: "vgdb".to_owned(),
                     source: gone(),
@@ -1565,17 +2068,31 @@ mod tests {
             },
             Error::Refused {
                 pid: 7,
+                question: Question::Search { full: true },
                 status: ExitStatus::from_raw(1 << 8),
                 said: "no FIFO".to_owned(),
                 log: "==7== Memcheck".to_owned(),
             },
             Error::Unread {
                 pid: 7,
+                question: Question::Search { full: true },
                 source: Unread::Unsummed,
             },
-            Error::Counted {
+            Error::Asked {
                 pid: 7,
-                list: "threads",
+                question: Question::Descriptors,
+                source: run::Error::NotStarted {
+                    ran: "vgdb".to_owned(),
+                    source: gone(),
+                },
+            },
+            Error::Unread {
+                pid: 7,
+                question: Question::Descriptors,
+                source: Unread::Headless,
+            },
+            Error::Threads {
+                pid: 7,
                 source: gone(),
             },
         ]
@@ -1589,7 +2106,9 @@ mod tests {
                 "vgdb could not ask process 7 for a leak search",
                 "vgdb asked process 7 for a leak search and ended exit status: 1: no FIFO; \
                  memcheck's log: ==7== Memcheck",
-                "process 7's leak search could not be read",
+                "what process 7 answered for a leak search could not be read",
+                "vgdb could not ask process 7 for its open descriptors",
+                "what process 7 answered for its open descriptors could not be read",
                 "process 7's threads could not be counted",
             ]
         );
@@ -1603,6 +2122,16 @@ mod tests {
                 text: "lost".to_owned(),
             },
             Unread::Unsummed,
+            Unread::Descriptor {
+                line: 4,
+                text: "Open 5".to_owned(),
+            },
+            Unread::Head {
+                line: 1,
+                text: "FILE DESCRIPTORS: many".to_owned(),
+            },
+            Unread::Headless,
+            Unread::Miscounted { said: 3, listed: 2 },
         ]
         .iter()
         .map(ToString::to_string)
@@ -1613,6 +2142,10 @@ mod tests {
                 "line 2: \"8 bytes\" is no loss record of a search that counts changes",
                 "line 3: \"lost\" is no line of a leak summary that counts changes",
                 "the text has no leak summary: memcheck ends every leak search with one",
+                "line 4: \"Open 5\" is no open descriptor memcheck lists",
+                "line 1: \"FILE DESCRIPTORS: many\" is no head of a list of open descriptors",
+                "the text has no head of a list of open descriptors: memcheck begins every one so",
+                "the list's head says 3 descriptors past the standard three, and it lists 2",
             ]
         );
     }
