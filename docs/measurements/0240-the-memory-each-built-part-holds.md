@@ -392,4 +392,22 @@ of few: of every unit that stopped on the vaulted machine in the run of
 alike. The vaulted machine's receiver, started by a probe of its port
 and ended at once, says none, and the vaulted machine and the gateway,
 which nobody pushes a version, no longer count a push among their parts:
-a push is judged where one is made, on the pushed machine.
+a push is judged where one is made, on the pushed machine -- where at
+present it is read in few runs (below).
+
+The pushed machine's receivers say their line only at times: systemd
+writes it at its default level where a unit used more than a second of
+processor time, held 64 MiB, or read or wrote a mebibyte of a disk it
+counts, and a receiver holds 2.6 MiB and counts no disk: its processor
+time alone, near a second, decides. Of four runs of one image on
+2026-12-26 -- QA's effect stage's and three more -- one said both
+receivers' peaks (2,726,298 and 2,621,440 bytes, within the share), the
+other three said none. The template's slice said one in every run: it
+summed the processor time of every instance, the probes of the
+receiver's claims among them. **A push is therefore at present not read
+in most runs, and nothing holds it to its share there**: the pushed run
+no longer requires a push to say a peak, and judges it only in a run
+where its receivers say one. Its share stays the one measured above,
+from the slices of 2026-12-24. Block pushpeak closes this, by reading a
+push's units wherever they run rather than from what systemd chooses to
+say on the console.

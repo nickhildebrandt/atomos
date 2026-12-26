@@ -18,7 +18,7 @@
 use std::io::{Read as _, Write as _};
 use std::net::TcpStream;
 
-use atomos_config::requirements::{KEYRING, PUSHES, SLOT_WRITTEN};
+use atomos_config::requirements::{KEYRING, SLOT_WRITTEN};
 use atomos_cryptography::tls::admission::Asked;
 use atomos_cryptography::tls::{Pin, Pinned, Uninterrupted};
 use atomos_testkit::qemu::{plain, workspace};
@@ -73,11 +73,16 @@ fn a_machine_a_generation_behind_is_pushed_each_barrier_and_each_marked_good_fir
     // What each unit held at most as it stopped, the writer of each push
     // among them, which the reboot after it ends: within what the
     // requirements count each part by (measurement 0240).
-    // What a push runs ended before any readout, said on the console alone.
+    // What a push runs ended before any readout, said on the console alone,
+    // and only where a unit used more than a second of processor time: a
+    // push's receiver, which holds 2.6 MiB and writes no disk, says it in
+    // some runs and not in others, and is judged only where it says it:
+    // in most runs a push is not read at all, until block pushpeak reads
+    // its units where they run (measurement 0240, amended 2026-12-26).
     every_part_within_its_share(
         &held_as_its_units_stopped(&said, "pushed"),
         "pushed",
-        &[KEYRING, PUSHES, SLOT_WRITTEN],
+        &[KEYRING, SLOT_WRITTEN],
         // The UKI the writer stages, whole: the test's, which it pushes.
         std::fs::metadata(&update.image)
             .expect("the UKI pushed")
