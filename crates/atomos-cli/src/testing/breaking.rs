@@ -231,7 +231,7 @@ fn each_from_a_network(
         let came = unless_unbroken(unbroken, id, || {
             broken_from_a_network(image, prober, (id, horizons.contains(id)))
         })?;
-        let line = report::broken_line(id, origin, &came);
+        let line = report::broken_line(&claimed(id, origin, came));
         if let Some(told) = broken_told(&line) {
             output.outcome(told.outcome, &counting.next(&told.what), &told.why);
         }
@@ -276,15 +276,20 @@ pub(super) const A_TEST: Duration = Duration::from_mins(11);
 const WHILE_BROKEN: Duration = Duration::from_secs(10);
 const ONCE_MENDED: Duration = Duration::from_secs(45);
 
+/// What the prober answered a claim, each the answer's line: while it
+/// was broken, and once it was mended -- none where it was not asked.
+type Answered = (Option<String>, Option<String>);
+
 /// The claim `id`, which the prober asks, broken by the image, asked by the
-/// prober -- it must fail -- mended, and asked again -- it must hold. A
-/// certificate held to a `horizon` is asked beyond it first, one second past
-/// the last instant it lasts, where its horizon must fail ([`beyond`]).
+/// prober -- it must fail -- mended, and asked again -- it must hold -- and
+/// what the prober answered each time. A certificate held to a `horizon` is
+/// asked beyond it first, one second past the last instant it lasts, where
+/// its horizon must fail ([`beyond`]).
 fn broken_from_a_network(
     image: &mut qemu::Running,
     prober: &mut qemu::Running,
     (id, horizon): (&str, bool),
-) -> Result<Broken, Error> {
+) -> Result<(Broken, Answered), Error> {
     if horizon && let Some(came) = beyond(&asked_once_more(prober, "beyond", id)?) {
         return Ok(came);
     }
@@ -292,38 +297,81 @@ fn broken_from_a_network(
         report::done(line, "broke", id).is_some()
     })?;
     if let Some(Err(why)) = report::done(&broke, "broke", id) {
-        // A breaker that would not run is wrong; a claim with none says why.
-        return Ok(match why.strip_prefix(NOT_BROKEN) {
-            Some(_) => Broken::Unmended(why),
-            None => Broken::None(why),
-        });
+        return Ok(unbroken_by(why));
     }
     let broken = asked_until(prober, id, WHILE_BROKEN, false)?;
     let mended = image.told(&format!("mend {id}"), ONE, |line| {
         report::done(line, "mended", id).is_some()
     })?;
     if let Some(Err(why)) = report::done(&mended, "mended", id) {
-        return Ok(Broken::Unmended(format!("it could not be mended: {why}")));
+        return Ok(unmendable(&why, broken.1));
     }
-    let again = asked_until(prober, id, ONCE_MENDED, true)?;
-    Ok(match (broken, again) {
+    Ok(came_out(
+        broken,
+        asked_until(prober, id, ONCE_MENDED, true)?,
+    ))
+}
+
+/// A claim whose breaker would not run, `why` as the image's daemon said:
+/// a breaker that is wrong, or a claim with none, which says why -- asked
+/// nothing.
+fn unbroken_by(why: String) -> (Broken, Answered) {
+    let came = match why.strip_prefix(NOT_BROKEN) {
+        Some(_) => Broken::Unmended(why),
+        None => Broken::None(why),
+    };
+    (came, (None, None))
+}
+
+/// A claim broken and asked -- `asked` the prober's line -- that could not
+/// be mended, `why`.
+fn unmendable(why: &str, asked: String) -> (Broken, Answered) {
+    let came = Broken::Unmended(format!("it could not be mended: {why}"));
+    (came, (Some(asked), None))
+}
+
+/// How a claim came out of being broken: why it failed while `broken` and
+/// once mended (`again`) -- none where it held -- each beside the prober's
+/// line ([`asked_until`]).
+fn came_out(
+    (broken, asked): (Option<String>, String),
+    (again, mended): (Option<String>, String),
+) -> (Broken, Answered) {
+    let came = match (broken, again) {
         (_, Some(why)) => Broken::Unmended(format!("it does not hold again: {why}")),
         (None, None) => Broken::Held("it held while it was broken".to_owned()),
         (Some(why), None) => Broken::Failed(why),
-    })
+    };
+    (came, (Some(asked), Some(mended)))
+}
+
+/// The breaking run's claim `id` from `origin`, as it `came` out, with what
+/// the prober answered it.
+fn claimed(id: &str, origin: &str, came: (Broken, Answered)) -> BrokenClaim {
+    let (broken, (asked, mended)) = came;
+    BrokenClaim {
+        id: id.to_owned(),
+        origin: origin.to_owned(),
+        broken,
+        asked,
+        mended,
+    }
 }
 
 /// What `broken` makes of claim `id`, unless the run leaves it unbroken:
-/// answered, and not broken again, where `unbroken` says so.
+/// answered, and not broken again -- nor asked -- where `unbroken` says so.
 fn unless_unbroken(
     unbroken: &BTreeMap<String, String>,
     id: &str,
-    broken: impl FnOnce() -> Result<Broken, Error>,
-) -> Result<Broken, Error> {
+    broken: impl FnOnce() -> Result<(Broken, Answered), Error>,
+) -> Result<(Broken, Answered), Error> {
     match unbroken.get(id) {
-        Some(selector) => Ok(Broken::None(format!(
-            "answered, and not broken in this run: --unbroken {selector}"
-        ))),
+        Some(selector) => Ok((
+            Broken::None(format!(
+                "answered, and not broken in this run: --unbroken {selector}"
+            )),
+            (None, None),
+        )),
         None => broken(),
     }
 }
@@ -333,13 +381,13 @@ const NOT_BROKEN: &str = "it could not be broken: ";
 
 /// Ask the prober the claim `id` until it holds -- `holding` -- or fails, or
 /// `patience` is over: why it failed the last time it was asked, or nothing
-/// where it held.
+/// where it held, and the line it answered with that time.
 fn asked_until(
     prober: &mut qemu::Running,
     id: &str,
     patience: Duration,
     holding: bool,
-) -> Result<Option<String>, Error> {
+) -> Result<(Option<String>, String), Error> {
     let started = std::time::Instant::now();
     loop {
         let line = asked_once_more(prober, "ask", id)?;
@@ -349,7 +397,7 @@ fn asked_until(
             None => Some(format!("the prober said {line:?}")),
         };
         if why.is_none() == holding || started.elapsed() >= patience {
-            return Ok(why);
+            return Ok((why, line));
         }
         #[expect(
             clippy::disallowed_methods,
@@ -387,18 +435,20 @@ fn horizons(claims: &str) -> BTreeSet<String> {
 /// claim: nothing yet where its horizon failed, as it must -- the verb's
 /// own judgment, `within its horizon` -- and otherwise a breaker that is
 /// wrong: one that held, or failed for another reason, which shows nothing
-/// of the horizon.
-fn beyond(said: &str) -> Option<Broken> {
-    match report::answered(said, Speaker::Prober).map(|claim| claim.answer) {
-        Some(Answer::Failed(why)) if why.contains("within its horizon of") => None,
-        Some(Answer::Held) => Some(Broken::Held(
+/// of the horizon -- with `said`, what the prober answered beyond it.
+fn beyond(said: &str) -> Option<(Broken, Answered)> {
+    let came = match report::answered(said, Speaker::Prober).map(|claim| claim.answer) {
+        Some(Answer::Failed(why)) if why.contains("within its horizon of") => return None,
+        Some(Answer::Held) => Broken::Held(
             "its horizon held one second past the last instant its certificate lasts".to_owned(),
-        )),
-        Some(Answer::Failed(why) | Answer::Unasked(why) | Answer::Unbuilt(why)) => Some(
-            Broken::Unmended(format!("its horizon could not be asked beyond it: {why}")),
         ),
-        None => Some(Broken::Unmended(format!("the prober said {said:?}"))),
-    }
+        Some(Answer::Failed(why) | Answer::Unasked(why) | Answer::Unbuilt(why)) => {
+            Broken::Unmended(format!("its horizon could not be asked beyond it: {why}"))
+        }
+        None => Broken::Unmended(format!("the prober said {said:?}")),
+    };
+    // What it answered beyond its horizon is what it answered broken.
+    Some((came, (Some(said.to_owned()), None)))
 }
 
 /// The breaking run in a few rows (Q-239): how many claims failed while
@@ -462,17 +512,61 @@ mod tests {
     use atomos_output::{Output, Summary};
 
     use super::{
-        CONSOLE_WHILE_BROKEN, beyond, broken_summary, horizons, none_refused, to_break,
-        told_while_broken, unless_unbroken, while_broken,
+        CONSOLE_WHILE_BROKEN, beyond, broken_summary, came_out, claimed, horizons, none_refused,
+        to_break, told_while_broken, unbroken_by, unless_unbroken, unmendable, while_broken,
     };
     use crate::testing::report::{Broken, BrokenClaim};
 
     fn claim(id: &str, broken: Broken) -> BrokenClaim {
-        BrokenClaim {
-            id: id.to_owned(),
-            origin: format!("{id}:1"),
-            broken,
-        }
+        claimed(id, &format!("{id}:1"), (broken, (None, None)))
+    }
+
+    /// Verifies: REQ-TEST-850. Technique: partition. Oracle: specification (each way a claim the prober asks comes out, with the lines it answered while broken and once mended).
+    #[test]
+    fn each_way_a_claim_the_prober_asks_comes_out_keeps_what_it_answered() {
+        let asked = || "TESTD probed failed a:b [a:1]\tclosed".to_owned();
+        let mended = || "TESTD probed ok a:b [a:1]".to_owned();
+        assert_eq!(
+            came_out((Some("closed".to_owned()), asked()), (None, mended())),
+            (
+                Broken::Failed("closed".to_owned()),
+                (Some(asked()), Some(mended()))
+            )
+        );
+        assert_eq!(
+            came_out((None, asked()), (None, mended())).0,
+            Broken::Held("it held while it was broken".to_owned())
+        );
+        assert_eq!(
+            came_out((None, asked()), (Some("still closed".to_owned()), mended())).0,
+            Broken::Unmended("it does not hold again: still closed".to_owned())
+        );
+        assert_eq!(
+            unmendable("no unit", asked()),
+            (
+                Broken::Unmended("it could not be mended: no unit".to_owned()),
+                (Some(asked()), None)
+            )
+        );
+        let wrong = format!("{}nothing to stop", super::NOT_BROKEN);
+        assert_eq!(
+            unbroken_by(wrong.clone()),
+            (Broken::Unmended(wrong), (None, None))
+        );
+        assert_eq!(
+            unbroken_by("no breaker for it".to_owned()),
+            (Broken::None("no breaker for it".to_owned()), (None, None))
+        );
+        let claim = claimed("a:b", "a:1", came_out((None, asked()), (None, mended())));
+        assert_eq!(
+            (claim.id, claim.origin, claim.asked, claim.mended),
+            (
+                "a:b".to_owned(),
+                "a:1".to_owned(),
+                Some(asked()),
+                Some(mended())
+            )
+        );
     }
 
     #[test]
@@ -573,11 +667,18 @@ mod tests {
         let left = unless_unbroken(&unbroken, "a:one", || panic!("not broken"));
         assert_eq!(
             left.ok(),
-            Some(Broken::None(
-                "answered, and not broken in this run: --unbroken a:*".to_owned()
+            Some((
+                Broken::None("answered, and not broken in this run: --unbroken a:*".to_owned()),
+                (None, None)
             ))
         );
-        let failed = Broken::Failed("it found nothing".to_owned());
+        let failed = (
+            Broken::Failed("it found nothing".to_owned()),
+            (
+                Some("TESTD probed failed a:two [a:2]\tit found nothing".to_owned()),
+                Some("TESTD probed ok a:two [a:2]".to_owned()),
+            ),
+        );
         let broken = unless_unbroken(&unbroken, "a:two", || Ok(failed.clone()));
         assert_eq!(broken.ok(), Some(failed));
     }
@@ -634,14 +735,24 @@ mod tests {
             )),
             None
         );
-        assert!(matches!(beyond(&said("ok")), Some(Broken::Held(_))));
+        assert_eq!(
+            beyond(&said("ok")),
+            Some((
+                Broken::Held(
+                    "its horizon held one second past the last instant its certificate lasts"
+                        .to_owned()
+                ),
+                (Some(said("ok")), None)
+            ))
+        );
         assert!(matches!(
             beyond(&format!("{}\tnot asked: no wire is on lan", said("failed"))),
-            Some(Broken::Unmended(why)) if why.ends_with("not asked: no wire is on lan")
+            Some((Broken::Unmended(why), _)) if why.ends_with("not asked: no wire is on lan")
         ));
         assert!(matches!(
             beyond("TESTD probing"),
-            Some(Broken::Unmended(why)) if why == "the prober said \"TESTD probing\""
+            Some((Broken::Unmended(why), (Some(asked), None)))
+                if why == "the prober said \"TESTD probing\"" && asked == "TESTD probing"
         ));
     }
 

@@ -1637,8 +1637,9 @@ impl Addressed {
 }
 
 /// How the id of each of the operator's own tests begins (Q-186):
-/// `tests:<name>`.
-pub const OPERATORS_TEST: &str = "tests:";
+/// `tests:<name>` -- the test world's, which tells a case of a test's suite
+/// by it as well.
+pub const OPERATORS_TEST: &str = atomos_test_world::answer::OPERATORS_TEST;
 
 /// The id of the operator's own test `name`: `tests:<name>`.
 #[must_use]

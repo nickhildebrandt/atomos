@@ -484,6 +484,12 @@ consoles too only after a red one. It holds
   those of the machines `atomos test` starts, which it copies where every
   program the test runs is told (`ATOMOS_TEST_CONSOLES`,
   [the command's](cli.md#its-machines-consoles)), passed or failed;
+- `breakers/<n>-<name>`: what each breaker of a breaking run did, passed or
+  failed -- each claim's line of the run, with what it was answered while
+  broken and once mended ([the daemon's breaking
+  run](boot/testd.md#breaking-what-it-asked)) -- from every `breakers.log`
+  in the workspace: the harness's beside a machine's daemon's log, and
+  those `atomos test` copies with its consoles;
 - `left-out`: what did not fit, and why, or that no console was found.
 
 A record keeps at most 16 MiB, a console its first mebibyte and its last

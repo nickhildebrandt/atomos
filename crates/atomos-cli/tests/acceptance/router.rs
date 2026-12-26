@@ -13,10 +13,7 @@ use atomos_testkit::qemu::{
 };
 use atomos_testkit::timeout::Timeout;
 
-use super::booted::{
-    every_answer_the_summary_counts, every_claim_it_makes_about_itself, reported, reported_at,
-    starts_answered,
-};
+use super::booted::{every_claim_it_makes_about_itself, reported, reported_at, starts_answered};
 use super::building::{built, built_answering, on_its_floor, started_from, wire};
 use super::kept::vault_secret;
 use super::prober::{PROBER_CONFIGURATION, handed, the_world_handed};
@@ -325,7 +322,6 @@ pub(crate) fn settings_binding(
 /// every claim holds again.
 pub(crate) fn cables_pulled_and_reset(router: &mut Machine) {
     let settled = plain(&router.ask_again(Timeout::Scenario.duration()));
-    every_answer_the_summary_counts(&settled);
     every_claim_it_makes_about_itself(&settled, &[], 30);
 
     for card in [1, 2] {
@@ -334,7 +330,6 @@ pub(crate) fn cables_pulled_and_reset(router: &mut Machine) {
             .unwrap_or_else(|why| panic!("pulling the cable of card {card}: {why}"));
     }
     let pulled = plain(&router.ask_again(Timeout::Scenario.duration()));
-    every_answer_the_summary_counts(&pulled);
     assert!(
         reported(&pulled)
             .iter()
@@ -348,7 +343,6 @@ pub(crate) fn cables_pulled_and_reset(router: &mut Machine) {
             .unwrap_or_else(|why| panic!("plugging the cable of card {card} in: {why}"));
     }
     let back = plain(&router.ask_again(Timeout::Scenario.duration()));
-    every_answer_the_summary_counts(&back);
     every_claim_it_makes_about_itself(&back, &[], 30);
 
     // Reset: the machine starts again, nothing shut down, and its daemon

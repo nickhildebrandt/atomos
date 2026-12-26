@@ -27,6 +27,8 @@ use std::time::{Duration, Instant};
 
 use atomos_error::said;
 use atomos_syscall_process::replacement::{Existing, Name, moved};
+use atomos_test_world::answer::Speaker;
+use atomos_test_world::broken::Came;
 
 use crate::answer::{self, Answer};
 use crate::claim::{Claim, unescape};
@@ -919,12 +921,13 @@ enum Broken {
 }
 
 impl Broken {
-    fn word(&self) -> &'static str {
+    /// How it came out, as the breaking run's line says it.
+    const fn came(&self) -> Came {
         match self {
-            Self::Failed(_) => "failed",
-            Self::Held(_) => "held",
-            Self::Unmended(_) => "unmended",
-            Self::None(_) => "none",
+            Self::Failed(_) => Came::Failed,
+            Self::Held(_) => Came::Held,
+            Self::Unmended(_) => Came::Unmended,
+            Self::None(_) => Came::None,
         }
     }
 }
@@ -942,14 +945,17 @@ fn broken(
     patience: Patience,
     machine: systemd::Machine<'_>,
     ask: &dyn Fn(&Claim) -> Answer,
-) -> Broken {
+) -> (Broken, Asked) {
     let manager = machine.forget;
+    let unasked = |came| (came, Asked::default());
     let undo = match declared {
-        Some(Declared::Unbreakable(why)) => return Broken::None(why.clone()),
+        Some(Declared::Unbreakable(why)) => return unasked(Broken::None(why.clone())),
         Some(Declared::Commands { breaks, mends }) => {
             match systemd::forget_starts(manager).and_then(|()| scripted(breaks, mends.clone())) {
                 Ok(undo) => undo,
-                Err(why) => return Broken::Unmended(format!("it could not be broken: {why}")),
+                Err(why) => {
+                    return unasked(Broken::Unmended(format!("it could not be broken: {why}")));
+                }
             }
         }
         // A kind that says how and a breaking that does not work is a
@@ -961,18 +967,23 @@ fn broken(
             {
                 Ok(Ok(undo)) => undo,
                 Ok(Err(why)) => {
-                    return Broken::Unmended(format!("it could not be broken: {why}"));
+                    return unasked(Broken::Unmended(format!("it could not be broken: {why}")));
                 }
-                Err(why) => return Broken::None(why),
+                Err(why) => return unasked(Broken::None(why)),
             }
         }
     };
-    let failed = why_failed(asked_until((claim, ask), patience.breaking, |answer| {
-        !answer.holds()
-    }));
+    let (while_broken, took) =
+        asked_until((claim, ask), patience.breaking, |answer| !answer.holds());
+    let mut asked = Asked {
+        asked: Some(while_broken.line(Speaker::Machine, claim, (None, took))),
+        mended: None,
+    };
+    let failed = why_failed(while_broken);
     let mended = mend(undo, machine);
-    let again = asked_until((claim, ask), patience.mending, Answer::holds);
-    match (failed, mended, again) {
+    let (again, took) = asked_until((claim, ask), patience.mending, Answer::holds);
+    asked.mended = Some(again.line(Speaker::Machine, claim, (None, took)));
+    let came = match (failed, mended, again) {
         (_, Err(why), _) => Broken::Unmended(why),
         (_, Ok(()), Answer::Elsewhere(whose)) => {
             Broken::Unmended(format!("it is asked elsewhere now: {whose}"))
@@ -982,7 +993,17 @@ fn broken(
         }
         (None, Ok(()), _) => Broken::Held("it held while it was broken".to_owned()),
         (Some(why), Ok(()), _) => Broken::Failed(why),
-    }
+    };
+    (came, asked)
+}
+
+/// What a claim was answered as the breaking run asked it, each the
+/// answer's line: while it was broken, and once it was mended -- none
+/// where it was not asked, as a claim nothing broke.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+struct Asked {
+    asked: Option<String>,
+    mended: Option<String>,
 }
 
 /// Mend what `undo` puts back, begun with systemd's count of every unit's
@@ -1009,17 +1030,19 @@ fn why_failed(answer: Answer) -> Option<String> {
 }
 
 /// Ask `claim` as `ask` asks until `enough` is true of the answer, or
-/// `patience` is over: the last answer.
+/// `patience` is over: the last answer, and how long asking it took.
 fn asked_until(
     (claim, ask): (&Claim, &dyn Fn(&Claim) -> Answer),
     patience: Duration,
     enough: impl Fn(&Answer) -> bool,
-) -> Answer {
+) -> (Answer, Duration) {
     let started = Instant::now();
     loop {
+        let asking = Instant::now();
         let answer = ask(claim);
+        let took = asking.elapsed();
         if enough(&answer) || started.elapsed() >= patience {
-            return answer;
+            return (answer, took);
         }
         #[expect(
             clippy::disallowed_methods,
@@ -1048,8 +1071,11 @@ pub(crate) fn run_over(
     let unbroken: std::collections::BTreeSet<&str> = unbroken.lines().collect();
     let (mut failed, mut wrong, mut none) = (0usize, 0usize, 0usize);
     for (claim, _) in claims.iter().zip(held).filter(|(_, held)| **held) {
-        let came = if unbroken.contains(claim.id.as_str()) {
-            Broken::None("answered, and not broken in this run: --unbroken".to_owned())
+        let (came, asked) = if unbroken.contains(claim.id.as_str()) {
+            (
+                Broken::None("answered, and not broken in this run: --unbroken".to_owned()),
+                Asked::default(),
+            )
         } else {
             broken(
                 claim,
@@ -1073,13 +1099,17 @@ pub(crate) fn run_over(
                 why
             }
         };
-        let separator = if detail.is_empty() { "" } else { "\t" };
-        crate::said::line(&format!(
-            "TESTD broken {} {} [{}]{separator}{detail}",
-            came.word(),
-            claim.id,
-            claim.origin
-        ));
+        crate::said::line(
+            &atomos_test_world::broken::Broken {
+                came: came.came(),
+                id: claim.id.clone(),
+                origin: claim.origin.clone(),
+                why: detail.clone(),
+                asked: asked.asked,
+                mended: asked.mended,
+            }
+            .written(),
+        );
     }
     crate::said::line(&format!(
         "TESTD broken summary {failed} failed as they should, {wrong} did not, {none} without a \
@@ -1267,7 +1297,7 @@ mod tests {
     /// a test's pace, before a manager that forgets.
     fn quick(claim: &Claim, declared: Option<&Declared>) -> Broken {
         let manager = Manager::forgetting();
-        broken(claim, declared, QUICK, manager.machine(), &answer::about)
+        broken(claim, declared, QUICK, manager.machine(), &answer::about).0
     }
 
     fn scratch(name: &str) -> tempfile::TempDir {
@@ -1409,9 +1439,21 @@ mod tests {
             ..claim("command-succeeds", &["true"])
         };
         let manager = Manager::forgetting();
-        assert_eq!(
-            broken(&held, Some(&script), QUICK, manager.machine(), &importing),
-            Broken::Failed("broken".to_owned())
+        let (came, asked) = broken(&held, Some(&script), QUICK, manager.machine(), &importing);
+        assert_eq!(came, Broken::Failed("broken".to_owned()));
+        // What it was answered each time, as its lines say it.
+        let line = |verdict: &str| format!("TESTD {verdict} {} [{}]", held.id, held.origin);
+        assert!(
+            asked.asked.as_deref().is_some_and(|said| said
+                .starts_with(&format!("{}\tbroken\ttook=", line("failed")))),
+            "{asked:?}"
+        );
+        assert!(
+            asked
+                .mended
+                .as_deref()
+                .is_some_and(|said| said.starts_with(&format!("{}\t\ttook=", line("ok")))),
+            "{asked:?}"
         );
         assert_eq!(asks.get(), 2, "asked while broken and once mended");
         assert!(!imported.exists());
@@ -1729,7 +1771,8 @@ mod tests {
         let ask = |claim: &Claim| answer::about_in(claim, &accounts);
         // The breaker: with no list to take away, nothing is broken, and
         // the claim it breaks is said to be one whose breaker is wrong.
-        let Broken::Unmended(why) = broken(&claim, None, QUICK, manager.machine(), &ask) else {
+        let (Broken::Unmended(why), _) = broken(&claim, None, QUICK, manager.machine(), &ask)
+        else {
             panic!("a list taken away where there is none");
         };
         assert!(
@@ -1755,7 +1798,7 @@ mod tests {
         atomos_syscall::fs::setxattr(&path, crate::answer::ACL, &value)
             .expect("an access control list: a filesystem that keeps one");
         assert_eq!(
-            broken(&claim, None, QUICK, manager.machine(), &ask),
+            broken(&claim, None, QUICK, manager.machine(), &ask).0,
             Broken::Failed(format!("{said} has no access control list"))
         );
         let back =
@@ -2157,7 +2200,7 @@ mod tests {
 
         // The breaking run's: neither a script nor a kind's breaking begun.
         let manager = Manager::start(0);
-        let came = broken(
+        let (came, asked) = broken(
             &held,
             Some(&script),
             QUICK,
@@ -2165,14 +2208,19 @@ mod tests {
             &answer::about,
         );
         assert_eq!(came, Broken::Unmended(refused.to_owned()));
+        assert_eq!(
+            asked,
+            super::Asked::default(),
+            "nothing asked of a claim never broken"
+        );
         assert!(!marked.exists(), "its breaker was not run");
-        let came = broken(&held, None, QUICK, manager.machine(), &answer::about);
+        let (came, _) = broken(&held, None, QUICK, manager.machine(), &answer::about);
         assert_eq!(came, Broken::Unmended(refused.to_owned()));
         assert_eq!(std::fs::read_to_string(&path).expect("there"), "gw\n");
         // Broken, and refused before the mending: mended all the same, and
         // a breaker that is wrong.
         let manager = Manager::start(1);
-        let came = broken(&held, None, QUICK, manager.machine(), &answer::about);
+        let (came, _) = broken(&held, None, QUICK, manager.machine(), &answer::about);
         assert_eq!(
             came,
             Broken::Unmended("systemd did not forget its units' starts: Access denied".to_owned())

@@ -1,0 +1,10 @@
+TESTD booted efc59199-f2df-4303-a773-fde3c4152e48
+TESTD round 1
+TESTD ok identity:image_id [atomos.project.yaml: machines.name:15]		took=0
+TESTD failed system:hostname/live [hostname:4]	nothing in /etc/hostname matched "gw"	took=3
+TESTD failed <line 7>	unknown kind
+TESTD elsewhere net:peer [peers:2]	asked of the prober
+TESTD summary 1 answered, 2 failed, 1 elsewhere, 0 unbuilt
+TESTD probed round 1
+TESTD probed ok net:dns [resolver:3]		took=12
+TESTD probed summary 1 answered, 0 failed
