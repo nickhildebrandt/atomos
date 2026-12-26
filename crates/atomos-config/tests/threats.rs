@@ -16,8 +16,8 @@ use atomos_config::schema::location::Lookup;
 use atomos_config::threats::{Allowed, of};
 use atomos_feeds::feed::Feed;
 
-use common::projects::{alone, machine, on};
-use common::refusals::{expect_contradiction_on, expect_invalid_on};
+use common::projects::{alone, machine, named, on};
+use common::refusals::expect_invalid_on;
 
 /// The project of [`ROUTER`]: its domain, and the networks it serves and
 /// goes out by.
@@ -80,6 +80,19 @@ fn of_the_club(
 /// `gw`'s file `source`, a machine of [`OFFICE`].
 fn machine_read(source: &str) -> atomos_config::schema::Config {
     on(OFFICE, source).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+}
+
+/// [`OFFICE`] with the project's `allowances`, whose entries are `entries`:
+/// the blocks of a project the tests' machines are read on.
+fn office_allowing(entries: &str) -> String {
+    format!("{OFFICE}allowances:\n{entries}")
+}
+
+/// [`ROUTER`], a machine of [`OFFICE`] whose project lets through what
+/// `entries` say ([`office_allowing`]).
+fn router_allowing(entries: &str) -> atomos_config::schema::Config {
+    on(&office_allowing(entries), ROUTER)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
 /// `gw`, the one machine of a project that says nothing else, and its file
@@ -309,11 +322,10 @@ fn a_name_of_one_label_is_never_a_feed_s_and_is_not_passed() {
 
 #[test]
 fn an_allowance_is_read_with_its_reason_and_its_clients() {
-    let allowed = of(&machine_read(&format!(
-        "{ROUTER}  allowances:\n    - name: Files.Example.NET.\n      because: the firmware\n      \
-         networks: [lan]\n    - name: shared.example.net\n      \
-         because: the calendar\n"
-    )))
+    let allowed = of(&router_allowing(
+        "  - name: Files.Example.NET.\n    because: the firmware\n    networks: [lan]\n  - \
+         name: shared.example.net\n    because: the calendar\n",
+    ))
     .expect("protected")
     .allowed;
     assert_eq!(allowed.len(), 2);
@@ -330,50 +342,248 @@ fn an_allowance_is_read_with_its_reason_and_its_clients() {
     assert_eq!(networks.as_slice(), &["lan".to_owned()][..]);
     assert!(!allowed[0].everywhere());
     assert!(allowed[1].everywhere());
-    assert_eq!(allowed[0].at.line, 12);
+    // Its line in the project's file: after OFFICE's seven, and `allowances`.
+    assert_eq!(allowed[0].at.line, 9);
 }
 
 #[test]
 fn an_allowance_that_is_no_name_twice_or_without_a_reason_is_refused() {
-    let refused =
-        |allow: &str| expect_invalid_on(OFFICE, &format!("{ROUTER}  allowances:\n{allow}"));
-    let invalid = refused("    - name: com\n      because: a whole top-level domain\n");
-    assert_eq!(invalid.field, "dns.allowances.name");
+    let refused = |entries: &str| expect_invalid_on(&office_allowing(entries), ROUTER);
+    let invalid = refused("  - name: com\n    because: a whole top-level domain\n");
+    assert_eq!(invalid.field, "allowances.name");
     assert!(
         invalid.problem.contains("not a name a feed can list"),
         "{}",
         invalid.problem
     );
     let twice = refused(
-        "    - name: a.example.net\n      because: one\n    - name: A.example.net.\n      \
-         because: two\n",
+        "  - name: a.example.net\n    because: one\n  - name: A.example.net.\n    because: two\n",
     );
     assert!(
         twice.problem.contains("allowed already, at line"),
         "{}",
         twice.problem
     );
-    let silent = refused("    - name: a.example.net\n      because: \"  \"\n");
-    assert_eq!(silent.field, "dns.allowances.because");
-    let networks =
-        refused("    - name: a.example.net\n      because: one\n      networks: [lan, lan]\n");
-    assert_eq!(networks.field, "dns.allowances.networks");
+    let silent = refused("  - name: a.example.net\n    because: \"  \"\n");
+    assert_eq!(silent.field, "allowances.because");
+    let networks = refused("  - name: a.example.net\n    because: one\n    networks: [lan, lan]\n");
+    assert_eq!(networks.field, "allowances.networks");
 }
 
+/// The office with two routers, `gw` serving `lan` and `ap` serving
+/// `guests`, each asking upstream on its own way out, and the project's
+/// allowances `entries`.
+fn two_routers(entries: &str) -> String {
+    format!(
+        "domain: office.example.com\nnetworks:\n  - name: lan\n    range: 192.168.10.0/24\n    \
+         vlan: 10\n  - name: guests\n    range: 192.168.20.0/24\n    vlan: 20\n  - name: \
+         wan\n    internet: exposed\nallowances:\n{entries}name: office\nmachines:\n  - \
+         name: gw\n    instances: one\n  - name: ap\n    instances: one\n"
+    )
+}
+
+/// A router's file serving `network`, its way out `wan`.
+fn router_serving(network: &str) -> String {
+    format!(
+        "vault:\n  unlock: passphrase\nnetworks:\n  - network: {network}\n    role: \
+         provider\n  - network: wan\n    role: consumer\n    address: dhcp\ndns:\n  \
+         upstream: [9.9.9.9, 149.112.112.112]\n"
+    )
+}
+
+/// The machines of [`two_routers`] with `entries`, as assembled.
+fn routers_allowing(entries: &str) -> Result<Vec<atomos_config::schema::Config>, Error> {
+    atomos_config::recommended::by_name(
+        &two_routers(entries),
+        &[
+            ("gw", &router_serving("lan")),
+            ("ap", &router_serving("guests")),
+        ],
+    )
+}
+
+/// What `config` lets through: each name, and the networks it is for.
+fn allowed_on(config: &atomos_config::schema::Config) -> Vec<(String, Vec<String>)> {
+    of(config)
+        .expect("protected")
+        .allowed
+        .into_iter()
+        .map(|allowed| (allowed.name, allowed.networks))
+        .collect()
+}
+
+/// Verifies: S-FILE-2. Technique: decision-table. Oracle: specification.
 #[test]
-fn an_allowance_names_networks_the_machine_serves() {
-    let unserved = expect_contradiction_on(
-        OFFICE,
-        &format!(
-            "{ROUTER}  allowances:\n    - name: a.example.net\n      because: one\n      networks: [wan]\n"
-        ),
+fn a_project_s_allowance_holds_on_its_machines_for_the_networks_they_serve() {
+    // One for the clients of each network, one naming none, and one for
+    // `ap` alone -- its own lookups, as a machine's own allowance was
+    // before the allowances had their one home in the project.
+    let machines = routers_allowing(
+        "  - name: lan.example.net\n    because: the printers' vendor\n    networks: [lan]\n  \
+         - name: guests.example.net\n    because: the guests' portal\n    networks: \
+         [guests]\n  - name: every.example.net\n    because: the office's calendar\n  - \
+         name: own.example.net\n    because: the access point's firmware\n    machines: \
+         [ap]\n",
+    )
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let pair = |name: &str, networks: &[&str]| {
+        (
+            name.to_owned(),
+            networks
+                .iter()
+                .map(|&network| network.to_owned())
+                .collect::<Vec<_>>(),
+        )
+    };
+    assert_eq!(
+        allowed_on(named(&machines, "gw")),
+        [
+            pair("lan.example.net", &["lan"]),
+            pair("every.example.net", &[])
+        ]
     );
-    assert_eq!(unserved.primary.field, "dns.allowances.networks");
+    assert_eq!(
+        allowed_on(named(&machines, "ap")),
+        [
+            pair("guests.example.net", &["guests"]),
+            pair("every.example.net", &[]),
+            pair("own.example.net", &[]),
+        ]
+    );
+    // Let through on `ap`, and claimed on `gw` as let through by none of
+    // its zones: the narrowing, by the field that narrows it.
+    let claimed = |machine: &str| -> Vec<(String, String)> {
+        derive(named(&machines, machine))
+            .into_iter()
+            .filter(|claim| claim.id.starts_with("dns:threats/allows/own.example.net"))
+            .map(|claim| (claim.id, claim.origin.field))
+            .collect()
+    };
+    assert_eq!(
+        claimed("gw"),
+        [(
+            "dns:threats/allows/own.example.net/not-here".to_owned(),
+            "allowances.machines".to_owned()
+        )]
+    );
     assert!(
-        unserved.problem.contains("does not serve"),
-        "{}",
-        unserved.problem
+        claimed("ap")
+            .iter()
+            .all(|(id, _)| !id.ends_with("/not-here"))
+            && claimed("ap").len() >= 2,
+        "{:?}",
+        claimed("ap")
     );
+}
+
+/// An allowance narrowed to a machine that asks nobody upstream lets
+/// nothing through there: refused at the machine's name, whether the
+/// machine runs no resolver of its own or is a class of clients.
+///
+/// Verifies: S-REF-3. Technique: partition. Oracle: specification.
+#[test]
+fn an_allowance_narrowed_to_a_machine_that_asks_nobody_upstream_is_refused() {
+    // A class's devices are handed their addresses: `lan` hands them out
+    // for it, a line more before the allowance.
+    for (instances, file, handed, line) in [
+        (
+            "one",
+            "networks:\n  - network: lan\n    address: 192.168.10.5\n",
+            "",
+            14,
+        ),
+        (
+            "many",
+            "networks:\n  - network: lan\n",
+            "    dhcp: 192.168.10.100-192.168.10.250\n",
+            15,
+        ),
+    ] {
+        let project = two_routers(
+            "  - name: a.example.net\n    because: one\n    machines: [desk]\n",
+        )
+        .replace("    vlan: 10\n", &format!("    vlan: 10\n{handed}"))
+        .replace(
+            "  - name: ap\n    instances: one\n",
+            &format!(
+                "  - name: ap\n    instances: one\n  - name: desk\n    instances: {instances}\n"
+            ),
+        );
+        let read = atomos_config::recommended::by_name(
+            &project,
+            &[
+                ("gw", &router_serving("lan")),
+                ("ap", &router_serving("guests")),
+                ("desk", file),
+            ],
+        );
+        let Err(Error::Invalid(invalid)) = read else {
+            panic!("{instances}: {read:?}");
+        };
+        assert_eq!(invalid.field, "allowances.machines", "{instances}");
+        assert_eq!(invalid.location.line, line, "{instances}");
+        assert!(
+            invalid
+                .problem
+                .starts_with("a machine whose resolver asks no resolver upstream"),
+            "{instances}: {}",
+            invalid.problem
+        );
+    }
+}
+
+/// Verifies: S-REF-3. Technique: partition. Oracle: specification.
+#[test]
+fn an_allowance_no_machine_of_it_serves_the_clients_of_is_refused_at_its_line() {
+    let refused = |entries: &str| match routers_allowing(entries) {
+        Err(Error::Invalid(invalid)) => invalid,
+        other => panic!("{entries}: {other:?}"),
+    };
+    // `wan`'s clients ask a resolver of somebody else's; `lan`'s, `gw`'s,
+    // which the allowance does not hold on; `dmz` and `branch` are not the
+    // project's. Each at line 14, the allowance's third.
+    for (entries, field, line, problem) in [
+        (
+            "  - name: a.example.net\n    because: one\n    networks: [wan]\n",
+            "allowances.networks",
+            14,
+            "a network no machine the allowance holds on serves",
+        ),
+        (
+            "  - name: a.example.net\n    because: one\n    networks: [lan]\n    machines: \
+             [ap]\n",
+            "allowances.networks",
+            14,
+            "a network no machine the allowance holds on serves",
+        ),
+        (
+            "  - name: a.example.net\n    because: one\n    networks: [dmz]\n",
+            "allowances.networks",
+            14,
+            "dmz is no network of the project",
+        ),
+        (
+            "  - name: a.example.net\n    because: one\n    machines: [branch]\n",
+            "allowances.machines",
+            14,
+            "branch is no machine of the project",
+        ),
+        (
+            "  - name: a.example.net\n    because: one\n    machines: [ap, ap]\n",
+            "allowances.machines",
+            14,
+            "ap is named twice",
+        ),
+    ] {
+        let invalid = refused(entries);
+        assert_eq!(invalid.field, field, "{entries}");
+        assert_eq!(invalid.location.line, line, "{entries}");
+        assert!(
+            invalid.problem.starts_with(problem),
+            "{entries}: {}",
+            invalid.problem
+        );
+    }
 }
 
 #[test]
@@ -497,9 +707,9 @@ fn the_feeds_and_the_names_never_refused_are_said_as_decisions() {
 
 #[test]
 fn each_feed_s_canary_is_claimed_refused_and_each_allowance_written() {
-    let claims = derive(&machine_read(&format!(
-        "{ROUTER}  allowances:\n    - name: files.example.net\n      because: the firmware\n"
-    )));
+    let claims = derive(&router_allowing(
+        "  - name: files.example.net\n    because: the firmware\n",
+    ));
     let ids: Vec<&str> = claims
         .iter()
         .map(|claim| claim.id.as_str())
@@ -595,24 +805,25 @@ fn each_feed_s_canary_is_claimed_refused_and_each_allowance_written() {
 
 #[test]
 fn each_allowance_is_claimed_written_with_its_reason_and_for_its_clients() {
-    let claims = derive(&machine_read(&format!(
-        "{ROUTER}  allowances:\n    - name: files.example.net\n      because: the firmware\n"
-    )));
+    let claims = derive(&router_allowing(
+        "  - name: files.example.net\n    because: the firmware\n",
+    ));
     let because = claims
         .iter()
         .find(|claim| claim.id == "dns:threats/allows/files.example.net/because")
         .expect("claimed");
-    assert_eq!(because.origin.field, "dns.allowances.because");
+    assert_eq!(because.origin.field, "allowances.because");
+    // Said at its line of the project's file, the allowances' one home.
+    assert!(because.origin.in_project, "{because:?}");
     // Scoped: the zone held to its clients' tags.
-    let scoped = derive(&machine_read(&format!(
-        "{ROUTER}  allowances:\n    - name: files.example.net\n      because: the   firmware\n      \
-         networks: [lan]\n"
-    )));
+    let scoped = derive(&router_allowing(
+        "  - name: files.example.net\n    because: the   firmware\n    networks: [lan]\n",
+    ));
     let held = scoped
         .iter()
         .find(|claim| claim.id == "dns:threats/allows/files.example.net/for")
         .expect("claimed");
-    assert_eq!(held.origin.field, "dns.allowances.networks");
+    assert_eq!(held.origin.field, "allowances.networks");
     assert_eq!(
         held.check,
         Check::FileContains {
@@ -667,10 +878,11 @@ fn abuse_ch_s_feeds_are_claimed_where_the_project_names_them() {
     );
 }
 
-/// The club's project with its `dns` block, its feeds `threats`, and an
-/// acknowledgement of a feed left out where `acknowledged`.
-fn club_with(dns: &str, threats: &str, acknowledged: bool) -> String {
-    let mut project = format!("{}dns:\n{dns}", club_project(threats));
+/// The club's project with its `allowances`, whose entries are `entries`,
+/// its feeds `threats`, and an acknowledgement of a feed left out where
+/// `acknowledged`.
+fn club_with(entries: &str, threats: &str, acknowledged: bool) -> String {
+    let mut project = format!("{}allowances:\n{entries}", club_project(threats));
     if acknowledged {
         let _ = write!(
             project,
@@ -689,40 +901,30 @@ fn gw_of(project: &str) -> Result<atomos_config::schema::Config, Error> {
         "gw",
         "networks:\n  - network: lan\n    role: provider\n  - network: wan\n    role: \
          consumer\n    address: dhcp\nvault:\n  unlock: passphrase\ndns:\n  upstream: \
-         [9.9.9.9, 149.112.112.112]\n  allowances:\n    - name: own.example.net\n      \
-         because: the machine's own\n",
+         [9.9.9.9, 149.112.112.112]\n",
     )
 }
 
 #[test]
 fn a_project_s_allowances_hold_on_every_machine_whose_clients_they_name() {
     let config = gw_of(&club_with(
-        "  allowances:\n    - name: shared.example.net\n      because: the club's calendar\n    \
-         - name: lan.example.net\n      because: the printers' vendor\n      networks: [lan]\n    \
-         - name: wan.example.net\n      because: nobody here\n      networks: [wan]\n",
+        "  - name: shared.example.net\n    because: the club's calendar\n  - name: \
+         lan.example.net\n    because: the printers' vendor\n    networks: [lan]\n",
         KEYED,
         false,
     ))
     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let allowed = of(&config).expect("protected").allowed;
-    let said: Vec<(&str, bool, &[String])> = allowed
+    let said: Vec<(&str, &[String])> = allowed
         .iter()
-        .map(|allowed| {
-            (
-                allowed.name.as_str(),
-                allowed.project,
-                allowed.networks.as_slice(),
-            )
-        })
+        .map(|allowed| (allowed.name.as_str(), allowed.networks.as_slice()))
         .collect();
-    // The machine's own first; the project's that hold here -- wan is no
-    // network the machine serves.
+    // Those that hold here, in the project's order.
     assert_eq!(
         said,
         [
-            ("own.example.net", false, &[][..]),
-            ("shared.example.net", true, &[][..]),
-            ("lan.example.net", true, &["lan".to_owned()][..]),
+            ("shared.example.net", &[][..]),
+            ("lan.example.net", &["lan".to_owned()][..]),
         ]
     );
     let decided = atomos_config::decisions::derive(&config)
@@ -733,7 +935,30 @@ fn a_project_s_allowances_hold_on_every_machine_whose_clients_they_name() {
         decided.decided,
         "shared.example.net, lan.example.net (for lan)"
     );
-    assert!(decided.because.contains("the project's dns.allowances"));
+    assert!(decided.because.contains("the project's allowances"));
+    // Each at its line of the project's file, in the project's order.
+    let project = club_with(
+        "  - name: shared.example.net\n    because: the club's calendar\n  - name: \
+         lan.example.net\n    because: the printers' vendor\n    networks: [lan]\n",
+        KEYED,
+        false,
+    );
+    let line_of = |name: &str| {
+        project
+            .lines()
+            .position(|line| line == format!("  - name: {name}"))
+            .map(|index| index + 1)
+            .expect("written")
+    };
+    assert!(
+        decided.because.contains(&format!(
+            "at line {}, {} of its file",
+            line_of("shared.example.net"),
+            line_of("lan.example.net")
+        )),
+        "{}",
+        decided.because
+    );
     // Claimed of the running machine, each in its zone.
     assert!(
         derive(&config)
@@ -743,25 +968,23 @@ fn a_project_s_allowances_hold_on_every_machine_whose_clients_they_name() {
 }
 
 #[test]
-fn a_project_s_dns_block_is_held_to_the_project() {
-    let refused = |dns: &str| match gw_of(&club_with(dns, KEYED, false)) {
+fn a_project_s_allowances_are_held_to_the_project() {
+    let refused = |entries: &str| match gw_of(&club_with(entries, KEYED, false)) {
         Err(Error::Invalid(invalid)) => invalid,
         other => panic!("{other:?}"),
     };
-    let network = refused(
-        "  allowances:\n    - name: a.example.net\n      because: one\n      networks: [dmz]\n",
-    );
-    assert_eq!(network.field, "dns.allowances.networks");
+    let network = refused("  - name: a.example.net\n    because: one\n    networks: [dmz]\n");
+    assert_eq!(network.field, "allowances.networks");
     assert_eq!(network.problem, "dmz is no network of the project");
-    let name = refused("  allowances:\n    - name: com\n      because: one\n");
-    assert_eq!(name.field, "dns.allowances.name");
+    let name = refused("  - name: com\n    because: one\n");
+    assert_eq!(name.field, "allowances.name");
 }
 
 #[test]
 fn a_free_feed_left_out_is_a_risk_the_project_acknowledges() {
     // Unacknowledged, a build error at the project's line: Feodo Tracker,
     // free, left out where the resolver would take it.
-    let fed = "  allowances:\n    - name: x.example.net\n      because: one\n";
+    let fed = "  - name: x.example.net\n    because: one\n";
     let drop_alone = "threats:\n  - feed: drop\n";
     let config = gw_of(&club_with(fed, drop_alone, false))
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));

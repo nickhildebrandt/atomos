@@ -83,7 +83,7 @@ fn every_machine(file: &Path) -> Vec<(std::path::PathBuf, atomos_config::schema:
             let path = directory.join(machine.file());
             let source = std::fs::read_to_string(&path).expect("the machine's file");
             let display = path.display().to_string();
-            let read = project::machine(&display, &source)
+            let read = project::image(&display, &source)
                 .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
             (machine, display, read)
         })

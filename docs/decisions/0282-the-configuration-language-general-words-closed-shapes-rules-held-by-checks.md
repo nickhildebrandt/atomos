@@ -8,7 +8,7 @@ section 9 are the owner's) · **Amends, once built:** the rulebook
 E1, G1, C1, D9; the glossary's rows for `socket`, `way_out`, `range`,
 `routes`, `target`), Q-270's `${name}` (made precise, roadmap M3.1),
 [decision 0017](0017-the-whole-template-language.md) (marked reversed for
-the YAML by Q-270) · **Rows:** M3.176-M3.180, M3.183, M3.1 amended ·
+the YAML by Q-270) · **Rows:** M3.176-M3.180, M3.183, M3.1 amended, M3.292 (the layout) ·
 **Paragraphs:** §5b, §5d, §6a, §11b, §11c, §14b
 
 ## Context
@@ -241,7 +241,7 @@ Each rule is a positive, structural check in the one rule registry of 0279
 engine:
 
 1. **M3.179:** the serde walk of `tests/reference.rs` generalised into one
-   walk of `Project`, `MachineFile` and the settings file -- M3.48's
+   walk of `Project`, `ImageFile` and the settings file -- M3.48's
    remaining step -- yielding every path with its word, shape, type,
    enumerated values and declared N4 variation. The checks are tests of
    `atomos-config` (atomos-ci links no product crate), each with a breaker,
@@ -311,6 +311,20 @@ change in the same slice as each word.
 The report of the research round states each with its context, the
 decisions on it, the options and the recommendation.
 
+**Answered 2026-12-22** (the owner, the evening of 2026-12-22, answering
+item 15.3 of that evening's questions, as 03-yamlchoices' "Answered"
+records it, framed by his voice decision of 20:23, D-20261222-2023;
+recorded here 2026-12-25 by projectlayout): **F1** -- what is global
+stands once in the project, what is specific to one build in the image
+file (20:23); the languages, keyboards, regions and time zones are lists
+of the project that the installer offers, the one chosen a fact of the
+installed machine (20:23 names the first three, the evening's answer the
+time zones too); the journal's and the backups' days in the project's
+`retention`, and `sleep` only where a person sits (the evening's answer).
+Not on the site, as recommended before. Its homes are
+[the layout](#amended-2026-12-25-the-projects-layout) below. **F2** --
+`wlan` everywhere, his word of 2026-12-10; the rename is M3.178's.
+
 ### 10. Prior art
 
 Taken: Kubernetes' API conventions (lists of named objects, no maps of
@@ -359,3 +373,286 @@ Omega's clean separation of computation from data.
   with QA so that parallel lanes rebase once.
 - The rules stop drifting apart: one rulebook, the rest generated, each
   rule held by a check with a breaker.
+
+## Amended 2026-12-25: the project's layout
+
+**By** projectlayout (roadmap M3.292; archreview-r19 R19-3), on the owner's
+word of 2026-12-22, 20:23 (D-20261222-2023, delegated, in his words: we
+need not build on a poor solution): what is global stands once in the
+**project**, what is specific to one build in the **image file**; a
+project supports several languages, keyboards and regions, and the
+installer offers them. Designed once, here, before the renames of M3.177
+and M3.178, so that they rename the final layout.
+
+### L1. One home per key
+
+Every key of the language has exactly **one home**, the block it is
+written in, and is written nowhere else (Q-518: "mindestens einmal und
+maximal einmal"; the rulebook's S-FILE-2; CONTRIBUTING §11c's home zone,
+for files). There is **no default with an override**: a choice that may
+differ between images lives in the image file only, a global one in the
+project only, and nothing is inherited. So the sentence "an image that
+differs says it itself" of 03-yamlchoices' answer is struck: it would make
+a project value a default and an image's line its override, two homes for
+one choice, which Q-518 rules out (evening item 15.3 offered "(c) default
+values, which reverses Q-518"; it was not chosen). Where a value of the
+project reaches a machine, `validate` says it among the machine's
+decisions, with the project's line.
+
+The homes of a key, by what it describes:
+
+| Home | Where | What stands there |
+| --- | --- | --- |
+| **project** | the top of `atomos.project.yaml` | What holds for every image of the project, once: its identity (`name`, `domain`), its places, networks and machines, its policies (passwords, retention, backups, threat feeds, time servers, telemetry, the proprietary consent), the cluster's data, the offers the installer makes |
+| **site** | an entry of the project's `sites` | Facts of a place: its clock until M3.180 moves it (L5), its country, position, rooms, headcount, cluster |
+| **entry** | an entry of the project's `machines` | Where an image stands and how many there are: its name, file, site, room, instances |
+| **image** | an image file, `<name>.atomos.yaml` | What one build is and does |
+| **installation** | the installed machine's settings (`atomos install --settings`, atomos-settings' `Settings`) | What differs between the devices installed from one image and only the device in front of the installer knows: its name where it is a single machine, its wiring, its disks, and (L5) its language, keyboard, region and time zone |
+| **runtime** | records of registered kinds (S-DATA-2), changed through the management API and kept in the ledger | People, groups and their membership in roles, devices atomos does not build, and (Q-491, M9.43) the administrators' signed acts |
+
+The first four are YAML and are the reader's own types (`Project`,
+`Site`, `Entry`, `ImageFile`); the walk of the schema finds their keys,
+and the table below is held to it by a test. A key written in a home that
+is not its own is refused at its line as a key its block does not take,
+and the refusal names the home that takes it (`atomos_config::layout`) --
+never read where it was written, nor moved there for the person (decision
+0082). The list of homes a refusal names comes from the reader's types,
+never from a list of moved keys.
+
+### L2. The keys read today and their homes
+
+Each key below is written in its home and nowhere else. A word that
+stands in more than one home names one noun in each, and the last column
+says how, from a closed set: `identity`, the first key of an entry
+(S-SHAPE-2); `of its file`, a key every file has about itself; `declared,
+attached, wired`, a network declared in the project, attached in an image
+file and wired to a device's socket at its installation (S-WORD-6);
+`declared, wired`, a pool declared in an image file and made of a device's
+disks at its installation; and `bound once (Q-119)`, a binding of the
+device's wiring the image file writes where every device it builds has the
+same, and the installation otherwise -- never both. A word of one home
+leaves it empty. The keys that left the language (`schema::removed`) are
+refused in every home and have none. This table is the oracle of the test
+`crates/atomos-config/tests/layout.rs`, and its installation's rows of a
+test of `atomos-settings` (`text.rs`), each reading the keys from the type
+its reader reads.
+
+`bonds` -- with a network's `socket` and `tagged` in an image file -- is
+the one key whose home is chosen per binding, by Q-119 (accepted, amended
+2026-12-20): which socket a network is on, and which sockets a bond
+bundles, is the device's wiring and the installer's to record; where every
+device an image builds has the same sockets -- identical machines, a
+virtual machine's cards, a stateless image nothing installs -- the image
+file may say it itself. A network or a bond is bound in one place: written
+in both, the build refuses it at the image file's line
+(`atomos-cli`'s `machine::settings_for`; its tests
+`a_network_is_bound_in_the_configuration_or_in_the_settings`,
+`a_bond_is_declared_in_the_configuration_or_in_the_settings`). So no
+binding has two homes, as L1 asks, and a stateless image -- which nothing
+installs -- keeps the way Q-119 gives it to be bound at all. The
+settings file's `bonds.mode` that still takes LACP where it names none is
+M3.54's to make required, as the image file's is; M3.177 renames
+`sockets` and `socket` in both files.
+
+| Key | Home | Why there | Shared as |
+| --- | --- | --- | --- |
+| `name` | project | The project's identity (S-SHAPE-2) | identity |
+| `description` | project | Of the file it is in: the project, for a human reader | of its file |
+| `variables` | project | Of the file it is in: known in the project file and every image file of it (T4) | of its file |
+| `domain` | project | The one name the instance answers to | |
+| `sites` | project | The places, each declared once | |
+| `networks` | project | Each network declared once (S-WORD-6: attached in an image file) | declared, attached, wired |
+| `machines` | project | Which images stand where, and how many | |
+| `plane` | project | The one machine the Management Plane runs on | |
+| `acknowledge` | project | Of the file it is in: the warnings the project file's lines raise | of its file |
+| `tests` | project | Of the file it is in: tests between machines, or of a network's clients | of its file |
+| `links` | project | A WireGuard link joins two sites' machines | |
+| `backup` | project | How often every machine of the project is backed up | |
+| `administrators` | project | The one list of the project's administrators (until Q-491 moves it into the ledger) | |
+| `recovery` | project | The project's one recovery key | |
+| `host_keys` | project | Each single machine's host key, vouched for once | |
+| `revoked_host_keys` | project | Revoked on every machine at once | |
+| `passwords` | project | The one policy of the project's persons | |
+| `brake` | project | One brake on every administrator's acts | |
+| `allowances` | project | A name the threat feeds never block is a judgement of the name, the networks it is for the project's (L4) | |
+| `time` | project | Whose clocks every machine trusts | |
+| `threats` | project | The threat feeds every machine's resolver and firewall take | |
+| `proprietary` | project | The project's one consent | |
+| `location` | project | Whom every desktop of the project asks where it is | |
+| `cache` | project | The project's builds' room on the build machine | |
+| `telemetry` | project | Where every machine's journal is received | |
+| `retention` | project | How long every machine keeps each class of data (decision 0160) | |
+| `workloads` | project | What the project's cluster runs | |
+| `database_clusters` | project | The cluster's databases, each declared once | |
+| `key_value_stores` | project | The cluster's key-value stores | |
+| `buckets` | project | The cluster's buckets | |
+| `volumes` | project | The cluster's volumes | |
+| `name` | site | The site's identity, its entry's first key (S-SHAPE-2) | identity |
+| `timezone` | site | The clock of the site's machines, until M3.180 makes it the installed machine's (L5) | |
+| `country` | site | The regulatory domain its radios obey: a fact of the place | |
+| `position` | site | Where the place is | |
+| `rooms` | site | Its failure domains | |
+| `people` | site | Its headcount | |
+| `cluster` | site | One cluster per site at most (Q-361) | |
+| `name` | entry | The machine's identity, or its class's: its entry's first key (S-SHAPE-2) | identity |
+| `file` | entry | Its image file, where it is not named after it | |
+| `site` | entry | Where it stands | |
+| `room` | entry | The room of its site it stands in | |
+| `instances` | entry | One, many or a pair | |
+| `description` | image | Of the file it is in: the machine's name for a person | of its file |
+| `variables` | image | Of the file it is in: known in it alone (T4) | of its file |
+| `keyboard` | image | One build's keyboard, until M3.180 makes it the installed machine's (L5) | |
+| `locale` | image | One build's language, until M3.180 makes it the installed machine's (L5) | |
+| `sleep` | image | Whether this build may sleep | |
+| `packages` | image | What this build carries | |
+| `files` | image | What this build lays | |
+| `users` | image | This build's accounts; the persons among them leave for runtime data with M3.34 (section 6) | |
+| `networks` | image | The project's networks this build is on, and its own on each (S-WORD-6) | declared, attached, wired |
+| `bonds` | image | Its sockets bundled, where every device it builds has the same ones (Q-119, above) | bound once (Q-119) |
+| `hardware` | image | What this build is made for | |
+| `dns` | image | Where this build's resolver forwards (the resolver of the machine; L4) | |
+| `firewall` | image | What one network reaches of another through this build | |
+| `tests` | image | Of the file it is in: tests of this build's machine | of its file |
+| `kiosk` | image | This build's one page or program | |
+| `desktop` | image | This build's desktop session; the persons its `users` name leave for runtime data with M3.34, as `users`' persons do | |
+| `ssh` | image | Whether this build is reached by SSH, and from where; the persons its `users` name and their keys leave for runtime data with M3.34, as `users`' persons do | |
+| `dyndns` | image | This build keeps the domain pointing at itself | |
+| `services` | image | This build's own programs run as services | |
+| `vault` | image | How this build's vault opens | |
+| `pools` | image | This build's storage | declared, wired |
+| `mounts` | image | This build's existing filesystems | |
+| `file_cache` | image | This build's memory for its file cache | |
+| `target` | image | How this build reaches its machine (`delivery` from M3.178) | |
+| `updates` | image | Where this build's receiver answers | |
+| `acknowledge` | image | Of the file it is in: the warnings its lines raise | of its file |
+| `hostname` | installation | A single machine's name: two machines of one image are two machines (a device of a class is named by its image at boot, Q-273) | |
+| `networks` | installation | Which of the device's sockets each network of its image is on, tagged or not: the device's wiring (Q-116) | declared, attached, wired |
+| `bonds` | installation | The device's sockets bundled into one (Q-116), where its image file does not bundle them (Q-119, above) | bound once (Q-119) |
+| `pools` | installation | Which of the device's disks each pool of its image is made of | declared, wired |
+| `layout` | installation | The checksum of the storage layout the device was installed against, so an update refuses to change it silently | |
+
+### L3. The homes of the keys tonight's decisions add
+
+Each brief that builds one of these follows this place; the words are its
+own, held to the glossary (S-WORD-3).
+
+| What | Home | Decision, and the brief that builds it |
+| --- | --- | --- |
+| The supported languages, keyboards, regions and time zones: `languages`, `keyboards`, `regions`, `timezones` (lists, the general words) | project; the one chosen of each, installation | D-20261222-2023; 03-yamlchoices (L5) |
+| People's roles (`roles`: entries, a `name` first) | project; who holds a role, runtime (Identity's groups) | D-20261222-2029, M3.34; 46-rolecheck |
+| The services a network's provider runs on it, chosen one by one (DHCP, DNS, NTP) | project, on the network's entry: what every client of the network meets is the network's (as its `dhcp` run is today), never a key named `services`, which is an image file's word for its own programs (S-WORD-4) | D-20261222-2019; 02-conflictnetworks |
+| The stand-down of a part of atomos's own (CD-F1 (a)) | image, as an acknowledgement in its `acknowledge`: a displacement is judged per image (the conflicts' record that D-20261222-2019 carries, not yet among docs/decisions) and is acknowledged where the image is written, a signed act in the ledger once Q-491 is built | D-20261222-2019; 02-conflictfindings |
+| People's own resources, each kind at the depth of atomos's own blocks (files, units, accounts, kernel settings) | image: a resource changes the build it is in | 0275 F1 (a), D-20261222-2007; 06-peopleresources, M3.146 |
+| A project's own commands at build time, with their grants (decision 0326's closed set; no foreign installer, D-20261223-0641-2, and no support of foreign programs in the system, D-20261223-0653-3) | image: a command is a resource of the build it runs in (decision 0275 point 8), its grants beside it, as people's resources are | D-20261222-2012, decision 0326; M3.147 (47-commandresources) |
+| A project's own timers (`timers:`, the `services` module's second key, beside `services:`) | image, beside `services`; its grammar left to its brief, its place named here and empty | D-20261223-0438, D-20261223-0438-3; 57-timersgrammar |
+| The source `man` reads pages from (`manual_pages`, one field of the URL type; atomos's site its standard, written only to depart from it) | project: every machine reads the same manual | corecommands' 51-manweb |
+| The components an image carries, the development environments among them (`components`, a list of bare names from atomos's catalogue of components) | image: a component is in the build or not (D-20261223-0652-6: no project setting forbids one); the desktop's own applications stay the desktop block's (S-BLOCK-1), as 01-desktopblocks builds them | D-20261223-0652, -0652-5, -0652-6; 22-envrunner |
+| Modules of outside authors | none: whoever extends atomos clones it and adds a module in its code; atomos keeps no separate place for foreign additions | D-20261223-0644, D-20261223-0653, decision 0311 |
+
+### L4. The resolver's word, and the allowances' one home (S-WORD-6)
+
+The project's `dns` block and an image file's `dns` named two nouns: the
+project's held only the allowances (the names the threat feeds never
+block, decision 0089), the image's the resolvers its machine forwards to.
+A block that wraps one list is not written (S-BLOCK-1, S-SHAPE-5), so the
+project's allowances are its top-level `allowances`, and `dns` is the
+image file's alone: the machine's resolver. And an allowance has one home,
+the project's `allowances`: since the client groups went (the owner,
+2026-12-16) an image file's `dns.allowances` could name only networks the
+project declares, or every client of its machine -- what the project's
+says naming the same networks -- so a forty-gateway company and a single
+router write an allowance the same way, once. An allowance's
+`networks` and `machines` narrow it to the clients of those networks and to
+those machines (a router pair by its pair's name), so a machine's own
+lookups, or one network's clients on one of its providers, are said as
+before, in the one home. An allowance that lifts nothing is refused at its
+line: a network no machine of the allowance serves, and a machine it names
+whose resolver asks nobody upstream -- one that runs none of its own, or a
+class of clients -- where no feed refuses a name. The coordinator confirmed
+this reading of 20:23 on 2026-12-25 (fix round 1 of this block): the
+networks are the project's, so an allowance has one home there, naming its
+machines -- no image file keeps allowances of its own under another word.
+An image file's `dns.allowances` is refused at its line as a key its `dns`
+block does not take, its keys named and its home with them: a key of a
+home's top refused in any block names the homes whose top takes it,
+derived from the homes' types as at a home's top (L1) -- never from a list
+of moved keys (the coordinator's ruling on the review's twelfth finding,
+2026-12-25). The project's `dns` is refused as a key whose home is an
+image file. Built with this amendment.
+
+### L5. Internationalisation
+
+- **The offer is the project's:** `languages` and `regions`, each a set
+  (S-SHAPE-4) of locale names of the C library (`de_CH.UTF-8`): a
+  language is the locale messages are said in (`LANG`), a region the one
+  dates, numbers and money are written in (the `LC_*` categories) -- the
+  two choices GNOME's Settings offers as "Language" and "Formats", one
+  value each of glibc's own kind, never a pairing of ISO 639 and ISO 3166
+  codes atomos would have to compose; `keyboards`, layouts of
+  xkeyboard-config; and `timezones`, names of the IANA time zone database.
+  Each value is checked against the data the image carries -- the C
+  library's locales, xkeyboard-config's rules, the zone database -- at
+  build time, never by shape alone (archreview-r19 on 03-yamlchoices, item
+  3). A list of one entry asks nothing at installation.
+- **The choice is the installed machine's:** the installer offers each
+  list, and the value chosen -- one language, one region, one keyboard
+  layout, one time zone -- is an installation fact beside the machine's
+  wiring and disks, kept across every update (atomos-settings' `Settings`,
+  which holds none today). The machine's `LANG` is the chosen language,
+  its `LC_*` the chosen region.
+- **One list in the image:** the build writes the project's four lists
+  into one generated file under `/usr`, read by one reader that the
+  installer, the greeter, Settings, the input methods and the kiosk call;
+  the image carries every language the project lists (locales, fonts,
+  input methods). Which translations ship is not a list of the project:
+  every image ships every language whose translation covers every
+  message, as today, and the project's `languages` choose among the
+  locales, not among the translations.
+- **A person's own choice** -- whether a person may choose a language or
+  a keyboard layout of their own among the project's, beside the
+  machine's -- is not decided here: 20:23 says nothing on it, and the
+  layout needs no answer to place the project's lists and the machine's
+  choice. It is the owner's question, named in this amendment's report.
+- **Q-088** (one keyboard layout per machine) read with 20:23: the
+  project's `keyboards` is the offer, and a machine holds the one chosen
+  at its installation; Q-088 stands.
+- **The site's `timezone`** goes with the same slice: a machine's clock is
+  its installation's choice among the project's `timezones` (the owner's
+  20:23 list names time zones), and the regulatory domain a site's radios
+  obey is its `country`, then written wherever a radio is at it rather
+  than derived from the zone.
+- Built by 03-yamlchoices on this layout (M3.180); the Setup screen and the
+  settings file's field are its own, its addendum says so.
+
+### L6. The words of the layout
+
+- **Image file**, the owner's word, for `<name>.atomos.yaml`: one file
+  describes one image, which one machine or many devices install; "machine
+  file" is no longer the layout's word. The reader's type is
+  `project::ImageFile`, read by `project::image` and `project::image_with`;
+  the rulebook, the glossary and this record say "image file". What still
+  says the former word takes it as its own slice rewrites it (M3.177,
+  M3.178): the pages that say "a machine's file", the section
+  `## A machine's file` of `docs/schema/fields.md` and the word `machine`
+  that names that section in the removed keys' paths (`schema::removed`)
+  and in the schema tests' table (`tests/common/schema.rs`'s
+  `Kind::section`).
+- **Folders:** a project is one directory: `atomos.project.yaml`, one
+  image file per entry, and the files those name (a file to lay, a
+  template). An image file stands beside the project file as
+  `<name>.atomos.yaml` unless the entry's `file` names another path
+  relative to the project's directory -- a folder below it, where a
+  company keeps its images so. The folders are the files' order alone and
+  mean nothing to atomos: a company with images in twenty countries writes
+  one image file per image -- a country's gateway, the class of its
+  laptops -- and groups its machines by `sites`, which say where they
+  stand, never by folders.
+
+### L7. What follows
+
+- The examples are tried on this layout: the studio, the office, the lobby
+  and `examples/company`, a company of three countries with several images
+  each, written new.
+- 03-yamlwordsnet and 03-yamlwordsmachine rename on it; 03-yamlchoices moves
+  the internationalisation keys (L5), `sleep`, and the backups' `keep`
+  into `retention`; the briefs of L3 build their keys at their homes.

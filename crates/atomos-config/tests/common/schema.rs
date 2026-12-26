@@ -21,7 +21,7 @@ use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use atomos_config::project::{MachineFile, Project};
+use atomos_config::project::{ImageFile, Project};
 use serde::Deserializer;
 use serde::de::{self, DeserializeOwned, DeserializeSeed, IntoDeserializer, MapAccess, SeqAccess};
 
@@ -593,21 +593,21 @@ pub(crate) fn written(place: &[String]) -> Vec<String> {
 /// Which kind of file a field is written in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum Kind {
-    /// A machine's, `<name>.atomos.yaml`, read as the type every machine's
+    /// An image file, `<name>.atomos.yaml`, read as the type every image
     /// file is read as: its networks what the machine has on the project's.
-    Machine,
+    Image,
     /// The project's, `atomos.project.yaml`.
     Project,
 }
 
 impl Kind {
-    /// Both, the machine's first.
-    pub(crate) const BOTH: [Self; 2] = [Self::Machine, Self::Project];
+    /// Both, the image file's first.
+    pub(crate) const BOTH: [Self; 2] = [Self::Image, Self::Project];
 
     /// The file's section of `docs/schema/fields.md`, as its rows name it.
     pub(crate) fn section(self) -> &'static str {
         match self {
-            Self::Machine => "machine",
+            Self::Image => "machine",
             Self::Project => "project",
         }
     }
@@ -616,7 +616,7 @@ impl Kind {
 /// The walk of a file of `kind`.
 pub(crate) fn walked(kind: Kind) -> Walk {
     let walk = match kind {
-        Kind::Machine => schema::<MachineFile>(),
+        Kind::Image => schema::<ImageFile>(),
         Kind::Project => schema::<Project>(),
     };
     // The one value of any shape is a variable's `value`, which is data

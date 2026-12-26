@@ -721,7 +721,7 @@ fn a_service_on_the_receiver_s_port_of_a_machine_pushed_to_is_refused_naming_its
     ));
     // As the machine's file says the vault and `updates`, which read alone,
     // and as the project's administrators make the machine one pushed to.
-    let read = atomos_config::project::machine(
+    let read = atomos_config::project::image(
         "gw.atomos.yaml",
         "vault:\n  unlock: passphrase\nupdates:\n  reachable_from: [lab]\n",
     )

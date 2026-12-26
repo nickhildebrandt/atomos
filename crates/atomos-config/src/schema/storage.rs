@@ -81,7 +81,7 @@ pub struct Pool {
     pub holds: Option<Spanned<Vec<Spanned<Holds>>>>,
 
     /// How its file writes `holds`, where it does: read with the file
-    /// (`project::machine`), so that a line proposed in its place takes the
+    /// (`project::image`), so that a line proposed in its place takes the
     /// place of all of it and keeps what stands beside it. Never in the
     /// file.
     #[serde(skip)]

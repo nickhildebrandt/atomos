@@ -166,7 +166,7 @@ enum Settled {
     TurnedOff(Location),
     /// It is, or is below, a name the machine never refuses.
     Passed(Passed),
-    /// It is, or is below, a name `dns.allowances` lets through for every
+    /// It is, or is below, a name the project's `allowances` let through for every
     /// client.
     Allowed(Allowed),
 }
@@ -353,7 +353,7 @@ fn explained(
         Standing::Asked { feeds, allowed } => (feeds, allowed),
         Standing::Settled(settled) => {
             route.plan();
-            settled_rows(&mut summary, &settled, &display, &project);
+            settled_rows(&mut summary, &settled, &project);
             return Ok((summary, None));
         }
     };
@@ -374,9 +374,8 @@ fn explained(
         summary.row([
             "Let it through".to_owned(),
             format!(
-                "with the lines below, under the dns block of {display}, its reason in your \
-                 own words; under the project's, in {project}, they let it through on every \
-                 machine of it"
+                "with the lines below, in the project's file {project}, its reason in your own \
+                 words: they let it through on this machine alone, until their `machines` line goes"
             ),
         ]);
     }
@@ -390,12 +389,7 @@ fn explained(
     if !allowed.is_empty() {
         summary.section("Let through for some clients all the same");
         for allowance in &allowed {
-            let written = if allowance.project {
-                &project
-            } else {
-                &display
-            };
-            summary.row([allowance.name.clone(), scoped(allowance, written)]);
+            summary.row([allowance.name.clone(), scoped(allowance, &project)]);
         }
     }
     summary.section(format!("Each feed, as {machine} keeps it"));
@@ -405,11 +399,17 @@ fn explained(
             feed_said(*feed, version, &heard),
         ]);
     }
-    Ok((summary, wanted.then(|| lines(name, &served(config)))))
+    // The name the project file knows the machine by, which an allowance's
+    // `machines` names.
+    let known_as = config.known_as();
+    Ok((
+        summary,
+        wanted.then(|| lines(name, &served(config), known_as)),
+    ))
 }
 
 /// The rows of a name the configuration settles without asking anybody.
-fn settled_rows(summary: &mut Summary, settled: &Settled, display: &str, project: &str) {
+fn settled_rows(summary: &mut Summary, settled: &Settled, project: &str) {
     match settled {
         Settled::Unprotected => {
             summary.row([
@@ -437,23 +437,18 @@ fn settled_rows(summary: &mut Summary, settled: &Settled, display: &str, project
             ]);
         }
         Settled::Allowed(allowed) => {
-            let (whose, written) = if allowed.project {
-                ("the project's", project)
-            } else {
-                ("the machine's", display)
-            };
             summary.row([
                 "Refused".to_owned(),
                 format!(
-                    "never: {whose} dns.allowances lets {} through, with every name below it, \
-                     for every client",
+                    "never: the project's allowances let {} through, with every name below \
+                     it, for every client",
                     allowed.name
                 ),
             ]);
             summary.row(["Because".to_owned(), allowed.reason()]);
             summary.row([
                 "Written".to_owned(),
-                format!("{written}:{}", allowed.at.line),
+                format!("{project}:{}", allowed.at.line),
             ]);
         }
     }
@@ -760,20 +755,24 @@ fn served_addresses(config: &Config) -> Vec<Ipv4Addr> {
         .collect()
 }
 
-/// The lines of a configuration that let `name` through, to go under a
-/// machine's `dns` block -- or the project's, for every machine of it --
-/// for every client, and the networks it serves as a comment, to scope it
-/// to their clients alone.
-fn lines(name: &Name, networks: &[String]) -> String {
-    let mut lines =
-        format!("dns:\n  allowances:\n    - name: {name}\n      because: <why it is safe>\n");
+/// The lines of the project's file that let `name` through on every machine
+/// of the project, for every client, and the networks the machine serves as
+/// a comment, to scope it to their clients alone.
+fn lines(name: &Name, networks: &[String], machine: &str) -> String {
+    let mut lines = format!("allowances:\n  - name: {name}\n    because: <why it is safe>\n");
     if !networks.is_empty() {
         let _ = writeln!(
             lines,
-            "      # networks: [{}]   -- for their clients alone",
+            "    # networks: [{}]   -- for their clients alone",
             networks.join(", ")
         );
     }
+    // On the machine asked about, as a line: what is pasted lets the name
+    // through where it was asked, and no further until the person widens it.
+    let _ = writeln!(
+        lines,
+        "    machines: [{machine}]   # delete the line to let it through on every machine"
+    );
     lines
 }
 
@@ -823,11 +822,11 @@ mod tests {
                 .iter()
                 .map(|network| (*network).to_owned())
                 .collect(),
+            machines: Vec::new(),
             at: Location {
                 line: 51,
                 column: 7,
             },
-            project: false,
         }
     }
 
@@ -1031,7 +1030,7 @@ mod tests {
     fn a_settled_name_is_said_with_why_and_where_it_is_written() {
         let rows = |settled: &Settled| {
             let mut summary = Summary::new("t");
-            settled_rows(&mut summary, settled, "gw.yaml", "atomos.project.yaml");
+            settled_rows(&mut summary, settled, "atomos.project.yaml");
             summary
         };
         let mut expected = Summary::new("t");
@@ -1060,23 +1059,15 @@ mod tests {
         let mut expected = Summary::new("t");
         expected.row([
             "Refused",
-            "never: the machine's dns.allowances lets vendor.example.net through, with every \
+            "never: the project's allowances let vendor.example.net through, with every \
              name below it, for every client",
         ]);
         expected.row(["Because", "the vendor's update server"]);
-        expected.row(["Written", "gw.yaml:51"]);
+        expected.row(["Written", "atomos.project.yaml:51"]);
         assert_eq!(
             rows(&Settled::Allowed(allowed("vendor.example.net", &[]))),
             expected
         );
-        let mut project = allowed("vendor.example.net", &[]);
-        project.project = true;
-        let said = format!("{:?}", rows(&Settled::Allowed(project)));
-        assert!(
-            said.contains("never: the project's dns.allowances lets vendor.example.net"),
-            "{said}"
-        );
-        assert!(said.contains("atomos.project.yaml:51"), "{said}");
     }
 
     #[test]
@@ -1552,16 +1543,32 @@ mod tests {
 
     #[test]
     fn the_lines_that_let_a_name_through_offer_the_networks_the_machine_serves() {
+        #[derive(serde::Deserialize)]
+        struct Pasted {
+            allowances: Vec<atomos_config::schema::dns::Allowance>,
+        }
         let name = named("C2.Example.NET.");
         assert_eq!(
-            lines(&name, &[]),
-            "dns:\n  allowances:\n    - name: c2.example.net\n      because: <why it is safe>\n"
+            lines(&name, &[], "gw01"),
+            "allowances:\n  - name: c2.example.net\n    because: <why it is safe>\n    \
+             machines: [gw01]   # delete the line to let it through on every machine\n"
         );
         assert_eq!(
-            lines(&name, &["private".to_owned(), "guests".to_owned()]),
-            "dns:\n  allowances:\n    - name: c2.example.net\n      because: <why it is \
-             safe>\n      # networks: [private, guests]   -- for their clients alone\n"
+            lines(&name, &["private".to_owned(), "guests".to_owned()], "gw01"),
+            "allowances:\n  - name: c2.example.net\n    because: <why it is safe>\n    # \
+             networks: [private, guests]   -- for their clients alone\n    machines: [gw01]   \
+             # delete the line to let it through on every machine\n"
         );
+        // Pasted as they are, they let the name through on the machine asked
+        // about alone: its `machines` a line the project's reader reads.
+        let pasted: Pasted = atomos_yaml::read(&lines(&name, &[], "gw01")).expect("it reads");
+        let scope: Vec<&str> = pasted
+            .allowances
+            .iter()
+            .flat_map(|allowance| &allowance.machines)
+            .map(|machine| machine.value.as_str())
+            .collect();
+        assert_eq!(scope, ["gw01"]);
         let project = Path::new(OFFICE).join("atomos.project.yaml");
         let (router, _) = crate::reading::assembled(&project, "gw01").expect("the router");
         // Every network it serves, its administrators' among them: the
@@ -1656,9 +1663,8 @@ mod tests {
         expected.row([
             "Let it through".to_owned(),
             format!(
-                "with the lines below, under the dns block of {display}, its reason in your own \
-                 words; under the project's, in {project}, they let it through on every machine \
-                 of it"
+                "with the lines below, in the project's file {project}, its reason in your own \
+                 words: they let it through on this machine alone, until their `machines` line goes"
             ),
         ]);
         expected.row([
@@ -1675,8 +1681,9 @@ mod tests {
         assert_eq!(
             lines.as_deref(),
             Some(
-                "dns:\n  allowances:\n    - name: c2.example.net\n      because: <why it is \
-                 safe>\n      # networks: [private, admin]   -- for their clients alone\n"
+                "allowances:\n  - name: c2.example.net\n    because: <why it is safe>\n    # \
+                 networks: [private, admin]   -- for their clients alone\n    machines: \
+                 [gw01]   # delete the line to let it through on every machine\n"
             )
         );
     }
@@ -1758,36 +1765,25 @@ mod tests {
     #[test]
     fn a_machine_that_cannot_be_asked_leaves_what_feodo_says_and_each_allowance_for_some() {
         let directory = tempfile::tempdir().expect("a directory");
-        for file in ["files.atomos.yaml", "motd"] {
+        for file in ["files.atomos.yaml", "gw01.atomos.yaml", "motd"] {
             std::fs::copy(Path::new(OFFICE).join(file), directory.path().join(file))
                 .expect("copied");
         }
         let project = std::fs::read_to_string(Path::new(OFFICE).join("atomos.project.yaml"))
             .expect("the project")
-            + "\ndns:\n  allowances:\n    - name: example.net\n      because: the office's \
-               supplier\n      networks: [private]\n";
+            + "\nallowances:\n  - name: example.net\n    because: the office's supplier\n    \
+               networks: [private]\n  - name: c2.example.net\n    because: the vendor's update \
+               server\n    networks: [private]\n";
         let written: PathBuf = directory.path().join("atomos.project.yaml");
         std::fs::write(&written, &project).expect("written");
-        let project_line = project
-            .lines()
-            .position(|line| line == "    - name: example.net")
-            .expect("the project's allowance")
-            + 1;
-        let gateway = std::fs::read_to_string(Path::new(OFFICE).join("gw01.atomos.yaml"))
-            .expect("the router")
-            .replace(
-                "  upstream: [9.9.9.9, 149.112.112.112]\n",
-                "  upstream: [9.9.9.9, 149.112.112.112]\n  allowances:\n    - name: \
-                 c2.example.net\n      because: the vendor's update server\n      networks: \
-                 [private]\n",
-            );
-        let line = gateway
-            .lines()
-            .position(|line| line == "    - name: c2.example.net")
-            .expect("the allowance")
-            + 1;
-        let file: PathBuf = directory.path().join("gw01.atomos.yaml");
-        std::fs::write(&file, gateway).expect("written");
+        let line_of = |name: &str| {
+            project
+                .lines()
+                .position(|line| line == format!("  - name: {name}"))
+                .expect("the project's allowance")
+                + 1
+        };
+        let (supplier, vendor) = (line_of("example.net"), line_of("c2.example.net"));
 
         let published = feodo();
         let asking = asking(&published, "/ipblocklist_recommended.txt", router_gone);
@@ -1807,11 +1803,11 @@ mod tests {
             "no answer: 192.168.10.1:53 did not answer: nothing arrived within 2s",
             "Let through for some clients all the same",
             &format!(
-                "for the clients of private, because the vendor's update server; {}:{line}",
-                file.display()
+                "for the clients of private, because the vendor's update server; {}:{vendor}",
+                written.display()
             ),
             &format!(
-                "for the clients of private, because the office's supplier; {}:{project_line}",
+                "for the clients of private, because the office's supplier; {}:{supplier}",
                 written.display()
             ),
             "not asked: the machine could not be asked; now it lists 45.33.32.156",

@@ -42,7 +42,7 @@ fn project_saying(name: &str, machines: &[&str], machine: &str) -> Workspace {
     }
     // Their choices written, where the machines read at all: a test of one
     // that does not reads it as written.
-    if atomos_config::project::machine("machine.atomos.yaml", machine).is_ok() {
+    if atomos_config::project::image("machine.atomos.yaml", machine).is_ok() {
         atomos_config::recommended::write(&at).expect("its choices written");
     }
     at

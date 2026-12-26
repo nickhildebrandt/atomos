@@ -120,7 +120,7 @@ fn assembled_from_text(
 ) -> Result<atomos_config::schema::Config, atomos_config::error::Error> {
     use atomos_config::project;
     let read = project::read(project::FILE, project)?;
-    let own = project::machine("t.atomos.yaml", machine)?;
+    let own = project::image("t.atomos.yaml", machine)?;
     let entry = &read.machines[0];
     Ok(project::assemble_every(
         &read,

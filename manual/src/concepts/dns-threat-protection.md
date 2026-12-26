@@ -39,7 +39,7 @@ matches decides.
         |
   the names never refused                              -> answered, no more rules
         |
-  the names dns.allowances lets through, for a client  -> answered, no more rules
+  the names the project's allowances let through       -> answered, no more rules
         |
   each threat feed's zone                              -> "does not exist", logged
         |
@@ -97,11 +97,13 @@ version.
 
 ## Letting a name through
 
-A list can be wrong about a name your organisation needs. `dns.allowances`
-lets a name through, with every name below it, for every client or for the
-clients of named networks, and always with a reason somebody can read
-later. `atomos dns why <name> <machine file>` tells you whether a list
-refuses a name and prints the lines to let it through.
+A list can be wrong about a name your organisation needs. The project's
+`allowances`, in `atomos.project.yaml`, lets a name through on every
+machine of the project, or on the machines it names, with every name
+below it, for every client or for the clients of named networks, and
+always with a reason somebody can read later. It is written once, in the project's file, as the networks it names
+are the project's. `atomos dns why <name> <machine file>` tells you whether
+a list refuses a name and prints the lines to let it through.
 
 ## Where DNS filtering does not help
 

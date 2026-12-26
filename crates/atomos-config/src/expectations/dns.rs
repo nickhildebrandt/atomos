@@ -155,7 +155,7 @@ fn asking(config: &Config) -> Vec<Expectation> {
 
     out.extend(over_tls(dns));
     out.extend(of_the_world(dns, block));
-    out.extend(threats(config, dns));
+    out.extend(threats(config));
     out
 }
 
@@ -167,12 +167,12 @@ fn asking(config: &Config) -> Vec<Expectation> {
 /// was fetched from the world, checked, kept and read by the resolver. Broken
 /// by an answer of the resolver's own for the canary, which it gives before
 /// any zone of a policy's. Each feed's kept version said in the versions'
-/// zone, which `atomos dns why` asks. And each name `dns.allowances` -- the
-/// machine's or the project's -- lets through, in its zone.
-fn threats(config: &Config, dns: &crate::schema::dns::Dns) -> Vec<Expectation> {
+/// zone, which `atomos dns why` asks. And each name the project's
+/// `allowances` lets through for a client of the machine, in its zone.
+fn threats(config: &Config) -> Vec<Expectation> {
     // A machine with a `dns` block is protected by the project's feeds of
     // names and addresses: where the project takes none, nothing is refused.
-    let protection = crate::threats::derived(config, dns);
+    let protection = crate::threats::derived(config);
     let line = config
         .threats
         .as_ref()
@@ -213,6 +213,16 @@ fn threats(config: &Config, dns: &crate::schema::dns::Dns) -> Vec<Expectation> {
     for (index, allowed) in protection.allowed.iter().enumerate() {
         out.extend(let_through(index, allowed));
     }
+    // Each allowance the project narrows to other machines: let through by
+    // none of this machine's zones.
+    out.extend(
+        config
+            .allowances
+            .iter()
+            .map(crate::threats::Allowed::of)
+            .filter(|allowed| !allowed.holds_on(config.known_as()))
+            .map(|allowed| not_let_through_here(&allowed)),
+    );
     // A changed zone read again, however late in the loader's run.
     out.extend((!protection.feeds.is_empty()).then(|| {
         request_taken(
@@ -354,7 +364,8 @@ fn version(feed: atomos_feeds::feed::Feed) -> Expectation {
 }
 
 /// What the build writes for the `index`th allowance, `allowed`: the name let
-/// through, why, and for whom.
+/// through, why, and for whom -- each claim at the allowance's line of the
+/// project's file, its one home.
 fn let_through(index: usize, allowed: &crate::threats::Allowed) -> Vec<Expectation> {
     let mut out = Vec::new();
     let zone = format!(
@@ -367,7 +378,7 @@ fn let_through(index: usize, allowed: &crate::threats::Allowed) -> Vec<Expectati
         breaker: Breaker::OfItsKind,
         id,
         level: Level::One,
-        origin: Origin::declared(field, line),
+        origin: Origin::in_the_project(field, Some(line)),
         check: Check::FileContains {
             path: path.to_owned(),
             needle,
@@ -376,7 +387,7 @@ fn let_through(index: usize, allowed: &crate::threats::Allowed) -> Vec<Expectati
     let id = format!("dns:threats/allows/{}", allowed.name);
     out.push(written(
         id.clone(),
-        "dns.allowances.name",
+        "allowances.name",
         &zone,
         format!("\n{} CNAME rpz-passthru.\n", allowed.name),
     ));
@@ -384,10 +395,10 @@ fn let_through(index: usize, allowed: &crate::threats::Allowed) -> Vec<Expectati
     // -- and in the log of every answer, which names the zone.
     out.push(written(
         format!("{id}/because"),
-        "dns.allowances.because",
+        "allowances.because",
         &zone,
         format!(
-            "; Let through by dns.allowances: {}: {}\n",
+            "; Let through by the project's allowances: {}: {}\n",
             allowed.name,
             allowed.reason()
         ),
@@ -397,7 +408,7 @@ fn let_through(index: usize, allowed: &crate::threats::Allowed) -> Vec<Expectati
     if !allowed.everywhere() {
         out.push(written(
             format!("{id}/for"),
-            "dns.allowances.networks",
+            "allowances.networks",
             THREATS,
             format!(
                 "    zonefile: \"{zone}\"\n    tags: \"{}\"\n",
@@ -406,6 +417,45 @@ fn let_through(index: usize, allowed: &crate::threats::Allowed) -> Vec<Expectati
         ));
     }
     out
+}
+
+/// The allowance `allowed`, narrowed by its `machines` to machines this
+/// one is not among: no zone of the resolver's here lets its name through
+/// -- the narrowing, claimed where it narrows, at the allowance's line of
+/// the project's file.
+fn not_let_through_here(allowed: &crate::threats::Allowed) -> Expectation {
+    // Broken by a zone of its own that lets the name through, beside the
+    // machine's; mended by taking it away.
+    let breaker_zone = "/etc/unbound/policies/allow-breaker.rpz";
+    Expectation {
+        breaker: Breaker::Commands {
+            breaks: format!(
+                "printf '\\n%s CNAME rpz-passthru.\\n' '{}' > {breaker_zone}",
+                allowed.name
+            ),
+            mends: format!("rm -f {breaker_zone}"),
+        },
+        id: format!("dns:threats/allows/{}/not-here", allowed.name),
+        level: Level::One,
+        origin: Origin::in_the_project("allowances.machines", Some(allowed.at.line)),
+        check: Check::CommandOutputExcludes {
+            // Every zone of the names let through, read whole; none at all
+            // is read as nothing, which lets nothing through.
+            argv: [
+                "find",
+                "/etc/unbound/policies",
+                "-name",
+                "allow-*.rpz",
+                "-exec",
+                "cat",
+                "{}",
+                "+",
+            ]
+            .map(str::to_owned)
+            .to_vec(),
+            needle: format!("\n{} CNAME rpz-passthru.\n", allowed.name),
+        },
+    }
 }
 
 /// Over TLS -- under the name `dns.tls_name` writes, or the one resolvers

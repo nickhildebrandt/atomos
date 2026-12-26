@@ -25,7 +25,7 @@ use super::placement::Placement;
 use super::{Context, Copies, Declared, Platform};
 use crate::choices::Missing;
 use crate::error::Error;
-use crate::project::{Entry, MachineFile, Project};
+use crate::project::{Entry, ImageFile, Project};
 use crate::schema::units::Size;
 use crate::schema::workloads::Restore;
 
@@ -173,7 +173,7 @@ fn recommended_machines(
 pub fn gathered(
     project: &Project,
     path: &str,
-    files: &[(&Entry, &str, &MachineFile)],
+    files: &[(&Entry, &str, &ImageFile)],
     missing: &mut Vec<Missing>,
 ) -> Result<(), Error> {
     let declared = [Declared::by_the_project(project, path)];

@@ -23,8 +23,10 @@ less, never more.
 
 Every machine whose resolver asks upstream -- one that serves a network and
 names resolvers in `dns.upstream` -- runs it. What an operator narrows is
-what is let through, `dns.allowances`, in the machine's file or the
-project's. The project's `threats` lists the feeds its machines take
+what is let through, the project's `allowances`: written once for every
+machine of the project, as the networks it names are the project's
+(decision 0282's layout), and narrowed to the machines it names where it
+is one machine's own. The project's `threats` lists the feeds its machines take
 (decision 0100); a free feed left out of it, or `threats: []`, is a risk
 accepted only beside the project's acknowledgement of
 [`threat-feed-left-out`](../warnings/threat-feed-left-out.md), said at every
@@ -95,8 +97,9 @@ What the build writes for it:
   vault entry the feed's `key` names in the project's `threats`.
 - **The resolver's zones and fragment**, through [`unbound`](unbound.md):
   `/etc/unbound/policies/passthru.atomos.ts13.de.rpz`, the names never
-  refused; `allow-<n>.atomos.ts13.de.rpz`, one for each allowance, the
-  machine's and then the project's; and
+  refused; `allow-<n>.atomos.ts13.de.rpz`, one for each of the project's
+  allowances that holds for a client of the machine, in the project's
+  order; and
   `/etc/unbound/atomos.d/20-threats.conf`, which tags the clients an
   allowance is scoped to and names every zone in the order they are asked:
   the names never refused, the allowances, the versions' zone, the feeds.
@@ -365,8 +368,8 @@ entries -- none where it was withdrawn. `atomos dns why` asks it.
 Derived, and nobody edits them: the instance's domain, every name the
 configuration serves or reaches -- its backup target, the server that
 keeps its domain, its kiosk's page, but no name a test asks: a test
-observes, and one whose name a feed lists fails until `dns.allowances` lets
-the name through with its reason --, the default time servers
+observes, and one whose name a feed lists fails until the project's
+`allowances` lets the name through with its reason --, the default time servers
 where no `time` block names others, the address it takes its updates from,
 the name its resolvers prove over TLS, each feed's own host, and every host
 atomos's own tools reach from a network the machine serves: Debian's
@@ -538,20 +541,21 @@ kept.
 | Field | Kind | Default | Says |
 | --- | --- | --- | --- |
 | `threats` (project) | list of feeds | refused where a machine takes one (`choice-not-written`) | The feeds the project's machines take, each by its word, `feed`, and a keyed one with its `key`, a vault reference: naming a feed accepts its terms (decision 0100) |
-| `dns.allowances` (project) | list | none | Names every machine of the project lets through; networks are the project's |
-| `dns.allowances` | list | none | Names let through all the same |
-| `dns.allowances.name` | DNS name | required | The name, with every name below it |
-| `dns.allowances.because` | text | required | Why it is safe, said wherever it is let through |
-| `dns.allowances.networks` | network names | none | Networks this machine serves whose clients it is let through for |
+| `allowances` (project) | list | none | Names every machine of the project lets through all the same |
+| `allowances.name` (project) | DNS name | required | The name, with every name below it |
+| `allowances.because` (project) | text | required | Why it is safe, said wherever it is let through |
+| `allowances.networks` (project) | network names | none | The project's networks whose clients it is let through for |
+| `allowances.machines` (project) | machine names | none | The machines it is let through on, a router pair by its pair's name; every machine where none is written |
 | `services.countries` | ISO 3166 codes | none, the whole internet | The countries a public service is reached from, over the network the internet reaches into |
 
 An allowance without networks is let through for every client. One is never
 scoped to a part of a network -- an address or a hardware address any of its
 clients may take -- but to a network alone: a class of devices that needs a
 name let through, as printers need their vendor's, is a network of its own
-(the owner's decision of 2026-12-16). A project's allowance scoped to networks holds on the machines that
-serve one of them. The full reference is
-[docs/schema/reference](../schema/reference/reference.atomos.yaml).
+(the owner's decision of 2026-12-16). An allowance scoped to networks holds
+on the machines that serve one of them, for those of them each serves. The
+full reference is
+[docs/schema/reference](../schema/reference/atomos.project.yaml).
 
 ## Prerequisites
 
@@ -603,7 +607,7 @@ needs `/var/lib/atomos-feeds/* r` beside what it allows.
   refused credentials keeping the version before, an indicator's end
   ending the version's belief; the reader held to OASIS's examples
   (`src/stix.rs`); the configuration's feeds, names never
-  refused, allowances of the machine and the project, the feeds left out,
+  refused, the project's allowances on each machine, the feeds left out,
   refusals and claims, and the guard that every host atomos's code reaches
   is never refused (`crates/atomos-config/tests/threats.rs`).
 - **Golden and module**: what the build writes
@@ -694,8 +698,7 @@ needs `/var/lib/atomos-feeds/* r` beside what it allows.
 ## Example
 
 A gateway of a company whose project takes the free feeds atomos
-recommends, `feodo` and `drop`, and a vendor's name a feed listed by
-mistake let through for the private network's clients.
+recommends, `feodo` and `drop`.
 
 ```yaml
 # gw01.atomos.yaml
@@ -707,10 +710,6 @@ networks:
     address: dhcp
 dns:
   upstream: [9.9.9.9, 149.112.112.112]
-  allowances:
-    - name: files.vendor.example.net
-      because: the printers' firmware, which a feed listed by mistake
-      networks: [private]
 vault:
   unlock: passphrase
 
@@ -736,8 +735,16 @@ threats:
     key: vault:abuse-ch
 ```
 
-A name every machine of a project lets through goes under the project's
-own `dns.allowances`.
+A vendor's name a feed listed by mistake, let through for the clients of
+the private network on every machine of the project that serves it, is
+written in the project's file:
+
+```text
+allowances:
+  - name: files.vendor.example.net
+    because: the printers' firmware, which a feed listed by mistake
+    networks: [private]
+```
 
 ## See also
 

@@ -1851,7 +1851,7 @@ fn the_machine(project: &str, name: &str, machine_text: &str) -> atomos_config::
         .iter()
         .map(|entry| {
             let file = format!("{}.atomos.yaml", entry.name.value);
-            let machine = atomos_config::project::machine(&file, machine_text).expect("parses");
+            let machine = atomos_config::project::image(&file, machine_text).expect("parses");
             (entry, file, machine)
         })
         .collect();

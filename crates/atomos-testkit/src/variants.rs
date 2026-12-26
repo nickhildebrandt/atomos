@@ -729,9 +729,9 @@ pub const NOT_VARIED: &[(&str, &str)] = &[
          M5.5): the pair's own tests vary them (decision 0128)",
     ),
     (
-        "project_dns",
-        "the project's `dns` block, taken from it as it is assembled, never written by a \
-         machine's file: its allowances are the threats tests' (decision 0089)",
+        "allowances",
+        "the project's names the threat feeds never block, taken from it as it is assembled, \
+         never written by an image file: the threats tests' (decision 0089)",
     ),
     (
         "threats",

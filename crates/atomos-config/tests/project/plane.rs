@@ -11,7 +11,7 @@ use std::fmt::Write as _;
 use atomos_config::error::Error;
 use atomos_config::project::placement::{self, Placement};
 use atomos_config::project::plane::{self, Kind, Management, Trigger};
-use atomos_config::project::{self, Entry, MachineFile, Project};
+use atomos_config::project::{self, Entry, ImageFile, Project};
 use proptest::prelude::*;
 
 use crate::common::administrators::admitting_two;
@@ -134,7 +134,7 @@ fn files_text(written: &[Reason]) -> [String; 3] {
 /// them, before anything is assembled.
 struct Read {
     project: Project,
-    files: Vec<(String, MachineFile)>,
+    files: Vec<(String, ImageFile)>,
 }
 
 impl Read {
@@ -146,7 +146,7 @@ impl Read {
             .zip(files)
             .map(|(name, text)| {
                 let path = format!("{name}.atomos.yaml");
-                let file = project::machine(&path, text)
+                let file = project::image(&path, text)
                     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
                 (path, file)
             })
@@ -158,7 +158,7 @@ impl Read {
         Self::of(&project_text(written, plane), &files_text(written))
     }
 
-    fn files(&self) -> Vec<(&Entry, &str, &MachineFile)> {
+    fn files(&self) -> Vec<(&Entry, &str, &ImageFile)> {
         self.project
             .machines
             .iter()
@@ -300,18 +300,18 @@ fn placing_on(machines: &[(&str, &str)], plane: Option<&str>) -> Read {
     }
     let project = project::read(project::FILE, &text)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let mut files: Vec<(String, MachineFile)> = machines
+    let mut files: Vec<(String, ImageFile)> = machines
         .iter()
         .map(|(name, source)| {
             let path = format!("{name}.atomos.yaml");
-            let file = project::machine(&path, source)
+            let file = project::image(&path, source)
                 .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
             (path, file)
         })
         .collect();
     files.push((
         "desks.atomos.yaml".to_owned(),
-        project::machine("desks.atomos.yaml", "").expect("empty"),
+        project::image("desks.atomos.yaml", "").expect("empty"),
     ));
     Read { project, files }
 }
@@ -592,7 +592,7 @@ fn a_managed_project_of_classes_alone_has_no_machine_for_its_plane() {
         "",
     );
     let project = project::read(project::FILE, &source).expect("reads");
-    let desks = project::machine("desks.atomos.yaml", "desktop:\n  users: [ada]\n").expect("read");
+    let desks = project::image("desks.atomos.yaml", "desktop:\n  users: [ada]\n").expect("read");
     let refusal = project::assemble_every(
         &project,
         project::FILE,
@@ -686,7 +686,7 @@ fn a_machine_of_no_project_is_never_managed_whatever_it_provides() {
     assert_eq!(recommended.management, Management::Image);
     // The same file in a project a person wrote is managed, and its plane
     // asked for.
-    let file = project::machine(
+    let file = project::image(
         "web.atomos.yaml",
         "services:\n  - name: web\n    package: nginx\n    command: [/usr/sbin/nginx]\n",
     )

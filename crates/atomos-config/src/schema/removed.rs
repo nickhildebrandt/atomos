@@ -53,7 +53,6 @@ pub const REMOVALS: &[Refusal] = &[
     Refusal::of::<DyndnsEvery>(),
     Refusal::of::<UseOfFeeds>(),
     Refusal::of::<FeedsKey>(),
-    Refusal::of::<ThreatProtection>(),
     Refusal::of::<ProjectFirewall>(),
     Refusal::of::<ServicePorts>(),
 ];
@@ -199,10 +198,9 @@ impl Removal for ClientGroups {
          decision of 2026-12-16); give a class of devices that needs other rules a network of \
          its own, and route that network. Take it out";
     const PATHS: &'static [(&'static str, &'static str)] = &[
-        ("machine", "dns.allowances.client_groups"),
         ("machine", "firewall.client_groups"),
         ("machine", "firewall.routes.client_groups"),
-        ("project", "dns.allowances.client_groups"),
+        ("project", "allowances.client_groups"),
     ];
 }
 
@@ -268,21 +266,6 @@ impl Removal for FeedsKey {
          its key where the project's `threats` takes it, `- feed: urlhaus` with `key: \
          vault:<entry>` (Q-496, Q-518, decision 0100). Take it out";
     const PATHS: &'static [(&'static str, &'static str)] = &[("machine", "dns.feeds_key")];
-}
-
-/// `dns.threat_protection`, the project's switch of the resolver's threat
-/// protection: removed (Q-518, decision 0100). The project's `threats` is
-/// the one list; a feed left out of it, or the list written empty, is a
-/// weakening that holds the build until it is acknowledged.
-#[derive(Debug, Clone, Copy)]
-pub enum ThreatProtection {}
-
-impl Removal for ThreatProtection {
-    const KEY: &'static str = "threat_protection";
-    const WHY: &'static str = "threat_protection is no key any more: the project's `threats` lists \
-         the feeds its machines take, and a feed left out of it -- or `threats: []` -- is a \
-         weakening acknowledged as `threat-feed-left-out` (Q-518, decision 0100). Take it out";
-    const PATHS: &'static [(&'static str, &'static str)] = &[("project", "dns.threat_protection")];
 }
 
 /// The project's `firewall` block, which held the firewall's threat

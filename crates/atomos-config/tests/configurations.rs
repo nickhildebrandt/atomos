@@ -197,7 +197,10 @@ fn every_configuration_the_repository_keeps_passes_the_check() {
 /// its machine's file and the finding. The receiver of pushed versions, not
 /// built for a machine with no vault of its own or for a class (decision
 /// 0098): held, and acknowledged by the test.
-const ADMITTED: &[(&str, &str, &str)] = &[("studio", "desk.atomos.yaml", "unbuilt-receiver")];
+const ADMITTED: &[(&str, &str, &str)] = &[
+    ("company", "laptop.atomos.yaml", "unbuilt-receiver"),
+    ("studio", "desk.atomos.yaml", "unbuilt-receiver"),
+];
 
 /// The machines of the examples whose admission recommends no network a
 /// pushed version may arrive on, by the example and the machine's file:
@@ -206,10 +209,15 @@ const ADMITTED: &[(&str, &str, &str)] = &[("studio", "desk.atomos.yaml", "unbuil
 /// a network whose pool hands any device an address for one of guests).
 /// The laptop joins networks somebody else runs, and the kiosk its
 /// lobby's, which no machine of its project provides; the office's file
-/// server is on a network with a pool alone. Every other machine of an
-/// example that is asked is recommended a network: the office's router
-/// `admin`, the administrators' own.
+/// server is on a network with a pool alone, and so is each machine of the
+/// company, whose sites' networks each hand any device an address. Every
+/// other machine of an example that is asked is recommended a network: the
+/// office's router `admin`, the administrators' own.
 const BY_STICK_ALONE: &[(&str, &str)] = &[
+    ("company", "gw-berlin.atomos.yaml"),
+    ("company", "gw-vienna.atomos.yaml"),
+    ("company", "gw-zurich.atomos.yaml"),
+    ("company", "files.atomos.yaml"),
     ("laptop-desktop", "kq7zvx.atomos.yaml"),
     ("lobby", "kiosk01.atomos.yaml"),
     ("office", "files.atomos.yaml"),

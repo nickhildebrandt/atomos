@@ -38,8 +38,8 @@ recommends -- any other category is to be opt-in and never recommended
 version withdrawn rather than kept past belief, and the names atomos needs
 never refused. A name it
 refuses wrongly is let through by an allowance, for the clients that need
-it, with the reason — `dns.allowances`, in the machine's file or the
-project's. `atomos dns why <name>` says which feed refuses a name and the
+it, with the reason — the project's `allowances`, the one place a name is
+let through. `atomos dns why <name>` says which feed refuses a name and the
 lines that let it through.
 
 ## What to do

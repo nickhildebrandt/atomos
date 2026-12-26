@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The examples write no default (docs/schema/rules.md, D7): every value an
-//! example or a listing of the manual writes is held to what
-//! docs/schema/fields.md says its field's absence means, and one that is that
-//! default is a line the file need not have. The reference writes defaults to
-//! teach, and is not held to it. And the table is held to the code: every
-//! default it names as one value is the one the schema's types fill in.
+//! The examples write every choice that applies and nothing the standard
+//! says (docs/schema/rules.md, S-CLASS-7, D7; Q-518; roadmap M3.57): each
+//! example's choices settle -- every one written where it applies, as
+//! `atomos_config::choices` reads them -- and every value an example or a
+//! listing of the manual writes is held to what docs/schema/fields.md says
+//! its field's absence means, so that none writes the standard. The
+//! reference writes the standard to teach, and is not held to it. And the
+//! table is held to the code: every value it names as a field's standard is
+//! the one the schema's types fill in.
 
 mod common;
 
@@ -13,6 +16,7 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
+use atomos_config::error::Error;
 use serde::de::{Deserialize, Deserializer, MapAccess, SeqAccess, Visitor};
 
 /// A file's YAML as written: maps, lists, and every scalar as its text.
@@ -156,8 +160,63 @@ fn file_of(path: &Path) -> &'static str {
     }
 }
 
+/// The choices of the project whose file is `path`, shown as `shown`, and of
+/// every image file of it, as `validate` reads them.
+fn settled(path: &Path, shown: &str) -> Result<atomos_config::choices::Settled, Error> {
+    let directory = path.parent().expect("a directory");
+    let source = std::fs::read_to_string(path).expect("readable");
+    let resolved = common::variables::project(directory, shown, &source)?;
+    let mut read = Vec::new();
+    for entry in &resolved.project.machines {
+        let display = Path::new(shown)
+            .with_file_name(entry.file())
+            .display()
+            .to_string();
+        let source = std::fs::read_to_string(directory.join(entry.file())).expect("the image file");
+        read.push((
+            entry,
+            display.clone(),
+            common::variables::machine(directory, &display, &source, &resolved)?,
+        ));
+    }
+    atomos_config::choices::settle(&resolved.project, shown, &read)
+}
+
+/// Every example writes every choice that applies, each in its home
+/// (Q-518): `atomos_config::choices` says every choice not written where
+/// it applies, and settles none of an example.
+///
+/// Verifies: S-CLASS-16. Technique: exhaustive. Oracle: reference.
 #[test]
-fn no_example_writes_a_default() {
+fn every_example_writes_every_choice_that_applies() {
+    let here = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let mut examples: Vec<PathBuf> = std::fs::read_dir(here.join("../../examples"))
+        .expect("the examples")
+        .flatten()
+        .map(|entry| entry.path().join(atomos_config::project::FILE))
+        .filter(|path| path.is_file())
+        .collect();
+    examples.sort();
+    assert!(examples.len() >= 6, "the examples are found: {examples:?}");
+    for path in examples {
+        let shown = path.strip_prefix(here.join("../../examples")).map_or_else(
+            |_| path.display().to_string(),
+            |within| format!("examples/{}", within.display()),
+        );
+        let settled = settled(&path, &shown)
+            .unwrap_or_else(|error| panic!("{shown}: {}", atomos_error::said(&error)));
+        assert!(!settled.machines.is_empty(), "{shown}");
+    }
+}
+
+/// No example writes what atomos's standard says (D7: the standard is
+/// written only to depart from it), by the table of fields' one-value
+/// standards, itself held to the schema below: every value of every
+/// example and listing.
+///
+/// Verifies: S-CLASS-7. Technique: exhaustive. Oracle: reference.
+#[test]
+fn no_example_writes_the_standard() {
     let defaults = defaults();
     let machine = of_file(&defaults, "machine");
     // The table names one value for the fields a file most often repeats.

@@ -139,7 +139,7 @@ them, and the first that matches decides:
         v
   passthru.atomos.ts13.de      the names never refused   -> answered, search ends
         |
-  allow-<n>.atomos.ts13.de     dns.allowances, by client tag  -> answered, search ends
+  allow-<n>.atomos.ts13.de     the project's allowances, by client tag  -> answered, search ends
         |
   versions.threats.atomos.ts13.de  each feed's kept version -> TXT, local data
         |

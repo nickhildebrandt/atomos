@@ -631,7 +631,7 @@ mod tests {
             .collect();
         assert!(!pushed.contains(&"updates:by_stick_alone".to_owned()));
         assert!(pushed.contains(&"updates:writer".to_owned()));
-        let read = crate::project::machine("gw.atomos.yaml", source).expect("parses");
+        let read = crate::project::image("gw.atomos.yaml", source).expect("parses");
         config.updates = read.updates;
         let claims = super::super::derive(&config);
         let ids: Vec<&str> = claims.iter().map(|claim| claim.id.as_str()).collect();

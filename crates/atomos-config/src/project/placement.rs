@@ -45,7 +45,7 @@
 //! their cache and their data, so they are placed only on a single machine
 //! that has one. Among equals, the first machine the project lists.
 
-use super::{Entry, Instances, MachineFile, Project};
+use super::{Entry, ImageFile, Instances, Project};
 use crate::choices::{Fill, Missing};
 use crate::error::Error;
 use crate::requirements::Waits;
@@ -103,7 +103,7 @@ impl Facts {
     /// whose plane, written or recommended, is `plane`.
     pub(crate) fn of(
         project: &Project,
-        (name, file): (&str, &MachineFile),
+        (name, file): (&str, &ImageFile),
         plane: Option<&str>,
     ) -> Self {
         let mut perimeter = Vec::new();
@@ -235,7 +235,7 @@ impl Facts {
 #[must_use]
 pub fn best(
     project: &Project,
-    files: &[(&Entry, &str, &MachineFile)],
+    files: &[(&Entry, &str, &ImageFile)],
     placement: Placement,
     plane: Option<&str>,
 ) -> Option<String> {
@@ -245,7 +245,7 @@ pub fn best(
 /// [`best`], as the machine's index in `files`.
 fn best_of(
     project: &Project,
-    files: &[(&Entry, &str, &MachineFile)],
+    files: &[(&Entry, &str, &ImageFile)],
     placement: Placement,
     plane: Option<&str>,
 ) -> Option<usize> {
@@ -265,7 +265,7 @@ fn best_of(
 /// `files`.
 pub(crate) fn recommended_because(
     project: &Project,
-    files: &[(&Entry, &str, &MachineFile)],
+    files: &[(&Entry, &str, &ImageFile)],
     placement: Placement,
     name: &str,
 ) -> String {
@@ -294,7 +294,7 @@ pub(crate) fn recommended_because(
 pub(crate) fn jobs(
     project: &Project,
     path: &str,
-    files: &[(&Entry, &str, &MachineFile)],
+    files: &[(&Entry, &str, &ImageFile)],
     plane: Option<&str>,
     missing: &mut Vec<Missing>,
 ) -> Result<(), Error> {
@@ -387,7 +387,7 @@ pub const UNPLACED: Waits = Waits::Building("M9.24");
 pub(crate) fn unplaced(
     project: &Project,
     path: &str,
-    files: &[(&Entry, &str, &MachineFile)],
+    files: &[(&Entry, &str, &ImageFile)],
     (required, plane): (Waits, Option<&str>),
     missing: &mut Vec<Missing>,
 ) -> Result<(), Error> {
@@ -487,7 +487,7 @@ fn chosen_pool(pools: &[Pool]) -> usize {
 /// `holds`, a line of its own after the pool's name; where it writes one,
 /// in whatever shape, in the place of every line it takes, keeping what
 /// stands beside it on them and its comments ahead of `reason` (decision
-/// 0282 C1). A file not read from a text (`project::machine`) has no
+/// 0282 C1). A file not read from a text (`project::image`) has no
 /// layout, and its line goes after the name.
 pub(crate) fn holds_line(
     pool: &Pool,
@@ -590,7 +590,7 @@ mod tests {
     use super::{Holds, jobs, unplaced};
     use crate::choices::{Fill, Missing};
     use crate::error::Error;
-    use crate::project::{Entry, MachineFile, Project};
+    use crate::project::{Entry, ImageFile, Project};
     use crate::requirements::Waits;
 
     /// A managed project -- its plane on `gw`, which serves `lan` and goes
@@ -598,7 +598,7 @@ mod tests {
     /// its name with its file.
     struct Managed {
         project: Project,
-        files: Vec<(String, MachineFile)>,
+        files: Vec<(String, ImageFile)>,
     }
 
     impl Managed {
@@ -619,7 +619,7 @@ mod tests {
                 .chain(machines)
                 .map(|(name, source)| {
                     let path = format!("{name}.atomos.yaml");
-                    let file = crate::project::machine(&path, source)
+                    let file = crate::project::image(&path, source)
                         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
                     (path, file)
                 })
@@ -627,7 +627,7 @@ mod tests {
             Self { project, files }
         }
 
-        fn files(&self) -> Vec<(&Entry, &str, &MachineFile)> {
+        fn files(&self) -> Vec<(&Entry, &str, &ImageFile)> {
             self.project
                 .machines
                 .iter()
@@ -983,7 +983,7 @@ mod tests {
             );
             assert!(proposed.text.starts_with(line), "{}", proposed.text);
             let written = crate::recommended::pasted(&file, &[proposed]);
-            let read = crate::project::machine("nas.atomos.yaml", &written)
+            let read = crate::project::image("nas.atomos.yaml", &written)
                 .unwrap_or_else(|error| panic!("{written}: {}", atomos_error::said(&error)));
             let [pool] = &read.pools[..] else {
                 panic!("{written}");

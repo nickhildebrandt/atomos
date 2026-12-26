@@ -21,7 +21,7 @@ fn validated(project_source: &str, machines: &[&str]) -> Result<Vec<Config>, Err
     let read = project::read(project::FILE, project_source)?;
     let mut files = Vec::new();
     for (entry, text) in read.machines.iter().zip(machines) {
-        files.push((entry, entry.file(), project::machine(&entry.file(), text)?));
+        files.push((entry, entry.file(), project::image(&entry.file(), text)?));
     }
     Ok(project::assemble_every(&read, project::FILE, files)?
         .into_iter()
@@ -608,13 +608,6 @@ fn each_removed_field_is_refused_at_its_line_with_what_follows_it() {
             "write `threats`",
         ),
         (
-            project_with("dns:\n  threat_protection: false\n"),
-            "",
-            "dns.threat_protection",
-            10,
-            "threat-feed-left-out",
-        ),
-        (
             project_with("firewall:\n  threat_protection: false\n"),
             "",
             "firewall",
@@ -638,6 +631,31 @@ fn each_removed_field_is_refused_at_its_line_with_what_follows_it() {
     }
 }
 
+/// Verifies: S-FILE-2. Technique: scenario. Oracle: specification.
+#[test]
+fn the_resolver_s_block_written_in_the_project_is_refused_with_its_home() {
+    // `dns` is each image's own resolver: the project's file takes no such
+    // key, and its refusal, at the key's line, names the image file as its
+    // home (decision 0282's layout).
+    let site = "sites:\n  - name: here\n    timezone: UTC\n    people: 1\nproprietary: true\nretention:\n  security_evidence: 90d\n";
+    let project_source = format!(
+        "name: solo\n{site}dns:\n  upstream: [9.9.9.9, 149.112.112.112]\nmachines:\n  - name: \
+         solo\n    instances: one\n"
+    );
+    let Err(Error::Parse {
+        location, message, ..
+    }) = validated(&project_source, &[""])
+    else {
+        panic!("the project's dns taken");
+    };
+    assert_eq!(location.map(|at| at.line), Some(9), "{message}");
+    assert!(message.contains("unknown field `dns`"), "{message}");
+    assert!(
+        message.contains(atomos_config::layout::Home::Image.place()),
+        "{message}"
+    );
+}
+
 #[test]
 fn a_bond_an_account_and_an_application_s_display_are_facts_written() {
     // A bond's mode is the switch's; an account is a person's or a
@@ -649,7 +667,7 @@ fn a_bond_an_account_and_an_application_s_display_are_facts_written() {
         ),
         ("users:\n  - name: ada\n    shell: /bin/bash\n", "service"),
     ] {
-        let Err(error) = project::machine("solo.atomos.yaml", source) else {
+        let Err(error) = project::image("solo.atomos.yaml", source) else {
             panic!("{field} not written, taken");
         };
         let said = atomos_error::said(&error);

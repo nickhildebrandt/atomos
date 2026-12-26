@@ -8,10 +8,11 @@
 //! (decision 0094) -- what `tests/validate.rs` validates too.
 
 /// The name let through, which the world answers at the address the feed
-/// lists, and why.
-pub(crate) const ALLOWANCE: &str = "  allowances:
-    - name: allowed.example
-      because: the test's own name, at the address the feed lists
+/// lists, and why: the project's `allowances`, for every client of the
+/// gateway.
+pub(crate) const ALLOWANCE: &str = "allowances:
+  - name: allowed.example
+    because: the test's own name, at the address the feed lists
 ";
 
 /// A page the internet reaches from the fifteen countries of the largest

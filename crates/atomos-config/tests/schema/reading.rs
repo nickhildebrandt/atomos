@@ -195,8 +195,7 @@ fn a_validation_error_says_what_to_do() {
 
 #[test]
 fn a_parse_error_names_the_file() {
-    let error =
-        project::machine("somewhere/gw.atomos.yaml", "colour: blue\n").expect_err("rejected");
+    let error = project::image("somewhere/gw.atomos.yaml", "colour: blue\n").expect_err("rejected");
     assert!(
         error.to_string().contains("somewhere/gw.atomos.yaml"),
         "{}",
@@ -264,7 +263,7 @@ fn yaml_s_grammar_is_said_in_the_terms_the_file_is_written_in() {
     // "use Option<String>" and "use from_multiple" are advice to the program
     // that called the parser, which the person reading has no way to take.
     // A machine's file and a project's, each read as it is.
-    let machine_file: fn(&str) -> String = |source| alone(source).expect_err("refused").to_string();
+    let image_file: fn(&str) -> String = |source| alone(source).expect_err("refused").to_string();
     let project_file: fn(&str) -> String = |source| {
         project::read(project::FILE, source)
             .expect_err("refused")
@@ -272,20 +271,20 @@ fn yaml_s_grammar_is_said_in_the_terms_the_file_is_written_in() {
     };
     for (read, source, said) in [
         (
-            machine_file,
+            image_file,
             "- - name: gw\n",
             "expected `key: value` lines here",
         ),
         (
-            machine_file,
+            image_file,
             "ssh: [de]\n",
             "expected `key: value` lines here",
         ),
-        (machine_file, "packages: vim\n", "expected a list here"),
+        (image_file, "packages: vim\n", "expected a list here"),
         (project_file, "name: [gw]\n", "expected a single value here"),
         (project_file, "name: [gw\n", "a `[` that is never closed"),
         (
-            machine_file,
+            image_file,
             "pools:\n  - name: data\n    disks: two\n",
             "a whole number from 0 to 4294967295",
         ),
@@ -295,7 +294,7 @@ fn yaml_s_grammar_is_said_in_the_terms_the_file_is_written_in() {
             "a whole number from 0 to 65535",
         ),
         (
-            machine_file,
+            image_file,
             "pools:\n  - name: data\n    mirrored: maybe\n",
             "expected true or false here",
         ),
@@ -304,11 +303,7 @@ fn yaml_s_grammar_is_said_in_the_terms_the_file_is_written_in() {
             "name:\n",
             "expected a value here, and found none",
         ),
-        (
-            machine_file,
-            "keyboard: de\n---\n",
-            "a file is one document",
-        ),
+        (image_file, "keyboard: de\n---\n", "a file is one document"),
     ] {
         let message = read(source);
         assert!(message.contains(said), "for {source:?}: {message}");

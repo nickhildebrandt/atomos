@@ -78,20 +78,27 @@ threats:
 time:
   servers: [ptbtime1.ptb.de, ptbtime4.ptb.de, sth1.nts.netnod.se, sth2.nts.netnod.se, ntppool3.time.nl, ntppool4.time.nl]
 
-# What holds for the resolver of every machine of the project (decision
-# 0089). Default: none.
-dns:
-  # Names a threat feed lists that every machine of the project lets
-  # through all the same, each with every name below it, said among each
-  # machine's decisions. Default: none.
-  allowances:
-    # The name. Required.
-    - name: calendar.partner.example.net
-      # Why it is safe, in the operator's words. Required.
-      because: the partner's shared calendar, which a feed listed by mistake
-      # The project's networks whose clients it is let through for.
-      # Default: none -- every client of every machine.
-      networks: [lan]
+# Names a threat feed lists that every machine of the project lets through
+# all the same, each with every name below it, said among each machine's
+# decisions: their one home, as the networks are the project's (decision
+# 0089; decision 0282's layout). Default: none.
+allowances:
+  # The name. Required.
+  - name: calendar.partner.example.net
+    # Why it is safe, in the operator's words: said wherever it is let
+    # through. Required.
+    because: the partner's shared calendar, which a feed listed by mistake
+    # The project's networks whose clients it is let through for, on each
+    # machine that serves one of them. Default: none -- every client of
+    # every machine.
+    networks: [lan]
+  - name: files.vendor.example.net
+    because: the printers' firmware, which a feed listed by mistake
+    # The machines it holds on, each by the name the project file knows it
+    # by -- a router pair by its pair's: for a machine's own lookups, or a
+    # network's clients on one of its providers alone. Default: none --
+    # every machine of the project.
+    machines: [gateway]
 
 # The places the machines are, each its clock. A choice, written by every
 # project; one site on UTC is recommended where atomos knows no other zone.

@@ -1,0 +1,24 @@
+apt	Lay the root filesystem: Debian's essential and required packages
+bus	Install the system bus (dbus)
+firewall	Configure firewall (nftables): deny everything
+hardening	Harden kernel settings
+health	Watch the hardware's health (smartmontools)
+kernel	Install Linux kernel, microcode and firmware
+manuals	Install manual page viewer (man-db)
+memory	Swap to compressed memory (zRAM, zstd), and bound every login
+nss	Find the accounts systemd makes up by name (libnss-systemd)
+time	Configure time synchronisation over NTS (atomos-time)
+updates	Count a new version's boots
+zfs	Build OpenZFS 2.4.5 for the kernel, sign and install it
+keyboard	Set keyboard layout: de
+networks	Install NetworkManager to manage the interfaces
+hostname	Set hostname: files
+ingress	Compile the XDP ingress program and attach it: 1:berlin-office/10=early
+journal	Configure the journal: on the pool data, 90 days
+setup	Write atomos Setup's target, which the UKI's Setup profile starts into
+identity	Write OS identification: files
+locale	Set system locale: C.UTF-8
+storage	Create and import the pools data and mount /srv, /var/log/journal, /var/lib/systemd/timesync, /var/lib/systemd/timers
+timezone	Set timezone: Europe/Berlin
+layers	Place the base and the workload in slices of their own
+sleep	Never sleep: lid, keys and idling ignored

@@ -14,7 +14,7 @@
 use std::path::Path;
 
 use atomos_config::error::Error;
-use atomos_config::project::{MachineFile, Project};
+use atomos_config::project::{ImageFile, Project};
 use atomos_config::schema::variables::{self, From, Parse, Variable};
 use atomos_config::substitution::{Inherited, Scope, Values};
 use atomos_yaml::Spanned;
@@ -94,16 +94,16 @@ pub(crate) fn project(directory: &Path, shown: &str, source: &str) -> Result<Rea
 ///
 /// # Errors
 ///
-/// As `project::machine_with`.
+/// As `project::image_with`.
 pub(crate) fn machine(
     directory: &Path,
     at: &str,
     source: &str,
     read: &Read,
-) -> Result<MachineFile, Error> {
+) -> Result<ImageFile, Error> {
     let declared = variables::declared(at, source)?;
     let own = values(directory, &declared);
-    atomos_config::project::machine_with(
+    atomos_config::project::image_with(
         at,
         source,
         &Scope {

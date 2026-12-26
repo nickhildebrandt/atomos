@@ -286,7 +286,7 @@ fn two_machines_providing_one_network_are_refused_naming_both() {
             .find(|entry| entry.name.value == name)
             .expect("an entry")
     };
-    let file = |path: &str| project::machine(path, ROUTER).expect("read");
+    let file = |path: &str| project::image(path, ROUTER).expect("read");
     let Err(Error::Contradiction(two)) = project::one_provider_each(&[
         (
             entry("gw"),

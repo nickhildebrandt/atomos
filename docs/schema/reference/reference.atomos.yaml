@@ -175,18 +175,9 @@ dns:
   tls_name: dns.adguard-dns.com
   # Every answer is checked against the root's keys, the standard: `dnssec`
   # is written only as false, which passes them on unchecked and is
-  # acknowledged -- as the branch's file writes it.
-  # Names a threat feed lists that are let through all the same, each with
-  # every name below it, beside the project's. Default: none.
-  allowances:
-    # The name. Required.
-    - name: files.vendor.example.net
-      # Why it is safe, in the operator's words: said wherever it is let
-      # through. Required.
-      because: the printers' firmware, which a feed listed by mistake
-      # The networks this machine serves whose clients it is let through
-      # for. Default: none, every client.
-      networks: [lan]
+  # acknowledged -- as the branch's file writes it. The names a threat
+  # feed lists that are let through all the same are the project's
+  # `allowances`.
 
 # Who may reach whom through this machine. Default: nothing is permitted.
 firewall:

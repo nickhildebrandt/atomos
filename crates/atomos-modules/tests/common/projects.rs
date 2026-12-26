@@ -128,7 +128,7 @@ fn machines_of(directory: &Path) -> Vec<(String, atomos_config::schema::Config)>
         .iter()
         .map(|entry| {
             let path = directory.join(entry.file());
-            let machine = project::machine(&path.display().to_string(), &read(&path))
+            let machine = project::image(&path.display().to_string(), &read(&path))
                 .expect("the machine reads");
             (entry, path.display().to_string(), machine)
         })

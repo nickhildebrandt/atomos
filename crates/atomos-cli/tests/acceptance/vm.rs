@@ -108,7 +108,7 @@ pub(crate) fn assembled(machine: &Path) -> atomos_config::schema::Config {
         .iter()
         .map(|entry| {
             let path = machine.with_file_name(entry.file());
-            let own = project::machine(
+            let own = project::image(
                 &path.display().to_string(),
                 &std::fs::read_to_string(&path).expect("the machine"),
             )
