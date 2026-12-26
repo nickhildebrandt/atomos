@@ -227,9 +227,11 @@ pub const SCANNER: Own = Own {
 };
 
 /// The relay of logind's word to the USB admission service, on a machine a
-/// person sits at (roadmap M4.176): `atomos_hotplug::relay::ACCOUNT`.
+/// person sits at (roadmap M4.176): `atomos_hotplug::relay::ACCOUNT`. The
+/// service takes a peer in its group for the relay (decision 0310), so that
+/// group holds this account alone.
 pub const HOTPLUG_RELAY: Own = Own {
-    name: "atomos-hotplug-relay",
+    name: crate::expectations::RELAY_ACCOUNT,
     module: "hardening",
 };
 /// Every service account atomos's own modules make under a fixed name, and
@@ -238,7 +240,8 @@ pub const HOTPLUG_RELAY: Own = Own {
 /// so that a module cannot make one the list does not name: an account by
 /// a bare name is the users module's alone, which the modules' contract
 /// test holds. A declared account of the same name would be the same
-/// account only by coincidence, and an account in an image that is neither
+/// account only by coincidence, a person in its group would reach what is
+/// that account's, and an account in an image that is neither
 /// Debian's, declared nor one of these is one nobody declared, which the
 /// build refuses.
 pub const ATOMOS: &[Own] = &[
@@ -540,6 +543,10 @@ mod tests {
         assert_eq!(
             super::atomos("atomos-receive"),
             Some(&super::UPDATE_RECEIVER)
+        );
+        assert_eq!(
+            super::atomos("atomos-hotplug-relay"),
+            Some(&super::HOTPLUG_RELAY)
         );
         assert_eq!(
             super::atomos("atomos-receive-3"),
