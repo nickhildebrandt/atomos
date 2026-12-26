@@ -329,6 +329,21 @@ still follows, and `ci/adopted/statime-ntp.units` its units.
   deviation, the narrow one giving the time (amended 2026-12-31). A clock
   left alone a while is the lesser harm, and five operators by default
   (decision 0207, three until 2026-12-31) make the case rare.
+- Measured against what it replaced in [measurement
+  0401](../measurements/0401-atomos-time-beside-chrony-s-figures.md)
+  (2026-12-25, roadmap M5.198): on the long run's router on the virtual
+  clock it held the clock synchronised at every look of five boots and
+  left at most 3.4 to 7.9 ms to correct where chrony left 57 ms
+  (measurement 0120); its clock fell 12 to 22 ms behind the world's over
+  each run's 70 minutes, which its stated offsets did not show -- the
+  clock's drift, not the world reading's, as [measurement
+  0414](../measurements/0414-atomos-time-s-steering-against-an-independent-reference.md)
+  found against the kernel's own clock, and its filter's, item 14 below
+  (roadmap M5.239);
+  its synchronising process and steerer held more resident memory than
+  chronyd's processes and less, as systemd counts their units -- a count
+  the boot's restart of the synchronising unit favours -- than chrony's
+  unit over NTS (measurements 0038 and 0065).
 
 ## Amendment of 2026-12-29 (timerefusals, roadmap M5.277)
 
