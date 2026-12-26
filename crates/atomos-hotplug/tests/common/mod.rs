@@ -8,6 +8,7 @@
 #![allow(dead_code, reason = "each test file uses a part of what is shared")]
 
 pub(crate) mod logind;
+pub(crate) mod run;
 
 use std::path::{Path, PathBuf};
 
