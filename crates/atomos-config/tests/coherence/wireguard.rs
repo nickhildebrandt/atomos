@@ -237,6 +237,93 @@ fn a_receiver_on_a_network_with_an_access_listens_on_its_wire_and_its_tunnel_onc
     }
 }
 
+/// Requirement: REQ-UPDATE-223 -- the receiver listens on each interface
+/// of the networks `updates.reachable_from` names whenever it is there, and
+/// its claim holds where one is not; that a named interface is missing on
+/// a machine that should have it is told by the claim that it is up --
+/// `networks:up/<network>` of the wire, `wireguard:up/<network>` of the
+/// tunnel beside it -- so that a receiver that never listens cannot pass as
+/// one whose interfaces are not there. Technique: one case of each kind of
+/// interface the receiver is bound to, the wire's and the tunnel's, each
+/// held to its claim of being up. Oracle: the requirement's text and the
+/// derivation's own names of those claims.
+#[test]
+fn every_interface_the_receiver_is_bound_to_is_claimed_up() {
+    let project = project_replacing("key: generate", WRITTEN);
+    let project = crate::common::administrators::admitted(
+        &project[..project.find("  - name: vpn\n").expect("the vpn")],
+    );
+    let config = accepts_on(
+        &project,
+        &format!(
+            "{}updates:\n  reachable_from: [office]\n",
+            VAULTED.replace("  - network: vpn\n    role: provider\n", "")
+        ),
+    );
+    let claimed: Vec<String> = atomos_config::expectations::derive(&config)
+        .into_iter()
+        .map(|claim| claim.id)
+        .collect();
+    let mut bound = Vec::new();
+    for network in atomos_config::openings::pushed_from(&config) {
+        for interface in config.interfaces(network) {
+            let up = if interface.wired {
+                format!("networks:up/{network}")
+            } else {
+                format!("wireguard:up/{network}")
+            };
+            assert!(
+                claimed.contains(&up),
+                "{interface:?}: no {up} in {claimed:?}"
+            );
+            bound.push(interface.name);
+        }
+    }
+    assert_eq!(bound, received_on(&config));
+    assert_eq!(bound, ["office", "office-wg"]);
+}
+
+/// Requirement: REQ-UPDATE-223 -- as above, for a network dialled over
+/// PPPoE: the receiver's interface there is the session's device, which
+/// bears the network's name, and that it is missing is told by
+/// `networks:pppoe_session/<network>` -- a PPPoE network has no
+/// `networks:up` of its own. Technique: the one case of the kind. Oracle:
+/// the derivation's names of the claims, and the session claim's own
+/// device, `ip -o link show dev '<network>'`.
+#[test]
+fn a_receiver_on_a_pppoe_network_is_told_up_by_its_session() {
+    let project = project_replacing("key: generate", WRITTEN);
+    let project = crate::common::administrators::admitted(
+        &project[..project.find("  - name: vpn\n").expect("the vpn")],
+    );
+    let dialled = VAULTED
+        .replace("  - network: vpn\n    role: provider\n", "")
+        .replace(
+            "  - network: uplink\n",
+            "  - network: uplink\n    pppoe:\n      username: ISP-user\n      password: \
+             vault:pppoe-isp\n",
+        );
+    let config = accepts_on(
+        &project,
+        &format!("{dialled}updates:\n  reachable_from: [uplink]\n"),
+    );
+    assert_eq!(received_on(&config), ["uplink"]);
+    let claims = atomos_config::expectations::derive(&config);
+    let session = claims
+        .iter()
+        .find(|claim| claim.id == "networks:pppoe_session/uplink")
+        .expect("the session claimed up");
+    assert!(
+        format!("{:?}", session.check).contains("ip -o link show dev 'uplink'"),
+        "{:?}",
+        session.check
+    );
+    assert!(
+        claims.iter().all(|claim| claim.id != "networks:up/uplink"),
+        "a PPPoE network has no networks:up of its own"
+    );
+}
+
 #[test]
 fn two_tunnels_beside_wires_are_two_interfaces() {
     // Fifteen characters for an interface's name: the tunnel beside a
