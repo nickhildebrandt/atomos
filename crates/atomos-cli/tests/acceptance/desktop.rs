@@ -180,9 +180,9 @@ pub(crate) fn a_desktop_machine_on(
 /// by its damage against it drawn whole (`atomos_compositor`'s `Tested`).
 pub(crate) const CHECK_EVERY_FRAME: &str = "--check-every-frame";
 
-/// The compositor's word of a test that asks it to say each frame's record
-/// and each client's end at debug priority, until systemd's
-/// `DEBUG_INVOCATION` takes its place (roadmap M7.73).
+/// The compositor's word of a test that asks it to say each frame's record,
+/// each client's end and whom its frames are for at debug priority, until
+/// systemd's `DEBUG_INVOCATION` takes its place (roadmap M7.73).
 pub(crate) const FRAME_RECORDS: &str = "--frame-records";
 
 /// [`a_desktop_machine`], its session's compositor asked `asked` -- of
@@ -191,8 +191,17 @@ pub(crate) const FRAME_RECORDS: &str = "--frame-records";
 /// signal while it runs, and never by the shipped unit (the coordinator's
 /// ruling of 2026-12-27, D-20261224-1421).
 pub(crate) fn a_desktop_machine_asking(at: &Path, asked: &[&str]) -> PoweredOn<DesktopMachine> {
+    a_desktop_machine_showing_asking(at, machine::Display::Vga, asked)
+}
+
+/// [`a_desktop_machine_asking`], its screen on `display`.
+pub(crate) fn a_desktop_machine_showing_asking(
+    at: &Path,
+    display: machine::Display,
+    asked: &[&str],
+) -> PoweredOn<DesktopMachine> {
     let key = a_desktop_built_laying(at, "", &[asked_of_the_compositor(asked)]);
-    a_desktop_started_showing(at, at, (machine::Display::Vga, Vec::new()), None, key)
+    a_desktop_started_showing(at, at, (display, Vec::new()), None, key)
 }
 
 /// The words the shipped session's unit gives its compositor after its

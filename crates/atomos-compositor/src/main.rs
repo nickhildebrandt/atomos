@@ -53,7 +53,9 @@
 //! a test image's drop-in gives and the shipped unit never does --
 //! `--check-every-frame` checks every frame drawn by its damage against it
 //! drawn whole (`atomos_compositor::compose`), and `--frame-records` says
-//! each frame's record (`atomos_compositor::frame_record`) until
+//! each frame's record (`atomos_compositor::frame_record`), the
+//! diagnosis of clients' ends and of each frame, and the attribution of its
+//! frames to whom they are for (`atomos_compositor::attribution`) until
 //! `DEBUG_INVOCATION` takes its place (roadmap M7.73). It serves its
 //! privileged interfaces on the session's bus `--bus ADDRESS` names, where
 //! it names one (`interfaces`), which comes after the screen; and once it serves and its
@@ -142,9 +144,10 @@ struct Tested {
     /// `--check-every-frame`: each frame drawn by its damage is checked
     /// against it drawn whole (`atomos_compositor::compose`).
     check: bool,
-    /// `--frame-records`: each frame's record and the diagnosis of
-    /// clients' ends are said at debug priority
-    /// (`atomos_compositor::frame_record`). Until the one level gate of
+    /// `--frame-records`: each frame's record, the diagnosis of clients'
+    /// ends and the attribution of frames to whom they are for are said at
+    /// debug priority (`atomos_compositor::frame_record`,
+    /// `atomos_compositor::attribution`). Until the one level gate of
     /// `atomos-journal` reads systemd's `DEBUG_INVOCATION` (roadmap M7.73,
     /// diagnosticdetail), which then takes this argument's place.
     records: bool,
