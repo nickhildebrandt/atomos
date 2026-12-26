@@ -1,0 +1,8 @@
+scenario	pass	measure	unit	before_median	candidate_median	factor	low	high	confidence	least	verdict	gate
+lobby-start	first	wall	s	178.657	192.361	1.0477	0.8378	1.3067	0.9911	0.10	undecided	said
+lobby-start	first	cpu	s	136.900	169.730	1.0902	0.8278	1.5677	0.9911	0.10	undecided	said
+lobby-start	first	machine-start-cpu	s	8.809	7.661	0.9622	0.6715	1.3818	0.9911	0.10	undecided	held
+lobby-start	first	machine-start	s	10.269	8.897	0.9775	0.6329	1.5152	0.9911	0.10	undecided	said
+lobby-start	first	machine-ready-cpu	s	38.892	44.258	1.1448	0.7603	2.2512	0.9911	0.10	undecided	said
+lobby-start	first	machine-ready	s	113.401	117.713	1.0255	0.8991	1.2315	0.9911	0.10	undecided	said
+lobby-start	first	machine-memory	bytes	633112064.000	619486208.000	0.9843	0.8359	1.0858	0.9911	0.10	undecided	said
