@@ -80,6 +80,7 @@ use crate::schema::firewall::Port;
 
 pub use desktop::SCREEN_COMMAND_LINE;
 pub use engines::{ENGINE_UNIT, engines};
+pub use exhaustion::GRANT_ANSWERS_WITHIN_MS;
 pub use firewall::BACKEND_AFTER_RULESET;
 pub use hardening::{
     AS_SHIPPED, AbsentImporter, BACKEND_EXPOSURE, BLUETOOTH_EXPOSURE, CLIPBOARD_HISTORY_EXPOSURE,
