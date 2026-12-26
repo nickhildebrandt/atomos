@@ -2067,6 +2067,87 @@ fn a_caption_is_drawn_with_its_window_at_every_frame_and_its_title_on_the_highli
     assert_eq!(drawn_of(&world, &caption.icon.id()), None);
 }
 
+/// Verifies: R20.3, FL-3. Technique: state-transition. Oracle:
+/// observation -- the shell's `wl_buffer.release` events, each sent once
+/// the compositor read the buffer. Escape: ESC-5.
+///
+/// The icons the shell handed over are read while the overview is shown
+/// before its passage moves -- in the frame its opening asks for, which
+/// draws the passage's start and nothing new -- so the passage's first
+/// moving frame draws them and reads none (roadmap M22.459: read there,
+/// ten windows' icons made that frame miss its blank on the test laptop).
+/// An icon of a window on another workspace, which the overview lays out
+/// no slot for, is not read; nor is a title, read where a frame shows it,
+/// as any surface: never in a passage that highlights no window.
+#[test]
+fn the_icons_are_read_before_the_overview_s_passage_moves_and_drawn_from_its_first_moving_frame() {
+    const SIDE: i32 = 64;
+    let mut world = World::new(60_000);
+    let first = world.shown(100, 80, 0xffff_0000);
+    let second = world.shown(120, 90, 0xff00_ff00);
+    let elsewhere = world.shown(110, 70, 0xff00_00ff);
+    let numbers = [&first, &second, &elsewhere].map(|window| held(&world, window).number);
+    world
+        .session
+        .desktop_mut()
+        .move_window_to_workspace(numbers[2], 1)
+        .expect("a workspace there is");
+    each_frame(&mut world, |_| {});
+    let (mut overview, shell, _) = bound_component(&mut world, ShellRole::Overview);
+    let before = world.as_guest(&mut overview, |world| {
+        for number in numbers {
+            let icon = world.bare();
+            world.committed(&icon, SIDE, SIDE, 0xff00_00ff);
+            let title = world.bare();
+            world.committed(&title, 400, 20, 0xffff_ffff);
+            shell.set_caption(number.0, &icon, &title);
+        }
+        world.pump();
+        world.told.released
+    });
+    let icons: Vec<wayland_server::backend::ObjectId> = [&first, &second]
+        .into_iter()
+        .map(|window| {
+            held(&world, window)
+                .caption
+                .clone()
+                .expect("the caption set")
+                .icon
+                .id()
+        })
+        .collect();
+    world.session.desktop_mut().set_overview(true);
+    let since = common::world::frames(&world.session);
+    world.until_session(
+        |session| common::world::frames(session) > since,
+        "the frame the overview's opening asks for",
+    );
+    let opened = world.as_guest(&mut overview, |world| {
+        world.pump();
+        world.told.released
+    });
+    assert!(
+        world.session.desktop().overview_progress() <= 0.0,
+        "the passage moved in the frame its opening asked for"
+    );
+    assert_eq!(
+        opened - before,
+        icons.len(),
+        "the laid-out windows' icons read before the passage moved; the \
+         titles and the icon of the window elsewhere not"
+    );
+    let mut moving = 0;
+    each_frame(&mut world, |world| {
+        if world.session.desktop().overview_progress() > 0.0 {
+            moving += 1;
+            for icon in &icons {
+                assert!(drawn_of(world, icon).is_some(), "an icon not drawn");
+            }
+        }
+    });
+    assert!(moving > 3, "the passage moved in {moving} frames");
+}
+
 /// The pointer moved from the highlighted `window`'s icon onto its title,
 /// of `caption`, shown: the window stays highlighted, as gnome-shell's
 /// title is a child of its preview. Then onto the top bar, away from the
