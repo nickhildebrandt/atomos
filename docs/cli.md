@@ -3995,7 +3995,7 @@ alone, that is said as an alert, with the command that approves it, and the
 hop is pushed, so that the machine blocks it and says so -- the publication
 then fails with the machine's refusal. Each hop is recorded as the machine
 will decide it in the project's record,
-`atomos.project.brake/<machine>.ledger` beside the project's file, which
+`atomos.project.brake/<machine>.record` beside the project's file, which
 [`atomos brake show`](#atomos-brake-show-config) shows and whose alerts
 every `atomos` run in the project's directory says first. The manifest
 pushed before is kept beside the new one as `manifest.before`, what an

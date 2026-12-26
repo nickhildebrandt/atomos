@@ -27,16 +27,14 @@
 //! frees nothing -- so that it starts nothing ([`DOUBLED`]). The two are
 //! made one at the next start, by `atomos-init`, before the ESP is mounted.
 
-use std::io::{Read, Write as _};
+use std::io::Read;
 use std::path::{Path, PathBuf};
 
-use atomos_brake::clock::Reading;
-use atomos_brake::ledger::Ledger;
 use atomos_cryptography::digest::Sha256;
 use atomos_image::disk;
 use atomos_init::esp::boot_count::{self, Count};
 use atomos_init::esp::trial::{self, Trial};
-use atomos_syscall_process::replacement::{Attributes, Existing, Name, Replacement, moved};
+use atomos_syscall_process::replacement::{Existing, Name, moved};
 
 use crate::manifest::Held;
 use crate::settled::{Settling, read_back};
@@ -45,21 +43,9 @@ use crate::settled::{Settling, read_back};
 /// a line, each one whose bytes were not the manifest's.
 pub const REFUSED: &str = "EFI/atomos/update-refused";
 
-/// The directory [`REFUSED`] is in.
-const REFUSED_IN: &str = "EFI/atomos";
-
-/// Where the velocity brake's ledger is kept on the ESP (decision 0097):
-/// every decision this machine made of a publish's acts, chained -- on the
-/// ESP, which every machine that takes updates has and the writer alone
-/// writes, so that a restart reads it again, a pool or none.
-pub const LEDGER: &str = "EFI/atomos/brake-ledger";
-
-/// How the name a new ledger is written under begins, in [`LEDGER`]'s
-/// directory, where the file system has no unnamed file -- FAT has none.
-pub const LEDGER_STAGING: &str = ".brake-ledger-";
-
-/// Where a ledger that did not read is put aside, as it was.
-pub const LEDGER_ASIDE: &str = "EFI/atomos/brake-ledger.unread";
+/// The directory [`REFUSED`] is in, and the brake's ledger
+/// ([`crate::ledger`]).
+pub(crate) const REFUSED_IN: &str = "EFI/atomos";
 
 /// How many of them are kept: the newest.
 const REFUSED_KEPT: usize = 16;
@@ -655,71 +641,17 @@ impl Esp {
         self.noted(REFUSED, &text)
     }
 
-    /// The brake's ledger as the ESP keeps it ([`LEDGER`]), for the writer:
-    /// none kept yet reads as a ledger with nothing in it, which the brake
-    /// holds to the machine's history and to its anchor in the TPM before
-    /// it counts anything ([`crate::braked`]) -- a ledger taken away is
-    /// never taken for one with nothing in it -- and one that does not read
-    /// is put aside whole ([`LEDGER_ASIDE`]) and begun anew `at`, saying so
-    /// ([`Ledger::anew`]), with why it did not read.
-    ///
-    /// # Errors
-    ///
-    /// [`Error::Io`].
-    pub fn ledger(
-        &self,
-        at: Reading,
-    ) -> Result<(Ledger, Option<atomos_brake::ledger::Error>), Error> {
-        let path = self.at.join(LEDGER);
-        let bytes = match std::fs::read(&path) {
-            Ok(bytes) => bytes,
-            Err(source) if source.kind() == std::io::ErrorKind::NotFound => {
-                return Ok((Ledger::default(), None));
-            }
-            Err(source) => return Err(io("reading", &path)(source)),
-        };
-        match Ledger::read(&bytes) {
-            Ok(ledger) => Ok((ledger, None)),
-            Err(unread) => {
-                let aside = self.at.join(LEDGER_ASIDE);
-                std::fs::write(&aside, &bytes)
-                    .and_then(|()| std::fs::File::open(&aside)?.sync_all())
-                    .map_err(io("putting aside the ledger that did not read as", &aside))?;
-                let anew = Ledger::anew(&bytes, at);
-                self.keep_ledger(&anew)?;
-                Ok((anew, Some(unread)))
-            }
-        }
-    }
-
-    /// The brake's ledger as the ESP keeps it, for a reader that changes
-    /// nothing -- a person, monitoring, the anchor's unit: none kept yet
-    /// reads as a ledger with nothing in it, and one that does not read is
-    /// said, never put aside.
-    ///
-    /// # Errors
-    ///
-    /// [`Error::Io`]; the inner error for a ledger that does not read.
-    pub fn read_ledger(&self) -> Result<Result<Ledger, atomos_brake::ledger::Error>, Error> {
-        let path = self.at.join(LEDGER);
-        match std::fs::read(&path) {
-            Ok(bytes) => Ok(Ledger::read(&bytes)),
-            Err(source) if source.kind() == std::io::ErrorKind::NotFound => {
-                Ok(Ok(Ledger::default()))
-            }
-            Err(source) => Err(io("reading", &path)(source)),
-        }
-    }
-
     /// The brake's ledger held for one writer's pass alone, until what this
     /// returns is dropped: an exclusive lock (`flock(2)`) on the directory
     /// the ledger is in, made where it is not there yet. Every pass that may
     /// keep the ledger reads it and keeps it under the lock, so that no two
     /// passes -- two pushes', a push's and a claim's -- each keep what they
     /// read before the other kept, and an entry of one is lost (decision
-    /// 0097). A reader that changes nothing reads it without, as a ledger is
-    /// renamed into place whole -- the brake's clock unit among them, which
-    /// counts the TPM and writes no ledger. The lock is held for a pass's
+    /// 0097) -- the keeper's round as well ([`crate::ledger::kept`]). A
+    /// reader that changes nothing reads it without, as the log's head is
+    /// renamed into place whole once every tile it covers is written -- the
+    /// brake's clock unit among them, which counts the TPM and writes no
+    /// ledger. The lock is held for a pass's
     /// judgement, an approval asked of its source included: a second pass
     /// waits at most that source's patience -- on a machine today, where
     /// only the free slot's push writes, a second pass is rare.
@@ -733,53 +665,6 @@ impl Esp {
             .and_then(|()| std::fs::File::open(&directory))
             .and_then(atomos_syscall_process::locked::Locked::exclusive)
             .map_err(io("locking the brake's ledger in", &directory))
-    }
-
-    /// `ledger` kept on the ESP, under [`Self::locked`]: its content
-    /// replaced whole ([`atomos_syscall_process::replacement::Replacement`]) -- written
-    /// beside the one kept, synced, renamed over it, and the directory
-    /// synced -- so that a power cut leaves the one before or this one, and
-    /// only a rename the file system itself cut short a ledger that does not
-    /// read, which holds every act until approved. FAT has no unnamed file:
-    /// the new content is written under a name of its own beside it,
-    /// beginning [`LEDGER_STAGING`], and what a pass cut short left so the
-    /// next removes first -- under the lock, no other pass writes one.
-    ///
-    /// # Errors
-    ///
-    /// [`Error::Io`].
-    pub fn keep_ledger(&self, ledger: &Ledger) -> Result<(), Error> {
-        let kept = self.at.join(LEDGER);
-        let directory = self.at.join(REFUSED_IN);
-        std::fs::create_dir_all(&directory).map_err(io("making the directory of", &kept))?;
-        for entry in std::fs::read_dir(&directory)
-            .map_err(io("listing", &directory))?
-            .flatten()
-        {
-            if entry
-                .file_name()
-                .as_encoded_bytes()
-                .starts_with(LEDGER_STAGING.as_bytes())
-            {
-                let left = entry.path();
-                std::fs::remove_file(&left).map_err(io("removing a ledger cut short at", &left))?;
-            }
-        }
-        let text = ledger.text();
-        // The mode FAT shows is the mount's; this is what a file system
-        // with modes keeps.
-        let replacement = Replacement::beside_with_prefix(
-            &kept,
-            Attributes::mode(0o644),
-            Existing::Replaced,
-            LEDGER_STAGING,
-        )
-        .map_err(io("keeping the ledger as", &kept))?;
-        replacement
-            .file()
-            .write_all(text.as_bytes())
-            .and_then(|()| replacement.commit())
-            .map_err(io("keeping the ledger as", &kept))
     }
 
     /// `text` written whole at `file` under the ESP, and synced.
@@ -1823,62 +1708,5 @@ mod tests {
         // The one there left as it was, and the staged one taken away.
         assert_eq!(std::fs::read(&there).expect("there"), b"MZ, in place");
         assert!(!esp.staged("20261213T1200Z").exists());
-    }
-
-    /// Verifies: REQ-FILE-4 on the ESP. Technique: state transition -- a
-    /// pass cut short on FAT, which has no unnamed file, leaves its ledger
-    /// under a name of its own; the next pass keeps one. Oracle:
-    /// specification -- what was left is removed, a name of another form
-    /// stays, and the ledger kept reads as the one given.
-    #[test]
-    fn a_ledger_a_pass_left_cut_short_is_removed_by_the_next() {
-        let directory = tempfile::tempdir().expect("a directory");
-        let esp = Esp::at(directory.path());
-        let held = directory.path().join(super::REFUSED_IN);
-        std::fs::create_dir_all(&held).expect("the directory");
-        let left = held.join(format!("{}0123456789abcdef", super::LEDGER_STAGING));
-        let other = held.join("brake-ledger.notes");
-        std::fs::write(&left, b"half a ledger").expect("left");
-        std::fs::write(&other, b"kept").expect("other");
-        let _lock = esp.locked().expect("locked");
-        esp.keep_ledger(&atomos_brake::ledger::Ledger::default())
-            .expect("kept");
-        let mut names: Vec<String> = std::fs::read_dir(&held)
-            .expect("listed")
-            .map(|entry| {
-                entry
-                    .expect("an entry")
-                    .file_name()
-                    .to_string_lossy()
-                    .into_owned()
-            })
-            .collect();
-        names.sort();
-        assert_eq!(names, ["brake-ledger", "brake-ledger.notes"]);
-        assert_eq!(
-            esp.read_ledger().expect("read").expect("a ledger"),
-            atomos_brake::ledger::Ledger::default()
-        );
-    }
-
-    #[test]
-    fn a_ledger_not_there_is_an_empty_one_and_one_that_is_no_file_is_unread() {
-        let directory = tempfile::tempdir().expect("a directory");
-        let esp = Esp::at(directory.path());
-        let now = atomos_brake::clock::Reading {
-            wall: 1_734_300_000_000,
-            synchronised: true,
-            boot: None,
-            tpm: None,
-        };
-        let read = esp.read_ledger().expect("read").expect("a ledger");
-        assert_eq!(read, atomos_brake::ledger::Ledger::default());
-        let (ledger, unread) = esp.ledger(now).expect("read");
-        assert_eq!(ledger, atomos_brake::ledger::Ledger::default());
-        assert!(unread.is_none());
-        std::fs::create_dir_all(directory.path().join(super::LEDGER))
-            .expect("a directory in its place");
-        assert!(matches!(esp.read_ledger(), Err(Error::Io { .. })));
-        assert!(matches!(esp.ledger(now), Err(Error::Io { .. })));
     }
 }

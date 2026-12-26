@@ -2572,6 +2572,17 @@ pub(crate) fn updated_braked(
     (slotted, laying): (&Slotted, Laying),
     braking: &Braking<'_>,
 ) -> Updated {
+    updated_braked_with(at, (slotted, laying), braking, "")
+}
+
+/// [`updated_braked`], the machine's file of the version installed ending
+/// in `added` as well: the operator's own tests it asks, say.
+pub(crate) fn updated_braked_with(
+    at: &Path,
+    (slotted, laying): (&Slotted, Laying),
+    braking: &Braking<'_>,
+    added: &str,
+) -> Updated {
     let (first, second) = (at.join("first"), at.join("second"));
     let [_, earlier, later] = versions();
     let quiet = Fitted {
@@ -2585,7 +2596,7 @@ pub(crate) fn updated_braked(
         ..*braking
     };
     let (fitted, before) =
-        version_built_braked((slotted, &first), "", (quiet, &earlier), &installed);
+        version_built_braked((slotted, &first), added, (quiet, &earlier), &installed);
     one_project(&first, &second);
     let (tested, after) = version_built_braked((slotted, &second), AFTER, (quiet, &later), braking);
     let disk = laid_by(

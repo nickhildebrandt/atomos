@@ -205,6 +205,22 @@ pub fn elapsed(earlier: &Reading, now: &Reading) -> u64 {
         .unwrap_or(0)
 }
 
+/// How long passed between `earlier` and `now` by authenticated time
+/// alone, in milliseconds: the wall clock, where the kernel said it was set
+/// both then and now ([`Reading::synchronised`]) -- which on atomos only
+/// the time service marks, and only from a source that proved who it is,
+/// NTS (decision 0207); root, who could mark it by hand, could as well take
+/// the ledger away -- none otherwise, as a wall clock nobody authenticated
+/// may have been set forward by anyone at the console. The one time the brake's keeper takes
+/// an entry away by ([`crate::ledger::Ledger::kept`]): its windows count by
+/// the least of three clocks ([`elapsed`]), which a machine powered off
+/// holds back, but a period of retention is a calendar's.
+#[must_use]
+pub fn authenticated(earlier: &Reading, now: &Reading) -> Option<u64> {
+    (earlier.synchronised && now.synchronised)
+        .then(|| u64::try_from(now.wall.saturating_sub(earlier.wall)).unwrap_or(0))
+}
+
 /// Whether the TPM's clock went back from `last` -- the latest reading the
 /// ledger holds -- to `now`, which the TPM said with `safe` (`TPMS_CLOCK_INFO.safe`):
 /// back further than [`UNSAVED`], or back at all where the TPM says its
@@ -313,8 +329,8 @@ pub enum Error {
 #[cfg(test)]
 mod tests {
     use super::{
-        Boot, DIRECTORY, Error, Reading, SENSED, Sensed, TpmClock, UNSAVED, elapsed, read,
-        sense_commands, went_back,
+        Boot, DIRECTORY, Error, Reading, SENSED, Sensed, TpmClock, UNSAVED, authenticated, elapsed,
+        read, sense_commands, went_back,
     };
 
     const BOOT: &str = "5e9a4b0c0d6f4f4e9a554a1c1b0d2e3f";
@@ -332,6 +348,28 @@ mod tests {
             }),
             tpm,
         }
+    }
+
+    /// Verifies: REQ-UPDATE-103. Technique: decision table over NTS set
+    /// then and now, and a wall clock gone back. Oracle: the wall clock's
+    /// difference.
+    #[test]
+    fn authenticated_time_is_the_wall_clock_nts_set_both_then_and_now() {
+        let day: u64 = 86_400_000;
+        let set = |wall: u64, synchronised: bool| Reading {
+            wall: i64::try_from(wall).expect("small"),
+            synchronised,
+            ..reading(0, Some((1, 500)), Some(10_000))
+        };
+        // Set by NTS both times: the calendar's time, whatever the boot's
+        // and the TPM's clocks say -- a machine off for a day counts it.
+        assert_eq!(authenticated(&set(0, true), &set(day, true)), Some(day));
+        // Not set by NTS then, or now: no authenticated time at all, a
+        // clock set forward never ends a period.
+        assert_eq!(authenticated(&set(0, false), &set(day, true)), None);
+        assert_eq!(authenticated(&set(0, true), &set(day, false)), None);
+        // Set back across the two readings: nothing passed.
+        assert_eq!(authenticated(&set(day, true), &set(0, true)), Some(0));
     }
 
     #[test]

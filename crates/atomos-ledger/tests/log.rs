@@ -267,7 +267,7 @@ fn a_power_cut_anywhere_in_an_append_leaves_a_valid_head_and_the_next_append_men
         let mut log = opened(&root);
         log.append(&borrowed(&entries(0, 250)), None)
             .expect("appended");
-        log.begin_anew(b"anchored", Reading::Counted(3))
+        log.begin_anew(&[b"anchored"], Reading::Counted(3))
             .expect("begun");
         let old = log.reader().checkpoint().clone();
         drop(log);
@@ -389,10 +389,76 @@ fn a_pruned_range_loses_its_entries_and_keeps_every_proof_above_it() {
             pruned: 512
         }
     );
+    // Every entry from the minimum on is handed out, each bundle held to
+    // its leaves; one in a pruned tile is gone; none beyond the log.
+    assert_eq!(
+        log.reader().entries(520).expect("from the minimum"),
+        entries(520, 80)
+    );
+    assert_eq!(
+        log.reader()
+            .entries(512)
+            .expect("the tile reaching past it"),
+        entries(512, 88)
+    );
+    assert_eq!(
+        log.reader().entries(600).expect("none"),
+        Vec::<Vec<u8>>::new()
+    );
+    assert!(matches!(
+        log.reader().entries(511),
+        Err(Error::Absent { key }) if key == "tile/entries/001"
+    ));
+    assert!(matches!(
+        log.reader().entries(601),
+        Err(Error::Beyond {
+            asked: 601,
+            size: 600
+        })
+    ));
     // The log grows on above the pruned range.
     log.append(&borrowed(&entries(600, 10)), None)
         .expect("appended");
     assert_eq!(log.reader().verify().expect("verified").entries, 98);
+    assert_eq!(
+        log.reader().entries(0).map_err(|error| error.to_string()),
+        Err("tile/entries/000 is not in the log's store: pruned, or lost".to_owned())
+    );
+}
+
+/// What [`Reader::entries`] hands out is what hashed to the leaves: a
+/// bundle changed under the head, or one whose leaf tile is gone, is
+/// refused, never read.
+#[test]
+fn the_entries_handed_out_are_the_ones_the_head_signs() {
+    let directory = tempfile::tempdir().expect("a directory");
+    let root = directory.path().join("log");
+    let mut log = opened(&root);
+    log.append(&borrowed(&entries(0, 300)), None)
+        .expect("appended");
+    drop(log);
+    let full = root.join("tile/entries/000");
+    let bytes = std::fs::read(&full).expect("a bundle");
+    let mut changed = bytes.clone();
+    let last = changed.len() - 1;
+    changed[last] ^= 1;
+    std::fs::write(&full, &changed).expect("changed");
+    let log = opened(&root);
+    assert!(matches!(
+        log.reader().entries(0),
+        Err(Error::Mismatch { key }) if key == "tile/entries/000"
+    ));
+    drop(log);
+    std::fs::write(&full, &bytes).expect("as it was");
+    std::fs::remove_file(root.join("tile/0/000")).expect("its leaves gone");
+    let log = opened(&root);
+    // Asked for or not, a leaf tile gone above any minimum is lost.
+    for from in [0, 256] {
+        assert!(matches!(
+            log.reader().entries(from),
+            Err(Error::Absent { key }) if key == "tile/0/000"
+        ));
+    }
 }
 
 #[test]
@@ -827,6 +893,215 @@ fn a_reader_holding_an_older_head_reads_a_tile_its_writer_filled_since_as_a_pref
     ));
 }
 
+/// The names in the directory `path`, sorted.
+fn named(path: &Path) -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(path)
+        .expect("listed")
+        .map(|entry| {
+            entry
+                .expect("an entry")
+                .file_name()
+                .into_string()
+                .expect("a name")
+        })
+        .collect();
+    names.sort();
+    names
+}
+
+/// A store that, the first time `key` is read, lets `writer` run before it
+/// reads it: a writer beside a reader, between the reader's listing and
+/// its read.
+struct Racing<S: Store> {
+    store: S,
+    key: String,
+    writer: std::cell::RefCell<Option<Box<dyn FnOnce()>>>,
+}
+
+impl<S: Store> Racing<S> {
+    /// The writer run, once, where the store is asked for `key` -- read or
+    /// listed -- before it answers.
+    fn raced(&self, key: &str) {
+        if key == self.key
+            && let Some(writer) = self.writer.borrow_mut().take()
+        {
+            writer();
+        }
+    }
+}
+
+impl<S: Store> Store for Racing<S> {
+    fn read(&self, key: &str) -> io::Result<Option<Vec<u8>>> {
+        self.raced(key);
+        self.store.read(key)
+    }
+
+    fn create(&self, key: &str, bytes: &[u8]) -> io::Result<Created> {
+        self.store.create(key, bytes)
+    }
+
+    fn remove(&self, key: &str) -> io::Result<()> {
+        self.store.remove(key)
+    }
+
+    fn list(&self, prefix: &str) -> io::Result<Vec<String>> {
+        self.raced(prefix);
+        self.store.list(prefix)
+    }
+
+    fn head(&self) -> io::Result<Option<Vec<u8>>> {
+        self.store.head()
+    }
+
+    fn swap(&self, expected: Option<&[u8]>, head: &[u8]) -> io::Result<Swapped> {
+        self.store.swap(expected, head)
+    }
+}
+
+/// Verifies: REQ-UPDATE-101. Technique: state transition, and a store that
+/// lets a writer run inside a reader's read. Oracle: the entries and roots the
+/// older head signs.
+///
+/// Decision 0307, amended 2026-12-25 (brakeledger) -- an append keeps one
+/// partial form of a tile it leaves partial, taking away every narrower one
+/// once its head is in place, and an opening takes away what a cut between the
+/// swap and that tidy left; a reader holding an older head reads the form it
+/// names from a wider one, as its prefix -- also where the writer widens or
+/// fills the tile between the reader's listing and its read.
+#[test]
+fn a_tile_keeps_one_partial_form_and_a_reader_of_an_older_head_reads_a_wider_one() {
+    let directory = tempfile::tempdir().expect("a directory");
+    let root = directory.path().join("log");
+    let mut log = opened(&root);
+    log.append(&borrowed(&entries(0, 10)), None)
+        .expect("appended");
+    let verifier = Verifier::of(&common::signer()).expect("a verifier");
+    let reader = Reader::open(
+        Directory::read_only(&root).expect("opened to read"),
+        ORIGIN,
+        std::slice::from_ref(&verifier),
+    )
+    .expect("a reader");
+    let old = reader.checkpoint().clone();
+    let aside = directory.path().join("aside");
+    std::fs::create_dir_all(aside.join("entries")).expect("made");
+    std::fs::create_dir_all(aside.join("0")).expect("made");
+    std::fs::copy(root.join("tile/entries/000.p/10"), aside.join("entries/10")).expect("kept");
+    std::fs::copy(root.join("tile/0/000.p/10"), aside.join("0/10")).expect("kept");
+    // A pass of five more: one form of each partial tile, the widest.
+    log.append(&borrowed(&entries(10, 5)), None)
+        .expect("appended");
+    assert_eq!(named(&root.join("tile/entries/000.p")), ["15"]);
+    assert_eq!(named(&root.join("tile/0/000.p")), ["15"]);
+    // The reader of the older head reads it from the wider form.
+    assert_eq!(reader.checkpoint(), &old);
+    assert_eq!(reader.entry(9).expect("an entry"), entries(9, 1).remove(0));
+    assert_eq!(reader.root(10).expect("a root"), old.root);
+    assert_eq!(
+        reader.verify().expect("verified"),
+        Verified {
+            entries: 10,
+            pruned: 0
+        }
+    );
+    // What a cut between the swap and the tidy left: taken away by the
+    // next opening, the head's form kept.
+    drop(log);
+    std::fs::copy(aside.join("entries/10"), root.join("tile/entries/000.p/10")).expect("left");
+    std::fs::copy(aside.join("0/10"), root.join("tile/0/000.p/10")).expect("left");
+    let log = opened(&root);
+    assert_eq!(named(&root.join("tile/entries/000.p")), ["15"]);
+    assert_eq!(named(&root.join("tile/0/000.p")), ["15"]);
+    drop(log);
+    // A reader of the head of fifteen, the writer gone on to twenty: the
+    // reader lists the form of twenty, and the writer, between that and
+    // the reader's read of it, goes on to twenty-five -- the reader looks
+    // again, and reads the widest.
+    let racing = |key: &str, more: u64| {
+        let writer_root = root.clone();
+        Reader::open(
+            Racing {
+                store: Directory::read_only(&root).expect("opened to read"),
+                key: key.to_owned(),
+                writer: std::cell::RefCell::new(Some(Box::new(move || {
+                    let mut log = opened(&writer_root);
+                    let from = log.reader().checkpoint().size;
+                    log.append(&borrowed(&entries(from, more)), None)
+                        .expect("appended");
+                }))),
+            },
+            ORIGIN,
+            std::slice::from_ref(&verifier),
+        )
+        .expect("a reader")
+    };
+    let appended = |more: u64| {
+        let mut log = opened(&root);
+        let from = log.reader().checkpoint().size;
+        log.append(&borrowed(&entries(from, more)), None)
+            .expect("appended");
+    };
+    let widened = racing("tile/entries/000.p/20", 5);
+    assert_eq!(widened.checkpoint().size, 15);
+    appended(5);
+    assert_eq!(
+        widened.entry(14).expect("an entry"),
+        entries(14, 1).remove(0)
+    );
+    assert_eq!(named(&root.join("tile/entries/000.p")), ["25"]);
+    // The same, the writer filling the tile meanwhile: the full tile read.
+    let filled = racing("tile/entries/000.p/30", 226);
+    assert_eq!(filled.checkpoint().size, 25);
+    appended(5);
+    assert_eq!(
+        filled.entry(24).expect("an entry"),
+        entries(24, 1).remove(0)
+    );
+    assert!(!root.join("tile/entries/000.p").exists());
+    assert!(root.join("tile/entries/000").exists());
+}
+
+/// Verifies: REQ-UPDATE-101. Technique: state transition, and a store that
+/// lets a writer run inside a reader's listing. Oracle: the entries the
+/// older head signs.
+///
+/// Decision 0307, amended 2026-12-25 (brakeledger) -- a reader of the head
+/// of ten, the writer gone on to fifteen, finds neither its form nor the
+/// full tile, and the writer fills the tile before the reader lists the
+/// forms: none listed, the full tile read.
+#[test]
+fn a_reader_whose_tile_fills_before_it_lists_the_forms_reads_the_full_tile() {
+    let directory = tempfile::tempdir().expect("a directory");
+    let verifier = Verifier::of(&common::signer()).expect("a verifier");
+    let root = directory.path().join("filled");
+    let mut log = opened(&root);
+    log.append(&borrowed(&entries(0, 10)), None)
+        .expect("appended");
+    let writer_root = root.clone();
+    let filled = Reader::open(
+        Racing {
+            store: Directory::read_only(&root).expect("opened to read"),
+            key: "tile/entries/000.p".to_owned(),
+            writer: std::cell::RefCell::new(Some(Box::new(move || {
+                let mut log = opened(&writer_root);
+                log.append(&borrowed(&entries(15, 241)), None)
+                    .expect("appended");
+            }))),
+        },
+        ORIGIN,
+        std::slice::from_ref(&verifier),
+    )
+    .expect("a reader");
+    log.append(&borrowed(&entries(10, 5)), None)
+        .expect("appended");
+    drop(log);
+    assert_eq!(named(&root.join("tile/entries/000.p")), ["15"]);
+    assert_eq!(filled.checkpoint().size, 10);
+    assert_eq!(filled.entries(0).expect("its entries"), entries(0, 10));
+    assert!(!root.join("tile/entries/000.p").exists());
+    assert!(root.join("tile/entries/000").exists());
+}
+
 #[test]
 fn a_log_behind_its_counter_takes_no_append_until_its_writer_begins_it_anew() {
     let directory = tempfile::tempdir().expect("a directory");
@@ -839,14 +1114,37 @@ fn a_log_behind_its_counter_takes_no_append_until_its_writer_begins_it_anew() {
     assert!(matches!(refused, Error::Behind(_)));
     assert!(atomos_error::said(&refused).contains("begins it anew"));
     assert_eq!(log.reader().checkpoint().size, 0);
+    // Begun anew only with an entry that says why: nothing changes.
+    let refused = log
+        .begin_anew(&[], Reading::Counted(7))
+        .expect_err("no cause");
+    assert!(matches!(refused, Error::Cause), "{refused:?}");
+    assert_eq!(
+        refused.to_string(),
+        "a log is begun anew only with an entry that says why"
+    );
+    assert_eq!(log.reader().checkpoint().size, 0);
     let head = log
-        .begin_anew(b"the counter counted before the log", Reading::Counted(7))
+        .begin_anew(
+            &[
+                b"the counter counted before the log",
+                b"and what came after",
+            ],
+            Reading::Counted(7),
+        )
         .expect("begun anew")
         .clone();
-    assert_eq!((head.size, head.anchored), (1, Some(8)));
+    assert_eq!((head.size, head.anchored), (2, Some(8)));
     assert_eq!(
         log.reader().entry(0).expect("the cause"),
         b"the counter counted before the log"
+    );
+    assert_eq!(
+        log.reader().entries(0).expect("both"),
+        [
+            b"the counter counted before the log".to_vec(),
+            b"and what came after".to_vec()
+        ]
     );
     let anchored = log
         .append(&[b"two"], Some(Reading::Counted(8)))
@@ -1031,7 +1329,7 @@ struct Contended<S: Store> {
     store: S,
     stale: bool,
     colliding: bool,
-    unlisted: bool,
+    unlisted: Rc<Cell<bool>>,
 }
 
 impl<S: Store> Store for Contended<S> {
@@ -1051,7 +1349,7 @@ impl<S: Store> Store for Contended<S> {
     }
 
     fn list(&self, prefix: &str) -> io::Result<Vec<String>> {
-        if self.unlisted {
+        if self.unlisted.get() {
             return Err(io::Error::other("the listing failed"));
         }
         self.store.list(prefix)
@@ -1077,7 +1375,7 @@ fn a_writer_whose_head_moved_or_whose_signer_refuses_changes_nothing() {
         store: Directory::open(&root).expect("a store"),
         stale,
         colliding,
-        unlisted: false,
+        unlisted: Rc::default(),
     };
     // Another writer began the log first.
     assert!(matches!(
@@ -1118,17 +1416,22 @@ fn an_append_whose_tidying_fails_has_moved_the_head_and_says_so() {
     opened(&root)
         .append(&borrowed(&entries(0, 250)), None)
         .expect("appended");
-    let mut log = Log::open(
-        Contended {
-            store: Directory::open(&root).expect("a store"),
-            stale: false,
-            colliding: false,
-            unlisted: true,
-        },
-        common::signer(),
-        ORIGIN,
-    )
-    .expect("a log");
+    let unlisted = Rc::new(Cell::new(true));
+    let contended = || Contended {
+        store: Directory::open(&root).expect("a store"),
+        stale: false,
+        colliding: false,
+        unlisted: Rc::clone(&unlisted),
+    };
+    // Its opening lists the open tile's partial forms: a listing that
+    // fails fails it.
+    assert!(matches!(
+        Log::open(contended(), common::signer(), ORIGIN),
+        Err(Error::Store(_))
+    ));
+    unlisted.set(false);
+    let mut log = Log::open(contended(), common::signer(), ORIGIN).expect("a log");
+    unlisted.set(true);
     // The first tile filled: its partial forms are to be taken away.
     let refused = log
         .append(&borrowed(&entries(250, 10)), None)

@@ -1129,3 +1129,54 @@ fn a_receiver_s_key_table_that_cannot_be_written_stops_the_step_and_says_which()
             .exists(atomos_config::schema::update::RECEIVER_TABLE)
     );
 }
+
+/// Verifies: REQ-UPDATE-103. Technique: error guessing, the step's input
+/// taken away. Oracle: the error the step stops with, and nothing installed.
+///
+/// The step that writes the updater's units says how many days the
+/// velocity brake's ledger is kept (decision 0160): one that says none
+/// stops, rather than install a keeper with no period.
+#[test]
+fn a_units_step_that_says_no_days_to_keep_the_brake_s_ledger_for_stops() {
+    use atomos_modulekit::module::Legacy as _;
+
+    let mut config = common::on("domain: home.arpa\n", "");
+    config.published = Some(atomos_config::schema::update::Published {
+        project: "office".to_owned(),
+        at: atomos_config::error::Location { line: 9, column: 9 },
+        administrators: Vec::new(),
+        recovery: None,
+        brake: atomos_brake::limits::Limits::default(),
+        entries: atomos_brake::kept::Kept::default(),
+    });
+    let steps = atomos_modules::updates::Updates
+        .steps(&config, &atomos_modulekit::material::Generated::default())
+        .expect("its steps");
+    let mut units = steps
+        .into_iter()
+        .find(|step| step.inputs.contains_key("versions"))
+        .expect("the step that writes the units");
+    assert_eq!(
+        units.inputs.get("evidence"),
+        Some(&config.retention.security_evidence.days.to_string()),
+        "the security evidence's period"
+    );
+    units.inputs.remove("evidence");
+    let mut workspace = Tree::new();
+    let Err(error) = run_alone(
+        &atomos_modules::updates::Updates,
+        &units,
+        workspace.rootfs(),
+    ) else {
+        panic!("units written with no days to keep the brake's ledger for");
+    };
+    assert!(
+        atomos_error::said(&error).contains("says no days to keep the brake's ledger for"),
+        "{}",
+        atomos_error::said(&error)
+    );
+    assert!(!workspace.rootfs().exists(&format!(
+        "/etc/systemd/system/{}",
+        atomos_config::schema::update::BRAKE_KEEP
+    )));
+}

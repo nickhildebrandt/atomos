@@ -14,10 +14,11 @@
 
 use atomos_config::layers::Layer;
 use atomos_config::schema::update::{
-    ADMISSION, ADMISSION_STANDING, BRAKE_CLOCK, ETCD_CREDENTIALS, FALLBACK, FALLBACK_TIMER, FLOOR,
-    HARDWARE, PROGRAM, QUORUM_ACCOUNT, RAISE, RAISE_TIMEOUT, REBOOT, RECEIVE_ACCOUNT, RECEIVE_PORT,
-    RECEIVER, RECEIVER_CONNECTIONS, RECEIVER_KEY, RECEIVING, REJOIN, REJOIN_STANDING, RENEWAL,
-    REPORTED_AT, REPORTER, RESTART, SLOTS, SOCKETS, TAKE_REFUSED, TRIAL_WINDOW, pushed_at, writer,
+    ADMISSION, ADMISSION_STANDING, BRAKE_CLOCK, BRAKE_KEEP, ETCD_CREDENTIALS, FALLBACK,
+    FALLBACK_TIMER, FLOOR, HARDWARE, PROGRAM, QUORUM_ACCOUNT, RAISE, RAISE_TIMEOUT, REBOOT,
+    RECEIVE_ACCOUNT, RECEIVE_PORT, RECEIVER, RECEIVER_CONNECTIONS, RECEIVER_KEY, RECEIVING, REJOIN,
+    REJOIN_STANDING, RENEWAL, REPORTED_AT, REPORTER, RESTART, SLOTS, SOCKETS, TAKE_REFUSED,
+    TRIAL_WINDOW, pushed_at, writer,
 };
 use atomos_config::schema::vault::{GIVE, KEYRING_UNIT};
 use atomos_hardware::inventory::RECORDED as HARDWARE_RECORDED;
@@ -46,14 +47,15 @@ const RECEIVER_TASKS: u32 = 4;
 const A_PUSH: &str = "1d";
 
 /// The updater's services where the machine `pushed` -- versions pushed,
-/// not taken by stick alone -- and each unit that waits for the clock to be
-/// set waits for it where something can set it, `settable`
-/// ([`atomos_config::schema::time::settable`]), and asks once where nothing
-/// the machine reaches can: a wait would delay that verdict and never
-/// change it. On a server of a site's cluster, `clustered`, a restart into
-/// a version written -- or the trial's into the version before -- is
-/// admitted first, a start holds the cluster's turn it restarted on again,
-/// and gives it back once marked good (roadmap M5.244).
+/// not taken by stick alone -- but the timed one that keeps the brake's
+/// ledger ([`brake_keep`]), which its timer writes; and each unit that
+/// waits for the clock to be set waits for it where something can set it,
+/// `settable` ([`atomos_config::schema::time::settable`]), and asks once
+/// where nothing the machine reaches can: a wait would delay that verdict
+/// and never change it. On a server of a site's cluster, `clustered`, a
+/// restart into a version written -- or the trial's into the version before
+/// -- is admitted first, a start holds the cluster's turn it restarted on
+/// again, and gives it back once marked good (roadmap M5.244).
 pub(super) fn services(pushed: bool, settable: bool, clustered: bool) -> Vec<Service> {
     let mut services = Vec::new();
     if pushed {
@@ -360,6 +362,48 @@ fn brake_clock() -> Service {
     program.limits.time = Some("3min".to_owned());
     let mut service = Service::declared(program).in_layer(Layer::Agent);
     service.after = vec!["tpm2.target".to_owned()];
+    service
+}
+
+/// How often the velocity brake's ledger is kept ([`brake_keep`]): within
+/// an hour of its period's end, as the journal is (decision 0295) -- a tenth
+/// of the shortest period, a day, is 2.4 hours.
+pub(super) const BRAKE_KEPT_EVERY: &str = "hourly";
+
+/// How far each round is put off at random.
+pub(super) const BRAKE_KEPT_SPREAD: &str = "5min";
+
+/// The unit that keeps the velocity brake's ledger for `days`, the
+/// project's `retention.security_evidence` (decisions 0160 and 0307):
+/// `atomos-update brake keep`, a oneshot of root's as the writers are, run
+/// by its timer ([`BRAKE_KEPT_EVERY`]) after the brake's clock unit read
+/// the boot and the TPM's clock -- which it wants, as each writer does --
+/// writing `/efi` alone, where the ledger is, and reading what the clock
+/// unit left, for ten minutes at most. It reads no minimum: it keeps the
+/// ledger by its own clocks. Where nothing can set the clock (`settable`, decision 0207)
+/// it is told so (`unsettable`), and keeps what no authenticated time
+/// proves old without failing.
+pub(super) fn brake_keep(days: u64, settable: bool) -> Service {
+    let days = days.to_string();
+    let mut command = vec![PROGRAM, "brake", "keep", &days];
+    if !settable {
+        command.push("unsettable");
+    }
+    let mut program = of_root(
+        BRAKE_KEEP,
+        "Keep the velocity brake's ledger for the security evidence's period",
+    )
+    .running(&command);
+    program.own_run = Some(vec![Shown {
+        path: atomos_brake::clock::DIRECTORY.to_owned(),
+        needed: false,
+    }]);
+    program.writable = vec!["/efi".to_owned()];
+    program.clock = ClockAccess::Read;
+    program.limits.time = Some("10min".to_owned());
+    let mut service = Service::declared(program).in_layer(Layer::Agent);
+    service.wants = vec![BRAKE_CLOCK.to_owned()];
+    service.after = vec![BRAKE_CLOCK.to_owned()];
     service
 }
 
@@ -787,10 +831,10 @@ mod tests {
 
     use atomos_config::schema::Config;
     use atomos_config::schema::update::{
-        ADMISSION, BRAKE_CLOCK, ETCD_CREDENTIALS, FALLBACK, FALLBACK_TIMER, FLOOR, HARDWARE,
-        ON_TRIAL, ON_TRIAL_NAMED, PROGRAM, Published, RAISE, REBOOT, RECEIVER, RECEIVER_SOCKET,
-        REJOIN, RENEWAL, REPORT_SOCKET, REPORTER, RESCUED_ON_TRIAL, SLOT_RULES, SLOTS, push_socket,
-        writer,
+        ADMISSION, BRAKE_CLOCK, BRAKE_KEEP, BRAKE_KEEP_TIMER, ETCD_CREDENTIALS, FALLBACK,
+        FALLBACK_TIMER, FLOOR, HARDWARE, ON_TRIAL, ON_TRIAL_NAMED, PROGRAM, Published, RAISE,
+        REBOOT, RECEIVER, RECEIVER_SOCKET, REJOIN, RENEWAL, REPORT_SOCKET, REPORTER,
+        RESCUED_ON_TRIAL, SLOT_RULES, SLOTS, push_socket, writer,
     };
     use atomos_modulekit::build::Build;
     use atomos_modulekit::material::Generated;
@@ -1068,9 +1112,11 @@ mod tests {
     /// The units that read whether the kernel says the clock is set, inside
     /// their sandboxes (decision 0207, `ClockAccess::Read`): the minimum's
     /// read and raise, which wait for it, and what runs `atomos-update` with
-    /// the clocks read -- each push's writer and the velocity brake's clock.
+    /// the clocks read -- each push's writer, the velocity brake's clock and
+    /// its keeper.
     fn reads_the_clock(name: &str) -> bool {
-        [FLOOR, RAISE, BRAKE_CLOCK].contains(&name) || SLOTS.iter().any(|slot| name == writer(slot))
+        [FLOOR, RAISE, BRAKE_CLOCK, BRAKE_KEEP].contains(&name)
+            || SLOTS.iter().any(|slot| name == writer(slot))
     }
 
     /// That the unit `name`, `text`, is written by atomos and carries the
@@ -1873,10 +1919,10 @@ mod tests {
 
     /// The units that ask the clock, read by systemd.
     ///
-    /// Requirement: decisions 0078 and 0098 -- the minimum's read, its raise and
-    /// the velocity brake's clock are loaded whole, whether something can set the
-    /// clock or not: a line systemd cannot read once left the raise a unit it
-    /// would not load, and so no raise at all. Technique: equivalence
+    /// Requirement: decisions 0078 and 0098 -- the minimum's read, its raise,
+    /// the velocity brake's clock and its keeper are loaded whole, whether
+    /// something can set the clock or not: a line systemd cannot read once
+    /// left the raise a unit it would not load, and so no raise at all. Technique: equivalence
     /// partitioning over the clock settable and not, and a mutant -- a
     /// misspelled directive -- that proves the check reads. Oracle:
     /// `systemd-analyze verify`, systemd's own reader.
@@ -1885,7 +1931,7 @@ mod tests {
     fn systemd_verifies_every_line_of_the_units_that_ask_the_clock() {
         for settable in [true, false] {
             let rootfs = written(settable, true);
-            let units: Vec<(String, String)> = [FLOOR, RAISE, BRAKE_CLOCK]
+            let units: Vec<(String, String)> = [FLOOR, RAISE, BRAKE_CLOCK, BRAKE_KEEP]
                 .into_iter()
                 .map(|name| (name.to_owned(), unit(&rootfs, name)))
                 .collect();
@@ -2051,6 +2097,81 @@ mod tests {
             steps.iter().all(|step| !step.inputs.contains_key(PUSHED)),
             "{steps:?}"
         );
+    }
+
+    /// Verifies: REQ-UPDATE-103. Technique: specification-based checks of
+    /// the unit and its timer, on each kind of machine. Oracle: the
+    /// program's own mode (`atomos-update brake keep <days>`) and
+    /// systemd.timer(5) (`OnCalendar=hourly`, `Persistent=`, `Unit=`).
+    ///
+    /// Where versions are pushed, the velocity brake's ledger is kept every
+    /// hour for the project's `retention.security_evidence` (decision 0160)
+    /// by `atomos-update brake keep`, after the brake's clock unit read the
+    /// clocks, writing the ESP alone and reading what the clock unit left,
+    /// confined as every unit of the updater's; nowhere else.
+    #[test]
+    fn the_velocity_brake_s_ledger_is_kept_every_hour_for_the_security_evidence_s_period() {
+        let rootfs = written(true, true);
+        let keep = unit(&rootfs, BRAKE_KEEP);
+        assert_confined(BRAKE_KEEP, &keep);
+        assert_eq!(
+            commands(&keep, "ExecStart"),
+            [inside(
+                [PROGRAM, "brake", "keep", "90"].map(str::to_owned).to_vec()
+            )]
+        );
+        assert_eq!(listed(&keep, "Wants"), [BRAKE_CLOCK]);
+        assert!(
+            listed(&keep, "After")
+                .iter()
+                .any(|unit| unit == BRAKE_CLOCK),
+            "{keep}"
+        );
+        assert!(has(&keep, "ReadWritePaths=/efi"), "{keep}");
+        assert!(
+            has(
+                &keep,
+                &format!("BindReadOnlyPaths=-{}", atomos_brake::clock::DIRECTORY)
+            ),
+            "{keep}"
+        );
+        assert!(has(&keep, "TimeoutStartSec=10min"), "{keep}");
+        // It reads no minimum: it keeps the ledger by its own clocks.
+        assert!(!keep.contains(atomos_image::floor::DIRECTORY), "{keep}");
+        // Where nothing can set the clock, it is told so.
+        let unsettable = unit(&written(false, true), BRAKE_KEEP);
+        assert_eq!(
+            commands(&unsettable, "ExecStart"),
+            [inside(
+                [PROGRAM, "brake", "keep", "90", "unsettable"]
+                    .map(str::to_owned)
+                    .to_vec()
+            )]
+        );
+        let timer = unit(&rootfs, BRAKE_KEEP_TIMER);
+        for line in [
+            "OnCalendar=hourly",
+            "RandomizedDelaySec=5min",
+            "Persistent=yes",
+            &format!("Unit={BRAKE_KEEP}"),
+        ] {
+            assert!(has(&timer, line), "{line}:\n{timer}");
+        }
+        assert_eq!(
+            link(
+                &rootfs,
+                &format!("{DIRECTORY}/timers.target.wants/{BRAKE_KEEP_TIMER}")
+            ),
+            Some(beside(BRAKE_KEEP_TIMER))
+        );
+        // Where no version is pushed, the brake keeps no ledger to keep.
+        let taken = written(true, false);
+        for absent in [BRAKE_KEEP, BRAKE_KEEP_TIMER] {
+            assert!(
+                taken.read(&format!("{DIRECTORY}/{absent}")).is_none(),
+                "{absent}"
+            );
+        }
     }
 
     /// The velocity brake's clocks.
@@ -2395,7 +2516,15 @@ mod tests {
                 "{kept}: {units:?}"
             );
         }
-        for absent in ["push", "report", "receive", BRAKE_CLOCK, "sockets.target"] {
+        for absent in [
+            "push",
+            "report",
+            "receive",
+            BRAKE_CLOCK,
+            BRAKE_KEEP,
+            BRAKE_KEEP_TIMER,
+            "sockets.target",
+        ] {
             assert!(
                 !units.iter().any(|path| path.contains(absent)),
                 "{absent}: {units:?}"
@@ -2500,10 +2629,11 @@ mod tests {
     /// Requirement: decisions 0078 and 0098 -- nothing the machine reaches can
     /// set its clock: the minimum's check and the raise ask the kernel once,
     /// where a machine whose clock something can set waits -- the check where
-    /// its verdict needs the clock alone, told so by its word -- every other
-    /// file is the same, its patience the one difference. Technique:
-    /// differential comparison of the two images file by file. Oracle:
-    /// decision 0078 (two minutes; five minutes).
+    /// its verdict needs the clock alone, told so by its word -- and the
+    /// brake's keeper is told so; every other file is the same, its patience
+    /// the one difference. Technique: differential comparison of the two
+    /// images file by file. Oracle: decision 0078 (two minutes; five
+    /// minutes).
     #[test]
     fn a_machine_nothing_can_set_the_clock_of_asks_once_and_waits_for_nothing() {
         let (waiting, asking) = (written(true, true), written(false, true));
@@ -2520,7 +2650,8 @@ mod tests {
             asks.keys().collect::<Vec<_>>()
         );
         for (path, waited) in &waits {
-            let asks_the_clock = [FLOOR, RAISE]
+            // The keeper differs too: told that nothing sets the clock.
+            let asks_the_clock = [FLOOR, RAISE, BRAKE_KEEP]
                 .iter()
                 .any(|unit| *path == format!("{}/{unit}", &DIRECTORY[1..]));
             assert_eq!(waited != &asks[path], asks_the_clock, "{path}");
@@ -2587,9 +2718,11 @@ mod tests {
     fn every_mode_of_the_program_is_started_by_a_unit_a_rule_or_a_person_and_none_else() {
         use atomos_update::program::{MODES, Starter};
         let mut started: Vec<(String, Vec<String>)> = Vec::new();
+        // Where nothing can set the clock as well: the keeper is told so.
         for rootfs in [
             written(true, true),
             written(true, false),
+            written(false, true),
             written_of(&clustered()),
         ] {
             for (path, entry) in rootfs.entries() {

@@ -22,6 +22,7 @@
 //! | `atomos-update brake` | a person, or a test, on the machine | says on its standard output what the velocity brake counts (decision 0097): an epoch and the publishes still blocked first, as alerts, then each class's limits -- one administrator's and all together -- and the counts in both windows, then the plans and releases, from the ledger on the ESP, which it reads and never writes; 0, 1 where the ledger or what the image carries do not read |
 //! | `atomos-update brake metrics` | `atomos-brake-metrics@.service`, an instance a connection to the brake's socket `/run/systemd/report/de.ts13.atomos.Brake`, where versions are pushed | answers the connection -- its standard input and output -- with the same as its metric families ([`atomos_brake::metrics`]), every class, scope and window, by `io.systemd.Metrics` ([`atomos_metrics::serving`]), which `atomos-node` reads and ships (roadmap M7.2); a ledger or an image that does not read said and answered as an error; 0, 1 where the connection carried what is no call |
 //! | `atomos-update brake anchor` | the brake's unit, before each writer's pass, once it read the anchor | says what the unit does to the ledger's anchor in the TPM ([`atomos_image::floor::LEDGER_ANCHOR`]): `begin` -- reset the record beside it, define and count it once, and write its count into the record ([`atomos_image::floor::first`]) -- where the ledger asks for it and the TPM holds none, the count to raise it to where the ledger's last anchor is the one above the counter's, which the pass before asked for, and `none` otherwise; 0, 1 where the ledger or what the image carries do not read, which the unit takes as `none` |
+//! | `atomos-update brake keep <days>` | `atomos-update-brake-keep.service`, from its timer every hour, once the brake's clock unit read the clocks | keeps the velocity brake's ledger for `<days>`, the project's `retention.security_evidence` (decision 0160): closes its open tile with padding where its first entry is a tenth of the days old, carries forward the last decision of each statement still blocked, and takes away every entry past the days by a wall clock NTS set both then and now and past every window ([`crate::ledger::kept`]); 0, said; 4 where entries a wall clock nobody authenticated says are past the days are kept for want of an authenticated one, said as a warning; 1 where the ledger does not read -- put aside and begun anew, as a pass would -- or cannot be kept, the ESP full among them, which takes nothing away; 2 for days that are no whole number from 1 to 3650 |
 //!
 //! Every part a unit starts says, as it ends, what its unit held at most
 //! until then -- `<unit> held at most <bytes> bytes`, its group's peak
@@ -292,6 +293,18 @@ pub const MODES: &[Mode] = &[
         starter: Starter::Unit,
         says_held: false,
         run: |machine, context, _, input, output| provided(machine, context, input, output),
+    },
+    Mode {
+        words: &["brake", "keep", "<days>"],
+        starter: Starter::Unit,
+        says_held: true,
+        run: |machine, context, given, _, _| brake_keep(machine, context, given[0], true),
+    },
+    Mode {
+        words: &["brake", "keep", "<days>", "unsettable"],
+        starter: Starter::Unit,
+        says_held: true,
+        run: |machine, context, given, _, _| brake_keep(machine, context, given[0], false),
     },
     Mode {
         words: &["slot-of", "<device>"],
@@ -834,10 +847,10 @@ enum Unbraked {
     Unclocked(#[source] atomos_syscall_process::Errno),
     /// The ledger's file on the ESP.
     #[error("reading the velocity brake's ledger")]
-    Unopened(#[source] crate::esp::Error),
+    Unopened(#[source] crate::ledger::Error),
     /// The ledger, read.
     #[error("the velocity brake's ledger")]
-    Ledger(#[source] atomos_brake::ledger::Error),
+    Ledger(#[source] crate::ledger::Unread),
     /// What the image declares: its limits and administrators.
     #[error("reading what the image declares of the velocity brake")]
     Undeclared(#[source] crate::machine::Error),
@@ -862,15 +875,13 @@ fn braked(
     ),
     Unbraked,
 > {
-    let esp = crate::esp::Esp::at(&machine.path(crate::machine::ESP));
     let sensing = (context.clocks)()
         .map(|clocks| machine.reading(clocks))
         .map_err(Unbraked::Unclocked)?;
     if let Some(why) = sensing.unsensed.as_ref().filter(|_| warned) {
         say(Priority::Warning, Unsensed(why));
     }
-    let ledger = esp
-        .read_ledger()
+    let ledger = crate::ledger::read(&machine.path(crate::machine::ESP))
         .map_err(Unbraked::Unopened)?
         .map_err(Unbraked::Ledger)?;
     let declared = machine.declared().map_err(Unbraked::Undeclared)?;
@@ -939,7 +950,7 @@ fn brake(machine: &Machine, context: &Context, shown: Shown, output: &mut dyn Wr
     };
     let text = match shown {
         Shown::Plainly => format!(
-            "The velocity brake on this machine (decision 0097): {} entries in its ledger, {}.\n{}",
+            "The velocity brake on this machine (decision 0097): {} leaves in its ledger, {}.\n{}",
             ledger.length(),
             match ledger.anchor() {
                 Some(count) => format!("anchored at {count} in the TPM"),
@@ -953,6 +964,97 @@ fn brake(machine: &Machine, context: &Context, shown: Shown, output: &mut dyn Wr
         Ok(()) => 0,
         Err(error) => {
             say(Priority::Error, atomos_error::said(&error));
+            1
+        }
+    }
+}
+
+/// `brake keep <days> [unsettable]`: the velocity brake's ledger kept for
+/// `days` -- whole days, as `retention.security_evidence` says them -- as
+/// of now, under the ESP's lock ([`crate::ledger::kept`]). On a machine whose
+/// clock nothing can set (`unsettable`, decision 0207) the entries no
+/// authenticated time proves old are kept, said, and the round succeeds.
+fn brake_keep(machine: &Machine, context: &Context, days: &str, settable: bool) -> u8 {
+    let Some(days) = days
+        .parse::<u64>()
+        .ok()
+        .filter(|days| (1..=3_650).contains(days))
+    else {
+        say(
+            Priority::Error,
+            format!("{days:?} is no number of days from 1 to 3650 to keep the brake's ledger for"),
+        );
+        return 2;
+    };
+    let esp = crate::esp::Esp::at(&machine.path(crate::machine::ESP));
+    let kept = esp
+        .locked()
+        .map_err(|error| atomos_error::said(&error))
+        .and_then(|alone| {
+            let sensing = (context.clocks)()
+                .map(|clocks| machine.reading(clocks))
+                .map_err(|error| atomos_error::said(&Unbraked::Unclocked(error)))?;
+            if let Some(why) = &sensing.unsensed {
+                say(Priority::Warning, Unsensed(why));
+            }
+            let kept = crate::ledger::kept(
+                &machine.path(crate::machine::ESP),
+                sensing.now,
+                days * atomos_brake::limits::Window::Day.milliseconds(),
+            )
+            .map_err(|error| atomos_error::said(&error));
+            drop(alone);
+            kept
+        });
+    match kept {
+        Ok(Ok(kept)) => {
+            say(
+                Priority::Info,
+                format!(
+                    "the velocity brake's ledger is kept for {days} days: {} leaves before, {} \
+                     now, every entry below {} taken away",
+                    kept.before, kept.after, kept.minimum
+                ),
+            );
+            if kept.unauthenticated == 0 {
+                return 0;
+            }
+            if !settable {
+                say(
+                    Priority::Warning,
+                    format!(
+                        "{} entries of the velocity brake's ledger are past {days} days by a \
+                         wall clock nothing on this machine can set, and are kept: the ESP \
+                         keeps its brake's evidence without end",
+                        kept.unauthenticated
+                    ),
+                );
+                return 0;
+            }
+            say(
+                Priority::Warning,
+                format!(
+                    "{} entries of the velocity brake's ledger are past {days} days by a wall \
+                     clock NTS did not set, and are kept until an authenticated one says so: \
+                     let the machine reach its time servers",
+                    kept.unauthenticated
+                ),
+            );
+            4
+        }
+        Ok(Err(unread)) => {
+            say(
+                Priority::Alert,
+                format!(
+                    "the velocity brake's ledger on the ESP did not read ({}): it is put aside, a \
+                     new one is begun with an epoch, and every act is held for a day",
+                    atomos_error::said(&unread)
+                ),
+            );
+            1
+        }
+        Err(why) => {
+            say(Priority::Error, why);
             1
         }
     }

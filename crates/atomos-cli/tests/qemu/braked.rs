@@ -10,8 +10,9 @@
 //! amended 2026-12-25, the machine an executor of `deletions`): a version
 //! that takes out eleven of the entries the running version keeps its
 //! workloads' data in blocked and said, nothing written; one that takes
-//! out ten written, counted and started. Each boots a machine of
-//! `acceptance::slots`.
+//! out ten written, counted and started. And the brake's keeper, its own
+//! unit started, closing the open tile and taking away what is past the
+//! period. Each boots a machine of `acceptance::slots`.
 
 use atomos_testkit::qemu::{Machine, plain, workspace};
 use atomos_testkit::timeout::Timeout;
@@ -19,7 +20,8 @@ use atomos_testkit::timeout::Timeout;
 use crate::acceptance::booted::tail;
 use crate::acceptance::slots::{
     Braking, CO_SIGNER, Laying, Started, Updated, after_the_last, co_signer_key,
-    held_with_the_updater, until_said, updated_braked, writes_said,
+    held_with_the_updater, on_the_esp, until_said, updated_braked, updated_braked_with,
+    writes_said,
 };
 use crate::acceptance::slotted::{FLIPPED, MEMBER};
 use crate::acceptance::vaulted::ADMINISTRATOR_KEY;
@@ -405,4 +407,109 @@ fn a_member_s_version_that_takes_out_ten_entries_is_written_counted_and_started(
     );
     let (published, publication) = publishing.ended(Timeout::Scenario);
     assert!(published, "{publication}");
+}
+
+/// The operator's own tests the keeper's machine asks once its claims hold
+/// (Q-186): the keeper's unit started as its timer starts it, and ended 0;
+/// then its log's head, which says the minimum it signed.
+const KEEPER_TESTS: &str = "tests:\n  - name: brake-kept\n    command: [/usr/bin/systemctl, \
+                            start, atomos-update-brake-keep.service]\n    timeout: 120s\n  - \
+                            name: brake-pruned\n    file: /efi/EFI/atomos/brake/checkpoint\n    \
+                            contains: pruned 256\n";
+
+/// The ESP of `update`'s disk holding a velocity brake's ledger whose
+/// entries a wall clock NTS set made `days` days ago -- three publishes of the
+/// version installed -- written in `at` as the machine's writer writes one,
+/// under a key of its own, and copied in with mtools.
+fn ledger_aged(update: &Updated, at: &std::path::Path, days: u64) {
+    use atomos_brake::ledger::{Acted, Outcome, Record};
+    let esp = at.join("aged");
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("after 1970")
+        .as_millis();
+    let old = u128::from(days * atomos_brake::limits::Window::Day.milliseconds());
+    let then = atomos_brake::clock::Reading {
+        wall: i64::try_from(now.checked_sub(old).expect("after 1970")).expect("a wall clock"),
+        synchronised: true,
+        boot: None,
+        tpm: None,
+    };
+    let (mut ledger, unread, mut held) =
+        atomos_update::ledger::written(&esp, then).expect("a ledger");
+    assert!(unread.is_none(), "{unread:?}");
+    for statement in 0..3u8 {
+        ledger
+            .append(
+                then,
+                Record::Act(Acted {
+                    class: atomos_brake::class::Class::Publications,
+                    actor: "tester".to_owned(),
+                    weight: 1,
+                    objects: vec![update.before.clone()],
+                    statement: [statement; 32],
+                    outcome: Outcome::Executed,
+                }),
+            )
+            .expect("appended");
+    }
+    held.keep(&ledger, None).expect("kept");
+    drop(held);
+    let local = |file: &str| esp.join(file).display().to_string();
+    on_the_esp(
+        &update.disk,
+        &[
+            (
+                "/usr/bin/mmd",
+                vec!["-D".to_owned(), "s".to_owned(), "::EFI/atomos".to_owned()],
+            ),
+            (
+                "/usr/bin/mcopy",
+                vec![
+                    "-s".to_owned(),
+                    local(atomos_update::ledger::LOG),
+                    "::EFI/atomos/".to_owned(),
+                ],
+            ),
+            (
+                "/usr/bin/mcopy",
+                vec![
+                    local(atomos_update::ledger::SEED),
+                    local(atomos_update::ledger::VERIFIER),
+                    "::EFI/atomos/".to_owned(),
+                ],
+            ),
+        ],
+    );
+}
+
+/// Verifies: REQ-UPDATE-103. Technique: scenario on a booted machine.
+/// Oracle: decision 0160 and the coordinator's ruling of 2026-12-23 --
+/// the project's 90 days of security evidence, by authenticated time.
+///
+/// A ledger whose entries a wall clock NTS set made a hundred days ago,
+/// on a virtual machine whose hypervisor's clock sets its own: the
+/// keeper's own unit, started as its timer starts it -- reading no
+/// minimum, which it is shown none of -- ends 0, its open tile closed
+/// with padding and taken away under the minimum it signed first,
+/// `pruned 256`, nothing carried above it, as no block waits.
+#[test]
+fn the_keeper_s_unit_closes_the_open_tile_and_takes_away_what_is_past_the_period() {
+    let at = workspace();
+    let update = updated_braked_with(
+        &at,
+        (&FLIPPED, Laying::ByTheTest),
+        &Braking::default(),
+        KEEPER_TESTS,
+    );
+    ledger_aged(&update, &at, 100);
+    let Started { machine, .. } = update.started(&at);
+    let said = until_said(&machine, "TESTD summary", Timeout::Boot.duration());
+    for test in ["brake-kept", "brake-pruned"] {
+        assert!(
+            said.contains(&format!("TESTD ok tests:{test} [")),
+            "tests:{test} did not hold:\n{}",
+            tail(&said)
+        );
+    }
 }

@@ -22,9 +22,10 @@
 //! - [`clock`]: how long ago an entry was made -- the least the wall clock,
 //!   the boot's monotonic clock and the TPM's clock say, so that no clock
 //!   set forward shortens a window.
-//! - [`ledger`]: the executor's own record of every act it decided, chained
-//!   entry to entry by SHA-256; the counts are a function of it, never a
-//!   number of their own that a restart could lose.
+//! - [`ledger`]: the executor's own record of every act it decided, the
+//!   leaves of a log of `atomos-ledger` (decision 0307), kept for the
+//!   security evidence's period by authenticated time; the counts are a
+//!   function of it, never a number of their own that a restart could lose.
 //! - [`approval`]: what administrators sign to let named statements pass --
 //!   a plan before an executor sees them, a release after one blocked them;
 //!   four eyes where the project has several administrators, the one alone

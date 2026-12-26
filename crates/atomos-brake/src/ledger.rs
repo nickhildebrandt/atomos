@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The executor's ledger: every act it decided, and how, a line each,
-//! chained by SHA-256 -- each entry names the digest of the one before it --
-//! so that an entry changed, taken out or put in between breaks the chain
-//! at that line (decision 0097).
+//! The executor's ledger: every act it decided, and how, an entry each --
+//! the leaves of a log of the one log engine, `atomos-ledger` (decision
+//! 0307, amending 0097): a leaf's place in the log is the entry's, the log's
+//! Merkle tree what binds each entry to every other, its checkpoint what is
+//! signed and what the anchor in the TPM records (`anchored`).
 //!
 //! The counts are a function of the ledger and the clock alone
 //! ([`crate::decision`]): there is no counter beside it to reset, and a
@@ -13,68 +14,69 @@
 //! limits raised -- the SHA-256 of the statement it came in and the outcome:
 //! executed, executed as a response ([`Outcome::Responded`]), planned or
 //! released by an approval, or blocked -- by the actor's own count, or for
-//! a consent ([`Block`]).
+//! a consent ([`Block`]). An entry is a leaf, its clocks first:
 //!
 //! ```text
-//! atomos-brake-ledger
-//! 1 0000…0000 1734300000000 nts 5e9a…2e3f:912000 13673142 act publications nick 1 20261216T0100Z 9f86…0a08 executed
-//! 2 41c3…77d2 1734300000000 nts 5e9a…2e3f:912000 13673142 act administrator_grants nick 2 anna,ben 9f86…0a08 blocked consent
-//! 3 8d0e…5a11 1734300900000 nts 5e9a…2e3f:1812000 14573142 act administrator_grants nick 2 anna,ben 9f86…0a08 released cleo,nick
-//! 4 77aa…0c3e 1734300900000 nts 5e9a…2e3f:1812000 14573142 anchored 412
+//! 1734300000000 nts 5e9a...2e3f:912000 13673142 act publications nick 1 20261216T0100Z 9f86...0a08 executed
+//! 1734300000000 nts 5e9a...2e3f:912000 13673142 act administrator_grants nick 2 anna,ben 9f86...0a08 blocked consent
+//! 1734300900000 nts 5e9a...2e3f:1812000 14573142 act administrator_grants nick 2 anna,ben 9f86...0a08 released cleo,nick
 //! ```
 //!
 //! **Never taken for one with nothing in it.** A ledger that does not
-//! read, one that lost what the machine's history says it holds, one that
-//! its anchor in the TPM shows cut, and one whose TPM clock went back, each
+//! read, one that its anchor in the TPM shows cut, and one whose TPM clock
+//! went back, each
 //! begins an epoch with an entry that says why (`broken`): every act is
 //! held for an approval until a day has passed since, the longest window
 //! any count looks back over, and every entry before it counts as made no
 //! later than it ([`Ledger::ages`]).
 //!
-//! **Written only as it reads.** An entry is appended only where its line
+//! **Written only as it reads.** An entry is appended only where its leaf
 //! reads back as the entry itself ([`Ledger::append`]): an approval
 //! recorded with nobody who signed it, a weight of nought, a name with a
-//! space -- each refused before it is kept, rather than kept as a line the
+//! space -- each refused before it is kept, rather than kept as a leaf the
 //! next pass cannot read, which would begin an epoch.
 //!
-//! **Anchored where the TPM answers.** After every pass that added to it,
-//! the executor appends the count its counter in the TPM is to reach
-//! (`anchored`), and the units count the counter there -- `anchored 0` where
-//! the TPM holds none yet, which the units then begin. A ledger whose last
-//! anchor is behind the counter lost its tail, or the whole of it; one
-//! with none while the TPM holds a counter was taken away or emptied.
+//! **Kept for the security evidence's period, by authenticated time.** Its
+//! entries are of that retention class (decision 0160: the ledgers'
+//! records, `DataKind::LedgerRecords` in atomos-config), and its keeper
+//! ([`Ledger::kept`]) takes away only what is past the project's period
+//! for it by a wall clock NTS set both when the entry was made and now --
+//! never by a clock that was not authenticated, which a person could have
+//! set forward -- and past every window the brake counts by its own clocks,
+//! so that no count changes -- but while an epoch is a day old or less,
+//! which dates every entry before it at itself and holds every act
+//! whatever the counts, and under a wall clock set back past the period,
+//! which dates them now. The last decision of a statement still
+//! blocked is carried forward first (`carried`), never counted again -- so that waiting is no release,
+//! past any period. The log takes away whole tiles of 256 leaves alone; so
+//! a tile is closed with padding -- empty leaves -- once its first entry is
+//! a tenth of the period old, and no entry outlives its period by more than
+//! that tenth.
 //!
-//! **Compacted, never forgetting a block.** Once it holds more than
-//! [`KEPT`] entries, the oldest a day old by every clock are let go; the
-//! last decision of a statement still blocked, and the publish of the
-//! version that runs, are carried forward first (`carried`), never counted
-//! again -- so that waiting is no release, even past compaction.
-//!
-//! **Security evidence.** Its entries are of that retention class (decision
-//! 0160: the ledgers' records, `DataKind::LedgerRecords` in atomos-config).
-//! What it keeps is set by compaction alone, not by the class's period of
-//! the project: at least its last [`KEPT`] entries however old they are,
-//! and beyond them none older than a day. Both depart from the class's one
-//! period; the block 02-brakeledger ends that, keeping the brake's
-//! decisions as leaves of an atomos-ledger log for the evidence's period by
-//! authenticated time (the coordinator's ruling of 2026-12-23).
+//! The project's record of what it published ([`Ledger::text`]) is the
+//! same entries, a leaf a line, under a first line of its own and over the
+//! SHA-256 of them: advice the command line keeps, no log of the engine.
 
 use std::fmt::Write as _;
 
 use atomos_cryptography::digest::sha256;
 
 use crate::class::Class;
-use crate::clock::{Reading, elapsed};
+use crate::clock::{Reading, authenticated, elapsed};
 use crate::limits::Window;
 use crate::names;
 
-/// The first line of a ledger: what it is, by its name alone -- no
-/// number of a form, as none is written before 1.0 (Q-535).
-pub const FIRST_LINE: &str = "atomos-brake-ledger";
+/// The first line of the project's record of a machine: what it is, by
+/// its name alone -- no number of a form, as none is written before 1.0
+/// (Q-535).
+pub const FIRST_LINE: &str = "atomos-brake-record";
 
-/// How many entries a ledger keeps before its oldest, a day old by every
-/// clock, are let go ([`Ledger::compacted`]).
-pub const KEPT: usize = 1024;
+/// What the last line of the project's record begins with, before the
+/// SHA-256 of every line above it: a record changed by hand -- a line
+/// edited, a merge that kept both sides -- reads as such, and is taken back
+/// from the repository rather than counted. No proof against a person who
+/// sums again: the record is advice, and the repository its history.
+pub const SUMMED: &str = "sha256";
 
 /// The name the recovery key signs and is replaced under, in an approval's
 /// signers and among an act's objects: no name of the project's, which is
@@ -100,11 +102,8 @@ pub fn signers_said(by: &[String]) -> String {
 /// One entry.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Entry {
-    /// Its place, from one: how many entries the ledger has had to it.
-    pub sequence: u64,
-    /// The SHA-256 of the entry before it, its line as written; nought for
-    /// the first entry a ledger ever had.
-    pub previous: [u8; 32],
+    /// Its place, from nought: its leaf's index in the log.
+    pub index: u64,
     /// When it was made.
     pub at: Reading,
     /// What it records.
@@ -117,23 +116,18 @@ pub enum Record {
     /// Acts of one class, by one actor, in one statement, and what was
     /// decided of them.
     Act(Acted),
-    /// An act's decision carried forward from an entry compaction let go:
-    /// what was decided of a statement, never counted again.
+    /// An act's decision carried forward from an entry its keeper takes
+    /// away: what was decided of a statement, never counted again.
     Carried(Acted),
     /// An epoch begun: no count before it is known.
     Broken(Cause),
-    /// The count the ledger's counter in the TPM is to reach once the
-    /// entries before it are kept.
-    Anchored {
-        /// The count.
-        count: u64,
-    },
 }
 
 /// Why an epoch was begun.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Cause {
-    /// The ledger did not read, and was put aside: its SHA-256.
+    /// The ledger did not read, and was put aside: the SHA-256 of its
+    /// head as it was found.
     Unread {
         /// The SHA-256 of what was put aside.
         ledger: [u8; 32],
@@ -293,27 +287,15 @@ impl Acted {
 }
 
 impl Entry {
-    /// Its line, as the ledger writes it, without the line's end.
+    /// Its leaf, as the log holds it: its clocks, then its record.
     #[must_use]
-    pub fn line(&self) -> String {
+    pub fn leaf(&self) -> String {
         let record = match &self.record {
             Record::Act(acted) => format!("act {}", acted.written()),
             Record::Carried(acted) => format!("carried {}", acted.written()),
             Record::Broken(cause) => format!("broken {}", cause.written()),
-            Record::Anchored { count } => format!("anchored {count}"),
         };
-        format!(
-            "{} {} {} {record}",
-            self.sequence,
-            hex::encode(self.previous),
-            self.at.written()
-        )
-    }
-
-    /// The SHA-256 of its line: what the next entry names.
-    #[must_use]
-    pub fn digest(&self) -> [u8; 32] {
-        sha256(self.line().as_bytes())
+        format!("{} {record}", self.at.written())
     }
 
     /// The acts it records as decided -- carried forward or not.
@@ -321,33 +303,66 @@ impl Entry {
     pub fn acted(&self) -> Option<&Acted> {
         match &self.record {
             Record::Act(acted) | Record::Carried(acted) => Some(acted),
-            Record::Broken(_) | Record::Anchored { .. } => None,
+            Record::Broken(_) => None,
         }
     }
 }
 
-/// An executor's ledger.
+/// An executor's ledger, as a pass reads it from its log and adds to it.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Ledger {
-    /// Its entries, oldest first, each chained to the one before.
+    /// Its entries, oldest first: those read, then those appended.
     entries: Vec<Entry>,
+    /// The place of the first leaf read: the minimum the log's head signs,
+    /// below which nothing is read.
+    from: u64,
+    /// How many leaves the log has, padding among them, with the ones
+    /// appended.
+    size: u64,
+    /// The leaves appended since it was read, in order: each entry's, and
+    /// the padding's.
+    appended: Vec<Vec<u8>>,
+    /// The count the log's last checkpoint anchors it at, where one does.
+    anchored: Option<u64>,
 }
 
 impl Ledger {
-    /// A ledger begun anew where the one before, `broken`, did not read: its
-    /// one entry says so, made `at`.
+    /// The ledger whose log's leaves from the place `from` on are `leaves`,
+    /// its last checkpoint anchored at `anchored`: an empty leaf is padding,
+    /// any other an entry.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Leaf`] for a leaf that is no entry in its one way of being
+    /// written.
+    pub fn of_leaves(from: u64, leaves: &[Vec<u8>], anchored: Option<u64>) -> Result<Self, Error> {
+        let mut entries = Vec::new();
+        for (index, leaf) in (from..).zip(leaves) {
+            if leaf.is_empty() {
+                continue;
+            }
+            entries.push(entry(index, leaf).ok_or(Error::Leaf { index })?);
+        }
+        Ok(Self {
+            entries,
+            from,
+            size: from + leaves.len() as u64,
+            appended: Vec::new(),
+            anchored,
+        })
+    }
+
+    /// A ledger begun anew where the one before, whose head was `broken`,
+    /// did not read: its one entry says so, made `at`.
     #[must_use]
     pub fn anew(broken: &[u8], at: Reading) -> Self {
         let mut ledger = Self::default();
         // An epoch's entry is digits and a digest alone, and always reads
         // back (the round trip's property test).
-        let entry = ledger.next(
-            at,
-            Record::Broken(Cause::Unread {
-                ledger: sha256(broken),
-            }),
-        );
-        ledger.entries.push(entry);
+        let cause = Record::Broken(Cause::Unread {
+            ledger: sha256(broken),
+        });
+        let _ = ledger.append(at, cause);
         ledger
     }
 
@@ -357,22 +372,32 @@ impl Ledger {
         &self.entries
     }
 
-    /// How many entries it has had: the last one's place, nought for none.
+    /// How many leaves its log has had, padding among them: one above the
+    /// last one's place, nought for none.
     #[must_use]
     pub fn length(&self) -> u64 {
-        self.entries.last().map_or(0, |entry| entry.sequence)
+        self.size
     }
 
-    /// The count its last anchor names: none where it was never anchored.
+    /// The place of the first leaf it read: the minimum its log's head
+    /// signs.
+    #[must_use]
+    pub fn from(&self) -> u64 {
+        self.from
+    }
+
+    /// The leaves appended since it was read, in order: what its keeper
+    /// appends to the log, as one checkpoint.
+    #[must_use]
+    pub fn appended(&self) -> &[Vec<u8>] {
+        &self.appended
+    }
+
+    /// The count its log's last checkpoint anchors it at: none where it was
+    /// never anchored.
     #[must_use]
     pub fn anchor(&self) -> Option<u64> {
-        self.entries
-            .iter()
-            .rev()
-            .find_map(|entry| match entry.record {
-                Record::Anchored { count } => Some(count),
-                _ => None,
-            })
+        self.anchored
     }
 
     /// The reading of its last entry: none where it has none.
@@ -381,9 +406,9 @@ impl Ledger {
         self.entries.last().map(|entry| &entry.at)
     }
 
-    /// `record` added, made `at`, chained to the last entry -- where its
-    /// line reads back as the entry itself, so that the ledger written is
-    /// always one [`Ledger::read`] reads as it is.
+    /// `record` added, made `at`, at the next place -- where its leaf reads
+    /// back as the entry itself, so that the ledger kept is always one its
+    /// next reader reads as it is.
     ///
     /// # Errors
     ///
@@ -392,27 +417,19 @@ impl Ledger {
     /// it, a weight of nought, an actor or a signer that is no name of the
     /// project's, an object with a space or a comma. Nothing is added.
     pub fn append(&mut self, at: Reading, record: Record) -> Result<(), Error> {
-        let entry = self.next(at, record);
-        let line = entry.line();
-        if self::entry(&line).as_ref() != Some(&entry) {
-            return Err(Error::Unwritable { line });
-        }
-        self.entries.push(entry);
-        Ok(())
-    }
-
-    /// The entry `record` makes, made `at`, chained to the last entry.
-    fn next(&self, at: Reading, record: Record) -> Entry {
-        let (sequence, previous) = self
-            .entries
-            .last()
-            .map_or((1, [0; 32]), |last| (last.sequence + 1, last.digest()));
-        Entry {
-            sequence,
-            previous,
+        let entry = Entry {
+            index: self.size,
             at,
             record,
+        };
+        let leaf = entry.leaf();
+        if self::entry(entry.index, leaf.as_bytes()).as_ref() != Some(&entry) {
+            return Err(Error::Unwritable { leaf });
         }
+        self.entries.push(entry);
+        self.appended.push(leaf.into_bytes());
+        self.size += 1;
+        Ok(())
     }
 
     /// What was decided last of `class`'s acts in the statement whose
@@ -491,6 +508,22 @@ impl Ledger {
         ages
     }
 
+    /// How long ago each entry was made at least as of `now`, by
+    /// authenticated time alone, in the order of the entries: the wall
+    /// clock NTS set both when it or a later entry was made and now
+    /// ([`authenticated`]) -- an entry was made no later than every entry
+    /// after it -- and none where no such reading exists.
+    #[must_use]
+    pub fn authenticated_ages(&self, now: &Reading) -> Vec<Option<u64>> {
+        let mut ages = vec![None; self.entries.len()];
+        let mut later: Option<u64> = None;
+        for (place, entry) in self.entries.iter().enumerate().rev() {
+            later = later.max(authenticated(&entry.at, now));
+            ages[place] = later;
+        }
+        ages
+    }
+
     /// The epoch begun a day ago or less, by every clock, as of `now`:
     /// while one was, no count can be known.
     #[must_use]
@@ -505,117 +538,144 @@ impl Ledger {
             })
     }
 
-    /// The same, compacted as of `now` while it holds more than [`KEPT`]
-    /// entries: its oldest entries a day old let go -- no count looks back
-    /// further, and the ESP's room is not the ledger's to fill. The last
-    /// decision of a statement still blocked and the last anchor are
-    /// carried forward first, as entries made `now` that count nothing. The
-    /// entries kept still chain; the first kept names the one let go before
-    /// it, as a tail cut off would.
+    /// The ledger kept for `period` milliseconds as of `now`, its log's
+    /// tiles `width` leaves wide: what its keeper appends -- padding, then
+    /// the entries carried forward -- and the place below which its log
+    /// takes every entry away, the minimum it signs.
+    ///
+    /// 1. **The open tile closed** where its first entry is a tenth of
+    ///    `period` old by authenticated time ([`Ledger::authenticated_ages`]):
+    ///    padding fills it, so that the log can take it away whole a tenth
+    ///    of the period after its last entry's.
+    /// 2. **The minimum**: the place of the first entry not both past
+    ///    `period` by authenticated time and past the day by the brake's
+    ///    own clocks ([`Ledger::ages`]) -- out of every window -- or the
+    ///    ledger's end where every entry is.
+    /// 3. **Carried forward**, made `now`, from the entries below it: the
+    ///    last decision of a statement still blocked.
+    ///
+    /// Without authenticated time nothing is past its period, and the
+    /// minimum stays where it is.
     ///
     /// # Errors
     ///
     /// As [`Ledger::append`], for an entry carried that it refuses -- none
-    /// that was appended or read: nothing is let go then.
-    pub fn compacted(&mut self, now: &Reading) -> Result<(), Error> {
+    /// that was appended or read: nothing is carried then, the padding
+    /// stays appended.
+    pub fn kept(&mut self, now: &Reading, (period, width): (u64, u64)) -> Result<u64, Error> {
+        let open = self.size % width.max(1);
+        let tenth = period / 10;
+        let opened = self.size - open;
+        let first = self.entries.iter().position(|entry| entry.index >= opened);
+        let authenticated = self.authenticated_ages(now);
+        if open > 0
+            && first
+                .and_then(|place| authenticated[place])
+                .is_some_and(|age| age >= tenth)
+        {
+            for _ in open..width {
+                self.appended.push(Vec::new());
+            }
+            self.size += width - open;
+        }
         let ages = self.ages(now);
-        let past = ages
+        let past = authenticated
             .iter()
-            .take(self.entries.len().saturating_sub(KEPT))
-            .take_while(|age| **age >= Window::Day.milliseconds())
+            .zip(&ages)
+            .take_while(|(authenticated, age)| {
+                authenticated.is_some_and(|age| age >= period)
+                    && **age >= Window::Day.milliseconds()
+            })
             .count();
+        let minimum = self
+            .entries
+            .get(past)
+            .map_or(self.size, |entry| entry.index)
+            .max(self.from);
         let mut carried: Vec<Acted> = Vec::new();
         for (place, entry) in self.entries[..past].iter().enumerate() {
             let Some(acted) = entry.acted() else { continue };
-            let last = !self.entries[place + 1..].iter().any(|later| {
+            let later = &self.entries[place + 1..];
+            let last = !later.iter().any(|later| {
                 later.acted().is_some_and(|other| {
                     other.statement == acted.statement && other.class == acted.class
                 })
             });
-            let blocked = last && acted.outcome.blocked();
-            if blocked {
+            if last && acted.outcome.blocked() {
                 carried.push(acted.clone());
             }
         }
-        if past == 0 {
-            return Ok(());
-        }
-        let anchor = self.entries[..past]
-            .iter()
-            .rev()
-            .find(|entry| matches!(entry.record, Record::Anchored { .. }))
-            .filter(|_| {
-                !self.entries[past..]
-                    .iter()
-                    .any(|entry| matches!(entry.record, Record::Anchored { .. }))
-            })
-            .map(|entry| entry.record.clone());
-        let mut compacted = self.clone();
+        let mut carrying = self.clone();
         for acted in carried {
-            compacted.append(*now, Record::Carried(acted))?;
+            carrying.append(*now, Record::Carried(acted))?;
         }
-        if let Some(record) = anchor {
-            compacted.append(*now, record)?;
-        }
-        compacted.entries.drain(..past);
-        *self = compacted;
-        Ok(())
+        *self = carrying;
+        Ok(minimum)
     }
 
-    /// The ledger as it is written: its first line, then each entry's.
+    /// The project's record of a machine, as it is written: its first line,
+    /// each entry's leaf, and the SHA-256 of all that ([`SUMMED`]).
     #[must_use]
     pub fn text(&self) -> String {
         let mut text = format!("{FIRST_LINE}\n");
         for entry in &self.entries {
-            let _ = writeln!(text, "{}", entry.line());
+            let _ = writeln!(text, "{}", entry.leaf());
         }
+        let sum = hex::encode(sha256(text.as_bytes()));
+        let _ = writeln!(text, "{SUMMED} {sum}");
         text
     }
 
-    /// The ledger `bytes` hold, as [`Ledger::text`] writes it.
+    /// The project's record `bytes` hold, as [`Ledger::text`] writes it:
+    /// its entries at the places of their lines, from nought.
     ///
     /// # Errors
     ///
     /// [`Error::Text`] for what is not text, [`Error::Form`] for a first
-    /// line that is not a ledger's, [`Error::Line`] for an entry that is not
-    /// in its one way of being written, and [`Error::Chain`] for one that
-    /// does not follow the one before it -- its place not the next, or the
-    /// digest it names not that entry's.
+    /// line that is not a record's, [`Error::Sum`] for a last line that is
+    /// not the SHA-256 of what is before it, and [`Error::Line`] for an
+    /// entry that is not in its one way of being written.
     pub fn read(bytes: &[u8]) -> Result<Self, Error> {
         let text = std::str::from_utf8(bytes).map_err(|_| Error::Text)?;
         let mut lines = text.split_inclusive('\n');
         if lines.next() != Some(&format!("{FIRST_LINE}\n")) {
             return Err(Error::Form);
         }
+        let (summed, sum) = text
+            .strip_suffix('\n')
+            .and_then(|text| text.rsplit_once('\n'))
+            .ok_or(Error::Sum)?;
+        let summed = &text[..=summed.len()];
+        if sum != format!("{SUMMED} {}", hex::encode(sha256(summed.as_bytes()))) {
+            return Err(Error::Sum);
+        }
         let mut entries: Vec<Entry> = Vec::new();
-        for (index, line) in lines.enumerate() {
-            let number = index + 2;
+        let leaves = summed[FIRST_LINE.len() + 1..].split_inclusive('\n');
+        for (index, line) in (0..).zip(leaves) {
             let entry = line
                 .strip_suffix('\n')
-                .and_then(entry)
-                .ok_or(Error::Line { line: number })?;
-            let follows = match entries.last() {
-                Some(last) => {
-                    entry.sequence == last.sequence + 1 && entry.previous == last.digest()
-                }
-                None => entry.sequence > 1 || entry.previous == [0; 32],
-            };
-            if !follows {
-                return Err(Error::Chain { line: number });
-            }
+                .and_then(|leaf| entry(index, leaf.as_bytes()))
+                .ok_or(Error::Line {
+                    line: usize::try_from(index)
+                        .unwrap_or(usize::MAX)
+                        .saturating_add(2),
+                })?;
             entries.push(entry);
         }
-        Ok(Self { entries })
+        Ok(Self {
+            size: entries.len() as u64,
+            entries,
+            ..Self::default()
+        })
     }
 }
 
-/// The entry `line` says, in its one way of being written.
-fn entry(line: &str) -> Option<Entry> {
+/// The entry at `index` whose leaf is `leaf`, in its one way of being
+/// written.
+fn entry(index: u64, leaf: &[u8]) -> Option<Entry> {
+    let line = std::str::from_utf8(leaf).ok()?;
     let words: Vec<&str> = line.split(' ').collect();
-    let (&[sequence, previous, wall, synchronised, boot, tpm, kind], rest) =
-        words.split_first_chunk::<7>()?;
-    let sequence = count(sequence)?;
-    let previous = names::digest(previous)?;
+    let (&[wall, synchronised, boot, tpm, kind], rest) = words.split_first_chunk::<5>()?;
     let at = Reading::of_fields([wall, synchronised, boot, tpm])?;
     let record = match (kind, rest) {
         ("act", fields) => Record::Act(acted(fields)?),
@@ -625,19 +685,9 @@ fn entry(line: &str) -> Option<Entry> {
         }),
         ("broken", &["anchor"]) => Record::Broken(Cause::Anchor),
         ("broken", &["clock"]) => Record::Broken(Cause::Clock),
-        // Nought: the counter asked to be begun.
-        ("anchored", &["0"]) => Record::Anchored { count: 0 },
-        ("anchored", &[written]) => Record::Anchored {
-            count: count(written)?,
-        },
         _ => return None,
     };
-    Some(Entry {
-        sequence,
-        previous,
-        at,
-        record,
-    })
+    Some(Entry { index, at, record })
 }
 
 /// The acts `fields` say, after `act` or `carried`.
@@ -697,50 +747,60 @@ fn count(written: &str) -> Option<u64> {
     (parsed >= 1 && parsed.to_string() == written).then_some(parsed)
 }
 
-/// Why a ledger does not read.
+/// Why a ledger or a record does not read, or an entry is not kept.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     /// Not text.
-    #[error("the brake's ledger is not text")]
+    #[error("the brake's record is not text")]
     Text,
-    /// Not a ledger.
-    #[error("the brake's ledger does not begin with {FIRST_LINE:?}")]
+    /// Not a record.
+    #[error("the brake's record does not begin with {FIRST_LINE:?}")]
     Form,
-    /// An entry not in its one way of being written.
-    #[error("line {line} of the brake's ledger is no entry")]
+    /// A record whose last line is not the SHA-256 of what is before it.
+    #[error(
+        "the brake's record does not end with {SUMMED:?} and the SHA-256 of every line above \
+         it"
+    )]
+    Sum,
+    /// A line of a record not in its one way of being written.
+    #[error("line {line} of the brake's record is no entry")]
     Line {
         /// Its number, from one.
         line: usize,
     },
+    /// A leaf of the log that is neither padding nor an entry.
+    #[error("leaf {index} of the brake's ledger is no entry")]
+    Leaf {
+        /// Its place in the log.
+        index: u64,
+    },
     /// A record the ledger cannot write as it reads.
     #[error(
-        "the brake's ledger cannot keep {line:?}: it would not read back as the entry it is \
+        "the brake's ledger cannot keep {leaf:?}: it would not read back as the entry it is \
          -- an approval with nobody who signed it, a weight of nought, or a name that is none"
     )]
     Unwritable {
-        /// The line it would be.
-        line: String,
-    },
-    /// An entry that does not follow the one before it.
-    #[error(
-        "line {line} of the brake's ledger does not follow the entry before it: an entry was \
-         changed, taken out or put in"
-    )]
-    Chain {
-        /// Its number, from one.
-        line: usize,
+        /// The leaf it would be.
+        leaf: String,
     },
 }
 
 #[cfg(test)]
 mod tests {
+    use atomos_cryptography::digest::sha256;
+
     use super::{
-        Acted, Block, Cause, Entry, Error, FIRST_LINE, KEPT, Ledger, Outcome, RECOVERY, Record,
+        Acted, Block, Cause, Entry, Error, FIRST_LINE, Ledger, Outcome, RECOVERY, Record, SUMMED,
     };
     use crate::class::Class;
     use crate::clock::{Boot, Reading};
+    use crate::decision::counted;
+    use crate::limits::Window;
 
     const DAY: u64 = 86_400_000;
+
+    /// The tiles of atomos-ledger, 256 leaves wide.
+    const WIDTH: u64 = 256;
 
     fn at(since: u64) -> Reading {
         Reading {
@@ -799,6 +859,15 @@ mod tests {
         ledger
     }
 
+    /// The ledger its log holds once `ledger`'s appended leaves were
+    /// appended to `leaves` -- every leaf the log ever had -- and its head
+    /// signs `minimum`: what the next pass reads.
+    fn logged(leaves: &mut Vec<Vec<u8>>, ledger: &Ledger, minimum: u64) -> Ledger {
+        leaves.extend(ledger.appended().iter().cloned());
+        let from = usize::try_from(minimum).expect("small");
+        Ledger::of_leaves(minimum, &leaves[from..], ledger.anchor()).expect("it reads")
+    }
+
     #[test]
     fn the_recovery_key_is_said_as_such_among_who_signed() {
         assert_eq!(
@@ -809,11 +878,8 @@ mod tests {
     }
 
     #[test]
-    fn a_ledger_reads_back_as_it_was_written_each_entry_chained() {
+    fn a_ledger_s_leaves_read_back_as_its_entries_at_their_places() {
         let mut ledger = ledger();
-        ledger
-            .append(at(4_000), Record::Anchored { count: 17 })
-            .expect("appended");
         ledger
             .append(
                 at(5_000),
@@ -829,41 +895,132 @@ mod tests {
         ledger
             .append(at(6_000), act(Class::Weakenings, 4, Outcome::Responded))
             .expect("appended");
-        let text = ledger.text();
-        assert!(text.starts_with(&format!("{FIRST_LINE}\n1 0000")), "{text}");
-        assert!(
-            text.contains(&format!(
-                " act administrator_grants nick 3 anna,ben,cleo {} released anna,+recovery\n",
+        let leaves = ledger.appended().to_vec();
+        assert_eq!(leaves.len(), 5);
+        let released = String::from_utf8(leaves[2].clone()).expect("text");
+        assert_eq!(
+            released,
+            format!(
+                "1734300003000 nts {}:3000 3000 act administrator_grants nick 3 anna,ben,cleo {} \
+                 released anna,+recovery",
+                "07".repeat(16),
                 "02".repeat(32)
-            )),
-            "{text}"
+            )
         );
-        assert!(text.contains(" 1734300004000 nts "), "{text}");
-        assert!(text.contains(" anchored 17\n"), "{text}");
-        assert!(text.contains(" carried publications nick 3 "), "{text}");
-        assert_eq!(Ledger::read(text.as_bytes()).expect("it reads"), ledger);
-        assert_eq!(ledger.length(), 6);
-        assert_eq!(ledger.anchor(), Some(17));
-        assert_eq!(ledger.last_reading(), Some(&at(6_000)));
-        assert_eq!(ledger.entries()[1].previous, ledger.entries()[0].digest());
+        assert!(
+            String::from_utf8_lossy(&leaves[3]).contains(" carried publications nick 3 "),
+            "{leaves:?}"
+        );
+        // Read back from its log, padding between, anchored: the same
+        // entries at the same places, nothing appended yet.
+        let mut logged = leaves.clone();
+        logged.insert(2, Vec::new());
+        let read = Ledger::of_leaves(40, &logged, Some(17)).expect("it reads");
+        let places: Vec<u64> = read.entries().iter().map(|entry| entry.index).collect();
+        assert_eq!(places, [40, 41, 43, 44, 45]);
+        assert_eq!(
+            read.entries()
+                .iter()
+                .map(|entry| (&entry.at, &entry.record))
+                .collect::<Vec<_>>(),
+            ledger
+                .entries()
+                .iter()
+                .map(|entry| (&entry.at, &entry.record))
+                .collect::<Vec<_>>()
+        );
+        assert_eq!(
+            (read.length(), read.from(), read.anchor()),
+            (46, 40, Some(17))
+        );
+        assert_eq!(read.appended(), Vec::<Vec<u8>>::new());
+        assert_eq!(read.last_reading(), Some(&at(6_000)));
+        assert_eq!(ledger.entries()[4].index, 4);
         assert_eq!(Ledger::default().length(), 0);
         assert_eq!(Ledger::default().anchor(), None);
         assert_eq!(Ledger::default().last_reading(), None);
-        assert_eq!(
-            Ledger::read(format!("{FIRST_LINE}\n").as_bytes()).expect("empty"),
-            Ledger::default()
-        );
         // An act that names no objects writes a dash.
         let mut bare = Ledger::default();
         let mut nothing = acted(Class::Deletions, 1, Outcome::Executed);
         nothing.objects.clear();
         bare.append(at(0), Record::Act(nothing)).expect("appended");
         assert!(
-            bare.text().contains(" deletions nick 3 - "),
-            "{}",
-            bare.text()
+            String::from_utf8_lossy(&bare.appended()[0]).contains(" deletions nick 3 - "),
+            "{:?}",
+            bare.appended()
         );
-        assert_eq!(Ledger::read(bare.text().as_bytes()).expect("reads"), bare);
+        assert_eq!(
+            Ledger::of_leaves(0, bare.appended(), None)
+                .expect("reads")
+                .entries(),
+            bare.entries()
+        );
+    }
+
+    #[test]
+    fn the_project_s_record_reads_back_as_it_was_written() {
+        let ledger = ledger();
+        let text = ledger.text();
+        assert!(
+            text.starts_with(&format!("{FIRST_LINE}\n1734300001000 nts ")),
+            "{text}"
+        );
+        assert_eq!(text.lines().count(), 5);
+        let read = Ledger::read(text.as_bytes()).expect("it reads");
+        assert_eq!(read.entries(), ledger.entries());
+        assert_eq!(read.length(), 3);
+        let empty = Ledger::default().text();
+        assert_eq!(
+            empty,
+            format!(
+                "{FIRST_LINE}\n{SUMMED} {}\n",
+                hex::encode(sha256(format!("{FIRST_LINE}\n").as_bytes()))
+            )
+        );
+        assert_eq!(Ledger::read(empty.as_bytes()).expect("empty").entries(), []);
+        assert!(matches!(Ledger::read(b"ledger\n"), Err(Error::Form)));
+        assert!(matches!(Ledger::read(&[0xff]), Err(Error::Text)));
+        // A line changed by hand, a sum cut short, a sum missing, the last
+        // line's end missing: refused by the sum.
+        for spoilt in [
+            text.replacen("nick", "eve", 1),
+            format!("{}x\n", text.trim_end()),
+            format!("{FIRST_LINE}\n"),
+            text.trim_end().to_owned(),
+        ] {
+            assert!(
+                matches!(Ledger::read(spoilt.as_bytes()), Err(Error::Sum)),
+                "{spoilt}"
+            );
+        }
+        // A line summed again that is no entry.
+        let summed = |body: String| {
+            let sum = hex::encode(sha256(body.as_bytes()));
+            format!("{body}{SUMMED} {sum}\n")
+        };
+        let body = text.rsplit_once(SUMMED).expect("summed").0.to_owned();
+        assert!(matches!(
+            Ledger::read(summed(body.replacen(" executed\n", " done\n", 1)).as_bytes()),
+            Err(Error::Line { line: 2 })
+        ));
+        assert!(matches!(
+            Ledger::read(summed(format!("{body}x\n")).as_bytes()),
+            Err(Error::Line { line: 5 })
+        ));
+        assert_eq!(
+            Error::Sum.to_string(),
+            "the brake's record does not end with \"sha256\" and the SHA-256 of every line \
+             above it"
+        );
+        assert_eq!(Error::Text.to_string(), "the brake's record is not text");
+        assert_eq!(
+            Error::Form.to_string(),
+            "the brake's record does not begin with \"atomos-brake-record\""
+        );
+        assert_eq!(
+            Error::Line { line: 2 }.to_string(),
+            "line 2 of the brake's record is no entry"
+        );
     }
 
     #[test]
@@ -916,13 +1073,9 @@ mod tests {
             ["count", "consent"]
         );
         assert!(
-            ledger.text().contains(" blocked consent\n"),
-            "{}",
-            ledger.text()
-        );
-        assert_eq!(
-            Ledger::read(ledger.text().as_bytes()).expect("reads"),
-            ledger
+            String::from_utf8_lossy(&ledger.appended()[3]).ends_with(" blocked consent"),
+            "{:?}",
+            ledger.appended()
         );
     }
 
@@ -999,8 +1152,10 @@ mod tests {
             )
             .expect("appended");
         assert_eq!(
-            Ledger::read(ledger.text().as_bytes()).expect("reads"),
-            ledger
+            Ledger::of_leaves(0, ledger.appended(), None)
+                .expect("reads")
+                .entries(),
+            ledger.entries()
         );
     }
 
@@ -1036,114 +1191,70 @@ mod tests {
     }
 
     #[test]
-    fn an_entry_changed_taken_out_or_put_in_breaks_the_chain_at_its_line() {
-        let text = ledger().text();
-        let lines: Vec<&str> = text.lines().collect();
-        // Taken out.
-        let without = format!("{}\n{}\n{}\n", lines[0], lines[1], lines[3]);
-        assert!(matches!(
-            Ledger::read(without.as_bytes()),
-            Err(Error::Chain { line: 3 })
-        ));
-        // Changed: a weight of three made one.
-        let changed = text.replacen(
-            " nick 3 anna,ben,cleo 0101",
-            " nick 1 anna,ben,cleo 0101",
-            1,
-        );
-        assert_ne!(changed, text);
-        assert!(matches!(
-            Ledger::read(changed.as_bytes()),
-            Err(Error::Chain { line: 3 })
-        ));
-        // Put in.
-        let doubled = format!("{}\n{}\n{}\n{}\n", lines[0], lines[1], lines[1], lines[2]);
-        assert!(matches!(
-            Ledger::read(doubled.as_bytes()),
-            Err(Error::Chain { line: 3 })
-        ));
-        // A first entry that claims to be the first and names a digest.
-        let mut first = Ledger::default();
-        first
-            .append(at(0), act(Class::Deletions, 1, Outcome::Executed))
-            .expect("appended");
-        let forged = first.text().replacen(&"0".repeat(64), &"1".repeat(64), 1);
-        let error = Ledger::read(forged.as_bytes()).expect_err("refused");
-        assert!(
-            matches!(error, Error::Chain { line: 2 }),
-            "{}",
-            atomos_error::said(&error)
-        );
-        assert!(atomos_error::said(&error).contains("changed, taken out or put in"));
-    }
-
-    #[test]
-    fn what_is_no_entry_is_refused_at_its_line() {
-        let mut ledger = ledger();
-        ledger
-            .append(at(4_000), Record::Anchored { count: 17 })
-            .expect("appended");
-        let text = ledger.text();
+    fn a_leaf_that_is_no_entry_is_refused_at_its_place() {
+        let leaves = ledger().appended().to_vec();
+        let leaf = String::from_utf8(leaves[1].clone()).expect("text");
         let refused = |from: &str, to: &str| {
-            let changed = text.replacen(from, to, 1);
-            assert_ne!(changed, text, "{from:?}");
-            match Ledger::read(changed.as_bytes()) {
-                Err(Error::Line { line }) => line,
+            let changed = leaf.replacen(from, to, 1);
+            assert_ne!(changed, leaf, "{from:?}");
+            let mut spoilt = leaves.clone();
+            spoilt[1] = changed.into_bytes();
+            match Ledger::of_leaves(9, &spoilt, None) {
+                Err(Error::Leaf { index }) => index,
                 other => panic!("{to:?}: {other:?}"),
             }
         };
-        let released = " released anna,+recovery\n";
-        for (from, to, line) in [
-            ("\n1 0000", "\n0 0000", 2),
-            ("\n1 0000", "\n01 0000", 2),
-            (" act administrator_grants", " act admin_grants", 2),
-            (" act administrator_grants", " deed administrator_grants", 2),
-            (" nick 3 ", " Nick 3 ", 2),
-            (" nick 3 ", "  3 ", 2),
-            (" nick 3 ", " nick 0 ", 2),
-            (" 3 anna,ben,cleo ", " ", 2),
-            (" 3 anna,ben,cleo ", " 3 anna,,cleo ", 2),
-            (" 3 anna,ben,cleo ", " 3 anna,-,cleo ", 2),
-            (" executed\n", " done\n", 2),
-            (" executed\n", " executed anna\n", 2),
-            (" blocked count\n", " blocked anna\n", 3),
-            (" blocked count\n", " blocked\n", 3),
-            (released, " released\n", 4),
-            (released, " released anna,,nick\n", 4),
-            (released, " released Anna\n", 4),
-            (released, " released anna,anna\n", 4),
-            (released, " released +other\n", 4),
-            (" anchored 17\n", " anchored 00\n", 5),
-            (" anchored 17\n", " anchored 17 18\n", 5),
-            (" 0101", " 01G1", 2),
-            (" 0101", " 0A01", 2),
-            ("\n1 0000", "\n1 00G0", 2),
-            ("\n1 0000", "\n1", 2),
-            (" 1734300001000 ", " 1734300001000x ", 2),
-            (" 1734300001000 nts ", " 1734300001000 NTS ", 2),
+        for (from, to) in [
+            (" act administrator_grants", " act admin_grants"),
+            (" act administrator_grants", " deed administrator_grants"),
+            (" act administrator_grants", " anchored 17"),
+            (" nick 3 ", " Nick 3 "),
+            (" nick 3 ", "  3 "),
+            (" nick 3 ", " nick 0 "),
+            (" 3 anna,ben,cleo ", " "),
+            (" 3 anna,ben,cleo ", " 3 anna,,cleo "),
+            (" 3 anna,ben,cleo ", " 3 anna,-,cleo "),
+            (" blocked count", " blocked anna"),
+            (" blocked count", " blocked"),
+            (" blocked count", " done"),
+            (" 0202", " 02G2"),
+            (" 0202", " 0A02"),
+            ("1734300002000 ", "1734300002000x "),
+            (" nts ", " NTS "),
+            ("1734300002000 nts ", ""),
         ] {
-            assert_eq!(refused(from, to), line, "{to:?}");
+            assert_eq!(refused(from, to), 10, "{to:?}");
         }
-        let cut = format!("{}x", text.trim_end());
+        let mut released = leaves.clone();
+        released[2] = String::from_utf8(leaves[2].clone())
+            .expect("text")
+            .replacen(" released anna,+recovery", " released anna,anna", 1)
+            .into_bytes();
         assert!(matches!(
-            Ledger::read(cut.as_bytes()),
-            Err(Error::Line { line: 5 })
+            Ledger::of_leaves(0, &released, None),
+            Err(Error::Leaf { index: 2 })
         ));
-        assert!(matches!(Ledger::read(b"ledger\n"), Err(Error::Form)));
-        assert!(matches!(Ledger::read(&[0xff]), Err(Error::Text)));
-        assert_eq!(Error::Text.to_string(), "the brake's ledger is not text");
+        assert!(matches!(
+            Ledger::of_leaves(0, &[vec![0xff]], None),
+            Err(Error::Leaf { index: 0 })
+        ));
         assert_eq!(
-            Error::Form.to_string(),
-            "the brake's ledger does not begin with \"atomos-brake-ledger\""
+            Error::Leaf { index: 7 }.to_string(),
+            "leaf 7 of the brake's ledger is no entry"
         );
     }
 
     #[test]
     fn an_epoch_holds_every_count_unknown_for_a_day_and_ages_what_came_before() {
         let broken = Ledger::anew(b"what did not read", at(1_000));
-        let text = broken.text();
-        assert!(text.contains(" broken unread "), "{text}");
-        assert_eq!(Ledger::read(text.as_bytes()).expect("reads"), broken);
+        let leaf = String::from_utf8(broken.appended()[0].clone()).expect("text");
+        assert!(leaf.contains(" broken unread "), "{leaf}");
+        assert_eq!(
+            Ledger::of_leaves(0, broken.appended(), None)
+                .expect("reads")
+                .entries(),
+            broken.entries()
+        );
         assert!(matches!(
             broken.unsound(&at(1_000)),
             Some(Cause::Unread { .. })
@@ -1151,15 +1262,16 @@ mod tests {
         assert!(broken.unsound(&at(DAY)).is_some());
         assert_eq!(broken.unsound(&at(DAY + 1_000)), None);
         assert_eq!(ledger().unsound(&at(0)), None);
-        assert_eq!(
-            Ledger::read(
-                text.replacen(" broken unread ", " broken unread x", 1)
-                    .as_bytes()
-            )
-            .map_err(|error| error.to_string())
-            .expect_err("refused"),
-            "line 2 of the brake's ledger is no entry"
-        );
+        assert!(matches!(
+            Ledger::of_leaves(
+                0,
+                &[leaf
+                    .replacen(" broken unread ", " broken unread x", 1)
+                    .into_bytes()],
+                None
+            ),
+            Err(Error::Leaf { index: 0 })
+        ));
         // Every cause reads back, and is said.
         for cause in [Cause::Anchor, Cause::Clock] {
             let mut ledger = ledger();
@@ -1167,8 +1279,10 @@ mod tests {
                 .append(at(5_000), Record::Broken(cause))
                 .expect("appended");
             assert_eq!(
-                Ledger::read(ledger.text().as_bytes()).expect("reads"),
-                ledger
+                Ledger::of_leaves(0, ledger.appended(), None)
+                    .expect("reads")
+                    .entries(),
+                ledger.entries()
             );
             assert_eq!(ledger.unsound(&at(6_000)), Some(cause));
             assert_ne!(cause.said(), "");
@@ -1192,66 +1306,256 @@ mod tests {
         assert_eq!(reset.unsound(&at(DAY + 20)), None);
     }
 
+    /// Verifies: REQ-UPDATE-103. Technique: partition over readings NTS
+    /// set and not, before and after. Oracle: an entry was made no later
+    /// than every entry after it.
     #[test]
-    fn the_oldest_entries_go_once_the_ledger_is_full_and_they_are_a_day_old() {
+    fn authenticated_ages_are_the_newest_nts_reading_at_or_after_each_entry() {
+        let unset = |since: u64| Reading {
+            synchronised: false,
+            ..at(since)
+        };
         let mut ledger = Ledger::default();
-        for since in 0..(KEPT as u64 + 10) {
+        for reading in [unset(0), at(1_000), unset(2_000), unset(3_000)] {
             ledger
-                .append(at(since), act(Class::Deletions, 1, Outcome::Executed))
+                .append(reading, act(Class::Deletions, 1, Outcome::Executed))
                 .expect("appended");
         }
-        // Nothing a day old: everything kept.
-        let mut kept = ledger.clone();
-        kept.compacted(&at(KEPT as u64 + 10)).expect("compacted");
-        assert_eq!(kept, ledger);
-        // A day on: down to what is kept, still chained, its places kept.
-        let mut compacted = ledger.clone();
-        compacted.compacted(&at(DAY + 5)).expect("compacted");
-        assert_eq!(compacted.entries().len(), KEPT + 4);
-        compacted.compacted(&at(2 * DAY)).expect("compacted");
-        assert_eq!(compacted.entries().len(), KEPT);
-        assert_eq!(compacted.length(), ledger.length());
-        assert_eq!(compacted.entries()[0].sequence, 11);
-        let read = Ledger::read(compacted.text().as_bytes()).expect("still chained");
-        assert_eq!(read, compacted);
+        // The first was made before the second, which NTS dated; the last
+        // two after the last authenticated reading: no time known.
+        assert_eq!(
+            ledger.authenticated_ages(&at(10_000)),
+            [Some(9_000), Some(9_000), None, None]
+        );
+        assert_eq!(ledger.authenticated_ages(&unset(10_000)), [None; 4]);
     }
 
-    #[test]
-    fn compaction_carries_a_block_the_kept_acts_and_the_anchor_forward_uncounted() {
+    /// A ledger of acts made `gap` apart from `since` on, each its own
+    /// statement.
+    fn made(count: u64, since: u64, gap: u64) -> Ledger {
         let mut ledger = Ledger::default();
-        ledger
-            .append(
-                at(0),
-                act(
-                    Class::AdministratorGrants,
-                    9,
-                    Outcome::Blocked(Block::Consent),
-                ),
-            )
-            .expect("appended");
-        ledger
-            .append(at(1), act(Class::Publications, 8, Outcome::Executed))
-            .expect("appended");
-        ledger
-            .append(
-                at(2),
-                act(Class::Deletions, 7, Outcome::Blocked(Block::Consent)),
-            )
-            .expect("appended");
-        ledger
-            .append(at(3), act(Class::Deletions, 7, Outcome::Executed))
-            .expect("appended");
-        ledger
-            .append(at(4), Record::Anchored { count: 3 })
-            .expect("appended");
-        for since in 5..(KEPT as u64 + 10) {
+        for step in 0..count {
             ledger
-                .append(at(since), act(Class::Deletions, 1, Outcome::Executed))
+                .append(
+                    at(since + step * gap),
+                    act(
+                        Class::Deletions,
+                        u8::try_from(step % 200).expect("a byte"),
+                        Outcome::Executed,
+                    ),
+                )
                 .expect("appended");
         }
-        let now = at(3 * DAY);
-        ledger.compacted(&now).expect("compacted");
-        let carried: Vec<(Class, u8)> = ledger
+        ledger
+    }
+
+    /// Verifies: REQ-UPDATE-103. Technique: boundary -- an entry a
+    /// millisecond short of its period, the tile's first a tenth past it.
+    /// Oracle: decision 0160, the period counted by authenticated time.
+    #[test]
+    fn what_is_past_its_period_by_authenticated_time_and_every_window_goes() {
+        let period = 3 * DAY;
+        let mut leaves = Vec::new();
+        let mut ledger = logged(&mut leaves, &made(10, 0, DAY), 0);
+        assert_eq!(ledger.length(), 10);
+        // A moment before day 12: the entries of days 0 to 8 are three
+        // days old or more, the one of day 9 is not -- three days to the
+        // millisecond would be.
+        let now = at(12 * DAY - 1);
+        let minimum = ledger.kept(&now, (period, WIDTH)).expect("kept");
+        assert_eq!(minimum, 10 - 1);
+        // Nothing carried, and the open tile's first entry, twelve days
+        // old, is more than a tenth of the period: the tile is closed.
+        assert_eq!(ledger.appended().len(), 256 - 10);
+        assert!(ledger.appended().iter().all(Vec::is_empty));
+        let read = logged(&mut leaves, &ledger, minimum);
+        assert_eq!(read.length(), 256);
+        assert_eq!(read.entries().len(), 1);
+        assert_eq!(read.entries()[0].index, 9);
+        // Asked again, nothing more: the minimum stays, nothing is added.
+        let mut again = read.clone();
+        assert_eq!(again.kept(&now, (period, WIDTH)).expect("kept"), 9);
+        assert_eq!(again.appended(), Vec::<Vec<u8>>::new());
+        // Once every entry is past it: the minimum is the end.
+        let mut all = read.clone();
+        assert_eq!(all.kept(&at(30 * DAY), (period, WIDTH)).expect("kept"), 256);
+    }
+
+    /// Verifies: REQ-UPDATE-103. Technique: scenario, against the whole
+    /// history. Oracle: [`Ledger::ages`] -- the least of the clocks, an
+    /// epoch's age the least an entry before it has.
+    ///
+    /// The coordinator's ruling of 2026-12-23 ("what the brake counts must not
+    /// change") -- the two ways an entry taken away comes back into a window
+    /// of the whole history: an epoch, which dates every entry before it at
+    /// itself for its first day, while every act is held for an approval
+    /// whatever the counts; and a wall clock set back, which makes the whole
+    /// history count an act its other clocks date days ago. Neither lets the
+    /// ledger count less than its clocks honestly say.
+    #[test]
+    fn an_entry_taken_away_counts_again_only_where_an_epoch_holds_every_act_or_a_clock_lies() {
+        let (period, day) = (3 * DAY, Window::Day);
+        let whole = made(1, 0, DAY);
+        let mut leaves = Vec::new();
+        let mut ledger = logged(&mut leaves, &whole, 0);
+        let minimum = ledger.kept(&at(4 * DAY), (period, WIDTH)).expect("kept");
+        assert_eq!(minimum, WIDTH);
+        let ledger = logged(&mut leaves, &ledger, minimum);
+        assert_eq!(ledger.entries(), []);
+        // The TPM's clock reset, an epoch: the whole history counts the act
+        // again for a day, both hold every act.
+        let reset = Reading {
+            boot: Some(Boot {
+                id: [8; 16],
+                since: 0,
+            }),
+            tpm: Some(0),
+            ..at(4 * DAY)
+        };
+        let (mut after, mut kept) = (whole.clone(), ledger.clone());
+        for ledger in [&mut after, &mut kept] {
+            ledger
+                .append(reset, Record::Broken(Cause::Clock))
+                .expect("appended");
+        }
+        assert_eq!(counted(&after, Class::Deletions, None, day, &reset), 3);
+        assert_eq!(counted(&kept, Class::Deletions, None, day, &reset), 0);
+        assert_eq!(after.unsound(&reset), Some(Cause::Clock));
+        assert_eq!(kept.unsound(&reset), Some(Cause::Clock));
+        // A day on, the same again.
+        let on = Reading {
+            boot: Some(Boot {
+                id: [8; 16],
+                since: DAY,
+            }),
+            tpm: Some(DAY),
+            ..at(5 * DAY)
+        };
+        assert_eq!(counted(&after, Class::Deletions, None, day, &on), 0);
+        assert_eq!(counted(&kept, Class::Deletions, None, day, &on), 0);
+        assert_eq!((after.unsound(&on), kept.unsound(&on)), (None, None));
+        // The wall clock set back ten days, its other clocks five days on:
+        // the whole history counts the act as made now; the ledger as the
+        // boot and the TPM say, out of every window.
+        let back = Reading {
+            wall: at(0).wall - i64::try_from(10 * DAY).expect("small"),
+            synchronised: false,
+            ..at(5 * DAY)
+        };
+        assert_eq!(counted(&whole, Class::Deletions, None, day, &back), 3);
+        assert_eq!(counted(&ledger, Class::Deletions, None, day, &back), 0);
+    }
+
+    /// Verifies: REQ-UPDATE-103. Technique: partition -- the clock not set
+    /// by NTS now, and entries NTS never dated. Oracle: the coordinator's
+    /// ruling of 2026-12-23, "by authenticated time only".
+    #[test]
+    fn without_authenticated_time_nothing_is_taken_away_however_old_the_stamps() {
+        let unset = |since: u64| Reading {
+            synchronised: false,
+            ..at(since)
+        };
+        let mut ledger = made(10, 0, DAY);
+        // The clock now not set by NTS: a clock set forward ten years
+        // takes nothing.
+        let ten_years = 3_650 * DAY;
+        assert_eq!(
+            ledger
+                .kept(&unset(ten_years), (3 * DAY, WIDTH))
+                .expect("kept"),
+            0
+        );
+        assert!(ledger.appended().len() == 10, "{:?}", ledger.appended());
+        // Entries NTS never dated, nor anything after them: held too.
+        let mut unsynchronised = Ledger::default();
+        unsynchronised
+            .append(unset(0), act(Class::Deletions, 1, Outcome::Executed))
+            .expect("appended");
+        assert_eq!(
+            unsynchronised
+                .kept(&at(ten_years), (3 * DAY, WIDTH))
+                .expect("kept"),
+            0
+        );
+    }
+
+    /// Verifies: REQ-UPDATE-103, REQ-UPDATE-104. Technique: scenario -- the
+    /// period passed by NTS, an hour by the TPM's clock. Oracle:
+    /// [`Ledger::ages`], the least of the clocks.
+    #[test]
+    fn an_entry_still_in_a_window_by_the_brake_s_clocks_stays_past_its_period() {
+        // Made at day 0, a day of the period passed by NTS -- and the
+        // machine off for all of it, so that the TPM's clock, which the
+        // brake counts by, says an hour: the act still counts, and stays.
+        let mut ledger = Ledger::default();
+        ledger
+            .append(at(0), act(Class::Deletions, 1, Outcome::Executed))
+            .expect("appended");
+        let now = Reading {
+            wall: at(0).wall + i64::try_from(2 * DAY).expect("small"),
+            synchronised: true,
+            boot: Some(Boot {
+                id: [8; 16],
+                since: 3_600_000,
+            }),
+            tpm: Some(3_600_000),
+        };
+        assert_eq!(ledger.ages(&now), [3_600_000]);
+        assert_eq!(ledger.kept(&now, (DAY, WIDTH)).expect("kept"), 0);
+    }
+
+    /// Verifies: REQ-UPDATE-103. Technique: state transition -- a publish
+    /// blocked for a consent, then released. Oracle: decision 0097 (an
+    /// approval releases; only a block still waiting is carried).
+    #[test]
+    fn a_block_released_since_is_let_go_with_its_release() {
+        let mut ledger = Ledger::default();
+        for outcome in [
+            Outcome::Blocked(Block::Consent),
+            Outcome::Released {
+                by: vec!["ada".to_owned(), "nick".to_owned()],
+            },
+        ] {
+            ledger
+                .append(at(0), act(Class::Publications, 4, outcome))
+                .expect("appended");
+        }
+        let now = at(5 * DAY);
+        let minimum = ledger.kept(&now, (2 * DAY, WIDTH)).expect("kept");
+        assert_eq!(minimum, WIDTH);
+        let mut leaves = Vec::new();
+        let after = logged(&mut leaves, &ledger, minimum);
+        assert_eq!(after.entries(), []);
+        assert_eq!(after.decided(&[4; 32], Class::Publications), None);
+    }
+
+    /// Verifies: REQ-UPDATE-103. Technique: state transition over two
+    /// rounds. Oracle: decision 0097 (waiting is no release) and the
+    /// windows, which count no carried entry.
+    #[test]
+    fn a_block_still_waiting_is_carried_once() {
+        let mut ledger = Ledger::default();
+        for record in [
+            act(
+                Class::AdministratorGrants,
+                9,
+                Outcome::Blocked(Block::Consent),
+            ),
+            act(Class::Publications, 8, Outcome::Executed),
+            act(Class::Deletions, 7, Outcome::Blocked(Block::Consent)),
+            act(Class::Deletions, 7, Outcome::Executed),
+        ] {
+            ledger.append(at(0), record).expect("appended");
+        }
+        ledger
+            .append(at(5 * DAY), act(Class::Deletions, 6, Outcome::Executed))
+            .expect("appended");
+        let mut leaves = Vec::new();
+        let mut read = logged(&mut leaves, &ledger, 0);
+        let now = at(5 * DAY);
+        let minimum = read.kept(&now, (2 * DAY, WIDTH)).expect("kept");
+        assert_eq!(minimum, 4);
+        let carried: Vec<(Class, u8)> = read
             .entries()
             .iter()
             .filter_map(|entry| match &entry.record {
@@ -1259,41 +1563,116 @@ mod tests {
                 _ => None,
             })
             .collect();
-        // The block still unreleased; the block of 7, decided since, not.
+        // The block still unreleased; the block of 7, decided since, and
+        // the publish done, not.
         assert_eq!(carried, [(Class::AdministratorGrants, 9)]);
+        // Made now, never counted again: the windows still see nothing of
+        // them.
+        assert!(read.entries()[5..].iter().all(|entry| entry.at == now));
         assert_eq!(
-            ledger.decided(&[9; 32], Class::AdministratorGrants),
+            counted(&read, Class::AdministratorGrants, None, Window::Day, &now),
+            0
+        );
+        let after = logged(&mut leaves, &read, minimum);
+        assert_eq!(
+            after.decided(&[9; 32], Class::AdministratorGrants),
             Some(&Outcome::Blocked(Block::Consent))
         );
-        assert_eq!(ledger.anchor(), Some(3));
-        assert_eq!(ledger.entries().last().map(|entry| entry.at), Some(now));
-        assert_eq!(
-            Ledger::read(ledger.text().as_bytes()).expect("chained"),
-            ledger
-        );
+        // Kept again much later: carried again -- once -- as the copies are
+        // past the period themselves.
+        let mut later = after.clone();
+        let much = at(30 * DAY);
+        let minimum = later.kept(&much, (2 * DAY, WIDTH)).expect("kept");
+        let again = logged(&mut leaves, &later, minimum);
+        let copies = again
+            .entries()
+            .iter()
+            .filter(|entry| matches!(&entry.record, Record::Carried(acted) if acted.class == Class::AdministratorGrants))
+            .count();
+        assert_eq!(copies, 1);
+        // Asked twice at the same moment, nothing is carried twice: the
+        // copies are above the minimum.
+        let mut twice = again.clone();
+        let before = twice.length();
+        twice.kept(&much, (2 * DAY, WIDTH)).expect("kept");
+        assert_eq!(twice.length(), before);
+    }
+
+    /// Verifies: REQ-UPDATE-103. Technique: fault injection -- a carried
+    /// act the ledger cannot write. Oracle: [`Ledger::append`]'s refusal,
+    /// the ledger as it was.
+    #[test]
+    fn a_carried_entry_the_ledger_refuses_leaves_nothing_carried() {
+        // An act read from a record of another writer, whose objects no
+        // leaf of this ledger can say: refused, nothing carried.
+        let mut ledger = made(1, 0, DAY);
+        ledger.entries[0].record = Record::Act(Acted {
+            objects: vec!["a b".to_owned()],
+            ..acted(Class::Deletions, 1, Outcome::Blocked(Block::Count))
+        });
+        let before = ledger.clone();
+        assert!(matches!(
+            ledger.kept(&at(9 * DAY), (DAY, WIDTH)),
+            Err(Error::Unwritable { .. })
+        ));
+        assert_eq!(ledger.entries(), before.entries());
     }
 
     #[test]
-    fn an_entry_s_line_is_what_its_digest_is_over() {
+    fn an_entry_s_leaf_is_its_clocks_then_its_record() {
         let entry = Entry {
-            sequence: 1,
-            previous: [0; 32],
+            index: 3,
             at: at(5),
             record: Record::Broken(Cause::Unread { ledger: [9; 32] }),
         };
         assert_eq!(
-            entry.digest(),
-            atomos_cryptography::digest::sha256(entry.line().as_bytes())
+            entry.leaf(),
+            format!(
+                "1734300000005 nts {}:5 5 broken unread {}",
+                "07".repeat(16),
+                "09".repeat(32)
+            )
         );
         assert_eq!(entry.acted(), None);
+    }
+
+    /// One step of a history: how long after the one before, and what.
+    #[derive(Debug, Clone)]
+    enum Step {
+        /// An act of the class, by the actor, executed or blocked by count.
+        Act(usize, usize, bool),
+        /// The last statement blocked, released.
+        Released,
+        /// The TPM's clock reset: an epoch.
+        Reset,
+        /// The keeper's round.
+        Kept,
+        /// The wall clock set this many days ahead by someone at the
+        /// console, NTS no longer setting it -- or, at nought, NTS setting
+        /// it back to the time.
+        Skew(u8),
+    }
+
+    fn step() -> impl proptest::strategy::Strategy<Value = (u64, Step)> {
+        use proptest::prelude::*;
+        let what = prop_oneof![
+            4 => (0usize..3, 0usize..3, proptest::bool::ANY)
+                .prop_map(|(class, actor, blocked)| Step::Act(class, actor, blocked)),
+            1 => Just(Step::Released),
+            1 => Just(Step::Reset),
+            3 => Just(Step::Kept),
+            1 => (0u8..31).prop_map(Step::Skew),
+        ];
+        (0u64..(36 * 3_600_000), what)
     }
 
     proptest::proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
-        fn any_bytes_read_as_a_ledger_or_are_refused(bytes: Vec<u8>) {
+        fn any_bytes_read_as_leaves_or_a_record_or_are_refused(bytes: Vec<u8>) {
             // §7: a reader panics on nothing.
             let _ = Ledger::read(&bytes);
+            let _ = Ledger::of_leaves(0, &[bytes], None);
         }
 
         #[test]
@@ -1314,21 +1693,25 @@ mod tests {
                     outcome: Outcome::Executed,
                 })).expect("appended");
             }
-            proptest::prop_assert_eq!(Ledger::read(ledger.text().as_bytes()).expect("reads"), ledger);
+            let read = Ledger::of_leaves(0, ledger.appended(), None).expect("reads");
+            proptest::prop_assert_eq!(read.entries(), ledger.entries());
+            let record = Ledger::read(ledger.text().as_bytes()).expect("reads");
+            proptest::prop_assert_eq!(record.entries(), ledger.entries());
         }
 
         #[test]
-        fn a_ledger_begins_with_its_name_alone_and_nothing_else_reads_as_one(
-            first in proptest::prop_oneof![proptest::strategy::Just("atomos-brake-ledger".to_owned()), "[ -~]{0,30}"],
+        fn a_record_begins_with_its_name_alone_and_nothing_else_reads_as_one(
+            first in proptest::prop_oneof![proptest::strategy::Just("atomos-brake-record".to_owned()), "[ -~]{0,30}"],
         ) {
             // Q-535: the first line is the format's name, with no number
             // of a form; the reader takes exactly that line.
             let text = ledger().text();
-            proptest::prop_assert_eq!(text.lines().next(), Some("atomos-brake-ledger"));
+            proptest::prop_assert_eq!(text.lines().next(), Some("atomos-brake-record"));
             let rest = text.split_once('\n').map_or("", |(_, rest)| rest);
             let other = format!("{first}\n{rest}");
             if first == FIRST_LINE {
-                proptest::prop_assert_eq!(Ledger::read(other.as_bytes()).expect("reads"), ledger());
+                let (read, expected) = (Ledger::read(other.as_bytes()).expect("reads"), ledger());
+                proptest::prop_assert_eq!(read.entries(), expected.entries());
             } else {
                 proptest::prop_assert!(matches!(Ledger::read(other.as_bytes()), Err(Error::Form)));
             }
@@ -1370,8 +1753,8 @@ mod tests {
             let mut ledger = ledger();
             let before = ledger.clone();
             if ledger.append(at(9_000), record.clone()).is_ok() {
-                let read = Ledger::read(ledger.text().as_bytes()).expect("reads");
-                proptest::prop_assert_eq!(&read, &ledger);
+                let read = Ledger::of_leaves(0, ledger.appended(), None).expect("reads");
+                proptest::prop_assert_eq!(read.entries(), ledger.entries());
                 let last = read.entries().last().expect("appended");
                 proptest::prop_assert_eq!(&last.record, &record);
                 proptest::prop_assert_eq!(last.acted(), Some(&acted));
@@ -1408,8 +1791,245 @@ mod tests {
             };
             let mut ledger = Ledger::default();
             ledger.append(at(1), Record::Act(acted.clone())).expect("appended");
-            let read = Ledger::read(ledger.text().as_bytes()).expect("reads");
+            let read = Ledger::of_leaves(0, ledger.appended(), None).expect("reads");
             proptest::prop_assert_eq!(read.entries()[0].acted(), Some(&acted));
+        }
+
+    }
+
+    /// What the brake counts of `ledger`, as its keeper left it, against
+    /// the whole history's, `whole`, as of `now` -- every class, window and
+    /// scope, whom it stopped, what each actor granted: the same -- or,
+    /// while an epoch is a day old or less, no more, and a grant the kept
+    /// log does not count only one the keeper took away:
+    /// an epoch dates every entry before it at itself ([`Ledger::ages`]),
+    /// the ones taken away among them in the whole history, and every act
+    /// is held for an approval then whatever the counts
+    /// ([`Ledger::unsound`]), which both say alike.
+    fn counts_held(
+        ledger: &Ledger,
+        whole: &Ledger,
+        now: &Reading,
+    ) -> Result<(), proptest::test_runner::TestCaseError> {
+        let unsound = whole.unsound(now);
+        proptest::prop_assert_eq!(ledger.unsound(now), unsound);
+        // Who the executor stopped, and whom each actor granted a day ago
+        // or less: the same, or, while an epoch is, among the whole's.
+        let (stopped, all) = (ledger.blocked(now), whole.blocked(now));
+        if unsound.is_some() {
+            proptest::prop_assert!(stopped.iter().all(|actor| all.contains(actor)));
+        } else {
+            proptest::prop_assert_eq!(stopped, all);
+        }
+        for actor in ["ada", "ben", "cleo"] {
+            let (granted, all) = (ledger.granted(actor, now), whole.granted(actor, now));
+            if unsound.is_none() {
+                proptest::prop_assert_eq!(granted, all);
+                continue;
+            }
+            proptest::prop_assert!(granted.iter().all(|object| all.contains(object)));
+            // The one exception (decision 0097, amended 2026-12-26): a
+            // co-signer the whole history excludes and the kept log
+            // accepts is one an entry the keeper took away granted --
+            // past the period by authenticated time -- which a fresh epoch
+            // dates at itself in the whole history. Nothing else.
+            for object in all.iter().filter(|object| !granted.contains(object)) {
+                let taken = whole.entries().iter().any(|entry| {
+                    entry.acted().is_some_and(|acted| {
+                        acted.class == Class::AdministratorGrants
+                            && acted.actor == actor
+                            && acted.objects.contains(object)
+                    }) && !ledger
+                        .entries()
+                        .iter()
+                        .any(|kept| kept.at == entry.at && kept.record == entry.record)
+                });
+                proptest::prop_assert!(taken, "{actor} granted {object}, and the kept log lost it");
+            }
+        }
+        for class in [
+            Class::AdministratorGrants,
+            Class::Publications,
+            Class::Deletions,
+        ] {
+            for window in Window::ALL {
+                for actor in [None, Some("ada"), Some("ben"), Some("cleo")] {
+                    let kept = counted(ledger, class, actor, window, now);
+                    let all = counted(whole, class, actor, window, now);
+                    if unsound.is_some() {
+                        proptest::prop_assert!(kept <= all, "{class} {window:?} {actor:?}");
+                    } else {
+                        proptest::prop_assert_eq!(kept, all, "{} {:?} {:?}", class, window, actor);
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
+    proptest::proptest! {
+        // 48 cases, fewer than the tier's: each runs up to 80 steps with a
+        // keeper's round every hour of gaps of up to 36 hours -- thousands
+        // of rounds, each reading the log back and counting it whole
+        // against the history never pruned.
+        #![proptest_config(atomos_testkit::properties::with_cases(48))]
+
+        /// Verifies: REQ-UPDATE-103, REQ-UPDATE-226. Technique: property over histories of
+        /// acts, blocks, releases, epochs and rounds. Oracle: the whole
+        /// history, never pruned.
+        ///
+        /// The keeper over any history: what the brake counts is what the
+        /// whole history counts, at every round ([`counts_held`]); nothing
+        /// within the period is lost; and nothing outlives it by more than
+        /// a tenth of it and two rounds -- the tile closed a round late,
+        /// taken away a round late (decision 0160; the coordinator's
+        /// ruling of 2026-12-23).
+        #[test]
+        fn the_keeper_changes_no_count_loses_nothing_of_the_period_and_leaves_nothing_past_it(
+            steps in proptest::collection::vec(step(), 1..80),
+            days in 1u64..6,
+        ) {
+            let period = days * DAY;
+            let round = 3_600_000;
+            let classes = [Class::AdministratorGrants, Class::Publications, Class::Deletions];
+            let actors = ["ada", "ben", "cleo"];
+            // The whole history, never pruned, and the log as the keeper
+            // leaves it.
+            let mut whole = Ledger::default();
+            // The same history made by a clock always set: the oracle of
+            // what is lost, judged by the time itself.
+            let mut truth = Ledger::default();
+            let mut leaves: Vec<Vec<u8>> = Vec::new();
+            let mut ledger = Ledger::default();
+            let mut minimum = 0;
+            let (mut wall, mut tpm) = (0u64, 0u64);
+            let mut blocked: Option<(u8, Class)> = None;
+            // The wall clock `skew` ahead of the time, NTS setting it only
+            // where it is not.
+            let reading = |wall: u64, tpm: u64, skew: u64| Reading {
+                wall: 1_734_300_000_000 + i64::try_from(wall + skew).expect("small"),
+                synchronised: skew == 0,
+                boot: None,
+                tpm: Some(tpm),
+            };
+            let (mut skew, mut most, mut unset) = (0u64, 0u64, 0u64);
+            for (statement, (gap, step)) in (0u8..).zip(steps) {
+                // Rounds every hour through the gap, as the timer runs.
+                let mut moving = 0;
+                while moving + round <= gap {
+                    moving += round;
+                    let now = reading(wall + moving, tpm + moving, skew);
+                    minimum = ledger.kept(&now, (period, WIDTH)).expect("kept");
+                    ledger = logged(&mut leaves, &ledger, minimum);
+                    counts_held(&ledger, &whole, &now)?;
+                }
+                wall += gap;
+                tpm += gap;
+                if skew > 0 {
+                    unset += gap;
+                }
+                let now = reading(wall, tpm, skew);
+                let record = match step {
+                    Step::Act(class, actor, block) => {
+                        let outcome = if block { Outcome::Blocked(Block::Count) } else { Outcome::Executed };
+                        if block {
+                            blocked = Some((statement, classes[class]));
+                        }
+                        Record::Act(Acted {
+                            class: classes[class],
+                            actor: actors[actor].to_owned(),
+                            weight: 1,
+                            objects: vec![format!("o{statement}")],
+                            statement: [statement; 32],
+                            outcome,
+                        })
+                    }
+                    Step::Released => match blocked.take() {
+                        Some((earlier, class)) => Record::Act(acted(
+                            class,
+                            earlier,
+                            Outcome::Released { by: vec!["ada".to_owned()] },
+                        )),
+                        None => continue,
+                    },
+                    Step::Reset => {
+                        tpm = 0;
+                        Record::Broken(Cause::Clock)
+                    }
+                    Step::Kept => {
+                        minimum = ledger.kept(&now, (period, WIDTH)).expect("kept");
+                        ledger = logged(&mut leaves, &ledger, minimum);
+                        counts_held(&ledger, &whole, &now)?;
+                        continue;
+                    }
+                    Step::Skew(days) => {
+                        skew = u64::from(days) * DAY;
+                        most = most.max(skew);
+                        continue;
+                    }
+                };
+                let now = reading(wall, tpm, skew);
+                whole.append(now, record.clone()).expect("appended");
+                truth.append(reading(wall, tpm, 0), record.clone()).expect("appended");
+                ledger.append(now, record).expect("appended");
+                ledger = logged(&mut leaves, &ledger, minimum);
+            }
+            let now = reading(wall, tpm, skew);
+            minimum = ledger.kept(&now, (period, WIDTH)).expect("kept");
+            ledger = logged(&mut leaves, &ledger, minimum);
+            // Every count as the whole history's, and what the decisions ask
+            // of the ledger.
+            counts_held(&ledger, &whole, &now)?;
+            // What is judged lost or left is judged by the time itself.
+            let now = reading(wall, tpm, 0);
+            for entry in whole.entries() {
+                if let Some(acted) = entry.acted() {
+                    let last = whole.decided(&acted.statement, acted.class);
+                    if last.is_some_and(Outcome::blocked) {
+                        proptest::prop_assert_eq!(ledger.decided(&acted.statement, acted.class), last);
+                    }
+                }
+            }
+            // Nothing of the period lost: every entry of the whole history
+            // younger than the period by the time itself is read. Not by
+            // the whole history's own authenticated ages: an entry the
+            // keeper carried forward, which that history lacks, proves an
+            // entry made before it while the clock was unset as old as
+            // the carried one at least -- truly.
+            proptest::prop_assert_eq!(truth.entries().len(), whole.entries().len());
+            let ages = truth.authenticated_ages(&now);
+            for (entry, age) in whole.entries().iter().zip(ages) {
+                if age.is_none_or(|age| age < period) {
+                    proptest::prop_assert!(
+                        ledger.entries().iter().any(|kept| kept.at == entry.at && kept.record == entry.record),
+                        "{entry:?} lost"
+                    );
+                }
+            }
+            // Nothing left past it: every leaf of a tile the log still
+            // holds is younger than the period, a tenth and two rounds --
+            // and the time NTS did not set the clock, when nothing is taken
+            // away, and the most the clock was set ahead, which dates an
+            // entry made then in every window until the time passes it.
+            // Where the entry at the minimum still counts in a window by
+            // the brake's own clocks -- an epoch a day old or less dates
+            // every entry before it then -- it holds itself and every entry
+            // after it, whatever their age.
+            let held = (minimum / WIDTH) * WIDTH;
+            let present = Ledger::of_leaves(held, &leaves[usize::try_from(held).expect("small")..], None).expect("reads");
+            let counting = ledger
+                .entries()
+                .iter()
+                .zip(ledger.ages(&now))
+                .find(|(entry, _)| entry.index >= minimum)
+                .is_some_and(|(_, age)| age < Window::Day.milliseconds());
+            let bound = period + period / 10 + 2 * round + unset + most;
+            for (entry, age) in present.entries().iter().zip(present.authenticated_ages(&now)) {
+                // None: made after NTS last set the clock -- never taken.
+                if let Some(age) = age {
+                    proptest::prop_assert!(age < bound || counting, "{entry:?} is {age} ms old");
+                }
+            }
         }
     }
 }

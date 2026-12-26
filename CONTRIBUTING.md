@@ -1921,7 +1921,7 @@ inherited from the workspace, each by the crate it is:
   as the units of the `updates` module ask it (decision 0067).
 - `atomos-brake` depends on `atomos-vault`, whose reader of keys and
   signatures checks an approval, on `atomos-cryptography`, whose SHA-256
-  chains the ledger and names a statement, on `atomos-error`, and on
+  names a statement and an unread ledger, on `atomos-error`, and on
   `atomos-metrics`, by whose family type and checked names it says its
   counts as the brake's provider answers them (decision 0324) -- and so,
   through it, on `atomos-varlink` and `serde_json`: `atomos-cli` and
@@ -1941,9 +1941,10 @@ inherited from the workspace, each by the crate it is:
   nothing from the build side: every executor that keeps evidence -- the
   updater on the machine, the CA, the Management Server, the journal's
   checkpointer -- logs with it, on the target or beside it (decision
-  0307). `atomos-update` holds the brake's ledger to its anchor in the TPM
-  by its protocol (`anchor`), the machine's reading of the brake unit's
-  files the first instance of its `Anchor`.
+  0307). `atomos-update` keeps the brake's ledger as a log of it on the
+  ESP and holds it to its anchor in the TPM by its protocol (`anchor`),
+  the machine's reading of the brake unit's files the first instance of
+  its `Anchor`.
 - `atomos-register` depends on `atomos-ledger`, whose log keeps the
   register and whose checkpoint is its head, on `atomos-vault`, whose
   reader of administrators' keys and signatures and whose catalogue of
@@ -11964,7 +11965,7 @@ does not have is refused at its line.
 
 **A format of ours names itself, and nothing more** (Q-535, C-FORMATS-3):
 its first line or its magic is the format's name alone --
-`atomos-brake-ledger`, `atomos-cache` -- one constant its writer writes and
+`atomos-brake-record`, `atomos-cache` -- one constant its writer writes and
 its reader compares. A text format's reader refuses any other first line at
 line 1 by that name; a binary one takes a file with another magic for none
 of its own. A JSON document of ours has no member naming the version of its

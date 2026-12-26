@@ -1020,9 +1020,14 @@ mod tests {
     }
 
     /// The machine `gw`'s file: a vault that opens at boot, so that its
-    /// receiver answers with the key its project made.
+    /// receiver answers with the key its project made -- and, as nothing it
+    /// reaches sets its clock, its brake's evidence kept without end,
+    /// acknowledged.
     const MACHINE: &str = "networks:\n  - network: lan\n    role: provider\nusers:\n  - name: \
-                           nick\n    service: false\nvault:\n  unlock: passphrase\n";
+                           nick\n    service: false\nvault:\n  unlock: passphrase\nacknowledge:\n  \
+                           - warning: brake-evidence-without-end\n    digest: \
+                           8cba5e62be9cf7ffafa0d68c741ea7d27b81920d97481edfc60e811d5a66d8ad\n    \
+                           because: the test's machine reaches no time server\n";
 
     /// A test's directory, with the project of `gw`, which runs its plane,
     /// its one administrator `nick` of `key`, and the db key under `keys`.
@@ -2501,12 +2506,12 @@ mod tests {
         std::fs::remove_file(project.store().join(super::store::PLANNED)).expect("taken away");
         let records = crate::brake::records(&project.file());
         std::fs::create_dir_all(&records).expect("made");
-        std::fs::write(records.join("gw.ledger"), "not a ledger\n").expect("spoilt");
+        std::fs::write(records.join("gw.record"), "not a record\n").expect("spoilt");
         let refused = format!(
             "{:#}",
             project.published(&image, &machine).expect_err("unrecorded")
         );
-        assert!(refused.contains("gw.ledger"), "{refused}");
+        assert!(refused.contains("gw.record"), "{refused}");
         assert!(!project.store().join(super::store::MANIFEST).exists());
         assert_eq!(machine.written(), []);
     }

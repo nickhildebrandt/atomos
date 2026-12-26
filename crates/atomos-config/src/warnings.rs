@@ -291,6 +291,12 @@ entries! {
     /// somebody at it, a fix of a flaw among them (decision 0098).
     UPDATES_BY_STICK_ALONE = "updates-by-stick-alone", Security, Held(High), Configuration, None,
         "Versions reach the machine by an installer stick alone";
+    /// A machine pushed to whose clock nothing it reaches can set (decision
+    /// 0207): no authenticated time ever says an entry of the velocity
+    /// brake's ledger is past the security evidence's period, so the ESP
+    /// keeps every entry without end (decisions 0097 and 0160).
+    BRAKE_EVIDENCE_WITHOUT_END = "brake-evidence-without-end", Security, Held(Low), Configuration, None,
+        "The velocity brake's evidence is kept without end, as nothing sets the clock";
     /// Something the internet reaches that has no business there: SSH, a
     /// database, a resolver, a clock, DHCP, administration (Q-336).
     REACHED_FROM_THE_INTERNET = "reached-from-the-internet", Security, Held(Critical), Configuration,

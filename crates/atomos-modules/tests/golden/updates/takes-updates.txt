@@ -140,6 +140,72 @@ SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
 UMask=0077
 DevicePolicy=closed
+== /etc/systemd/system/atomos-update-brake-keep.service  file, 0644, 0:0
+# Written by atomos: the atomos-update-brake-keep service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Keep the velocity brake's ledger for the security evidence's period
+Wants=atomos-update-brake-clock.service
+After=atomos-update-brake-clock.service
+
+[Service]
+Type=oneshot
+Slice=base-agent.slice
+ExecStart=/usr/lib/atomos/atomos-update brake keep 90 unsettable
+Restart=no
+# As root (§12b): this unit keeps the machine's versions: the slots' partitions, the ESP, the TPM and the firmware's variables are root's.
+User=root
+Group=root
+PrivatePIDs=yes
+TemporaryFileSystem=/run
+BindReadOnlyPaths=-/run/atomos-brake
+ReadWritePaths=/efi
+TimeoutStartSec=10min
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=none
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+# ProtectClock= left out: it reads the kernel's discipline of the clock, which ProtectClock= refuses; without CAP_SYS_TIME the kernel refuses every change.
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=@clock
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+== /etc/systemd/system/atomos-update-brake-keep.timer  file, 0644, 0:0
+# Written by atomos: when atomos-update-brake-keep runs.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Keep the velocity brake's ledger for the security evidence's period, every hour
+
+[Timer]
+OnCalendar=hourly
+RandomizedDelaySec=5min
+Persistent=yes
+Unit=atomos-update-brake-keep.service
+
+[Install]
+WantedBy=timers.target
 == /etc/systemd/system/atomos-update-fallback.service  file, 0644, 0:0
 # Written by atomos: the atomos-update-fallback service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -769,6 +835,7 @@ StartLimitBurst=3
 Restart=on-failure
 RestartSec=5s
 RestartMode=direct
+== /etc/systemd/system/timers.target.wants/atomos-update-brake-keep.timer  link to ../atomos-update-brake-keep.timer, 0777, 0:0
 == /etc/udev/rules.d/70-atomos-slots.rules  file, 0644, 0:0
 # Written by atomos: updates: the slots linked by where they lie (decision 0067).
 # Changes here are replaced on the next build; change the configuration instead.
@@ -852,6 +919,7 @@ enable atomos-time-synchronised.path
 enable atomos-time.service
 
 # The units the updates module runs:
+enable atomos-update-brake-keep.timer
 enable atomos-update-fallback.timer
 enable atomos-update-floor.service
 enable atomos-update-hardware.service

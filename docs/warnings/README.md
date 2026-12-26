@@ -186,6 +186,7 @@ Each held entry's own impact:
 | [`sole-owner-at-organisation-scale`](sole-owner-at-organisation-scale.md) | high |
 | [`root-over-ssh`](root-over-ssh.md) | high |
 | [`updates-by-stick-alone`](updates-by-stick-alone.md) | high |
+| [`brake-evidence-without-end`](brake-evidence-without-end.md) | low |
 | [`reached-from-the-internet`](reached-from-the-internet.md) | critical |
 | [`pool-on-external-disks`](pool-on-external-disks.md) | medium |
 | [`dns-without-dnssec`](dns-without-dnssec.md) | low |
@@ -368,6 +369,7 @@ space of the identifiers here.
 | [`ssh-host-certificate-ending`](ssh-host-certificate-ending.md) | security | A machine's SSH host certificate ends within two months, or it ships none | operational | -- |
 | [`root-over-ssh`](root-over-ssh.md) | security | Root may log in over SSH, by key | held until acknowledged | -- |
 | [`updates-by-stick-alone`](updates-by-stick-alone.md) | security | Versions reach the machine by an installer stick alone | held until acknowledged | -- |
+| [`brake-evidence-without-end`](brake-evidence-without-end.md) | security | The velocity brake's evidence is kept without end, as nothing sets the clock | held until acknowledged | -- |
 | [`reached-from-the-internet`](reached-from-the-internet.md) | security | The internet reaches something that has no business there | held until acknowledged | thing the internet reaches -- `ssh`, `updates`, or a service, `service web` |
 | [`pool-on-external-disks`](pool-on-external-disks.md) | security | A pool's disks may be ones anybody can take out | held until acknowledged | pool |
 | [`dns-without-dnssec`](dns-without-dnssec.md) | security | Names are passed on without their signatures checked | held until acknowledged | -- |

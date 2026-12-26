@@ -169,6 +169,7 @@ pub fn derive(config: &Config) -> Vec<Warning> {
     out.extend(pools_on_external_disks(config));
     out.extend(root_over_ssh(config));
     out.extend(updates_by_stick_alone(config));
+    out.extend(brake_evidence_without_end(config));
     out.extend(proprietary_left_out(config));
     out.extend(location_on_google_maps_only(config));
     out.extend(reached_from_the_internet(config));
@@ -501,6 +502,25 @@ fn updates_by_stick_alone(config: &Config) -> Option<Warning> {
         )
         .at("updates.reachable_from", crate::schema::at(written)),
     )
+}
+
+/// A machine versions are pushed to whose clock nothing it reaches can set
+/// (decision 0207): its brake's keeper takes away no entry of the ledger,
+/// as only authenticated time says one is past the security evidence's
+/// period (decisions 0097 and 0160), and the ESP keeps the brake's evidence
+/// without end -- said once here, acknowledged with why, and by the keeper
+/// at each round without failing.
+fn brake_evidence_without_end(config: &Config) -> Option<Warning> {
+    (config.receives_pushes() && !crate::schema::time::settable(config)).then(|| {
+        Warning::held(
+            &warnings::BRAKE_EVIDENCE_WITHOUT_END,
+            "time: unsettable; updates: pushed",
+            "nothing this machine reaches can set its clock, so no authenticated time ever says \
+             an entry of the velocity brake's ledger is past the security evidence's period: \
+             the ESP keeps every one of them without end -- a time server it reaches, or the \
+             hypervisor's clock, sets it",
+        )
+    })
 }
 
 /// A project that takes nothing proprietary (Q-521): said at its

@@ -866,15 +866,18 @@ impl Machine {
     /// the writer carried it forward: what a machine that took `version`
     /// by an update holds, counted in no window.
     pub(crate) fn ledger_holding(&self, version: &str) {
-        let mut ledger = atomos_brake::ledger::Ledger::default();
+        self.ledger_taken_away();
+        let unset = atomos_brake::clock::Reading {
+            wall: 0,
+            synchronised: false,
+            boot: None,
+            tpm: None,
+        };
+        let (mut ledger, _, mut held) =
+            atomos_update::ledger::written(&self.esp(), unset).expect("a ledger");
         ledger
             .append(
-                atomos_brake::clock::Reading {
-                    wall: 0,
-                    synchronised: false,
-                    boot: None,
-                    tpm: None,
-                },
+                unset,
                 atomos_brake::ledger::Record::Carried(atomos_brake::ledger::Acted {
                     class: atomos_brake::class::Class::Publications,
                     actor: "nick".to_owned(),
@@ -885,10 +888,68 @@ impl Machine {
                 }),
             )
             .expect("appended");
-        self.write(
-            &format!("efi/{}", atomos_update::esp::LEDGER),
-            ledger.text(),
-        );
+        held.keep(&ledger, None).expect("kept");
+    }
+
+    /// The ESP, where the updater finds it.
+    pub(crate) fn esp(&self) -> PathBuf {
+        self.path(atomos_update::machine::ESP)
+    }
+
+    /// The velocity brake's ledger, as its readers read it.
+    pub(crate) fn ledger(&self) -> atomos_brake::ledger::Ledger {
+        atomos_update::ledger::read(&self.esp())
+            .expect("read")
+            .expect("it reads")
+    }
+
+    /// The velocity brake's ledger taken away: its log, not its key.
+    pub(crate) fn ledger_taken_away(&self) {
+        match std::fs::remove_dir_all(self.esp().join(atomos_update::ledger::LOG)) {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+                panic!("taken away: {}", atomos_error::said(&error))
+            }
+            _ => {}
+        }
+    }
+
+    /// The velocity brake's ledger emptied: a log with nothing in it.
+    pub(crate) fn ledger_emptied(&self) {
+        self.ledger_taken_away();
+        let unset = atomos_brake::clock::Reading {
+            wall: 0,
+            synchronised: false,
+            boot: None,
+            tpm: None,
+        };
+        let (ledger, _, _) = atomos_update::ledger::written(&self.esp(), unset).expect("begun");
+        assert_eq!(ledger.length(), 0);
+    }
+
+    /// The velocity brake's ledger copied as it is, every file of its log,
+    /// into a directory of its own: what [`Machine::ledger_put_back`] puts
+    /// back.
+    pub(crate) fn ledger_copied(&self) -> tempfile::TempDir {
+        let copy = tempfile::tempdir().expect("a directory");
+        copied(&self.esp().join(atomos_update::ledger::LOG), copy.path());
+        copy
+    }
+
+    /// The velocity brake's ledger put back as it was copied.
+    pub(crate) fn ledger_put_back(&self, copy: &Path) {
+        self.ledger_taken_away();
+        copied(copy, &self.esp().join(atomos_update::ledger::LOG));
+    }
+
+    /// The head of the velocity brake's ledger spoilt: what does not read.
+    pub(crate) fn ledger_spoilt(&self) -> PathBuf {
+        let head = self
+            .esp()
+            .join(atomos_update::ledger::LOG)
+            .join("checkpoint");
+        std::fs::create_dir_all(head.parent().expect("a parent")).expect("its directory");
+        std::fs::write(&head, "not a checkpoint\n").expect("spoilt");
+        head
     }
 
     /// What the running image carries that decides whom the machine trusts
@@ -1046,13 +1107,21 @@ impl Machine {
         let mut files = Vec::new();
         // The brake's ledger aside: it records the publish judged, whatever
         // writing it then comes to (decision 0097).
-        let ledger = self.path(&format!("efi/{}", atomos_update::esp::LEDGER));
+        let ledger = [
+            atomos_update::ledger::LOG,
+            atomos_update::ledger::SEED,
+            atomos_update::ledger::VERIFIER,
+        ]
+        .map(|path| self.esp().join(path));
         while let Some(directory) = pending.pop() {
             for entry in std::fs::read_dir(&directory).expect("listed") {
                 let path = entry.expect("an entry").path();
+                if ledger.contains(&path) {
+                    continue;
+                }
                 if path.is_dir() {
                     pending.push(path);
-                } else if path != ledger {
+                } else {
                     files.push(path);
                 }
             }
@@ -1076,5 +1145,19 @@ impl Machine {
             std::fs::read(self.path("dev/vda2")).expect("system A"),
             std::fs::read(self.path("dev/vda3")).expect("verity A"),
         )
+    }
+}
+
+/// Every file below `from` copied below `to`, its directories made.
+fn copied(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).expect("a directory");
+    for entry in std::fs::read_dir(from).expect("listed") {
+        let entry = entry.expect("an entry");
+        let target = to.join(entry.file_name());
+        if entry.file_type().expect("a type").is_dir() {
+            copied(&entry.path(), &target);
+        } else {
+            std::fs::copy(entry.path(), &target).expect("copied");
+        }
     }
 }

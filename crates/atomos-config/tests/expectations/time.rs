@@ -209,6 +209,48 @@ fn the_clock_can_be_set_where_a_server_is_reached_or_a_hypervisor_reads_it() {
     );
 }
 
+/// Verifies: REQ-UPDATE-103. Technique: decision table over whether
+/// anything can set the clock and whether versions are pushed. Oracle:
+/// decisions 0160 and 0207 -- only authenticated time takes an entry of the
+/// velocity brake's ledger away.
+///
+/// A machine pushed to whose clock nothing sets is told, as a finding held
+/// until acknowledged, that its brake's evidence is kept without end; one
+/// whose hypervisor's clock may set it, or that takes no pushes, is not.
+#[test]
+fn a_pushed_machine_whose_clock_nothing_sets_is_told_its_brake_s_evidence_is_kept_without_end() {
+    let warned = |source: &str, pushed: bool| {
+        let mut config = atomos_config::recommended::on(LAN, source).expect("it reads");
+        if pushed {
+            config.published = Some(atomos_config::schema::update::Published {
+                project: "office".to_owned(),
+                at: atomos_config::error::Location { line: 1, column: 1 },
+                administrators: Vec::new(),
+                recovery: None,
+                brake: atomos_brake::limits::Limits::default(),
+                entries: atomos_brake::kept::Kept::default(),
+            });
+            config.updates = atomos_config::project::image(
+                "gw.atomos.yaml",
+                "updates: { reachable_from: [lan] }\n",
+            )
+            .expect("it reads")
+            .updates;
+        }
+        assert_eq!(config.receives_pushes(), pushed);
+        atomos_config::caveats::derive(&config)
+            .into_iter()
+            .find(|warning| warning.id() == "brake-evidence-without-end")
+    };
+    let held = warned(LAN_ROUTER, true).expect("said");
+    assert!(
+        format!("{held:?}").contains("the ESP keeps every one of them without end"),
+        "{held:?}"
+    );
+    assert!(warned(&format!("{LAN_ROUTER}target: vm\n"), true).is_none());
+    assert!(warned(LAN_ROUTER, false).is_none());
+}
+
 /// `argv` with the time service, the kernel's account of a process and
 /// what `systemctl` and `systemd-detect-virt` say each stood in for:
 /// `atomos-time status` printing `status`, or failing where it is `None`;

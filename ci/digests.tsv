@@ -83,6 +83,7 @@ crates/atomos-testkit/src/executable.rs	content	a test program's bytes, whose di
 crates/atomos-testkit/src/tpm.rs	standard	a measurement extended into a software TPM's PCR as the TPM extends one (TPM 2.0 Part 1): the SHA-256 of the event, handed to tpm2_pcrextend
 crates/atomos-tpm/src/policy.rs	standard	TPM 2.0's policy digests of PolicyPCR and PolicyAuthorize (Part 3, §23.7 and §23.16) and the PCRs' composite digest, worked out in software as the TPM computes them, held equal to systemd-creds's
 crates/atomos-update/src/esp.rs	content	a file on the ESP read back in pieces, and a written UKI, held to the manifest's digest
+crates/atomos-update/src/ledger.rs	content	a brake log's head as it lay, the name it is put aside under and the digest its epoch names
 crates/atomos-update/src/written.rs	content	a fetched manifest's bytes, the statement its publisher signs, and a file read as it is written
 crates/atomos-vault/src/administrator/key.rs	standard	OpenSSH's key fingerprint: the SHA-256 of the key's blob
 crates/atomos-vault/src/administrator/recovery.rs	content	the uses a recovery key's replacement covers, written out one after the other (decision 0060): one text, whose records each end in a line feed and whose signatures are armoured, so that no boundary moves; the reference project's rotation is signed over it, so another form is a new signature by its administrators

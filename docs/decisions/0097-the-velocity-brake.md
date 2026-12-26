@@ -6,13 +6,19 @@ escrow is a security act under the brake);
 [0161](0161-graded-containment.md);
 [0307](0307-atomos-ledger-the-one-log-engine.md), 2026-12-23 (the brake's
 ledger onto the one log engine, its anchor's protocol
-`atomos_ledger::anchor`);
+`atomos_ledger::anchor`) and 2026-12-25 (built: kept for the security
+evidence's period by authenticated time);
 [0324](0324-io-systemd-metrics-the-one-way-metrics-are-read.md), 2026-12-23
 (`brake metrics` a provider of `io.systemd.Metrics`; no administrator in a
 metric); workloadcore, 2026-12-25 (the machine counts an entry taken out
 as a deletion);
 [0379](0379-one-admission-register-of-signed-acts-certified-by-the-majority.md)
-(the brake judged before an act is logged)
+(the brake judged before an act is logged); the coordinator's rulings on
+the review of block brakeledger, 2026-12-26 (asides and unsettable clocks;
+the co-signer a fresh epoch excludes; the keeper's carry, withdrawn
+2026-12-27) · **Amends:**
+[0307](0307-atomos-ledger-the-one-log-engine.md), 2026-12-25 (one partial
+form a tile, as the brake's log on the ESP measured)
 
 > **Amended 2026-12-20** (reconciliation R-05, R-38; Q-564, Q-585):
 > - **"The containment engine (F25)"** named below as an executor is
@@ -61,6 +67,79 @@ as a deletion);
 > `crates/atomos-ledger/tests/anchor.rs`, where 2026-12-22's amendment
 > names `atomos_update::anchor`; the machine's reading of the brake unit's
 > files is its first `Anchor`.
+>
+> **Amended 2026-12-25** (roadmap M4.178, block brakeledger; [decision
+> 0307](0307-atomos-ledger-the-one-log-engine.md), [decision
+> 0160](0160-three-retention-classes.md), the coordinator's ruling of
+> 2026-12-23 on foldk's finding): **the move is built, and the ledger is
+> kept for the security evidence's period.** Below, "A chained ledger per
+> executor" and "It keeps 1024 entries, letting go only those a day old"
+> are replaced by this:
+>
+> - The ledger is a log of `atomos-ledger` on the ESP, `EFI/atomos/brake`:
+>   a decision an entry, an entry a leaf (its clocks, then its record), a
+>   pass's entries one checkpoint, its last anchor the checkpoint's
+>   `anchored` line, a log behind its counter begun anew with the epoch as
+>   its first entry. The chain of SHA-256 and its reader are gone (decision
+>   0082). The checkpoint's key is a composite whose seed lies on the ESP
+>   beside the log until the TPM signs (roadmap M18.4): it binds the log to
+>   itself, not to whoever wrote it, as the chain did -- what binds content
+>   stays M4.78.
+> - Every hour a keeper, `atomos-update brake keep <days>`, keeps it for
+>   the project's `retention.security_evidence`: it closes the open tile of
+>   256 leaves with padding once its first entry is a tenth of the period
+>   old, carries forward the last decision of each statement still
+>   blocked, and takes away, under the
+>   minimum the engine signs first, every entry past the period **by
+>   authenticated time** -- the wall clock NTS set both when the entry or a
+>   later one was made and now -- and past every window by the brake's own
+>   three clocks, so that no count changes -- save two: an epoch dates
+>   every entry before it at itself for its first day, the ones taken away
+>   among them, while every act is held whatever the counts; and a wall
+>   clock set back past the period dates them now, which only a lying clock
+>   does and which counts more than its other clocks say, never less.
+>   Without authenticated time
+>   nothing is taken away; the round says what the wall clock alone would
+>   take and fails its unit until the clock is set (decision 0295's rule:
+>   detect and warn, never act by a clock nobody authenticated). No entry
+>   outlives its period by more than a tenth of it and two rounds.
+> - **Room never costs evidence**: an ESP without room for a pass's entries
+>   fails the pass, said, and nothing is taken away to make room; no act
+>   passes that the brake cannot record. No hold can name the brake's
+>   records today: decision 0160 as built lets a hold freeze personal detail
+>   alone.
+> - The project's record beside its file is `<machine>.record`, the same
+>   entries a line each under the first line `atomos-brake-record` and over
+>   a last line, `sha256` and the SHA-256 of every line above it, so that a
+>   record changed by hand reads as such: advice, no log of the engine.
+>
+> **Amended 2026-12-26** (the coordinator's rulings on the review of block
+> brakeledger; roadmap M4.178):
+> - **The co-signer a fresh epoch excludes.** While an epoch is a day old
+>   or less it dates every entry before it at itself, so the whole history
+>   would exclude, as granted by an actor within the day, a co-signer whom
+>   an entry past the period by authenticated time granted, and which the
+>   keeper took away: the kept log accepts that co-signer. Authenticated
+>   time proves the grant old, so that is right; it is the one place where
+>   the kept log lets through what the whole history would not, and the
+>   property over histories holds it to that alone.
+> - **No publish is carried.** The ruling that the keeper carry the
+>   publish of every version the ESP keeps by an update served the cause
+>   `lost` alone, which the amendment of 2026-12-23 below dropped: no
+>   reader asks the ledger who published a version the ESP keeps, so the
+>   coordinator withdrew it on 2026-12-27, and only the last decision of a
+>   statement still blocked is carried.
+> - **Each log put aside is kept apart**, under the SHA-256 of its head that
+>   its epoch names, with the verifier key it was held to -- a second one
+>   never takes the first one's place, and each stays checkable -- and is
+>   taken away once the keeper takes away anything of the log begun after
+>   it, which is younger than it, as past the period by authenticated time.
+> - **Where nothing can set the clock** (decision 0207), `validate` holds
+>   `brake-evidence-without-end` until acknowledged, and the keeper keeps
+>   every entry, says so and succeeds: exit 4 is for a machine that can set
+>   its clock and has not.
+> - A reader whose head a keeper's round pruned past between its opening
+>   and its read reads once more from the head in place.
 >
 > **Amended 2026-12-23** (the owner, voice, 02:48; roadmap M4.83, Q-617):
 > **one owner is judged by proportion.** One person controlling everything
@@ -379,7 +458,8 @@ is the one check of a ledger put back.)
 manifest declares (since 2026-12-23: what the project declares, which each
 kept version's `.osrel` digest is held to), counts each hop as the machine will against the version
 published before, says each act and its counts, and records it in the
-project's record (`atomos.project.brake/<machine>.ledger`); `--planned`
+project's record (`atomos.project.brake/<machine>.record`, amended
+2026-12-25); `--planned`
 holds the hop's manifest back in the versions kept of the machine, nothing
 pushed, and a publication whose acts want more than their count — four
 eyes, as every publication does where several administrators are trusted,

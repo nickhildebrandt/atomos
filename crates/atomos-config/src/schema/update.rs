@@ -299,6 +299,16 @@ pub const RAISE_TIMEOUT: u32 = 1200;
 /// commands leave in its `/run` outlasts them.
 pub const BRAKE_CLOCK: &str = "atomos-update-brake-clock.service";
 
+/// The unit that keeps the velocity brake's ledger for the security
+/// evidence's period (decisions 0097, 0160 and 0307): `atomos-update brake
+/// keep`, every hour from its timer of the same name, after [`BRAKE_CLOCK`]
+/// read the clocks -- so that a machine no update reaches still takes away
+/// what is past the period, by authenticated time.
+pub const BRAKE_KEEP: &str = "atomos-update-brake-keep.service";
+
+/// The timer that starts [`BRAKE_KEEP`] every hour.
+pub const BRAKE_KEEP_TIMER: &str = "atomos-update-brake-keep.timer";
+
 /// The NV index of the TPM's counter, `atomos_image::floor::INDEX`, which
 /// this crate cannot reach: the claim reads the counter by it, and the
 /// engine's test holds the two to each other.

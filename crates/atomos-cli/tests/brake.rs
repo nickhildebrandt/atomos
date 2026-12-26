@@ -489,7 +489,7 @@ fn recorded_blocked(at: &Path, name: &str, statement: [u8; 32]) {
     }
     let records = at.join("atomos.project.brake");
     std::fs::create_dir_all(&records).expect("made");
-    std::fs::write(records.join(format!("{name}.ledger")), ledger.text()).expect("recorded");
+    std::fs::write(records.join(format!("{name}.record")), ledger.text()).expect("recorded");
 }
 
 #[test]
@@ -918,7 +918,7 @@ fn one_approval_names_several_machines_and_a_co_signer_the_actor_added_is_no_sec
         .expect("appended");
     let records = at.join("atomos.project.brake");
     std::fs::create_dir_all(&records).expect("made");
-    std::fs::write(records.join(format!("{name}.ledger")), ledger.text()).expect("recorded");
+    std::fs::write(records.join(format!("{name}.record")), ledger.text()).expect("recorded");
     let machines = ["--machine", name.as_str(), "--machine", "second"];
     // ada signs one approval of both, written beside each.
     let mut arguments = machines.to_vec();
@@ -1009,7 +1009,7 @@ fn an_approval_by_a_key_the_machine_does_not_trust_names_the_signature_it_still_
     );
     assert!(
         !at.join("atomos.project.brake")
-            .join(format!("{name}.ledger"))
+            .join(format!("{name}.record"))
             .is_file(),
         "recorded as approved"
     );

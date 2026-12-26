@@ -7,9 +7,12 @@
 //! Each machine counts on its own, by its own clocks, in a ledger nobody
 //! but its writer writes: that count decides. Without a management server
 //! nothing reports it back, so the project keeps a record of its own,
-//! beside its file, in `atomos.project.brake/` -- one ledger a machine, in
-//! the machines' format, which `atomos publish` and `atomos approve` append
-//! to. Each publication is counted against it as the machine will count it
+//! beside its file, in `atomos.project.brake/` -- one record a machine,
+//! `<machine>.record`: the entries a machine's ledger holds, a line each as
+//! its log holds them as leaves ([`Ledger::text`]), which `atomos publish`
+//! and `atomos approve` append to. A record is no log of the one log
+//! engine: it is advice, and a log's word is its evidence's (decision
+//! 0307). Each publication is counted against it as the machine will count it
 //! --
 //! against the version published before, with the lower of the two limits
 //! -- and recorded as the machine will decide it: done, or blocked until
@@ -64,7 +67,7 @@ pub(crate) fn store_of(project: &Path, machine: &str, keys: Option<&Path>) -> Pa
     .join(store::DIRECTORY)
 }
 
-/// Where the project whose file is `project` keeps its record: a ledger a
+/// Where the project whose file is `project` keeps its record: a record a
 /// machine, in a directory beside its file.
 pub(crate) fn records(project: &Path) -> PathBuf {
     crate::program::beside(project, "brake")
@@ -72,8 +75,11 @@ pub(crate) fn records(project: &Path) -> PathBuf {
 
 /// Where the record of `machine` is.
 fn record_at(project: &Path, machine: &str) -> PathBuf {
-    records(project).join(format!("{machine}.ledger"))
+    records(project).join(format!("{machine}{RECORD}"))
 }
+
+/// What a machine's record is named with, after the machine's name.
+pub(crate) const RECORD: &str = ".record";
 
 /// Now, as the record measures it: this computer's wall clock, taken as
 /// set -- the one clock this computer's record has, and advice, never a
@@ -97,7 +103,7 @@ pub(crate) fn now() -> Reading {
 ///
 /// # Errors
 ///
-/// One that cannot be read, or does not read as a ledger.
+/// One that cannot be read, or does not read as a record.
 pub(crate) fn record(project: &Path, machine: &str) -> Result<Ledger, Error> {
     let at = record_at(project, machine);
     match std::fs::read(&at) {
@@ -371,7 +377,7 @@ fn recorded_machines(project: &Path) -> Vec<String> {
     };
     let mut machines: Vec<String> = listed
         .filter_map(|entry| entry.ok()?.file_name().into_string().ok())
-        .filter_map(|name| name.strip_suffix(".ledger").map(str::to_owned))
+        .filter_map(|name| name.strip_suffix(RECORD).map(str::to_owned))
         .collect();
     machines.sort();
     machines
@@ -747,7 +753,7 @@ pub(crate) mod tests {
                 .expect("recorded");
         }
         keep(&file, "gw", &ledger).expect("kept");
-        let at_gw = records(&file).join("gw.ledger");
+        let at_gw = records(&file).join("gw.record");
         let text = std::fs::read_to_string(&at_gw).expect("read");
         std::fs::write(&at_gw, text.replacen("ada", "eve", 1)).expect("changed");
         let said = alerts(&file, &at(1));
@@ -836,7 +842,7 @@ pub(crate) mod tests {
         // Where the record goes, a directory that holds something, which
         // no file is renamed over: nothing written.
         std::fs::remove_file(records(&file)).expect("removed");
-        std::fs::create_dir_all(records(&file).join("gw.ledger/inside")).expect("in its place");
+        std::fs::create_dir_all(records(&file).join("gw.record/inside")).expect("in its place");
         let refused = format!("{:#}", keep(&file, "gw", &ledger).expect_err("unkept"));
         assert!(refused.starts_with("writing "), "{refused}");
         // A manifest that is none, and one that is no file.

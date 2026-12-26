@@ -23,9 +23,11 @@
 //! holds that by its lock; a store no lock guards must hold it otherwise.
 //!
 //! [`Directory`] is the store on a local file system: every key a file
-//! below one directory, written whole -- to a staging file, synced, linked
-//! into place, the directory synced, and every directory above it synced
-//! in its own once while the store is open -- so that a power cut leaves
+//! below one directory, written whole -- to a staging file, synced,
+//! renamed into place where nothing is (`RENAME_NOREPLACE`, which the
+//! ESP's FAT knows too, where a link it does not), the directory synced,
+//! and every directory above it synced in its own once while the store is
+//! open -- so that a power cut leaves
 //! the file there whole or not at all; the head renamed into place the
 //! same way, and the directory held under an exclusive lock for as long as
 //! the store is open, so that one writer swaps it. A reader -- a verifier,
@@ -116,7 +118,7 @@ pub trait Store {
 /// The head's name in a directory, as tlog-tiles serves it.
 pub const HEAD: &str = "checkpoint";
 
-/// Where a directory's files are written before they are linked into
+/// Where a directory's files are written before they are renamed into
 /// place.
 const STAGING: &str = ".staging";
 
@@ -251,7 +253,7 @@ impl Directory {
     }
 }
 
-/// `directory` synced, so that what was linked, renamed or removed in it
+/// `directory` synced, so that what was renamed or removed in it
 /// stays.
 fn synced(directory: &Path) -> Result<(), io::Error> {
     File::open(directory)?.sync_all()
@@ -271,10 +273,14 @@ impl Store for Directory {
         let path = self.path(key)?;
         self.made(&path)?;
         let staged = self.staged(bytes)?;
-        let linked = fs::hard_link(&staged, &path);
-        fs::remove_file(&staged)?;
+        // Named by a rename that replaces nothing, never by a link: the
+        // ESP's FAT, where the velocity brake keeps its log, has none.
+        let named = moved(Name::path(&staged), Name::path(&path), Existing::Refused);
+        if named.is_err() {
+            fs::remove_file(&staged)?;
+        }
         let parent = path.parent().unwrap_or(&self.root);
-        match linked {
+        match named {
             Ok(()) => {
                 synced(parent)?;
                 Ok(Created::Written)
@@ -284,7 +290,7 @@ impl Store for Directory {
                 if found != bytes {
                     return Ok(Created::Collided(found));
                 }
-                // A writer cut off may have linked it and not synced.
+                // A writer cut off may have named it and not synced.
                 synced(parent)?;
                 Ok(Created::Present)
             }
@@ -511,7 +517,7 @@ mod tests {
                 .kind(),
             ErrorKind::NotADirectory
         );
-        // The file staged for it, never linked, is taken away all the same.
+        // The file staged for it, never named, is taken away all the same.
         assert_eq!(staged(&directory), 0);
         assert_eq!(
             store.remove("tile/0").expect_err("not empty").kind(),

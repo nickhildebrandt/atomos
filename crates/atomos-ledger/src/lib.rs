@@ -7,9 +7,9 @@
 //! Their records are security evidence (decision 0160: the ledgers'
 //! records, `DataKind::LedgerRecords` in atomos-config); a log is pruned
 //! only where its writer asks ([`log::Log::prune`]), never by age here:
-//! no log of this crate keeps records yet, and the block 02-brakeledger
-//! makes the brake's decisions the first, pruned at a checkpoint to the
-//! evidence's period (the coordinator's ruling of 2026-12-23).
+//! the velocity brake's keeper, the first, prunes its log at a checkpoint
+//! to the evidence's period by authenticated time (`atomos-update brake
+//! keep`, the coordinator's ruling of 2026-12-23).
 //!
 //! A log is a Merkle tree over opaque entries, stored as C2SP's
 //! tlog-tiles has it (<https://c2sp.org/tlog-tiles>): the entries in

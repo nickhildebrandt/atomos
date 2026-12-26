@@ -225,7 +225,7 @@ fn kept(families: &mut Vec<Family>, ledger: &Ledger, now: &Reading) {
     let alone = |value: Number| [(LabelSet::new(), value)];
     families.push(gauge(
         metric_name!("Brake", "LedgerEntries"),
-        "How many entries the executor's ledger has had.",
+        "How many leaves the executor's ledger has had, its padding among them.",
         alone(count(ledger.length())),
     ));
     families.push(gauge(
@@ -425,9 +425,8 @@ mod tests {
                 by: vec!["anna".to_owned(), "ben".to_owned()],
             },
         );
-        ledger
-            .append(at(0, true), Record::Anchored { count: 2 })
-            .expect("appended");
+        // As its log holds it, its last checkpoint anchored at 2.
+        let ledger = Ledger::of_leaves(0, ledger.appended(), Some(2)).expect("it reads");
         let text = in_lines(&families(&ledger, &Limits::default(), &at(10, true), &[]));
         for line in [
             "Counted{class=\"administrator_grants\",window=\"hour\"} 9\n",
@@ -439,7 +438,7 @@ mod tests {
             "Decisions{class=\"administrator_grants\",outcome=\"planned\"} 1\n",
             "Decisions{class=\"administrator_grants\",outcome=\"blocked\"} 2\n",
             "Blocked{class=\"administrator_grants\"} 1\n",
-            "LedgerEntries 6\n",
+            "LedgerEntries 5\n",
             "LedgerAnchored 1\n",
             "ClockAnchored 1\n",
         ] {

@@ -65,8 +65,10 @@ counted alone; one's own key revoked, and the removal of a signer this
 machine blocked for their own count in the last day, are responses --
 counted, never blocked; a block for a consent stops nobody.
 The writer counts them in the machine's ledger,
-`EFI/atomos/brake-ledger` -- each entry chained by SHA-256 to the one
-before, written beside, synced and renamed over it -- per signer and for
+`EFI/atomos/brake` -- a log of the one log engine, `atomos-ledger`
+(decision 0307): each entry a leaf of its Merkle tree, each pass's entries
+one checkpoint, signed by a key whose seed lies beside it on the ESP
+(`brake.key`, its verifier key `brake.vkey`) -- per signer and for
 every signer together, per class over the last hour and the last day,
 against the lower of the limits the image carries in `/etc/atomos/brake`
 and those the manifest declares. Half a limit is said at a warning's
@@ -80,10 +82,46 @@ the wall clock's, the boot's (`CLOCK_BOOTTIME`, of one boot alone) and the
 TPM's clock, so that no clock set forward empties a window; where neither
 the boot nor the TPM goes back to an entry, a wall clock set by NTS
 then and now, or else how long this boot has run. The ledger is never taken
-for empty: one that cannot be read is put aside as `brake-ledger.unread`
-and begun anew; one behind its anchor in the TPM, and one under a TPM
-clock gone back begin an
+for empty: one that cannot be read -- not its key's log, a tile gone above
+its signed minimum, a leaf that is no entry -- is put aside under
+`brake.unread/`, named by the SHA-256 of its head that its epoch names and
+with the verifier key it was held to beside it, so that a second never takes
+the first one's place, and begun anew -- the new log, its epoch its first
+checkpoint, written beside as `brake.new` before the old one is put aside
+and named in after, so that no cut leaves a ledger with nothing in it; one
+behind its anchor in the TPM, and one under a TPM clock gone back begin an
 epoch -- each an entry saying why, every act but a response held for a day.
+
+**Kept for the security evidence's period** (decision 0160): every hour,
+`atomos-update-brake-keep.timer` starts `atomos-update brake keep <days>`,
+the days the project's `retention.security_evidence`, after the brake's
+clock unit read the clocks. It closes the log's open tile -- 256 leaves --
+with padding once its first entry is a tenth of the days old, carries
+forward the last decision of each statement still blocked, and takes away,
+at a checkpoint and under the minimum it signs first, every entry past the days by a wall clock NTS set
+both when it or a later entry was made and now, and past every window by
+the brake's own clocks -- so that no count changes but while an epoch is
+a day old or less, when every act is held whatever the counts, and under a
+wall clock set back past the days -- and no entry outlives its days by more
+than a tenth of them and two rounds. **By authenticated
+time only**: where NTS never set the clock, nothing is taken away, however
+old the stamps; the round says how many entries the wall clock alone
+would take, and ends 4, so that its unit fails until the machine reaches
+its time servers. Where nothing can set the clock at all, the build tells
+the keeper so (`brake keep <days> unsettable`): it keeps every entry, says
+so and ends 0, and `validate` holds
+[`brake-evidence-without-end`](../warnings/brake-evidence-without-end.md)
+until it is acknowledged. Such a machine keeps every entry since NTS last dated
+one; a log put aside goes once anything of the log begun after it is taken
+away, as each is older than that; a reader whose head the round pruned past
+reads once more from the head in place; the log keeps one partial form of a tile (decision 0307, amended
+2026-12-25). Measured in the ESP's 4 KiB clusters: a year of a publish a day kept for ninety days
+takes at most 184 KiB of the ESP; a pass an hour without NTS, 124 KiB
+until its first tile fills; a day's period, a tile closed every three
+hours, 128 KiB. **Room never costs evidence**: an ESP with no room
+for a pass's entries fails the pass, said, and nothing is taken away to
+make room -- no act passes until room is made, as one the brake cannot
+record does not pass.
 
 systemd-boot starts the newest version, a try counted off its name at each
 start. Once the new UKI is in place, the writer renames the running
@@ -332,6 +370,7 @@ the raise's judge after it are handed. Below the header every system file carrie
 | `/etc/systemd/system/atomos-update-push-a@.service`, `-b@` | The slot's writer: `atomos-update take <slot>`, the connection its input and output, which refuses the slot the machine runs from, asks the connection for each file, and writes no version the velocity brake blocks (decision 0097); the machine started again by the unit its success starts (`OnSuccess=atomos-update-reboot.service`) on the reason it leaves where it wrote, `/run/atomos-update-restart/written` -- its own runtime directory, kept past its run (`RuntimeDirectory=atomos-update-restart`, `RuntimeDirectoryPreserve=yes`) -- a refusal ending 3, a success too, and leaving none. After the boot completed, the version that runs is marked good and the minimum's units ran (`After=boot-complete.target systemd-bless-boot.service`, the program holding it to that by the UKI's name). Its own slot's two partitions (`/dev/disk/atomos/<slot>`, `<slot>-verity`), read and written -- not the other slot's, and not the disk, whose table no update writes. No network (`PrivateNetwork=yes`, `IPAddressDeny=any`, no socket of any family: `RestrictAddressFamilies=none`, the connection handed in); no manager -- `/run` empty (`TemporaryFileSystem=/run`), so no socket of systemd's, the clock keeper's or the bus's is there to reach; no process of the machine's to signal (`PrivatePIDs=yes`); `DevicePolicy=closed`; nothing writable but `/efi` and its reason's directory -- `/dev` read-only (`BindReadOnlyPaths=/dev` -- `ReadOnlyPaths=/dev` is undone by the API filesystems `ProtectKernelTunables=` mounts), where udev's links are; no capability; the clock's discipline its to read (`ClockAccess::Read`): it asks the kernel itself, as the push arrives, whether the clock is set, and refuses the push where it is not -- however long after the boot, today's word; stopped by `SIGKILL` at once (`KillSignal=SIGKILL`), as PID 1 of its namespace it takes no `SIGTERM`; a day at most (`TimeoutStartSec=1d`); what it reads and writes counted (`IOAccounting=yes`), so that systemd says, as it stops, what it wrote and held at most -- the one account of a writer the reboot after it leaves (measurement 0240) |
 | `/etc/systemd/system/atomos-update-report.socket`, `atomos-update-report@.service` | The machine's report, asked by the receiver, the socket `atomos-receive`'s alone: `atomos-update report` says the project, the machine, the version that runs, as its image says it, the root hash the kernel shows of the verified root, whether it is on trial or marked good, and the TPM's minimum where it was read. On a server of a site's cluster it says how its restart's admission and its look after a start stand, read from the two units' standings and held to the reasons the writer left: a standing older than the reason is unasked yet (`none` on every other machine). A oneshot, four connections at a time, a minute each; shown what the writer is shown, read-only, and writing nothing |
 | `/etc/systemd/system/atomos-update-brake-clock.service` | The clocks and the ledger's anchor for the velocity brake (decision 0097), wanted by each slot's writer and started before each push it takes (`Wants=`, `After=`) -- a oneshot that does not stay active. First, never failing: the boot's identifier, as systemd's `%b` says it, as `ProcSubset=pid` hides `/proc/sys` from a unit, and `tpm2_readclock`'s answer, into `/run/atomos-brake/sensed` (`RuntimeDirectory=`, kept), written beside and renamed -- a TPM that does not answer leaves the boot alone. Then, a failure of its own failing nothing (`ExecStart=-`): the ledger's anchor, the NV counter `0x01a70003`, read by `tpm2-tools` into `/run/atomos-brake/anchor` where the TPM holds it counted -- the mark `undefined` where it does not, nothing defined -- and, as `atomos-update brake anchor` says the ledger asks, begun (defined and counted once, the record of the count it was begun at, the NV index `0x01a70004`, reset unwritten before that count and written with it after) or raised to the count the last pass recorded -- once that record was read written, or found absent -- and read again; every run reads the record after the counter, `first-absent` where the TPM holds none; no TPM device recorded as refused at once, every step ten seconds of tries. Shown the writer read-only (`BindReadOnlyPaths=-/run/atomos-brake`), which reaches no TPM itself. Root's, no capability, no network, the TPM's resource manager its one device as the minimum's units have it, the clock's discipline to read as `atomos-update` reads the clocks, three minutes at most |
+| `/etc/systemd/system/atomos-update-brake-keep.service`, `atomos-update-brake-keep.timer`, `timers.target.wants/atomos-update-brake-keep.timer` | Keeps the velocity brake's ledger for the project's `retention.security_evidence` (decisions 0097, 0160): `atomos-update brake keep <days>`, every hour (`OnCalendar=hourly`, five minutes spread, `Persistent=yes`), wanting the brake's clock and after it. Closes the open tile once its first entry is a tenth of the period old by authenticated time, carries forward what still counts, and prunes whole tiles at a checkpoint by index; nothing without authenticated time (exit 4, a warning; where nothing can set the clock, `unsettable` on its command line, a warning and exit 0), a full ESP a fault said, never a deletion. Root's, `/efi` its one writable path, the clock unit's directory shown read-only (`BindReadOnlyPaths=-/run/atomos-brake`) and no minimum's -- it keeps the ledger by its clocks alone -- the clock to read, ten minutes at most |
 | `/etc/udev/rules.d/70-atomos-slots.rules` | Links each slot's partitions of the disk the verified root reads by where they lie, as `atomos-update slot-of` names them: `/dev/disk/atomos/a`, `a-verity`, `b`, `b-verity` |
 | `/etc/systemd/system/atomos-update-fallback.timer` | `atomos-update-fallback.service` fifteen minutes after the vault is open (`OnActiveSec=15min`, `After=atomos-keyring.service`), at once on a machine without one; no default dependencies, so that the boot is not held back for it, and wanted by `multi-user.target` |
 | `/etc/systemd/system/atomos-update-reboot.service` | Starts the machine again where the updater left a reason to in `/run/atomos-update-restart` (`ConditionDirectoryNotEmpty=`): the `OnSuccess=` of each writer and of the fallback, a oneshot that runs no command at all -- systemd starts the machine again as it succeeds (`SuccessAction=reboot`). A condition of systemd's decides, as a unit skipped by its `ExecCondition=` would trigger its `OnSuccess=` and `SuccessAction=` all the same, and so start the machine again for a push refused ([measurement 0234](../measurements/0234-what-a-skipped-unit-triggers.md), systemd 257); one skipped by a condition of systemd's is never started (so systemd v263's `unit_notify` reads as well). Each run that decides -- a writer's, the fallback's -- first takes away every reason in the directory, and decides nothing and fails where it cannot: a reason a run cut short left (one killed after it left its reason, before its end started the reboot) starts the machine again for no later run's success, a refusal's among them. The writers and the fallback do not overlap in the one window that could lose a reason this way -- a writer waits for `boot-complete.target`, and the fallback leaves a reason only on a boot that did not complete -- and where one were taken away between a writer's end and the reboot's start, the version written starts at the machine's next start: a restart lost, never one made. On every machine with administrators |

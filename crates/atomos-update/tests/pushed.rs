@@ -526,7 +526,7 @@ fn brake_metrics_refused(machine: &Machine, ledger: &std::path::Path) {
         answered.contains(atomos_metrics::serving::SYSTEM),
         "{answered}"
     );
-    assert_eq!(std::fs::read(ledger).expect("left"), b"not a ledger\n");
+    assert_eq!(std::fs::read(ledger).expect("left"), b"not a checkpoint\n");
 }
 
 /// The approval of the publish of `version`, `update`, whose manifest's
@@ -670,11 +670,10 @@ fn the_velocity_brake_s_verdicts_are_said_and_exit_as_the_writer_s_unit_expects(
     // A ledger that does not read: shown as such and left as it is by a
     // reader; begun anew by the writer, said at the highest priority, and
     // every act held -- released by the recovery key.
-    let ledger = machine.path(&format!("efi/{}", atomos_update::esp::LEDGER));
-    std::fs::write(&ledger, "not a ledger\n").expect("spoilt");
+    let spoilt = machine.ledger_spoilt();
     assert_eq!(shown(&machine, &["brake"]).0, 1, "unread, shown");
-    assert_eq!(std::fs::read(&ledger).expect("left"), b"not a ledger\n");
-    brake_metrics_refused(&machine, &ledger);
+    assert_eq!(std::fs::read(&spoilt).expect("left"), b"not a checkpoint\n");
+    brake_metrics_refused(&machine, &spoilt);
     held(approved(Some(&machine.key)));
     assert_eq!(
         pushed(&machine, "b", approved(Some(&recovery))),
@@ -696,8 +695,9 @@ fn the_velocity_brake_s_verdicts_are_said_and_exit_as_the_writer_s_unit_expects(
         "nothing\n",
     );
     assert_eq!(shown(&machine, &["brake"]).0, 1, "unread limits");
-    std::fs::remove_file(&ledger).expect("taken away");
-    std::fs::create_dir(&ledger).expect("a directory in its place");
+    machine.ledger_taken_away();
+    std::fs::write(machine.esp().join(atomos_update::ledger::LOG), "a file")
+        .expect("a file in its place");
     assert_eq!(shown(&machine, &["brake"]).0, 1, "unread ledger");
     // Nor judged by the writer: the brake could not judge, a fault of the
     // machine's.
@@ -715,6 +715,117 @@ fn the_velocity_brake_s_verdicts_are_said_and_exit_as_the_writer_s_unit_expects(
         matches!(&verdict, Ok(Verdict::Failed { said }) if said.contains("the velocity brake could not judge")),
         "{verdict:?}"
     );
+}
+
+/// Verifies: REQ-UPDATE-103. Technique: decision table over the round's
+/// outcomes. Oracle: the coordinator's ruling of 2026-12-23 and the exit
+/// statuses the keeper's unit is written for.
+///
+/// Decision 0160 -- `brake keep <days>`, as its timer starts it: days outside
+/// what a project may set refused (2); a ledger with nothing past its period
+/// kept as it is (0); one whose entries a wall clock NTS did not set calls old
+/// kept whole and warned of (4); one past its period by authenticated time
+/// taken away whole tile by whole tile under the minimum signed, what the
+/// brake needs carried (0); a ledger that does not read put aside and begun
+/// anew (1); an ESP that fails, said (1); clocks that do not read, said (1);
+/// and on a machine whose clock nothing can set, a ledger kept whole, said
+/// (0) -- with no minimum read, as the keeper's unit shows it none.
+#[test]
+fn the_brake_s_keeper_keeps_the_ledger_for_its_period_and_exits_as_its_unit_expects() {
+    let machine = Machine::new(None);
+    // The keeper reads no minimum, which its unit does not show it.
+    std::fs::remove_dir_all(machine.path(atomos_image::floor::DIRECTORY.trim_start_matches('/')))
+        .expect("the minimum's directory taken away");
+    for days in ["0", "3651", "ninety"] {
+        assert_eq!(shown(&machine, &["brake", "keep", days]).0, 2, "{days}");
+    }
+    // An entry by a wall clock NTS never set, as old as the epoch -- the
+    // installed machine's: kept.
+    machine.ledger_holding(RUNNING);
+    assert_eq!(shown(&machine, &["brake", "keep", "90"]).0, 4);
+    // The same where nothing can set the clock: kept whole, said, and the
+    // round succeeds.
+    assert_eq!(shown(&machine, &["brake", "keep", "90", "unsettable"]).0, 0);
+    assert_eq!(machine.ledger().from(), 0);
+    assert_eq!(machine.ledger().length(), 1);
+    // Two hundred days old by a wall clock NTS set, then and now: the
+    // tile closed, the block still waiting carried, everything below
+    // taken away.
+    machine.ledger_taken_away();
+    let now = atomos_update::braked::Clocks::read().expect("the clocks");
+    let then = atomos_brake::clock::Reading {
+        wall: now.wall - 200 * 86_400_000,
+        synchronised: true,
+        boot: None,
+        tpm: None,
+    };
+    // None kept yet: nothing to take away.
+    assert_eq!(shown(&machine, &["brake", "keep", "90"]).0, 0);
+    let (mut ledger, _, mut held) =
+        atomos_update::ledger::written(&machine.esp(), then).expect("a ledger");
+    ledger
+        .append(
+            then,
+            atomos_brake::ledger::Record::Act(atomos_brake::ledger::Acted {
+                class: atomos_brake::class::Class::Publications,
+                actor: "nick".to_owned(),
+                weight: 1,
+                objects: vec![RUNNING.to_owned()],
+                statement: [1; 32],
+                outcome: atomos_brake::ledger::Outcome::Blocked(
+                    atomos_brake::ledger::Block::Consent,
+                ),
+            }),
+        )
+        .expect("appended");
+    held.keep(&ledger, None).expect("kept");
+    drop(held);
+    assert_eq!(shown(&machine, &["brake", "keep", "90"]).0, 0);
+    let kept = machine.ledger();
+    assert_eq!(kept.from(), atomos_update::ledger::TILE);
+    assert_eq!(
+        kept.decided(&[1; 32], atomos_brake::class::Class::Publications),
+        Some(&atomos_brake::ledger::Outcome::Blocked(
+            atomos_brake::ledger::Block::Consent
+        ))
+    );
+    // A log that does not read: put aside, begun anew, said.
+    machine.ledger_spoilt();
+    assert_eq!(shown(&machine, &["brake", "keep", "90"]).0, 1);
+    assert!(
+        machine
+            .esp()
+            .join(atomos_update::ledger::aside(b"not a checkpoint\n"))
+            .join("checkpoint")
+            .is_file()
+    );
+    // An ESP that fails where the log is: said, nothing put aside.
+    machine.ledger_taken_away();
+    std::fs::write(machine.esp().join(atomos_update::ledger::LOG), "a file")
+        .expect("a file in its place");
+    assert_eq!(shown(&machine, &["brake", "keep", "90"]).0, 1);
+    std::fs::remove_file(machine.esp().join(atomos_update::ledger::LOG)).expect("taken away");
+    // Clocks that do not read: nothing kept.
+    let unclocked = Context {
+        clocks: || Err(atomos_syscall_process::Errno::INVAL),
+        ..pushed_context(&machine)
+    };
+    let arguments = ["atomos-update", "brake", "keep", "90"].map(OsString::from);
+    assert_eq!(
+        run_with(arguments, &unclocked, &mut &b""[..], &mut Vec::new()),
+        1
+    );
+    // The boot and the TPM read by the clock unit: kept, nothing to warn
+    // of.
+    machine.sensed("6f1c2e0a9b4d4c7e8a352d0b9e7f41c6", Some(60_000));
+    assert_eq!(shown(&machine, &["brake", "keep", "90"]).0, 0);
+    // A file where the ESP's directory of atomos is: the lock is not
+    // taken, nothing kept.
+    let atomos = machine.esp().join("EFI/atomos");
+    std::fs::remove_dir_all(&atomos).expect("taken away");
+    std::fs::write(&atomos, "a file").expect("a file in its place");
+    assert_eq!(shown(&machine, &["brake", "keep", "90"]).0, 1);
+    assert!(atomos.is_file());
 }
 
 #[test]
