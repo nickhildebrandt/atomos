@@ -135,7 +135,18 @@
                             <property name="halign">center</property>
                             <child>
                               <object class="GtkMenuButton" id="search_button">
-                                <property name="label" translatable="yes">Search for a city or country</property>
+                                <!-- A label that wraps: on one line the
+                                     button was wider than 360 in German,
+                                     Nepali, Brazilian Portuguese and
+                                     Vietnamese (R23.7). -->
+                                <property name="child">
+                                  <object class="GtkLabel">
+                                    <property name="label" translatable="yes">Search for a city or country</property>
+                                    <property name="wrap">true</property>
+                                    <property name="justify">center</property>
+                                  </object>
+                                </property>
+                                <property name="always-show-arrow">true</property>
                                 <property name="halign">center</property>
                                 <property name="popover">
                                   <object class="AtomosWeatherPlacesPopover" id="welcome_popover">
