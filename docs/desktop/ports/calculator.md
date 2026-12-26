@@ -139,7 +139,7 @@ Calculator does not yet meet a rule, it is open here:
 | R11.6 contrast | no high-contrast, dark-style or text-scale tests yet |
 | R16.3, R22.9 budgets | fails on the build VM's llvmpipe (236.6 ms warm, 167.1 MiB), as upstream does; inside with Cairo (108.9 ms, 42.4 MiB); the verdict waits for hardware (DQ-8; measurement 0103) |
 | R20.3, R22.12 fluidity | no fluidity harness exists yet (FL-3, DQ-7); the reference interaction will be typing into the display and switching modes |
-| R22.14, R22.15 sandbox | no `sandbox.toml` and no seccomp list: the sandbox helper and its profile format do not exist yet |
+| R22.14, R22.15 sandbox | its app profile is laid with every section at the closed end ([the app profile](../app-profile.md)); no right in it and no seccomp list until the sandbox (M22.3) |
 
 ## 14. Size estimate of the Rust port
 

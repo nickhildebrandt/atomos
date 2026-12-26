@@ -124,7 +124,7 @@ pub fn identify(
     let unit = atomos_systemd_client::unit::described(&object)
         .and_then(|call| call.on(connection, manager::PATIENCE))
         .map_err(manager::Error::from)?;
-    unit::console(&unit, &atomos_peer::unit::app_unit(unit::CONSOLE_ID))?;
+    unit::console(&unit, &atomos_app_id::app_unit(unit::CONSOLE_ID))?;
     // R22.35: the process placed is still there after the check.
     if atomos_syscall::process::pidfd_ended(&process) != Ok(false) {
         return Err(Refusal::Ended);

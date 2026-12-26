@@ -236,7 +236,7 @@ mod tests {
     #[test]
     fn an_app_s_unit_in_the_apps_slice_names_the_app() {
         for name in [
-            unit::app_unit("org.gnome.Calculator"),
+            atomos_app_id::app_unit("org.gnome.Calculator"),
             "app-org.gnome.Calculator@2.service".to_owned(),
             "app-org.gnome.Calculator-2.scope".to_owned(),
         ] {

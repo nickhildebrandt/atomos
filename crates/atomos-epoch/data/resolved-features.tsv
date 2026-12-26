@@ -6,7 +6,7 @@
 # again and fails a commit where it differs. The roots: the workspace, the
 # workspace with its tests' dependencies, and each program whose build
 # works out a cache epoch.
-inputs	1f84b3f74ad6f2d0
+inputs	20a0fd00258bedb7
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -23,6 +23,8 @@ workspace	atomic_refcell 0.1.14	default
 workspace	atomos-access 0.1.0	-
 workspace	atomos-accounts 0.1.0	-
 workspace	atomos-activation 0.1.0	-
+workspace	atomos-app-id 0.1.0	-
+workspace	atomos-app-profile 0.1.0	-
 workspace	atomos-archive 0.1.0	-
 workspace	atomos-archive-decoder 0.1.0	bzip2
 workspace	atomos-archive-encoder 0.1.0	-
@@ -576,6 +578,8 @@ workspace-tests	atomic_refcell 0.1.14	default
 workspace-tests	atomos-access 0.1.0	-
 workspace-tests	atomos-accounts 0.1.0	-
 workspace-tests	atomos-activation 0.1.0	-
+workspace-tests	atomos-app-id 0.1.0	-
+workspace-tests	atomos-app-profile 0.1.0	-
 workspace-tests	atomos-archive 0.1.0	-
 workspace-tests	atomos-archive-decoder 0.1.0	bzip2
 workspace-tests	atomos-archive-encoder 0.1.0	-
@@ -1121,6 +1125,8 @@ atomos-cli	anstyle 1.0.14	default,std
 atomos-cli	anyhow 1.0.104	default,std
 atomos-cli	assert_matches 1.5.0	-
 atomos-cli	atomos-accounts 0.1.0	-
+atomos-cli	atomos-app-id 0.1.0	-
+atomos-cli	atomos-app-profile 0.1.0	-
 atomos-cli	atomos-archive 0.1.0	-
 atomos-cli	atomos-archive-decoder 0.1.0	-
 atomos-cli	atomos-archive-read 0.1.0	-
@@ -1313,6 +1319,8 @@ atomos-manual-build	anyhow 1.0.104	default,std
 atomos-manual-build	ar_archive_writer 0.5.5	-
 atomos-manual-build	assert_matches 1.5.0	-
 atomos-manual-build	atomos-accounts 0.1.0	-
+atomos-manual-build	atomos-app-id 0.1.0	-
+atomos-manual-build	atomos-app-profile 0.1.0	-
 atomos-manual-build	atomos-archive 0.1.0	-
 atomos-manual-build	atomos-archive-decoder 0.1.0	-
 atomos-manual-build	atomos-archive-read 0.1.0	-

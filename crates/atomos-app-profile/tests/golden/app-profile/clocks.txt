@@ -1,0 +1,15 @@
+== /usr/share/atomos/app-profiles/de.ts13.atomos.Clocks.yaml
+# atomos-app-profile
+app: de.ts13.atomos.Clocks
+bus: {}
+confinement: {}
+network: {}
+== read back
+AppProfile {
+    app: AppId(
+        "de.ts13.atomos.Clocks",
+    ),
+    bus: BusSection,
+    confinement: ConfinementSection,
+    network: NetworkSection,
+}
