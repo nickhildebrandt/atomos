@@ -137,6 +137,8 @@ fn component(
 /// again after; else what the application said.
 #[must_use]
 pub fn ended(ran: glib::ExitCode) -> glib::ExitCode {
+    // Ordering: Relaxed -- the flag is set and read on the application's main thread alone,
+    // and publishes no other data.
     if FAILED.load(std::sync::atomic::Ordering::Relaxed) {
         glib::ExitCode::FAILURE
     } else {
@@ -355,6 +357,8 @@ fn connect(application: &adw::Application, state: &State, socket: std::os::unix:
 /// (`Restart=on-failure`). At a logout its unit is stopped before
 /// any connection ends (the compositor's `STOPPING=1`).
 fn failed(application: &adw::Application) {
+    // Ordering: Relaxed -- the flag is set and read on the application's main thread alone,
+    // and publishes no other data.
     FAILED.store(true, std::sync::atomic::Ordering::Relaxed);
     application.quit();
 }

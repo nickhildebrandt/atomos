@@ -5,7 +5,9 @@
 
 //! inotify(7): what happens in a directory, told through a descriptor.
 
+use std::ffi::OsString;
 use std::os::fd::{AsFd, OwnedFd};
+use std::os::unix::ffi::OsStringExt as _;
 
 use atomos_syscall_process::Errno;
 use bitflags::bitflags;
@@ -34,7 +36,8 @@ bitflags! {
         const ATTRIB = libc::IN_ATTRIB;
         /// `IN_CLOSE_WRITE`: a file open for writing closed.
         const CLOSE_WRITE = libc::IN_CLOSE_WRITE;
-        /// `IN_CLOSE_NOWRITE`: a file open for reading alone closed.
+        /// `IN_CLOSE_NOWRITE`: a file open not for writing closed: a read
+        /// ended.
         const CLOSE_NOWRITE = libc::IN_CLOSE_NOWRITE;
         /// `IN_OPEN`: a file opened.
         const OPEN = libc::IN_OPEN;
@@ -47,6 +50,128 @@ bitflags! {
         /// `IN_DELETE`: a name removed.
         const DELETE = libc::IN_DELETE;
     }
+}
+
+bitflags! {
+    /// `IN_*` of a `struct inotify_event`'s mask: what happened. Every bit
+    /// the kernel set is kept, those named here and any other.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+    pub struct EventFlags: u32 {
+        /// `IN_ACCESS`: a file read.
+        const ACCESS = libc::IN_ACCESS;
+        /// `IN_MODIFY`: a file written.
+        const MODIFY = libc::IN_MODIFY;
+        /// `IN_ATTRIB`: a file's metadata changed.
+        const ATTRIB = libc::IN_ATTRIB;
+        /// `IN_CLOSE_WRITE`: a file open for writing closed.
+        const CLOSE_WRITE = libc::IN_CLOSE_WRITE;
+        /// `IN_CLOSE_NOWRITE`: a file open not for writing closed.
+        const CLOSE_NOWRITE = libc::IN_CLOSE_NOWRITE;
+        /// `IN_OPEN`: a file opened.
+        const OPEN = libc::IN_OPEN;
+        /// `IN_MOVED_FROM`: a name moved out.
+        const MOVED_FROM = libc::IN_MOVED_FROM;
+        /// `IN_MOVED_TO`: a name moved in.
+        const MOVED_TO = libc::IN_MOVED_TO;
+        /// `IN_CREATE`: a name made.
+        const CREATE = libc::IN_CREATE;
+        /// `IN_DELETE`: a name removed.
+        const DELETE = libc::IN_DELETE;
+        /// `IN_DELETE_SELF`: the watched file or directory itself removed.
+        const DELETE_SELF = libc::IN_DELETE_SELF;
+        /// `IN_MOVE_SELF`: the watched file or directory itself moved.
+        const MOVE_SELF = libc::IN_MOVE_SELF;
+        /// `IN_UNMOUNT`: the file system it is on unmounted.
+        const UNMOUNT = libc::IN_UNMOUNT;
+        /// `IN_Q_OVERFLOW`: the queue of events overflowed, and events were
+        /// lost; its watch is -1.
+        const Q_OVERFLOW = libc::IN_Q_OVERFLOW;
+        /// `IN_IGNORED`: the watch was removed, by the program or because
+        /// what it watched is gone.
+        const IGNORED = libc::IN_IGNORED;
+        /// `IN_ISDIR`: what the event is of is a directory.
+        const ISDIR = libc::IN_ISDIR;
+
+        // What the kernel says keeps every bit it set.
+        const _ = !0;
+    }
+}
+
+/// One event the kernel told, `struct inotify_event` (inotify(7)).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Event {
+    /// The watch it is of, as [`add_watch`] numbered it; -1 for
+    /// [`EventFlags::Q_OVERFLOW`].
+    pub watch: i32,
+    /// What happened.
+    pub mask: EventFlags,
+    /// What ties an [`EventFlags::MOVED_FROM`] to its
+    /// [`EventFlags::MOVED_TO`]: the same number in both; nought for any
+    /// other event.
+    pub cookie: u32,
+    /// The name in the watched directory it is of, without the padding
+    /// the kernel writes after it; `None` for an event of the watched file
+    /// or directory itself.
+    pub name: Option<OsString>,
+}
+
+/// The length of a `struct inotify_event` before its name.
+const HEADER: usize = 16;
+
+/// The events of one `read(2)` of `inotify` into `buffer`, in the order
+/// the kernel told them. The kernel writes whole events only: a buffer of
+/// `size_of::<inotify_event>() + NAME_MAX + 1` bytes -- 272 -- holds at
+/// least one, and a larger one as many as fit.
+///
+/// # Errors
+///
+/// What the kernel answered to the read: [`Errno::AGAIN`] where the
+/// descriptor does not wait ([`CreateFlags::NONBLOCK`]) and nothing is
+/// there to read, [`Errno::INVAL`] where `buffer` cannot hold the next
+/// event; and [`Errno::INVAL`] for bytes that are not whole events, which
+/// the kernel never writes.
+pub fn read_events(inotify: impl AsFd, buffer: &mut [u8]) -> Result<Vec<Event>, Errno> {
+    let read = crate::io::read(inotify, buffer)?;
+    events(buffer.get(..read).ok_or(Errno::INVAL)?)
+}
+
+/// The events `bytes` hold, one `struct inotify_event` after another, each
+/// its name's length (padding included) after its header of 16 bytes.
+///
+/// # Errors
+///
+/// [`Errno::INVAL`] for a header or a name cut short.
+fn events(mut bytes: &[u8]) -> Result<Vec<Event>, Errno> {
+    let word = |bytes: &[u8], at: usize| {
+        bytes
+            .get(at..at + 4)
+            .and_then(|word| <[u8; 4]>::try_from(word).ok())
+            .ok_or(Errno::INVAL)
+    };
+    let mut told = Vec::new();
+    while !bytes.is_empty() {
+        let watch = i32::from_ne_bytes(word(bytes, 0)?);
+        let mask = EventFlags::from_bits_retain(u32::from_ne_bytes(word(bytes, 4)?));
+        let cookie = u32::from_ne_bytes(word(bytes, 8)?);
+        let length =
+            usize::try_from(u32::from_ne_bytes(word(bytes, 12)?)).map_err(|_| Errno::INVAL)?;
+        let padded = bytes
+            .get(HEADER..HEADER.checked_add(length).ok_or(Errno::INVAL)?)
+            .ok_or(Errno::INVAL)?;
+        let name: Vec<u8> = padded
+            .iter()
+            .copied()
+            .take_while(|byte| *byte != 0)
+            .collect();
+        told.push(Event {
+            watch,
+            mask,
+            cookie,
+            name: (!name.is_empty()).then(|| OsString::from_vec(name)),
+        });
+        bytes = bytes.get(HEADER + length..).ok_or(Errno::INVAL)?;
+    }
+    Ok(told)
 }
 
 /// `inotify_init1(2)`: a descriptor events are read from.
@@ -71,40 +196,78 @@ pub fn add_watch(inotify: impl AsFd, path: impl Argument, flags: WatchFlags) -> 
 
 #[cfg(test)]
 mod tests {
+    use std::ffi::OsString;
+    use std::io::Write as _;
+    use std::os::fd::OwnedFd;
+
     use atomos_syscall_process::Errno;
 
-    use super::{CreateFlags, WatchFlags};
+    use super::{CreateFlags, Event, EventFlags, WatchFlags};
+
+    /// A descriptor that does not wait.
+    fn made() -> OwnedFd {
+        super::init(CreateFlags::CLOEXEC | CreateFlags::NONBLOCK).expect("made")
+    }
+
+    /// The event of `watch` with `mask`, no cookie, and `name`.
+    fn event(watch: i32, mask: EventFlags, name: Option<&str>) -> Event {
+        Event {
+            watch,
+            mask,
+            cookie: 0,
+            name: name.map(OsString::from),
+        }
+    }
+
+    /// The bytes of a `struct inotify_event` the kernel would write: its
+    /// header, then `name` padded with noughts to `length`.
+    fn written(watch: i32, mask: u32, name: &[u8], length: u32) -> Vec<u8> {
+        let mut bytes = Vec::new();
+        bytes.extend(watch.to_ne_bytes());
+        bytes.extend(mask.to_ne_bytes());
+        bytes.extend(7_u32.to_ne_bytes());
+        bytes.extend(length.to_ne_bytes());
+        bytes.extend(name);
+        bytes.resize(
+            bytes.len() + usize::try_from(length).expect("small") - name.len(),
+            0,
+        );
+        bytes
+    }
 
     #[test]
-    fn a_name_made_in_a_watched_directory_is_told() {
+    fn an_event_of_a_watched_file_itself_has_no_name() {
         let directory = tempfile::tempdir().expect("a directory");
-        let inotify = super::init(CreateFlags::CLOEXEC | CreateFlags::NONBLOCK).expect("made");
-        let mut events = [0_u8; 4096];
-        // Nothing yet, and the descriptor does not wait.
-        assert_eq!(crate::io::read(&inotify, &mut events), Err(Errno::AGAIN));
-        let watch = super::add_watch(
-            &inotify,
-            directory.path(),
-            WatchFlags::CREATE
-                | WatchFlags::MOVED_TO
-                | WatchFlags::MOVED_FROM
-                | WatchFlags::MODIFY
-                | WatchFlags::CLOSE_WRITE
-                | WatchFlags::DELETE
-                | WatchFlags::ATTRIB,
-        )
-        .expect("watched");
-        std::fs::write(directory.path().join("made"), b"").expect("made");
-        let read = crate::io::read(&inotify, &mut events).expect("told");
-        // `struct inotify_event`: the watch, the mask, then a cookie and
-        // the name's length; the first event is the name made.
-        assert!(read >= 16, "{read}");
+        let path = directory.path().join("file");
+        std::fs::write(&path, b"").expect("made");
+        let inotify = made();
+        let watch = super::add_watch(&inotify, &path, WatchFlags::MODIFY).expect("watched");
+        std::fs::OpenOptions::new()
+            .append(true)
+            .open(&path)
+            .and_then(|mut file| file.write_all(b"x"))
+            .expect("written");
+        let mut buffer = [0_u8; 4096];
         assert_eq!(
-            i32::from_ne_bytes(events[..4].try_into().expect("four")),
-            watch
+            super::read_events(&inotify, &mut buffer),
+            Ok(vec![event(watch, EventFlags::MODIFY, None)])
         );
-        let mask = u32::from_ne_bytes(events[4..8].try_into().expect("four"));
-        assert_eq!(mask, WatchFlags::CREATE.bits());
+    }
+
+    #[test]
+    fn a_name_made_in_a_watched_directory_is_told_with_its_name() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let inotify = made();
+        let mut buffer = [0_u8; 4096];
+        // Nothing yet, and the descriptor does not wait.
+        assert_eq!(super::read_events(&inotify, &mut buffer), Err(Errno::AGAIN));
+        let watch =
+            super::add_watch(&inotify, directory.path(), WatchFlags::CREATE).expect("watched");
+        std::fs::write(directory.path().join("made"), b"").expect("made");
+        assert_eq!(
+            super::read_events(&inotify, &mut buffer),
+            Ok(vec![event(watch, EventFlags::CREATE, Some("made"))])
+        );
         assert_eq!(
             super::add_watch(
                 &inotify,
@@ -113,6 +276,63 @@ mod tests {
             ),
             Err(Errno::NOENT)
         );
+    }
+
+    #[test]
+    fn several_events_are_read_at_once_in_their_order() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let inotify = made();
+        let watch =
+            super::add_watch(&inotify, directory.path(), WatchFlags::CREATE).expect("watched");
+        std::fs::write(directory.path().join("first"), b"").expect("made");
+        std::fs::create_dir(directory.path().join("second")).expect("made");
+        let mut buffer = [0_u8; 4096];
+        assert_eq!(
+            super::read_events(&inotify, &mut buffer),
+            Ok(vec![
+                event(watch, EventFlags::CREATE, Some("first")),
+                event(
+                    watch,
+                    EventFlags::CREATE | EventFlags::ISDIR,
+                    Some("second")
+                ),
+            ])
+        );
+        // A buffer too small for the next event: the kernel's refusal.
+        std::fs::write(directory.path().join("third"), b"").expect("made");
+        assert_eq!(
+            super::read_events(&inotify, &mut [0_u8; 8]),
+            Err(Errno::INVAL)
+        );
+    }
+
+    /// Syntax testing of `struct inotify_event`, oracle inotify(7): the
+    /// name ends at its first nought, a length of nought is no name, a
+    /// bit no flag names is kept, and bytes cut short are refused.
+    #[test]
+    fn events_are_read_whole_with_every_bit_and_cut_ones_refused() {
+        let unnamed = EventFlags::from_bits_retain(EventFlags::Q_OVERFLOW.bits() | (1 << 12));
+        let bytes = [
+            written(3, EventFlags::CREATE.bits(), b"a", 16),
+            written(-1, unnamed.bits(), b"", 0),
+        ]
+        .concat();
+        assert_eq!(
+            super::events(&bytes),
+            Ok(vec![
+                Event {
+                    cookie: 7,
+                    ..event(3, EventFlags::CREATE, Some("a"))
+                },
+                Event {
+                    cookie: 7,
+                    ..event(-1, unnamed, None)
+                },
+            ])
+        );
+        assert_eq!(super::events(&[]), Ok(Vec::new()));
+        assert_eq!(super::events(&bytes[..10]), Err(Errno::INVAL));
+        assert_eq!(super::events(&bytes[..20]), Err(Errno::INVAL));
     }
 
     #[test]
@@ -130,8 +350,29 @@ mod tests {
             (WatchFlags::MOVED_TO.bits(), kernel::IN_MOVED_TO),
             (WatchFlags::CREATE.bits(), kernel::IN_CREATE),
             (WatchFlags::DELETE.bits(), kernel::IN_DELETE),
+            (EventFlags::ACCESS.bits(), kernel::IN_ACCESS),
+            (EventFlags::MODIFY.bits(), kernel::IN_MODIFY),
+            (EventFlags::ATTRIB.bits(), kernel::IN_ATTRIB),
+            (EventFlags::CLOSE_WRITE.bits(), kernel::IN_CLOSE_WRITE),
+            (EventFlags::CLOSE_NOWRITE.bits(), kernel::IN_CLOSE_NOWRITE),
+            (EventFlags::OPEN.bits(), kernel::IN_OPEN),
+            (EventFlags::MOVED_FROM.bits(), kernel::IN_MOVED_FROM),
+            (EventFlags::MOVED_TO.bits(), kernel::IN_MOVED_TO),
+            (EventFlags::CREATE.bits(), kernel::IN_CREATE),
+            (EventFlags::DELETE.bits(), kernel::IN_DELETE),
+            (EventFlags::DELETE_SELF.bits(), kernel::IN_DELETE_SELF),
+            (EventFlags::MOVE_SELF.bits(), kernel::IN_MOVE_SELF),
+            (EventFlags::UNMOUNT.bits(), kernel::IN_UNMOUNT),
+            (EventFlags::Q_OVERFLOW.bits(), kernel::IN_Q_OVERFLOW),
+            (EventFlags::IGNORED.bits(), kernel::IN_IGNORED),
+            (EventFlags::ISDIR.bits(), kernel::IN_ISDIR),
         ] {
             assert_eq!(ours, theirs);
         }
+        // The header the kernel writes before a name.
+        assert_eq!(
+            super::HEADER,
+            std::mem::size_of::<linux_raw_sys::general::inotify_event>()
+        );
     }
 }

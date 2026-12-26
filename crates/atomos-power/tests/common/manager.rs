@@ -8,11 +8,9 @@
 //! refusal, an answer of another shape, or a job late.
 
 use std::os::fd::OwnedFd;
-use std::os::unix::net::UnixListener;
+use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, channel};
-use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
@@ -21,6 +19,8 @@ use atomos_dbus::message::Message;
 use atomos_dbus::names::ObjectPath;
 use atomos_dbus::peer_to_peer::PeerConnection;
 use atomos_dbus::value::Value;
+use atomos_syscall::event::{PollFd, PollFlags, poll};
+use atomos_syscall_process::Errno;
 use atomos_testkit::timeout::Timeout;
 
 /// The job the played manager names.
@@ -68,7 +68,10 @@ pub(crate) struct Called {
 pub(crate) struct Manager {
     directory: tempfile::TempDir,
     calls: Receiver<Called>,
-    stopped: Arc<AtomicBool>,
+    /// The test's end of a pair whose other end the manager's thread polls
+    /// beside its listener: closed as the manager is dropped, which the
+    /// thread hears as its end hung up.
+    stop: Option<UnixStream>,
     thread: Option<JoinHandle<()>>,
 }
 
@@ -86,38 +89,43 @@ impl Manager {
             .set_nonblocking(true)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let (sender, calls) = channel();
-        let stopped = Arc::new(AtomicBool::new(false));
-        let answers = Arc::new(Mutex::new(answers.to_vec()));
-        let thread = {
-            let stopped = Arc::clone(&stopped);
-            std::thread::spawn(move || {
-                while !stopped.load(Ordering::Relaxed) {
-                    let Ok((stream, _)) = listener.accept() else {
-                        #[expect(
-                            clippy::disallowed_methods,
-                            reason = "debt (ci/pauses.tsv): the listener asked every 5 ms for a connection; the event it should wait on instead: the listener readable, polled beside a descriptor of the stop"
-                        )]
-                        std::thread::sleep(Duration::from_millis(5));
-                        continue;
-                    };
-                    let answer = {
-                        let mut answers = answers.lock().expect("the answers");
-                        if answers.len() > 1 {
-                            answers.remove(0)
-                        } else {
-                            answers[0]
-                        }
-                    };
-                    if let Some(called) = answered(OwnedFd::from(stream), answer) {
-                        let _ = sender.send(called);
-                    }
+        let (stop, stopping) =
+            UnixStream::pair().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let mut answers = answers.to_vec();
+        let thread = std::thread::spawn(move || {
+            loop {
+                // A connection asked for, or the stop: whichever the kernel
+                // says first, for as long as the manager lives.
+                let mut ready = [
+                    PollFd::new(&listener, PollFlags::IN),
+                    PollFd::new(&stopping, PollFlags::IN),
+                ];
+                match poll(&mut ready, None) {
+                    Ok(_) | Err(Errno::INTR) => {}
+                    Err(error) => panic!("the manager's poll: {}", atomos_error::said(&error)),
                 }
-            })
-        };
+                if !ready[1].revents().is_empty() {
+                    return;
+                }
+                // A connection that went before it was taken leaves nothing
+                // to accept: the listener does not wait.
+                let Ok((stream, _)) = listener.accept() else {
+                    continue;
+                };
+                let answer = if answers.len() > 1 {
+                    answers.remove(0)
+                } else {
+                    answers[0]
+                };
+                if let Some(called) = answered(OwnedFd::from(stream), answer) {
+                    let _ = sender.send(called);
+                }
+            }
+        });
         Self {
             directory,
             calls,
-            stopped,
+            stop: Some(stop),
             thread: Some(thread),
         }
     }
@@ -134,17 +142,14 @@ impl Manager {
 
     /// The next call it was made, within a test's wait for an answer.
     pub(crate) fn called(&self) -> Called {
-        self.calls
-            .recv_timeout(Timeout::Answer.duration())
+        atomos_testkit::waited::received(&self.calls, Timeout::Answer)
             .unwrap_or_else(|error| panic!("no call came: {}", atomos_error::said(&error)))
     }
 }
 
 impl Drop for Manager {
     fn drop(&mut self) {
-        // A flag alone, which guards no other memory: no ordering is needed
-        // beyond its own, and the join below waits for the thread.
-        self.stopped.store(true, Ordering::Relaxed);
+        drop(self.stop.take());
         if let Some(thread) = self.thread.take() {
             let _ = thread.join();
         }

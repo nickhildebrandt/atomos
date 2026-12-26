@@ -31,7 +31,7 @@ use atomos_testkit::qemu::{Machine, plain};
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::tail;
-use super::desktop::{as_ada, served};
+use super::desktop::{as_ada, line_said_after, served};
 
 /// What starts every line of the measurement.
 pub(crate) const MEASURED: &str = "MEASURED 0155";
@@ -53,46 +53,22 @@ const TYPED: [&str; 9] = [
 const KEY_GAP: Duration = Duration::from_millis(120);
 
 /// The first line of `machine`'s console that `matches`, waited for within
-/// `patience`.
-pub(crate) fn said(
-    machine: &Machine,
-    matches: impl Fn(&str) -> bool,
-    patience: Duration,
-) -> String {
+/// `patience` as the machine says more.
+pub(crate) fn said(machine: &Machine, matches: impl Fn(&str) -> bool, patience: Timeout) -> String {
     said_after(machine, 0, matches, patience)
 }
 
-/// [`said`], of what the console said past its first `before` bytes (as
-/// [`plain`] gives them): a line a program says again once it is started
-/// anew, read of the run that said it last.
+/// [`said`], of what the console said past its first `before` bytes, as
+/// QEMU wrote them ([`Machine::said`]'s length then): a line a program says
+/// again once it is started anew, read of the run that said it last.
 pub(crate) fn said_after(
     machine: &Machine,
     before: usize,
     matches: impl Fn(&str) -> bool,
-    patience: Duration,
+    patience: Timeout,
 ) -> String {
-    let until = Instant::now() + patience;
-    loop {
-        let said = plain(&machine.said());
-        if let Some(line) = said
-            .get(before..)
-            .unwrap_or_default()
-            .lines()
-            .find(|line| matches(line))
-        {
-            return line.to_owned();
-        }
-        assert!(
-            Instant::now() < until,
-            "no such line on the console:\n{}",
-            tail(&said)
-        );
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the console read every 500 ms for the line; the event it should wait on instead: the console's output, watched on the serial console as said_times waits"
-        )]
-        std::thread::sleep(Duration::from_millis(500));
-    }
+    line_said_after(machine, before, patience, matches)
+        .unwrap_or_else(|said| panic!("no such line on the console:\n{}", tail(&said)))
 }
 
 /// `signal` sent to the compositor by `ada`, whose session it is, logged in
@@ -126,13 +102,13 @@ pub(crate) fn frames_of_a_session(
         said(
             machine,
             |line| line.contains("the check of every frame against it drawn whole is on"),
-            Timeout::Answer.duration(),
+            Timeout::Answer,
         );
     }
     // The apps the session started, drawn and still.
     #[expect(
         clippy::disallowed_methods,
-        reason = "debt (ci/pauses.tsv): the apps the session started given ten seconds to draw and hold still; the event it should wait on instead: the compositor's line of each app's first frame, watched on the serial console as said_times waits"
+        reason = "debt (ci/pauses.tsv): the apps the session started given ten seconds to draw and hold still; the event it should wait on instead: the compositor's line of each app's first frame, watched on the serial console as Machine::until_said waits"
     )]
     std::thread::sleep(Duration::from_secs(10));
     let started = Instant::now();
@@ -159,7 +135,7 @@ pub(crate) fn frames_of_a_session(
     println!("{MEASURED}: typed in {:?}", started.elapsed());
     #[expect(
         clippy::disallowed_methods,
-        reason = "debt (ci/pauses.tsv): the session given three seconds to draw what was typed; the event it should wait on instead: the compositor's line of the frame after the last key, watched on the serial console as said_times waits"
+        reason = "debt (ci/pauses.tsv): the session given three seconds to draw what was typed; the event it should wait on instead: the compositor's line of the frame after the last key, watched on the serial console as Machine::until_said waits"
     )]
     std::thread::sleep(Duration::from_secs(3));
     // The screen as the session left it, kept in the workspace.
@@ -168,7 +144,7 @@ pub(crate) fn frames_of_a_session(
     let statistics = said(
         machine,
         |line| line.contains("frames: ") && line.contains(" differing;"),
-        Timeout::Answer.duration(),
+        Timeout::Answer,
     );
     println!("{MEASURED}: checked {checked}: {statistics}");
     if checked {

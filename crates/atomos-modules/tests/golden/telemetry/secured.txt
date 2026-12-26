@@ -1,0 +1,237 @@
+== /etc/atomos/credentials.d/telemetry  file, 0600, 0:0
+# Written by atomos: atomos-node is given the machine's certificate for
+# the telemetry receivers, its chain and its key, the machine's own entry
+# of the project's vault (roadmap M7.5, M7.55).
+give	atomos-node-journal.service	telemetry-client	telemetry_gw
+give	atomos-node-security.service	telemetry-client	telemetry_gw
+== /etc/atomos/telemetry  file, 0644, 0:0
+# Written by atomos: where atomos-node ships the journal to, and where it reads the journal (telemetry.to).
+# Changes here are replaced on the next build; change the configuration instead.
+to https://telemetry.office.example.com:4318
+root /usr/local/share/ca-certificates/atomos-instance.crt
+journal /run/log/journal
+== /etc/atomos/telemetry-security  file, 0644, 0:0
+# Written by atomos: where atomos-node ships the security events to, and where it reads the journal (telemetry.security.to).
+# Changes here are replaced on the next build; change the configuration instead.
+to https://siem.office.example.com:4318
+root /usr/local/share/ca-certificates/atomos-instance.crt
+journal /run/log/journal
+== /etc/group  file, 0644, 0:0
+root:x:0:
+adm:x:4:
+sudo:x:27:
+audio:x:29:
+shadow:x:42:
+video:x:44:
+kvm:x:993:
+nogroup:x:65534:
+atomos-time:x:823:
+atomos-node:x:294:
+atomos-ingress:x:487:
+== /etc/gshadow  file, 0640, 0:42
+root:*::
+adm:*::
+sudo:*::
+audio:*::
+shadow:*::
+video:*::
+kvm:*::
+nogroup:*::
+atomos-time:!::
+atomos-node:!::
+atomos-ingress:!::
+== /etc/passwd  file, 0644, 0:0
+root:x:0:0:root:/root:/bin/bash
+daemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin
+_apt:x:42:65534::/nonexistent:/usr/sbin/nologin
+nobody:x:65534:65534:nobody:/nonexistent:/usr/sbin/nologin
+atomos-time:x:823:823:atomos-time:/nonexistent:/usr/sbin/nologin
+atomos-node:x:294:294:atomos-node:/nonexistent:/usr/sbin/nologin
+atomos-ingress:x:487:487:atomos-ingress:/nonexistent:/usr/sbin/nologin
+== /etc/shadow  file, 0640, 0:42
+root:*:20714:0:99999:7:::
+daemon:*:20714:0:99999:7:::
+_apt:*:20714:0:99999:7:::
+nobody:*:20714:0:99999:7:::
+atomos-time:!:::::::
+atomos-node:!:::::::
+atomos-ingress:!:::::::
+== /etc/systemd/system/atomos-node-journal.service  file, 0644, 0:0
+# Written by atomos: the atomos-node-journal service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Ship the machine's journal to the project's telemetry receiver
+StartLimitIntervalSec=0
+Wants=network-online.target
+After=systemd-journal-flush.service network-online.target nss-lookup.target atomos-keyring.service
+
+[Service]
+Type=notify
+Slice=base-agent.slice
+ExecStart=/usr/lib/atomos/atomos-node ship-journal
+Restart=on-failure
+RestartSec=1s
+RestartSteps=6
+RestartMaxDelaySec=1min
+WatchdogSec=3min
+User=atomos-node
+Group=atomos-node
+SupplementaryGroups=systemd-journal
+LoadCredential=telemetry-client:/run/atomos-keyring/give
+StateDirectory=atomos-node
+ReadOnlyPaths=/run/log/journal
+MemoryMax=336M
+
+# Decided by atomos, not by the service (§12).
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+
+[Install]
+WantedBy=multi-user.target
+== /etc/systemd/system/atomos-node-security.service  file, 0644, 0:0
+# Written by atomos: the atomos-node-security service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Ship the machine's security events to the project's security receiver
+StartLimitIntervalSec=0
+Wants=network-online.target
+After=systemd-journal-flush.service network-online.target nss-lookup.target atomos-keyring.service
+
+[Service]
+Type=notify
+Slice=base-agent.slice
+ExecStart=/usr/lib/atomos/atomos-node ship-security
+Restart=on-failure
+RestartSec=1s
+RestartSteps=6
+RestartMaxDelaySec=1min
+WatchdogSec=3min
+User=atomos-node
+Group=atomos-node
+SupplementaryGroups=systemd-journal
+LoadCredential=telemetry-client:/run/atomos-keyring/give
+StateDirectory=atomos-node
+ReadOnlyPaths=/run/log/journal
+MemoryMax=336M
+
+# Decided by atomos, not by the service (§12).
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+
+[Install]
+WantedBy=multi-user.target
+== /etc/systemd/system/multi-user.target.wants/atomos-node-journal.service  link to ../atomos-node-journal.service, 0777, 0:0
+== /etc/systemd/system/multi-user.target.wants/atomos-node-security.service  link to ../atomos-node-security.service, 0777, 0:0
+== /usr/lib/systemd/system-preset/00-atomos.preset  file, 0644, 0:0
+# Written by atomos: the units this image starts, each under the module that runs it, and no other (Q-398).
+# Changes here are replaced on the next build; change the configuration instead.
+# A plain package brings programs, and a service runs only through a module.
+# This file sorts before every other preset, so the last line decides every
+# unit no line above names: `systemctl preset` changes nothing a package
+# ships.
+
+# The units the apt module runs:
+enable fstrim.timer
+
+# The units the firewall module runs:
+enable nftables.service
+
+# The units the hardening module runs:
+enable atomos-hotplug.service
+
+# The units the health module runs:
+enable atomos-memory-errors.timer
+enable atomos-sensors.service
+enable smartmontools.service
+
+# The units the ingress module runs:
+enable atomos-ingress-assessment.service
+enable atomos-ingress.service
+enable run-atomos\x2dingress-bpf.mount
+
+# The units the journal module runs:
+enable atomos-time-retain-journal.timer
+
+# The units the keyboard module runs:
+enable console-setup.service
+enable keyboard-setup.service
+
+# The units the keyring module runs:
+enable atomos-ask-password-serial.service
+enable atomos-keyring.service
+
+# The units the networks module runs:
+enable NetworkManager-dispatcher.service
+enable NetworkManager-wait-online.service
+enable NetworkManager.service
+
+# The units the nss module runs:
+enable systemd-userdbd.socket
+
+# The units the systemd-unit module runs:
+enable getty@.service tty1
+enable remote-fs.target
+enable systemd-pstore.service
+
+# The units the telemetry module runs:
+enable atomos-node-journal.service
+enable atomos-node-security.service
+
+# The units the time module runs:
+enable atomos-time-steer.socket
+enable atomos-time-wait.service
+enable atomos-time.service
+enable atomos-time.socket
+
+# The units the updates module runs:
+enable systemd-boot-check-no-failures.service
+
+disable *

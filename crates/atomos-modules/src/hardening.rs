@@ -67,24 +67,43 @@
 //! udisks enters an image, and nowhere else -- a machine without udisks
 //! carries no file only udisks reads.
 //!
+//! ## New hardware at a locked machine gets no driver
+//!
+//! Every image carries the USB admission service, `atomos-hotplug`, and the
+//! unit that opens every gate where it cannot run (decision 0310,
+//! [`admission`], [`opening`]); each starts only where the kernel's line
+//! holds new USB devices ([`USB_HOLDING`]), which no shipped image's does
+//! until the test laptop proves it and presence comes from a process that
+//! is not root ([`atomos_config::expectations::USB_HOLDING_SHIPPED`],
+//! [`atomos_config::expectations::USB_HOLDING_UNRELAYED`]). Both run as
+//! root with no capability and no device ([`Root::Peripherals`],
+//! [`Root::PeripheralsOpening`]): the kernel's switches are files of
+//! root's.
+//!
 //! [§12]: ../../../CONTRIBUTING.md
 
 use std::fmt::Write as _;
 
 use atomos_config::expectations::{
-    CREDENTIAL_IMPORTS, GENERATORS, GRAPHICS_DEVICE_RULES, MASKED_GENERATORS, MASKED_UNITS,
-    UDISKS_MOUNT_OPTIONS, VARLINK_FOR_ROOT, graphics_device_rules, udisks_declared,
-    udisks_mount_options,
+    ADMISSION_UNIT, CORE_DUMP_SETTINGS, CORE_DUMP_SETTINGS_CONTENTS, CREDENTIAL_IMPORTS,
+    GENERATORS, GRAPHICS_DEVICE_RULES, HARDENING_DROP_IN, MASKED_GENERATORS, MASKED_UNITS,
+    OPENING_UNIT, UDISKS_MOUNT_OPTIONS, USB_HOLDING, VARLINK_FOR_ROOT, graphics_device_rules,
+    udisks_declared, udisks_mount_options,
 };
+use atomos_config::layers::Layer;
 use atomos_config::schema::Config;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
-use atomos_modulekit::module::{Error, Module, ModuleId};
+use atomos_modulekit::module::{Error, Module, ModuleId, Runs};
 use atomos_modulekit::step::Step;
+use atomos_program_manifest::{
+    AddressFamily, Capability, Kind, Network, Output, ProgramManifest, Restart, Root, Shown,
+    Stopped, User,
+};
 
 use crate::apt::{self, Request};
-use crate::systemd;
+use crate::systemd::{self, Service};
 use crate::systemfile::{self, SystemFile};
 
 /// The name the configuration and the build log use.
@@ -94,12 +113,40 @@ pub const ID: ModuleId = ModuleId::new("hardening");
 /// which is where a system's own answer belongs.
 const SYSCTL: &str = "/etc/sysctl.d/90-atomos.conf";
 
-/// The package of `sysctl(8)`, which the claims read each setting back
-/// with (`sysctl -n`) and the breaking tests change one with, on every
-/// machine: installed by the module that makes the settings true, not left
-/// to whichever package happens to depend on it -- chrony did, through
-/// `ucf`, until the time service took its place (decision 0207).
-const PROCPS: &str = "procps";
+/// systemd's own handler of a program that crashes, `systemd-coredump`: the
+/// kernel hands it every crash
+/// ([`CRASH_HANDLER`](atomos_config::expectations::CRASH_HANDLER), its package's
+/// `50-coredump.conf`), and it says each in the journal -- the program, its
+/// user, its signal -- and keeps no copy of its memory, as
+/// [`CORE_DUMP_SETTINGS`] tells it. Which other fields its journal entry
+/// carries is not yet proven (crashsecrets).
+const CRASH_HANDLER_PACKAGE: &str = "systemd-coredump";
+
+/// The service the kernel's helper hands each crash to, over its socket:
+/// a package's, run as root for the seconds a crash takes, laid under the
+/// baseline here as every packaged daemon is (Q-091).
+const CRASH_HANDLER_SERVICE: systemd::Daemon<'static> = systemd::Daemon {
+    unit: "systemd-coredump@.service",
+    // What looks after the machine: a crash of any service, the base's
+    // among them, said in the journal (decision 0152).
+    layer: Layer::Agent,
+    because: &[
+        "systemd-coredump takes a crash from the kernel's helper over its socket, says it in",
+        "the journal and keeps no core (Storage=none, ProcessSizeMax=0). It speaks only over",
+        "local sockets, opens no device, and keeps of root's power what dropping to the",
+        "crashed program's user takes, as it does before it says the crash: its user and",
+        "group, and its own bounding set emptied (measured by a crash in QEMU, 2026-12-25).",
+    ],
+    families: &[AddressFamily::Unix],
+    capabilities: &[Capability::SwitchUser, Capability::DropCapabilities],
+    writes: &[],
+    runtime: None,
+    state: None,
+    configuration_mode: None,
+    devices: &[],
+    system_calls: &[],
+    lifted: &[],
+};
 
 /// What a masked generator's link points at, in [`GENERATORS`]: a link there
 /// to `/dev/null` by a generator's name keeps that one from running, as
@@ -167,9 +214,11 @@ const ALWAYS: &[(&str, &str)] = &[
     ("kernel.yama.ptrace_scope", "2"),
     // A program that crashes leaves no copy of its memory behind: not a core
     // file beside it -- a file of its own (§12d), with whatever secret it
-    // held -- and not one of a program that changed its user. The kernel says
-    // that it crashed, in the journal.
-    ("kernel.core_pattern", "|/bin/false"),
+    // held -- and not one of a program that changed its user. The kernel
+    // hands every crash to systemd's handler, as its package says
+    // (`50-coredump.conf`), which says it in the journal and keeps no copy
+    // of its memory ([`CORE_DUMP_SETTINGS`]); and of a program that changed its user it
+    // hands nothing at all -- read after that file, which says `2`.
     ("fs.suid_dumpable", "0"),
     // What the Kernel Self-Protection Project recommends and nothing here
     // uses: no line discipline loaded for an account that asks, no other
@@ -211,7 +260,22 @@ impl Module for Hardening {
     }
 
     fn after(&self) -> &'static [ModuleId] {
-        &[systemfile::ID, apt::ID]
+        // The units of the USB admission service are written by the unit
+        // module's code, which is registered before this one.
+        &[systemfile::ID, apt::ID, systemd::ID]
+    }
+
+    /// `atomos-hotplug`, root's alone to run: its units are root's.
+    fn programs(&self) -> &'static [Runs] {
+        &[Runs {
+            program: &atomos_programs::HOTPLUG,
+            mode: 0o700,
+        }]
+    }
+
+    /// Every image: its units start where the kernel holds new USB devices.
+    fn runs(&self, _config: &Config, _: &atomos_programs::Program) -> bool {
+        true
     }
 
     fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {
@@ -230,6 +294,9 @@ impl Module for Hardening {
         // And whether udisks is there, which its package's declaration says:
         // its mount options go with it.
         let mounts = udisks_declared(config).is_some();
+        // Whether a person sits at it, whose presence logind says: a machine
+        // with a desktop session (decision 0310: every other is locked).
+        let seated = config.desktop.is_some();
 
         let step = apt::installing(
             Step::new(
@@ -241,20 +308,31 @@ impl Module for Hardening {
                 },
                 crate::limits::INSTALLS,
             ),
-            [PROCPS],
+            [CRASH_HANDLER_PACKAGE],
         )
         .writes(Place::path(SYSCTL))
+        .writes(Place::path(CORE_DUMP_SETTINGS))
+        .writes(Place::path(format!(
+            "{}/{}.d/{HARDENING_DROP_IN}",
+            systemd::DIRECTORY,
+            CRASH_HANDLER_SERVICE.unit
+        )))
         .writes(Place::path(GRAPHICS_DEVICE_RULES));
         let step = if mounts {
             step.writes(Place::path(UDISKS_MOUNT_OPTIONS))
         } else {
             step
         };
+        let step = systemd::written_by(&admission(seated))
+            .into_iter()
+            .chain(systemd::written_by(&opening()))
+            .fold(step, Step::writes);
         let step = masked()
             .fold(step, |step, (link, _)| step.writes(Place::path(link)))
             .with("forwards", routes.to_string())
             .with("cluster", cluster.join("\n"))
-            .with("udisks", mounts.to_string());
+            .with("udisks", mounts.to_string())
+            .with("seated", seated.to_string());
         let step = MASKED_UNITS
             .iter()
             .fold(step, |step, (unit, _)| step.writes(systemd::masking(unit)));
@@ -307,6 +385,16 @@ impl Module for Hardening {
                 path: SYSCTL.to_owned(),
                 contents,
                 because: "§12, which is not a block in the configuration".to_owned(),
+            },
+        )?;
+
+        systemfile::install(
+            image,
+            &SystemFile {
+                path: CORE_DUMP_SETTINGS.to_owned(),
+                contents: CORE_DUMP_SETTINGS_CONTENTS.to_owned(),
+                because: "§12: a crash leaves no copy of its memory, and is said in the journal"
+                    .to_owned(),
             },
         )?;
 
@@ -363,7 +451,14 @@ impl Module for Hardening {
                 ],
             )?;
         }
-        apt::install(build, &Request::of([PROCPS])?)
+        let seated = step
+            .inputs
+            .get("seated")
+            .is_some_and(|seated| seated == "true");
+        systemd::install(image, ID, &admission(seated))?;
+        systemd::install(image, ID, &opening())?;
+        apt::install(build, &Request::of([CRASH_HANDLER_PACKAGE])?)?;
+        systemd::harden(build.image, &CRASH_HANDLER_SERVICE)
     }
 }
 
@@ -372,4 +467,135 @@ fn masked() -> impl Iterator<Item = (String, &'static str)> {
     MASKED_GENERATORS
         .iter()
         .map(|(generator, why)| (format!("{GENERATORS}/{generator}"), *why))
+}
+
+/// The admission service's runtime directory, under `/run`: the marks of
+/// the devices that ended it, what came while the machine was locked, what
+/// was there at the lock and the latch, kept until the machine stops.
+pub const ADMISSION_RUNTIME: &str = "atomos-hotplug";
+
+/// The system bus's socket, the one of the machine's `/run` the admission
+/// service sees: logind says there whether a person is present.
+pub const SYSTEM_BUS_SOCKET: &str = "/run/dbus/system_bus_socket";
+
+/// systemd's socket a service tells it is ready on (`NOTIFY_SOCKET`).
+pub const NOTIFY_SOCKET: &str = "/run/systemd/notify";
+
+/// Of `/sys`, what the kernel's switches of the USB bus are below: every
+/// device's and controller's place, which the unit cannot name more
+/// narrowly before the machine's controllers are known, and the bus's
+/// `drivers_probe`. The program narrows the first to the controllers it
+/// finds (`atomos_hotplug::confinement`).
+pub const SWITCHES: &[&str] = &["/sys/devices", "/sys/bus/usb/drivers_probe"];
+
+/// `usbcore`'s default for devices to come, which only the unit that opens
+/// the gates writes.
+pub const USBCORE_DEFAULT: &str = "/sys/module/usbcore/parameters/authorized_default";
+
+/// The USB admission service (decision 0310): `atomos-hotplug serve`, for
+/// the seat `seat0` where a person sits at the machine (`seated`), as root
+/// with no capability and no device ([`Root::Peripherals`]). In a network
+/// namespace of its own, which the kernel's announcements reach (the
+/// coordinator, 2026-12-24 10:05), with netlink for them and local sockets
+/// for logind's; of the
+/// machine's `/run` it sees the system bus's socket and systemd's
+/// for its readiness alone -- not the manager's private socket. Started
+/// again at once whatever ended it, and on its failure for good the unit
+/// that opens every gate is started ([`opening`]); its runtime directory
+/// outlasts each run until the machine stops, and the out-of-memory killer
+/// passes it over. It starts only where the kernel holds new USB devices
+/// ([`USB_HOLDING`]), and before anybody logs in.
+#[must_use]
+pub fn admission(seated: bool) -> Service {
+    let arguments: &[&str] = if seated {
+        &["serve", "--seat", "seat0"]
+    } else {
+        &["serve"]
+    };
+    let mut program = ProgramManifest::new(
+        ADMISSION_UNIT,
+        "Decide which USB device and interface gets a driver, and when",
+    )
+    .program(&atomos_programs::HOTPLUG, arguments)
+    .reaching(Network::KernelAndUnix);
+    program.kind = Kind::Notify;
+    program.user = User::Root(Root::Peripherals);
+    program.restart = Restart::Always;
+    program.stopped = Stopped::WithinSeconds;
+    program.private_devices = true;
+    program.directories.runtime = vec![ADMISSION_RUNTIME.to_owned()];
+    program.directories.runtime_preserved = true;
+    program.directories.private_runtime = true;
+    program.writable = SWITCHES.iter().map(|path| (*path).to_owned()).collect();
+    program.own_run = Some(
+        [SYSTEM_BUS_SOCKET, NOTIFY_SOCKET]
+            .into_iter()
+            .map(|path| Shown {
+                path: path.to_owned(),
+                needed: false,
+            })
+            .collect(),
+    );
+    // Passed over by the out-of-memory killer: its end would open every
+    // gate (decision 0310), and no person's process may end it by filling
+    // the memory. Its own memory stays bounded by its ceiling.
+    program.oom_score_adjust = Some(SPARED);
+    program.limits.memory = Some(ADMISSION_MEMORY.to_owned());
+    program.limits.tasks = Some(ADMISSION_TASKS);
+    let mut service = Service::declared(program).wanted_by("multi-user.target");
+    service.on_failure = vec![format!("{OPENING_UNIT}.service")];
+    service.conditions = vec![(
+        "ConditionKernelCommandLine".to_owned(),
+        USB_HOLDING.to_owned(),
+    )];
+    service.before = vec!["systemd-user-sessions.service".to_owned()];
+    service
+}
+
+/// What the out-of-memory killer weighs the admission service by: never
+/// (`OOMScoreAdjust=-1000`, `oom_score_adj` of proc(5)).
+const SPARED: i16 = -1000;
+
+/// The admission service's memory: a round over the whole bus, the kernel's
+/// module tables and logind's connection, with room to spare.
+const ADMISSION_MEMORY: &str = "64M";
+
+/// The admission service's tasks: one process of one thread, and one spare.
+const ADMISSION_TASKS: u32 = 2;
+
+/// The unit that opens every gate where the admission service could not
+/// run (decision 0310, "What opens the gates"): `atomos-hotplug open`, run
+/// to its end as root with no capability, no socket and no device
+/// ([`Root::Peripherals`]'s sibling, [`Root::PeripheralsOpening`]),
+/// started by systemd once the service failed for good. It writes the
+/// switches the service writes and `usbcore`'s default, says on the
+/// console too what it did, and starts only where the kernel holds new USB
+/// devices.
+#[must_use]
+pub fn opening() -> Service {
+    let mut program = ProgramManifest::new(
+        OPENING_UNIT,
+        "Open every USB gate where the admission service could not run",
+    )
+    .program(&atomos_programs::HOTPLUG, &["open"]);
+    program.kind = Kind::Oneshot;
+    program.user = User::Root(Root::PeripheralsOpening);
+    program.restart = Restart::Never;
+    program.private_devices = true;
+    program.writable = SWITCHES
+        .iter()
+        .chain([&USBCORE_DEFAULT])
+        .map(|path| (*path).to_owned())
+        .collect();
+    program.own_run = Some(vec![Shown {
+        path: format!("/run/{ADMISSION_RUNTIME}"),
+        needed: false,
+    }]);
+    program.standard_error = Output::JournalAndConsole;
+    let mut service = Service::declared(program);
+    service.conditions = vec![(
+        "ConditionKernelCommandLine".to_owned(),
+        USB_HOLDING.to_owned(),
+    )];
+    service
 }

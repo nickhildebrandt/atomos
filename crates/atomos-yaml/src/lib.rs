@@ -19,6 +19,11 @@
 //!   atomos reads text: where a value of any kind goes, such a word is
 //!   refused, to be written in quotes (Q-525).
 //!
+//! And one writer of the forms only a writer chooses: [`write`](mod@write),
+//! text as a double-quoted scalar or a literal block, every character a
+//! person could not see as it is written escaped -- what the configuration
+//! editor and the settings file write their text with.
+//!
 //! **The subset.** Block and flow collections, plain, single- and
 //! double-quoted scalars on one line, literal block scalars (`|`), and
 //! comments. Left out, each refused where it begins with what to write
@@ -47,6 +52,7 @@ mod location;
 mod resolution;
 mod spanned;
 mod tree;
+pub mod write;
 
 use serde::Deserialize;
 

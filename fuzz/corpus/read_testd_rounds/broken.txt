@@ -1,0 +1,5 @@
+TESTD broken failed system:hostname/live [hostname:4]	nothing in /etc/hostname matched \"gw\"	asked=TESTD failed system:hostname/live [hostname:4]\tnothing in /etc/hostname matched \"gw\"\ttook=3	mended=TESTD ok system:hostname/live [hostname:4]\t\ttook=2
+TESTD broken held a:x [a:1]		asked=TESTD ok a:x [a:1]
+TESTD broken none a:y [a:2]	nothing breaks it
+TESTD broken unmended a:z [a:3]
+TESTD broken summary 1 failed as they should, 2 did not, 1 without a breaker

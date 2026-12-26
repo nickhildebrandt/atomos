@@ -10,6 +10,8 @@
 
 use std::io::{self, BufRead, Write};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Condvar, Mutex, PoisonError};
+use std::time::Duration;
 
 use crate::error::Error;
 use crate::register::Register;
@@ -20,6 +22,10 @@ use crate::register::Register;
 pub struct Control {
     /// Whether the person stopped the operation.
     cancelled: AtomicBool,
+    /// The stop said to work that waits for it ([`Control::cancelled_within`]):
+    /// a lock its look is made under, and the condition variable
+    /// [`Control::cancel`] notifies once the flag is set.
+    stopping: (Mutex<()>, Condvar),
     /// Bytes done.
     done: AtomicU64,
     /// Bytes to do, where they are known.
@@ -50,14 +56,48 @@ impl Control {
         self.register.as_ref()
     }
 
-    /// Stops the operation at its next check.
+    /// Stops the operation at its next check, and wakes the work that
+    /// waits for the stop.
     pub fn cancel(&self) {
+        // Ordering: Relaxed -- enough for a stop flag that is only polled and publishes no
+        // data: what a thread does on seeing it reads nothing this thread wrote before it.
         self.cancelled.store(true, Ordering::Relaxed);
+        let (looking, stopped) = &self.stopping;
+        // Taken once the flag is set: a waiter looks under the lock, so it
+        // either finds the flag or is waiting already when it is notified.
+        drop(looking.lock().unwrap_or_else(PoisonError::into_inner));
+        stopped.notify_all();
+    }
+
+    /// Waits until the operation is stopped, `within` at most: for work
+    /// that has nothing to do but wait, woken by [`Control::cancel`] rather
+    /// than looking at the flag again after a while. Whether it was
+    /// stopped.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "work that has nothing to do but wait waits for its cancel, within the bound its caller keeps: the operation's own wait"
+    )]
+    #[must_use]
+    pub fn cancelled_within(&self, within: Duration) -> bool {
+        let (looking, stopped) = &self.stopping;
+        drop(
+            stopped
+                .wait_timeout_while(
+                    looking.lock().unwrap_or_else(PoisonError::into_inner),
+                    within,
+                    |()| !self.is_cancelled(),
+                )
+                .unwrap_or_else(PoisonError::into_inner),
+        );
+        self.is_cancelled()
     }
 
     /// Whether the operation was stopped.
     #[must_use]
     pub fn is_cancelled(&self) -> bool {
+        // Ordering: Relaxed -- enough for polling the stop flag of `cancel`: the flag
+        // publishes no data, and a caller that sees it only stops, reading nothing the
+        // cancelling thread wrote.
         self.cancelled.load(Ordering::Relaxed)
     }
 
@@ -75,12 +115,17 @@ impl Control {
 
     /// Says how many bytes the operation will do, and that none are done.
     pub fn begin(&self, total: u64) {
+        // Ordering: Relaxed -- enough for progress counters that are a statistic: only their
+        // own values are read, by `progress` for display, and no other data is published
+        // through them; no ordering would make the pair one atomic step anyway.
         self.total.store(total, Ordering::Relaxed);
         self.done.store(0, Ordering::Relaxed);
     }
 
     /// Counts `bytes` more done.
     pub fn advance(&self, bytes: u64) {
+        // Ordering: Relaxed -- enough for a progress counter that is a statistic: the
+        // read-modify-write loses no count, only its value is read, and it publishes no data.
         self.done.fetch_add(bytes, Ordering::Relaxed);
     }
 
@@ -90,10 +135,13 @@ impl Control {
     /// shown together.
     #[must_use]
     pub fn progress(&self) -> Option<(u64, u64)> {
+        // Ordering: Relaxed -- enough for reading the progress statistic of `begin` and
+        // `advance` for display: no other data is read on the strength of it.
         let total = self.total.load(Ordering::Relaxed);
         if total == 0 {
             return None;
         }
+        // Ordering: Relaxed -- as above: a statistic, clamped to the total, publishing nothing.
         Some((self.done.load(Ordering::Relaxed).min(total), total))
     }
 }
@@ -174,6 +222,9 @@ pub fn copied(
 #[cfg(test)]
 mod tests {
     use std::io::{self, BufRead, Read};
+    use std::time::Duration;
+
+    use atomos_testkit::timeout::Timeout;
 
     use super::{Control, copied};
     use crate::error::Error;
@@ -228,6 +279,35 @@ mod tests {
         assert!(control.checked().is_ok());
         control.cancel();
         assert!(matches!(control.checked(), Err(Error::Cancelled)));
+    }
+
+    /// State transition of the stop, oracle the contract of
+    /// `Condvar::wait_timeout_while`: work that waits for the stop is not
+    /// stopped while nobody stops it, and is told of a stop made while it
+    /// waits, an answer's bound at most. Which comes first, the waiter's
+    /// wait or the stop, is not fixed: the two threads leave a barrier
+    /// together, and the waiter finds a stop made before its wait at once
+    /// or is woken by one made during it -- both answer that it was
+    /// stopped, the second by the notification alone. A stop made before
+    /// any wait is found at once.
+    #[test]
+    fn work_waiting_for_the_stop_is_woken_by_it() {
+        let control = Control::new();
+        assert!(!control.cancelled_within(Duration::ZERO));
+        let together = std::sync::Barrier::new(2);
+        std::thread::scope(|scope| {
+            let waiting = scope.spawn(|| {
+                together.wait();
+                control.cancelled_within(Timeout::Answer.duration())
+            });
+            together.wait();
+            control.cancel();
+            assert!(
+                waiting.join().unwrap_or_else(|_| panic!("the waiter")),
+                "the waiter was not told of the stop within an answer's bound"
+            );
+        });
+        assert!(control.cancelled_within(Duration::ZERO));
     }
 
     #[test]

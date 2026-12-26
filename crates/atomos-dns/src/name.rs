@@ -39,6 +39,59 @@ pub const LONGEST_LABEL: usize = 63;
 /// bytes.
 pub const MOST_POINTERS: usize = 128;
 
+/// The most characters of a host name's text: a name of [`LONGEST`] bytes
+/// on the wire, less its first label's length byte and its final zero.
+pub const LONGEST_HOST_NAME: usize = LONGEST - 2;
+
+/// Whether `text` is a host name: the one rule every crate of atomos that
+/// takes a host's whole name holds it to. An LDH name
+/// ([`is_ldh_name`]) whose last label -- the top-level domain's -- is no
+/// number. RFC 1123 section 2.1 has "the highest-level component label will
+/// be alphabetic" and RFC 3696 section 2 that a top-level domain is never
+/// all-numeric, so that no host name is read as an IPv4 address; here a
+/// number is each form `inet_aton(3)` reads as one -- decimal digits, and
+/// `0x` before hexadecimal digits or none -- so that neither `127.1` nor
+/// `0x7f.1` nor `0x7f` names a host.
+#[must_use]
+pub fn is_host_name(text: &str) -> bool {
+    is_ldh_name(text) && text.rsplit('.').next().is_some_and(|last| !is_number(last))
+}
+
+/// Whether `text` is an LDH name: dot-separated LDH labels (RFC 5890
+/// section 2.3.1) of one to [`LONGEST_LABEL`] ASCII letters, digits and
+/// hyphens, none beginning or ending with a hyphen (RFC 952 as RFC 1123
+/// section 2.1 relaxes it, a label's first character a digit too),
+/// [`LONGEST_HOST_NAME`] characters at most, no final dot. The rule for a
+/// name that is not a host's whole name, whose last label may be a number:
+/// a name completed by a domain after it -- a DHCP client's own name
+/// (RFC 2132 section 3.14), which the domain of the network it asked on
+/// follows -- or a domain name that names no host, as a TSIG key's
+/// (RFC 8945 section 4.2).
+#[must_use]
+pub fn is_ldh_name(text: &str) -> bool {
+    let label = |label: &str| {
+        (1..=LONGEST_LABEL).contains(&label.len())
+            && !label.starts_with('-')
+            && !label.ends_with('-')
+            && label
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+    };
+    text.len() <= LONGEST_HOST_NAME && text.split('.').all(label)
+}
+
+/// Whether `label` is a number as `inet_aton(3)` reads one: decimal (and
+/// octal) digits, or `0x` or `0X` before hexadecimal digits.
+fn is_number(label: &str) -> bool {
+    let hexadecimal = label
+        .strip_prefix("0x")
+        .or_else(|| label.strip_prefix("0X"));
+    match hexadecimal {
+        Some(digits) => digits.bytes().all(|byte| byte.is_ascii_hexdigit()),
+        None => label.bytes().all(|byte| byte.is_ascii_digit()),
+    }
+}
+
 /// A domain name, checked.
 #[derive(Clone)]
 pub struct Name {
@@ -500,7 +553,76 @@ pub fn read(input: &[u8], at: usize, origin: usize) -> Result<(Name, usize), Err
 
 #[cfg(test)]
 mod tests {
-    use super::{Labels, Name};
+    use super::{LONGEST_HOST_NAME, Labels, Name, is_host_name, is_ldh_name};
+
+    #[test]
+    fn a_host_name_is_rfc_1123_s_and_never_a_number() {
+        // Verifies: RFC 1123 section 2.1 and RFC 3696 section 2 (letters,
+        // digits and hyphens; a top-level label never all-numeric).
+        // Technique: partition and boundary -- each rule's edge on either
+        // side. Oracle: the two RFCs' text, and inet_aton(3)'s forms of a
+        // number.
+        let label = "a".repeat(63);
+        let longest = [label.as_str(), &label, &label, &"a".repeat(61)].join(".");
+        assert_eq!(longest.len(), LONGEST_HOST_NAME);
+        for taken in [
+            "printer",
+            "printer-2.lan",
+            "9printer",
+            "ptbtime1.ptb.de",
+            "time-1.example",
+            "1.2.3.example",
+            "a.0x7g",
+            label.as_str(),
+            longest.as_str(),
+        ] {
+            assert!(is_host_name(taken), "{taken:?}");
+        }
+        for refused in [
+            "",
+            ".",
+            "printer.",
+            ".printer",
+            "a..b",
+            "-a",
+            "a-",
+            "a_b",
+            "a b",
+            "\u{e4}",
+            "\u{e4}.de",
+            "a\nb",
+            "127.1",
+            "999.1.1.1",
+            "192.0.2.1",
+            "0x7f.1",
+            "0x7f",
+            "a.0X7F",
+            "0x",
+            "localhost.123",
+            "123",
+            &"a".repeat(64),
+            &format!("{longest}a"),
+        ] {
+            assert!(!is_host_name(refused), "{refused:?}");
+        }
+        // An LDH name is a host name but for its last label, which may be a
+        // number: a DHCP client calling itself 12345, a TSIG key's name.
+        for numbered in ["123", "localhost.123", "127.1", "0x7f", "printer-2.lan"] {
+            assert!(is_ldh_name(numbered), "{numbered:?}");
+        }
+        for refused in [
+            "",
+            "printer.",
+            "a..b",
+            "-a",
+            "a_b",
+            "\u{e4}",
+            &"a".repeat(64),
+        ] {
+            assert!(!is_ldh_name(refused), "{refused:?}");
+        }
+        assert!(is_ldh_name(&longest) && !is_ldh_name(&format!("{longest}a")));
+    }
 
     #[test]
     fn a_name_s_labels_end_where_its_wire_does() {

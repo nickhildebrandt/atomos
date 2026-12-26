@@ -11,24 +11,27 @@
 //! with checking disabled first ([`crate::lookup`]), and comes back over a
 //! channel. A server whose key exchange fails is asked again after 4 s,
 //! then 8 s, doubling to 1024 s; one that refused this client with an
-//! authenticated answer is left for an hour. As it starts and after every
-//! round the status record is written anew, beside itself and then renamed
-//! over it.
+//! authenticated answer is left for an hour. The same thread serves the
+//! time service's interface ([`atomos_time_interface`]) on the socket
+//! systemd hands it, its connections waited on beside the servers'
+//! sockets: as it starts and after every round, what it knows of the clock
+//! is published to its watchers, where it changed.
 //!
 //! Its parts: `clock`, the controller's word handed to the steerer, the
 //! clock found set or raised at the start, the time saved and the word to
-//! stop; `guest`, the hypervisor's clock as a source; `recorded`, the
-//! status record filled and written.
+//! stop; `guest`, the hypervisor's clock as a source; `published`, the
+//! synchronisation filled and served.
 
 mod clock;
 mod guest;
-mod recorded;
+mod published;
 
 use std::collections::HashMap;
 use std::fmt;
 use std::io::Write;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, UdpSocket};
 use std::os::fd::OwnedFd;
+use std::os::unix::net::UnixListener;
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::Arc;
@@ -39,19 +42,20 @@ use atomos_cryptography::tls::{Dates, NtsClient, Validity};
 use atomos_error::said;
 use atomos_journal::Priority;
 use atomos_ntp::algorithm::ClockAction;
-use atomos_ntp::algorithm::kalman::{AlgorithmConfiguration, KalmanControllerMessage};
+use atomos_ntp::algorithm::kalman::{AlgorithmConfiguration, ControllerMessage};
 use atomos_ntp::configuration::{Operator, SourceConfiguration, SourceId, Synchronisation};
-use atomos_ntp::packet::NtpLeapIndicator;
-use atomos_ntp::source::{NtpSource, NtpSourceAction, NtsSession, OneWaySource, Unselectable};
+use atomos_ntp::packet::LeapIndicator;
+use atomos_ntp::source::{NtsSession, OneWaySource, Source, SourceAction, Unselectable};
 use atomos_ntp::system::{System, SystemAction};
-use atomos_ntp::time::{NtpDuration, NtpInstant, NtpTimestamp};
+use atomos_ntp::time::{MonotonicInstant, SignedDuration, Timestamp};
 use atomos_publicsuffix::SuffixList;
 use atomos_syscall::event::{PollFd, PollFlags, poll};
-use atomos_syscall::net::{RecvFlags, recvmsg, sockopt};
+use atomos_syscall::net::{AddressFamily, RecvFlags, SocketType, recvmsg, sockopt};
 use atomos_syscall::signal::{Masking, SignalSet, SignalfdFlags, pthread_sigmask, signalfd};
 use atomos_syscall::time::{ClockId, Timespec, Timex, clock_adjtime, clock_gettime};
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::Signal;
+use atomos_time_interface::server::{Product, Server as Interface};
 
 use crate::configuration::{Configuration, operator};
 use crate::hypervisor::Reads;
@@ -103,7 +107,7 @@ const HYPERVISOR_ACCURACY: f64 = 1e-6;
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Halt {
     /// The steerer refused the step, or it was never asked.
-    Refused(NtpDuration),
+    Refused(SignedDuration),
     /// A step or a frequency may or may not have been made.
     InDoubt,
 }
@@ -131,7 +135,7 @@ impl Outcome {
             (ClockAction::Step(_), Self::Made | Self::Refused(Refusal::AlreadySet)) => true,
             (ClockAction::Leap(leap), Self::Made) => matches!(
                 leap,
-                NtpLeapIndicator::NoWarning | NtpLeapIndicator::Leap61 | NtpLeapIndicator::Leap59
+                LeapIndicator::NoWarning | LeapIndicator::Leap61 | LeapIndicator::Leap59
             ),
             _ => false,
         }
@@ -141,13 +145,13 @@ impl Outcome {
 /// The time `time`, of the wall clock, as NTP counts it: seconds from
 /// 1900, modulo its era.
 #[must_use]
-pub fn timestamp(time: Timespec) -> NtpTimestamp {
-    NtpTimestamp::from_unix(time.tv_sec, u32::try_from(time.tv_nsec).unwrap_or(0))
+pub fn timestamp(time: Timespec) -> Timestamp {
+    Timestamp::from_unix(time.tv_sec, u32::try_from(time.tv_nsec).unwrap_or(0))
 }
 
 /// The wall clock now, as NTP counts it.
-fn wall_clock() -> NtpTimestamp {
-    clock_gettime(ClockId::Realtime).map_or_else(|_| NtpTimestamp::default(), timestamp)
+fn wall_clock() -> Timestamp {
+    clock_gettime(ClockId::Realtime).map_or_else(|_| Timestamp::default(), timestamp)
 }
 
 /// The wait after `failures` failed key exchanges in a row.
@@ -177,13 +181,13 @@ const UNSET_AGAIN: &str = "its certificate was judged before the clock was set; 
 #[derive(Debug)]
 struct Asked {
     /// Its source.
-    source: NtpSource,
+    source: Source,
     /// The socket it is asked on, connected to it.
     socket: UdpSocket,
     /// When its timer runs out.
     timer: Option<Instant>,
     /// When its last request left.
-    sent: NtpTimestamp,
+    sent: Timestamp,
     /// How its certificate was taken: one judged while the clock was not
     /// set is asked again once it is (decision 0207).
     validity: Validity,
@@ -251,7 +255,14 @@ pub struct Synchroniser {
     system_timer: Option<Instant>,
     steered: Option<Steered>,
     socket: PathBuf,
-    status: PathBuf,
+    /// The process's runtime directory, where it leaves the clock set
+    /// for a process of its own started again in the boot (`clock`'s
+    /// `SET`).
+    runtime: PathBuf,
+    /// The time service's interface, served on the socket systemd hands
+    /// the process ([`Synchroniser::serve_on`]); none in a test that
+    /// serves none.
+    interface: Option<Interface>,
     quorum: usize,
     client: Arc<NtsClient>,
     epoch: i64,
@@ -311,7 +322,7 @@ impl Synchroniser {
     /// A synchroniser of the clock by `configuration`, its servers'
     /// operators told by `suffixes`, asking servers over `client`'s TLS and
     /// their names of `resolvers`, steering through the socket at `socket`,
-    /// writing its record at `status`, the kernel's frequency correction
+    /// keeping its runtime state in `context`'s directory, the kernel's frequency correction
     /// being `frequency` now.
     #[must_use]
     pub fn new(
@@ -365,7 +376,8 @@ impl Synchroniser {
             system_timer: None,
             steered: None,
             socket: context.socket.clone(),
-            status: context.status.clone(),
+            runtime: context.runtime.clone(),
+            interface: None,
             quorum,
             client: Arc::new(client),
             epoch: configuration.epoch,
@@ -380,7 +392,8 @@ impl Synchroniser {
 
     /// One round: the key exchanges due started and those done taken in,
     /// the hypervisor read, the timers run, the sockets waited on for at
-    /// most `longest`, what came read, and the record written.
+    /// most `longest` -- the interface's served meanwhile -- and what came
+    /// read.
     pub fn round(
         &mut self,
         hypervisor: &mut dyn Reads,
@@ -391,7 +404,6 @@ impl Synchroniser {
         self.hypervisor(hypervisor, journal);
         self.timers(journal);
         self.waited(longest, journal);
-        self.recorded(journal);
     }
 
     /// Key exchanges started where due, and those done taken in.
@@ -532,7 +544,7 @@ impl Synchroniser {
             source,
             socket,
             timer: None,
-            sent: NtpTimestamp::default(),
+            sent: Timestamp::default(),
             validity: agreed.validity,
         }));
         self.source_actions(index, actions, journal);
@@ -542,7 +554,7 @@ impl Synchroniser {
     fn source_actions(
         &mut self,
         index: usize,
-        actions: Vec<NtpSourceAction>,
+        actions: Vec<SourceAction>,
         journal: &mut dyn Write,
     ) {
         let id = SourceId(u32::try_from(index).unwrap_or(u32::MAX));
@@ -551,14 +563,14 @@ impl Synchroniser {
                 return;
             };
             match action {
-                NtpSourceAction::Send(packet) => {
+                SourceAction::Send(packet) => {
                     asked.sent = wall_clock();
                     if let Err(error) = asked.socket.send(&packet) {
                         self.servers[index].reason = Some(said(&error));
                     }
                 }
-                NtpSourceAction::SetTimer(after) => asked.timer = Some(Instant::now() + after),
-                NtpSourceAction::UpdateSystem(update) => {
+                SourceAction::SetTimer(after) => asked.timer = Some(Instant::now() + after),
+                SourceAction::UpdateSystem(update) => {
                     if update.message.is_some() {
                         self.servers[index].failures = 0;
                     }
@@ -566,7 +578,7 @@ impl Synchroniser {
                     let actions = self.system.handle_source_update(id, update, wall_clock());
                     self.system_actions(actions, journal);
                 }
-                NtpSourceAction::Reset => {
+                SourceAction::Reset => {
                     self.system.handle_source_remove(id);
                     let server = &mut self.servers[index];
                     server.failures = server.failures.saturating_add(1);
@@ -574,7 +586,7 @@ impl Synchroniser {
                     server.standing =
                         Standing::Waiting(Instant::now() + retry_after(server.failures));
                 }
-                NtpSourceAction::Demobilise => {
+                SourceAction::Demobilise => {
                     self.system.handle_source_remove(id);
                     let server = &mut self.servers[index];
                     say(
@@ -628,7 +640,7 @@ impl Synchroniser {
         for action in actions {
             match action {
                 SystemAction::Clock(_)
-                | SystemAction::UpdateSources(KalmanControllerMessage::Step { .. })
+                | SystemAction::UpdateSources(ControllerMessage::Step { .. })
                     if halted.is_some() => {}
                 SystemAction::Clock(action) => {
                     let outcome = self.steer(steered::request(action), journal);
@@ -672,7 +684,7 @@ impl Synchroniser {
                 continue;
             }
             asked.timer = None;
-            let polled = asked.source.handle_timer(NtpInstant::now());
+            let polled = asked.source.handle_timer(MonotonicInstant::now());
             self.polled(index, polled, journal);
         }
         if self.system_timer.is_some_and(|timer| timer <= now) {
@@ -688,7 +700,7 @@ impl Synchroniser {
     fn polled(
         &mut self,
         index: usize,
-        polled: Result<Vec<NtpSourceAction>, atomos_ntp::packet::Error>,
+        polled: Result<Vec<SourceAction>, atomos_ntp::packet::Error>,
         journal: &mut dyn Write,
     ) {
         match polled {
@@ -703,14 +715,17 @@ impl Synchroniser {
                         said(&error)
                     ),
                 );
-                self.source_actions(index, vec![NtpSourceAction::Reset], journal);
+                self.source_actions(index, vec![SourceAction::Reset], journal);
                 self.servers[index].reason = Some(said(&error));
             }
         }
     }
 
     /// The sockets waited on until the next timer, or `longest`, or the word
-    /// to stop ([`Synchroniser::stop_on`]), and what came on them read.
+    /// to stop ([`Synchroniser::stop_on`]), and what came on them read. The
+    /// interface's connections are waited on beside them and served as
+    /// they come ([`Synchroniser::interface_served`]), the wait going on
+    /// for what is left of it: a caller never shortens a round.
     fn waited(&mut self, longest: Duration, journal: &mut dyn Write) {
         let now = Instant::now();
         let mut until = now + longest;
@@ -727,36 +742,73 @@ impl Synchroniser {
         if let Some(guest) = &self.guest {
             until = until.min(guest.next);
         }
-        let (asking, ready): (Vec<usize>, _) = {
-            let (asking, mut descriptors): (Vec<usize>, Vec<PollFd<'_>>) = self
-                .servers
-                .iter()
-                .enumerate()
-                .filter_map(|(index, server)| match &server.standing {
-                    Standing::Asking(asked) => {
-                        Some((index, PollFd::new(&asked.socket, PollFlags::IN)))
-                    }
-                    _ => None,
-                })
-                .unzip();
-            // The word to stop last: `read` takes the servers' alone.
-            if let Some(stop) = &self.stop {
-                descriptors.push(PollFd::new(stop, PollFlags::IN));
-            }
-            let wait = until.saturating_duration_since(now);
-            let timeout = Timespec {
-                tv_sec: i64::try_from(wait.as_secs()).unwrap_or(i64::MAX),
-                tv_nsec: i64::from(wait.subsec_nanos()),
-            };
-            let ready = poll(&mut descriptors, Some(&timeout)).map(|_| {
-                descriptors
+        loop {
+            // A call read whole and not yet answered is served without
+            // waiting.
+            let pending = self.interface.as_ref().is_some_and(Interface::pending);
+            let (asking, own, ready) = {
+                let (asking, mut descriptors): (Vec<usize>, Vec<PollFd<'_>>) = self
+                    .servers
                     .iter()
-                    .map(|descriptor| !descriptor.revents().is_empty())
-                    .collect()
+                    .enumerate()
+                    .filter_map(|(index, server)| match &server.standing {
+                        Standing::Asking(asked) => {
+                            Some((index, PollFd::new(&asked.socket, PollFlags::IN)))
+                        }
+                        _ => None,
+                    })
+                    .unzip();
+                // The word to stop after the servers': `read` takes the
+                // servers' alone; the interface's last.
+                if let Some(stop) = &self.stop {
+                    descriptors.push(PollFd::new(stop, PollFlags::IN));
+                }
+                let own = descriptors.len();
+                let watched = self.interface.as_ref().map_or_default(Interface::watched);
+                descriptors.extend(
+                    watched
+                        .iter()
+                        .map(|(descriptor, events)| PollFd::new(descriptor, *events)),
+                );
+                let wait = if pending {
+                    Duration::ZERO
+                } else {
+                    until.saturating_duration_since(Instant::now())
+                };
+                let timeout = Timespec {
+                    tv_sec: i64::try_from(wait.as_secs()).unwrap_or(i64::MAX),
+                    tv_nsec: i64::from(wait.subsec_nanos()),
+                };
+                let ready = poll(&mut descriptors, Some(&timeout)).map(|_| {
+                    descriptors
+                        .iter()
+                        .map(|descriptor| !descriptor.revents().is_empty())
+                        .collect::<Vec<bool>>()
+                });
+                (asking, own, ready)
+            };
+            // A failed wait serves no caller and is read as failed.
+            let called = ready.as_ref().is_ok_and(|ready| {
+                pending
+                    || ready
+                        .get(own..)
+                        .is_some_and(|callers| callers.contains(&true))
             });
-            (asking, ready)
-        };
-        self.read(&asking, ready, journal);
+            if called {
+                self.interface_served(journal);
+            }
+            let theirs = ready.map(|mut ready| {
+                ready.truncate(own);
+                ready
+            });
+            if theirs
+                .as_ref()
+                .map_or(true, |theirs| theirs.contains(&true))
+                || Instant::now() >= until
+            {
+                return self.read(&asking, theirs, journal);
+            }
+        }
     }
 
     /// What came on the sockets of the servers `asking` that `ready` says
@@ -804,7 +856,7 @@ impl Synchroniser {
         let arrived = received.time.map_or_else(wall_clock, timestamp);
         let actions = asked.source.handle_incoming(
             &datagram[..received.length],
-            NtpInstant::now(),
+            MonotonicInstant::now(),
             asked.sent,
             arrived,
         );
@@ -823,7 +875,7 @@ fn seconds(nanoseconds: i64) -> f64 {
 }
 
 /// `duration` in whole nanoseconds.
-fn nanoseconds(duration: NtpDuration) -> i64 {
+fn nanoseconds(duration: SignedDuration) -> i64 {
     #[expect(
         clippy::cast_possible_truncation,
         reason = "a float cast to an integer saturates in Rust, which is what is wanted"
@@ -834,6 +886,10 @@ fn nanoseconds(duration: NtpDuration) -> i64 {
 
 /// A UDP socket connected to `address`, its datagrams' arrival timed by the
 /// kernel, and the address it sends from.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the address the kernel chose to reach a server from, read from the service's own connected socket -- no port found free (CONTRIBUTING.md §5d rule 37)"
+)]
 fn connected(address: SocketAddr) -> Result<(UdpSocket, IpAddr), std::io::Error> {
     let local: SocketAddr = if address.is_ipv4() {
         (Ipv4Addr::UNSPECIFIED, 0).into()
@@ -916,12 +972,15 @@ pub fn frequency() -> f64 {
 /// ([`stop_signal`]), systemd's word to stop -- over `client`, the key
 /// exchange's TLS client as the machine's store made it
 /// ([`NtsClient::machine`]), the hypervisor's clock read through
-/// `hypervisor` where the configuration says there is one.
+/// `hypervisor` where the configuration says there is one, and the time
+/// service's interface served on `listening`, the socket systemd hands it
+/// as its standard input (`StandardInput=socket`).
 pub fn synchronise(
     context: &Context,
-    (client, stop): (
+    (client, stop, listening): (
         Result<NtsClient, atomos_cryptography::tls::Error>,
         Result<OwnedFd, Errno>,
+        Result<OwnedFd, std::io::Error>,
     ),
     hypervisor: &mut dyn Reads,
     journal: &mut dyn Write,
@@ -958,6 +1017,20 @@ pub fn synchronise(
             return ExitCode::FAILURE;
         }
     };
+    let interface = match listening.map_err(Refused::Unhanded).and_then(listened) {
+        Ok(interface) => interface,
+        Err(error) => {
+            say(
+                journal,
+                Priority::Error,
+                format_args!(
+                    "the time service's interface is not served: {}",
+                    said(&error)
+                ),
+            );
+            return ExitCode::FAILURE;
+        }
+    };
     let mut synchroniser = Synchroniser::new(
         &configuration,
         &suffixes,
@@ -966,6 +1039,7 @@ pub fn synchronise(
         context,
         frequency(),
     );
+    synchroniser.serve_on(interface);
     synchroniser.started(
         crate::kernel::synchronisation(),
         (
@@ -990,11 +1064,15 @@ pub fn synchronise(
             }
         ),
     );
-    // The record written before the first round: a machine with nothing
-    // to keep the clock by -- no server it reaches, no hypervisor's clock
-    // -- waits a whole round's longest before it writes it again, and what
-    // asks meanwhile (`atomos-time status`, the claims) finds the state.
-    synchroniser.recorded(journal);
+    // What it knows published before the first round: a machine with
+    // nothing to keep the clock by -- no server it reaches, no hypervisor's
+    // clock -- waits a whole round's longest before the next, and what asks
+    // meanwhile (`atomos-time status`, the waiter, the claims) is told how
+    // it stands.
+    synchroniser.published(
+        synchroniser.synchronised(crate::kernel::synchronisation()),
+        journal,
+    );
     // The time saved while the clock is synchronised, every minute and as
     // the process stops.
     let mut saver = Saver::new(
@@ -1009,6 +1087,49 @@ pub fn synchronise(
         journal,
     );
     ExitCode::SUCCESS
+}
+
+/// Why the time service's interface is not served.
+#[derive(Debug, thiserror::Error)]
+pub enum Refused {
+    /// systemd handed no descriptor.
+    #[error("systemd handed the process no socket")]
+    Unhanded(#[source] std::io::Error),
+    /// What the kernel said of the descriptor handed.
+    #[error("the descriptor systemd handed")]
+    Socket(#[source] Errno),
+    /// A descriptor that is no listening stream socket of the Unix domain.
+    #[error("the descriptor systemd handed is no listening stream socket of the Unix domain")]
+    Kind,
+    /// The socket could not be made not to wait.
+    #[error("the socket could not be made not to wait")]
+    Blocking(#[source] std::io::Error),
+}
+
+/// The interface's server on `handed`, which systemd hands the process --
+/// held to be a listening stream socket of the Unix domain, as the
+/// interface's socket unit makes it -- answering that the clock is unset
+/// until the first synchronisation is published.
+///
+/// # Errors
+///
+/// [`Refused`].
+pub fn listened(handed: OwnedFd) -> Result<Interface, Refused> {
+    let domain = sockopt::socket_domain(&handed).map_err(Refused::Socket)?;
+    let kind = sockopt::socket_type(&handed).map_err(Refused::Socket)?;
+    let listening = sockopt::socket_is_listening(&handed).map_err(Refused::Socket)?;
+    if domain != AddressFamily::UNIX || kind != SocketType::STREAM || !listening {
+        return Err(Refused::Kind);
+    }
+    Interface::listening(
+        UnixListener::from(handed),
+        Product {
+            name: env!("CARGO_PKG_NAME"),
+            version: atomos_version::STATED,
+        },
+        atomos_time_interface::Synchronisation::default(),
+    )
+    .map_err(Refused::Blocking)
 }
 
 /// The word to stop, systemd's `SIGTERM`, read from a descriptor rather
@@ -1032,7 +1153,6 @@ pub fn stop_signal() -> Result<OwnedFd, Errno> {
 mod tests {
     use std::collections::VecDeque;
     use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, UdpSocket};
-    use std::os::unix::fs::PermissionsExt as _;
     use std::path::{Path, PathBuf};
     use std::process::ExitCode;
     use std::sync::{Arc, Mutex};
@@ -1042,12 +1162,12 @@ mod tests {
     use atomos_cryptography::tls::{
         NtsClient, Server as TlsServer, Uninterrupted, Validity, Window,
     };
-    use atomos_ntp::algorithm::kalman::KalmanControllerMessage;
+    use atomos_ntp::algorithm::kalman::ControllerMessage;
     use atomos_ntp::identifiers::ReferenceId;
-    use atomos_ntp::packet::{self, Answer, NtpLeapIndicator};
-    use atomos_ntp::source::NtpSourceAction;
+    use atomos_ntp::packet::{self, Answer, LeapIndicator};
+    use atomos_ntp::source::SourceAction;
     use atomos_ntp::system::SystemAction;
-    use atomos_ntp::time::{NtpDuration, NtpTimestamp};
+    use atomos_ntp::time::{SignedDuration, Timestamp};
     use atomos_publicsuffix::SuffixList;
     use atomos_syscall::net::{
         AddressFamily, Shutdown, SocketAddrUnix, SocketType, bind, listen, shutdown, socket,
@@ -1056,7 +1176,7 @@ mod tests {
     use atomos_syscall::time::{ClockId, Timespec, clock_gettime};
     use atomos_syscall_process::Errno;
     use atomos_testkit::timeout::Timeout;
-    use atomos_time_record::{State, Status};
+    use atomos_time_interface::{State, Synchronisation};
 
     use super::{
         EXCHANGES_LOOKED_AT_EVERY, FIRST_RETRY, LAST_RETRY, REFUSED_FOR, Standing, Synchroniser,
@@ -1097,7 +1217,8 @@ mod tests {
     pub(super) fn context(directory: &Path) -> Context {
         Context {
             configuration: directory.join("time.yaml"),
-            status: directory.join("status"),
+            runtime: directory.to_owned(),
+            interface: directory.join(atomos_time_interface::INTERFACE),
             socket: directory.join("steer"),
             resolvers: directory.join("resolv.conf"),
             suffixes: PathBuf::from(atomos_publicsuffix::DEBIAN),
@@ -1254,6 +1375,20 @@ mod tests {
         Unread::Unnamed(std::io::Error::from(std::io::ErrorKind::NotFound))
     }
 
+    /// Whether `said` says the clock synchronised.
+    pub(super) fn synchronised_said(said: &Synchronisation) -> bool {
+        said.standing == atomos_time_interface::Standing::Synchronised
+    }
+
+    /// The interface's socket of `context`, bound anew, as systemd hands it.
+    pub(super) fn listening(context: &Context) -> Result<std::os::fd::OwnedFd, std::io::Error> {
+        match std::fs::remove_file(&context.interface) {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(error),
+            _ => {}
+        }
+        std::os::unix::net::UnixListener::bind(&context.interface).map(std::os::fd::OwnedFd::from)
+    }
+
     /// A word to stop that came already: a pipe whose writing end is
     /// closed, readable at once.
     #[expect(
@@ -1289,12 +1424,12 @@ mod tests {
         let at = |tv_sec, tv_nsec| Timespec { tv_sec, tv_nsec };
         assert_eq!(
             timestamp(at(0, 5)),
-            NtpTimestamp::from_seconds_nanoseconds(2_208_988_800, 5)
+            Timestamp::from_seconds_nanoseconds(2_208_988_800, 5)
         );
         // The era turns over in 2036.
         assert_eq!(
             timestamp(at((1 << 32) - 2_208_988_800 + 7, 0)),
-            NtpTimestamp::from_seconds_nanoseconds(7, 0)
+            Timestamp::from_seconds_nanoseconds(7, 0)
         );
     }
 
@@ -1311,8 +1446,11 @@ mod tests {
     #[test]
     fn offsets_convert_between_seconds_and_nanoseconds() {
         assert!((seconds(1_500_000_000) - 1.5).abs() < f64::EPSILON);
-        assert_eq!(nanoseconds(NtpDuration::from_seconds(-0.25)), -250_000_000);
-        assert_eq!(nanoseconds(NtpDuration::ZERO), 0);
+        assert_eq!(
+            nanoseconds(SignedDuration::from_seconds(-0.25)),
+            -250_000_000
+        );
+        assert_eq!(nanoseconds(SignedDuration::ZERO), 0);
     }
 
     #[test]
@@ -1352,7 +1490,7 @@ mod tests {
     /// The request `responder` took, opened with `opening`, answered with
     /// the wall clock's time, sealed with `sealing`, and a cookie.
     pub(super) fn answered(responder: &UdpSocket, opening: &Key, sealing: &Key) {
-        answered_over(responder, (opening, sealing), NtpDuration::ZERO);
+        answered_over(responder, (opening, sealing), SignedDuration::ZERO);
     }
 
     /// [`answered`], its round trip as the client measures it `longer`
@@ -1363,7 +1501,7 @@ mod tests {
     pub(super) fn answered_over(
         responder: &UdpSocket,
         (opening, sealing): (&Key, &Key),
-        longer: NtpDuration,
+        longer: SignedDuration,
     ) {
         let mut datagram = [0_u8; 2048];
         let (length, from) = heard(responder, &mut datagram);
@@ -1373,11 +1511,11 @@ mod tests {
         let answer = request
             .answer(
                 &Answer {
-                    leap: NtpLeapIndicator::NoWarning,
+                    leap: LeapIndicator::NoWarning,
                     stratum: 1,
                     precision: -20,
-                    root_delay: NtpDuration::ZERO,
-                    root_dispersion: NtpDuration::ZERO,
+                    root_delay: SignedDuration::ZERO,
+                    root_dispersion: SignedDuration::ZERO,
                     reference_id: ReferenceId::from_bytes(*b"PTB\0"),
                     reference_timestamp: now,
                     receive: now + longer / 2,
@@ -1402,11 +1540,11 @@ mod tests {
         let answer = request
             .answer(
                 &Answer {
-                    leap: NtpLeapIndicator::NoWarning,
+                    leap: LeapIndicator::NoWarning,
                     stratum: 2,
                     precision: -20,
-                    root_delay: NtpDuration::ZERO,
-                    root_dispersion: NtpDuration::ZERO,
+                    root_delay: SignedDuration::ZERO,
+                    root_dispersion: SignedDuration::ZERO,
                     reference_id: ReferenceId::of_address(from.ip()),
                     reference_timestamp: now,
                     receive: now,
@@ -1422,7 +1560,9 @@ mod tests {
     /// A responder on a port of the loopback, bound to port 0 and held.
     pub(super) fn responder() -> (UdpSocket, SocketAddr) {
         let socket = UdpSocket::bind(("127.0.0.1", 0)).expect("a port of the loopback");
-        let address = socket.local_addr().expect("its address");
+        let address = atomos_testkit::port::Port::of_datagrams(&socket)
+            .expect("its port")
+            .address();
         (socket, address)
     }
 
@@ -1564,7 +1704,9 @@ mod tests {
         ] {
             let directory = tempfile::tempdir().expect("a directory");
             let responder = UdpSocket::bind((loopback, 0)).expect("a port of the loopback");
-            let address = responder.local_addr().expect("its address");
+            let address = atomos_testkit::port::Port::of_datagrams(&responder)
+                .expect("its port")
+                .address();
             let mut journal = Vec::new();
             let mut synchroniser = synchroniser(&["localhost"], false, directory.path());
             let (agreed, opening, sealing) = agreed(8);
@@ -1577,7 +1719,7 @@ mod tests {
                 answered_by_a_follower(&responder, &opening, &sealing);
                 synchroniser.waited(Timeout::Answer.duration(), &mut journal);
             }
-            let status = synchroniser.status();
+            let status = synchroniser.known();
             let source = &status.sources[0];
             assert_eq!(source.state, State::Unsynchronised, "{loopback}");
             assert_eq!(
@@ -1620,16 +1762,16 @@ mod tests {
                 synchroniser.timers(&mut journal);
                 answered(&responder, &opening, &sealing);
                 synchroniser.waited(Timeout::Answer.duration(), &mut journal);
-                let measured = synchroniser.status();
+                let measured = synchroniser.known();
                 // A step of the clock is told to the server asked -- and to no
                 // other -- whose offset moves with it.
                 synchroniser.system_actions(
-                    vec![SystemAction::UpdateSources(KalmanControllerMessage::Step {
+                    vec![SystemAction::UpdateSources(ControllerMessage::Step {
                         steer: 1.0,
                     })],
                     &mut journal,
                 );
-                let stepped = synchroniser.status();
+                let stepped = synchroniser.known();
                 assert_eq!(stepped.sources[1].offset, None);
                 let moved = stepped.sources[0].offset.expect("an offset")
                     - measured.sources[0].offset.expect("an offset");
@@ -1644,7 +1786,7 @@ mod tests {
                     let mut datagram = [0_u8; 2048];
                     heard(&responder, &mut datagram);
                 }
-                let silent = synchroniser.status();
+                let silent = synchroniser.known();
                 // And the ninth time, the session is given up.
                 timed_out(&mut synchroniser, 0);
                 synchroniser.timers(&mut journal);
@@ -1665,7 +1807,7 @@ mod tests {
         );
         // Measured, and outvoted for want of the known operator's agreement.
         assert_eq!(source.state, State::Outvoted);
-        assert!(!measured.synchronised);
+        assert!(!synchronised_said(&measured));
         // The responder answers with the wall clock: nothing between them
         // but the loopback's moment.
         let offset = source.offset.expect("an offset measured");
@@ -1707,9 +1849,9 @@ mod tests {
             synchroniser.servers[0].standing,
             Standing::Asking(_)
         ));
-        assert_eq!(synchroniser.status().sources[0].offset, Some(0));
+        assert_eq!(synchroniser.known().sources[0].offset, Some(0));
         // Never answered, it is unreached.
-        assert_eq!(synchroniser.status().sources[0].state, State::Unreached);
+        assert_eq!(synchroniser.known().sources[0].state, State::Unreached);
     }
 
     #[test]
@@ -1726,8 +1868,8 @@ mod tests {
         synchroniser.source_actions(
             0,
             vec![
-                NtpSourceAction::Demobilise,
-                NtpSourceAction::SetTimer(std::time::Duration::ZERO),
+                SourceAction::Demobilise,
+                SourceAction::SetTimer(std::time::Duration::ZERO),
             ],
             &mut journal,
         );
@@ -1768,7 +1910,7 @@ mod tests {
         drop(responder);
         synchroniser.asking(0, agreed(8).0, address, &mut journal);
         for _ in 0..2 {
-            synchroniser.source_actions(0, vec![NtpSourceAction::Send(vec![0; 48])], &mut journal);
+            synchroniser.source_actions(0, vec![SourceAction::Send(vec![0; 48])], &mut journal);
         }
         assert!(
             synchroniser.servers[0]
@@ -1785,7 +1927,12 @@ mod tests {
         let Standing::Asking(asked) = &synchroniser.servers[0].standing else {
             panic!("not asked");
         };
-        assert!(asked.socket.local_addr().expect("bound").is_ipv6());
+        assert!(
+            atomos_testkit::port::Port::of_datagrams(&asked.socket)
+                .expect("bound")
+                .address()
+                .is_ipv6()
+        );
 
         // An address no socket may be connected to: later, too.
         let broadcast: SocketAddr = ([255, 255, 255, 255], 123).into();
@@ -1826,8 +1973,8 @@ mod tests {
             lines.contains("no keys agreed with 127.0.0.1, asked again in 4 s"),
             "{lines}"
         );
-        let status = synchroniser.status();
-        assert!(!status.synchronised);
+        let status = synchroniser.known();
+        assert!(!synchronised_said(&status));
         assert!(
             status
                 .sources
@@ -1844,15 +1991,6 @@ mod tests {
                 .iter()
                 .all(|source| source.operator.is_none())
         );
-        // The record was written as the round ended.
-        let written = std::fs::read_to_string(directory.path().join("status")).expect("the record");
-        assert_eq!(Status::read(&written).expect("a record"), status);
-        // Everyone's to read, whatever the process's umask.
-        let mode = std::fs::metadata(directory.path().join("status"))
-            .expect("the record")
-            .permissions()
-            .mode();
-        assert_eq!(mode & 0o777, 0o644);
     }
 
     #[test]
@@ -1889,7 +2027,11 @@ mod tests {
         assert_eq!(
             synchronise(
                 &context,
-                (Err(atomos_cryptography::tls::Error::Rootless), stopped()),
+                (
+                    Err(atomos_cryptography::tls::Error::Rootless),
+                    stopped(),
+                    listening(&context),
+                ),
                 &mut Prepared(VecDeque::new()),
                 &mut journal,
             ),
@@ -1912,7 +2054,7 @@ mod tests {
         assert_eq!(
             synchronise(
                 &context,
-                (NtsClient::machine(), stopped()),
+                (NtsClient::machine(), stopped(), listening(&context)),
                 &mut hypervisor,
                 &mut journal,
             ),
@@ -1928,7 +2070,7 @@ mod tests {
         assert_eq!(
             synchronise(
                 &listless,
-                (NtsClient::machine(), stopped()),
+                (NtsClient::machine(), stopped(), listening(&context)),
                 &mut hypervisor,
                 &mut journal,
             ),
@@ -1950,7 +2092,7 @@ mod tests {
         assert_eq!(
             synchronise(
                 &context,
-                (NtsClient::machine(), stopped()),
+                (NtsClient::machine(), stopped(), listening(&context)),
                 &mut hypervisor,
                 &mut journal,
             ),
@@ -1985,7 +2127,7 @@ mod tests {
         assert_eq!(
             synchronise(
                 &context,
-                (NtsClient::machine(), Ok(stop.into())),
+                (NtsClient::machine(), Ok(stop.into()), listening(&context)),
                 &mut hypervisor,
                 &mut journal,
             ),
@@ -1999,37 +2141,145 @@ mod tests {
     }
 
     #[test]
-    fn the_record_is_there_from_the_start_with_nothing_to_keep_the_clock_by() {
+    fn the_interface_answers_from_the_start_with_nothing_to_keep_the_clock_by() {
         // Requirement: `atomos-time status` answers from the moment the
         // time service runs (the claim `time:kept`) -- on a machine with no
         // server it reaches and no hypervisor's clock, whose first round
         // waits `LAST_RETRY`, as anywhere: the installed machines of the
         // QEMU tier, on a network the internet is not on (2026-12-23).
-        // Technique: a boundary -- no source at all, and no round. Oracle:
-        // the record read back, unsynchronised and of no source.
+        // Technique: a boundary -- no source at all, the first round's
+        // wait. Oracle: the interface's answer, asked while the round
+        // waits: nothing can set this clock, and no source.
         let directory = tempfile::tempdir().expect("a directory");
         let context = context(directory.path());
         std::fs::write(&context.configuration, configuration(&[], false).written())
             .expect("written");
+        let (stop, mut stopping) = std::io::pipe().expect("a pipe");
         let mut journal = Vec::new();
-        assert_eq!(
-            synchronise(
-                &context,
-                (NtsClient::machine(), stopped()),
-                &mut Prepared(VecDeque::new()),
-                &mut journal,
-            ),
-            ExitCode::SUCCESS
-        );
-        let written = std::fs::read_to_string(&context.status).unwrap_or_else(|error| {
-            panic!(
-                "no record: {}\n{}",
-                atomos_error::said(&error),
-                said(&journal)
-            )
+        let (code, asked) = std::thread::scope(|scope| {
+            let listener = listening(&context);
+            let running = scope.spawn(|| {
+                synchronise(
+                    &context,
+                    (NtsClient::machine(), Ok(stop.into()), listener),
+                    &mut Prepared(VecDeque::new()),
+                    &mut journal,
+                )
+            });
+            let asked = atomos_time_interface::client::Client::connect(&context.interface)
+                .and_then(|mut client| client.status(Timeout::Answer.duration()));
+            std::io::Write::write_all(&mut stopping, b"x").expect("the word to stop");
+            (running.join().expect("ran"), asked)
         });
-        let status = Status::read(&written).expect("a record");
-        assert!(!status.synchronised, "{written}");
-        assert!(status.sources.is_empty(), "{written}");
+        assert_eq!(code, ExitCode::SUCCESS, "{}", said(&journal));
+        let asked = asked
+            .unwrap_or_else(|error| panic!("{}\n{}", atomos_error::said(&error), said(&journal)));
+        assert_eq!(
+            asked.standing,
+            atomos_time_interface::Standing::Unsettable {
+                reason: "no server to ask, and no hypervisor's clock".to_owned()
+            }
+        );
+        assert!(asked.sources.is_empty(), "{asked:?}");
+    }
+
+    #[test]
+    fn a_descriptor_that_is_no_listening_unix_stream_socket_serves_no_interface() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let context = context(directory.path());
+        std::fs::write(&context.configuration, configuration(&[], false).written())
+            .expect("written");
+        let (reading, _) = std::io::pipe().expect("a pipe");
+        let datagrams = std::net::UdpSocket::bind(("127.0.0.1", 0)).expect("a socket");
+        let unlistened = socket(AddressFamily::UNIX, SocketType::STREAM, None).expect("a socket");
+        for (handed, why) in [
+            (
+                Err(std::io::Error::from(std::io::ErrorKind::NotFound)),
+                "systemd handed the process no socket",
+            ),
+            (Ok(reading.into()), "the descriptor systemd handed: "),
+            (
+                Ok(datagrams.into()),
+                "the descriptor systemd handed is no listening stream socket",
+            ),
+            (
+                Ok(unlistened),
+                "the descriptor systemd handed is no listening stream socket",
+            ),
+        ] {
+            let mut journal = Vec::new();
+            assert_eq!(
+                synchronise(
+                    &context,
+                    (NtsClient::machine(), stopped(), handed),
+                    &mut Prepared(VecDeque::new()),
+                    &mut journal,
+                ),
+                ExitCode::FAILURE
+            );
+            let lines = said(&journal);
+            assert!(
+                lines.contains("<3>atomos-time: the time service's interface is not served: ")
+                    && lines.contains(why),
+                "{lines}"
+            );
+        }
+    }
+
+    /// Requirement: the brief of D-20261224-1329-4 -- the interface's
+    /// callers are served in the synchroniser's own wait, a call read
+    /// whole and not yet answered without waiting again. Technique: one
+    /// connection sending more calls at once than are read at a time,
+    /// made before the synchroniser waits. Oracle: an answer to each call.
+    #[test]
+    fn calls_beyond_those_read_at_a_time_are_answered_within_the_wait() {
+        use std::io::{Read, Write};
+
+        use atomos_time_interface::server::{Product, Server};
+
+        let directory = tempfile::tempdir().expect("a directory");
+        let context = context(directory.path());
+        let mut synchroniser = synchroniser(&[], false, directory.path());
+        synchroniser.serve_on(
+            Server::listening(
+                std::os::unix::net::UnixListener::from(listening(&context).expect("bound")),
+                Product {
+                    name: "atomos-time",
+                    version: "0",
+                },
+                Synchronisation::default(),
+            )
+            .expect("served"),
+        );
+        let calls = atomos_time_interface::server::CALLS + 1;
+        let mut caller =
+            std::os::unix::net::UnixStream::connect(&context.interface).expect("connected");
+        let call = format!("{{\"method\":\"{}\"}}\0", atomos_time_interface::STATUS);
+        caller
+            .write_all(call.repeat(calls).as_bytes())
+            .expect("sent");
+        // The word to stop said once every answer came: the wait ends.
+        let (stop, stopping) = std::io::pipe().expect("a pipe");
+        synchroniser.stop = Some(stop.into());
+        let answering = std::thread::spawn(move || {
+            let mut answers = 0;
+            let mut byte = [0_u8; 1];
+            while answers < calls {
+                caller.read_exact(&mut byte).expect("answered");
+                if byte[0] == 0 {
+                    answers += 1;
+                }
+            }
+            drop(stopping);
+            answers
+        });
+        let mut journal = Vec::new();
+        let deadline = Instant::now() + Timeout::Answer.duration();
+        while !answering.is_finished() {
+            assert!(Instant::now() < deadline, "not answered in time");
+            synchroniser.waited(Timeout::Answer.duration(), &mut journal);
+        }
+        assert_eq!(answering.join().expect("answered"), calls);
+        assert_eq!(said(&journal), "");
     }
 }

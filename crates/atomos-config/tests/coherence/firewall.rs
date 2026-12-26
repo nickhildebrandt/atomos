@@ -56,6 +56,7 @@ fn fw(body: &str) -> String {
     format!("{LAN_AND_UPLINK}firewall:\n{indented}")
 }
 
+/// Verifies: REQ-FIREWALL-59, REQ-FIREWALL-61. Technique: partition. Oracle: specification.
 #[test]
 fn a_plain_route_is_accepted() {
     accepts_on(
@@ -64,6 +65,7 @@ fn a_plain_route_is_accepted() {
     );
 }
 
+/// Verifies: REQ-FIREWALL-59. Technique: partition. Oracle: specification.
 #[test]
 fn a_route_naming_an_undeclared_network_is_refused() {
     let c = expect_contradiction_on(
@@ -74,6 +76,7 @@ fn a_route_naming_an_undeclared_network_is_refused() {
     assert!(c.remedy.contains("private, external"), "{}", c.remedy);
 }
 
+/// Verifies: REQ-FIREWALL-60. Technique: partition. Oracle: specification.
 #[test]
 fn a_route_from_a_network_the_internet_reaches_into_is_refused() {
     // The internet reaches services, never a network (Q-336): a route
@@ -117,6 +120,7 @@ fn routed_out_by_two_ways(routes: &str) -> String {
     )
 }
 
+/// Verifies: REQ-FIREWALL-63. Technique: decision-table. Oracle: specification.
 #[test]
 fn a_route_out_by_one_of_several_ways_out_and_not_the_next_is_refused() {
     // Its traffic leaves by whichever way out is taken: routed to the fibre
@@ -152,6 +156,7 @@ fn a_route_out_by_one_of_several_ways_out_and_not_the_next_is_refused() {
     );
 }
 
+/// Verifies: REQ-FIREWALL-61. Technique: partition. Oracle: specification.
 #[test]
 fn a_route_to_itself_is_refused_with_what_holds_within_its_network() {
     // Verifies: Q-492 (a network's clients kept apart by default), the
@@ -196,6 +201,7 @@ fn a_route_to_itself_is_refused_with_what_holds_within_its_network() {
     );
 }
 
+/// Verifies: REQ-FIREWALL-61. Technique: partition. Oracle: specification.
 #[test]
 fn the_same_permission_twice_is_refused() {
     let c = expect_contradiction_on(
@@ -211,6 +217,7 @@ fn the_same_permission_twice_is_refused() {
     assert!(c.problem.contains("permitted twice"), "{}", c.problem);
 }
 
+/// Verifies: REQ-FIREWALL-61. Technique: partition. Oracle: specification.
 #[test]
 fn a_port_twice_in_one_entry_is_refused() {
     // Written differently, the same port: nftables would carry it once, and
@@ -232,6 +239,7 @@ fn a_port_twice_in_one_entry_is_refused() {
     );
 }
 
+/// Verifies: REQ-FIREWALL-61. Technique: partition. Oracle: specification.
 #[test]
 fn an_entry_that_carries_every_port_of_another_is_the_same_permission_twice() {
     let c = expect_contradiction_on(
@@ -276,6 +284,7 @@ fn the_same_pair_on_other_ports_is_one_entry_and_said_to_be() {
     assert!(!c.problem.contains("twice"), "{}", c.problem);
 }
 
+/// Verifies: REQ-FIREWALL-61. Technique: decision-table. Oracle: specification.
 #[test]
 fn an_entry_for_every_port_beside_one_for_some_permits_them_twice() {
     // The same pair twice, once on every port and once on one: the one
@@ -312,6 +321,7 @@ fn a_port_number_is_just_a_number() {
     }
 }
 
+/// Verifies: REQ-FIREWALL-62. Technique: partition. Oracle: specification.
 #[test]
 fn a_machine_that_runs_no_network_cannot_route() {
     let c = expect_contradiction_on(
@@ -334,6 +344,7 @@ fn a_machine_that_runs_no_network_cannot_route() {
     assert!(c.remedy.contains("role: provider"), "{}", c.remedy);
 }
 
+/// Verifies: REQ-FIREWALL-60, REQ-FIREWALL-62. Technique: partition. Oracle: specification.
 #[test]
 fn a_full_router_configuration_is_accepted() {
     let project = indoc! {"
@@ -371,6 +382,7 @@ fn a_full_router_configuration_is_accepted() {
     );
 }
 
+/// Verifies: REQ-FIREWALL-59. Technique: partition. Oracle: specification.
 #[test]
 fn a_firewall_route_with_no_networks_at_all_says_so() {
     let c = expect_contradiction(indoc! {"
@@ -399,6 +411,7 @@ fn routed_out() -> String {
     fw("routes:\n  - from: private\n    to: external\n")
 }
 
+/// Verifies: REQ-FIREWALL-52. Technique: decision-table. Oracle: specification.
 #[test]
 fn a_network_s_rate_holds_what_the_routes_from_it_carry() {
     for (lines, field) in [
@@ -429,6 +442,7 @@ fn a_network_s_rate_holds_what_the_routes_from_it_carry() {
     }
 }
 
+/// Verifies: REQ-FIREWALL-54. Technique: decision-table. Oracle: specification.
 #[test]
 fn a_network_s_ceilings_hold_what_its_clients_start_through_this_machine() {
     let ceilings = "    connections:\n      concurrent: 64\n";

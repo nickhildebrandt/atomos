@@ -17,6 +17,7 @@ use std::io::{Read as _, Write as _};
 use std::net::Shutdown;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -28,6 +29,7 @@ use atomos_vault::Vault;
 use crate::credentials::Table;
 use crate::runtime::Kept;
 use crate::say;
+use crate::serving::going_on;
 
 /// Where a unit hands the keyring something to keep.
 pub const SOCKET: &str = "/run/atomos-keyring/keep";
@@ -55,11 +57,12 @@ pub struct Keeper {
     pub processes: PathBuf,
 }
 
-/// Answers whoever connects to `listener` for as long as it is there, each
-/// in turn, each read and write waiting no longer than `PATIENCE`, which
-/// no signal ends sooner. A connection that could not be accepted is waited
-/// out and said as [`atomos_journal::accepting`] has it.
-pub fn serve(listener: &UnixListener, keeper: &Keeper) {
+/// Answers whoever connects to `listener` until `stop` is set, each in turn,
+/// each read and write waiting no longer than `PATIENCE`, which no signal
+/// ends sooner; [`crate::serving::Serving`] sets it and wakes the loop. A
+/// connection that could not be accepted is waited out and said as
+/// [`atomos_journal::accepting`] has it.
+pub fn serve(listener: &UnixListener, keeper: &Keeper, stop: &AtomicBool) {
     #[expect(
         clippy::disallowed_methods,
         reason = "a failed accept's backoff (atomos_journal::accepting): the descriptor or the \
@@ -68,6 +71,7 @@ pub fn serve(listener: &UnixListener, keeper: &Keeper) {
     serve_from(
         listener
             .incoming()
+            .take_while(|_| going_on(stop))
             .map(|stream| stream.map(|stream| Uninterrupted::new(stream, PATIENCE))),
         |mut stream| answer(&mut stream, keeper),
         std::thread::sleep,
@@ -307,6 +311,13 @@ mod tests {
 
     use super::{handed_over, serve_from};
 
+    /// Partition of a keyring gone wrong: one that never reads, one that
+    /// reads all and never answers, against the bound under test (50 ms).
+    /// Oracle: [`handed_over`]'s contract -- its writes are bounded as its
+    /// read is, and either wait past the bound ends as a timeout that says
+    /// which. The bound is held by its cause, never by how soon it came
+    /// (§5d rule 45): the keyring's end of each pair neither reads nor
+    /// writes, so no load can make anything taken or answered within it.
     #[test]
     fn a_keyring_that_takes_nothing_or_answers_nothing_is_waited_for_within_the_bound() {
         let within = Duration::from_millis(50);

@@ -508,7 +508,7 @@ mod tests {
         Rootfs::seeded(entries).expect("a tree")
     }
 
-    /// Verifies: REQ-SEC-3. Technique: partition. Oracle: specification.
+    /// Verifies: REQ-PERM-43, REQ-SEC-3. Technique: partition. Oracle: specification.
     #[test]
     fn a_file_as_its_package_says_is_not_named_and_one_otherwise_is() {
         // A package's set-user-ID file is as its package says without the
@@ -558,7 +558,7 @@ mod tests {
         assert!(unlike.iter().all(|unlike| unlike.package == "dbus"));
     }
 
-    /// Verifies: REQ-SEC-3. Technique: partition. Oracle: specification.
+    /// Verifies: REQ-PERM-43, REQ-SEC-3. Technique: partition, syntax. Oracle: specification.
     #[test]
     fn statoverride_is_believed_a_diversion_followed_and_an_unknown_name_is_its_id() {
         // dbus's script makes its helper 4754 by `dpkg-statoverride`: its
@@ -646,6 +646,7 @@ mod tests {
         ])
     }
 
+    /// Verifies: REQ-PERM-43. Technique: partition. Oracle: specification.
     #[test]
     fn the_packages_behind_the_paths_are_named_as_apt_names_their_files() {
         let paths = |paths: &[&str]| paths.iter().map(|path| (*path).to_owned()).collect();
@@ -672,8 +673,8 @@ mod tests {
         );
     }
 
-    /// Technique: an invalid input at the reader's boundary; oracle: Debian
-    /// Policy 5.1, which a line of no field and no continuation breaks.
+    /// Verifies: REQ-PERM-43. Technique: syntax, fault-injection. Oracle: specification
+    /// (Debian Policy 5.1, which a line of no field and no continuation breaks).
     #[test]
     fn a_database_that_does_not_read_is_refused_rather_than_read_as_empty() {
         let image = image(&[(
@@ -711,6 +712,7 @@ mod tests {
         .expect("a kept table")
     }
 
+    /// Verifies: REQ-PERM-43. Technique: decision-table, fault-injection. Oracle: specification.
     #[test]
     fn a_package_the_step_did_not_install_and_whose_deb_is_not_there_is_an_earlier_step_s() {
         let temporary = cache("base");
@@ -733,6 +735,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-PERM-43. Technique: decision-table, fault-injection. Oracle: specification.
     #[test]
     fn a_package_the_step_installed_is_held_to_a_deb_a_verified_index_names() {
         let temporary = cache("verified");
@@ -783,6 +786,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-PERM-44. Technique: partition. Oracle: specification.
     #[test]
     fn what_is_unlike_its_package_is_said_one_after_the_other() {
         let unlike = |package: &str, path: &str, what: &str| Unlike {

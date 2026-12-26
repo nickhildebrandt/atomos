@@ -138,15 +138,23 @@ fn a_daemon_that_closes_ends_the_attempt() {
     failed_closed(&mut rig, "the login daemon's connection failed");
 }
 
+/// Fault injection, a daemon that answers past the greeter's bound; oracle
+/// the claim "fail closed" (the module's): the attempt ends as
+/// [`failed_closed`] holds, and a reply that comes after the end is not
+/// read.
 fn a_daemon_that_answers_late_ends_the_attempt() {
     let mut rig = Rig::within(Duration::from_millis(300));
     rig.list(&crate::fakes::people());
     rig.choose(0);
     rig.peer.expect("Begin", &json!({"account": "alice"}));
     failed_closed(&mut rig, "the login daemon did not answer within 300ms");
-    // What comes after the end is not read.
+    // What comes after the end is not read. The reply is in the greeter's
+    // socket when the write returns (a socket pair queues it on the other
+    // end before `write` comes back), so a read of the greeter's still on
+    // the main context is ready now and is run by the settling: nothing a
+    // while could add.
     rig.peer.reply(&password());
-    for_a_while(Duration::from_millis(50));
+    settled();
     assert_eq!(rig.message(), "Authentication error");
 }
 

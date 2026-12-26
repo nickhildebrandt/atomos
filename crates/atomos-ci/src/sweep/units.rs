@@ -387,7 +387,6 @@ pub fn incremental_states(profile: &Path, machine: &dyn Machine) -> Vec<State> {
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeSet;
-    use std::os::unix::fs::PermissionsExt;
 
     use super::{
         canonical, crates_of, former_build, incremental_states, is_hash, listing, session, slot_of,
@@ -471,9 +470,9 @@ mod tests {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let closed = directory.path().join("closed");
         std::fs::create_dir_all(closed.join("inside")).expect("made");
-        std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o000)).expect("closed");
+        atomos_testkit::mode::set(&closed, 0o000).expect("closed");
         let listed = listing(&closed);
-        std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o700)).expect("opened");
+        atomos_testkit::mode::set(&closed, 0o700).expect("opened");
         assert_eq!(listed, Vec::<String>::new());
         assert_eq!(listing(&closed), ["inside"]);
     }

@@ -378,6 +378,23 @@ fn a_served_lease_is_read_with_its_name_or_without() {
             },
         ])
     );
+    // A client's own name is one the network's domain completes (RFC 2132
+    // section 3.14): a number is one too.
+    assert_eq!(
+        request(
+            "Ingest",
+            json!({ "facts": [served_fields(json!({ "hostname": "12345" }))] })
+        ),
+        Request::Ingest(vec![Fact::ServedLease {
+            network: name("lan"),
+            address: Ipv4Addr::new(192, 168, 10, 50),
+            served: Served {
+                hardware: Hardware([2, 0, 0, 0, 0, 1]),
+                hostname: Some("12345".to_owned()),
+                expires: 1_800_003_600,
+            },
+        }])
+    );
 }
 
 #[test]

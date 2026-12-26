@@ -1,0 +1,1 @@
+quiet usbcore.authorized_default=0 usbhid.quirks=xàb usbcore.q="a b" usbcore.r=1�usbcore.-- usbcore.x="a"b" usb-core.s -- usbcore.t

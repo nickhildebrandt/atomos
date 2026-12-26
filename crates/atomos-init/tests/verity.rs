@@ -6,6 +6,8 @@
 
 use atomos_image::verity;
 
+/// Verifies: REQ-BOOT-50, REQ-BOOT-54. Technique: partition. Oracle: relation (a round trip
+/// with the build's writer).
 #[test]
 fn what_the_build_writes_on_the_command_line_is_the_root_atomos_init_reads() {
     let image: Vec<u8> = (0..200 * verity::BLOCK)
@@ -43,6 +45,8 @@ fn what_the_build_writes_on_the_command_line_is_the_root_atomos_init_reads() {
     );
 }
 
+/// Verifies: REQ-BOOT-5, REQ-BOOT-49. Technique: partition. Oracle: specification.
+///
 /// Where the system comes from is the signed command line's to say: a line
 /// naming a verified root is read through dm-verity or not at all, and one
 /// naming none starts nothing -- there is no other place a system is
@@ -76,7 +80,10 @@ fn the_signed_command_line_alone_says_where_the_system_comes_from() {
     );
 }
 
-/// Boundary value of the image's size (decision 0061): an image of one
+/// Verifies: REQ-BOOT-49, REQ-BOOT-54. Technique: boundary. Oracle: specification (a tree
+/// of no block, the parity where the tree would begin).
+///
+/// The image's smallest size (decision 0061): an image of one
 /// block has a tree of none -- its root hash is that block's digest, and
 /// the parity begins where the tree would -- and the line the build writes
 /// for it is read as its root, as dm-verity takes it.

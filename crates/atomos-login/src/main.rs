@@ -8,7 +8,8 @@
 //! kernel's word on the process at the other end -- and keeps every
 //! account's failed attempts in the file `--attempts` names. Its unit
 //! names both: the socket in its runtime directory, the file in its state
-//! directory. It reads the persons from `/etc/passwd`, authenticates
+//! directory. It asks systemd's user database for the persons (decision
+//! 0317), authenticates
 //! through `/etc/pam.d/atomos-login`, and asks systemd on the system bus
 //! to start a person's session. It runs until SIGTERM or SIGINT, then
 //! ends with 0.
@@ -32,7 +33,6 @@ use std::os::unix::fs::PermissionsExt as _;
 use std::os::unix::net::UnixListener;
 use std::path::PathBuf;
 use std::process::ExitCode;
-use std::sync::atomic::AtomicUsize;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 
@@ -40,6 +40,7 @@ use atomos_dbus::address::SYSTEM_BUS;
 use atomos_journal::Priority;
 use atomos_journal::notify::{Supervisor as _, Systemd};
 use atomos_login::caller;
+use atomos_login::places::Places;
 use atomos_login::say;
 use atomos_login::server::{self, Daemon};
 use atomos_login::session::Systemd as Sessions;
@@ -49,9 +50,7 @@ use atomos_password_policy::throttle::{Throttle, Unread};
 use atomos_peer::Roots;
 use atomos_syscall::process::{self, SignalSet};
 use atomos_syscall_process::process::Signal;
-
-/// The accounts.
-const PASSWD: &str = "/etc/passwd";
+use atomos_user_database::Database;
 
 /// How long a person's answer to a prompt is waited for: typing a new
 /// password twice included.
@@ -172,6 +171,11 @@ fn bound(path: &PathBuf) -> Result<UnixListener, Error> {
         _ => {}
     }
     let listener = UnixListener::bind(path).map_err(failed)?;
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the helper's socket is open to every account, which connect(2) asks write \
+                  permission for"
+    )]
     std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o666)).map_err(failed)?;
     Ok(listener)
 }
@@ -203,7 +207,7 @@ fn run(socket: &PathBuf, attempts: &std::path::Path) -> Result<(), Error> {
     }
     let hush = server::Hush::default();
     let daemon = Arc::new(Daemon {
-        passwd: PathBuf::from(PASSWD),
+        accounts: server::Lookup::new(Database::machine()),
         confdir: None,
         throttle: Mutex::new(throttle),
         list,
@@ -213,17 +217,11 @@ fn run(socket: &PathBuf, attempts: &std::path::Path) -> Result<(), Error> {
         clock: now,
         answer_within: ANSWER_WITHIN,
         step_within: STEP_WITHIN,
-        identify: Box::new(move |stream, people, greeter| {
-            server::identified(
-                stream,
-                people,
-                greeter,
-                (&Roots::machine(), caller::ROOT),
-                &hush,
-            )
+        identify: Box::new(move |stream, listed| {
+            server::identified(stream, listed, (&Roots::machine(), caller::ROOT), &hush)
         }),
-        served: AtomicUsize::new(0),
-        running: Arc::default(),
+        served: Places::new(),
+        running: Arc::new(Places::new()),
     });
     std::thread::Builder::new()
         .name("accept".to_owned())

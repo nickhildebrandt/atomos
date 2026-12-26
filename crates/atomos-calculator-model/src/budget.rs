@@ -232,6 +232,8 @@ impl Budget {
     ///
     /// The evaluation timed out (upstream's word for a cancellation too).
     pub fn check(&self) -> Result<(), Error> {
+        // Ordering: Relaxed -- a cancel flag that is only polled and publishes no data; on
+        // seeing it the evaluation stops and reads nothing the canceller wrote before it.
         let cancelled = self
             .cancelled
             .as_ref()

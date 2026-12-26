@@ -212,5 +212,6 @@ pidfd.
   the match rule found two rules of one meaning unequal by the order of
   their arguments; the rule's arguments are one ordered map since.
 - **The keyring's own tests**, on a bus of the test's own with a NetworkManager and a
-  systemd played through `atomos-dbus`, and `tests/linked.rs`, which holds
-  the keyring to libc, OpenSSL and libgcc alone.
+  systemd played through `atomos-dbus`, and its crate's `libraries`
+  (decision 0039's Later, 2026-12-24), which holds the keyring to libc,
+  OpenSSL and libgcc alone.

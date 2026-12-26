@@ -50,6 +50,10 @@ impl Reading {
 pub(crate) struct Read {
     /// The configuration itself, its variables put in and checked.
     pub(crate) config: atomos_config::schema::Config,
+    /// What it binds itself -- its bonds and the networks it puts on a
+    /// socket -- as settings of its own, held to the settings' rules as it
+    /// was read; none where it binds nothing.
+    pub(crate) own: Option<atomos_settings::Settings>,
     /// Every variable it was read with -- its project's, then its own -- and
     /// where each value came from.
     pub(crate) variables: Vec<atomos_engine::variables::Filled>,
@@ -278,8 +282,9 @@ pub(crate) fn located(named: Option<&Path>) -> Result<Located, Error> {
         Some(named) if named.file_name() == Some(atomos_config::project::FILE.as_ref()) => {
             (named.to_owned(), Only::Every)
         }
-        // An image built already is booted as it is, whatever is beside it.
-        Some(named) if named.is_file() && !configuration(named)? => {
+        // An image built already -- a file, or a device that holds one -- is
+        // booted as it is, whatever is beside it.
+        Some(named) if named.exists() && !configuration(named)? => {
             return Ok(Located::alone(Place::File(named.to_owned())));
         }
         // A machine's file is read as the project beside it reads it: alone,
@@ -290,7 +295,7 @@ pub(crate) fn located(named: Option<&Path>) -> Result<Located, Error> {
                 named.file_name().and_then(|file| file.to_str()),
             ) {
                 (Some(project), Some(file)) => (project, Only::DescribedIn(file.to_owned())),
-                _ => return alone(named).map(Located::alone),
+                _ => return Err(alone(named)),
             }
         }
         Some(machine) => match (project_in(Path::new(".")), machine.to_str()) {
@@ -421,20 +426,21 @@ fn configuration(named: &Path) -> Result<bool, Error> {
     Ok(crate::testing::a_configuration(&start))
 }
 
-/// A file named with no project beside it: an image, which a test boots as
-/// it is -- or a configuration, which is refused, as every machine is one of
-/// a project (Q-271).
-fn alone(named: &Path) -> Result<Place, Error> {
-    if configuration(named)? {
-        anyhow::bail!(
+/// Why a file named with no project beside it, which is no image -- those
+/// are booted as they are -- is not read: a configuration is refused, as
+/// every machine is one of a project (Q-271); what is not there cannot be
+/// read.
+fn alone(named: &Path) -> Error {
+    match configuration(named) {
+        Err(unread) => unread,
+        Ok(_) => anyhow::anyhow!(
             "{} has no {} beside it, and a configuration is always a machine of a project \
              (Q-271): `atomos init` there makes the project, and the file its machine's -- \
              its `name` the machine's entry",
             named.display(),
             atomos_config::project::FILE
-        );
+        ),
     }
-    Ok(Place::File(named.to_owned()))
 }
 
 /// Said where a command was given nothing and the working directory is no
@@ -772,15 +778,16 @@ pub(crate) fn platform(
 }
 
 /// The entries of the project's vault `vault` that no machine of the project
-/// refers to -- but for the machines' own passphrases, which the build keeps
-/// there. Read without a passphrase: the names are in the clear.
+/// refers to. Read without a passphrase: the names are in the clear. What
+/// the build keeps there of its own -- a machine's vault and its passphrase
+/// -- is in the vault's compartments, which are no entries.
 fn unused(vault: &Path, referred: &BTreeSet<String>) -> Result<Vec<String>, Error> {
     if !vault.exists() {
         return Ok(Vec::new());
     }
     Ok(crate::vault::names(vault)?
         .into_iter()
-        .filter(|name| !referred.contains(name) && !name.starts_with("passphrase_"))
+        .filter(|name| !referred.contains(name))
         .collect())
 }
 
@@ -826,7 +833,7 @@ pub(crate) fn checked(
     // the only one that looks at the machine, and it is why `validate` answers
     // "would this build run through here and now" rather than "is this text
     // well formed".
-    let (config, referred, variables) = route.run(reading.check, || {
+    let ((config, own), referred, variables) = route.run(reading.check, || {
         let (config, referred, variables) = match &read {
             Gathered::Machine(resolution, name) => {
                 let (machine, referred) = resolution.machine(name)?;
@@ -863,6 +870,7 @@ pub(crate) fn checked(
         display,
         Read {
             config,
+            own,
             variables,
             secrets,
             unused,
@@ -872,19 +880,25 @@ pub(crate) fn checked(
 }
 
 /// What is asked of a configuration once it reads, whichever way it was
-/// written.
+/// written: it, and the settings of its own its sockets make.
 fn sound(
     display: &str,
     config: atomos_config::schema::Config,
-) -> Result<atomos_config::schema::Config, Error> {
+) -> Result<
+    (
+        atomos_config::schema::Config,
+        Option<atomos_settings::Settings>,
+    ),
+    Error,
+> {
     // A finding about the configuration builds only acknowledged, with a
     // reason (decision 0154).
     atomos_config::warnings::acknowledged(display, &config)?;
     // The sockets the configuration names itself are held to the settings'
     // rules here, before anything is built: whether the rest is bound is the
     // build's to say, which knows whether it has a file.
-    crate::machine::settings_for(display, &config, None)?;
-    Ok(config)
+    let own = crate::machine::settings_for(display, &config, None)?;
+    Ok((config, own))
 }
 
 /// Resolve every `vault:` reference against the vault beside the
@@ -1797,7 +1811,7 @@ mod tests {
 
     #[test]
     fn each_finding_is_said_once_by_its_entry_or_as_acknowledged() {
-        // Requirement: every finding a command raised is said, by its entry
+        // Every finding a command raised is said, by its entry
         // or grey with the configuration's reason (decision 0042, round
         // 16). Technique: one of each saying -- information, operational,
         // acknowledged. Oracle: nothing is refused on the way; the labels
@@ -1905,6 +1919,133 @@ mod tests {
         .expect("a project");
         let beside = places(Some(&image)).expect("an image beside a project");
         assert!(matches!(beside.as_slice(), [Place::File(file)] if *file == image));
+        // A device that holds no configuration is an image as well, beside a
+        // project or not: the null device's nothing is no text.
+        let device = at.join("disk");
+        std::os::unix::fs::symlink("/dev/null", &device).expect("linked");
+        let booted = places(Some(&device)).expect("a device beside a project");
+        assert!(matches!(booted.as_slice(), [Place::File(file)] if *file == device));
+        // A file of no project that is not there is said unread.
+        let gone = at.join("elsewhere").join("gone.img");
+        let unread = places(Some(&gone)).map_err(|error| atomos_error::said(error.as_ref()));
+        assert!(
+            unread
+                .as_ref()
+                .is_err_and(|error| error.starts_with(&format!("cannot read {}", gone.display()))),
+            "{unread:?}"
+        );
+    }
+
+    /// A directory named is a project only where it holds the
+    /// project's file (Q-223). Technique: boundary -- a directory with
+    /// nothing in it. Oracle: the refusal names the directory and the file
+    /// it lacks, and the command that makes one.
+    #[test]
+    fn a_directory_without_a_project_file_is_no_project() {
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-no-project-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let refused = places(Some(temporary.path()))
+            .map_err(|error| atomos_error::said(error.as_ref()))
+            .expect_err("no project");
+        assert_eq!(
+            refused,
+            format!(
+                "{} holds no atomos.project.yaml: a project is a directory with one; `atomos \
+                 init` makes one",
+                temporary.path().display()
+            )
+        );
+    }
+
+    /// A machine is named by its project's entry (Q-223), and
+    /// atomos's own file is read alone, as a project of nothing else.
+    /// Technique: partition -- a name the project has no entry for; a file
+    /// alone that does not read. Oracle: the refusal names the project and
+    /// the name; the schema's refusal of a field it does not know.
+    #[test]
+    fn a_machine_the_project_does_not_name_and_a_file_alone_that_does_not_read_are_refused() {
+        let (_directory, project) = linked_project("unnamed");
+        let unnamed = assembled(&project, "gw-munich")
+            .map(|_| ())
+            .map_err(|error| atomos_error::said(error.as_ref()))
+            .expect_err("no such machine");
+        assert_eq!(
+            unnamed,
+            format!("{} has no machine called \"gw-munich\"", project.display())
+        );
+
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-own-file-unread-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let file = temporary.path().join("prober.atomos.yaml");
+        std::fs::write(&file, "target: vm\nunknown: 1\n").expect("a configuration");
+        let route = atomos_output::Output::new(false).route("Read atomos's own file");
+        let reading = Reading::on(&route);
+        let refused = checked(&Place::File(file), &route, &reading)
+            .map(|_| ())
+            .expect_err("a field the schema does not know");
+        let said = atomos_error::said(refused.as_ref());
+        assert!(said.contains("unknown field `unknown`"), "{said}");
+    }
+
+    /// The internal CA's root a machine trusts is the one
+    /// certificate the build wrote, read from the first keys directory that
+    /// holds it (`trusting`). Technique: partition of what is at the file --
+    /// something that cannot be read as text, text that is no certificate,
+    /// one certificate -- and of the directories, the first without it.
+    /// Oracle: the refusals name the file; the root bound is the file's text.
+    #[test]
+    fn the_root_a_machine_trusts_is_the_one_certificate_beside_it_or_refused() {
+        let (directory, project) = linked_project("trusting");
+        let (mut config, _) = assembled(&project, "gw-berlin").expect("assembled");
+        config.trust = Some(atomos_config::project::Trust {
+            for_clocks: Vec::new(),
+            for_telemetry: true,
+            entered: atomos_config::error::Location { line: 1, column: 1 },
+            root: None,
+        });
+        let (empty, keys) = (
+            directory.path().join("empty"),
+            directory.path().join("keys"),
+        );
+        std::fs::create_dir_all(&empty).expect("a directory without the root");
+        let file = keys.join("ca-root.crt");
+        std::fs::create_dir_all(&file).expect("a directory where the root goes");
+        let said = |config: &mut atomos_config::schema::Config| {
+            atomos_error::said(
+                super::trusting(config, &[&empty, &keys])
+                    .expect_err("refused")
+                    .as_ref(),
+            )
+        };
+        let unread = said(&mut config);
+        assert!(
+            unread.starts_with(&format!("reading {}: ", file.display())),
+            "{unread}"
+        );
+        std::fs::remove_dir(&file).expect("removed");
+        std::fs::write(&file, "no certificate\n").expect("written");
+        assert_eq!(
+            said(&mut config),
+            format!(
+                "{} is not the one certificate the build writes of the internal CA's root: \
+                 `atomos vault rotate ca_root` makes the root anew and writes it there",
+                file.display()
+            )
+        );
+        let root = "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n";
+        std::fs::write(&file, root).expect("written");
+        super::trusting(&mut config, &[&empty, &keys]).expect("one certificate");
+        assert_eq!(
+            config
+                .trust
+                .as_ref()
+                .and_then(|trust| trust.root.as_deref()),
+            Some(root)
+        );
     }
 
     #[test]

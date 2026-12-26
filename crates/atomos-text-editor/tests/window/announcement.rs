@@ -275,9 +275,13 @@ fn upward(mut from: UnixStream, mut to: UnixStream, begun: &AtomicBool) {
     let mut buffer = [0_u8; 16384];
     while let Some(read) = read_some(&mut from, &mut buffer) {
         // Said before the bytes go on: the bus answers `BEGIN` only after.
+        // Ordering: Acquire -- the flag is stored on this thread alone, so only its own
+        // value is read; it publishes no other data.
         if !begun.load(Ordering::Acquire) {
             lines.extend_from_slice(&buffer[..read]);
             if lines.windows(7).any(|line| line == b"BEGIN\r\n") {
+                // Ordering: Release -- pairs with the Acquire load in `downward`; only the
+                // flag's own value passes, before the bytes that make the bus answer go on.
                 begun.store(true, Ordering::Release);
             }
         }
@@ -296,6 +300,8 @@ fn downward(mut from: UnixStream, state: &Mutex<Relayed>, begun: &AtomicBool) {
     let mut pending = Vec::new();
     let mut buffer = [0_u8; 16384];
     while let Some(read) = read_some(&mut from, &mut buffer) {
+        // Ordering: Acquire -- pairs with the Release store in `upward`; only the flag's
+        // own value is read, it publishes no other data.
         if !begun.load(Ordering::Acquire) {
             deliver(&mut lock(), &buffer[..read]);
             continue;

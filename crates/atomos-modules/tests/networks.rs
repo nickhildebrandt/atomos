@@ -124,6 +124,7 @@ fn a_network_we_run_is_served_on_that_network_and_no_other() {
     assert!(!kea.contains("external"), "{kea}");
 }
 
+/// Verifies: REQ-FIREWALL-142. Technique: partition. Oracle: specification.
 #[test]
 fn each_network_s_kea_is_bound_to_the_network_s_unit_and_no_other() {
     // Decision 0086 and the resilience research's G2: one Kea for each
@@ -460,6 +461,48 @@ fn a_network_we_only_joined_is_not_served() {
             .count(),
         1,
         "one served-network file, for the one network this machine runs"
+    );
+}
+
+#[test]
+fn kea_never_names_a_joined_network_nor_the_carrier_it_dials_over() {
+    // A Kea configured on an interface opens a raw socket there whether it
+    // has an address or not; one on the uplink, or on the Ethernet port a
+    // PPPoE session runs over, would answer somebody else's network. The
+    // gateway dials `external`: the one Kea list names `private` alone, never
+    // `external` nor its carrier (`external_port`, `pppoe_port`).
+    let dialling = GATEWAY.replace(
+        "  - network: external\n",
+        "  - network: external\n    pppoe:\n      username: isp\n      password: vault:isp\n",
+    );
+    let image = common::build_on(PROJECT, &dialling, &Nothing);
+    let lists: Vec<(String, String)> = image
+        .entries()
+        .keys()
+        .filter(|path| {
+            path.starts_with("etc/kea/kea-dhcp4-")
+                && std::path::Path::new(path)
+                    .extension()
+                    .is_some_and(|extension| extension == "conf")
+        })
+        .map(|path| {
+            let read = text(&image, &format!("/{path}"));
+            let list = read
+                .lines()
+                .find(|line| line.trim_start().starts_with("\"interfaces\":"))
+                .unwrap_or_else(|| panic!("{path} names its interfaces:\n{read}"))
+                .trim()
+                .to_owned();
+            (path.clone(), list)
+        })
+        .collect();
+    assert_eq!(
+        lists,
+        [(
+            "etc/kea/kea-dhcp4-private.conf".to_owned(),
+            "\"interfaces\": [ \"private\" ],".to_owned()
+        )],
+        "one Kea, on the network this machine runs"
     );
 }
 
@@ -1508,6 +1551,7 @@ fn a_neighbour_that_leases_on_two_served_networks_has_its_whole_name_aliased_onc
     }
 }
 
+/// Verifies: REQ-FIREWALL-145. Technique: partition. Oracle: specification.
 #[test]
 fn a_network_s_unit_and_kea_after_it_start_again_when_its_interface_appears_anew() {
     // Measured (kea.md): a socket bound to an interface made again answers
@@ -1536,6 +1580,7 @@ fn a_network_s_unit_and_kea_after_it_start_again_when_its_interface_appears_anew
     );
 }
 
+/// Verifies: REQ-FIREWALL-142. Technique: partition. Oracle: specification.
 #[test]
 fn kea_answers_only_where_the_ingress_program_protects() {
     // Decision 0086: each served network's Kea bound to the network's unit

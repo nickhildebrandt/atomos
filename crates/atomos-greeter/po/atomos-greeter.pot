@@ -72,3 +72,6 @@ msgstr ""
 
 msgid "The session could not be started."
 msgstr ""
+
+msgid "The accounts cannot be read just now. Trying again…"
+msgstr ""

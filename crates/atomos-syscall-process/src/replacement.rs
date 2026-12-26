@@ -459,6 +459,10 @@ impl Replacement {
         // After the owner: a change of owner clears the set-ID bits.
         observer.before(Step::Mode, &mut self)?;
         if let Permissions::Exactly(mode) = self.attributes.permissions {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "the replacement's mode, the one its writer asked for: the one place a product's file is given its mode"
+            )]
             self.file
                 .set_permissions(std::fs::Permissions::from_mode(mode))?;
         }
@@ -630,6 +634,25 @@ impl<'a> Name<'a> {
 /// name is taken and nothing may be replaced, `what` as it was.
 pub fn moved(from: Name<'_>, to: Name<'_>, existing: Existing) -> Result<(), io::Error> {
     moved_with(KERNEL, from, to, existing)
+}
+
+/// What `one` and `other` hold swapped, at once (`RENAME_EXCHANGE`): a
+/// tree laid under a name of its own put in the place of what holds the
+/// other name -- a directory too, full or not -- while what was there
+/// stays whole under the laid one's name until its owner takes it away.
+/// Both must exist. There is no fallback, as no pair of other calls swaps
+/// two names at once: a file system that knows no such rename (NFS, 9p,
+/// FUSE) refuses it. Not synced, as [`moved`] is not.
+///
+/// # Errors
+///
+/// What the kernel answered: [`io::ErrorKind::NotFound`] where either name
+/// holds nothing, `InvalidInput` where the file system cannot swap, both
+/// as they were.
+pub fn exchanged(one: Name<'_>, other: Name<'_>) -> Result<(), io::Error> {
+    let (first, second) = (c(one.path)?, c(other.path)?);
+    (KERNEL.renamed)(one.at, &first, other.at, &second, libc::RENAME_EXCHANGE)
+        .map_err(io::Error::from)
 }
 
 /// [`moved`], the kernel asked as `kernel` does.
@@ -962,7 +985,7 @@ mod tests {
     use super::{
         Attributes, Batch, Existing, FUSE_SUPER_MAGIC, KERNEL, Kernel, Name, Observer, Owner,
         Permissions, Replacement, STAGING_PREFIX, Staging, Step, Uncommitted, Unowned,
-        directory_of, moved, moved_with, replace, staged_in, without_unnamed_files,
+        directory_of, exchanged, moved, moved_with, replace, staged_in, without_unnamed_files,
     };
     use crate::Errno;
     use crate::file::renameat2;
@@ -2030,6 +2053,45 @@ mod tests {
         assert_eq!(held(at, "old"), "new");
     }
 
+    /// Verifies: REQ-FILE-4. Technique: equivalence partitioning -- a
+    /// file swapped with a full directory, on the disk's file system and on
+    /// tmpfs; a name that holds nothing. Oracle: specification
+    /// (rename(2), `RENAME_EXCHANGE`) -- each name holds what the other
+    /// held, whole; with one name empty nothing moves.
+    #[test]
+    fn an_exchange_swaps_what_two_names_hold_and_needs_both() {
+        for place in [scratch(), in_memory()] {
+            let directory = tempfile::tempdir_in(place.path()).expect("a directory");
+            let at = directory.path();
+            let opened = File::open(at).expect("opened");
+            let held_before = movables(at);
+            let (file, folder) = (held_before[0].clone(), held_before[2].clone());
+            exchanged(
+                Name::in_directory(opened.as_fd(), file.0),
+                Name::path(&at.join(folder.0)),
+            )
+            .expect("swapped");
+            assert_eq!(
+                held(at, file.0),
+                folder.1,
+                "the folder under the file's name"
+            );
+            assert_eq!(
+                held(at, folder.0),
+                file.1,
+                "the file under the folder's name"
+            );
+            let error = exchanged(
+                Name::in_directory(opened.as_fd(), file.0),
+                Name::in_directory(opened.as_fd(), "absent"),
+            )
+            .expect_err("one name empty");
+            assert_eq!(error.kind(), io::ErrorKind::NotFound);
+            assert_eq!(held(at, file.0), folder.1, "nothing moved");
+            assert_eq!(names(at), ["file", "folder", "link"]);
+        }
+    }
+
     /// Verifies: REQ-FILE-4, REQ-FILE-5. Technique: fault injection -- on
     /// a file system that refuses `RENAME_NOREPLACE`, on the disk's file
     /// system and on tmpfs, another writer takes the name between the
@@ -2097,10 +2159,12 @@ mod tests {
     }
 
     proptest! {
-        // Each case writes, syncs and names a file, and syncs its
-        // directory, up to five times: a few dozen cover the sequences as
-        // well as the tier's count would, at a fraction of the disk's time.
-        #![proptest_config(atomos_testkit::properties::with_cases(64))]
+        #![proptest_config(atomos_testkit::properties::with_cases(
+            64,
+            "Each case writes, syncs and names a file, and syncs its directory, up to five \
+             times: a few dozen cover the sequences as well as the tier's count would, at a \
+             fraction of the disk's time."
+        ))]
 
         /// Verifies: REQ-FILE-1, REQ-FILE-4. Technique: property --
         /// replacements of generated contents in sequence. Oracle: the

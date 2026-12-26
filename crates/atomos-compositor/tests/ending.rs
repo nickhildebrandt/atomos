@@ -143,9 +143,7 @@ fn the_end_said(mut serving: Serving, bus: &Bus) -> (Vec<(Priority, String)>, st
 
 /// The manager's first call, once it came.
 fn first_asked(asked: &mpsc::Receiver<Asked>) -> Asked {
-    asked
-        .recv_timeout(Timeout::Answer.duration())
-        .expect("the manager was asked")
+    atomos_testkit::waited::received(asked, Timeout::Answer).expect("the manager was asked")
 }
 
 #[test]

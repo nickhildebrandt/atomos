@@ -423,6 +423,11 @@ pub fn build(asked: &Asked<'_>, output: &Output) -> Result<Built, Error> {
     let sums = summed(&out)?;
     let part = builds.join(format!("{commit}.part"));
     fs::create_dir_all(&part).map_err(unmade(&part))?;
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a release's files are readable by everyone at 0644, whatever mask the build ran \
+                  under: published, never started here"
+    )]
     for entry in sums.entries() {
         let to = part.join(&entry.name);
         // Into the release's part directory, which this build made new.
@@ -921,6 +926,8 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-SIGN-129. Technique: partition. Oracle: specification (the builds kept,
+    /// a refused one with its evidence until its report is made).
     #[test]
     fn a_build_starts_with_the_unfinished_cleared_and_the_newest_builds_kept() {
         // State before a build: ten finished builds of other commits; the

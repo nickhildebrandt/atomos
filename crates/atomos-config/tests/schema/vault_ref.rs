@@ -19,6 +19,7 @@ fn wireless_office(passphrase: &str) -> String {
 /// The machine's file that joins it, with the radio it joins it on.
 const JOINS: &str = "networks:\n  - network: office\nhardware: [wifi]\n";
 
+/// Verifies: REQ-VAULT-17. Technique: partition. Oracle: specification.
 #[test]
 fn a_passphrase_written_out_is_said_before_any_other_mistake() {
     // Behind another error it would stay in the file -- and in whatever the
@@ -36,6 +37,7 @@ fn a_passphrase_written_out_is_said_before_any_other_mistake() {
     );
 }
 
+/// Verifies: REQ-VAULT-17. Technique: partition. Oracle: specification.
 #[test]
 fn a_passphrase_written_out_is_refused_and_never_repeated() {
     // Refused at the field, which names the line -- and the error does not

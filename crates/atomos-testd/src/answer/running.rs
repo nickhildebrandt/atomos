@@ -67,6 +67,10 @@ impl Running {
     /// end the kernel cannot say is waited for as one that has not ended.
     /// What a program started to be timed is asked; the time is known to
     /// within [`ENDING_LOOKED_FOR`].
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the daemon's own child, a program a claim times, looked at and reaped by the daemon in the image -- a product's wait, no test's (CONTRIBUTING.md §5d rule 35)"
+    )]
     pub(crate) fn waited(
         mut self,
         patience: std::time::Duration,
@@ -88,6 +92,10 @@ impl Running {
     }
 
     /// How it ended, said, where it has: none while it runs.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the daemon's own child, a program a claim times, looked at and reaped by the daemon in the image -- a product's wait, no test's (CONTRIBUTING.md §5d rule 35)"
+    )]
     pub(crate) fn ended(&mut self) -> Option<String> {
         self.0
             .try_wait()
@@ -98,6 +106,10 @@ impl Running {
 }
 
 impl Drop for Running {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the daemon's own child, a program a claim times, looked at and reaped by the daemon in the image -- a product's wait, no test's (CONTRIBUTING.md §5d rule 35)"
+    )]
     fn drop(&mut self) {
         let _ = self.0.kill();
         let _ = self.0.wait();
@@ -257,4 +269,15 @@ pub(super) fn dated(zone: Option<&str>) -> Command {
         None => date.env_remove("TZ"),
     };
     date
+}
+
+/// What `date` says of the zone `zone` names, or of the machine's own
+/// ([`dated`]): run to its end in this module, the daemon's one way to
+/// start a program.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "what the in-image daemon asks the machine it answers for, run to its end as the daemon's one way to start a program runs it: the machine's own `date`, which ends at once"
+)]
+pub(super) fn date_of(zone: Option<&str>) -> Result<std::process::Output, std::io::Error> {
+    dated(zone).output()
 }

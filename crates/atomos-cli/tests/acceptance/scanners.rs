@@ -69,7 +69,7 @@ use std::path::Path;
 use std::process::{Child, ChildStdin};
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::thread::JoinHandle;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use atomos_config::expectations::reading::TESTD;
 use atomos_config::schema::desktop::{SCAND_SOCKET, SCAND_UNIT};
@@ -84,8 +84,9 @@ use super::alarms::Desktop;
 /// roots reach -- the atomos Desktop's (`atomos_programs::desktop`), the
 /// scan service among them once the Desktop root takes it (roadmap M22.130)
 /// and not before, the programs every image carries
-/// (`atomos_programs::every_image`) and the firewall's ingress program
-/// -- each laid at its place in the table. The test daemon, which
+/// (`atomos_programs::every_image`), the firewall's ingress program and the
+/// print service the modules run on a desktop machine (decision 0249) --
+/// each laid at its place in the table. The test daemon, which
 /// serves the simulated scanners, is laid only into the image a test boots,
 /// made from this one (`atomos_test_image::tested`): what ships is the
 /// record's.
@@ -120,7 +121,7 @@ pub(crate) fn the_image_lays_what_its_roots_reach(at: &Path) {
     let reached: BTreeSet<(String, String)> = atomos_programs::desktop()
         .into_iter()
         .chain(atomos_programs::every_image())
-        .chain([&atomos_programs::INGRESS])
+        .chain([&atomos_programs::INGRESS, &atomos_programs::PRINTD])
         .map(|program| (program.name.to_owned(), program.path.to_owned()))
         .collect();
     assert_eq!(laid, reached, "the programs the image's record lays");
@@ -233,15 +234,18 @@ fn at(line: &Value) -> u64 {
 /// The lines a program of the guest says, kept as they come and printed for
 /// the test's log, each read as JSON; and whoever waits for one, told when
 /// one comes.
-struct Heard {
-    lines: Mutex<Vec<Value>>,
+pub(crate) struct Heard {
+    pub(crate) lines: Mutex<Vec<Value>>,
     came: Condvar,
 }
 
 impl Heard {
     /// The lines `output` brings, read on a thread of their own until it
     /// ends, each printed after `who`.
-    fn from(output: impl Read + Send + 'static, who: &'static str) -> (Arc<Self>, JoinHandle<()>) {
+    pub(crate) fn from(
+        output: impl Read + Send + 'static,
+        who: &'static str,
+    ) -> (Arc<Self>, JoinHandle<()>) {
         let heard = Arc::new(Self {
             lines: Mutex::new(Vec::new()),
             came: Condvar::new(),
@@ -266,7 +270,7 @@ impl Heard {
     }
 
     /// How many lines came so far.
-    fn count(&self) -> usize {
+    pub(crate) fn count(&self) -> usize {
         self.lines
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
@@ -275,21 +279,20 @@ impl Heard {
 
     /// The lines from the `from`th on, once they are `done`, waited for
     /// within `within`; the test fails with every line where they are not.
-    fn settled(
+    pub(crate) fn settled(
         &self,
         from: usize,
         what: &str,
         done: impl Fn(&[Value]) -> bool,
-        within: Duration,
+        within: Timeout,
     ) -> Vec<Value> {
-        let (lines, _) = self
-            .came
-            .wait_timeout_while(
-                self.lines.lock().unwrap_or_else(PoisonError::into_inner),
-                within,
-                |lines| !done(lines.get(from..).unwrap_or_default()),
-            )
-            .unwrap_or_else(PoisonError::into_inner);
+        let (lines, _) = atomos_testkit::waited::notified(
+            &self.came,
+            self.lines.lock().unwrap_or_else(PoisonError::into_inner),
+            within,
+            |lines| !done(lines.get(from..).unwrap_or_default()),
+        )
+        .unwrap_or_else(PoisonError::into_inner);
         let after = lines.get(from..).unwrap_or_default();
         assert!(
             done(after),
@@ -305,21 +308,20 @@ impl Heard {
 
     /// The first line from the `from`th on that `matches`, waited for
     /// within `within`; the test fails with every line where none comes.
-    fn awaited(
+    pub(crate) fn awaited(
         &self,
         from: usize,
         what: &str,
         matches: impl Fn(&Value) -> bool,
-        within: Duration,
+        within: Timeout,
     ) -> Value {
-        let (lines, _) = self
-            .came
-            .wait_timeout_while(
-                self.lines.lock().unwrap_or_else(PoisonError::into_inner),
-                within,
-                |lines| !lines.iter().skip(from).any(&matches),
-            )
-            .unwrap_or_else(PoisonError::into_inner);
+        let (lines, _) = atomos_testkit::waited::notified(
+            &self.came,
+            self.lines.lock().unwrap_or_else(PoisonError::into_inner),
+            within,
+            |lines| !lines.iter().skip(from).any(&matches),
+        )
+        .unwrap_or_else(PoisonError::into_inner);
         lines
             .iter()
             .skip(from)
@@ -342,14 +344,18 @@ impl Heard {
 /// it says heard as it comes, and the program waited for to its end -- or
 /// ended, past [`Timeout::Answer`] -- when the value goes, a failed step's
 /// panic among the ways (CONTRIBUTING §5d rule 35).
-struct Driven {
+pub(crate) struct Driven {
     program: Child,
     reading: Vec<JoinHandle<()>>,
 }
 
 impl Driven {
     /// `program`, its output heard after `who` and its errors after `who!`.
-    fn from(mut program: Child, who: &'static str, errors: &'static str) -> (Self, Arc<Heard>) {
+    pub(crate) fn from(
+        mut program: Child,
+        who: &'static str,
+        errors: &'static str,
+    ) -> (Self, Arc<Heard>) {
         let (heard, said) = Heard::from(program.stdout.take().expect("its output"), who);
         let (_, complained) = Heard::from(program.stderr.take().expect("its errors"), errors);
         (
@@ -363,10 +369,10 @@ impl Driven {
 
     /// Whether the program ended by itself within [`Timeout::Answer`] --
     /// ended where it did not -- what it said read to its end.
-    fn stopped(&mut self) -> bool {
+    pub(crate) fn stopped(&mut self) -> bool {
         let by_itself = ended(&self.program, Timeout::Answer).unwrap_or(false);
         let _ = self.program.kill();
-        let _ = self.program.wait();
+        let _ = atomos_testkit::run::reaped(&mut self.program, Timeout::Answer);
         for reading in self.reading.drain(..) {
             let _ = reading.join();
         }
@@ -415,13 +421,13 @@ impl Network {
             0,
             &format!("scanner {index}"),
             |line| line["scanner"] == json!(index) && line["serving"].is_string(),
-            Timeout::Start.duration(),
+            Timeout::Start,
         )
     }
 
     /// The first request the scanner numbered `index` heard from the
     /// `from`th line on that `request` begins, waited for within `within`.
-    fn heard(&self, from: usize, index: usize, request: &str, within: Duration) -> Value {
+    fn heard(&self, from: usize, index: usize, request: &str, within: Timeout) -> Value {
         self.heard.awaited(
             from,
             &format!("scanner {index}'s {request}"),
@@ -477,7 +483,7 @@ pub(crate) fn ten_scanners_behind(desktop: &Desktop) -> Network {
         0,
         "the responder listening",
         |line| line["mdns"] == json!("listening"),
-        Timeout::Start.duration(),
+        Timeout::Start,
     );
     network
 }
@@ -599,7 +605,7 @@ fn legacy_queries_answered_by_each_scanner(network: &Network, mark: usize) {
                     .iter()
                     .all(|query| answerers(query, &answered).len() == COUNT)
         },
-        Timeout::Answer.duration(),
+        Timeout::Answer,
     );
     let (asked, answered) = queries_and_answers(&lines);
     for query in &asked {
@@ -722,12 +728,7 @@ fn scanned_whole(desktop: &Desktop, network: &Network, index: usize) {
 pub(crate) fn a_page_is_scanned_whole(desktop: &Desktop, network: &Network) {
     let from = network.heard.count();
     scanned_whole(desktop, network, WHOLE);
-    network.heard(
-        from,
-        WHOLE,
-        "POST /eSCL/ScanJobs",
-        Timeout::Answer.duration(),
-    );
+    network.heard(from, WHOLE, "POST /eSCL/ScanJobs", Timeout::Answer);
 }
 
 /// SC-8: the app goes in the middle of a held page, and the next request
@@ -748,12 +749,7 @@ pub(crate) fn a_scan_ended_by_its_app_cancels_its_job(desktop: &Desktop, network
         .find(|line| line["closing"].is_u64())
         .unwrap_or_else(|| panic!("the app never went: {lines:?}"));
     assert_eq!(going["closing"], json!(GOING_AFTER));
-    let deleted = network.heard(
-        from,
-        HELD,
-        "DELETE /eSCL/ScanJobs/",
-        Timeout::Answer.duration(),
-    );
+    let deleted = network.heard(from, HELD, "DELETE /eSCL/ScanJobs/", Timeout::Answer);
     // The requests in the order the scanner heard them -- a line is said
     // after its request is heard, so its moment is no order: the page's
     // request, then at once its job's cancel, nothing between.
@@ -804,23 +800,13 @@ pub(crate) fn a_network_lost_mid_page_ends_the_scan(desktop: &Desktop, network: 
     );
     let (mut app, said) = Driven::from(app, "ask-scanner", "ask-scanner!");
     // Mid-page: the scanner sends the page, and the app has its descriptor.
-    let posted = network.heard(
-        from,
-        HELD,
-        "POST /eSCL/ScanJobs",
-        Timeout::Answer.duration(),
-    );
-    network.heard(
-        from,
-        HELD,
-        "GET /eSCL/ScanJobs/",
-        Timeout::Answer.duration(),
-    );
+    let posted = network.heard(from, HELD, "POST /eSCL/ScanJobs", Timeout::Answer);
+    network.heard(from, HELD, "GET /eSCL/ScanJobs/", Timeout::Answer);
     said.awaited(
         0,
         "the page's descriptor",
         |line| line["reply"]["parameters"]["descriptor"].is_u64(),
-        Timeout::Answer.duration(),
+        Timeout::Answer,
     );
     let mark = network.heard.count();
     network.order("link down");
@@ -828,21 +814,22 @@ pub(crate) fn a_network_lost_mid_page_ends_the_scan(desktop: &Desktop, network: 
         mark,
         "the link down",
         |line| line["link"] == json!("down"),
-        Timeout::Answer.duration(),
+        Timeout::Answer,
     );
     let lost = down["asked"].as_u64().expect("the moment it was asked");
     let ended = said.awaited(
         0,
         "the scan's end",
         |line| line["reply"]["error"].is_string(),
-        Timeout::Answer.duration(),
+        Timeout::Answer,
     );
     assert!(app.stopped(), "the app never ended");
+    // Said before the app ended: found at once.
     let page = said.awaited(
         0,
         "the page as far as it came",
         |line| line["read"].is_u64(),
-        Duration::ZERO,
+        Timeout::Answer,
     );
     let read = page["read"].as_u64().expect("its bytes");
     assert!(
@@ -901,7 +888,7 @@ fn listed_again(desktop: &Desktop, network: &mut Network) {
         mark,
         "the link up",
         |line| line["link"] == json!("up"),
-        Timeout::Answer.duration(),
+        Timeout::Answer,
     );
     let until = Instant::now() + Timeout::Answer.duration();
     loop {
@@ -930,17 +917,12 @@ pub(crate) fn a_scanner_that_moved_is_found_again(desktop: &Desktop, network: &m
         mark,
         "the scanner moved",
         |line| line["moved"].is_string(),
-        Timeout::Answer.duration(),
+        Timeout::Answer,
     );
     assert_eq!(moved["moved"], json!(format!("{MOVED_TO}:443")));
     let from = network.heard.count();
     scanned_whole(desktop, network, MOVING);
-    network.heard(
-        from,
-        MOVING,
-        "POST /eSCL/ScanJobs",
-        Timeout::Answer.duration(),
-    );
+    network.heard(from, MOVING, "POST /eSCL/ScanJobs", Timeout::Answer);
     let found = desktop.line_of(
         &format!("_SYSTEMD_UNIT={SCAND_UNIT}"),
         |line| {

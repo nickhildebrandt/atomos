@@ -431,6 +431,7 @@ mod tests {
         read(manifest.signed(key).expect("signed").as_bytes()).expect("read")
     }
 
+    /// Verifies: REQ-SIGN-90, REQ-UPDATE-20. Technique: partition. Oracle: specification.
     #[test]
     fn a_newer_version_an_administrator_signed_is_written() {
         let key = PrivateKey::generate().expect("a key");
@@ -464,6 +465,7 @@ mod tests {
         assert_eq!(running, Verdict::Running);
     }
 
+    /// Verifies: REQ-SIGN-89. Technique: partition. Oracle: specification.
     #[test]
     fn a_manifest_changed_after_it_was_signed_is_refused_as_tampered() {
         let key = PrivateKey::generate().expect("a key");
@@ -489,6 +491,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-SIGN-90. Technique: partition. Oracle: specification.
     #[test]
     fn a_signer_who_is_no_administrator_or_signs_no_more_is_refused() {
         let key = PrivateKey::generate().expect("a key");
@@ -527,6 +530,8 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-UPDATE-124, REQ-UPDATE-19. Technique: boundary, partition.
+    /// Oracle: specification.
     #[test]
     fn a_version_past_a_barrier_is_taken_only_from_the_barrier_on() {
         let key = PrivateKey::generate().expect("a key");
@@ -583,6 +588,8 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-SIGN-96, REQ-UPDATE-20. Technique: partition, boundary.
+    /// Oracle: specification.
     #[test]
     fn a_manifest_for_another_machine_or_an_older_version_is_refused() {
         let key = PrivateKey::generate().expect("a key");
@@ -635,6 +642,8 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-UPDATE-22, REQ-UPDATE-25. Technique: boundary, partition.
+    /// Oracle: specification.
     #[test]
     fn a_version_of_a_day_before_the_minimum_is_refused_whatever_runs() {
         // The gap the minimum closes: a version a month older than the one
@@ -692,6 +701,7 @@ mod tests {
         ));
     }
 
+    /// Verifies: REQ-UPDATE-147. Technique: partition. Oracle: specification.
     #[test]
     fn a_version_this_machine_falls_short_of_is_refused_and_one_it_carries_warned() {
         let key = PrivateKey::generate().expect("a key");
@@ -783,6 +793,8 @@ mod tests {
         ));
     }
 
+    /// Verifies: REQ-SIGN-97, REQ-SIGN-99. Technique: boundary, partition.
+    /// Oracle: specification.
     #[test]
     fn a_manifest_past_its_day_or_from_a_build_ahead_of_time_is_refused() {
         let key = PrivateKey::generate().expect("a key");
@@ -831,11 +843,13 @@ mod tests {
         );
     }
 
-    /// Requirement: two images of the same moment are told apart by
-    /// nothing a machine orders by: the system that runs, under its
-    /// version, is nothing to do, and another system under that version is
-    /// refused. Technique: the same version with the same root hash and
-    /// with another. Oracle: Q-325 and roadmap M9.78.
+    /// Verifies: REQ-UPDATE-19, REQ-UPDATE-20. Technique: partition. Oracle:
+    /// specification (Q-325 and roadmap M9.78).
+    ///
+    /// Two images of the same moment are told apart by nothing a machine
+    /// orders by: the system that runs, under its version, is nothing to do,
+    /// and another system under that version is refused -- the same version
+    /// with the same root hash and with another.
     #[test]
     fn another_system_under_the_version_that_runs_is_refused() {
         let key = PrivateKey::generate().expect("a key");
@@ -873,6 +887,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-UPDATE-19. Technique: partition. Oracle: specification.
     #[test]
     fn a_version_of_the_running_system_is_nothing_to_write() {
         // A newer version that is the same system -- its root hash the

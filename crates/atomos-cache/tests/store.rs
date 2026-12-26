@@ -312,15 +312,14 @@ fn an_entry_that_cannot_be_written_says_which_cache() {
     // The staging directory is where an entry is whole before it is named.
     // A cache that cannot write there can read but not keep, and that is
     // reported rather than silently doing nothing.
-    use std::os::unix::fs::PermissionsExt as _;
 
     let workspace = Workspace::new("unwritable");
     let store = workspace.store();
     let staging = workspace.path().join("staging");
-    fs::set_permissions(&staging, fs::Permissions::from_mode(0o500)).expect("close it");
+    atomos_testkit::mode::set(&staging, 0o500).expect("close it");
 
     let result = store.put(KEY, b"a layer");
-    fs::set_permissions(&staging, fs::Permissions::from_mode(0o755)).expect("open it again");
+    atomos_testkit::mode::set(&staging, 0o755).expect("open it again");
 
     let Err(Error::Unusable { path, .. }) = result else {
         panic!("a cache that cannot be written says so");
@@ -443,9 +442,9 @@ fn a_store_neither_reads_nor_writes_through_a_link() {
         );
         let _ = said.send(answers);
     });
-    let answers = heard
-        .recv_timeout(atomos_testkit::timeout::Timeout::Answer.duration())
-        .expect("every read answered, none waiting on the FIFO");
+    let answers =
+        atomos_testkit::waited::received(&heard, atomos_testkit::timeout::Timeout::Answer)
+            .expect("every read answered, none waiting on the FIFO");
     assert_eq!(answers, (None, true, None, true));
 
     // Its staging folder made a link once it is open: nothing written
@@ -805,8 +804,7 @@ fn a_payload_is_read_and_sought_within_itself_alone() {
 
     // One this user may not open is a miss too.
     let entry = workspace.path().join(&KEY[..2]).join(&KEY[2..]);
-    fs::set_permissions(&entry, std::os::unix::fs::PermissionsExt::from_mode(0o000))
-        .expect("closed");
+    atomos_testkit::mode::set(&entry, 0o000).expect("closed");
     assert!(
         store.reader(KEY).expect("asked").is_none(),
         "not to be opened"

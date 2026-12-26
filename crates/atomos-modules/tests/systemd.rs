@@ -189,6 +189,8 @@ fn what_a_service_may_reach_decides_the_families_it_may_open() {
     }
 }
 
+/// Verifies: REQ-PERM-52. Technique: partition. Oracle: specification (an empty bounding set
+/// and no ambient set where nothing was granted; the one granted capability in both otherwise).
 #[test]
 fn a_capability_is_granted_positively_and_never_by_default() {
     let none = directives(&unit_of(&plain_service()));
@@ -214,6 +216,8 @@ fn a_capability_is_granted_positively_and_never_by_default() {
     );
 }
 
+/// Verifies: REQ-PERM-52. Technique: metamorphic. Oracle: relation (a grant reordered or
+/// repeated renders the same unit).
 #[test]
 fn the_same_capabilities_written_two_ways_are_one_grant() {
     let one = unit_of(&Service::declared(ProgramManifest {
@@ -242,6 +246,7 @@ fn systemd_is_asked_for_the_directories_rather_than_the_filesystem_opened() {
             runtime: vec!["thing".to_owned()],
             runtime_preserved: false,
             private_runtime: false,
+            state_entered: atomos_program_manifest::Entered::Everybody,
             configuration: vec!["thing".to_owned()],
             group_access: atomos_program_manifest::GroupAccess::None,
         },
@@ -519,6 +524,8 @@ fn installing_twice_ends_in_the_same_state() {
     ));
 }
 
+/// Verifies: REQ-PERM-52. Technique: partition. Oracle: specification (capabilities(7)'s
+/// names, each alone in `CapabilityBoundingSet=`).
 #[test]
 fn every_kind_restart_and_capability_has_a_name_systemd_knows() {
     // A closed list is only worth having if every entry in it is right; a
@@ -564,6 +571,7 @@ fn every_kind_restart_and_capability_has_a_name_systemd_knows() {
         (Capability::ManageNetwork, "CAP_NET_ADMIN"),
         (Capability::RawSocket, "CAP_NET_RAW"),
         (Capability::ChangeOwner, "CAP_CHOWN"),
+        (Capability::DropCapabilities, "CAP_SETPCAP"),
         (Capability::Administer, "CAP_SYS_ADMIN"),
         (Capability::ReachHardware, "CAP_SYS_RAWIO"),
         (Capability::ReadEverything, "CAP_DAC_READ_SEARCH"),
@@ -713,6 +721,8 @@ fn nothing_may_make_a_page_writable_and_then_executable() {
     assert_eq!(rendered["MemoryDenyWriteExecute"], "yes");
 }
 
+/// Verifies: REQ-PERM-53. Technique: partition. Oracle: specification (`DevicePolicy=closed`
+/// always, `DeviceAllow=` only for the device granted).
 #[test]
 fn a_device_is_something_a_service_asks_for_and_nothing_else_reaches() {
     // The other half of Q-030's answer: not a blanket the caller fights, but a
@@ -738,6 +748,8 @@ fn a_device_is_something_a_service_asks_for_and_nothing_else_reaches() {
     );
 }
 
+/// Verifies: REQ-PERM-53. Technique: partition. Oracle: specification (the kernel's device
+/// paths and systemd.resource-control(5)'s `block-`/`char-` classes).
 #[test]
 fn every_device_in_the_list_names_a_path_the_kernel_has() {
     // A closed list is only worth having if every entry in it is right; a typo
@@ -797,6 +809,8 @@ fn a_service_held_for_another_is_stopped_once_nothing_needs_it_and_never_by_defa
     assert!(unit_section.contains("\nStopWhenUnneeded=yes\n"), "{held}");
 }
 
+/// Verifies: REQ-PERM-53. Technique: metamorphic. Oracle: relation (a grant reordered or
+/// repeated renders the same unit).
 #[test]
 fn the_same_devices_asked_for_twice_are_one_grant() {
     // A granted device is reviewed, and one set written two ways would read as
@@ -1372,6 +1386,7 @@ fn every_shape() -> Vec<Service> {
                     runtime: vec!["app".to_owned()],
                     runtime_preserved: false,
                     private_runtime: false,
+                    state_entered: atomos_program_manifest::Entered::Everybody,
                     configuration: vec!["app".to_owned()],
                     group_access: atomos_program_manifest::GroupAccess::Read,
                 },
@@ -1581,6 +1596,7 @@ fn keygen_changed() -> Changed<'static> {
             "restart",
             "sets.service",
         ]],
+        reload_cleared: false,
     }
 }
 
@@ -1656,6 +1672,7 @@ fn a_change_of_one_part_writes_that_part_alone() {
         then: &[],
         groups: &[],
         reloaded: &[],
+        reload_cleared: false,
         ..keygen_changed()
     });
     assert!(!written.contains("[Unit]"), "{written}");
@@ -1680,6 +1697,7 @@ fn a_change_of_one_part_writes_that_part_alone() {
         environment: &[],
         groups: &[],
         reloaded: &[],
+        reload_cleared: false,
         ..keygen_changed()
     });
     assert!(written.contains("[Unit]\nDescription="), "{written}");
@@ -1699,6 +1717,7 @@ fn a_change_of_one_part_writes_that_part_alone() {
         environment: &[],
         groups: &[],
         reloaded: &[],
+        reload_cleared: false,
         ..keygen_changed()
     });
     assert!(
@@ -1727,6 +1746,7 @@ fn a_change_of_its_groups_alone_writes_a_service_part_with_them() {
         environment: &[],
         groups: &["unbound"],
         reloaded: &[],
+        reload_cleared: false,
         ..keygen_changed()
     });
     assert!(
@@ -1746,6 +1766,7 @@ fn a_group_a_drop_in_cannot_name_is_refused() {
             &Changed {
                 groups: &[group],
                 reloaded: &[],
+                reload_cleared: false,
                 ..keygen_changed()
             },
         )
@@ -2747,6 +2768,8 @@ fn a_unit_that_halts_the_machine_says_so_where_systemd_reads_it_and_on_the_conso
     assert!(!unit.contains("journal+console"), "{unit}");
 }
 
+/// Verifies: REQ-BOOT-121. Technique: partition. Oracle: specification (`FailureAction=halt`
+/// and `Before=network-pre.target` on `systemd-pcrphase-sysinit.service`).
 #[test]
 fn the_pcr_barrier_is_laid_only_for_a_step_that_installs_the_tpm_stack() {
     // Decision 0065's barrier measures only where systemd reaches the TPM:

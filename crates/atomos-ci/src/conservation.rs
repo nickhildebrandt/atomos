@@ -652,9 +652,13 @@ fn each<I: Sync, T: Send>(items: &[I], work: impl Fn(&I) -> T + Sync) -> Vec<T> 
             .map(|_| {
                 scope.spawn(|| {
                     let mut done = Vec::new();
+                    // Ordering: Relaxed -- a counter that hands out distinct indices; the
+                    // read-modify-write alone makes them unique, `items` is shared read-only,
+                    // and the results return through `join`, which synchronises.
                     let mut index = next.fetch_add(1, Ordering::Relaxed);
                     while let Some(item) = items.get(index) {
                         done.push((index, work(item)));
+                        // Ordering: Relaxed -- as above: only distinct indices are handed out.
                         index = next.fetch_add(1, Ordering::Relaxed);
                     }
                     done
@@ -996,7 +1000,6 @@ mod tests {
     use std::path::{Path, PathBuf};
     use std::sync::Arc;
     use std::sync::atomic::{AtomicBool, Ordering};
-    use std::time::{Duration, Instant};
 
     use atomos_testkit::timeout::Timeout;
 
@@ -1154,6 +1157,7 @@ mod tests {
         assert_eq!(tail.said, said[5000 - super::TAIL..]);
     }
 
+    /// Verifies: REQ-CI-361. Technique: fault-injection. Oracle: specification.
     #[test]
     fn a_tool_that_ran_past_its_deadline_or_was_interrupted_is_said_so() {
         let program = Program::new("llvm-cov").arg("export");
@@ -1337,6 +1341,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-CI-361. Technique: fault-injection. Oracle: specification.
     #[test]
     fn a_tool_that_failed_fails_the_run_with_what_it_said() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
@@ -1645,16 +1650,12 @@ mod tests {
         let stop = go();
         let error = std::thread::scope(|scope| {
             scope.spawn(|| {
-                let deadline = Instant::now() + Timeout::Start.duration();
-                while !ready.exists() {
-                    assert!(Instant::now() < deadline, "the tool never ran");
-                    #[expect(
-                        clippy::disallowed_methods,
-                        reason = "debt (ci/pauses.tsv): the tool's ready file looked for every 10 ms; the event it should wait on instead: the file made, watched by inotify as atomos_testkit::run::watched waits"
-                    )]
-                    std::thread::sleep(Duration::from_millis(10));
-                }
+                // Its ready file made, as inotify says a name was made in
+                // its directory; the stop raised either way, so that the
+                // run ends and the test says why.
+                let ran = atomos_testkit::watched::made(&ready, Timeout::Start);
                 stop.store(true, Ordering::SeqCst);
+                assert!(ran, "the tool never ran within Timeout::Start");
             });
             streamed(&Program::new(&tool), &stop, super::below_zero).expect_err("stopped")
         });

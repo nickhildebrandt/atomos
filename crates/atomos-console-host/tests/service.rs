@@ -15,12 +15,13 @@ use atomos_console_host::{manager, service, shell};
 use atomos_console_model::interface;
 use atomos_console_model::status::Status;
 use atomos_dbus::connection::{self, Connection};
-use atomos_dbus::message::{Flags, Message};
+use atomos_dbus::message::{Flags, Kind, Message};
 use atomos_dbus::signature::Type;
 use atomos_dbus::value::{Array, Value};
 use atomos_systemd_client::unit::UnitPath;
 use atomos_testkit::bus::Bus;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit::waited::received;
 
 use common::systemd::{Fault, State, Systemd, Unit};
 use common::world::{
@@ -118,15 +119,13 @@ impl Terminal {
     }
 
     /// Reads the terminal until `found` finds what it looks for in all it
-    /// has shown, a [`PATIENCE`] at most.
+    /// has shown, each read an answer's bound at most.
     fn until<T>(&mut self, what: &str, found: impl Fn(&[u8]) -> Option<T>) -> T {
-        let deadline = Instant::now() + PATIENCE;
         loop {
             if let Some(value) = found(&self.seen) {
                 return value;
             }
-            let left = deadline.saturating_duration_since(Instant::now());
-            let bytes = self.read.recv_timeout(left).unwrap_or_else(|_| {
+            let bytes = received(&self.read, Timeout::Answer).unwrap_or_else(|_| {
                 panic!(
                     "the terminal never showed {what}; it showed {:?}",
                     String::from_utf8_lossy(&self.seen)
@@ -147,6 +146,36 @@ fn position(haystack: &[u8], needle: &[u8]) -> Option<usize> {
 /// The answer to `Inspect` where nothing runs beside the shell.
 fn nothing_runs() -> [Value; 2] {
     [Value::Uint32(0), strings(&[])]
+}
+
+/// Waits until the service's idle time has been up `times` times with the
+/// shell of `unit` running, as the manager is asked: each time, and only
+/// then, the service asks it which unit is the shell's (`GetUnit`) before it
+/// decides whether to run on.
+fn idle_ends(asked: &mpsc::Receiver<String>, unit: &str, times: usize) {
+    let mut seen = 0;
+    while seen < times {
+        let name = received(asked, Timeout::Answer)
+            .unwrap_or_else(|_| panic!("the service asked the manager of {unit} {seen} times"));
+        if name == unit {
+            seen += 1;
+        }
+    }
+}
+
+/// Pings the service, which answers once it has done what it was doing
+/// and read what came before: it runs, and whatever it said before the
+/// answer is with the client, since the bus keeps the order of what one
+/// sender sends to one receiver.
+fn pinged(world: &mut World) {
+    let ping = Message::method_call("/", interface::PING)
+        .and_then(|call| call.with_interface(interface::PEER))
+        .and_then(|call| call.with_destination(interface::NAME.word()))
+        .expect("a call");
+    world
+        .client
+        .call(&ping, PATIENCE)
+        .expect("the service runs and answers");
 }
 
 #[test]
@@ -508,7 +537,7 @@ fn a_caller_that_ends_while_it_is_identified_is_refused() {
         atomos_testkit::run::ended(&caller, Timeout::Answer).expect("waited for"),
         "the caller ended"
     );
-    let status = caller.wait().expect("waited for");
+    let status = atomos_testkit::run::reaped(&mut caller, Timeout::Answer).expect("waited for");
     assert_eq!(
         std::os::unix::process::ExitStatusExt::signal(&status),
         Some(9),
@@ -629,6 +658,12 @@ fn a_manager_that_cannot_say_the_caller_s_unit_refuses_the_caller() {
     world.end().expect("the service ends with its bus");
 }
 
+/// State transition, the shell's end with its terminal held open; oracle
+/// the service's rule that a shell's end is its main process's, as the
+/// manager says it, never the terminal's. The job the shell leaves reads
+/// the terminal until the test types a line, so the terminal cannot end
+/// before then: the end said while it is open is said without it, and the
+/// terminal ends only once the job does.
 #[test]
 fn a_shell_s_end_is_said_though_a_job_it_left_holds_its_terminal_open() {
     let mut world = World::new("console-exited", Making::default());
@@ -640,8 +675,14 @@ fn a_shell_s_end_is_said_though_a_job_it_left_holds_its_terminal_open() {
             // disowned does: in a group of its own there, here deaf to the
             // hangup the shell's end sends its group -- ignored before the
             // job is started, which inherits it, so that no hangup comes
-            // first.
-            strings(&["/bin/sh", "-c", "trap '' HUP; sleep 5 & echo left; exit 3"]),
+            // first. It reads a line of the terminal (its standard output,
+            // opened for reading too: a job of a shell without job control
+            // reads /dev/null otherwise), and holds it until one is typed.
+            strings(&[
+                "/bin/sh",
+                "-c",
+                "trap '' HUP; read -r line <&1 & echo left; exit 3",
+            ]),
         )])
         .expect("opened");
     let (mut terminal, unit) = Terminal::of(&mut answer);
@@ -654,11 +695,22 @@ fn a_shell_s_end_is_said_though_a_job_it_left_holds_its_terminal_open() {
     // The job it left holds the terminal: no end of it has come.
     assert!(
         !matches!(
-            terminal.read.recv_timeout(Duration::from_millis(300)),
-            Err(mpsc::RecvTimeoutError::Disconnected)
+            terminal.read.try_recv(),
+            Err(mpsc::TryRecvError::Disconnected)
         ),
         "the terminal is still open"
     );
+    // The line it waits for ends the job, and the terminal with it.
+    terminal.type_text("\n");
+    loop {
+        match received(&terminal.read, Timeout::Answer) {
+            Ok(_) => {}
+            Err(mpsc::RecvTimeoutError::Disconnected) => break,
+            Err(mpsc::RecvTimeoutError::Timeout) => {
+                panic!("the terminal did not end with the job that held it")
+            }
+        }
+    }
     world.end().expect("the service ends with its bus");
 }
 
@@ -678,6 +730,13 @@ fn a_shell_a_signal_ended_is_said_with_the_signal() {
     world.end().expect("the service ends with its bus");
 }
 
+/// State transition at the end of the idle time with a shell running;
+/// oracle the service's rule (`service::run`): it ends when no call came
+/// for its idle time and no shell it started runs. Its idle time is up
+/// three times without a call -- seen as the manager is asked of the
+/// shell's unit, which the service asks only then -- and it runs on and
+/// says no end: a ping it answers after the third holds both, since an end
+/// it said would come before the answer.
 #[test]
 fn the_service_runs_while_a_shell_it_started_does() {
     let mut world = World::new(
@@ -688,6 +747,7 @@ fn the_service_runs_while_a_shell_it_started_does() {
         },
     );
     world.listen_for_ends();
+    let asked = world.units_asked();
     let mut answer = world
         .open(vec![(
             interface::COMMAND,
@@ -697,8 +757,9 @@ fn the_service_runs_while_a_shell_it_started_does() {
     let (mut terminal, unit) = Terminal::of(&mut answer);
     terminal.showing("waiting");
     // Thrice its idle time without a call, and its shell runs: it does.
-    assert_eq!(world.exited(Duration::from_millis(900)), None);
-    assert!(!world.service.as_ref().expect("the service").is_finished());
+    idle_ends(&asked, &unit, 3);
+    pinged(&mut world);
+    assert_eq!(world.exited(Duration::ZERO), None);
     terminal.type_text("\n");
     assert_eq!(world.exited(PATIENCE), Some((unit, interface::EXITED, 0)));
     let ended = world
@@ -743,11 +804,14 @@ fn a_shell_s_end_the_manager_did_not_say_is_read_when_idle() {
 
 #[test]
 fn a_call_that_comes_while_a_shell_starts_is_answered_after_it() {
+    let (asked, started) = mpsc::channel();
+    let (ends, held) = mpsc::channel();
     let mut world = World::new(
         "console-deferred",
         Making {
             state: State {
-                delay: Duration::from_millis(300),
+                asked: Some(asked),
+                held: Some(held),
                 ..State::default()
             },
             ..Making::default()
@@ -755,27 +819,44 @@ fn a_call_that_comes_while_a_shell_starts_is_answered_after_it() {
     );
     let address = world.bus.address().to_owned();
     let other = std::thread::spawn(move || {
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the second client's call put 100 ms into the first shell's start, a job of 300 ms; the event would be the manager's word that it was asked to start the shell, and the job's end held until the call was passed on"
-        )]
-        std::thread::sleep(Duration::from_millis(100));
+        // The call comes while the shell starts: after the manager was
+        // asked to start it, and before it says the start job's end.
+        atomos_testkit::waited::received(&started, Timeout::Answer)
+            .expect("the manager asked to start the shell");
         let mut client = Connection::open(&address, PATIENCE).expect("a second client");
         let call = Message::method_call(interface::PATH, interface::INSPECT)
             .and_then(|call| call.with_interface(interface::INTERFACE))
             .and_then(|call| call.with_destination(interface::NAME.word()))
             .and_then(|call| call.with_body(vec![shell::unit_name([1; 16]).into()]))
             .expect("a call");
+        let serial = client.send(&call, PATIENCE).expect("the call sent");
+        // The bus passes a connection's messages on in the order it sent
+        // them: once it answered a later call of the same client, the call
+        // is on its way to the service, ahead of the job's end the manager
+        // says only after the word below.
         client
-            .call(&call, PATIENCE)
-            .map(|answer| answer.body().expect("a body").to_vec())
+            .name_owner(interface::NAME.word(), PATIENCE)
+            .expect("the bus answers");
+        ends.send(()).expect("the manager waits for the job's end");
+        let deadline = Instant::now() + PATIENCE;
+        loop {
+            assert!(
+                Instant::now() < deadline,
+                "the call answered within its bound"
+            );
+            let message = client
+                .receive(deadline.saturating_duration_since(Instant::now()))
+                .expect("received")
+                .expect("the call answered within its bound");
+            if message.reply_serial() == Some(serial) {
+                assert_eq!(message.kind(), Kind::MethodReturn, "{message:?}");
+                return message.body().expect("a body").to_vec();
+            }
+        }
     });
     let mut answer = world.open(Vec::new()).expect("opened");
     let (_terminal, _) = Terminal::of(&mut answer);
-    assert_eq!(
-        other.join().expect("the second client").expect("answered"),
-        nothing_runs()
-    );
+    assert_eq!(other.join().expect("the second client"), nothing_runs());
     world.end().expect("the service ends with its bus");
 }
 
@@ -919,7 +1000,11 @@ fn the_service_ends_when_idle_and_refuses_a_name_another_holds() {
 
 /// The end of a shell is the manager's to say: a change of its unit's
 /// service sent to the service by anyone else, by its name, past every
-/// match rule, ends nothing.
+/// match rule, ends nothing. Error guessing, a forged sender; oracle the
+/// service's rule that it hears the manager alone. Held once the service
+/// has answered a ping sent behind the forged change: it reads what one
+/// sender sends in order, and an end it took would be said before the
+/// answer.
 #[test]
 fn a_shell_s_end_another_sender_says_is_not_taken() {
     let mut world = World::new("console-forged", Making::default());
@@ -964,8 +1049,9 @@ fn a_shell_s_end_another_sender_says_is_not_taken() {
     })
     .expect("a signal");
     world.client.send(&forged, PATIENCE).expect("sent");
+    pinged(&mut world);
     assert_eq!(
-        world.exited(Duration::from_millis(300)),
+        world.exited(Duration::ZERO),
         None,
         "no end another sender says"
     );
@@ -1037,7 +1123,12 @@ fn a_busy_manager_keeps_no_idle_service_on() {
 }
 
 /// A manager that cannot say whether a shell ended leaves the service on
-/// for it, and the end is said once the manager can say it.
+/// for it, and the end is said once the manager can say it. State
+/// transition through the manager's refusals; oracle `reconciled`'s rule
+/// (a shell the manager could not say anything of is kept and asked about
+/// again). Its idle time is up three times, each refused -- seen as the
+/// manager is asked -- and a ping answered after the third holds that the
+/// service runs on and said no end.
 #[test]
 fn a_shell_s_end_the_manager_cannot_say_is_asked_again() {
     let mut world = World::new(
@@ -1052,6 +1143,7 @@ fn a_shell_s_end_the_manager_cannot_say_is_asked_again() {
         },
     );
     world.listen_for_ends();
+    let asked = world.units_asked();
     let mut answer = world
         .open(vec![(
             interface::COMMAND,
@@ -1059,8 +1151,9 @@ fn a_shell_s_end_the_manager_cannot_say_is_asked_again() {
         )])
         .expect("opened");
     let (_terminal, unit) = Terminal::of(&mut answer);
-    assert_eq!(world.exited(Duration::from_millis(900)), None);
-    assert!(!world.service.as_ref().expect("the service").is_finished());
+    idle_ends(&asked, &unit, 3);
+    pinged(&mut world);
+    assert_eq!(world.exited(Duration::ZERO), None);
     world.systemd.state.lock().expect("the state").fault = Fault::Quiet;
     assert_eq!(world.exited(PATIENCE), Some((unit, interface::EXITED, 4)));
     world.end().expect("the service ends with its bus");
@@ -1129,7 +1222,10 @@ fn a_ping_is_answered_whoever_calls() {
 
 /// A shell whose unit the manager collected before it said the end -- one
 /// a service before this one started, say -- is let go when idle: its
-/// terminal closed with it, and the service ends once no shell runs.
+/// terminal closed with it, and the service ends once no shell runs. State
+/// transition to the service's end; oracle `reconciled`'s rule (a shell
+/// whose unit is gone is let go, its end unsaid): every end the service
+/// said until it let go of its name is none.
 #[test]
 fn a_shell_whose_unit_is_gone_is_let_go_when_idle() {
     let mut world = World::new(
@@ -1152,9 +1248,9 @@ fn a_shell_whose_unit_is_gone_is_let_go_when_idle() {
         .expect("opened");
     let (_terminal, _unit) = Terminal::of(&mut answer);
     assert_eq!(
-        world.exited(Duration::from_millis(900)),
-        None,
-        "no end said"
+        world.ends_until_let_go(PATIENCE),
+        Some(Vec::new()),
+        "the service ends, and no end said"
     );
     let ended = world
         .service

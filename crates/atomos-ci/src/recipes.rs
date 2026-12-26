@@ -657,14 +657,13 @@ mod tests {
     fn a_store_whose_entries_cannot_be_read_is_named() {
         // Technique: error guessing -- a key's directory this account may
         // not read. Oracle: `entries`' documentation, the store named.
-        use std::os::unix::fs::PermissionsExt as _;
         let shared = scratch();
         let store = shared.path().join("acceptance-recipes");
         let head = store.join("ab");
         std::fs::create_dir_all(&head).expect("made");
-        std::fs::set_permissions(&head, std::fs::Permissions::from_mode(0o000)).expect("closed");
+        atomos_testkit::mode::set(&head, 0o000).expect("closed");
         let unread = entries(&store).map_err(|error| atomos_error::said(&error));
-        std::fs::set_permissions(&head, std::fs::Permissions::from_mode(0o700)).expect("opened");
+        atomos_testkit::mode::set(&head, 0o700).expect("opened");
         assert_eq!(
             unread,
             Err(format!(

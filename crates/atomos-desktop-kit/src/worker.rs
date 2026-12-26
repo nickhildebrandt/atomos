@@ -104,6 +104,9 @@ where
                 // Closed first: what the work sends once it sees its
                 // cancel is dropped where it is sent.
                 receiver.close();
+                // Ordering: Relaxed -- a cancel flag that publishes no data: the receiving
+                // has stopped, so nothing the work sends reaches `receive` whichever it
+                // sees first, the flag or the close, and the channel orders its own sends.
                 cancel.store(true, Ordering::Relaxed);
                 break;
             }
@@ -156,6 +159,9 @@ where
     let told = Arc::clone(&cancel);
     // The owner's going cancels the work at once, on the main thread
     // where it goes, not only at the work's next message.
+    // Ordering: Relaxed -- a cancel flag that publishes no data: the receiving
+    // stops at the next message, so nothing the work sends reaches `receive` once
+    // the owner is gone, and the channel orders its own sends.
     let going = owner.add_weak_ref_notify(move || told.store(true, Ordering::Relaxed));
     let weak = owner.downgrade();
     let kept = weak.clone();
@@ -302,6 +308,8 @@ mod tests {
                 move |sender| {
                     sender.send(1);
                     let begun = Instant::now();
+                    // Ordering: Relaxed -- a cancel flag that is only polled and publishes
+                    // no data: the receiving has stopped before it is set.
                     while !seen.load(Ordering::Relaxed)
                         && begun.elapsed() < Timeout::Answer.duration()
                     {
@@ -309,6 +317,8 @@ mod tests {
                     }
                     // Sent after the receiving stopped: dropped here.
                     sender.send(2);
+                    // Ordering: Relaxed -- this load sees no older value than the loop's last
+                    // load did; the flag publishes no data, and the answer returns by the join.
                     seen.load(Ordering::Relaxed)
                 },
                 move |message| {
@@ -318,6 +328,7 @@ mod tests {
             )
         });
         assert_eq!(result.ok(), Some(true), "the work saw its cancel");
+        // Ordering: Relaxed -- the flag was set on this same thread, by `run`.
         assert!(cancel.load(Ordering::Relaxed));
         assert_eq!(*received.borrow(), [1]);
     }
@@ -342,7 +353,7 @@ mod tests {
         drop(ran);
         open.send(()).expect("the work waits");
         assert_eq!(
-            ended.recv_timeout(Timeout::Answer.duration()).ok(),
+            atomos_testkit::waited::received(&ended, Timeout::Answer).ok(),
             Some(10),
             "every message sent, none received, the work at its end"
         );
@@ -409,6 +420,8 @@ mod tests {
                         gate.recv().expect("the gate opened");
                         let begun = Instant::now();
                         let mut message = 1;
+                        // Ordering: Relaxed -- a cancel flag that is only polled and publishes
+                        // no data: on seeing it the work only stops sending and says so.
                         while !seen.load(Ordering::Relaxed)
                             && begun.elapsed() < Timeout::Answer.duration()
                         {
@@ -416,6 +429,8 @@ mod tests {
                             sender.send(message);
                             std::thread::yield_now();
                         }
+                        // Ordering: Relaxed -- this load sees no older value than the loop's
+                        // last load did; the flag publishes no data.
                         told.send(seen.load(Ordering::Relaxed))
                             .expect("the test waits");
                     },
@@ -431,6 +446,8 @@ mod tests {
                 });
                 drop(owner);
                 assert_eq!(let_go.try_recv().ok(), Some(main), "let go at once, here");
+                // Ordering: Relaxed -- the flag was set on this same thread, by the owner's
+                // going in `run_for`.
                 assert!(
                     cancel.load(Ordering::Relaxed),
                     "the work cancelled as its owner went"
@@ -439,7 +456,7 @@ mod tests {
                 until(&context, "the run ended", || answer.borrow().is_some());
                 assert_eq!(*answer.borrow(), Some(true), "no owner to answer");
                 assert_eq!(
-                    stopped.recv_timeout(Timeout::Answer.duration()).ok(),
+                    atomos_testkit::waited::received(&stopped, Timeout::Answer).ok(),
                     Some(true),
                     "the work saw its cancel"
                 );
@@ -512,10 +529,11 @@ mod tests {
                     },
                     move |_, message: Noted| kept.borrow_mut().push(message.number),
                 );
-                let worker = sent
-                    .recv_timeout(Timeout::Answer.duration())
+                let worker = atomos_testkit::waited::received(&sent, Timeout::Answer)
                     .expect("the first message queued");
                 drop(owner);
+                // Ordering: Relaxed -- the flag was set on this same thread, by the owner's
+                // going in `run_for`.
                 assert!(cancel.load(Ordering::Relaxed), "cancelled as it went");
                 let answer = Rc::new(RefCell::new(None));
                 let answered = Rc::clone(&answer);

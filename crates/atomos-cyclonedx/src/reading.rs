@@ -18,10 +18,10 @@
 
 use std::collections::HashMap;
 
+use atomos_ecmascript_pattern::Pattern;
 use serde_json::{Map, Value};
 
 use crate::format::Format;
-use crate::pattern::Pattern;
 use crate::schema::{Assertion, Check, Node, Schema, Type};
 
 /// The meta-schema a document must name, if it names one: draft 7's.
@@ -410,7 +410,7 @@ impl Reader {
                         what: refused.what,
                         character: refused.at,
                     })?;
-                    Check::Asserted(Assertion::Pattern(Box::new(pattern), source.to_owned()))
+                    Check::Asserted(Assertion::Pattern(Box::new(pattern)))
                 }
                 "minimum" => Check::Asserted(Assertion::Minimum(
                     value

@@ -45,9 +45,6 @@ atomos-cryptography = { workspace = true }
 # The bus's GUID, as its broker is handed one, and a connection to it,
 # greeted, by atomos's own client.
 atomos-dbus = { workspace = true }
-# The one server of a simulated device of the local network, which the IPP
-# printer a test stands up answers through, as the eSCL scanner does (ipp).
-atomos-device-simulator = { workspace = true }
 # DNS's wire format (decision 0271): the queries the stand-in resolvers of
 # a network of a test's own read, and their answers (network_namespace).
 atomos-dns = { workspace = true }
@@ -57,9 +54,12 @@ atomos-error = { workspace = true }
 # atomos (decision 0336): what a test's server is held to is what the
 # product's are.
 atomos-http = { workspace = true }
-# What a program is linked against, from its ELF header. §5 permits exactly
-# this edge, and only here: atomos-testkit holds the harness, so it may
-# depend on the crates it boots.
+# The one reader of ELF (M15.62): what a test's initramfs lays of the build
+# machine's to start a program, found by the loader's search; and the disks,
+# partition tables, ESPs, initramfs and boot entries the acceptance tests
+# lay out and read back, by the image's own writers and readers. §5 permits
+# exactly this edge: atomos-testkit holds the harness, so it may depend on
+# the crates it boots.
 atomos-image = { workspace = true }
 # A failure to accept a connection, waited out as every server of atomos's
 # waits it out: the directory the harness serves a guest over HTTP.
@@ -101,6 +101,11 @@ atomos-secret-patterns = { workspace = true }
 # its process group killed whole (the run module).
 atomos-syscall = { workspace = true }
 atomos-syscall-process = { workspace = true }
+# The record each line the test daemon says travels to the harness in, read
+# by the one definition the daemon writes it by: a machine's answers read
+# from QEMU's log of the daemon's own line (docs/boot/testd.md, "Said on
+# its line").
+atomos-test-world = { workspace = true }
 # The commit a test was built from, as the build states it (decision 0068):
 # what a simulation's failing seed names beside the seed.
 atomos-version = { workspace = true }
@@ -131,8 +136,9 @@ netlink-packet-route = { workspace = true }
 netlink-packet-sock-diag = { workspace = true }
 # The strategy a property test draws a float in a range by, an integer
 # scaled onto it (the floats module, §5d rule 34); the configuration every
-# property test runs by, its failing cases kept beside the test (the
-# properties module, §5d rule 51); the draws of a simulation's seed (the
+# property test runs by, its case count the tier's or one the test sets with
+# its reason, and its failing cases kept beside the test (the properties
+# module, §5d rules 34 and 51); the draws of a simulation's seed (the
 # simulation module): proptest's generator, the stream it promises the same
 # on every system for a seed -- and the testkit's own machines of every
 # kind of device described, each taken by QEMU.

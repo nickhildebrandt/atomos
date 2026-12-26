@@ -503,7 +503,7 @@ pub(crate) mod tests {
         for (name, path) in &READS[1..3] {
             let to = root.join(name);
             std::fs::create_dir_all(to.parent().expect("a directory")).expect("made");
-            std::fs::copy(path, to).expect("copied");
+            atomos_testkit::mode::copied(path, to).expect("copied");
         }
         crate::wayland::tests::protocols_crate(&root.join(crate::wayland::CRATE), "9.0.0");
         let (_, s3) = READS[READS.len() - 1];

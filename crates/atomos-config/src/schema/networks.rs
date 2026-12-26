@@ -556,12 +556,75 @@ impl Network {
 
 /// Whether `value` is a network's range: its first address and prefix
 /// length, no host bit set, a /30 at the most -- so that it has a host
-/// beside this machine's address.
+/// beside this machine's address. [`Range::read`]'s rule.
 #[must_use]
 pub fn a_range(value: &str) -> bool {
-    parse_cidr(value).is_some_and(|(octets, prefix)| {
-        u32::from_be_bytes(octets) & !mask(prefix) == 0 && prefix <= 30
-    })
+    Range::read(value).is_some()
+}
+
+/// A network's range as the project declares one (`networks.range`): its
+/// first address -- the range's own -- and a prefix length of thirty at the
+/// most, no host bit set. Made only where [`a_range`] holds, so that its two
+/// lowest bits are a host part: its own address ends in `00`, its broadcast
+/// address in `11`, and between them are two hosts at the least.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Range {
+    /// Its own address, as a number, its host bits clear.
+    network: u32,
+    /// Its prefix length, thirty at the most.
+    prefix: u8,
+}
+
+impl Range {
+    /// The range `value` writes, where [`a_range`] holds of it.
+    #[must_use]
+    pub fn read(value: &str) -> Option<Self> {
+        let (octets, prefix) = parse_cidr(value)?;
+        let network = u32::from_be_bytes(octets);
+        (network & !mask(prefix) == 0 && prefix <= 30).then_some(Self { network, prefix })
+    }
+
+    /// Its prefix length.
+    #[must_use]
+    pub fn prefix(self) -> u8 {
+        self.prefix
+    }
+
+    /// Its first host: its own address with the lowest bit set, the one
+    /// after it.
+    #[must_use]
+    pub fn first_host(self) -> std::net::Ipv4Addr {
+        std::net::Ipv4Addr::from(self.network | 1)
+    }
+
+    /// Its last host: its broadcast address with the lowest bit clear, the
+    /// one before it.
+    #[must_use]
+    pub fn last_host(self) -> std::net::Ipv4Addr {
+        std::net::Ipv4Addr::from((self.network | !mask(self.prefix)) & !1)
+    }
+
+    /// Whether `address` is on its network: one of its hosts, its own
+    /// address or its broadcast address.
+    #[must_use]
+    pub fn holds(self, address: std::net::Ipv4Addr) -> bool {
+        u32::from(address) & mask(self.prefix) == self.network
+    }
+
+    /// Whether `address` is one of its hosts.
+    #[must_use]
+    pub fn holds_as_host(self, address: std::net::Ipv4Addr) -> bool {
+        (self.first_host()..=self.last_host()).contains(&address)
+    }
+
+    /// `host` on it: the address with its prefix length.
+    #[must_use]
+    pub fn with_host(self, host: std::net::Ipv4Addr) -> Fixed {
+        Fixed {
+            address: host,
+            prefix: self.prefix,
+        }
+    }
 }
 
 /// What a `PPPoE` session logs in with.
@@ -1259,7 +1322,7 @@ mod tests {
 
     use proptest::prelude::*;
 
-    use super::{Addressing, Fixed, mask};
+    use super::{Addressing, Fixed, Range, mask};
 
     #[test]
     fn each_way_of_having_an_address_is_read_back_from_the_text_it_is_written_as() {
@@ -1323,6 +1386,55 @@ mod tests {
                 .subnet(),
             "0.0.0.0/0"
         );
+    }
+
+    #[test]
+    fn a_range_is_made_only_where_it_has_two_hosts_between_its_own_address_and_its_broadcast() {
+        // Boundary values of the prefix length and of the address space:
+        // a /31 and a /32, which have no host between those two addresses,
+        // and a host bit set, are no range; a /30 at either end of the
+        // space has its two hosts, a /24 its 254. The oracle: RFC 791's
+        // network and broadcast addresses, counted by hand.
+        for refused in [
+            "10.0.0.0/31",
+            "10.0.0.0/32",
+            "255.255.255.255/32",
+            "10.0.0.1/24",
+        ] {
+            assert_eq!(Range::read(refused), None, "{refused}");
+            assert!(!super::a_range(refused), "{refused}");
+        }
+        for (written, first, last) in [
+            ("0.0.0.0/30", [0, 0, 0, 1], [0, 0, 0, 2]),
+            (
+                "255.255.255.252/30",
+                [255, 255, 255, 253],
+                [255, 255, 255, 254],
+            ),
+            ("192.168.10.0/24", [192, 168, 10, 1], [192, 168, 10, 254]),
+        ] {
+            let range = Range::read(written).expect(written);
+            assert!(super::a_range(written), "{written}");
+            assert_eq!(range.first_host(), Ipv4Addr::from(first), "{written}");
+            assert_eq!(range.last_host(), Ipv4Addr::from(last), "{written}");
+        }
+        let range = Range::read("192.168.10.0/24").expect("a range");
+        assert_eq!(range.prefix(), 24);
+        assert_eq!(
+            range.with_host(Ipv4Addr::new(192, 168, 10, 7)).to_string(),
+            "192.168.10.7/24"
+        );
+        for (address, held, as_host) in [
+            ([192, 168, 10, 0], true, false),
+            ([192, 168, 10, 1], true, true),
+            ([192, 168, 10, 254], true, true),
+            ([192, 168, 10, 255], true, false),
+            ([192, 168, 11, 1], false, false),
+        ] {
+            let address = Ipv4Addr::from(address);
+            assert_eq!(range.holds(address), held, "{address}");
+            assert_eq!(range.holds_as_host(address), as_host, "{address}");
+        }
     }
 
     proptest! {

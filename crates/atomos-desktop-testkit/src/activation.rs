@@ -462,7 +462,7 @@ pub fn answered(application: &impl IsA<gio::Application>) -> Vec<String> {
     }
     let shown = || windows().iter().any(gtk::prelude::WidgetExt::is_visible);
     if activated.is_ok() {
-        main_loop::ran_until(Instant::now() + Timeout::Answer.duration(), shown);
+        main_loop::ran_until(Timeout::Answer, shown);
     }
     // What the activation left pending, dispatched until nothing is, or
     // for SETTLING at most.

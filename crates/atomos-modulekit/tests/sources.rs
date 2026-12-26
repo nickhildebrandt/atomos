@@ -10,7 +10,7 @@ use std::fs;
 use std::path::Path;
 
 use atomos_modulekit::sources::{
-    EXECUTABLE_MODE, Error, FILE_MODE, Source, Sources, directory_mode, file_mode,
+    EXECUTABLE_MODE, Error, FILE_MODE, Need, Source, Sources, directory_mode, file_mode,
 };
 
 /// A directory of its own per test, cleaned up afterwards.
@@ -31,13 +31,18 @@ impl Workspace {
     }
 
     fn file(&self, path: &str, contents: &str, mode: u32) -> &Self {
-        use std::os::unix::fs::PermissionsExt as _;
         let target = self.path().join(path);
         if let Some(parent) = target.parent() {
             fs::create_dir_all(parent).expect("create the directories");
         }
-        fs::write(&target, contents).expect("write the file");
-        fs::set_permissions(&target, fs::Permissions::from_mode(mode)).expect("set the mode");
+        if mode & 0o111 == 0 {
+            fs::write(&target, contents).expect("write the file");
+            atomos_testkit::mode::set(&target, mode).expect("set the mode");
+        } else {
+            // A file someone may execute is written by a process of its
+            // own (§5d rule 36).
+            atomos_testkit::executable::write(&target, contents, mode);
+        }
         self
     }
 
@@ -100,8 +105,7 @@ fn a_files_mode_in_the_image_is_gits_whatever_the_checkout_made_it() {
     let closed = workspace.path().join("closed");
     fs::create_dir(&closed).expect("a directory");
     {
-        use std::os::unix::fs::PermissionsExt as _;
-        fs::set_permissions(&closed, fs::Permissions::from_mode(0o700)).expect("set the mode");
+        atomos_testkit::mode::set(&closed, 0o700).expect("set the mode");
     }
     assert_eq!(
         workspace.sources().read("closed").expect("a directory"),
@@ -277,13 +281,12 @@ fn where_the_configuration_is_is_something_a_message_can_say() {
 fn something_the_build_cannot_look_at_is_an_error_rather_than_an_empty_copy() {
     // What a copy cannot see becomes a missing file or an empty directory in
     // the image, and nothing afterwards says why.
-    use std::os::unix::fs::PermissionsExt as _;
 
     let workspace = Workspace::new("unreadable");
     workspace.file("site/secret", "contents", 0o000);
     let closed = workspace.path().join("shut/inside");
     fs::create_dir_all(&closed).expect("create the directory");
-    fs::set_permissions(&closed, fs::Permissions::from_mode(0o000)).expect("close it");
+    atomos_testkit::mode::set(&closed, 0o000).expect("close it");
 
     let Err(error) = workspace.sources().read("site/secret") else {
         panic!("a file nothing may read is not a file the build can copy");
@@ -314,7 +317,7 @@ fn something_the_build_cannot_look_at_is_an_error_rather_than_an_empty_copy() {
     );
 
     // Put it back, or the workspace cannot be cleaned up.
-    fs::set_permissions(&closed, fs::Permissions::from_mode(0o755)).expect("open it again");
+    atomos_testkit::mode::set(&closed, 0o755).expect("open it again");
 }
 
 #[test]
@@ -475,4 +478,61 @@ fn a_bounded_read_refuses_a_larger_file_before_reading_it() {
         sources.read_at_most("missing", 10),
         Err(Error::Io { .. })
     ));
+}
+
+/// The path `result` refuses as no source its step declared.
+fn refused<T: std::fmt::Debug>(result: Result<T, Error>) -> String {
+    match result {
+        Err(Error::Undeclared { path }) => path,
+        other => panic!("refused as undeclared: {other:?}"),
+    }
+}
+
+#[test]
+fn a_step_reads_what_it_declared_and_nothing_else() {
+    // What a step reads is what its key was derived over (§13): handed the
+    // sources as far as it declared them, a step reads each declared file
+    // and tree, and every other read -- another file, a tree read as a
+    // file, a tree with another dot-file answer -- is refused by its path.
+    let workspace = Workspace::new("declared");
+    workspace.file("motd", "welcome\n", 0o644);
+    workspace.file("issue", "atomos\n", 0o644);
+    workspace.file("site/index.html", "page", 0o644);
+    workspace.file("site/.htaccess", "rules", 0o644);
+    let whole = workspace.sources();
+    let step = whole.declared(&[Need::file("motd"), Need::tree("site", false)]);
+
+    assert_eq!(
+        step.read("motd").expect("declared"),
+        whole.read("motd").expect("there")
+    );
+    assert_eq!(
+        step.read_at_most("motd", 64).expect("declared"),
+        whole.read("motd").expect("there")
+    );
+    assert_eq!(step.tree_root("site").expect("declared"), Source::Directory);
+    assert_eq!(
+        step.walk("site", false).expect("declared"),
+        whole.walk("site", false).expect("there")
+    );
+    assert_eq!(refused(step.read("issue")), "issue");
+    assert_eq!(refused(step.read_at_most("issue", 64)), "issue");
+    assert_eq!(refused(step.read("site")), "site");
+    assert_eq!(refused(step.walk("site", true)), "site");
+    assert_eq!(refused(step.tree_root("motd")), "motd");
+    assert_eq!(
+        Error::Undeclared {
+            path: "issue".to_owned()
+        }
+        .to_string(),
+        "\"issue\" is no source this step declared it reads: what a step reads goes into its \
+         key, so that a changed file changes the step (§13), and a step reads only what it \
+         names as a Need"
+    );
+
+    // A view of a view never widens: what the first left out stays out.
+    let narrower = step.declared(&[Need::file("motd"), Need::file("issue")]);
+    assert!(narrower.read("motd").is_ok());
+    assert_eq!(refused(narrower.read("issue")), "issue");
+    assert_eq!(refused(narrower.walk("site", false)), "site");
 }

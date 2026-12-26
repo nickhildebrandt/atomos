@@ -65,6 +65,8 @@ fn said(output: &Output) -> String {
     )
 }
 
+/// Verifies: REQ-VAULT-220, REQ-VAULT-224, REQ-VAULT-229. Technique: differential.
+/// Oracle: reference.
 #[test]
 #[ignore = "an oracle: needs the pinned /usr/sbin/sshd, ssh and ssh-keygen, and the mechanism stage runs it"]
 fn openssh_reads_the_certificate_and_the_revocation_list_atomos_writes() {
@@ -238,11 +240,12 @@ fn connected(
         .args(["-p", &port.to_string(), "-l", "nobody", "127.0.0.1", "true"])
         .output()
         .expect("unshare runs");
-    let _ = sshd.kill();
-    let _ = sshd.wait();
+    atomos_testkit::run::stopped(&mut sshd);
     said(&output)
 }
 
+/// Verifies: REQ-LOGIN-106, REQ-LOGIN-110, REQ-VAULT-224. Technique: scenario.
+/// Oracle: reference.
 #[test]
 #[ignore = "an oracle: needs the pinned /usr/sbin/sshd, ssh and ssh-keygen, and the mechanism stage runs it"]
 fn openssh_takes_a_host_by_its_certificate_and_refuses_a_foreign_or_revoked_key() {

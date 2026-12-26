@@ -52,7 +52,7 @@ each one's `path`, its `uuid` or `label`, and its `subvolume`.
 
 | Target | What it writes |
 | --- | --- |
-| `installation`, `vm` | `/etc/modules-load.d/atomos-zfs.conf`, the module's options, `/etc/modprobe.d/atomos-zfs.conf`, the ARC's share, `/etc/atomos/zfs-arc-share`, and `atomos-zfs-arc.service`, which writes its most at every start; `atomos-pools` at `/usr/lib/atomos/atomos-pools`, written by the build; per pool `atomos-pool-create-<pool>`, `atomos-pool-import-<pool>`, `atomos-pool-key-<pool>` where it is encrypted, and `atomos-scrub-<pool>`, `atomos-trim-<pool>`, `atomos-device-errors-<pool>` and `atomos-pool-room-<pool>`, each a service and its timer; a mount unit per dataset; `zed` enabled, with two drop-ins; the keyring's table `/etc/atomos/credentials.d/storage` where a pool is encrypted |
+| `installation`, `vm`, `test_world` | `/etc/modules-load.d/atomos-zfs.conf`, the module's options, `/etc/modprobe.d/atomos-zfs.conf`, the ARC's share, `/etc/atomos/zfs-arc-share`, and `atomos-zfs-arc.service`, which writes its most at every start; `atomos-zfs-hostid.service`, which writes the machine's host ID at every start, and `/etc/hostid` laid empty for it; `atomos-pools` at `/usr/lib/atomos/atomos-pools`, written by the build; per pool `atomos-pool-create-<pool>`, `atomos-pool-import-<pool>`, `atomos-pool-key-<pool>` where it is encrypted, and `atomos-scrub-<pool>`, `atomos-trim-<pool>`, `atomos-device-errors-<pool>` and `atomos-pool-room-<pool>`, each a service and its timer; a mount unit per dataset; `zed` enabled, with two drop-ins; the keyring's table `/etc/atomos/credentials.d/storage` where a pool is encrypted |
 | any, with `desktop` | `/etc/tmpfiles.d/atomos-session.conf`: for each person of `desktop.users`, each place of the home the shell's parts see -- `~/.config/dconf`, the one, from `atomos_programs::SHELL_HOME_PLACES`, the list their units bind them from -- and its base directory, `d <path> :0700 :<person> :<person> -`: the person's, made before the session at every start, and left as it is where it is there; a link the person put in its way is not followed out of the home (systemd-tmpfiles' "unsafe path transition") |
 | any, with `mounts` | A mount unit per mount, from `/dev/disk/by-uuid/<uuid>` or `/dev/disk/by-label/<label>`, with no `Type=` — or `btrfs` and `subvol=/<path>` for a subvolume — and nothing installed; where one holds a person's home, `/etc/tmpfiles.d/atomos-homes.conf`, `d /home/<person> 0700 <person> <person> -` |
 
@@ -61,10 +61,16 @@ each one's `path`, its `uuid` or `label`, and its `subvolume`.
 [`zfs`](zfs.md) installs OpenZFS, its programs and its unit for `zed`;
 [`systemd-unit`](systemd-unit.md) writes the units (`systemd::install`,
 `systemd::dataset`, `systemd::timer`, `systemd::change`, `systemd::harden`).
-`atomos-init` writes the machine's **host ID**, `/etc/hostid`, of its machine
-ID, before anything imports a pool ([atomos-init](../boot/atomos-init.md#the-machines-host-id)):
-a pool carries the host ID of the machine that imported it last, and is not
-imported by another without `-f`, which atomos never says.
+`atomos-zfs-hostid.service` writes the machine's **host ID**, of its machine
+ID, to `/etc/hostid` before anything creates or imports a pool
+([atomos-pools](../boot/atomos-pools.md#the-machines-host-id)): a pool
+carries the host ID of the machine that imported it last, and is not
+imported by another without `-f`, which atomos never says. It runs
+`atomos-pools hostid` as root holding no capability, the file -- laid empty
+by the build -- the one path it may write (the unit module's
+`Root::KernelParameters`); it is held under the same ceiling as the ARC's
+unit, `hardening:confined/atomos-zfs-hostid.service`, and stays
+active once it gave the host ID, `hardening:running/atomos-zfs-hostid.service`.
 
 **Datasets more, which are atomos's.** The first pool always holds the
 journal: a dataset `<pool>/atomos-journal` — a name with a hyphen, which no
@@ -350,7 +356,7 @@ creates the pool: kept, once the pool is created and before it is imported,
 in `EFI/atomos/pools.id` on the ESP the machine booted from, a line per pool,
 `<pool> <guid>`. The ESP is the one place of the machine's own that outlasts
 a boot and is open before any pool is: the root is the image's and forgets,
-`/etc/hostid` is made of the machine's ID at every start, and a pool cannot
+the host ID is made of the machine's ID at every start, and a pool cannot
 keep what says which pool it is. The machine's ID is kept there already
 ([Q-130](../planning/decided.md#q-130--the-machine-id-beside-the-pool-on-the-esp));
 `atomos-init` mounts the ESP at `/efi` for the running machine, root's alone
@@ -558,9 +564,10 @@ the number to OpenZFS's parameter, `/sys/module/zfs/parameters/zfs_arc_max`,
 which OpenZFS takes at run time as it takes one at the module's load. The
 unit runs once `/etc/modules-load.d/atomos-zfs.conf` has loaded the module
 and before any pool is created or imported, as root holding no capability,
-the parameter the one path it may write (the unit module's `Root::Sizing`).
+the parameter the one path it may write (the unit module's `Root::KernelParameters`).
 Its failure fails no import: the ARC keeps OpenZFS's own most, said, and the
-claim `storage:arc` finds it. It is held under the sizing units' ceiling,
+claim `storage:arc` finds it. It is held under the ceiling of the units that
+give the kernel a parameter only the running machine knows,
 `hardening:confined/atomos-zfs-arc.service`, and stays active once it wrote
 the parameter, `hardening:running/atomos-zfs-arc.service`. Nothing of it is
 PID 1's
@@ -784,7 +791,11 @@ What was read:
   of Debian 13, for what `DefaultDependencies=no`, `TimeoutSec=` and
   `JobTimeoutSec=` count from;
 - [`gethostid(3)`](https://manpages.debian.org/trixie/manpages-dev/gethostid.3.en.html),
-  for the host ID's file and its byte order;
+  for the host ID's file and its byte order; and OpenZFS 2.4.5's source, for
+  who reads it: the module where its parameter `spl_hostid` holds none
+  (`zone_get_hostid`), its programs through `/proc/sys/kernel/spl/hostid`
+  and, where they are not shown `/proc/sys`, the file itself
+  (`get_system_hostid`);
 - OpenZFS 2.4.5's source, for what `zpool create` refuses without `-f` —
   `zpool_in_use` (a label of an inactive pool, a transaction of nought
   among them), `ZPOOL_FUZZ` (mirrored devices 16 MiB apart), `SPA_MINDEVSIZE`
@@ -909,8 +920,9 @@ it, `root:systemd-journal 2755` for the journal's, as systemd's own
 `tmpfiles.d` rule makes it. Broken by giving it to uid 61184, the first a user
 of the moment is given, as one that made it would have; mended by giving it
 back to its owner at its mode (`chown`, `chmod`). And
-once, `storage:hostid` (the C library's host ID is the machine ID's last group
-of eight digits that is not nought, broken by another in `/etc/hostid`),
+once, `storage:hostid` (the C library's host ID and the one OpenZFS's
+module holds are the machine ID's last group of eight digits that is not
+nought, broken by another in `/etc/hostid`),
 `storage:arc` (the cache's own `c_max` in `arcstats` as the ARC's unit works
 it out, and OpenZFS's `c_min` beside it, never the parameter's file, which
 shows a most OpenZFS ignored too -- testd's `arc-limits`; broken by a most a

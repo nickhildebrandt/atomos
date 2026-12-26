@@ -101,8 +101,8 @@ fn the_fuzzer_s_seeds_are_written_by_the_writers() {
         assert_eq!(message::read(&body).expect("a request").code, 0x0002);
         held("read_print_request", name, sent);
     }
-    let printers = "office 4d2a6c4e-1f0b-4c7d-9a51-0e2f3b6d7c81 SHA256:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU default\n\
-                    lab 00000000-0000-1000-8000-000000000002 SHA256:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU\n";
+    let printers = "office ipps://10.231.0.20:631/ipp/print SHA256:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU default\n\
+                    lab ipps://lab.example.lan/ipp/print SHA256:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU\n";
     assert_eq!(
         directory::Printers::read(printers)
             .expect("read")

@@ -1977,6 +1977,8 @@ dialog reaches atomos's print service through the CPDB interface and GTK's
 `cpdb` backend, without libcups (roadmap M24.26); the service itself is
 Q-366's.
 
+**Amended 2026-12-24** (Nick, written, 13:40, D-20261224-1340-2; [decision 0249](../decisions/0249-ipp-one-codec-for-the-print-service-and-its-client-printers-by-a-confirmed-key.md) amended): printers are not searched for -- they are fixed infrastructure, the configuration says where each is, atomos advises networks of their own, closed off, and one print service of atomos's own, configured, serves them, the clients bound to it. A machine's print service asks a printer at the `ipps` address named for it, by the key confirmed for it, and never browses.
+
 **Amended 2026-12-23** (owner, voice, 02:29: no CUPS on the GTK-4-only base; [decision 0249](../decisions/0249-ipp-one-codec-for-the-print-service-and-its-client-printers-by-a-confirmed-key.md) amended): the client below is no longer "the CUPS client library": a machine prints through its own print service, `atomos-printd`, whose one local socket speaks IPP; the machine's dialogs reach it through a CPDB backend (05-printdialogs, M24.26), and libcups exists only inside a person's dev environment, where the service's socket is bound at libcups's path. Onward the service speaks IPPS alone, to a printer of the device directory by the key confirmed for it (Q-487).
 
 A new module in two parts. **The client**: no print service of its own —

@@ -19,16 +19,17 @@ use atomos_testkit::timeout::Timeout;
 use crate::acceptance::atomos_test::{
     DIALLING_CONFIGURATION, FIREWALL_ANSWERS, KEPT_TESTS, LOSES_ITS_POWER, TESTED_CONFIGURATION,
     THE_FLAGSHIP_ATTACKS, THE_FLAGSHIP_BREAKS, atomos_test, atomos_test_told, broken_and_mended,
-    declined_for, hung_up, its_mounts_held, names_in, only_the_flagship_s_attacks_not_asked,
-    provider_saw, release_tier, tested_elsewhere_it_places_nothing, the_prober_held_its_own_claims,
+    declined_for, hung_up, its_mounts_held, left_unbroken, names_in,
+    only_the_flagship_s_attacks_not_asked, provider_saw, release_tier,
+    tested_elsewhere_it_places_nothing, the_prober_held_its_own_claims,
     the_test_image_is_kept_for_the_image_placed, zfs_loaded_under_secure_boot,
 };
 use crate::acceptance::building::{
     atomos_build, built_answering, enrolled_firmware, its_raw_disk, output, shipped, signing_keys,
     started_from, tampered_copy,
 };
-use crate::acceptance::kept::{kept_in_its_project, vault_secret};
-use crate::acceptance::prober::gateway_as_it_ships;
+use crate::acceptance::kept::{kept_in_its_project, machine_vault_file, vault_secret};
+use crate::acceptance::prober::{BROKEN_WITH_THE_FEEDS, gateway_as_it_ships};
 use crate::acceptance::projects::PLACED;
 use crate::acceptance::record::every_file_is_the_one_the_record_names;
 use crate::acceptance::vaulted::{PASSPHRASE, admitted, atomos_typed, its_provider, vaulted_card};
@@ -96,19 +97,20 @@ fn atomos_test_answers_every_claim_an_image_carries_and_fails_on_an_untrue_one()
     // the internal CA's are asked by -- the db certificate the image was
     // signed under beside it ([`gateway_as_it_ships`]).
     let (vault, keys) = (
-        at.join("keys").join("vault").display().to_string(),
+        machine_vault_file(&at, "gateway", &at),
         at.join("atomos.project.keys").display().to_string(),
     );
     let its_vault = ["--yes", "--vault", &vault, "--keys", &keys];
     // Not disturbed: a machine that dials its provider is, with its domain
     // kept and devices joining, in the vaulted machine's test, and this one
-    // is about every claim answered and broken.
-    let (said, passed) = atomos_test_told(
-        &image,
-        &at,
-        &[&its_vault[..], &["--leave-out", "disturbing"]].concat(),
-        &[&own],
-    );
+    // is about every claim answered and broken -- but the floods, the lease
+    // names and the scans of every port, which the threat feed's router test
+    // breaks on a gateway that makes them alike ([`BROKEN_WITH_THE_FEEDS`]).
+    let mut told = [&its_vault[..], &["--leave-out", "disturbing"]].concat();
+    for family in BROKEN_WITH_THE_FEEDS.iter().copied() {
+        told.extend(["--unbroken", family]);
+    }
+    let (said, passed) = atomos_test_told(&image, &at, &told, &[&own]);
     assert!(passed, "the gateway's claims did not all hold:\n{said}");
     assert!(said.contains("Test passed"), "{said}");
     the_prober_held_its_own_claims(&said);
@@ -117,6 +119,7 @@ fn atomos_test_answers_every_claim_an_image_carries_and_fails_on_an_untrue_one()
     // among them those [`BITTEN`] names, and the clock it serves over NTS
     // ([`SERVED_TIME`]).
     broken_and_mended(&said, &[BITTEN, SERVED_TIME].concat());
+    left_to_the_threat_feed_s_test(&said);
     assert!(
         said.contains("from inside, by its daemon, and from its 4 networks"),
         "{said}"
@@ -181,13 +184,16 @@ fn atomos_test_answers_every_claim_an_image_carries_and_fails_on_an_untrue_one()
     let untrue = line.replace("\ttcp/22\t", "\ttcp/23\t");
     let tampered_at = at.join("tampered.img");
     tampered_copy(&image, &tampered_at, (line.as_bytes(), untrue.as_bytes()));
-    // The operator's tests and the scans of every port, which the same
-    // machine answered above, are not asked of it again in a merge: what
-    // is asked is that the untrue claim fails, and only it.
+    // Every other kind of claim, which the same machine answered above, is
+    // not asked of it again outside the release tier: what is asked is that
+    // the untrue claim fails, and only it of the claims of its kind.
+    let others = every_kind_but(&claims, id);
     let mut leaving = its_vault.to_vec();
     leaving.extend(["--leave-out", "breaking", "--leave-out", "disk"]);
     if !release_tier() {
-        leaving.extend(["--leave-out", "tests:", "--leave-out", FIREWALL_ANSWERS]);
+        for other in &others {
+            leaving.extend(["--leave-out", other.as_str()]);
+        }
     }
     assert!(
         !leaving.iter().any(|selector| id.starts_with(selector)),
@@ -201,10 +207,64 @@ fn atomos_test_answers_every_claim_an_image_carries_and_fails_on_an_untrue_one()
             .any(|line| line.contains(id) && line.contains("tcp/23")),
         "the untrue claim, {id}, is named with what was found:\n{said}"
     );
-    assert!(
-        said.contains("1 of "),
+    only_it_failed(&said, id);
+}
+
+/// That the run `said` failed one claim, and it `id`: the count its summary
+/// gives, and the id of every claim it told failing.
+fn only_it_failed(said: &str, id: &str) {
+    let counted = said.lines().find_map(|line| {
+        let mut words = line.trim_start_matches('\u{2502}').split_whitespace();
+        (words.next() == Some("Failed"))
+            .then(|| words.next())
+            .flatten()
+    });
+    assert_eq!(
+        counted,
+        Some("1"),
         "one claim failed, and only one:\n{said}"
     );
+    let told_failing: std::collections::BTreeSet<&str> = said
+        .lines()
+        .filter_map(|line| line.split_once("\u{2717} ")?.1.split(" [").next())
+        .collect();
+    assert_eq!(
+        told_failing,
+        std::collections::BTreeSet::from([id]),
+        "the claims told failing:\n{said}"
+    );
+}
+
+/// That outside the release tier, which breaks them here too, the run of
+/// `said` answered and left unbroken the floods, the lease names and the
+/// scans of every port, each by its family ([`BROKEN_WITH_THE_FEEDS`]), and
+/// nothing else.
+fn left_to_the_threat_feed_s_test(said: &str) {
+    if release_tier() {
+        return;
+    }
+    let unbroken = left_unbroken(said);
+    assert!(
+        !unbroken.is_empty()
+            && unbroken.iter().all(|(id, family)| {
+                BROKEN_WITH_THE_FEEDS.contains(&family.as_str()) && id.starts_with(family)
+            }),
+        "left unbroken: {unbroken:?}"
+    );
+}
+
+/// The selectors of every kind of claim the wire form `claims` carries but
+/// the kind of the claim `id` -- `ssh:` of `ssh:reachable/private` -- each
+/// a kind's prefix: what a run that asks one claim's kind alone leaves out,
+/// the operator's tests and the scans of every port among them.
+fn every_kind_but(claims: &str, id: &str) -> std::collections::BTreeSet<String> {
+    let kind = |line: &str| line.split_once(':').map(|(kind, _)| format!("{kind}:"));
+    let its = kind(id).expect("a claim's id names its kind");
+    claims
+        .lines()
+        .filter_map(kind)
+        .filter(|other| *other != its)
+        .collect()
 }
 
 #[test]
@@ -346,7 +406,8 @@ fn a_test_s_files_are_placed_on_the_pool_s_dataset_just_before_it_is_asked() {
         "tests/readings.csv",
         "tests/readings.sha256",
     ] {
-        std::fs::copy(Path::new(PLACED).join(file), project.join(file)).expect("the fixture");
+        atomos_testkit::mode::copied(Path::new(PLACED).join(file), project.join(file))
+            .expect("the fixture");
     }
     let (said, passed) = atomos_test(&project.join("placed.atomos.yaml"), &at);
     assert!(passed, "the claims did not all hold:\n{said}");
@@ -456,8 +517,15 @@ fn atomos_test_opens_a_copy_of_the_vault_and_never_the_operator_s() {
             said.contains("\u{2713} ssh:logs_in/root ["),
             "{unlock}: root did not log in:\n{said}"
         );
-        // And the name service switch's accounts systemd makes up (Q-232).
-        for claim in ["nss:installed", "nss:asked"] {
+        // And the name service switch's accounts systemd makes up (Q-232),
+        // and the user database every atomos program asks (decision 0317).
+        for claim in [
+            "nss:installed",
+            "nss:asked",
+            "nss:multiplexer",
+            "nss:multiplexer_confined",
+            "nss:multiplexer_capabilities",
+        ] {
             assert!(
                 said.contains(&format!("\u{2713} {claim} [")),
                 "{unlock}: {claim} did not hold:\n{said}"
@@ -474,8 +542,8 @@ fn atomos_test_opens_a_copy_of_the_vault_and_never_the_operator_s() {
         // machine's passphrase, the key its receiver of pushed versions
         // answers with -- a project with an administrator pushes versions
         // (decision 0098) -- and the project's SSH host authority, as SSH
-        // answers on the machine (decision 0268) -- and nothing else; the
-        // machine's own vault is beside its keys.
+        // answers on the machine (decision 0268) -- and nothing else, and
+        // the machine's own vault in its compartment (Q-489).
         assert_ne!(std::fs::read(&vault).expect("the vault"), before);
         let listed = atomos_typed(
             &["vault".as_ref(), "list".as_ref(), project.as_os_str()],
@@ -483,10 +551,14 @@ fn atomos_test_opens_a_copy_of_the_vault_and_never_the_operator_s() {
         );
         let receiver = atomos_config::schema::vault::receiver_entry("kept");
         assert!(
-            listed.contains("passphrase_kept")
+            listed.contains("machines/kept")
                 && listed.contains(&receiver)
                 && listed.contains(atomos_vault::ssh::ENTRY)
-                && listed.contains("Entries  3"),
+                && listed.lines().any(|line| line
+                    .split_whitespace()
+                    .collect::<Vec<_>>()
+                    .windows(2)
+                    .any(|words| words == ["Entries", "2"])),
             "{unlock}: {listed}"
         );
         assert!(
@@ -520,7 +592,7 @@ fn a_machine_dials_again_when_its_provider_hangs_up_or_its_line_dies() {
         (true, None),
         &[PASSPHRASE],
     );
-    let own = vault_secret(&at, "passphrase_dialing");
+    let own = vault_secret(&at, "machines/dialing/passphrase");
     its_raw_disk(&at);
 
     let provider = its_provider(&at, Proof::EapMd5);

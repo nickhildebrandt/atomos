@@ -174,9 +174,13 @@ fn followed(page: &Path, at: &Path) -> Followed {
         0o755,
     );
     // Every program a release puts beside it (decision 0069): what an
-    // installed atomos finds there.
+    // installed atomos finds there, written as atomos is.
     for program in crate::common::released::programs() {
-        std::fs::copy(shipped(program), installed.join(program)).expect("a program beside it");
+        atomos_testkit::executable::write(
+            installed.join(program),
+            std::fs::read(shipped(program)).expect("a program beside it, read"),
+            0o755,
+        );
     }
     shared_with_every_test(&cache_home.join("atomos"));
 

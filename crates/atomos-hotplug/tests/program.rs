@@ -14,7 +14,7 @@ use std::os::unix::net::UnixStream;
 use std::sync::mpsc;
 
 use atomos_hotplug::kernel;
-use atomos_hotplug::program::{self, Announcements, Places};
+use atomos_hotplug::program::{self, Announcements, Ended, Places, Stop};
 use atomos_testkit::timeout::Timeout;
 
 use common::{KEYBOARD, Machine, STICK};
@@ -77,18 +77,33 @@ impl Announcements for Told {
     }
 }
 
+/// A test's stop: a socket the test writes a byte to, asking the run to
+/// end.
+struct Asked(UnixStream);
+
+impl AsFd for Asked {
+    fn as_fd(&self) -> BorrowedFd<'_> {
+        self.0.as_fd()
+    }
+}
+
+impl Stop for Asked {
+    fn asked(&self) -> bool {
+        let mut byte = [0_u8; 1];
+        std::io::Read::read(&mut &self.0, &mut byte).is_ok_and(|read| read == 1)
+    }
+}
+
 /// The test's end of the socket closed, as the run is told it.
 fn closed() -> kernel::Error {
     kernel::Error::Read(atomos_syscall_process::Errno::PIPE)
 }
 
-/// Reads `heard` into `journal` until it contains `wanted`, or the test's
-/// patience is spent: whether it does.
+/// Reads `heard` into `journal` until it contains `wanted`, or a read
+/// waits past an answer's bound: whether it does.
 fn heard_until(heard: &mpsc::Receiver<Vec<u8>>, journal: &mut String, wanted: &str) -> bool {
-    let deadline = std::time::Instant::now() + Timeout::Answer.duration();
     while !journal.contains(wanted) {
-        let left = deadline.saturating_duration_since(std::time::Instant::now());
-        match heard.recv_timeout(left) {
+        match atomos_testkit::waited::received(heard, Timeout::Answer) {
             Ok(bytes) => journal.push_str(&String::from_utf8_lossy(&bytes)),
             Err(_) => return false,
         }
@@ -132,17 +147,18 @@ fn a_run_decides_what_it_started_with_and_each_device_announced() {
         let places = places(&machine);
         std::thread::spawn(move || {
             let mut journal = Journal(said);
+            let (_ask, stop) = UnixStream::pair().expect("a pair");
             program::serve(
                 &places,
                 seat,
                 &Told(told),
+                &Asked(stop),
+                None,
                 &mut || ready.send(()).expect("told"),
                 &mut journal,
             );
         });
-        readied
-            .recv_timeout(Timeout::Answer.duration())
-            .expect("ready");
+        atomos_testkit::waited::received(&readied, Timeout::Answer).expect("ready");
         let mut wake = wake;
         // The keyboard configured at the start: its interface comes with the
         // next round.
@@ -192,17 +208,18 @@ fn a_run_on_a_seat_admits_at_once_while_unlocked_and_nothing_once_logind_is_gone
     };
     std::thread::spawn(move || {
         let mut journal = Journal(said);
+        let (_ask, stop) = UnixStream::pair().expect("a pair");
         program::serve(
             &places,
             Some("seat0"),
             &Told(told),
+            &Asked(stop),
+            None,
             &mut || ready.send(()).expect("told"),
             &mut journal,
         );
     });
-    readied
-        .recv_timeout(Timeout::Answer.duration())
-        .expect("ready");
+    atomos_testkit::waited::received(&readied, Timeout::Answer).expect("ready");
     let mut wake = wake;
     wake.write_all(b"x").expect("announced");
     assert!(
@@ -261,17 +278,18 @@ fn serving(
     let (said, heard) = mpsc::channel::<Vec<u8>>();
     let thread = std::thread::spawn(move || {
         let mut journal = Journal(said);
+        let (_ask, stop) = UnixStream::pair().expect("a pair");
         program::serve(
             &places,
             seat,
             &Told(told),
+            &Asked(stop),
+            None,
             &mut || ready.send(()).expect("told"),
             &mut journal,
         );
     });
-    readied
-        .recv_timeout(Timeout::Answer.duration())
-        .expect("ready");
+    atomos_testkit::waited::received(&readied, Timeout::Answer).expect("ready");
     (wake, heard, thread)
 }
 
@@ -526,17 +544,18 @@ fn a_bus_gone_while_the_run_waits_is_said_and_nobody_is_present() {
     };
     std::thread::spawn(move || {
         let mut journal = Journal(said);
+        let (_ask, stop) = UnixStream::pair().expect("a pair");
         program::serve(
             &places,
             Some("seat0"),
             &Told(told),
+            &Asked(stop),
+            None,
             &mut || ready.send(()).expect("told"),
             &mut journal,
         );
     });
-    readied
-        .recv_timeout(Timeout::Answer.duration())
-        .expect("ready");
+    atomos_testkit::waited::received(&readied, Timeout::Answer).expect("ready");
     let mut journal = String::new();
     assert!(
         heard_until(&heard, &mut journal, "the machine is unlocked"),
@@ -582,10 +601,13 @@ fn a_run_without_its_runtime_directory_ends_and_says_why() {
     std::fs::write(machine.runtime(), "").expect("a file in its place");
     let (_wake, told) = UnixStream::pair().expect("a pair");
     let mut journal = Vec::new();
+    let (_ask, stop) = UnixStream::pair().expect("a pair");
     program::serve(
         &places(&machine),
         None,
         &Told(told),
+        &Asked(stop),
+        None,
         &mut || {},
         &mut journal,
     );
@@ -607,10 +629,13 @@ fn kernel_tables_of_another_form_are_said_and_match_nothing() {
     std::fs::write(machine.runtime(), "").expect("a file in its place");
     let (_wake, told) = UnixStream::pair().expect("a pair");
     let mut journal = Vec::new();
+    let (_ask, stop) = UnixStream::pair().expect("a pair");
     program::serve(
         &places(&machine),
         None,
         &Told(told),
+        &Asked(stop),
+        None,
         &mut || {},
         &mut journal,
     );
@@ -715,6 +740,44 @@ fn logind_reached_again_is_asked_at_once() {
     logind.stop();
 }
 
+/// Verifies: REQ-PERIPHERAL-16. Technique: state-transition -- the seat's
+/// active session opening, then active, unannounced. Oracle: systemd's
+/// `session_get_state`, whose change logind tells of by no signal (the
+/// QEMU world, 2026-12-24): a person who logged in counts as present once
+/// the session's scope is started, asked again until then.
+#[test]
+fn a_session_still_opening_is_asked_again_until_it_counts() {
+    use atomos_testkit::bus::{Bus, Configuration};
+    let bus = Bus::configured(
+        "hotplug-opening",
+        Configuration::system().owning(atomos_hotplug::presence::logind::LOGIND),
+    );
+    let seat = common::logind::Seat::unlocked();
+    seat.opening
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    let logind = common::logind::Logind::start(&bus, seat.clone());
+    let machine = Machine::new();
+    let places = Places {
+        bus: bus.address().to_owned(),
+        ..places(&machine)
+    };
+    let (wake, heard, thread) = serving(places, Some("seat0"));
+    let mut journal = String::new();
+    assert!(
+        heard_until(&heard, &mut journal, "the machine is locked"),
+        "{journal}"
+    );
+    seat.opening
+        .store(false, std::sync::atomic::Ordering::SeqCst);
+    assert!(
+        heard_until(&heard, &mut journal, "the machine is unlocked"),
+        "{journal}"
+    );
+    drop(wake);
+    thread.join().expect("ended");
+    logind.stop();
+}
+
 /// Verifies: REQ-PERIPHERAL-5. Technique: boundary. Oracle: specification.
 /// Signals lost to a full connection are said, with how many; none lost,
 /// nothing -- only a signal truly lost latches, and then the journal says so
@@ -733,23 +796,57 @@ fn signals_lost_are_said_and_none_lost_is_not() {
 }
 
 /// `machine` laid out as a machine's root: its sysfs at `sys`, the runtime
-/// directory its unit makes, the running kernel's release and its modules
-/// where the program reads them.
+/// directory its unit makes, and the modules of the running kernel's
+/// release -- `uname(2)`'s, as the program reads it -- where it reads them.
 fn rooted(machine: &Machine) -> std::path::PathBuf {
     let root = machine.directory.path().to_path_buf();
     std::fs::create_dir_all(root.join("run/atomos-hotplug")).expect("the runtime directory");
-    std::fs::create_dir_all(root.join("proc/sys/kernel")).expect("the kernel's settings");
-    std::fs::write(root.join("proc/sys/kernel/osrelease"), "6.12.0-test\n").expect("the release");
-    let modules = root.join("usr/lib/modules/6.12.0-test");
+    let release = atomos_syscall::system::release().expect("the kernel's release");
+    let modules = root
+        .join("usr/lib/modules")
+        .join(String::from_utf8_lossy(&release).as_ref());
     std::fs::create_dir_all(&modules).expect("the modules");
     for entry in std::fs::read_dir(machine.modules()).expect("the tables") {
         let entry = entry.expect("a table");
-        std::fs::copy(entry.path(), modules.join(entry.file_name())).expect("copied");
+        atomos_testkit::mode::copied(entry.path(), modules.join(entry.file_name()))
+            .expect("copied");
     }
     root
 }
 
-/// Verifies: REQ-PERIPHERAL-14. Technique: partition. Oracle: specification.
+/// What waits on nothing: the program asked to open, or to do what it does
+/// not, never asks for it.
+fn never() -> Result<(Asked, Told), program::Unstarted> {
+    panic!("nothing is waited on")
+}
+
+/// The kernel's announcements refused, as a unit without netlink has them.
+fn refused() -> Result<(Asked, Told), program::Unstarted> {
+    Err(program::Unstarted::Announcements(kernel::Error::Listen(
+        atomos_syscall_process::Errno::ACCESS,
+    )))
+}
+
+/// [`program::started`] with `words` on `root`, on a thread of its own --
+/// the run confines the thread it runs on -- waiting on what `waited_on`
+/// makes, systemd's socket `notify`: its exit status, and what it said.
+fn started_apart(
+    words: &'static [&'static str],
+    root: &std::path::Path,
+    waited_on: impl FnOnce() -> Result<(Asked, Told), program::Unstarted> + Send + 'static,
+    notify: Option<String>,
+) -> (u8, String) {
+    let root = root.to_path_buf();
+    std::thread::spawn(move || {
+        let mut journal = Vec::new();
+        let status = program::started(words, &root, waited_on, notify.as_deref(), &mut journal);
+        (status, String::from_utf8(journal).expect("text"))
+    })
+    .join()
+    .expect("the program ended")
+}
+
+/// Verifies: REQ-PERIPHERAL-14, REQ-PERIPHERAL-20. Technique: partition. Oracle: specification.
 /// The program started as `open` on a machine's root: every gate opened,
 /// said as critical, and 0; a switch refused, 1.
 #[test]
@@ -757,90 +854,344 @@ fn started_to_open_opens_every_gate_below_the_root() {
     let machine = Machine::new();
     machine.plug("1-2", STICK, false);
     let root = rooted(&machine);
-    let never = || -> Result<Told, kernel::Error> { panic!("nothing is listened to") };
-    let mut journal = Vec::new();
-    assert_eq!(
-        program::started(&["open"], &root, never, None, &mut journal),
-        0
-    );
+    let (status, said) = started_apart(&["open"], &root, never, None);
+    assert_eq!(status, 0, "{said}");
     assert_eq!(machine.switch("1-2", "1-2"), "1");
     assert!(
-        String::from_utf8_lossy(&journal)
-            .starts_with("<2>atomos-hotplug: the service that decides"),
-        "{}",
-        String::from_utf8_lossy(&journal)
+        said.starts_with("<2>atomos-hotplug: the service that decides"),
+        "{said}"
     );
     let usbcore = machine
         .sys()
         .join("module/usbcore/parameters/authorized_default");
     std::fs::remove_file(&usbcore).expect("removed");
     std::fs::create_dir(&usbcore).expect("a directory");
-    let mut journal = Vec::new();
-    assert_eq!(
-        program::started(&["open"], &root, never, None, &mut journal),
-        1
-    );
+    assert_eq!(started_apart(&["open"], &root, never, None).0, 1);
 }
 
-/// Verifies: REQ-PERIPHERAL-19. Technique: partition. Oracle: specification.
+/// Verifies: REQ-PERIPHERAL-19, REQ-PERIPHERAL-20. Technique: partition. Oracle: specification.
 /// The program started as `serve` on a machine's root: announcements that
 /// cannot be listened to end it with 1, said; listened to, it decides what
 /// the machine started with from the running kernel's tables, tells systemd
 /// it is up on the socket systemd named, and ends with 1 once they are no
-/// longer heard; words it does not take, 2.
+/// longer heard, and with 0 once asked to stop; words it does not take, 2.
 #[test]
 fn started_to_serve_listens_tells_systemd_and_ends_where_it_cannot_go_on() {
     let machine = Machine::new();
     machine.plug("1-1", KEYBOARD, false);
     let root = rooted(&machine);
-    let mut journal = Vec::new();
-    let refused = || -> Result<Told, kernel::Error> {
-        Err(kernel::Error::Listen(atomos_syscall_process::Errno::ACCESS))
-    };
-    assert_eq!(
-        program::started(&["serve"], &root, refused, None, &mut journal),
-        1
-    );
-    let said = String::from_utf8_lossy(&journal);
+    let (status, said) = started_apart(&["serve"], &root, refused, None);
+    assert_eq!(status, 1);
     assert!(
         said.starts_with(
             "<3>atomos-hotplug: the kernel's announcements of its devices cannot be listened to: "
         ),
         "{said}"
     );
-    let mut journal = Vec::new();
-    let seated = ["serve", "--seat", "seat0"];
     assert_eq!(
-        program::started(&seated, &root, refused, None, &mut journal),
+        started_apart(&["serve", "--seat", "seat0"], &root, refused, None).0,
         1
     );
     let systemd = machine.directory.path().join("notify");
     let socket = std::os::unix::net::UnixDatagram::bind(&systemd).expect("systemd's socket");
     let (wake, told) = UnixStream::pair().expect("a pair");
     drop(wake);
-    let mut journal = Vec::new();
-    let notify = systemd.to_str().expect("a path");
-    let status = program::started(
+    let (_ask, stop) = UnixStream::pair().expect("a pair");
+    let notify = systemd.to_str().expect("a path").to_owned();
+    let (status, said) = started_apart(
         &["serve"],
         &root,
-        || Ok(Told(told)),
+        move || Ok((Asked(stop), Told(told))),
         Some(notify),
-        &mut journal,
     );
-    assert_eq!(status, 1);
+    assert_eq!(status, 1, "{said}");
     let mut told = [0_u8; 64];
     // Told before the run ended: the datagram waits there already.
     socket.set_nonblocking(true).expect("not waited for");
     let length = socket.recv(&mut told).expect("told");
     assert_eq!(&told[..length], b"READY=1");
-    let said = String::from_utf8_lossy(&journal);
     assert!(!said.contains("not of their form"), "{said}");
     // What it started with decided: the keyboard configured, its interface
     // coming with the next round, which no announcement makes here.
     assert_eq!(machine.switch("1-1", "1-1"), "1", "{said}");
-    let mut journal = Vec::new();
-    assert_eq!(
-        program::started(&["close"], &root, refused, None, &mut journal),
-        2
+    // Asked to stop: 0.
+    let (_wake, told) = UnixStream::pair().expect("a pair");
+    let (mut ask, stop) = UnixStream::pair().expect("a pair");
+    ask.write_all(b"s").expect("asked");
+    let (status, said) = started_apart(
+        &["serve"],
+        &root,
+        move || Ok((Asked(stop), Told(told))),
+        None,
     );
+    assert_eq!(status, 0, "{said}");
+    assert_eq!(started_apart(&["close"], &root, refused, None).0, 2);
+}
+
+/// Verifies: REQ-PERIPHERAL-20, decision 0310 ("The unit": it handles systemd's stop itself),
+/// CONTRIBUTING §12b. Technique: state-transition -- a run waiting, then asked to stop. Oracle: the
+/// run ends as asked, and says nothing of a failure.
+#[test]
+fn a_run_asked_to_stop_ends_as_stopped() {
+    let machine = Machine::new();
+    let (_wake, told) = UnixStream::pair().expect("a pair");
+    let (mut ask, stop) = UnixStream::pair().expect("a pair");
+    let (ready, readied) = mpsc::channel();
+    let places = places(&machine);
+    let run = std::thread::spawn(move || {
+        let mut journal = Vec::new();
+        let ended = program::serve(
+            &places,
+            None,
+            &Told(told),
+            &Asked(stop),
+            None,
+            &mut || ready.send(()).expect("told"),
+            &mut journal,
+        );
+        (ended, String::from_utf8(journal).expect("text"))
+    });
+    atomos_testkit::waited::received(&readied, Timeout::Answer).expect("ready");
+    ask.write_all(b"s").expect("asked");
+    let (ended, journal) = run.join().expect("the run ended");
+    assert_eq!(ended, Ended::Stopped);
+    assert!(!journal.contains("<3>"), "{journal}");
+}
+
+/// Verifies: REQ-PERIPHERAL-20, decision 0310 ("The unit"). Technique: fault-injection -- what a
+/// run waits on not made. Oracle: the run ends as failed, and says why as an error.
+#[test]
+fn a_run_whose_stop_or_announcements_could_not_be_made_fails_and_says_why() {
+    let machine = Machine::new();
+    let mut journal = Vec::new();
+    let ended = program::serving(
+        &places(&machine),
+        None,
+        Err::<(Asked, Told), _>(program::Unstarted::Stop(
+            atomos_syscall_process::Errno::NOSYS,
+        )),
+        &mut || {},
+        &mut journal,
+    );
+    assert_eq!(ended, Ended::Failed);
+    assert_eq!(
+        String::from_utf8(journal).expect("text"),
+        format!(
+            "<3>atomos-hotplug: systemd's stop could not be made readable: {}\n",
+            atomos_syscall_process::Errno::NOSYS
+        )
+    );
+}
+
+/// A confined run on a machine with a stick below its controller, told
+/// of a controller that came after its start, `refused` -- the place of
+/// the marks of what ended it -- a file instead of a directory where it
+/// is not to be written: what it configured, how it ended, the marks it
+/// left and what it said.
+fn outgrown(writable: bool) -> (bool, Ended, Vec<String>, String) {
+    let machine = Machine::new();
+    std::fs::create_dir(machine.runtime()).expect("the runtime directory");
+    machine.plug("1-2", STICK, false);
+    let (mut wake, told) = UnixStream::pair().expect("a pair");
+    let (_ask, stop) = UnixStream::pair().expect("a pair");
+    let (ready, readied) = mpsc::channel();
+    let places = places(&machine);
+    let run = std::thread::spawn(move || {
+        let mut journal = Vec::new();
+        let ended = program::serving(
+            &places,
+            None,
+            Ok((Asked(stop), Told(told))),
+            &mut || ready.send(()).expect("told"),
+            &mut journal,
+        );
+        (ended, String::from_utf8(journal).expect("text"))
+    });
+    atomos_testkit::waited::received(&readied, Timeout::Answer).expect("ready");
+    // The stick configured by the confined run, below its controller.
+    let configured = switched(&machine, "1-2", "1-2", "1");
+    let refused = machine.runtime().join(atomos_hotplug::service::REFUSED);
+    if !writable {
+        std::fs::remove_dir(&refused).expect("no mark yet");
+        std::fs::write(&refused, "").expect("a file in its place");
+    }
+    machine.controller("pci0000:00/0000:00:15.0/usb2");
+    wake.write_all(b"x").expect("announced");
+    let (ended, journal) = run.join().expect("the run ended");
+    let marks = std::fs::read_dir(&refused)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .collect();
+    (configured, ended, marks, journal)
+}
+
+/// Verifies: REQ-PERIPHERAL-20, decision 0310 ("The unit": a controller that comes later; "The
+/// service dies": a mark keeps the gates shut), archreview-r46 R46-6. Technique: state-transition
+/// -- a confined run configuring a device below its controller, then a controller that came after
+/// its start. Oracle: the run writes below what it was confined to, and ends, saying so and marking
+/// the controller as a device that ended it, once a controller lies beyond it.
+#[test]
+fn a_confined_run_decides_below_its_controllers_and_ends_for_one_beyond_them_marked() {
+    let (configured, ended, marks, journal) = outgrown(true);
+    assert!(configured);
+    assert_eq!(ended, Ended::Outgrown("usb2".to_owned()));
+    assert_eq!(marks, [format!("{}usb2", program::OUTGROWN)]);
+    assert!(!journal.contains("unconfined"), "{journal}");
+    assert!(
+        journal.contains(
+            "<5>atomos-hotplug: the USB controller usb2 came after the service started, beyond \
+             where it may write: it starts again to reach it"
+        ),
+        "{journal}"
+    );
+}
+
+/// Verifies: REQ-PERIPHERAL-20, decision 0310 ("The service dies": what cannot be kept is said).
+/// Technique: fault-injection -- the place of the marks not a directory. Oracle: the run says, as
+/// an error, that the controller's mark cannot be kept, and ends all the same.
+#[test]
+fn a_controller_s_mark_that_cannot_be_kept_is_said_and_the_run_ends_all_the_same() {
+    let (_, ended, marks, journal) = outgrown(false);
+    assert_eq!(ended, Ended::Outgrown("usb2".to_owned()));
+    assert_eq!(marks, Vec::<String>::new());
+    assert!(
+        journal.contains(
+            "<3>atomos-hotplug: that the USB controller usb2 ended the service cannot be kept"
+        ),
+        "{journal}"
+    );
+}
+
+/// Verifies: REQ-PERIPHERAL-20, decision 0310 ("The unit": the gates matter more than the
+/// narrowing). Technique: fault-injection -- a place to confine to that is not there. Oracle: the
+/// run says it is unconfined, as an error, and serves on.
+#[test]
+fn a_run_that_cannot_be_confined_says_so_and_serves_on() {
+    let machine = Machine::new();
+    std::fs::create_dir(machine.runtime()).expect("the runtime directory");
+    std::fs::remove_file(machine.sys().join("bus/usb/drivers_probe")).expect("no probe");
+    let (_wake, told) = UnixStream::pair().expect("a pair");
+    let (mut ask, stop) = UnixStream::pair().expect("a pair");
+    let (ready, readied) = mpsc::channel();
+    let places = places(&machine);
+    let run = std::thread::spawn(move || {
+        let mut journal = Vec::new();
+        let ended = program::serving(
+            &places,
+            None,
+            Ok((Asked(stop), Told(told))),
+            &mut || ready.send(()).expect("told"),
+            &mut journal,
+        );
+        (ended, String::from_utf8(journal).expect("text"))
+    });
+    atomos_testkit::waited::received(&readied, Timeout::Answer).expect("ready");
+    ask.write_all(b"s").expect("asked");
+    let (ended, journal) = run.join().expect("the run ended");
+    assert_eq!(ended, Ended::Stopped);
+    assert!(
+        journal.starts_with(
+            "<3>atomos-hotplug: it runs unconfined, its writes bounded by its unit alone: where \
+             it writes, "
+        ),
+        "{journal}"
+    );
+}
+
+/// A run started, `confinable` or not, where a run before it left the marks
+/// of a controller on the machine and of one no longer there -- the first
+/// mark a directory with a file in it where it is `unremovable` -- asked to
+/// stop once ready: the marks it leaves, and what it said.
+fn started_after_marks(confinable: bool, unremovable: bool) -> (Vec<String>, String) {
+    let machine = Machine::new();
+    std::fs::create_dir(machine.runtime()).expect("the runtime directory");
+    if !confinable {
+        std::fs::remove_file(machine.sys().join("bus/usb/drivers_probe")).expect("no probe");
+    }
+    let refused = machine.runtime().join(atomos_hotplug::service::REFUSED);
+    std::fs::create_dir(&refused).expect("the marks' place");
+    for name in ["usb1", "usb9"] {
+        let mark = refused.join(format!("{}{name}", program::OUTGROWN));
+        if unremovable && name == "usb1" {
+            std::fs::create_dir(&mark).expect("a mark that is a directory");
+            std::fs::write(mark.join("held"), name).expect("a file in it");
+        } else {
+            std::fs::write(mark, name).expect("a controller's mark");
+        }
+    }
+    let (_wake, told) = UnixStream::pair().expect("a pair");
+    let (mut ask, stop) = UnixStream::pair().expect("a pair");
+    let (ready, readied) = mpsc::channel();
+    let places = places(&machine);
+    let run = std::thread::spawn(move || {
+        let mut journal = Vec::new();
+        program::serving(
+            &places,
+            None,
+            Ok((Asked(stop), Told(told))),
+            &mut || ready.send(()).expect("told"),
+            &mut journal,
+        );
+        String::from_utf8(journal).expect("text")
+    });
+    atomos_testkit::waited::received(&readied, Timeout::Answer).expect("ready");
+    ask.write_all(b"s").expect("asked");
+    let journal = run.join().expect("the run ended");
+    let mut marks: Vec<String> = std::fs::read_dir(&refused)
+        .expect("the marks")
+        .flatten()
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .collect();
+    marks.sort();
+    (marks, journal)
+}
+
+/// Verifies: REQ-PERIPHERAL-20, decision 0310 ("The service dies": a mark keeps the gates shut
+/// only for what ended the service). Technique: state-transition -- a run started after one that
+/// a controller ended, confined and not. Oracle: the mark of the controller the run reaches is
+/// removed and said, so a later failure of another cause opens the gates; the mark of one it
+/// does not reach stays.
+#[test]
+fn a_run_that_reaches_a_controller_which_ended_one_before_it_removes_its_mark() {
+    for confinable in [true, false] {
+        let (marks, journal) = started_after_marks(confinable, false);
+        assert_eq!(marks, [format!("{}usb9", program::OUTGROWN)], "{journal}");
+        assert!(
+            journal.contains(
+                "<6>atomos-hotplug: the USB controller usb1, which ended the service, is reached \
+                 now\n"
+            ),
+            "{journal}"
+        );
+        assert!(!journal.contains("usb9"), "{journal}");
+    }
+}
+
+/// Verifies: REQ-PERIPHERAL-20, decision 0310 ("The service dies"). Technique: error guessing --
+/// the mark of a controller the run reaches is a directory, which `unlink(2)` does not remove.
+/// Oracle: the mark stays, so the gates stay shut should the service fail for good, and the run
+/// says so as an error, naming the controller.
+#[test]
+fn a_mark_the_run_cannot_remove_stays_and_is_said() {
+    for confinable in [true, false] {
+        let (marks, journal) = started_after_marks(confinable, true);
+        assert_eq!(
+            marks,
+            [
+                format!("{}usb1", program::OUTGROWN),
+                format!("{}usb9", program::OUTGROWN)
+            ],
+            "{journal}"
+        );
+        assert!(
+            journal.contains(
+                "<3>atomos-hotplug: the mark of the USB controller usb1, which this run reaches, \
+                 cannot be removed, so the gates stay shut should the service fail for good: "
+            ),
+            "{journal}"
+        );
+        assert!(!journal.contains("is reached now"), "{journal}");
+    }
 }

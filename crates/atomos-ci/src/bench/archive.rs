@@ -126,6 +126,12 @@ impl Archive {
     ) -> Result<Self, Error> {
         std::fs::create_dir_all(store).map_err(|error| Error::Unmade(store.to_owned(), error))?;
         let listener = TcpListener::bind(("127.0.0.1", 0)).map_err(Error::Unbound)?;
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the bench's own archive binds port 0 and says the address it got to the \
+                      builds it serves, keeping the listener until it is dropped: the form \
+                      CONTRIBUTING.md §5d rule 37 prefers"
+        )]
         let address = listener.local_addr().map_err(Error::Unbound)?;
         let stopping = Arc::new(AtomicBool::new(false));
         let counted = Arc::new(Counted::default());
@@ -141,6 +147,8 @@ impl Archive {
             // A connection that could not be taken is the client's to
             // retry: its fetcher asks again.
             for stream in listener.incoming().flatten() {
+                // Ordering: Acquire -- pairs with the Release store in `Archive::drop`; the flag
+                // publishes no data -- on seeing it the listener only stops.
                 if stop.load(Ordering::Acquire) {
                     break;
                 }
@@ -166,6 +174,8 @@ impl Archive {
     /// from what was kept.
     #[must_use]
     pub fn counted(&self) -> (u64, u64) {
+        // Ordering: Relaxed -- two statistics whose own values are all that is read; no
+        // other data is published through them.
         (
             self.counted.fetched.load(Ordering::Relaxed),
             self.counted.kept.load(Ordering::Relaxed),
@@ -175,6 +185,8 @@ impl Archive {
 
 impl Drop for Archive {
     fn drop(&mut self) {
+        // Ordering: Release -- pairs with the Acquire load in the listening thread of
+        // `served_from`; the flag publishes no data -- on seeing it the listener only stops.
         self.stopping.store(true, Ordering::Release);
         // The listener waits for a connection: one, to hear it is to stop.
         let _ = TcpStream::connect(self.address);
@@ -288,6 +300,8 @@ impl Served {
         let _held = lock.lock().unwrap_or_else(PoisonError::into_inner);
         let kept = self.store.join(&request.kept);
         if kept.is_file() {
+            // Ordering: Relaxed -- a statistic whose own value is all that is read
+            // (`Archive::counted`); no other data is published through it.
             self.counted.kept.fetch_add(1, Ordering::Relaxed);
             return Ok(());
         }
@@ -325,6 +339,8 @@ impl Served {
         }
         moved(Name::path(&arriving), Name::path(&kept), Existing::Replaced)
             .map_err(|error| gateway(&kept, &error))?;
+        // Ordering: Relaxed -- a statistic whose own value is all that is read
+        // (`Archive::counted`); no other data is published through it.
         self.counted.fetched.fetch_add(1, Ordering::Relaxed);
         Ok(())
     }
@@ -478,6 +494,8 @@ mod tests {
     use std::net::{TcpListener, TcpStream};
     use std::sync::{Arc, Mutex, PoisonError};
 
+    use atomos_testkit::port::Port;
+
     use super::{Archive, Counted, Request, Served};
 
     /// A file of the stand-in's pool: a hundred bytes, each its offset.
@@ -489,7 +507,10 @@ mod tests {
     /// asked of it.
     fn archive() -> (String, Arc<Mutex<HashMap<String, usize>>>) {
         let listener = TcpListener::bind(("127.0.0.1", 0)).expect("a socket");
-        let address = listener.local_addr().expect("its address").to_string();
+        let address = Port::of_listener(&listener)
+            .expect("its port")
+            .address()
+            .to_string();
         let asked: Arc<Mutex<HashMap<String, usize>>> = Arc::default();
         let counting = Arc::clone(&asked);
         std::thread::spawn(move || {

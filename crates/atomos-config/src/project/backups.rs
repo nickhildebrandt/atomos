@@ -76,10 +76,13 @@ pub(super) fn derived(
             let here = project
                 .site_of(project_path, entry)?
                 .map(|site| &site.name.value);
+            // A machine of the test world alone is never in the field, where
+            // the hub pulls (decision 0277 §5).
             if index == found.index
                 || here != site
                 || entry.instances.value == Instances::Many
                 || config.pools.is_empty()
+                || !config.target.value.delivered()
             {
                 continue;
             }

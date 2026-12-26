@@ -83,6 +83,146 @@ fn each_end_of_a_link_carries_its_half_and_the_other_end_is_its_peer() {
     assert!(machines[2].links.is_empty(), "the desk is no end");
 }
 
+/// Q-274 as the oracle, the partition of a machine assembled without the
+/// other end of its link -- some of the project's machines, not all: it
+/// carries its end as the project alone says it, its key's vault entry and
+/// its peer by name, and nothing only the other end's file says -- no
+/// address on the tunnel, no networks it carries, nowhere it is reached.
+#[test]
+fn an_end_assembled_without_the_other_carries_what_the_project_says_of_it() {
+    use atomos_config::project::{LinkEnd, LinkPeer};
+
+    let berlin = router("lan-ber", "uplink-ber", "dhcp");
+    let machines = atomos_config::recommended::assembled(
+        atomos_config::project::FILE,
+        &two_sites_project("", LINKED),
+        &[("gw-berlin", "gw-berlin.atomos.yaml", berlin.as_str())],
+    )
+    .expect("Berlin assembles alone");
+    assert_eq!(
+        machines[0].links,
+        [LinkEnd {
+            name: "ber-ham".to_owned(),
+            entered: atomos_config::error::Location {
+                line: 31,
+                column: 11
+            },
+            entry: "wireguard_ber-ham_gw-berlin".to_owned(),
+            address: String::new(),
+            port: 51_820,
+            port_at: None,
+            sends: Vec::new(),
+            keepalive: false,
+            peer: LinkPeer {
+                name: "gw-hamburg".to_owned(),
+                named: atomos_config::error::Location {
+                    line: 32,
+                    column: 26
+                },
+                address: String::new(),
+                endpoint: None,
+                carries: Vec::new(),
+                key: None,
+            },
+        }]
+    );
+}
+
+/// Q-274 as the oracle, the partition of a machine at the end of two links
+/// -- Berlin's router joined to Hamburg's and to Munich's: it carries a half
+/// of each, in the project's order, each with its own peer and port, and
+/// each other end the half of its own link alone.
+#[test]
+fn an_end_of_two_links_carries_a_half_of_each() {
+    let project = "\
+name: office
+domain: office.example.com
+sites:
+  - name: berlin
+    timezone: Europe/Berlin
+  - name: hamburg
+    timezone: Europe/Berlin
+  - name: munich
+    timezone: Europe/Berlin
+networks:
+  - name: uplink-ber
+    internet: exposed
+  - name: uplink-ham
+    internet: exposed
+  - name: uplink-muc
+    internet: exposed
+  - name: lan-ber
+    range: 192.168.10.0/24
+    vlan: 10
+  - name: lan-ham
+    range: 192.168.20.0/24
+    vlan: 20
+  - name: lan-muc
+    range: 192.168.30.0/24
+    vlan: 30
+machines:
+  - name: gw-berlin
+    site: berlin
+    instances: one
+  - name: gw-hamburg
+    site: hamburg
+    instances: one
+  - name: gw-munich
+    site: munich
+    instances: one
+links:
+  - name: ber-ham
+    between: [gw-berlin, gw-hamburg]
+  - name: ber-muc
+    between: [gw-berlin, gw-munich]
+    port: 51821
+";
+    let berlin = router(
+        "lan-ber",
+        "uplink-ber",
+        "198.51.100.10/24\n    gateway: 198.51.100.1",
+    );
+    let hamburg = router("lan-ham", "uplink-ham", "dhcp");
+    let munich = router("lan-muc", "uplink-muc", "dhcp");
+    let machines = assembled(
+        project,
+        &[berlin.as_str(), hamburg.as_str(), munich.as_str()],
+    )
+    .expect("the sites assemble");
+    let halves = |machine: &atomos_config::schema::Config| -> Vec<(String, String, u16, String)> {
+        machine
+            .links
+            .iter()
+            .map(|end| {
+                (
+                    end.name.clone(),
+                    end.peer.name.clone(),
+                    end.port,
+                    end.peer.address.clone(),
+                )
+            })
+            .collect()
+    };
+    let half = |link: &str, peer: &str, port: u16, address: &str| {
+        (link.to_owned(), peer.to_owned(), port, address.to_owned())
+    };
+    assert_eq!(
+        halves(&machines[0]),
+        [
+            half("ber-ham", "gw-hamburg", 51_820, "192.168.20.1"),
+            half("ber-muc", "gw-munich", 51_821, "192.168.30.1"),
+        ]
+    );
+    assert_eq!(
+        halves(&machines[1]),
+        [half("ber-ham", "gw-berlin", 51_820, "192.168.10.1")]
+    );
+    assert_eq!(
+        halves(&machines[2]),
+        [half("ber-muc", "gw-berlin", 51_821, "192.168.10.1")]
+    );
+}
+
 #[test]
 fn an_end_with_no_fixed_address_is_dialled_at_the_domain_its_dyndns_keeps() {
     // Hamburg's provider hands it its address, and `dyndns` keeps the
@@ -429,6 +569,7 @@ fn a_link_is_refused_on_a_port_an_access_of_its_end_answers_on() {
     );
 }
 
+/// Verifies: REQ-FIREWALL-54. Technique: partition. Oracle: specification.
 #[test]
 fn a_network_s_ceilings_hold_what_its_clients_send_across_a_link() {
     // lan-ber keeps its clients apart and no route leaves it: what they

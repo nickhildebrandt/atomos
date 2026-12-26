@@ -25,7 +25,12 @@
 //! `serve-page` ([`page`]). To be the scanners of a person's network, it
 //! stands them up behind the machine, published by multicast DNS, as
 //! `serve-scanners`, and asks the machine's scan service about them as an
-//! app does, as `ask-scanner` ([`scanners`]). On a machine that joins a WLAN it stands
+//! app does, as `ask-scanner` ([`scanners`]); to be the printers of that
+//! network, it stands them up behind the machine on the same plumbing
+//! ([`behind`]), as `serve-printers`, and prints through the machine's
+//! print service to them as an app does, as `print`, and asks after a job
+//! once, as `job` ([`printers`]). On a
+//! machine that joins a WLAN it stands
 //! for the access point, as `air`: a simulated radio of its own, bridged to
 //! the prober's wire ([`radios`]). A TLS server of the machine's it audits
 //! from there as `audit-tls` ([`tls`]), its SSH server as `audit-ssh`
@@ -46,11 +51,15 @@
 
 #![forbid(unsafe_code)]
 
+mod account;
+mod admission;
 mod answer;
 mod arc;
 mod asked;
 mod attacks;
+mod behind;
 mod breaking;
+mod capabilities;
 mod claim;
 mod confinement;
 mod coverage;
@@ -65,28 +74,36 @@ mod full;
 mod hardware;
 mod horizon;
 mod ingress;
+mod interfaces;
 mod journal;
 mod memory;
+mod names;
 mod nts;
 mod page;
+mod printers;
 mod probe;
 mod provider;
 mod radios;
 mod read_cost;
+mod said;
 mod scanners;
 mod service_manager;
 mod settling;
+mod shares;
 mod signer;
 mod ssh;
+mod sshd;
 mod systemd;
 mod threads;
+mod time_source;
 mod tls;
 mod tracked;
 mod way;
 
 use std::process::ExitCode;
 
-use atomos_test_world::answer::THE_ATTACK_ROUND;
+use atomos_test_world::answer::{Speaker, THE_ATTACK_ROUND, Verdict};
+use atomos_test_world::summary::{self, Counted, Summary};
 
 use self::settling::Monotonic;
 
@@ -129,10 +146,42 @@ const REBOOTING: std::time::Duration = std::time::Duration::from_secs(30);
 /// its parts held at most.
 const READ_FROM: (&str, &memory::Machine<'static>) = (tracked::NETFILTER, &memory::MACHINE);
 
-#[expect(
-    clippy::print_stdout,
-    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
-)]
+/// Where the kernel says the ID of the boot it runs, a new one each boot
+/// (`proc_sys_kernel(5)`).
+const BOOT_ID: &str = "/proc/sys/kernel/random/boot_id";
+
+/// The daemon's first line each time it starts
+/// ([`atomos_test_world::answer::BOOTED`]): the ID of the boot it runs in,
+/// as the kernel says it at `boot_id` -- or, where it cannot be read, a
+/// word that is no ID and why, which two boots both say alike.
+fn booted(boot_id: &std::path::Path) -> String {
+    let booted = atomos_test_world::answer::BOOTED;
+    match std::fs::read_to_string(boot_id) {
+        Ok(id) => format!("{booted}{}", id.trim()),
+        Err(error) => format!("{booted}unread\t{}", atomos_error::said(&error)),
+    }
+}
+
+/// The daemon begun with `arguments`: before anything else it says, each
+/// time it starts, the boot it runs in, read at `boot_id` ([`booted`]),
+/// which a reader parts what it said by (docs/boot/testd.md, "Said on its
+/// line"); and the claims it answers, read from the file its first argument
+/// names or else [`CLAIMS`] -- none where that cannot be read, which it
+/// says: not a failed claim, as a machine with no claims on it is a machine
+/// nobody asked anything about, and saying that clearly is the answer.
+fn begun(arguments: &[String], boot_id: &std::path::Path) -> Option<String> {
+    said::line(&booted(boot_id));
+    let path = arguments
+        .get(1)
+        .cloned()
+        .unwrap_or_else(|| CLAIMS.to_owned());
+    let contents = std::fs::read_to_string(&path).ok();
+    if contents.is_none() {
+        said::line(&format!("TESTD nothing {path} could not be read"));
+    }
+    contents
+}
+
 fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().collect();
     // A program started with no name at all has no arguments after it.
@@ -145,15 +194,10 @@ fn main() -> ExitCode {
     if let Some(ended) = subcommand(&arguments) {
         return ended;
     }
-    let path = arguments
-        .get(1)
-        .cloned()
-        .unwrap_or_else(|| CLAIMS.to_owned());
-
-    let Ok(contents) = std::fs::read_to_string(&path) else {
-        // Not a failed claim: a machine with no claims on it is a machine
-        // nobody asked anything about, and saying that clearly is the answer.
-        println!("TESTD nothing {path} could not be read");
+    // What its writer still holds written before the daemon ends, within its
+    // bound, whichever way it ends.
+    let _finishing = said::Finishing;
+    let Some(contents) = begun(&arguments, std::path::Path::new(BOOT_ID)) else {
         return ExitCode::FAILURE;
     };
 
@@ -173,6 +217,7 @@ fn main() -> ExitCode {
     // round's first (decision 0152).
     let attacks = attacks::Round::begun();
     let (held, failed) = round(
+        1,
         &claims,
         (&unreadable, &failing, attacking),
         &Monotonic,
@@ -191,7 +236,7 @@ fn main() -> ExitCode {
     // A machine handed another machine's claims, networks and wires is the
     // prober on the other end of them (Q-144): it asks what that machine
     // could only say was asked elsewhere.
-    let probed = handed.is_none_or(|handed| probe::run_handed(&handed));
+    let probed = handed.is_none_or(|handed| probe::run_handed(&handed, said::port()));
 
     // Asked on its line, where whoever runs the machine has one to the
     // daemon: a round of its own each time -- the machine after something was
@@ -199,13 +244,18 @@ fn main() -> ExitCode {
     // prober asks it.
     let mut rounds = 1;
     let mut one_by_one = breaking::OneByOne::new(&breakers, systemd::MACHINE);
-    asked::serve(|command| match command {
+    asked::serve(said::port(), |command| match command {
         asked::Command::Round => {
             rounds += 1;
-            println!("TESTD round {rounds}");
             // A round on the line is no start: its attacks are not made
             // again.
-            let _ = round(&claims, (&[], &failing, false), &Monotonic, fixtures::ask);
+            let _ = round(
+                rounds,
+                &claims,
+                (&[], &failing, false),
+                &Monotonic,
+                fixtures::ask,
+            );
         }
         asked::Command::Breaking if breaking::asked() => {
             let _ = breaking::run_over(&claims, &held, (&breakers, &unbroken), systemd::MACHINE);
@@ -223,11 +273,13 @@ fn main() -> ExitCode {
         // on the way up as at the first boot. Said first, as nothing is
         // after.
         asked::Command::Reboot => {
-            println!("TESTD rebooting");
+            // What its writer still holds written before the machine goes
+            // down, within its bound.
+            said::last("TESTD rebooting");
             match answer::output_within(&["systemctl", "reboot"], REBOOTING) {
                 Ok(ran) if ran.worked => {}
-                Ok(ran) => println!("TESTD rebooting failed\t{}", ran.said.trim()),
-                Err(why) => println!("TESTD rebooting failed\t{why}"),
+                Ok(ran) => said::line(&format!("TESTD rebooting failed\t{}", ran.said.trim())),
+                Err(why) => said::line(&format!("TESTD rebooting failed\t{why}")),
             }
         }
         // Its access points, on a machine that joins a WLAN: off the air,
@@ -245,13 +297,29 @@ fn main() -> ExitCode {
         // and what each part held at most, once a test asked everything of it
         // (decision 0099) -- said; the prober's commands, and the breaking
         // run on a boot that asks for none, nothing.
-        asked => print!("{}", asked::answered(&asked, READ_FROM)),
+        asked => said::lines(asked::answered(&asked, READ_FROM).lines()),
     });
     if failed == 0 && probed && broke {
         ExitCode::SUCCESS
     } else {
         ExitCode::FAILURE
     }
+}
+
+/// The machine's print service asked as an app asks it: a document
+/// printed (`print`), or what became of a job (`job`) (decision 0249).
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test daemon answers the harness on its serial line's standard output, never a person (CONTRIBUTING.md §6b)"
+)]
+fn printing(asked: &str, rest: &[String]) -> ExitCode {
+    let mut out = std::io::stdout().lock();
+    let printed = if asked == "print" {
+        printers::asking::print(rest, &mut out)
+    } else {
+        printers::asking::job(rest, &mut out)
+    };
+    exited(asked, printed)
 }
 
 /// What the prober runs inside a network namespace: this daemon again, to
@@ -277,6 +345,7 @@ fn subcommand(arguments: &[String]) -> Option<ExitCode> {
             exited("serve-page", answered)
         }
         Some("ask-time") => asking_the_time(rest),
+        Some("set-kernel-setting") => setting_assigned(rest),
         // A clock of the machine's asked over NTS, as a device asks it.
         Some("ask-nts") => exited("ask-nts", nts::ask(rest)),
         // A person's network scanners, stood up where the test's namespace
@@ -294,6 +363,17 @@ fn subcommand(arguments: &[String]) -> Option<ExitCode> {
         // (roadmap M4.69): in the moment, after it, or by a unit admitted
         // to nothing.
         Some("ask-signer") => signer::ask(rest),
+        // A person's network printers, stood up where the test's namespace
+        // is, and the machine's print service printed through to them as an
+        // app prints (decision 0249).
+        Some("serve-printers") => exited(
+            "serve-printers",
+            printers::serve(rest, std::io::stdin().lock()),
+        ),
+        Some(asked @ ("print" | "job")) => printing(asked, rest),
+        // The name and disposition the machine's user database gives a
+        // user ID, as a test asks it (decision 0317).
+        Some("account") => account(rest),
         // What a claim's script reads the journal by: read whole, and a line
         // waited for (`journal`).
         Some("journal-cursor") => journal::cursor_verb(rest),
@@ -308,6 +388,16 @@ fn subcommand(arguments: &[String]) -> Option<ExitCode> {
         Some("service-manager") => exited(
             "service-manager",
             service_manager::asked(atomos_dbus::address::SYSTEM_BUS, rest),
+        ),
+        // What the USB admission service's unit and its Landlock domain
+        // refuse, tried from inside a copy of the unit (decision 0310).
+        Some("admission") => exited(
+            "admission",
+            admission::asked(
+                rest,
+                std::path::Path::new("/sys"),
+                std::path::Path::new("/run"),
+            ),
         ),
         // The world's time servers' requests, handed on to them once the
         // world's clock was set (decision 0132).
@@ -393,6 +483,33 @@ fn subcommand(arguments: &[String]) -> Option<ExitCode> {
     })
 }
 
+/// A kernel setting given a value in the namespace the daemon is run in,
+/// as the prober sets one in a network's (`set-kernel-setting`).
+fn setting_assigned(rest: &[String]) -> ExitCode {
+    exited(
+        "set-kernel-setting",
+        atomos_testd::setting::assigned(std::path::Path::new(atomos_testd::setting::ROOT), rest)
+            .map_err(|error| atomos_error::said(&error)),
+    )
+}
+
+/// The name and disposition the machine's user database gives the user
+/// ID `rest` names, on standard output ([`account::named`]).
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test daemon answers the harness on its serial line's standard output, never a person (CONTRIBUTING.md §6b)"
+)]
+fn account(rest: &[String]) -> ExitCode {
+    exited(
+        "account",
+        account::named(
+            rest,
+            &atomos_user_database::Database::machine(),
+            &mut std::io::stdout(),
+        ),
+    )
+}
+
 /// How a server the prober runs itself as for one request ended: what
 /// `what` could not do, said where socat leaves it.
 #[expect(
@@ -419,27 +536,24 @@ fn say(priority: atomos_journal::Priority, line: &str) {
 }
 
 /// What came of breaking or mending the claim `id`, answered on the
-/// daemon's line ([`said`]).
-#[expect(
-    clippy::print_stdout,
-    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
-)]
+/// daemon's line ([`came_of`]).
 fn reply(word: &str, id: &str, came: Result<(), String>) {
-    println!("{}", said(word, id, came));
+    said::line(&came_of(word, id, came));
 }
 
 /// What came of breaking or mending the claim `id`, as the daemon says it:
 /// `TESTD <word> <id>`, and after a tab why nothing was, where nothing was.
-fn said(word: &str, id: &str, came: Result<(), String>) -> String {
+fn came_of(word: &str, id: &str, came: Result<(), String>) -> String {
     match came {
         Ok(()) => format!("TESTD {word} {id}"),
         Err(why) => format!("TESTD {word} {id}\t{why}"),
     }
 }
 
-/// Answer every claim, a line each and a summary -- asking again what the
-/// machine does, while it fails, until it has settled ([`settling`]) -- with
-/// a line for each line of the claims file that could not be read. Each
+/// Answer every claim in round `number`, begun by its line, a line each and
+/// a summary -- asking again what the machine does, while it fails, until
+/// it has settled ([`settling`]) -- with a line for each line of the claims
+/// file that could not be read. Each
 /// claim's line is said as soon as its answer is final, so that whoever
 /// watches sees every claim as it is answered rather than all of them at the
 /// end. The machine is asked by `ask` and settles by `clock`: its own
@@ -447,18 +561,16 @@ fn said(word: &str, id: &str, came: Result<(), String>) -> String {
 /// round of their own, after every other claim -- asked where `attacking`,
 /// each said to be that round's where not. Which claims held, and how many
 /// failed.
-#[expect(
-    clippy::print_stdout,
-    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
-)]
 fn round(
+    number: u32,
     claims: &[claim::Claim],
     (unreadable, failing, attacking): (&[claim::Unreadable], &str, bool),
     clock: &impl settling::Clock,
     ask: impl Fn(&claim::Claim) -> answer::Answer,
 ) -> (Vec<bool>, usize) {
+    said::line(&summary::begun(Speaker::Machine, number));
     for bad in unreadable {
-        println!("TESTD failed <line {}>\t{}", bad.line, bad.why);
+        said::line(&format!("TESTD failed <line {}>\t{}", bad.line, bad.why));
     }
 
     // What a file says does not change while the machine settles; what the
@@ -550,19 +662,15 @@ fn round(
         .collect();
 
     let held: Vec<bool> = answers.iter().map(answer::Answer::holds).collect();
-    let count = |word: &str| {
+    let summary = Summary::of(
+        Speaker::Machine,
         answers
             .iter()
-            .filter(|answer| answer.word() == word)
-            .count()
-    };
-    let failed = count("failed") + unreadable.len();
-    println!(
-        "TESTD summary {} answered, {failed} failed, {} elsewhere, {} unbuilt",
-        count("ok"),
-        count("elsewhere"),
-        count("unbuilt")
+            .filter_map(|answer| Verdict::named(answer.word())),
+        unreadable.len(),
     );
+    let failed = summary.count(Counted::Failed).unwrap_or_default();
+    said::line(&summary.written());
     evidence::said("the round");
     (held, failed)
 }
@@ -578,10 +686,6 @@ fn read_out(readout: asked::ReadOut, (netfilter, machine): (&str, &memory::Machi
 }
 
 /// The claim `id` asked once and said, or said to be none of the machine's.
-#[expect(
-    clippy::print_stdout,
-    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
-)]
 fn asked_once(claims: &[claim::Claim], id: &str) {
     match claim::by_id(claims, id) {
         Some(claim) => {
@@ -589,26 +693,19 @@ fn asked_once(claims: &[claim::Claim], id: &str) {
             let answer = fixtures::ask(claim);
             tell(claim, &answer, started.elapsed());
         }
-        None => println!("TESTD failed {id} [-]\tnot asked: no such claim"),
+        None => said::line(&format!("TESTD failed {id} [-]\tnot asked: no such claim")),
     }
 }
 
 /// One claim's answer, said as the daemon says it, asking it having taken
 /// `took`. The origin travels with the answer: a claim that failed is a line
 /// somebody wrote, and the first question is always which one (§6).
-#[expect(
-    clippy::print_stdout,
-    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
-)]
 fn tell(claim: &claim::Claim, answer: &answer::Answer, took: std::time::Duration) {
-    println!(
-        "{}",
-        answer.line(
-            atomos_test_world::answer::Speaker::Machine,
-            claim,
-            (None, took)
-        )
-    );
+    said::answered(&answer.lines(
+        atomos_test_world::answer::Speaker::Machine,
+        claim,
+        (None, took),
+    ));
 }
 
 /// `serve-dhcp <device> <own> <address> <prefix> <taken>`.
@@ -767,7 +864,8 @@ mod tests {
             asked.borrow_mut().push(claim.id.clone());
             answers(&claim.id, before, &clock)
         };
-        let (held, failed) = super::round(&claims, (&unreadable, failing, attacking), &clock, ask);
+        let (held, failed) =
+            super::round(1, &claims, (&unreadable, failing, attacking), &clock, ask);
         (held, failed, asked.into_inner(), clock.now() - started)
     }
 
@@ -939,6 +1037,8 @@ mod tests {
             "serve-time",
             "ask-time",
             "ask-nts",
+            "set-kernel-setting",
+            "account",
             "confinement",
             "audit-tls",
             "audit-ssh",
@@ -954,6 +1054,9 @@ mod tests {
             "read-cost",
             "serve-scanners",
             "ask-scanner",
+            "serve-printers",
+            "print",
+            "job",
         ] {
             assert_eq!(
                 super::subcommand(&arguments(&["atomos-testd", command])).map(exit),
@@ -1070,11 +1173,63 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-TEST-2. Technique: partition. Oracle: specification (the booted line: `TESTD booted <boot id>`).
+    /// The kernel's boot ID read, its line feed gone, and the line it says
+    /// parted by as a boot of its own; a boot ID that cannot be read is
+    /// said with why.
+    #[test]
+    fn the_daemon_says_first_the_boot_it_runs_in() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let boot_id = directory.path().join("boot_id");
+        std::fs::write(&boot_id, "0d5f6d32-5b2e-4f3c-9c1a-6a3e2b1f9e7d\n").expect("written");
+        let line = super::booted(&boot_id);
+        assert_eq!(line, "TESTD booted 0d5f6d32-5b2e-4f3c-9c1a-6a3e2b1f9e7d");
+        assert_eq!(
+            atomos_test_world::answer::boots(&format!("TESTD ok a [b:1]\n{line}\n")),
+            [format!("{line}\n")]
+        );
+        assert_eq!(atomos_test_world::answer::Answer::read(&line), None);
+        let unread = super::booted(&directory.path().join("absent"));
+        assert!(unread.starts_with("TESTD booted unread\t"), "{unread}");
+        // The machine's own, as the kernel says it: an ID.
+        let own = super::booted(std::path::Path::new(super::BOOT_ID));
+        assert_eq!(own.len(), "TESTD booted ".len() + 36, "{own}");
+    }
+
+    /// Verifies: REQ-TEST-2. Technique: partition. Oracle: specification (the claims' file, named or the build's, read or not).
+    /// Begun, it says its boot and reads the claims its first argument
+    /// names, or the build's where none does -- none where they cannot be
+    /// read.
+    #[test]
+    fn the_daemon_begun_reads_the_claims_named_or_the_build_s() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let boot_id = directory.path().join("boot_id");
+        std::fs::write(&boot_id, "0d5f6d32-5b2e-4f3c-9c1a-6a3e2b1f9e7d\n").expect("written");
+        let claims = directory.path().join("claims");
+        std::fs::write(&claims, "a claim\n").expect("written");
+        let named: Vec<String> = ["atomos-testd".to_owned(), claims.display().to_string()].into();
+        assert_eq!(super::begun(&named, &boot_id).as_deref(), Some("a claim\n"));
+        let absent: Vec<String> = [
+            "atomos-testd".to_owned(),
+            directory.path().join("absent").display().to_string(),
+        ]
+        .into();
+        assert_eq!(super::begun(&absent, &boot_id), None);
+        // None named: the build's, which no test machine here carries.
+        assert_eq!(
+            super::begun(&named[..1], &boot_id),
+            std::fs::read_to_string(super::CLAIMS).ok()
+        );
+    }
+
     #[test]
     fn what_came_of_a_break_is_said_with_why_nothing_was() {
-        assert_eq!(super::said("broke", "dns:x", Ok(())), "TESTD broke dns:x");
         assert_eq!(
-            super::said("mended", "dns:x", Err("no such claim".to_owned())),
+            super::came_of("broke", "dns:x", Ok(())),
+            "TESTD broke dns:x"
+        );
+        assert_eq!(
+            super::came_of("mended", "dns:x", Err("no such claim".to_owned())),
             "TESTD mended dns:x\tno such claim"
         );
         // And answered so on the daemon's line, its standard output.

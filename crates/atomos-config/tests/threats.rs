@@ -244,6 +244,8 @@ fn a_name_a_test_asks_is_no_need_of_the_machine_s_and_not_passed() {
     );
 }
 
+/// Verifies: REQ-VAULT-17. Technique: partition.
+/// Oracle: specification (no secret but a `vault:<entry>` reference).
 #[test]
 fn abuse_ch_s_key_is_a_reference_to_the_vault_and_never_the_key() {
     // A secret is a reference, refused written as itself (the rulebook,
@@ -756,6 +758,8 @@ fn a_project_s_dns_block_is_held_to_the_project() {
     assert_eq!(name.field, "dns.allowances.name");
 }
 
+/// Verifies: REQ-FIREWALL-101. Technique: decision-table.
+/// Oracle: specification (`threat-feed-left-out` held until acknowledged with a reason).
 #[test]
 fn a_free_feed_left_out_is_a_risk_the_project_acknowledges() {
     // Unacknowledged, a build error at the project's line: Feodo Tracker,

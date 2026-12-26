@@ -49,7 +49,7 @@ use std::process::{Child, ChildStdin, ChildStdout, Stdio};
 
 use atomos_jinja::{Environment, Value};
 use proptest::prelude::*;
-use proptest::test_runner::{Config, RngAlgorithm, TestCaseError, TestRng, TestRunner};
+use proptest::test_runner::{RngAlgorithm, TestCaseError, TestRng, TestRunner};
 
 /// The ways the engine answers otherwise than Jinja2 on purpose, by the name
 /// a case gives them.
@@ -1116,9 +1116,11 @@ fn templates_drawn_from_the_grammar_render_as_jinja2_renders_them() {
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let mut seed = [0u8; 32];
     seed[..8].copy_from_slice(&setting("ATOMOS_JINJA_DIFFERENTIAL_SEED", 0x0030).to_le_bytes());
-    // Its own count, not the tier's: each case asks the one Python process,
-    // and the long run on the router's VM sets it high by the environment.
-    let mut config = Config::with_cases(cases);
+    let mut config = atomos_testkit::properties::with_cases(
+        cases,
+        "its own count, not the tier's: each case asks the one Python process, and the long \
+         run on the router's VM sets it high by the environment",
+    );
     config.failure_persistence = std::env::var("ATOMOS_JINJA_DIFFERENTIAL_FINDINGS")
         .ok()
         .map(|path| {

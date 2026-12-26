@@ -255,6 +255,11 @@ fn tree_of(
 }
 
 /// The tree written into `into`, the earlier one taken away first.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the desktop's files are laid at the modes the image is to have them, programs among \
+              them, by a command that starts none of them"
+)]
 fn write(tree: &BTreeMap<PathBuf, Laid>, into: &Path, target: &Path) -> Result<(), Error> {
     destination(into, target)?;
     atomos_removal::taken_away(into).map_err(Error::Removed)?;
@@ -277,6 +282,10 @@ fn write(tree: &BTreeMap<PathBuf, Laid>, into: &Path, target: &Path) -> Result<(
 
 /// A directory made, with those above it, as the image is to have it:
 /// `0755`, whatever the umask.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a directory is 0755 as the image is to have it, whatever the umask"
+)]
 fn directory(path: &Path) -> Result<(), Error> {
     std::fs::create_dir_all(path).map_err(writing(path))?;
     std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).map_err(writing(path))
@@ -923,10 +932,9 @@ pub(crate) mod tests {
         // moved aside: its directory is read-only.
         let locked = target.path().join("locked");
         std::fs::create_dir_all(locked.join("desktop/usr")).expect("made");
-        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o555)).expect("locked");
+        atomos_testkit::mode::set(&locked, 0o555).expect("locked");
         let taken = write(&tree, &locked.join("desktop"), target.path());
-        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755))
-            .expect("unlocked");
+        atomos_testkit::mode::set(&locked, 0o755).expect("unlocked");
         assert!(matches!(taken, Err(Error::Removed(_))), "{taken:?}");
     }
 

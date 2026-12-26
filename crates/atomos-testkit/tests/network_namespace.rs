@@ -187,8 +187,8 @@ fn nothing_beyond_the_loopback_is_reached() {
         SocketAddr::new(IpAddr::V4(Ipv4Addr::new(192, 0, 2, 1)), PORT),
         SocketAddr::new(IpAddr::V4(Ipv4Addr::new(149, 112, 112, 112)), PORT),
     ] {
-        let refused = TcpStream::connect_timeout(&elsewhere, Timeout::Answer.duration())
-            .expect_err("no route");
+        let refused =
+            atomos_testkit::waited::connected(&elsewhere, Timeout::Answer).expect_err("no route");
         assert_eq!(
             refused.kind(),
             std::io::ErrorKind::NetworkUnreachable,

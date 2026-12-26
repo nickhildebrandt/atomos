@@ -5,7 +5,10 @@
 0209](0209-work-that-writes-holds-the-session-off-and-asks-before-its-window-closes.md):
 only work that writes holds anything off, at logind and in the session;
 closing the last window asks while it runs; the dock's progress is emitted,
-weighted by bytes
+weighted by bytes; [decision
+0335](0335-every-app-s-long-work-runs-in-one-operations-service-of-the-person-s.md):
+work that writes runs in the operations service, beyond the app, which holds
+nothing for it; the kit's operation stays the one face of it in the app
 
 ## Context
 

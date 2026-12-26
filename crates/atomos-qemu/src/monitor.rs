@@ -13,6 +13,11 @@
 //! by its machine's directory's descriptor
 //! ([`crate::directory::Directory::address`]), as its path may be longer than
 //! a socket's address holds.
+//!
+//! The socket is made, bound and listening before its QEMU starts, and
+//! handed to it ([`crate::machine::Machine::started`]): it is connected to
+//! at once, and the connection waits until QEMU, once it is up, accepts it
+//! and greets -- a wait on the socket, bounded by its read timeout.
 
 use std::io::{BufRead as _, BufReader, Write as _};
 use std::os::unix::net::UnixStream;
@@ -22,7 +27,8 @@ use std::time::{Duration, Instant};
 /// Why QEMU could not be asked, or did not do what it was asked.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    /// The socket did not open in time.
+    /// The socket could not be connected to: nothing serves it -- its QEMU
+    /// was never started, or has ended.
     #[error("QMP at {}: {why}", socket.display())]
     Unconnected {
         /// The socket.
@@ -86,6 +92,13 @@ pub enum Error {
         /// What was given.
         netdev: String,
     },
+    /// A device's name, or its medium's path, that would be read as more
+    /// JSON than a name.
+    #[error("{given:?} is not a name or a path QMP reads as one")]
+    Unsayable {
+        /// What was given.
+        given: String,
+    },
 }
 
 /// A connection to a machine's QMP socket, ready for commands: for those the
@@ -97,33 +110,19 @@ pub struct Qmp {
 }
 
 impl Qmp {
-    /// Connect, read the greeting and leave negotiation mode -- waiting for
-    /// the socket while QEMU is still starting.
+    /// Connect, read the greeting and leave negotiation mode: connected at
+    /// once, as the socket listens from before its QEMU starts, and greeted
+    /// once QEMU is up.
     ///
     /// # Errors
     ///
-    /// [`Error`] when the socket does not open in time, or QEMU does not
-    /// greet or negotiate.
+    /// [`Error`] when nothing serves the socket, or QEMU does not greet or
+    /// negotiate -- it ended first, say.
     pub fn connect(socket: &Path) -> Result<Self, Error> {
-        let deadline = Instant::now() + Duration::from_secs(10);
-        let stream = loop {
-            match UnixStream::connect(socket) {
-                Ok(stream) => break stream,
-                Err(error) if Instant::now() > deadline => {
-                    return Err(Error::Unconnected {
-                        socket: socket.to_owned(),
-                        why: error,
-                    });
-                }
-                #[expect(
-                    clippy::disallowed_methods,
-                    reason = "debt (ci/polls.tsv): a poll of QEMU's monitor socket while QEMU starts; the event would \
-                              be none needed: a socket bound and listening, made here and handed \
-                              to QEMU as its monitor's descriptor, is connected to at once"
-                )]
-                Err(_) => std::thread::sleep(Duration::from_millis(100)),
-            }
-        };
+        let stream = UnixStream::connect(socket).map_err(|why| Error::Unconnected {
+            socket: socket.to_owned(),
+            why,
+        })?;
         Self::greeted(stream)
     }
 
@@ -134,7 +133,7 @@ impl Qmp {
     /// The connection cannot be set up, or QEMU does not greet.
     #[expect(
         clippy::disallowed_methods,
-        reason = "atomos-qemu depends on nothing of this project; QMP is read by the standard library's read_line, which makes an interrupted read again (CONTRIBUTING.md §5d rule 38)"
+        reason = "atomos-qemu depends on no TLS reader of this project's; QMP is read by the standard library's read_line, which makes an interrupted read again (CONTRIBUTING.md §5d rule 38)"
     )]
     fn greeted(stream: UnixStream) -> Result<Self, Error> {
         let unusable = |why| Error::Unusable { why };
@@ -214,7 +213,7 @@ impl Qmp {
     /// read, [`Error::Ended`] when QEMU closes it first.
     #[expect(
         clippy::disallowed_methods,
-        reason = "atomos-qemu depends on nothing of this project; QMP is read by the standard library's read_line, which makes an interrupted read again (CONTRIBUTING.md §5d rule 38)"
+        reason = "atomos-qemu depends on no TLS reader of this project's; QMP is read by the standard library's read_line, which makes an interrupted read again (CONTRIBUTING.md §5d rule 38)"
     )]
     pub fn awaited(&mut self, event: &str, within: Duration) -> Result<String, Error> {
         let deadline = Instant::now() + within;
@@ -332,6 +331,84 @@ pub fn cable(socket: &Path, netdev: &str, plugged: bool) -> Result<(), Error> {
     Qmp::connect(socket)?.execute(&format!(
         r#"{{"execute":"set_link","arguments":{{"name":"{netdev}","up":{plugged}}}}}"#
     ))
+}
+
+/// A USB device a test plugs into a free port of a machine's xHCI
+/// controller, which a machine with a USB stick has
+/// (`crate::machine::Bus::Usb`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UsbDevice<'a> {
+    /// A keyboard of the HID class, boot protocol (`usb-kbd`).
+    Keyboard,
+    /// A stick of the mass-storage class, bulk-only, its medium the raw
+    /// image `medium` of this host's (`usb-storage`).
+    Storage {
+        /// The image.
+        medium: &'a Path,
+    },
+}
+
+/// The QMP commands that plug `device` into the controller as `id`, in
+/// their order: a stick's medium is added as a block node first.
+///
+/// # Errors
+///
+/// [`Error::Unsayable`] for an `id` or a medium's path that would be read as
+/// more JSON than a name.
+pub fn plugging(id: &str, device: UsbDevice<'_>) -> Result<Vec<String>, Error> {
+    named_plainly(id)?;
+    Ok(match device {
+        UsbDevice::Keyboard => vec![format!(
+            r#"{{"execute":"device_add","arguments":{{"driver":"usb-kbd","bus":"usb.0","id":"{id}"}}}}"#
+        )],
+        UsbDevice::Storage { medium } => {
+            let path = medium.to_str().filter(|path| {
+                !path.is_empty()
+                    && !path
+                        .chars()
+                        .any(|c| c == '"' || c == '\\' || c.is_control())
+            });
+            let Some(path) = path else {
+                return Err(Error::Unsayable {
+                    given: medium.display().to_string(),
+                });
+            };
+            vec![
+                format!(
+                    r#"{{"execute":"blockdev-add","arguments":{{"driver":"raw","node-name":"{id}-medium","file":{{"driver":"file","filename":"{path}"}}}}}}"#
+                ),
+                format!(
+                    r#"{{"execute":"device_add","arguments":{{"driver":"usb-storage","bus":"usb.0","drive":"{id}-medium","id":"{id}"}}}}"#
+                ),
+            ]
+        }
+    })
+}
+
+/// Plug `device` into the machine's USB controller as `id`: the kernel
+/// sees it come as it would a device plugged into a port.
+///
+/// # Errors
+///
+/// As [`plugging`]; when QEMU cannot be asked, or refuses.
+pub fn plug(socket: &Path, id: &str, device: UsbDevice<'_>) -> Result<(), Error> {
+    let commands = plugging(id, device)?;
+    let mut qmp = Qmp::connect(socket)?;
+    commands.iter().try_for_each(|command| qmp.execute(command))
+}
+
+/// That `id` is a name QEMU reads as one: letters, digits, `_` and `-`.
+fn named_plainly(id: &str) -> Result<(), Error> {
+    if id.is_empty()
+        || !id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+    {
+        return Err(Error::Unsayable {
+            given: id.to_owned(),
+        });
+    }
+    Ok(())
 }
 
 /// How far the machine's clock is behind its host's, in milliseconds --
@@ -550,6 +627,13 @@ mod tests {
         qemu.join().expect("QEMU's side");
     }
 
+    /// Boundary of the wait: an event QEMU never says -- its side says
+    /// another and holds the connection open, saying nothing more until the
+    /// test's side closes -- is said unheard once the bound is spent, by its
+    /// cause, the time over; no time at all, before anything is read.
+    /// Oracle: `Qmp::awaited`'s specification. The bound is the code's own
+    /// on the wall clock, and nothing load does brings the event before it:
+    /// load only makes the wait end later, by the same cause (§5d rule 45).
     #[test]
     fn an_event_that_does_not_come_in_time_is_said_unheard() {
         let (_directory, socket, qemu) = qemu_saying("{\"event\": \"RESUME\"}\n", false);
@@ -557,7 +641,17 @@ mod tests {
         let unheard = qmp
             .awaited("WAKEUP", Duration::from_millis(200))
             .expect_err("not in time");
-        assert!(matches!(unheard, Error::Unheard { .. }), "{unheard:?}");
+        assert!(
+            matches!(
+                &unheard,
+                Error::Unheard { why, .. }
+                    if matches!(
+                        why.kind(),
+                        std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
+                    )
+            ),
+            "{unheard:?}"
+        );
         let said = atomos_error::said(&unheard);
         assert!(said.starts_with("QMP, waiting for WAKEUP: "), "{said}");
         // No time at all: said so before anything is read.
@@ -567,6 +661,10 @@ mod tests {
         qemu.join().expect("QEMU's side");
     }
 
+    /// Equivalence partitioning of a socket nothing serves: none at its
+    /// path, and one bound and never listened on -- each said by its path at
+    /// once, as a socket QEMU serves listens from before QEMU starts and
+    /// none is waited for.
     #[test]
     fn a_machine_is_stopped_where_it_is_and_run_on_from_there() {
         // QEMU's side, played: greeted, negotiated, and each command
@@ -607,12 +705,98 @@ mod tests {
     }
 
     #[test]
-    fn a_socket_that_never_opens_is_said_by_its_path() {
-        // Waited for as a QEMU that is starting is, and given up on when the
-        // ten seconds are over.
+    fn a_socket_nothing_serves_is_said_by_its_path_at_once() {
         let nowhere = std::path::Path::new("/nonexistent/qmp.sock");
         let why = reset(nowhere).expect_err("no QEMU there").to_string();
         assert!(why.starts_with("QMP at /nonexistent/qmp.sock: "), "{why}");
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let bound = directory.path().join("qmp.sock");
+        let _datagram = std::os::unix::net::UnixDatagram::bind(&bound).expect("bound");
+        let refused = Qmp::connect(&bound).expect_err("no one listens");
+        assert!(matches!(refused, Error::Unconnected { .. }), "{refused:?}");
+    }
+
+    /// Verifies: decision 0310 (the QEMU world: devices plugged through QMP). Technique:
+    /// partition -- a keyboard, a stick, and names and paths that would be read as more JSON.
+    /// Oracle: QEMU's QMP reference, `device_add` and `blockdev-add`.
+    #[test]
+    fn a_usb_device_is_plugged_by_its_qmp_commands_and_a_name_is_a_name() {
+        use super::{UsbDevice, plugging};
+        assert_eq!(
+            plugging("keyboard1", UsbDevice::Keyboard).expect("named"),
+            [
+                r#"{"execute":"device_add","arguments":{"driver":"usb-kbd","bus":"usb.0","id":"keyboard1"}}"#
+            ]
+        );
+        let medium = std::path::Path::new("/srv/work/stick.raw");
+        assert_eq!(
+            plugging("stick-1", UsbDevice::Storage { medium }).expect("named"),
+            [
+                r#"{"execute":"blockdev-add","arguments":{"driver":"raw","node-name":"stick-1-medium","file":{"driver":"file","filename":"/srv/work/stick.raw"}}}"#,
+                r#"{"execute":"device_add","arguments":{"driver":"usb-storage","bus":"usb.0","drive":"stick-1-medium","id":"stick-1"}}"#,
+            ]
+        );
+        for id in ["", "a\"b", "a b", "a,b"] {
+            assert!(
+                matches!(
+                    plugging(id, UsbDevice::Keyboard),
+                    Err(Error::Unsayable { .. })
+                ),
+                "{id:?}"
+            );
+        }
+        for path in ["", "/a\"b", "/a\\b", "/a\nb"] {
+            let medium = std::path::Path::new(path);
+            assert!(
+                matches!(
+                    plugging("stick", UsbDevice::Storage { medium }),
+                    Err(Error::Unsayable { .. })
+                ),
+                "{path:?}"
+            );
+        }
+        let nowhere = std::path::Path::new("/nonexistent/qmp.sock");
+        assert!(matches!(
+            super::plug(nowhere, "a b", UsbDevice::Keyboard),
+            Err(Error::Unsayable { .. })
+        ));
+    }
+
+    /// Verifies: decision 0310 (the QEMU world). Technique: a scenario -- a stick plugged in,
+    /// against QEMU's side played. Oracle: QEMU's QMP reference: each command on its own line,
+    /// answered in turn, the medium's block node before the device that reads it.
+    #[test]
+    fn a_stick_plugged_in_is_said_to_qemu_command_by_command() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let socket = directory.path().join("qmp.sock");
+        let listener = UnixListener::bind(&socket).expect("bound");
+        let qemu = std::thread::spawn(move || {
+            let mut heard = Vec::new();
+            let (stream, _) = listener.accept().expect("connected");
+            let mut writer = stream.try_clone().expect("cloned");
+            let mut reader = BufReader::new(stream);
+            writer
+                .write_all(b"{\"QMP\": {\"version\": {}}}\n")
+                .expect("greeted");
+            for _ in 0..3 {
+                let mut line = String::new();
+                reader.read_line(&mut line).expect("heard");
+                heard.push(line);
+                writer.write_all(b"{\"return\": {}}\n").expect("said");
+            }
+            heard
+        });
+        let medium = directory.path().join("stick.raw");
+        super::plug(
+            &socket,
+            "stick",
+            super::UsbDevice::Storage { medium: &medium },
+        )
+        .expect("plugged");
+        let heard = qemu.join().expect("QEMU's side");
+        assert_eq!(heard.len(), 3, "{heard:?}");
+        assert!(heard[1].contains("\"blockdev-add\""), "{heard:?}");
+        assert!(heard[2].contains("\"usb-storage\""), "{heard:?}");
     }
 
     #[test]

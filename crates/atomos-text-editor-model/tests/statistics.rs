@@ -222,6 +222,10 @@ fn ask_pango(texts: &[String]) -> Vec<Statistics> {
         .collect()
 }
 
+/// How many texts of the sweep over every character one run of the oracle
+/// is asked: 2^17, of about 2.2 million.
+const SWEPT: usize = 1 << 17;
+
 /// Whether Pango tailors a character's words with a dictionary: Thai.
 fn tailored(character: char) -> bool {
     ('\u{0E00}'..='\u{0E7F}').contains(&character)
@@ -238,7 +242,10 @@ fn every_character_starts_continues_or_ends_a_word_as_pango_says() {
         .iter()
         .flat_map(|character| [format!(" {character}"), format!("a{character}b")])
         .collect();
-    let answers = ask_pango(&texts);
+    // Asked in parts, each part a run of the oracle within Timeout::Answer:
+    // the whole sweep took 40 s alone (atomos-build10, 2026-12-25), past the
+    // half minute a loaded gate left it; a part is a sixteenth of that.
+    let answers: Vec<Statistics> = texts.chunks(SWEPT).flat_map(ask_pango).collect();
     assert_eq!(answers.len(), texts.len(), "every text is answered");
     let differing: Vec<String> = texts
         .iter()

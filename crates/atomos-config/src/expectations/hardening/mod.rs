@@ -28,10 +28,11 @@ mod helpers;
 mod media;
 
 use super::{
-    AddedUnit, Breaker, Check, Expectation, Level, Origin, Section, Why, dropped_in, quoted,
-    reassigned,
+    AddedUnit, Breaker, Check, Expectation, Level, Origin, Section, Why, dropped_in,
+    kernel_setting, quoted,
 };
 use crate::accounts::MACHINE_PIDS;
+use crate::printing::PRINTD_UNIT;
 use crate::schema::Config;
 use crate::schema::desktop::SCAND_UNIT;
 use crate::schema::networks::Role;
@@ -89,7 +90,10 @@ const ALWAYS: &[(&str, &str, &str)] = &[
         "1",
     ),
     ("ptrace", "kernel.yama.ptrace_scope", "2"),
-    ("core_dumps", "kernel.core_pattern", "|/bin/false"),
+    // A crash handed to systemd's own handler, which keeps no copy of its
+    // memory (`hardening:core_dumps/kept`); and no crash of a program that
+    // changed its user handed to anything.
+    ("core_dumps", "kernel.core_pattern", CRASH_HANDLER),
     ("core_dumps/setuid", "fs.suid_dumpable", "0"),
     ("ldisc_autoload", "dev.tty.ldisc_autoload", "0"),
     ("kexec", "kernel.kexec_load_disabled", "1"),
@@ -107,6 +111,44 @@ const ALWAYS: &[(&str, &str, &str)] = &[
     ("tiocsti", "dev.tty.legacy_tiocsti", "0"),
     ("userfaultfd", "vm.unprivileged_userfaultfd", "0"),
 ];
+
+/// Where the kernel hands a program that crashed: to `systemd-coredump`, as
+/// its package's `50-coredump.conf` says (systemd 257) -- the process, its
+/// user and group, the signal, the time, its limit for a core, the host's
+/// name, whether it may be dumped and its descriptor (`core(5)`). A pipe,
+/// never a file: what a crash leaves is what systemd's handler keeps, and
+/// the hardening module tells it to keep no copy of the memory
+/// ([`CORE_DUMP_SETTINGS_CONTENTS`]). What the handler's entry in the
+/// journal carries beside its line is not yet proven (roadmap: crashsecrets).
+pub const CRASH_HANDLER: &str = "|/usr/lib/systemd/systemd-coredump %P %u %g %s %t %c %h %d %F";
+
+/// Where the hardening module tells `systemd-coredump` what to keep of a
+/// crash.
+pub const CORE_DUMP_SETTINGS: &str = "/etc/systemd/coredump.conf.d/atomos.conf";
+
+/// The configuration `systemd-coredump` reads, as it is named under `/etc`,
+/// `/run`, `/usr/local/lib` and `/usr/lib`, with its drop-ins
+/// (`coredump.conf(5)`), and its one section.
+pub const CORE_DUMP_CONFIGURATION: (&str, &str) = ("systemd/coredump.conf", "Coredump");
+
+/// What the hardening module tells `systemd-coredump`, each with the facet
+/// it is claimed as: no copy of a crash's memory kept anywhere (`kept`),
+/// and none read either (`read`). Each a line of
+/// [`CORE_DUMP_SETTINGS_CONTENTS`].
+pub const CORE_DUMP_KEPT: [(&str, &str, &str); 2] =
+    [("kept", "Storage", "none"), ("read", "ProcessSizeMax", "0")];
+
+/// What it tells it: no copy of the crash's memory kept anywhere
+/// (`Storage=none`) and none read either (`ProcessSizeMax=0`): the crash is
+/// then said in the journal, by the program, its user and its signal, as
+/// `coredump.conf(5)` says. Which other fields that entry carries -- the
+/// handler gathers the process's metadata -- is not yet proven
+/// (crashsecrets).
+pub const CORE_DUMP_SETTINGS_CONTENTS: &str = "[Coredump]\n\
+     # No copy of a crash's memory: not on a disk, not in the journal.\n\
+     Storage=none\n\
+     # Nor read: what is left is the line in the journal that says it crashed.\n\
+     ProcessSizeMax=0\n";
 
 /// What the kernel's command line hardens, word by word: the three that
 /// decide which modules load (§12) -- only a signed one, and of those none
@@ -170,6 +212,55 @@ pub const KERNEL_COMMAND_LINE: &[&str] = &[
     // way into the kernel nothing an atomos image ships uses.
     "ia32_emulation=0",
 ];
+
+/// The kernel's word that holds every new USB device without a
+/// configuration, and every controller's interfaces, until the admission
+/// service decides (decision 0310): what `atomos-hotplug`'s unit is started
+/// on (`ConditionKernelCommandLine=`), and what PID 1 holds the controllers
+/// by while it looks for the system.
+pub const USB_HOLDING: &str = "usbcore.authorized_default=0";
+
+/// The switch of decision 0310 (the owner, 2026-12-23, item 8): the words of
+/// [`USB_HOLDING`] every image's command line carries. None, until the test
+/// laptop proves the admission service and the known devices, the question
+/// after unlocking, the lock before sleep and Q-651 are there (the
+/// decision's "The switch"); then [`USB_HOLDING`], and once every image
+/// holds, this constant goes and the word joins [`KERNEL_COMMAND_LINE`]. A
+/// test's image takes the word by its fitting alone.
+pub const USB_HOLDING_SHIPPED: &[&str] = &[];
+
+/// The words no image's own command line may carry yet: [`USB_HOLDING`],
+/// while the admission service hears presence as root with the system bus
+/// in reach -- a full administrator (decision 0310, "The unit") -- until a
+/// process that is not root relays presence to it (roadmap M4.176; the
+/// coordinator's ruling of 2026-12-24 10:05). The image build refuses a
+/// line that holds one; a test's fitting adds the word after it.
+pub const USB_HOLDING_UNRELAYED: &[&str] = &[USB_HOLDING];
+
+/// The USB admission service's unit, without `.service` (decision 0310,
+/// "The unit"): written on every image, started where the kernel holds new
+/// USB devices.
+pub const ADMISSION_UNIT: &str = "atomos-hotplug";
+
+/// The unit that opens every gate where the admission service could not
+/// run, without `.service`.
+pub const OPENING_UNIT: &str = "atomos-hotplug-open";
+
+/// The ceiling for [`ADMISSION_UNIT`], in tenths: a unit of atomos's own,
+/// under the unit module's baseline, scoring 1.2 -- root with no
+/// capability, netlink and local sockets in a network namespace of its own
+/// (`PrivateNetwork=yes`), `/sys/devices` writable, and
+/// `ProtectKernelModules=` left out for the module tables it reads (systemd
+/// 257.13, `systemd-analyze security --offline=true` over the unit the
+/// build writes, 2026-12-24, admissionport's review). 1.5 leaves the
+/// room a systemd update moving a weight needs, as the other ceilings do,
+/// and none for the unit in the machine's own network namespace.
+pub const ADMISSION_EXPOSURE: u32 = 15;
+
+/// The ceiling for [`OPENING_UNIT`], in tenths: the same case with no
+/// socket at all and `ProtectKernelModules=yes`, scoring 0.9 (measured as
+/// [`ADMISSION_EXPOSURE`] was); 1.2 the ceiling.
+pub const OPENING_EXPOSURE: u32 = 12;
 
 /// A program of the 32-bit x86 kind as small as one is -- its header, one
 /// segment, and `exit(0)` through `int 0x80` -- as `printf` writes it: what
@@ -464,16 +555,17 @@ pub const SMART_EXPOSURE: u32 = 25;
 /// needs.
 pub const ZED_EXPOSURE: u32 = 25;
 
-/// The ceiling for the units that size what the kernel holds for the
-/// machine's memory at every start, `atomos-zfs-arc.service` and
-/// `atomos-connection-table.service`, in tenths: units of atomos's own,
-/// written through the unit module and so under its baseline -- root, for
-/// files root owns (`Root::Sizing`), holding no capability, no address
-/// family and no network, writing one or two named files alone -- scoring
-/// 1.1 each (systemd 257, `systemd-analyze security --offline`,
-/// 2026-12-23). 1.4 leaves the room a systemd update moving a weight needs,
-/// as the other ceilings do.
-pub const SIZING_EXPOSURE: u32 = 14;
+/// The ceiling for the units that give the kernel at every start a parameter
+/// only the running machine knows, `atomos-zfs-arc.service`,
+/// `atomos-zfs-hostid.service` and `atomos-connection-table.service`, in
+/// tenths: units of atomos's own, written through the unit module and so
+/// under its baseline -- root, for files root owns
+/// (`Root::KernelParameters`), holding no capability, no address family and
+/// no network, writing one or two named files alone -- scoring 1.1 each
+/// (systemd 257, `systemd-analyze security --offline`, 2026-12-23; the host
+/// ID's unit 2026-12-25). 1.4 leaves the room a systemd update moving a
+/// weight needs, as the other ceilings do.
+pub const KERNEL_PARAMETERS_EXPOSURE: u32 = 14;
 
 /// The ceiling for the scan service, `atomos-scand` (decision 0224), in
 /// tenths: a unit of atomos's own, written through the unit module and so
@@ -487,6 +579,15 @@ pub const SCAN_EXPOSURE: u32 = 17;
 // SC-18 holds the scan service at 2.0 at most: a ceiling above it would let
 // a unit through that the requirement refuses.
 const _: () = assert!(SCAN_EXPOSURE <= 20);
+
+/// The ceiling for the print service, `atomos-printd` (decision 0249), in
+/// tenths: a unit of atomos's own, written through the unit module and so
+/// under its baseline, as the scan service's is -- its own account, no
+/// capability and no device, the local networks alone over IP, in the
+/// machine's network namespace -- scoring 1.4 (systemd 257,
+/// `systemd-analyze security --offline`, 2026-12-24). The same room above
+/// it as the other ceilings leave a systemd update moving a weight.
+pub const PRINT_EXPOSURE: u32 = 17;
 
 /// The name of the drop-in that confines a package's unit, beside the
 /// unit, for a daemon of the machine's or a person's alike: after the unit
@@ -736,43 +837,43 @@ pub const AS_SHIPPED: &[(&str, &str)] = &[
     (
         "ssh.service",
         "sshd starts every login session, and a session is a child of what confines it: a \
-         drop-in on sshd would confine every shell a user logs in to. It starts as root to \
-         become whoever logs in, and separates its own privileges per connection",
+        drop-in on sshd would confine every shell a user logs in to. It starts as root to \
+        become whoever logs in, and separates its own privileges per connection",
     ),
     (
         "getty@*.service",
         "a login on the console, reachable only from it, and like sshd the parent of every \
-         session it starts",
+        session it starts",
     ),
     ("serial-getty@*.service", "the same, on a serial line"),
     (
         "dbus.service",
         "the bus every daemon talks over: reachable from no network, and what it lets through \
-         is its policy, per name and per user",
+        is its policy, per name and per user",
     ),
     (
         "systemd-*.service",
         "systemd's own, confined by systemd as far as each can be: the journal, logind and the \
-         services that set the hostname, the locale and the time ship sandboxed, and udev has \
-         to reach every device it sets up",
+        services that set the hostname, the locale and the time ship sandboxed, and udev has \
+        to reach every device it sets up",
     ),
     (
         "NetworkManager-dispatcher.service",
         "runs, as root, the scripts packages put in its directory, when NetworkManager asks \
-         over the bus, which only root may address, and exits when idle: what each script \
-         needs is its package's to say, and a confinement here would be a guess about all of \
-         them",
+        over the bus, which only root may address, and exits when idle: what each script \
+        needs is its package's to say, and a confinement here would be a guess about all of \
+        them",
     ),
     (
         "nm-priv-helper.service",
         "ships confined by NetworkManager: no network, and no capability but reading what \
-         root reads",
+        root reads",
     ),
     (
         "user@*.service",
         "the service manager logind starts beside every session that can hold the screen -- \
-         the kiosk's: it runs as that account, with that account's rights, and nothing is \
-         installed to run in it",
+        the kiosk's: it runs as that account, with that account's rights, and nothing is \
+        installed to run in it",
     ),
 ];
 
@@ -781,8 +882,9 @@ pub const AS_SHIPPED: &[(&str, &str)] = &[
 /// page whose "Cut to atomos" section reads the package's sources
 /// (CONTRIBUTING §12e), the day that research was last checked, and the day
 /// it is due again, half a year on (§12e's recheck of 183 days). This
-/// crate's tests hold each row to its page's own **Checked:** date, and fail
-/// once the day due has passed.
+/// crate's tests hold each row to its page's own **Checked:** date -- or,
+/// for a unit read on a day of its own, its **Checked for `<unit>`:** line
+/// there -- and fail once the day due has passed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Researched {
     /// The unit, or a `case` pattern of units, as [`AS_SHIPPED`] names it.
@@ -825,6 +927,12 @@ pub const RESEARCHED: &[Researched] = &[
         page: "docs/modules/hardening.md",
         checked: "2026-10-23",
         until: "2027-04-24",
+    },
+    Researched {
+        unit: "systemd-coredump@*.service",
+        page: "docs/modules/hardening.md",
+        checked: "2026-12-25",
+        until: "2027-06-26",
     },
     Researched {
         unit: "systemd-*.service",
@@ -1053,14 +1161,14 @@ const SNAKEOIL_CERTIFICATE: &str = "/etc/ssl/certs/ssl-cert-snakeoil.pem";
 /// not be looked at was not seen to be absent. A machine without
 /// `/etc/ssl/certs` at all has no link there to look for.
 const NO_SNAKEOIL: &str = "ssl=\"${1%/}/etc/ssl\"; \
-     for each in \"$ssl/private/ssl-cert-snakeoil.key\" \"$ssl/certs/ssl-cert-snakeoil.pem\"; do \
-     if [ -e \"$each\" ] || [ -L \"$each\" ]; then \
-     echo \"a snakeoil pair, which nothing makes: $each\"; exit 1; fi; done; \
-     [ -e \"$ssl/certs\" ] || [ -L \"$ssl/certs\" ] || exit 0; \
-     linked=$(find \"$ssl/certs/\" -maxdepth 1 \\( -lname ssl-cert-snakeoil.pem \
-     -o -lname '*/ssl-cert-snakeoil.pem' \\)) || { echo \"$ssl/certs could not be searched\"; \
-     exit 1; }; \
-     [ -z \"$linked\" ] || { echo \"a snakeoil pair, which nothing makes: $linked\"; exit 1; }";
+    for each in \"$ssl/private/ssl-cert-snakeoil.key\" \"$ssl/certs/ssl-cert-snakeoil.pem\"; do \
+    if [ -e \"$each\" ] || [ -L \"$each\" ]; then \
+    echo \"a snakeoil pair, which nothing makes: $each\"; exit 1; fi; done; \
+    [ -e \"$ssl/certs\" ] || [ -L \"$ssl/certs\" ] || exit 0; \
+    linked=$(find \"$ssl/certs/\" -maxdepth 1 \\( -lname ssl-cert-snakeoil.pem \
+    -o -lname '*/ssl-cert-snakeoil.pem' \\)) || { echo \"$ssl/certs could not be searched\"; \
+    exit 1; }; \
+    [ -z \"$linked\" ] || { echo \"a snakeoil pair, which nothing makes: $linked\"; exit 1; }";
 
 /// A unit that a standard of the image's hardening does not hold yet: debt
 /// (decision 0279 §5, proposed; CONTRIBUTING §7's temporary exceptions'
@@ -1098,7 +1206,7 @@ pub const UNHELD: &[Debt] = &[
     Debt {
         unit: "atomos-pool-*.service",
         reason: "the storage module's units that make, import, reserve room on and open a pool: \
-             root with the ZFS device, under the baseline, never measured",
+            root with the ZFS device, under the baseline, never measured",
         decision: UNMEASURED,
         row: "M4.116",
         until: "2027-01-15",
@@ -1120,7 +1228,7 @@ pub const UNHELD: &[Debt] = &[
     Debt {
         unit: "atomos-device-errors-*.service",
         reason: "the storage module's watcher of a pool's device errors: under the baseline, never \
-             measured",
+            measured",
         decision: UNMEASURED,
         row: "M4.116",
         until: "2027-01-15",
@@ -1128,7 +1236,7 @@ pub const UNHELD: &[Debt] = &[
     Debt {
         unit: "atomos-early-key.service",
         reason: "the storage module's unit that keeps a pool's early key sealed: root, under the \
-             baseline, never measured",
+            baseline, never measured",
         decision: UNMEASURED,
         row: "M4.116",
         until: "2027-01-15",
@@ -1136,7 +1244,7 @@ pub const UNHELD: &[Debt] = &[
     Debt {
         unit: "atomos-ssh-host-key-*.service",
         reason: "the ssh module's host key agent and the units that open, seal and lay out its key \
-             (measured 0.8 for the agent by the review, never written)",
+            (measured 0.8 for the agent by the review, never written)",
         decision: UNMEASURED,
         row: "M4.116",
         until: "2027-01-15",
@@ -1144,7 +1252,7 @@ pub const UNHELD: &[Debt] = &[
     Debt {
         unit: "atomos-backup-*.service",
         reason: "the backup module's endpoint, delegation and thinning units: under the baseline, \
-             never measured",
+            never measured",
         decision: UNMEASURED,
         row: "M4.116",
         until: "2027-03-22",
@@ -1152,7 +1260,7 @@ pub const UNHELD: &[Debt] = &[
     Debt {
         unit: "atomos-restore-*.service",
         reason: "the backup module's units that fetch a dataset back from its hub, check it and release \
-             it: under the baseline, never measured",
+            it: under the baseline, never measured",
         decision: UNMEASURED,
         row: "M4.116",
         until: "2027-03-22",
@@ -1160,7 +1268,7 @@ pub const UNHELD: &[Debt] = &[
     Debt {
         unit: "atomos-ingress-assessment.service",
         reason: "the ingress module's assessment of the XDP program (measured 1.4 by the review, \
-             never written)",
+            never written)",
         decision: UNMEASURED,
         row: "M4.116",
         until: "2027-03-22",
@@ -1189,7 +1297,7 @@ pub const UNHELD: &[Debt] = &[
     Debt {
         unit: "atomos-desktop.service",
         reason: "the desktop module's session of a desktop: its person's session, under the \
-             baseline, never measured",
+            baseline, never measured",
         decision: UNMEASURED,
         row: "M4.116",
         until: "2027-03-22",
@@ -1197,7 +1305,7 @@ pub const UNHELD: &[Debt] = &[
     Debt {
         unit: "atomos-shell-*.service",
         reason: "the desktop module's parts of the shell, one unit each in a person's session \
-             (D-20261222-2030): under the baseline, never measured",
+            (D-20261222-2030): under the baseline, never measured",
         decision: UNMEASURED,
         row: "M4.116",
         until: "2027-03-22",
@@ -1205,7 +1313,7 @@ pub const UNHELD: &[Debt] = &[
     Debt {
         unit: "atomos-wake.service",
         reason: "the desktop module's alarm service, which holds CAP_WAKE_ALARM (measured 1.1 by \
-             the review, never written)",
+            the review, never written)",
         decision: UNMEASURED,
         row: "M4.116",
         until: "2027-03-22",
@@ -1220,7 +1328,7 @@ pub const UNHELD: &[Debt] = &[
     Debt {
         unit: "atomos-kiosk-program.service",
         reason: "the kiosk module's program, started in the kiosk's session: under the baseline, never \
-             measured",
+            measured",
         decision: UNMEASURED,
         row: "M4.116",
         until: "2027-03-22",
@@ -1228,7 +1336,7 @@ pub const UNHELD: &[Debt] = &[
     Debt {
         unit: "atomos-early-unlock.service",
         reason: "written by the engine as raw text, with a copy of the baseline of its own (the \
-             review's F-B5), never measured",
+            review's F-B5), never measured",
         decision: UNMEASURED,
         row: "M4.116",
         until: "2027-01-15",
@@ -1236,7 +1344,7 @@ pub const UNHELD: &[Debt] = &[
     Debt {
         unit: "atomos-vault-*.service",
         reason: "the vault's units at boot that lay out its directory, mark it, open it with the TPM and \
-             seal it again: root, under the baseline, never measured",
+            seal it again: root, under the baseline, never measured",
         decision: UNMEASURED,
         row: "M4.116",
         until: "2027-01-15",
@@ -1244,7 +1352,7 @@ pub const UNHELD: &[Debt] = &[
     Debt {
         unit: "atomos-ask-password-serial.service",
         reason: "the vault's passphrase asked on the serial console at boot: under the baseline, never \
-             measured",
+            measured",
         decision: UNMEASURED,
         row: "M4.116",
         until: "2027-03-22",
@@ -1252,7 +1360,7 @@ pub const UNHELD: &[Debt] = &[
     Debt {
         unit: "atomos-consoles.service",
         reason: "the desktop module's consoles on the screen, as root, where emergency or rescue mode \
-             starts or the desktop's session failed for good: under the baseline, never measured",
+            starts or the desktop's session failed for good: under the baseline, never measured",
         decision: UNMEASURED,
         row: "M4.116",
         until: "2027-03-22",
@@ -1260,8 +1368,8 @@ pub const UNHELD: &[Debt] = &[
     Debt {
         unit: "atomos-update-*.service",
         reason: "the updater's units, written by the engine as raw text with a copy of the \
-             baseline of their own (the review's F-B5; measured 0.8 for the receiver and 1.1 for a \
-             writer), never written",
+            baseline of their own (the review's F-B5; measured 0.8 for the receiver and 1.1 for a \
+            writer), never written",
         decision: UNMEASURED,
         row: "M4.116",
         until: "2027-01-15",
@@ -1271,7 +1379,7 @@ pub const UNHELD: &[Debt] = &[
 /// What settles every row of [`UNHELD`]: each ceiling derived by the unit
 /// builder from the unit's own grants, never kept by hand.
 const UNMEASURED: &str = "the architecture review's round 4, finding F-B4 (2026-12-22): each \
-     unit's ceiling derived by the unit builder from its grants and written into the unit";
+    unit's ceiling derived by the unit builder from its grants and written into the unit";
 
 /// How a service unit's exposure is held on a machine
 /// ([`holding`]).
@@ -1465,11 +1573,11 @@ fn every_unit_held(config: &Config, out: &mut Vec<Expectation>) {
         "held=' {held} '\n\
          excepted=' {excepted} '\n\
          listed=$(systemctl list-units --type=service --state=running --no-legend --plain) \
-         || exit 2\n\
+        || exit 2\n\
          units=$( {{ printf '%s\\n' \"$listed\" | cut -d' ' -f1; for file in \"$0\"/*.service; do \
-         [ -f \"$file\" ] && [ ! -L \"$file\" ] || continue; \
-         case \"${{file##*/}}\" in *@.service) continue ;; esac; echo \"${{file##*/}}\"; \
-         done; }} | sort -u)\n\
+        [ -f \"$file\" ] && [ ! -L \"$file\" ] || continue; \
+        case \"${{file##*/}}\" in *@.service) continue ;; esac; echo \"${{file##*/}}\"; \
+        done; }} | sort -u)\n\
          asked=''\n\
          altered=''\n\
          for unit in $units; do\n\
@@ -1478,7 +1586,7 @@ fn every_unit_held(config: &Config, out: &mut Vec<Expectation>) {
          \x20   fragment=$(systemctl show --property=FragmentPath --value \"$unit\") || exit 2\n\
          \x20   dropins=$(systemctl show --property=DropInPaths --value \"$unit\") || exit 2\n\
          \x20   [ \"$fragment\" = \"$0/$unit\" ] && [ ! -L \"$fragment\" ] && [ -z \"$dropins\" ] \
-         || altered=\"$altered $unit(${{fragment:-no file}}${{dropins:+, drop-ins $dropins}})\"\n\
+        || altered=\"$altered $unit(${{fragment:-no file}}${{dropins:+, drop-ins $dropins}})\"\n\
          \x20   continue ;;\n\
          \x20 esac\n\
          \x20 case \"$unit\" in {shipped}) continue ;; esac\n\
@@ -1488,7 +1596,7 @@ fn every_unit_held(config: &Config, out: &mut Vec<Expectation>) {
          done\n\
          scores=''\n\
          [ -z \"$asked\" ] || scores=$(systemd-analyze security --no-pager $asked 2>&1 \
-         | sed -n 's/.*Overall exposure level for \\(.*\\): \\([0-9][0-9.]*\\) .*/\\1=\\2/p')\n\
+        | sed -n 's/.*Overall exposure level for \\(.*\\): \\([0-9][0-9.]*\\) .*/\\1=\\2/p')\n\
          unheld=''; debt=''\n\
          for unit in $asked; do\n\
          \x20 score=unscored\n\
@@ -1502,7 +1610,7 @@ fn every_unit_held(config: &Config, out: &mut Vec<Expectation>) {
          done\n\
          test -z \"$unheld\" || echo \"held by no exposure ceiling and named nowhere:$unheld\"\n\
          test -z \"$altered\" || echo \"excepted from the baseline by a grant of CONTRIBUTING \
-         §15, but not run from the file atomos wrote alone:$altered\"\n\
+        §15, but not run from the file atomos wrote alone:$altered\"\n\
          test -z \"$debt\" || echo \"held by no ceiling yet, each a debt row of UNHELD:$debt\"\n\
          test -z \"$unheld\" && test -z \"$altered\"\n",
         test_slice = atomos_test_world::TEST_SLICE,
@@ -1533,14 +1641,14 @@ const ATOMOS_UNITS: &str = "/etc/systemd/system";
 
 /// Why a unit of [`UNPROFILED`] runs without a profile, and what ends it.
 const NO_PROFILE_YET: &str = "atomos generates no AppArmor profile yet, and Debian's profiles \
-                              name programs an atomos server image does not run";
+                             name programs an atomos server image does not run";
 
 /// The roadmap row whose profiles end every row of [`UNPROFILED`].
 const PROFILES_ROW: &str = "M4.9";
 
 /// The decision that every service runs under a profile.
 const PROFILES_DECIDED: &str = "the owner, 2026-12-06 (AppArmor on every image) and 2026-12-20 \
-                                (classes S and T, Q-576 to Q-579)";
+                               (classes S and T, Q-576 to Q-579)";
 
 /// A debt row of [`UNPROFILED`]: `unit`, ended by roadmap M4.9's profiles.
 const fn unprofiled(unit: &'static str) -> Debt {
@@ -1561,9 +1669,11 @@ const fn unprofiled(unit: &'static str) -> Debt {
 /// claims' own questions start over the bus, and systemd's password agents,
 /// its `.path` units start wherever a passphrase is asked (the wall's and
 /// the console's; the serial line's is [`UNHELD`]'s
-/// `atomos-ask-password-serial.service`). A unit that is none of them fails
-/// the claim, named; this crate's tests hold every unit [`holding`] knows to
-/// a row here.
+/// `atomos-ask-password-serial.service`), and a daemon added to every image
+/// since, whose profile waits for M4.9 as every other's does:
+/// `systemd-userdbd.service`, systemd's user database (decision 0317 point
+/// 6). A unit that is none of them fails the claim, named; this crate's
+/// tests hold every unit [`holding`] knows to a row here.
 pub const UNPROFILED: &[Debt] = &[
     unprofiled("atomos-keyring.service"),
     unprofiled("atomos-feeds.service"),
@@ -1577,6 +1687,7 @@ pub const UNPROFILED: &[Debt] = &[
     unprofiled("atomos-node-metrics.service"),
     unprofiled("atomos-brake-metrics@*.service"),
     unprofiled("atomos-feeds-metrics@*.service"),
+    unprofiled("atomos-node-security.service"),
     unprofiled("atomos-lease-names.service"),
     unprofiled("atomos-kea@*.service"),
     unprofiled("atomos-reflect@*.service"),
@@ -1588,6 +1699,9 @@ pub const UNPROFILED: &[Debt] = &[
     unprofiled(SCAND_UNIT),
     unprofiled(DRAWING_UNIT),
     unprofiled(SESSION_MANAGER_UNIT),
+    unprofiled("atomos-hotplug.service"),
+    unprofiled("atomos-hotplug-open.service"),
+    unprofiled(PRINTD_UNIT),
     unprofiled("atomos-time-serve.service"),
     unprofiled(crate::project::K3S_UNIT),
     unprofiled(crate::project::AUTHORITIES_UNIT),
@@ -1599,6 +1713,7 @@ pub const UNPROFILED: &[Debt] = &[
     unprofiled("unbound.service"),
     unprofiled("zfs-zed.service"),
     unprofiled(crate::schema::storage::ARC_UNIT),
+    unprofiled(crate::schema::storage::HOSTID_UNIT),
     unprofiled(crate::schema::firewall::TABLE_UNIT),
     unprofiled("ssh.service"),
     unprofiled("getty@*.service"),
@@ -1610,6 +1725,7 @@ pub const UNPROFILED: &[Debt] = &[
     unprofiled("systemd-hostnamed.service"),
     unprofiled("systemd-localed.service"),
     unprofiled("systemd-timedated.service"),
+    unprofiled("systemd-userdbd.service"),
     unprofiled("systemd-ask-password-wall.service"),
     unprofiled("systemd-ask-password-console.service"),
     unprofiled("atomos-pool-*.service"),
@@ -1684,21 +1800,21 @@ fn every_process_profiled(config: &Config) -> Expectation {
         });
     let script = format!(
         "listed=$(systemctl list-units --type=service --state=running --no-legend --plain) \
-         || exit 2\n\
+        || exit 2\n\
          unprofiled=''; debt=''\n\
          for unit in $(printf '%s\\n' \"$listed\" | cut -d' ' -f1); do\n\
          \x20 group=$(systemctl show --property=ControlGroup --value \"$unit\")\n\
          \x20 case \"$group\" in */{test_slice}/*) continue ;; esac\n\
          \x20 if [ -z \"$group\" ] || [ ! -d \"$0$group\" ]; then\n\
          \x20   systemctl is-active --quiet \"$unit\" \
-         && unprofiled=\"$unprofiled $unit(no control group)\"\n\
+        && unprofiled=\"$unprofiled $unit(no control group)\"\n\
          \x20   continue\n\
          \x20 fi\n\
          \x20 for pid in $(find \"$0$group\" -name cgroup.procs -exec cat {{}} +); do\n\
          \x20   program=$(readlink /proc/$pid/exe 2>/dev/null) \
-         || {{ [ -e /proc/$pid ] || continue; program='(unreadable)'; }}\n\
+        || {{ [ -e /proc/$pid ] || continue; program='(unreadable)'; }}\n\
          \x20   label=$(cat /proc/$pid/attr/apparmor/current 2>/dev/null) \
-         || label='no AppArmor label'\n\
+        || label='no AppArmor label'\n\
          \x20   case \"$label\" in *' (enforce)') continue ;; esac\n\
          \x20   case \"$unit\" in\n\
          {debt}\
@@ -1707,9 +1823,9 @@ fn every_process_profiled(config: &Config) -> Expectation {
          \x20 done\n\
          done\n\
          test -z \"$unprofiled\" || echo \"confined by no AppArmor profile and named \
-         nowhere:$unprofiled\"\n\
+        nowhere:$unprofiled\"\n\
          test -z \"$debt\" || echo \"confined by no AppArmor profile yet, each a debt row of \
-         UNPROFILED ({row}):$debt\"\n\
+        UNPROFILED ({row}):$debt\"\n\
          test -z \"$unprofiled\"\n",
         row = PROFILES_ROW,
         test_slice = atomos_test_world::TEST_SLICE,
@@ -1755,7 +1871,7 @@ fn nothing_denied() -> Expectation {
         breaker: Breaker::Unbreakable(
             Why::Said,
             "a refusal is said in this boot's journal, which keeps it until the machine starts \
-             again",
+            again",
         ),
         id: NOTHING_DENIED.to_owned(),
         level: Level::Three,
@@ -1768,7 +1884,7 @@ fn nothing_denied() -> Expectation {
                     "journal=$({}) || {{ echo 'the journal could not be read'; exit 2; }}\n\
                      denied=$(printf '%s\\n' \"$journal\" | grep -F 'apparmor=\"DENIED\"')\n\
                      test -z \"$denied\" || {{ echo 'AppArmor refused, in this boot:'; \
-                     printf '%s\\n' \"$denied\"; exit 1; }}\n",
+                    printf '%s\\n' \"$denied\"; exit 1; }}\n",
                     super::reading::read("--boot --output=cat --no-pager")
                 ),
             ],
@@ -1854,12 +1970,17 @@ fn confinement_of(units: Vec<(String, u32)>) -> Vec<Expectation> {
         // started by the bus for its name's first call, whenever that comes,
         // and serves the calls its own tests make; the time service's
         // steerer starts once a boot, by its socket, which a stop would end
-        // for the boot -- whether it runs is `time:steerer_alone`'s.
+        // for the boot -- whether it runs is `time:steerer_alone`'s; the USB
+        // admission service runs only where the kernel holds new devices,
+        // which no shipped image's does yet (decision 0310, item 8), and its
+        // opening only once the service failed for good.
         if unit == super::health::UNIT
             || unit == BLUETOOTH
             || unit == REALTIME_UNIT
             || once(unit)
             || unit == crate::schema::time::STEERER_UNIT
+            || unit.strip_suffix(".service") == Some(ADMISSION_UNIT)
+            || unit.strip_suffix(".service") == Some(OPENING_UNIT)
         {
             continue;
         }
@@ -1872,8 +1993,8 @@ fn confinement_of(units: Vec<(String, u32)>) -> Vec<Expectation> {
                 Breaker::Unbreakable(
                     Why::StoodOn,
                     "the keyring holding the vault open: stopped to break the claim, it would \
-                     want the vault's passphrase again to start, and nothing on the machine has \
-                     it",
+                    want the vault's passphrase again to start, and nothing on the machine has \
+                    it",
                 )
             } else if unit == SUPPLICANT_UNIT {
                 // Started by the bus whenever its name is called and gone:
@@ -1888,8 +2009,20 @@ fn confinement_of(units: Vec<(String, u32)>) -> Vec<Expectation> {
                     breaks: format!("systemctl mask --runtime {quoted} && systemctl stop {quoted}"),
                     mends: format!(
                         "systemctl unmask --runtime {quoted} && systemctl start {quoted} && test \
-                         ! -e /run/systemd/system/{unit}"
+                        ! -e /run/systemd/system/{unit}"
                     ),
+                }
+            } else if unit == crate::schema::time::SYNCHRONISER_UNIT {
+                // Its socket starts it again at the next question: stopped
+                // with its socket, as whatever stops it for good stops both
+                // (`SYNCHRONISER_SOCKET`), and started with it.
+                let (socket, unit) = (
+                    quoted(crate::schema::time::SYNCHRONISER_SOCKET),
+                    quoted(unit),
+                );
+                Breaker::Commands {
+                    breaks: format!("systemctl stop {socket} {unit}"),
+                    mends: format!("systemctl start {socket} {unit}"),
                 }
             } else {
                 Breaker::Commands {
@@ -1944,8 +2077,8 @@ fn resolver_s_own_unit(config: &Config) -> Option<Expectation> {
                 "-c".to_owned(),
                 format!(
                     "test \"{}\" = {RESOLVER_UNIT} && test \"{}\" = unbound && test -z \"{}{}\" && \
-                     case \"{}\" in *'argv[]=/usr/sbin/unbound-control reload ;'*) ;; *) exit 1 ;; \
-                     esac && {}",
+                    case \"{}\" in *'argv[]=/usr/sbin/unbound-control reload ;'*) ;; *) exit 1 ;; \
+                    esac && {}",
                     shown("FragmentPath"),
                     shown("User"),
                     shown("ExecStartPre"),
@@ -2067,13 +2200,43 @@ fn ingress(config: &Config) -> Vec<(String, u32)> {
     units
 }
 
+/// The USB admission service and its opening, held under their ceilings
+/// on every image (decision 0310).
+fn admission() -> [(String, u32); 2] {
+    [
+        (format!("{ADMISSION_UNIT}.service"), ADMISSION_EXPOSURE),
+        (format!("{OPENING_UNIT}.service"), OPENING_EXPOSURE),
+    ]
+}
+
+/// The units of atomos-node a machine runs (roadmap M7.5, M7.55): the
+/// journal's shipper where the journal is shipped, and beside it the unit
+/// that sends the security events where the project names a security
+/// receiver -- the same program, under the same hardening.
+fn shippers(config: &Config) -> Vec<&'static str> {
+    let mut out = Vec::new();
+    if config.ships_its_journal() {
+        out.push(crate::schema::telemetry::UNIT);
+        if config
+            .telemetry
+            .as_ref()
+            .is_some_and(|telemetry| telemetry.value.security.is_some())
+        {
+            out.push(crate::schema::telemetry::SECURITY_UNIT);
+        }
+    }
+    out
+}
+
 /// The daemons of Debian's this image runs under a drop-in of atomos's, and
 /// the ceiling each is held under (Q-091): the clock on every machine --
-/// the time service's units ([`timekeeping`]) --, the network
+/// the time service's units ([`timekeeping`]) --, the disks' health and the
+/// USB admission service with its opening ([`admission`]), the network
 /// backend where there are networks, the resolver where one is served.
 fn confined(config: &Config) -> Vec<(String, u32)> {
     let mut daemons = timekeeping(config);
     daemons.push((super::health::UNIT.to_owned(), SMART_EXPOSURE));
+    daemons.extend(admission());
     // The keyring runs where there is a vault, which it opens at boot.
     if config.vault.is_some() {
         daemons.push((KEYRING.to_owned(), KEYRING_EXPOSURE));
@@ -2155,9 +2318,11 @@ fn confined(config: &Config) -> Vec<(String, u32)> {
     if config.is_persistent() {
         daemons.push((crate::schema::storage::ZED.to_owned(), ZED_EXPOSURE));
     }
-    daemons.extend(sizing(config));
+    daemons.extend(kernel_parameters(config));
     // And the scan service, where the machine runs it (decision 0224).
     daemons.extend(scan_service(crate::schema::desktop::scans(config)));
+    // And the print service, where the machine runs it (decision 0249).
+    daemons.extend(print_service(crate::printing::prints(config).is_some()));
     daemons
 }
 
@@ -2165,6 +2330,12 @@ fn confined(config: &Config) -> Vec<(String, u32)> {
 /// ([`crate::schema::desktop::scans`]).
 fn scan_service(runs: bool) -> Option<(String, u32)> {
     runs.then(|| (SCAND_UNIT.to_owned(), SCAN_EXPOSURE))
+}
+
+/// The print service's unit and its ceiling, where the machine `runs` it
+/// ([`crate::printing::prints`]).
+fn print_service(runs: bool) -> Option<(String, u32)> {
+    runs.then(|| (PRINTD_UNIT.to_owned(), PRINT_EXPOSURE))
 }
 
 /// The daemons of the radios `config` declares, each with its ceiling: the
@@ -2185,38 +2356,41 @@ fn radios(config: &Config) -> Vec<(String, u32)> {
     daemons
 }
 
-/// The shipper of the journal, where it is shipped, and of the metrics of
-/// atomos's own programs, where one reports them, each with its ceiling.
+/// The shipper of the journal, where it is shipped, of the security events
+/// ([`shippers`]), and of the metrics of atomos's own programs, where one
+/// reports them, each with its ceiling.
 fn shipping(config: &Config) -> Vec<(String, u32)> {
-    let mut daemons = Vec::new();
-    if config.ships_its_journal() {
+    let mut daemons: Vec<(String, u32)> = shippers(config)
+        .into_iter()
+        .map(|unit| (unit.to_owned(), TELEMETRY_EXPOSURE))
+        .collect();
+    if config.ships_its_journal() && !crate::schema::telemetry::providers(config).is_empty() {
         daemons.push((
-            crate::schema::telemetry::UNIT.to_owned(),
-            TELEMETRY_EXPOSURE,
+            crate::schema::telemetry::METRICS_UNIT.to_owned(),
+            TELEMETRY_METRICS_EXPOSURE,
         ));
-        if !crate::schema::telemetry::providers(config).is_empty() {
-            daemons.push((
-                crate::schema::telemetry::METRICS_UNIT.to_owned(),
-                TELEMETRY_METRICS_EXPOSURE,
-            ));
-        }
     }
     daemons
 }
 
-/// The units that size what the kernel holds by the machine's memory at
-/// every start, each with its ceiling: the ARC's most where there is a pool
-/// (decision 0054), the connection table where the machine carries other
-/// machines' connections (measurement 0097).
-fn sizing(config: &Config) -> Vec<(String, u32)> {
+/// The units that give the kernel at every start a parameter only the
+/// running machine knows, each with its ceiling: the ARC's most and the host
+/// ID where there is a pool (decision 0054), the connection table where the
+/// machine carries other machines' connections (measurement 0097).
+fn kernel_parameters(config: &Config) -> Vec<(String, u32)> {
     let mut units = Vec::new();
     if config.is_persistent() {
-        units.push((crate::schema::storage::ARC_UNIT.to_owned(), SIZING_EXPOSURE));
+        for unit in [
+            crate::schema::storage::ARC_UNIT,
+            crate::schema::storage::HOSTID_UNIT,
+        ] {
+            units.push((unit.to_owned(), KERNEL_PARAMETERS_EXPOSURE));
+        }
     }
     if crate::filtering::connection_share(config).is_some() {
         units.push((
             crate::schema::firewall::TABLE_UNIT.to_owned(),
-            SIZING_EXPOSURE,
+            KERNEL_PARAMETERS_EXPOSURE,
         ));
     }
     units
@@ -2227,38 +2401,30 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     let mut out: Vec<Expectation> = ALWAYS
         .iter()
         .map(|(facet, key, value)| Expectation {
-            breaker: set(key, value),
+            breaker: set(key),
             id: format!("hardening:{facet}"),
             level: Level::Three,
             origin: Origin::defaulted("hardening"),
-            check: Check::CommandOutputContains {
-                argv: sysctl(key),
-                needle: (*value).to_owned(),
-            },
+            check: kernel_setting(key, value),
         })
         .collect();
 
     // And on every interface, not only `all`: the kernel sends a redirect when
     // `all` or the interface says so, and the interfaces that exist at boot
-    // were made before any setting was read. `lo` is always one of them.
+    // were made before any setting was read. `lo` is always one of them, so
+    // the name matches a setting on every machine; broken as its kind is, on
+    // the last interface it matches.
     for direction in ["accept", "send", "secure"] {
         out.push(Expectation {
-            // On one interface of them all: `lo`, which every machine has.
-            breaker: set(&format!("net.ipv4.conf.lo.{direction}_redirects"), "0"),
+            breaker: Breaker::OfItsKind,
             id: format!("hardening:redirects/{direction}/everywhere"),
             level: Level::Three,
             origin: Origin::defaulted("hardening"),
-            check: Check::CommandOutputExcludes {
-                argv: vec![
-                    "sysctl".to_owned(),
-                    "--all".to_owned(),
-                    "--pattern".to_owned(),
-                    format!("^net\\.ipv4\\.conf\\..*\\.{direction}_redirects$"),
-                ],
-                needle: "= 1".to_owned(),
-            },
+            check: kernel_setting(&format!("net.ipv4.conf.*.{direction}_redirects"), "0"),
         });
     }
+
+    out.extend(crash_records());
 
     // Not settings either: the periodic jobs a machine built rather than
     // administered cannot use. Asked of the machine, because a link removed
@@ -2350,7 +2516,7 @@ fn not_periodic(unit: &str) -> Expectation {
         breaker: Breaker::Commands {
             breaks: format!(
                 "{{ test \"$(systemctl show -P LoadState {named})\" != not-found || \
-                 {timer}; }} && systemctl daemon-reload && systemctl enable --quiet {named}"
+                {timer}; }} && systemctl daemon-reload && systemctl enable --quiet {named}"
             ),
             mends: format!(
                 "systemctl disable --quiet {named} && rm -f {} && systemctl daemon-reload",
@@ -2366,7 +2532,7 @@ fn not_periodic(unit: &str) -> Expectation {
                 "-c".to_owned(),
                 format!(
                     "test \"$(systemctl show -P LoadState {named})\" = not-found || test \
-                     \"$(systemctl is-enabled {named})\" = disabled"
+                    \"$(systemctl is-enabled {named})\" = disabled"
                 ),
             ],
         },
@@ -2389,7 +2555,7 @@ fn forwarding(config: &Config, out: &mut Vec<Expectation>) {
         .find(|n| n.role.value == Role::Provider);
     let forwards = config.forwards();
     out.push(Expectation {
-        breaker: set("net.ipv4.ip_forward", if forwards { "1" } else { "0" }),
+        breaker: Breaker::OfItsKind,
         id: "hardening:ip_forward".to_owned(),
         level: Level::Three,
         origin: match (&config.cluster, router) {
@@ -2401,10 +2567,7 @@ fn forwarding(config: &Config, out: &mut Vec<Expectation>) {
                 router.map(|network| network.role.defined.line()),
             ),
         },
-        check: Check::CommandOutputContains {
-            argv: sysctl("net.ipv4.ip_forward"),
-            needle: if forwards { "1" } else { "0" }.to_owned(),
-        },
+        check: kernel_setting("net.ipv4.ip_forward", if forwards { "1" } else { "0" }),
     });
 }
 
@@ -2420,10 +2583,10 @@ fn kubelet(config: &Config, out: &mut Vec<Expectation>) {
                 Breaker::Unbreakable(
                     Why::StoodOn,
                     "its other values make the kernel panic where a container runs out of \
-                     memory, which stops the machine and every service on it",
+                    memory, which stops the machine and every service on it",
                 )
             } else {
-                set(key, value)
+                set(key)
             },
             id: format!("hardening:{key}"),
             level: Level::Three,
@@ -2431,10 +2594,7 @@ fn kubelet(config: &Config, out: &mut Vec<Expectation>) {
                 "sites.cluster",
                 config.cluster.as_ref().map(|cluster| cluster.entered.line),
             ),
-            check: Check::CommandOutputContains {
-                argv: sysctl(key),
-                needle: (*value).to_owned(),
-            },
+            check: kernel_setting(key, value),
         });
     }
 }
@@ -2447,12 +2607,12 @@ const MODULE_TREE: &str = "/usr/lib/modules/$(uname -r)";
 /// file of the tree or one `modules.builtin` lists, a `-` and a `_` one
 /// character. What is missing is said.
 const NEEDS_MET: &str = "cd /usr/lib/modules/$(uname -r) && \
-    have=$({ find . -name '*.ko*' | sed 's,.*/,,; s/[.]ko.*//'; \
-    sed 's,.*/,,; s/[.]ko$//' modules.builtin; } | tr - _ | sort -u) && \
-    need=$(find . -name '*.ko*' -exec /usr/sbin/modinfo -F depends {} + \
-    | tr , '\\n' | grep . | tr - _ | sort -u) && \
-    missing=$(printf '%s\\n' \"$need\" | grep -vxF \"$have\") ; \
-    [ -n \"$have\" ] && [ -z \"$missing\" ] || { echo \"needed and missing: $missing\"; exit 1; }";
+   have=$({ find . -name '*.ko*' | sed 's,.*/,,; s/[.]ko.*//'; \
+   sed 's,.*/,,; s/[.]ko$//' modules.builtin; } | tr - _ | sort -u) && \
+   need=$(find . -name '*.ko*' -exec /usr/sbin/modinfo -F depends {} + \
+   | tr , '\\n' | grep . | tr - _ | sort -u) && \
+   missing=$(printf '%s\\n' \"$need\" | grep -vxF \"$have\") ; \
+   [ -n \"$have\" ] && [ -z \"$missing\" ] || { echo \"needed and missing: $missing\"; exit 1; }";
 
 /// Where a breaker blocks the one module that must stay loadable.
 const SQUASHFS_BLOCKED: &str = "/etc/modprobe.d/zz-atomos-broken.conf";
@@ -2477,21 +2637,40 @@ const LATCHES: &[&str] = &[
     "kernel.unprivileged_bpf_disabled",
 ];
 
-/// A breaker for a kernel setting held at `value`: another value, and back
-/// (Q-230) -- or none for a setting that latches.
-fn set(key: &str, value: &str) -> Breaker {
+/// The breaker of a kernel setting's claim: its kind's, another value and
+/// back (Q-230) -- or none for a setting that latches.
+fn set(key: &str) -> Breaker {
     if LATCHES.contains(&key) {
         return Breaker::Unbreakable(
             Why::OneWay,
             "a latch the kernel keeps once set: cleared to break the claim, it would not set \
-             again without a reboot",
+            again without a reboot",
         );
     }
-    reassigned(key, value)
+    Breaker::OfItsKind
 }
 
-fn sysctl(key: &str) -> Vec<String> {
-    vec!["sysctl".to_owned(), "-n".to_owned(), key.to_owned()]
+/// That `systemd-coredump` keeps no copy of a crash's memory: what it reads of its configuration and its drop-ins says
+/// `Storage=none` and `ProcessSizeMax=0` last, as the test daemon reads
+/// them in systemd's order. Each broken as its kind is: a drop-in read after
+/// the hardening module's that says another value, taken away again.
+fn crash_records() -> Vec<Expectation> {
+    let (file, section) = CORE_DUMP_CONFIGURATION;
+    CORE_DUMP_KEPT
+        .iter()
+        .map(|(facet, key, value)| Expectation {
+            breaker: Breaker::OfItsKind,
+            id: format!("hardening:core_dumps/{facet}"),
+            level: Level::Two,
+            origin: Origin::defaulted("hardening"),
+            check: Check::SystemdSetting {
+                file: file.to_owned(),
+                section: section.to_owned(),
+                key: (*key).to_owned(),
+                value: (*value).to_owned(),
+            },
+        })
+        .collect()
 }
 
 /// Which kernel modules may load, asked of the kernel.
@@ -2512,7 +2691,7 @@ fn modules() -> Vec<Expectation> {
             breaker: Breaker::Unbreakable(
                 Why::OneWay,
                 "the kernel enforces signatures from the boot on, and nothing turns that off \
-                 while it runs",
+                while it runs",
             ),
             id: "hardening:modules/signed_only".to_owned(),
             level: Level::Two,
@@ -2526,7 +2705,7 @@ fn modules() -> Vec<Expectation> {
             breaker: Breaker::Unbreakable(
                 Why::OneWay,
                 "lockdown only rises: raised to break the claim, it could not be lowered again \
-                 without a reboot",
+                without a reboot",
             ),
             id: "hardening:modules/lockdown".to_owned(),
             level: Level::Two,
@@ -2546,8 +2725,8 @@ fn modules() -> Vec<Expectation> {
         breaker: Breaker::Unbreakable(
             Why::SetAtStart,
             "a word of the kernel's command line, read once as it boots into a parameter \
-             nobody may write: only another boot changes it, which the testkit's guest boots \
-             without the word to show",
+            nobody may write: only another boot changes it, which the testkit's guest boots \
+            without the word to show",
         ),
         id: "hardening:modules/blocked".to_owned(),
         level: Level::Two,
@@ -2574,7 +2753,7 @@ fn modules() -> Vec<Expectation> {
                 "sh".to_owned(),
                 "-c".to_owned(),
                 "configured=$(/usr/sbin/modprobe --showconfig) && ! printf '%s\\n' \"$configured\" \
-                 | grep -qE '^(install|blacklist) squashfs( |$)'"
+                | grep -qE '^(install|blacklist) squashfs( |$)'"
                     .to_owned(),
             ],
         },
@@ -2678,8 +2857,8 @@ fn module_tree() -> Vec<Expectation> {
                     "-c".to_owned(),
                     format!(
                         "! find {MODULE_TREE} -name '{module}.ko*' | grep -q . && \
-                         /usr/sbin/modprobe --config=/dev/null --show-depends {module} 2>&1 \
-                         | grep -q 'not found'"
+                        /usr/sbin/modprobe --config=/dev/null --show-depends {module} 2>&1 \
+                        | grep -q 'not found'"
                     ),
                 ],
             },

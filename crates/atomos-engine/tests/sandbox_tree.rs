@@ -190,11 +190,11 @@ fn everything_in_the_image_lands_on_disk_the_way_it_was_described() {
     );
 }
 
+/// Verifies: REQ-PERM-41. Technique: partition. Oracle: relation (the round trip).
 #[test]
 fn a_directory_the_image_keeps_read_only_still_gets_what_is_in_it() {
     // Its mode is set after the owner, inside, once everything is written:
     // set while writing, it refused the files that go in it.
-    use std::os::unix::fs::PermissionsExt as _;
     let workspace = common::directory("read-only");
     let mut tree = one_of_everything();
     tree.put("/opt", Entry::directory(0o755).owned_by(us()))
@@ -211,10 +211,7 @@ fn a_directory_the_image_keeps_read_only_still_gets_what_is_in_it() {
 
     let read = read_back(&workspace.path().join("root"));
     // Writable again, so the workspace can be taken away.
-    let _ = fs::set_permissions(
-        workspace.path().join("root").join("opt/sealed"),
-        fs::Permissions::from_mode(0o755),
-    );
+    let _ = atomos_testkit::mode::set(workspace.path().join("root").join("opt/sealed"), 0o755);
     let read = read.expect("read back");
     assert_eq!(read.entry("/opt/sealed").expect("there").mode, 0o555);
     assert_eq!(read.read("/opt/sealed/inside").expect("read"), b"kept\n");
@@ -235,6 +232,7 @@ fn writing_the_same_image_out_twice_is_writing_it_out() {
 
 // --- back --------------------------------------------------------------
 
+/// Verifies: REQ-PERM-41. Technique: partition. Oracle: relation (the round trip).
 #[test]
 fn what_is_on_disk_comes_back_as_the_image_it_was() {
     let workspace = common::directory("back");
@@ -403,15 +401,11 @@ fn a_path_that_cannot_be_written_out_is_named() {
     let unreadable = workspace.path().join("back");
     fs::create_dir_all(unreadable.join("shut")).expect("a directory");
     {
-        use std::os::unix::fs::PermissionsExt as _;
-        fs::set_permissions(unreadable.join("shut"), fs::Permissions::from_mode(0o000))
-            .expect("closed");
+        atomos_testkit::mode::set(unreadable.join("shut"), 0o000).expect("closed");
     }
     let error = read_back(&unreadable).expect_err("shut cannot be listed");
     {
-        use std::os::unix::fs::PermissionsExt as _;
-        fs::set_permissions(unreadable.join("shut"), fs::Permissions::from_mode(0o755))
-            .expect("open again");
+        atomos_testkit::mode::set(unreadable.join("shut"), 0o755).expect("open again");
     }
     assert!(
         error.to_string().starts_with("/shut"),
@@ -592,9 +586,10 @@ fn given_an_acl(path: &std::path::Path) {
         .expect("an access control list");
 }
 
+/// Verifies: REQ-PERM-49. Technique: partition. Oracle: invariant (no access control list
+/// and no overlay mark in what is read back or folded in).
 #[test]
 fn what_the_programs_changed_is_read_off_the_upper_layer_and_folded_in_as_they_saw_it() {
-    use std::os::unix::fs::PermissionsExt as _;
     let workspace = common::directory("fold");
     let base = workspace.path().join("root");
     let tree = more();
@@ -619,7 +614,7 @@ fn what_the_programs_changed_is_read_off_the_upper_layer_and_folded_in_as_they_s
     left(&upper.join("etc/conf.d"), "a file where a directory was");
     // The file with two names, changed through one of them: copied up alone.
     left(&upper.join("usr/bin/thing"), "ELF2");
-    fs::set_permissions(upper.join("usr"), fs::Permissions::from_mode(0o750)).expect("a mode");
+    atomos_testkit::mode::set(upper.join("usr"), 0o750).expect("a mode");
     atomos_syscall::fs::lsetxattr(upper.join("usr"), "user.overlay.impure", b"y").expect("a mark");
     // A directory made again: everything below the old one hidden.
     fs::create_dir_all(upper.join("var/lib/pkg/b")).expect("a directory");
@@ -643,8 +638,7 @@ fn what_the_programs_changed_is_read_off_the_upper_layer_and_folded_in_as_they_s
         "var/lib/pkg/b",
         "srv",
     ] {
-        fs::set_permissions(upper.join(directory), fs::Permissions::from_mode(0o755))
-            .expect("a mode");
+        atomos_testkit::mode::set(upper.join(directory), 0o755).expect("a mode");
     }
 
     let changes = read_upper(&upper, &base).expect("read back");
@@ -740,7 +734,6 @@ fn a_set_id_file_a_program_left_is_read_back_and_folded_in_without_its_bits() {
 
 #[test]
 fn an_opaque_directory_hides_what_was_below_whatever_was_there() {
-    use std::os::unix::fs::PermissionsExt as _;
     let workspace = common::directory("opaque");
     let (upper, lower) = (
         workspace.path().join("upper"),
@@ -775,18 +768,18 @@ fn an_opaque_directory_hides_what_was_below_whatever_was_there() {
 
     // What cannot be read is said, by the path it was at: the lower layer's
     // directory, and the upper layer's, each in turn.
-    fs::set_permissions(lower.join("d"), fs::Permissions::from_mode(0o000)).expect("shut");
+    atomos_testkit::mode::set(lower.join("d"), 0o000).expect("shut");
     let error = read_upper(&upper, &lower).expect_err("refused");
-    fs::set_permissions(lower.join("d"), fs::Permissions::from_mode(0o755)).expect("open");
+    atomos_testkit::mode::set(lower.join("d"), 0o755).expect("open");
     assert!(
         error.to_string().starts_with("/d:"),
         "{}",
         atomos_error::said(&error)
     );
 
-    fs::set_permissions(upper.join("d"), fs::Permissions::from_mode(0o600)).expect("shut");
+    atomos_testkit::mode::set(upper.join("d"), 0o600).expect("shut");
     let error = read_upper(&upper, &lower).expect_err("refused");
-    fs::set_permissions(upper.join("d"), fs::Permissions::from_mode(0o755)).expect("open");
+    atomos_testkit::mode::set(upper.join("d"), 0o755).expect("open");
     assert!(
         error.to_string().starts_with("/d"),
         "{}",
@@ -795,9 +788,9 @@ fn an_opaque_directory_hides_what_was_below_whatever_was_there() {
 
     // And a lower layer that cannot even be looked at, rather than taken for
     // one that has nothing.
-    fs::set_permissions(&lower, fs::Permissions::from_mode(0o600)).expect("shut");
+    atomos_testkit::mode::set(&lower, 0o600).expect("shut");
     let error = read_upper(&upper, &lower).expect_err("refused");
-    fs::set_permissions(&lower, fs::Permissions::from_mode(0o755)).expect("open");
+    atomos_testkit::mode::set(&lower, 0o755).expect("open");
     assert_eq!(
         error.kind(),
         std::io::ErrorKind::PermissionDenied,

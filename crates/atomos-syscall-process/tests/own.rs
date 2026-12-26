@@ -9,19 +9,16 @@
 
 use std::io::{BufRead as _, BufReader, Read as _};
 use std::process::Stdio;
-use std::time::Duration;
 
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::{
     self, Pid, Signal, WaitId, WaitIdOptions, kill_process, note_signals, noted_signal,
 };
+use atomos_testkit::timeout::Timeout;
+use atomos_testkit::waited;
 
 /// What a child of this program is to be: the role it is started in.
 const ROLE: &str = "ATOMOS_SYSCALL_PROCESS_ROLE";
-
-/// How long a process a claim waits for may take: far beyond what it
-/// takes, short beside a run's deadline.
-const WITHIN: Duration = Duration::from_secs(30);
 
 fn main() {
     if std::env::var_os(ROLE).is_some_and(|role| role == "heir") {
@@ -227,8 +224,12 @@ fn an_orphan_is_handed_to_its_reaper_and_hears_its_parent_s_end() {
     // this process, which reaps it -- or it runs on, and the deadline
     // fails the claim.
     shell.kill().expect("killed");
-    shell.wait().expect("reaped");
-    assert_eq!(end.recv_timeout(WITHIN), Ok(0), "the heir never ended");
+    atomos_testkit::run::reaped(&mut shell, Timeout::Answer).expect("reaped");
+    assert_eq!(
+        waited::received(&end, Timeout::Answer),
+        Ok(0),
+        "the heir never ended"
+    );
     assert_eq!(
         process::waitid(WaitId::All, WaitIdOptions::EXITED),
         Ok(Some(heir)),

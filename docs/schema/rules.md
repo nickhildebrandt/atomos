@@ -762,7 +762,13 @@ acknowledge:
   serves, a route through it), and whether it keeps data (a database, a
   pool); `atomos validate` shows it as its own section. Redundancy and a
   backup are findings only where it requires them: a pool without a mirror
-  on a machine others depend on (Q-337), data no hub of the site pulls.
+  on a machine others depend on (Q-337), data no hub of the site pulls. A
+  single power feed and a single switch are findings of the place whose
+  machines share them -- a room, or a site's machines that name no room --
+  one for each place, naming every machine others depend on there, where
+  the project's scale makes it severe (Q-613, Q-617): `single-power-feed`
+  and `single-switch`, each resting on a fact of the building or the
+  wiring that is assumed one where it is not written (D5).
   Every written weakening is a finding on every machine. The analysis also
   gives every held finding its severity -- low, medium, high or critical,
   from its own impact, the machine's exposure and the project's scale --
@@ -1068,6 +1074,7 @@ today, with what ends it.
 | `port` | A TCP or UDP port, `tcp/22`, that a test asks to answer or a forwarding is asked on, or the UDP port a WireGuard network's provider or a link's ends answer on. *Departs:* A WireGuard network's and a link's `port` is a bare number, `51820`, where every other port is written with its protocol, `tcp/22`; M3.177 makes it `udp/51820`. | singular; value; a test's kind | standard: RFC 9293 and RFC 768 | `socket`, `adapter` |
 | `ports` | TCP or UDP ports, each `tcp/80` or `udp/53`, that a forwarding permission is narrowed to. | plural; values | standard: RFC 9293 and RFC 768 |  |
 | `position` | Where a site or a room is, by latitude and longitude, and the radius its machines are within, the project's own record and never told to an application. | singular; block | English | `location`, `coordinates`, `geo` |
+| `power_feeds` | How many independent power feeds supply the machines of a place -- a room, or a site's machines that name no room -- each machine drawing from every one, as a data centre's A and B feeds; on a machine's entry, that machine's alone, over its place's. | plural; value | English | `power`, `supplies`, `feeds` |
 | `pppoe` | A PPPoE session a machine's network is reached through, with the account it logs in with, in place of a fixed or DHCP address. | singular; block | standard: RFC 2516 |  |
 | `priority` | A default route's place among the machine's several, `1` for the one it goes out by first. | singular; value | English | `metric`, `order`, `weight` |
 | `process` | In a test, a process running on the machine, by the command name the kernel gives it (`comm`). | singular; value | standard: POSIX.1-2017 | `pid`, `program` |
@@ -1122,9 +1129,10 @@ today, with what ends it.
 | `subdomain` | The subdomain of the project's domain a network's own names are under, written as its labels below the domain (`office` for `office.example.com`). | singular; value | standard: RFC 1034 | `zone`, `prefix` |
 | `subject` | Which of an acknowledged finding's subjects -- a pool, a network, an account or an administrator -- the acknowledgement answers, by its name, where the finding has one. | singular; reference | English | `object`, `target`, `scope` |
 | `subvolume` | A btrfs subvolume a mount mounts instead of its filesystem's top, by its path inside the filesystem. | singular; value | tool: Btrfs | `subvol`, `dataset` |
+| `switches` | How many independent switches a bond's sockets reach, switches as IEEE 802.1Q names its bridges, the devices a socket is plugged into. | plural; value | standard: IEEE 802.1Q | `uplinks`, `bridges` |
 | `sysctl` | In a test, a kernel parameter asked to hold `value`, by its sysctl name (`net.ipv4.ip_forward`). | singular; value | tool: the Linux kernel's sysctl interface | `kernel_parameter`, `tunable` |
 | `tagged` | Whether a network arrives with IEEE 802.1Q VLAN tags on the card or bond that carries it, in a machine's file and in the settings file. | participle; value | standard: IEEE 802.1Q |  |
-| `target` | How the image reaches the machine it runs on, `installation` by the installer or `vm` as a virtual machine's disk. | singular; value | atomos: To every reader a target is a systemd target or a build target, while how the image reaches its machine is its delivery, the code's own word; M3.178 renames it `delivery`. | `deployment`, `platform` |
+| `target` | How the image reaches the machine it runs on, `installation` by the installer or `vm` as a virtual machine's disk, or `test_world` for a machine that exists in the project's test world alone. | singular; value | atomos: To every reader a target is a systemd target or a build target, while how the image reaches its machine is its delivery, the code's own word; M3.178 renames it `delivery`. | `deployment`, `platform` |
 | `telemetry` | Where the project's machines ship their journals, an OpenTelemetry receiver reached over OTLP/HTTP, without which nothing leaves a machine. | mass; block | tool: OpenTelemetry | `monitoring`, `logging`, `observability` |
 | `tests` | The operator's own tests, each a claim of one kind the image carries and its test daemon asks, in a machine's file of that machine and in the project's file of the machine it names. | plural; entries | English | `checks`, `assertions`, `probes` |
 | `threats` | The threat feeds the project takes, each a feed by the feed catalogue's word (`feodo`, `drop`) or the organisation's own `collection`, for the resolver and the firewall alike. | plural; entries | English | `feeds`, `blocklists` |
@@ -1197,6 +1205,7 @@ today, with what ends it.
 | `split` | A tunnel's device sends through the tunnel only what is for the network it joins. | `tunnel` | participle | English | `partial` |
 | `ssh` | In a test of an audit, the machine's SSH server is audited, a word no TLS server name of the test can spell. | `audit` | singular | tool: OpenSSH |  |
 | `state` | A pool holds the machine's own state -- its journal, its runtime vault, what its services keep -- where it has several pools. | `holds` | mass | English | `data`, `persistence` |
+| `test_world` | A machine exists in the project's test world alone, booted by `atomos test` as a virtual machine's disk, and nothing that ships depends on it (decision 0277). | `target` | singular | atomos: The project's test world is atomos's own word for the machines and services a test runs against, which no standard names. | `test_only`, `lab` |
 | `text` | A kiosk shows its application on the text console. | `display` | mass | English | `console`, `tty` |
 | `together` | Two workloads restored to one instant, the one their data was taken at together. | `restore` | adverb | English |  |
 | `tpm` | The vault opens at boot by the machine's Trusted Platform Module, the one regular way (Q-405). | `unlock` | singular | standard: ISO/IEC 11889 | `auto` |

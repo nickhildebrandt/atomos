@@ -28,6 +28,8 @@ use std::time::{Duration, Instant};
 use atomos_error::said;
 use atomos_image_names::BREAK;
 use atomos_syscall_process::replacement::{Existing, Name, moved};
+use atomos_test_world::answer::Speaker;
+use atomos_test_world::broken::Came;
 
 use crate::answer::{self, Answer};
 use crate::claim::{Claim, unescape};
@@ -94,6 +96,9 @@ fn declared(text: &str) -> BTreeMap<String, Declared> {
 enum Undo {
     /// The file's content as it was.
     Write(PathBuf, Vec<u8>),
+    /// Each file's content as it was, put back in order: a kernel setting,
+    /// and what the kernel derived from its change after it.
+    Writes(Vec<(PathBuf, Vec<u8>)>),
     /// A path moved aside, moved back.
     Rename { aside: PathBuf, back: PathBuf },
     /// A link pointed elsewhere, pointed where it did.
@@ -120,6 +125,9 @@ impl Undo {
                     said(&error)
                 )
             }),
+            Self::Writes(contents) => contents
+                .into_iter()
+                .try_for_each(|(path, content)| Self::Write(path, content).apply()),
             // Over what may have been made there since: the path is put back
             // as it was, as a directory copied aside is filled again.
             Self::Rename { aside, back } => {
@@ -140,6 +148,10 @@ impl Undo {
                         said(&error)
                     )
                 }),
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "a path's mode is put back as it was before its claim was broken"
+            )]
             Self::Chmod(path, mode) => {
                 std::fs::set_permissions(&path, std::fs::Permissions::from_mode(mode)).map_err(
                     |error| {
@@ -203,15 +215,32 @@ fn scripted(breaks: &str, mends: String) -> Result<Undo, String> {
 /// untouched; a directory taken away in part filled again from the copy,
 /// which is kept whole until it is.
 fn copied_aside(back: &Path, aside: &Path) -> Result<Undo, String> {
+    let [(copies, uncopies), (takes, puts_back)] = copied_aside_s(back, aside);
+    scripted(&copies, uncopies)?;
+    scripted(&takes, puts_back)
+}
+
+/// Where a path is moved aside to: beside it, its name marked.
+fn aside_of(path: &Path) -> PathBuf {
+    let mut aside = path.as_os_str().to_owned();
+    aside.push(".atomos-broken");
+    PathBuf::from(aside)
+}
+
+/// The scripts [`copied_aside`] runs, each with what mends it: the copy
+/// aside, and the directory taken away.
+fn copied_aside_s(back: &Path, aside: &Path) -> [(String, String); 2] {
     let (back, aside) = (quoted(back), quoted(aside));
-    scripted(&format!("cp -a {back} {aside}"), format!("rm -rf {aside}"))?;
-    scripted(
-        &format!("rm -rf {back}"),
-        format!(
-            "if [ -e {back} ]; then cp -a {aside}/. {back}/; else cp -a {aside} {back}; fi && \
-             rm -rf {aside}"
+    [
+        (format!("cp -a {back} {aside}"), format!("rm -rf {aside}")),
+        (
+            format!("rm -rf {back}"),
+            format!(
+                "if [ -e {back} ]; then cp -a {aside}/. {back}/; else cp -a {aside} {back}; fi \
+                 && rm -rf {aside}"
+            ),
         ),
-    )
+    ]
 }
 
 /// Run `script` with `sh -c`, as root, as the daemon is.
@@ -252,6 +281,25 @@ enum ByItsKind {
     /// another: the prober's kinds, which a firewall and the kernel's tables
     /// decide.
     Scripted { breaks: String, mends: String },
+    /// The kernel settings a name matches under a root -- `/proc/sys` --,
+    /// held to a value -- or, not `held`, to another -- the last of them
+    /// given another value, or that one, and the value it held given back.
+    Set {
+        root: PathBuf,
+        name: String,
+        value: String,
+        held: bool,
+    },
+    /// A key of one of systemd's configuration files given another value
+    /// than the claim's by a drop-in under the root's `/run`, read after
+    /// every other, and the drop-in taken away again.
+    DroppedIn {
+        root: PathBuf,
+        file: String,
+        section: String,
+        key: String,
+        value: String,
+    },
 }
 
 /// How `kind` breaks a claim with `fields` -- the table of
@@ -293,6 +341,19 @@ fn by_its_kind(kind: &str, fields: &[&str]) -> Result<ByItsKind, String> {
             )
         }
         ("keymap", [_]) => ByItsKind::Keymap,
+        ("systemd-setting", [file, section, key, value]) => ByItsKind::DroppedIn {
+            root: PathBuf::from("/"),
+            file: (*file).to_owned(),
+            section: (*section).to_owned(),
+            key: (*key).to_owned(),
+            value: (*value).to_owned(),
+        },
+        (kind @ ("kernel-setting" | "kernel-setting-not"), [name, value]) => ByItsKind::Set {
+            root: PathBuf::from(atomos_testd::setting::ROOT),
+            name: (*name).to_owned(),
+            value: (*value).to_owned(),
+            held: kind == "kernel-setting",
+        },
         ("machine-id-kept", []) => ByItsKind::Replaced(
             PathBuf::from("/etc/machine-id"),
             b"0123456789abcdef0123456789abcdef\n",
@@ -324,6 +385,70 @@ fn by_its_kind(kind: &str, fields: &[&str]) -> Result<ByItsKind, String> {
     })
 }
 
+/// A claim that the settings `name` matches under `root` hold `value` --
+/// or, not `held`, hold another -- broken: the last of them, in the order
+/// of their paths -- an interface's where the name matches every
+/// interface's, `all` and `default` sorting first -- given another value
+/// ([`atomos_testd::setting::another`]), or the value itself; and what it
+/// held, to give it back -- with what the kernel derives from its change
+/// ([`atomos_testd::setting::derived`]) as it was, given back after it.
+fn set_otherwise(root: &Path, name: &str, value: &str, held: bool) -> Result<Undo, String> {
+    let last = atomos_testd::setting::settings(name, root)
+        .map_err(|error| said(&error))?
+        .last;
+    let value = if held {
+        atomos_testd::setting::another(value)
+    } else {
+        atomos_testd::setting::words(value)
+    };
+    let was = std::fs::read(&last)
+        .map_err(|error| format!("reading {}: {}", last.display(), said(&error)))?;
+    let mut held = vec![(last.clone(), was)];
+    for derived in atomos_testd::setting::derived(root, &last) {
+        let was = std::fs::read(&derived)
+            .map_err(|error| format!("reading {}: {}", derived.display(), said(&error)))?;
+        held.push((derived, was));
+    }
+    atomos_testd::setting::write(&last, &value).map_err(|error| said(&error))?;
+    Ok(Undo::Writes(held))
+}
+
+/// The drop-in a claim of a key of systemd's configuration is broken by:
+/// under `/run`, which systemd reads beside `/etc`, and named to sort after
+/// every drop-in a package or a module writes.
+const BROKEN_DROP_IN: &str = "zz-atomos-broken.conf";
+
+/// A claim that `key` in `[section]` of systemd's configuration `file`
+/// holds `value` broken: a drop-in under `root`'s `/run` that says another
+/// value ([`atomos_testd::setting::another`]), read after every other
+/// drop-in; and taken away to mend it. One that is there already is never
+/// overwritten, so that taking it away takes nothing of anybody else's.
+fn dropped_in_otherwise(
+    root: &Path,
+    file: &str,
+    section: &str,
+    key: &str,
+    value: &str,
+) -> Result<Undo, String> {
+    let directory = root.join("run").join(format!("{file}.d"));
+    let path = directory.join(BROKEN_DROP_IN);
+    if path.exists() {
+        return Err(format!("{} is there already", path.display()));
+    }
+    std::fs::create_dir_all(&directory)
+        .and_then(|()| {
+            std::fs::write(
+                &path,
+                format!(
+                    "[{section}]\n{key}={}\n",
+                    atomos_testd::setting::another(value)
+                ),
+            )
+        })
+        .map_err(|error| format!("{} could not be written: {}", path.display(), said(&error)))?;
+    Ok(Undo::Remove(path))
+}
+
 /// Break a claim as its kind says to, and how to put it back.
 fn applied(planned: ByItsKind) -> Result<Undo, String> {
     let failed = |what: &str, path: &Path, error: std::io::Error| {
@@ -336,11 +461,7 @@ fn applied(planned: ByItsKind) -> Result<Undo, String> {
             Ok(Undo::Write(path, was))
         }
         ByItsKind::MovedAside(path) => {
-            let mut aside = path.clone().into_os_string();
-            aside.push(".atomos-broken");
-            let aside = PathBuf::from(aside);
-            // Moved as rename(2) moves: what an earlier break left aside
-            // under the name gives way to what is moved now.
+            let aside = aside_of(&path);
             match moved(Name::path(&path), Name::path(&aside), Existing::Replaced) {
                 Ok(()) => Ok(Undo::Rename { aside, back: path }),
                 // A directory the image itself holds, which the overlay over
@@ -353,6 +474,11 @@ fn applied(planned: ByItsKind) -> Result<Undo, String> {
             }
         }
         ByItsKind::Relinked(link, elsewhere) => relinked(&link, &elsewhere),
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "a claim of a path's mode is broken by flipping the others' execute bit, and \
+                      put back afterwards: the breaker's change on the machine under test"
+        )]
         ByItsKind::Flipped(path) => {
             let mode = std::fs::metadata(&path)
                 .map_err(|error| failed("reading", &path, error))?
@@ -389,6 +515,19 @@ fn applied(planned: ByItsKind) -> Result<Undo, String> {
         ByItsKind::Planted(root, name, content) => planted(&root, name, content),
         ByItsKind::Keymap => keymap_broken(Path::new(answer::CONSOLE_SETUP), KEYMAP_BROKEN),
         ByItsKind::Scripted { breaks, mends } => scripted(&breaks, mends),
+        ByItsKind::Set {
+            root,
+            name,
+            value,
+            held,
+        } => set_otherwise(&root, &name, &value, held),
+        ByItsKind::DroppedIn {
+            root,
+            file,
+            section,
+            key,
+            value,
+        } => dropped_in_otherwise(&root, &file, &section, &key, &value),
     }
 }
 
@@ -411,7 +550,12 @@ fn keymap_broken(directory: &Path, breaks: &str) -> Result<Undo, String> {
         )
     })?;
     run(breaks)?;
-    Ok(Undo::Run(format!("loadkeys -q -u {}", quoted(&cache))))
+    Ok(Undo::Run(loaded_back(&cache)))
+}
+
+/// The script that loads the keymap the build compiled to `cache` back.
+fn loaded_back(cache: &Path) -> String {
+    format!("loadkeys -q -u {}", quoted(cache))
 }
 
 /// A path as a shell takes it, whatever it holds.
@@ -433,6 +577,18 @@ const PUT_BACK_RULESET: &str = "{ echo 'add table inet atomos'; echo 'delete tab
 
 /// Where a breaker keeps whether the machine forwarded before it was told to.
 const SAVED_FORWARDING: &str = "/run/atomos-broken-forwarding";
+
+/// Whether the machine forwards, the kernel's setting itself.
+const FORWARDING: &str = "/proc/sys/net/ipv4/ip_forward";
+
+/// Where a breaker keeps whether the machine took redirects before it was
+/// told to forward: forwarding put back off, the kernel turns them on
+/// (`atomos_testd::setting::derived`), and the breaker puts them back.
+const SAVED_REDIRECTS: &str = "/run/atomos-broken-redirects";
+
+/// Whether the machine takes redirects on every interface, which a change
+/// of [`FORWARDING`] derives.
+const REDIRECTS: &str = "/proc/sys/net/ipv4/conf/all/accept_redirects";
 
 /// The port a breaker answers on where a closed one is asked: one no service
 /// of atomos's has.
@@ -636,15 +792,15 @@ fn network_s(kind: &str, fields: &[&str]) -> Result<ByItsKind, String> {
         // networks of other people's.
         ("no-route", [from, to, ..]) => ByItsKind::Scripted {
             breaks: format!(
-                "sysctl -n net.ipv4.ip_forward > {SAVED_FORWARDING} && sysctl -q -w \
-                 net.ipv4.ip_forward=1 && {SAVE_RULESET} && nft insert rule \
-                 inet atomos forward iifname {} oifname {} accept",
+                "cat {FORWARDING} > {SAVED_FORWARDING} && cat {REDIRECTS} > {SAVED_REDIRECTS} \
+                 && echo 1 > {FORWARDING} && {SAVE_RULESET} && nft insert rule inet atomos \
+                 forward iifname {} oifname {} accept",
                 device(from)?,
                 device(to)?
             ),
             mends: format!(
-                "{PUT_BACK_RULESET} && sysctl -q -w \
-                 net.ipv4.ip_forward=\"$(cat {SAVED_FORWARDING})\" && rm {SAVED_FORWARDING}"
+                "{PUT_BACK_RULESET} && cat {SAVED_FORWARDING} > {FORWARDING} && cat \
+                 {SAVED_REDIRECTS} > {REDIRECTS} && rm {SAVED_FORWARDING} {SAVED_REDIRECTS}"
             ),
         },
         ("answers-not-for", [network, address]) => {
@@ -772,12 +928,13 @@ enum Broken {
 }
 
 impl Broken {
-    fn word(&self) -> &'static str {
+    /// How it came out, as the breaking run's line says it.
+    const fn came(&self) -> Came {
         match self {
-            Self::Failed(_) => "failed",
-            Self::Held(_) => "held",
-            Self::Unmended(_) => "unmended",
-            Self::None(_) => "none",
+            Self::Failed(_) => Came::Failed,
+            Self::Held(_) => Came::Held,
+            Self::Unmended(_) => Came::Unmended,
+            Self::None(_) => Came::None,
         }
     }
 }
@@ -795,14 +952,17 @@ fn broken(
     patience: Patience,
     machine: systemd::Machine<'_>,
     ask: &dyn Fn(&Claim) -> Answer,
-) -> Broken {
+) -> (Broken, Asked) {
     let manager = machine.forget;
+    let unasked = |came| (came, Asked::default());
     let undo = match declared {
-        Some(Declared::Unbreakable(why)) => return Broken::None(why.clone()),
+        Some(Declared::Unbreakable(why)) => return unasked(Broken::None(why.clone())),
         Some(Declared::Commands { breaks, mends }) => {
             match systemd::forget_starts(manager).and_then(|()| scripted(breaks, mends.clone())) {
                 Ok(undo) => undo,
-                Err(why) => return Broken::Unmended(format!("it could not be broken: {why}")),
+                Err(why) => {
+                    return unasked(Broken::Unmended(format!("it could not be broken: {why}")));
+                }
             }
         }
         // A kind that says how and a breaking that does not work is a
@@ -814,18 +974,29 @@ fn broken(
             {
                 Ok(Ok(undo)) => undo,
                 Ok(Err(why)) => {
-                    return Broken::Unmended(format!("it could not be broken: {why}"));
+                    return unasked(Broken::Unmended(format!("it could not be broken: {why}")));
                 }
-                Err(why) => return Broken::None(why),
+                Err(why) => return unasked(Broken::None(why)),
             }
         }
     };
-    let failed = why_failed(asked_until((claim, ask), patience.breaking, |answer| {
-        !answer.holds()
-    }));
+    let (while_broken, took) =
+        asked_until((claim, ask), patience.breaking, |answer| !answer.holds());
+    let mut asked = Asked {
+        asked: while_broken
+            .lines(Speaker::Machine, claim, (None, took))
+            .into_iter()
+            .next(),
+        mended: None,
+    };
+    let failed = why_failed(while_broken);
     let mended = mend(undo, machine);
-    let again = asked_until((claim, ask), patience.mending, Answer::holds);
-    match (failed, mended, again) {
+    let (again, took) = asked_until((claim, ask), patience.mending, Answer::holds);
+    asked.mended = again
+        .lines(Speaker::Machine, claim, (None, took))
+        .into_iter()
+        .next();
+    let came = match (failed, mended, again) {
         (_, Err(why), _) => Broken::Unmended(why),
         (_, Ok(()), Answer::Elsewhere(whose)) => {
             Broken::Unmended(format!("it is asked elsewhere now: {whose}"))
@@ -835,7 +1006,17 @@ fn broken(
         }
         (None, Ok(()), _) => Broken::Held("it held while it was broken".to_owned()),
         (Some(why), Ok(()), _) => Broken::Failed(why),
-    }
+    };
+    (came, asked)
+}
+
+/// What a claim was answered as the breaking run asked it, each the
+/// answer's line: while it was broken, and once it was mended -- none
+/// where it was not asked, as a claim nothing broke.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+struct Asked {
+    asked: Option<String>,
+    mended: Option<String>,
 }
 
 /// Mend what `undo` puts back, begun with systemd's count of every unit's
@@ -862,17 +1043,19 @@ fn why_failed(answer: Answer) -> Option<String> {
 }
 
 /// Ask `claim` as `ask` asks until `enough` is true of the answer, or
-/// `patience` is over: the last answer.
+/// `patience` is over: the last answer, and how long asking it took.
 fn asked_until(
     (claim, ask): (&Claim, &dyn Fn(&Claim) -> Answer),
     patience: Duration,
     enough: impl Fn(&Answer) -> bool,
-) -> Answer {
+) -> (Answer, Duration) {
     let started = Instant::now();
     loop {
+        let asking = Instant::now();
         let answer = ask(claim);
+        let took = asking.elapsed();
         if enough(&answer) || started.elapsed() >= patience {
-            return answer;
+            return (answer, took);
         }
         #[expect(
             clippy::disallowed_methods,
@@ -889,10 +1072,6 @@ fn asked_until(
 /// operator's test asked with the files it places placed just before each
 /// ask and removed after it (roadmap M3.151). True when no claim held while
 /// broken and every breaker mended what it broke.
-#[expect(
-    clippy::print_stdout,
-    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
-)]
 pub(crate) fn run_over(
     claims: &[Claim],
     held: &[bool],
@@ -905,8 +1084,11 @@ pub(crate) fn run_over(
     let unbroken: std::collections::BTreeSet<&str> = unbroken.lines().collect();
     let (mut failed, mut wrong, mut none) = (0usize, 0usize, 0usize);
     for (claim, _) in claims.iter().zip(held).filter(|(_, held)| **held) {
-        let came = if unbroken.contains(claim.id.as_str()) {
-            Broken::None("answered, and not broken in this run: --unbroken".to_owned())
+        let (came, asked) = if unbroken.contains(claim.id.as_str()) {
+            (
+                Broken::None("answered, and not broken in this run: --unbroken".to_owned()),
+                Asked::default(),
+            )
         } else {
             broken(
                 claim,
@@ -930,18 +1112,22 @@ pub(crate) fn run_over(
                 why
             }
         };
-        let separator = if detail.is_empty() { "" } else { "\t" };
-        println!(
-            "TESTD broken {} {} [{}]{separator}{detail}",
-            came.word(),
-            claim.id,
-            claim.origin
+        crate::said::line(
+            &atomos_test_world::broken::Broken {
+                came: came.came(),
+                id: claim.id.clone(),
+                origin: claim.origin.clone(),
+                why: detail.clone(),
+                asked: asked.asked,
+                mended: asked.mended,
+            }
+            .written(),
         );
     }
-    println!(
+    crate::said::line(&format!(
         "TESTD broken summary {failed} failed as they should, {wrong} did not, {none} without a \
          breaker"
-    );
+    ));
     crate::evidence::said("the breaking run");
     wrong == 0
 }
@@ -952,10 +1138,14 @@ mod tests {
     use std::path::{Path, PathBuf};
     use std::time::Duration;
 
+    use atomos_user_database::multiplexer::{Multiplexer, Records};
+    use atomos_user_database::{Database, WITHIN};
+
     use super::{
-        BROKEN, Broken, ByItsKind, Declared, OneByOne, Patience, Undo, broken, by_its_kind,
-        declared, keymap_broken, run_over,
+        BROKEN, Broken, ByItsKind, Declared, OneByOne, Patience, Undo, applied, broken,
+        by_its_kind, declared, keymap_broken, run_over, set_otherwise,
     };
+    use super::{KEYMAP_BROKEN, aside_of, copied_aside_s, loaded_back};
     use crate::answer::{self, Answer};
     use crate::claim::Claim;
     use crate::systemd::tests::stand_in::Manager;
@@ -970,6 +1160,146 @@ mod tests {
         }
     }
 
+    /// The machines whose image the first base built from recipes is
+    /// (02-systembase: "the router example built from recipes boots and
+    /// passes its claims"): the office's gateway, the example projects'
+    /// router, and its file server, the server example.
+    const FIRST_IMAGES: [&str; 2] = ["gw01", "files"];
+
+    /// The claims of [`FIRST_IMAGES`] whose breaker by their kind runs a
+    /// program the first image does not carry, each with those programs:
+    /// what a typed breaker replaces, or the image comes to carry -- beside
+    /// the claims' own commands, which `atomos-config`'s
+    /// `claimed_programs` holds. A breaker that comes to run another such
+    /// program fails until it is said here.
+    const AWAITING_BREAKERS: &[(&str, &[&str])] = &[];
+
+    /// The scripts the daemon runs with `sh -c` to break a claim as its
+    /// kind says, and to mend it: none where its kind breaks it by no
+    /// script.
+    fn scripts_of(planned: &ByItsKind) -> Vec<String> {
+        match planned {
+            ByItsKind::Scripted { breaks, mends } => vec![breaks.clone(), mends.clone()],
+            ByItsKind::Keymap => vec![
+                KEYMAP_BROKEN.to_owned(),
+                loaded_back(Path::new("/usr/share/atomos/keymap.bmap")),
+            ],
+            // Copied aside where the overlay does not move it.
+            ByItsKind::MovedAside(path) => copied_aside_s(path, &aside_of(path))
+                .into_iter()
+                .flat_map(|(breaks, mends)| [breaks, mends])
+                .collect(),
+            _ => Vec::new(),
+        }
+    }
+
+    /// The office's machines, each by its name, as the build reads them.
+    fn office() -> Vec<(String, atomos_config::schema::Config)> {
+        use atomos_config::project;
+        let directory = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/office");
+        let read_file =
+            |name: &str| std::fs::read_to_string(directory.join(name)).expect("the office's files");
+        let read =
+            project::read(project::FILE, &read_file(project::FILE)).expect("the office's project");
+        let machines = read
+            .machines
+            .iter()
+            .map(|entry| {
+                let file = entry.file();
+                let machine =
+                    project::machine(&file, &read_file(&file)).expect("the office's machine");
+                (entry, file, machine)
+            })
+            .collect();
+        project::assemble_every(&read, project::FILE, machines)
+            .expect("the office assembled")
+            .into_iter()
+            .map(|(entry, _, config)| (entry.name.value.clone(), config))
+            .collect()
+    }
+
+    /// Verifies: archreview-r27 R27-4 and the review of 2026-12-24 (what
+    /// the daemon runs itself to break a claim is read by the one reader
+    /// of a claim's commands, and held to the first image's programs).
+    /// Technique: derivation over every claim of the first images, and
+    /// equality with the register of what still waits. Oracle: the first
+    /// image's list (`atomos-config`'s `programs::INTERIM`) and dash, the
+    /// image's shell, which reads every script.
+    #[test]
+    fn the_first_image_s_breakers_by_kind_run_only_programs_it_carries_but_those_awaiting() {
+        use atomos_config::expectations::{derive, programs, wire};
+        let mut foreign: std::collections::BTreeMap<String, std::collections::BTreeSet<String>> =
+            std::collections::BTreeMap::new();
+        let mut scripts = Vec::new();
+        for (name, config) in office() {
+            if !FIRST_IMAGES.contains(&name.as_str()) {
+                continue;
+            }
+            let expectations = derive(&config);
+            let declared = declared(&wire::breakers(&expectations));
+            let (claims, unreadable) = crate::claim::read(&wire::write(&expectations));
+            assert!(unreadable.is_empty(), "{unreadable:?}");
+            for claim in claims {
+                if declared.contains_key(&claim.id) {
+                    continue;
+                }
+                let fields: Vec<&str> = claim.fields.iter().map(String::as_str).collect();
+                let Ok(planned) = by_its_kind(&claim.kind, &fields) else {
+                    continue;
+                };
+                let mut found = std::collections::BTreeSet::new();
+                for script in scripts_of(&planned) {
+                    programs::script(&script, &mut found)
+                        .unwrap_or_else(|why| panic!("{}: {why}\n{script}", claim.id));
+                    scripts.push((claim.id.clone(), script));
+                }
+                found.retain(|program| !programs::carried(program));
+                foreign.entry(claim.id).or_default().extend(found);
+            }
+        }
+        foreign.retain(|_, programs| !programs.is_empty());
+        // The gateway's ports are broken by scripts: the derivation reads
+        // what the daemon runs.
+        assert!(scripts.len() > 20, "{}", scripts.len());
+        let awaiting: std::collections::BTreeMap<String, std::collections::BTreeSet<String>> =
+            AWAITING_BREAKERS
+                .iter()
+                .map(|(id, programs)| {
+                    let programs = programs.iter().map(|program| (*program).to_owned());
+                    ((*id).to_owned(), programs.collect())
+                })
+                .collect();
+        let table: Vec<String> = foreign
+            .iter()
+            .map(|(id, programs)| format!("        ({id:?}, &{programs:?}),"))
+            .collect();
+        assert_eq!(
+            foreign,
+            awaiting,
+            "the breakers that run a program the image does not carry, as the table is to say \
+             them:\n{}",
+            table.join("\n")
+        );
+        let refused: Vec<String> = scripts
+            .iter()
+            .filter_map(|(id, script)| {
+                let read = atomos_testkit::run::command("dash")
+                    .args(["-n", "-c", script])
+                    .output()
+                    .expect("dash, the image's shell, runs here");
+                (!read.status.success()).then(|| {
+                    let said = String::from_utf8_lossy(&read.stderr);
+                    format!("{id}: {}\n{script}", said.trim())
+                })
+            })
+            .collect();
+        assert!(
+            refused.is_empty(),
+            "scripts dash does not read:\n{}",
+            refused.join("\n\n")
+        );
+    }
+
     /// A test's: what is asked here answers at once.
     const QUICK: Patience = Patience {
         breaking: Duration::from_millis(100),
@@ -980,7 +1310,7 @@ mod tests {
     /// a test's pace, before a manager that forgets.
     fn quick(claim: &Claim, declared: Option<&Declared>) -> Broken {
         let manager = Manager::forgetting();
-        broken(claim, declared, QUICK, manager.machine(), &answer::about)
+        broken(claim, declared, QUICK, manager.machine(), &answer::about).0
     }
 
     fn scratch(name: &str) -> tempfile::TempDir {
@@ -1122,9 +1452,21 @@ mod tests {
             ..claim("command-succeeds", &["true"])
         };
         let manager = Manager::forgetting();
-        assert_eq!(
-            broken(&held, Some(&script), QUICK, manager.machine(), &importing),
-            Broken::Failed("broken".to_owned())
+        let (came, asked) = broken(&held, Some(&script), QUICK, manager.machine(), &importing);
+        assert_eq!(came, Broken::Failed("broken".to_owned()));
+        // What it was answered each time, as its lines say it.
+        let line = |verdict: &str| format!("TESTD {verdict} {} [{}]", held.id, held.origin);
+        assert!(
+            asked.asked.as_deref().is_some_and(|said| said
+                .starts_with(&format!("{}\tbroken\ttook=", line("failed")))),
+            "{asked:?}"
+        );
+        assert!(
+            asked
+                .mended
+                .as_deref()
+                .is_some_and(|said| said.starts_with(&format!("{}\t\ttook=", line("ok")))),
+            "{asked:?}"
         );
         assert_eq!(asks.get(), 2, "asked while broken and once mended");
         assert!(!imported.exists());
@@ -1189,6 +1531,180 @@ mod tests {
     }
 
     #[test]
+    fn a_systemd_setting_is_said_otherwise_by_a_drop_in_and_the_drop_in_taken_away() {
+        // Requirement: a claim of a key of systemd's configuration is broken
+        // as its kind is (docs/boot/testd.md, "How each claim is broken"): a
+        // drop-in under /run read after every other says another value, and
+        // is taken away again. Technique: a tree standing for the machine's
+        // root, the claim asked before, during and after. Oracle: the
+        // daemon's own reading of the configuration
+        // (`atomos_testd::configuration`), as the claim reads it.
+        let root = scratch("configuration");
+        let fields = ["systemd/coredump.conf", "Coredump", "ProcessSizeMax", "0"];
+        assert_eq!(
+            by_its_kind("systemd-setting", &fields),
+            Ok(ByItsKind::DroppedIn {
+                root: PathBuf::from("/"),
+                file: fields[0].to_owned(),
+                section: fields[1].to_owned(),
+                key: fields[2].to_owned(),
+                value: fields[3].to_owned(),
+            })
+        );
+        let modules = root.path().join("etc/systemd/coredump.conf.d");
+        std::fs::create_dir_all(&modules).expect("made");
+        std::fs::write(
+            modules.join("atomos.conf"),
+            "[Coredump]\nStorage=none\nProcessSizeMax=0\n",
+        )
+        .expect("written");
+        let in_effect = |key: &str| {
+            atomos_testd::configuration::in_effect(
+                root.path(),
+                "systemd/coredump.conf",
+                "Coredump",
+                key,
+            )
+            .expect("read")
+            .map(|(value, _)| value)
+        };
+        let plan = |key: &str, value: &str| ByItsKind::DroppedIn {
+            root: root.path().to_owned(),
+            file: "systemd/coredump.conf".to_owned(),
+            section: "Coredump".to_owned(),
+            key: key.to_owned(),
+            value: value.to_owned(),
+        };
+        let undo = applied(plan("ProcessSizeMax", "0")).expect("broken");
+        assert_eq!(in_effect("ProcessSizeMax"), Some("1".to_owned()));
+        assert_eq!(in_effect("Storage"), Some("none".to_owned()));
+        // One broken already is never written over.
+        let why = applied(plan("Storage", "none"))
+            .map(|_| ())
+            .expect_err("there already");
+        assert!(
+            why.ends_with("zz-atomos-broken.conf is there already"),
+            "{why}"
+        );
+        undo.apply().expect("mended");
+        assert_eq!(in_effect("ProcessSizeMax"), Some("0".to_owned()));
+        let undo = applied(plan("Storage", "none")).expect("broken");
+        assert_eq!(in_effect("Storage"), Some("atomos-broken".to_owned()));
+        undo.apply().expect("mended");
+        // Where nothing can be written: no breaker, and why.
+        let blocked = scratch("blocked");
+        std::fs::write(blocked.path().join("run"), "a file").expect("written");
+        let why = applied(ByItsKind::DroppedIn {
+            root: blocked.path().to_owned(),
+            file: "systemd/coredump.conf".to_owned(),
+            section: "Coredump".to_owned(),
+            key: "Storage".to_owned(),
+            value: "none".to_owned(),
+        })
+        .map(|_| ())
+        .expect_err("no directory");
+        assert!(why.contains("could not be written"), "{why}");
+    }
+
+    #[test]
+    fn a_kernel_setting_is_given_another_value_on_its_last_match_and_given_back() {
+        // Requirement: a kernel setting's claim is broken as its kind is
+        // (docs/boot/testd.md, "How each claim is broken"), on the last
+        // setting its name matches, and mended to what it held. Technique: a
+        // tree standing for /proc/sys. Oracle: the files' contents.
+        assert_eq!(
+            by_its_kind("kernel-setting", &["net.ipv4.conf.*.send_redirects", "0"]),
+            Ok(ByItsKind::Set {
+                root: PathBuf::from("/proc/sys"),
+                name: "net.ipv4.conf.*.send_redirects".to_owned(),
+                value: "0".to_owned(),
+                held: true,
+            })
+        );
+        assert_eq!(
+            by_its_kind("kernel-setting-not", &["kernel.sysrq", "1"]),
+            Ok(ByItsKind::Set {
+                root: PathBuf::from("/proc/sys"),
+                name: "kernel.sysrq".to_owned(),
+                value: "1".to_owned(),
+                held: false,
+            })
+        );
+        let root = scratch("setting");
+        let card = |name: &str| {
+            root.path()
+                .join(format!("net/ipv4/conf/{name}/send_redirects"))
+        };
+        for name in ["all", "eth0.10", "lo"] {
+            std::fs::create_dir_all(card(name).parent().expect("a parent")).expect("made");
+            std::fs::write(card(name), "0\n").expect("written");
+        }
+        let undo = applied(ByItsKind::Set {
+            root: root.path().to_owned(),
+            name: "net.ipv4.conf.*.send_redirects".to_owned(),
+            value: "0".to_owned(),
+            held: true,
+        })
+        .expect("broken");
+        // The last, by its path: the loopback's.
+        let held = |name: &str| std::fs::read_to_string(card(name)).expect("read");
+        assert_eq!(
+            [held("all"), held("eth0.10"), held("lo")],
+            ["0\n", "0\n", "1\n"]
+        );
+        undo.apply().expect("mended");
+        assert_eq!(held("lo"), "0\n");
+        // Held to another: given the value itself.
+        let undo = set_otherwise(
+            root.path(),
+            "net/ipv4/conf/eth0.10/send_redirects",
+            "1",
+            false,
+        )
+        .expect("broken");
+        assert_eq!(held("eth0.10"), "1\n");
+        undo.apply().expect("mended");
+        assert_eq!(held("eth0.10"), "0\n");
+        // IPv4's forwarding of every interface: put back, and after it what
+        // its change derives -- here the redirects the kernel turns on as
+        // forwarding goes back off, written as the kernel would.
+        for (path, value) in [
+            ("net/ipv4/ip_forward", "0\n"),
+            ("net/ipv4/conf/all/accept_redirects", "0\n"),
+        ] {
+            std::fs::write(root.path().join(path), value).expect("written");
+        }
+        let undo = set_otherwise(root.path(), "net.ipv4.ip_forward", "0", true).expect("broken");
+        let setting = |path: &str| std::fs::read_to_string(root.path().join(path)).expect("read");
+        assert_eq!(setting("net/ipv4/ip_forward"), "1\n");
+        std::fs::write(
+            root.path().join("net/ipv4/conf/all/accept_redirects"),
+            "1\n",
+        )
+        .expect("written");
+        undo.apply().expect("mended");
+        assert_eq!(
+            [
+                setting("net/ipv4/ip_forward"),
+                setting("net/ipv4/conf/all/accept_redirects")
+            ],
+            ["0\n", "0\n"]
+        );
+        // A name that matches nothing, and a setting the kernel refuses: no
+        // breaker, and why.
+        let why = set_otherwise(root.path(), "net.ipv4.conf.wg*.send_redirects", "0", true)
+            .map(|_| ())
+            .expect_err("nothing to break");
+        assert!(why.contains("matches no setting under"), "{why}");
+        std::fs::write(root.path().join("held"), "0\n").expect("written");
+        atomos_testkit::mode::set(root.path().join("held"), 0o000).expect("a mode");
+        let why = set_otherwise(root.path(), "held", "0", true)
+            .map(|_| ())
+            .expect_err("not readable");
+        assert!(why.starts_with("reading "), "{why}");
+    }
+
+    #[test]
     fn a_file_s_claim_fails_while_its_file_is_broken_and_holds_again_once_mended() {
         let temporary = scratch("file");
         let at = temporary.path();
@@ -1224,7 +1740,7 @@ mod tests {
             std::fs::read_link(&link).expect("put back"),
             Path::new("/usr/share/zoneinfo/Europe/Berlin")
         );
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).expect("a mode");
+        atomos_testkit::mode::set(&path, 0o644).expect("a mode");
         assert_eq!(
             quick(&claim("file-mode", &[&path, "644"]), None),
             Broken::Failed(format!("{path} is 645"))
@@ -1250,18 +1766,22 @@ mod tests {
         // it can run in maps: a group of another's is nobody where the
         // namespace does not map it, and the kernel refuses an entry naming
         // it with EINVAL, as it maps the entry's ID in (acl(5),
-        // user_namespaces(7)). Said as `getfacl` says it, by its name
-        // where the group database gives one.
+        // user_namespaces(7)). Said as `getfacl` says it, by its name where
+        // the user database gives one: the test's own names none, so by its
+        // number.
         let group = atomos_syscall::process::getegid().as_raw();
-        let entry = format!(
-            "group:{}:r-x",
-            answer::name_in(atomos_accounts::Database::Group, group)
-                .unwrap_or_else(|| group.to_string())
-        );
+        let entry = format!("group:{group}:r-x");
         let claim = claim("file-acl", &[&said, &entry]);
+        let multiplexer =
+            Multiplexer::serving(&at.join("io.systemd.Multiplexer"), Records::default())
+                .expect("the multiplexer serving");
+        let accounts = Database::at(multiplexer.socket().to_path_buf(), WITHIN);
+        let manager = Manager::forgetting();
+        let ask = |claim: &Claim| answer::about_in(claim, &accounts);
         // The breaker: with no list to take away, nothing is broken, and
         // the claim it breaks is said to be one whose breaker is wrong.
-        let Broken::Unmended(why) = quick(&claim, None) else {
+        let (Broken::Unmended(why), _) = broken(&claim, None, QUICK, manager.machine(), &ask)
+        else {
             panic!("a list taken away where there is none");
         };
         assert!(
@@ -1287,7 +1807,7 @@ mod tests {
         atomos_syscall::fs::setxattr(&path, crate::answer::ACL, &value)
             .expect("an access control list: a filesystem that keeps one");
         assert_eq!(
-            quick(&claim, None),
+            broken(&claim, None, QUICK, manager.machine(), &ask).0,
             Broken::Failed(format!("{said} has no access control list"))
         );
         let back =
@@ -1486,18 +2006,21 @@ mod tests {
             breaks.ends_with("iifname '\"guests\"' oifname '\"private\"' accept"),
             "{breaks}"
         );
-        // Forwarded at all for the moment, and as it was again.
+        // Forwarded at all for the moment, and as it was again -- and then
+        // the redirects, which forwarding put back off turns on.
         assert!(
             breaks.starts_with(
-                "sysctl -n net.ipv4.ip_forward > /run/atomos-broken-forwarding && sysctl -q -w \
-                 net.ipv4.ip_forward=1 && "
+                "cat /proc/sys/net/ipv4/ip_forward > /run/atomos-broken-forwarding && cat \
+                 /proc/sys/net/ipv4/conf/all/accept_redirects > /run/atomos-broken-redirects \
+                 && echo 1 > /proc/sys/net/ipv4/ip_forward && "
             ),
             "{breaks}"
         );
         assert!(
             mends.ends_with(
-                "sysctl -q -w net.ipv4.ip_forward=\"$(cat /run/atomos-broken-forwarding)\" && rm \
-                 /run/atomos-broken-forwarding"
+                "cat /run/atomos-broken-forwarding > /proc/sys/net/ipv4/ip_forward && cat \
+                 /run/atomos-broken-redirects > /proc/sys/net/ipv4/conf/all/accept_redirects \
+                 && rm /run/atomos-broken-forwarding /run/atomos-broken-redirects"
             ),
             "{mends}"
         );
@@ -1686,7 +2209,7 @@ mod tests {
 
         // The breaking run's: neither a script nor a kind's breaking begun.
         let manager = Manager::start(0);
-        let came = broken(
+        let (came, asked) = broken(
             &held,
             Some(&script),
             QUICK,
@@ -1694,14 +2217,19 @@ mod tests {
             &answer::about,
         );
         assert_eq!(came, Broken::Unmended(refused.to_owned()));
+        assert_eq!(
+            asked,
+            super::Asked::default(),
+            "nothing asked of a claim never broken"
+        );
         assert!(!marked.exists(), "its breaker was not run");
-        let came = broken(&held, None, QUICK, manager.machine(), &answer::about);
+        let (came, _) = broken(&held, None, QUICK, manager.machine(), &answer::about);
         assert_eq!(came, Broken::Unmended(refused.to_owned()));
         assert_eq!(std::fs::read_to_string(&path).expect("there"), "gw\n");
         // Broken, and refused before the mending: mended all the same, and
         // a breaker that is wrong.
         let manager = Manager::start(1);
-        let came = broken(&held, None, QUICK, manager.machine(), &answer::about);
+        let (came, _) = broken(&held, None, QUICK, manager.machine(), &answer::about);
         assert_eq!(
             came,
             Broken::Unmended("systemd did not forget its units' starts: Access denied".to_owned())
@@ -1801,7 +2329,7 @@ mod tests {
         std::fs::create_dir(&back).expect("made");
         std::fs::write(back.join("one"), "1").expect("written");
         std::fs::write(back.join("two"), "2").expect("written");
-        std::fs::set_permissions(&back, std::fs::Permissions::from_mode(0o750)).expect("its mode");
+        atomos_testkit::mode::set(&back, 0o750).expect("its mode");
         // Copied aside and taken away whole; copied back whole, its own
         // mode with it, and the copy gone.
         let undo = super::copied_aside(&back, &aside).expect("moved aside");

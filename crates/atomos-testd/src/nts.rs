@@ -19,8 +19,8 @@ use atomos_cryptography::nts::Key;
 use atomos_cryptography::tls::{Dates, NtsClient, Uninterrupted};
 use atomos_error::said;
 use atomos_ntp::key_exchange::{self, Direction};
-use atomos_ntp::packet::{self, NtpLeapIndicator, NtpPacket};
-use atomos_ntp::time::{NtpDuration, NtpTimestamp, PollInterval};
+use atomos_ntp::packet::{self, LeapIndicator, Packet};
+use atomos_ntp::time::{PollInterval, SignedDuration, Timestamp};
 use atomos_syscall::time::{ClockId, Timespec, clock_gettime};
 
 use crate::answer::Answer;
@@ -125,14 +125,14 @@ fn asking(arguments: &[String], ntp: u16) -> Result<(), String> {
 /// world keeps the machine's clock (decision 0132) the world's clock is set
 /// first -- what a span is counted by there sets it -- and elsewhere that
 /// reading is the prober's monotonic clock, which sets nothing.
-fn now() -> NtpTimestamp {
+fn now() -> Timestamp {
     let _ = crate::probe::clock::counting(std::path::Path::new(crate::probe::clock::PORT))();
-    clock_gettime(ClockId::Realtime).map_or_else(|_| NtpTimestamp::default(), timestamp)
+    clock_gettime(ClockId::Realtime).map_or_else(|_| Timestamp::default(), timestamp)
 }
 
 /// The wall clock's `time` as NTP counts it.
-fn timestamp(time: Timespec) -> NtpTimestamp {
-    NtpTimestamp::from_unix(time.tv_sec, u32::try_from(time.tv_nsec).unwrap_or(0))
+fn timestamp(time: Timespec) -> Timestamp {
+    Timestamp::from_unix(time.tv_sec, u32::try_from(time.tv_nsec).unwrap_or(0))
 }
 
 /// Why a step of the asking failed, said as [`said`] says an error.
@@ -145,6 +145,10 @@ type Failure = Box<dyn std::error::Error>;
 /// # Errors
 ///
 /// Why it answered nothing a client takes, at the step that failed.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test daemon's own connection to a time server, bounded by its claim's patience in the image -- a product's bound, no test's (CONTRIBUTING.md §5d rule 35)"
+)]
 pub(crate) fn asked(
     client: &NtsClient,
     address: IpAddr,
@@ -229,8 +233,7 @@ fn timed(
     cookie: Vec<u8>,
     (sealing, opening): &(Key, Key),
 ) -> Result<Heard, Failure> {
-    let (request, identifier) =
-        NtpPacket::nts_request(cookie, 0, PollInterval::from_exponent(POLL))?;
+    let (request, identifier) = Packet::nts_request(cookie, 0, PollInterval::from_exponent(POLL))?;
     let bytes = request.write(Some(sealing))?;
     let unspecified = match server {
         SocketAddr::V4(_) => IpAddr::V4(Ipv4Addr::UNSPECIFIED),
@@ -247,13 +250,22 @@ fn timed(
         .received(|socket| socket.recv(&mut buffer))
         .map_err(|error| format!("no answer: {}", said(&error)))?;
     let received = now();
-    let answer = packet::read(&buffer[..length], opening)
-        .map_err(|error| format!("no answer it takes: {}", said(&error)))?;
+    // An answer is taken only where its authenticator opened; one that
+    // carries none is read, unopened, only for NTS's negative
+    // acknowledgement (RFC 8915 section 5.7), as the time service's source
+    // reads it.
+    let answer = match packet::read(&buffer[..length], opening) {
+        Ok(answer) => answer,
+        Err(packet::Error::Unsealed)
+            if packet::read_unopened(&buffer[..length])
+                .is_ok_and(|unopened| unopened.is_kiss_ntsn() && unopened.answers(&identifier)) =>
+        {
+            return Err("answered with NTS's negative acknowledgement".into());
+        }
+        Err(error) => return Err(format!("no answer it takes: {}", said(&error)).into()),
+    };
     if !answer.answers(&identifier) {
         return Err("the answer carries another request's identifier or origin".into());
-    }
-    if answer.is_kiss_ntsn() {
-        return Err("answered with NTS's negative acknowledgement".into());
     }
     let (asked, answered) = (
         answer.receive_timestamp() - sent,
@@ -271,17 +283,17 @@ fn timed(
 }
 
 /// The two bits the wire carries `leap` as (RFC 5905 section 7.3).
-const fn leap_bits(leap: NtpLeapIndicator) -> u8 {
+const fn leap_bits(leap: LeapIndicator) -> u8 {
     match leap {
-        NtpLeapIndicator::NoWarning => 0,
-        NtpLeapIndicator::Leap61 => 1,
-        NtpLeapIndicator::Leap59 => 2,
-        NtpLeapIndicator::Unknown | NtpLeapIndicator::Unsynchronised => 3,
+        LeapIndicator::NoWarning => 0,
+        LeapIndicator::Leap61 => 1,
+        LeapIndicator::Leap59 => 2,
+        LeapIndicator::Unknown | LeapIndicator::Unsynchronised => 3,
     }
 }
 
 /// `duration` in whole nanoseconds.
-fn nanoseconds(duration: NtpDuration) -> i64 {
+fn nanoseconds(duration: SignedDuration) -> i64 {
     #[expect(
         clippy::cast_possible_truncation,
         reason = "an NTP duration's seconds, within 2^31, are far within an i64 of nanoseconds"
@@ -362,20 +374,25 @@ mod tests {
     use std::net::{IpAddr, Ipv4Addr, TcpListener, UdpSocket};
     use std::path::Path;
     use std::sync::Arc;
-    use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+    use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
     use atomos_cryptography::nts::Key;
     use atomos_cryptography::tls::{NtsClient, NtsServer};
     use atomos_ntp::identifiers::ReferenceId;
     use atomos_ntp::key_exchange::{self, Direction};
-    use atomos_ntp::packet::{self, Answer, NtpLeapIndicator, NtpPacket};
+    use atomos_ntp::packet::{self, Answer, LeapIndicator, Packet};
     use atomos_ntp::server::key_exchange::{self as served, Request};
-    use atomos_ntp::time::{NtpDuration, NtpTimestamp, PollInterval};
+    use atomos_ntp::time::{PollInterval, SignedDuration, Timestamp};
+    use atomos_testkit::timeout::Timeout;
     use atomos_time::serve::{Journal, Sockets};
-    use atomos_time_record::{LeapSecond, Status};
+    use atomos_time_interface::client::Client;
+    use atomos_time_interface::server::Product;
+    use atomos_time_interface::serving::Serving;
+    use atomos_time_interface::{LeapSecond, Standing, Synchronisation};
 
     use super::{Heard, asked, asking, judged, leap_bits};
     use crate::answer::Answer as Answered;
+    use crate::probe::clock::bound;
 
     /// A name the tests' servers are certified for.
     const NAME: &str = "time.test";
@@ -391,40 +408,86 @@ mod tests {
         .expect("before 2262")
     }
 
-    /// A router's record: synchronised at stratum 2, a millisecond's root
-    /// delay and two of dispersion, updated now.
-    fn a_router_s() -> Status {
-        Status {
-            synchronised: true,
+    /// A router's synchronisation: synchronised at stratum 2, a
+    /// millisecond's root delay and two of dispersion, updated now.
+    fn a_router_s() -> Synchronisation {
+        Synchronisation {
+            standing: Standing::Synchronised,
             stratum: 2,
             reference: u32::from_be_bytes([192, 0, 2, 1]),
             root_delay: Some(1_000_000),
             root_dispersion: Some(2_000_000),
             updated: Some(nanoseconds()),
             leap: LeapSecond::None,
-            ..Status::default()
+            ..Synchronisation::default()
         }
     }
 
-    /// `atomos-time serve` itself on the loopback, serving the record at
-    /// `record`, certified for [`NAME`]: its key exchange's port and its
-    /// time's, and its certificate.
-    fn served_by_atomos_time(record: &Path) -> ((u16, u16), String) {
+    /// The time service's interface served at `interface` by the
+    /// interface's one server, as this daemon serves the world's clock,
+    /// `said` published on it -- and held by the server once a call of the
+    /// test's own is answered with it.
+    fn the_time_service_says(interface: &Path, said: &Synchronisation) -> Serving {
+        let serving = Serving::started(
+            bound(interface).expect("bound"),
+            Product {
+                name: "a test",
+                version: "0",
+            },
+            Synchronisation::default(),
+            Box::new(drop),
+        )
+        .expect("served");
+        serving.publish(said.clone());
+        let held = Client::connect(interface)
+            .and_then(|mut client| client.status(Timeout::Answer.duration()))
+            .expect("answered");
+        assert_eq!(&held, said);
+        serving
+    }
+
+    /// What the server at `ports` answers, asked again until `wanted`
+    /// holds of it, within [`Timeout::Answer`]: `atomos-time serve` takes
+    /// each synchronisation it is told on a thread of its own, and nothing
+    /// it says tells the test when it took one in. The last answer, where
+    /// none held.
+    fn heard_once(client: &NtsClient, ports: (u16, u16), wanted: impl Fn(&Heard) -> bool) -> Heard {
+        let deadline = Instant::now() + Timeout::Answer.duration();
+        loop {
+            let heard =
+                asked(client, IpAddr::V4(Ipv4Addr::LOCALHOST), NAME, ports).expect("answered");
+            if wanted(&heard) || Instant::now() >= deadline {
+                return heard;
+            }
+        }
+    }
+
+    /// `atomos-time serve` itself on the loopback, serving the time the
+    /// time service's interface at `interface` says, certified for
+    /// [`NAME`]: its key exchange's port and its time's, and its
+    /// certificate.
+    fn served_by_atomos_time(interface: &Path) -> ((u16, u16), String) {
         let (certificate, key) = NtsServer::self_certified(NAME).expect("credentials");
         let server = NtsServer::presenting(certificate.as_bytes(), key.expose_secret().as_bytes())
             .expect("a server");
         let stream = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("bound");
         let datagram = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).expect("bound");
         let ports = (
-            stream.local_addr().expect("its port").port(),
-            datagram.local_addr().expect("its port").port(),
+            atomos_testkit::port::Port::of_listener(&stream)
+                .expect("its port")
+                .address()
+                .port(),
+            atomos_testkit::port::Port::of_datagrams(&datagram)
+                .expect("its port")
+                .address()
+                .port(),
         );
         let keys = atomos_ntp::server::cookie::KeySet::new(
             Instant::now(),
             atomos_ntp::server::cookie::ROTATED_EVERY,
         )
         .expect("keys");
-        let record = record.to_path_buf();
+        let interface = interface.to_path_buf();
         std::thread::spawn(move || {
             atomos_time::serve::serve(
                 Sockets {
@@ -433,7 +496,7 @@ mod tests {
                 },
                 Some(server),
                 keys,
-                &record,
+                &interface,
                 &Arc::new(Journal::new(Box::new(std::io::sink()))),
             )
         });
@@ -443,14 +506,14 @@ mod tests {
     #[test]
     fn a_clock_is_asked_over_nts_and_judged_by_what_it_answers() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
-        let record = directory.path().join("status");
-        atomos_time_record::write(&record, &a_router_s()).expect("written");
-        let (ports, certificate) = served_by_atomos_time(&record);
+        let interface = directory.path().join("de.ts13.atomos.Time");
+        let serving = the_time_service_says(&interface, &a_router_s());
+        let (ports, certificate) = served_by_atomos_time(&interface);
         let client = NtsClient::trusting_only(certificate.as_bytes()).expect("a client");
         let localhost = IpAddr::V4(Ipv4Addr::LOCALHOST);
         // Keys agreed for the name, the request authenticated, its answer
         // opened: a router's clock, which is this machine's.
-        let heard = asked(&client, localhost, NAME, ports).expect("answered");
+        let heard = heard_once(&client, ports, |heard| heard.stratum == 2);
         assert_eq!((heard.leap, heard.stratum), (0, 2), "{heard:?}");
         // The wire's root delay and dispersion are counted in 2^-16 s, some
         // 15 microseconds, and cut down to it.
@@ -460,7 +523,7 @@ mod tests {
         );
         assert!(
             (1_984_000..2_100_000).contains(&heard.root_dispersion),
-            "the record's dispersion grown by 15 ppm since: {heard:?}"
+            "the dispersion said grown by 15 ppm since: {heard:?}"
         );
         assert!((0..1_000_000_000).contains(&heard.delay), "{heard:?}");
         // One clock asked of itself: its offset nought, measured within
@@ -491,21 +554,17 @@ mod tests {
             asking(&arguments(&roots), ports.1)
                 .is_err_and(|why| why.starts_with("the key exchange at 127.0.0.1:"))
         );
-        // The record made stale -- unsynchronised -- as its breaker makes it:
-        // answered with the alarm, which no client takes, once the server
-        // read it again after its second.
-        let stale = Status {
-            synchronised: false,
+        // The clock no longer synchronised -- as when the time service's
+        // breaker stops it -- told the server: answered with the alarm,
+        // which no client takes.
+        let unset = Synchronisation {
+            standing: Standing::Unset,
             ..a_router_s()
         };
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "the subject is a while: the record written again in a later second than the server last read it, so that the server's reading every second takes the stale one"
-        )]
-        std::thread::sleep(Duration::from_millis(1_100));
-        atomos_time_record::write(&record, &stale).expect("written");
-        let alarm = asked(&client, localhost, NAME, ports).expect("answered");
-        assert_eq!(leap_bits(NtpLeapIndicator::Unsynchronised), alarm.leap);
+        serving.publish(unset);
+        let unsynchronised = leap_bits(LeapIndicator::Unsynchronised);
+        let alarm = heard_once(&client, ports, |heard| heard.leap == unsynchronised);
+        assert_eq!(leap_bits(LeapIndicator::Unsynchronised), alarm.leap);
         assert_eq!(
             judged(&alarm, 0, "the clock"),
             Answered::Failed(
@@ -584,7 +643,10 @@ mod tests {
             return (None, Some(held), at.port());
         }
         let datagram = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).expect("bound");
-        let port = datagram.local_addr().expect("its port").port();
+        let port = atomos_testkit::port::Port::of_datagrams(&datagram)
+            .expect("its port")
+            .address()
+            .port();
         (Some(datagram), None, port)
     }
 
@@ -614,7 +676,13 @@ mod tests {
             .expect("a server");
         let stream = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("bound");
         let (datagram, held, port) = time_s_socket(wrong);
-        let ports = (stream.local_addr().expect("its port").port(), port);
+        let ports = (
+            atomos_testkit::port::Port::of_listener(&stream)
+                .expect("its port")
+                .address()
+                .port(),
+            port,
+        );
         std::thread::spawn(move || {
             let (connection, _) = stream.accept().expect("a client");
             let mut tls = server.accept(connection).expect("a handshake");
@@ -661,20 +729,20 @@ mod tests {
             let (length, client) = datagram.recv_from(&mut request).expect("a request");
             let request = packet::read(&request[..length], &from_client).expect("a request");
             let said = Answer {
-                leap: NtpLeapIndicator::NoWarning,
+                leap: LeapIndicator::NoWarning,
                 stratum: 2,
                 precision: -20,
-                root_delay: NtpDuration::ZERO,
-                root_dispersion: NtpDuration::ZERO,
+                root_delay: SignedDuration::ZERO,
+                root_dispersion: SignedDuration::ZERO,
                 reference_id: ReferenceId::NONE,
-                reference_timestamp: NtpTimestamp::default(),
+                reference_timestamp: Timestamp::default(),
                 receive: super::now(),
                 transmit: super::now(),
             };
             let answered = match wrong {
                 Wrong::Unsealed => request.answer(&said, &[], &from_client),
                 Wrong::Another => {
-                    NtpPacket::nts_request(vec![7_u8; 64], 0, PollInterval::from_exponent(4))
+                    Packet::nts_request(vec![7_u8; 64], 0, PollInterval::from_exponent(4))
                         .expect("another request")
                         .0
                         .answer(&said, &[], &to_client)
@@ -793,11 +861,11 @@ mod tests {
         // Every leap indicator as the wire writes it.
         assert_eq!(
             [
-                NtpLeapIndicator::NoWarning,
-                NtpLeapIndicator::Leap61,
-                NtpLeapIndicator::Leap59,
-                NtpLeapIndicator::Unknown,
-                NtpLeapIndicator::Unsynchronised
+                LeapIndicator::NoWarning,
+                LeapIndicator::Leap61,
+                LeapIndicator::Leap59,
+                LeapIndicator::Unknown,
+                LeapIndicator::Unsynchronised
             ]
             .map(leap_bits),
             [0, 1, 2, 3, 3]

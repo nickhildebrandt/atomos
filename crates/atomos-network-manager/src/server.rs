@@ -546,6 +546,11 @@ impl Server {
             _ => {}
         }
         let listener = UnixListener::bind(path)?;
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the daemon's socket is open to its group at 0660, whose callers the scopes \
+                      hold"
+        )]
         std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o660))?;
         Self::listening(listener, scopes)
     }

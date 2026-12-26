@@ -9,7 +9,6 @@
 
 use std::cell::Cell;
 use std::rc::Rc;
-use std::time::Duration;
 
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::Test;
@@ -19,7 +18,7 @@ use atomos_greeter::window::{GROUP, HIGH_CONTRAST, Journal, LARGE_TEXT, Window};
 use atomos_journal::Priority;
 
 use crate::fakes::{Logind, Said, connection, fixed_clock, styled};
-use crate::{descendants, for_a_while, settled, until};
+use crate::{descendants, settled, until};
 
 pub(crate) fn top_bar_tests() -> Vec<Test> {
     vec![
@@ -122,22 +121,49 @@ fn larger_text_and_high_contrast_are_switched() {
 }
 
 /// The power menu offered by `logind` to a window, what goes wrong said
-/// to `said`.
-fn offered(said: &Said) -> Window {
+/// to `said`, and the window's connection to the bus.
+fn offered(said: &Said) -> (Window, gio::DBusConnection) {
     let window = window();
     let journal: Journal = said.journal();
-    window.offer_power(&connection(), &journal);
-    window
+    let bus = connection();
+    window.offer_power(&bus, &journal);
+    (window, bus)
 }
 
+/// Waits until a question of the test's own, asked of logind on `bus`
+/// after every call the window has made on it so far, is answered -- by
+/// logind, or by the bus where nobody owns logind's name. The bus keeps
+/// the order of one connection's messages to one destination, the fake
+/// logind answers them in that order, and GDBus dispatches the replies on
+/// the main context in the order they came: once this answer is in, every
+/// earlier call of the window's has reached logind and its answer has been
+/// run. The window's own calls are made from futures spawned before this
+/// one, which the main context first polls in that order.
+fn answered_behind(bus: &gio::DBusConnection) {
+    let answered = Rc::new(Cell::new(false));
+    let telling = answered.clone();
+    let bus = bus.clone();
+    glib::MainContext::default().spawn_local(async move {
+        let _ = atomos_greeter::power::offered(&bus, Act::Restart).await;
+        telling.set(true);
+    });
+    until("logind's answer behind the window's calls", || {
+        answered.get()
+    });
+}
+
+/// Partition of logind's answers (`yes`, `challenge`); oracle the power
+/// module's rule: an act is offered only where logind allows it outright.
+/// Restart is held not offered once logind's answer to the window's
+/// `CanReboot` has been run ([`answered_behind`]), never after a while.
 fn only_what_logind_allows_is_offered() {
     // `challenge` is an administrator's question the greeter has no agent
     // to ask: not offered; `yes` is.
     let _logind = Logind::start("yes", "challenge");
     let said = Said::default();
-    let window = offered(&said);
+    let (window, bus) = offered(&said);
     until("power off is offered", || window.offers(Act::PowerOff));
-    for_a_while(Duration::from_millis(100));
+    answered_behind(&bus);
     assert!(!window.offers(Act::Restart));
     window.destroy();
 }
@@ -159,10 +185,15 @@ fn respond(window: &Window, label: &str) {
     settled();
 }
 
+/// State transition through the confirmation; oracle the power module's
+/// rule: an act is asked of logind only once the person confirmed it, and
+/// then without interaction. That a cancel asked nothing is held once a
+/// question of the test's own, sent behind anything the cancel could have
+/// sent on the same connection, has reached logind ([`answered_behind`]).
 fn power_off_is_confirmed_then_asked() {
     let logind = Logind::start("yes", "yes");
     let said = Said::default();
-    let window = offered(&said);
+    let (window, bus) = offered(&said);
     until("both are offered", || {
         window.offers(Act::PowerOff) && window.offers(Act::Restart)
     });
@@ -175,7 +206,7 @@ fn power_off_is_confirmed_then_asked() {
         .unwrap_or_else(|| panic!("a confirmation"));
     assert_eq!(dialog.heading().as_deref(), Some("Power Off"));
     respond(&window, "Cancel");
-    for_a_while(Duration::from_millis(100));
+    answered_behind(&bus);
     assert!(logind.done.borrow().is_empty());
     // Confirmed: asked, without interaction.
     WidgetExt::activate_action(&window, &format!("{GROUP}.restart"), None)
@@ -191,7 +222,7 @@ fn a_refusal_is_said_to_the_journal() {
     let logind = Logind::start("yes", "no");
     logind.refusing.set(true);
     let said = Said::default();
-    let window = offered(&said);
+    let (window, _bus) = offered(&said);
     until("power off is offered", || window.offers(Act::PowerOff));
     WidgetExt::activate_action(&window, &format!("{GROUP}.power-off"), None)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -207,10 +238,14 @@ fn a_refusal_is_said_to_the_journal() {
     window.destroy();
 }
 
+/// Boundary, no logind on the bus; oracle the power module's rule: what
+/// logind cannot be asked is not offered. Held once the bus's answers to
+/// the window's questions have been run ([`answered_behind`]: the bus
+/// itself answers a call to a name nobody owns, in the order it was sent).
 fn without_logind_nothing_is_offered() {
     let said = Said::default();
-    let window = offered(&said);
-    for_a_while(Duration::from_millis(200));
+    let (window, bus) = offered(&said);
+    answered_behind(&bus);
     assert!(!window.offers(Act::PowerOff) && !window.offers(Act::Restart));
     window.destroy();
     // Every act's names, as the menu and logind know them.

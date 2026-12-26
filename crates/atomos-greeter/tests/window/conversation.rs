@@ -494,6 +494,15 @@ fn a_session_refused_is_said() {
     assert!(rig.finished.borrow().is_empty());
 }
 
+/// State transition on the daemon's `Unavailable`; oracle the
+/// conversation's rule (atomos-greeter-model's `conversation`): the error
+/// is read, the list comes back, the greeter stays, and nothing more is
+/// called -- held once everything the list's return set off has run,
+/// `Peer::quiet`'s settling: the greeter calls
+/// the daemon only from a dispatch of its main context, nothing is left
+/// pending there, and the list's phase has no deadline (the model's
+/// `deadline`), so no timer of the greeter's is armed that could call
+/// later.
 fn an_unavailable_service_is_said() {
     let mut rig = Rig::listed();
     rig.choose(0);
@@ -504,7 +513,6 @@ fn an_unavailable_service_is_said() {
     });
     rig.until_page("people");
     assert!(rig.finished.borrow().is_empty(), "the greeter stays");
-    for_a_while(Duration::from_millis(50));
     assert!(rig.peer.quiet());
 }
 

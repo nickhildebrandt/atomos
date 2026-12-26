@@ -68,7 +68,7 @@ fn in_its_own_process(test: &str) -> bool {
         atomos_testkit::run::ended(&child, Timeout::Start).expect("the test's process asked"),
         "{test} did not end in its own process"
     );
-    let output = child.wait_with_output().expect("the test's output");
+    let output = atomos_testkit::run::finished(child, Timeout::Answer).expect("the test's output");
     let said = format!(
         "{}{}",
         String::from_utf8_lossy(&output.stdout),

@@ -32,6 +32,7 @@ use atomos_power::program::{Error, Kernel, Pace, Places, Waiting, names_a_supply
 use atomos_power::seat::Seat;
 use atomos_power::server::{PER_USER, Server};
 use atomos_power::supply::Supply;
+use atomos_syscall::fs::inotify::WatchFlags;
 use atomos_syscall::net::netlink::uevent::Announcement;
 use atomos_testkit::timeout::Timeout;
 use atomos_varlink::client::Client;
@@ -166,8 +167,7 @@ fn supervised(
         );
         (code, String::from_utf8_lossy(&journal).into_owned())
     });
-    let ready = told
-        .recv_timeout(Timeout::Start.duration())
+    let ready = atomos_testkit::waited::received(&told, Timeout::Start)
         .unwrap_or_else(|error| panic!("the service said nothing: {}", atomos_error::said(&error)));
     assert_eq!(ready, "READY=1");
     Service {
@@ -1373,15 +1373,24 @@ fn a_setting_not_taken_is_written_again_ever_later_until_it_is() {
             "read": null,
         }])
     );
-    // Written again after 10 ms, 20 ms, 20 ms and on, quietly.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "debt (ci/pauses.tsv): the service's quiet retries of a setting not taken, \
-                  assumed made within 100 ms; the event it should wait on instead: each retry, \
-                  told by inotify's IN_OPEN on the setting's directory or by the service's word of \
-                  a retry"
-    )]
-    std::thread::sleep(Duration::from_millis(100));
+    // Written again after 10 ms, 20 ms, 20 ms and on, quietly. A try
+    // writes the whole row in its order, the platform profile last, the
+    // one setting written in its directory: its `IN_CLOSE_WRITE`, watched
+    // only once the first try was told, says that a later try went past
+    // the setting not taken.
+    let mut looks = 0;
+    assert!(
+        atomos_testkit::watched::until(
+            &service.sysfs().join("firmware/acpi"),
+            WatchFlags::CLOSE_WRITE,
+            Timeout::Answer,
+            || {
+                looks += 1;
+                looks > 1
+            }
+        ),
+        "the setting not taken was never written again"
+    );
     std::fs::remove_dir(&place).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     std::fs::write(&place, "balance_performance\n")
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -1756,9 +1765,7 @@ fn systemd_s_watchdog_hears_the_service_each_round_on_mains_too() {
         Some(watchdog),
     );
     let beat = || {
-        let told = service
-            .told
-            .recv_timeout(Timeout::Answer.duration())
+        let told = atomos_testkit::waited::received(&service.told, Timeout::Answer)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert_eq!(told, "WATCHDOG=1");
         Instant::now()

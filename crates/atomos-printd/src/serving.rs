@@ -5,8 +5,11 @@
 //! [`IDLE`] and no job is left to send or follow.
 //!
 //! **Each connection is judged once, as it is accepted**: the kernel names
-//! its user (`SO_PEERCRED`, [`atomos_peer::User`]), which the machine's
-//! accounts name ([`atomos_peer::accounts`]), before a byte of it is read.
+//! its user (`SO_PEERCRED`, [`atomos_peer::User`]), whose account
+//! systemd's user database names ([`atomos_peer::accounts::named`],
+//! decision 0317), before a byte of it is read.
+//! Where the database does not answer, the caller is a user no account
+//! names, and that is said once until it answers again.
 //! At most [`CONNECTIONS`] are answered at once, [`CONNECTIONS_A_USER`] of
 //! one account's -- and as many of all users no account names together,
 //! so that the many users of a container's range take no more than one
@@ -29,7 +32,6 @@ use std::collections::BTreeMap;
 use std::io::BufReader;
 use std::os::fd::OwnedFd;
 use std::os::unix::net::{UnixListener, UnixStream};
-use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -40,24 +42,17 @@ use atomos_journal::accepting::Backoff;
 use atomos_journal::notify::Supervisor;
 use atomos_peer::Refusal;
 use atomos_peer::User;
-use atomos_peer::accounts::Accounts;
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::io::retry_on_intr;
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
+use atomos_user_database::Database;
 
 use crate::http::{self, Framing};
 use crate::service::{Caller, LONGEST_DOCUMENT, Service};
 
-/// The socket unit: systemd listens at [`SOCKET`], every person's programs
-/// may connect.
-pub const SOCKET_UNIT: &str = include_str!("../data/atomos-printd.socket");
-
-/// The service unit it starts: a user of the moment, its state directory,
-/// the hardening baseline of every atomos unit and the local network.
-pub const SERVICE_UNIT: &str = include_str!("../data/atomos-printd.service");
-
-/// The socket systemd listens on for the service (`atomos-printd.socket`).
+/// The socket systemd listens on for the service (`atomos-printd.socket`,
+/// which the desktop's printing module writes).
 pub const SOCKET: &str = "/run/atomos-printd/ipp";
 
 /// How long the program waits for a connection, with no job left, before
@@ -70,6 +65,15 @@ pub const CONNECTIONS: usize = 32;
 /// The most connections of one account's answered at once, and of all
 /// users no account names together.
 pub const CONNECTIONS_A_USER: usize = 8;
+
+/// How many threads the program runs at most: its own, which accepts; one
+/// for each connection it answers at once ([`CONNECTIONS`]); and one worker
+/// for each printer with a job ([`crate::directory::MOST_PRINTERS`]). No
+/// thread resolves a name beside them: a printer's name is resolved on the
+/// thread that asks it, and the HTTPS client is handed the address taken,
+/// which it resolves on no thread of its own. The printing module sets the
+/// unit's `TasksMax=` from it.
+pub const MOST_THREADS: usize = 1 + CONNECTIONS + crate::directory::MOST_PRINTERS;
 
 /// How long a connection may say nothing, or take nothing of its answer,
 /// before it is closed.
@@ -134,16 +138,15 @@ enum Crowded {
     Unknown,
 }
 
-/// A connection of `user`, as the kernel named it and `accounts` name its
-/// user, admitted to `open` -- the caller its requests are answered for --
-/// or why not.
+/// A connection of `user`, as the kernel named it, of the account
+/// `account`, admitted to `open` -- the caller its requests are answered
+/// for -- or why not.
 fn admission(
     open: &mut Open,
     user: Result<User, Refusal>,
-    accounts: &Accounts,
+    account: Option<String>,
 ) -> Result<Caller, Crowded> {
     let user = user.map_err(|_| Crowded::Unknown)?;
-    let account = accounts.name(user.uid()).map(str::to_owned);
     admitted(open, account.as_ref().map(|_| user.uid()))?;
     Ok(Caller {
         uid: user.uid(),
@@ -191,9 +194,10 @@ impl Drop for Leaving {
 }
 
 /// `listener`, the socket `socket` names, served by `service` -- each
-/// caller's account read from `passwd` ([`atomos_peer::accounts::PASSWD`]
-/// on a machine) as it connects -- until nobody connected for `idle` since
-/// the last ended and no job is left, or the socket is shut down.
+/// caller's account asked of `accounts` ([`atomos_peer::accounts::named`])
+/// as it connects -- until nobody connected for `idle` since the last ended
+/// and no job is left, or the socket is shut down. A database that does not
+/// answer is said once, and again once it answered in between.
 ///
 /// # Errors
 ///
@@ -202,9 +206,10 @@ pub fn serve(
     listener: &UnixListener,
     socket: &str,
     service: &Arc<Service>,
-    passwd: &Path,
+    accounts: &Database,
     idle: Duration,
 ) -> Result<Ended, Errno> {
+    let mut unanswered = false;
     let open = Arc::new(Mutex::new(Open {
         by_user: BTreeMap::new(),
         ended: Instant::now(),
@@ -255,14 +260,33 @@ pub fn serve(
         // Who connected, as the kernel says (decision 0216): the account
         // the connections are counted by and the requests are answered
         // for.
-        let accounts = std::fs::read(passwd).map_or_else(
-            |_| Accounts::default(),
-            |text| Accounts::read(&String::from_utf8_lossy(&text)),
-        );
+        let name_of = |uid| match atomos_peer::accounts::named(accounts, uid) {
+            Ok(account) => {
+                unanswered = false;
+                account
+            }
+            Err(error) => {
+                if !unanswered {
+                    service.say(
+                        Priority::Warning,
+                        format_args!(
+                            "a caller is counted with the users no account names: {}",
+                            atomos_error::said(&error)
+                        ),
+                    );
+                }
+                unanswered = true;
+                None
+            }
+        };
+        // Asked before the connections are held: a database slow to answer
+        // keeps no connection from ending meanwhile.
+        let user = User::of(&stream);
+        let account = user.as_ref().ok().map(|user| user.uid()).and_then(name_of);
         let admission = admission(
             &mut open.lock().unwrap_or_else(PoisonError::into_inner),
-            User::of(&stream),
-            &accounts,
+            user,
+            account,
         );
         let caller = match admission {
             Ok(caller) => caller,
@@ -446,14 +470,12 @@ mod tests {
 
     use atomos_ipp::message::{Attribute, Group, Message, Tag, Value};
     use atomos_journal::notify::Supervisor;
-    use atomos_peer::accounts::Accounts;
 
     use super::{
         Answered, CONNECTIONS, CONNECTIONS_A_USER, Crowded, Ended, Open, admission, admitted,
         encoded, ended, left,
     };
     use crate::jobs::PATIENCE;
-    use crate::printers::Network;
     use crate::service::{Places, Service};
 
     /// What systemd was told.
@@ -567,24 +589,20 @@ mod tests {
         };
         let (ours, _theirs) = std::os::unix::net::UnixStream::pair().expect("a pair");
         let own = atomos_syscall::process::getuid().as_raw();
-        let named = Accounts::read(&format!("tester:x:{own}:{own}::/:/bin/false\n"));
-        let caller = admission(&mut open, atomos_peer::User::of(&ours), &named).expect("admitted");
+        let tester = || Some("tester".to_owned());
+        let caller =
+            admission(&mut open, atomos_peer::User::of(&ours), tester()).expect("admitted");
         assert_eq!(
             (caller.uid, caller.account.as_deref()),
             (own, Some("tester"))
         );
         // A user no account names: counted with all such users.
-        let caller = admission(
-            &mut open,
-            atomos_peer::User::of(&ours),
-            &Accounts::default(),
-        )
-        .expect("admitted");
+        let caller = admission(&mut open, atomos_peer::User::of(&ours), None).expect("admitted");
         assert_eq!((caller.uid, caller.account), (own, None));
         assert_eq!(open.by_user.get(&None), Some(&1));
         let file = std::fs::File::open("/dev/null").expect("a file");
         assert!(matches!(
-            admission(&mut open, atomos_peer::User::of(&file), &named),
+            admission(&mut open, atomos_peer::User::of(&file), tester()),
             Err(Crowded::Unknown)
         ));
         assert_eq!(
@@ -603,8 +621,8 @@ mod tests {
         let directory = tempfile::tempdir().expect("a directory");
         let journal = std::fs::File::create(directory.path().join("journal")).expect("a journal");
         let service = Service::new(
-            // No printer is named, and no network asked.
-            Box::new(Network::default()),
+            // No printer is named, and no address admitted.
+            Box::new(|_| false),
             Places {
                 printers: directory.path().join("printers"),
                 rights: directory.path().join("rights"),

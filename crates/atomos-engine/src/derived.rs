@@ -59,13 +59,14 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use atomos_accounts::{Database, group, passwd};
 use atomos_composition::{
-    Accounts, Attributes, Builder, Component, Derivation, Field, Intent, Interface, Name, Node,
-    Object, Package, PackageName, Reason, ResourceIdentity, ResourceKind,
+    Accounts, Attributes, Builder, Component, Derivation, Field, Intent, Interface, Node, Package,
+    Reason, ResourceIdentity, ResourceKind,
 };
 use atomos_config::schema::Config;
 use atomos_debian::status;
 use atomos_graph::Relation;
 use atomos_modulekit::rootfs::Rootfs;
+use atomos_objects::{Name, Object, PackageName};
 
 /// The module instance whose resources the declared accounts are.
 const USERS: &str = "users";

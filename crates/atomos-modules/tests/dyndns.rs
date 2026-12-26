@@ -370,3 +370,81 @@ fn systemd_analyze_scores_the_unit_under_its_ceiling() {
         eprintln!("{name}: {score}");
     }
 }
+
+#[test]
+fn a_block_without_a_way_to_the_address_plans_nothing() {
+    // The schema refuses it (`address_from` or an exposed network); a
+    // configuration made in a program without its reader is planned as no
+    // record kept, never as a unit with nothing to keep it by. Partition:
+    // the lack, beside the whole block's two steps.
+    use atomos_modulekit::material::Generated;
+    use atomos_modulekit::module::Module as _;
+    let planned = |config: &atomos_config::schema::Config| {
+        atomos_modules::dyndns::Dyndns
+            .steps(config, &Generated::default())
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+            .len()
+    };
+    let behind = common::assembled_case(BEHIND);
+    assert_eq!(planned(&behind), 2);
+    let mut nowhere = behind;
+    nowhere.dyndns.as_mut().expect("the block").address_from = None;
+    assert_eq!(planned(&nowhere), 0);
+}
+
+/// What the module answers to its own step for `source`, run on `image`.
+fn own_step_answered(
+    source: common::Case<'_>,
+    mut image: atomos_modulekit::rootfs::Rootfs,
+) -> Result<(), atomos_modulekit::module::Error> {
+    use atomos_modulekit::build::Build;
+    use atomos_modulekit::material::Generated;
+    use atomos_modulekit::module::Module as _;
+    let config = common::assembled_case(source);
+    let steps = atomos_modules::dyndns::Dyndns
+        .steps(&config, &Generated::default())
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let step = steps
+        .iter()
+        .find(|step| step.installs.is_empty())
+        .expect("the program's own step");
+    atomos_modules::dyndns::Dyndns.run(
+        step,
+        &mut Build {
+            image: &mut image,
+            sources: &Sources::new("/nonexistent"),
+            sandbox: &Recording::default(),
+            written: &atomos_modulekit::written::Written::default(),
+        },
+    )
+}
+
+#[test]
+fn a_file_the_tree_cannot_hold_fails_the_build_by_what_was_being_written() {
+    // Partition of where the tree refuses: /etc/atomos, where the settings
+    // go, and the keyring's table's directory, each a file. Oracle: the
+    // module's contract, the tree's error under what was being written.
+    let mut image = common::image();
+    image
+        .write("/etc/atomos", b"a file\n", 0o644)
+        .expect("written");
+    let refused = own_step_answered(KEYED, image).expect_err("no /etc/atomos");
+    assert_eq!(
+        refused.to_string(),
+        format!("{}: writing {SETTINGS}", atomos_modules::systemfile::ID)
+    );
+
+    let mut image = common::image();
+    image
+        .write("/etc/atomos/credentials.d", b"a file\n", 0o644)
+        .expect("written");
+    let refused = own_step_answered(KEYED, image).expect_err("no table's directory");
+    assert_eq!(
+        refused.to_string(),
+        "dyndns: its part of the keyring's table"
+    );
+    assert!(
+        own_step_answered(KEYED, common::image()).is_ok(),
+        "and on an image that holds them"
+    );
+}

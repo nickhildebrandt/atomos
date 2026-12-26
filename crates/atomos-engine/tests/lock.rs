@@ -518,6 +518,8 @@ fn mid_import(
 ) -> impl Fn(&str) -> Result<Vec<u8>, upstream::Unfetched> + Sync + '_ {
     let fetch = mirror_and_snapshot("trixie-updates.InRelease", "trixie.InRelease");
     move |url: &str| {
+        // Ordering: Relaxed -- a count whose own value is all that is read; no other data is
+        // published through it.
         if url.starts_with("https://snapshot.debian.org/archive/debian-security/")
             && url.ends_with("/dists/trixie-security/InRelease")
             && asked.fetch_add(1, Ordering::Relaxed) < unserved
@@ -535,6 +537,8 @@ fn a_lock_list_s_state_snapshot_debian_org_serves_after_a_while_is_waited_for() 
     let (heard, origin, _) =
         heard_waiting(&locking, &mid_import(3, &asked), Timeout::Start.duration())
             .expect("served after three waits");
+    // Ordering: Relaxed -- the count is read once the calls that made it have returned; no
+    // other data is published through it.
     assert_eq!(
         asked.load(Ordering::Relaxed),
         4,
@@ -544,6 +548,14 @@ fn a_lock_list_s_state_snapshot_debian_org_serves_after_a_while_is_waited_for() 
     assert!(matches!(origin, Origin::Pinned(_)), "{origin:?}");
 }
 
+/// Boundary of a patience of 30 ms, which is the subject: a lock list's
+/// state whose security suite snapshot.debian.org never serves is asked for
+/// after each pause until the patience is spent, then refused as not as
+/// locked. Oracle: the snapshot's patience (measurement 0101) and the lock
+/// list's contract. Nothing load can decide (§5d rule 45): the questions
+/// are counted, at least two -- the first pause is always taken -- and at
+/// most the six the pauses' sum allows, since a pause never ends sooner
+/// than asked and load only makes them fewer.
 #[test]
 fn a_lock_list_s_state_snapshot_debian_org_never_serves_is_refused_after_the_wait() {
     let locking = locked("trixie.InRelease", Mode::Kept);
@@ -556,6 +568,8 @@ fn a_lock_list_s_state_snapshot_debian_org_never_serves_is_refused_after_the_wai
     .expect_err("never served");
     // 1, 2, 4, 8 ms and the 15 left of the 30: six questions at most -- a
     // busy machine sleeps longer than asked, and asks fewer.
+    // Ordering: Relaxed -- the count is read once the calls that made it have returned; no
+    // other data is published through it.
     assert!(
         (2..=6).contains(&asked.load(Ordering::Relaxed)),
         "{asked:?}"
@@ -625,6 +639,7 @@ fn a_suite_signed_again_since_the_lock_list_is_recorded_as_the_lock_list_names_i
     assert_eq!(heard.asked.state(), locking.lock.state());
 }
 
+/// Verifies: REQ-SIGN-32. Technique: partition. Oracle: specification.
 #[test]
 fn a_lock_list_the_archive_moved_on_from_is_taken_from_snapshot_debian_org_and_said() {
     let log = atomos_testkit::heard::listen();
@@ -1147,6 +1162,7 @@ fn office_downloading() -> Lock {
     ])
 }
 
+/// Verifies: REQ-SIGN-30. Technique: partition. Oracle: specification.
 #[test]
 fn a_download_is_a_line_of_its_own_between_the_release_files_and_the_packages() {
     let lock = office_downloading();

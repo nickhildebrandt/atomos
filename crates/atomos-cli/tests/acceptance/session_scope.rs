@@ -21,17 +21,17 @@
 )]
 
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use atomos_qemu::machine::{self, Display};
-use atomos_testkit::qemu::{Machine, NETWORK_CARD, booted_from, card, described, plain};
+use atomos_testkit::qemu::{Machine, NETWORK_CARD, asked, booted_from, card, described, plain};
 use atomos_testkit::served::Served;
 use atomos_testkit::timeout::Timeout;
 
-use super::booted::{it_handed_over, tail};
+use super::booted::{it_handed_over, reported_at, tail};
 use super::building::{Starting, around, build_for_with_its_compositor, enrolled_firmware, output};
-use super::kept::with_ssh_forwarded;
+use super::kept::{SSHD_STARTED, said_when, with_ssh_forwarded};
 use super::kiosk::{KIOSK_PAGE, PAGE};
+use super::kiosk_session::CONNECTED;
 use super::login::logged_in_as;
 use crate::common::fixtures::{
     KIOSK_CONFIGURATION, ROOT_OVER_SSH, edited, lobby_kiosk_reached_as_root,
@@ -98,7 +98,7 @@ pub(crate) fn a_kiosk_to_log_in_to(at: &Path) -> Kiosk {
         configuration.to_str().expect("a path that is text"),
         &format!(
             "hostname: kiosk01\nnetworks:\n  - network: office\n    socket: \
-             {NETWORK_CARD}\n    tagged: false\n"
+           {NETWORK_CARD}\n    tagged: false\n"
         ),
     );
     assert_eq!(&image[..2], b"MZ", "what came out is a PE image");
@@ -112,14 +112,14 @@ pub(crate) fn a_kiosk_to_log_in_to(at: &Path) -> Kiosk {
                 disks: vec![booted_from(&disk)],
                 cards: vec![card(NETWORK_CARD, None, network)],
                 display: Display::for_screen(true),
+                // Its daemon's line, which its answers come back on.
+                ports: vec![asked(at)],
                 ..described(at)
             },
         )
     });
-    let said = plain(&machine.until(
-        &["TESTD summary", "Reached target multi-user.target"],
-        Timeout::Boot.duration(),
-    ));
+    reported_at(&machine, 0, Timeout::Boot);
+    let said = plain(&machine.until(&["Reached target multi-user.target"], Timeout::Boot));
     it_handed_over(&said);
 
     let kiosk = Kiosk {
@@ -128,44 +128,36 @@ pub(crate) fn a_kiosk_to_log_in_to(at: &Path) -> Kiosk {
         port,
         root: at.join("keys/ssh-root"),
     };
-    let until = std::time::Instant::now() + Timeout::Boot.duration();
-    while !logged_in_as("root", kiosk.port, &kiosk.root, "true").0 {
-        assert!(
-            std::time::Instant::now() < until,
-            "root could not log in:\n{}",
-            tail(&plain(&kiosk.machine.said()))
-        );
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): root's login over ssh after the boot, asked again every three seconds; the event it should wait on instead: sshd's readiness as the guest says it -- `Started ssh.service`, its unit's READY=1, on the serial console (the serial log's growth, told by inotify's IN_MODIFY on the file QEMU writes the console to, each growth read once) -- after which the login is asked once"
-        )]
-        std::thread::sleep(Duration::from_secs(3));
-    }
-    let until = std::time::Instant::now() + Timeout::Boot.duration();
-    loop {
-        let state = kiosk.as_root(&format!(
-            "echo \"$(systemctl is-active {UNIT})\" \
-             \"$(loginctl show-user {ACCOUNT} -p Sessions --value 2>/dev/null | wc -w)\" \
-             \"$(cat /proc/[0-9]*/comm 2>/dev/null | grep -c '^chromium$')\""
-        ));
-        let words: Vec<&str> = state.split_whitespace().collect();
-        if let ["active", sessions, browsers] = words[..]
-            && sessions != "0"
-            && browsers != "0"
-        {
-            break;
-        }
-        assert!(
-            std::time::Instant::now() < until,
-            "the kiosk is not running (unit, sessions, chromium processes): {state}\n{}",
-            tail(&plain(&kiosk.machine.said()))
-        );
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the kiosk running -- its unit active, the account's session, a chromium process -- asked again over ssh every two seconds; the event it should wait on instead: the unit's start and logind's SessionNew for the account on the system bus, watched by one `busctl monitor` over a single ssh session"
-        )]
-        std::thread::sleep(Duration::from_secs(2));
-    }
+    // Root asked once sshd is ready, and the kiosk running, each as the
+    // machine says it on its console: its unit started, logind's session of
+    // its account, and Chromium connected to the compositor. Then what runs
+    // is read once.
+    let started = format!("Started {UNIT}");
+    let session = format!(" of user {ACCOUNT}.");
+    said_when(
+        &kiosk.machine,
+        &format!("{SSHD_STARTED:?}, {started:?}, logind's session of {ACCOUNT} and {CONNECTED:?}"),
+        Timeout::Boot,
+        |said| {
+            [SSHD_STARTED, &started, CONNECTED]
+                .iter()
+                .all(|line| said.contains(line))
+                && said
+                    .lines()
+                    .any(|line| line.contains("New session ") && line.ends_with(&session))
+        },
+    );
+    let state = kiosk.as_root(&format!(
+        "echo \"$(systemctl is-active {UNIT})\" \
+       \"$(loginctl show-user {ACCOUNT} -p Sessions --value 2>/dev/null | wc -w)\" \
+       \"$(cat /proc/[0-9]*/comm 2>/dev/null | grep -c '^chromium$')\""
+    ));
+    let words: Vec<&str> = state.split_whitespace().collect();
+    assert!(
+        matches!(words[..], ["active", sessions, browsers] if sessions != "0" && browsers != "0"),
+        "the kiosk is not running (unit, sessions, chromium processes): {state}\n{}",
+        tail(&plain(&kiosk.machine.said()))
+    );
     kiosk
 }
 
@@ -228,15 +220,15 @@ pub(crate) fn read_out(at: &Path) -> PathBuf {
 
     println!(
         "{READ} names: unit {UNIT}, MainPID {main}, unit cgroup {unit_cgroup}, account \
-         {ACCOUNT} uid {uid} gid {gid}, its sessions {sessions}, the kiosk's session \
-         {session}, scope {scope}, scope cgroup \
-         {scope_cgroup}, LEADER {leader}, LEADER == MainPID: {}",
+       {ACCOUNT} uid {uid} gid {gid}, its sessions {sessions}, the kiosk's session \
+       {session}, scope {scope}, scope cgroup \
+       {scope_cgroup}, LEADER {leader}, LEADER == MainPID: {}",
         leader == main
     );
     let said = kiosk.as_root(&format!(
         "READ='{READ}' UNIT={UNIT} MAIN={main} UNIT_CG='{unit_cgroup}' SESSION={session} \
-         SESSIONS='{sessions}' ACCOUNT_UID={uid} ACCOUNT_GID={gid} SCOPE={scope} SCOPE_CG='{scope_cgroup}'; \
-         export READ UNIT MAIN UNIT_CG SESSION SESSIONS ACCOUNT_UID ACCOUNT_GID SCOPE SCOPE_CG; {READOUT}"
+       SESSIONS='{sessions}' ACCOUNT_UID={uid} ACCOUNT_GID={gid} SCOPE={scope} SCOPE_CG='{scope_cgroup}'; \
+       export READ UNIT MAIN UNIT_CG SESSION SESSIONS ACCOUNT_UID ACCOUNT_GID SCOPE SCOPE_CG; {READOUT}"
     ));
     println!("{said}");
 

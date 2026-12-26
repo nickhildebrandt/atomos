@@ -26,6 +26,7 @@ use atomos_cryptography::tls::admission::Asked;
 use atomos_cryptography::tls::{self, Identity, Pin, Pinned, Uninterrupted};
 use atomos_image::disk;
 use atomos_syscall_process::replacement::{Existing, Name, moved};
+use atomos_testkit::port::Port;
 use atomos_testkit::run;
 use atomos_testkit::timeout::Timeout;
 use atomos_update::machine::Restart;
@@ -137,6 +138,7 @@ fn served(machine: &Machine, update: &Update) -> Served {
     }
 }
 
+/// Verifies: REQ-UPDATE-130, REQ-UPDATE-38. Technique: scenario. Oracle: specification.
 #[test]
 fn a_pushed_version_is_written_into_the_free_slot_and_the_verdict_said() {
     let machine = Machine::new(None);
@@ -190,23 +192,22 @@ fn a_pushed_version_is_written_into_the_free_slot_and_the_verdict_said() {
     );
 }
 
-/// Requirement: decision 0098 as amended 2026-12-23 -- a version written
+/// Verifies: REQ-UPDATE-45, REQ-UPDATE-130. Technique: fault-injection (the units'
+/// runtime directory refusing a file). Oracle: specification (decision 0098, and the
+/// verdict's own words).
+///
+/// Decision 0098 as amended 2026-12-23 -- a version written
 /// whose reason to start the machine again cannot be left is no success:
 /// the machine would not start into it, which the administrator's command
-/// is told, and the unit fails. Technique: fault injection -- the units'
-/// runtime directory gone. Oracle: decision 0098, and the verdict's own
-/// words.
+/// is told, and the unit fails.
 #[test]
 fn a_version_written_whose_reason_to_restart_cannot_be_left_fails_and_says_so() {
     let machine = Machine::new(None);
     let update = Update::of(NEWER, &machine.key);
     // Its directory there, and no file to be made in it.
     let restart_mode = |mode| {
-        std::fs::set_permissions(
-            machine.path(atomos_update::machine::RESTART),
-            std::os::unix::fs::PermissionsExt::from_mode(mode),
-        )
-        .expect("set");
+        atomos_testkit::mode::set(machine.path(atomos_update::machine::RESTART), mode)
+            .expect("set");
     };
     restart_mode(0o500);
     let (status, verdict) = pushed(&machine, "b", served(&machine, &update));
@@ -218,7 +219,7 @@ fn a_version_written_whose_reason_to_restart_cannot_be_left_fails_and_says_so() 
     assert!(
         said.starts_with(&format!(
             "{NEWER} is written and in place, and the machine is not started again into it -- \
-             writing "
+           writing "
         )) && said.ends_with(&format!("so it starts {NEWER} at its next start alone")),
         "{said}"
     );
@@ -226,13 +227,15 @@ fn a_version_written_whose_reason_to_restart_cannot_be_left_fails_and_says_so() 
     assert_eq!(&system[..update.system.len()], update.system.as_slice());
 }
 
-/// Requirement: decisions 0067 and 0098 as amended 2026-12-23 -- a push
+/// Verifies: REQ-UPDATE-45, REQ-UPDATE-130. Technique: fault-injection (the units'
+/// runtime directory gone). Oracle: specification (decision 0067, and the verdict's own
+/// words).
+///
+/// Decisions 0067 and 0098 as amended 2026-12-23 -- a push
 /// decides whether the machine starts again only once the reasons earlier
 /// runs left are taken away; where they cannot be, it decides nothing,
 /// writes nothing, and fails, so that no reason it did not leave starts the
-/// machine again on its success. Technique: fault injection -- the units'
-/// runtime directory gone. Oracle: decision 0067, and the verdict's own
-/// words.
+/// machine again on its success.
 #[test]
 fn a_push_whose_earlier_reasons_to_restart_cannot_be_taken_away_writes_nothing_and_fails() {
     let machine = Machine::new(None);
@@ -246,7 +249,7 @@ fn a_push_whose_earlier_reasons_to_restart_cannot_be_taken_away_writes_nothing_a
     assert!(
         said.ends_with(
             ": a reason to start the machine again an earlier run left is not taken away, so \
-             this run decides nothing and fails"
+           this run decides nothing and fails"
         ),
         "{said}"
     );
@@ -254,6 +257,8 @@ fn a_push_whose_earlier_reasons_to_restart_cannot_be_taken_away_writes_nothing_a
     assert_ne!(&system[..update.system.len()], update.system.as_slice());
 }
 
+/// Verifies: REQ-UPDATE-95, REQ-UPDATE-96, REQ-UPDATE-130. Technique: partition.
+/// Oracle: specification.
 #[test]
 fn a_push_the_velocity_brake_holds_is_refused_and_nothing_is_written() {
     // A version that admits a second administrator to a machine of one:
@@ -296,15 +301,16 @@ fn needing(machine: &Machine, version: &str, memory: u64) -> Update {
     update
 }
 
-/// Requirement: decision 0099, amended 2026-12-23 -- a version that needs
-/// more of the machine than its hardware has is refused before anything of
-/// it is written; a machine whose hardware was not recorded, or whose
-/// record does not read, is held to nothing it has: a version that needs
-/// anything of it is refused, and one that needs nothing written; a record
-/// that lacks what the version needs is the machine as read, and the
-/// version refused. Technique: partition over the record (as read, absent,
-/// unread, misread) and the version's needs (within it, beyond it, none).
-/// Oracle: decision 0099, and the verdict the administrator's command reads.
+/// Verifies: REQ-UPDATE-147, REQ-UPDATE-148. Technique: partition (the record as read,
+/// absent, unread, misread; the version's needs within it, beyond it, none).
+/// Oracle: specification (decision 0099, and the verdict the administrator's command reads).
+///
+/// Decision 0099, amended 2026-12-23 -- a version that needs more of the
+/// machine than its hardware has is refused before anything of it is
+/// written; a machine whose hardware was not recorded, or whose record does
+/// not read, is held to nothing it has: a version that needs anything of it
+/// is refused, and one that needs nothing written; a record that lacks what
+/// the version needs is the machine as read, and the version refused.
 #[test]
 fn a_version_this_machine_cannot_carry_is_refused_before_anything_is_written() {
     let record = format!(
@@ -494,7 +500,6 @@ fn approval_of(
             version,
             declared: &update.manifest.declared,
         },
-        &[],
     );
     atomos_brake::approval::Approval {
         project: "office".to_owned(),
@@ -525,8 +530,13 @@ fn shown_alerts_first_and_exposed(machine: &Machine, statement: [u8; 32]) {
         text.contains(&format!("`atomos approve {}`", hex::encode(statement))),
         "{text}"
     );
+    // Both said, the alert first: `None` is less than any `Some`, so the
+    // two places are compared only where both are there.
     assert!(
-        text.find("ALERT") < text.find("publications: at most"),
+        matches!(
+            (text.find("ALERT"), text.find("publications: at most")),
+            (Some(alert), Some(limits)) if alert < limits
+        ),
         "{text}"
     );
     machine.sensed("6f1c2e0a9b4d4c7e8a352d0b9e7f41c6", Some(60_000));
@@ -552,15 +562,17 @@ fn shown_alerts_first_and_exposed(machine: &Machine, statement: [u8; 32]) {
     );
 }
 
-/// Requirement: decision 0097 -- a push the velocity brake passes is
+/// Verifies: REQ-UPDATE-95, REQ-UPDATE-96, REQ-UPDATE-102, REQ-UPDATE-112, REQ-UPDATE-130.
+/// Technique: state-transition (a publish's verdicts across pushes, with the ledger and the
+/// limits each unread once). Oracle: specification (decision 0097, and the verdicts and
+/// statuses of decision 0098).
+///
+/// Decision 0097 -- a push the velocity brake passes is
 /// written, counted; one that wants a consent is refused at every push
 /// until an approval gives it, as nothing is wrong with the machine, and
 /// one the brake cannot judge fails the writer's unit; `brake` shows the
 /// ledger, alerts first, `brake metrics` exposes it, and `brake anchor`
-/// says the count the anchor's units raise the TPM's counter to. Technique:
-/// state transition over a publish's verdicts across pushes, with the
-/// ledger and the limits each unread once. Oracle: decision 0097, and the
-/// verdicts and statuses of decision 0098.
+/// says the count the anchor's units raise the TPM's counter to.
 #[test]
 fn the_velocity_brake_s_verdicts_are_said_and_exit_as_the_writer_s_unit_expects() {
     let machine = Machine::new(None);
@@ -616,8 +628,9 @@ fn the_velocity_brake_s_verdicts_are_said_and_exit_as_the_writer_s_unit_expects(
     held(approved(Some(&machine.key)));
     shown_alerts_first_and_exposed(&machine, statement);
     // A ledger that does not read: shown as such and left as it is by a
-    // reader; begun anew by the writer, said at the highest priority, and
-    // every act held -- released by the recovery key.
+    // reader; begun anew by the writer, said at the highest priority; the
+    // second administrator still wants the recovery key, and it releases
+    // it.
     let ledger = machine.path(&format!("efi/{}", atomos_update::esp::LEDGER));
     std::fs::write(&ledger, "not a ledger\n").expect("spoilt");
     assert_eq!(shown(&machine, &["brake"]).0, 1, "unread, shown");
@@ -665,12 +678,14 @@ fn the_velocity_brake_s_verdicts_are_said_and_exit_as_the_writer_s_unit_expects(
     );
 }
 
+/// Verifies: REQ-SIGN-105, REQ-UPDATE-130. Technique: state-transition.
+/// Oracle: specification.
 #[test]
 fn nothing_is_judged_by_a_clock_not_set_and_the_clock_is_asked_as_each_push_arrives() {
     // Decision 0098: the kernel does not say the clock is set as the push
     // arrives -- it is refused before anything of it is asked or judged,
-    // and nothing is written. Technique: state transition, the clock unset
-    // then set on one machine. Oracle: the verdict and the slot's bytes.
+    // and nothing is written. The clock is unset, then set, on one machine;
+    // the verdict and the slot's bytes are asserted.
     let machine = Machine::new(None);
     let unset = Context {
         clocks: common::clocks(false),
@@ -700,6 +715,8 @@ fn nothing_is_judged_by_a_clock_not_set_and_the_clock_is_asked_as_each_push_arri
     );
 }
 
+/// Verifies: REQ-SIGN-96, REQ-UPDATE-13, REQ-UPDATE-130. Technique: partition.
+/// Oracle: specification.
 #[test]
 fn a_version_for_another_machine_or_into_the_running_slot_is_refused() {
     let machine = Machine::new(None);
@@ -733,6 +750,8 @@ fn a_version_for_another_machine_or_into_the_running_slot_is_refused() {
     );
 }
 
+/// Verifies: REQ-UPDATE-129, REQ-UPDATE-17, REQ-UPDATE-130. Technique: fault-injection.
+/// Oracle: specification.
 #[test]
 fn a_push_cut_short_clears_what_it_wrote_and_is_taken_again_at_once() {
     let machine = Machine::new(None);
@@ -973,6 +992,7 @@ fn writer_of_b(machine: &Machine) -> std::thread::JoinHandle<u8> {
     })
 }
 
+/// Verifies: REQ-UPDATE-137, REQ-SIGN-120. Technique: scenario. Oracle: specification.
 #[test]
 fn a_version_pushed_through_the_receiver_is_written_and_its_verdict_said() {
     let machine = Machine::new(None);
@@ -1003,6 +1023,7 @@ fn a_version_pushed_through_the_receiver_is_written_and_its_verdict_said() {
     assert_eq!(&verity[..update.verity.len()], update.verity.as_slice());
 }
 
+/// Verifies: REQ-UPDATE-137. Technique: scenario. Oracle: specification.
 #[test]
 fn the_receiver_carries_the_report_back_whole() {
     let machine = Machine::new(None);
@@ -1040,6 +1061,8 @@ fn the_receiver_carries_the_report_back_whole() {
     );
 }
 
+/// Verifies: REQ-SIGN-120, REQ-SIGN-121, REQ-SIGN-122, REQ-UPDATE-131. Technique: partition.
+/// Oracle: specification.
 #[test]
 fn a_stranger_another_machine_s_certificate_and_an_impostor_are_refused_before_any_byte_is_read() {
     // No writer listens and no report: a receiver that read a byte of the
@@ -1082,6 +1105,7 @@ fn a_stranger_another_machine_s_certificate_and_an_impostor_are_refused_before_a
     assert!(matches!(made, Err(tls::Error::Impostor { .. })), "{made:?}");
 }
 
+/// Verifies: REQ-UPDATE-136, REQ-UPDATE-131. Technique: partition. Oracle: specification.
 #[test]
 fn a_connection_that_says_nothing_is_refused_before_anything_of_the_machine_s_is_read() {
     // A machine at fault in every way -- no settings, no key: a receiver
@@ -1103,6 +1127,7 @@ fn a_connection_that_says_nothing_is_refused_before_anything_of_the_machine_s_is
     drop(client);
 }
 
+/// Verifies: REQ-UPDATE-131. Technique: fault-injection. Oracle: specification.
 #[test]
 fn a_receiver_whose_machine_is_at_fault_fails() {
     let machine = Machine::new(None);
@@ -1162,6 +1187,7 @@ fn a_receiver_at_fault_ends_the_connection_without_the_closure() {
     }
 }
 
+/// Verifies: REQ-UPDATE-7. Technique: partition. Oracle: specification.
 #[test]
 fn the_receiver_is_started_by_its_unit_alone() {
     let machine = Machine::new(None);
@@ -1174,6 +1200,7 @@ fn the_receiver_is_started_by_its_unit_alone() {
     assert_eq!(status, 1);
 }
 
+/// Verifies: REQ-UPDATE-7, REQ-UPDATE-130. Technique: scenario. Oracle: specification.
 #[test]
 fn started_by_systemd_the_program_takes_its_connection_from_its_standard_input() {
     let program = env!("CARGO_BIN_EXE_atomos-update");
@@ -1182,8 +1209,8 @@ fn started_by_systemd_the_program_takes_its_connection_from_its_standard_input()
     // settings it reads first are not there, and it fails.
     let receiving = Receiving::new();
     let listener = TcpListener::bind("127.0.0.1:0").expect("bound");
-    let mut client =
-        TcpStream::connect(listener.local_addr().expect("an address")).expect("connected");
+    let bound = Port::of_listener(&listener).expect("its port");
+    let mut client = TcpStream::connect(bound.address()).expect("connected");
     // The first byte of a hello: what it reads before anything of the
     // machine's.
     client.write_all(&[22]).expect("said");
@@ -1200,7 +1227,7 @@ fn started_by_systemd_the_program_takes_its_connection_from_its_standard_input()
         run::ended(&child, Timeout::Answer).expect("its end waited for"),
         "the receiver did not end"
     );
-    let status = child.wait().expect("its status");
+    let status = run::reaped(&mut child, Timeout::Answer).expect("its status");
     drop(client);
     assert_eq!(status.code(), Some(1));
     // As a push's writer, its connection its standard input: on this
@@ -1227,7 +1254,10 @@ fn started_by_systemd_the_program_takes_its_connection_from_its_standard_input()
     BufReader::new(administrator)
         .read_to_string(&mut said)
         .expect("read");
-    let status = child.wait_with_output().expect("ended").status.code();
+    let status = atomos_testkit::run::finished(child, Timeout::Answer)
+        .expect("ended")
+        .status
+        .code();
     assert_eq!(status, Some(1));
     assert!(
         said.starts_with("failed ") && said.contains("is not taken away"),
@@ -1235,6 +1265,7 @@ fn started_by_systemd_the_program_takes_its_connection_from_its_standard_input()
     );
 }
 
+/// Verifies: REQ-UPDATE-131. Technique: fault-injection. Oracle: specification.
 #[test]
 fn a_connection_that_ends_before_the_report_or_the_verdict_is_no_fault_of_the_machine_s() {
     let machine = Machine::new(None);
@@ -1291,6 +1322,7 @@ fn a_connection_that_ends_before_the_report_or_the_verdict_is_no_fault_of_the_ma
     assert_eq!(status, 0);
 }
 
+/// Verifies: REQ-UPDATE-130. Technique: fault-injection. Oracle: specification.
 #[test]
 fn a_push_the_machine_cannot_write_is_its_fault_and_said_failed() {
     // The free slot's partition gone: nothing the administrator can mend,

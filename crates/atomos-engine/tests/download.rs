@@ -204,6 +204,7 @@ fn locking(lock: Lock, mode: Mode) -> Locking {
     }
 }
 
+/// Verifies: REQ-SIGN-30. Technique: partition. Oracle: specification.
 #[test]
 fn a_download_the_lock_list_pins_is_taken_as_it_is_and_nothing_is_asked() {
     // The line a pin taken says is formatted only where something listens.
@@ -256,6 +257,7 @@ fn a_download_the_lock_list_pins_is_taken_as_it_is_and_nothing_is_asked() {
     );
 }
 
+/// Verifies: REQ-SIGN-30. Technique: scenario. Oracle: specification.
 #[test]
 fn a_build_that_keeps_the_lock_list_fetches_this_month_s_file_and_pins_and_keeps_it() {
     let published = Published::start();
@@ -368,8 +370,8 @@ fn a_download_posted_in_neither_month_or_refused_otherwise_fails_the_build_namin
         refused(),
         Err(format!(
             "the download dbip-country-lite of geography is published at none of {} and {}: \
-             each answered that it has not got it (404 or 410) -- the publisher has posted \
-             nothing there yet, or has moved it",
+           each answered that it has not got it (404 or 410) -- the publisher has posted \
+           nothing there yet, or has moved it",
             wanted.address("2026-12"),
             wanted.address("2026-11")
         ))
@@ -416,7 +418,7 @@ fn a_download_larger_than_its_module_takes_is_refused_and_not_kept() {
         refused,
         Err(format!(
             "the download dbip-country-lite of geography, at {}, is larger than the 4 bytes its \
-             module takes",
+           module takes",
             wanted.address("2026-12")
         ))
     );
@@ -435,6 +437,7 @@ fn a_download_larger_than_its_module_takes_is_refused_and_not_kept() {
     );
 }
 
+/// Verifies: REQ-SIGN-30. Technique: decision-table. Oracle: specification.
 #[test]
 fn a_build_held_to_the_lock_list_refuses_a_step_whose_download_it_does_not_pin() {
     let published = Published::start();
@@ -456,12 +459,12 @@ fn a_build_held_to_the_lock_list_refuses_a_step_whose_download_it_does_not_pin()
         .map_err(|error| atomos_error::said(&error))
     };
     let mends = ": a build held to it (--locked) fetches nothing it does not pin for the image. \
-                 `atomos build` without --locked, or `atomos lock update`, pins it";
+               `atomos build` without --locked, or `atomos lock update`, pins it";
     assert_eq!(
         refused(Lock::default()),
         Err(format!(
             "not as locked: step \"Place the countries\" of geography downloads \
-             dbip-country-lite, which the lock list does not pin{mends}"
+           dbip-country-lite, which the lock list does not pin{mends}"
         ))
     );
     let pin = pin_of(&wanted, "2026-11", b"FR");
@@ -469,7 +472,7 @@ fn a_build_held_to_the_lock_list_refuses_a_step_whose_download_it_does_not_pin()
         refused(pinning(&pin, &["ap", "nas"])),
         Err(format!(
             "not as locked: step \"Place the countries\" of geography downloads \
-             dbip-country-lite, which the lock list pins for ap, nas and not for gw{mends}"
+           dbip-country-lite, which the lock list pins for ap, nas and not for gw{mends}"
         ))
     );
     let elsewhere = Pin {
@@ -480,8 +483,8 @@ fn a_build_held_to_the_lock_list_refuses_a_step_whose_download_it_does_not_pin()
         refused(pinning(&elsewhere, &["gw"])),
         Err(format!(
             "not as locked: step \"Place the countries\" of geography downloads \
-             dbip-country-lite, which the lock list pins at {}, an address its module does not \
-             ask for{mends}",
+           dbip-country-lite, which the lock list pins at {}, an address its module does not \
+           ask for{mends}",
             elsewhere.url
         ))
     );
@@ -497,7 +500,7 @@ fn a_build_held_to_the_lock_list_refuses_a_step_whose_download_it_does_not_pin()
         atomos_error::said(&unused),
         format!(
             "not as locked: the lock list pins the download dbip-country-lite, {} with the \
-             SHA-256 {} for gw, which no step of the image downloads",
+           SHA-256 {} for gw, which no step of the image downloads",
             pin.url, pin.sha256
         )
     );
@@ -516,6 +519,7 @@ fn a_build_held_to_the_lock_list_refuses_a_step_whose_download_it_does_not_pin()
     );
 }
 
+/// Verifies: REQ-SIGN-30. Technique: partition. Oracle: specification.
 #[test]
 fn a_pin_at_an_address_the_module_no_longer_wants_is_fetched_again_by_a_build_that_keeps_it() {
     let published = Published::start();
@@ -667,8 +671,8 @@ fn a_release_its_module_pins_is_fetched_and_locked_at_that_sha_256_alone() {
         refused,
         Err(format!(
             "the download dbip-country-lite of geography, at {}, has the SHA-256 {}, where its \
-             module pins the release it names there as {reviewed}: the publisher serves another \
-             file at that address than the one reviewed",
+           module pins the release it names there as {reviewed}: the publisher serves another \
+           file at that address than the one reviewed",
             wanted.template,
             common::sha256(b"replaced")
         ))
@@ -706,9 +710,9 @@ fn a_release_its_module_pins_is_fetched_and_locked_at_that_sha_256_alone() {
         held,
         Err(format!(
             "not as locked: step \"Place the countries\" of geography downloads \
-             dbip-country-lite, which the lock list pins with the SHA-256 {}, which is not the \
-             release its module pins: a build held to it (--locked) fetches nothing it does not \
-             pin for the image. `atomos build` without --locked, or `atomos lock update`, pins it",
+           dbip-country-lite, which the lock list pins with the SHA-256 {}, which is not the \
+           release its module pins: a build held to it (--locked) fetches nothing it does not \
+           pin for the image. `atomos build` without --locked, or `atomos lock update`, pins it",
             replaced.sha256
         ))
     );
@@ -872,6 +876,7 @@ fn ran(
     Ok(image.read(PLACED).map_or_else(Vec::new, <[u8]>::to_vec))
 }
 
+/// Verifies: REQ-SIGN-30. Technique: partition, fault-injection. Oracle: specification.
 #[test]
 fn a_step_is_given_its_download_from_the_store_or_fetched_again_and_held_to_its_pin() {
     let published = Published::start();
@@ -942,14 +947,14 @@ fn a_step_is_given_its_download_from_the_store_or_fetched_again_and_held_to_its_
         ran(&pinned(&pin), wanted, wanted.name, None),
         Err(format!(
             "{step}: this build gives no step a download, and this one asks for \
-             dbip-country-lite"
+           dbip-country-lite"
         ))
     );
     assert_eq!(
         ran(&plan, wanted, wanted.name, Some(&fetching)),
         Err(format!(
             "{step}: the download dbip-country-lite is pinned to no file: a build pins every \
-             download before it keys a step, and this step was planned without ({})",
+           download before it keys a step, and this step was planned without ({})",
             wanted.unresolved()
         ))
     );
@@ -957,19 +962,20 @@ fn a_step_is_given_its_download_from_the_store_or_fetched_again_and_held_to_its_
         ran(&pinned(&pin), wanted, "dbip-city-lite", Some(&fetching)),
         Err(
             "step 1 of 1, \"Place the countries\": geography: the download dbip-city-lite: the \
-             step downloads nothing named dbip-city-lite: what a step downloads it says \
-             (`Step::downloading`), and it is given nothing else"
+           step downloads nothing named dbip-city-lite: what a step downloads it says \
+           (`Step::downloading`), and it is given nothing else"
                 .to_owned()
         )
     );
 }
 
+/// Verifies: REQ-SIGN-29, REQ-SIGN-30. Technique: state-transition, fault-injection.
+/// Oracle: specification (the pin).
 #[test]
 fn a_pinned_download_kept_is_given_to_a_fresh_build_and_one_damaged_is_fetched_again() {
-    // Requirement: Q-307 -- every download from the one cache, `--fresh`
-    // included, checked on every read and fetched again if broken.
-    // Technique: state transition (kept, fresh, damaged) and fault
-    // injection. Oracle: the pin.
+    // Q-307 -- every download from the one cache, `--fresh`
+    // included, checked on every read and fetched again if broken: kept,
+    // fresh, damaged.
     let published = Published::start();
     posted(&published, "2026-10", b"DE,1.0.0.0\n");
     let wanted = countries(&published, 1 << 20);
@@ -1027,7 +1033,6 @@ fn a_pinned_download_kept_is_given_to_a_fresh_build_and_one_damaged_is_fetched_a
 
 #[test]
 fn a_download_that_cannot_be_kept_is_pinned_all_the_same_and_said() {
-    use std::os::unix::fs::PermissionsExt as _;
     let log = atomos_testkit::heard::listen();
     let published = Published::start();
     posted(&published, "2026-12", b"DE");
@@ -1037,7 +1042,7 @@ fn a_download_that_cannot_be_kept_is_pinned_all_the_same_and_said() {
     let cache = common::cache(directory.path());
     let blobs = directory.path().join(atomos_engine::store::BLOBS);
     std::fs::create_dir_all(&blobs).expect("its place");
-    std::fs::set_permissions(&blobs, std::fs::Permissions::from_mode(0o500)).expect("read-only");
+    atomos_testkit::mode::set(&blobs, 0o500).expect("read-only");
     let fetch = from(&published);
     let fetching = Fetching {
         cache: &cache,
@@ -1057,8 +1062,7 @@ fn a_download_that_cannot_be_kept_is_pinned_all_the_same_and_said() {
             .any(|line| line.starts_with(&start) && line.contains("Permission denied")),
         "{heard:?}"
     );
-    std::fs::set_permissions(&blobs, std::fs::Permissions::from_mode(0o700))
-        .expect("its own again, to be removed");
+    atomos_testkit::mode::set(&blobs, 0o700).expect("its own again, to be removed");
 }
 
 /// A module whose steps -- two at most -- download `wanted`, a step each,
@@ -1130,7 +1134,7 @@ fn a_download_named_or_addressed_amiss_or_one_name_for_two_files_is_refused_by_t
         }]),
         planning(
             "which is an address that is not https://, or holds white space or a control \
-             character"
+           character"
         )
     );
     assert_eq!(
@@ -1143,8 +1147,8 @@ fn a_download_named_or_addressed_amiss_or_one_name_for_two_files_is_refused_by_t
         ]),
         planning(
             "which geography wants as well, at \
-             https://download.db-ip.com/free/dbip-country-lite-{month}.csv.gz of at most 1048576 \
-             bytes: one name is one file"
+           https://download.db-ip.com/free/dbip-country-lite-{month}.csv.gz of at most 1048576 \
+           bytes: one name is one file"
         )
     );
 }

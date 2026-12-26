@@ -1008,20 +1008,34 @@ fn fcitx5_started(socket: UnixStream, home: &Path) -> std::process::Child {
 }
 
 /// The world turned until `until` holds of its compositor, or fcitx5's
-/// bound has passed and the test fails with what fcitx5 said.
+/// bound has passed and the test fails with what fcitx5 said: turned once,
+/// and again each time a client wrote to the display -- its descriptor,
+/// which every client's socket makes readable (`Display::as_fd`), polled
+/// with the bound left ([`atomos_testkit::polled::within`]).
 fn turned_until(world: &mut World<Typist>, home: &Path, until: &dyn Fn(&Typist) -> bool) {
+    use atomos_syscall::event::{PollFd, PollFlags, poll};
     let deadline = std::time::Instant::now() + Timeout::Start.duration();
+    world.pump();
     while !until(&world.server) {
+        // A client that keeps writing ends the wait at its bound all the
+        // same.
         assert!(
             std::time::Instant::now() < deadline,
+            "fcitx5 did not answer in time; it said:\n{}",
+            std::fs::read_to_string(home.join("fcitx5.log")).unwrap_or_default()
+        );
+        let written = atomos_testkit::polled::within(deadline, |left| {
+            poll(
+                &mut [PollFd::new(&world.display, PollFlags::IN)],
+                Some(left),
+            )
+        })
+        .unwrap_or_else(|error| panic!("the display polled: {}", atomos_error::said(&error)));
+        assert!(
+            written > 0,
             "fcitx5 did not answer; it said:\n{}",
             std::fs::read_to_string(home.join("fcitx5.log")).unwrap_or_default()
         );
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): fcitx5's answer, the world turned every 10 ms; the event it should wait on instead: the world's display socket readable, polled with the remaining bound"
-        )]
-        std::thread::sleep(std::time::Duration::from_millis(10));
         world.pump();
     }
 }
@@ -1060,8 +1074,7 @@ fn fcitx5_composes_dead_keys_and_a_compose_sequence_over_the_input_method() {
     turned_until(&mut world, home.path(), &|server| {
         commits(server) == 3 && server.keys.len() >= 4
     });
-    let _ = fcitx5.kill();
-    let _ = fcitx5.wait();
+    atomos_testkit::run::stopped(&mut fcitx5);
     // What composes nothing comes back through its virtual keyboard, of the
     // seat's keymap; a key it composed with -- its release too -- does not.
     assert_eq!(world.server.refused, 0);

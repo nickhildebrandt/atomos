@@ -5,14 +5,13 @@
 //! one device, local sockets alone -- asked a question on a booted machine
 //! and answering it from the serial line.
 
-use std::time::Duration;
+use atomos_testkit::qemu::{asked, workspace};
 
-use atomos_testkit::qemu::workspace;
-
+use crate::vault_opened::{ASKED, asked_on_the_line};
 use crate::{
     Machine, PASSPHRASE, Timeout, booted_from, built_answering, card, described, edited,
     enrolled_firmware, every_claim_it_makes_about_itself, kept_in_its_project, logged_in_as,
-    machine, plain, reported, root_logs_in, said_times, signing_keys, started_from, tail,
+    machine, plain, reported, reported_at, root_logs_in, signing_keys, started_from, tail,
     vault_secret, with_ssh_forwarded,
 };
 
@@ -25,6 +24,12 @@ const QUESTION: &str = "the question of the serial line agent";
 
 /// What is typed on the serial line in answer.
 const ANSWER: &str = "typed-on-the-serial-line";
+
+/// What systemd says as the question's unit ends: well, or failed.
+const QUESTION_ENDED: [&str; 2] = [
+    "atomos-test-question.service: Deactivated successfully",
+    "atomos-test-question.service: Failed with result",
+];
 
 /// Requirement: Q-115 and §12b -- where the kernel's console is not the
 /// first serial line, the keyring's passphrase is asked on that line as
@@ -55,7 +60,7 @@ fn the_serial_line_s_agent_answers_a_question_under_its_confinement() {
         (true, None),
         &[PASSPHRASE],
     );
-    let own = vault_secret(&at, "passphrase_kept");
+    let own = vault_secret(&at, "machines/kept/passphrase");
     let (machine, port) = with_ssh_forwarded(|network| {
         Machine::start(
             &enrolled_firmware(&at.join("keys"), &at),
@@ -64,29 +69,27 @@ fn the_serial_line_s_agent_answers_a_question_under_its_confinement() {
                 memory: atomos_qemu::machine::mebibytes(2048),
                 disks: vec![booted_from(&started_from(&at))],
                 cards: vec![card("52:54:00:00:04:07", Some(0x10), network)],
+                // Its daemon's line, which its answers come back on.
+                ports: vec![asked(&at)],
                 ..described(&at)
             },
         )
     });
-    // Typed once the console's agent reads, as the asking machine's is.
+    // Typed once the console's agent reads, as the asking machine's is: its
+    // prompt on the line.
     let asking = "Starting password query on /dev/ttyS0";
-    let said = said_times(&machine, asking, 1, Timeout::Boot.duration());
-    assert!(said.contains(asking), "it did not ask:\n{}", tail(&said));
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "the agent asks before it reads the serial line, and no line says it reads: the passphrase is typed a second after the question"
-    )]
-    std::thread::sleep(Duration::from_secs(1));
+    let _ = machine.until_said(asking, 1, Timeout::Boot);
+    asked_on_the_line(&machine, ASKED, 1);
     machine.type_line(&own);
-    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    let answered = reported_at(&machine, 0, Timeout::Boot);
     assert!(
-        reported(&said)
+        reported(&answered)
             .iter()
             .any(|line| line.starts_with("TESTD ok vault:opened_by/passphrase ")),
         "the vault was not opened by its passphrase:\n{}",
-        tail(&said)
+        tail(&answered)
     );
-    every_claim_it_makes_about_itself(&said, &[], 20);
+    every_claim_it_makes_about_itself(&answered, &[], 20);
 
     let key = at.join("keys/ssh-root");
     root_logs_in(&machine, port, &key);
@@ -99,45 +102,36 @@ fn the_serial_line_s_agent_answers_a_question_under_its_confinement() {
         &key,
         &format!(
             "systemctl stop systemd-ask-password-console.path \
-             systemd-ask-password-console.service systemd-ask-password-wall.path \
-             systemd-ask-password-wall.service serial-getty@ttyS0.service 2>/dev/null; \
-             mkdir -p /run/systemd/system/{AGENT}.d && \
-             printf '[Unit]\\nConditionKernelCommandLine=\\n' \
-             >/run/systemd/system/{AGENT}.d/10-test.conf && \
-             systemctl daemon-reload && systemctl start {AGENT} && \
-             systemctl is-active {AGENT} && \
-             systemd-run --unit=atomos-test-question --description=atomos-test-question \
-             --property=Type=oneshot --no-block \
-             /bin/sh -c 'systemd-ask-password --no-tty --timeout=120 \"{QUESTION}\" \
-             >/run/atomos-test-answer'"
+            systemd-ask-password-console.service systemd-ask-password-wall.path \
+            systemd-ask-password-wall.service serial-getty@ttyS0.service 2>/dev/null; \
+            mkdir -p /run/systemd/system/{AGENT}.d && \
+            printf '[Unit]\\nConditionKernelCommandLine=\\n' \
+            >/run/systemd/system/{AGENT}.d/10-test.conf && \
+            systemctl daemon-reload && systemctl start {AGENT} && \
+            systemctl is-active {AGENT} && \
+            systemd-run --unit=atomos-test-question --description=atomos-test-question \
+            --property=Type=oneshot --no-block \
+            /bin/sh -c 'systemd-ask-password --no-tty --timeout=120 \"{QUESTION}\" \
+            >/run/atomos-test-answer'"
         ),
     );
     assert!(started, "the agent was not started:\n{why}");
-    let said = said_times(&machine, QUESTION, 1, Timeout::Boot.duration());
-    assert!(
-        said.contains(QUESTION),
-        "the agent did not ask on the serial line:\n{}",
-        tail(&said)
-    );
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "the agent asks before it reads the serial line, and no line says it reads: the answer is typed a second after the question"
-    )]
-    std::thread::sleep(Duration::from_secs(1));
+    // The serial line's agent asks on the line, and reads it.
+    asked_on_the_line(&machine, QUESTION, 1);
+    let from = machine.said().len();
     machine.type_line(ANSWER);
-    let until = std::time::Instant::now() + Timeout::Boot.duration();
-    let answered = loop {
-        let (_, answer) = logged_in_as("root", port, &key, "cat /run/atomos-test-answer");
-        if answer.trim() == ANSWER || std::time::Instant::now() > until {
-            break answer;
-        }
-        // Not faster: the machine takes thirty logins a minute.
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the answer asked over ssh every three seconds, the logins the machine takes; the event it should wait on instead: the agent's line of the answer, watched on the serial console as said_times waits"
-        )]
-        std::thread::sleep(Duration::from_secs(3));
-    };
+    // The question's unit ends once systemd-ask-password has written what it
+    // was given, and systemd says so -- the journal carries its line to the
+    // console -- whether it ended well or not: then the answer is read once.
+    let _ = machine.waiting_for(
+        &format!("any of {QUESTION_ENDED:?}: the question's unit ended"),
+        Timeout::Boot,
+        |said| {
+            said.get(said.floor_char_boundary(from)..)
+                .is_some_and(|since| QUESTION_ENDED.iter().any(|ended| since.contains(ended)))
+        },
+    );
+    let (_, answered) = logged_in_as("root", port, &key, "cat /run/atomos-test-answer");
     assert_eq!(
         answered.trim(),
         ANSWER,

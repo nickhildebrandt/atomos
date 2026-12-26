@@ -109,7 +109,13 @@ atomos-init = { workspace = true }
 # atomos-init reads the initramfs's by (roadmap M15.71).
 atomos-kernel-modules = { workspace = true }
 atomos-modulekit = { workspace = true }
+# The owned objects' paths an edge names, normal and under a tree, from the
+# leaf both the composition and the claims link (decision 0275).
+atomos-objects = { workspace = true }
 atomos-oci = { workspace = true }
+# What the test world's certificates and the Secure Boot signer's say:
+# their profiles (decision 0346).
+atomos-pki = { workspace = true }
 # atomos's own programs, each where its role puts it, from the one
 # table derived from the workspace's manifests (decision 0264).
 atomos-programs = { workspace = true }

@@ -111,7 +111,8 @@ fn the_folding_is_python_s_compatibility_caseless_match_without_ignorables_and_s
         .expect("its input")
         .write_all(TEXTS.join("\n").as_bytes())
         .expect("written");
-    let output = python.wait_with_output().expect("it ends");
+    let output = atomos_testkit::run::finished(python, atomos_testkit::timeout::Timeout::Answer)
+        .expect("it ends");
     assert!(output.status.success(), "{:?}", output.status);
     let text = String::from_utf8(output.stdout).expect("UTF-8");
     let mut lines = text.lines();

@@ -298,7 +298,7 @@ interface — the network's, or `<network>-wg` beside a wire:
 | `wireguard:routed/<network>/<name>` | L2 | `ip route get <address>` leaves through the tunnel |
 | `wireguard:test_peer/<network>` | L2 | A network of its own with room for a device of the test's own (Q-251): `wg show <tunnel> allowed-ips` lets a peer in from the address set aside for it. Broken by taking the profile down; mended by starting it again, which sets the tunnel's peers from the profile, so that it holds again only where the profile itself names the device |
 | `networks:up/<network>` | L3 | A network of its own: the tunnel came up, as every network's profile is asked |
-| `wireguard:up/<network>` | L3 | Beside a wire: the tunnel has a carrier and the machine's address on the network as a `/32` |
+| `wireguard:up/<network>` | L3 | Beside a wire: the kernel says (`link-held`) that the tunnel has a carrier and holds the machine's address on the network as a `/32` |
 | `wireguard:proxied/<network>` | L2 | Beside a wire: `/proc/sys/net/ipv4/conf/<network>/proxy_arp` is 1 |
 | `wireguard:answered_for/<network>/<name>` | L4 | Beside a wire, asked on it by [the prober](../planning/the-prober.md) as a host there asks for a neighbour: the peer's address is answered with the hardware address the machine answers for its own |
 | `wireguard:answers_for_peers_alone/<network>` | L4 | Beside a wire, asked on it: the lowest address nobody the configuration knows holds — not the machine's, a peer's or the pool's — is not answered by the machine |

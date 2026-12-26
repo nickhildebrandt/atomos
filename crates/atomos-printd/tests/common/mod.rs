@@ -1,32 +1,32 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! What the crate's integration tests share (§5d rule 30): the print
-//! service of a test's printers and rights, finding the IPP Everywhere
-//! simulator (`atomos_testkit::ipp`) as a browse finds a printer of the
-//! local network, and a journal to read what it said.
+//! service of a test's printers and rights, the directory naming the IPP
+//! Everywhere simulator (`atomos_ipp_simulator`) by its own `ipps` URI on
+//! the loopback -- which the test's admission takes, the one seam -- and a
+//! journal to read what it said.
 
 #![allow(dead_code, reason = "each test file uses a part of what is shared")]
 
 use std::io::{BufRead as _, BufReader, ErrorKind, Read as _, Write as _};
-use std::net::{IpAddr, Ipv4Addr};
+use std::net::{IpAddr, Ipv4Addr, TcpListener};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
-use std::str::FromStr as _;
 use std::sync::mpsc::{self, Receiver};
 use std::sync::{Arc, Condvar, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use atomos_cryptography::tls::Uninterrupted;
-use atomos_dns::name::Name;
 use atomos_ipp::message::{self, Attribute, Group, Message, Tag, Value};
-use atomos_mdns::browse::{Instance, Unasked};
+use atomos_ipp_simulator as simulator;
 use atomos_printd::jobs::Patience;
-use atomos_printd::printers::Discovery;
+use atomos_printd::printers::Admission;
 use atomos_printd::service::{Caller, Places, Service};
 use atomos_printd::serving;
 use atomos_syscall_process::Errno;
-use atomos_testkit::ipp as simulator;
 use atomos_testkit::timeout::Timeout;
+use atomos_user_database::multiplexer::{self, Multiplexer, Records};
+use atomos_user_database::{Database, WITHIN};
 
 /// A page of PDF, as small as one is.
 pub(crate) const PAGE: &[u8] = b"%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n\
@@ -34,47 +34,33 @@ pub(crate) const PAGE: &[u8] = b"%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>e
     3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]>>endobj\n\
     trailer<</Root 1 0 R>>\n%%EOF\n";
 
-/// The UUID the office printer advertises.
-pub(crate) const OFFICE: &str = "4d2a6c4e-1f0b-4c7d-9a51-0e2f3b6d7c81";
-
-/// The printers a test stands up, as a browse would find them: shared
-/// with the test, which may change them.
-pub(crate) struct Standing(pub(crate) Arc<Mutex<Vec<Instance>>>);
-
-impl Discovery for Standing {
-    fn found(&self) -> Result<Vec<Instance>, Unasked> {
-        Ok(self.0.lock().expect("the instances").clone())
-    }
-
-    // The test's printers are this machine's own.
-    fn admits(&self, address: IpAddr) -> bool {
-        address.is_loopback()
-    }
+/// The admission of a test's printers: the loopback they listen on, this
+/// machine's own, which the service's own admission refuses.
+pub(crate) fn loopback() -> Admission {
+    Box::new(|address: IpAddr| address.is_loopback())
 }
 
-/// The instance `simulated` is found as under `_ipps._tcp`, its device's
-/// UUID `uuid`.
-pub(crate) fn instance(simulated: &simulator::Printer, uuid: &str) -> Instance {
-    let uri = simulated.uri();
-    let (port, path) = uri
-        .strip_prefix("ipps://localhost:")
-        .and_then(|rest| rest.split_once('/'))
-        .expect("an ipps address");
-    let service = Name::from_str("_ipps._tcp.local").expect("a service");
-    Instance {
-        name: Name::below(b"Office", &service).expect("a name"),
-        instance: "Office".to_owned(),
-        service,
-        host: Name::from_str("printer.local").expect("a host"),
-        port: port.parse().expect("a port"),
-        addresses: vec![IpAddr::V4(Ipv4Addr::LOCALHOST)],
-        text: atomos_mdns::text::read(&[
-            format!("UUID={uuid}").into_bytes(),
-            format!("rp={path}").into_bytes(),
-            b"ty=Simulated Laser 1".to_vec(),
-            b"pdl=application/pdf,image/pwg-raster".to_vec(),
-        ])
-        .expect("a TXT record"),
+/// A printer that does not answer: an `ipps` URI on the loopback where
+/// nothing listens, for as long as the value lives.
+pub(crate) struct Nowhere {
+    /// Its URI.
+    pub(crate) uri: String,
+    /// The port, held on `127.0.0.1` alone: nothing else of this machine
+    /// is given it while the value lives, and a connection to
+    /// `127.0.0.2` at it is refused, as no listener takes it there.
+    _held: TcpListener,
+}
+
+/// A printer that does not answer ([`Nowhere`]).
+pub(crate) fn nowhere() -> Nowhere {
+    let held = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
+    let port = atomos_testkit::port::Port::of_listener(&held)
+        .map(|port| port.address())
+        .expect("its address")
+        .port();
+    Nowhere {
+        uri: format!("ipps://127.0.0.2:{port}/ipp/print"),
+        _held: held,
     }
 }
 
@@ -102,19 +88,13 @@ impl Journal {
         self.0.text.lock().expect("the journal").len()
     }
 
-    /// Waits until something is said past `mark`, at most until `deadline`:
-    /// whether it was.
-    fn said_past(&self, mark: usize, deadline: Instant) -> bool {
+    /// Waits until something is said past `mark`, within `within`: whether
+    /// it was.
+    fn said_past(&self, mark: usize, within: Timeout) -> bool {
         let text = self.0.text.lock().expect("the journal");
-        let (text, _) = self
-            .0
-            .line
-            .wait_timeout_while(
-                text,
-                deadline.saturating_duration_since(Instant::now()),
-                |text| text.len() <= mark,
-            )
-            .expect("the journal");
+        let (text, _) =
+            atomos_testkit::waited::notified(&self.0.line, text, within, |text| text.len() <= mark)
+                .expect("the journal");
         text.len() > mark
     }
 }
@@ -148,41 +128,26 @@ pub(crate) const QUICK: Patience = Patience {
     incoming: Duration::from_secs(20),
 };
 
-/// A service with the printers and rights a test wrote, finding printers
-/// by `discovery`.
+/// A service with the printers and rights a test wrote.
 pub(crate) struct Served {
     pub(crate) service: Arc<Service>,
     pub(crate) journal: Journal,
     pub(crate) directory: tempfile::TempDir,
-    /// What a browse finds, as the test changes it.
-    pub(crate) instances: Arc<Mutex<Vec<Instance>>>,
 }
 
 impl Served {
     /// The service of the printers `printers` and the rights `rights`,
-    /// each the file's text, finding `instances`, waiting with
-    /// `patience`.
-    pub(crate) fn new(
-        printers: &str,
-        rights: &str,
-        instances: Vec<Instance>,
-        patience: Patience,
-    ) -> Self {
-        let instances = Arc::new(Mutex::new(instances));
-        let mut served = Self::with(
-            Box::new(Standing(Arc::clone(&instances))),
-            printers,
-            rights,
-            patience,
-        );
-        served.instances = instances;
-        served
+    /// each the file's text, reaching them on the loopback ([`loopback`]),
+    /// waiting with `patience`.
+    pub(crate) fn new(printers: &str, rights: &str, patience: Patience) -> Self {
+        Self::with(loopback(), printers, rights, patience)
     }
 
     /// The service of the printers `printers` and the rights `rights`,
-    /// finding printers by `discovery`, waiting with `patience`.
+    /// reaching them at the addresses `admission` takes, waiting with
+    /// `patience`.
     pub(crate) fn with(
-        discovery: Box<dyn Discovery>,
+        admission: Admission,
         printers: &str,
         rights: &str,
         patience: Patience,
@@ -196,7 +161,7 @@ impl Served {
         std::fs::create_dir(&spool).expect("the spool");
         let journal = Journal::default();
         let service = Arc::new(Service::new(
-            discovery,
+            admission,
             Places {
                 printers: directory.path().join("printers"),
                 rights: directory.path().join("rights"),
@@ -211,7 +176,6 @@ impl Served {
             service,
             journal,
             directory,
-            instances: Arc::default(),
         }
     }
 
@@ -225,17 +189,16 @@ impl Served {
         self.directory.path().join("jobs").join(id.to_string())
     }
 
-    /// The job `id` once `holds` holds of it, within `within`: read again
-    /// at each line the service says, which says each change of a job a
-    /// test waits for -- that it waits for its printer, that its printer
-    /// took it, that it is over.
+    /// The job `id` once `holds` holds of it, each line waited for within
+    /// `within`: read again at each line the service says, which says each
+    /// change of a job a test waits for -- that it waits for its printer,
+    /// that its printer took it, that it is over.
     pub(crate) fn when(
         &self,
         id: i32,
         holds: impl Fn(&atomos_printd::jobs::Job) -> bool,
         within: Timeout,
     ) -> atomos_printd::jobs::Job {
-        let deadline = Instant::now() + within.duration();
         loop {
             // The mark before the job is read: a change after the reading
             // is said past it.
@@ -249,20 +212,15 @@ impl Served {
             if holds(&job) {
                 return job;
             }
-            assert!(self.journal.said_past(mark, deadline), "job {id}: {job:?}");
+            assert!(self.journal.said_past(mark, within), "job {id}: {job:?}");
         }
     }
 
-    /// The service of the office printer `simulated`, its key the one it
-    /// presents, the default, and `alice` alone with the right to it.
+    /// The service of the office printer `simulated`, at its own URI, its
+    /// key the one it presents, the default, and `alice` alone with the
+    /// right to it.
     pub(crate) fn office(simulated: &simulator::Printer, patience: Patience) -> Self {
-        let key = simulated.fingerprint().expect("a key");
-        Self::new(
-            &format!("office {OFFICE} {key} default\n"),
-            "office alice\n",
-            vec![instance(simulated, OFFICE)],
-            patience,
-        )
+        Self::new(&office(simulated), "office alice\n", patience)
     }
 
     /// `request` sent for `caller` over HTTP on a connection of the
@@ -293,6 +251,13 @@ impl Served {
     pub(crate) fn over(&self, id: i32, within: Timeout) -> atomos_printd::jobs::Job {
         self.when(id, |job| job.state.is_over(), within)
     }
+}
+
+/// The directory's line of the office printer `simulated`: at its own URI,
+/// its key the one it presents, the default.
+pub(crate) fn office(simulated: &simulator::Printer) -> String {
+    let key = simulated.fingerprint().expect("a key");
+    format!("office {} {key} default\n", simulated.uri())
 }
 
 /// `request` as an HTTP request posting it.
@@ -367,27 +332,41 @@ fn first_answer(ours: Uninterrupted<UnixStream>) -> (u16, Vec<u8>) {
     }
 }
 
+/// The records of a user database that names the test's user `alice`.
+pub(crate) fn alice_named() -> Records {
+    let uid = atomos_syscall::process::getuid().as_raw();
+    Records {
+        users: vec![multiplexer::user("alice", uid)],
+        ..Records::default()
+    }
+}
+
+/// A service of `served` on its socket, and the user database it asks.
+pub(crate) struct OnASocket {
+    /// The socket's path.
+    pub(crate) socket: PathBuf,
+    /// The user database each caller's account is asked of, answering as
+    /// the test has it answer: bound by the test for as long as it asks,
+    /// as a field left to `..` goes at once.
+    pub(crate) accounts: Multiplexer,
+    /// The serving's end, which its thread sends as it ends.
+    pub(crate) serving: Receiver<Result<serving::Ended, Errno>>,
+}
+
 /// The service of `served` on a socket of its own in `directory`, served
 /// by `serving::serve` until it is `idle` for so long with no job left,
-/// each caller's account read from `passwd` there where it is given --
-/// the test's user named `alice` -- and from no file where it is not: the
-/// socket's path, and the serving's end, which its thread sends as it
-/// ends.
+/// each caller's account asked of a user database there answering from
+/// `records` -- [`alice_named`] the test's user named `alice`, the default
+/// nobody named.
 pub(crate) fn on_a_socket(
     served: &Served,
     directory: &Path,
-    passwd: bool,
+    records: Records,
     idle: Duration,
-) -> (PathBuf, Receiver<Result<serving::Ended, Errno>>) {
-    let accounts = directory.join("passwd");
-    if passwd {
-        let uid = atomos_syscall::process::getuid().as_raw();
-        std::fs::write(
-            &accounts,
-            format!("alice:x:{uid}:{uid}::/home/alice:/bin/sh\n"),
-        )
-        .expect("a passwd");
-    }
+) -> OnASocket {
+    let accounts = Multiplexer::serving(&directory.join("userdb").join("multiplexer"), records)
+        .expect("a user database");
+    let database = Database::at(accounts.socket().to_path_buf(), WITHIN);
     let socket = directory.join("ipp");
     let listener = UnixListener::bind(&socket).expect("a socket");
     let service = Arc::clone(&served.service);
@@ -395,9 +374,13 @@ pub(crate) fn on_a_socket(
     let (end, serving) = mpsc::channel();
     std::thread::spawn(move || {
         // A test that no longer waits for the end has let it go.
-        let _sent = end.send(serving::serve(&listener, &path, &service, &accounts, idle));
+        let _sent = end.send(serving::serve(&listener, &path, &service, &database, idle));
     });
-    (socket, serving)
+    OnASocket {
+        socket,
+        accounts,
+        serving,
+    }
 }
 
 /// A caller of the account `account`, user `uid`.

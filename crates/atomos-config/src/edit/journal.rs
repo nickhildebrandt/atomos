@@ -455,22 +455,9 @@ fn found(path: &Path) -> Result<Found, Error> {
     if opened.uid() != atomos_syscall::process::geteuid().as_raw() {
         return Ok(Found::Foreign);
     }
-    let began = std::time::Instant::now();
-    let mut file = file;
-    let file = loop {
-        match Locked::try_exclusive(file) {
-            Err(Untaken::Held(again)) if began.elapsed() < HELD => {
-                file = again;
-                #[expect(
-                    clippy::disallowed_methods,
-                    reason = "debt (ci/polls.tsv): a poll of the writer's lock; the event would be flock(2) waiting for \
-                              it, ended at HELD by a timer's signal"
-                )]
-                std::thread::sleep(HELD / 20);
-            }
-            Err(Untaken::Held(_)) => return Ok(Found::Held),
-            taken => break taken.map_err(|error| unrecovered(path, error.into()))?,
-        }
+    let file = match Locked::exclusive_by(file, std::time::Instant::now() + HELD) {
+        Err(Untaken::Held(_)) => return Ok(Found::Held),
+        taken => taken.map_err(|error| unrecovered(path, error.into()))?,
     };
     // A writer that ran still took its name away as it ended: what is
     // opened is no longer what the name says.
@@ -1638,8 +1625,8 @@ mod tests {
                 #[expect(
                     clippy::disallowed_methods,
                     reason = "a window for the recovery to reach its wait on the journal's \
-                              lock: its refused tries are said to no one, so no event tells \
-                              that it waits"
+                              lock: a wait in flock(2) the kernel says to no one but \
+                              /proc/locks, so no event tells that it waits"
                 )]
                 std::thread::sleep(std::time::Duration::from_millis(50));
                 std::fs::remove_file(&journal).expect("removed");
@@ -1690,8 +1677,6 @@ mod tests {
 
     #[test]
     fn what_cannot_be_read_is_said_and_nothing_is_done() {
-        use std::os::unix::fs::PermissionsExt as _;
-
         let (at, user) = (directory_of_its_own(), User::new());
         let file = at.path().join("a file");
         std::fs::write(&file, "x").expect("written");
@@ -1710,7 +1695,7 @@ mod tests {
             .path()
             .join(format!(".atomos-edit.{}.staged.x", user.id()));
         std::fs::write(&closed, "x").expect("written");
-        std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o000)).expect("closed");
+        atomos_testkit::mode::set(&closed, 0o000).expect("closed");
         // Root reads it all the same, and takes it away.
         let unreadable = std::fs::read(&closed).is_err();
         assert_eq!(user.recovered(at.path()).is_err(), unreadable);

@@ -246,10 +246,45 @@ impl Unsigned {
             ..
         } = self;
         let at = image.len();
-        let length = 8 + signature.len();
+        let table = Table::placed(at, signature.len())?;
+        image.extend_from_slice(&table.length.to_le_bytes());
+        image.extend_from_slice(&REVISION.to_le_bytes());
+        image.extend_from_slice(&PKCS_SIGNED_DATA.to_le_bytes());
+        image.extend_from_slice(signature);
+        image.resize(at + table.padded as usize, 0);
+        image[entry..entry + 4].copy_from_slice(&table.offset.to_le_bytes());
+        image[entry + 4..entry + 8].copy_from_slice(&table.padded.to_le_bytes());
+        rechecksum(&mut image, checksum);
+        Ok(image)
+    }
+}
+
+/// Where the certificate table goes, as the image's 32-bit fields say it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Table {
+    /// Its offset in the file: the end of the image before it.
+    offset: u32,
+    /// Its `WIN_CERTIFICATE`'s length: the eight bytes of its header and the
+    /// signature.
+    length: u32,
+    /// That length padded to a multiple of eight: the size the data
+    /// directory gives it.
+    padded: u32,
+}
+
+impl Table {
+    /// The table after `at` bytes of image, holding a signature of
+    /// `signature` bytes.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::TooLarge`] where the image with it would be larger than
+    /// [`MAX_IMAGE_SIZE`], or a field would not fit in 32 bits.
+    fn placed(at: usize, signature: usize) -> Result<Self, Error> {
+        let length = 8 + signature;
         let padded = length.next_multiple_of(8);
         let size = (at + padded) as u64;
-        let (Ok(offset), Ok(length32), Ok(padded32)) = (
+        let (Ok(offset), Ok(length), Ok(padded)) = (
             u32::try_from(at),
             u32::try_from(length),
             u32::try_from(padded),
@@ -259,14 +294,51 @@ impl Unsigned {
         if size > MAX_IMAGE_SIZE {
             return Err(Error::TooLarge { size });
         }
-        image.extend_from_slice(&length32.to_le_bytes());
-        image.extend_from_slice(&REVISION.to_le_bytes());
-        image.extend_from_slice(&PKCS_SIGNED_DATA.to_le_bytes());
-        image.extend_from_slice(signature);
-        image.resize(at + padded, 0);
-        image[entry..entry + 4].copy_from_slice(&offset.to_le_bytes());
-        image[entry + 4..entry + 8].copy_from_slice(&padded32.to_le_bytes());
-        rechecksum(&mut image, checksum);
-        Ok(image)
+        Ok(Self {
+            offset,
+            length,
+            padded,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Error, MAX_IMAGE_SIZE, Table};
+
+    /// The PE format's certificate table (Microsoft, "PE Format", "The
+    /// Attribute Certificate Table") as the oracle: the table starts where
+    /// the image ends, its `dwLength` is the eight bytes of its header and
+    /// the signature, and the data directory's size is that length rounded
+    /// up to eight. Boundary values of the size: the last image that fits,
+    /// one byte more, and an image whose own offset needs more than 32 bits.
+    #[test]
+    fn the_table_is_placed_after_the_image_where_32_bits_can_say_it() {
+        assert_eq!(
+            Table::placed(0x1000, 13).ok(),
+            Some(Table {
+                offset: 0x1000,
+                length: 21,
+                padded: 24,
+            })
+        );
+        let limit = usize::try_from(MAX_IMAGE_SIZE).expect("a size on this machine");
+        assert_eq!(
+            Table::placed(limit - 16, 8).ok(),
+            Some(Table {
+                offset: u32::MAX - 16,
+                length: 16,
+                padded: 16,
+            })
+        );
+        assert!(matches!(
+            Table::placed(limit - 15, 8),
+            Err(Error::TooLarge { size }) if size == MAX_IMAGE_SIZE + 1
+        ));
+        let beyond = limit + 1;
+        assert!(matches!(
+            Table::placed(beyond, 0),
+            Err(Error::TooLarge { size }) if size == MAX_IMAGE_SIZE + 9
+        ));
     }
 }

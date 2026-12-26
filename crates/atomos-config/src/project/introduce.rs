@@ -191,10 +191,14 @@ pub(super) fn introduce(machines: &mut [(&Entry, String, Config)]) -> Result<(),
             // Every other machine on it, and whether it is a single one --
             // which the router answers by name; a class's devices it
             // answers by their leases alone.
+            // A machine of the test world alone is no neighbour of one that
+            // ships: its name, lease and openings would be carried into the
+            // field, where it does not exist (decision 0277 §5).
             let neighbours: Vec<(usize, usize, bool, Neighbour)> = machines
                 .iter()
                 .enumerate()
                 .filter(|(other, _)| *other != index)
+                .filter(|(_, (_, _, machine))| machine.target.value.delivered())
                 .filter_map(|(other, (entry, _, machine))| {
                     let single = entry.instances.value != Instances::Many;
                     let (there, told) = neighbour(entry, machine, on)?;
@@ -436,14 +440,21 @@ fn trusted(machines: &mut [(&Entry, String, Config)]) {
         })
         .map(|(entry, _, machine)| (at(&entry.name), machine.name.value.to_string()))
         .collect();
-    // The receiver is checked against the root where the project's CA
+    // A receiver is checked against the root where the project's CA
     // certifies it -- under the domain -- and against its own authority
-    // elsewhere (decision 0122, item 7).
+    // elsewhere (decision 0122, item 7): the journal's and the security
+    // receiver alike.
     let telemetry = machines.iter().find_map(|(_, _, machine)| {
         machine
             .telemetry
             .as_ref()
-            .filter(|telemetry| telemetry.value.authority.is_none())
+            .filter(|telemetry| {
+                telemetry
+                    .value
+                    .receivers()
+                    .iter()
+                    .any(|receiver| receiver.authority.is_none())
+            })
             .map(at)
     });
     let Some(entered) = issuing.first().map(|(entered, _)| *entered).or(telemetry) else {

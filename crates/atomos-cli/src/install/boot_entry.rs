@@ -277,6 +277,10 @@ fn held(file: &Path) -> Result<Option<Vec<u8>>, Error> {
 /// `whole`, a variable's attributes and value, written to its file at
 /// `file`: at once, as efivarfs hands what one write gives it to the
 /// firmware whole, and takes all of it or nothing.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a firmware variable's file in efivarfs takes the mode efivarfs gives one, 0644"
+)]
 fn written(file: &Path, whole: &[u8]) -> Result<(), Error> {
     use std::io::Write as _;
     use std::os::unix::fs::OpenOptionsExt as _;

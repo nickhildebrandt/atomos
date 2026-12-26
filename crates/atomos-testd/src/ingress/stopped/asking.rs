@@ -89,6 +89,10 @@ struct Asking<'a> {
 impl Asking<'_> {
     /// `command` told it; where it could not be, why the process said it
     /// ended, if it said so before its standard output closed.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "what the process said is read until the asking's own deadline, `by`"
+    )]
     fn tell(&mut self, command: &str) -> Result<(), String> {
         let Err(why) = self.child.tell(command) else {
             return Ok(());
@@ -106,6 +110,10 @@ impl Asking<'_> {
 
     /// The next line it says, waited for until `by`: none where it said
     /// none by then.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the next line is waited for until the caller's deadline, `by`, a bound of the asking's own"
+    )]
     fn said(&mut self, by: Instant) -> Result<Option<String>, String> {
         match self
             .says

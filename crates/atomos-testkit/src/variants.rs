@@ -855,6 +855,11 @@ pub const NOT_VARIED: &[(&str, &str)] = &[
          written; it weighs every finding's severity, which the risk analysis's tests hold \
          (Q-617, roadmap M4.83)",
     ),
+    (
+        "single_points",
+        "derived from the project's places and every machine of it once all are assembled, \
+         never written; its findings are the risk analysis's tests' (Q-613, roadmap M4.95)",
+    ),
 ];
 
 /// Two levels the schema refuses together, each a factor's and a level's
@@ -1082,21 +1087,10 @@ mod tests {
 
     #[test]
     fn every_block_of_the_schema_is_varied_or_says_why_not() {
-        let schema = std::fs::read_to_string(
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("../atomos-config/src/schema/mod.rs"),
-        )
-        .expect("the schema");
-        let start = schema
-            .find("pub struct Config {")
-            .expect("the configuration's struct");
-        let body = &schema[start..start + schema[start..].find("\n}\n").expect("its end")];
-        let blocks: Vec<&str> = body
-            .lines()
-            .filter_map(|line| line.trim().strip_prefix("pub "))
-            .filter_map(|rest| rest.split_once(':').map(|(name, _)| name))
-            .filter(|name| !name.contains(' '))
-            .collect();
+        // The configuration's fields as atomos-config names them, held to
+        // its struct by the compiler (CONTRIBUTING.md 5d rule 7: never its
+        // source).
+        let blocks: &[&str] = atomos_config::schema::Config::FIELDS;
         let varied = super::varied();
         let excused: BTreeSet<&str> = NOT_VARIED.iter().map(|(block, _)| *block).collect();
         let neither: Vec<&&str> = blocks

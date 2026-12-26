@@ -190,8 +190,14 @@ const INSTALLED_UNITS: &[(&str, &str, &str, &str)] = &[(
     "WantedBy=bluetooth.target\nAlias=dbus-org.bluez.service",
 )];
 
-/// The units of [`INSTALLED_UNITS`] of each package in `packages`, laid into
-/// `image` as dpkg would unpack them.
+/// The fragment for `sshd` that `systemd-userdbd` lays, as Debian 13's
+/// 257.13-1~deb13u1 has it: its file, the link `sshd` reads, and the line of
+/// `tmpfiles.d` that makes the link again at boot.
+const USER_DATABASE_FOR_SSHD: &str = "/usr/lib/systemd/sshd_config.d/20-systemd-userdb.conf";
+
+/// The units of [`INSTALLED_UNITS`] of each package in `packages`, and the
+/// fragment for `sshd` of `systemd-userdbd`, laid into `image` as dpkg
+/// would unpack them.
 pub(crate) fn installed_into(image: &mut Rootfs, packages: &[String]) {
     for (package, unit, service, install) in INSTALLED_UNITS {
         if packages.iter().any(|name| name == package) {
@@ -203,6 +209,33 @@ pub(crate) fn installed_into(image: &mut Rootfs, packages: &[String]) {
                 )
                 .expect("a unit's file the tree can hold");
         }
+    }
+    if packages.iter().any(|name| name == "systemd-userdbd") {
+        image
+            .write(
+                USER_DATABASE_FOR_SSHD,
+                b"AuthorizedKeysCommand /usr/bin/userdbctl ssh-authorized-keys %u\n\
+                  AuthorizedKeysCommandUser root\n",
+                0o644,
+            )
+            .and_then(|()| {
+                image.link(
+                    "/etc/ssh/sshd_config.d/20-systemd-userdb.conf",
+                    USER_DATABASE_FOR_SSHD,
+                )
+            })
+            .and_then(|()| {
+                image.write(
+                    "/usr/lib/tmpfiles.d/20-systemd-userdb.conf",
+                    format!(
+                        "L /etc/ssh/sshd_config.d/20-systemd-userdb.conf - - - - \
+                         {USER_DATABASE_FOR_SSHD}\n"
+                    )
+                    .as_bytes(),
+                    0o644,
+                )
+            })
+            .expect("the fragment's files the tree can hold");
     }
 }
 
@@ -233,6 +266,7 @@ const PACKAGED_UNITS: &[(&str, &str, &str)] = &[
         "Alias=dbus-org.freedesktop.nm-dispatcher.service",
     ),
     ("unbound.service", "", "WantedBy=multi-user.target"),
+    ("systemd-userdbd.socket", "", "WantedBy=sockets.target"),
     ("unbound-resolvconf.service", "", "WantedBy=unbound.service"),
     (
         "kea-dhcp4-server.service",

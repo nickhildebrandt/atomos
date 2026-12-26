@@ -216,6 +216,11 @@ pub struct Rootfs {
     /// Which tree this is, for a [`Mark`].
     tree: Tree,
 
+    /// Which [`Record`] the record of what was done through this tree is
+    /// taken by: the one [`Self::recorded`] last gave, and no other; none,
+    /// nought, until it is first recorded.
+    custody: u64,
+
     /// How many changes this tree has had, and at which of them each path
     /// last changed: what something that keeps a copy of it -- the sandbox,
     /// on disk from one run to the next (Q-117) -- asks, to write again only
@@ -230,8 +235,99 @@ struct Tree(u64);
 
 impl Default for Tree {
     fn default() -> Self {
-        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
-        Self(NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
+        Self(identity())
+    }
+}
+
+/// A number no other tree, and no other record, of this process has.
+fn identity() -> u64 {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    // Ordering: Relaxed -- a sequence that only makes the numbers unique; nothing
+    // else is published through it.
+    NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+}
+
+/// The engine's hold on what was done through one tree: what was written,
+/// made or taken away, what modules wrote, the packages atomos built that
+/// were noted, and what was read -- the record a step is held to (Q-106)
+/// and its layer is made of. Taking it is the engine's, once per step, and
+/// a [`Record`] is the one way to: a module is handed the tree and no
+/// record, so that it cannot take what it did out of the check by taking
+/// the record (roadmap M0.266). What the record holds is the tree's methods'
+/// to write; [`Rootfs::by_modules_as_before`], [`Rootfs::undergo`] and
+/// [`Rootfs::restore`] are a module's to call too, and what they say of a
+/// change is theirs to keep true.
+///
+/// It is given by [`Rootfs::recorded`], which takes the tree into a new
+/// custody: a record given before it answers nothing more, and so does
+/// this one of a tree that was replaced by another. A step that made its
+/// tree's record its own, or swapped the tree it was handed for another,
+/// is found the moment the engine takes the step's record.
+#[derive(Debug)]
+pub struct Record {
+    custody: u64,
+}
+
+/// A record asked of a tree that is not in its custody (see [`Record`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error(
+    "rootfs: the tree is not the one this record keeps: it was replaced by another, or its \
+     record taken into another's custody"
+)]
+pub struct Unrecorded;
+
+impl Record {
+    /// Whether `tree` is in this record's custody.
+    fn keeps(&self, tree: &Rootfs) -> Result<(), Unrecorded> {
+        if tree.custody == self.custody {
+            Ok(())
+        } else {
+            Err(Unrecorded)
+        }
+    }
+
+    /// Every path that has been written, made or taken away in `tree` since
+    /// the last time this was asked, and then forgotten -- with what
+    /// modules wrote and the directories that appeared. Once per step.
+    ///
+    /// A path is in the answer whether it is still in the image or not --
+    /// what is at it now is what the step left there, and nothing there is
+    /// what the step removed.
+    ///
+    /// # Errors
+    ///
+    /// [`Unrecorded`], for a tree not in this record's custody.
+    pub fn take_changes(&self, tree: &mut Rootfs) -> Result<BTreeSet<String>, Unrecorded> {
+        self.keeps(tree)?;
+        tree.by_modules.clear();
+        tree.new_directories.clear();
+        Ok(std::mem::take(&mut tree.changed))
+    }
+
+    /// The packages noted in `tree` since the last time this was asked, in
+    /// the order they were noted, and then forgotten.
+    ///
+    /// # Errors
+    ///
+    /// [`Unrecorded`], for a tree not in this record's custody.
+    pub fn take_built(&self, tree: &mut Rootfs) -> Result<Vec<Built>, Unrecorded> {
+        self.keeps(tree)?;
+        Ok(std::mem::take(&mut tree.built))
+    }
+
+    /// What was read through `tree` since the last time this was asked,
+    /// and then forgotten.
+    ///
+    /// # Errors
+    ///
+    /// [`Unrecorded`], for a tree not in this record's custody.
+    pub fn take_looked_at(&self, tree: &mut Rootfs) -> Result<Looked, Unrecorded> {
+        self.keeps(tree)?;
+        Ok(std::mem::take(
+            tree.looked_at
+                .get_mut()
+                .unwrap_or_else(std::sync::PoisonError::into_inner),
+        ))
     }
 }
 
@@ -527,6 +623,7 @@ impl Rootfs {
             new_directories: BTreeSet::new(),
             looked_at: std::sync::Mutex::default(),
             tree: Tree::default(),
+            custody: 0,
             revision: 0,
             revised: BTreeMap::new(),
         })
@@ -555,7 +652,7 @@ impl Rootfs {
         })
     }
 
-    /// What has changed since the last [`Self::take_changes`], without taking
+    /// What has changed since its [`Record`] last took it, without taking
     /// it.
     ///
     /// For a module that has written something and now wants to know what it
@@ -565,20 +662,30 @@ impl Rootfs {
         &self.changed
     }
 
-    /// Every path that has been written, made or taken away since the last
-    /// time this was asked, and then forgotten.
+    /// The tree taken into a new custody: what was recorded of it so far
+    /// forgotten, and the [`Record`] that alone takes what is recorded of it
+    /// from now on returned. Any record given before answers nothing more.
     ///
-    /// The caller is the engine, once per step. A path is in the answer
-    /// whether it is still in the image or not — what is at it now is what the
-    /// step left there, and nothing there is what the step removed.
-    pub fn take_changes(&mut self) -> BTreeSet<String> {
+    /// The engine's, as a build begins and where it puts a tree together
+    /// itself; a module that did it would be found as its step ends, as the
+    /// engine's record of its tree would answer nothing.
+    pub fn recorded(&mut self) -> Record {
+        self.custody = identity();
+        self.changed.clear();
         self.by_modules.clear();
         self.new_directories.clear();
-        std::mem::take(&mut self.changed)
+        self.built.clear();
+        *self
+            .looked_at
+            .get_mut()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Looked::default();
+        Record {
+            custody: self.custody,
+        }
     }
 
-    /// The directories that appeared where there were none since the last
-    /// [`Self::take_changes`], without a module making them itself -- as
+    /// The directories that appeared where there were none since its
+    /// [`Record`] last took its changes, without a module making them itself -- as
     /// against one a module made, or one that was there and was changed,
     /// which are writes like any other.
     #[must_use]
@@ -586,8 +693,8 @@ impl Rootfs {
         &self.new_directories
     }
 
-    /// What modules wrote through this tree since the last
-    /// [`Self::take_changes`] -- not what the sandbox handed back, which is
+    /// What modules wrote through this tree since its [`Record`] last took
+    /// its changes -- not what the sandbox handed back, which is
     /// somebody else's software's work, and not what was put back from the
     /// cache, which is a state that already existed.
     #[must_use]
@@ -601,17 +708,11 @@ impl Rootfs {
         self.built.push(built);
     }
 
-    /// The packages noted since the last [`Self::take_built`], in the order
+    /// The packages noted since its [`Record`] last took them, in the order
     /// they were noted: what the cache keeps beside a step's changes.
     #[must_use]
     pub fn built(&self) -> &[Built] {
         &self.built
-    }
-
-    /// The packages noted since the last time this was asked, and then
-    /// forgotten. The caller is the engine, once per step.
-    pub fn take_built(&mut self) -> Vec<Built> {
-        std::mem::take(&mut self.built)
     }
 
     /// Note a directory laying a package's archive made below a link that
@@ -686,16 +787,6 @@ impl Rootfs {
             .paths
             .extend(found.iter().map(|(path, _)| (*path).to_owned()));
         found
-    }
-
-    /// What was read through this tree since the last time this was asked,
-    /// and then forgotten. The caller is the engine, once per step.
-    pub fn take_looked_at(&mut self) -> Looked {
-        std::mem::take(
-            self.looked_at
-                .get_mut()
-                .unwrap_or_else(std::sync::PoisonError::into_inner),
-        )
     }
 
     /// The record of what was read, whoever held it last: nothing that holds
@@ -1191,26 +1282,53 @@ impl Rootfs {
     /// As [`Self::write`].
     pub fn remove(&mut self, path: &str) -> Result<usize, Error> {
         let key = self.reachable(path)?;
+        let mut doomed = BTreeSet::new();
+        self.with_contents(&key, &mut doomed);
+        Ok(self.take_out(&doomed))
+    }
+
+    /// Take out every entry whose key `taken` picks, with everything under
+    /// it, and answer how many entries went: [`Self::remove`] for what is
+    /// found by looking at every key -- a read of all of the image, as
+    /// [`Self::entries`] is. Nothing to refuse: every key the image holds is
+    /// one it can reach.
+    pub fn remove_where(&mut self, taken: impl Fn(&str) -> bool) -> usize {
+        self.looking().everything = true;
+        let mut doomed = BTreeSet::new();
+        for key in self.entries.keys().filter(|key| taken(key)) {
+            self.with_contents(key, &mut doomed);
+        }
+        self.take_out(&doomed)
+    }
+
+    /// `key` and everything under it, as far as the image holds them, added
+    /// to `doomed`.
+    fn with_contents(&self, key: &str, doomed: &mut BTreeSet<String>) {
         let under = format!("{key}/");
         // The path itself, and then everything from `key/` on: not one scan
         // from `key`, because a sibling such as `doc-base` sorts between `doc`
         // and `doc/`, and a scan that stopped at it would leave the contents.
-        let doomed: Vec<String> = self
-            .entries
-            .get_key_value(&key)
-            .into_iter()
-            .chain(
-                self.entries
-                    .range(under.clone()..)
-                    .take_while(|(path, _)| path.starts_with(&under)),
-            )
-            .map(|(path, _)| path.clone())
-            .collect();
-        for path in &doomed {
+        doomed.extend(
+            self.entries
+                .get_key_value(key)
+                .into_iter()
+                .chain(
+                    self.entries
+                        .range(under.clone()..)
+                        .take_while(|(path, _)| path.starts_with(&under)),
+                )
+                .map(|(path, _)| path.clone()),
+        );
+    }
+
+    /// Take `doomed` out of the image, each a write of the step's, and
+    /// answer how many went.
+    fn take_out(&mut self, doomed: &BTreeSet<String>) -> usize {
+        for path in doomed {
             self.entries.remove(path);
             self.wrote(path);
         }
-        Ok(doomed.len())
+        doomed.len()
     }
 
     /// Check that every directory above a path is one, and turn the path into

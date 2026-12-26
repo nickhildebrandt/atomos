@@ -6,7 +6,8 @@
 
 use std::os::unix::net::UnixDatagram;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::sync::mpsc::{Receiver, RecvTimeoutError};
+use std::time::{Duration, Instant};
 
 use atomos_cryptography::tls::Uninterrupted;
 use atomos_provider_simulator::{BEYOND, Concentrator, MACHINE, PROVIDER, Proof, Terms};
@@ -57,12 +58,6 @@ impl Card {
 
     fn receive(&self) -> Vec<u8> {
         self.within(Timeout::Answer.duration()).expect("an answer")
-    }
-
-    /// Whether nothing arrives for a while, the whole while.
-    fn silent(&self) -> bool {
-        self.within(Duration::from_millis(300))
-            .is_err_and(|error| error.kind() == std::io::ErrorKind::TimedOut)
     }
 
     /// Frames until one `wanted` says is it.
@@ -284,7 +279,14 @@ fn a_session_carries_ip_to_the_world_beyond_and_back() {
 
 /// Verifies: REQ-PPPOE-10. Technique: state-transition. Oracle: specification.
 /// Down a dead line, nothing the world beyond sends reaches the machine;
-/// once the line is back, the same packet does.
+/// once the line is back, the same packet does. Nothing is asserted after
+/// a while (§5d rule 44): the world's frames are handled one at a time, in
+/// the order they came, and what one carries into the session is sent
+/// before the next is answered -- so once the world has the answer to an
+/// ARP request sent after the packet down the dead line, that packet has
+/// been carried or dropped. Back, the same packet and then another are
+/// sent, and the machine's first two IP frames are those two: one carried
+/// down the dead line would have come first.
 #[test]
 fn down_a_dead_line_nothing_the_world_sends_reaches_the_machine_until_it_is_back() {
     let place = Place::new("deadworld");
@@ -295,30 +297,84 @@ fn down_a_dead_line_nothing_the_world_sends_reaches_the_machine_until_it_is_back
     bring_up(&machine);
     // The concentrator's card toward the world, as it answers for the
     // machine's address.
-    world.send(&ethernet(
+    let asked = ethernet(
         [0xff; 6],
         WORLD,
         0x0806,
         &arp(1, WORLD, BEYOND.octets(), [0; 6], MACHINE.octets()),
-    ));
-    let answered = world.until(|frame| frame[12..14] == [0x08, 0x06] && frame[21] == 2);
+    );
+    let answer = |frame: &[u8]| frame[12..14] == [0x08, 0x06] && frame[21] == 2;
+    world.send(&asked);
+    let answered = world.until(answer);
     let theirs: [u8; 6] = answered[22..28].try_into().expect("six bytes");
     let back = ethernet(theirs, WORLD, 0x0800, &ipv4([9, 9, 9, 9], MACHINE.octets()));
+    let after = ethernet(theirs, WORLD, 0x0800, &ipv4([9, 9, 9, 8], MACHINE.octets()));
 
     concentrator.go_silent();
     world.send(&back);
-    assert!(machine.silent(), "nothing down a dead line");
-    // Back: the same packet carried into the session.
+    // Answered even down a dead line: the packet before it handled.
+    world.send(&asked);
+    world.until(answer);
+    // Back: the same packet carried into the session, and nothing before it.
     concentrator.speak_again();
     world.send(&back);
+    world.send(&after);
     let into = machine.until(|frame| frame[20..22] == [0x00, 0x21]);
-    assert_eq!(&into[22..], &back[14..]);
+    assert_eq!(&into[22..], &back[14..], "nothing down a dead line");
+    let next = machine.until(|frame| frame[20..22] == [0x00, 0x21]);
+    assert_eq!(&next[22..], &after[14..], "nothing down a dead line");
     drop(concentrator);
+}
+
+/// The machine's LCP echo request on session 1, `id` its identifier: a
+/// question the concentrator answers whenever the line is up, after
+/// whatever it answered before it -- its frames from the machine are
+/// answered one at a time, in the order they came.
+fn echo(id: u8) -> Vec<u8> {
+    session(&ppp(0xc021, 9, id, b"mmmmdata"))
+}
+
+/// Whether `frame` is the concentrator's LCP echo reply to `id`.
+fn echoed(frame: &[u8], id: u8) -> bool {
+    frame.len() > 23 && frame[20..22] == [0xc0, 0x21] && frame[22] == 10 && frame[23] == id
+}
+
+/// A Host-Uniq tag (RFC 2516) holding `value`: what a machine's discovery
+/// carries for the concentrator to echo, telling one answer from another.
+fn host_uniq(value: &[u8]) -> Vec<u8> {
+    let length = u16::try_from(value.len()).expect("short").to_be_bytes();
+    [&[0x01, 0x03][..], &length, value].concat()
+}
+
+/// Waits until the concentrator tells `line` on `told`
+/// ([`Concentrator::lines_said`]), its word that it has handled a frame: each
+/// line as it says it, each waited for within the answer's category.
+fn said(told: &Receiver<String>, line: &str) {
+    let mut heard = Vec::new();
+    loop {
+        match atomos_testkit::waited::received(told, Timeout::Answer) {
+            Ok(said) if said == line => return,
+            Ok(said) => heard.push(said),
+            Err(RecvTimeoutError::Timeout) => {
+                panic!("never said {line:?} within its bound: {heard:?}")
+            }
+            Err(RecvTimeoutError::Disconnected) => {
+                panic!("never said {line:?}, the concentrator gone: {heard:?}")
+            }
+        }
+    }
 }
 
 /// Verifies: REQ-PPPOE-10. Technique: scenario. Oracle: specification.
 /// Without a world beyond, a session comes up all the same and carries
-/// nothing, and the concentrator says nothing of the account.
+/// nothing, and the concentrator says nothing of the account. Nothing more
+/// is asserted after its event, never after a while (§5d rule 44): the
+/// packet is followed by an LCP echo request, which the concentrator
+/// answers after anything it answered the packet with, so the first frame
+/// back is the echo's reply. Nothing else comes between: the concentrator
+/// sends the machine nothing unasked but a hang-up's frames -- no echo
+/// request of its own, no timer, no resend -- and `bring_up` takes every
+/// frame its questions were answered with.
 #[test]
 fn without_a_world_beyond_the_session_comes_up_and_carries_nothing() {
     let place = Place::new("alone");
@@ -348,13 +404,23 @@ fn without_a_world_beyond_the_session_comes_up_and_carries_nothing() {
         ]
         .concat(),
     ));
-    assert!(machine.silent(), "nothing back");
+    machine.send(&echo(7));
+    let first = machine.receive();
+    assert!(echoed(&first, 7), "nothing back before the echo: {first:?}");
     drop(concentrator);
 }
 
 /// Verifies: REQ-PPPOE-10. Technique: scenario. Oracle: specification.
 /// A provider that hangs up tells LCP and ends the session on the
-/// machine's wire; a dead line answers nothing until it is back.
+/// machine's wire; a dead line answers nothing but sees what comes, and a
+/// line back answers again. Nothing is asserted after a while (§5d rule
+/// 44): the question asked while the line is dead is let back only once
+/// the concentrator has said it went unanswered, and the first answer
+/// after the line is back carries the tag of the question asked since --
+/// one to the question asked while dead would have come first. Nothing
+/// else comes between: the concentrator sends the machine nothing unasked
+/// but the hang-up's two frames, taken before -- no echo request of its
+/// own, no timer, no resend.
 #[test]
 fn a_provider_that_hangs_up_says_so_and_a_dead_line_answers_nothing_until_it_is_back() {
     let place = Place::new("ugly");
@@ -382,14 +448,26 @@ fn a_provider_that_hangs_up_says_so_and_a_dead_line_answers_nothing_until_it_is_
     );
 
     // A dead line: the machine's question whether it is there goes
-    // unanswered, and is seen; once it is back, it is answered again.
+    // unanswered, and is seen; once it is back, it is answered again --
+    // and the first answer is to the question asked since, never to the
+    // one asked while it was dead.
+    let lines = concentrator.lines_said();
     concentrator.go_silent();
-    machine.send(&ethernet([0xff; 6], CARD, 0x8863, &pppoe(0x09, 0, &[])));
-    assert!(machine.silent(), "nothing back");
+    let (dead, back) = (host_uniq(b"dead"), host_uniq(b"back"));
+    machine.send(&ethernet([0xff; 6], CARD, 0x8863, &pppoe(0x09, 0, &dead)));
+    said(&lines, "unanswered: PADI");
     concentrator.speak_again();
-    machine.send(&ethernet([0xff; 6], CARD, 0x8863, &pppoe(0x09, 0, &[])));
-    let offered = machine.until(|frame| frame[12..14] == [0x88, 0x63]);
-    assert_eq!(offered[15], 0x07, "PADO");
+    machine.send(&ethernet([0xff; 6], CARD, 0x8863, &pppoe(0x09, 0, &back)));
+    let offered = machine.receive();
+    assert_eq!(
+        (&offered[12..14], offered[15]),
+        (&[0x88, 0x63][..], 0x07),
+        "PADO"
+    );
+    assert!(
+        offered.windows(back.len()).any(|tag| tag == back),
+        "nothing back while the line was dead: {offered:?}"
+    );
 
     let seen = concentrator.seen();
     for step in [
@@ -473,4 +551,70 @@ fn a_concentrator_whose_end_toward_the_world_cannot_be_bound_is_not_started() {
     assert_eq!(refused.kind(), std::io::ErrorKind::AddrInUse);
     // Without a world beyond, the machine's end alone: started.
     assert!(Concentrator::start(&place.path(), terms(false)).is_ok());
+}
+
+/// State transition, oracle RFC 1332 (a session carries IP once IPCP is
+/// acknowledged): a wait for the machine's address, begun on another
+/// thread and waiting in `futex(2)` on the concentrator's condition
+/// variable -- as `proc_pid_syscall(5)` says, never in a pause of its own
+/// -- before the session is brought up, is woken by the concentrator's
+/// word that it came up, long before its bound, and says the address.
+#[test]
+fn a_wait_for_the_machine_s_address_is_woken_when_its_session_comes_up() {
+    let place = Place::new("waited");
+    let concentrator = Concentrator::start(&place.path(), terms(false)).expect("started");
+    let machine = Card::of(&place, concentrator.card());
+    let bound = Timeout::Answer.duration();
+    let began = Instant::now();
+    let (named, name) = std::sync::mpsc::channel();
+    let at = std::thread::scope(|scope| {
+        let waiting = scope.spawn(|| {
+            named
+                .send(atomos_testkit::blocked::this_thread())
+                .expect("the test waits");
+            concentrator.machine_at_by(began + bound)
+        });
+        let thread = name.recv().expect("named");
+        assert!(
+            atomos_testkit::blocked::blocked_in(
+                &thread,
+                atomos_testkit::blocked::Call::Futex,
+                bound
+            ),
+            "the wait waits on the condition variable"
+        );
+        bring_up(&machine);
+        waiting.join().expect("the wait ended")
+    });
+    assert_eq!(at, Some(MACHINE));
+    assert!(
+        began.elapsed() < bound,
+        "woken by the session, not the bound"
+    );
+    // And said as words on its descriptor, one a frame answered, for a wait
+    // on descriptors: read away, nothing is left until the next.
+    let told = std::os::unix::net::UnixDatagram::from(
+        concentrator.told().try_clone_to_owned().expect("a copy"),
+    );
+    let mut word = [0_u8; 8];
+    assert_eq!(told.recv(&mut word).expect("a word"), 1);
+    while told.recv(&mut word).is_ok() {}
+    assert_eq!(
+        told.recv(&mut word).map_err(|error| error.kind()),
+        Err(std::io::ErrorKind::WouldBlock)
+    );
+}
+
+/// Boundary value: a wait for the machine's address with no session ends
+/// at its deadline, not before, and says none; a deadline already passed
+/// says what is at once.
+#[test]
+fn a_wait_for_a_session_that_does_not_come_up_ends_at_its_deadline_with_none() {
+    let place = Place::new("unwaited");
+    let concentrator = Concentrator::start(&place.path(), terms(false)).expect("started");
+    let short = Duration::from_millis(50);
+    let began = Instant::now();
+    assert_eq!(concentrator.machine_at_by(began + short), None);
+    assert!(began.elapsed() >= short, "{:?}", began.elapsed());
+    assert_eq!(concentrator.machine_at_by(Instant::now()), None);
 }

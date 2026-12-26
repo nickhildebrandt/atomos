@@ -12,16 +12,17 @@ mod common;
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use atomos_realtime::grant::{
     self, Caller, MOST_PRIORITY, MOST_REALTIME_TIME, Machine, Refusal, Scheduler, granted,
 };
 use atomos_realtime::limits::RealtimeTimeout;
+use atomos_syscall::event::{PollFd, PollFlags, poll};
 use atomos_syscall::process::{PidfdFlags, Scheduling, SchedulingPolicy};
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::Pid;
-use atomos_testkit::run::{ended, test_started};
+use atomos_testkit::run::{ended, reaped, test_started};
 use atomos_testkit::timeout::Timeout;
 use proptest::prelude::*;
 
@@ -119,19 +120,25 @@ fn a_thread_that_is_not_the_caller_s_or_none_is_refused_and_said() {
         atomos_error::said(&refused),
         format!("thread {number} is not one of process {process}'s")
     );
-    // A thread that ended: its number no thread's, once the kernel let
-    // the thread go, a moment after it left its code.
+    // A thread that ended: its number no thread's once the kernel let the
+    // thread go, a moment after it ended, a moment after it left its code.
+    // A pidfd of it opened before says the release by a hang-up: the
+    // kernel wakes its waiters as it takes the thread off its number
+    // (`__change_pid`, kernel/pid.c), and reports `POLLHUP` from then
+    // (`pidfd_poll`, fs/pidfs.c; Linux 6.9, as `PIDFD_THREAD`). Asked for
+    // nothing else, the poll ends at the hang-up alone, not at the end
+    // before it. The number itself is freed a moment after the wake, and
+    // the grant says no thread has it either way.
+    let named = atomos_syscall::process::pidfd_open(thread, PidfdFlags::THREAD).expect("a pidfd");
     drop(sender);
     handle.join().expect("ended");
-    let until = Instant::now() + Timeout::Answer.duration();
-    while atomos_syscall::process::pidfd_open(thread, PidfdFlags::THREAD).is_ok() {
-        assert!(Instant::now() < until, "the thread was never let go");
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the thread's number asked every 1 ms until it is let go; the event it should wait on instead: its pidfd, opened before the join, readable"
-        )]
-        std::thread::sleep(Duration::from_millis(1));
-    }
+    let mut asked = [PollFd::new(&named, PollFlags::empty())];
+    let released =
+        atomos_testkit::polled::within(Instant::now() + Timeout::Answer.duration(), |left| {
+            poll(&mut asked, Some(left))
+        });
+    assert_eq!(released, Ok(1), "the thread was never let go");
+    assert_eq!(asked[0].revents(), PollFlags::HUP);
     let refused = grant::grant(&proc, &kept, &caller, thread, 1).expect_err("refused");
     assert_eq!(
         atomos_error::said(&refused),
@@ -219,7 +226,11 @@ fn a_caller_that_ended_while_it_was_judged_is_refused() {
         "the caller or its thread ended while it was judged"
     );
     assert_eq!(kept.asked(), Vec::<(i32, Scheduling)>::new());
-    assert!(child.wait().expect("reaped").success());
+    assert!(
+        reaped(&mut child, Timeout::Answer)
+            .expect("reaped")
+            .success()
+    );
     drop(sender);
     handle.join().expect("ended");
 }

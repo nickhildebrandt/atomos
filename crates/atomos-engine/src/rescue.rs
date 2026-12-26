@@ -255,7 +255,7 @@ fn is_static(program: &[u8]) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{PROGRAM, is_static, program, shell};
+    use super::{LARGEST, PROGRAM, Unusable, is_static, program, shell};
     use crate::index::Catalogue;
     use crate::store::Cache;
 
@@ -271,6 +271,7 @@ mod tests {
         program
     }
 
+    /// Verifies: REQ-BOOT-29. Technique: partition. Oracle: specification.
     #[test]
     fn only_a_static_x86_64_program_is_one() {
         assert!(
@@ -298,6 +299,7 @@ mod tests {
         crate::deb::tests::package(&written)
     }
 
+    /// Verifies: REQ-BOOT-29. Technique: partition. Oracle: specification.
     #[test]
     fn the_program_is_the_static_busybox_the_package_holds() {
         let shell = elf(1, 62);
@@ -313,6 +315,48 @@ mod tests {
         assert!(program(&none).is_err_and(|error| error.to_string().contains("there is no")));
         let dynamic = package(&[(&link, b'0', &elf(3, 62))]);
         assert!(program(&dynamic).is_err_and(|error| error.to_string().contains("not a static")));
+    }
+
+    #[test]
+    fn a_package_whose_contents_or_program_do_not_read_says_which() {
+        // A package that holds no usable program says why, in
+        // the words of the part that failed. Technique: one partition per
+        // failure of reading the package's data -- a header whose checksum
+        // is not its sum (the contents), a program the stream ends inside
+        // (the program) -- and the boundary one byte past the largest a
+        // busybox may be. Oracle: POSIX ustar's checksum and size fields,
+        // and the bound `LARGEST`.
+        let link = format!("./{PROGRAM}");
+        let data = |contents: &[u8]| {
+            crate::deb::tests::tar(&[(&link, b'0', 0o755, ("root", "root"), contents)])
+        };
+        let uncompressed = |data: &[u8]| crate::deb::tests::deb("data.tar", data);
+        let shell = elf(1, 62);
+
+        let mut spoiled = data(&shell);
+        spoiled[2] = b'U';
+        let contents = program(&uncompressed(&spoiled)).expect_err("a spoiled header");
+        assert!(
+            matches!(contents, Unusable::Contents { .. }),
+            "{contents:?}"
+        );
+        assert_eq!(contents.to_string(), "its contents do not read");
+
+        let cut = &data(&shell)[..512 + shell.len() / 2];
+        let unreadable = program(&uncompressed(cut)).expect_err("a program cut short");
+        assert!(
+            matches!(unreadable, Unusable::Unreadable { .. }),
+            "{unreadable:?}"
+        );
+        assert_eq!(unreadable.to_string(), "usr/bin/busybox does not read");
+
+        let past = usize::try_from(LARGEST + 1).expect("an address");
+        let large = program(&uncompressed(&data(&vec![0u8; past]))).expect_err("too large");
+        assert!(matches!(large, Unusable::TooLarge), "{large:?}");
+        assert_eq!(
+            large.to_string(),
+            "usr/bin/busybox is larger than a busybox is"
+        );
     }
 
     const ARCHIVE: &str = "http://archive/debian";
@@ -347,6 +391,7 @@ mod tests {
         (temporary, cache)
     }
 
+    /// Verifies: REQ-BOOT-29. Technique: state-transition. Oracle: specification.
     #[test]
     fn the_shell_is_fetched_once_held_to_its_checksum_and_then_taken_from_the_store() {
         let busybox = elf(1, 62);
@@ -410,16 +455,16 @@ mod tests {
             "{:?}",
             warm.used()
         );
-        // Requirement: Q-307, a fresh build runs every step again and
-        // nothing more. Technique: state transition, warm to fresh. Oracle:
-        // the shell taken out again of the package the cache keeps, and
-        // nothing fetched.
+        // Q-307: a fresh build runs every step again and
+        // nothing more: from warm to fresh, the shell is taken out again of
+        // the package the cache keeps, and nothing is fetched.
         let fresh = cache.clone().fresh();
         let (taken_again, _) =
             shell(&catalogue(&deb), &fresh, &nothing).expect("out of the kept package");
         assert_eq!(taken_again, first);
     }
 
+    /// Verifies: REQ-BOOT-29. Technique: partition, fault-injection. Oracle: specification.
     #[test]
     fn no_shell_is_taken_that_the_index_does_not_name_as_it_is() {
         let deb = package(&[(&format!("./{PROGRAM}"), b'0', &elf(1, 62))]);
@@ -501,15 +546,13 @@ mod tests {
 
     #[test]
     fn a_store_that_cannot_keep_the_shell_costs_a_download_and_says_why() {
-        use std::os::unix::fs::PermissionsExt as _;
         let busybox = elf(1, 62);
         let deb = package(&[(&format!("./{PROGRAM}"), b'0', &busybox)]);
         let (temporary, cache) = cache("unkept");
         let root = temporary.path();
         let writable = |mode| {
             for entry in walk(root) {
-                std::fs::set_permissions(&entry, std::fs::Permissions::from_mode(mode))
-                    .expect("a mode");
+                atomos_testkit::mode::set(&entry, mode).expect("a mode");
             }
         };
         writable(0o555);

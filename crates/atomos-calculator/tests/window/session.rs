@@ -3,8 +3,6 @@
 //! The session: the windows and their tabs written to the file the program
 //! keeps, opened again from it, and what happens where the file cannot be
 //! read or written.
-
-use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 
 use adw::prelude::*;
@@ -38,8 +36,7 @@ fn written(session: &Session) {
 
 /// Sets a test directory's permissions.
 fn permitted(directory: &Path, mode: u32) {
-    std::fs::set_permissions(directory, std::fs::Permissions::from_mode(mode))
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    atomos_testkit::mode::set(directory, mode).unwrap_or_else(|error| panic!("{}", said(&error)));
 }
 
 /// A window's tabs, their views and calculations, are written once the

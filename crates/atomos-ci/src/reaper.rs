@@ -116,6 +116,10 @@ pub fn reaped(arguments: &[String]) -> ExitCode {
 ///
 /// [`Error`] where the signals, the reaper or the driver could not be set
 /// up, or the driver could not be waited for.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the reaper waits for the driver, its own child, for as long as the driver runs: its end is the reaper's -- a product's wait, no test's (CONTRIBUTING.md §5d rule 35)"
+)]
 pub fn reaping(driver: &Program, output: &Output) -> Result<Exit, Error> {
     note_signals(&HANDED_ON).map_err(Error::Noted)?;
     process::set_child_subreaper().map_err(Error::Subreaper)?;

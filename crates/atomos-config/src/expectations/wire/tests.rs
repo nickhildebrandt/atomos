@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The tests of the claims' wire format: each kind of line written and
-//! read back, refused where the document refuses it, and the world a
-//! machine is told. Apart from the writer and the reader so that each file
-//! stays within CONTRIBUTING.md 5d rule 10's 3,000 lines.
+//! The claims' format's own tests: each kind of claim written as the daemon
+//! reads it, refused where the document refuses it, and the world's lines
+//! as the document shows them. Apart from the writer and the reader so that
+//! each file stays within CONTRIBUTING.md 5d rule 10's 3,000 lines.
 
 #![cfg(test)]
 
-use super::super::{Breaker, Check, Expectation, Flood, Level, Origin, PathKind};
+use super::super::{
+    Addressed, Breaker, Check, Expectation, Flood, Level, LinkLayer, MachineName, Origin, PathKind,
+    Shared,
+};
 use super::write;
 use crate::error::Error;
 use crate::recommended::on;
@@ -186,6 +189,148 @@ fn a_claim_is_its_id_its_level_where_it_came_from_and_what_to_do() {
 }
 
 #[test]
+fn a_link_s_claim_says_its_layer_and_its_addresses_and_a_route_s_its_way() {
+    let line = |check: Check| write(&[claim(check)]);
+    // Oracle: docs/boot/testd.md's rows of `link-held` and `route-taken`.
+    for (layer, address, written) in [
+        (
+            LinkLayer::Carrier,
+            Addressed::Global,
+            "\tlink-held\tlan\tcarrier\tglobal\n",
+        ),
+        (
+            LinkLayer::Session,
+            Addressed::Nothing,
+            "\tlink-held\tlan\tsession\tnone\n",
+        ),
+        (
+            LinkLayer::Carrier,
+            Addressed::Exactly("10.0.0.1/24".to_owned()),
+            "\tlink-held\tlan\tcarrier\t10.0.0.1/24\n",
+        ),
+    ] {
+        let check = Check::LinkHeld {
+            interface: "lan".to_owned(),
+            layer,
+            address,
+        };
+        assert!(line(check).ends_with(written), "{written}");
+    }
+    for (gateway, written) in [
+        (None, "\troute-taken\t192.0.2.1\twan\t-\n"),
+        (
+            Some("198.51.100.1".to_owned()),
+            "\troute-taken\t192.0.2.1\twan\t198.51.100.1\n",
+        ),
+    ] {
+        let check = Check::RouteTaken {
+            destination: "192.0.2.1".to_owned(),
+            interface: "wan".to_owned(),
+            gateway,
+        };
+        assert!(line(check).ends_with(written), "{written}");
+    }
+}
+
+#[test]
+fn a_share_of_the_memory_says_what_it_measures_and_its_bounds() {
+    // Oracle: docs/boot/testd.md's row of `memory-share`.
+    let line = |check: Check| write(&[claim(check)]);
+    assert!(
+        line(Check::MemoryShare {
+            of: Shared::File("/sys/block/zram0/disksize".to_owned()),
+            least: 49,
+            most: 51,
+        })
+        .ends_with("\tmemory-share\t/sys/block/zram0/disksize\t49\t51\n")
+    );
+    assert!(
+        line(Check::MemoryShare {
+            of: Shared::Upper,
+            least: 49,
+            most: 50,
+        })
+        .ends_with("\tmemory-share\tupper\t49\t50\n")
+    );
+}
+
+#[test]
+fn a_network_no_kea_serves_is_written_by_its_interface() {
+    // Oracle: docs/boot/testd.md's row of `kea-serves-not`.
+    assert!(
+        write(&[claim(Check::KeaServesNot {
+            interface: "external".to_owned(),
+        })])
+        .ends_with("\tkea-serves-not\texternal\n")
+    );
+}
+
+#[test]
+fn a_time_source_s_answering_is_written_with_its_name() {
+    // Oracle: docs/boot/testd.md's row of `time-source-answers`.
+    assert!(
+        write(&[claim(Check::TimeSourceAnswers {
+            name: "gw.home.arpa".to_owned(),
+        })])
+        .ends_with("\ttime-source-answers\tgw.home.arpa\n")
+    );
+}
+
+#[test]
+fn what_sshd_is_to_read_is_written_a_keyword_and_its_value_at_a_time() {
+    // Oracle: docs/boot/testd.md's row of `sshd-reads`.
+    assert!(
+        write(&[claim(Check::SshdReads {
+            read: vec![
+                ("hostkey".to_owned(), "/run/a/key".to_owned()),
+                ("hostkeyagent".to_owned(), "/run/a/socket".to_owned()),
+            ],
+        })])
+        .ends_with("\tsshd-reads\thostkey\t/run/a/key\thostkeyagent\t/run/a/socket\n")
+    );
+}
+
+#[test]
+fn a_fully_qualified_name_is_written_with_whose_name_it_is() {
+    // Oracle: docs/boot/testd.md's row of `fully-named`.
+    let line = |name: MachineName| {
+        write(&[claim(Check::FullyNamed {
+            name,
+            domain: "office.example.com".to_owned(),
+        })])
+    };
+    assert!(
+        line(MachineName::Host("gw01".to_owned()))
+            .ends_with("\tfully-named\thost\tgw01\toffice.example.com\n")
+    );
+    assert!(
+        line(MachineName::Device("kiosk".to_owned()))
+            .ends_with("\tfully-named\tdevice\tkiosk\toffice.example.com\n")
+    );
+}
+
+#[test]
+fn a_unit_s_capabilities_are_written_as_the_kernel_writes_a_set() {
+    // Oracle: proc(5)'s `CapEff:` and the others, sixteen hexadecimal
+    // digits; docs/boot/testd.md's row of `capabilities`.
+    let line = |check: Check| write(&[claim(check)]);
+    assert!(
+        line(Check::UnitCapabilities {
+            unit: "atomos-time-steer.service".to_owned(),
+            held: 1 << 25,
+        })
+        .ends_with("\tcapabilities\tatomos-time-steer.service\t0000000002000000\n")
+    );
+    assert!(
+        line(Check::UnitCapabilities {
+            unit: "x.service".to_owned(),
+            held: 0,
+        })
+        .ends_with("\tcapabilities\tx.service\t0000000000000000\n")
+    );
+}
+
+#[test]
 fn a_path_claim_says_which_kind_of_thing_it_asks_for() {
     for (kind, word) in [
         (PathKind::Anything, "anything"),
@@ -291,6 +436,42 @@ fn a_network_that_names_its_socket_carries_it_and_how_it_arrives() {
         super::networks(&ordered),
         "home\tconsumer\tdhcp\t-\toutbound\t-\t-\t-\t-\t1\n\
          lte\tconsumer\tdhcp\t-\toutbound\t-\t-\t-\t-\t2\n"
+    );
+}
+
+/// Q-034, Q-119 and docs/boot/testd.md as the oracle, the partition of a
+/// configuration built for one machine: each network carries the socket
+/// the machine's settings bind it to, and arrives tagged or untagged as
+/// those settings say -- over what the configuration itself writes.
+#[test]
+fn a_network_bound_by_the_machine_s_settings_carries_their_socket_and_tag() {
+    let mut config = on(
+        "domain: home.arpa\nnetworks:\n  - name: uplink\n    internet: exposed\n  - name: \
+         private\n    range: 192.168.10.0/24\n    vlan: 10\n",
+        "target: vm\nnetworks:\n  - network: uplink\n    socket: pci-0000:00:10.0\n    \
+         tagged: false\n  - network: private\n    role: provider\ndns:\n  upstream: \
+         [9.9.9.9, 149.112.112.112]\nvault:\n  unlock: passphrase\n",
+    )
+    .expect("parses");
+    config
+        .bind(crate::machine::Machine {
+            hostname: "gw".to_owned(),
+            profiles: Vec::new(),
+            bound: vec!["uplink".to_owned(), "private".to_owned()],
+            tagged: vec!["private".to_owned()],
+            bonds: Vec::new(),
+            sockets: vec![
+                ("uplink".to_owned(), "52:54:00:00:30:01".to_owned()),
+                ("private".to_owned(), "52:54:00:00:30:02".to_owned()),
+            ],
+        })
+        .expect("bound");
+    // The settings' socket over the configuration's, and `private`
+    // tagged with its VLAN id as they say, whatever the file writes.
+    assert_eq!(
+        super::networks(&config),
+        "uplink\tconsumer\tdhcp\t-\texposed\t-\t52:54:00:00:30:01\tuntagged\t-\t-\n\
+         private\tprovider\t192.168.10.1/24\t10\t-\t-\t52:54:00:00:30:02\ttagged\t-\t-\n"
     );
 }
 
@@ -930,6 +1111,7 @@ fn the_world_is_a_line_for_each_resolver_and_the_vault_as_the_document_shows() {
             hub: None,
             telemetry: None,
             metered: false,
+            security: None,
             fixtures: Vec::new(),
             screens: Vec::new(),
             members: Vec::new(),
@@ -1143,6 +1325,33 @@ fn a_shipped_journal_is_a_line_naming_its_receiver_where_the_shipper_is_built() 
     assert_eq!(
         super::world_read(&metered).map(|read| read.metered),
         Ok(true)
+    );
+    // A security receiver beside it: a `siem` line after it (M7.55).
+    let secured = on(
+        "domain: office.example.com\nnetworks:\n  - name: lan\n    internet: none\n\
+         telemetry:\n  to: https://telemetry.office.example.com:4318\n  security:\n    to: \
+         https://siem.office.example.com:4318\n",
+        "networks:\n  - network: lan\nvault:\n  unlock: passphrase\n",
+    )
+    .expect("parses");
+    let secured = super::world(&secured);
+    assert!(
+        secured.contains(
+            "telemetry\thttps://telemetry.office.example.com:4318\n\
+             siem\thttps://siem.office.example.com:4318\n"
+        ),
+        "{secured}"
+    );
+    assert_eq!(
+        super::world_read(&secured).map(|read| (read.telemetry, read.security)),
+        Ok((
+            Some("https://telemetry.office.example.com:4318".to_owned()),
+            Some("https://siem.office.example.com:4318".to_owned())
+        ))
+    );
+    assert_eq!(
+        super::world_read(&shipped).map(|read| read.security),
+        Ok(None)
     );
     let unshipped = super::world(&shipping(""));
     assert!(!unshipped.contains("telemetry"), "{unshipped}");
@@ -1495,6 +1704,29 @@ fn declaring_nothing() -> crate::expectations::traffic::Declared {
     }
 }
 
+/// One of every kind that is a setting the machine's kernel or a daemon
+/// of systemd's holds.
+fn of_its_settings() -> Vec<Check> {
+    vec![
+        Check::KernelSetting {
+            name: String::new(),
+            value: String::new(),
+            held: true,
+        },
+        Check::KernelSetting {
+            name: String::new(),
+            value: String::new(),
+            held: false,
+        },
+        Check::SystemdSetting {
+            file: String::new(),
+            section: String::new(),
+            key: String::new(),
+            value: String::new(),
+        },
+    ]
+}
+
 /// One of every kind that is about the machine itself.
 fn of_the_machine() -> Vec<Check> {
     vec![
@@ -1536,6 +1768,36 @@ fn of_the_machine() -> Vec<Check> {
         Check::MachineIdKept,
         Check::UdfMountedReadOnly {
             directory: String::new(),
+        },
+        Check::LinkHeld {
+            interface: String::new(),
+            layer: LinkLayer::Carrier,
+            address: Addressed::Global,
+        },
+        Check::MemoryShare {
+            of: Shared::Upper,
+            least: 0,
+            most: 0,
+        },
+        Check::UnitCapabilities {
+            unit: String::new(),
+            held: 0,
+        },
+        Check::FullyNamed {
+            name: MachineName::Host(String::new()),
+            domain: String::new(),
+        },
+        Check::SshdReads { read: Vec::new() },
+        Check::TimeSourceAnswers {
+            name: String::new(),
+        },
+        Check::KeaServesNot {
+            interface: String::new(),
+        },
+        Check::RouteTaken {
+            destination: String::new(),
+            interface: String::new(),
+            gateway: None,
         },
         Check::HardwareSeen {
             unit: String::new(),
@@ -1618,6 +1880,10 @@ fn asked_of_a_command() -> Vec<Check> {
         },
         Check::CommandSucceeds { argv: Vec::new() },
         Check::Attack { argv: Vec::new() },
+        Check::CommandReports {
+            argv: Vec::new(),
+            report: String::new(),
+        },
         Check::CommandRefused {
             argv: Vec::new(),
             needle: String::new(),
@@ -1909,6 +2175,7 @@ fn every_kind_has_a_name_and_they_are_all_different() {
     // the daemon read one claim as another.
     let kinds: Vec<Check> = of_the_machine()
         .into_iter()
+        .chain(of_its_settings())
         .chain(asked_of_a_command())
         .chain(of_the_desktop())
         .chain(around_it())

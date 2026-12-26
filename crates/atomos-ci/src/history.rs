@@ -543,7 +543,7 @@ mod tests {
         // A directory already there keeps the mode it has.
         let open = home.path().join("open");
         std::fs::create_dir(&open).expect("made");
-        std::fs::set_permissions(&open, std::fs::Permissions::from_mode(0o755)).expect("set");
+        atomos_testkit::mode::set(&open, 0o755).expect("set");
         append(&open.join("machine/stages.tsv"), &row(1.0, "lint")).expect("kept");
         assert_eq!(mode(&open), 0o755);
         assert_eq!(mode(&open.join("machine")), 0o700);

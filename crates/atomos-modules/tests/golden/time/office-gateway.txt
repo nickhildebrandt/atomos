@@ -72,7 +72,8 @@ nick:!:::::::
 [Unit]
 Description=Serve the clock over NTS and NTP to the networks this machine runs
 Requires=atomos-keyring.service
-After=atomos-keyring.service
+Wants=atomos-time.socket
+After=atomos-time.socket atomos-time.service atomos-keyring.service
 Requires=atomos-time-serve.socket
 After=atomos-time-serve.socket
 
@@ -214,11 +215,11 @@ WantedBy=sockets.target
 # Written by atomos: the atomos-time-wait service.
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
-Description=Wait until the kernel says the clock is set
+Description=Wait until the time service says the clock is set
 DefaultDependencies=no
 Conflicts=shutdown.target
-Wants=time-sync.target
-After=atomos-time.service
+Wants=time-sync.target atomos-time.socket
+After=atomos-time.socket
 Before=time-sync.target shutdown.target
 
 [Service]
@@ -234,7 +235,7 @@ TimeoutStartSec=200s
 # Decided by atomos, not by the service (§12).
 PrivateNetwork=yes
 IPAddressDeny=any
-RestrictAddressFamilies=none
+RestrictAddressFamilies=AF_UNIX
 CapabilityBoundingSet=
 PrivateDevices=yes
 NoNewPrivileges=yes
@@ -248,7 +249,7 @@ ProtectKernelTunables=yes
 ProtectKernelModules=yes
 ProtectKernelLogs=yes
 ProtectControlGroups=yes
-# ProtectClock= left out: it reads the kernel's discipline of the clock, which ProtectClock= refuses; without CAP_SYS_TIME the kernel refuses every change.
+ProtectClock=yes
 ProtectHostname=yes
 RestrictSUIDSGID=yes
 RemoveIPC=yes
@@ -257,7 +258,6 @@ RestrictNamespaces=yes
 LockPersonality=yes
 SystemCallArchitectures=native
 SystemCallFilter=@system-service
-SystemCallFilter=@clock
 SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
 UMask=0077
@@ -272,10 +272,15 @@ WantedBy=multi-user.target
 Description=Keep the clock over NTS from servers that prove who they are
 Wants=network-online.target
 After=network-online.target nss-lookup.target
+Requires=atomos-time.socket
+After=atomos-time.socket
 
 [Service]
 Type=exec
 Slice=base-network.slice
+StandardInput=socket
+StandardOutput=journal
+StandardError=journal
 ExecStart=/usr/lib/atomos/atomos-time synchronise
 Restart=on-failure
 User=atomos-time
@@ -325,12 +330,27 @@ Before=boot-complete.target
 
 [Service]
 RestartMode=direct
+== /etc/systemd/system/atomos-time.socket  file, 0644, 0:0
+# Written by atomos: the socket of the atomos-time service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=The socket of: Keep the clock over NTS from servers that prove who they are
+
+[Socket]
+ListenStream=/run/atomos-time/de.ts13.atomos.Time
+SocketMode=0666
+DirectoryMode=0755
+Accept=no
+
+[Install]
+WantedBy=sockets.target
 == /etc/systemd/system/boot-complete.target.requires/atomos-time.service  link to ../atomos-time.service, 0777, 0:0
 == /etc/systemd/system/multi-user.target.wants/atomos-time-serve.service  link to ../atomos-time-serve.service, 0777, 0:0
 == /etc/systemd/system/multi-user.target.wants/atomos-time-wait.service  link to ../atomos-time-wait.service, 0777, 0:0
 == /etc/systemd/system/multi-user.target.wants/atomos-time.service  link to ../atomos-time.service, 0777, 0:0
 == /etc/systemd/system/sockets.target.wants/atomos-time-serve.socket  link to ../atomos-time-serve.socket, 0777, 0:0
 == /etc/systemd/system/sockets.target.wants/atomos-time-steer.socket  link to ../atomos-time-steer.socket, 0777, 0:0
+== /etc/systemd/system/sockets.target.wants/atomos-time.socket  link to ../atomos-time.socket, 0777, 0:0
 == /usr/lib/clock-epoch  file, 0644, 0:0
 == /usr/lib/systemd/system-preset/00-atomos.preset  file, 0644, 0:0
 # Written by atomos: the units this image starts, each under the module that runs it, and no other (Q-398).
@@ -346,6 +366,9 @@ enable fstrim.timer
 # The units the firewall module runs:
 enable atomos-connection-table.service
 enable nftables.service
+
+# The units the hardening module runs:
+enable atomos-hotplug.service
 
 # The units the health module runs:
 enable atomos-memory-errors.timer
@@ -380,6 +403,9 @@ enable NetworkManager-wait-online.service
 enable NetworkManager.service
 enable unbound.service
 
+# The units the nss module runs:
+enable systemd-userdbd.socket
+
 # The units the ssh module runs:
 enable ssh.service
 enable sshd-keygen.service
@@ -393,6 +419,7 @@ enable atomos-pool-room-system.timer
 enable atomos-scrub-system.timer
 enable atomos-trim-system.timer
 enable atomos-zfs-arc.service
+enable atomos-zfs-hostid.service
 enable srv.mount
 enable var-lib-atomos\x2dfeeds.mount
 enable var-lib-atomos\x2dkeyring-vault.mount
@@ -421,6 +448,7 @@ enable atomos-time-serve.socket
 enable atomos-time-steer.socket
 enable atomos-time-wait.service
 enable atomos-time.service
+enable atomos-time.socket
 
 # The units the updates module runs:
 enable systemd-boot-check-no-failures.service

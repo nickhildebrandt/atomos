@@ -5,8 +5,6 @@
 //! a member; the questions each asks, how each runs as an operation of
 //! the kit's indicator and is cancelled there, what runs on after its
 //! window closed, and how each result and failure is said.
-
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
 use adw::prelude::*;
@@ -357,8 +355,7 @@ fn extraction_failures() {
     respond(&window, "_Close");
     let locked = root.path().join("locked");
     std::fs::create_dir(&locked).unwrap_or_else(|error| panic!("{}", said(&error)));
-    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o500))
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    atomos_testkit::mode::set(&locked, 0o500).unwrap_or_else(|error| panic!("{}", said(&error)));
     assert!(!extract_answering(&window, request.clone(), &locked, &[]));
     assert_eq!(
         alert(&window).0,
@@ -369,16 +366,14 @@ fn extraction_failures() {
         replace: Replace::Nothing,
         ..request
     };
-    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000))
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    atomos_testkit::mode::set(&locked, 0o000).unwrap_or_else(|error| panic!("{}", said(&error)));
     assert!(!extract_answering(&window, asking, &locked, &[]));
     assert_eq!(
         alert(&window).0,
         "An error occurred while extracting files."
     );
     respond(&window, "_Close");
-    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o700))
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    atomos_testkit::mode::set(&locked, 0o700).unwrap_or_else(|error| panic!("{}", said(&error)));
     window.destroy();
 }
 
@@ -844,7 +839,7 @@ fn properties() {
     // has no ratio; an archive gone keeps the date it was read with, not
     // looked up again.
     let odd = root.path().join("odd.tar");
-    std::fs::copy(made(root.path(), "inner.zip"), &odd)
+    atomos_testkit::mode::copied(made(root.path(), "inner.zip"), &odd)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     opened(&window, &odd);
     let empty = made_of(root.path(), "empty.tar", &[]);
@@ -898,17 +893,14 @@ fn members() {
     act(&window, "win.open-with", None);
     toasted(&window, "could not be opened");
     // A member's own folder cannot be made in a window folder locked.
-    std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o500))
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    atomos_testkit::mode::set(&folder, 0o500).unwrap_or_else(|error| panic!("{}", said(&error)));
     let refused = glib::MainContext::default().block_on(window.member_folder());
-    std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o700))
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    atomos_testkit::mode::set(&folder, 0o700).unwrap_or_else(|error| panic!("{}", said(&error)));
     assert_eq!(refused, None);
     toasted(&window, "could not be opened");
     // The folder of opened members cannot be made under a locked cache.
     let cache = glib::user_cache_dir().join(messages::DOMAIN);
-    std::fs::set_permissions(&cache, std::fs::Permissions::from_mode(0o500))
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    atomos_testkit::mode::set(&cache, 0o500).unwrap_or_else(|error| panic!("{}", said(&error)));
     let other = window_without_archive();
     opened(&other, &window.session().path().unwrap_or_default());
     activate_row(&other, "notes.txt");
@@ -917,8 +909,7 @@ fn members() {
         glib::MainContext::default().block_on(other.opened_folder()),
         None
     );
-    std::fs::set_permissions(&cache, std::fs::Permissions::from_mode(0o700))
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    atomos_testkit::mode::set(&cache, 0o700).unwrap_or_else(|error| panic!("{}", said(&error)));
     // A member of an archive gone from its place cannot be opened.
     std::fs::remove_file(window.session().path().unwrap_or_default())
         .unwrap_or_else(|error| panic!("{}", said(&error)));
@@ -1241,29 +1232,28 @@ impl Gate {
     /// Waits until the gate is open, an answer's bound at most.
     fn passed(&self) {
         let (open, opened) = &*self.0;
-        let (_held, waited) = opened
-            .wait_timeout_while(
-                open.lock()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner),
-                Timeout::Answer.duration(),
-                |open| !*open,
-            )
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let (_held, waited) = atomos_testkit::waited::notified(
+            opened,
+            open.lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner),
+            Timeout::Answer,
+            |open| !*open,
+        )
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
         assert!(!waited.timed_out(), "the gate was not opened in time");
     }
 }
 
-/// Work waiting until it is cancelled, a quarter of it done.
+/// Work waiting until it is cancelled, a quarter of it done: woken by the
+/// cancel, a whole case's bound at most -- the cancel comes after the
+/// case's own waits, each an answer's.
 fn waiting(control: &atomos_archive_manager_model::control::Control) -> Result<(), Error> {
     control.begin(4);
     control.advance(1);
-    while !control.is_cancelled() {
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the work waits for its cancellation; the event would be the control's cancel waking its waiters, which Control does not offer"
-        )]
-        std::thread::sleep(std::time::Duration::from_millis(5));
-    }
+    assert!(
+        control.cancelled_within(Timeout::Scenario.duration()),
+        "the work was not cancelled within a case's bound"
+    );
     control.checked()
 }
 
@@ -1525,8 +1515,7 @@ fn closed_and_cancelled() {
 fn read_only() {
     let root = scratch("read-only-");
     let path = made(root.path(), "project.tar.gz");
-    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o444))
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    atomos_testkit::mode::set(&path, 0o444).unwrap_or_else(|error| panic!("{}", said(&error)));
     let window = window();
     opened(&window, &path);
     assert!(!window.session().modifiable());
@@ -1563,11 +1552,11 @@ fn read_only() {
     // not be made beside it.
     let locked = scratch("locked-");
     let inside = made(locked.path(), "project.zip");
-    std::fs::set_permissions(locked.path(), std::fs::Permissions::from_mode(0o555))
+    atomos_testkit::mode::set(locked.path(), 0o555)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     opened(&window, &inside);
     let modifiable = window.session().modifiable();
-    std::fs::set_permissions(locked.path(), std::fs::Permissions::from_mode(0o755))
+    atomos_testkit::mode::set(locked.path(), 0o755)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     assert!(!modifiable);
     window.destroy();

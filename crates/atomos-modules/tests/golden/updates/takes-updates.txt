@@ -3,7 +3,7 @@
 # Changes here are replaced on the next build; change the configuration instead.
 nick 2026-12-12 2027-12-12 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBERERERERERERERERERERERERERERERERERERERERER
 == /etc/atomos/brake  file, 0644, 0:0
-# Written by atomos: updates: how many acts of each class one administrator and the project may make before the velocity brake blocks the next.
+# Written by atomos: updates: how many acts of each class one administrator and the project may make before the velocity brake blocks the next of anyone but an owner, and alerts an owner's.
 # Changes here are replaced on the next build; change the configuration instead.
 administrator_grants 3 5 6 10
 administrator_removals 5 10 10 20
@@ -228,12 +228,14 @@ SupplementaryGroups=tss
 Environment=TPM2TOOLS_TCTI=device:/dev/tpmrm0
 RuntimeDirectory=atomos-update-floor
 RuntimeDirectoryPreserve=yes
+TemporaryFileSystem=/run
+BindReadOnlyPaths=-/run/atomos-time/de.ts13.atomos.Time
 TimeoutStartSec=5min
 
 # Decided by atomos, not by the service (§12).
 PrivateNetwork=yes
 IPAddressDeny=any
-RestrictAddressFamilies=none
+RestrictAddressFamilies=AF_UNIX
 CapabilityBoundingSet=
 DeviceAllow=/dev/tpmrm0 rw
 NoNewPrivileges=yes
@@ -519,12 +521,14 @@ SupplementaryGroups=tss
 Environment=TPM2TOOLS_TCTI=device:/dev/tpmrm0
 RuntimeDirectory=atomos-update-floor
 RuntimeDirectoryPreserve=yes
+TemporaryFileSystem=/run
+BindReadOnlyPaths=-/run/atomos-time/de.ts13.atomos.Time
 TimeoutStartSec=1200s
 
 # Decided by atomos, not by the service (§12).
 PrivateNetwork=yes
 IPAddressDeny=any
-RestrictAddressFamilies=none
+RestrictAddressFamilies=AF_UNIX
 CapabilityBoundingSet=
 DeviceAllow=/dev/tpmrm0 rw
 NoNewPrivileges=yes
@@ -805,6 +809,9 @@ enable fstrim.timer
 enable atomos-connection-table.service
 enable nftables.service
 
+# The units the hardening module runs:
+enable atomos-hotplug.service
+
 # The units the health module runs:
 enable atomos-memory-errors.timer
 enable atomos-sensors.service
@@ -832,6 +839,9 @@ enable NetworkManager-wait-online.service
 enable NetworkManager.service
 enable unbound.service
 
+# The units the nss module runs:
+enable systemd-userdbd.socket
+
 # The units the systemd-unit module runs:
 enable getty@.service tty1
 enable remote-fs.target
@@ -842,6 +852,7 @@ enable atomos-time-serve.service
 enable atomos-time-serve.socket
 enable atomos-time-steer.socket
 enable atomos-time.service
+enable atomos-time.socket
 
 # The units the updates module runs:
 enable atomos-update-fallback.timer

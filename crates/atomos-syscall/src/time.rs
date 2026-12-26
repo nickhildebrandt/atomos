@@ -537,10 +537,12 @@ pub fn timerfd_settime(
 
 #[cfg(test)]
 mod tests {
+    use std::os::fd::{AsFd as _, OwnedFd};
     use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
     use atomos_syscall_process::Errno;
-    use atomos_syscall_process::process::Pid;
+    use atomos_syscall_process::process::{Pid, Signal};
+    use atomos_testkit::timeout::Timeout;
 
     use super::{
         ClockId, ClockState, Itimerspec, TimerfdClockId, TimerfdFlags, TimerfdTimerFlags, Timespec,
@@ -891,6 +893,8 @@ mod tests {
                 told.send(crate::thread::gettid().expect("own"))
                     .expect("sent");
                 let mut spun = 0_u64;
+                // Ordering: Relaxed -- a stop flag the worker only polls; what follows
+                // reads nothing the other thread wrote before setting it.
                 while !stop.load(std::sync::atomic::Ordering::Relaxed) {
                     spun = std::hint::black_box(spun + 1);
                 }
@@ -902,6 +906,8 @@ mod tests {
             while read(clock).saturating_sub(start) < Duration::from_millis(1) {
                 std::hint::spin_loop();
             }
+            // Ordering: Relaxed -- the flag publishes nothing; `join` orders the
+            // worker's count before it is read.
             stop.store(true, std::sync::atomic::Ordering::Relaxed);
             assert!(worker.join().expect("worked") > 0);
             worker_id
@@ -954,31 +960,34 @@ mod tests {
         time.tv_sec * 1_000_000_000 + time.tv_nsec
     }
 
-    /// Whether the process `pid` has come to sleep in `clock_nanosleep(2)`,
-    /// once it has or a minute is gone: the kernel names the call a task
-    /// is blocked in (`/proc/<pid>/syscall`), and it counts the task's
-    /// processor time as it takes it off its processor. Not its wait
-    /// channel, which any wait sets -- a page fault of its loader's among
-    /// them, while it still has work to do. A minute in looks of ten
-    /// milliseconds: this crate cannot reach atomos-testkit's categories,
-    /// which depend on it (§5d rule 35).
-    fn off_its_processor(pid: Pid) -> bool {
-        let asleep = libc::SYS_clock_nanosleep.to_string();
-        (0..6000).any(|_| {
-            let call = std::fs::read_to_string(format!("/proc/{}/syscall", pid.as_raw_nonzero()))
-                .expect("the call it is in");
-            let sleeping = call.split_whitespace().next() == Some(asleep.as_str());
-            if !sleeping {
-                #[expect(
-                    clippy::disallowed_methods,
-                    reason = "debt (ci/pauses.tsv): the sleeper's entry into clock_nanosleep(2) is \
-                              looked for every 10 ms; the event it should wait on instead: its entry into \
-                              the call, which a ptrace(2) PTRACE_SYSCALL stop says"
-                )]
-                std::thread::sleep(Duration::from_millis(10));
-            }
-            sleeping
-        })
+    /// The child `process` names, its ID `pid`, stopped and off its
+    /// processor once this returns. The kernel tells the stop to the
+    /// parent's wait (`waitid(2)`'s `WSTOPPED`), bounded by the test kit's
+    /// [`Timeout::Start`](atomos_testkit::timeout::Timeout::Start); and it
+    /// names the call a task is in (`/proc/<pid>/syscall`) only once the
+    /// task is off its processor: a task that runs reads `running`
+    /// (proc(5)), and of a stopped one the kernel waits until it has been
+    /// switched out before it reads its registers (`task_current_syscall`,
+    /// lib/syscall.c). The kernel counts a task's processor time as it
+    /// takes it off its processor, and a stopped task runs no more until
+    /// it is continued: its clock stands still from then.
+    fn stopped_off_its_processor(process: &OwnedFd, pid: Pid) {
+        crate::process::pidfd_send_signal(process, Signal::STOP).expect("stopped");
+        let stop = atomos_testkit::run::watched(
+            process.as_fd(),
+            atomos_testkit::timeout::Timeout::Start,
+            || crate::process::waitid_pidfd_stopped(process),
+        )
+        .expect("watched");
+        assert_eq!(stop, Ok(Some(Signal::STOP)), "the stop is said");
+        let call = std::fs::read_to_string(format!("/proc/{}/syscall", pid.as_raw_nonzero()))
+            .expect("the call it is in");
+        assert!(
+            call.split_whitespace()
+                .next()
+                .is_some_and(|number| number.parse::<i64>().is_ok()),
+            "a call's number, read off its processor: {call}"
+        );
     }
 
     #[test]
@@ -994,24 +1003,27 @@ mod tests {
         let before = exact();
         let encoded = super::clock_gettime(ClockId::ProcessCpuTime(own)).expect("read");
         assert!(before <= encoded && encoded <= exact(), "{encoded:?}");
-        // Another process's: a child that waits on a timer, its clock still
-        // across a wait of this thread's once it has left its processor.
+        // Another process's: a child stopped, its clock still across a wait
+        // of this thread's once it has left its processor.
         let mut waiting = atomos_testkit::run::command("/bin/sleep")
             .arg("60")
             .spawn()
             .expect("started");
         let waiting_pid = Pid::from_child(waiting.id()).expect("its ID");
-        assert!(off_its_processor(waiting_pid), "the sleeper never slept");
+        let named = crate::process::pidfd_open(waiting_pid, crate::process::PidfdFlags::empty())
+            .expect("its pidfd");
+        stopped_off_its_processor(&named, waiting_pid);
         let slept = processor_time(waiting_pid);
-        // A pause that is the subject: time the sleeper does not run in.
+        // A pause that is the subject: time the stopped child does not run
+        // in.
         #[expect(
             clippy::disallowed_methods,
-            reason = "the case's subject: a window of 50 ms the sleeper does not run in, its processor clock not to move within it"
+            reason = "the case's subject: a window of 50 ms the stopped child does not run in, its processor clock not to move within it"
         )]
         std::thread::sleep(Duration::from_millis(50));
         assert_eq!(processor_time(waiting_pid), slept);
         waiting.kill().expect("killed");
-        waiting.wait().expect("reaped");
+        atomos_testkit::run::reaped(&mut waiting, Timeout::Answer).expect("reaped");
         // And one that works and ends by itself: its clock, read once it has
         // ended and before it is reaped, holds its work -- a hundred thousand
         // rounds of a shell's loop, well past a millisecond.
@@ -1028,7 +1040,11 @@ mod tests {
         .expect("ended");
         let worked = processor_time(working_pid);
         assert!(worked > 1_000_000, "{worked} ns");
-        assert!(working.wait().expect("reaped").success());
+        assert!(
+            atomos_testkit::run::reaped(&mut working, Timeout::Answer)
+                .expect("reaped")
+                .success()
+        );
         // A process that is gone has no clock.
         assert_eq!(
             super::clock_gettime(ClockId::ProcessCpuTime(working_pid)),
@@ -1123,40 +1139,113 @@ mod tests {
         }
     }
 
+    /// A setting that fires once, `value` from its clock's start or from
+    /// now.
+    fn once(value: Timespec) -> Itimerspec {
+        Itimerspec {
+            it_interval: length(0, 0),
+            it_value: value,
+        }
+    }
+
+    /// Verifies: REQ-SYSCALL-86. Technique: partition. Oracle: observation (the
+    /// kernel's count of expiries read from the descriptor, and the clock read
+    /// once it expired).
+    ///
+    /// The partition: a moment far ahead, which has not come; a moment just
+    /// ahead, which comes and expires the timer then, not before; a moment
+    /// passed, which expires it at once. The moments far ahead and passed are
+    /// of the wall clock, where read as lengths from now the same numbers
+    /// would be decades ahead; the moment just ahead is of the monotonic
+    /// clock, which no adjustment of the time steps. The waits are deadlines
+    /// the expiry ends, not pauses.
     #[test]
-    fn a_moment_of_the_clock_is_set_and_nanoseconds_out_of_range_refused() {
-        let timer =
-            super::timerfd_create(TimerfdClockId::Realtime, TimerfdFlags::CLOEXEC).expect("made");
-        let past = Itimerspec {
-            it_interval: Timespec {
-                tv_sec: 0,
-                tv_nsec: 0,
-            },
-            it_value: Timespec {
-                tv_sec: 1,
-                tv_nsec: 0,
-            },
+    fn a_timer_set_to_a_moment_of_its_clock_expires_then_at_once_where_it_has_passed() {
+        let expired = |timer: &std::os::fd::OwnedFd| {
+            let mut watched = [crate::event::PollFd::new(
+                timer,
+                crate::event::PollFlags::IN,
+            )];
+            let ready = crate::event::poll(&mut watched, Some(&length(60, 0)));
+            let mut expiries = [0_u8; 8];
+            let read = crate::io::read(timer, &mut expiries);
+            (ready, read, u64::from_ne_bytes(expiries))
         };
+        let wall = super::timerfd_create(
+            TimerfdClockId::Realtime,
+            TimerfdFlags::NONBLOCK | TimerfdFlags::CLOEXEC,
+        )
+        .expect("made");
+        let now = super::clock_gettime(ClockId::Realtime).expect("read");
+        let mut expiries = [0_u8; 8];
         super::timerfd_settime(
-            &timer,
-            TimerfdTimerFlags::ABSTIME | TimerfdTimerFlags::CANCEL_ON_SET,
-            &past,
+            &wall,
+            TimerfdTimerFlags::ABSTIME,
+            &once(length(now.tv_sec + 3600, 0)),
         )
         .expect("set");
-        let wrong = Itimerspec {
-            it_interval: Timespec {
-                tv_sec: 0,
-                tv_nsec: 0,
-            },
-            it_value: Timespec {
-                tv_sec: 0,
-                tv_nsec: 1_000_000_000,
-            },
-        };
         assert_eq!(
-            super::timerfd_settime(&timer, TimerfdTimerFlags::empty(), &wrong),
-            Err(Errno::INVAL)
+            crate::io::read(&wall, &mut expiries),
+            Err(Errno::AGAIN),
+            "an hour ahead has not come"
         );
+        super::timerfd_settime(
+            &wall,
+            TimerfdTimerFlags::ABSTIME,
+            &once(length(now.tv_sec - 1, 0)),
+        )
+        .expect("set");
+        assert_eq!(
+            expired(&wall),
+            (Ok(1), Ok(8), 1),
+            "a moment passed expires it at once"
+        );
+        let steady = super::timerfd_create(
+            TimerfdClockId::Monotonic,
+            TimerfdFlags::NONBLOCK | TimerfdFlags::CLOEXEC,
+        )
+        .expect("made");
+        let now = super::clock_gettime(ClockId::Monotonic).expect("read");
+        let (seconds, nanoseconds) = if now.tv_nsec < 800_000_000 {
+            (now.tv_sec, now.tv_nsec + 200_000_000)
+        } else {
+            (now.tv_sec + 1, now.tv_nsec - 800_000_000)
+        };
+        super::timerfd_settime(
+            &steady,
+            TimerfdTimerFlags::ABSTIME,
+            &once(length(seconds, nanoseconds)),
+        )
+        .expect("set");
+        assert_eq!(
+            expired(&steady),
+            (Ok(1), Ok(8), 1),
+            "a moment just ahead comes"
+        );
+        let then = super::clock_gettime(ClockId::Monotonic).expect("read");
+        assert!(
+            (then.tv_sec, then.tv_nsec) >= (seconds, nanoseconds),
+            "expired at {then:?}, before {seconds} s {nanoseconds} ns"
+        );
+    }
+
+    /// Verifies: REQ-SYSCALL-87. Technique: boundary. Oracle: specification
+    /// (`timerfd_settime(2)`: nanoseconds from 0 to 999,999,999).
+    #[test]
+    fn a_setting_whose_nanoseconds_lie_outside_a_second_is_refused() {
+        let timer =
+            super::timerfd_create(TimerfdClockId::Monotonic, TimerfdFlags::CLOEXEC).expect("made");
+        let set = |nanoseconds| {
+            super::timerfd_settime(
+                &timer,
+                TimerfdTimerFlags::empty(),
+                &once(length(3600, nanoseconds)),
+            )
+        };
+        assert_eq!(set(999_999_999), Ok(()), "the last nanosecond of a second");
+        assert_eq!(set(1_000_000_000), Err(Errno::INVAL), "a whole second");
+        assert_eq!(set(0), Ok(()), "the first");
+        assert_eq!(set(-1), Err(Errno::INVAL), "before the first");
     }
 
     #[test]

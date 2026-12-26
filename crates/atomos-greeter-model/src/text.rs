@@ -86,6 +86,13 @@ pub const WAITING: Message = Message::new("Too many failed attempts. Try again i
 /// New in the port: GDM's worker starts the session itself.
 pub const SESSION_FAILED: Message = Message::new("The session could not be started.");
 
+/// What the greeter says while the login daemon cannot list the people:
+/// systemd's user database does not answer it (decision 0317 point 4), and
+/// the greeter asks again. New in the port: gnome-shell's login screen has
+/// no such line.
+pub const ACCOUNTS_UNREADABLE: Message =
+    Message::new("The accounts cannot be read just now. Trying again\u{2026}");
+
 /// Every message the model and the program can show.
 #[must_use]
 pub fn messages() -> Vec<Message> {
@@ -110,6 +117,7 @@ pub fn messages() -> Vec<Message> {
         CLOCK,
         WAITING,
         SESSION_FAILED,
+        ACCOUNTS_UNREADABLE,
     ]
 }
 

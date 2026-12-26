@@ -469,7 +469,7 @@ pub fn world(config: &Config) -> String {
 /// pool gives it, or the least a pool is, which a test lays on the disk it
 /// starts the machine from as the installer lays it (§14a, decision 0141).
 fn pools_on_disks(out: &mut String, config: &Config) {
-    if config.target.value == crate::schema::Target::Vm {
+    if config.target.value.virtual_machine() {
         for partition in config.virtual_partitions() {
             world_line(
                 out,
@@ -511,27 +511,21 @@ fn held_to(out: &mut String, floor: &atomos_hardware::requirements::Level) {
 /// The line for the provider a domain kept by `dyndns` is kept with.
 fn kept_with(out: &mut String, config: &Config) {
     if let (Some(dyndns), Some(domain)) = (&config.dyndns, &config.domain) {
-        let (account, secret) = match dyndns.protocol.value {
-            crate::schema::dyndns::Protocol::Dyndns2 => (&dyndns.username, &dyndns.password),
-            crate::schema::dyndns::Protocol::Rfc2136 => (&dyndns.key_name, &dyndns.key),
-        };
-        if let (Some(account), Some(secret)) = (account, secret) {
-            world_line(
-                out,
-                Kind::Dyndns,
-                &[
-                    dyndns.protocol.value.word(),
-                    &dyndns.server.value,
-                    &domain.value,
-                    &account.value,
-                    secret.value.entry(),
-                    dyndns
-                        .address_from
-                        .as_ref()
-                        .map_or("-", |from| from.value.as_str()),
-                ],
-            );
-        }
+        world_line(
+            out,
+            Kind::Dyndns,
+            &[
+                dyndns.protocol.value.word(),
+                &dyndns.server.value,
+                &domain.value,
+                &dyndns.account.value,
+                dyndns.secret.value.entry(),
+                dyndns
+                    .address_from
+                    .as_ref()
+                    .map_or("-", |from| from.value.as_str()),
+            ],
+        );
     }
 }
 
@@ -607,7 +601,9 @@ fn placed_by_tests(out: &mut String, config: &Config) {
 /// The receiver `config` ships its journal to (roadmap M7.5), a `telemetry`
 /// line: where the machine ships it, which a vault opened at boot needs --
 /// nowhere else is the shipper built -- and whether it ships its metrics
-/// there too (roadmap M7.2), as it does where a provider is installed.
+/// there too (roadmap M7.2), as it does where a provider is installed; and a
+/// `siem` line, the security receiver, where the project names one (roadmap
+/// M7.55).
 fn shipped_to(out: &mut String, config: &Config) {
     if let Some(telemetry) = config
         .telemetry
@@ -620,6 +616,9 @@ fn shipped_to(out: &mut String, config: &Config) {
             METERED
         };
         world_line(out, Kind::Telemetry, &[&telemetry.value.to.value, metered]);
+        if let Some(security) = telemetry.value.security() {
+            world_line(out, Kind::Siem, &[&security.to.value]);
+        }
     }
 }
 
@@ -727,6 +726,46 @@ fn check(check: &Check) -> Vec<String> {
     match check {
         Check::FileEquals { path, content } => two("file-equals", path, content),
         Check::FileContains { path, needle } => two("file-contains", path, needle),
+        Check::KeaServesNot { interface } => vec!["kea-serves-not".to_owned(), interface.clone()],
+        Check::TimeSourceAnswers { name } => vec!["time-source-answers".to_owned(), name.clone()],
+        Check::SshdReads { read } => std::iter::once("sshd-reads".to_owned())
+            .chain(
+                read.iter()
+                    .flat_map(|(keyword, value)| [keyword.clone(), value.clone()]),
+            )
+            .collect(),
+        Check::FullyNamed { name, domain } => {
+            let [kind, named] = name.words();
+            three("fully-named", kind, named, domain)
+        }
+        Check::UnitCapabilities { unit, held } => {
+            two("capabilities", unit, &format!("{held:016x}"))
+        }
+        Check::MemoryShare { of, least, most } => three(
+            "memory-share",
+            of.word(),
+            &least.to_string(),
+            &most.to_string(),
+        ),
+        Check::KernelSetting { name, value, held } => two(
+            &either(*held, "kernel-setting", "kernel-setting-not"),
+            name,
+            value,
+        ),
+        Check::SystemdSetting {
+            file,
+            section,
+            key,
+            value,
+        } => [
+            "systemd-setting",
+            file.as_str(),
+            section.as_str(),
+            key.as_str(),
+            value.as_str(),
+        ]
+        .map(str::to_owned)
+        .to_vec(),
         Check::MemoryAvailable { bytes, at_least } => {
             two("memory-available", &bytes.to_string(), bound(*at_least))
         }
@@ -793,6 +832,7 @@ fn check(check: &Check) -> Vec<String> {
         }
         Check::CommandSucceeds { argv } => listed("command-succeeds", None, argv),
         Check::Attack { argv } => listed(atomos_test_world::answer::ATTACK, None, argv),
+        Check::CommandReports { argv, report } => listed("command-reports", Some(report), argv),
         Check::CommandRefused { argv, needle } => listed("command-refused", Some(needle), argv),
         Check::PortReachableFrom { network, on, port } => {
             three("port-open", network, &port.written(), on)
@@ -860,6 +900,21 @@ fn check(check: &Check) -> Vec<String> {
             remaking,
         } => two("xdp-vlan-remade", interface, remaking),
         Check::IngressPrivilegeUnheld => vec!["bpf-unheld".to_owned()],
+        Check::LinkHeld {
+            interface,
+            layer,
+            address,
+        } => three("link-held", interface, layer.word(), address.word()),
+        Check::RouteTaken {
+            destination,
+            interface,
+            gateway,
+        } => three(
+            "route-taken",
+            destination,
+            interface,
+            gateway.as_deref().unwrap_or("-"),
+        ),
         Check::HardwareSeen { unit, record } => two("hardware-seen", unit, record),
         Check::MemoryPeak { unit, most } => two("memory-peak", unit, &most.to_string()),
         Check::DhcpFloodWithstood { network, flood } => {

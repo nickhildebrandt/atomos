@@ -81,11 +81,10 @@ mod tests {
 
     use super::{Row, read};
 
-    /// Requirement: the answer is read as each crate and its features, in
-    /// cargo's order, the root first. Technique: example-based. Oracle:
-    /// cargo tree's `{p}` -- name, `v` and version, then a path or
-    /// `(proc-macro)` -- and `{f}`, features comma-separated, ` (*)` after
-    /// a crate said again.
+    /// The answer is read as each crate and its features, in cargo's order,
+    /// the root first. The case: one example; decided by cargo tree's `{p}`
+    /// -- name, `v` and version, then a path or `(proc-macro)` -- and `{f}`,
+    /// features comma-separated, ` (*)` after a crate said again.
     #[test]
     fn a_tree_is_read_as_each_crate_and_its_features_in_order() {
         let read = read(
@@ -108,9 +107,9 @@ mod tests {
         );
     }
 
-    /// Requirement: a line that is no crate and its features is refused by
-    /// its place. Technique: error guessing, one form a case. Oracle: the
-    /// line said, counting from one.
+    /// A line that is no crate and its features is refused by its place.
+    /// The cases: one malformed form each; decided by the line said,
+    /// counting from one.
     #[test]
     fn a_line_that_is_no_crate_and_its_features_is_refused_by_its_place() {
         for (answer, line) in [
@@ -129,9 +128,10 @@ mod tests {
 
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
-        /// Requirement: any text is read or refused, and the line cargo
-        /// prints for a crate reads back as that crate. Technique:
-        /// property. Oracle: no panic, and the row's parts are the line's.
+        /// Any text is read or refused, and the line cargo prints for a
+        /// crate reads back as that crate. The cases: generated text and
+        /// generated crates; decided by no panic, and the row's parts being
+        /// the line's.
         #[test]
         fn any_answer_is_read_or_refused_and_a_line_cargo_prints_is_its_crate(
             answer in ".{0,200}",

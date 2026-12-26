@@ -105,6 +105,8 @@ at most one call, and the screen, whenever what is shown changes.
                         v               Starting --StartSession-->  Started
                    Cancelling                                         (end)
  LockedOut(seconds): Waiting, a second at a time, then Begin again.
+ ListPeople answered Unavailable: Unlisted ("The accounts cannot be read
+ just now", 5 s) --> Relisting (ListPeople again, shown alike) --> People.
  The connection lost, or a reply no call is answered with:
  Unavailable ("Authentication error", read) --> Gone (exit 69).
 ```
@@ -222,6 +224,13 @@ at most one call, and the screen, whenever what is shown changes.
   typed while the screen is off, and shows it when it is lit. The greeter
   is a client, told, and wipes it (section 3); its compositor shows no
   picture of it from before the dark.
+- **F7. A list that cannot be given just now is waited out.** Where
+  systemd's user database does not answer the login daemon, its list is
+  answered `Unavailable` (decision 0317 point 4): the greeter says that the
+  accounts cannot be read just now, asks again every five seconds on the
+  connection it keeps, and never ends for it, so that its unit's start
+  limit is not spent on an outage; gnome-shell's login screen, whose list
+  is AccountsService's, has no such state.
 - **D1. The avatar is the name's initials.** GDM shows AccountsService's
   picture, else a generic icon; atomos has no AccountsService (roadmap
   M12.1), and the desktop's polkit dialog shows initials as well.
@@ -258,8 +267,8 @@ Every message is the model's (`text.rs`), and every catalogue is taken
 over by context and identifier from gnome-shell 48.7's and, for the
 clock's format, gnome-desktop 44.3's, as Debian ships them, read back with
 `msgunfmt` as a developer's step; the shell's catalogues are made the same
-way. The messages new in the port -- the wait counted down and a refused
-session -- are listed in `po/untranslated.tsv` until a translator gives
+way. The messages new in the port -- the wait counted down, a refused
+session and the accounts that cannot be read just now -- are listed in `po/untranslated.tsv` until a translator gives
 them; every language that translates all the others is in `po/LINGUAS`.
 `tests/translations.rs` holds the template, the catalogues and the list
 to the sources.
