@@ -12,8 +12,7 @@
 //! here the facility is given over the indexes at the state a lock list of
 //! its own names -- the archive's, from snapshot.debian.org where the
 //! archive has moved on -- with every package of the recipe's environment
-//! held to that list ([`crate::lock`]), as the image programs' build holds
-//! its environment ([`crate::programs`]).
+//! held to that list ([`crate::lock`]).
 //!
 //! The facility given here is an image's in everything but one: it signs no
 //! module. A recipe that asks for a signature here is refused, so that only

@@ -2,11 +2,11 @@
 
 //! The addresses below which the build's own code fetches, whatever the
 //! project names: Debian's archive and its history on snapshot.debian.org,
-//! the Rust project's releases and crates.io's crates. Each is a constant
-//! here, which the code that fetches below it names and the threat
-//! protection reads (`atomos_config::threats`): a base the build moves to
-//! another host is passed by the same edit, never refused by a feed that
-//! lists it (decision 0089, roadmap M5.53). The archive fetcher asks each
+//! and crates.io's crates. Each is a constant here, which the code that
+//! fetches below it names and the threat protection reads
+//! (`atomos_config::threats`): a base the build moves to another host is
+//! passed by the same edit, never refused by a feed that lists it (decision
+//! 0089, roadmap M5.53). The archive fetcher asks each
 //! under the archive's policy (`atomos_https::policy::ARCHIVE`), which
 //! reaches any host: the project's sources and recipes name the rest.
 
@@ -20,9 +20,6 @@ pub const DEBIAN_ARCHIVE: &str = "https://deb.debian.org/";
 /// Debian's archive over plain HTTP, as apt asks it: [`DEBIAN_ARCHIVE`]'s
 /// host.
 pub const DEBIAN_ARCHIVE_PLAIN: &str = "http://deb.debian.org/";
-
-/// The Rust project's releases: a toolchain and its signature.
-pub const RUST_RELEASES: &str = "https://static.rust-lang.org/dist";
 
 /// Where crates.io serves every crate's `.crate`, by name and version.
 pub const CRATES: &str = "https://static.crates.io/crates";
@@ -38,10 +35,6 @@ pub const ALL: &[(&str, &str)] = &[
     (
         DEBIAN_SNAPSHOT,
         "Debian's archive as it was, which a lock list pins",
-    ),
-    (
-        RUST_RELEASES,
-        "the Rust project's releases, which the image programs are compiled with",
     ),
     (
         CRATES,

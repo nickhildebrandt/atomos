@@ -443,8 +443,8 @@ only from the package, which validate never reads.
 
 The same root, laid outside an image, is a **Debian environment**
 (`atomos_engine::environment`; the owner's order of 2026-12-24,
-D-20261224-0205): what atomos's own image programs are compiled in, the
-build environment the base's GNU part is built in (Debian stable), and the
+D-20261224-0205): the build environment the base's GNU part is built in
+(Debian stable), and the
 start of a person's development environment. It is one function of three
 inputs -- **a variant, the packages named, and the lock list's state of the
 archive** -- and gives the root and the key it is kept under:

@@ -113,8 +113,7 @@ toolchain file: no `rust-toolchain`, and none below the root, which rustup
 would take before it. The `deps` stage holds the index's pin to it before
 any job starts a program, and runs every job's cargo under the release it
 names (`RUSTUP_TOOLCHAIN`, never installed on the way), over whatever
-toolchain started the driver; the image programs' build reads the release
-with it. The `commit` stage holds every change of the pin's file to a
+toolchain started the driver. The `commit` stage holds every change of the pin's file to a
 commit of its own (class P, `atomos_conformance::commits::raised`): a
 commit that changes `rust-toolchain.toml` -- its release, its components,
 its targets, the file added or removed -- changes beside it only what a
@@ -1688,7 +1687,7 @@ can test.
 | `atomos-image-names` | The test-image paths and names one side writes into an image and the other reads -- the image's own command line and the test's layer in its initramfs, the rescue shell's and the breaking run's parameters -- each written once, for the build, atomos-init, the test fitting and the test daemon alike |
 | `atomos-test-image` | The image a machine under test boots, made from the image that ships: the test fitting, every way the two differ declared once with the decision that makes it, and the test's layer, for `atomos test` and the acceptance tests -- test code, never in an image that ships |
 | `atomos-removal` | A directory taken away whole -- renamed out of its name, the rename synced, and only then removed -- and a directory's names sorted out into what such removals left and the rest, each in order (§5d rule 41) |
-| `atomos-cargo` | Cargo's files as the workspace reads them -- a manifest and the lock, on a small reading of TOML, the features cargo resolves in each build root as the CI's driver writes them down, and what `cargo tree` answers they are read from -- FNV-1a, the hash the cache epochs are made of, and the one reader of Cargo's configuration, `.cargo/config.toml`, the keys the repository's configuration may hold read strictly and every other line refused: a leaf, which the cache epochs' crate, the CI's driver, the recipes and the image programs' build read with |
+| `atomos-cargo` | Cargo's files as the workspace reads them -- a manifest and the lock, on a small reading of TOML, the features cargo resolves in each build root as the CI's driver writes them down, and what `cargo tree` answers they are read from -- FNV-1a, the hash the cache epochs are made of, and the one reader of Cargo's configuration, `.cargo/config.toml`, the keys the repository's configuration may hold read strictly and every other line refused: a leaf, which the cache epochs' crate, the CI's driver, the recipes and the repository's rules read with |
 | `atomos-epoch` | What the build scripts share to work out a cache epoch from source: the modules a kind of result's code reaches, read from the source, the crates beneath them by the manifests and the lock, closed over on `atomos-graph`, the features cargo resolves in them as the CI's driver writes them down, and FNV-1a over every file they compile, each path and its bytes framed |
 | `atomos-version` | The exact atomos a program is: the workspace's version and the commit it was built from, said one way by every program |
 | `atomos-revision` | The revision a build is made from, as the tooling states it from Git: the commit, whether the tree was not shown to be it, and the day it was committed, read and their form checked for the build script of atomos-version |
@@ -1820,7 +1819,7 @@ can test.
 | `atomos-greeter` | The greeter of the atomos Desktop: GNOME's login screen on GTK 4 and libadwaita, speaking to the login daemon over the connection the compositor hands it, with the top bar's clock, accessibility and power menus |
 | `atomos-login-client` | The login daemon's client of the atomos Desktop: the connection a session's leader hands on, watched on GLib's main loop, and GNOME Shell's prompt of a login conversation, which the greeter and the lock screen show |
 | `atomos-realtime` | The one process that holds CAP_SYS_NICE (decision 0253): realtime scheduling granted, as RealtimeKit's interface asks for it, to a thread of the compositor of the session at a seat's screen and of that person's sound server, within bounds, and to nobody else |
-| `atomos-toolchain-file` | The workspace's one reader of rustup's toolchain file, `rust-toolchain.toml`: a release of Rust's by its whole version, and the components, targets and profile rustup installs from that release, every other line refused -- for the CI's deps stage and the image programs' build |
+| `atomos-toolchain-file` | The workspace's one reader of rustup's toolchain file, `rust-toolchain.toml`: a release of Rust's by its whole version, and the components, targets and profile rustup installs from that release, every other line refused -- for the CI's deps stage |
 | `atomos-security-documents` | What software's suppliers and tools say about it, read (decision 0281): the one reader of each format of security documents -- CycloneDX's bills and statements, OSV's records, package URLs -- pure, bounded and fuzzed, and the evidence model they are read into, where a document comes from, which bytes it is about and who wrote it kept apart |
 | `atomos-s3` | The S3 protocol as atomos serves it, adopted from s3s (decision 0348): a request read and verified without input or output -- SigV4 in its header or its query, an aws-chunked body pushed through a bounded decoder, every header and body read by a fuzzed parser -- and the operations generated from AWS's model, each one atomos does not serve refused |
 | `atomos-s3-generator` | Rust code generated from AWS's Smithy model of S3, the model held to its pin: the operations atomos serves and refuses, each served one's members as a request carries them, read or refused, and the errors and enumerations, adopted from s3s's generator and run by cargo xtask, never at build time |
@@ -1884,9 +1883,8 @@ inherited from the workspace, each by the crate it is:
   library; with `atomos-zfs` beneath that library, whose build script links
   ZFS's libraries from the sysroot, the sysroot could not be laid before it
   existed. The package name `atomos-pools` stays the program's:
-  `atomos_engine::programs::PROGRAMS` names each program a release ships
-  by its crate, each its crate's one program, and builds it by
-  `--package <name>`.
+  `atomos_programs` names each program a release ships by its crate, each
+  its crate's one program, built by `--package <name>`.
 - `atomos-connection-table` depends on `atomos-hardware`, whose share of
   the memory the table is sized by, as the ARC's most is, and on
   `atomos-syscall` for the memory the kernel counts, with
@@ -3059,10 +3057,8 @@ inherited from the workspace, each by the crate it is:
   its own, as the pin is rustup's file and none of Cargo's:
   the one reader of the toolchain's pin, an allow-list of what the
   repository's says, by which `atomos-ci`'s deps stage holds the index's
-  pin before any job starts a program rustup chooses by it, and
-  `atomos-engine` reads the release the image programs' toolchain is
-  fetched as -- a leaf, so that both may link it and the driver still
-  links nothing of the product.
+  pin before any job starts a program rustup chooses by it -- a leaf, so
+  that the driver links nothing of the product through it.
 - `atomos-ipp` depends on `atomos-mdns` and `atomos-dns` alone: the
   browse's instances it reads as printers, at the address `atomos-mdns`'s
   admission takes for the scan and the print services alike (roadmap
@@ -3108,11 +3104,10 @@ inherited from the workspace, each by the crate it is:
   0252](docs/decisions/0252-folding-a-batch-three-way.md)) and writes the
   resolved features with (`cargo xtask features`). It is also the one
   reader of Cargo's configuration, its module `configuration`, an
-  allow-list of the keys the repository uses, which `atomos-engine` reads
-  the workspace's `.cargo/config.toml` with for the image programs'
-  compile, and `atomos-ci`'s deps stage holds every such file of the
-  index to (decision 0149); the processor baseline the build holds the
-  file to (decision 0301) is handed to it by `atomos-engine`, never
+  allow-list of the keys the repository uses, which `atomos-ci`'s deps
+  stage holds every such file of the index to (decision 0149) and
+  `atomos-conformance` reads the processor with; the processor baseline a
+  reader holds the file to (decision 0301) is handed to it, never
   linked: `atomos-hardware` is a dev-dependency alone, which its tests
   hold the reader to. A leaf, so that the driver reaches no crate of the
   product through it (the architecture review's R9-4).
@@ -3584,9 +3579,7 @@ not permit, on a member that is no row and on a row that is no member. The
 `lint` stage's processor rule C-PROCESSOR-1 fails when `.cargo/config.toml`, read by its one
 reader (`atomos-cargo`'s `configuration`) held to the baseline, does not name
 `x86-64-v3` for the target, for Rust and for C, or names anything else; a test holds the file to
-`BASELINE`, and the build of the image programs refuses a
-`.cargo/config.toml` that names another processor or adds an instruction
-set. The direction lives in one table,
+`BASELINE`. The direction lives in one table,
 `ci/dependency-direction.tsv`, each crate's reason for its edges in its row, so adding a
 crate means updating the table — a deliberate, reviewable diff.
 
@@ -12028,18 +12021,11 @@ and the fifth narrowed to dpkg when apt left:
       names the compiler (`CC`, `CXX`, the kernel's `LLVM=1`), so the key
       holds it; the reason is in neither.
 
-    And for atomos's own image programs (decision 0045, M2.2,
-    `atomos_engine::programs`), the clean build decision 0056 names: the
-    same environment, at the environment's own lock list's state; the
-    source the workspace itself, its crates each held to the checksum
-    `Cargo.lock` pins and Rust's toolchain to the release manifest its
-    project signs, under the key atomos carries and pins by the SHA-256 of
-    its key packet (Q-283);
-    cargo run once with fixed arguments, `--locked --offline`, under
-    the package path's subordinate ids (a recipe from M24.4 on) and never
-    as the machine's root; and the programs alone
-    leaving it, each held to what the environment holds for every library
-    it links ([the image programs](docs/build/programs.md)).
+    atomos's own image programs come under it as the base line's Cargo
+    recipe (roadmap M2.2, [decision 0045](docs/decisions/0045-a-static-cli-and-image-programs-built-on-trixie.md)
+    as amended 2026-12-26): decision 0045's own builder, which no command
+    ran, is removed, and until the recipe is built the effect stage builds
+    them on the build machine ([the image programs](docs/build/programs.md)).
 
 12. **A machine creates its ZFS pools at its first start** (Q-370, [decision
     0054](docs/decisions/0054-zfs-the-one-filesystem.md)), the one

@@ -31,7 +31,6 @@ passed sectigo.com
 passed security-tracker.debian.org
 passed snapshot.debian.org
 passed static.crates.io
-passed static.rust-lang.org
 passed sth1.nts.netnod.se
 passed sth2.nts.netnod.se
 passed usertrust.com
@@ -416,14 +415,13 @@ $TTL 300
 ; security-tracker.debian.org: the vulnerability feeds, which atomos scan asks for
 ; snapshot.debian.org: Debian's archive as it was, which a lock list pins
 ; static.crates.io: crates.io's crates, which the image programs are compiled from
-; static.rust-lang.org: the Rust project's releases, which the image programs are compiled with
 ; sth1.nts.netnod.se: a server the clock is kept from
 ; sth2.nts.netnod.se: a server the clock is kept from
 ; usertrust.com: Sectigo's revocation lists and OCSP
 ; www.cisa.gov: the vulnerability feeds, which atomos scan asks for
 ; www.ecb.europa.eu: the European Central Bank's reference rates, which atomos-exchange-rates asks for
 ; www.spamhaus.org: where Spamhaus DROP is fetched from
-@ SOA localhost. nobody.invalid. 3639603707 3600 600 86400 300
+@ SOA localhost. nobody.invalid. 1906409579 3600 600 86400 300
 @ NS localhost.
 api.met.no CNAME rpz-passthru.
 *.api.met.no CNAME rpz-passthru.
@@ -473,8 +471,6 @@ snapshot.debian.org CNAME rpz-passthru.
 *.snapshot.debian.org CNAME rpz-passthru.
 static.crates.io CNAME rpz-passthru.
 *.static.crates.io CNAME rpz-passthru.
-static.rust-lang.org CNAME rpz-passthru.
-*.static.rust-lang.org CNAME rpz-passthru.
 sth1.nts.netnod.se CNAME rpz-passthru.
 *.sth1.nts.netnod.se CNAME rpz-passthru.
 sth2.nts.netnod.se CNAME rpz-passthru.

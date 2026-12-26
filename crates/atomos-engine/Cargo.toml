@@ -30,12 +30,6 @@ harness = false
 name = "environment"
 
 [[test]]
-# Both halves in one binary, as the offline build's: the image programs built
-# in an environment laid in the build sandbox, whose inside this binary is.
-harness = false
-name = "programs"
-
-[[test]]
 # Both halves in one binary, as the programs' build: a recipe built outside
 # any image, its environment laid in the build sandbox, whose inside this
 # binary is.
@@ -64,10 +58,6 @@ atomos-archive-decoder = { workspace = true }
 # ustar, pax and GNU's tar (decision 0135).
 atomos-archive-read = { workspace = true }
 atomos-cache = { workspace = true }
-# The workspace's `.cargo/config.toml`, what of it reaches the image
-# programs' compile, read by the one reader of Cargo's configuration, which
-# the CI's deps stage holds every such file to.
-atomos-cargo = { workspace = true }
 # The catalogue's kinds of what is known, which a finding of the tree is
 # raised as (decision 0154).
 atomos-catalogue = { workspace = true }
@@ -147,10 +137,6 @@ atomos-syscall-process = { workspace = true }
 # A notice of the sandbox's to the build that started it, one value on its
 # line in the one quoted form, and read back (archreview R26-9).
 atomos-terminal-text = { workspace = true }
-# The workspace's `rust-toolchain.toml`, the release the image programs'
-# toolchain is fetched as, read by the one reader of the pin, which the CI's
-# deps stage holds the index's to.
-atomos-toolchain-file = { workspace = true }
 # Where a value of the configuration was written, which a refusal names
 # (decision 0126).
 atomos-yaml = { workspace = true }

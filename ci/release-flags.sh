@@ -31,9 +31,8 @@
 # toolchain's home, which holds it.
 #
 # The neutral paths are crates/atomos-engine/data/release-paths, which the
-# build of the programs in their own environment (atomos_engine::programs)
-# reads too: it builds at those very paths, so that both ways of building
-# the release programs name their sources alike.
+# release programs' recipe (roadmap M2.2) is to build at, so that every way
+# of building them names their sources alike.
 release_build_config() {
     local checkout="$1"
     local cargo_home="${CARGO_HOME:-$HOME/.cargo}" rustup_home="${RUSTUP_HOME:-$HOME/.rustup}"

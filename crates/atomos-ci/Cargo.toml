@@ -20,8 +20,7 @@ kind = "own"
 # it (decision 0252), the resolved features' writer and inputs, which
 # `cargo xtask features` writes the cache epochs' file with, and the one
 # reader of Cargo's configuration, which the deps stage holds every
-# configuration of Cargo's the index holds to -- the image programs' build
-# reads the workspace's with it (decision 0149).
+# configuration of Cargo's the index holds to (decision 0149).
 atomos-cargo = { workspace = true }
 # The repository's rules, read from the index the run gates (decision
 # 0200).
@@ -63,8 +62,7 @@ atomos-secret-patterns = { workspace = true }
 atomos-syscall-process = { workspace = true }
 # The toolchain's pin, `rust-toolchain.toml`: held by the deps stage before
 # any job starts a program, and read for the release every job's cargo and
-# a refresh of the adopted code run under, by the one reader of the pin --
-# the image programs' build reads the workspace's with it.
+# a refresh of the adopted code run under, by the one reader of the pin.
 atomos-toolchain-file = { workspace = true }
 # The moment a snapshot was refreshed, written and read in RFC 3339 and
 # judged against the clock (decision 0200, Q3), and the times and days the

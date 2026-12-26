@@ -476,13 +476,12 @@ impl Supplied<'_> {
 }
 
 /// The name a refusal of the build's own facility carries, where no
-/// module's step asked: atomos's own programs ([`crate::programs`]).
+/// module's step asked: the build's own.
 const BUILD: ModuleId = ModuleId::new("build");
 
 /// The build facility its programs run in: what the build gives a recipe,
-/// and itself as the environment's sandbox -- the facility atomos's own
-/// programs are built in ([`crate::programs`]), and the one a step that
-/// builds from source is given, through the step's watched sandbox.
+/// and itself as the environment's sandbox -- the one a step that builds
+/// from source is given, through the step's watched sandbox.
 impl Facility for Supplied<'_> {
     fn packages(&self, names: &[String]) -> Result<Vec<Package>, Refusal> {
         self.recipes()?;

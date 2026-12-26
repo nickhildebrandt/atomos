@@ -181,7 +181,6 @@ fn the_names_never_refused_are_what_the_machine_needs_each_once() {
             "security-tracker.debian.org",
             "snapshot.debian.org",
             "static.crates.io",
-            "static.rust-lang.org",
             "sth1.nts.netnod.se",
             "sth2.nts.netnod.se",
             "threatfox-api.abuse.ch",
@@ -1283,12 +1282,7 @@ fn every_host_atomos_reaches_is_never_refused() {
                 .to_owned()
         })
         .collect();
-    for host in [
-        "deb.debian.org",
-        "snapshot.debian.org",
-        "static.rust-lang.org",
-        "static.crates.io",
-    ] {
+    for host in ["deb.debian.org", "snapshot.debian.org", "static.crates.io"] {
         assert!(bases.iter().any(|base| base == host), "{host}: {bases:?}");
     }
     for host in registered
