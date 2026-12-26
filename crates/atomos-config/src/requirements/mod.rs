@@ -48,11 +48,12 @@ use std::num::{NonZeroU32, NonZeroU64};
 
 use atomos_hardware::asked::{Above, Asked, BOOT_COPIES, InPhase, Kept, MEMORY_STEP};
 use atomos_hardware::capability::Capability;
-use atomos_hardware::fitness::{Configuration, Finding, RULES};
+use atomos_hardware::fitness::{Configuration, Finding, RULES, Uses};
 use atomos_hardware::judged::{Dimension, Judgement, Shortfall};
 use atomos_hardware::requirements::{Bound, Level, Requirements};
 use atomos_ingress_definition::attachment::Protection;
 
+use crate::schema::hardware::Hardware;
 use crate::schema::networks::Role;
 use crate::schema::update;
 use crate::schema::{Config, Target};
@@ -1159,8 +1160,10 @@ pub fn disk(fixed: u64, members: u64) -> u64 {
 /// as the installer does.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Acknowledged {
-    /// Each `below-recommended-*` the configuration acknowledges, by its
-    /// identifier, with its reason.
+    /// Each finding of the hardware's the configuration acknowledges, with
+    /// its reason: by its identifier, and one with a subject by its
+    /// identifier, ` of ` and the subject -- `device-without-driver of
+    /// 0000:02:00.0`.
     pub reasons: BTreeMap<String, String>,
 }
 
@@ -1189,25 +1192,115 @@ fn of_rule(id: &str) -> Option<&'static atomos_catalogue::Entry> {
 pub fn configuration(config: &Config) -> Configuration {
     Configuration {
         microcode: crate::proprietary::parts(config).microcode_and_firmware,
+        uses: uses(config),
+        sockets: sockets(config).into_iter().map(str::to_owned).collect(),
+    }
+}
+
+/// The sockets `config` binds its wired networks to, as it names them --
+/// a hardware address, a PCI slot, a bond's own each -- in order, each
+/// once; a wired network whose socket the machine's settings say names
+/// none here.
+fn sockets(config: &Config) -> Vec<&str> {
+    let mut named: Vec<&str> = Vec::new();
+    for socket in config
+        .networks
+        .iter()
+        .filter(|network| network.wifi.is_none())
+        .filter_map(|network| network.socket.as_ref())
+    {
+        let bundled = config
+            .bonds
+            .iter()
+            .find(|bond| bond.name.value == socket.value)
+            .map_or_else(
+                || vec![socket.value.as_str()],
+                |bond| {
+                    bond.sockets
+                        .iter()
+                        .map(|socket| socket.value.as_str())
+                        .collect()
+                },
+            );
+        for socket in bundled {
+            if !named.contains(&socket) {
+                named.push(socket);
+            }
+        }
+    }
+    named
+}
+
+/// The functions of a machine's devices `config` uses beyond its disks and
+/// its wired sockets (M8.46), derived from what it contains as the firmware
+/// and drivers an image carries are (Q-466): a screen where a person's
+/// session or a kiosk draws on one; sound and a camera where a person's
+/// session is; and each hardware category it names -- until roadmap M3.51
+/// derives the categories, they are what decides (M3.51 as changed
+/// 2026-12-20): Wi-Fi by its category, which a wireless network joined
+/// needs (the coherence of networks), and Bluetooth only by its category,
+/// which a session does not derive (decision 0226). The categories read
+/// are those the drivers module carries drivers for; once M3.51's
+/// derivation of them lands (M24.15), this is a call of it, never a second
+/// derivation beside it.
+#[must_use]
+pub fn uses(config: &Config) -> Uses {
+    let named = |category: Hardware| config.hardware.iter().any(|named| named.value == category);
+    let session = config.desktop.is_some();
+    Uses {
+        wireless: named(Hardware::Wifi),
+        display: session
+            || config.kiosk.is_some()
+            || config
+                .hardware
+                .iter()
+                .any(|named| named.value.is_graphics()),
+        sound: session || named(Hardware::Audio),
+        camera: session,
+        bluetooth: named(Hardware::Bluetooth),
     }
 }
 
 /// The reasons the configuration `config` acknowledges its hardware's
 /// findings with: of each dimension below its recommended level, and of
-/// each rule's finding.
+/// each rule's finding -- of an entry with subjects, each subject the
+/// configuration acknowledges, one acknowledgement a subject (decision
+/// 0154).
 #[must_use]
 pub fn acknowledged(config: &Config) -> Acknowledged {
+    let subjects = |entry: &'static atomos_catalogue::Entry| -> Vec<Warning> {
+        if entry.subject.is_none() {
+            return vec![Warning::new(entry, String::new())];
+        }
+        config
+            .acknowledge
+            .iter()
+            .filter(|acknowledged| acknowledged.warning.value == entry.id)
+            .filter_map(|acknowledged| acknowledged.subject.as_ref())
+            .map(|subject| Warning::new(entry, String::new()).of(subject.value.clone()))
+            .collect()
+    };
     let raised = Dimension::ALL
         .into_iter()
         .map(entry)
         .chain(RULES.iter().filter_map(|rule| of_rule(rule.id)))
-        .map(|entry| Warning::new(entry, String::new()))
+        .flat_map(subjects)
         .collect();
     Acknowledged {
         reasons: warnings::said(config, raised, None)
             .into_iter()
-            .filter_map(|said| Some((said.warning.id().to_owned(), said.because?)))
+            .filter_map(|said| Some((reason_key(&said.warning), said.because?)))
             .collect(),
+    }
+}
+
+/// Where [`Acknowledged::reasons`] keeps the reason of `warning`: its
+/// identifier, and where it is about a subject, ` of ` and the subject
+/// ([`atomos_hardware::judged::Acknowledged::of`] reads it so).
+fn reason_key(warning: &Warning) -> String {
+    match &warning.subject {
+        None => warning.id().to_owned(),
+        Some(subject) => format!("{} of {subject}", warning.id()),
     }
 }
 
@@ -1224,7 +1317,13 @@ pub fn below_recommended(shortfall: &Shortfall) -> Warning {
 /// [`RULES`] is.
 #[must_use]
 pub fn of_finding(finding: &Finding) -> Option<Warning> {
-    of_rule(finding.rule().id).map(|entry| Warning::new(entry, finding.said()))
+    of_rule(finding.rule().id).map(|entry| {
+        let warning = Warning::new(entry, finding.said());
+        match finding.subject() {
+            Some(subject) => warning.of(subject),
+            None => warning,
+        }
+    })
 }
 
 /// What of a machine's hardware `judgement` needed and could not read: one
@@ -1255,7 +1354,7 @@ pub fn said(acknowledged: &Acknowledged, judgement: &Judgement) -> Vec<Said> {
         .chain(unread(judgement))
         .map(|warning| {
             Said {
-                because: acknowledged.reasons.get(warning.id()).cloned(),
+                because: acknowledged.reasons.get(&reason_key(&warning)).cloned(),
                 // What lapsed was left out of the reasons as they were read
                 // (`warnings::said`).
                 lapsed: None,
@@ -1336,31 +1435,11 @@ fn storage(config: &Config, fixed: u64) -> Contribution {
     }
 }
 
-/// The wired ports the machine's networks are on.
+/// The wired ports the machine's networks are on: each socket the
+/// configuration names, and one at least where a wired network is.
 fn networks(config: &Config, _: u64) -> Contribution {
-    let mut named = std::collections::BTreeSet::new();
-    let mut wired = false;
-    for network in config
-        .networks
-        .iter()
-        .filter(|network| network.wifi.is_none())
-    {
-        wired = true;
-        let Some(socket) = &network.socket else {
-            continue;
-        };
-        match config
-            .bonds
-            .iter()
-            .find(|bond| bond.name.value == socket.value)
-        {
-            Some(bond) => named.extend(bond.sockets.iter().map(|socket| socket.value.as_str())),
-            None => {
-                named.insert(socket.value.as_str());
-            }
-        }
-    }
-    let ports = u32::try_from(named.len())
+    let wired = config.networks.iter().any(|network| network.wifi.is_none());
+    let ports = u32::try_from(sockets(config).len())
         .unwrap_or(u32::MAX)
         .max(u32::from(wired));
     Contribution {
@@ -1528,1399 +1607,4 @@ fn nothing(_: &Config, _: u64) -> Contribution {
 }
 
 #[cfg(test)]
-mod tests {
-    use atomos_hardware::asked::{BOOT_COPIES, MEMORY_STEP};
-    use atomos_hardware::capability::Capability;
-    use atomos_hardware::fitness::{self, Running};
-    use atomos_hardware::level::BASELINE;
-
-    use super::{
-        BOOT_DISK, CONTRIBUTORS, Configuration, GENERATED, Image, RULES, derived, documented,
-        memory,
-    };
-    use crate::schema::Config;
-
-    const MIB: u64 = 1 << 20;
-    const GIB: u64 = 1 << 30;
-
-    /// The fixed share of every boot disk, as atomos-image lays one out.
-    const FIXED: u64 = 18_794_676_224;
-
-    fn config(text: &str) -> Config {
-        crate::recommended::alone("gw.atomos.yaml", "gw", text)
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
-    }
-
-    fn image() -> Image {
-        Image {
-            uki: 100 * MIB,
-            fixed: FIXED,
-        }
-    }
-
-    /// The memory the minimum of `config` needs before it is asked for in
-    /// quarters of a gibibyte: every contributor's, as [`derived`] joins
-    /// them.
-    fn needs(config: &Config) -> u64 {
-        super::asked(config, FIXED).memory(image().uki)
-    }
-
-    /// What every machine needs of memory, of an image of [`image`]: 300
-    /// MiB of boot image and the rest of the machine, and the journal and
-    /// nftables, which every machine runs.
-    fn every_machine() -> u64 {
-        300 * MIB + super::THE_REST.share(1) + super::JOURNAL.share(1) + super::NFTABLES.share(1)
-    }
-
-    /// The whole memory a machine needs whose parts but those that keep a
-    /// share of the whole add up to `rest`: what the rest of the machine
-    /// holds of the memory among it ([`super::held_whole`]).
-    fn grown(rest: u64) -> u64 {
-        super::held_whole(&[super::THE_REST_GROWS], rest)
-    }
-
-    #[test]
-    fn a_bare_machine_needs_what_every_image_needs() {
-        let bare = derived(&config(""), &image());
-        // Technique: oracle -- the boot image three times, the rest of the
-        // machine and the two parts every machine runs, in quarters of a
-        // gibibyte; nothing counted twice.
-        assert_eq!(bare.minimum.boot, 300 * MIB);
-        assert_eq!(needs(&config("")), grown(every_machine()));
-        assert_eq!(
-            bare.minimum.memory,
-            grown(every_machine()).div_ceil(256 * MIB) * (256 * MIB)
-        );
-        assert_eq!(bare.minimum.cores, 1);
-        assert_eq!(
-            bare.minimum.capabilities,
-            [
-                Capability::MicroarchitectureLevel,
-                Capability::Aes,
-                Capability::Tpm2,
-                Capability::Uefi,
-                Capability::SecureBoot
-            ]
-            .into()
-        );
-        // Nothing recommended beyond it, nothing being measured to cost.
-        assert_eq!(bare.recommended, bare.minimum);
-        assert_eq!(bare.minimum.disks, [BOOT_DISK]);
-        assert_eq!(bare.minimum.ports, 0);
-    }
-
-    /// A gateway's project of two networks it hands addresses out on and
-    /// one it serves without, behind a way out, with a resolver: its
-    /// machine's file's `more` after its networks.
-    fn gateway(more: &str) -> Config {
-        crate::recommended::on(
-            "domain: office.example.com\nnetworks:\n  - name: uplink\n    internet: exposed\n  \
-             - name: private\n    range: 192.168.10.0/24\n    vlan: 10\n    dhcp: \
-             192.168.10.100-192.168.10.200\n  - name: dmz\n    range: 172.16.20.0/24\n    vlan: \
-             20\n  - name: voice\n    range: 10.30.0.0/24\n    vlan: 30\n    dhcp: \
-             10.30.0.100-10.30.0.150\n",
-            &format!(
-                "networks:\n  - network: uplink\n    socket: pci-0000:00:10.0\n    tagged: \
-                 false\n  - network: private\n    role: provider\n    socket: \
-                 pci-0000:00:11.0\n    tagged: false\n  - network: dmz\n    role: provider\n    \
-                 socket: pci-0000:00:12.0\n    tagged: false\n  - network: voice\n    role: \
-                 provider\n    socket: pci-0000:00:11.0\n    tagged: true\ndns:\n  upstream: \
-                 [9.9.9.9, 149.112.112.112]\nvault:\n  unlock: passphrase\n{more}"
-            ),
-        )
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
-    }
-
-    #[test]
-    fn a_gateway_needs_the_services_of_its_networks_and_its_packet_filter_beside_every_part() {
-        // Requirement: makeshift C1-08 -- every built part counts by its
-        // measured memory, in the minimum derived, once. Technique:
-        // partition over machines that serve networks, hand addresses out
-        // and fetch feeds and that do not; oracle: measurement 0240's
-        // numbers, summed by hand.
-        let gateway = gateway("");
-        assert_eq!(crate::ingress::attachments(&gateway).len(), 4);
-        assert!(crate::threats::fetched(&gateway).is_some());
-        assert!(gateway.published.is_none());
-        assert_eq!(
-            needs(&gateway),
-            grown(
-                every_machine()
-                    + super::UNBOUND.share(1)
-                    + super::KEA.share(2)
-                    + super::LEASE_NAMES.share(1)
-                    + super::INGRESS.share(1)
-                    + super::INGRESS_ATTACHED.share(4)
-                    + super::INGRESS_CLIENTS.share(1)
-                    + super::FEEDS.share(1)
-                    + super::KEYRING.share(1)
-            )
-        );
-        // Networks it hands no address out on, nor serves: attached to
-        // each, no DHCP limited, no feed fetched, no resolver of its own.
-        let quiet = crate::recommended::on(
-            "networks:\n  - name: wan\n    internet: outbound\n  - name: lan\n    internet: \
-             none\n",
-            "networks:\n  - network: wan\n    address: dhcp\n    socket: pci-0000:01:00.0\n    \
-             tagged: false\n  - network: lan\n    socket: pci-0000:02:00.0\n    tagged: false\n",
-        )
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        assert!(crate::threats::fetched(&quiet).is_none());
-        assert_eq!(
-            needs(&quiet),
-            grown(every_machine() + super::INGRESS.share(1) + super::INGRESS_ATTACHED.share(2))
-        );
-    }
-
-    /// A machine of two pools, one of them encrypted, and the vault that
-    /// keeps its key.
-    fn pooled() -> Config {
-        config(
-            "pools:\n  - name: tank\n    disks: 3\n    encrypted: true\n    datasets:\n      - \
-             name: srv\n        path: /srv\n  - name: data\n    disks: 1\n    \
-             datasets:\n      - name: more\n        path: /more\nvault:\n  unlock: passphrase\n",
-        )
-    }
-
-    /// What a machine of [`pooled`] needs but its pools: every machine's,
-    /// and the keyring's.
-    fn vaulted() -> u64 {
-        every_machine() + super::KEYRING.share(1)
-    }
-
-    #[test]
-    fn zfs_counts_on_a_machine_with_a_pool_its_daemon_each_pool_and_the_arc_s_floor() {
-        // Technique: partition over machines with pools and without;
-        // oracle: measurement 0240's numbers and OpenZFS's `arc_c_min`.
-        let pooled = pooled();
-        let zfs = super::zfs(&pooled, FIXED);
-        assert_eq!(zfs.kept, Some(super::ARC_FLOOR));
-        assert_eq!(
-            super::zfs(&config(""), FIXED),
-            super::Contribution::default()
-        );
-        // The floor of the whole: what leaves the rest once a 32nd of it,
-        // and 32 MiB at the least, is kept.
-        let arc = [super::ARC_FLOOR];
-        assert_eq!(atomos_hardware::asked::whole(&arc, 992 * MIB), GIB);
-        assert_eq!(atomos_hardware::asked::whole(&arc, 31 * MIB), 63 * MIB);
-        assert_eq!(atomos_hardware::asked::whole(&arc, 0), 32 * MIB);
-        assert_eq!(atomos_hardware::asked::whole(&[], 5 * MIB), 5 * MIB);
-        // A share that keeps the whole, or shares that keep more than it,
-        // leave nothing: no whole is enough, and the most there is says so.
-        let all = atomos_hardware::asked::Kept {
-            parts: std::num::NonZeroU64::MIN,
-            least: 0,
-        };
-        assert_eq!(atomos_hardware::asked::whole(&[all], 1), u64::MAX);
-        assert_eq!(atomos_hardware::asked::whole(&[all, all], 1), u64::MAX);
-        // The whole the machine needs: what everything else adds, its event
-        // daemon and each pool's among it, and the ARC's floor of it.
-        assert_eq!(
-            needs(&pooled),
-            super::held_whole(
-                &[super::THE_REST_GROWS, super::ARC_FLOOR],
-                vaulted() + super::ZED.share(1) + super::POOL.share(2)
-            )
-        );
-    }
-
-    /// A machine with a vault, of a project that publishes versions for it.
-    fn vaulted_and_published() -> Config {
-        let mut published = pooled();
-        published.published = Some(crate::schema::update::Published {
-            project: "office".to_owned(),
-            at: crate::error::Location { line: 1, column: 1 },
-            administrators: Vec::new(),
-            brake: atomos_brake::limits::Limits::default(),
-            entries: atomos_brake::kept::Kept::default(),
-        });
-        published
-    }
-
-    #[test]
-    fn the_keyring_counts_where_a_vault_opens_the_updater_where_published_a_push_where_pushed() {
-        // Technique: partition over the vault, a project publishing and
-        // administrators pushing; oracle: measurement 0240's numbers, the
-        // key derivation's cost, and the phases a part peaks in alone.
-        let pools = super::ZED.share(1) + super::POOL.share(2);
-        let mut unvaulted = pooled();
-        unvaulted.vault = None;
-        unvaulted.pools.clear();
-        assert_eq!(needs(&unvaulted), grown(every_machine()));
-        let published = vaulted_and_published();
-        assert!(!published.receives_pushes());
-        assert_eq!(
-            needs(&published),
-            super::held_whole(
-                &[super::THE_REST_GROWS, super::ARC_FLOOR],
-                vaulted() + pools + super::UPDATER.share(1)
-            )
-        );
-        // Pushed to: a push and the writer of a slot, which peak after the
-        // start, never while the keyring derives its key -- the more of the
-        // two phases is needed, not both; the writer with the UKI it holds
-        // whole.
-        let mut pushed = vaulted_and_published();
-        pushed.updates =
-            crate::project::image("gw.atomos.yaml", "updates: { reachable_from: [lan] }\n")
-                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
-                .updates;
-        assert!(pushed.receives_pushes());
-        let push = super::PUSHES.share(1) + super::SLOT_WRITTEN.share(1) + image().uki;
-        assert_eq!(
-            needs(&pushed),
-            super::held_whole(
-                &[super::THE_REST_GROWS, super::ARC_FLOOR],
-                every_machine()
-                    + pools
-                    + super::UPDATER.share(1)
-                    + super::KEYRING.share(1).max(push)
-            )
-        );
-        // The key derivation's memory is counted as it is, the rest of the
-        // keyring's with a quarter to spare.
-        let measured = super::KEYRING.held - 128 * MIB;
-        assert_eq!(
-            super::KEYRING.share(1) - 128 * MIB,
-            (measured + measured.div_ceil(4)).div_ceil(MIB) * MIB
-        );
-    }
-
-    #[test]
-    fn a_part_of_a_phase_of_its_own_adds_to_that_phase_alone() {
-        // Technique: equivalence classes of `Peaks`; oracle: the shares,
-        // placed by hand.
-        let contribution = super::measured([
-            (&super::JOURNAL, 1),
-            (&super::KEYRING, 1),
-            (&super::PUSHES, 1),
-            (&super::SLOT_WRITTEN, 1),
-        ]);
-        assert_eq!(contribution.minimum.memory, super::JOURNAL.share(1));
-        assert_eq!(contribution.copies, 0);
-        assert_eq!(
-            contribution.phases,
-            std::collections::BTreeMap::from([
-                (
-                    super::Phase::Start,
-                    super::InPhase {
-                        memory: super::KEYRING.share(1),
-                        copies: 0,
-                    }
-                ),
-                (
-                    super::Phase::Push,
-                    // The writer holds the UKI whole beside its share.
-                    super::InPhase {
-                        memory: super::PUSHES.share(1) + super::SLOT_WRITTEN.share(1),
-                        copies: 1,
-                    }
-                ),
-            ])
-        );
-        // A part a machine does not run adds nothing, to no phase.
-        assert_eq!(
-            super::measured([(&super::KEYRING, 0)]).phases,
-            std::collections::BTreeMap::from([(super::Phase::Start, super::InPhase::default())])
-        );
-    }
-
-    #[test]
-    fn every_measured_part_holds_what_its_measurement_records() {
-        // The number and its record are one: each part's peak is the one
-        // measurement 0240's table gives it, in bytes.
-        let record = std::fs::read_to_string(
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("../../docs/measurements/0240-the-memory-each-built-part-holds.md"),
-        )
-        .expect("measurement 0240");
-        for part in super::MEASURED {
-            let row = record
-                .lines()
-                .find(|line| line.starts_with(&format!("| {} |", part.name)))
-                .unwrap_or_else(|| panic!("measurement 0240 has no row of {}", part.name));
-            let held: String = row
-                .split('|')
-                .nth(3)
-                .unwrap_or_default()
-                .chars()
-                .filter(char::is_ascii_digit)
-                .collect();
-            assert_eq!(held, part.held.to_string(), "{}: {row}", part.name);
-        }
-    }
-
-    #[test]
-    fn a_share_is_what_was_held_with_a_quarter_to_spare_in_mebibytes_for_each_counted() {
-        // Technique: boundary values around a quarter crossing a whole
-        // mebibyte; oracle: measurement 0193's margin, computed by hand.
-        let part = super::Measured {
-            name: "a part",
-            units: &["a.service"],
-            held: 2 * 4 * MIB,
-            counted: super::Counted::Each {
-                unit: "a@",
-                measured: std::num::NonZeroU32::MIN.saturating_add(1),
-            },
-            exact: 0,
-            uki: false,
-            peaks: super::Peaks::Running,
-        };
-        // 4 MiB each, 5 with a quarter.
-        assert_eq!(part.share(1), 5 * MIB);
-        assert_eq!(part.share(3), 15 * MIB);
-        assert_eq!(part.share(0), 0);
-        // Counted once, or its units in turn: 8 MiB, 10 with a quarter.
-        for counted in [super::Counted::Once, super::Counted::InTurn] {
-            assert_eq!(super::Measured { counted, ..part }.share(1), 10 * MIB);
-        }
-        let once = super::Measured {
-            counted: super::Counted::Once,
-            ..part
-        };
-        // 0.8 MiB is a mebibyte with a quarter; a byte more is two.
-        let fifths = 4 * MIB / 5;
-        assert_eq!(
-            super::Measured {
-                held: fifths,
-                ..once
-            }
-            .share(1),
-            MIB
-        );
-        assert_eq!(
-            super::Measured {
-                held: fifths + 1,
-                ..once
-            }
-            .share(1),
-            2 * MIB
-        );
-        // What is exact is counted as it is.
-        let exact = super::Measured {
-            held: 100 * MIB + 4 * MIB,
-            exact: 100 * MIB,
-            ..once
-        };
-        assert_eq!(exact.share(1), 105 * MIB);
-        // The UKI a part holds whole is the image's own, a copy for each it
-        // is counted for; no other part counts it.
-        let holding = super::Measured { uki: true, ..exact };
-        let counted = super::measured([(&holding, 2)]);
-        assert_eq!((counted.minimum.memory, counted.copies), (2 * 105 * MIB, 2));
-        let counted = super::measured([(&exact, 2)]);
-        assert_eq!((counted.minimum.memory, counted.copies), (2 * 105 * MIB, 0));
-        assert_eq!(
-            holding.share_with(2, 40 * MIB),
-            2 * 105 * MIB + 2 * 40 * MIB
-        );
-        assert_eq!(exact.share_with(2, 40 * MIB), 2 * 105 * MIB);
-        // Nothing held at all is nothing.
-        assert_eq!(super::Measured { held: 0, ..once }.share(1), 0);
-    }
-
-    #[test]
-    fn every_pool_member_is_a_boot_disk_with_its_partition() {
-        let pooled = config(
-            "pools:\n  - name: tank\n    disks: 3\n    encrypted: true\n    datasets:\n      - \
-             name: srv\n        path: /srv\n  - name: data\n    disks: 1\n    \
-             datasets:\n      - name: more\n        path: /more\nvault:\n  unlock: passphrase\n",
-        );
-        let needs = derived(&pooled, &image());
-        let first = pooled.least_member("tank");
-        assert_eq!(needs.minimum.disks.len(), 4);
-        assert_eq!(needs.minimum.disks[0], BOOT_DISK.max(FIXED + first));
-        assert!(needs.minimum.disks.iter().all(|disk| *disk >= BOOT_DISK));
-        assert_eq!(super::disk(FIXED, first), needs.minimum.disks[0]);
-    }
-
-    #[test]
-    fn a_virtual_machine_needs_the_one_disk_its_build_makes() {
-        let vm = config(
-            "target: vm\npools:\n  - name: data\n    disks: 1\n    \
-             capacity: 8GiB\n    datasets:\n      - name: srv\n        path: /srv\n  - name: \
-             logs\n    disks: 1\n    capacity: 1GiB\n    datasets:\n      - name: more\n        \
-             path: /more\n",
-        );
-        let needs = derived(&vm, &image());
-        assert_eq!(needs.minimum.disks, [FIXED + (9 << 30)]);
-        // One with a small pool is held to 20 GB like every disk, which its
-        // build lays it out at.
-        let small = config(
-            "target: vm\npools:\n  - name: data\n    disks: 1\n    \
-             capacity: 1GiB\n    datasets:\n      - name: srv\n        path: /srv\n",
-        );
-        assert_eq!(derived(&small, &image()).minimum.disks, [BOOT_DISK]);
-        assert_eq!(
-            derived(&config("target: vm\n"), &image()).minimum.disks,
-            [BOOT_DISK]
-        );
-    }
-
-    #[test]
-    fn each_socket_named_is_a_port_and_a_bond_its_sockets() {
-        let lans = "networks:\n  - name: wan\n    internet: outbound\n  - name: lan\n    \
-                    internet: none\n  - name: guests\n    internet: none\n    vlan: 10\n";
-        let wired = crate::recommended::on(
-            lans,
-            "bonds:\n  - name: uplink\n    mode: lacp\n    sockets: [pci-0000:01:00.0, pci-0000:01:00.1]\n\
-             networks:\n  - network: wan\n    address: dhcp\n    socket: uplink\n    tagged: \
-             false\n  - network: lan\n    socket: pci-0000:02:00.0\n    tagged: false\n  - \
-             network: guests\n    socket: pci-0000:02:00.0\n    tagged: true\n",
-        )
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        assert_eq!(derived(&wired, &image()).minimum.ports, 3);
-        // A wired network whose socket the settings name: one port at least.
-        let unnamed = crate::recommended::on(lans, "networks:\n  - network: lan\n")
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        assert_eq!(derived(&unnamed, &image()).minimum.ports, 1);
-    }
-
-    /// A machine as its hardware's record says it, read as the writer reads
-    /// one ([`atomos_hardware::inventory::read`]): `memory`, `cores`, every
-    /// capability every image needs at its minimum, Secure Boot on, a disk
-    /// of 64 GB, the processor's flaws as `flaws` writes them and the
-    /// capabilities not known as `not_known` does.
-    fn recorded(
-        memory: u64,
-        cores: u32,
-        (not_known, flaws): (&str, &str),
-    ) -> atomos_hardware::inventory::Inventory {
-        let unknown: Vec<&str> = not_known
-            .split(',')
-            .filter_map(|said| said.split(':').next())
-            .collect();
-        let had: Vec<&str> = ["x86-64-v3", "aes", "tpm-2.0", "uefi", "secure-boot"]
-            .into_iter()
-            .filter(|word| !unknown.contains(word))
-            .collect();
-        atomos_hardware::inventory::read(&format!(
-            "memory {memory}\ncores {cores}\ncapabilities {}\ncapabilities-not-known \
-             {not_known}\nsecure-boot on\nflaws {flaws}\ndisk sda 64000000000 [sda] hdd 512/512 \
-             write-back not-reported:none not-reported:none no-raid\n",
-            had.join(",")
-        ))
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
-    }
-
-    /// An image that takes the processors' microcode.
-    const TAKEN: Option<&fitness::Image> = Some(&fitness::Image {
-        configuration: Configuration { microcode: true },
-        running: Running::Another,
-    });
-
-    #[test]
-    fn a_machine_is_refused_below_the_minimum_and_warned_below_the_recommended() {
-        use atomos_hardware::judged::{held, judged};
-
-        let mut needs = derived(&config(""), &image());
-        needs.recommended.cores = 8;
-        let machine = |memory: u64| recorded(memory, 4, ("none", "known"));
-        // Short of memory: refused, whatever is acknowledged.
-        let short = judged(&needs, TAKEN, &machine(256 * MIB));
-        let refused = held(
-            &short,
-            &machine(256 * MIB),
-            &super::acknowledged_findings(&config("")),
-        )
-        .expect_err("refused");
-        assert_eq!(
-            refused.to_string(),
-            format!(
-                "the machine falls short of what the image needs at the minimum -- memory: {} \
-                 MiB at the minimum, and the machine has 256 MiB -- and it would not run there",
-                needs.minimum.memory >> 20
-            )
-        );
-        // Fewer processors than recommended: held, on any machine, until
-        // acknowledged -- the risk analysis never makes it a warning that
-        // lets the install go on (decision 0154).
-        let modest = judged(&needs, TAKEN, &machine(4 * GIB));
-        let unacknowledged = held(
-            &modest,
-            &machine(4 * GIB),
-            &super::acknowledged_findings(&config("")),
-        )
-        .expect_err("unacknowledged");
-        let said = unacknowledged.to_string();
-        assert!(
-            said.contains("processors: 8 processors at the recommended"),
-            "{said}"
-        );
-        // What to acknowledge is named by identifier, as data beside the
-        // text, never as YAML inside it: the command lays the lines to copy
-        // out as a block of their own. Written as the machine's file takes
-        // them, they acknowledge what was held.
-        let ids = unacknowledged.unacknowledged();
-        assert_eq!(ids, ["below-recommended-processors"]);
-        assert!(
-            said.ends_with("right anyway: below-recommended-processors") && !said.contains('\n'),
-            "{said}"
-        );
-        let block = format!(
-            "acknowledge:\n  - warning: {}\n    because: measured fast enough here",
-            ids[0]
-        );
-        assert!(
-            super::acknowledged(&config(&format!("{block}\n")))
-                .reasons
-                .contains_key("below-recommended-processors"),
-            "{block}"
-        );
-        let acknowledging = config(
-            "acknowledge:\n  - warning: below-recommended-processors\n    because: a router of \
-             four cores, measured fast enough\n",
-        );
-        assert_eq!(
-            super::acknowledged(&acknowledging)
-                .reasons
-                .get("below-recommended-processors")
-                .map(String::as_str),
-            Some("a router of four cores, measured fast enough")
-        );
-        let acknowledged = super::acknowledged_findings(&acknowledging);
-        assert_eq!(
-            acknowledged.dimensions,
-            [atomos_hardware::judged::Dimension::Processors].into()
-        );
-        let said = held(&modest, &machine(4 * GIB), &acknowledged).expect("acknowledged");
-        assert_eq!(said.shortfalls.len(), 1);
-        assert_eq!(
-            said.shortfalls[0].dimension,
-            atomos_hardware::judged::Dimension::Processors
-        );
-        // A machine that meets every level: nothing said.
-        let fine = recorded(4 * GIB, 8, ("none", "known"));
-        assert_eq!(
-            held(
-                &judged(&needs, TAKEN, &fine),
-                &fine,
-                &super::acknowledged_findings(&config(""))
-            ),
-            Ok(atomos_hardware::judged::Held::default())
-        );
-        // A build, which knows no machine's hardware, never says such an
-        // acknowledgement answers nothing.
-        assert!(
-            crate::warnings::said(
-                &acknowledging,
-                Vec::new(),
-                Some(atomos_catalogue::Known::Tree)
-            )
-            .iter()
-            .all(|said| !said.warning.text.contains("below-recommended")),
-            "acknowledged, not raised"
-        );
-    }
-
-    /// Requirement: D-20261224-0220 item 4 -- a processor's flaw is held as
-    /// `processor-vulnerable` until acknowledged; a flaw lacking microcode
-    /// lacks the one running now, which is `proprietary-left-out`'s where
-    /// the image takes none and not judged where it takes it. Technique:
-    /// decision table over the image taking microcode and the
-    /// acknowledgement; golden file of the refusal as the installer says it
-    /// (`tests/golden/processor-vulnerable/held.txt`, `ATOMOS_BLESS=1`
-    /// writes it again). Oracle: the catalogue's entry and decision 0154.
-    #[test]
-    fn a_processor_s_flaw_is_held_until_acknowledged_and_its_microcode_is_the_image_s() {
-        use atomos_hardware::judged::{held, judged};
-
-        let needs = derived(&config(""), &image());
-        let vulnerable = recorded(
-            4 * GIB,
-            4,
-            (
-                "none",
-                "known spec_store_bypass:Vulnerable,tsa:Vulnerable\\x3a\\x20no\\x20microcode",
-            ),
-        );
-        let refused = held(
-            &judged(&needs, TAKEN, &vulnerable),
-            &vulnerable,
-            &super::acknowledged_findings(&config("")),
-        )
-        .expect_err("held");
-        let said = refused.to_string();
-        assert!(
-            said.contains(
-                "the machine's hardware raises what the configuration does not \
-                           acknowledge -- the kernel says the processor is affected, and no \
-                           mitigation in effect, by spec_store_bypass (Vulnerable) --"
-            ) && said.ends_with("right anyway: processor-vulnerable"),
-            "{said}"
-        );
-        assert_eq!(refused.unacknowledged(), ["processor-vulnerable"]);
-        atomos_testkit::golden::held(
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("tests/golden/processor-vulnerable/held.txt"),
-            format!("{said}\n"),
-        );
-        let acknowledging = config(
-            "acknowledge:\n  - warning: processor-vulnerable\n    because: the maker's newest \
-             firmware brings no fix\n",
-        );
-        let answered = held(
-            &judged(&needs, TAKEN, &vulnerable),
-            &vulnerable,
-            &super::acknowledged_findings(&acknowledging),
-        )
-        .expect("acknowledged");
-        assert_eq!(answered.findings[0].rule().id, "processor-vulnerable");
-        // Said with its reason, as the catalogue's held entry.
-        let said = super::said(
-            &super::acknowledged(&acknowledging),
-            &judged(&needs, TAKEN, &vulnerable),
-        );
-        let flaw = said
-            .iter()
-            .find(|said| said.warning.id() == "processor-vulnerable")
-            .expect("said");
-        assert_eq!(flaw.warning.entry.kind, atomos_catalogue::Kind::Held);
-        assert!(flaw.because.is_some());
-        // Without microcode in the image, its own flaw is no finding of the
-        // hardware's: only the other is said.
-        let mut free = config("");
-        free.proprietary.value = false;
-        let without = super::configuration(&free);
-        assert_eq!(without, Configuration { microcode: false });
-        let judgement = judged(
-            &needs,
-            Some(&fitness::Image {
-                configuration: without,
-                running: Running::Another,
-            }),
-            &vulnerable,
-        );
-        let said = super::said(&super::acknowledged(&acknowledging), &judgement);
-        assert_eq!(said.len(), 1);
-        assert!(
-            !said[0].warning.text.contains("tsa"),
-            "{}",
-            said[0].warning.text
-        );
-        assert_eq!(
-            super::configuration(&config("")),
-            Configuration { microcode: true }
-        );
-    }
-
-    /// Requirement: D-20261224-0220 item 4 and decision 0308 (detect and
-    /// warn) -- a list of the processor's flaws that could not be read is
-    /// warned of as operational, and never held. Technique: one case, the
-    /// list unread. Oracle: the catalogue's `hardware-unread` entry.
-    #[test]
-    fn a_processor_s_flaws_unread_are_warned_of_and_never_held() {
-        use atomos_hardware::judged::{held, judged};
-
-        let needs = derived(&config(""), &image());
-        let unread = recorded(
-            4 * GIB,
-            8,
-            ("none", "error:sys/x\\x20cannot\\x20be\\x20read"),
-        );
-        assert_eq!(
-            held(
-                &judged(&needs, TAKEN, &unread),
-                &unread,
-                &super::acknowledged_findings(&config("")),
-            ),
-            Ok(atomos_hardware::judged::Held::default()),
-            "nothing held"
-        );
-        let said = super::said(
-            &super::acknowledged(&config("")),
-            &judged(&needs, TAKEN, &unread),
-        );
-        assert_eq!(said.len(), 1);
-        assert_eq!(said[0].warning.id(), "hardware-unread");
-        assert_eq!(
-            said[0].warning.entry.kind,
-            atomos_catalogue::Kind::Operational
-        );
-        assert_eq!(
-            said[0].warning.text,
-            "the processor's flaws, for processor-vulnerable: could not be read: sys/x cannot be \
-             read"
-        );
-    }
-
-    /// Requirement: every rule of the hardware's raises its catalogue's
-    /// entry, of its own kind. Technique: exhaustive over the rule table.
-    /// Oracle: decision 0154's kinds and the catalogue.
-    #[test]
-    fn every_rule_of_the_hardware_s_raises_its_entry_of_its_kind() {
-        for rule in RULES {
-            let entry = super::of_rule(rule.id).expect("an entry of the hardware's");
-            let kind = match rule.kind {
-                atomos_hardware::fitness::Effect::Refused => atomos_catalogue::Kind::Refused,
-                atomos_hardware::fitness::Effect::Held => atomos_catalogue::Kind::Held,
-                atomos_hardware::fitness::Effect::Information
-                | atomos_hardware::fitness::Effect::Silent => atomos_catalogue::Kind::Information,
-            };
-            assert_eq!(entry.kind, kind, "{}", rule.id);
-            assert_eq!(entry.category, atomos_catalogue::Category::Hardware);
-        }
-        // An identifier of no entry of the hardware's raises none.
-        assert_eq!(super::of_rule("root-over-ssh"), None);
-        assert_eq!(super::of_rule("no-such-entry"), None);
-    }
-
-    /// Requirement: decision 0099 as amended 2026-12-24 (an acknowledgement
-    /// in advance) -- refused as answering nothing only where the fact is
-    /// known and contradicts it. Technique: partition -- known and
-    /// contradicting, not reported, the host's, mended. Oracle: the brief
-    /// fitnessengine item 5.
-    #[test]
-    fn an_acknowledgement_in_advance_is_stale_only_where_a_known_fact_contradicts_it() {
-        use atomos_hardware::judged::{Unmet, judged, stale};
-
-        let needs = derived(&config(""), &image());
-        let advance = super::acknowledged_findings(&config(
-            "acknowledge:\n  - warning: below-recommended-capabilities\n    because: advised at \
-             the build\n  - warning: below-recommended-memory\n    because: advised at the \
-             build\n  - warning: processor-vulnerable\n    because: advised at the build\n",
-        ));
-        // Known and contradicting: every capability and the memory known,
-        // nothing short.
-        let known = recorded(4 * GIB, 4, ("none", "known"));
-        let answered = stale(&advance, &judged(&needs, TAKEN, &known), &known);
-        assert_eq!(
-            answered,
-            ["below-recommended-memory", "below-recommended-capabilities"]
-        );
-        assert_eq!(
-            Unmet::Stale(answered).to_string(),
-            "the configuration acknowledges what this machine is known not to raise: \
-             \"below-recommended-memory\" is acknowledged, and nothing raises it: take the \
-             acknowledgement out; \"below-recommended-capabilities\" is acknowledged, and \
-             nothing raises it: take the acknowledgement out"
-        );
-        // A capability the image needs that is not known: the capabilities
-        // are no contradiction; neither, never, is a flaw since mended, nor
-        // the host's.
-        let guest = recorded(4 * GIB, 4, ("tpm-2.0:host", "host"));
-        assert_eq!(
-            stale(&advance, &judged(&needs, TAKEN, &guest), &guest),
-            ["below-recommended-memory"]
-        );
-        let unlisted = recorded(4 * GIB, 4, ("uefi:not-reported:none", "not-reported:none"));
-        assert_eq!(
-            stale(&advance, &judged(&needs, TAKEN, &unlisted), &unlisted),
-            ["below-recommended-memory"]
-        );
-        // Raised: no acknowledgement of it is stale.
-        let short = recorded(4 * GIB, 4, ("none", "known mds:Vulnerable"));
-        let mut more = needs.clone();
-        more.recommended.memory = 8 * GIB;
-        assert_eq!(
-            stale(&advance, &judged(&more, TAKEN, &short), &short),
-            ["below-recommended-capabilities"]
-        );
-    }
-
-    #[test]
-    fn every_dimension_below_its_recommended_level_is_a_warning_of_its_own() {
-        use atomos_hardware::judged::{Dimension, Shortfall};
-        for dimension in Dimension::ALL {
-            let warning = super::below_recommended(&Shortfall {
-                dimension,
-                bound: atomos_hardware::requirements::Bound::Recommended,
-                needed: "more".to_owned(),
-                found: "less".to_owned(),
-            });
-            // One identifier, which the installer's hold names too.
-            assert_eq!(warning.id(), dimension.finding());
-            assert_eq!(warning.entry.category, atomos_catalogue::Category::Hardware);
-            assert_eq!(warning.entry.kind, atomos_catalogue::Kind::Held);
-            assert_eq!(warning.entry.known, atomos_catalogue::Known::Hardware);
-        }
-    }
-
-    #[test]
-    fn a_part_not_built_yet_names_an_open_row_of_the_roadmap_and_contributes_nothing() {
-        // Requirement: makeshift C1-08 -- every part atomos builds counts by
-        // its need, and what waits waits for a part on a live row.
-        // Technique: oracle; the roadmap as it is written.
-        let roadmap = std::fs::read_to_string(
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/planning/roadmap.md"),
-        )
-        .expect("docs/planning/roadmap.md");
-        let bare = config("");
-        for contributor in CONTRIBUTORS {
-            assert!(!contributor.basis.is_empty(), "{}", contributor.name);
-            if let super::Waits::Building(row) = contributor.waits {
-                assert_eq!(live(&roadmap, row), Ok(()), "{}", contributor.name);
-                assert_eq!(
-                    (contributor.contributes)(&bare, FIXED),
-                    super::Contribution::default(),
-                    "{}",
-                    contributor.name
-                );
-            }
-        }
-    }
-
-    /// A project whose one router serves `lan`, the plane on it: the
-    /// router's configuration, assembled as `atomos validate` does.
-    fn plane_machine() -> Config {
-        crate::recommended::on(
-            "domain: home.arpa\nnetworks:\n  - name: lan\n    range: 192.168.10.0/24\n    vlan: \
-             10\n",
-            "vault:\n  unlock: passphrase\nnetworks:\n  - network: lan\n    role: provider\n",
-        )
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
-    }
-
-    /// The plane's floor, [`super::FLOORS`]'s.
-    fn plane_floor() -> &'static super::Floor {
-        super::FLOORS
-            .iter()
-            .find(|floor| floor.name == "the Management Plane")
-            .expect("the plane's floor")
-    }
-
-    /// Verifies: REQ-PLANE-14. Technique: partition. Oracle: specification.
-    #[test]
-    fn the_plane_s_floor_is_its_machine_s_alone_and_raises_what_its_image_needs() {
-        // Q-513 as Q-622 amended it, through decision 0099: on the plane's
-        // machine 16 GiB and an NVMe disk of 256 GB -- raised to, the
-        // system's own memory within it, never added to it -- and nothing on
-        // any other machine, held from the day it is written.
-        let plane = plane_machine();
-        assert!(matches!(
-            plane.management,
-            crate::project::plane::Management::Plane { .. }
-        ));
-        let level = (plane_floor().holds)(&plane);
-        assert_eq!(
-            level,
-            atomos_hardware::requirements::Level {
-                memory: 16 << 30,
-                nvme: 256_000_000_000,
-                ..atomos_hardware::requirements::Level::default()
-            }
-        );
-        assert_eq!(super::floor(&plane), level);
-        let bare = config("");
-        assert_eq!(
-            (plane_floor().holds)(&bare),
-            atomos_hardware::requirements::Level::default()
-        );
-        assert_eq!(
-            super::floor(&bare),
-            atomos_hardware::requirements::Level::default()
-        );
-        // What the build derives and signs: the system's own need is within
-        // the 16 GiB, not on top of them.
-        let own = derived(&bare, &image());
-        assert!(own.minimum.memory > 0 && own.minimum.memory < 16 << 30);
-        let held = derived(&plane, &image());
-        assert_eq!(held.minimum.memory, 16 << 30, "raised to, not added to");
-        assert_eq!(held.minimum.nvme, 256_000_000_000);
-        assert_eq!(held.recommended.nvme, 256_000_000_000);
-        assert_eq!(own.minimum.nvme, 0);
-    }
-
-    /// Requirement: decision 0152 as amended 2026-12-26 (measurement 0412)
-    /// -- a workload that declares what it needs holds the machine to the
-    /// least memory whose workload's bound holds it, the image's other
-    /// slices keeping what its shares keep; a workload that declares
-    /// nothing, a kiosk's, raises nothing. Technique: boundary value, a
-    /// quarter of a gibibyte below the least. Oracle: the rule worked out
-    /// apart for k3s, 836 MiB with its quarter, at 1.75 GiB: a floor of
-    /// 224 MiB, a room of 448 MiB with 224 MiB of swap, 896 MiB left.
-    #[test]
-    fn the_workload_s_declared_need_is_held_beside_what_the_slices_keep() {
-        use crate::memory::Shares;
-        const MIB: u64 = 1 << 20;
-        let k3s = super::K3S.share(1);
-        assert_eq!(k3s, 836 * MIB);
-        assert_eq!(
-            super::least_memory_holding(0, Shares::WITH_SEAT_SESSION.kept()),
-            0
-        );
-        for (kept, least) in [(0, 1792 * MIB), (Shares::WITH_SEAT_SESSION.kept(), 5 << 30)] {
-            let least_held = super::least_memory_holding(k3s, kept);
-            assert_eq!(least_held, least, "{kept}%");
-            assert!(atomos_layer_memory::of(least_held, kept).most >= k3s);
-            assert!(atomos_layer_memory::of(least_held - 256 * MIB, kept).most < k3s);
-        }
-        assert_eq!(super::least_memory_holding(u64::MAX, 100), u64::MAX);
-        let bare = config("");
-        assert_eq!(
-            super::declared_need(&bare),
-            atomos_hardware::requirements::Level::default()
-        );
-    }
-
-    /// Verifies: REQ-BOOT-212. Technique: boundary. Oracle: specification.
-    #[test]
-    fn the_workload_s_task_ceilings_are_refused_where_their_sum_is_beyond_its_bound() {
-        // The seated desktop's own units, 264 tasks: within the 988 its
-        // bound holds at a shipped desktop's 5 GiB, beyond the 247 at
-        // 2 GiB, and fitting from 2,304 MiB on -- the rule worked out apart
-        // at each machine's `MemTotal`, as `atomos-init` works it out
-        // (measurement 0432's table, measurement 0240's `MemTotal`). A unit
-        // that declares no ceiling is named as sharing what is left, never
-        // counted; a sum no machine holds is said so.
-        use super::{Tasking, tasks_beyond_the_bound};
-        use crate::memory::Shares;
-        let seat = Shares::WITH_SEAT_SESSION.kept();
-        let unit = |unit: &str, most: Option<u64>| Tasking {
-            unit: unit.to_owned(),
-            most,
-        };
-        let desktop = [
-            unit("atomos-search-feed@.service", Some(64)),
-            unit("atomos-scand.service", Some(194)),
-            unit("atomos-realtime.service", Some(4)),
-            unit("atomos-wake.service", Some(2)),
-            unit("web.service", None),
-        ];
-        assert_eq!(tasks_beyond_the_bound(&desktop, 5 << 30, seat), None);
-        assert_eq!(atomos_layer_memory::of(3 << 30, seat).tasks, 393);
-        assert_eq!(
-            atomos_layer_memory::of(super::mem_total(5 << 30), seat).tasks,
-            988
-        );
-        let refused = tasks_beyond_the_bound(&desktop, 2 << 30, seat).expect("refused");
-        assert_eq!(refused.id(), "workload-tasks-beyond-its-bound");
-        assert_eq!(
-            refused.text,
-            "the workload's units declare 264 tasks at most -- atomos-search-feed@.service 64, \
-             atomos-scand.service 194, atomos-realtime.service 4, atomos-wake.service 2 -- and \
-             its bound holds 247 at the image's least memory, 2048 MiB: the sum fits from 2304 \
-             MiB on; web.service declares no ceiling and shares what the others leave"
-        );
-        assert!(atomos_layer_memory::of(super::mem_total(2304 << 20), seat).tasks >= 264);
-        assert!(atomos_layer_memory::of(super::mem_total(2048 << 20), seat).tasks < 264);
-        // Exactly the bound the machine gets fits; one task more, still
-        // within the bound of the installed memory -- 262 --, is refused.
-        let at_the_bound = [unit("a.service", Some(247))];
-        assert_eq!(tasks_beyond_the_bound(&at_the_bound, 2 << 30, seat), None);
-        assert_eq!(atomos_layer_memory::of(2 << 30, seat).tasks, 262);
-        let past_it = [unit("a.service", Some(248))];
-        assert!(tasks_beyond_the_bound(&past_it, 2 << 30, seat).is_some());
-        // Two units that declare no ceiling are named together.
-        let two_sharing = [
-            unit("a.service", Some(248)),
-            unit("k3s.service", None),
-            unit("web.service", None),
-        ];
-        let refused = tasks_beyond_the_bound(&two_sharing, 2 << 30, seat).expect("refused");
-        assert!(
-            refused.text.ends_with(
-                "; k3s.service, web.service declare no ceiling and share what the others leave"
-            ),
-            "{}",
-            refused.text
-        );
-        let nowhere =
-            tasks_beyond_the_bound(&[unit("a.service", Some(2))], 1 << 30, 100).expect("refused");
-        assert!(
-            nowhere.text.ends_with("the sum fits on no machine"),
-            "{}",
-            nowhere.text
-        );
-    }
-
-    /// Verifies: REQ-BOOT-212. Technique: boundary. Oracle: the `MemTotal` measurement 0240 read.
-    #[test]
-    fn a_machine_s_mem_total_is_never_above_what_the_kernel_counted() {
-        // The `MemTotal` measurement 0240 read on 2, 4 and 16 GiB, the
-        // first of its three runs and the least: the model never above
-        // it, and within 1.1 MiB of it.
-        for (installed, counted) in [
-            (2_u64 << 30, 2_027_958_272_u64),
-            (4 << 30, 4_070_838_272),
-            (16 << 30, 16_735_531_008),
-        ] {
-            let modelled = super::mem_total(installed);
-            assert!(modelled <= counted, "{installed}: {modelled} > {counted}");
-            assert!(
-                counted - modelled < 1_100 << 10,
-                "{installed}: {modelled} of {counted}"
-            );
-        }
-        assert_eq!(super::mem_total(0), 0);
-    }
-
-    /// Verifies: REQ-BOOT-215. Technique: partition. Oracle: specification.
-    #[test]
-    fn a_unit_whose_ceiling_is_below_its_start_is_refused_by_name() {
-        // None where every start fits; each unit below its start named,
-        // with its ceiling and what its start holds.
-        use super::{Starting, ceilings_below_their_starts};
-        assert_eq!(ceilings_below_their_starts(&[]), None);
-        let refused = ceilings_below_their_starts(&[
-            Starting {
-                unit: "bluetooth.service".to_owned(),
-                most: 1,
-                start: 2,
-            },
-            Starting {
-                unit: "a.service".to_owned(),
-                most: 2,
-                start: 3,
-            },
-        ])
-        .expect("refused");
-        assert_eq!(refused.id(), "unit-tasks-below-its-start");
-        assert_eq!(
-            refused.text,
-            "bluetooth.service holds 1 at most and its start 2; a.service holds 2 at most and its \
-             start 3: systemd's executor and the helpers it forks beside itself while it sets a \
-             unit up are refused a task, and the unit fails at every start before its program runs"
-        );
-    }
-
-    /// Verifies: REQ-PLANE-14, REQ-PLANE-15. Technique: boundary-value. Oracle: specification.
-    #[test]
-    fn a_plane_machine_is_refused_below_its_floor_by_a_mebibyte_or_a_gigabyte() {
-        // The floor (Q-513), held by the one comparison the installer,
-        // doctor and the machine's reader share (decision 0099): 16 GiB less
-        // a MiB refused, 16 GiB accepted; an NVMe disk of 255 GB refused,
-        // 256 GB accepted; a larger disk not on NVMe beside a small NVMe one
-        // refused.
-        use atomos_hardware::inventory::Inventory;
-        use atomos_hardware::judged::{held, judged};
-        let needs = derived(&plane_machine(), &image());
-        let had: Vec<&str> = needs
-            .minimum
-            .capabilities
-            .iter()
-            .map(|capability| capability.word())
-            .collect();
-        // As the hardware unit records it, read as the installer's reader
-        // reads it: every capability and the flaws known.
-        let machine = |memory: u64, disks: Vec<String>| {
-            atomos_hardware::inventory::read(&format!(
-                "memory {memory}\ncores 4\ncapabilities {}\ncapabilities-not-known none\n\
-                 secure-boot on\nflaws known\n{}port enp1s0\n",
-                had.join(","),
-                disks.concat()
-            ))
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
-        };
-        let nvme = |bytes: u64| {
-            format!(
-                "disk nvme0n1 {bytes} [nvme0n1] nvme 512/512 write-back not-reported:none \
-                 not-reported:none no-raid\n"
-            )
-        };
-        let sata = |bytes: u64| {
-            format!(
-                "disk sda {bytes} [sda] hdd 512/512 write-back not-reported:none \
-                 not-reported:none no-raid\n"
-            )
-        };
-        let acknowledged = super::acknowledged_findings(&plane_machine());
-        let held = |inventory: &Inventory| {
-            held(&judged(&needs, TAKEN, inventory), inventory, &acknowledged)
-        };
-        assert_eq!(
-            held(&machine(16 * GIB, vec![nvme(256_000_000_000)])),
-            Ok(atomos_hardware::judged::Held::default())
-        );
-        let short = held(&machine(16 * GIB - MIB, vec![nvme(256_000_000_000)]))
-            .expect_err("a mebibyte short");
-        let short = atomos_error::said(&short);
-        assert!(
-            short.contains("memory: 16384 MiB at the minimum, and the machine has 16383 MiB"),
-            "{short}"
-        );
-        let small = held(&machine(16 * GIB, vec![nvme(255_000_000_000)])).expect_err("255 GB");
-        let small = atomos_error::said(&small);
-        assert!(small.contains("an NVMe disk of"), "{small}");
-        let beside = held(&machine(
-            16 * GIB,
-            vec![sata(1_000_000_000_000), nvme(128_000_000_000)],
-        ))
-        .expect_err("the large disk is not on NVMe");
-        let beside = atomos_error::said(&beside);
-        assert!(beside.contains("NVMe"), "{beside}");
-    }
-
-    /// Whether `row` is open in `roadmap`: a row of its tables not done --
-    /// its part built -- not marked dropped, superseded or replaced in its
-    /// text, under a milestone not dropped as a whole, and not named gone in
-    /// its table of what was dropped or changed -- or why not.
-    fn live(roadmap: &str, row: &str) -> Result<(), String> {
-        let mut milestone = "";
-        let mut found = None;
-        let mut gone = false;
-        for line in roadmap.lines() {
-            if let Some(heading) = line.strip_prefix("## ") {
-                milestone = heading;
-                gone = heading == "Dropped or changed";
-                continue;
-            }
-            let cells: Vec<&str> = line.split('|').map(str::trim).collect();
-            if gone {
-                let named = cells.get(1).is_some_and(|what| {
-                    what.split(|c: char| !(c.is_ascii_alphanumeric() || c == '.'))
-                        .any(|word| word == row)
-                });
-                let status = cells.get(2).copied().unwrap_or_default();
-                if named
-                    && [
-                        "dropped",
-                        "never",
-                        "not taken",
-                        "not built",
-                        "withdrawn",
-                        "superseded",
-                        "replaced",
-                        "merged into",
-                    ]
-                    .iter()
-                    .any(|word| status.starts_with(word))
-                {
-                    return Err(format!(
-                        "{row} is {status}, in the table of what was dropped"
-                    ));
-                }
-            } else if cells.get(1) == Some(&row) {
-                found = Some((milestone, line));
-            }
-        }
-        let (milestone, line) = found.ok_or_else(|| format!("{row} is no row of the roadmap"))?;
-        if milestone.contains("(dropped") {
-            return Err(format!(
-                "{row} is of a milestone dropped as a whole: {milestone}"
-            ));
-        }
-        if let Some(marked) = ["**Dropped", "**Superseded", "**Replaced"]
-            .iter()
-            .find(|marked| line.contains(*marked))
-        {
-            return Err(format!(
-                "{row} is {} in its own text",
-                marked.trim_start_matches('*').to_lowercase()
-            ));
-        }
-        // The columns from the end: its days, how much is done, its source;
-        // a row's text may hold a `|` of its own.
-        let cells: Vec<&str> = line.split('|').map(str::trim).collect();
-        let done = cells
-            .len()
-            .checked_sub(3)
-            .and_then(|at| cells.get(at))
-            .and_then(|done| done.parse::<u32>().ok())
-            .ok_or_else(|| format!("{row} says no number done"))?;
-        if done >= 100 {
-            return Err(format!("{row} is done: its part is built"));
-        }
-        Ok(())
-    }
-
-    #[test]
-    fn a_row_is_open_only_where_the_roadmap_keeps_it() {
-        // The breakers of the test above: each way a roadmap drops a row.
-        let roadmap = "## M5 -- Services\n\n| ID | Item | Days | Done | Source |\n\
-                       | --- | --- | --- | --- | --- |\n| M5.1 | k3s, `a \\| b` | 4 | 0 | 0047 |\n\
-                       | M5.10 | Rook/Ceph **Dropped 2026-12-20** (owner) | 3 | 0 | x |\n\
-                       | M5.11 | NFS **Superseded 2026-12-20** (M5.12) | 1 | 0 | x |\n\
-                       | M5.12 | NFS **Replaced 2026-12-21** (M5.13) | 1 | 0 | x |\n\
-                       | M5.13 | NFS | 1 | 100 | x |\n| M5.14 | NFS | 1 | most | x |\n\
-                       | M5.40 | rbd-mirror | 2 | 0 | x |\n| M5.41 | etcd | 2 | 0 | x |\n\
-                       | M5.42 | etcd | 2 | 0 | x |\n\
-                       ## M13 -- Modules as WebAssembly components (dropped 2026-12-23)\n\
-                       | M13.1 | A host | 1 | 0 | x |\n## Dropped or changed\n\n\
-                       | What | Status | Why |\n| --- | --- | --- |\n\
-                       | rbd-mirror (M5.40, M10.20) | dropped | gone |\n\
-                       | an etcd (M5.41) | superseded (M5.42) | one |\n\
-                       | k3s's datastore (M5.1) | changed (M5.2) | etcd |\n";
-        assert_eq!(live(roadmap, "M5.1"), Ok(()));
-        assert_eq!(live(roadmap, "M5.42"), Ok(()));
-        for (row, said) in [
-            ("M5.10", "M5.10 is dropped in its own text"),
-            ("M5.11", "M5.11 is superseded in its own text"),
-            ("M5.12", "M5.12 is replaced in its own text"),
-            ("M5.13", "M5.13 is done: its part is built"),
-            ("M5.14", "M5.14 says no number done"),
-            (
-                "M5.41",
-                "M5.41 is superseded (M5.42), in the table of what was dropped",
-            ),
-        ] {
-            assert_eq!(live(roadmap, row), Err(said.to_owned()));
-        }
-        assert_eq!(
-            live(roadmap, "M5.40"),
-            Err("M5.40 is dropped, in the table of what was dropped".to_owned())
-        );
-        assert_eq!(
-            live(roadmap, "M13.1"),
-            Err(
-                "M13.1 is of a milestone dropped as a whole: M13 -- Modules as WebAssembly \
-                 components (dropped 2026-12-23)"
-                    .to_owned()
-            )
-        );
-        assert_eq!(
-            live(roadmap, "M7.6"),
-            Err("M7.6 is no row of the roadmap".to_owned())
-        );
-    }
-
-    /// A page with its mark is written again from it on, what is before it
-    /// kept; a page without one is none (partition), and every
-    /// contributor's basis is in what is written (STD-UNI-05: the page and
-    /// the code from one place).
-    #[test]
-    fn a_page_is_written_again_from_its_mark_and_says_every_contributor_s_basis() {
-        let written = super::page(&format!("# Requirements\n\nprose\n\n{GENERATED}\n\nold\n"))
-            .expect("marked");
-        assert_eq!(
-            written,
-            format!(
-                "# Requirements\n\nprose\n\n{GENERATED}\n\n{}\n{}",
-                documented(),
-                super::judged_beyond()
-            )
-        );
-        assert_eq!(super::page("# Requirements\n"), None);
-        for contributor in CONTRIBUTORS {
-            assert!(
-                documented().contains(contributor.basis),
-                "{}",
-                contributor.name
-            );
-        }
-    }
-
-    #[test]
-    fn the_system_s_basis_names_the_baseline_s_level() {
-        // The level the capability is written as is the one the reason
-        // gives: the basis says the baseline everything atomos compiles
-        // assumes.
-        let system = CONTRIBUTORS
-            .iter()
-            .find(|contributor| contributor.name == "the system")
-            .expect("the system contributes");
-        assert!(
-            system.basis.contains(&format!(
-                "{}, which everything atomos compiles assumes",
-                BASELINE.word()
-            )),
-            "{}",
-            system.basis
-        );
-        assert!(
-            system.basis.contains(&format!(
-                "every {} processor known has both",
-                BASELINE.word()
-            )),
-            "{}",
-            system.basis
-        );
-    }
-
-    #[test]
-    fn the_rest_of_a_machine_grows_with_its_memory_as_the_kernel_keeps_it() {
-        // Requirement: measurement 0240, amended 2026-12-25 -- the rest of
-        // a machine is counted by its memory. Technique: boundary values at
-        // 2 GiB, the most a machine has all below 4 GiB, and a byte above;
-        // oracle: the rest the vaulted machine held on 2, 4 and 16 GiB, the
-        // most of three runs each, within what is counted for it.
-        assert_eq!(
-            super::the_rest(2 * GIB),
-            super::THE_REST.share(1) + (2 * GIB).div_ceil(39)
-        );
-        assert_eq!(
-            super::the_rest(2 * GIB + 1) - super::the_rest(2 * GIB),
-            super::ABOVE_FOUR_GIB
-        );
-        assert_eq!(super::the_rest(0), super::THE_REST.share(1));
-        for (given, held) in [
-            (2 * GIB, 606_798_272),
-            (4 * GIB, 813_170_120),
-            (16 * GIB, 1_138_967_080),
-        ] {
-            assert!(held <= super::the_rest(given), "{held} of {given}");
-        }
-        // Its fixed part is the gateway's rest on 2 GiB, less what grows
-        // with those 2 GiB.
-        assert_eq!(
-            super::THE_REST.held + super::THE_REST_GROWS.of(2 * GIB),
-            650_407_576
-        );
-    }
-
-    proptest::proptest! {
-        #![proptest_config(atomos_testkit::properties::configuration())]
-
-        #[test]
-        fn the_memory_required_holds_its_own_rest(
-            rest in 0..=64 * GIB,
-            pooled in proptest::bool::ANY,
-        ) {
-            // Requirement: what the rest holds of the memory grows with the
-            // memory required; the whole counted holds it, at every size to
-            // 64 GiB, four times the most a floor states. Technique:
-            // property; oracle: the definitions of the shares, summed.
-            let kept: &[super::Kept] = if pooled {
-                &[super::THE_REST_GROWS, super::ARC_FLOOR]
-            } else {
-                &[super::THE_REST_GROWS]
-            };
-            let whole = super::held_whole(kept, rest);
-            let above = if whole > super::BELOW_FOUR_GIB {
-                super::ABOVE_FOUR_GIB
-            } else {
-                0
-            };
-            let needed = kept
-                .iter()
-                .map(|share| share.of(whole))
-                .fold(rest + above, |sum, share| sum + share);
-            proptest::prop_assert!(needed <= whole, "{needed} > {whole}");
-            // Below 4 GiB it is the least such whole.
-            if whole <= super::BELOW_FOUR_GIB && whole > rest {
-                let less = kept
-                    .iter()
-                    .map(|share| share.of(whole - 1))
-                    .fold(rest, |sum, share| sum + share);
-                proptest::prop_assert!(less > whole - 1);
-            }
-        }
-    }
-
-    #[test]
-    fn the_system_s_basis_says_the_rule_its_memory_is_derived_by() {
-        // Requirement: Q-289 -- the requirements page, which each
-        // contributor's basis is written into, says how the system's memory
-        // is derived, and `atomos test --memory` boots in that memory: the
-        // basis says the constants `memory` computes with. Technique:
-        // example-based, one assertion per constant. Oracle: the constants,
-        // said in the basis's words.
-        let basis = CONTRIBUTORS
-            .iter()
-            .find(|contributor| contributor.name == "the system")
-            .expect("the system's row")
-            .basis;
-        let copies = match BOOT_COPIES {
-            1 => "once",
-            2 => "twice",
-            3 => "three times",
-            other => panic!("{other} copies: say them in the basis's words"),
-        };
-        for (said, holds) in [
-            (format!("the boot image {copies} at the boot's peak"), true),
-            (
-                "in quarters of a gibibyte".to_owned(),
-                MEMORY_STEP == GIB / 4,
-            ),
-        ] {
-            assert!(holds, "the constant behind {said:?} changed");
-            assert!(basis.contains(&said), "{said:?} in: {basis}");
-        }
-        assert_eq!(memory(0) % MEMORY_STEP, 0, "a whole number of steps");
-        assert!(
-            memory(0) >= super::THE_REST.share(1),
-            "the rest of the machine within it"
-        );
-    }
-}
+mod tests;
