@@ -37,7 +37,9 @@
 //!   once its dispatches used more than [`quota::DISPATCH_TIME`] within
 //!   [`quota::DISPATCH_WINDOW`] ([`Dropped::Hogged`]), the window counted on
 //!   a [`clock::Clock`] -- the time that passes, or a test's own. Either is
-//!   judged on the client's own processor time: once a dispatch, or a
+//!   judged on the client's own processor time, read on a
+//!   [`ProcessorClock`] -- the kernel's clock of the dispatching thread, or
+//!   a test's own: once a dispatch, or a
 //!   client's window, nears the budget, what the machine took of the
 //!   thread's clock -- memory stalls as far as the thread spent them in the
 //!   kernel, and the hypervisor's time where it can be read -- is measured
@@ -115,6 +117,8 @@ use deadline::{Deadline, Disarmed};
 use machine::{Machine, Observation, Sample};
 use room::Waker;
 use spent::Spent;
+
+pub use deadline::{ProcessorClock, ThreadClocks};
 
 /// Messages a client sends, at the least, between two counts of its
 /// objects once it may be near [`quota::OBJECTS`]: a count walks every
@@ -489,27 +493,33 @@ impl Clients {
     ///
     /// When the thread cannot be started, or no epoll instance made.
     pub fn new() -> Result<Self, io::Error> {
-        Self::on(Machine::of_this_process(), Monotonic)
+        Self::on(Machine::of_this_process(), Monotonic, ThreadClocks)
     }
 
     /// No clients yet, what the machine took of the dispatching thread's
-    /// clock read from `machine`, and their windows counted on `clock`;
-    /// the deadline's thread started.
+    /// clock read from `machine`, their windows counted on `clock`, and
+    /// their dispatches' processor time read on `processor`; the
+    /// deadline's thread started.
     ///
     /// # Errors
     ///
     /// When the thread cannot be started, or no epoll instance made.
-    pub fn on(machine: Machine, clock: impl Clock + 'static) -> Result<Self, io::Error> {
+    pub fn on(
+        machine: Machine,
+        clock: impl Clock + 'static,
+        processor: impl ProcessorClock + 'static,
+    ) -> Result<Self, io::Error> {
         let machine = Arc::new(machine);
         let began = clock.now();
         Ok(Self {
             served: Vec::new(),
             connections: Connections::new(),
-            deadline: Deadline::new(
+            deadline: Deadline::on(
                 quota::DISPATCH_TIME,
                 quota::JUDGED_TIME,
                 quota::ACCOUNTED_TIME,
                 Arc::clone(&machine),
+                Arc::new(processor),
             )?,
             machine,
             dropped: Vec::new(),

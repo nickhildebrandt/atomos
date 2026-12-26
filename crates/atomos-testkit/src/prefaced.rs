@@ -8,14 +8,16 @@
 //! alert of the level `warning`, a `HelloRequest` -- is sent by no server
 //! asked to, `openssl s_server` included; standing this in front of one
 //! makes a server that sends it, and every handshake after it the real
-//! server's own (decision 0066). One connection at a time, each relayed to
-//! its end; it stops taking connections when it is dropped -- without
+//! server's own (decision 0066). Each connection is relayed to its end on
+//! a thread of its own; the relay stops taking connections when it is
+//! dropped, its listener closed by the time the drop returns -- without
 //! waiting for one still being relayed, which ends on its own.
 
 use std::io::Write as _;
 use std::net::{Shutdown, SocketAddr, TcpListener, TcpStream};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::thread::JoinHandle;
 
 use atomos_cryptography::tls::Uninterrupted;
 
@@ -27,6 +29,8 @@ use crate::timeout::Timeout;
 pub struct Prefaced {
     address: SocketAddr,
     stop: Arc<AtomicBool>,
+    /// The thread that takes the connections, and holds the listener.
+    taking: Option<JoinHandle<()>>,
 }
 
 impl Prefaced {
@@ -41,7 +45,8 @@ impl Prefaced {
         let listener = TcpListener::bind("127.0.0.1:0").expect("a port on the loopback");
         let address = listener.local_addr().expect("the port it was given");
         let stop = Arc::new(AtomicBool::new(false));
-        std::thread::spawn({
+        let preface = Arc::new(preface);
+        let taking = std::thread::spawn({
             let stop = Arc::clone(&stop);
             move || {
                 let clients = listener
@@ -51,11 +56,18 @@ impl Prefaced {
                 for client in clients {
                     // A server that is not there is the client's to find
                     // out: its connection is closed.
-                    let _ = relay(client, upstream, &preface);
+                    let preface = Arc::clone(&preface);
+                    std::thread::spawn(move || {
+                        let _ = relay(client, upstream, &preface);
+                    });
                 }
             }
         });
-        Self { address, stop }
+        Self {
+            address,
+            stop,
+            taking: Some(taking),
+        }
     }
 
     /// The port a client asks the relay on.
@@ -69,8 +81,11 @@ impl Drop for Prefaced {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::SeqCst);
         // The listener is waiting for a connection; this is the one it gets,
-        // and with it the word to stop.
-        let _ = TcpStream::connect(self.address);
+        // and with it the word to stop. Its thread ends, and closes it, once
+        // it has read the word. Where that connection could not be made,
+        // the listener waits on, and is left to the process's end.
+        let woken = TcpStream::connect(self.address).is_ok();
+        let _ = self.taking.take().filter(|_| woken).map(JoinHandle::join);
     }
 }
 
@@ -106,6 +121,7 @@ mod tests {
     use std::net::{TcpListener, TcpStream};
 
     use super::Prefaced;
+    use crate::listening::Transport;
 
     #[test]
     fn each_client_is_sent_the_preface_and_then_what_the_server_says() {
@@ -132,22 +148,45 @@ mod tests {
     }
 
     #[test]
-    fn once_dropped_it_takes_no_more_connections() {
+    fn once_dropped_its_listener_is_closed_while_a_client_is_still_relayed() {
+        // Its listener is looked at, never connected to: once the relay is
+        // dropped, its port is free, and a connection there reaches whatever
+        // took it since -- a receiver of another test's, which counted it
+        // refused while its own test waited for a refusal (2026-12-25).
+        // A server that takes the relay's connection and never answers: the
+        // client's connection is relayed until the test closes it.
         let server = TcpListener::bind("127.0.0.1:0").expect("a port");
         let upstream = server.local_addr().expect("its address").port();
-        let relay = Prefaced::start(upstream, Vec::new());
-        let port = relay.port();
+        let relay = Prefaced::start(upstream, b"first".to_vec());
+        let listening: Vec<u64> = crate::sockets::bound(Transport::Tcp, relay.port())
+            .expect("the kernel's sockets")
+            .into_iter()
+            .filter(crate::sockets::Socket::takes_loopback)
+            .map(|socket| socket.inode)
+            .collect();
+        let &[listener] = listening.as_slice() else {
+            panic!("the relay's listener alone: {listening:?}");
+        };
+        let mut client = TcpStream::connect(("127.0.0.1", relay.port())).expect("connected");
+        let mut preface = [0_u8; 5];
+        client.read_exact(&mut preface).expect("its preface");
+        assert!(
+            crate::sockets::descriptors()
+                .expect("this process's descriptors")
+                .contains(&listener),
+            "the relay holds its listener"
+        );
         drop(relay);
-        // Its listener goes as its thread ends, which is not waited for.
-        let deadline = std::time::Instant::now() + crate::timeout::Timeout::Answer.duration();
-        while TcpStream::connect(("127.0.0.1", port)).is_ok() {
-            assert!(std::time::Instant::now() < deadline, "still listening");
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "debt (ci/pauses.tsv): a poll of the relay's port until it refuses; the event is the relay's thread ending, joined on its drop"
-            )]
-            std::thread::sleep(std::time::Duration::from_millis(20));
-        }
+        // This process's descriptors, not the kernel's sockets: a program
+        // another test starts meanwhile holds a copy of each until it
+        // executes (§5d rule 36).
+        assert!(
+            !crate::sockets::descriptors()
+                .expect("this process's descriptors")
+                .contains(&listener),
+            "the relay's listener is still open"
+        );
+        drop(client);
     }
 
     #[test]
