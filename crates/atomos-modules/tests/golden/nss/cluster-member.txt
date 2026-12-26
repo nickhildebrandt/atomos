@@ -1,4 +1,7 @@
+== /etc/ssh/sshd_config.d/20-systemd-userdb.conf  taken away
 == /etc/systemd/system/sockets.target.wants/systemd-userdbd.socket  link to /usr/lib/systemd/system/systemd-userdbd.socket, 0777, 0:0
+== /usr/lib/systemd/sshd_config.d  taken away
+== /usr/lib/systemd/sshd_config.d/20-systemd-userdb.conf  taken away
 == /usr/lib/systemd/system-preset/00-atomos.preset  file, 0644, 0:0
 # Written by atomos: the units this image starts, each under the module that runs it, and no other (Q-398).
 # Changes here are replaced on the next build; change the configuration instead.
@@ -80,3 +83,4 @@ enable atomos-time.socket
 enable systemd-boot-check-no-failures.service
 
 disable *
+== /usr/lib/tmpfiles.d/20-systemd-userdb.conf  taken away

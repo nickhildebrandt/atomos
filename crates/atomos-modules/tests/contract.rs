@@ -300,8 +300,8 @@ const ROWS: &[Row] = &[
         id: "nss",
         claims: Claimed::Ids(&["nss:"]),
         oracle: Not(
-            "it installs Debian's packages and enables the socket one of them ships, writing \
-             nothing of its own",
+            "it installs Debian's packages, enables the socket one of them ships and takes out \
+             the fragment for sshd it lays, writing nothing of its own",
         ),
         scenario: Tests(EVERY_IMAGE),
         faults: Tests(BROKEN),
@@ -798,8 +798,14 @@ fn only_the_storage_module_writes_a_tmpfiles_rule() {
         .iter()
         .flat_map(|(path, text)| {
             text.lines()
-                // What a comment says of Debian's own rules is no rule.
-                .filter(|line| line.contains("tmpfiles.d/") && !line.trim().starts_with("//"))
+                // What a comment says of Debian's own rules is no rule, nor
+                // the one rule of Debian's a module takes out of the image:
+                // systemd-userdbd's link for sshd (the nss module).
+                .filter(|line| {
+                    line.contains("tmpfiles.d/")
+                        && !line.trim().starts_with("//")
+                        && !line.contains("\"/usr/lib/tmpfiles.d/20-systemd-userdb.conf\",")
+                })
                 .map(move |line| format!("{}: {}", path.display(), line.trim()))
         })
         .collect();

@@ -1100,6 +1100,18 @@ fn a_right_held_on_a_machine_makes_no_login_there_and_its_people_log_in_as_decla
         "journalctl -b -q --no-pager -o cat -u ssh.service",
     );
     assert!(ended, "root could not read sshd's journal: {journal}");
+    // Each key refused by the one file alone: no program was asked for
+    // keys, nor one named that could not be run (OpenSSH runs even
+    // `AuthorizedKeysCommand none`).
+    let asked: Vec<&str> = journal
+        .lines()
+        .filter(|line| line.contains("AuthorizedKeysCommand"))
+        .collect();
+    assert_eq!(
+        asked,
+        Vec::<&str>::new(),
+        "sshd asked for a program for keys"
+    );
     let connection: Vec<&str> = journal
         .lines()
         .filter(|line| line.contains(&format!(" port {source}")))

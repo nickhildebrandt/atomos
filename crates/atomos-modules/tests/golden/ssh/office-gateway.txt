@@ -17,7 +17,6 @@ IgnoreRhosts yes
 UsePAM yes
 RequiredRSASize 3072
 AuthorizedKeysFile /etc/atomos/ssh/%u
-AuthorizedKeysCommand none
 DisableForwarding yes
 AllowTcpForwarding no
 AllowAgentForwarding no

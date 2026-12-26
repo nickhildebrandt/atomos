@@ -266,11 +266,54 @@ fn keys_are_the_only_way_in() {
         // One file of keys, root's, the one `users` writes: never the
         // account's home, and not `authorized_keys2`.
         "AuthorizedKeysFile /etc/atomos/ssh/%u\n",
-        // And no program asked for keys beside it.
-        "AuthorizedKeysCommand none\n",
         "PermitRootLogin no",
     ] {
         assert!(written.contains(line), "{line} is missing:\n{written}");
+    }
+    // And no line about a program asked for keys beside it: OpenSSH runs
+    // `AuthorizedKeysCommand none` as a command.
+    assert!(
+        !written.contains("AuthorizedKeysCommand"),
+        "a program is named for keys:\n{written}"
+    );
+}
+
+/// Verifies: REQ-LOGIN-90. Technique: fault injection -- a link where the
+/// user database's line of `tmpfiles.d` is to be taken out. Oracle:
+/// specification: nothing is taken out through a link, and the build says
+/// which path it could not take out rather than leave the line that would
+/// lay the fragment for `sshd` again.
+#[test]
+fn a_link_in_the_way_of_the_user_database_s_fragment_is_said_by_name() {
+    let mut image = common::image();
+    image
+        .link("/usr/lib/tmpfiles.d", "/elsewhere")
+        .expect("a link in the way");
+    let why = common::try_build_into(
+        &mut image,
+        &common::on(PROJECT, GRANTED),
+        &OpensshPackaging::default(),
+    )
+    .expect_err("nothing is taken out through a link");
+    assert!(
+        why.contains("taking /usr/lib/tmpfiles.d/20-systemd-userdb.conf out"),
+        "{why}"
+    );
+}
+
+/// Verifies: REQ-LOGIN-90. Technique: error guessing -- the fragment
+/// `systemd-userdbd` lays for `sshd`, which names a program to ask for keys,
+/// and the line that would lay its link again at boot. Oracle: specification
+/// (decision 0317): none of the three is in the image the build ends with.
+#[test]
+fn the_user_database_names_no_program_to_sshd() {
+    let image = common::build("target: vm\n", &common::sandboxes::Nothing);
+    for path in [
+        "/etc/ssh/sshd_config.d/20-systemd-userdb.conf",
+        "/usr/lib/systemd/sshd_config.d",
+        "/usr/lib/tmpfiles.d/20-systemd-userdb.conf",
+    ] {
+        assert!(!image.exists(path), "{path} is in the image");
     }
 }
 
@@ -1406,6 +1449,13 @@ fn sshd_reads_the_file_this_build_writes_for_it() {
                 "sshd does not report {reported:?} of {} {}:\n{read}",
                 directive.keyword,
                 directive.value
+            );
+        }
+        // And no program it would ask for keys, as `ssh:policy` holds it.
+        for reported in atomos_config::expectations::SSH_NO_KEYS_COMMAND {
+            assert!(
+                read.lines().any(|line| line == reported),
+                "sshd does not report {reported:?}:\n{read}"
             );
         }
         // The one the file names, beside the one this test gave it to start.
