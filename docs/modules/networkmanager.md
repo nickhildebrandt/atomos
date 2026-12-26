@@ -84,7 +84,38 @@ later still.
   `NetworkManager-wait-online.service` and the dispatcher, under the name the
   bus starts it by, `dbus-org.freedesktop.nm-dispatcher.service`; `apt` takes
   that back, as it does for every package (Q-398), and the module makes the
-  three links itself after the install.
+  first two links itself after the install.
+- **Its dispatcher is never started.** `NetworkManager-dispatcher.service`
+  runs, as root, the scripts packages put in
+  `/usr/lib/NetworkManager/dispatcher.d` and
+  `/etc/NetworkManager/dispatcher.d`, and no package the modules install
+  puts one there: on the reference images of 2026-12-23 chrony's two were
+  the only ones, and chrony is gone (roadmap M5.155). A dispatcher script
+  that a package of the configuration's `packages` list brings is not run
+  either: a service runs only through a module (Q-398), and none runs the
+  dispatcher. NetworkManager 1.52 asks the dispatcher over the bus at every
+  change of a network all the same, scripts or none (`_dispatcher_call` in
+  its `src/core/nm-dispatcher.c`). So dpkg leaves out the bus's file that
+  would start it for its name,
+  `/usr/share/dbus-1/system-services/org.freedesktop.nm_dispatcher.service`
+  ([apt](apt.md#what-dpkg-leaves-out), REQ-BUILD-718). Read from the
+  sources of the image's versions (dbus 1.16's `bus/activation.c`, systemd
+  257's `src/core/dbus.c`, NetworkManager 1.52's
+  `src/core/nm-dispatcher.c`), not yet observed on a booted machine
+  (roadmap M21.27 owes that claim): the bus answers each call at once that nothing provides the name
+  (`org.freedesktop.DBus.Error.ServiceUnknown`), asks systemd nothing and
+  starts nothing. NetworkManager logs that answer at debug level, but for
+  the calls it makes while it quits, when it takes a device or a VPN down
+  and waits for the dispatcher: those it logs as a warning. With the file
+  and without the alias, the bus would ask systemd at every change to start
+  a unit by a name no unit has, and log the request and its failure (dbus
+  1.16, `bus/activation.c`). The unit itself stays as the package ships it
+  ([§12a](../../CONTRIBUTING.md#neutralise-never-delete)), enabled by
+  nothing; [`networks`](networks.md) names it among the units whose start
+  it decides, so that a build that leaves it disabled says so (Q-398). A
+  start of it was a start of a unit after `sysinit.target`, which pulls the
+  swap in again, one stopped on purpose too (`memory:zram/swap`'s breaker,
+  2026-12-24 and 2026-12-25).
 - **Reached only through [`networks`](networks.md)**, in the step the build log
   calls `Install NetworkManager to manage the interfaces`. It is the first of that
   module's steps, because everything else on a network needs something to own

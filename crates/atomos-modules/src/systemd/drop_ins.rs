@@ -452,7 +452,7 @@ fn restarts_by_itself(text: &str) -> bool {
 
 /// Give a unit the image already has another name it is started by: an
 /// alias, as a unit's `Alias=` asks `systemctl enable` for -- above all the
-/// name the bus starts a service by, `dbus-org.freedesktop.nm-dispatcher.service`.
+/// name the bus starts a service by, `dbus-fi.w1.wpa_supplicant1.service`.
 ///
 /// For the services that come with a package, like [`enable`]: the package
 /// facility takes back the alias a package's script made, and a module that

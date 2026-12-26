@@ -36,9 +36,11 @@ use crate::{apt, networkmanager, systemd};
 /// The name the configuration and the build log use.
 pub const ID: ModuleId = ModuleId::new("networks");
 
-/// The units of the packages its steps install that start, as its steps run
-/// them (Q-398): NetworkManager's three and the DHCP server's. The resolver's
-/// is atomos's own ([`unbound::unit`]), and Debian's is not unpacked.
+/// The units of the packages its steps install whose start it decides
+/// (Q-398): NetworkManager's two and the DHCP server's, which its steps run,
+/// and NetworkManager's dispatcher, which it keeps from running
+/// ([`networkmanager::DISPATCHER_BUS_FILE`]). The resolver's is atomos's own
+/// ([`unbound::unit`]), and Debian's is not unpacked.
 const UNITS: [&str; 4] = [
     networkmanager::UNIT,
     networkmanager::ONLINE,

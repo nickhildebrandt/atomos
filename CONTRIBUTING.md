@@ -8062,7 +8062,13 @@ unpacked, and only what is decided, with its reason in the file, is named
 there -- lintian's overrides, the help of desktops no image runs, the
 kernel modules every image blocks (§12), a package's bus policy for a name
 whose policy atomos writes whole (`wpasupplicant`'s, decision 0243), which
-the bus would read beside atomos's and widen it; a package's units, with
+the bus would read beside atomos's and widen it; `network-manager`'s file
+that has the bus start its dispatcher, which no atomos machine runs and
+NetworkManager asks for at every change of a network all the same -- this
+one file, the form this project gave the owner's "every makeshift goes"
+(2026-12-23 07:20) for it, not a rule for every package's
+([networkmanager](docs/modules/networkmanager.md#prerequisites),
+REQ-BUILD-718); a package's units, with
 the helpers only they run, where a module runs the service under a unit of
 its own: one description per program makes its unit, and an image holds
 one unit of it (the owner, 2026-12-23 07:20) -- Unbound's today, its

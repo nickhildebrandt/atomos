@@ -378,7 +378,19 @@ const DPKG_REPLACED_BUS_POLICIES: &str = "\
 # what drives the radio alone call it (decision 0243, point 9).
 ";
 
-/// What follows the bus policies, before [`NOT_UNPACKED`].
+/// What follows the bus policies: `network-manager`'s file that has the bus
+/// start its dispatcher, which no atomos machine runs.
+const DPKG_UNSTARTED_BUS_SERVICES: &str = "\
+# network-manager's file that has the system bus start its dispatcher for
+# the dispatcher's name is not unpacked: no atomos machine runs the
+# dispatcher. It runs the scripts packages put in its directories, and no
+# package the modules install puts one there; NetworkManager asks for it at
+# every change of a network all the same. Without the file the bus answers
+# at once that nothing provides the name, and starts nothing (every
+# makeshift goes: the owner, 2026-12-23 07:20).
+";
+
+/// What follows the dispatcher's bus file, before [`NOT_UNPACKED`].
 const DPKG_REPLACED_UNITS: &str = "\
 # A package's units, its System V script, and the helpers only they run,
 # where atomos runs the service under a unit of its own: one description per
@@ -398,8 +410,9 @@ const NOT_UNPACKED: [&str; 5] = atomos_config::expectations::RESOLVER_NOT_UNPACK
 
 /// Everything dpkg is told: [`DPKG_SETTINGS`], then a `path-exclude` for
 /// each blocked kernel module, one for each package's bus policy that
-/// atomos's own replaces, and one for each path of a package a module's own
-/// unit takes the place of ([`NOT_UNPACKED`]).
+/// atomos's own replaces, one for NetworkManager's dispatcher's bus file,
+/// and one for each path of a package a module's own unit takes the
+/// place of ([`NOT_UNPACKED`]).
 fn dpkg_settings() -> String {
     let mut settings = format!("{DPKG_SETTINGS}\n{DPKG_BLOCKED_MODULES}");
     for name in blocklist::names() {
@@ -409,6 +422,11 @@ fn dpkg_settings() -> String {
         settings,
         "\n{DPKG_REPLACED_BUS_POLICIES}path-exclude {}\n",
         crate::drivers::DEBIAN_S_SUPPLICANT_POLICY
+    );
+    let _ = write!(
+        settings,
+        "\n{DPKG_UNSTARTED_BUS_SERVICES}path-exclude {}\n",
+        crate::networkmanager::DISPATCHER_BUS_FILE
     );
     settings.push('\n');
     settings.push_str(DPKG_REPLACED_UNITS);
@@ -1434,6 +1452,40 @@ mod tests {
             ("/usr/sbin/unbound-control", false),
             ("/etc/unbound/unbound.conf", false),
             ("/usr/lib/systemd/system/kea-dhcp4-server.service", false),
+        ] {
+            assert_eq!(super::left_out(path), out, "{path}");
+        }
+    }
+
+    /// Verifies: REQ-BUILD-718. Technique: partition. Oracle: specification.
+    ///
+    /// The bus file that starts NetworkManager's dispatcher is left out, at
+    /// the path NetworkManager 1.52 installs it to, and what is beside it
+    /// kept: the dispatcher's program, its unit, its bus policy and its
+    /// scripts' directory, and the bus file of a service a machine runs. The
+    /// classes: the file itself, its neighbours in the package, another
+    /// package's bus file in the same directory, and the directory; the
+    /// specification is the requirement read with dpkg(1)'s filters, where
+    /// the last matching filter decides.
+    #[test]
+    fn the_bus_file_that_starts_network_manager_s_dispatcher_is_left_out_and_its_neighbours_kept() {
+        for (path, out) in [
+            (
+                "/usr/share/dbus-1/system-services/org.freedesktop.nm_dispatcher.service",
+                true,
+            ),
+            ("/usr/libexec/nm-dispatcher", false),
+            (
+                "/usr/lib/systemd/system/NetworkManager-dispatcher.service",
+                false,
+            ),
+            ("/usr/share/dbus-1/system.d/nm-dispatcher.conf", false),
+            ("/usr/lib/NetworkManager/dispatcher.d", false),
+            (
+                "/usr/share/dbus-1/system-services/fi.w1.wpa_supplicant1.service",
+                false,
+            ),
+            ("/usr/share/dbus-1/system-services", false),
         ] {
             assert_eq!(super::left_out(path), out, "{path}");
         }

@@ -92,13 +92,44 @@ pub(crate) const UNIT: &str = "NetworkManager.service";
 /// its network's name.
 pub(crate) const ONLINE: &str = "NetworkManager-wait-online.service";
 
-/// What runs the scripts packages put in NetworkManager's directory as a
-/// network goes up or down, started over the bus by [`DISPATCHED_AS`], the
-/// name its unit's `Alias=` gives it and its package's script enabled.
+/// NetworkManager's dispatcher: kept from running, and named among the units
+/// whose start the networks module decides, so that a build that leaves it
+/// disabled says that module decided it (Q-398). Its unit stays as the
+/// package ships it, enabled by nothing, and nothing starts it
+/// ([`DISPATCHER_BUS_FILE`]).
 pub(crate) const DISPATCHER: &str = "NetworkManager-dispatcher.service";
 
-/// The name the bus starts [`DISPATCHER`] by.
-const DISPATCHED_AS: &str = "dbus-org.freedesktop.nm-dispatcher.service";
+/// The system bus's file that has the bus start [`DISPATCHER`] for its
+/// name, `org.freedesktop.nm_dispatcher`, through systemd: dpkg leaves it
+/// out of the package ([`crate::apt`]), so that nothing starts the
+/// dispatcher.
+///
+/// The dispatcher runs, as root, the scripts packages put in
+/// `/usr/lib/NetworkManager/dispatcher.d` and `/etc/NetworkManager/dispatcher.d`,
+/// and no package the modules install puts one there: on the reference
+/// images of 2026-12-23 chrony's two were the only ones, and chrony is gone
+/// (roadmap M5.155). A dispatcher script that a package of a
+/// configuration's `packages` list brings is not run either: a service runs
+/// only through a module (Q-398), and none runs the dispatcher.
+/// NetworkManager 1.52 asks the dispatcher at every change of a network all
+/// the same, scripts or none (`_dispatcher_call` in its
+/// `src/core/nm-dispatcher.c`).
+///
+/// What follows is read from the sources of the image's versions (dbus
+/// 1.16's `bus/activation.c`, systemd 257's `src/core/dbus.c`,
+/// NetworkManager 1.52's `src/core/nm-dispatcher.c`), not yet observed on a
+/// booted machine (roadmap M21.27 owes that claim). With this file and no
+/// unit of the name it gives, the bus would ask systemd to start one at
+/// every change and log both the request and its failure; without it, the
+/// bus answers at once that no file provides the name
+/// (`org.freedesktop.DBus.Error.ServiceUnknown`) and asks systemd nothing.
+/// NetworkManager logs that answer at debug level, but for the calls it
+/// makes while it quits, when it takes a device or a VPN down and waits for
+/// the dispatcher: those it logs as a warning. And a start of the dispatcher is a start of a unit
+/// after `sysinit.target`, which pulls the swap in again, one stopped on
+/// purpose too (`memory:zram/swap`'s breaker, 2026-12-24 and 2026-12-25).
+pub(crate) const DISPATCHER_BUS_FILE: &str =
+    "/usr/share/dbus-1/system-services/org.freedesktop.nm_dispatcher.service";
 
 /// What NetworkManager can live with (Q-091). Debian's unit keeps it from
 /// little -- `systemd-analyze security` scores it 7.8 -- and it is the one
@@ -220,7 +251,8 @@ pub fn own_the_interfaces(
     // (Q-383): the daemon running, never a network reached.
     systemd::boot_critical(build.image, UNIT, failed)?;
     systemd::enable(build.image, ONLINE, "network-online.target")?;
-    systemd::alias(build.image, DISPATCHER, DISPATCHED_AS)?;
+    // Its dispatcher, which the script enables as well, stays disabled and
+    // unstarted: it has no script to run ([`DISPATCHER_BUS_FILE`]).
     systemd::harden(build.image, if dials { &DIALS } else { &HARDENED })?;
     // It asks the keyring for a network's secrets (Q-120): after the
     // keyring, where the machine has one -- nothing, where it has none.

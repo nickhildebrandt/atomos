@@ -152,6 +152,15 @@ path-exclude /usr/lib/modules/*/vivid.ko*
 # what drives the radio alone call it (decision 0243, point 9).
 path-exclude /usr/share/dbus-1/system.d/wpa_supplicant.conf
 
+# network-manager's file that has the system bus start its dispatcher for
+# the dispatcher's name is not unpacked: no atomos machine runs the
+# dispatcher. It runs the scripts packages put in its directories, and no
+# package the modules install puts one there; NetworkManager asks for it at
+# every change of a network all the same. Without the file the bus answers
+# at once that nothing provides the name, and starts nothing (every
+# makeshift goes: the owner, 2026-12-23 07:20).
+path-exclude /usr/share/dbus-1/system-services/org.freedesktop.nm_dispatcher.service
+
 # A package's units, its System V script, and the helpers only they run,
 # where atomos runs the service under a unit of its own: one description per
 # program, and one unit of it in an image (the owner, 2026-12-23 07:20).
