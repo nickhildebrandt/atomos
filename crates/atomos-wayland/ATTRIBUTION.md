@@ -74,8 +74,8 @@ the protocol's specification, with no line of Smithay's, and carries no
 notice of it -- also where Smithay has a module for the same protocol
 (session lock, activation, security context, viewporter,
 presentation time, fractional scale, linux-dmabuf, text input, the input
-method and the virtual keyboard). Some keep the names Smithay's modules
-give the same things (`SessionLockHandler`, `DmabufHandler`,
+method, the virtual keyboard and pointer gestures). Some keep the names
+Smithay's modules give the same things (`SessionLockHandler`, `DmabufHandler`,
 `VirtualKeyboardManagerState`), and each shares the shape
 `wayland-server`'s dispatch gives every implementation; no code was
 translated. The linux-dmabuf module was held against Smithay's
@@ -135,7 +135,7 @@ What of its upstream's `src/` the crate did not take, a unit each, and why
 - `smithay:src/wayland/input_method/` -- atomos's own module of the protocol, from its specification, with no line of Smithay's (What is atomos's own)
 - `smithay:src/wayland/keyboard_shortcuts_inhibit/` -- the protocol is not served; which protocols come, and as what, is in `docs/desktop/ports/compositor.md`
 - `smithay:src/wayland/pointer_constraints.rs` -- the protocol is not served; which protocols come, and as what, is in `docs/desktop/ports/compositor.md`
-- `smithay:src/wayland/pointer_gestures.rs` -- the protocol is not served; which protocols come, and as what, is in `docs/desktop/ports/compositor.md`
+- `smithay:src/wayland/pointer_gestures.rs` -- atomos's own module of the protocol, from its specification and Mutter's, with no line of Smithay's (What is atomos's own)
 - `smithay:src/wayland/pointer_warp.rs` -- the protocol is not served; which protocols come, and as what, is in `docs/desktop/ports/compositor.md`
 - `smithay:src/wayland/presentation/` -- atomos's own module of the protocol, from its specification, with no line of Smithay's (What is atomos's own)
 - `smithay:src/wayland/relative_pointer.rs` -- the protocol is not served; which protocols come, and as what, is in `docs/desktop/ports/compositor.md`
@@ -213,6 +213,7 @@ What of its upstream's `src/` the crate did not take, a unit each, and why
 - own -> `src/presentation.rs` -- the feedback a field of the surface's typed state, bounded per surface
 - own -> `src/primary_selection.rs`
 - own -> `src/quota.rs`
+- own -> `src/seat/gestures.rs` -- pointer-gestures, from its specification; Mutter's `meta-wayland-pointer-gesture-*.c` read for what a client is told, no line translated
 - own -> `src/security_context.rs`
 - own -> `src/selection.rs` -- the one implementation of the clipboard and the primary selection
 - own -> `src/session_lock.rs`
