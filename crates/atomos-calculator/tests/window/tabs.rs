@@ -318,7 +318,7 @@ pub(crate) fn overview() {
 /// keeps, and lets the older go.
 pub(crate) fn closed_kept() {
     let window = window(View::Basic);
-    let closing = window::MOST_CLOSED_TABS + 3;
+    let closing = atomos_desktop_kit::tabs::MOST_CLOSED_TABS + 3;
     for _ in 0..closing {
         run_action(&window, "win.new-tab");
     }
@@ -331,7 +331,7 @@ pub(crate) fn closed_kept() {
     }
     assert_eq!(
         window.sheets().len(),
-        1 + window::MOST_CLOSED_TABS,
+        1 + atomos_desktop_kit::tabs::MOST_CLOSED_TABS,
         "the oldest closed were let go"
     );
     window.destroy();

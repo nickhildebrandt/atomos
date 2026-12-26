@@ -21,7 +21,7 @@ use atomos_files_model::location::Location;
 
 use super::application::windows;
 use super::operations::{VIEWER, apps};
-use super::{AtHome, drained, registered, said, scratch, until};
+use super::{AtHome, browser_of, drained, registered, said, scratch, until};
 
 /// The tests of the actions the search service activates.
 pub(crate) fn action_tests() -> Vec<Test> {
@@ -116,7 +116,7 @@ fn folder_opened() {
         until("a window at the folder", || {
             windows(&application)
                 .iter()
-                .any(|window| window.browser().place() == Location::Folder(shown.clone()))
+                .any(|window| browser_of(window).place() == Location::Folder(shown.clone()))
         });
     }
     assert_eq!(windows(&application).len(), 2, "one window each");
@@ -206,8 +206,8 @@ fn searched() {
     action_activated(SEARCH, "zebra txt");
     until("a window searching", || {
         windows(&application).iter().any(|window| {
-            window.browser().place() == Location::Folder(glib::home_dir())
-                && window.browser().query() == "zebra txt"
+            browser_of(window).place() == Location::Folder(glib::home_dir())
+                && browser_of(window).query() == "zebra txt"
         })
     });
     assert_eq!(windows(&application).len(), 1, "one window");
