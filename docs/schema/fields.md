@@ -278,6 +278,7 @@ it is one of a closed set, `block` where it holds others.
 | `variables.timeout` | tool | limit | 60s |
 | `variables.parse` | fact | `yaml` | none: the value is the text as it is |
 | `domain` | fact | text | none |
+| `authorities` | fact | list of text | none: the machines trust the distribution's roots and the instance's own alone; written, each the certificate of an authority of the organisation's, which every machine trusts for the project's `domain` and every name below it alone, narrower where its own name constraints are -- refused with no `domain`, or with own constraints that leave no name of it |
 | `sites` | list | list of block | choice-not-written: a project writes its sites, each its clock |
 | `sites.name` | identity | text | Refused: the site's name, which a machine's `site` names |
 | `sites.timezone` | fact | text | Refused: the site's clock, the one thing a site is for |
