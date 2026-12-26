@@ -457,7 +457,6 @@ SSL_get_rbio
 SSL_get_session
 SSL_get_verify_result
 SSL_get_version
-SSL_has_pending
 SSL_new
 SSL_psk_find_session_cb_func
 SSL_psk_use_session_cb_func
