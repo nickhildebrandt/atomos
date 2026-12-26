@@ -4,7 +4,9 @@
 //! `QuickSettingsMenu` (`js/ui/quickSettings.js`, main at 119761e) -- the
 //! grid of two columns, the system row with its power menu
 //! (`js/ui/status/system.js`), the brightness slider
-//! (`status/brightness.js`) and Do Not Disturb (`status/doNotDisturb.js`).
+//! (`status/brightness.js`), Do Not Disturb (`status/doNotDisturb.js`)
+//! and keep awake (roadmap M12.41), new in the port, GNOME's Caffeine
+//! extension as a quick toggle.
 //!
 //! - **The grid** holds the items [`atomos_shell_model::quick_settings::rows`]
 //!   lays out of those shown, in the menu's order: an item is added by a
@@ -20,7 +22,8 @@
 //!   menu. An item's submenu is named in one place, [`QuickSettingsMenu::submenu_of`];
 //!   the system row's power menu is the first.
 //! - **Its commands are actions** (R4.4): `quick-settings.do-not-disturb`
-//!   is the menu's property as a stateful action; `quick-settings.settings`,
+//!   and `quick-settings.keep-awake` are the menu's properties as stateful
+//!   actions; `quick-settings.settings`,
 //!   `.suspend`, `.restart`, `.power-off` and `.log-out` act and close the
 //!   menu, as upstream's `Main.panel.closeQuickSettings()`. Lock is not
 //!   here until the compositor locks on logind's `Lock` (roadmap M22.109):
@@ -46,6 +49,9 @@ use crate::state::State;
 
 /// Do Not Disturb's action, the menu's `do-not-disturb` property.
 pub const DO_NOT_DISTURB: &str = "quick-settings.do-not-disturb";
+
+/// Keep awake's action, the menu's `keep-awake` property.
+pub const KEEP_AWAKE: &str = "quick-settings.keep-awake";
 
 /// Settings' action, the battery's as well.
 pub const SETTINGS: &str = "quick-settings.settings";
@@ -97,7 +103,7 @@ impl QuickSettingsMenu {
         let imp = self.imp();
         match item {
             Item::System => Some((imp.power.get(), imp.power_menu.get())),
-            Item::Brightness | Item::DoNotDisturb => None,
+            Item::Brightness | Item::DoNotDisturb | Item::KeepAwake => None,
         }
     }
 
@@ -190,6 +196,7 @@ impl QuickSettingsMenu {
             Item::System => imp.system.get().upcast(),
             Item::Brightness => imp.brightness.get().upcast(),
             Item::DoNotDisturb => imp.do_not_disturb_toggle.get().upcast(),
+            Item::KeepAwake => imp.keep_awake_toggle.get().upcast(),
         }
     }
 
@@ -222,12 +229,6 @@ impl QuickSettingsMenu {
                         .build();
                     for item in &row {
                         line.append(&self.widget_of(*item));
-                    }
-                    // A toggle alone in its row takes its column, as in
-                    // upstream's grid, not the row.
-                    let taken: u8 = row.iter().map(|item| item.span().columns()).sum();
-                    for _ in taken..quick_settings::COLUMNS {
-                        line.append(&gtk::Box::new(gtk::Orientation::Horizontal, 0));
                     }
                     line.upcast()
                 }
@@ -291,11 +292,12 @@ impl QuickSettingsMenu {
 /// Whether `item` is shown, by what `model` knows: the one decision each
 /// item makes, so that a new item is laid out by adding its arm. The system
 /// row always is -- its parts show themselves -- the brightness where the
-/// panel has a backlight, Do Not Disturb always, as upstream's.
+/// panel has a backlight, Do Not Disturb always, as upstream's, and keep
+/// awake always: the person's own, which needs no owner to be there.
 #[must_use]
 pub fn shown(item: Item, model: &QuickSettings) -> bool {
     match item {
-        Item::System | Item::DoNotDisturb => true,
+        Item::System | Item::DoNotDisturb | Item::KeepAwake => true,
         Item::Brightness => model.backlight(),
     }
 }

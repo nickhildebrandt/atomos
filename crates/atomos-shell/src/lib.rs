@@ -26,7 +26,8 @@
 //! [`providers`] the desktop entries declare, its items
 //! [`provided_item`]s and the search's [`search_section`]s. The quick
 //! settings the top bar's system area opens are [`quick_settings`]'s, each
-//! from its owner on the buses, shown by [`quick_settings_menu`].
+//! from its owner on the buses, shown by [`quick_settings_menu`]; the
+//! shell's own icons, which Adwaita has not, are [`resources`]'.
 //! The person's settings and bus its unit handed it are judged as it
 //! starts, by the objects mounted there, and not used where they are not
 //! hers ([`handed`]).
@@ -53,6 +54,7 @@ pub mod providers;
 pub mod quick_menu_toggle;
 pub mod quick_settings;
 pub mod quick_settings_menu;
+pub mod resources;
 pub mod role;
 pub mod search_section;
 pub mod state;

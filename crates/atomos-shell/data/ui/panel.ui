@@ -5,8 +5,9 @@
      middle the clock, which opens the date menu, at the right the system
      area: the providers' live items (decision 0262), and the quick
      settings' button with its indicators - Do Not Disturb while it is
-     on, and the battery, or the power icon where there is none - in
-     gnome-shell's order (QuickSettings._setupIndicators). -->
+     on, keep awake while it is on (roadmap M12.41, new in the port), and
+     the battery, or the power icon where there is none - in gnome-shell's
+     order (QuickSettings._setupIndicators). -->
 <interface domain="atomos-shell">
   <template class="AtomosShellPanel" parent="GtkWindow">
     <property name="decorated">false</property>
@@ -116,6 +117,22 @@
                         <property name="icon-name">notifications-disabled-symbolic</property>
                         <binding name="visible">
                           <lookup name="do-not-disturb" type="AtomosShellQuickSettings">
+                            <lookup name="quick-settings" type="AtomosShellState">
+                              <lookup name="state">AtomosShellPanel</lookup>
+                            </lookup>
+                          </lookup>
+                        </binding>
+                        <style>
+                          <class name="system-status-icon"/>
+                        </style>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkImage" id="keep_awake">
+                        <property name="icon-name">keep-awake-symbolic</property>
+                        <property name="tooltip-text" translatable="yes">Keep Awake is on</property>
+                        <binding name="visible">
+                          <lookup name="keep-awake" type="AtomosShellQuickSettings">
                             <lookup name="quick-settings" type="AtomosShellState">
                               <lookup name="state">AtomosShellPanel</lookup>
                             </lookup>

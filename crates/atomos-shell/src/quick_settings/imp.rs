@@ -4,6 +4,7 @@
 
 use std::cell::{Cell, RefCell};
 
+use atomos_desktop_kit::inhibit::Inhibitor;
 use atomos_shell_model::quick_settings::{PowerMenu, Slider, Toggle};
 use glib::prelude::*;
 use glib::subclass::prelude::*;
@@ -47,6 +48,14 @@ pub struct QuickSettings {
     /// Whether the notification daemon has said its state.
     #[property(get)]
     pub(super) notifications_reached: Cell<bool>,
+    /// Keeping awake (roadmap M12.41): the session's inhibition of the
+    /// screen's blanking and the machine's sleep, held while it is on, and
+    /// so whether it is on -- there is no second record of it; asked by
+    /// [`super::QuickSettings::ask_keep_awake`].
+    #[property(name = "keep-awake", get = Self::kept_awake, type = bool)]
+    pub(super) awake: RefCell<Option<Inhibitor>>,
+    /// The application the inhibition is held in: the top bar's.
+    pub(super) application: glib::WeakRef<gtk::Application>,
     /// Whether the power menu offers Suspend.
     #[property(get)]
     pub(super) can_suspend: Cell<bool>,
@@ -97,6 +106,8 @@ impl Default for QuickSettings {
             percentage_shown: Cell::new(false),
             do_not_disturb: Cell::new(false),
             notifications_reached: Cell::new(false),
+            awake: RefCell::default(),
+            application: glib::WeakRef::new(),
             can_suspend: Cell::new(false),
             can_restart: Cell::new(false),
             can_power_off: Cell::new(false),
@@ -125,6 +136,11 @@ impl QuickSettings {
     fn set_do_not_disturb(&self, on: bool) {
         self.obj().ask_do_not_disturb(on);
     }
+
+    /// Whether the machine is kept awake: the inhibition is held.
+    fn kept_awake(&self) -> bool {
+        self.awake.borrow().is_some()
+    }
 }
 
 #[glib::object_subclass]
@@ -137,5 +153,7 @@ impl ObjectSubclass for QuickSettings {
 impl ObjectImpl for QuickSettings {
     fn dispose(&self) {
         drop(self.following.take());
+        // The component's end lets the inhibition go with the rest.
+        drop(self.awake.take());
     }
 }

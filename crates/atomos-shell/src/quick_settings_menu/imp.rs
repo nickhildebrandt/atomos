@@ -28,6 +28,10 @@ pub struct QuickSettingsMenu {
     /// Do Not Disturb, bound both ways to the `ViewModel`'s.
     #[property(get, set)]
     pub(super) do_not_disturb: Cell<bool>,
+    /// Keeping awake, as the `ViewModel` holds it: set, the `ViewModel` is
+    /// asked, and what it holds then is taken.
+    #[property(get, set = Self::set_keep_awake)]
+    pub(super) keep_awake: Cell<bool>,
     /// The grid.
     #[template_child]
     pub(super) grid: gtk::TemplateChild<gtk::Box>,
@@ -59,6 +63,9 @@ pub struct QuickSettingsMenu {
     /// Do Not Disturb's toggle.
     #[template_child(id = "do_not_disturb")]
     pub(super) do_not_disturb_toggle: gtk::TemplateChild<gtk::ToggleButton>,
+    /// The keep-awake toggle.
+    #[template_child(id = "keep_awake")]
+    pub(super) keep_awake_toggle: gtk::TemplateChild<gtk::ToggleButton>,
     /// The submenu open, of the item that opened it: one at a time.
     pub(super) open: Cell<Option<Item>>,
     /// Each item's widget and each submenu, held while out of the grid.
@@ -77,6 +84,7 @@ impl ObjectSubclass for QuickSettingsMenu {
         State::ensure_type();
         class.bind_template();
         class.install_property_action(super::DO_NOT_DISTURB, "do-not-disturb");
+        class.install_property_action(super::KEEP_AWAKE, "keep-awake");
         class.install_action(super::SETTINGS, None, |menu, _, _| {
             menu.open_settings();
             menu.done();
@@ -108,6 +116,12 @@ impl ObjectImpl for QuickSettingsMenu {
         model
             .bind_property("do-not-disturb", &*obj, "do-not-disturb")
             .bidirectional()
+            .sync_create()
+            .build();
+        // One way: the menu asks the ViewModel, which holds the state, and
+        // shows what it holds -- off where nothing could be held.
+        model
+            .bind_property("keep-awake", &*obj, "keep-awake")
             .sync_create()
             .build();
         model
@@ -176,6 +190,16 @@ impl ObjectImpl for QuickSettingsMenu {
             move |_, key, _, _| obj.key_pressed(key)
         ));
         obj.add_controller(keys);
+    }
+}
+
+impl QuickSettingsMenu {
+    /// The person asks for keeping awake `on`: the `ViewModel` holds it or
+    /// lets it go, and the menu shows what it then holds.
+    fn set_keep_awake(&self, on: bool) {
+        let model = self.quick_settings.borrow().clone();
+        model.ask_keep_awake(on);
+        self.keep_awake.set(model.keep_awake());
     }
 }
 

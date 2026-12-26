@@ -7,8 +7,10 @@
 //! providers' live items (decision 0262) -- a running timer, a stopwatch,
 //! a ringing alarm, each its icon and its time, its buttons in a popover
 //! -- and the quick settings' button, its indicators beside it, which opens
-//! the quick settings menu ([`crate::quick_settings_menu`]). The compositor
-//! gives it the output's width and keeps the windows below its height.
+//! the quick settings menu ([`crate::quick_settings_menu`]); the machine
+//! kept awake from there is held in this window's application (roadmap
+//! M12.41) and shown among the indicators. The compositor gives it the
+//! output's width and keeps the windows below its height.
 
 mod imp;
 
@@ -45,6 +47,9 @@ impl Panel {
             .property("clock", clock)
             .property("calendar", calendar)
             .build();
+        // Keeping awake is held in the top bar's application, which shows
+        // it.
+        state.quick_settings().set_application(application);
         clock.connect_today_notify(glib::clone!(
             #[weak]
             calendar,
@@ -63,6 +68,13 @@ impl Panel {
     #[must_use]
     pub fn quick_settings_button(&self) -> gtk::MenuButton {
         self.imp().quick_settings_button.get()
+    }
+
+    /// The indicator that the machine is kept awake, beside the quick
+    /// settings' others.
+    #[must_use]
+    pub fn keep_awake_indicator(&self) -> gtk::Image {
+        self.imp().keep_awake_indicator.get()
     }
 
     /// The Activities button.

@@ -1,0 +1,49 @@
+Window AtomosShellPanel [named]
+  Generic GtkCenterBox
+    ToggleButton GtkToggleButton [named]
+      Presentation AtomosShellWorkspaceDots
+    Button GtkMenuButton
+      ToggleButton GtkToggleButton
+        Generic GtkBox
+          Group GtkGizmo
+            Label GtkLabel "Mar 5\u{2002}09\u{2236}41" [named]
+    Generic GtkBox
+      Button GtkMenuButton [named]
+        ToggleButton GtkToggleButton [named]
+          Generic GtkBox
+            Group GtkGizmo
+              Generic GtkBox
+                Img GtkImage
+                Generic GtkBox
+                  Img GtkImage
+        Generic GtkPopover
+          Generic GtkPopoverContent
+            Generic AtomosShellQuickSettingsMenu [named]
+              Generic GtkBox
+                Generic GtkBox
+                  Button GtkButton
+                    Generic GtkBox
+                      Img GtkImage
+                      Label GtkLabel "57%" [named]
+                  Generic GtkBox
+                  Button GtkButton [named]
+                    Img GtkImage
+                  Generic AtomosShellQuickMenuToggle
+                    ToggleButton GtkToggleButton [named]
+                      Presentation GtkImage
+                Group GtkRevealer
+                Generic GtkBox
+                  Presentation GtkImage
+                  Slider GtkScale [named]
+                    None GtkGizmo
+                      Generic GtkGizmo
+                      Generic GtkGizmo
+                Generic GtkBox
+                  ToggleButton GtkToggleButton
+                    Generic GtkBox
+                      Img GtkImage
+                      Label GtkLabel "Do Not Disturb" [named]
+                  ToggleButton GtkToggleButton
+                    Generic GtkBox
+                      Img GtkImage
+                      Label GtkLabel "Keep Awake" [named]

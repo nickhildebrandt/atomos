@@ -4,5 +4,8 @@
 	World Clocks and Weather	new in the port: the accessible name of the date menu's entries from the apps' providers (decision 0262), where gnome-shell's world clocks and weather were two fixed sections
 	Search Results of the Apps	new in the port: the accessible name of the overview's sections from the apps' search providers (decision 0262), which gnome-shell's search view leaves unnamed
 	Live Items	new in the port: the accessible name of the top bar's items from the apps' providers (decision 0262), which gnome-shell has not
+	Keep Awake is on	new in the port: the tooltip of the top bar's indicator that the machine is kept awake (roadmap M12.41), which gnome-shell has not
+	Keep Awake	new in the port: the quick settings' keep-awake toggle (roadmap M12.41), which GNOME has as the Caffeine extension and gnome-shell has not
 	Workspace %d	new in the port: a workspace's accessible name in the Activities button's strip, where gnome-shell's thumbnails had none
 	%d%%	new in the port: the battery's charge in the quick settings and the system area, which gnome-shell formats by the locale's number format (Intl.NumberFormat in status/system.js)
+	Keep awake turned on in the quick settings	new in the port: why the shell holds the screen on and the machine awake, as the session lists its inhibition (roadmap M12.41)

@@ -46,6 +46,9 @@ pub struct Panel {
     /// The quick settings' button.
     #[template_child(id = "quick_settings")]
     pub(super) quick_settings_button: gtk::TemplateChild<gtk::MenuButton>,
+    /// The indicator that the machine is kept awake.
+    #[template_child(id = "keep_awake")]
+    pub(super) keep_awake_indicator: gtk::TemplateChild<gtk::Image>,
 }
 
 #[glib::object_subclass]

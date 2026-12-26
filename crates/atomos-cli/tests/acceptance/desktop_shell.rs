@@ -50,7 +50,7 @@ const BAR: [u8; 3] = [0, 0, 0];
 
 /// The rows of the screen the bar takes at the least: `min-height: 2.2em`
 /// at the Desktop's 11 pt Cantarell is some 30 pixels.
-const BAR_ROWS: usize = 24;
+pub(crate) const BAR_ROWS: usize = 24;
 
 /// Where the system area of the bar is on the 1280x800 screen, which opens
 /// the quick settings: the right end of the bar, at its middle.
@@ -85,7 +85,7 @@ const LONGEST_WAIT: f64 = 5.0;
 const START_MARGIN: f64 = 3.0;
 
 /// The unit of the shell's part `part`.
-fn unit(part: &str) -> String {
+pub(crate) fn unit(part: &str) -> String {
     atomos_peer::unit::session_part(atomos_programs::SHELL.name, part)
 }
 
@@ -366,7 +366,7 @@ const MENU: [usize; 4] = [840, 50, 1270, 130];
 
 /// How many pixels of `region` differ between `one` and `other`, give or
 /// take `slack`, and how many it holds.
-fn differing_in(
+pub(crate) fn differing_in(
     one: &Picture,
     other: &Picture,
     [left, top, right, bottom]: [usize; 4],
@@ -391,11 +391,26 @@ fn differing_in(
 /// it: a frame the bar committed whole, whatever the apps below it redraw.
 /// Each screen looked at as [`super::desktop::first_screen_that`] looks;
 /// within [`Timeout::Answer`].
-fn bar_drawn(machine: &Machine, what: &str) -> Picture {
+pub(crate) fn bar_drawn(machine: &Machine, what: &str) -> Picture {
     let deadline = Instant::now() + Timeout::Answer.duration();
     super::desktop::first_screen_that(machine, what, |now| {
         assert!(Instant::now() < deadline, "{what}: the bar was not drawn");
         top_share(now, BAR_ROWS, BAR, 8) > 0.85 && clock_width(now) > 0
+    })
+}
+
+/// The quick settings opened by a click on the system area of the bar on
+/// `desktop`, a screen with the bar drawn and the menu closed: the first
+/// screen on which the menu covers its part of the screen.
+pub(crate) fn quick_settings_opened(machine: &Machine, desktop: &Picture) -> Picture {
+    let mut qmp = machine.monitor().expect("QMP");
+    atomos_testkit::screen::click(&mut qmp, SYSTEM_AREA, SCREEN, Button::Left, 1)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    drop(qmp);
+    // The menu covers its part of the screen: most of it differs.
+    super::desktop::first_screen_that(machine, "the quick settings open", |now| {
+        let (differ, all) = differing_in(desktop, now, MENU);
+        differ * 2 > all
     })
 }
 
@@ -408,15 +423,7 @@ pub(crate) fn the_bar_is_drawn_and_its_quick_settings_open_and_close(machine: &M
     println!("{READ} the bar's colour in the top {BAR_ROWS} rows: {bar:.4}");
     // The bar's text and icons are white on it: most of it is black.
     assert!(bar > 0.85, "no top bar is drawn: {bar:.4} of the top rows");
-    let mut qmp = machine.monitor().expect("QMP");
-    atomos_testkit::screen::click(&mut qmp, SYSTEM_AREA, SCREEN, Button::Left, 1)
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    drop(qmp);
-    // The menu covers its part of the screen: most of it differs.
-    let open = super::desktop::first_screen_that(machine, "the quick settings open", |now| {
-        let (differ, all) = differing_in(&desktop, now, MENU);
-        differ * 2 > all
-    });
+    let open = quick_settings_opened(machine, &desktop);
     let (covered, all) = differing_in(&desktop, &open, MENU);
     println!("{READ} the quick settings opened: {covered} of the menu's {all} pixels changed");
     #[expect(
