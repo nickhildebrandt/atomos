@@ -17,9 +17,8 @@ use std::rc::Rc;
 
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::Test;
-use gtk::gdk_pixbuf::{Pixbuf, PixbufAnimation, PixbufLoader};
-
 use atomos_desktop_testkit::wait::until_undrained;
+use gtk::gdk_pixbuf::{Pixbuf, PixbufAnimation, PixbufLoader};
 
 /// The picture's width.
 const WIDTH: i32 = 3;
