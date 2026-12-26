@@ -157,6 +157,33 @@ pub struct Unowned {
     pub source: io::Error,
 }
 
+/// The new content in place under its name, and the sync of its directory
+/// failed after: every reader meets the new content, but a power cut before
+/// the system syncs the directory may undo the name. What a commit answers
+/// then, inside its [`io::Error`] ([`Unflushed::is`]), so that a caller
+/// whose own state follows the file -- the keyring's runtime vault -- holds
+/// the new content as written; a caller that does not ask takes it as the
+/// failure it was before.
+#[derive(Debug, thiserror::Error)]
+#[error(
+    "the new content is in place, and its directory could not be synced: a power cut before the \
+     system syncs it may undo that"
+)]
+pub struct Unflushed {
+    /// What the directory's sync answered.
+    #[source]
+    pub source: io::Error,
+}
+
+impl Unflushed {
+    /// Whether `error`, what a commit answered, says the new content is in
+    /// place with its directory not synced.
+    #[must_use]
+    pub fn is(error: &io::Error) -> bool {
+        matches!(error.get_ref(), Some(inner) if inner.is::<Self>())
+    }
+}
+
 /// A replacement not put in place by [`Replacement::commit_as`].
 #[derive(Debug)]
 pub enum Uncommitted {
@@ -395,9 +422,8 @@ impl Replacement {
     /// What the kernel answered at any step, the target as it was --
     /// [`io::ErrorKind::AlreadyExists`] where the name holds a file and
     /// [`Existing::Refused`] was asked, an [`Unowned`] where the owner
-    /// could not be given -- or, after the name was given, the directory's
-    /// sync's error: the new content is in place, but may not survive a
-    /// power cut.
+    /// could not be given -- or, after the name was given, an [`Unflushed`]:
+    /// the new content is in place, but may not survive a power cut.
     pub fn commit(self) -> Result<(), io::Error> {
         self.commit_observed(&mut Unobserved)
     }
@@ -534,7 +560,8 @@ impl Replacement {
     fn directory_synced(mut self, observer: &mut impl Observer) -> Result<(), io::Error> {
         observer.before(Step::SyncDirectory, &mut self)?;
         if self.sync_directory {
-            (self.kernel.synced)(&self.directory)?;
+            (self.kernel.synced)(&self.directory)
+                .map_err(|source| io::Error::new(source.kind(), Unflushed { source }))?;
         }
         Ok(())
     }
@@ -961,7 +988,7 @@ mod tests {
 
     use super::{
         Attributes, Batch, Existing, FUSE_SUPER_MAGIC, KERNEL, Kernel, Name, Observer, Owner,
-        Permissions, Replacement, STAGING_PREFIX, Staging, Step, Uncommitted, Unowned,
+        Permissions, Replacement, STAGING_PREFIX, Staging, Step, Uncommitted, Unflushed, Unowned,
         directory_of, moved, moved_with, replace, staged_in, without_unnamed_files,
     };
     use crate::Errno;
@@ -1108,6 +1135,91 @@ mod tests {
         let replacement = staged(path, attributes, existing, kernel)?;
         replacement.file().write_all(contents)?;
         replacement.commit()
+    }
+
+    /// Verifies: REQ-FILE-1. Technique: fault injection -- the directory's
+    /// sync refused, after the name was given, both stagings; and every
+    /// other step's failure. Oracle: specification -- the target holds the
+    /// new content, and the commit answers an [`Unflushed`], which no other
+    /// failure is.
+    #[test]
+    fn a_directory_not_synced_after_the_name_is_said_as_the_content_in_place() {
+        let unsynced = |kernel: Kernel| Kernel {
+            synced: |file| {
+                if file.metadata()?.is_dir() {
+                    Err(io::ErrorKind::StorageFull.into())
+                } else {
+                    file.sync_all()
+                }
+            },
+            ..kernel
+        };
+        for kernel in STAGINGS {
+            let directory = scratch();
+            let target = directory.path().join("kept");
+            fs::write(&target, b"the old").expect("the old content");
+            let said = replaced(
+                &target,
+                b"the new",
+                Attributes::mode(0o600),
+                Existing::Replaced,
+                unsynced(kernel),
+            )
+            .expect_err("not synced");
+            assert!(Unflushed::is(&said), "{said:?}");
+            assert_eq!(said.kind(), io::ErrorKind::StorageFull);
+            assert_eq!(fs::read(&target).expect("the target"), b"the new");
+        }
+        // A failure before the name is no such thing.
+        let directory = scratch();
+        let refused = replaced(
+            &directory.path().join("kept"),
+            b"the new",
+            Attributes::mode(0o600),
+            Existing::Replaced,
+            Kernel {
+                synced: |_| Err(io::ErrorKind::StorageFull.into()),
+                ..KERNEL
+            },
+        )
+        .expect_err("not synced");
+        assert!(!Unflushed::is(&refused), "{refused:?}");
+    }
+
+    /// Verifies: REQ-FILE-1. Technique: error guessing -- a link planted at
+    /// the target's name, to a file beside it, both stagings. Oracle:
+    /// rename(2) -- a name is replaced, never followed: the target is a
+    /// file of the new content, and the file the link named is as it was.
+    /// (The writer's own name is made `O_CREAT | O_EXCL | O_NOFOLLOW`, so a
+    /// link planted there refuses it rather than lead it elsewhere.)
+    #[test]
+    fn a_link_at_the_target_s_name_is_replaced_and_never_followed() {
+        for kernel in STAGINGS {
+            let directory = scratch();
+            let elsewhere = directory.path().join("elsewhere");
+            fs::write(&elsewhere, b"not the writer's").expect("a file elsewhere");
+            let target = directory.path().join("kept");
+            std::os::unix::fs::symlink(&elsewhere, &target).expect("a link in its place");
+            replaced(
+                &target,
+                b"the new",
+                Attributes::mode(0o600),
+                Existing::Replaced,
+                kernel,
+            )
+            .expect("replaced");
+            assert!(
+                fs::symlink_metadata(&target)
+                    .expect("the target")
+                    .file_type()
+                    .is_file()
+            );
+            assert_eq!(fs::read(&target).expect("the target"), b"the new");
+            assert_eq!(
+                fs::read(&elsewhere).expect("elsewhere"),
+                b"not the writer's"
+            );
+        }
     }
 
     /// Verifies: REQ-FILE-1, REQ-FILE-2. Technique: fault injection, state
