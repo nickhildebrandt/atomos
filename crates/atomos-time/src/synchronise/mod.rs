@@ -574,6 +574,21 @@ impl Synchroniser {
                     if update.message.is_some() {
                         self.servers[index].failures = 0;
                     }
+                    if let Some(measured) = update.measured {
+                        // Every answer's measurement, for a fault's
+                        // diagnosis and a replay of the filter (M5.239).
+                        say(
+                            journal,
+                            Priority::Debug,
+                            format_args!(
+                                "{} measured: offset {} ns, round trip {} ns, at {} ns since 1970",
+                                self.servers[index].name,
+                                measured.offset.nanoseconds(),
+                                measured.delay.nanoseconds(),
+                                measured.localtime.unix_nanoseconds()
+                            ),
+                        );
+                    }
                     self.followed(index, update.snapshot.looped, journal);
                     let actions = self.system.handle_source_update(id, update, wall_clock());
                     self.system_actions(actions, journal);
@@ -643,7 +658,13 @@ impl Synchroniser {
                 | SystemAction::UpdateSources(ControllerMessage::Step { .. })
                     if halted.is_some() => {}
                 SystemAction::Clock(action) => {
-                    let outcome = self.steer(steered::request(action), journal);
+                    let request = steered::request(action);
+                    let outcome = self.steer(request, journal);
+                    if let (Request::Frequency(_), Outcome::Made) = (request, outcome) {
+                        // The steering's every change, for a replay of
+                        // the filter (M5.239).
+                        say(journal, Priority::Debug, format_args!("{request} made"));
+                    }
                     if outcome.sets_the_clock(action) {
                         self.clock_set(journal);
                     }
@@ -963,6 +984,19 @@ pub fn frequency() -> f64 {
     })
 }
 
+/// The kernel's frequency correction the steering starts from
+/// ([`frequency`]), said in `journal` for a replay of the filter (roadmap
+/// M5.239).
+fn found_at_the_start(journal: &mut dyn Write) -> f64 {
+    let found = frequency();
+    say(
+        journal,
+        Priority::Debug,
+        format_args!("{} found at the start", Request::Frequency(found)),
+    );
+    found
+}
+
 /// `atomos-time synchronise`: the clock kept, a round after another until
 /// `stop` is readable -- on the machine the signalfd of `SIGTERM`
 /// ([`stop_signal`]), systemd's word to stop -- over `client`, the key
@@ -1033,7 +1067,7 @@ pub fn synchronise(
         client,
         Resolvers::of(context.resolvers.clone()),
         context,
-        frequency(),
+        found_at_the_start(journal),
     );
     synchroniser.serve_on(interface);
     synchroniser.started(
@@ -2086,6 +2120,15 @@ mod tests {
             ExitCode::SUCCESS
         );
         let lines = said(&journal);
+        // The frequency it starts from, the kernel's, said first.
+        assert!(
+            lines.starts_with("<7>atomos-time: a frequency correction of ")
+                && lines
+                    .lines()
+                    .next()
+                    .is_some_and(|line| line.ends_with(" ppm found at the start")),
+            "{lines}"
+        );
         assert!(
             lines.contains("the kernel's own discipline off could not be asked"),
             "{lines}"

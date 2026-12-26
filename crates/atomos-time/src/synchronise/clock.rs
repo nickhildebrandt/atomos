@@ -279,7 +279,7 @@ mod tests {
     use std::collections::VecDeque;
     use std::process::ExitCode;
     use std::sync::{Arc, Mutex};
-    use std::time::Instant;
+    use std::time::{Instant, SystemTime};
 
     use atomos_ntp::time::SignedDuration;
     use atomos_syscall::net::{
@@ -368,6 +368,34 @@ mod tests {
             said(&journal).contains("the clock was set before this process started"),
             "{}",
             said(&journal)
+        );
+        // The answer's measurement, said for a diagnosis (M5.239): its
+        // round trip the 40 ms the answer adds and the loopback's, its
+        // offset within half of it, its moment the wall clock's now.
+        let journal = said(&journal);
+        let measured: Vec<[i128; 3]> = journal
+            .lines()
+            .filter_map(|line| {
+                let rest =
+                    line.strip_prefix("<7>atomos-time: ptbtime1.ptb.de measured: offset ")?;
+                let (offset, rest) = rest.split_once(" ns, round trip ")?;
+                let (delay, rest) = rest.split_once(" ns, at ")?;
+                let moment = rest.strip_suffix(" ns since 1970")?;
+                Some([offset, delay, moment].map(|number| number.parse().expect("a number")))
+            })
+            .collect();
+        let [[offset, delay, moment]] = measured.as_slice() else {
+            panic!("one measurement said: {journal}");
+        };
+        let now = SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .expect("after 1970")
+            .as_nanos();
+        assert!((40_000_000..1_000_000_000).contains(delay), "{journal}");
+        assert!(offset.abs() <= delay / 2, "{journal}");
+        assert!(
+            (now.cast_signed() - moment).abs() < 60 * i128::from(NANOSECONDS),
+            "{journal}"
         );
     }
 
@@ -627,6 +655,19 @@ mod tests {
             "{changes:?}"
         );
         assert!(!said(&journal).contains("<4>"), "{}", said(&journal));
+        // Each frequency the steerer made said for a replay (M5.239), in
+        // the order it was made.
+        let made: Vec<String> = said(&journal)
+            .lines()
+            .filter_map(|line| line.strip_prefix("<7>atomos-time: "))
+            .filter(|line| line.starts_with("a frequency correction of "))
+            .map(str::to_owned)
+            .collect();
+        let expected: Vec<String> = frequencies
+            .iter()
+            .map(|frequency| format!("{} made", Request::Frequency(*frequency)))
+            .collect();
+        assert_eq!(made, expected);
     }
 
     #[test]

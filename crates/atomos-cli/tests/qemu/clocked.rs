@@ -1936,9 +1936,10 @@ while :; do
   echo ready
   read -r asked || break
   [ \"$asked\" = end ] && break
-  echo \"clock $EPOCHREALTIME\"
+  now=$EPOCHREALTIME; echo \"clock $now\"; echo \"atomos-measured $now\" > /dev/kmsg
   if [ -e {BUSY} ]; then echo \"load busy\"; else echo \"load idle\"; fi
   echo \"uptime $(cut -d \" \" -f 1 /proc/uptime)\"
+  echo \"raw $(dmesg | grep -F \"atomos-measured $now\" | tail -n 1)\"
   /usr/lib/atomos/atomos-time status
   /usr/lib/atomos/atomos-time wait 0 >/dev/null 2>&1; echo \"waited $?\"
   for unit in {units}; do
@@ -2651,6 +2652,16 @@ fn the_time_service_of_a_router_on_the_virtual_clock_is_measured_beside_chrony_s
     );
     let root = at.join("keys/ssh-root");
     root_logs_in(&machine, port, &root);
+    // The kernel's clock source, which keeps the raw clock each look reads.
+    eprintln!(
+        "the router's clock source:\n{}",
+        as_root(
+            port,
+            &root,
+            "journalctl --boot --dmesg --no-pager --grep='clocksource|tsc'; \
+             cat /sys/devices/system/clocksource/clocksource0/current_clocksource"
+        )
+    );
     let units =
         format!("journalctl --boot --no-pager --output=short-monotonic {UNITS} {SERVED_UNITS}");
     let journal = as_root(port, &root, &units);
