@@ -362,7 +362,7 @@ fn payload(at: &Path) -> PathBuf {
     let payload = at.join("payload");
     std::fs::create_dir_all(payload.join("programs")).expect("the payload's directory");
     for program in programs() {
-        std::fs::copy(shipped(program), payload.join("programs").join(program))
+        std::fs::copy(as_released(program), payload.join("programs").join(program))
             .unwrap_or_else(|why| panic!("{program}, into the payload: {why}"));
     }
     std::fs::copy(PROFILE, payload.join("apparmor")).expect("the profiles, into the payload");
@@ -645,6 +645,26 @@ fn lines<'a>(said: &'a str, beginning: &str) -> Vec<&'a str> {
 /// `atomos` and every program a release puts beside it.
 fn programs() -> impl Iterator<Item = &'static str> {
     std::iter::once("atomos").chain(released::programs())
+}
+
+/// `program` as a release ships it. `atomos` itself, the command line, is
+/// no program of the table of what an image carries (crates/atomos-programs),
+/// which [`shipped`] takes a program from: it is taken from where the
+/// release's build puts it, the effect stage's as every program's
+/// ([`atomos_testkit::measured::programs`]). Every program beside it, as
+/// [`shipped`] takes it.
+fn as_released(program: &str) -> PathBuf {
+    if program != "atomos" {
+        return shipped(program);
+    }
+    let path = atomos_testkit::measured::programs().join(program);
+    assert!(
+        path.is_file(),
+        "{} is not there. The effect stage builds it; running this test by hand needs\n  \
+         cargo build -p atomos-cli --release",
+        path.display()
+    );
+    path
 }
 
 /// A disk of the machine's: `file`, in `format`, on virtio, answering with
