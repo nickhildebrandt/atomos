@@ -39,4 +39,4 @@ v18 target=vm networks:uplink=none networks:served=one networks:wifi=none dyndns
 v19 target=vm networks:uplink=none networks:served=one networks:wifi=none dyndns=none vault=passphrase pools=none retention=recommended time=recommended dns=default users and ssh=none services=none kiosk=none hardware=none proprietary=left out wireguard=none firewall=closed identity=recommended packages=none tests=none
   built: 27 steps, 291 claims, warns: clients-isolated-on-a-wire, instance-root-not-made, state-in-memory (holds)
 v20 target=vm networks:uplink=none networks:served=none networks:wifi=none dyndns=none vault=passphrase pools=none retention=recommended time=recommended dns=default users and ssh=none services=none kiosk=none hardware=none proprietary=recommended wireguard=none firewall=closed identity=written packages=none tests=none
-  built: 20 steps, 210 claims, no warning
+  built: 21 steps, 210 claims, no warning

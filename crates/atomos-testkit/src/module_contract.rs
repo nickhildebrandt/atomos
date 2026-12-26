@@ -55,6 +55,7 @@ pub const ELSEWHERE: &[(&str, &[&str])] = &[
             "a_version_pushed_that_never_starts_falls_back_to_the_version_before_said",
             "a_virtual_machine_boots_from_the_disk_the_installer_wrote",
             "a_virtual_machine_opens_its_vault_from_its_hypervisor",
+            "an_organisation_s_authority_opens_its_domain_s_sites_and_no_other_in_browser_and_curl",
             "atomos_test_answers_every_claim_an_image_carries_and_fails_on_an_untrue_one",
             "atomos_test_opens_a_copy_of_the_vault_and_never_the_operator_s",
             "atomos_test_stands_a_provider_in_front_of_a_network_the_image_dials",
