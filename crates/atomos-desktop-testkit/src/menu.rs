@@ -25,6 +25,12 @@
 //!   their own just before the standard group, which none of the rules
 //!   above counts or holds: their names are the apps', with no access key,
 //!   and their target the app. The group is empty where nothing fits.
+//!
+//! An open context menu is held to being drawn whole
+//! ([`context_violations`]): as high as its content, its last item as far
+//! above its lower edge as its first is below its upper one, and held by a
+//! widget that presents it as it is allocated
+//! ([`atomos_desktop_kit::menu::Host`]).
 
 use atomos_desktop_kit::menu::FILE_ACTION;
 use gtk::prelude::*;
@@ -301,6 +307,63 @@ fn stateful(window: &gtk::Window, action: &str) -> bool {
         .query_action()
         .any(|query| query.name() == action && query.property_name().is_some());
     mapped || property
+}
+
+/// What keeps the open context menu `menu` from being drawn whole, one
+/// sentence each: held by a widget without a layout manager, which presents
+/// it only as it opens; given less height than its content asks; or its
+/// last item's distance to the menu's lower edge other than its first
+/// item's to the upper one. Its items are the menu items it draws, a
+/// submenu's while that is shown.
+#[must_use]
+pub fn context_violations(menu: &gtk::PopoverMenu) -> Vec<String> {
+    let mut found = Vec::new();
+    if let Some(holder) = menu
+        .parent()
+        .filter(|holder| holder.layout_manager().is_none())
+    {
+        found.push(format!(
+            "the menu is held by a {}, which has no layout manager and presents it only as it opens",
+            holder.type_().name()
+        ));
+    }
+    // Its content's height for the width it has, or for the least it
+    // takes while it has none yet.
+    let narrowest = menu.measure(gtk::Orientation::Horizontal, -1).0;
+    let (_, content, _, _) = menu.measure(gtk::Orientation::Vertical, menu.width().max(narrowest));
+    if menu.height() < content {
+        found.push(format!(
+            "the menu is {} pixels high and its content {content}",
+            menu.height()
+        ));
+    }
+    // The popover's first child is its surface, `contents`, which draws
+    // its border and background; the items lie in it.
+    let surface = menu
+        .first_child()
+        .and_then(|surface| surface.compute_bounds(menu));
+    let items: Vec<gtk::graphene::Rect> = descendants(menu.upcast_ref())
+        .iter()
+        .filter(|widget| widget.css_name() == "modelbutton" && widget.is_drawable())
+        .filter_map(|item| item.compute_bounds(menu))
+        .collect();
+    let first = items.iter().map(gtk::graphene::Rect::y).reduce(f32::min);
+    let last = items
+        .iter()
+        .map(|item| item.y() + item.height())
+        .reduce(f32::max);
+    let (Some(surface), Some(first), Some(last)) = (surface, first, last) else {
+        found.push("the menu draws no item".to_owned());
+        return found;
+    };
+    let above = first - surface.y();
+    let below = surface.y() + surface.height() - last;
+    if (above - below).abs() > f32::EPSILON {
+        found.push(format!(
+            "the last item ends {below} pixels above the menu's lower edge and the first begins {above} below its upper one"
+        ));
+    }
+    found
 }
 
 /// The items of a group.

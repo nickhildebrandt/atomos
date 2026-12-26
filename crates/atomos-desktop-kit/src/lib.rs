@@ -10,7 +10,8 @@
 //!   -- and the `adw::Application` made of it, with the actions every app
 //!   has (`app.quit`, `app.about`, `app.shortcuts`, `app.help`,
 //!   `app.preferences`, `window.close`) and their keys;
-//! - [`menu`]: the primary menu's standard group, added to every window;
+//! - [`menu`]: the primary menu's standard group, added to every window,
+//!   and the one context menu, held where GTK sizes it to its content;
 //! - [`help`]: the app's page of the manual installed on the machine,
 //!   opened in the default browser;
 //! - [`about`]: the about dialog: atomos and its developer, the version and

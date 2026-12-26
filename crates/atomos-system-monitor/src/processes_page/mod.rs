@@ -43,6 +43,7 @@ use std::collections::{HashMap, HashSet};
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
+use atomos_desktop_kit::menu;
 use atomos_desktop_kit::search::Search;
 use atomos_system_monitor_model::processes::{self, Column, Process as Value};
 use atomos_system_monitor_model::sample::Extras;
@@ -69,7 +70,7 @@ const COMPACT: &[&str] = &["name", "cpu"];
 pub const ACTIONS: &str = "processes";
 
 impl ProcessesPage {
-    /// Makes the list, its columns and its context menu.
+    /// Makes the list and its columns.
     fn build(&self) {
         let imp = self.imp();
         let rows = gtk::TreeListRowSorter::new(imp.column_view.sorter());
@@ -99,10 +100,6 @@ impl ProcessesPage {
                 move |text: &str| page.searched(text)
             ),
         );
-        imp.context.set_menu_model(Some(&*imp.process_menu));
-        imp.context.set_parent(&*imp.column_view);
-        imp.context.set_has_arrow(false);
-        imp.context.set_halign(gtk::Align::Start);
     }
 
     /// The column of `column`: its title, its cells and its order.
@@ -437,12 +434,6 @@ impl ProcessesPage {
         self.imp().search_entry.clone()
     }
 
-    /// The rows' context menu: for the tests.
-    #[must_use]
-    pub fn context(&self) -> gtk::PopoverMenu {
-        self.imp().context.clone()
-    }
-
     /// Sorts the list by `column` in `order`.
     pub fn sort_by(&self, column: Column, order: gtk::SortType) {
         let shown = self.view_column(column);
@@ -455,22 +446,18 @@ impl ProcessesPage {
     /// process is selected.
     fn context_menu(&self, at: Option<(&gtk::Widget, f64, f64, u32)>) {
         let imp = self.imp();
-        let context = &imp.context;
-        match at {
+        let host = &*imp.menu_host;
+        let opened = match at {
             Some((widget, x, y, position)) => {
                 if !imp.selection.is_selected(position) {
                     imp.selection.select_item(position, true);
                 }
-                let point = widget.compute_point(
-                    &*imp.column_view,
-                    &gtk::graphene::Point::new(narrowed(x), narrowed(y)),
-                );
-                context.set_pointing_to(point.map(pointed).as_ref());
+                menu::context(host, widget, &*imp.process_menu, Some((x, y)))
             }
             None if self.chosen().is_empty() => return,
-            None => context.set_pointing_to(None),
-        }
-        context.popup();
+            None => menu::context(host, &*imp.column_view, &*imp.process_menu, None),
+        };
+        menu::open(&opened);
     }
 
     /// Filters the list by the search's new `query`.
@@ -508,24 +495,6 @@ impl ProcessesPage {
             self.notify_single_own();
         }
     }
-}
-
-/// A pointer's coordinate as graphene takes it.
-#[expect(
-    clippy::cast_possible_truncation,
-    reason = "a coordinate within a window is far inside a single's range"
-)]
-fn narrowed(coordinate: f64) -> f32 {
-    coordinate as f32
-}
-
-/// The rectangle of one pixel at `point`, which a popover points to.
-#[expect(
-    clippy::cast_possible_truncation,
-    reason = "a point within a window is far inside an integer's range"
-)]
-fn pointed(point: gtk::graphene::Point) -> gtk::gdk::Rectangle {
-    gtk::gdk::Rectangle::new(point.x().round() as i32, point.y().round() as i32, 1, 1)
 }
 
 /// Makes `store` hold exactly `wanted`, in place: the items it holds and

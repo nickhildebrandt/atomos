@@ -1709,6 +1709,7 @@ test can hold it, so that a template that breaks a rule fails a test:
 | `location::violations(&application, &window)` | R23.1, R23.4 | where the window has the kit's path bar: a path bar outside a header bar; a search bar, or a search entry outside the path bar, beside it; no action with `Ctrl+F` or with `Ctrl+L` |
 | `properties::violations(&window)` | R6.6 | a property an atomos type declares with `explicit_notify`, on the window's live objects (the widgets under it, its list models' items and the objects of atomos types they hold), that changes untold, or is told where it did not change |
 | `sidebar::violations(&window, narrow)` | R23.1, R23.7 | for each split view the window shows: a sidebar header bar without the primary menu; at the narrow width, a split view not collapsed; a kit sidebar in a collapsed split view not in its page mode |
+| `menu::context_violations(&menu)` | R23.18 | an open context menu held by a widget without a layout manager; given less height than its content asks; drawing no item; its last item's distance to its lower edge other than its first item's to its upper one |
 
 An app makes them all in one call,
 `conformance::violations(&PROGRAM, &application, &window, crate_directory)`,
@@ -2121,6 +2122,40 @@ own test.
   once to the journal. No menu waits for an app: the declarations are
   read from the installed entries, each entry's file off the main
   thread, and an app that never answers holds up nothing.
+- **R23.18 Context menus** (2026-12-26). A context menu is the kit's
+  (`atomos_desktop_kit::menu::context`, opened by `menu::open` once GTK
+  has built its content, its separators added: a menu shown before
+  grows after, and GTK can lose the growth -- Files's menu under QEMU
+  kept the size it was shown with): a `GtkPopoverMenu` without an
+  arrow, at the start of the point it opens at -- the pointer's, or the
+  view's own place where a key opens it --, made as it opens and taken
+  away once closed or with its host; as it closes, the focus goes back
+  to the widget that had it, or, where none had it, to the widget the
+  menu is for. Its host is a widget whose layout manager
+  presents it each time it is allocated (`menu::Host`: an `AdwBin`
+  around the view, a `GtkBox` around the widget the menu is for, or the
+  kit's sidebar, which holds its items' menus), as
+  GNOME Files holds its menus by its view: GTK adds a menu's separators,
+  and shows an item hidden while its action was disabled, after the menu
+  is first shown, and a list, grid or column view or a text view
+  presents no popover of another's, so a menu it held kept the height of
+  its first showing, its last item cut and its lower margin gone. A key
+  a view binds to an action its menu offers is bound on the host: GTK
+  shows an item's key from the keys bound on the menu's holder and the
+  widgets around it, not on its siblings. A widget that acts on losing
+  the focus has a host of its own, which holds its focus controller, so
+  that the focus going into its menu does not leave it (the Calculator's
+  converter entries). Every app's test of its context menu finds it in
+  its host as the kit finds it (`menu::shown`). The check
+  `menu::context_violations` reads the geometry of a menu shown on the
+  display, so it is made per open menu, not in
+  `conformance::violations`: the kit's tests make it on the kit's menu at
+  the text's own size and at large text, and the compositor's test on
+  the kit's menu, opened by a key with its grab, at 1, 1.25 and 2 and at
+  large text, with the menu's rows on the screen -- an app's menu, which
+  opens with a grab, is not shown on the widget tests' display, which
+  grants a grab only to a press. A text field's own menu is GTK's: the
+  desktop's QEMU test holds the Text Editor's first one to its picture.
 
 ## What this page adds to CONTRIBUTING
 

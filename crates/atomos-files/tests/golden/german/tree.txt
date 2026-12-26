@@ -6,90 +6,91 @@ Window AtomosFilesWindow [named]
           Group AdwOverlaySplitView
             Generic AdwBin
               Group AdwToolbarView
-                Group AdwViewStack
-                  TabPanel AdwViewStackPage
-                  TabPanel AdwViewStackPage
-                    Generic GtkScrolledWindow
-                      TreeGrid GtkColumnView [named]
-                        Row GtkColumnViewRowWidget
-                          ColumnHeader GtkColumnViewTitle
-                            Generic GtkBox
-                              Label GtkLabel "Name" [named]
-                          ColumnHeader GtkColumnViewTitle
-                            Generic GtkBox
-                              Label GtkLabel "Gr\u{f6}\u{df}e" [named]
-                          ColumnHeader GtkColumnViewTitle
-                            Generic GtkBox
-                              Label GtkLabel "Ge\u{e4}ndert" [named]
-                        List GtkColumnListView
+                Generic AdwBin
+                  Group AdwViewStack
+                    TabPanel AdwViewStackPage
+                    TabPanel AdwViewStackPage
+                      Generic GtkScrolledWindow
+                        TreeGrid GtkColumnView [named]
                           Row GtkColumnViewRowWidget
-                            GridCell GtkColumnViewCellWidget
+                            ColumnHeader GtkColumnViewTitle
                               Generic GtkBox
-                                Generic AtomosFilesIcon
-                                  Presentation GtkImage
-                                Generic GtkBox
-                                  Label GtkLabel "docs" [named]
-                            GridCell GtkColumnViewCellWidget
-                              Label GtkLabel ""
-                            GridCell GtkColumnViewCellWidget
-                              Label GtkLabel "1 Mar 2024" [named]
-                          Row GtkColumnViewRowWidget
-                            GridCell GtkColumnViewCellWidget
+                                Label GtkLabel "Name" [named]
+                            ColumnHeader GtkColumnViewTitle
                               Generic GtkBox
-                                Generic AtomosFilesIcon
-                                  Presentation GtkImage
-                                Generic GtkBox
-                                  Label GtkLabel "src" [named]
-                            GridCell GtkColumnViewCellWidget
-                              Label GtkLabel ""
-                            GridCell GtkColumnViewCellWidget
-                              Label GtkLabel "1 Mar 2024" [named]
-                          Row GtkColumnViewRowWidget
-                            GridCell GtkColumnViewCellWidget
+                                Label GtkLabel "Gr\u{f6}\u{df}e" [named]
+                            ColumnHeader GtkColumnViewTitle
                               Generic GtkBox
-                                Generic AtomosFilesIcon
-                                  Presentation GtkImage
+                                Label GtkLabel "Ge\u{e4}ndert" [named]
+                          List GtkColumnListView
+                            Row GtkColumnViewRowWidget
+                              GridCell GtkColumnViewCellWidget
                                 Generic GtkBox
-                                  Label GtkLabel "data.bin" [named]
-                            GridCell GtkColumnViewCellWidget
-                              Label GtkLabel "3 bytes" [named]
-                            GridCell GtkColumnViewCellWidget
-                              Label GtkLabel "1 Mar 2024" [named]
-                          Row GtkColumnViewRowWidget
-                            GridCell GtkColumnViewCellWidget
-                              Generic GtkBox
-                                Generic AtomosFilesIcon
-                                  Presentation GtkImage
+                                  Generic AtomosFilesIcon
+                                    Presentation GtkImage
+                                  Generic GtkBox
+                                    Label GtkLabel "docs" [named]
+                              GridCell GtkColumnViewCellWidget
+                                Label GtkLabel ""
+                              GridCell GtkColumnViewCellWidget
+                                Label GtkLabel "1 Mar 2024" [named]
+                            Row GtkColumnViewRowWidget
+                              GridCell GtkColumnViewCellWidget
                                 Generic GtkBox
-                                  Label GtkLabel "diagonal.png" [named]
-                            GridCell GtkColumnViewCellWidget
-                              Label GtkLabel "386 bytes" [named]
-                            GridCell GtkColumnViewCellWidget
-                              Label GtkLabel "1 Mar 2024" [named]
-                          Row GtkColumnViewRowWidget
-                            GridCell GtkColumnViewCellWidget
-                              Generic GtkBox
-                                Generic AtomosFilesIcon
-                                  Presentation GtkImage
+                                  Generic AtomosFilesIcon
+                                    Presentation GtkImage
+                                  Generic GtkBox
+                                    Label GtkLabel "src" [named]
+                              GridCell GtkColumnViewCellWidget
+                                Label GtkLabel ""
+                              GridCell GtkColumnViewCellWidget
+                                Label GtkLabel "1 Mar 2024" [named]
+                            Row GtkColumnViewRowWidget
+                              GridCell GtkColumnViewCellWidget
                                 Generic GtkBox
-                                  Label GtkLabel "notes.txt" [named]
-                            GridCell GtkColumnViewCellWidget
-                              Label GtkLabel "7 bytes" [named]
-                            GridCell GtkColumnViewCellWidget
-                              Label GtkLabel "1 Mar 2024" [named]
-                          Row GtkColumnViewRowWidget
-                            GridCell GtkColumnViewCellWidget
-                              Generic GtkBox
-                                Generic AtomosFilesIcon
-                                  Presentation GtkImage
+                                  Generic AtomosFilesIcon
+                                    Presentation GtkImage
+                                  Generic GtkBox
+                                    Label GtkLabel "data.bin" [named]
+                              GridCell GtkColumnViewCellWidget
+                                Label GtkLabel "3 bytes" [named]
+                              GridCell GtkColumnViewCellWidget
+                                Label GtkLabel "1 Mar 2024" [named]
+                            Row GtkColumnViewRowWidget
+                              GridCell GtkColumnViewCellWidget
                                 Generic GtkBox
-                                  Label GtkLabel "Zebra.txt" [named]
-                            GridCell GtkColumnViewCellWidget
-                              Label GtkLabel "41 bytes" [named]
-                            GridCell GtkColumnViewCellWidget
-                              Label GtkLabel "1 Mar 2024" [named]
-                  TabPanel AdwViewStackPage
-                  TabPanel AdwViewStackPage
+                                  Generic AtomosFilesIcon
+                                    Presentation GtkImage
+                                  Generic GtkBox
+                                    Label GtkLabel "diagonal.png" [named]
+                              GridCell GtkColumnViewCellWidget
+                                Label GtkLabel "386 bytes" [named]
+                              GridCell GtkColumnViewCellWidget
+                                Label GtkLabel "1 Mar 2024" [named]
+                            Row GtkColumnViewRowWidget
+                              GridCell GtkColumnViewCellWidget
+                                Generic GtkBox
+                                  Generic AtomosFilesIcon
+                                    Presentation GtkImage
+                                  Generic GtkBox
+                                    Label GtkLabel "notes.txt" [named]
+                              GridCell GtkColumnViewCellWidget
+                                Label GtkLabel "7 bytes" [named]
+                              GridCell GtkColumnViewCellWidget
+                                Label GtkLabel "1 Mar 2024" [named]
+                            Row GtkColumnViewRowWidget
+                              GridCell GtkColumnViewCellWidget
+                                Generic GtkBox
+                                  Generic AtomosFilesIcon
+                                    Presentation GtkImage
+                                  Generic GtkBox
+                                    Label GtkLabel "Zebra.txt" [named]
+                              GridCell GtkColumnViewCellWidget
+                                Label GtkLabel "41 bytes" [named]
+                              GridCell GtkColumnViewCellWidget
+                                Label GtkLabel "1 Mar 2024" [named]
+                    TabPanel AdwViewStackPage
+                    TabPanel AdwViewStackPage
                 Group GtkRevealer
                   Generic GtkWindowHandle
                     Generic GtkBox
