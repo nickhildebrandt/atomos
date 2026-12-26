@@ -1231,7 +1231,7 @@ fn the_canary_and_its_watchdog_wake_only_while_a_thread_is_held() {
     // wakeup without a thread held, as the kernel counts; a holder comes
     // and the canary cheeps and the watchdog looks; the holder killed, and
     // both wait again.
-    let mut bus = Bus::start();
+    let mut bus = DbusDaemon::session("realtime");
     let mut holder = atomos_testkit::run::orphanless("sleep")
         .arg("infinity")
         .stdin(std::process::Stdio::null())
