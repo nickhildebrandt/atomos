@@ -12,6 +12,11 @@
 //! table of what was dropped or changed names an id again on purpose. An
 //! index that is not there, or is no UTF-8, is a finding of its own, as
 //! every document of the records' rule is, never "no id twice".
+//!
+//! A milestone of the roadmap is one section in the same way: its heading
+//! stands once, and its rows are the one table under it, so that a row is
+//! found where its number says. A heading of a milestone written again is
+//! found at the later one, by its line.
 
 use std::collections::BTreeMap;
 
@@ -107,11 +112,7 @@ pub(super) fn check(tree: &Tree) -> Vec<Finding> {
                 continue;
             }
         };
-        let mut seen: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
-        for (id, line) in (index.ids)(text) {
-            seen.entry(id).or_default().push(line);
-        }
-        for (id, lines) in seen {
+        for (id, lines) in lines_of((index.ids)(text)) {
             let said: Vec<String> = lines.iter().map(ToString::to_string).collect();
             for line in lines.iter().skip(1) {
                 findings.push(Finding {
@@ -127,6 +128,44 @@ pub(super) fn check(tree: &Tree) -> Vec<Finding> {
                     ),
                 });
             }
+        }
+    }
+    if let Ok(text) = document(tree, roadmap::PATH) {
+        findings.extend(headings_again(text));
+    }
+    findings
+}
+
+/// The lines each id of `entries` stands on, in their order, by the id.
+fn lines_of(entries: Vec<(&str, usize)>) -> BTreeMap<&str, Vec<usize>> {
+    let mut lines: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
+    for (id, line) in entries {
+        lines.entry(id).or_default().push(line);
+    }
+    lines
+}
+
+/// Every heading of a milestone of the roadmap `text` that a heading of the
+/// same milestone stands before: a milestone is one section, its rows one
+/// table under its one heading.
+fn headings_again(text: &str) -> Vec<Finding> {
+    let mut findings = Vec::new();
+    for (milestone, lines) in lines_of(roadmap::milestone_headings(text)) {
+        let said: Vec<String> = lines.iter().map(ToString::to_string).collect();
+        for line in lines.iter().skip(1) {
+            findings.push(Finding {
+                path: roadmap::PATH.to_owned(),
+                line: *line,
+                column: 1,
+                rule: ID,
+                message: format!(
+                    "the milestone {milestone} has {} headings, lines {}: a milestone is one \
+                     section -- move the later section's rows into the first one's table by \
+                     their numbers, and drop the later heading",
+                    lines.len(),
+                    said.join(", ")
+                ),
+            });
         }
     }
     findings
@@ -211,6 +250,28 @@ mod tests {
         assert_eq!(
             said("docs/QUESTIONS.md.orig", "| Q-1 | a |\n| Q-1 | a |\n"),
             Vec::<String>::new()
+        );
+    }
+
+    /// Verifies: C-RECORDS-1. Technique: partition of the roadmap's
+    /// headings -- a milestone's heading once and again, a heading of
+    /// level three with its number, another milestone's, and one beneath
+    /// the table of what was dropped or changed. Oracle: §8, a milestone is
+    /// one section; the heading written again is the later one, by its
+    /// line.
+    #[test]
+    fn a_milestone_s_heading_written_again_is_found_at_the_later_one() {
+        assert_eq!(
+            said(
+                "docs/planning/roadmap.md",
+                "## M0 -- Foundation\n| M0.1 | a |\n### M0 -- a part\n## M1 -- After\n\
+                 ## M0 -- Foundation\n| M0.2 | b |\n## Dropped or changed\n## M1 -- After\n"
+            ),
+            [
+                "docs/planning/roadmap.md:5:1: the milestone M0 has 2 headings, lines 1, 5: a \
+                 milestone is one section -- move the later section's rows into the first one's \
+                 table by their numbers, and drop the later heading (C-RECORDS-1, \u{a7}8 records)"
+            ]
         );
     }
 
