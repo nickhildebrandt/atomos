@@ -68,11 +68,30 @@ pub static GRAPHICS_REFUSED_BY_MEMORY_ENCRYPTION: Entry = Entry {
     logged: None,
 };
 
+/// A device of a function the configuration uses -- Wi-Fi, a screen,
+/// sound, a camera, Bluetooth -- that no driver of the image's takes, where
+/// no device of its function works (M8.46, D-20261224-0220; the rule
+/// `atomos_hardware::fitness::DEVICE_WITHOUT_DRIVER`): a limit of the
+/// kernel's support for the hardware, one finding a device.
+pub static DEVICE_WITHOUT_DRIVER: Entry = Entry {
+    id: "device-without-driver",
+    category: Category::Hardware,
+    kind: Kind::Held,
+    known: Known::Hardware,
+    subject: Some("device, by where it sits -- `0000:02:00.0` on PCI, `1-2` on USB"),
+    title: "The image has no driver for a device the machine uses",
+    impact: Some(Severity::Medium),
+    check: None,
+    message_id: None,
+    logged: None,
+};
+
 /// Every entry a fitness rule raises, in the order of the rules.
 pub static ENTRIES: &[&Entry] = &[
     &PROCESSOR_VULNERABLE,
     &MEMORY_READABLE_AFTER_RESET,
     &GRAPHICS_REFUSED_BY_MEMORY_ENCRYPTION,
+    &DEVICE_WITHOUT_DRIVER,
 ];
 
 #[cfg(test)]
@@ -89,8 +108,8 @@ mod tests {
     fn every_entry_of_a_fitness_rule_is_the_hardware_s_known_on_the_machine() {
         assert_eq!(
             ENTRIES.len(),
-            3,
-            "the processor's flaw and the memory's encryption"
+            4,
+            "the processor's flaw, the memory's encryption and a device without a driver"
         );
         for entry in ENTRIES {
             assert_eq!(entry.category, Category::Hardware, "{}", entry.id);
