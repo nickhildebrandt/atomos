@@ -75,33 +75,18 @@ impl Harnessed {
 /// The test targets the desktop's harness runs: each a crate's
 /// `tests/<target>.rs` that names `atomos_desktop_testkit::harness`.
 pub(crate) fn targets(tree: &Tree) -> Vec<Harnessed> {
-    let mut targets = Vec::new();
-    for (path, bytes) in tree.under(PLACES) {
-        let Some((krate, target)) = crate::domains::in_crate(path).and_then(|krate| {
-            krate
-                .within
-                .strip_prefix("tests/")
-                .map(|target| (krate, target))
-        }) else {
-            continue;
-        };
-        let Some(name) = target.strip_suffix(".rs") else {
-            continue;
-        };
-        if name.contains('/') || !bytes.windows(HARNESS.len()).any(|window| window == HARNESS) {
-            continue;
-        }
-        targets.push(Harnessed {
-            krate: krate.folder.to_owned(),
-            name: name.to_owned(),
-            places: [
-                path.to_owned(),
-                format!("{}/tests/{name}/", krate.directory),
-                format!("{}/tests/common/", krate.directory),
-            ],
-        });
-    }
-    targets
+    syntax::targets_naming(tree, PLACES, HARNESS)
+        .into_iter()
+        .filter_map(|target| {
+            let krate = crate::domains::in_crate(target.root)?;
+            let name = krate.within.strip_prefix("tests/")?.strip_suffix(".rs")?;
+            Some(Harnessed {
+                krate: krate.folder.to_owned(),
+                name: name.to_owned(),
+                places: [target.root.to_owned(), target.directory, target.common],
+            })
+        })
+        .collect()
 }
 
 /// Whether `path` is a Rust source of a test target: no fixture's or
@@ -171,7 +156,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
         }
         // Every deadline the rule finds is named by `Instant`: a file
         // without it has none.
-        if !bytes.windows(7).any(|window| window == b"Instant") {
+        if !syntax::holds(bytes, b"Instant") {
             continue;
         }
         let file = match syntax::read(path, bytes, ID) {
