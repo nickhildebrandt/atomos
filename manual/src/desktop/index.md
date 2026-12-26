@@ -28,6 +28,7 @@ the window switcher and notifications. This part has a page for each app:
 | [Console](console.md) | Runs your shell in tabs, outside the app's confinement |
 | [Camera](camera.md) | Takes pictures and videos with the computer's cameras |
 | [Document Scanner](document-scanner.md) | Scans paper with a network scanner and saves it as a PDF or as pictures |
+| [Image Viewer](image-viewer.md) | Shows pictures and steps through the pictures of a folder |
 
 ## Starting the desktop
 
