@@ -112,9 +112,9 @@ pub enum Code {
     /// A predictor's parameters are out of range; the data was left as the
     /// filter decoded it.
     PredictorBroken,
-    /// An image filter's stream was found and handed on undecoded: its
-    /// codec is not built yet (M22.188).
-    ImageCodecNotBuilt,
+    /// An image filter's stream was handed on as it is encoded, since the
+    /// reader asked for its bytes without a codec.
+    ImageLeftEncoded,
     /// A stream's data lives in an external file (`/F`), which is never
     /// read.
     ExternalStream,
@@ -164,7 +164,7 @@ impl Code {
         Self::FilterUnknown,
         Self::FilterBroken,
         Self::PredictorBroken,
-        Self::ImageCodecNotBuilt,
+        Self::ImageLeftEncoded,
         Self::ExternalStream,
         Self::BudgetExhausted,
         Self::EndMarkerMissing,
@@ -199,7 +199,7 @@ impl Code {
             Self::FilterUnknown => "pdf-filter-unknown",
             Self::FilterBroken => "pdf-filter-broken",
             Self::PredictorBroken => "pdf-predictor-broken",
-            Self::ImageCodecNotBuilt => "pdf-image-codec-not-built",
+            Self::ImageLeftEncoded => "pdf-image-left-encoded",
             Self::ExternalStream => "pdf-external-stream",
             Self::BudgetExhausted => "pdf-budget-exhausted",
             Self::EndMarkerMissing => "pdf-end-marker-missing",
@@ -241,7 +241,7 @@ impl Code {
             Self::SectionChainTooLong | Self::NestingTooDeep | Self::BudgetExhausted => {
                 Class::Exhausted
             }
-            Self::FilterUnknown | Self::ImageCodecNotBuilt | Self::ExternalStream => {
+            Self::FilterUnknown | Self::ImageLeftEncoded | Self::ExternalStream => {
                 Class::Unsupported
             }
         }
@@ -285,7 +285,9 @@ impl Code {
             Self::PredictorBroken => {
                 "a predictor's parameters are out of range; it was not applied"
             }
-            Self::ImageCodecNotBuilt => "an image stream's codec is not built yet (M22.188)",
+            Self::ImageLeftEncoded => {
+                "an image stream was handed on encoded, as no codec was given"
+            }
             Self::ExternalStream => "a stream's data lives in an external file, which is not read",
             Self::BudgetExhausted => {
                 "the document's budget stopped a decode, a table, a walk or a read"

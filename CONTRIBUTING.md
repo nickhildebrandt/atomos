@@ -1279,6 +1279,15 @@ extraction and the appearance writer all read glyphs through it, and
 none of them through another; and atomos-pdf-lab, the engine's reference lab
 (section 8 of that decision), apart from the engine because it is never
 shipped: the corpora it is judged on and the measures it is judged by;
+and the same decision, which made the image codecs of PDF crates of
+their own, adopted from hayro and named by their formats --
+atomos-jpeg2000, atomos-jbig2 and atomos-ccitt -- each budgeted from
+inside before it allocates, and atomos-pdf-image, PDF's image
+filters on them, apart from the syntax so that a reader of a PDF's objects
+-- the writer, the signature's verifier -- holds no image decoder;
+and decisions 0247 and 0254 as amended 2026-12-26, which made
+atomos-jpeg the one JPEG decoder, a library the decode helper and PDF's
+`DCTDecode` both call, so that neither links the other (C-FORMATS-1);
 and [decision
 0249](docs/decisions/0249-ipp-one-codec-for-the-print-service-and-its-client-printers-by-a-confirmed-key.md),
 which made IPP a crate of its own, `atomos-ipp`: one encoding of its
@@ -1359,6 +1368,11 @@ can test.
 | `atomos-paint` | The one display list of the PDF engine and the drawing kit (decision 0254): paths, clips, images, glyph runs, shadings, patterns and transparency groups, each item with its provenance and its colours in their source space, drawn on the CPU by vello_cpu in blocks of a fixed grid, within the document's budget and its request's generation |
 | `atomos-pdf-lab` | The PDF engine's reference lab (decision 0254 section 8): the corpora pinned file by file with their sources and terms, surveyed from the sources and fetched into a store by their SHA-256, and the measures atomos's drawings and texts are judged by against the reference engines' -- shift-tolerant pixel agreement, SSIM, the consensus of PDFium and MuPDF, text F1 and order; never shipped |
 | `atomos-pdf-font` | The PDF engine's fonts (decision 0254), adopted from hayro-font and hayro-cmap: every font dictionary onto skrifa -- Type 1, CFF, TrueType, OpenType, Type 0 and Type 3 --, its encodings, `CMap`s and `ToUnicode`, the standard 14 from the compiled-in Foxit faces, and a font a document does not embed drawn from a face of the machine's fonts chosen by script and style, fitted to the document's widths |
+| `atomos-jpeg2000` | The one decoder of JPEG 2000 (decision 0254), adopted from hayro-jpeg2000: codestreams and JP2 files of ITU-T T.800 decoded to 8-bit samples, every plane reserved from a budget before it is allocated and every code-block fuelled, at a reduced resolution where less is drawn |
+| `atomos-jbig2` | The one decoder of JBIG2 (decision 0254), adopted from hayro-jbig2: ITU-T T.88's segments, regions and dictionaries decoded to a page kept one bit a pixel, every bitmap reserved from a budget before it is allocated and every region's work fuelled, so that no stream computes without end |
+| `atomos-ccitt` | The one decoder of CCITT fax pictures (decision 0254), adopted from hayro-ccitt: ITU-T T.4's Group 3 and T.6's Group 4 coding, under every parameter of ISO 32000-2's Table 11, rows kept one bit a pixel and reserved in strips, every row fuelled |
+| `atomos-jpeg` | The one JPEG decoder (decisions 0247 and 0254, C-FORMATS-1): a JPEG's header read and its samples decoded by `zune-jpeg` for a screen or as its components, transformed or as stored, whole or at the smallest scale of the inverse DCT that holds a size, its damage refused or concealed, every byte reserved from a budget before the decode allocates it and its work spent once a row of blocks |
+| `atomos-pdf-image` | The image filters of PDF on atomos's codecs (decision 0254): `DCTDecode`, `JPXDecode`, `JBIG2Decode` and `CCITTFaxDecode` read with their parameters, the syntax's one codec of an image, made for one image and the size it is drawn at, each decode budgeted and fuelled |
 | `atomos-network-manager` | The atomos Network Manager (decision 0121): the one writer of a machine's links, their addresses, routes and rules, driving the kernel towards the network plan over route netlink, telling systemd when it holds it, and serving its model over Varlink -- a stream of whole objects, the facts agents tell and the enforcement they ask for, each made in one transaction (decision 0136); and Wi-Fi Personal over wpa_supplicant's D-Bus interface, each network joined under an address of its own (decisions 0243, 0137), and the profiles a person keeps (decision 0245) |
 | `atomos-wake` | The one process that holds CAP_WAKE_ALARM (decision 0138): a suspended machine woken at the instant a logged-in person's alarm service asks for, one instant on the boot clock per person, kept as long as the service's connection, and asked by nobody else |
 | `atomos-hotplug` | The service that decides which interface of a USB device gets its driver, and when (decision 0310): every interface at once while a person's session is unlocked, while locked hubs, input and screens, what is fixed in the machine and what was there at the lock alone, the seat's presence from logind with a latch on its Lock and on sleep, a device whose driver ended it refused, and every gate opened, loudly, where it cannot run and no device ended it |
@@ -2013,6 +2027,29 @@ inherited from the workspace, each by the crate it is:
   output (decision 0254), so that the interpreter, the text extraction
   and the appearance writer read glyphs one way and inherit nothing
   through it.
+- `atomos-ccitt` depends on nothing of this project but `atomos-budget`,
+  which its rows and its work are drawn from. It decodes the bytes it is
+  handed into a sink of rows and does no input or output.
+- `atomos-jbig2` depends on nothing of this project but `atomos-budget`
+  and `atomos-ccitt`, whose Group 4 coding a generic region coded by MMR
+  is (ITU-T T.88 6.2.6). It decodes the bytes it is handed and does no
+  input or output.
+- `atomos-jpeg2000` depends on nothing of this project but
+  `atomos-budget`. It decodes the bytes it is handed and does no input or
+  output, and no colour management: a file's colour space is described,
+  not applied, so that the picture helper and the PDF interpreter apply
+  colour each in its one place.
+- `atomos-jpeg` depends on nothing of this project but `atomos-budget`,
+  which its bytes and its work are drawn from. It decodes the bytes it is
+  handed and does no input or output, and no colour management: an
+  embedded ICC profile is handed back, not applied, so that the picture
+  helper and the PDF interpreter apply colour each in its one place.
+- `atomos-pdf-image` depends on nothing of this project but
+  `atomos-budget`, `atomos-pdf-syntax`, whose codec interface it
+  implements and whose objects it reads the parameters from, the three
+  codecs and `atomos-jpeg`. Nothing below the PDF interpreter depends on
+  it, so the syntax, the writer and the signature's verifier hold no
+  image decoder.
 - `atomos-dhcp` depends on nothing of this project but `atomos-error`,
   which says a refused option with its causes, `atomos-dns`, which
   reads and writes option 119's names, `atomos-publicsuffix`, whose

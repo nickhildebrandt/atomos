@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! A picture decoded by the memory-safe decoders glycin uses (decisions
-//! 0235 and 0247): JPEG by `zune-jpeg`, at the smallest scale of its
-//! inverse DCT that holds the frame, and PNG by `png`, whole.
+//! 0235 and 0247): JPEG by `zune-jpeg` through `atomos-jpeg`, the one
+//! JPEG decoder, at the smallest scale of its inverse DCT that holds the
+//! frame, and PNG by `png`, whole.
 //!
 //! Each decoder reads the picture's header first, and a picture that
 //! declares a side longer than `LONGEST_SIDE` or more pixels than
 //! `MOST_PIXELS` is refused before its pixels are allocated ([`bounded`]).
 //! A picture the decoder refuses -- one cut short among them -- is
-//! corrupt: shown in part it would be a picture the file is not.
+//! corrupt: shown in part it would be a picture the file is not. A JPEG
+//! whose decode the helper's budget of bytes refuses holds too many
+//! pixels.
 
 mod jpeg;
 mod png;

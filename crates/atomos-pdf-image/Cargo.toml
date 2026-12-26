@@ -1,0 +1,53 @@
+[package]
+name = "atomos-pdf-image"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The image filters of PDF on atomos's codecs (decision 0254): `DCTDecode`, `JPXDecode`, `JBIG2Decode` and `CCITTFaxDecode` read with their parameters, the syntax's one codec of an image, made for one image and the size it is drawn at, each decode budgeted and fuelled"
+
+[package.metadata.atomos.origin]
+kind = "adopted"
+
+[[package.metadata.atomos.origin.upstream]]
+checksum = "c55fe29b7de834c2dd0f248c06ac6f2d67e6943ddfecfc409bdba7d58fdc4f9e"
+follows = "0.10.0"
+licence = "Apache-2.0 OR MIT"
+name = "hayro-syntax"
+source = "crates.io"
+version = "0.10.0"
+
+# The memory a decode takes held to its reservations: the decodes run one
+# after the other on the main thread, which libtest, starting a thread per
+# test, would not.
+[[test]]
+harness = false
+name = "heap"
+
+[dependencies]
+atomos-budget = { workspace = true }
+atomos-ccitt = { workspace = true }
+atomos-jbig2 = { workspace = true }
+# DCTDecode: atomos's one JPEG decoder (C-FORMATS-1), its scaled inverse
+# DCT decoding a picture drawn small at a half, a quarter or an eighth.
+atomos-jpeg = { workspace = true }
+atomos-jpeg2000 = { workspace = true }
+atomos-pdf-syntax = { workspace = true }
+
+[dev-dependencies]
+# An error said with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
+# The address space a decode may take, limited to its reservations.
+atomos-syscall = { workspace = true }
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
+# The trials the `heap` target lists and runs (decision 0104).
+libtest-mimic = { workspace = true }
+# Any bytes decoded without a panic (§7).
+proptest = { workspace = true }
+
+[lints]
+workspace = true

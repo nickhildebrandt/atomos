@@ -6,7 +6,7 @@
 # again and fails a commit where it differs. The roots: the workspace, the
 # workspace with its tests' dependencies, and each program whose build
 # works out a cache epoch.
-inputs	f0070deaab3d9986
+inputs	21f540748f31bb5e
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -41,6 +41,7 @@ workspace	atomos-camera-model 0.1.0	-
 workspace	atomos-cargo 0.1.0	-
 workspace	atomos-catalogue 0.1.0	-
 workspace	atomos-cbor 0.1.0	-
+workspace	atomos-ccitt 0.1.0	-
 workspace	atomos-ci 0.1.0	-
 workspace	atomos-cli 0.1.0	-
 workspace	atomos-clocks 0.1.0	-
@@ -99,8 +100,11 @@ workspace	atomos-ingress 0.1.0	-
 workspace	atomos-init 0.1.0	-
 workspace	atomos-intake 0.1.0	-
 workspace	atomos-ipp 0.1.0	-
+workspace	atomos-jbig2 0.1.0	-
 workspace	atomos-jinja 0.1.0	-
 workspace	atomos-journal 0.1.0	-
+workspace	atomos-jpeg 0.1.0	-
+workspace	atomos-jpeg2000 0.1.0	-
 workspace	atomos-jsonpath 0.1.0	-
 workspace	atomos-kernel-modules 0.1.0	-
 workspace	atomos-keyring 0.1.0	-
@@ -136,6 +140,7 @@ workspace	atomos-palette 0.1.0	-
 workspace	atomos-pam 0.1.0	-
 workspace	atomos-password-policy 0.1.0	-
 workspace	atomos-pdf-font 0.1.0	-
+workspace	atomos-pdf-image 0.1.0	-
 workspace	atomos-pdf-lab 0.1.0	-
 workspace	atomos-pdf-syntax 0.1.0	-
 workspace	atomos-peer 0.1.0	-
@@ -570,6 +575,7 @@ workspace-tests	atomos-camera-model 0.1.0	-
 workspace-tests	atomos-cargo 0.1.0	-
 workspace-tests	atomos-catalogue 0.1.0	-
 workspace-tests	atomos-cbor 0.1.0	-
+workspace-tests	atomos-ccitt 0.1.0	-
 workspace-tests	atomos-ci 0.1.0	-
 workspace-tests	atomos-cli 0.1.0	-
 workspace-tests	atomos-clocks 0.1.0	-
@@ -628,8 +634,11 @@ workspace-tests	atomos-ingress 0.1.0	-
 workspace-tests	atomos-init 0.1.0	-
 workspace-tests	atomos-intake 0.1.0	-
 workspace-tests	atomos-ipp 0.1.0	-
+workspace-tests	atomos-jbig2 0.1.0	-
 workspace-tests	atomos-jinja 0.1.0	-
 workspace-tests	atomos-journal 0.1.0	-
+workspace-tests	atomos-jpeg 0.1.0	-
+workspace-tests	atomos-jpeg2000 0.1.0	-
 workspace-tests	atomos-jsonpath 0.1.0	-
 workspace-tests	atomos-kernel-modules 0.1.0	-
 workspace-tests	atomos-keyring 0.1.0	-
@@ -665,6 +674,7 @@ workspace-tests	atomos-palette 0.1.0	-
 workspace-tests	atomos-pam 0.1.0	-
 workspace-tests	atomos-password-policy 0.1.0	-
 workspace-tests	atomos-pdf-font 0.1.0	-
+workspace-tests	atomos-pdf-image 0.1.0	-
 workspace-tests	atomos-pdf-lab 0.1.0	-
 workspace-tests	atomos-pdf-syntax 0.1.0	-
 workspace-tests	atomos-peer 0.1.0	-
@@ -1246,6 +1256,7 @@ atomos-manual-build	atomos-archive 0.1.0	-
 atomos-manual-build	atomos-archive-decoder 0.1.0	-
 atomos-manual-build	atomos-archive-read 0.1.0	-
 atomos-manual-build	atomos-brake 0.1.0	-
+atomos-manual-build	atomos-budget 0.1.0	-
 atomos-manual-build	atomos-cache 0.1.0	-
 atomos-manual-build	atomos-cargo 0.1.0	-
 atomos-manual-build	atomos-catalogue 0.1.0	-
@@ -1276,6 +1287,7 @@ atomos-manual-build	atomos-init 0.1.0	-
 atomos-manual-build	atomos-intake 0.1.0	-
 atomos-manual-build	atomos-jinja 0.1.0	-
 atomos-manual-build	atomos-journal 0.1.0	-
+atomos-manual-build	atomos-jpeg 0.1.0	-
 atomos-manual-build	atomos-jsonpath 0.1.0	-
 atomos-manual-build	atomos-kernel-modules 0.1.0	-
 atomos-manual-build	atomos-kiosk-options 0.1.0	-

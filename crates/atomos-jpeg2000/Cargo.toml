@@ -1,0 +1,41 @@
+[package]
+name = "atomos-jpeg2000"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The one decoder of JPEG 2000 (decision 0254), adopted from hayro-jpeg2000: codestreams and JP2 files of ITU-T T.800 decoded to 8-bit samples, every plane reserved from a budget before it is allocated and every code-block fuelled, at a reduced resolution where less is drawn"
+
+[package.metadata.atomos.origin]
+kind = "adopted"
+
+[[package.metadata.atomos.origin.upstream]]
+checksum = "a290bb5f51468fc428edf8099674e85ce10fdf5257d9b3cc144a3b7eb94f1776"
+follows = "0.6.0"
+licence = "Apache-2.0 OR MIT"
+name = "hayro-jpeg2000"
+source = "crates.io"
+version = "0.6.0"
+
+[dependencies]
+# Every plane's bytes reserved and every code-block's work spent before they
+# are (decision 0254).
+atomos-budget = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# A failed decode said whole in a test's message, its causes with it (§5d
+# rule 39).
+atomos-error = { workspace = true }
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
+# The reference pictures of the ported upstream tests, read as PNG.
+png = { workspace = true }
+# Any bytes decoded without a panic, and the scaling's metamorphic relation (§7).
+proptest = { workspace = true }
+
+[lints]
+workspace = true

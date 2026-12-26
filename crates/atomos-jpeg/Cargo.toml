@@ -1,0 +1,53 @@
+[package]
+name = "atomos-jpeg"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The one JPEG decoder (decisions 0247 and 0254, C-FORMATS-1): a JPEG's header read and its samples decoded by `zune-jpeg` for a screen or as its components, transformed or as stored, whole or at the smallest scale of the inverse DCT that holds a size, its damage refused or concealed, every byte reserved from a budget before the decode allocates it and its work spent once a row of blocks"
+
+[package.metadata.atomos.origin]
+kind = "adopted"
+
+[[package.metadata.atomos.origin.upstream]]
+checksum = "c55fe29b7de834c2dd0f248c06ac6f2d67e6943ddfecfc409bdba7d58fdc4f9e"
+follows = "0.10.0"
+licence = "Apache-2.0 OR MIT"
+name = "hayro-syntax"
+source = "crates.io"
+version = "0.10.0"
+
+# The memory a decode takes held to its reservations: the decodes run one
+# after the other on the main thread, which libtest, starting a thread per
+# test, would not.
+[[test]]
+harness = false
+name = "heap"
+
+[dependencies]
+# Every decode's bytes reserved and its work spent before they are
+# (decision 0254).
+atomos-budget = { workspace = true }
+thiserror = { workspace = true }
+# The decoder glycin and hayro use, in safe Rust but for its SIMD paths
+# (decisions 0235, 0247 and 0254), a library of this crate alone
+# (ci/formats.tsv).
+zune-jpeg = { workspace = true }
+
+[dev-dependencies]
+# An error said with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
+# The address space a decode may take, limited to its reservations.
+atomos-syscall = { workspace = true }
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
+# The trials the `heap` target lists and runs (decision 0104).
+libtest-mimic = { workspace = true }
+# Any bytes decoded without a panic, and the scales' relation (§7).
+proptest = { workspace = true }
+
+[lints]
+workspace = true

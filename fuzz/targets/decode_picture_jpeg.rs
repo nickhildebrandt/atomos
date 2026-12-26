@@ -2,7 +2,7 @@
 
 //! A JPEG a program must not trust, worked by the decode helper as it works
 //! one under its confinement -- format, metadata by the one reader, the
-//! decoding by `zune-jpeg`, the resize, the colour
+//! decoding by the one JPEG decoder, `atomos-jpeg`, the resize, the colour
 //! management of its profile by `moxcms` (decisions 0233, 0235 and 0247;
 //! CONTRIBUTING.md 7: every parser boundary). The first byte chooses the
 //! box and the colour asked for, the rest is the picture; a picture that

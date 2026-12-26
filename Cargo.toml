@@ -207,6 +207,11 @@ members = [
     "crates/atomos-pam",
     "crates/atomos-intake",
     "crates/atomos-pdf-lab",
+    "crates/atomos-ccitt",
+    "crates/atomos-jbig2",
+    "crates/atomos-jpeg2000",
+    "crates/atomos-pdf-image",
+    "crates/atomos-jpeg",
 ]
 # The fuzz targets build with AFL's instrumentation, which the rest of the tree
 # must not inherit. They are a project of their own, built plain by the replay
@@ -433,10 +438,15 @@ xkbcommon = { version = "0.9.0", default-features = false }
 # is held through (decision 0156; deny.toml lets no other crate depend on it).
 zeroize = "1.9.2"
 zstd = { version = "0.14.3", default-features = false, features = ["pkg-config"] }
-# JPEG decoded in Rust, the decoder glycin uses: the thumbnailer's (decisions
-# 0139 and 0235). Its defaults are std and the SIMD paths of x86-64 and
-# AArch64, each compiled only on its own processor.
-zune-jpeg = "0.5.17"
+# JPEG decoded in Rust, the decoder glycin and hayro use: the one JPEG
+# decoder's, atomos-jpeg (ci/formats.tsv; decisions 0235, 0247 and 0254).
+# Its defaults are std and the SIMD paths of x86-64 and AArch64, each
+# compiled only on its own processor. Pinned exactly: what atomos-jpeg
+# reserves before a decode -- the rows, the coefficients' bytes, the copies
+# of kept segments (crates/atomos-jpeg/src/decoder.rs's constants and
+# src/markers.rs's walk) -- is read from this release's source, so a newer
+# one comes only by the intake rule, its buffers read again.
+zune-jpeg = "=0.5.17"
 
 # The workspace's own crates that another depends on, by path. The programs
 # no crate links (atomos-testd, -xtask, -manual-build) are not here: Cargo
@@ -451,6 +461,7 @@ atomos-budget = { path = "crates/atomos-budget", version = "0.1.0" }
 atomos-bus = { path = "crates/atomos-bus", version = "0.1.0" }
 atomos-cache = { path = "crates/atomos-cache", version = "0.1.0" }
 atomos-cargo = { path = "crates/atomos-cargo", version = "0.1.0" }
+atomos-ccitt = { path = "crates/atomos-ccitt", version = "0.1.0" }
 atomos-ci = { path = "crates/atomos-ci", version = "0.1.0" }
 atomos-cli = { path = "crates/atomos-cli", version = "0.1.0" }
 atomos-composition = { path = "crates/atomos-composition", version = "0.1.0" }
@@ -512,8 +523,11 @@ atomos-image = { path = "crates/atomos-image", version = "0.1.0" }
 atomos-init = { path = "crates/atomos-init", version = "0.1.0" }
 atomos-pgwire = { path = "crates/atomos-pgwire", version = "0.1.0" }
 atomos-pools = { path = "crates/atomos-pools", version = "0.1.0" }
+atomos-jbig2 = { path = "crates/atomos-jbig2", version = "0.1.0" }
 atomos-jinja = { path = "crates/atomos-jinja", version = "0.1.0" }
 atomos-journal = { path = "crates/atomos-journal", version = "0.1.0" }
+atomos-jpeg = { path = "crates/atomos-jpeg", version = "0.1.0" }
+atomos-jpeg2000 = { path = "crates/atomos-jpeg2000", version = "0.1.0" }
 atomos-jsonpath = { path = "crates/atomos-jsonpath", version = "0.1.0" }
 atomos-ledger = { path = "crates/atomos-ledger", version = "0.1.0" }
 atomos-keyring = { path = "crates/atomos-keyring", version = "0.1.0" }
@@ -679,6 +693,15 @@ opt-level = 3
 # site's build; optimised, the same files' largest four, 5.8 MB, in 8.3 s,
 # and the build shares the files out among the cores.
 [profile.dev.package.brotli]
+opt-level = 3
+
+# The one JPEG decoder (C-FORMATS-1), optimised in the tests as the decode
+# helper is: zune-jpeg's decoder is generic over its reader, so its code is
+# made, and optimised or not, in the crate that names the reader -- this
+# one. Left unoptimised, the helper's first frame of a 24-megapixel JPEG
+# took 445 to 483 ms of processor time in a test build against the budget
+# of 140 (jpegowner, 2026-12-26, on a build VM).
+[profile.dev.package.atomos-jpeg]
 opt-level = 3
 
 # The decode helper's decoders, colour conversion and resize (decision

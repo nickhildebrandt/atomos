@@ -34,6 +34,9 @@ harness = false
 name = "confined"
 
 [dependencies]
+# The budget a JPEG's decode holds its bytes of: the helper's address
+# space.
+atomos-budget = { workspace = true }
 # The picture's ICC profile or code points read, and its pixels converted,
 # by the one reader of profiles (decision 0247 §7, ci/formats.tsv).
 atomos-colour = { workspace = true }
@@ -42,6 +45,9 @@ atomos-colour = { workspace = true }
 atomos-confinement = { workspace = true }
 # The one metadata reader (decision 0233), run beside the decoder.
 atomos-image-viewer-model = { workspace = true }
+# A JPEG decoded by the one JPEG decoder (ci/formats.tsv), at the scale
+# that holds the frame (decision 0247 §6, measurement 0173).
+atomos-jpeg = { workspace = true }
 # The protocol the helper answers in.
 atomos-picture = { workspace = true }
 # The one resampler: the frame sized in premultiplied linear light
@@ -52,10 +58,9 @@ atomos-syscall = { workspace = true }
 # The one line it says to `--version`: its name, the workspace's version
 # and the commit it was built from (decision 0068).
 atomos-version = { workspace = true }
-# The picture decoded by the memory-safe decoders glycin uses (decisions
-# 0235 and 0247): PNG and JPEG, each whole (measurement 0173).
+# A PNG decoded by the memory-safe decoder glycin uses (decisions 0235
+# and 0247), whole.
 png = { workspace = true }
-zune-jpeg = { workspace = true }
 
 [dev-dependencies]
 # An error a test reports, said with every cause under it (§5d rule 39).

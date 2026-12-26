@@ -118,7 +118,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-image | yes | yes | yes | yes |
 | atomos-image-viewer-model | yes | yes | yes | yes |
 | atomos-picture | yes | yes | yes | yes |
-| atomos-picture-loader | no -- its work is the helper confined in a process of its own, run whole by its integration tests in the test's own process and under its confinement, the reference trace and the breakers | yes | yes | yes |
+| atomos-picture-loader | yes | yes | yes | yes |
 | atomos-colour | no -- the crate is a thin interface over the ICC engine, every item of it public and held by its integration tests, its property and its fuzz target | yes | yes | yes |
 | atomos-ingress | yes | yes | yes | yes |
 | atomos-init | yes | yes | yes | yes |
@@ -183,6 +183,11 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-resample | no -- its filter and transfer are private behind `resized`, and held through it by the crate's tests: the light averaged, a transparent pixel's colour kept out, the bands' pixels the same in any number | yes | yes | yes |
 | atomos-paint | no -- every module is held through the public interface the PDF engine, the drawing kit and the image editor draw by: tiles against the whole page, blend modes against the W3C formulas, groups, glyphs, images, paints and stops | yes | yes | yes |
 | atomos-pdf-lab | yes | yes | yes | yes |
+| atomos-pdf-image | no -- every module held through its public interface, by the tests of `tests/`, as the interpreter decodes an image through the syntax | yes | yes | yes |
+| atomos-ccitt | yes | yes | yes | yes |
+| atomos-jbig2 | yes | yes | yes | yes |
+| atomos-jpeg2000 | yes | yes | yes | yes |
+| atomos-jpeg | no -- every module held through its public interface, by the tests of `tests/`, as the decode helper and the PDF engine decode a JPEG through it | yes | yes | yes |
 | atomos-varlink | yes | yes | yes | yes |
 | atomos-power | yes | yes | yes | yes |
 | atomos-network-pppoe | yes | yes | yes | yes |

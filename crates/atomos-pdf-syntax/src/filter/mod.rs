@@ -23,9 +23,13 @@
 //! `BrotliDecode`, on what they decoded, even where they stopped early.
 //!
 //! The image filters (DCT, JPX, JBIG2, CCITT fax) are recognised here and
-//! handed to an [`ImageCodec`] (the codecs block, M22.188, implements it);
-//! without one, an image stream's data is handed on as it is encoded, with
-//! the diagnostic that its codec is not built.
+//! handed to an [`ImageCodec`] (`atomos-pdf-image` implements it), which
+//! decodes the last filter of a stream into samples and says how they are
+//! laid out ([`DecodedImage`]); an image's planes are reserved by its codec
+//! from the image's stated size, so the ratio to the encoded bytes does not
+//! bound them, the most bytes one stream decodes to and the document's
+//! budget do. Asked for without a codec, an image stream's data is handed
+//! on as it is encoded, with the diagnostic that says so.
 
 mod ascii_85;
 pub(crate) mod ascii_hex;
@@ -122,22 +126,119 @@ impl From<Exhausted> for Fault {
     }
 }
 
-/// The codec of the image filters: what the codecs block (M22.188)
-/// implements, and what the interpreter hands an image stream to.
+/// The codec of the image filters: what `atomos-pdf-image` implements, and
+/// what the interpreter hands an image stream to.
+///
+/// A codec is made for one image -- it knows the image dictionary's size,
+/// colour space and the size the image is drawn at -- and is handed the
+/// data the filters before the image filter decoded. An image filter is
+/// the last of a stream's filters: its output is samples, which no filter
+/// of section 7.4 takes as its input.
 pub trait ImageCodec {
-    /// Decodes `data`, encoded by `filter` with `params`, into the
-    /// samples the codec defines, drawing every allocation from `budget`.
+    /// Decodes `data`, encoded by `filter` with `params`, into samples,
+    /// drawing every allocation and every unit of work from `budget`.
     ///
     /// # Errors
     ///
-    /// [`Stop`] when the budget refused or the request went stale.
+    /// [`ImageRefusal::Stopped`] when the budget refused or the request went
+    /// stale, [`ImageRefusal::Broken`] when the data broke the filter's
+    /// format before any sample was decoded; neither leaves an image.
     fn decode(
         &self,
         filter: ImageFilter,
         data: &[u8],
         params: &Dict<'_>,
         budget: &Budget,
-    ) -> Result<(Vec<u8>, Reservation), Stop>;
+    ) -> Result<DecodedImage, ImageRefusal>;
+}
+
+/// Why a codec gave no image.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ImageRefusal {
+    /// The data broke the filter's format before any sample was decoded.
+    Broken,
+    /// The budget refused, or the request went stale.
+    Stopped(Stop),
+}
+
+impl From<Stop> for ImageRefusal {
+    fn from(stop: Stop) -> Self {
+        Self::Stopped(stop)
+    }
+}
+
+impl From<Exhausted> for ImageRefusal {
+    fn from(exhausted: Exhausted) -> Self {
+        Self::Stopped(Stop::Exhausted(exhausted))
+    }
+}
+
+/// What an image codec decoded: the samples, how they are laid out, and
+/// what the encoded data said of them beside the image dictionary.
+#[derive(Debug)]
+pub struct DecodedImage {
+    /// The samples, row after row from the top, each row's samples from
+    /// the left, a sample's components in the order of its colour space,
+    /// each row padded to a whole byte (ISO 32000-2 section 8.9.5).
+    pub samples: Vec<u8>,
+    /// What [`samples`](Self::samples) and the description's alpha and
+    /// colour profile hold of the budget.
+    pub reservation: Reservation,
+    /// How the samples are laid out, and what the data said beside them.
+    pub description: ImageDescription,
+    /// Whether the data was decoded to its end: an image whose data broke
+    /// part of the way keeps the rows decoded before the break, the rest
+    /// filled as the codec's format fills a missing row.
+    pub complete: bool,
+}
+
+/// How an image's samples are laid out, and what its encoded data said of
+/// it beside the image dictionary.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ImageDescription {
+    /// The layout of the samples.
+    pub layout: SampleLayout,
+    /// The opacity the data carries itself (`JPXDecode` with
+    /// `/SMaskInData`, section 7.4.9): one 8-bit sample a pixel, in the
+    /// samples' size.
+    pub alpha: Option<Vec<u8>>,
+    /// The colour space the data names itself (`JPXDecode` where the image
+    /// dictionary names none, section 8.9.5.4).
+    pub colour: Option<EmbeddedColour>,
+}
+
+/// The size and the depth of an image's samples, which may differ from the
+/// image dictionary's: a codec decodes a reduced size where the image is
+/// drawn small (REQ-PDF-23).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SampleLayout {
+    /// The samples a row holds.
+    pub width: u32,
+    /// The rows.
+    pub height: u32,
+    /// The components of a sample.
+    pub components: u8,
+    /// The bits of a component: 1 for a bilevel image kept packed
+    /// (REQ-PDF-24), 8 otherwise.
+    pub bits_per_component: u8,
+}
+
+/// A colour space an image's encoded data names.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum EmbeddedColour {
+    /// One grey component.
+    Grey,
+    /// Red, green and blue.
+    Rgb,
+    /// Cyan, magenta, yellow and black.
+    Cmyk,
+    /// An ICC profile's bytes, with the components it describes.
+    Icc {
+        /// The profile.
+        profile: Vec<u8>,
+        /// Its components.
+        components: u8,
+    },
 }
 
 /// A stream's data after its filters.
@@ -148,6 +249,7 @@ pub struct Decoded {
     complete: bool,
     exhausted: bool,
     image: Option<ImageFilter>,
+    description: Option<ImageDescription>,
 }
 
 impl Decoded {
@@ -161,6 +263,7 @@ impl Decoded {
             complete: false,
             exhausted: !copied,
             image: None,
+            description: None,
         }
     }
 
@@ -174,6 +277,7 @@ impl Decoded {
             complete: false,
             exhausted: true,
             image: None,
+            description: None,
         }
     }
 
@@ -216,10 +320,37 @@ impl Decoded {
         self.exhausted
     }
 
-    /// The image filter still to be applied, when no codec was given.
+    /// The image filter still to be applied, when no codec was given, its
+    /// encoded data the bytes; or the one whose codec refused the image,
+    /// the bytes then none (REQ-PDF-17).
     #[must_use]
     pub fn pending_image(&self) -> Option<ImageFilter> {
         self.image
+    }
+
+    /// How the bytes are laid out as an image's samples, when a codec
+    /// decoded them.
+    #[must_use]
+    pub fn image(&self) -> Option<&ImageDescription> {
+        self.description.as_ref()
+    }
+
+    /// The image a codec decoded, its samples and their reservation kept
+    /// together; the data as it is where no codec decoded it.
+    ///
+    /// # Errors
+    ///
+    /// The decoded data itself, when it holds no image a codec decoded.
+    pub fn into_image(self) -> Result<DecodedImage, Self> {
+        match self.description {
+            Some(description) => Ok(DecodedImage {
+                samples: self.bytes,
+                reservation: self.reservation,
+                description,
+                complete: self.complete,
+            }),
+            None => Err(self),
+        }
     }
 }
 
@@ -285,19 +416,16 @@ pub(crate) fn decode_chain(
         let budget = &stream_budget;
         let ran = match filter {
             Filter::Crypt => continue,
-            Filter::Image(image) => match codec {
-                Some(codec) => match codec.decode(*image, input, params, budget) {
-                    Ok(decoded) => Ok(decoded),
-                    Err(stop) => {
-                        if let Stop::Exhausted(refusal) = stop {
-                            exhausted = said(Fault::Exhausted(refusal), context, place);
-                        }
-                        complete = false;
-                        break;
-                    }
-                },
-                None if index == last => {
-                    context.record(place.diagnostic(Code::ImageCodecNotBuilt));
+            // An image filter's output is samples, which no filter takes as
+            // its input: one that is not the last breaks the chain.
+            Filter::Image(_) if index != last => {
+                context.record(place.diagnostic(Code::FilterBroken));
+                complete = false;
+                break;
+            }
+            Filter::Image(image) => {
+                let Some(codec) = codec else {
+                    context.record(place.diagnostic(Code::ImageLeftEncoded));
                     let (bytes, reservation, copied) = match current {
                         Some((bytes, reservation)) => (bytes, reservation, true),
                         None => copy(encoded, budget, context, place),
@@ -308,14 +436,27 @@ pub(crate) fn decode_chain(
                         complete: complete && copied,
                         exhausted: !copied,
                         image: Some(*image),
+                        description: None,
                     };
+                };
+                match codec_stage(codec, *image, input, params, context) {
+                    Ok(decoded) => return decoded_image(decoded, complete, context, place),
+                    // A refused image leaves no data (REQ-PDF-17): the
+                    // encoded bytes before it are given back, never left
+                    // where samples would be, and the filter it stopped at
+                    // stays named.
+                    Err(refusal) => {
+                        return Decoded {
+                            bytes: Vec::new(),
+                            reservation: stream_budget.nothing(),
+                            complete: false,
+                            exhausted: refused(refusal, context, place),
+                            image: Some(*image),
+                            description: None,
+                        };
+                    }
                 }
-                None => {
-                    context.record(place.diagnostic(Code::FilterBroken));
-                    complete = false;
-                    break;
-                }
-            },
+            }
             Filter::AsciiHex => run(budget, None, context, place, |output| {
                 ascii_hex::decode(input, output)
             }),
@@ -355,6 +496,63 @@ pub(crate) fn decode_chain(
         complete: complete && copied,
         exhausted: exhausted || !copied,
         image: None,
+        description: None,
+    }
+}
+
+/// The image `codec` decodes from `input`, the data before the image
+/// filter.
+///
+/// An image's size is stated by its dictionary and its codec's header, and
+/// the codec reserves its planes from that size before it allocates them
+/// (REQ-PDF-17): the bound of a filter whose output nothing states
+/// beforehand, the ratio to the encoded bytes, is not the image's. It is
+/// held to the most bytes one stream decodes to, and the document's budget
+/// above it.
+fn codec_stage(
+    codec: &dyn ImageCodec,
+    image: ImageFilter,
+    input: &[u8],
+    params: &Dict<'_>,
+    context: &Context,
+) -> Result<DecodedImage, ImageRefusal> {
+    let image_budget = context.budget().child(BudgetLimits {
+        bytes: context.limits().stream_bytes,
+        work: u64::MAX,
+    });
+    codec.decode(image, input, params, &image_budget)
+}
+
+/// Says why a codec gave no image; whether the budget stopped it. A stale
+/// request's stop is not the document's, so no diagnostic says it.
+fn refused(refusal: ImageRefusal, context: &Context, place: Place) -> bool {
+    match refusal {
+        ImageRefusal::Broken => said(Fault::Broken, context, place),
+        ImageRefusal::Stopped(Stop::Exhausted(exhausted)) => {
+            said(Fault::Exhausted(exhausted), context, place)
+        }
+        ImageRefusal::Stopped(Stop::Cancelled(_)) => false,
+    }
+}
+
+/// The image a codec decoded as a stream's data; an image whose data broke
+/// part of the way said as a broken filter, its rows before the break kept.
+fn decoded_image(
+    decoded: DecodedImage,
+    complete_before: bool,
+    context: &Context,
+    place: Place,
+) -> Decoded {
+    if !decoded.complete {
+        said(Fault::Broken, context, place);
+    }
+    Decoded {
+        bytes: decoded.samples,
+        reservation: decoded.reservation,
+        complete: complete_before && decoded.complete,
+        exhausted: false,
+        image: None,
+        description: Some(decoded.description),
     }
 }
 

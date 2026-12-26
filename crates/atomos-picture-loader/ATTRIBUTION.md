@@ -17,7 +17,7 @@ What it takes from upstream is behaviour, read and rewritten, not code:
 | --- | --- | --- |
 | `glycin-utils/src/memory/shared.rs` | the frame written into a memory file and sealed before it is handed over | `src/memory.rs` |
 | `glycin-core/src/icc.rs` | the ICC profile a picture embeds applied with `moxcms`, a profile that does not read ignored | `src/colour.rs` |
-| glycin's loader for JPEG and PNG (`glycin-loaders/glycin-image-rs`) | the decoders, `zune-jpeg` and `png`, the memory-safe Rust ones (decision 0235) | `src/decode/` |
+| glycin's loader for JPEG and PNG (`glycin-loaders/glycin-image-rs`) | the decoders, `zune-jpeg` (through atomos's one JPEG decoder, `atomos-jpeg`) and `png`, the memory-safe Rust ones (decision 0235) | `src/decode/` |
 
 The transport `src/memory.rs` hands its frames to,
 `atomos-confinement`'s `src/frame.rs` (Apache-2.0), follows no upstream
@@ -29,8 +29,8 @@ Where it departs from upstream, deliberately: the helper confines itself
 with `atomos-confinement`'s layers -- its limits, no new privileges,
 Landlock without paths and a seccomp allow-list that is the trace of its
 reference work (decision 0139) -- rather than bubblewrap and glycin's own
-filter; the first frame is the whole picture decoded and resized, not a
-reduced decode, which `zune-jpeg` makes no faster (measurement 0173); the colours are managed in the
+filter; the first frame is the picture decoded at the smallest scale of its inverse
+DCT that holds it and resized from there (decision 0247, §6; measurement 0173); the colours are managed in the
 helper by the image editor's policy (research §7.4) -- sRGB and Display P3
 kept, any other profile converted into BT.2020's primaries at sixteen bits
 -- not converted to sRGB in the client; and the metadata is read by the one
@@ -41,6 +41,6 @@ reader (decision 0233). Its own code, its list of system calls
 
 This crate is GPL-3.0-or-later, as every crate of the atomos Desktop is
 (decision 0103); the text is in `LICENSES/GPL-3.0-or-later.txt`. It holds no
-code of glycin's. It links the crates `png` (MIT OR Apache-2.0), `zune-jpeg`
-and `zune-core` (MIT OR Apache-2.0 OR Zlib), and, through `atomos-colour`,
+code of glycin's. It links the crate `png` (MIT OR Apache-2.0), through `atomos-jpeg`
+(Apache-2.0) `zune-jpeg` and `zune-core` (MIT OR Apache-2.0 OR Zlib), and, through `atomos-colour`,
 `moxcms` and `pxfm` (BSD-3-Clause OR Apache-2.0) statically, used as published, not adopted.

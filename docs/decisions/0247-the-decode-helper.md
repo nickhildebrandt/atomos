@@ -10,6 +10,30 @@ the decode helper), [0235](0235-files-decodes-thumbnails-in-rust-and-reads-gio-s
 [0139](0139-the-desktop-s-helpers-confine-themselves.md) (`clone` for a
 thread; SC-12's kinds, §9)
 
+> **Amended 2026-12-26** (block jpegowner; C-FORMATS-1, one crate owns a
+> format): the helper decodes a JPEG by atomos's one JPEG decoder,
+> `atomos-jpeg`, a library on `zune-jpeg` that the PDF engine's
+> `DCTDecode` calls too (§1 and §6 as amended): the scale is chosen, the
+> colour space set and the decode's bytes reserved there, of a budget of
+> the helper's whole address space, so that a decode whose bytes alone
+> exceed it is answered as too many pixels before it allocates; that
+> budget nothing can stop is not polled, as `zune-jpeg`'s cancellable
+> decode is the slower. `png` is still called directly. The decode takes
+> the time it took: measured on the block's final tree in one release
+> process on a build VM, the helper's former calls of `zune-jpeg` and
+> `atomos-jpeg` interleaved, 400 decodes each, four runs, the medians of
+> the 24-megapixel photo whole are within 2 % of before (66.3 to 78.9 ms
+> against 66.2 to 80.3), at the size of a 2,560 by 1,600 screen within
+> 0.3 % (72.9 to 106.6 against 72.7 to 106.3), and of a 12-megapixel grey
+> photo at that size within 1 % -- inside the spread of the runs, which
+> ran on a shared VM; and 144 decodes
+> of the fixtures and the photos give the same pixels. The confined
+> first frame's test of 140 ms passes, with `atomos-jpeg` optimised in
+> the tests as the helper is, since the decoder's generic code is
+> compiled where `atomos-jpeg` names it; its own alternated
+> measurement varies on a shared build VM more than any difference here
+> (the base's median 116 to 161 ms in three rounds).
+
 ## Context
 
 The Image Viewer, and the editor it is extended to (`research/image-editor.md`),

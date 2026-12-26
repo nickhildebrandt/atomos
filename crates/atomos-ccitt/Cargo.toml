@@ -1,0 +1,42 @@
+[package]
+name = "atomos-ccitt"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The one decoder of CCITT fax pictures (decision 0254), adopted from hayro-ccitt: ITU-T T.4's Group 3 and T.6's Group 4 coding, under every parameter of ISO 32000-2's Table 11, rows kept one bit a pixel and reserved in strips, every row fuelled"
+
+[package.metadata.atomos.origin]
+kind = "adopted"
+
+[[package.metadata.atomos.origin.upstream]]
+checksum = "7386a71562102ab9cdf8c0d48b30112f0fcd44660539c6b671a1d48a91c58833"
+follows = "0.6.0"
+licence = "Apache-2.0 OR MIT"
+name = "hayro-ccitt"
+source = "crates.io"
+version = "0.6.0"
+
+[dependencies]
+# The decode's bytes reserved and its work spent before they are (decision 0254).
+atomos-budget = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# A test's failure says an error with every cause beneath it (§5d rule 16).
+atomos-error = { workspace = true }
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
+# The fixtures' streams written as hexadecimal digits: the one place
+# (decision 0053).
+hex = { workspace = true }
+# The reference pictures of the ported upstream tests, read as PNG.
+png = { workspace = true }
+# Any bytes decoded without a panic, and the round trips of §7.
+proptest = { workspace = true }
+
+[lints]
+workspace = true

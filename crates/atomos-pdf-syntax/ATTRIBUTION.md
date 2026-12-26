@@ -107,8 +107,14 @@ FxHash on keys a document chooses, checked arithmetic on every size read
 from a file, and the code base's names.
 
 Not taken within the files followed: `filter::dct`, `filter::jpx`,
-`filter::jbig2` and `filter::ccitt`, the image codecs, M22.188's, behind
-the codec interface `filter` defines; `object::tuple`, removed upstream
+`filter::jbig2` and `filter::ccitt`, the image codecs, which are
+`atomos-pdf-image`'s (M22.188) behind the codec interface `filter`
+defines, so that a reader of a PDF's objects holds no image decoder --
+that crate lists three of the files as the ones it follows, `filter::dct`
+is followed by `atomos-jpeg`, the one JPEG decoder the filter calls
+(C-FORMATS-1), and `atomos-ccitt`
+says that its packed rows were cut from `filter::ccitt`'s
+`BitPackDecoder`; `object::tuple`, removed upstream
 after 0.10.0 with the type parameter of `MaybeRef`; and the `unsafe`
 feature and every path it switched on (`zlib-rs`, the codecs' SIMD,
 `memchr`'s search under that feature alone), and `rustc-hash` and

@@ -17,11 +17,14 @@ mod common;
 use std::cell::RefCell;
 use std::collections::HashMap;
 
-use atomos_budget::{Budget, Cancellation, Limits as BudgetLimits, Reservation, Resource, Stop};
+use atomos_budget::{Budget, Cancellation, Limits as BudgetLimits, Resource};
 use atomos_pdf_syntax::context::{Context, Limits};
 use atomos_pdf_syntax::diagnostic::Code;
 use atomos_pdf_syntax::document::Document;
-use atomos_pdf_syntax::filter::{Decoded, Filter, ImageCodec, ImageFilter};
+use atomos_pdf_syntax::filter::{
+    Decoded, DecodedImage, EmbeddedColour, Filter, ImageCodec, ImageDescription, ImageFilter,
+    ImageRefusal, SampleLayout,
+};
 use atomos_pdf_syntax::object::{Dict, ObjectIdentifier, Stream};
 use proptest::prelude::*;
 
@@ -993,13 +996,16 @@ fn unknown_filters_and_external_files_leave_the_data_as_held() {
 /// What the test codec does.
 #[derive(Default)]
 enum Behaviour {
-    /// Reverses the data, reserving its bytes.
+    /// Reverses the data as one row of 8-bit grey samples, reserving its
+    /// bytes.
     #[default]
     Reverse,
+    /// Reverses the data and says that it broke after its first half.
+    Partial,
+    /// Finds the data broken before any sample.
+    Broken,
     /// Asks the budget for everything, which it refuses.
     Refuse,
-    /// Makes its request stale, then reverses the data.
-    StaleThenReverse(Cancellation),
     /// Makes its request stale, then stops as a stale request does.
     StaleThenStop(Cancellation),
 }
@@ -1019,46 +1025,62 @@ impl ImageCodec for Reversing {
         data: &[u8],
         _params: &Dict<'_>,
         budget: &Budget,
-    ) -> Result<(Vec<u8>, Reservation), Stop> {
+    ) -> Result<DecodedImage, ImageRefusal> {
         self.calls.borrow_mut().push(filter);
         let mut asked = u64::try_from(data.len()).expect("small");
         match &self.behaviour {
-            Behaviour::Reverse => {}
+            Behaviour::Reverse | Behaviour::Partial => {}
+            Behaviour::Broken => return Err(ImageRefusal::Broken),
             Behaviour::Refuse => asked = u64::MAX,
-            Behaviour::StaleThenReverse(cancellation) => {
-                cancellation.advance();
-            }
             Behaviour::StaleThenStop(cancellation) => {
                 cancellation.advance();
                 budget.check()?;
             }
         }
         let reservation = budget.reserve(asked)?;
-        Ok((data.iter().rev().copied().collect(), reservation))
+        Ok(DecodedImage {
+            samples: data.iter().rev().copied().collect(),
+            reservation,
+            description: ImageDescription {
+                layout: SampleLayout {
+                    width: u32::try_from(data.len()).expect("small"),
+                    height: 1,
+                    components: 1,
+                    bits_per_component: 8,
+                },
+                alpha: None,
+                colour: Some(EmbeddedColour::Grey),
+            },
+            complete: !matches!(self.behaviour, Behaviour::Partial),
+        })
     }
 }
 
-/// Verifies: REQ-PDF-7. Technique: decision table (image filter last and
-/// first without a codec; not last; with a codec). Oracle: specification
-/// of the reverser interface (an image filter is handed to the reverser given;
-/// without one, the encoded data and the diagnostic that its reverser is
-/// not built; an image filter is the last of a chain, section 7.4.1).
+/// Verifies: REQ-PDF-7. Technique: decision-table. Oracle: specification.
+/// The rules: an image filter last, without a codec and with one; an image
+/// filter before another filter, without a codec and with one. An image
+/// filter is the last of a chain and is handed to the codec given, whose
+/// image the decoded data is; without one, the encoded data and the
+/// diagnostic that it was left encoded; an image filter before another
+/// breaks the chain, its codec never asked.
 #[test]
 fn image_filters_go_to_the_codec_given_or_are_left_for_one() {
     let (decoded, codes) = decode("/Filter /DCTDecode", b"jpeg");
     assert_eq!(decoded.bytes(), b"jpeg");
     assert_eq!(decoded.pending_image(), Some(ImageFilter::Dct));
+    assert_eq!(decoded.image(), None);
     assert!(decoded.is_complete());
-    assert_eq!(codes, [Code::ImageCodecNotBuilt]);
+    assert_eq!(codes, [Code::ImageLeftEncoded]);
     let (decoded, codes) = decode("/Filter [/AHx /JPXDecode]", b"6a7032>");
     assert_eq!(decoded.bytes(), b"jp2");
     assert_eq!(decoded.pending_image(), Some(ImageFilter::Jpx));
-    assert_eq!(codes, [Code::ImageCodecNotBuilt]);
+    assert_eq!(codes, [Code::ImageLeftEncoded]);
     let (decoded, codes) = decode("/Filter [/CCF /AHx]", b"4142>");
     assert_eq!(decoded.bytes(), b"4142>");
     assert!(!decoded.is_complete());
     assert_eq!(decoded.pending_image(), None);
     assert_eq!(codes, [Code::FilterBroken]);
+
     let reverser = Reversing::default();
     let (decoded, codes) = decode_with(
         &context(),
@@ -1069,61 +1091,179 @@ fn image_filters_go_to_the_codec_given_or_are_left_for_one() {
     assert_eq!(decoded.bytes(), b"cba");
     assert!(decoded.is_complete());
     assert_eq!(decoded.pending_image(), None);
+    assert_eq!(
+        decoded.image().map(|image| image.layout),
+        Some(SampleLayout {
+            width: 3,
+            height: 1,
+            components: 1,
+            bits_per_component: 8,
+        })
+    );
     assert_eq!(*reverser.calls.borrow(), [ImageFilter::Jbig2]);
     assert_eq!(codes, []);
+
+    let reverser = Reversing::default();
+    let (decoded, codes) = decode_with(
+        &context(),
+        "/Filter [/DCTDecode /AHx]",
+        b"14>",
+        Some(&reverser),
+    );
+    assert_eq!(decoded.bytes(), b"14>");
+    assert!(!decoded.is_complete());
+    assert_eq!(decoded.image(), None);
+    assert_eq!(*reverser.calls.borrow(), []);
+    assert_eq!(codes, [Code::FilterBroken]);
 }
 
-/// Verifies: REQ-PDF-5. Technique: fault injection (a reverser whose
-/// reservation the budget refuses). Oracle: invariant (the refusal stops
-/// the chain and is said).
+/// Verifies: REQ-PDF-7. Technique: partition. Oracle: specification.
+/// The classes: a codec's image whole, broken part of the way, broken
+/// before any sample. The codec interface (an image broken part of
+/// the way keeps its rows and is said as a broken filter; one broken
+/// before any sample leaves no image and no data -- the data before the
+/// image filter given back, never left where samples would be -- the
+/// filter it stopped at named, and is said).
+#[test]
+fn a_codec_s_broken_image_is_kept_in_part_or_left_out_and_said() {
+    let reverser = Reversing {
+        behaviour: Behaviour::Partial,
+        ..Reversing::default()
+    };
+    let (decoded, codes) = decode_with(&context(), "/Filter /DCT", b"jpeg", Some(&reverser));
+    assert!(!decoded.is_complete());
+    assert!(!decoded.is_exhausted());
+    assert_eq!(codes, [Code::FilterBroken]);
+    let image = decoded.into_image().expect("the codec's image");
+    assert_eq!(image.samples, b"gepj");
+    assert!(!image.complete);
+    assert_eq!(image.reservation.bytes(), 4);
+    assert_eq!(image.description.colour, Some(EmbeddedColour::Grey));
+
+    let reverser = Reversing {
+        behaviour: Behaviour::Broken,
+        ..Reversing::default()
+    };
+    let refusing = context();
+    let (decoded, codes) = decode_with(
+        &refusing,
+        "/Filter [/AHx /DCT]",
+        b"6a706567>",
+        Some(&reverser),
+    );
+    assert_eq!(decoded.bytes(), b"");
+    assert_eq!(decoded.pending_image(), Some(ImageFilter::Dct));
+    assert_eq!(refusing.budget().drawn(Resource::Bytes), 0);
+    assert!(!decoded.is_complete());
+    assert!(!decoded.is_exhausted());
+    assert_eq!(codes, [Code::FilterBroken]);
+    let left = decoded.into_image().expect_err("no image");
+    assert_eq!(left.bytes(), b"");
+}
+
+/// Verifies: REQ-PDF-5. Technique: fault-injection. Oracle: invariant.
+/// A codec whose reservation the budget refuses (the refusal stops
+/// the chain, leaves no data with the filter named, and is said).
 #[test]
 fn a_codec_refused_by_the_budget_stops_the_chain() {
     let reverser = Reversing {
         behaviour: Behaviour::Refuse,
         ..Reversing::default()
     };
-    let (decoded, codes) = decode_with(&context(), "/Filter /DCT", b"jpeg", Some(&reverser));
-    assert_eq!(decoded.bytes(), b"jpeg");
+    let refusing = context();
+    let (decoded, codes) = decode_with(&refusing, "/Filter /DCT", b"jpeg", Some(&reverser));
+    assert_eq!(decoded.bytes(), b"");
+    assert_eq!(decoded.pending_image(), Some(ImageFilter::Dct));
+    assert_eq!(refusing.budget().drawn(Resource::Bytes), 0);
     assert!(!decoded.is_complete());
+    assert!(decoded.is_exhausted());
     assert_eq!(codes, [Code::BudgetExhausted]);
 }
 
-/// Verifies: REQ-PDF-6. Technique: state transition (a request current
-/// when the file is opened, stale before the decode, or made stale by
-/// the first filter of two). Oracle: specification of REQ-PDF-6 (work
-/// stops at the next decode boundary; the request's stop is no
-/// diagnostic of the document).
+/// Verifies: REQ-PDF-5. Technique: boundary. Oracle: specification.
+/// An image of 4 KiB from 4 encoded bytes, far past the ratio a filter's
+/// output is held to, within the most bytes one stream decodes to and one
+/// byte past them: an image's planes are bound by the stream's most bytes
+/// and the document's budget, not by the ratio to its encoded bytes.
+#[test]
+fn an_image_is_held_to_the_stream_s_most_bytes_not_to_its_ratio() {
+    let limits = Limits {
+        stream_ratio: 1,
+        stream_floor: 0,
+        ..Limits::DEFAULT
+    };
+    let context = Context::new(Budget::new(BudgetLimits::UNLIMITED), limits);
+    let reverser = Widening { to: 4096 };
+    let (decoded, codes) = decode_with(&context, "/Filter /DCT", b"jpeg", Some(&reverser));
+    assert!(decoded.is_complete());
+    assert_eq!(decoded.reserved(), 4096);
+    assert_eq!(codes, []);
+
+    let limits = Limits {
+        stream_bytes: 4095,
+        ..Limits::DEFAULT
+    };
+    let context = Context::new(Budget::new(BudgetLimits::UNLIMITED), limits);
+    let (decoded, codes) = decode_with(&context, "/Filter /DCT", b"jpeg", Some(&reverser));
+    assert!(decoded.is_exhausted());
+    assert_eq!(codes, [Code::BudgetExhausted]);
+}
+
+/// An image codec for tests that decodes any data to `to` bytes of grey.
+struct Widening {
+    to: usize,
+}
+
+impl ImageCodec for Widening {
+    fn decode(
+        &self,
+        _filter: ImageFilter,
+        _data: &[u8],
+        _params: &Dict<'_>,
+        budget: &Budget,
+    ) -> Result<DecodedImage, ImageRefusal> {
+        let reservation = budget.reserve(u64::try_from(self.to).expect("small"))?;
+        Ok(DecodedImage {
+            samples: vec![0; self.to],
+            reservation,
+            description: ImageDescription {
+                layout: SampleLayout {
+                    width: u32::try_from(self.to).expect("small"),
+                    height: 1,
+                    components: 1,
+                    bits_per_component: 8,
+                },
+                alpha: None,
+                colour: None,
+            },
+            complete: true,
+        })
+    }
+}
+
+/// Verifies: REQ-PDF-6. Technique: state-transition. Oracle: specification.
+/// A request current when the file is opened, stale before the decode --
+/// its filters a list, whose reading the stop ends, or one name, the chain
+/// stopped before its first filter -- or made stale by the codec
+/// (REQ-PDF-6: work stops at the next decode boundary; the request's stop
+/// is no diagnostic of the document).
 #[test]
 fn a_stale_request_stops_the_chain_between_filters() {
-    let cancellation = Cancellation::new();
-    let budget = Budget::new(BudgetLimits::UNLIMITED).with_ticket(cancellation.ticket());
-    let document = Document::read(
-        file_with_stream("/Filter [/AHx /AHx]", b"3431>"),
-        Context::new(budget, Limits::DEFAULT),
-    )
-    .expect("the file opens");
-    let held = stream(&document, 4);
-    cancellation.advance();
-    let decoded = held.decode(document.context(), None);
-    assert_eq!(decoded.bytes(), b"3431>");
-    assert!(!decoded.is_complete());
-    assert_eq!(codes(&document), []);
-
-    let cancellation = Cancellation::new();
-    let budget = Budget::new(BudgetLimits::UNLIMITED).with_ticket(cancellation.ticket());
-    let reverser = Reversing {
-        behaviour: Behaviour::StaleThenReverse(cancellation.clone()),
-        ..Reversing::default()
-    };
-    let (decoded, codes) = decode_with(
-        &Context::new(budget, Limits::DEFAULT),
-        "/Filter [/DCTDecode /AHx]",
-        b"14>",
-        Some(&reverser),
-    );
-    assert_eq!(decoded.bytes(), b">41");
-    assert!(!decoded.is_complete());
-    assert_eq!(codes, []);
+    for filters in ["/Filter [/AHx /AHx]", "/Filter /AHx"] {
+        let cancellation = Cancellation::new();
+        let budget = Budget::new(BudgetLimits::UNLIMITED).with_ticket(cancellation.ticket());
+        let document = Document::read(
+            file_with_stream(filters, b"3431>"),
+            Context::new(budget, Limits::DEFAULT),
+        )
+        .expect("the file opens");
+        let held = stream(&document, 4);
+        cancellation.advance();
+        let decoded = held.decode(document.context(), None);
+        assert_eq!(decoded.bytes(), b"3431>", "{filters}");
+        assert!(!decoded.is_complete(), "{filters}");
+        assert_eq!(codes(&document), [], "{filters}");
+    }
 
     let cancellation = Cancellation::new();
     let budget = Budget::new(BudgetLimits::UNLIMITED).with_ticket(cancellation.ticket());
@@ -1138,6 +1278,7 @@ fn a_stale_request_stops_the_chain_between_filters() {
         Some(&reverser),
     );
     assert!(!decoded.is_complete());
+    assert!(!decoded.is_exhausted());
     assert_eq!(codes, []);
 }
 

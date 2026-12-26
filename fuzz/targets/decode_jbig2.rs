@@ -1,0 +1,143 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! Verifies: REQ-PDF-25, REQ-PDF-17, REQ-PDF-18, REQ-PDF-24.
+//!
+//! A JBIG2 page embedded in a PDF stream, with its `/JBIG2Globals`, as
+//! atomos-jbig2 decodes it: the first byte chooses whether there are
+//! globals and whether the page is decoded at its own size or at the size
+//! a PDF image dictionary states; the next two bytes the globals' length,
+//! the next two that size, a side each (1 to 256); then the globals, then
+//! the page's segments. The decode ends in a page or an error, never in a
+//! panic or a loop -- the refinements of a symbol dictionary included, the
+//! class of CVE-2021-30860; the page is packed, a whole number of bytes a
+//! row and its bits past the width 0, all reserved; nothing is allocated
+//! beyond the budget of 16 MiB but 64 MiB of slack, the process's address
+//! space limited so; and every byte drawn from the budget comes back once
+//! everything is dropped.
+//!
+//! Checksums: none.
+
+use atomos_budget::{Budget, Limits, Resource};
+use atomos_jbig2::{Globals, Page, PageBitmap};
+use atomos_syscall::process::{Resource as Limited, Rlimit, getrlimit, setrlimit};
+
+/// The budget's bytes of one run.
+const BYTES: u64 = 16 << 20;
+
+/// The budget's work units of one run.
+const WORK: u64 = 1 << 20;
+
+/// Whether `bitmap` is packed as it says: its rows a whole number of
+/// bytes, every bit past the width 0.
+fn packed(bitmap: &PageBitmap) -> bool {
+    let tail = bitmap.width() % 8;
+    let padding = if tail == 0 { 0 } else { 0xFF_u8 >> tail };
+    let rows = usize::try_from(bitmap.height()).unwrap_or(usize::MAX);
+    bitmap.bytes().len() == bitmap.row_bytes().saturating_mul(rows)
+        && bitmap
+            .rows()
+            .all(|row| row.last().is_none_or(|last| last & padding == 0))
+}
+
+/// One run: the bytes as the choice, the globals and the page.
+fn exercise(data: &[u8]) {
+    let Some(([choice, length_high, length_low, width, height], rest)) =
+        data.split_first_chunk::<5>()
+    else {
+        return;
+    };
+    let length = usize::from(u16::from_be_bytes([*length_high, *length_low]));
+    let (globals, page) = if choice & 0x01 != 0 {
+        rest.split_at_checked(length).unwrap_or((rest, &[]))
+    } else {
+        (&[][..], rest)
+    };
+    let stated = (choice & 0x02 != 0).then_some((u32::from(*width) + 1, u32::from(*height) + 1));
+    let budget = Budget::new(Limits {
+        bytes: BYTES,
+        work: WORK,
+    });
+    {
+        let globals = (choice & 0x01 != 0)
+            .then(|| Globals::new(globals, &budget).ok())
+            .flatten();
+        if let Ok(page) = Page::embedded(page, globals.as_ref(), &budget) {
+            let decoded = match stated {
+                Some((width, height)) => page.decode_at_size(width, height, &budget),
+                None => page.decode(&budget),
+            };
+            if let Ok(bitmap) = decoded {
+                if let Some((width, height)) = stated {
+                    assert_eq!((bitmap.width(), bitmap.height()), (width, height));
+                }
+                assert!(packed(&bitmap), "packed rows, the padding 0");
+                let (bytes, reservation) = bitmap.into_parts();
+                assert!(u64::try_from(bytes.len()).unwrap_or(u64::MAX) <= reservation.bytes());
+            }
+        }
+    }
+    assert_eq!(budget.drawn(Resource::Bytes), 0, "every byte given back");
+}
+
+/// What a run may allocate beyond the budget's bytes: the fixed small
+/// amounts REQ-PDF-17 leaves unreserved, the input itself, and AFL's maps.
+const SLACK_BYTES: u64 = 64 << 20;
+
+/// Limits the process's address space to what it holds now, the budget's
+/// bytes and [`SLACK_BYTES`]: a plane, a bitmap or a list allocated beyond
+/// its reservation then fails to allocate, and the run ends as a crash
+/// AFL keeps, where the budget's own count, which only a reservation
+/// moves, would never see it.
+fn limit_address_space() {
+    let held = std::fs::read_to_string("/proc/self/status")
+        .ok()
+        .and_then(|status| {
+            status
+                .lines()
+                .find_map(|line| line.strip_prefix("VmSize:"))
+                .and_then(|value| value.trim().strip_suffix("kB"))
+                .and_then(|value| value.trim().parse::<u64>().ok())
+        });
+    let limited =
+        held.zip(getrlimit(Limited::AddressSpace).ok())
+            .and_then(|(kilobytes, before)| {
+                let current = kilobytes
+                    .saturating_mul(1024)
+                    .saturating_add(BYTES)
+                    .saturating_add(SLACK_BYTES);
+                setrlimit(
+                    Limited::AddressSpace,
+                    Rlimit {
+                        current: Some(current),
+                        maximum: before.maximum,
+                    },
+                )
+                .ok()
+            });
+    if limited.is_none() {
+        eprintln!("decode_jbig2: the address space could not be limited");
+        std::process::exit(3);
+    }
+}
+
+/// Under AFL -- `cargo afl build` sets this -- the loop is AFL's.
+#[cfg(fuzzing)]
+fn main() {
+    limit_address_space();
+    afl::fuzz!(|data: &[u8]| {
+        exercise(data);
+    });
+}
+
+/// Without it, one input from stdin: how a crash gets reproduced.
+#[cfg(not(fuzzing))]
+fn main() {
+    limit_address_space();
+    use std::io::Read as _;
+    let mut data = Vec::new();
+    if std::io::stdin().read_to_end(&mut data).is_err() {
+        eprintln!("decode_jbig2: could not read the input from stdin");
+        std::process::exit(3);
+    }
+    exercise(&data);
+}

@@ -35,6 +35,33 @@ fn a_reservation_of_exactly_the_limit_is_granted_and_one_more_is_refused() {
     assert_eq!(budget.drawn(Resource::Bytes), 0);
 }
 
+/// Verifies: REQ-PDF-157. Technique: state-transition. Oracle: specification.
+/// (The most bytes held at once rises with each draw that holds more --
+/// a reservation, a child's, a growth -- stays where it was when bytes are
+/// given back or a draw is refused, and is each account's own: a child's
+/// is what it held, its parent's what the two held together.)
+#[test]
+fn the_most_held_at_once_is_each_account_s_peak() {
+    let budget = Budget::new(limits(100, 0));
+    let child = budget.child(Limits::UNLIMITED);
+    assert_eq!((budget.most_held(), child.most_held()), (0, 0));
+    let mut own = budget.reserve(10).expect("10 of 100");
+    let theirs = child.reserve(30).expect("30 more");
+    assert_eq!((budget.most_held(), child.most_held()), (40, 30));
+    drop(theirs);
+    assert_eq!(budget.drawn(Resource::Bytes), 10);
+    assert_eq!((budget.most_held(), child.most_held()), (40, 30));
+    own.grow(20).expect("30 of 100");
+    assert_eq!(budget.most_held(), 40);
+    let more = child.reserve(25).expect("55 of 100");
+    assert_eq!((budget.most_held(), child.most_held()), (55, 30));
+    assert!(child.reserve(46).is_err());
+    assert_eq!((budget.most_held(), child.most_held()), (55, 30));
+    drop((own, more));
+    assert_eq!(budget.drawn(Resource::Bytes), 0);
+    assert_eq!(budget.most_held(), 55);
+}
+
 /// Verifies: REQ-PDF-14. Technique: boundary value analysis. Oracle: specification (a reservation of nothing is never refused).
 #[test]
 fn a_reservation_of_zero_bytes_is_granted_on_a_full_account() {
@@ -256,6 +283,26 @@ fn each_resource_is_said_by_its_word() {
     assert_eq!(Resource::Work.to_string(), "work units");
 }
 
+/// Verifies: REQ-PDF-14. Technique: decision table. Oracle: specification (only a limit of work, its own or an ancestor's, or a request's ticket can stop work).
+#[test]
+fn a_budget_may_stop_work_by_a_limit_of_work_or_a_ticket_alone() {
+    let unlimited = Budget::new(limits(100, u64::MAX));
+    assert!(!unlimited.may_stop());
+    assert!(!unlimited.child(limits(10, u64::MAX)).may_stop());
+    assert!(unlimited.child(limits(10, 5)).may_stop());
+    let limited = Budget::new(limits(u64::MAX, u64::MAX - 1));
+    assert!(limited.may_stop());
+    assert!(limited.child(limits(10, u64::MAX)).may_stop());
+    let cancellation = Cancellation::new();
+    assert!(unlimited.with_ticket(cancellation.ticket()).may_stop());
+    assert!(
+        unlimited
+            .with_ticket(cancellation.ticket())
+            .child(limits(10, u64::MAX))
+            .may_stop()
+    );
+}
+
 /// Verifies: REQ-PDF-14. Technique: equivalence partitioning. Oracle: specification (a budget's debug form shows its limits, its draws and its parent).
 #[test]
 fn a_budget_shows_its_limits_draws_and_parent_when_debugged() {
@@ -272,7 +319,7 @@ fn a_budget_shows_its_limits_draws_and_parent_when_debugged() {
         "{shown}"
     );
     assert!(
-        shown.contains("drawn: Counters { bytes: 5, work: 0 }"),
+        shown.contains("drawn: Counters { bytes: 5, work: 0, most_bytes: 5 }"),
         "{shown}"
     );
     let reserved = format!("{held:?}");

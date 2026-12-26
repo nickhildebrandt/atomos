@@ -1,0 +1,42 @@
+[package]
+name = "atomos-jbig2"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The one decoder of JBIG2 (decision 0254), adopted from hayro-jbig2: ITU-T T.88's segments, regions and dictionaries decoded to a page kept one bit a pixel, every bitmap reserved from a budget before it is allocated and every region's work fuelled, so that no stream computes without end"
+
+[package.metadata.atomos.origin]
+kind = "adopted"
+
+[[package.metadata.atomos.origin.upstream]]
+checksum = "6401fb0161ebf988b07b23e5b65589f130b3aa4cc812d474af5792729f468af6"
+follows = "0.5.0"
+licence = "Apache-2.0 OR MIT"
+name = "hayro-jbig2"
+source = "crates.io"
+version = "0.5.0"
+
+[dependencies]
+# Every bitmap's bytes reserved and every region's work spent before they are
+# (decision 0254).
+atomos-budget = { workspace = true }
+# A generic region coded by MMR is a Group 4 fax picture (T.88 §6.2.6).
+atomos-ccitt = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# A test's failure says an error whole, its causes with it (§5d rule 39).
+atomos-error = { workspace = true }
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
+# The reference pictures of the ported upstream tests, read as PNG.
+png = { workspace = true }
+# Any bytes decoded without a panic (§7).
+proptest = { workspace = true }
+
+[lints]
+workspace = true

@@ -580,6 +580,20 @@ atomos-pdf-lab = { path = "../crates/atomos-pdf-lab" }
 # (`read_pdf_font`, `read_cmap`, `read_type1`).
 atomos-pdf-font = { path = "../crates/atomos-pdf-font" }
 
+# The image codecs of PDF and its image filters on them (decision 0254,
+# M22.188): a JPEG as a `DCTDecode` stream (`decode_dct_in_pdf`), a fax
+# picture (`decode_ccitt`), a JBIG2 page with its globals (`decode_jbig2`)
+# and a JPEG 2000 image (`decode_jpeg2000`).
+atomos-ccitt = { path = "../crates/atomos-ccitt" }
+atomos-jbig2 = { path = "../crates/atomos-jbig2" }
+atomos-jpeg2000 = { path = "../crates/atomos-jpeg2000" }
+atomos-pdf-image = { path = "../crates/atomos-pdf-image" }
+
+# atomos's one JPEG decoder (C-FORMATS-1; decisions 0247 and 0254): a JPEG
+# read and decoded as the decode helper and the PDF engine decode one
+# (`decode_jpeg`).
+atomos-jpeg = { path = "../crates/atomos-jpeg" }
+
 [[bin]]
 name = "check_machine"
 path = "targets/check_machine.rs"
@@ -2036,6 +2050,26 @@ path = "targets/read_cmap.rs"
 [[bin]]
 name = "read_type1"
 path = "targets/read_type1.rs"
+
+[[bin]]
+name = "decode_dct_in_pdf"
+path = "targets/decode_dct_in_pdf.rs"
+
+[[bin]]
+name = "decode_jpeg"
+path = "targets/decode_jpeg.rs"
+
+[[bin]]
+name = "decode_ccitt"
+path = "targets/decode_ccitt.rs"
+
+[[bin]]
+name = "decode_jbig2"
+path = "targets/decode_jbig2.rs"
+
+[[bin]]
+name = "decode_jpeg2000"
+path = "targets/decode_jpeg2000.rs"
 
 [[bin]]
 name = "read_ipp_message"
