@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-<!-- The Weather's own in-window icons, compiled by make-resource.sh into
+<!-- The Weather's own in-window icons, compiled by GLib in its oracle test into
      weather.gresource (decision 0109). From GNOME Weather 50.0's
      data/icons/hicolor/scalable/status/, which upstream installed into the
      hicolor theme: the conditions' large and small pictures, the hourly

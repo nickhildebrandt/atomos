@@ -5,8 +5,12 @@
 //! A window is [`presented`] and waited for until it has drawn a frame; a
 //! widget in it is [`rendered`] as GTK draws it -- its paintable's
 //! snapshot, rendered by GTK's Cairo renderer into a texture -- and the
-//! texture [`compare`]d with a PNG file of the target's `tests/golden/<id>/`
-//! (§5d rule 32), blessed only by `ATOMOS_BLESS=1`.
+//! texture, as GDK writes it as a PNG file, [`compare`]d with a PNG file of
+//! the target's `tests/golden/<id>/` by the workspace's one
+//! compare-or-bless, [`atomos_testkit::golden`] (§5d rule 32), blessed only
+//! by `ATOMOS_BLESS=1`, which writes every picture that is not its
+//! reference byte for byte -- one within the tolerance too -- and leaves
+//! one that is.
 //!
 //! Two pictures are the same when no channel of any pixel differs by more
 //! than [`TOLERANCE`]: the display's fonts are pinned and unhinted and the
@@ -20,6 +24,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
+use atomos_testkit::golden::{self, Judged, REMEDY};
 use atomos_testkit::timeout::Timeout;
 use gtk::prelude::*;
 use gtk::{gdk, glib, graphene, gsk};
@@ -49,28 +54,21 @@ pub enum Error {
     /// The renderer could not be started.
     #[error("GTK's Cairo renderer could not be started")]
     Renderer(#[source] glib::Error),
-    /// The reference picture could not be read.
-    #[error(
-        "the reference picture {path} could not be read: write it with ATOMOS_BLESS=1 and look at it"
-    )]
-    Unreadable {
-        /// The picture.
+    /// There is no reference, and the run does not bless; the reference
+    /// could not be read, or, blessing, written.
+    #[error(transparent)]
+    Golden(golden::Error),
+    /// GDK cannot read the reference as a picture.
+    #[error("GDK cannot read the reference {path} as a picture; {REMEDY}")]
+    Undecodable {
+        /// The reference.
         path: PathBuf,
         /// Why.
         #[source]
         source: glib::Error,
     },
-    /// The picture could not be written as the reference.
-    #[error("the picture could not be written to {path}")]
-    Unwritten {
-        /// Where.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: Unwritten,
-    },
     /// The pictures differ in size.
-    #[error("the widget is {drawn:?} and its reference {path} is {reference:?}")]
+    #[error("the widget is {drawn:?} and its reference {path} is {reference:?}; {REMEDY}")]
     Size {
         /// The reference.
         path: PathBuf,
@@ -85,8 +83,7 @@ pub enum Error {
     /// The pictures differ.
     #[error(
         "the widget differs from {path} in {pixels} pixel(s) within {region}, by up to {largest} \
-         in a channel; if the change is meant, write it with ATOMOS_BLESS=1 and look at the \
-         difference"
+         in a channel; {REMEDY}"
     )]
     Differs {
         /// The reference.
@@ -155,7 +152,7 @@ pub enum Kept {
     Unasked,
 }
 
-/// Why a picture could not be written.
+/// Why a picture of a comparison that failed could not be kept.
 #[derive(Debug, thiserror::Error)]
 pub enum Unwritten {
     /// Its directory could not be made.
@@ -397,14 +394,20 @@ fn evidence() -> Option<PathBuf> {
         .map(|directory| PathBuf::from(directory).join(PICTURES))
 }
 
-/// Holds a picture to its reference, or, with `ATOMOS_BLESS=1`, writes it as
-/// the reference; the pictures of a comparison that fails are kept as
-/// [`compare_keeping`] keeps them, in `atomos-pictures/` of the CI driver's
-/// run directory, which [`RUN`] names, and outside a run not at all.
+/// Holds a picture -- the PNG file GDK writes of it -- to its reference, a
+/// PNG file: the same bytes, or alike where the two are of one size and no
+/// channel of a pixel differs by more than [`TOLERANCE`]; or, with
+/// `ATOMOS_BLESS=1`, writes it as the reference where it is not that
+/// reference's bytes, as [`atomos_testkit::golden::compared`] does. The
+/// pictures of a comparison that fails are kept as [`compare_keeping`]
+/// keeps them, in `atomos-pictures/` of the CI driver's run directory,
+/// which [`RUN`] names, and outside a run not at all.
 ///
 /// # Errors
 ///
-/// When the reference cannot be read or written, or the pictures differ.
+/// When the pictures differ, there is no reference or GDK cannot read it
+/// as a picture, and the run does not bless; when the reference cannot be
+/// read, or, blessing, written.
 pub fn compare(drawn: &gdk::Texture, reference: &Path) -> Result<(), Error> {
     compared(drawn, reference, evidence().as_deref())
 }
@@ -422,7 +425,7 @@ pub fn compare(drawn: &gdk::Texture, reference: &Path) -> Result<(), Error> {
 ///
 /// # Errors
 ///
-/// When the reference cannot be read or written, or the pictures differ.
+/// As [`compare`].
 pub fn compare_keeping(
     drawn: &gdk::Texture,
     reference: &Path,
@@ -433,13 +436,108 @@ pub fn compare_keeping(
 
 /// [`compare_keeping`] in `evidence`, or keeping nothing without one.
 fn compared(drawn: &gdk::Texture, reference: &Path, evidence: Option<&Path>) -> Result<(), Error> {
-    if atomos_testkit::golden::Mode::asked().blesses() {
-        return blessed(drawn, reference);
+    let png = drawn.save_to_png_bytes();
+    // What the judgement found where the two are not alike, for a failure
+    // to say and keep.
+    let mut unlike = None;
+    let held = golden::compared(golden::Mode::asked(), reference, &png, |bytes| {
+        let (said, found) = judged(drawn, bytes);
+        unlike = found;
+        Some(said)
+    });
+    match (held, unlike) {
+        (Ok(_), _) => Ok(()),
+        (Err(golden::Error::Differs { .. }), Some(unlike)) => {
+            Err(failed(drawn, reference, evidence, unlike))
+        }
+        (Err(error), _) => Err(Error::Golden(error)),
     }
-    let expected = gdk::Texture::from_filename(reference).map_err(|source| Error::Unreadable {
-        path: reference.to_owned(),
-        source,
-    })?;
+}
+
+/// How a picture drawn is unlike its reference.
+enum Unlike {
+    /// GDK cannot read the reference as a picture.
+    Undecodable(glib::Error),
+    /// The reference, of another size.
+    Size(gdk::Texture),
+    /// The reference, from which the picture differs beyond the tolerance,
+    /// and how.
+    Differs {
+        /// The reference.
+        expected: gdk::Texture,
+        /// How many pixels differ by more than the tolerance.
+        pixels: usize,
+        /// The largest difference of a channel.
+        largest: u8,
+        /// Where they differ.
+        region: Region,
+    },
+}
+
+/// How `drawn` is to `golden`, its reference's bytes, which are not the
+/// bytes GDK writes of it: alike where the two are of one size and no
+/// channel of a pixel differs by more than [`TOLERANCE`] -- the same pixels
+/// written otherwise among them --, as [`atomos_testkit::golden`] judges;
+/// and where they are not alike, how, for a failure to say and keep.
+fn judged(drawn: &gdk::Texture, golden: &[u8]) -> (Judged, Option<Unlike>) {
+    let expected = match gdk::Texture::from_bytes(&glib::Bytes::from(golden)) {
+        Ok(expected) => expected,
+        Err(error) => {
+            return (
+                Judged::Differs(format!(
+                    "GDK cannot read the reference as a picture: {}",
+                    atomos_error::said(&error)
+                )),
+                Some(Unlike::Undecodable(error)),
+            );
+        }
+    };
+    let Some(difference) = difference(drawn, &expected) else {
+        return (
+            Judged::Differs(format!(
+                "the widget is {:?} and its reference {:?}",
+                (drawn.width(), drawn.height()),
+                (expected.width(), expected.height())
+            )),
+            Some(Unlike::Size(expected)),
+        );
+    };
+    match difference.region {
+        None if difference.largest == 0 => (
+            Judged::Alike("the same pixels, written otherwise".to_owned()),
+            None,
+        ),
+        None => (
+            Judged::Alike(format!(
+                "no channel of a pixel differs by more than {TOLERANCE}; by up to {}",
+                difference.largest
+            )),
+            None,
+        ),
+        Some(region) => (
+            Judged::Differs(format!(
+                "{} pixel(s) differ within {region}, by up to {} in a channel",
+                difference.pixels, difference.largest
+            )),
+            Some(Unlike::Differs {
+                expected,
+                pixels: difference.pixels,
+                largest: difference.largest,
+                region,
+            }),
+        ),
+    }
+}
+
+/// The failure of a comparison of `drawn` with `reference`, which it is
+/// `unlike`; its pictures kept in `evidence` where there is one and GDK
+/// read the reference.
+fn failed(
+    drawn: &gdk::Texture,
+    reference: &Path,
+    evidence: Option<&Path>,
+    unlike: Unlike,
+) -> Error {
     let keep = |difference: Option<&gdk::Texture>| {
         evidence.map_or(Kept::Unasked, |evidence| {
             let current = std::env::current_dir().ok();
@@ -455,24 +553,28 @@ fn compared(drawn: &gdk::Texture, reference: &Path, evidence: Option<&Path>) -> 
             })
         })
     };
-    let Some(difference) = difference(drawn, &expected) else {
-        return Err(Error::Size {
-            path: reference.to_owned(),
+    let path = reference.to_owned();
+    match unlike {
+        Unlike::Undecodable(source) => Error::Undecodable { path, source },
+        Unlike::Size(expected) => Error::Size {
+            path,
             drawn: (drawn.width(), drawn.height()),
             reference: (expected.width(), expected.height()),
             kept: keep(None),
-        });
-    };
-    let Some(region) = difference.region else {
-        return Ok(());
-    };
-    Err(Error::Differs {
-        path: reference.to_owned(),
-        pixels: difference.pixels,
-        largest: difference.largest,
-        region: Box::new(region),
-        kept: keep(marked(drawn, &expected).as_ref()),
-    })
+        },
+        Unlike::Differs {
+            expected,
+            pixels,
+            largest,
+            region,
+        } => Error::Differs {
+            path,
+            pixels,
+            largest,
+            region: Box::new(region),
+            kept: keep(marked(drawn, &expected).as_ref()),
+        },
+    }
 }
 
 /// The name of the test that compares: the harness's ([`crate::harness`]),
@@ -601,21 +703,6 @@ fn kept(
         Ok(named("drawn"))
     };
     written().map_or_else(Kept::Not, Kept::At)
-}
-
-/// Writes a picture as the reference.
-fn blessed(drawn: &gdk::Texture, reference: &Path) -> Result<(), Error> {
-    let unwritten = |source| Error::Unwritten {
-        path: reference.to_owned(),
-        source,
-    };
-    // A file's name alone has the current directory, "", as its parent,
-    // and so does the root, which no picture is written as.
-    let directory = reference.parent().unwrap_or_else(|| Path::new(""));
-    std::fs::create_dir_all(directory).map_err(|error| unwritten(Unwritten::Directory(error)))?;
-    drawn
-        .save_to_png(reference)
-        .map_err(|error| unwritten(Unwritten::Png(error)))
 }
 
 /// How two pictures of one size differ.
@@ -781,9 +868,69 @@ fn pixels(texture: &gdk::Texture) -> (glib::Bytes, usize) {
 mod tests {
     use std::path::{Path, PathBuf};
 
+    use atomos_testkit::golden::Judged;
+    use gtk::prelude::*;
+    use gtk::{gdk, glib};
+
     use super::{
         BEYOND, Bound, Kept, Region, Unwritten, held, kept_name, kept_place, test_name, within,
     };
+
+    /// A texture one pixel high of `pixels`, each opaque.
+    fn row(pixels: &[[u8; 3]]) -> gdk::Texture {
+        let bytes: Vec<u8> = pixels
+            .iter()
+            .flat_map(|&[red, green, blue]| [red, green, blue, u8::MAX])
+            .collect();
+        gdk::MemoryTexture::new(
+            i32::try_from(pixels.len()).expect("a width"),
+            1,
+            gdk::MemoryFormat::R8g8b8a8,
+            &glib::Bytes::from_owned(bytes),
+            pixels.len() * 4,
+        )
+        .upcast()
+    }
+
+    /// Verifies: REQ-CI-796. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_reference_is_alike_within_the_tolerance_and_one_gdk_cannot_read_is_said() {
+        let drawn = row(&[[36, 31, 49], [255, 255, 255]]);
+        let (same, unlike) = super::judged(&drawn, &drawn.save_to_png_bytes());
+        assert_eq!(
+            same,
+            Judged::Alike("the same pixels, written otherwise".to_owned())
+        );
+        assert!(unlike.is_none());
+        let near = row(&[[36, 31, 50], [255, 255, 255]]);
+        let (alike, unlike) = super::judged(&drawn, &near.save_to_png_bytes());
+        assert_eq!(
+            alike,
+            Judged::Alike(format!(
+                "no channel of a pixel differs by more than {}; by up to 1",
+                super::TOLERANCE
+            ))
+        );
+        assert!(unlike.is_none());
+        let (refused, unlike) = super::judged(&drawn, b"no picture");
+        assert!(
+            matches!(&refused, Judged::Differs(what)
+                if what.starts_with("GDK cannot read the reference as a picture: ")),
+            "{refused:?}"
+        );
+        let failure = super::failed(
+            &drawn,
+            Path::new("reference.png"),
+            None,
+            unlike.expect("how it is unlike"),
+        );
+        assert!(
+            matches!(&failure, super::Error::Undecodable { path, .. }
+                if path == Path::new("reference.png")),
+            "{}",
+            atomos_error::said(&failure)
+        );
+    }
 
     /// A comparison kept at `place`, as [`super::kept`] keeps one: its
     /// picture drawn, `bytes` long.

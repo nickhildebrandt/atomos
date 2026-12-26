@@ -570,11 +570,7 @@ fn the_supplicant_runs_as_a_user_of_its_own_with_two_capabilities() {
     // asks the bus for nothing else; and what drives the radio --
     // NetworkManager, as root -- calls it and hears its signals. Held to its
     // golden copy, read against dbus-daemon(1)'s grammar and decision 0243.
-    common::golden_text(
-        "the supplicant's bus policy",
-        "drivers/supplicant-policy",
-        &text(SUPPLICANT_POLICY),
-    );
+    common::golden_text("drivers/supplicant-policy", &text(SUPPLICANT_POLICY));
     // A machine without a wireless card has none of it.
     let (image, _) = build_asking_on(&sited_in("Europe/Berlin"), "hardware: [audio]\n");
     assert!(!image.exists(SUPPLICANT_USER) && !image.exists(SUPPLICANT_POLICY));

@@ -1190,18 +1190,11 @@ fn pap_written_is_the_password_in_the_clear_held_for_its_network_until_acknowled
     for words in ["pppoe-password-in-the-clear", "subject: wan", WAN_PAP] {
         assert!(held.contains(words), "{words}: {held}");
     }
-    let golden = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("tests/golden/pppoe-password-in-the-clear/held.txt");
-    if atomos_testkit::golden::Mode::asked().blesses() {
-        std::fs::create_dir_all(golden.parent().expect("a directory")).expect("its directory");
-        std::fs::write(&golden, format!("{held}\n")).expect("the golden copy written");
-    } else {
-        assert!(
-            std::fs::read_to_string(&golden).unwrap_or_default() == format!("{held}\n"),
-            "{} is not what is held: ATOMOS_BLESS=1 writes it again\n{held}",
-            golden.display()
-        );
-    }
+    atomos_testkit::golden::held(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/golden/pppoe-password-in-the-clear/held.txt"),
+        format!("{held}\n"),
+    );
     // Acknowledged for `wan`'s facts: said as acknowledged, held no more.
     let acknowledged = wan_session(
         "      authentication: pap\n",

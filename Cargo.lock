@@ -412,6 +412,7 @@ dependencies = [
  "atomos-cargo-configuration",
  "atomos-conformance",
  "atomos-debian",
+ "atomos-diff",
  "atomos-error",
  "atomos-frametrace",
  "atomos-output",
@@ -938,6 +939,14 @@ dependencies = [
  "atomos-testkit",
  "proptest",
  "thiserror",
+]
+
+[[package]]
+name = "atomos-diff"
+version = "0.1.0"
+dependencies = [
+ "atomos-testkit",
+ "proptest",
 ]
 
 [[package]]
@@ -3090,6 +3099,7 @@ dependencies = [
  "atomos-dbus",
  "atomos-debian",
  "atomos-device-simulator",
+ "atomos-diff",
  "atomos-dns",
  "atomos-engine",
  "atomos-error",

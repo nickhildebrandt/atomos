@@ -6,7 +6,12 @@
 //! every byte -- and each conversation, replayed into a broker of no
 //! socket, written back byte for byte. With `ATOMOS_BLESS=1` each is kept
 //! as a transcript under `tests/golden/transcripts/`, which
-//! `tests/transcripts.rs` replays without the programs.
+//! `tests/transcripts.rs` replays without the programs; without it, each
+//! must be kept there already. A recording is not held to the transcript
+//! kept byte for byte: one of a live conversation differs from run to run,
+//! the process it was recorded in first, and `tests/transcripts.rs` holds
+//! what is kept. So these transcripts are the exception to blessing twice
+//! writing nothing (REQ-CI-796): every blessing writes each anew.
 //!
 //! Oracles (§5d rule 33): they need the programs, and the mechanism stage
 //! runs them (their oracle group, in `ci/oracles.tsv`).
@@ -15,6 +20,7 @@ mod common;
 
 use std::process::Output;
 
+use atomos_testkit::golden::Judged;
 use atomos_testkit::run::Run;
 
 use common::bus::{GUID, started};
@@ -41,8 +47,8 @@ fn said(run: Run, program: &str, arguments: &[&str]) -> String {
 }
 
 /// `program` run by `run` with `arguments` against a fresh bus through a
-/// relay, its conversation replayed and, blessed, kept as `name`: what it
-/// said.
+/// relay, its conversation replayed and held to the transcript `name` as
+/// alike whatever it records -- blessed, kept as it: what it said.
 fn conversed(name: &str, shows: &str, program: &str, arguments: &[&str], session: bool) -> String {
     let mut bus = started();
     let relay = Relay::start(bus.path().to_owned());
@@ -69,9 +75,13 @@ fn conversed(name: &str, shows: &str, program: &str, arguments: &[&str], session
         hex::encode(&transcript.bus),
         "{name}: replayed, the bus writes back what it wrote"
     );
-    if atomos_testkit::golden::Mode::asked().blesses() {
-        std::fs::write(golden(name), transcript.write()).expect("written");
-    }
+    atomos_testkit::golden::held_by(golden(name), transcript.write(), |_| {
+        Some(Judged::Alike(
+            "a recording of a live conversation, which differs from run to run; the replay of \
+             tests/transcripts.rs holds the transcript kept"
+                .to_owned(),
+        ))
+    });
     bus.stop();
     output
 }

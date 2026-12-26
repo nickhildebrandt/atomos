@@ -1,7 +1,8 @@
 # 0109 -- An app's own icons and sounds are a GResource, compiled once and held to the compiler
 
 **Date:** 2026-12-18 · **Status:** proposed (the coordinator's, for the
-port of GNOME Clocks 51.0; rule R10.3 asks for this decision) ·
+port of GNOME Clocks 51.0; rule R10.3 asks for this decision); §2 and §4
+amended 2026-12-25 (below) ·
 **Paragraphs:** §3, §5d rules 7 and 32, §11 ·
 [the desktop's rulebook](../desktop/rules.md) ·
 [the Clocks' porting specification](../desktop/ports/clocks.md)
@@ -104,3 +105,39 @@ or a build script.
 - **Adwaita's icons in place of upstream's**: six of the seven names are
   not there, and the owner's "the same layout, look and feel" (the
   rulebook's §1) takes upstream's look over.
+
+## Amendment of 2026-12-25: the oracle test makes the file, and no script
+
+§2 had a developer's script, `data/resources/make-resource.sh`, compile the
+resource, and §4 an oracle test compile it again and fail, naming the
+script; R8.4's settings fixture was made the same way, by a
+`tests/fixtures/settings/make-fixtures.sh` beside each. Twenty such scripts
+stood beside twenty tests that ran the same compiler on the same sources
+(archreview-r37 R37-9, strand B2-1): two ways of making one file, the
+tests' copies of the command already apart from one another (the Console's
+and System Settings' resource tests and all fourteen schema tests ran the
+compiler with the test's environment, the other four with a cleared one,
+the scripts with the shell's), and a file the person blessed by hand while
+`ATOMOS_BLESS=1` blessed every other golden. Now every one runs it with a
+cleared environment.
+
+- **§2, amended.** The compiled resource is made by its oracle test:
+  GLib's `glib-compile-resources` compiles the manifest into a scratch
+  directory, and the bytes are the committed file's golden, compared or,
+  under `ATOMOS_BLESS=1`, written where they differ -- through the one
+  compare-or-bless, `atomos_testkit::golden::held`, by
+  `atomos_desktop_testkit::compiled::resource`. `cargo xtask bless
+  --ignored <package> window <its test>` runs it so, and `ci/generated.tsv`
+  names that command as the file's generator. The script is gone. Two runs
+  still give the same bytes, and the compiler is still run by no build.
+- **§4, amended.** The oracle test is the file's maker and its judge in one
+  path: not blessing, it fails where the committed file differs, with the
+  first byte that differs and the remedy every golden's failure names.
+- R8.4's compiled settings fixture is made the same way, by
+  `atomos_desktop_testkit::compiled::schemas` (rule R8.4 amended with this),
+  and its fourteen scripts are gone. The portal's settings fixture keeps its
+  `make-fixtures.sh`: it also compiles three dconf databases, which no test
+  of the portal compiles again, so no oracle makes it.
+- **§5 stands:** the Clocks' sounds are made from upstream's FLAC files,
+  which the tree does not hold, by `make-sounds.sh`.
+

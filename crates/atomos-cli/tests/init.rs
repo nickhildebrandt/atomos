@@ -6,8 +6,8 @@
 
 #[expect(
     dead_code,
-    reason = "`run`, a summary read back, a page's commands and a golden copy: this target \
-              makes its directories itself"
+    reason = "`run`, a summary read back and a page's commands: this target makes its \
+              directories itself"
 )]
 mod common;
 
@@ -337,7 +337,9 @@ fn the_project_s_consent_is_asked_and_never_given_for_anybody() {
 }
 
 /// The copy of a new project's `AGENTS.md` the manual shows, in its
-/// tutorial's project: every project's is held to it.
+/// tutorial's project: every project's is held to it. It is the listing's
+/// file rather than one under `tests/golden/`, as the manual includes
+/// nothing outside `manual/listings/`.
 const AGENTS_COPY: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/../../manual/listings/get-started/first-image/AGENTS.md"
@@ -377,11 +379,7 @@ fn a_new_project_s_agents_md_is_the_manual_s_copy_and_names_commands_the_command
         .mode()
         & 0o777;
     assert_eq!(mode, 0o644, "read by whoever reads the project");
-    common::golden::held(
-        Path::new(AGENTS_COPY),
-        "the AGENTS.md atomos init writes",
-        &written,
-    );
+    atomos_testkit::golden::held(AGENTS_COPY, &written);
     let named = common::command_lines::shown_on_page("AGENTS.md", &written);
     let wrong: Vec<String> = named
         .iter()

@@ -12,7 +12,7 @@
 mod common;
 
 use std::net::{Ipv4Addr, Ipv6Addr};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use atomos_dns::message::{
     self, CLASS_IN, Data, Flag, Flags, Message, OPCODE_UPDATE, Question, Record, TYPE_A, TYPE_SOA,
@@ -20,6 +20,7 @@ use atomos_dns::message::{
 use atomos_dns::name::{self, Name};
 use atomos_dns::tsig::{self, Signature, hmac_sha256};
 use atomos_dns::{Error, Fault};
+use atomos_testkit::golden;
 
 use common::name;
 
@@ -33,26 +34,11 @@ fn owned(owner: &str, data: Data) -> Record {
     }
 }
 
-/// `seeds` are the files of `target`'s corpus, or with `ATOMOS_BLESS=1`
-/// become them.
-fn kept(target: &str, seeds: &[(&str, Vec<u8>)]) {
-    let directory = Path::new(env!("CARGO_MANIFEST_DIR"))
+/// The directory of `target`'s corpus.
+fn corpus(target: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../fuzz/corpus")
-        .join(target);
-    let blessing = atomos_testkit::golden::Mode::asked().blesses();
-    for (file, bytes) in seeds {
-        let path = directory.join(file);
-        if blessing {
-            std::fs::create_dir_all(&directory).expect("the corpus made");
-            std::fs::write(&path, bytes).expect("the seed written");
-        }
-        let kept = std::fs::read(&path).expect("the seed, which ATOMOS_BLESS=1 writes");
-        assert!(
-            &kept == bytes,
-            "{} is other than the writer writes; ATOMOS_BLESS=1 writes it again",
-            path.display()
-        );
-    }
+        .join(target)
 }
 
 #[test]
@@ -139,7 +125,10 @@ fn the_message_reader_s_seeds_are_written_as_they_are_read() {
         ("every-type.bin", every.bytes().expect("written")),
         ("signed-update.bin", signed),
     ];
-    kept("read_dns_message", &seeds);
+    let directory = corpus("read_dns_message");
+    for (file, bytes) in &seeds {
+        golden::held(directory.join(file), bytes);
+    }
     let read = |index: usize| message::read(&seeds[index].1).expect("a seed is a message");
     assert_eq!(
         read(0).answers,
@@ -166,7 +155,10 @@ fn the_name_reader_s_seeds_are_written_as_they_are_read() {
         ("escaped-text.bin", framed(0, 0, b"a\\.b\\032c.example.")),
         ("pointer-to-itself.bin", framed(0, 2, b"\x01a\xC0\x02")),
     ];
-    kept("read_dns_name", &seeds);
+    let directory = corpus("read_dns_name");
+    for (file, bytes) in &seeds {
+        golden::held(directory.join(file), bytes);
+    }
     let read = |index: usize| {
         let [origin, at, bytes @ ..] = &seeds[index].1[..] else {
             panic!("framed");

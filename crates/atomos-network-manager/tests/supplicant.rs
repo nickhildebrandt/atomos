@@ -1411,21 +1411,12 @@ fn each_refusal_is_named_as_wpa_supplicant_names_it() {
     }
 }
 
-/// The seed `name` of the fuzz target `target`: what the test made of it,
-/// written there where `ATOMOS_BLESS` is set, and held to it.
-fn seed(target: &str, name: &str, made: &[u8]) {
-    let path = format!(
+/// Where the seed `name` of the fuzz target `target` is kept.
+fn corpus(target: &str, name: &str) -> String {
+    format!(
         "{}/../../fuzz/corpus/{target}/{name}",
         env!("CARGO_MANIFEST_DIR")
-    );
-    if atomos_testkit::golden::Mode::asked().blesses() {
-        std::fs::write(&path, made).expect("the seed written");
-    }
-    assert_eq!(
-        std::fs::read(&path).expect("the seed"),
-        made,
-        "{target}/{name}: bless it with ATOMOS_BLESS=1"
-    );
+    )
 }
 
 #[test]
@@ -1436,6 +1427,7 @@ fn the_fuzzers_seeds_are_what_they_stand_for() {
     use atomos_network_manager::supplicant::event::{self, Event};
     use atomos_network_manager::wifi::rfkill::{self, Kind};
     use atomos_network_manager::wifi::security::Security;
+    use atomos_testkit::golden;
 
     let mut transition = vec![
         0, 4, b'h', b'o', b'm', b'e', 48, 24, 1, 0, 0x00, 0x0f, 0xac, 4, 1, 0, 0x00, 0x0f, 0xac, 4,
@@ -1444,7 +1436,7 @@ fn the_fuzzers_seeds_are_what_they_stand_for() {
     transition.extend([
         0x00, 0x0f, 0xac, 2, 0x00, 0x0f, 0xac, 8, 0x80, 0x00, 244, 1, 0x20,
     ]);
-    seed("read_bss_ies", "wpa3-transition.bin", &transition);
+    golden::held(corpus("read_bss_ies", "wpa3-transition.bin"), &transition);
     let read = elements::read(&transition).unwrap();
     assert_eq!(Security::of(true, &read).word(), "wpa2Wpa3Personal");
     assert!(read.hash_to_element);
@@ -1452,7 +1444,7 @@ fn the_fuzzers_seeds_are_what_they_stand_for() {
         0, 4, b'c', b'a', b'f', b'e', 221, 14, 0x50, 0x6f, 0x9a, 0x1c, 2, 0, 0, 0, 0, 2, 3, b'o',
         b'w', b'e',
     ];
-    seed("read_bss_ies", "owe-transition.bin", &owe);
+    golden::held(corpus("read_bss_ies", "owe-transition.bin"), owe);
     assert!(matches!(
         Security::of(false, &elements::read(&owe).unwrap()),
         Security::OweTransition(_)
@@ -1471,9 +1463,8 @@ fn the_fuzzers_seeds_are_what_they_stand_for() {
         .unwrap()
         .encode(NonZeroU32::MIN)
         .unwrap();
-    seed(
-        "read_supplicant_properties",
-        "interface-changed.bin",
+    golden::held(
+        corpus("read_supplicant_properties", "interface-changed.bin"),
         &signal,
     );
     assert!(matches!(
@@ -1494,7 +1485,10 @@ fn the_fuzzers_seeds_are_what_they_stand_for() {
         .unwrap()
         .encode(NonZeroU32::MIN)
         .unwrap();
-    seed("read_supplicant_properties", "bss-added.bin", &added);
+    golden::held(
+        corpus("read_supplicant_properties", "bss-added.bin"),
+        &added,
+    );
     assert!(matches!(
         event::read(&Message::read(&added).unwrap()),
         Ok(Some(Event::BssAdded { .. }))
@@ -1502,10 +1496,10 @@ fn the_fuzzers_seeds_are_what_they_stand_for() {
 
     let mut wlan = 3_u32.to_ne_bytes().to_vec();
     wlan.extend([1, 0, 0, 0]);
-    seed("read_rfkill_event", "wlan-added.bin", &wlan);
+    golden::held(corpus("read_rfkill_event", "wlan-added.bin"), &wlan);
     assert_eq!(rfkill::read(&wlan).unwrap().kind, Kind::Wlan);
     let mut hard = 3_u32.to_ne_bytes().to_vec();
     hard.extend([1, 2, 0, 1, 1]);
-    seed("read_rfkill_event", "hard-blocked.bin", &hard);
+    golden::held(corpus("read_rfkill_event", "hard-blocked.bin"), &hard);
     assert!(rfkill::read(&hard).unwrap().hard);
 }

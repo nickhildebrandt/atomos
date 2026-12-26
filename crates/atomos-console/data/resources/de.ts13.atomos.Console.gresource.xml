@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-<!-- The Console's own in-window icons, compiled by make-resource.sh into
+<!-- The Console's own in-window icons, compiled by GLib in its oracle test into
      console.gresource (decision 0109). From GNOME Console 51.0's
      src/icons/scalable/status/; the theme switcher's check mark and the
      drop's emblem are not ported with what used them. -->

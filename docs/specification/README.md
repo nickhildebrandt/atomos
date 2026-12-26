@@ -35,7 +35,7 @@ source that owes them named in the inventory.
 | LOGIN | Login: who may log in, by which factor -- the login daemon, the greeter and the lock screen, PAM, the password policy, polkit's authentication, SSH | `REQ-LOGIN-<n>` | [login.md](login.md) | `atomos-login`, `atomos-password-policy`, `atomos-polkit-agent`, `atomos-polkit-agent-model`, `atomos-brake`; `crates/atomos-modules/src/ssh.rs` |
 | PERM | Permissions: accounts, groups and service users, the owners and modes of what an image ships, capabilities, polkit rules, D-Bus policy, portals' grants, a caller judged by its pidfd, devices | `REQ-PERM-<n>` | [permissions.md](permissions.md) | `atomos-peer`, `atomos-portal`, `atomos-confinement`, `atomos-wake`, `atomos-search-feed`; `crates/atomos-modules/src/users.rs`, `crates/atomos-modules/src/account.rs` |
 | FIREWALL | The firewall: the ruleset, the XDP ingress, reputation lists, rate limits, isolation between networks, the administrators' way in | `REQ-FIREWALL-<n>` | [firewall.md](firewall.md) | `atomos-ingress`; `crates/atomos-modules/src/firewall/mod.rs`, `crates/atomos-config/src/filtering.rs`, `crates/atomos-config/src/openings.rs` |
-| CI | The CI: its driver, stages, jobs and verdicts, the repository's rules, coverage, fuzzing, the gates | `REQ-CI-<n>` | [ci.md](ci.md) | `atomos-ci`, `atomos-conformance`, `atomos-xtask`; `ci/` |
+| CI | The CI: its driver, stages, jobs and verdicts, the repository's rules, coverage, fuzzing, the gates | `REQ-CI-<n>` | [ci.md](ci.md) | `atomos-ci`, `atomos-conformance`, `atomos-xtask`, `atomos-diff`; `ci/` |
 | SEC | Hardening of services and the kernel: systemd's sandboxing, AppArmor, exposure | `REQ-SEC-<n>` | [security.md](security.md) | `crates/atomos-modules/src/hardening.rs` |
 | DEP | Dependencies, licences and the supply chain | `REQ-DEP-<n>` | [dependencies.md](dependencies.md) | `atomos-ci` |
 | PERIPHERAL | Devices admitted to their drivers | `REQ-PERIPHERAL-<n>` | [peripherals.md](peripherals.md) | `atomos-init`, `atomos-hotplug` |
@@ -292,6 +292,10 @@ at the rates that measurement assumes.
 | crates/atomos-cbor/src/read.rs | critical | [0322](../decisions/0322-cbor-read-and-written-once.md); REQ-CBOR-1; REQ-CBOR-2; REQ-CBOR-3; REQ-CBOR-4; REQ-CBOR-5; REQ-CBOR-6; REQ-CBOR-10 | the reader of what an authenticator or a peer sends; a fault takes a forged or malformed item |
 | crates/atomos-cbor/src/value.rs | critical | [0322](../decisions/0322-cbor-read-and-written-once.md); REQ-CBOR-1; REQ-CBOR-5 | the value and its order; a fault equates two different values |
 | crates/atomos-cbor/src/write.rs | critical | [0322](../decisions/0322-cbor-read-and-written-once.md); REQ-CBOR-8; REQ-CBOR-9 | the writer of the evidence atomos signs; a fault signs other bytes than the value |
+| crates/atomos-diff/ | major | [0387](../decisions/0387-one-difference-of-sequences-atomos-diff.md) | the one difference of sequences; its critical module is named |
+| crates/atomos-diff/src/lib.rs | major | [0387](../decisions/0387-one-difference-of-sequences-atomos-diff.md) | declares the modules |
+| crates/atomos-diff/src/matched.rs | critical | [0387](../decisions/0387-one-difference-of-sequences-atomos-diff.md); REQ-CI-509; REQ-CI-510; REQ-CI-511 | the alignment a fold's merge rests on; a fault loses a deletion or a row silently |
+| crates/atomos-diff/src/unified.rs | major | [0387](../decisions/0387-one-difference-of-sequences-atomos-diff.md); CONTRIBUTING §5d | a golden file's difference as `diff -u` writes it; a fault shows a reviewer another change than the one made |
 | crates/atomos-ci/ | major | [0200](../decisions/0200-the-ci-in-rust.md); CONTRIBUTING §10 | the CI's driver; scheduling, machine measurement and the host's tools fail a run visibly |
 | crates/atomos-ci/src/adopted.rs | major | REQ-CI-542 | adopted code's record judged offline; an upstream fix missed shows when the watch fails |
 | crates/atomos-ci/src/allotment.rs | critical | [0200](../decisions/0200-the-ci-in-rust.md); REQ-CI-355; REQ-CI-356; REQ-CI-357 | the cores and memory the running jobs hold, and one build directory at a time; two builds into one directory would run tests against another build's binary |
@@ -308,7 +312,6 @@ at the rates that measurement assumes.
 | crates/atomos-ci/src/features.rs | critical | CONTRIBUTING §13 | the features cargo resolves, written down and checked; a feature missed leaves its change out of a cache epoch |
 | crates/atomos-ci/src/fold/ | critical | [0252](../decisions/0252-folding-a-batch-three-way.md) | merges and checks a batch's rows, locks and counts three-way; a wrong merge silently loses a deletion or a row from the repository |
 | crates/atomos-ci/src/fold/check.rs | critical | REQ-CI-512; REQ-CI-513; REQ-CI-514; REQ-CI-515 | the check after every pick, a gate |
-| crates/atomos-ci/src/fold/diff.rs | critical | REQ-CI-509; REQ-CI-510; REQ-CI-511 | the alignment the merge rests on |
 | crates/atomos-ci/src/fold/locks.rs | critical | REQ-CI-511 | a Cargo lock merged; a dependency lost silently |
 | crates/atomos-ci/src/fold/merge.rs | critical | REQ-CI-509; REQ-CI-510; REQ-CI-511 | the three-way merge every fold makes; a lost deletion lands silently |
 | crates/atomos-ci/src/fold/mod.rs | critical | REQ-CI-507; REQ-CI-508 | what a fold writes and stages onto the batch |
@@ -645,6 +648,7 @@ at the rates that measurement assumes.
 | crates/atomos-conformance/src/accuracy.rs | critical | CONTRIBUTING §7 "The accuracy statement"; M12.92 | the rule that every rounded result states its accuracy and an unbounded one stays listed; a false pass lets a function lose its bound unseen |
 | crates/atomos-conformance/src/attributes.rs | critical | CONTRIBUTING §5d; REQ-CI-32; REQ-CI-33 | the rules of suppressions' reasons and of the attributes and macros that hide nothing; a false pass lets a suppression without a reason through |
 | crates/atomos-conformance/src/binaries.rs | critical | CONTRIBUTING §10; REQ-CI-52 | the rule that a test starts its crate's binaries as cargo built them; a false pass lets a test run a stale binary |
+| crates/atomos-conformance/src/blessing.rs | critical | CONTRIBUTING §5d rule 32; REQ-CI-797 | the rule that a golden is compared and written by atomos_testkit::golden alone; a false pass lets a test keep a golden no blessing writes or compare it its own way |
 | crates/atomos-conformance/src/catalogue.rs | critical | CONTRIBUTING §13; M3.165 | the rule that the behaviour catalogue is of the locked archive state; a false pass lets the gate pass a stale catalogue |
 | crates/atomos-conformance/src/change.rs | critical | CONTRIBUTING §10; REQ-CI-24 | the rules over a change against its base; a misread base lets the gate pass what the change broke |
 | crates/atomos-conformance/src/commits.rs | critical | CONTRIBUTING §9; REQ-CI-23 | what the commit stage says of a message; a false pass lets the gate pass a message the rules refuse |
@@ -794,6 +798,7 @@ at the rates that measurement assumes.
 | crates/atomos-desktop-testkit/ | major | [0259](../decisions/0259-the-test-strategy-requirements-traced-designed-judged.md); CONTRIBUTING §7 | the desktop's test harness and the rulebook's holds every app's window tests call |
 | crates/atomos-desktop-testkit/src/accessibility.rs | major | [0259](../decisions/0259-the-test-strategy-requirements-traced-designed-judged.md); CONTRIBUTING §7 | reads a window's accessibility tree for the tests' assertions |
 | crates/atomos-desktop-testkit/src/activation.rs | minor | [0259](../decisions/0259-the-test-strategy-requirements-traced-designed-judged.md); CONTRIBUTING §7 | a fake app reached by D-Bus activation, test plumbing |
+| crates/atomos-desktop-testkit/src/compiled.rs | major | [0109](../decisions/0109-an-app-s-own-icons-and-sounds-are-a-compiled-gresource.md); CONTRIBUTING §5d | an app's compiled schema and resource bundle held to GLib's compilers, and blessed by them |
 | crates/atomos-desktop-testkit/src/conformance.rs | major | [0259](../decisions/0259-the-test-strategy-requirements-traced-designed-judged.md); CONTRIBUTING §7; [0104](../decisions/0104-gtk-4-and-libadwaita-through-gtk-rs.md); [0259](../decisions/0259-the-test-strategy-requirements-traced-designed-judged.md), amended 2026-12-23 | major by 0259 section 6 as amended 2026-12-23 (a test's verdict, which the CI's critical gates hold): holds an app to the rulebook's interaction patterns, the call the contract stage requires of every app's tests; a false pass lets every app pass the gate |
 | crates/atomos-desktop-testkit/src/display.rs | minor | [0259](../decisions/0259-the-test-strategy-requirements-traced-designed-judged.md); CONTRIBUTING §7 | the headless Weston display and private session bus, test plumbing |
 | crates/atomos-desktop-testkit/src/harness.rs | major | [0259](../decisions/0259-the-test-strategy-requirements-traced-designed-judged.md); CONTRIBUTING §7; [0259](../decisions/0259-the-test-strategy-requirements-traced-designed-judged.md), amended 2026-12-23 | major by 0259 section 6 as amended 2026-12-23 (a test's verdict, which the CI's critical gates hold): runs the window tests in a child process and reports their outcome; a lost failure passes the stage |
@@ -1805,7 +1810,7 @@ at the rates that measurement assumes.
 | crates/atomos-testkit/src/evidence.rs | minor | M0.268 | a QEMU test's phases and what its machines said, kept whether it passed or failed |
 | crates/atomos-testkit/src/executable.rs | minor | CONTRIBUTING §7 | an executable a test puts in place |
 | crates/atomos-testkit/src/floats.rs | minor | CONTRIBUTING §5d | a float drawn from a range in a property test, an integer scaled onto it |
-| crates/atomos-testkit/src/golden.rs | critical | CONTRIBUTING §5d; M0.242 | the one reading of `ATOMOS_BLESS`; a misread blesses a golden where a test must compare, and the test passes what it should fail |
+| crates/atomos-testkit/src/golden.rs | critical | CONTRIBUTING §5d; M0.242 | the one reading of `ATOMOS_BLESS` and the one compare-or-bless of every golden file; a misread or a wrong comparison blesses a golden where a test must compare, and the test passes what it should fail |
 | crates/atomos-testkit/src/heard.rs | minor | CONTRIBUTING §7 | the log a test listens to |
 | crates/atomos-testkit/src/hosted.rs | minor | CONTRIBUTING §7 | files hosted on the loopback as a mirror |
 | crates/atomos-testkit/src/ipp.rs | minor | CONTRIBUTING §7 | a printer in a test's process |

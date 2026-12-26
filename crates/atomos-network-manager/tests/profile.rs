@@ -76,22 +76,19 @@ fn wireguard() -> Profile {
     }
 }
 
-/// The golden file `name` of the profiles: what `made` writes. Written
-/// with `ATOMOS_BLESS=1`; the fuzz target's seed of the same name is the
-/// same file.
+/// The golden file `name` of the profiles: what `made` writes, read back
+/// as `made`. Written with `ATOMOS_BLESS=1`; the fuzz target's seed of the
+/// same name is the same file.
 fn golden(name: &str, made: &Profile) {
     let root = env!("CARGO_MANIFEST_DIR");
-    let path = format!("{root}/tests/fixtures/profiles/{name}");
-    let seed = format!("{root}/../../fuzz/corpus/read_profile/{name}");
-    let written = String::from_utf8(made.json().expose_secret().clone()).expect("text");
-    if atomos_testkit::golden::Mode::asked().blesses() {
-        std::fs::write(&path, &written).expect("the golden written");
-        std::fs::write(&seed, &written).expect("the seed written");
-    }
-    let kept = std::fs::read_to_string(&path).expect("the golden");
-    assert_eq!(kept, written, "{name}: bless it with ATOMOS_BLESS=1");
-    assert_eq!(std::fs::read_to_string(&seed).expect("the seed"), written);
-    assert_eq!(read(kept.as_bytes()).expect("the golden read"), *made);
+    let json = made.json();
+    let written = json.expose_secret();
+    atomos_testkit::golden::held(format!("{root}/tests/fixtures/profiles/{name}"), written);
+    atomos_testkit::golden::held(
+        format!("{root}/../../fuzz/corpus/read_profile/{name}"),
+        written,
+    );
+    assert_eq!(read(written).expect("the golden read"), *made);
 }
 
 #[test]

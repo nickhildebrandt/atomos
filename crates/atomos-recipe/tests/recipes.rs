@@ -15,6 +15,7 @@ use atomos_recipe::profile::{BuildProfile, Language, PROFILE};
 use atomos_recipe::reason::Reason;
 use atomos_recipe::value::{Moment, Version};
 use atomos_recipe::{Inputs, Line, Recipe, read};
+use atomos_testkit::golden;
 use proptest::prelude::*;
 
 /// The crate's directory.
@@ -26,26 +27,6 @@ fn recipe(name: &str) -> Recipe {
         .into_iter()
         .find(|recipe| recipe.name.as_str() == name)
         .expect("the recipe")
-}
-
-/// Whether the file at `path` is `text`, writing it under `ATOMOS_BLESS=1`.
-fn blessed(path: &std::path::Path, text: &str) {
-    if atomos_testkit::golden::Mode::asked().blesses() {
-        std::fs::create_dir_all(path.parent().expect("a directory")).expect("its directory");
-        std::fs::write(path, text).expect("written");
-    }
-    let kept = std::fs::read_to_string(path).unwrap_or_else(|error| {
-        panic!(
-            "{} could not be read; ATOMOS_BLESS=1 writes it: {}",
-            path.display(),
-            atomos_error::said(&error)
-        )
-    });
-    assert!(
-        kept == text,
-        "{} is other than what is made now; ATOMOS_BLESS=1 writes it again",
-        path.display()
-    );
 }
 
 /// Requirement: the base line is exactly its data files, each a recipe
@@ -125,8 +106,8 @@ fn the_plans_of_the_line_are_the_reviewed_ones() {
         }
         text.push_str(&plan(&recipe, &BASE).to_string());
     }
-    blessed(
-        &std::path::Path::new(HERE).join("tests/fixtures/plans/plans.txt"),
+    golden::held(
+        std::path::Path::new(HERE).join("tests/fixtures/plans/plans.txt"),
         &text,
     );
 }
@@ -143,7 +124,7 @@ fn the_fuzz_target_s_seeds_are_the_line_s_recipes() {
         let text =
             std::fs::read_to_string(std::path::Path::new(HERE).join("data/recipes").join(&file))
                 .expect("the recipe");
-        blessed(&corpus.join(&file), &text);
+        golden::held(corpus.join(&file), &text);
     }
 }
 

@@ -12,8 +12,8 @@ use atomos_image_viewer_model::geometry::Orientation;
 use atomos_image_viewer_model::picture::Picture;
 use atomos_image_viewer_model::style::{Applied, Builtin};
 
-use common::golden::compare;
 use common::photo::{PUPILS, source, whole};
+use common::{golden, png};
 
 /// The photograph's size in the goldens.
 const SIZE: (u32, u32) = (96, 64);
@@ -273,7 +273,12 @@ fn every_adjustment_matches_its_golden_picture() {
         "every built-in style has its golden"
     );
     for (name, edit) in &adjustments {
-        compare("adjustments", name, &rendered(edit, 1.0));
+        let picture = rendered(edit, 1.0);
+        atomos_testkit::golden::held_by(
+            golden::path("adjustments", name),
+            png::written(&picture),
+            |kept| Some(golden::judged(&picture, kept)),
+        );
     }
 }
 
@@ -287,5 +292,10 @@ fn every_adjustment_changes_the_picture_but_the_neutral_one() {
 
 #[test]
 fn the_proxy_of_the_combined_edit_matches_its_golden_picture() {
-    compare("adjustments", "combined-proxy", &rendered(&combined(), 0.5));
+    let picture = rendered(&combined(), 0.5);
+    atomos_testkit::golden::held_by(
+        golden::path("adjustments", "combined-proxy"),
+        png::written(&picture),
+        |kept| Some(golden::judged(&picture, kept)),
+    );
 }
