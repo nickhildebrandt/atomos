@@ -713,7 +713,8 @@ fn who(out: &mut String, service: &Service) {
         User::Root(case) => {
             let _ = writeln!(out, "# As root (§12b): this unit {}.", case.because());
             let _ = writeln!(out, "User=root");
-            let _ = writeln!(out, "Group=root");
+            let group = service.program.peer_group.as_deref().unwrap_or("root");
+            let _ = writeln!(out, "Group={group}");
             match case.shares_processes() {
                 // Among the machine's processes, and why, where the build's
                 // audit reads it.
