@@ -24,7 +24,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use atomos_qemu::machine::Display;
-use atomos_testkit::qemu::{Machine, Workspace, plain};
+use atomos_testkit::qemu::{ClaimsTold, Machine, Workspace, plain};
 use atomos_testkit::served::Served;
 use atomos_testkit::timeout::Timeout;
 
@@ -64,6 +64,9 @@ pub(crate) struct Kiosk {
     root: PathBuf,
     /// Where its files are.
     at: PathBuf,
+    /// The proof that the machine's claims were told before the value was
+    /// made, as one of them restarts the session: held, never read.
+    _told: ClaimsTold,
 }
 
 impl Kiosk {
@@ -116,12 +119,8 @@ pub(crate) fn a_kiosk_to_log_in_to(workspace: &Workspace) -> Kiosk {
     let (machine, port) = with_ssh_forwarded(|intranet| {
         kiosk_world::the_kiosk_started((at, &world_at), &disk, Display::for_screen(true), intranet)
     });
-    let said = plain(&machine.until(
-        &["TESTD summary", "Reached target multi-user.target"],
-        Timeout::Boot.duration(),
-    ));
-    it_handed_over(&said);
-
+    let told = machine.claims_told();
+    it_handed_over(&plain(told.said()));
     let kiosk = Kiosk {
         machine,
         _world: world,
@@ -129,6 +128,7 @@ pub(crate) fn a_kiosk_to_log_in_to(workspace: &Workspace) -> Kiosk {
         port,
         root: at.join("keys/ssh-root"),
         at: kiosk_at.clone(),
+        _told: told,
     };
     let until = std::time::Instant::now() + Timeout::Boot.duration();
     while !logged_in_as("root", kiosk.port, &kiosk.root, "true").0 {
