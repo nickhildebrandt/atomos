@@ -62,11 +62,17 @@ on one socket, `/run/systemd/userdb/io.systemd.Multiplexer`, started by it.
 Every image has it, router and gateway alike (decision 0317 point 6).
 Debian's script enables its socket, which the build takes
 back from every package; this module enables it itself, so the image names
-who enabled it. The package links a fragment into `/etc/ssh/sshd_config.d`
-that would have `sshd` ask the database for keys as root; where the image
-has SSH, the [`ssh`](ssh.md) module's own fragment, read first, says
-`AuthorizedKeysCommand none`, and the account's one file of keys stays the
-one (a line of the SSH policy `ssh:policy` holds the running server to).
+who enabled it. The package also lays a fragment for `sshd` that has it ask
+the database for keys as root (`AuthorizedKeysCommand userdbctl
+ssh-authorized-keys`, `AuthorizedKeysCommandUser root`): its file under
+`/usr/lib/systemd/sshd_config.d`, a link to it in `/etc/ssh/sshd_config.d`,
+and a line of `tmpfiles.d` that lays the link again at every boot. This
+module takes all three out, and the account's one file of keys stays the
+one, with nothing to override: OpenSSH 10.0 keeps `AuthorizedKeysCommand
+none` as the command `none` and tries to run it at every key the file does
+not hold, saying an error each time. `ssh:policy` holds the running server
+to asking no program (`authorizedkeyscommand none` and
+`authorizedkeyscommanduser none` in `sshd -T`).
 
 ## Tests
 
