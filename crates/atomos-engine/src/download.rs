@@ -31,7 +31,7 @@
 //! ([`crate::lock::held`]), and says what it added, as it says the packages.
 
 use std::collections::BTreeMap;
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
 use atomos_config::schema::Config;
 use atomos_modulekit::download::{Pin, Wanted};
@@ -302,6 +302,30 @@ fn taken(
                 wanted.name
             )))
         }
+    }
+}
+
+/// The longest pinning `wanted` takes, the stage that pins it given as
+/// much ([`crate::progress`]): the longest the fetcher takes for a file of
+/// its most bytes, all its attempts together
+/// ([`atomos_oci::fetch::Settings::longest`], the one floor of speed both
+/// share) -- and, for a download that names the month, the month before's
+/// request, asked only once this month's answered that it is not there: an
+/// answer without a body, and one request lost before it
+/// ([`atomos_oci::fetch::Settings::answered`],
+/// [`atomos_oci::fetch::Settings::unanswered`]). Each fetch ends by its own
+/// longest, so a build that cannot have the file says the fetcher's reason,
+/// never the stage's limit -- save where this month's 404 came only after
+/// more than one request was lost, which the stage does not wait out.
+pub(crate) fn within(wanted: &Wanted) -> Duration {
+    let settings = atomos_oci::fetch::Settings::default();
+    let whole = settings.longest(wanted.most);
+    if wanted.monthly() {
+        whole
+            .saturating_add(settings.unanswered())
+            .saturating_add(settings.answered())
+    } else {
+        whole
     }
 }
 

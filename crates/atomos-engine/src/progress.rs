@@ -52,9 +52,8 @@ mod limits {
     pub(super) const INDEXES: Limit = Limit::minutes(2);
     /// One package of about a mebibyte.
     pub(super) const RESCUE: Limit = Limit::seconds(30);
-    /// The downloads the steps want, asked for or fetched: besides, the
-    /// most bytes each may be at one mebibyte a second, twice, for the month
-    /// before (see [`super::Stages::of`]).
+    /// The downloads the steps want, asked for or fetched: besides, what
+    /// each one's fetches take at the longest ([`crate::download::within`]).
     pub(super) const DOWNLOADS: Limit = Limit::seconds(30);
     /// The kernel taken out of the tree.
     pub(super) const KERNEL: Limit = Limit::seconds(30);
@@ -218,18 +217,21 @@ pub(crate) struct At {
 
 /// The phase that pins the downloads `plan`'s steps want, where they want
 /// any: its name, naming them, and its limit -- besides the phase's own,
-/// the most bytes each may be at one mebibyte a second, twice.
+/// what each download's fetches take at the longest ([`crate::download::within`]).
 fn pinned(plan: &Plan) -> Option<(String, Limit)> {
     let wanted = plan.downloads();
     (!wanted.is_empty()).then(|| {
         let names: Vec<&str> = wanted.iter().map(|(wanted, _)| wanted.name).collect();
-        let bytes: u64 = wanted
+        let fetching = wanted
             .iter()
-            .map(|(wanted, _)| wanted.most.saturating_mul(2))
-            .fold(0, u64::saturating_add);
+            .map(|(wanted, _)| crate::download::within(wanted))
+            .fold(
+                std::time::Duration::ZERO,
+                std::time::Duration::saturating_add,
+            );
         (
             format!("Pin downloads: {}", names.join(", ")),
-            limits::DOWNLOADS.and(std::time::Duration::from_secs(bytes.div_ceil(1 << 20))),
+            limits::DOWNLOADS.and(fetching),
         )
     })
 }
@@ -516,6 +518,47 @@ mod tests {
             ]
         );
         assert_eq!(unanswered, seconds(71), "the fetcher's own patience");
+    }
+
+    /// A download's address that names the month, and one that names none.
+    const MONTHLY: &str = "https://example.org/countries-{month}.csv.gz";
+    const UNDATED: &str = "https://example.org/countries.csv.gz";
+
+    proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+
+        /// Whatever size a module asks a download to be at most, and
+        /// whether its address names the month: the phase that pins it
+        /// allows the fetcher's whole fetch of it, all its attempts
+        /// (`Settings::longest`), and the month before's request, one lost
+        /// before it --
+        /// so a download that cannot be had is said by the fetcher's reason,
+        /// never by the phase's limit. Until 2026-12-26 the phase allowed
+        /// two seconds a mebibyte while the fetcher waited a body out at 128
+        /// KiB a second: db-ip's 64 MiB at most, 158 s against 512 s an
+        /// attempt.
+        #[test]
+        fn the_phase_that_pins_downloads_outlasts_every_fetch_of_them(
+            most in proptest::prelude::any::<u64>(),
+            monthly in proptest::prelude::any::<bool>(),
+        ) {
+            let wanted = atomos_modulekit::download::Wanted {
+                name: "countries",
+                template: if monthly { MONTHLY } else { UNDATED },
+                most,
+                sha256: None,
+            };
+            let settings = atomos_oci::fetch::Settings::default();
+            let asked_before = if monthly {
+                settings.unanswered().saturating_add(settings.answered())
+            } else {
+                Duration::ZERO
+            };
+            proptest::prop_assert!(
+                crate::download::within(&wanted)
+                    >= settings.longest(most).saturating_add(asked_before)
+            );
+        }
     }
 
     #[test]
