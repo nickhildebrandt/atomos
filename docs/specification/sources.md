@@ -2289,6 +2289,8 @@ entered by the block that adds it.
 | M23.21 | - | in force | owed: STORAGE |
 | M23.22 | amended 2026-12-20 | in force | owed: DOCS, STORAGE |
 | M23.23 | - | in force | none: measurements that set the sidecar's limits and inform the owner's choices |
+| M24.66 | - | in force | REQ-BUILD-719; owed: BUILD |
+| M24.84 | - | in force | REQ-BUILD-719 |
 
 ## Paragraphs of CONTRIBUTING
 
