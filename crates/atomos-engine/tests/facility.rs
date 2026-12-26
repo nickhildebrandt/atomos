@@ -886,7 +886,7 @@ impl atomos_modulekit::module::Legacy for Recipe {
 
     #[expect(
         clippy::disallowed_methods,
-        reason = "the step that builds as a recipe does runs the dpkg step, a recipe and the facility's question (§7a rule 17)"
+        reason = "the step that builds as a recipe does runs the dpkg step and a recipe (§7a rule 17)"
     )]
     fn run(
         &self,
@@ -972,11 +972,6 @@ impl atomos_modulekit::module::Legacy for Recipe {
         }
         .build(facility, &recipe)
         .expect("built");
-        // And the one question, in an environment of its own.
-        let mut environment = atomos_modulekit::facility::Environment::new();
-        atomos_modulekit::recipes::Question::UserIds
-            .asked(facility, &mut environment)
-            .expect("asked");
         let environment = facility.environment();
         environment.fetch(&[]).expect("nothing to fetch");
         environment.running(&mut |_| {});

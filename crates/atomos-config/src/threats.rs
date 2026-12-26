@@ -25,8 +25,8 @@
 //!   HTTPS -- the register of its policies, `atomos_https::policy::ALL`:
 //!   the scanner's sources, MET's forecasts, the central bank's rates;
 //!   every base the build's own code fetches below,
-//!   `atomos_oci::bases::ALL`: Debian's archive and its history, the Rust
-//!   project's releases, crates.io's crates -- and the hosts the build and
+//!   `atomos_oci::bases::ALL`: Debian's archive and its history, and
+//!   crates.io's crates -- and the hosts the build and
 //!   the certificate checks reach by what their data names alone
 //!   ([`REACHED`]): the downloads a recipe pins, the certificate
 //!   authorities' issuance and revocation.

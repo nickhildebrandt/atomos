@@ -44,14 +44,11 @@
 //!   tree holds runs from its path in the tree, with the arguments the
 //!   type fixes, and a path none of those that ran declares stops the
 //!   build;
-//! - the facility's `run`, `ask` and `build`, called by the closed list of
-//!   recipes alone ([`crate::recipes`]): the commands each writes there --
-//!   `run` and `ask` in an [`Environment`](crate::facility::Environment), a
-//!   type the image is not, which stops a mistake, not a swap: its tree is
-//!   handed out mutably, so a granted file could exchange it for the
-//!   image's; `build` over a recipe's root, read-only, the tree a build runs
-//!   in and never what it runs ([`crate::facility::Recipe`]), its answer a
-//!   tree of its own that the step which asked places.
+//! - the facility's `build`, called by the closed list of recipes alone
+//!   ([`crate::recipes`]): the commands each writes there, over a recipe's
+//!   root, read-only, the tree a build runs in and never what it runs
+//!   ([`crate::facility::Recipe`]), its answer a tree of its own that the
+//!   step which asked places.
 //!
 //! A module calls none of the doors -- each is `pub(crate)`, so a call from
 //! another crate does not compile (the doc tests on [`Grant`] and

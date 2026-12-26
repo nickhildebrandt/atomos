@@ -13,15 +13,11 @@
 //! unsigned; a `channel` that is the name of a custom toolchain, which a
 //! machine may have linked to any directory; `stable` or `nightly`, which
 //! move under it. So the repository's pin may say what it uses and nothing
-//! else, and both of its readers read it here:
-//!
-//! - the `deps` stage of the CI's driver writes the pin the index holds
-//!   beside the files Cargo and the tools read, where rustup chooses the
-//!   cargo of every job by it, and holds it to this reader before any job
-//!   starts a program (`atomos-ci`, decisions 0149 and 0200);
-//! - the build of the image programs fetches the release the pin names
-//!   from the Rust project, held to its release key, and runs nothing of
-//!   rustup's (`atomos-engine`, decision 0045).
+//! else, and its reader reads it here: the `deps` stage of the CI's driver
+//! writes the pin the index holds beside the files Cargo and the tools read,
+//! where rustup chooses the cargo of every job by it, and holds it to this
+//! reader before any job starts a program (`atomos-ci`, decisions 0149 and
+//! 0200).
 //!
 //! What it reads is an allow-list, line by line -- every line one this
 //! reader knows, in the one spelling the repository writes it, each said
