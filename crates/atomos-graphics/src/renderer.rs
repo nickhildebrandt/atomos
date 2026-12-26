@@ -43,6 +43,9 @@ pub(crate) struct Context {
     /// another thread, or lost with the GPU: it is neither kept again nor
     /// destroyed (GR-14), but left.
     poisoned: Cell<bool>,
+    /// Whether a texture of the context was deleted since a frame last let
+    /// the driver go of what it held ([`Frame::finish`]).
+    deleted: Cell<bool>,
 }
 
 impl Context {
@@ -52,6 +55,7 @@ impl Context {
             display: Rc::clone(&display.inner),
             handle,
             poisoned: Cell::new(false),
+            deleted: Cell::new(false),
         }
     }
 
@@ -788,6 +792,7 @@ impl Drop for Texture {
         in_context(&self.context.current(None), || {
             raw::delete_texture(self.name);
         });
+        self.context.deleted.set(true);
     }
 }
 
@@ -1036,9 +1041,47 @@ impl<'r> Frame<'r> {
     /// made current, or GL's error, as [`Operation::Draw`]'s.
     pub fn finish(mut self) -> Result<(), Error> {
         if self.ready(None, "") {
+            if self.renderer.context.deleted.take() {
+                self.let_go();
+            }
             return checked(Operation::Draw);
         }
         self.failed.take().map_or(Ok(()), Err)
+    }
+
+    /// One draw of no area by the textured program, after a texture of the
+    /// renderer's was deleted: no pixel changes, and the GL driver lets go
+    /// of the deleted texture's storage, which it keeps until its next
+    /// draw that samples. `glDeleteTextures` unbinds the texture and only
+    /// marks the state changed (Mesa 25.0.7, `src/mesa/main/texobj.c`,
+    /// `delete_textures`, lines 1550 and 1569); the driver's bound sampler
+    /// views, which hold the storage, are replaced only as a draw of a
+    /// program that samples validates its state
+    /// (`src/mesa/state_tracker/st_atom_texture.c`, `update_textures`,
+    /// lines 291 to 307) -- Mesa's state tracker, so every Gallium driver
+    /// holds it: llvmpipe (`lp_state_sampler.c`, lines 168 to 180), Intel's
+    /// iris (`iris_state.c`, lines 3529 to 3536) and AMD's radeonsi
+    /// (`si_descriptors.c`, lines 505 to 508). A clear is no draw, and a
+    /// draw of the solid program samples nothing, so neither lets go: the
+    /// frame that clears the place of a window whose client is gone left
+    /// its pixels held until something sampled was drawn -- the bar's
+    /// clock, a minute on (desktop-quality ST-5's release; the crash cycle
+    /// of M22.32). The draw is made at the end of the first frame after a
+    /// deletion, never in a frame of its own: where no frame follows, the
+    /// storage waits for the next one.
+    fn let_go(&self) {
+        let program = &self.renderer.textured;
+        raw::use_program(program.name);
+        self.place(
+            program,
+            Rect {
+                x: 0,
+                y: 0,
+                width: 0,
+                height: 0,
+            },
+        );
+        raw::draw_quad();
     }
 
     /// The uniforms that place a quad at `destination`.
