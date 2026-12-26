@@ -383,14 +383,27 @@ fn reporter() -> Service {
 /// `atomos-trial-generator` and its drop-in for a unit that stops the
 /// machine, a version that never completes a boot runs out of tries
 /// (decision 0067).
+///
+/// Ordered after `sysinit.target` and `basic.target`, as systemd's default
+/// dependencies order a service, but requiring neither: a check that fails
+/// before `sysinit.target` is reached -- `nftables.service`, which the
+/// target wants -- starts this unit by its `OnFailure=` while the target's
+/// start is still queued, and a requirement on the target would add the
+/// target's start, and with it every unit it wants, to that transaction
+/// again: the failed check started anew, failing and starting this unit
+/// again, until its start limit. A check's first verdict stands, and its
+/// one start is its only one.
 fn fallback() -> Service {
-    deciding_a_restart(
+    let mut service = deciding_a_restart(
         of_root(
             FALLBACK,
             "Start a version on trial again whose boot did not complete",
         )
         .running(&[PROGRAM, "trial"]),
-    )
+    );
+    service.early = true;
+    service.after = vec!["sysinit.target".to_owned(), "basic.target".to_owned()];
+    service
 }
 
 /// What the minimum's units share (decision 0078): the TPM's, their
@@ -1285,6 +1298,19 @@ mod tests {
             "{fallback}"
         );
         assert_eq!(listed(&fallback, "OnSuccess"), [REBOOT]);
+        // Ordered as a service's default dependencies order it, and
+        // requiring no target, so that starting it adds no target's wants
+        // to the transaction: a check that failed before `sysinit.target`
+        // is not started again by its own `OnFailure=`.
+        assert!(has(&fallback, "DefaultDependencies=no"), "{fallback}");
+        assert_eq!(
+            listed(&fallback, "After"),
+            ["sysinit.target", "basic.target"]
+        );
+        assert!(listed(&fallback, "Requires").is_empty(), "{fallback}");
+        assert!(listed(&fallback, "Wants").is_empty(), "{fallback}");
+        assert_eq!(listed(&fallback, "Conflicts"), ["shutdown.target"]);
+        assert_eq!(listed(&fallback, "Before"), ["shutdown.target"]);
         for line in [
             "Type=oneshot",
             "RuntimeDirectory=atomos-update-restart",

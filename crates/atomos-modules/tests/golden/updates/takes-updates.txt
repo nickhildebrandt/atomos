@@ -137,7 +137,11 @@ DevicePolicy=closed
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
 Description=Start a version on trial again whose boot did not complete
+DefaultDependencies=no
 OnSuccess=atomos-update-reboot.service
+Conflicts=shutdown.target
+After=sysinit.target basic.target
+Before=shutdown.target
 
 [Service]
 Type=oneshot
