@@ -23,7 +23,7 @@
 //! | an entry that keeps a workload's data -- a database cluster, a database, a key-value store, a bucket, a volume -- the running image keeps and the publish does not | deletions | counted: the version without it withdraws the object that holds its data (roadmap M5.87) |
 //!
 //! Each act is weighed by how many objects it touches, and counted from the
-//! ledger on the ESP ([`crate::esp::LEDGER`]) -- the signer's and every
+//! ledger on the ESP ([`crate::ledger`]) -- the signer's and every
 //! signer's together -- against the lower of the limits the running image
 //! carries and those the publish declares, as of the least of the three
 //! clocks ([`atomos_brake::clock`]):
@@ -250,9 +250,12 @@ pub struct Blocked {
 /// Why the brake could not judge.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
+    /// The ESP could not be locked for the pass.
+    #[error("the ESP, locked for the brake's pass")]
+    Locked(#[from] crate::esp::Error),
     /// The ledger could not be read or kept.
     #[error("the brake's ledger on the ESP")]
-    Ledger(#[from] crate::esp::Error),
+    Ledger(#[from] crate::ledger::Error),
     /// A decision the ledger cannot write as it reads: nothing is kept.
     #[error("the brake's decision")]
     Recorded(#[from] atomos_brake::ledger::Error),
@@ -432,13 +435,10 @@ pub fn braked(
     let sensing = machine.reading(trusting.now);
     let anchor = machine.held();
     let now = sensing.now;
-    let (mut ledger, unread) = esp.ledger(now)?;
-    let keeping = Keeping {
-        esp: &esp,
-        length: ledger.length(),
+    let (mut ledger, unread, held) = crate::ledger::written(&machine.path(machine::ESP), now)?;
+    let mut keeping = Keeping {
+        held,
         anchor: anchor.as_ref().ok().copied(),
-        now,
-        ran: trusting.ran,
     };
     let kept = Kept {
         unread: unread.map(|error| atomos_error::said(&error)),
@@ -455,7 +455,7 @@ pub fn braked(
         .iter()
         .all(|outcome| outcome.as_ref().is_some_and(Outcome::done))
     {
-        keeping.keep(&mut ledger)?;
+        keeping.keep(&ledger)?;
         return Ok(Verdict::Passed(Passed {
             kept,
             ..Passed::default()
@@ -477,7 +477,7 @@ pub fn braked(
     let statement = (publish.statement, judgements.as_slice());
     if !blocking {
         record(&mut ledger, statement, &Decided::Done, now)?;
-        keeping.keep(&mut ledger)?;
+        keeping.keep(&ledger)?;
         return Ok(Verdict::Passed(Passed {
             judgements,
             approvers: None,
@@ -494,7 +494,7 @@ pub fn braked(
                 Decided::Planned(by)
             };
             record(&mut ledger, statement, &decided, now)?;
-            keeping.keep(&mut ledger)?;
+            keeping.keep(&ledger)?;
             return Ok(Verdict::Passed(Passed {
                 judgements,
                 approvers: Some(approvers),
@@ -507,7 +507,7 @@ pub fn braked(
     if !before {
         record(&mut ledger, statement, &Decided::Blocked, now)?;
     }
-    keeping.keep(&mut ledger)?;
+    keeping.keep(&ledger)?;
     Ok(Verdict::Blocked(Blocked {
         statement: publish.statement,
         judgements,
@@ -570,42 +570,25 @@ fn epochs(
     Ok(begun)
 }
 
-/// Where and how a pass keeps its ledger: on `esp`, where it changed
-/// since it had `length` entries, anchored as `anchor` says, compacted as
-/// of `now`, the publish of the version that `ran` carried.
-struct Keeping<'a> {
-    /// The ESP.
-    esp: &'a Esp,
-    /// How many entries the ledger had when it was read.
-    length: u64,
+/// Where and how a pass keeps its ledger: in its log, `held`, anchored as
+/// `anchor` says.
+struct Keeping {
+    /// The log, held by this pass.
+    held: crate::ledger::Held,
     /// What the TPM holds of the anchor, where it answered.
     anchor: Option<anchor::Reading>,
-    /// Now.
-    now: Reading,
-    /// The version that runs, where an update wrote it.
-    ran: Option<Ran<'a>>,
 }
 
-impl Keeping<'_> {
-    /// `ledger` kept on the ESP where it changed: compacted, and anchored as
-    /// [`anchor::recorded`] says -- one count above the counter's count in
+impl Keeping {
+    /// What `ledger` appended kept in its log, as one checkpoint anchored
+    /// as [`anchor::kept`] says -- one count above the counter's count in
     /// the TPM, what the unit raises it to before the next pass, or at
     /// [`anchor::BEGUN`] where the TPM holds none, which the unit begins;
-    /// nothing where the TPM did not answer.
-    fn keep(&self, ledger: &mut Ledger) -> Result<(), Error> {
-        if ledger.length() == self.length {
-            return Ok(());
-        }
-        ledger.compacted(&self.now, |acted| {
-            self.ran.is_some_and(|ran| {
-                acted.class == Class::Publications
-                    && acted.objects.iter().any(|object| object == ran.version)
-            })
-        })?;
-        if let Some(count) = anchor::recorded(self.anchor) {
-            ledger.append(self.now, Record::Anchored { count })?;
-        }
-        self.esp.keep_ledger(ledger)?;
+    /// the last anchor where the TPM did not answer -- and begun anew over
+    /// a log behind its counter, whose epoch the pass began. Nothing where
+    /// the pass appended nothing.
+    fn keep(&mut self, ledger: &Ledger) -> Result<(), Error> {
+        self.held.keep(ledger, self.anchor)?;
         Ok(())
     }
 }
@@ -776,13 +759,10 @@ fn offered(
 mod tests {
     use atomos_brake::class::Class;
     use atomos_brake::clock::{Boot, Reading};
-    use atomos_brake::ledger::{Acted, KEPT, Ledger, Outcome, Record};
+    use atomos_brake::ledger::{Acted, Outcome, Record};
     use atomos_ledger::anchor::{self, BEGUN};
 
-    use super::{Keeping, Ran};
-    use crate::esp::Esp;
-
-    const DAY: u64 = 86_400_000;
+    use super::Keeping;
 
     /// Requirement: decisions 0078 and 0098 -- the clock counts as set
     /// where the kernel says so by the time service's rule, and as not set
@@ -821,80 +801,54 @@ mod tests {
         })
     }
 
+    /// Verifies: REQ-UPDATE-101, REQ-UPDATE-107. Technique: state transition
+    /// over the counter's readings. Oracle: `atomos_ledger::anchor`'s
+    /// protocol.
+    ///
+    /// Decision 0307 -- a pass's entries are kept as one checkpoint, anchored
+    /// one count above the counter in the TPM, at the begin where it holds
+    /// none, the last anchor kept where it did not answer; a log behind its
+    /// counter only begun anew; nothing kept where nothing was appended.
     #[test]
-    fn a_full_ledger_is_kept_compacted_carrying_the_running_version_s_publish_and_anchored() {
+    fn a_pass_s_entries_are_kept_as_one_checkpoint_anchored_as_the_protocol_says() {
         let directory = tempfile::tempdir().expect("a directory");
-        let esp = Esp::at(directory.path());
-        let mut ledger = Ledger::default();
-        ledger
-            .append(at(0), published("20261201T0000Z", 1))
-            .expect("appended");
-        ledger
-            .append(at(1), published("20261202T0000Z", 2))
-            .expect("appended");
-        for n in 0..u64::try_from(KEPT).expect("small") {
+        let esp = directory.path();
+        let kept = |anchor, version: &str, statement| {
+            let (mut ledger, unread, held) = crate::ledger::written(esp, at(0)).expect("read");
+            assert!(unread.is_none());
             ledger
-                .append(at(2 + n), published("20261203T0000Z", 3))
+                .append(at(1), published(version, statement))
                 .expect("appended");
-        }
-        let now = at(2 * DAY);
-        let read = ledger.length();
-        ledger
-            .append(now, published("20261204T0000Z", 4))
-            .expect("appended");
-        let keeping = |anchor| Keeping {
-            esp: &esp,
-            length: read,
-            anchor,
-            now,
-            ran: Some(Ran {
-                version: "20261202T0000Z",
-                signer: "nick",
-            }),
+            let mut keeping = Keeping { held, anchor };
+            keeping.keep(&ledger).expect("kept");
+            crate::ledger::read(esp).expect("read").expect("a ledger")
         };
-        // Compacted: the publish of the version that runs carried forward,
-        // the one before it gone; and anchored one count above the TPM's.
-        let mut kept = ledger.clone();
-        keeping(Some(anchor::Reading::Counted(4)))
-            .keep(&mut kept)
-            .expect("kept");
-        let carried: Vec<&Acted> = kept
-            .entries()
-            .iter()
-            .filter_map(|entry| match &entry.record {
-                Record::Carried(acted) => Some(acted),
-                _ => None,
-            })
-            .collect();
-        assert_eq!(
-            carried
-                .iter()
-                .map(|acted| acted.objects[0].as_str())
-                .collect::<Vec<_>>(),
-            ["20261202T0000Z"]
-        );
-        assert!(kept.entries().len() <= KEPT + 2, "{}", kept.entries().len());
-        assert_eq!(kept.anchor(), Some(5));
-        let read_back = esp.read_ledger().expect("read").expect("a ledger");
-        assert_eq!(read_back, kept);
-        // No counter in the TPM: the ledger asks for it to be begun; the
-        // TPM unanswered: nothing anchored.
-        let mut begun = ledger.clone();
-        keeping(Some(anchor::Reading::Undefined))
-            .keep(&mut begun)
-            .expect("kept");
-        assert_eq!(begun.anchor(), Some(BEGUN));
-        let mut unanchored = ledger.clone();
-        keeping(None).keep(&mut unanchored).expect("kept");
-        assert_eq!(unanchored.anchor(), None);
-        // Nothing new since it was read: left as it is.
-        let mut unchanged = ledger.clone();
+        // No counter in the TPM: the ledger asks for it to be begun.
+        let begun = kept(Some(anchor::Reading::Undefined), "20261201T0000Z", 1);
+        assert_eq!((begun.length(), begun.anchor()), (1, Some(BEGUN)));
+        // Begun at 4: one count above.
+        let counted = kept(Some(anchor::Reading::Begun(4)), "20261202T0000Z", 2);
+        assert_eq!((counted.length(), counted.anchor()), (2, Some(5)));
+        // The TPM unanswered: the last anchor kept.
+        let unanswered = kept(None, "20261203T0000Z", 3);
+        assert_eq!((unanswered.length(), unanswered.anchor()), (3, Some(5)));
+        // The counter counted past the log -- a copy put back: the pass
+        // begins it anew, its epoch first, anchored above the counter.
+        let behind = kept(Some(anchor::Reading::Counted(9)), "20261204T0000Z", 4);
+        assert_eq!((behind.length(), behind.anchor()), (4, Some(10)));
+        // Nothing appended: nothing kept, the head as it was.
+        let (ledger, _, held) = crate::ledger::written(esp, at(0)).expect("read");
+        let before =
+            std::fs::read(esp.join(crate::ledger::LOG).join("checkpoint")).expect("a head");
         Keeping {
-            length: ledger.length(),
-            ..keeping(Some(anchor::Reading::Counted(4)))
+            held,
+            anchor: Some(anchor::Reading::Counted(10)),
         }
-        .keep(&mut unchanged)
+        .keep(&ledger)
         .expect("kept");
-        assert_eq!(unchanged, ledger);
+        assert_eq!(
+            std::fs::read(esp.join(crate::ledger::LOG).join("checkpoint")).expect("a head"),
+            before
+        );
     }
 }

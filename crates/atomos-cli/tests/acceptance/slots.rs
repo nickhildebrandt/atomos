@@ -2463,6 +2463,12 @@ pub(crate) fn co_signer_key(workspace: &Path) -> PathBuf {
 /// administrators more: grants the machine's velocity brake counts
 /// (decision 0097) as the second is pushed.
 pub(crate) fn updated_braked(at: &Path, braking: &Braking<'_>) -> Updated {
+    updated_braked_with(at, braking, "")
+}
+
+/// [`updated_braked`], the machine's file of the version installed ending
+/// in `added` as well: the operator's own tests it asks, say.
+pub(crate) fn updated_braked_with(at: &Path, braking: &Braking<'_>, added: &str) -> Updated {
     let (first, second) = (at.join("first"), at.join("second"));
     let [_, earlier, later] = versions();
     let quiet = Fitted {
@@ -2474,7 +2480,7 @@ pub(crate) fn updated_braked(at: &Path, braking: &Braking<'_>) -> Updated {
         granted: 0,
         ..*braking
     };
-    let (fitted, before) = version_built_braked(&first, "", (quiet, &earlier), &installed);
+    let (fitted, before) = version_built_braked(&first, added, (quiet, &earlier), &installed);
     one_project(&first, &second);
     let (tested, after) = version_built_braked(&second, AFTER, (quiet, &later), braking);
     let disk = laid(at, &first, (&fitted, &before), Size::Bytes512);

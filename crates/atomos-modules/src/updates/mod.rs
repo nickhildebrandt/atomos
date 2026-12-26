@@ -53,9 +53,9 @@
 
 use atomos_config::schema::Config;
 use atomos_config::schema::update::{
-    ADMINISTRATORS, BRAKE, ENTRIES, FLOOR, ON_TRIAL, PROGRAM, Published, RECEIVE_ACCOUNT, RECEIVER,
-    RECEIVER_KEY, RECEIVER_TABLE, RECOVERY, RESCUED_ON_TRIAL, SETTINGS, SLOT_LINKS, SLOT_RULES,
-    TRIAL_GENERATOR, TRIAL_WINDOW,
+    ADMINISTRATORS, BRAKE, BRAKE_KEEP_TIMER, ENTRIES, FLOOR, ON_TRIAL, PROGRAM, Published,
+    RECEIVE_ACCOUNT, RECEIVER, RECEIVER_KEY, RECEIVER_TABLE, RECOVERY, RESCUED_ON_TRIAL, SETTINGS,
+    SLOT_LINKS, SLOT_RULES, TRIAL_GENERATOR, TRIAL_WINDOW,
 };
 use atomos_config::schema::vault::receiver_entry;
 use atomos_modulekit::build::Build;
@@ -68,7 +68,7 @@ use atomos_modulekit::step::Step;
 
 use crate::account::{self, Account};
 use crate::apt::{self, Request};
-use crate::systemd::{self, Carried, DIRECTORY, Failed};
+use crate::systemd::{self, Carried, DIRECTORY, Failed, First, Timer};
 use crate::systemfile::{self, SystemFile};
 
 mod units;
@@ -270,6 +270,11 @@ const PUSHED: &str = "versions";
 /// ([`atomos_config::schema::time::settable`]): `settable` or `unsettable`.
 const SETTABLE: &str = "clock";
 
+/// The input how many days the velocity brake's ledger is kept: the
+/// security evidence's period, `retention.security_evidence` (decision
+/// 0160).
+const KEPT: &str = "evidence";
+
 /// The step that writes the updater's units (decisions 0067 and 0098), with
 /// the udev rules that link the slots, the drop-ins laid over units on a
 /// counted boot and the generator that lays them, for a machine an
@@ -277,6 +282,7 @@ const SETTABLE: &str = "clock";
 fn units_step(config: &Config, published: &Published) -> Step {
     let pushed = config.receives_pushes();
     let settable = atomos_config::schema::time::settable(config);
+    let kept = config.retention.security_evidence.days;
     let mut step = Failed::carried(
         Step::new(
             ID,
@@ -288,6 +294,7 @@ fn units_step(config: &Config, published: &Published) -> Step {
     .declared("administrators", published.at)
     .with(PUSHED, if pushed { "pushed" } else { "taken" })
     .with(SETTABLE, if settable { "settable" } else { "unsettable" })
+    .with(KEPT, kept.to_string())
     .writes(Place::path(SLOT_RULES))
     .writes(Place::path(ON_TRIAL))
     .writes(Place::path(RESCUED_ON_TRIAL));
@@ -296,9 +303,18 @@ fn units_step(config: &Config, published: &Published) -> Step {
         .map(Place::path)
         .into_iter()
         .fold(step, Step::writes);
-    for service in units::services(pushed, settable) {
-        for place in systemd::written_by(&service) {
+    let kept_by = pushed.then(|| units::brake_keep(kept, settable));
+    for service in units::services(pushed, settable).iter().chain(&kept_by) {
+        for place in systemd::written_by(service) {
             step = step.writes(place);
+        }
+    }
+    if pushed {
+        for timer in [
+            BRAKE_KEEP_TIMER.to_owned(),
+            format!("timers.target.wants/{BRAKE_KEEP_TIMER}"),
+        ] {
+            step = step.writes(Place::path(format!("{}/{timer}", systemd::DIRECTORY)));
         }
     }
     for place in systemd::written_by_deadline(units::fallback_deadline().service)
@@ -319,8 +335,32 @@ fn units_step(config: &Config, published: &Published) -> Step {
 /// `atomos-trial-generator`.
 fn units_written(step: &Step, build: &mut Build<'_>, pushed: bool) -> Result<(), Error> {
     let settable = step.inputs.get(SETTABLE).map(String::as_str) == Some("settable");
+    let kept = step
+        .inputs
+        .get(KEPT)
+        .and_then(|days| days.parse::<u64>().ok())
+        .ok_or_else(|| Error::Unsupported {
+            module: ID,
+            problem: "the step that writes the updater's units says no days to keep the \
+                      brake's ledger for"
+                .to_owned(),
+        })?;
     for service in units::services(pushed, settable) {
         systemd::install(build.image, ID, &service)?;
+    }
+    if pushed {
+        systemd::timer(
+            build.image,
+            ID,
+            &Timer {
+                service: &units::brake_keep(kept, settable),
+                description: "Keep the velocity brake's ledger for the security evidence's \
+                              period, every hour",
+                calendar: units::BRAKE_KEPT_EVERY,
+                spread: units::BRAKE_KEPT_SPREAD,
+                first: First::AtItsDate,
+            },
+        )?;
     }
     systemd::deadline(build.image, ID, &units::fallback_deadline())?;
     // Its first verdict stands: a version below the minimum stays below it,

@@ -221,7 +221,7 @@ fn kept(text: &mut String, ledger: &Ledger, now: &Reading) {
     family(
         text,
         "atomos_brake_ledger_entries",
-        "How many entries the executor's ledger has had.",
+        "How many leaves the executor's ledger has had, its padding among them.",
     );
     sample(text, "atomos_brake_ledger_entries", &[], ledger.length());
     family(
@@ -423,9 +423,8 @@ mod tests {
                 by: vec!["anna".to_owned(), "ben".to_owned()],
             },
         );
-        ledger
-            .append(at(0, true), Record::Anchored { count: 2 })
-            .expect("appended");
+        // As its log holds it, its last checkpoint anchored at 2.
+        let ledger = Ledger::of_leaves(0, ledger.appended(), Some(2)).expect("it reads");
         let text = exposition(&ledger, &Limits::default(), &at(10, true), &[]);
         for line in [
             "atomos_brake_counted{class=\"administrator_grants\",window=\"hour\"} 9\n",
@@ -439,7 +438,7 @@ mod tests {
             "atomos_brake_decisions{class=\"administrator_grants\",outcome=\"planned\"} 1\n",
             "atomos_brake_decisions{class=\"administrator_grants\",outcome=\"blocked\"} 2\n",
             "atomos_brake_blocked{class=\"administrator_grants\"} 1\n",
-            "atomos_brake_ledger_entries 6\n",
+            "atomos_brake_ledger_entries 5\n",
             "atomos_brake_ledger_anchored 1\n",
             "atomos_brake_clock_anchored 1\n",
         ] {

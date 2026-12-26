@@ -1,7 +1,7 @@
 # 0307 — `atomos-ledger`, the one log engine: C2SP tiles, one composite signature per checkpoint, RFC 9162's proofs, one anchor protocol
 
 **Date:** 2026-12-23 ·
-**Status:** accepted -- the coordinator's decision R8-5 of 2026-12-22 (one
+**Status:** amended; accepted -- the coordinator's decision R8-5 of 2026-12-22 (one
 engine, built first as `atomos-ledger`), the owner's of 2026-12-22 21:53
 ("one verifier for everything: administrators' acts, approvals, hardware
 changes, incidents, journals") and 21:54 (journald's sealing off, its
@@ -9,7 +9,30 @@ checkpoints the engine's), the addenda archreview-r15 R15-13, r21 R21-9
 and r22 R22-8, R22-9 to the block that built it (ledgercore) ·
 **Paragraphs:** §4, §5, §5d, §7; roadmap M9.33 · **Amends:**
 [decision 0097](0097-the-velocity-brake.md) (the brake's ledger and its
-anchor), [decision 0200](0200-the-ci-in-rust.md) (a word)
+anchor), [decision 0200](0200-the-ci-in-rust.md) (a word) · **Amended by:**
+[decision 0097](0097-the-velocity-brake.md), 2026-12-25, as the
+coordinator's rulings of 2026-12-23 shaped it (the brake's decisions the
+engine's first log; one partial form a tile, measured on the ESP)
+
+> **Amended 2026-12-25** (roadmap M4.178, block brakeledger): the brake's
+> decisions are the engine's first log (decision 0097 as amended that
+> day). Four things of the engine changed with it: `Directory` names a
+> file by a rename that replaces nothing (`RENAME_NOREPLACE`) where it
+> linked one, as the ESP's FAT, where the brake keeps its log, has no
+> links; `Log::begin_anew` takes the entries of the pass it begins anew,
+> its cause first, as one checkpoint; `Reader::entries` hands out every
+> entry from a place on, the log held whole as `Reader::verify` holds it,
+> each bundle read once; and **a tile keeps one partial form**: an append
+> takes away, after its swap, every partial form narrower than the one it
+> wrote of a tile it leaves partial, as it takes away every form of a tile
+> it fills, and a reader of an older head reads the form it names from a
+> wider one, as its prefix. Measured on the brake's log (4 KiB clusters,
+> as the ESP's FAT has them), a form a checkpoint -- each holding every
+> entry of its tile before it -- had piled up to 6.1 MiB within one tile
+> where a machine whose clock NTS never set passes once an hour, and the
+> level above to a form a closed tile. tlog-tiles' own clients fall back
+> to the full tile alone; a log of this engine served to them keeps what
+> they ask for at the hub that serves it, not on the machine.
 
 ## Context
 
@@ -47,7 +70,7 @@ The kinds of leaf, each the consumer's to define:
 
 | Leaf | Consumer | State |
 | --- | --- | --- |
-| the brake's decisions | the updater, and every executor of decision 0097 | its own SHA-256 chain becomes leaves of a log of this engine (0097, amended here); a later block |
+| the brake's decisions | the updater, and every executor of decision 0097 | its own SHA-256 chain becomes leaves of a log of this engine (0097, amended here); built 2026-12-25 (M4.178): the machine's log on the ESP, kept for the security evidence's period by authenticated time |
 | the journal's checkpoints | atomos's own journal checkpointer (03-sealer, roadmap M4.123) | planned on this crate; journald's FSS is off (the owner, 21:54) |
 | the project's acts and approvals | the project ledger (M9.16, M9.39, M9.43) | planned |
 | the authority's and the keyring's decisions | the CA's log (21-ledger, M18.6 re-pointed), trusteddialog | planned |
@@ -98,12 +121,15 @@ stored tree's root the head's, the last partial bundle's entries their
 leaves' -- so that a tile changed under the head is refused and never
 signed into a fork. An append writes every bundle and tile the grown
 tree adds, each synced, and only then swaps the head; taking away the
-partial tiles it made needless comes after the swap, and a failure there
+partial tiles it made needless -- every form of a tile it filled, and every
+form narrower than the one it wrote of a tile it left partial (amended
+2026-12-25) -- comes after the swap, and a failure there
 says that the entries were appended (`Untidied`), so a caller never
 appends them twice. **Nothing a cut leaves outlives the next step**: the
 writer ends an unfinished tidy before it appends or prunes again, and
 its opening finds what a writer cut off between swap and tidy left --
-the partial forms of a tile the head holds full -- at a bounded cost:
+the partial forms of a tile the head holds full, and the narrower forms of
+each tile it leaves partial, one listing a level -- at a bounded cost:
 one append takes at most 256,000 entries (`MOST`, a thousand tiles, one
 group of tlog-tiles' paths), so they lie in the group directory of each
 level's last full tile or the one a thousand tiles before, two listings
@@ -169,7 +195,10 @@ the head's root by its inclusion proof, made from the stored tiles; a
 bundle changed under the head is refused, never returned. A reader that
 holds a head its writer has since moved on from reads a partial tile
 taken away once its full tile was written as the full tile's prefix, as
-tlog-tiles' clients do, and goes on verifying beside the writer.
+tlog-tiles' clients do -- and one taken away once a wider form was written
+as that form's prefix (amended 2026-12-25), looking again where the form it
+listed was taken away before it read it, a wider one each time -- and goes
+on verifying beside the writer.
 
 **The words.** A checkpoint is what a log signs over its tree; "seal"
 names the TPM's confidentiality primitive alone -- the vault's, the early

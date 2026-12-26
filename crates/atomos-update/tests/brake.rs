@@ -19,7 +19,6 @@ use atomos_brake::ledger::{Block, Cause, Ledger, Outcome, Record};
 use atomos_brake::limits::{Limit, Limits, Scope};
 use atomos_ledger::anchor::BEGUN;
 use atomos_update::braked::{self, Clocks, Publish};
-use atomos_update::esp;
 use atomos_update::manifest::{Declared, Manifest};
 use atomos_update::written::{self, Error, Newest, Pass};
 use atomos_vault::administrator::{Administrator, PrivateKey};
@@ -108,8 +107,7 @@ fn blocked(newest: Newest) -> braked::Blocked {
 
 /// The ledger the machine keeps on its ESP.
 fn ledger(machine: &Machine) -> Ledger {
-    let bytes = std::fs::read(machine.path(&format!("efi/{}", esp::LEDGER))).expect("kept");
-    Ledger::read(&bytes).expect("it reads")
+    machine.ledger()
 }
 
 /// The class, weight and outcome of every act the ledger records, in order.
@@ -926,14 +924,13 @@ fn without_the_tpm_a_wall_clock_nts_set_ends_a_window_and_one_unset_does_not() {
 
 #[test]
 fn a_ledger_taken_away_or_emptied_begins_an_epoch_and_is_never_taken_for_none() {
-    let empty = Ledger::default().text();
-    for left in [None, Some(empty.as_str())] {
+    for emptied in [false, true] {
         let machine = Machine::new(None);
         machine.sensed(BOOT, Some(5 * HOUR));
-        let path = machine.path(&format!("efi/{}", esp::LEDGER));
-        match left {
-            None => std::fs::remove_file(&path).expect("taken away"),
-            Some(text) => machine.write(&format!("efi/{}", esp::LEDGER), text),
+        if emptied {
+            machine.ledger_emptied();
+        } else {
+            machine.ledger_taken_away();
         }
         let (mut files, statement) = handed_over(&Update::of(NEWER, &machine.key), &machine.key);
         let first = blocked(newest(&machine, &files, common::now()));
@@ -955,7 +952,7 @@ fn a_ledger_taken_away_or_emptied_begins_an_epoch_and_is_never_taken_for_none() 
     let mut proof = common::running_manifest(&machine.key);
     proof.purpose = atomos_update::manifest::Purpose::Proof;
     machine.proven_by(&proof);
-    std::fs::remove_file(machine.path(&format!("efi/{}", esp::LEDGER))).expect("taken away");
+    machine.ledger_taken_away();
     let (files, _) = handed_over(&Update::of(NEWER, &machine.key), &machine.key);
     assert_eq!(
         passed(newest(&machine, &files, common::now())).kept.epochs,
@@ -1032,7 +1029,7 @@ fn the_anchor_is_begun_once_the_ledger_holds_something_and_a_ledger_taken_away_i
     let mut proof = common::running_manifest(&machine.key);
     proof.purpose = atomos_update::manifest::Purpose::Proof;
     machine.proven_by(&proof);
-    std::fs::remove_file(machine.path(&format!("efi/{}", esp::LEDGER))).expect("a new machine");
+    machine.ledger_taken_away();
     machine.unanchored();
     let (files, _) = handed_over(&Update::of(NEWER, &machine.key), &machine.key);
     assert_eq!(
@@ -1052,13 +1049,13 @@ fn the_anchor_is_begun_once_the_ledger_holds_something_and_a_ledger_taken_away_i
     machine.anchor(732);
     // Taken away: no history says so on an installed machine, the TPM
     // does -- every act held for a day, said.
-    std::fs::remove_file(machine.path(&format!("efi/{}", esp::LEDGER))).expect("taken away");
+    machine.ledger_taken_away();
     let (files, _) = handed_over(&Update::of(&version(2), &machine.key), &machine.key);
     let held = blocked(newest(&machine, &files, later(2 * MINUTE)));
     assert_eq!(held.kept.epochs, [Cause::Anchor]);
     assert!(matches!(held.judgements[0].unsound, Some(Cause::Anchor)));
     // Emptied, the same.
-    machine.write(&format!("efi/{}", esp::LEDGER), Ledger::default().text());
+    machine.ledger_emptied();
     let held = blocked(newest(&machine, &files, later(3 * MINUTE)));
     assert_eq!(held.kept.epochs, [Cause::Anchor]);
     // The TPM cleared, its counter gone, under a ledger anchored: behind
@@ -1081,7 +1078,7 @@ fn a_ledger_put_back_to_a_copy_from_before_its_counter_was_begun_is_behind_it() 
     let (files, _) = handed_over(&Update::of(NEWER, &machine.key), &machine.key);
     passed(newest(&machine, &files, common::now()));
     assert_eq!(ledger(&machine).anchor(), Some(BEGUN));
-    let copy = std::fs::read(machine.path(&format!("efi/{}", esp::LEDGER))).expect("kept");
+    let copy = machine.ledger_copied();
     // Begun: a pass that decides nothing new keeps nothing, and the begin
     // waits in the TPM's record for the next pass that adds.
     machine.begun(40);
@@ -1108,7 +1105,7 @@ fn a_ledger_put_back_to_a_copy_from_before_its_counter_was_begun_is_behind_it() 
     machine.anchor(42);
     // Put back: anchored at the begin, the counter counted on past the
     // count its record holds -- behind it.
-    machine.write(&format!("efi/{}", esp::LEDGER), copy);
+    machine.ledger_put_back(copy.path());
     let (files, _) = handed_over(&Update::of(&version(3), &machine.key), &machine.key);
     let held = blocked(newest(&machine, &files, later(4 * MINUTE)));
     assert_eq!(held.kept.epochs, [Cause::Anchor]);
@@ -1157,7 +1154,7 @@ fn a_begin_stopped_before_its_record_was_written_is_begun_at_the_count_it_holds(
     machine.unanchored();
     let (files, _) = handed_over(&Update::of(NEWER, &machine.key), &machine.key);
     passed(newest(&machine, &files, common::now()));
-    let copy = std::fs::read(machine.path(&format!("efi/{}", esp::LEDGER))).expect("kept");
+    let copy = machine.ledger_copied();
     machine.anchor(40);
     machine.recorded(None);
     machine.sensed(NEXT_BOOT, Some(6 * HOUR));
@@ -1171,7 +1168,7 @@ fn a_begin_stopped_before_its_record_was_written_is_begun_at_the_count_it_holds(
     // begin, put back, is behind.
     machine.recorded(Some(40));
     machine.anchor(41);
-    machine.write(&format!("efi/{}", esp::LEDGER), copy);
+    machine.ledger_put_back(copy.path());
     let (files, _) = handed_over(&Update::of(&version(2), &machine.key), &machine.key);
     let held = blocked(newest(&machine, &files, later(HOUR + MINUTE)));
     assert_eq!(held.kept.epochs, [Cause::Anchor]);
@@ -1257,14 +1254,20 @@ fn the_tpm_s_clock_gone_back_begins_an_epoch_and_a_shutdown_s_loss_does_not() {
 fn a_ledger_that_does_not_read_is_put_aside_and_holds_every_act_a_day() {
     let machine = Machine::new(None);
     machine.sensed(BOOT, Some(5 * HOUR));
-    machine.write(&format!("efi/{}", esp::LEDGER), "not a ledger\n");
+    machine.ledger_spoilt();
     let (mut files, statement) = handed_over(&Update::of(NEWER, &machine.key), &machine.key);
     let held = blocked(newest(&machine, &files, common::now()));
     assert!(held.kept.unread.is_some());
     assert!(held.judgements[0].unsound.is_some());
     assert_eq!(
-        std::fs::read(machine.path(&format!("efi/{}", esp::LEDGER_ASIDE))).expect("aside"),
-        b"not a ledger\n"
+        std::fs::read(
+            machine
+                .esp()
+                .join(atomos_update::ledger::aside(b"not a checkpoint\n"))
+                .join("checkpoint")
+        )
+        .expect("aside"),
+        b"not a checkpoint\n"
     );
     assert!(matches!(
         ledger(&machine).entries()[0].record,

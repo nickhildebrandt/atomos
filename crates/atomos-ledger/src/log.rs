@@ -32,10 +32,16 @@
 //! made, and a bundle or leaf tile gone above the minimum is lost, never
 //! taken for pruned. Retention removes entries, never leaves.
 //!
+//! **One partial form a tile.** An append takes away the partial forms it
+//! made needless once its head is in place: every one of a tile it filled,
+//! and every one narrower than the one it wrote of a tile it left partial --
+//! so that a log whose passes each append a few entries keeps one form of
+//! its open tile, not one a pass, each holding every entry before it.
+//!
 //! **A reader beside the writer** holds a head the writer has since moved
-//! on from: a partial tile that head names, taken away once its full tile
-//! was written, it reads as the full tile's prefix, as tlog-tiles' clients
-//! do.
+//! on from: a partial tile that head names, taken away once a wider form of
+//! it was written, it reads as that form's prefix -- the full tile's, as
+//! tlog-tiles' clients do, or a wider partial form's.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io;
@@ -44,6 +50,7 @@ use crate::{
     anchor::{self, Asked, Reading},
     bundle,
     checkpoint::{self, Checkpoint},
+    decimal,
     hash::{self, Hash, SIZE},
     key::{self, Refused, Signer, Verifier},
     note,
@@ -145,6 +152,9 @@ pub enum Error {
     /// begin it anew.
     #[error("the log's entries were not appended")]
     Behind(#[from] anchor::Behind),
+    /// A log begun anew with no entry that says why.
+    #[error("a log is begun anew only with an entry that says why")]
+    Cause,
     /// The entries were appended and the head moved, and the partial tiles
     /// they made needless were not taken away: tlog-tiles lets them lie
     /// beside the full tile, and the writer takes them away before its
@@ -304,7 +314,28 @@ impl<S: Store> Reader<S> {
     /// the head signs, [`Error::Absent`] where a tile or bundle the head
     /// needs is gone, and the errors of reading tiles and bundles.
     pub fn verify(&self) -> Result<Verified, Error> {
+        self.walked(None).map(|(verified, _)| verified)
+    }
+
+    /// Every entry at and above `from`, in order, the log held whole as
+    /// [`Reader::verify`] holds it: each bundle read once, and its entries
+    /// handed out as the bytes that hashed to its leaves.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Beyond`] where `from` exceeds the log's size,
+    /// [`Error::Absent`] where a bundle at or above it was pruned or lost,
+    /// and [`Reader::verify`]'s.
+    pub fn entries(&self, from: u64) -> Result<Vec<Vec<u8>>, Error> {
+        self.within(from)?;
+        self.walked(Some(from)).map(|(_, entries)| entries)
+    }
+
+    /// What [`Reader::verify`] finds, and the entries at and above `from`
+    /// where it is asked for them.
+    fn walked(&self, from: Option<u64>) -> Result<(Verified, Vec<Vec<u8>>), Error> {
         let size = self.head.size;
+        let mut handed = Vec::new();
         // The tiles wholly below the minimum, which pruning took away.
         let below = self.head.pruned.unwrap_or(0) / WIDTH;
         let view = self.view();
@@ -320,11 +351,25 @@ impl<S: Store> Reader<S> {
             };
             let width = u64::from(tile.width);
             let pruned = tile.index < below;
+            // Whether the tile holds an entry asked for.
+            let asked = from.is_some_and(|from| (tile.index + 1) * WIDTH > from);
             match (fetched(&self.store, tile)?, fetched(&self.store, leaves)?) {
                 (Some(bytes), Some(_)) => {
                     view.leaves(tile, &bytes)?;
                     verified.entries += width;
+                    if let Some(from) = from.filter(|_| asked) {
+                        let first = tile.index * WIDTH;
+                        handed.extend(
+                            entries(tile, &bytes)?
+                                .into_iter()
+                                .zip(first..)
+                                .filter(|(_, index)| *index >= from)
+                                .map(|(entry, _)| entry.to_vec()),
+                        );
+                    }
                 }
+                (None, _) if asked => return Err(Error::Absent { key: tile.path() }),
+                (Some(_), None) if asked => return Err(Error::Absent { key: leaves.path() }),
                 (_, None) if pruned => {
                     leafless.insert(tile.index);
                     verified.pruned += width;
@@ -355,7 +400,7 @@ impl<S: Store> Reader<S> {
             }
         }
         self.rooted(&view)?;
-        Ok(verified)
+        Ok((verified, handed))
     }
 
     /// The root of the tree `view` holds held to the head's.
@@ -419,14 +464,17 @@ impl<S: Store, G: Signer> Log<S, G> {
     /// [`Error::Store`].
     ///
     /// **What a cut left is taken away first**: the partial forms of tiles
-    /// full under the head, which a writer cut off between its swap and its
+    /// full under the head, and those narrower than the head's of the tile
+    /// it leaves partial, which a writer cut off between its swap and its
     /// tidy left. They lie where its last append -- at most [`MOST`]
     /// entries -- began, so the opening lists, at each level the head has a
     /// full tile at, the group directory of its last full tile and of the
-    /// tile a thousand before: at most two listings a level, of at most
+    /// tile a thousand before, and the partial directory of the tile the
+    /// head leaves partial: at most three listings a level, of at most
     /// three thousand names each (a group's thousand tiles, their partial
-    /// directories and the groups below it), and a removal for each partial
-    /// form found -- whatever the log's size.
+    /// directories and the groups below it; a tile's 255 widths), and a
+    /// removal for each needless partial form found -- whatever the log's
+    /// size.
     pub fn open(store: S, mut signer: G, origin: &str) -> Result<Self, Error> {
         named(origin)?;
         let verifier = Verifier::of(&signer).map_err(Error::Key)?;
@@ -502,15 +550,24 @@ impl<S: Store, G: Signer> Log<S, G> {
     }
 
     /// The log, behind its anchor's counter as `reading` shows it, begun
-    /// anew: `cause` -- the consumer's record of why, as the velocity
-    /// brake's epoch is -- appended as an entry and the count asked for
-    /// recorded over the log's last anchor.
+    /// anew: `entries` appended -- the first the consumer's record of why,
+    /// as the velocity brake's epoch is, and what the pass adds after it --
+    /// and the count asked for recorded over the log's last anchor, as one
+    /// checkpoint.
     ///
     /// # Errors
     ///
-    /// As [`Log::append`]'s, but [`Error::Behind`].
-    pub fn begin_anew(&mut self, cause: &[u8], reading: Reading) -> Result<&Checkpoint, Error> {
-        self.grown(&[cause], Some(reading), true)
+    /// As [`Log::append`]'s, but [`Error::Behind`]; [`Error::Cause`] where
+    /// `entries` holds none.
+    pub fn begin_anew(
+        &mut self,
+        entries: &[&[u8]],
+        reading: Reading,
+    ) -> Result<&Checkpoint, Error> {
+        if entries.is_empty() {
+            return Err(Error::Cause);
+        }
+        self.grown(entries, Some(reading), true)
     }
 
     /// `entries` appended, anchored as [`anchor::kept`] says, the log begun
@@ -578,7 +635,7 @@ impl<S: Store, G: Signer> Log<S, G> {
             self.put(*tile, bytes)?;
         }
         self.moved(head)?;
-        self.untidied = pending.keys().copied().filter(|tile| tile.full()).collect();
+        self.untidied = pending.keys().copied().collect();
         self.tidied().map_err(Error::Untidied)?;
         Ok(&self.reader.head)
     }
@@ -599,11 +656,17 @@ impl<S: Store, G: Signer> Log<S, G> {
         Ok(())
     }
 
-    /// The partial forms of the tiles the last append filled taken away:
-    /// needed no more, as the full tile holds what each held.
+    /// The partial forms the last append made needless taken away: every
+    /// one of a tile it filled, and every one narrower than the form it
+    /// wrote of a tile it left partial -- needed no more, as the wider form
+    /// holds what each held, its prefix.
     fn tidied(&mut self) -> Result<(), io::Error> {
         while let Some(&tile) = self.untidied.last() {
-            removed(&self.reader.store, tile, false)?;
+            if tile.full() {
+                removed(&self.reader.store, tile, false)?;
+            } else {
+                narrower(&self.reader.store, tile)?;
+            }
             self.untidied.pop();
         }
         Ok(())
@@ -731,8 +794,29 @@ fn removed<S: Store>(store: &S, tile: Tile, whole: bool) -> Result<(), io::Error
     Ok(())
 }
 
-/// The full tiles under `reader`'s head whose partial forms are still in
-/// its store, as [`Log::open`] looks for them.
+/// The partial forms of `tile` narrower than it taken away, `tile` and any
+/// wider one left.
+fn narrower<S: Store>(store: &S, tile: Tile) -> Result<(), io::Error> {
+    let partials = tile.partials();
+    for name in store.list(&partials)? {
+        if width_of(&name).is_some_and(|width| width < tile.width) {
+            store.remove(&format!("{partials}/{name}"))?;
+        }
+    }
+    Ok(())
+}
+
+/// The width a partial form's name says, in its one way of being written.
+fn width_of(name: &str) -> Option<u16> {
+    decimal::read(name)
+        .and_then(|width| u16::try_from(width).ok())
+        .filter(|width| (1..256).contains(width))
+}
+
+/// The tiles under `reader`'s head whose needless partial forms may still
+/// be in its store, as [`Log::open`] looks for them: the full tiles with
+/// partial forms left, and at each level the tile the head leaves partial,
+/// whose narrower forms a cut may have left.
 fn left<S: Store>(reader: &Reader<S>) -> Result<Vec<Tile>, Error> {
     let size = reader.head.size;
     let mut left = Vec::new();
@@ -740,6 +824,9 @@ fn left<S: Store>(reader: &Reader<S>) -> Result<Vec<Tile>, Error> {
         .into_iter()
         .chain((0..LEVELS).map(Level::Hashes))
     {
+        if let Some(open) = Tile::of(level, level.positions(size) / WIDTH, size) {
+            left.push(open);
+        }
         let full = level.positions(size) / WIDTH;
         let groups: BTreeSet<String> = [full.saturating_sub(1001), full.saturating_sub(1)]
             .into_iter()
@@ -785,30 +872,64 @@ fn read<S: Store>(
 }
 
 /// The bytes at `tile` in `store`, none where they are not there: a
-/// partial tile taken away once its full tile was written read as the full
-/// tile's prefix, as tlog-tiles' clients read it -- its hashes, or its
-/// entries behind their lengths.
+/// partial tile taken away once a wider form of it was written read as
+/// that form's prefix -- the full tile's, as tlog-tiles' clients read it,
+/// or a wider partial form's -- its hashes, or its entries behind their
+/// lengths.
+///
+/// A writer beside takes a form away only once a wider one is written: so
+/// a form listed and gone when read leaves a wider one or the full tile,
+/// and each look asks for a wider form than the last -- at most one a
+/// width.
 fn fetched<S: Store>(store: &S, tile: Tile) -> Result<Option<Vec<u8>>, Error> {
     if let Some(bytes) = store.read(&tile.path())? {
         return Ok(Some(bytes));
     }
-    let full = Tile { width: 256, ..tile };
     if tile.full() {
         return Ok(None);
     }
-    let Some(mut bytes) = store.read(&full.path())? else {
-        return Ok(None);
-    };
+    let full = Tile { width: 256, ..tile };
+    let mut least = tile.width;
+    loop {
+        if let Some(bytes) = store.read(&full.path())? {
+            return prefix(tile, full, bytes).map(Some);
+        }
+        // The narrowest as wide: what an append beyond the head that a cut
+        // left is wider than any form a head names.
+        let narrowest = store
+            .list(&tile.partials())?
+            .iter()
+            .filter_map(|name| width_of(name))
+            .filter(|width| *width >= least)
+            .min();
+        let Some(width) = narrowest else {
+            // None as wide: the tile filled since the full tile was asked
+            // for, or the form was never written.
+            return store
+                .read(&full.path())?
+                .map(|bytes| prefix(tile, full, bytes))
+                .transpose();
+        };
+        let wider = Tile { width, ..tile };
+        if let Some(bytes) = store.read(&wider.path())? {
+            return prefix(tile, wider, bytes).map(Some);
+        }
+        least = width + 1;
+    }
+}
+
+/// The first of `bytes` -- the form `wider` of `tile` -- that `tile` holds.
+fn prefix(tile: Tile, wider: Tile, mut bytes: Vec<u8>) -> Result<Vec<u8>, Error> {
     let width = usize::from(tile.width);
     let length = match tile.level {
         Level::Hashes(_) => width * SIZE,
-        Level::Entries => entries(full, &bytes)?[..width]
+        Level::Entries => entries(wider, &bytes)?[..width]
             .iter()
             .map(|entry| 2 + entry.len())
             .sum(),
     };
     bytes.truncate(length);
-    Ok(Some(bytes))
+    Ok(bytes)
 }
 
 /// The entries of the bundle `bytes` at `tile`, as many as its width.

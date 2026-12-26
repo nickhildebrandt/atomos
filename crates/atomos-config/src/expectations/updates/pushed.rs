@@ -78,9 +78,9 @@
 
 use super::{Breaker, Check, Expectation, Level, Origin};
 use crate::schema::update::{
-    BRAKE_CLOCK, FALLBACK, FALLBACK_TIMER, FLOOR, HARDWARE, RAISE, REBOOT, RECEIVE_ACCOUNT,
-    RECEIVER, RECEIVER_SOCKET, REPORT_SOCKET, REPORTED_AT, SLOT_LINKS, SLOTS, TAKE_REFUSED,
-    push_socket, pushed_at, writer,
+    BRAKE_CLOCK, BRAKE_KEEP, BRAKE_KEEP_TIMER, FALLBACK, FALLBACK_TIMER, FLOOR, HARDWARE, RAISE,
+    REBOOT, RECEIVE_ACCOUNT, RECEIVER, RECEIVER_SOCKET, REPORT_SOCKET, REPORTED_AT, SLOT_LINKS,
+    SLOTS, TAKE_REFUSED, push_socket, pushed_at, writer,
 };
 
 /// And the writer's: its slot's devices alone -- not the real-time clock's,
@@ -156,6 +156,8 @@ fn resolved(waited: &str, settable: bool) -> String {
         RAISE,
         HARDWARE,
         BRAKE_CLOCK,
+        BRAKE_KEEP_TIMER,
+        BRAKE_KEEP,
         REBOOT,
     ]
     .into_iter()
@@ -856,6 +858,8 @@ mod tests {
             "atomos-update-raise.service",
             "atomos-update-hardware.service",
             "atomos-update-brake-clock.service",
+            "atomos-update-brake-keep.timer",
+            "atomos-update-brake-keep.service",
             "atomos-update-reboot.service",
             "atomos-update-push-a.socket",
             "atomos-update-push-b.socket",
@@ -1080,6 +1084,7 @@ mod tests {
                  atomos-update-fallback.timer atomos-update-fallback.service \
                  atomos-update-floor.service atomos-update-raise.service \
                  atomos-update-hardware.service atomos-update-brake-clock.service \
+                 atomos-update-brake-keep.timer atomos-update-brake-keep.service \
                  atomos-update-reboot.service atomos-update-receive@claim.service \
                  atomos-update-push-a.socket atomos-update-push-b.socket \
                  atomos-update-push-a@claim.service atomos-update-push-b@claim.service; do "
