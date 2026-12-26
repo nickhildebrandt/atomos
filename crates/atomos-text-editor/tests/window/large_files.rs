@@ -8,7 +8,11 @@
 //! remembered is kept through it; a read that finds the text smaller
 //! leaves the mode; standard input is weighed as a file is; and a file of
 //! more than [`LARGEST`] bytes is refused before it is read, its size
-//! named.
+//! named; and a read (measurement 0418, the desktop's rule R12.6) goes
+//! before any view's layout, shows its text once it has ended, moved in in
+//! steps between which the window is drawn, stops a person's edits
+//! meanwhile, and leaves the text held before where it fails or is
+//! cancelled.
 //!
 //! The technique is boundary value analysis: each threshold is met just
 //! below, at and just above it. The oracle is the policy as the constants
@@ -23,13 +27,16 @@
 //! case apart from another's.
 
 use std::cell::{Cell, RefCell};
+use std::io::Write as _;
 use std::path::Path;
 use std::rc::Rc;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::Test;
-use atomos_desktop_testkit::wait::{completed, waited};
+use atomos_desktop_testkit::wait::{completed, until_undrained, waited};
 use atomos_testkit::timeout::Timeout;
 use atomos_text_editor::document::{Document, LARGE, LARGEST, LONG_LINE, LargeFileMode, refusal};
 use atomos_text_editor::messages::{self, translated};
@@ -40,7 +47,10 @@ use atomos_text_editor::window::Window;
 use atomos_text_editor_model::session::{Language, LanguageId};
 use sourceview5::prelude::*;
 
-use super::{drained, fresh_settings, of_type, opened, said, session, window};
+use super::{
+    Counted, drained, fresh_settings, half_read, of_type, opened, said, session, text_of, until,
+    window, windows,
+};
 
 /// The tests of this part.
 pub(super) fn large_file_tests() -> Vec<Test> {
@@ -86,10 +96,31 @@ pub(super) fn large_file_tests() -> Vec<Test> {
             "a_file_larger_than_the_largest_is_refused_before_it_is_read",
             refused_above_the_largest,
         ),
+        Test::new(
+            "a_file_is_read_before_its_view_lays_out_what_was_read",
+            read_before_the_layout,
+        ),
+        Test::new(
+            "a_read_moves_its_text_in_steps_between_which_the_window_is_drawn",
+            moved_between_frames,
+        ),
+        Test::new(
+            "a_read_shows_its_text_once_it_has_ended_and_stops_a_person_s_edits_meanwhile",
+            shown_once_read,
+        ),
+        Test::new(
+            "a_read_that_fails_or_is_cancelled_leaves_the_text_held_before",
+            kept_when_not_read,
+        ),
         Test::ignored(
             "the_large_file_thresholds_are_measured",
             "a measurement: run it with --ignored when the large-file thresholds are measured again (measurement 0202), on a build VM",
             measured,
+        ),
+        Test::ignored(
+            "the_opening_of_a_large_document_is_measured",
+            "a measurement: run it with --ignored when a large document's opening is measured again (measurement 0418), on a build VM",
+            opening_measured,
         ),
     ]
 }
@@ -475,13 +506,260 @@ fn refused_above_the_largest() {
     );
     assert_eq!(error.message(), told);
     assert_eq!(document.char_count(), 0);
-    assert!(document.is_partial());
+    assert!(document.read_failed());
     assert!(
         of_type::<gtk::Label>(&page)
             .iter()
             .any(|label| label.label() == told && revealed(label)),
         "the info bar does not say the refusal"
     );
+    closed_with_fresh_preferences(&window);
+}
+
+/// Verifies: R12.6. Technique: fault-injection. Oracle: invariant.
+///
+/// A document is read before any view lays out its lines: at
+/// `G_PRIORITY_LOW` a page took 4.5 s to read 10 MiB (measurement 0418).
+/// The fault injected is a background layout that never ends: an idle of
+/// `GtkTextView`'s validation priority, always ready, beside a read into a
+/// page -- by GtkSourceView's loader, and again in an encoding named. A
+/// read dispatched after it, at a greater number, is never dispatched, not
+/// even its first step; one dispatched before it reads whole, the stand-in
+/// running where no step is ready. The stand-in is seen to run before the
+/// reads begin: whether it runs among a read's steps is the thread's timing.
+/// The invariant: each read ends within an answer's bound, whole.
+fn read_before_the_layout() {
+    let scratch = large_scratch();
+    let window = window();
+    // Eight of the loader's steps of 8 KiB, the stand-in between them.
+    let length = 8 * 8 * 1024;
+    let path = scratch.path().join("read.c");
+    std::fs::write(&path, c_text(length)).unwrap_or_else(|error| panic!("{}", said(&error)));
+    let document = Document::for_file(&scratch.path().join("drafts"), &gio::File::for_path(&path));
+    let page = Page::new(&document, &session().settings());
+    window.add_page(&page, false);
+    window.raise(&page);
+    drained();
+    let laid_out = Rc::new(Cell::new(0_u32));
+    let layout = glib::idle_add_local_full(
+        glib::Priority::from(gtk::TEXT_VIEW_PRIORITY_VALIDATE.cast_signed()),
+        {
+            let laid_out = Rc::clone(&laid_out);
+            move || {
+                laid_out.set(laid_out.get() + 1);
+                glib::ControlFlow::Continue
+            }
+        },
+    );
+    // Nothing is settled while the stand-in runs: it is always ready.
+    until_undrained("the stand-in of the layout running", || laid_out.get() > 0);
+    for charset in [None, Some("UTF-8")] {
+        let done = Rc::new(Cell::new(false));
+        glib::spawn_future_local({
+            let document = document.clone();
+            let done = Rc::clone(&done);
+            async move {
+                match charset {
+                    None => document.load(None).await,
+                    Some(charset) => document.reload(Some(charset)).await,
+                }
+                .unwrap_or_else(|error| panic!("{}", said(&error)));
+                done.set(true);
+            }
+        });
+        until_undrained("the read beside a layout that never ends", || done.get());
+        assert_eq!(usize::try_from(document.char_count()).ok(), Some(length));
+    }
+    layout.remove();
+    drained();
+    closed_with_fresh_preferences(&window);
+}
+
+/// Verifies: R12.6. Technique: state-transition. Oracle: invariant.
+///
+/// A read moves its text into the document in steps, the window drawn
+/// between them: a stand-in of a frame, at the frames' priority, queued as
+/// each step writes, has run before the next step writes. A text of six
+/// steps, 1.5 Mi characters, read by GtkSourceView's loader and in an
+/// encoding named; the read in an encoding named wrote its whole text in
+/// one step before the review of block largefilewindow.
+fn moved_between_frames() {
+    let scratch = large_scratch();
+    let window = window();
+    let length = 3 * 512 * 1024;
+    let path = scratch.path().join("moved.c");
+    std::fs::write(&path, c_text(length)).unwrap_or_else(|error| panic!("{}", said(&error)));
+    let document = Document::for_file(&scratch.path().join("drafts"), &gio::File::for_path(&path));
+    let page = Page::new(&document, &session().settings());
+    window.add_page(&page, false);
+    window.raise(&page);
+    drained();
+    let steps = Rc::new(Cell::new(0_u32));
+    let drawn = Rc::new(Cell::new(true));
+    let early = Rc::new(Cell::new(0_u32));
+    let handler = document.connect_insert_text({
+        let (steps, drawn, early) = (Rc::clone(&steps), Rc::clone(&drawn), Rc::clone(&early));
+        move |_, _, _| {
+            if !drawn.get() {
+                early.set(early.get() + 1);
+            }
+            drawn.set(false);
+            steps.set(steps.get() + 1);
+            let drawn = Rc::clone(&drawn);
+            glib::idle_add_local_full(
+                glib::Priority::from(gtk::gdk::PRIORITY_REDRAW.cast_signed()),
+                move || {
+                    drawn.set(true);
+                    glib::ControlFlow::Break
+                },
+            );
+        }
+    });
+    for charset in [None, Some("UTF-8")] {
+        steps.set(0);
+        let done = Rc::new(Cell::new(false));
+        glib::spawn_future_local({
+            let document = document.clone();
+            let done = Rc::clone(&done);
+            async move {
+                match charset {
+                    None => document.load(None).await,
+                    Some(charset) => document.reload(Some(charset)).await,
+                }
+                .unwrap_or_else(|error| panic!("{}", said(&error)));
+                done.set(true);
+            }
+        });
+        until("the read", || done.get());
+        assert_eq!(usize::try_from(document.char_count()).ok(), Some(length));
+        assert!(
+            steps.get() >= 2,
+            "the read in {charset:?} wrote its text in {} step",
+            steps.get()
+        );
+    }
+    document.disconnect(handler);
+    assert_eq!(early.get(), 0, "a step wrote before the window was drawn");
+    closed_with_fresh_preferences(&window);
+}
+
+/// Verifies: R12.6. Technique: state-transition. Oracle: specification.
+///
+/// A read shows its text once it has ended: half read, the page holds the
+/// text it held before, and a person's edit meanwhile is stopped, an undo
+/// too -- the read's end replaces the text, which would lose it; ended, the
+/// page holds the text read alone.
+fn shown_once_read() {
+    let window = window();
+    let document = super::page(&window).document();
+    document.set_text("held before");
+    document.begin_user_action();
+    document.insert_at_cursor(", undoable");
+    document.end_user_action();
+    document.set_modified(false);
+    let held = text_of(&document);
+    let writer = half_read(&document);
+    document.undo();
+    assert_eq!(
+        text_of(&document),
+        held,
+        "an undo went in while the text was read"
+    );
+    document.begin_user_action();
+    document.insert_at_cursor("typed ");
+    document.end_user_action();
+    assert_eq!(
+        text_of(&document),
+        held,
+        "a person's edit went in while the text was read"
+    );
+    drop(writer);
+    until("the read ended", || !document.busy());
+    let read = "half\n".repeat(4096);
+    assert_eq!(text_of(&document), read.trim_end_matches('\n'));
+    document.set_modified(false);
+    closed_with_fresh_preferences(&window);
+}
+
+/// A stream's reader that gives `left` bytes of text and then fails.
+struct Breaking {
+    /// The bytes it gives yet.
+    left: usize,
+}
+
+impl std::io::Read for Breaking {
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        if self.left == 0 {
+            return Err(std::io::Error::other("the stream broke"));
+        }
+        let given = buffer.len().min(self.left);
+        buffer.iter_mut().take(given).for_each(|byte| *byte = b'a');
+        self.left -= given;
+        Ok(given)
+    }
+}
+
+/// Verifies: R12.6. Technique: fault-injection. Oracle: specification.
+///
+/// A read that fails, or is cancelled, leaves the text the page held
+/// before, unmodified: the faults injected are a stream that breaks after
+/// three of the loader's steps, and a read whose future is dropped half
+/// read, which cancels GtkSourceView's loader. The document then stays
+/// busy, as every read's whose future is dropped: no part of the program
+/// drops one, and the window is closed.
+fn kept_when_not_read() {
+    let window = window();
+    let document = super::page(&window).document();
+    document.set_text("held before");
+    document.set_modified(false);
+    let failed = Rc::new(Cell::new(None));
+    glib::spawn_future_local({
+        let document = document.clone();
+        let failed = Rc::clone(&failed);
+        async move {
+            let stream = gio::ReadInputStream::new(Breaking { left: 3 * 8 * 1024 });
+            failed.set(Some(
+                document
+                    .load_stream(&stream.upcast::<gio::InputStream>())
+                    .await
+                    .is_err(),
+            ));
+        }
+    });
+    until("the broken read", || failed.get().is_some());
+    assert_eq!(failed.get(), Some(true), "a broken stream was read");
+    assert_eq!(
+        text_of(&document),
+        "held before",
+        "a failed read left its part"
+    );
+    assert!(!document.is_modified());
+    let (reader, mut writer) = std::io::pipe().unwrap_or_else(|error| panic!("{}", said(&error)));
+    writer
+        .write_all("half\n".repeat(4096).as_bytes())
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let reads = Arc::new(AtomicU32::new(0));
+    let counted = Counted {
+        reader,
+        reads: Arc::clone(&reads),
+    };
+    let reading = glib::spawn_future_local({
+        let document = document.clone();
+        async move {
+            let stream = gio::ReadInputStream::new(counted).upcast::<gio::InputStream>();
+            let _ = document.load_stream(&stream).await;
+        }
+    });
+    until("the half read", || reads.load(Ordering::SeqCst) >= 2);
+    reading.abort();
+    drop(writer);
+    drained();
+    assert_eq!(
+        text_of(&document),
+        "held before",
+        "a cancelled read left its part"
+    );
+    assert!(!document.is_modified());
     closed_with_fresh_preferences(&window);
 }
 
@@ -915,4 +1193,227 @@ fn measured() {
     for case in cases.split(',').map(Case::read) {
         measure(case, scratch.path());
     }
+}
+
+// The measurement 0418.
+
+/// The main thread's time on a processor and waiting on its run queue,
+/// from `/proc/thread-self/schedstat`.
+fn scheduled() -> (Duration, Duration) {
+    let said_by_the_kernel = std::fs::read_to_string("/proc/thread-self/schedstat")
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let mut fields = said_by_the_kernel
+        .split_whitespace()
+        .map(|field| field.parse::<u64>().map(Duration::from_nanos));
+    let mut next = || {
+        fields
+            .next()
+            .and_then(Result::ok)
+            .unwrap_or_else(|| panic!("schedstat said {said_by_the_kernel}"))
+    };
+    (next(), next())
+}
+
+/// What [`turned_until`] saw of the main loop.
+struct Turns {
+    /// How many times it dispatched.
+    dispatches: u32,
+    /// How long the dispatches that waited for nothing took.
+    dispatching: Duration,
+    /// The longest of them: the longest time the window could not answer.
+    longest: Duration,
+    /// How long it waited in `poll`, with the dispatch it woke for.
+    waiting: Duration,
+}
+
+/// Turns the main loop until `done`, within [`STEP`], and says what it saw
+/// ([`Turns`]). The bound is a timeout source above the work it bounds,
+/// which wakes the wait.
+fn turned_until(what: &str, done: impl Fn() -> bool) -> Turns {
+    let out = Rc::new(Cell::new(false));
+    let bound = glib::timeout_add_local_full(STEP.duration(), glib::Priority::HIGH, {
+        let out = Rc::clone(&out);
+        move || {
+            out.set(true);
+            glib::ControlFlow::Break
+        }
+    });
+    let context = glib::MainContext::default();
+    let mut turns = Turns {
+        dispatches: 0,
+        dispatching: Duration::ZERO,
+        longest: Duration::ZERO,
+        waiting: Duration::ZERO,
+    };
+    while !done() {
+        assert!(!out.get(), "{what} took longer than {STEP:?}'s bound");
+        let began = Instant::now();
+        if context.iteration(false) {
+            let took = began.elapsed();
+            turns.dispatches += 1;
+            turns.dispatching += took;
+            turns.longest = turns.longest.max(took);
+        } else {
+            if context.iteration(true) {
+                turns.dispatches += 1;
+            }
+            turns.waiting += began.elapsed();
+        }
+    }
+    if !out.get() {
+        bound.remove();
+    }
+    turns
+}
+
+/// The times without a frame from `start` to `end` among `frames`: the
+/// longest, and the three longest written `<gap>@<its start>` in
+/// milliseconds from `start`, the longest first.
+fn frame_gaps(start: Instant, frames: &[Instant], end: Instant) -> (Duration, String) {
+    let bounds: Vec<Instant> = std::iter::once(start)
+        .chain(frames.iter().copied())
+        .chain(std::iter::once(end))
+        .collect();
+    let gaps: Vec<(Duration, Duration)> = bounds
+        .windows(2)
+        .map(|pair| {
+            (
+                pair[1].saturating_duration_since(pair[0]),
+                pair[0].saturating_duration_since(start),
+            )
+        })
+        .collect();
+    let longest = gaps.iter().map(|(gap, _)| *gap).max().unwrap_or_default();
+    let mut longest_first = gaps;
+    longest_first.sort_by_key(|(gap, _)| std::cmp::Reverse(*gap));
+    let long: Vec<String> = longest_first
+        .iter()
+        .take(3)
+        .map(|(gap, from)| format!("{}@{}", milliseconds(*gap), milliseconds(*from)))
+        .collect();
+    (longest, long.join(","))
+}
+
+/// Verifies: R12.6. Technique: scenario. Oracle: observation.
+///
+/// Measurement 0418: the document `ATOMOS_MEASURE_0418` names -- `at`, 10
+/// MiB of C, the large size; `below`, a character less; `converted`, the
+/// large size in an encoding named, UTF-8 --, opened as the window tests
+/// open it, into a page of a window whose pages show the map, or with
+/// `document` read at the large size into a document without a page; one
+/// line beginning `0418`: how long the opening took, the main thread's
+/// time on a processor and on its run queue, the main loop's dispatches,
+/// the time of those that waited for nothing, the longest of them, and the
+/// time it waited in `poll` ([`turned_until`]), the window's frames, the
+/// longest time without one from the opening's start to its end and the
+/// three longest with where they began ([`frame_gaps`]), when the read's
+/// text began to move into the document, and the document's progress
+/// notifications (the loader's steps, and the read's start and end). One
+/// case a process.
+#[expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
+fn opening_measured() {
+    let case = std::env::var("ATOMOS_MEASURE_0418").unwrap_or_else(|_| "at".to_owned());
+    let length = match case.as_str() {
+        "below" => LARGE - 1,
+        "at" | "document" | "converted" => LARGE,
+        _ => panic!("{case}: no case at, below, converted or document"),
+    };
+    let scratch = large_scratch();
+    let window = mapped_window();
+    let path = scratch.path().join("opened.c");
+    std::fs::write(&path, c_text(usize::try_from(length).unwrap_or(usize::MAX)))
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let file = gio::File::for_path(&path);
+    let clock = window
+        .frame_clock()
+        .unwrap_or_else(|| panic!("the window has no frame clock"));
+    let frames: Rc<RefCell<Vec<Instant>>> = Rc::default();
+    let painted = clock.connect_after_paint({
+        let frames = Rc::clone(&frames);
+        move |_| frames.borrow_mut().push(Instant::now())
+    });
+    let read = Rc::new(Cell::new(false));
+    let (on_processor, on_run_queue) = scheduled();
+    let start = Instant::now();
+    let document = if case == "document" {
+        let document = Document::for_file(&scratch.path().join("drafts"), &file);
+        glib::spawn_future_local({
+            let document = document.clone();
+            let read = Rc::clone(&read);
+            async move {
+                document
+                    .load(None)
+                    .await
+                    .unwrap_or_else(|error| panic!("{}", said(&error)));
+                read.set(true);
+            }
+        });
+        document
+    } else {
+        let encoding = (case == "converted").then_some("UTF-8");
+        windows().open(&window, &file, encoding);
+        window
+            .visible_page()
+            .unwrap_or_else(|| panic!("no page was opened"))
+            .document()
+    };
+    let notifications = Rc::new(Cell::new(0_u32));
+    let progress = document.connect_notify_local(Some("busy-progress"), {
+        let notifications = Rc::clone(&notifications);
+        move |_, _| notifications.set(notifications.get() + 1)
+    });
+    // The read's end: its text's first step into the document.
+    let moved: Rc<Cell<Option<Instant>>> = Rc::default();
+    let moving = document.connect_insert_text({
+        let moved = Rc::clone(&moved);
+        move |_, _, _| {
+            if moved.get().is_none() {
+                moved.set(Some(Instant::now()));
+            }
+        }
+    });
+    // The window tests' condition of an opened document (`opened`).
+    let opened = || {
+        read.get()
+            || (document.file().is_some_and(|shown| shown.equal(&file))
+                && !document.busy()
+                && document.char_count() > 0)
+    };
+    let turns = turned_until("the opening", opened);
+    let took = start.elapsed();
+    let (processor, run_queue) = scheduled();
+    clock.disconnect(painted);
+    document.disconnect(progress);
+    document.disconnect(moving);
+    let frames = frames.borrow();
+    let (longest_gap, long_gaps) = frame_gaps(start, &frames, start + took);
+    println!(
+        "0418 case={case} open_ms={} processor_ms={} run_queue_ms={} dispatches={} dispatching_ms={} longest_dispatch_ms={} waiting_ms={} frames={} longest_frame_gap_ms={} longest_frame_gaps_at_ms={} moved_from_ms={} notifications={} mode={:?} load={}",
+        milliseconds(took),
+        milliseconds(processor.saturating_sub(on_processor)),
+        milliseconds(run_queue.saturating_sub(on_run_queue)),
+        turns.dispatches,
+        milliseconds(turns.dispatching),
+        milliseconds(turns.longest),
+        milliseconds(turns.waiting),
+        frames.len(),
+        milliseconds(longest_gap),
+        long_gaps,
+        moved.get().map_or_else(
+            || "none".to_owned(),
+            |moved| milliseconds(moved.saturating_duration_since(start))
+        ),
+        notifications.get(),
+        document.large_file_mode(),
+        std::fs::read_to_string("/proc/loadavg")
+            .unwrap_or_else(|error| panic!("{}", said(&error)))
+            .split_whitespace()
+            .next()
+            .unwrap_or_default(),
+    );
+    document.set_modified(false);
+    closed_with_fresh_preferences(&window);
 }
