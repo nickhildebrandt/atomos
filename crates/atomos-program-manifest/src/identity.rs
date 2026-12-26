@@ -216,10 +216,12 @@ pub enum Root {
     /// no capability at all and no device: ownership is the one thing it
     /// needs root for. It hears the kernel announce a device on the
     /// uevent netlink socket, received only, which is the kernel's and no
-    /// network, and whether a person is present from logind on the system
-    /// bus: `AF_NETLINK` and `AF_UNIX`, in a network namespace of its own,
-    /// which the kernel's announcements reach since Linux 4.18 (the
-    /// coordinator, 2026-12-24 10:05). It keeps running as the
+    /// network, and whether a person is present from the relay, which hears
+    /// logind as an account that is not root, on a socket of its own it
+    /// judges by its peer's credentials -- the system bus out of its reach
+    /// (roadmap M4.176): `AF_NETLINK` and `AF_UNIX`, in a network namespace
+    /// of its own, which the kernel's announcements reach since Linux 4.18
+    /// (the coordinator, 2026-12-24 10:05). It keeps running as the
     /// first of a PID namespace of its own, because it handles `SIGTERM`
     /// itself, read from a signalfd (`Root::answers_its_stop`). Of
     /// `/sys` it may write `/sys/devices` and the probe, which its unit
@@ -400,11 +402,6 @@ impl Root {
                 "it starts poweroff.target (StartUnit, replace-irreversibly) at an empty \
                  battery, over the system bus",
             ),
-            Self::Peripherals => Some(
-                "it asks logind over the system bus whether a person is present, the screen \
-                 locked and the machine about to sleep (decision 0310), and calls nothing of \
-                 the manager's",
-            ),
             Self::EarlyKey
             | Self::PasswordAgent
             | Self::Storage
@@ -414,6 +411,7 @@ impl Root {
             | Self::Consoles
             | Self::ConsoleHolder
             | Self::KernelParameters
+            | Self::Peripherals
             | Self::PeripheralsOpening
             | Self::ClusterAuthorities
             | Self::ContainerHost
@@ -547,9 +545,9 @@ impl Root {
             Self::Peripherals => {
                 "decides which USB device and interface gets a driver: the kernel's switches \
                  are files of root's, which it writes with no capability; it hears the kernel \
-                 announce devices on netlink, received only, and logind on the system bus, and \
-                 handles its own stop; below the USB controllers it may also write what drivers \
-                 make there -- a USB disk's delete, rescan and state, a block device's queue, an \
+                 announce devices on netlink, received only, and the relay of logind's word on \
+                 a socket of its own, never the system bus, and handles its own stop; below the \
+                 USB controllers it may also write what drivers make there -- a USB disk's delete, rescan and state, a block device's queue, an \
                  input device's inhibited, an LED's brightness and trigger"
             }
             Self::PeripheralsOpening => {

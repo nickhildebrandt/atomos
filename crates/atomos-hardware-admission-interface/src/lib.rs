@@ -9,7 +9,9 @@
 //!   written through a handle of each device;
 //! - [`confinement`]: the Landlock domain the admission service lays on
 //!   itself, which the test daemon lays as the service does to break it
-//!   from inside.
+//!   from inside;
+//! - [`relay`]: the account of the relay of logind's word to the service,
+//!   and the socket it tells the service on.
 //!
 //! Which interface gets its driver -- the decision -- is PID 1's
 //! (`atomos_init::peripherals`); the service's rounds are its own.
@@ -41,3 +43,4 @@
 
 pub mod bus;
 pub mod confinement;
+pub mod relay;
