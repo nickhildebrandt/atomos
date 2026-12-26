@@ -118,6 +118,10 @@ mod measured;
 // after (decision 0207, amended 2026-12-22).
 #[path = "qemu/clocked.rs"]
 mod clocked;
+// The time service of the long run's router on the virtual clock, measured
+// beside chrony's figures (measurement 0401), by hand.
+#[path = "qemu/clock_measured.rs"]
+mod clock_measured;
 
 // The flagship built twice, one file byte for byte (§13).
 #[path = "qemu/reproduced.rs"]
