@@ -33,6 +33,7 @@ pub mod operator_tests;
 mod packages;
 pub mod passwords;
 pub mod recovery;
+pub mod registry;
 pub mod removed;
 pub mod retention;
 pub mod secret_floor;

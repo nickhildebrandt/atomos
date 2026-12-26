@@ -49,7 +49,7 @@ What the build writes for a member:
 | --- | --- | --- | --- |
 | `sites.cluster` | block | none: the site runs no cluster | The site's Kubernetes cluster |
 | `sites.cluster.machines` | list of machine names | required | The members, each a server and a voter: one, or three to seven (an even number is built and said to add no fault tolerance over the odd number below it), each `instances: one` at the site -- a router as any other -- each with a pool that holds its state and a vault. The first founds the cluster |
-| `sites.cluster.network` | network name | the one network the members share at fixed addresses | Written only where they share several: the network etcd, the API servers and the pods' tunnels speak on |
+| `sites.cluster.advertised_on` | network name | the one network the members share at fixed addresses; where they share several, a choice, refused as `choice-not-written` with nothing recommended | The network the members know each other by -- Kubernetes's advertise address -- that etcd, the API servers and the pods' tunnels speak on. Written only where they share several at fixed addresses, and refused where they share one |
 
 The pods' range `10.42.0.0/16`, the services' `10.43.0.0/16` and the
 cluster's resolver `10.43.0.10` are atomos's standard: a network of the

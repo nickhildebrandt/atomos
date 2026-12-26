@@ -27,6 +27,8 @@
 
 use atomos_yaml::Spanned;
 
+use crate::schema::registry::{Absence, Block, Described, Field, Kind};
+
 /// Where versions reach a machine of a project that admits an
 /// administrator from (decision 0098): a block of one field, a choice
 /// written wherever it applies (decision 0100), and read by
@@ -41,6 +43,38 @@ pub struct Updates {
     /// flaw among them, waits for somebody at the machine. Where the list
     /// itself was written, too, so that an empty one can be pointed at.
     pub reachable_from: Spanned<Vec<Spanned<String>>>,
+}
+
+impl Described for Updates {
+    const BLOCK: &'static Block = {
+        let (reachable_from,) = match None::<&Self> {
+            Some(Self { reachable_from }) => (Some(reachable_from),),
+            None => (None,),
+        };
+        &Block {
+            name: "Updates",
+            help: "Where versions reach a machine of a project that admits an administrator from \
+                (decision 0098): a block of one field, a choice written wherever it applies \
+                (decision 0100), and read by `crate::schema::Config::pushed_from`.",
+            closed: true,
+            fields: &[Field::of(
+                reachable_from,
+                "reachable_from",
+                Kind::Opening,
+                Absence::Refused(
+                    "the block's one field: `updates` written says where its receiver answers; \
+                        written empty, nowhere, and versions reach the machine by stick alone \
+                        (`updates-by-stick-alone`)",
+                ),
+                "The networks the machine's receiver answers on (`RECEIVER`, on `RECEIVE_PORT`), \
+                    where an administrator's `atomos publish` reaches it from. Written empty, \
+                    none: by an installer stick alone -- no receiver, no account, no opening, and \
+                    every version, a fix of a flaw among them, waits for somebody at the machine. \
+                    Where the list itself was written, too, so that an empty one can be pointed \
+                    at.",
+            )],
+        }
+    };
 }
 
 /// Where an image carries `atomos-update`, which writes a newer version into

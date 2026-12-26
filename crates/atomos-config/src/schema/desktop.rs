@@ -35,6 +35,7 @@ use atomos_yaml::Spanned;
 use serde::Deserialize;
 
 use crate::error::Error;
+use crate::schema::registry::{Absence, Block, Described, Field, Kind};
 
 /// Where the atomos Manual's HTML is on a machine with a desktop session: the
 /// path Debian's package lays it at too (Q-407), and the one every app's Help
@@ -159,6 +160,31 @@ pub struct Desktop {
     /// declares, each once -- one, until the login screen exists. The
     /// block's one field, so required.
     pub users: Vec<Spanned<String>>,
+}
+
+impl Described for Desktop {
+    const BLOCK: &'static Block = {
+        let (users,) = match None::<&Self> {
+            Some(Self { users }) => (Some(users),),
+            None => (None,),
+        };
+        &Block {
+            name: "Desktop",
+            help: "The desktop session.",
+            closed: true,
+            fields: &[Field::of(
+                users,
+                "users",
+                Kind::Fact,
+                Absence::Refused(
+                    "the people who sit at the machine, persons `users` declares; nobody is \
+                        guessed to, and a session for nobody is refused",
+                ),
+                "The people who sit at the machine: persons' accounts `users` declares, each once \
+                    -- one, until the login screen exists. The block's one field, so required.",
+            )],
+        }
+    };
 }
 
 /// The HTML pages of the manual's desktop part, relative to [`MANUAL`],
