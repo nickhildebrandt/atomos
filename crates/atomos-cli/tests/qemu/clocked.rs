@@ -2770,18 +2770,15 @@ fn the_time_service_of_a_router_on_the_virtual_clock_is_measured_beside_chrony_s
             &observed(&at, &world_at, &own, admin),
         )
     });
-    let said = plain(&machine.until(
-        &["TESTD summary"],
-        Timeout::Boot.duration() * machine::Accelerator::Emulated.slower(),
-    ));
-    assert!(
-        said.contains("TESTD summary"),
-        "the router did not answer for itself on the virtual clock:\n{}",
-        tail(&said)
-    );
+    // The claims as the daemon answered them on its own line, its summary
+    // among them; the console for what the time service said. Emulated, a
+    // boot is waited for twenty times as long (`Accelerator::slower`), past
+    // every category but the acceptance test's own.
+    let answered = reported_at(&machine, 0, Timeout::Acceptance);
+    let said = plain(&machine.said());
     eprintln!(
         "the claims about the clock:\n{}\nthe time service's lines on the console:\n{}",
-        reported(&said)
+        reported(&answered)
             .into_iter()
             .filter(|line| line.contains(" time:"))
             .collect::<Vec<_>>()
