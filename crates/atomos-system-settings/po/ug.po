@@ -296,8 +296,38 @@ msgstr "چىقار"
 msgid "_Output Device"
 msgstr "چىقىرىش ئۈسكۈنىسى(_O)"
 
+msgid "_Configuration"
+msgstr "سەپلىمە(_C)"
+
 msgid "O_utput Volume"
 msgstr "چىقىرىش ئاۋازى(_U)"
+
+msgid "_Balance"
+msgstr "تەڭپۇڭ(_B)"
+
+msgid "Fad_e"
+msgstr "سۇسلاشتۇر(_E)"
+
+msgid "_Subwoofer"
+msgstr "ئۇلترا تۆۋەن ئاۋاز(_S)"
+
+msgid "Balance"
+msgstr "تەڭپۇڭ"
+
+msgid "Fade"
+msgstr "سۇسلاشتۇر"
+
+msgid "Subwoofer"
+msgstr "ئۇلترا تۆۋەن ئاۋاز"
+
+msgid "_Test"
+msgstr "سىنا(_T)"
+
+msgid "Test Speakers"
+msgstr "ياڭراتقۇ سىنا"
+
+msgid "Select a Speaker"
+msgstr "ياڭراتقۇ تاللىنىدۇ"
 
 msgid "Output Device"
 msgstr "چىقىرىش ئۈسكۈنىسى"
@@ -310,6 +340,9 @@ msgstr "كىرگۈزگۈچ"
 
 msgid "_Input Device"
 msgstr "كىرگۈزۈش ئۈسكۈنىسى(_I)"
+
+msgid "Con_figuration"
+msgstr "سەپلىمە(_F)"
 
 msgid "I_nput Volume"
 msgstr "كىرگۈزۈش ئاۋازى(_N)"
@@ -328,6 +361,51 @@ msgstr "ئۈنلۈك"
 
 msgid "Volume"
 msgstr "ئاۋاز كۈچلۈكلۈكى"
+
+msgid "Volume Levels"
+msgstr "ئاۋاز دەرىجىسى"
+
+msgid "No Sound Playing"
+msgstr "ئاۋاز ياڭراتقۇچ يوق"
+
+msgid "The level meter could not start"
+msgstr ""
+
+msgid "The speaker test could not start"
+msgstr ""
+
+msgid "Front Left"
+msgstr ""
+
+msgid "Front Left-of-center"
+msgstr ""
+
+msgid "Front Center"
+msgstr ""
+
+msgid "Mono"
+msgstr ""
+
+msgid "Front Right-of-center"
+msgstr ""
+
+msgid "Front Right"
+msgstr ""
+
+msgid "Side Left"
+msgstr ""
+
+msgid "Side Right"
+msgstr ""
+
+msgid "Rear Left"
+msgstr ""
+
+msgid "Rear Center"
+msgstr ""
+
+msgid "Rear Right"
+msgstr ""
 
 msgid "_Name"
 msgstr "ئاتى(_N)"
