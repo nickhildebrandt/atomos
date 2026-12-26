@@ -33,7 +33,8 @@
 //! root a test lays out, and acts on the machine through a seam its tests
 //! replace. The claims that sleep the machine split each resume into its
 //! phases by the kernel's own trace of it, recorded in a tracefs instance
-//! of the harness's own ([`resume`]).
+//! of the harness's own ([`resume`]); `lid` splits the closing before the
+//! sleep from the same trace ([`closing`]).
 //!
 //! ## What it records
 //!
@@ -52,6 +53,7 @@
 pub mod accounting;
 pub mod capture;
 pub mod claims;
+pub mod closing;
 pub mod command;
 pub mod energy;
 pub mod injection;

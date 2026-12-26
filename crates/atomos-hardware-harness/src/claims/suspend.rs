@@ -31,7 +31,7 @@ use crate::command::Settings;
 use crate::machine::{self, Machine};
 use crate::pace::{Pace, Wall, microseconds};
 use crate::record::{Measure, Record, Unit, Verdict};
-use crate::resume::recorder::Recorder;
+use crate::resume::recorder::{Recorder, Span};
 use crate::resume::{self, Split};
 use crate::session;
 use crate::sleep::{self, Slept, Statistics};
@@ -100,7 +100,7 @@ pub fn chosen(offered: &str) -> Option<&str> {
 /// The claim asked of the machine.
 #[must_use]
 pub fn run(machine: &Machine, settings: &Settings) -> Record {
-    resume::recording(machine, |recorder| {
+    resume::recording(machine, Span::Resume, |recorder| {
         measured(machine, settings, &mut Wall, &mut Kernel, recorder)
     })
 }
@@ -165,7 +165,7 @@ pub fn measured<R: Recorder>(
     for number in 1..=cycles {
         let began = recorder
             .as_deref_mut()
-            .map(|recorder| recorder.begin(pace.now()));
+            .map(|recorder| recorder.begin(&mut || pace.now()));
         let cycle = one(machine, pace, sleep, seconds);
         pace.pause(SETTLE);
         let found = match cycle {

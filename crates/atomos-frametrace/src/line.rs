@@ -7,14 +7,21 @@
 //! # entries-in-buffer/entries-written: 25/25   #P:4
 //!           <idle>-0       [000] d.h1.    83.360107: drm_vblank_event: crtc=0, seq=4977, time=83360083000, high-prec=false
 //! CPU:2 [LOST 31 EVENTS]
+//!      kworker/3:1-212     [003] d..2.   326.004812: <stack trace>
+//!  => schedule_timeout
 //! ```
 //!
 //! -- a comment of the header, one of which accounts for the events
-//! written and kept; the kernel's word that events were lost; or an
-//! event's line: the task's name right-aligned in sixteen columns, a
-//! hyphen, its pid, the CPU in brackets, the context's flags where the
-//! `irq-info` option keeps them, the time in seconds to the microsecond,
-//! the event's name and the event's own text. Every reader of a trace reads
+//! written and kept; the kernel's word that events were lost; an event's
+//! line: the task's name right-aligned in sixteen columns, a hyphen, its
+//! pid, the CPU in brackets, the context's flags where the `irq-info`
+//! option keeps them, the time in seconds to the microsecond, the event's
+//! name and the event's own text; or a kernel stack an event's
+//! `stacktrace` trigger recorded (`trace_stack_print`): a line with the
+//! context and [`STACK`] where an event's name would be, and a line ` => `
+//! and the function for each of its frames, innermost first. A line that
+//! reads as an event's is one, so that a task whose name begins with `=> `
+//! is never taken for a frame. Every reader of a trace reads
 //! its lines by [`read`] and each event's own text by itself: the frame
 //! trace ([`crate::trace`]) and the hardware harness's trace of a resume.
 //!
@@ -27,6 +34,14 @@
 /// little over eighteen years after boot. The difference of two such
 /// times, ten times over, still fits an `i64`.
 pub const LATEST_NS: i64 = 1 << 59;
+
+/// What stands for an event's name in the line that begins a kernel
+/// stack: the event's line has no text of its own, and the stack's frames
+/// follow it ([`Line::Frame`]).
+pub const STACK: &str = "<stack trace>";
+
+/// What begins each frame's line of a kernel stack.
+const FRAME: &str = " => ";
 
 /// What the header says it counted: its comment's start.
 const ACCOUNT: &str = "entries-in-buffer/entries-written:";
@@ -51,8 +66,13 @@ pub enum Line<'a> {
     /// (`CPU:2 [LOST 31 EVENTS]`), or because a CPU's buffer overran and
     /// starts later than the others' (`##### CPU 2 buffer started ####`).
     Loss,
-    /// An event.
+    /// An event; the beginning of a kernel stack is one named [`STACK`],
+    /// with no text.
     Event(Stamped<'a>),
+    /// A frame of the kernel stack begun above it: the function the
+    /// kernel names (`io_schedule`), its address where it names none
+    /// (`0xffffffffc0a1b2c3`), or `[FTRACE TRAMPOLINE]`.
+    Frame(&'a str),
 }
 
 /// An event's line: where and when it happened, its name and its own text.
@@ -91,7 +111,7 @@ pub enum Error {
 ///
 /// [`Error::Account`] for a header's account that does not read,
 /// [`Error::Context`] for any other line that is no comment, no word of a
-/// loss and no event in the kernel's format.
+/// loss, no event and no frame of a stack in the kernel's format.
 pub fn read(line: &str) -> Result<Line<'_>, Error> {
     if let Some(comment) = line.strip_prefix('#') {
         let comment = comment.trim_start();
@@ -110,9 +130,19 @@ pub fn read(line: &str) -> Result<Line<'_>, Error> {
     if is_loss(line) {
         return Ok(Line::Loss);
     }
-    let (task, pid, cpu, rest) = context(line).ok_or(Error::Context)?;
+    let Some((task, pid, cpu, rest)) = context(line) else {
+        return line
+            .strip_prefix(FRAME)
+            .filter(|frame| !frame.trim().is_empty())
+            .map(Line::Frame)
+            .ok_or(Error::Context);
+    };
     let (time_ns, rest) = stamped(rest).ok_or(Error::Context)?;
-    let (name, text) = rest.split_once(": ").ok_or(Error::Context)?;
+    let (name, text) = if rest == STACK {
+        (STACK, "")
+    } else {
+        rest.split_once(": ").ok_or(Error::Context)?
+    };
     Ok(Line::Event(Stamped {
         task,
         pid,
@@ -228,7 +258,7 @@ pub fn decimal<T: std::str::FromStr>(text: &str) -> Option<T> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Error, LATEST_NS, Line, Stamped, decimal, digits, read};
+    use super::{Error, LATEST_NS, Line, STACK, Stamped, decimal, digits, read};
 
     #[test]
     fn an_event_s_line_is_read_with_its_context_and_its_own_text() {
@@ -258,6 +288,50 @@ mod tests {
                 text: "hello",
             }))
         );
+    }
+
+    #[test]
+    fn a_kernel_stack_is_its_event_s_line_and_a_line_for_each_frame() {
+        assert_eq!(
+            read("     kworker/3:1-212     [003] d..2.   326.004812: <stack trace>"),
+            Ok(Line::Event(Stamped {
+                task: "kworker/3:1",
+                pid: 212,
+                cpu: 3,
+                time_ns: 326_004_812_000,
+                name: STACK,
+                text: "",
+            }))
+        );
+        assert_eq!(read(" => io_schedule"), Ok(Line::Frame("io_schedule")));
+        assert_eq!(
+            read(" => 0xffffffffc0a1b2c3"),
+            Ok(Line::Frame("0xffffffffc0a1b2c3"))
+        );
+        assert_eq!(
+            read(" => [FTRACE TRAMPOLINE]"),
+            Ok(Line::Frame("[FTRACE TRAMPOLINE]"))
+        );
+        // A task whose name begins as a frame does is an event's.
+        assert_eq!(
+            read(" => fifteen-char-42 [001] 1.000000: tracing_mark_write: x"),
+            Ok(Line::Event(Stamped {
+                task: "=> fifteen-char",
+                pid: 42,
+                cpu: 1,
+                time_ns: 1_000_000_000,
+                name: "tracing_mark_write",
+                text: "x",
+            }))
+        );
+        for line in [
+            " => ",
+            " =>  ",
+            "=> io_schedule",
+            " => io_schedule-1 [000] 1.5: x: y",
+        ] {
+            assert_eq!(read(line), Err(Error::Context), "{line}");
+        }
     }
 
     #[test]
