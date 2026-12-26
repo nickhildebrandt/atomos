@@ -18,6 +18,11 @@
 //!   such path, or is gone, is said, so that the list only shrinks.
 //!   Comments are not read. `fuzz/` is no crate of the workspace, and reads
 //!   fixtures and corpora.
+//! - A screen kept from a QEMU run under a crate's
+//!   `tests/fixtures/desktop/`, where no `make-fixtures.*` makes it, has its
+//!   source beside it: `<name>.source.txt`, its name without its
+//!   extensions, which says the commit, the test, the run and the date, a
+//!   line `commit: `, `test: `, `run: ` and `date: ` each.
 //!
 //! The rule's own cases write their climbing paths split over the parts of
 //! a `concat!`, since the rule reads every literal as written: whole, they
@@ -40,6 +45,62 @@ const CLIMBING: &str = r"\.\./(?:.*/)?(atomos-[a-z0-9-]+)/(src|tests)(?:/|$)";
 
 /// This rule's source, where its own expression refused is said.
 const SOURCE: &str = "crates/atomos-conformance/src/data_places.rs";
+
+/// Where in a crate the screens kept from QEMU runs lie.
+const KEPT_SCREENS: &str = "tests/fixtures/desktop/";
+
+/// The kinds of picture a kept screen is.
+const PICTURES: &[&str] = &[".ppm.gz", ".ppm", ".png"];
+
+/// What a kept screen's source says, a line each.
+const SOURCE_FIELDS: &[&str] = &["commit", "test", "run", "date"];
+
+/// What is missing of the source of the picture at `path`, at `inside` of
+/// its crate: none where it is no screen kept under [`KEPT_SCREENS`], where
+/// a generator beside it makes it, or where its source is whole.
+fn unsourced(tree: &Tree, path: &str, inside: &str) -> Option<String> {
+    inside.strip_prefix(KEPT_SCREENS)?;
+    let (directory, name) = path.rsplit_once('/')?;
+    if !PICTURES.iter().any(|kind| name.ends_with(kind)) {
+        return None;
+    }
+    let directory = format!("{directory}/");
+    let generated = tree.under(&[directory.as_str()]).any(|(other, _)| {
+        other
+            .strip_prefix(directory.as_str())
+            .is_some_and(|rest| rest.starts_with("make-fixtures."))
+    });
+    if generated {
+        return None;
+    }
+    let stem = name.split('.').next().unwrap_or(name);
+    let source = format!("{directory}{stem}.source.txt");
+    let Some(text) = tree.file(&source) else {
+        return Some(format!(
+            "is a screen kept from a QEMU run with no generator and no source beside it \
+             (§5d rule 32): write {source}, a line `commit: `, `test: `, `run: ` and `date: ` each"
+        ));
+    };
+    let text = String::from_utf8_lossy(text);
+    let missing: Vec<&str> = SOURCE_FIELDS
+        .iter()
+        .copied()
+        .filter(|field| {
+            !text.lines().any(|line| {
+                line.strip_prefix(*field)
+                    .and_then(|rest| rest.strip_prefix(": "))
+                    .is_some_and(|value| !value.trim().is_empty())
+            })
+        })
+        .collect();
+    (!missing.is_empty()).then(|| {
+        format!(
+            "is a screen kept from a QEMU run whose source {source} does not say its {} (§5d \
+             rule 32): add a line `<what>: <value>` for each",
+            missing.join(", ")
+        )
+    })
+}
 
 /// The string literals of Rust's `text`, each with where it begins and
 /// what it holds as written, its escapes unread: raw strings of any number
@@ -223,8 +284,9 @@ fn checked(tree: &Tree, climbing: &str) -> Vec<Finding> {
             continue;
         };
         let rust = crate::syntax::is_rust(path);
-        if let Some(why) = misplaced(inside, rust) {
-            finding(path, 0, why.to_owned());
+        let placed = misplaced(inside, rust).map(str::to_owned);
+        for why in placed.into_iter().chain(unsourced(tree, path, inside)) {
+            finding(path, 0, why);
         }
         if !rust {
             continue;
@@ -276,8 +338,9 @@ fn checked(tree: &Tree, climbing: &str) -> Vec<Finding> {
 pub(crate) const RULE: Rule = Rule {
     paragraph: PARAGRAPH,
     holds: "a crate's data is in its data/, a test's in tests/fixtures/<topic>/ or \
-            tests/golden/<id>/, and a crate's Rust climbs into another crate's sources only \
-            where ci/data-places.tsv says why",
+            tests/golden/<id>/, a screen kept from a QEMU run has its source beside it, and a \
+            crate's Rust climbs into another crate's sources only where ci/data-places.tsv says \
+            why",
     // Positive (decision 0279): every file's place matched to the places
     // its kind has, and every climbing path to the list's rows, both ways.
     class: Class::Positive,
@@ -320,9 +383,26 @@ pub(crate) const RULE: Rule = Rule {
             ],
             links: &[],
         },
+        Case {
+            name: "a kept screen without its source",
+            files: &[("crates/atomos-a/tests/fixtures/desktop/open.ppm.gz", "P6")],
+            links: &[],
+        },
+        Case {
+            name: "a kept screen whose source says no run and an empty date",
+            files: &[
+                ("crates/atomos-a/tests/fixtures/desktop/open.ppm.gz", "P6"),
+                (
+                    "crates/atomos-a/tests/fixtures/desktop/open.source.txt",
+                    "commit: 0123\ntest: t\ndate: \n",
+                ),
+            ],
+            links: &[],
+        },
     ],
     passers: &[Case {
-        name: "Rust under src/, fixtures, goldens and regressions in place, a path into the \
+        name: "Rust under src/, fixtures, goldens and regressions in place, a kept screen with its \
+               source, one a generator makes and a picture of another topic, a path into the \
                crate's own sources and into another's data/, one in a comment, and a listed \
                file's",
         files: &[
@@ -340,6 +420,25 @@ pub(crate) const RULE: Rule = Rule {
             ("crates/atomos-a/tests/fixtures/topic/input.yaml", "a: b\n"),
             ("crates/atomos-a/tests/golden/id/out.txt", "x\n"),
             ("crates/atomos-a/tests/rules.proptest-regressions", "cc 0\n"),
+            ("crates/atomos-a/tests/fixtures/desktop/open.ppm.gz", "P6"),
+            (
+                "crates/atomos-a/tests/fixtures/desktop/open.source.txt",
+                "commit: 0123\ntest: t\nrun: r\ndate: 2026-12-26\n",
+            ),
+            ("crates/atomos-b/tests/fixtures/desktop/made.png", "PNG"),
+            (
+                "crates/atomos-b/tests/fixtures/desktop/screens/made.png",
+                "PNG",
+            ),
+            (
+                "crates/atomos-b/tests/fixtures/desktop/screens/make-fixtures.sh",
+                "#!/bin/sh\n",
+            ),
+            (
+                "crates/atomos-b/tests/fixtures/desktop/make-fixtures.sh",
+                "#!/bin/sh\n",
+            ),
+            ("crates/atomos-b/tests/fixtures/other/kept.png", "PNG"),
             (
                 LISTED,
                 "crates/atomos-a/build.rs\thashes the sources of atomos-b\n",
@@ -420,6 +519,24 @@ mod tests {
                 "ci/data-places.tsv:2:0: lists crates/atomos-a/build.rs without its reason: say, \
                  after a tab, why it reads another crate's source and what would end the \
                  exception (§5d rule 7)",
+            ]
+        );
+        assert_eq!(
+            said(4),
+            [
+                "crates/atomos-a/tests/fixtures/desktop/open.ppm.gz:0:0: is a screen kept from a \
+                 QEMU run with no generator and no source beside it (§5d rule 32): write \
+                 crates/atomos-a/tests/fixtures/desktop/open.source.txt, a line `commit: `, \
+                 `test: `, `run: ` and `date: ` each (§5d rule 7)"
+            ]
+        );
+        assert_eq!(
+            said(5),
+            [
+                "crates/atomos-a/tests/fixtures/desktop/open.ppm.gz:0:0: is a screen kept from a \
+                 QEMU run whose source crates/atomos-a/tests/fixtures/desktop/open.source.txt \
+                 does not say its run, date (§5d rule 32): add a line `<what>: <value>` for each \
+                 (§5d rule 7)"
             ]
         );
     }

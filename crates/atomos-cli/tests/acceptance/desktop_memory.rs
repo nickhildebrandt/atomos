@@ -734,40 +734,26 @@ pub(crate) fn a_program_of_the_session_meets_the_logins_bound(
 /// Every part of the shell drawn once, so that each holds what it holds
 /// drawn -- its renderer's memory among it -- when the session's memory is
 /// filled: the overview opened and left, the switcher's list shown by Alt
-/// and Tab and let go, each step waited for on the screen.
+/// and Tab and let go, each step waited for on the screen -- the pointer
+/// parked first, away from the screen's left edge the overview is judged
+/// at.
 fn every_part_drawn(machine: &Machine) {
-    use atomos_testkit::screen::Region;
+    use super::desktop::{PARKED, SCREEN, first_screen_that};
+    use super::desktop_overview::{
+        desktop_shown, desktop_shown_criterion, overview_open, overview_open_criterion,
+        switcher_list_shown,
+    };
 
-    use super::desktop::first_screen_that;
-    use super::desktop_overview::SWITCHER_LIST;
-    let shown = |what: &str, colour: [u8; 3], share: f64, more: bool| {
-        first_screen_that(machine, what, |now| {
-            (now.share_of(colour, 2) > share) == more
-        });
-    };
-    // The overview is judged at the screen's left edge, which the desktop's
-    // background covers wholly and the open overview's own colour as wholly:
-    // that colour, `#222226`, is a dark window's too, and which of the
-    // session's windows lies on top is the order they came in.
-    let edge = Region {
-        left: 0,
-        top: 100,
-        right: 63,
-        bottom: 700,
-    };
-    let edged = |what: &str, colour: [u8; 3]| {
-        first_screen_that(machine, what, |now| {
-            now.part(edge).share_of(colour, 2) > 0.99
-        });
-    };
+    atomos_testkit::screen::point(&mut machine.monitor().expect("QMP"), PARKED, SCREEN)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     machine
         .press(&["meta_l"])
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    edged("the overview open", atomos_palette::BACKDROP);
+    first_screen_that(machine, &overview_open_criterion(), overview_open);
     machine
         .press(&["esc"])
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    edged("the overview left", atomos_palette::BACKGROUND);
+    first_screen_that(machine, &desktop_shown_criterion(), desktop_shown);
     let mut qmp = machine.monitor().expect("QMP");
     for (key, down) in [("alt", true), ("tab", true), ("tab", false)] {
         atomos_testkit::screen::hold(&mut qmp, key, down)
@@ -776,12 +762,14 @@ fn every_part_drawn(machine: &Machine) {
     // The monitor takes one client at a time: the screen is looked at
     // through a connection of its own.
     drop(qmp);
-    shown("the switcher's list", SWITCHER_LIST, 0.01, true);
+    first_screen_that(machine, "the switcher's list", switcher_list_shown);
     let mut qmp = machine.monitor().expect("QMP");
     atomos_testkit::screen::hold(&mut qmp, "alt", false)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     drop(qmp);
-    shown("the switcher's list gone", SWITCHER_LIST, 0.01, false);
+    first_screen_that(machine, "the switcher's list gone", |now| {
+        !switcher_list_shown(now)
+    });
 }
 
 #[cfg(test)]
