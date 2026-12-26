@@ -217,6 +217,12 @@ impl Client {
         self.request(Bodied::Post, address)
     }
 
+    /// A `PUT` to `address`: its body written over what the address holds.
+    #[must_use]
+    pub fn put(&self, address: &str) -> Request<'_, Bodied> {
+        self.request(Bodied::Put, address)
+    }
+
     fn request<M>(&self, method: M, address: &str) -> Request<'_, M> {
         Request {
             client: self,
@@ -471,6 +477,8 @@ pub enum Bodiless {
 pub enum Bodied {
     /// `POST`.
     Post,
+    /// `PUT`.
+    Put,
 }
 
 /// A request of a [`Client`]'s, made by [`Request::call`] -- or, with its
@@ -618,7 +626,7 @@ impl Request<'_, Bodied> {
     pub fn send(self, body: &[u8], bound: Bound) -> Result<Answer, Failure> {
         self.reached()?;
         let response = self
-            .made(self.client.agent.post(&self.address), bound)
+            .made(self.bodied(), bound)
             .send(body)
             .map_err(|error| self.failed(error))?;
         Ok(Answer::new(response, bound))
@@ -634,10 +642,19 @@ impl Request<'_, Bodied> {
     pub fn send_from(self, body: &mut impl Read, bound: Bound) -> Result<Answer, Failure> {
         self.reached()?;
         let response = self
-            .made(self.client.agent.post(&self.address), bound)
+            .made(self.bodied(), bound)
             .send(ureq::SendBody::from_reader(body))
             .map_err(|error| self.failed(error))?;
         Ok(Answer::new(response, bound))
+    }
+
+    /// The library's request of its method, to its address.
+    fn bodied(&self) -> ureq::RequestBuilder<ureq::typestate::WithBody> {
+        let agent = &self.client.agent;
+        match self.method {
+            Bodied::Post => agent.post(&self.address),
+            Bodied::Put => agent.put(&self.address),
+        }
     }
 }
 
@@ -1030,6 +1047,8 @@ mod tests {
             answer("200 OK", "", ""),
             answer("200 OK", "", ""),
             answer("200 OK", "", ""),
+            answer("200 OK", "", ""),
+            answer("200 OK", "", ""),
         ]);
         let client = Client::new(plain(policy::REGISTRY));
         client.get(&url).call(bound()).expect("asked");
@@ -1043,6 +1062,14 @@ mod tests {
             .post(&url)
             .send_from(&mut &b"read"[..], bound())
             .expect("sent as read");
+        client
+            .put(&url)
+            .send(b"over", bound())
+            .expect("written over");
+        client
+            .put(&url)
+            .send_from(&mut &b"over as read"[..], bound())
+            .expect("written over as read");
         let heard = server.join().expect("the server");
         assert!(
             heard[0].contains(&format!("\r\nuser-agent: {}\r\n", crate::USER_AGENT)),
@@ -1061,6 +1088,10 @@ mod tests {
         assert!(heard[1].ends_with("\r\n\r\nbytes"), "{heard:?}");
         assert!(heard[2].contains("transfer-encoding: chunked"), "{heard:?}");
         assert!(heard[2].contains("\r\n4\r\nread\r\n"), "{heard:?}");
+        assert!(heard[3].starts_with("PUT / HTTP/1.1\r\n"), "{heard:?}");
+        assert!(heard[3].ends_with("\r\n\r\nover"), "{heard:?}");
+        assert!(heard[4].starts_with("PUT / HTTP/1.1\r\n"), "{heard:?}");
+        assert!(heard[4].contains("\r\nc\r\nover as read\r\n"), "{heard:?}");
     }
 
     /// The whole of a request ends at its deadline -- the one it states,

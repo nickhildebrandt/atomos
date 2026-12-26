@@ -23,6 +23,9 @@ kind = "own"
 atomos-cryptography = { workspace = true }
 # An error made text, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
+# The one namespace every name atomos coins is built from (decision 0319):
+# a program's name as a user of a cluster's API server.
+atomos-namespace = { workspace = true }
 # The project's recovery key's words: made, shown, read and derived by the
 # one engine of every recovery code (decision 0060, amended 2026-12-24).
 atomos-recovery = { workspace = true }

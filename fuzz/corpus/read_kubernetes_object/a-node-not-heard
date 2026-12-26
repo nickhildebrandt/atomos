@@ -1,0 +1,1 @@
+{"kind":"Node","apiVersion":"v1","metadata":{"name":"node2","resourceVersion":"77"},"spec":{"taints":[{"key":"node.kubernetes.io/unreachable","effect":"NoExecute","timeAdded":"2026-12-25T12:00:05Z"}]},"status":{"conditions":[{"type":"Ready","status":"Unknown"}]}}

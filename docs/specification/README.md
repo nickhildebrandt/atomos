@@ -63,6 +63,7 @@ source that owes them named in the inventory.
 | MODULE | The module standard library and its services | `REQ-MODULE-<n>` | -- | `atomos-modules`, `atomos-modulekit` |
 | CLUSTER | Cluster, replication, high availability, pools, k3s and KubeVirt | `REQ-CLUSTER-<n>` | -- | `atomos-replication`, `atomos-pools` |
 | REPLICATION | atomos's own replication of the volumes that do not replicate themselves: one holder, takeover, fencing, the copies' order | `REQ-REPLICATION-<n>` | [replication.md](replication.md) | `atomos-replication` |
+| KUBERNETES | The one client of Kubernetes' API: its TLS, its requests' bounds, the API's refusals, the objects atomos reads and writes | `REQ-KUBERNETES-<n>` | [kubernetes.md](kubernetes.md) | `atomos-kubernetes` |
 | STORAGE | ZFS, datasets, quotas, S3, and the machine's disks as the hardware reader tells them | `REQ-STORAGE-<n>` | [storage.md](storage.md) | `atomos-modules`, `atomos-hardware` |
 | IDENTITY | Identity management, the internal CA, device identity, administrators | `REQ-IDENTITY-<n>` | -- | `atomos-vault` |
 | OBSERVE | The journal, diagnostics, monitoring, the node agent, the checks a running machine judges itself by | `REQ-OBSERVE-<n>` | [observe.md](observe.md) | `atomos-journal`, `atomos-node`; `crates/atomos-catalogue/src/runtime/` |
@@ -1417,6 +1418,13 @@ at the rates that measurement assumes.
 | crates/atomos-kms/src/lib.rs | major | [0384](../decisions/0384-kms-v2-at-the-pinned-k3s-the-plugin-s-core-and-one-protobuf-wire.md) | declares the modules |
 | crates/atomos-kms/src/message.rs | critical | [0384](../decisions/0384-kms-v2-at-the-pinned-k3s-the-plugin-s-core-and-one-protobuf-wire.md); REQ-KMS-6; REQ-KMS-7 | reads what an API server sends and writes what it takes; a fault reads a seed other than the one sent |
 | crates/atomos-kms/src/plugin.rs | critical | [0384](../decisions/0384-kms-v2-at-the-pinned-k3s-the-plugin-s-core-and-one-protobuf-wire.md); REQ-KMS-8; REQ-KMS-9 | seals and opens the seeds every Secret of a cluster is encrypted under; a fault breaches every Secret |
+| crates/atomos-kubernetes/ | major | [0389](../decisions/0389-one-client-of-kubernetes-api.md); REQ-KUBERNETES-1 to REQ-KUBERNETES-4; REQ-KUBERNETES-6; REQ-KUBERNETES-7 | the one client of Kubernetes' API; its critical modules are named below |
+| crates/atomos-kubernetes/src/lease.rs | critical | [0389](../decisions/0389-one-client-of-kubernetes-api.md); REQ-KUBERNETES-3; REQ-KUBERNETES-4 | a Lease read and written back whole; a field dropped or misread lets two programs believe they lead |
+| crates/atomos-kubernetes/src/lib.rs | critical | [0389](../decisions/0389-one-client-of-kubernetes-api.md); REQ-KUBERNETES-1; REQ-KUBERNETES-2 | the client: its TLS, its anchors and its bounds; a fault speaks to a server it should not trust, or waits for ever |
+| crates/atomos-kubernetes/src/node.rs | critical | [0389](../decisions/0389-one-client-of-kubernetes-api.md); REQ-KUBERNETES-3; REQ-KUBERNETES-6 | a node's readiness as Kubernetes gives it; a misread places work on a node that is not there |
+| crates/atomos-kubernetes/src/object.rs | critical | [0389](../decisions/0389-one-client-of-kubernetes-api.md); REQ-KUBERNETES-3; REQ-KUBERNETES-4 | an object read and its version; a misread writes over a change it did not see |
+| crates/atomos-kubernetes/src/pod.rs | critical | [0389](../decisions/0389-one-client-of-kubernetes-api.md); REQ-KUBERNETES-3 | a pod, its uid, its claims and its node; a misread acts on the wrong pod |
+| crates/atomos-kubernetes/src/status.rs | critical | [0389](../decisions/0389-one-client-of-kubernetes-api.md); REQ-KUBERNETES-2 | the API's refusals; a conflict misread as a success lets a write over a newer object count as made |
 | crates/atomos-ledger/ | major | [0307](../decisions/0307-atomos-ledger-the-one-log-engine.md) | the one append-only log engine |
 | crates/atomos-ledger/src/anchor.rs | critical | [0097](../decisions/0097-the-velocity-brake.md); REQ-UPDATE-107; REQ-UPDATE-108; REQ-UPDATE-109; REQ-UPDATE-110; [0307](../decisions/0307-atomos-ledger-the-one-log-engine.md) | the velocity brake's ledger anchor in the TPM, so an error lets a rolled-back ledger pass the brake |
 | crates/atomos-ledger/src/bundle.rs | major | [0307](../decisions/0307-atomos-ledger-the-one-log-engine.md) | a log's entries and proofs carried together |
