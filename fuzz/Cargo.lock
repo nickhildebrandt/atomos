@@ -821,6 +821,7 @@ dependencies = [
  "atomos-kernel-modules",
  "atomos-keyring",
  "atomos-kiosk-options",
+ "atomos-kubernetes",
  "atomos-ledger",
  "atomos-location",
  "atomos-login",
@@ -1133,6 +1134,18 @@ dependencies = [
 name = "atomos-kiosk-options"
 version = "0.1.0"
 dependencies = [
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-kubernetes"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-https",
+ "jiff",
+ "serde",
+ "serde_json",
  "thiserror",
 ]
 
@@ -2162,6 +2175,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "atomos-error",
+ "atomos-namespace",
  "atomos-secret",
  "hex",
  "jiff",

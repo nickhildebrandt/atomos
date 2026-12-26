@@ -58,6 +58,7 @@ source that owes them named in the inventory.
 | MODULE | The module standard library and its services | `REQ-MODULE-<n>` | -- | `atomos-modules`, `atomos-modulekit` |
 | CLUSTER | Cluster, replication, high availability, pools, k3s and KubeVirt | `REQ-CLUSTER-<n>` | -- | `atomos-replication`, `atomos-pools` |
 | REPLICATION | atomos's own replication of the volumes that do not replicate themselves: one holder, takeover, fencing, the copies' order | `REQ-REPLICATION-<n>` | [replication.md](replication.md) | `atomos-replication` |
+| KUBERNETES | The one client of Kubernetes' API: its TLS, its requests' bounds, the API's refusals, the objects atomos reads and writes | `REQ-KUBERNETES-<n>` | [kubernetes.md](kubernetes.md) | `atomos-kubernetes` |
 | STORAGE | ZFS, datasets, quotas, S3 | `REQ-STORAGE-<n>` | -- | `atomos-modules` |
 | IDENTITY | Identity management, the internal CA, device identity, administrators | `REQ-IDENTITY-<n>` | -- | `atomos-vault` |
 | OBSERVE | The journal, diagnostics, monitoring, the node agent | `REQ-OBSERVE-<n>` | -- | `atomos-journal`, `atomos-node` |
@@ -1257,6 +1258,13 @@ at the rates that measurement assumes.
 | crates/atomos-keyring/src/secrets.rs | critical | [0032](../decisions/0032-networkmanager-asks-the-keyring.md); REQ-VAULT-129; REQ-VAULT-134 | which of NetworkManager's secrets are which vault entries; a misread hands a profile another's secret |
 | crates/atomos-keyring/src/watch.rs | major | Q-162; Q-202; REQ-VAULT-144; REQ-VAULT-145; REQ-VAULT-146; REQ-VAULT-151 | watches when the CA's root and intermediate end; a fault lets one expire unsaid, which fails connections visibly |
 | crates/atomos-kiosk-options/ | major | [0112](../decisions/0112-atomos-s-own-smithay-fork.md) | what a kiosk's configuration hands its compositor |
+| crates/atomos-kubernetes/ | major | [0389](../decisions/0389-one-client-of-kubernetes-api.md); REQ-KUBERNETES-1 to REQ-KUBERNETES-4; REQ-KUBERNETES-6; REQ-KUBERNETES-7 | the one client of Kubernetes' API; its critical modules are named below |
+| crates/atomos-kubernetes/src/lease.rs | critical | [0389](../decisions/0389-one-client-of-kubernetes-api.md); REQ-KUBERNETES-3; REQ-KUBERNETES-4 | a Lease read and written back whole; a field dropped or misread lets two programs believe they lead |
+| crates/atomos-kubernetes/src/lib.rs | critical | [0389](../decisions/0389-one-client-of-kubernetes-api.md); REQ-KUBERNETES-1; REQ-KUBERNETES-2 | the client: its TLS, its anchors and its bounds; a fault speaks to a server it should not trust, or waits for ever |
+| crates/atomos-kubernetes/src/node.rs | critical | [0389](../decisions/0389-one-client-of-kubernetes-api.md); REQ-KUBERNETES-3; REQ-KUBERNETES-6 | a node's readiness as Kubernetes gives it; a misread places work on a node that is not there |
+| crates/atomos-kubernetes/src/object.rs | critical | [0389](../decisions/0389-one-client-of-kubernetes-api.md); REQ-KUBERNETES-3; REQ-KUBERNETES-4 | an object read and its version; a misread writes over a change it did not see |
+| crates/atomos-kubernetes/src/pod.rs | critical | [0389](../decisions/0389-one-client-of-kubernetes-api.md); REQ-KUBERNETES-3 | a pod, its uid, its claims and its node; a misread acts on the wrong pod |
+| crates/atomos-kubernetes/src/status.rs | critical | [0389](../decisions/0389-one-client-of-kubernetes-api.md); REQ-KUBERNETES-2 | the API's refusals; a conflict misread as a success lets a write over a newer object count as made |
 | crates/atomos-contrast/ | minor | [0314](../decisions/0314-the-release-document-a-signed-archive-of-json-and-html.md) | WCAG 2.2's contrast ratio the manual's themes, the desktop's widgets and the release document's sheet are judged by; a fault passes a colour too faint, which each check's own worked examples see |
 | crates/atomos-label-colour/ | minor | M22.288 | the desktop's label colours by their words, cosmetic |
 | crates/atomos-ledger/ | major | [0307](../decisions/0307-atomos-ledger-the-one-log-engine.md) | the one append-only log engine |

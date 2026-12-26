@@ -581,6 +581,10 @@ hex = "0.4.3"
 # The table of which of NetworkManager's secrets are which vault entries
 # (`read_secret_table`, decision 0032).
 atomos-keyring = { path = "../crates/atomos-keyring" }
+# What Kubernetes' API server answers, read by the one client of it: its
+# objects and lists, and its refusals (`read_kubernetes_object`,
+# `read_kubernetes_status`, decision 0389).
+atomos-kubernetes = { path = "../crates/atomos-kubernetes" }
 
 # The PDF engine's syntax and the budget it draws on (decision 0254): a
 # file's objects, cross-reference data, object streams and revisions, each
@@ -2142,3 +2146,11 @@ path = "targets/drive_acme_server.rs"
 [[bin]]
 name = "read_weekly_time"
 path = "targets/read_weekly_time.rs"
+
+[[bin]]
+name = "read_kubernetes_object"
+path = "targets/read_kubernetes_object.rs"
+
+[[bin]]
+name = "read_kubernetes_status"
+path = "targets/read_kubernetes_status.rs"

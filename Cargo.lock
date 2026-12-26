@@ -1770,6 +1770,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-kubernetes"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-https",
+ "atomos-namespace",
+ "atomos-secret",
+ "atomos-testkit",
+ "atomos-vault",
+ "jiff",
+ "proptest",
+ "serde",
+ "serde_json",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-label-colour"
 version = "0.1.0"
 dependencies = [
@@ -3503,6 +3520,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "atomos-error",
+ "atomos-namespace",
  "atomos-secret",
  "atomos-testkit",
  "hex",

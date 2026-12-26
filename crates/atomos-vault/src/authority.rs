@@ -40,6 +40,7 @@ use std::time::SystemTime;
 use atomos_cryptography::Refused;
 use atomos_cryptography::certificate::{self, Certificate, Issuer, Request, Role, Serial};
 use atomos_cryptography::key::{Kind, PrivateKey};
+use atomos_namespace::{REVERSE_DOMAIN, ReverseDomainName};
 use atomos_secret::{SecretBox, SecretString};
 
 /// The vault entry the root is: its domain, its certificate and its key.
@@ -820,9 +821,73 @@ impl Cluster {
     /// another's API server against, and what the token names the hash of.
     #[must_use]
     pub fn servers(&self) -> &str {
+        self.held(ClusterFile::ServerCertificate)
+    }
+
+    /// A certificate of the clients' authority for the program `program`
+    /// of atomos's as a user of the cluster's API server -- its common
+    /// name, which Kubernetes takes for the user's name, is the program's
+    /// name in atomos's own namespace (decision 0319), and no group -- issued
+    /// at `now` for [`INTERMEDIATE_DAYS`], k3s's own clients' span, and a
+    /// key of its own: what a program of the member's asks the API server
+    /// with in a name of its own, which the cluster's roles grant what it
+    /// may do, through the one Kubernetes client (decision 0389). A name
+    /// in atomos's namespace is one no user Kubernetes or k3s binds a role
+    /// to is ever called, so that no certificate it issues asks with
+    /// another's rights. In PEM, the certificate and the key after it, as
+    /// a client presents them.
+    ///
+    /// # Errors
+    ///
+    /// [`Error`] if `program` is a name a standard defines rather than one
+    /// within atomos's namespace, if the clients' authority or its key do
+    /// not read, or if a key cannot be made or the certificate signed.
+    pub fn user(&self, program: ReverseDomainName, now: SystemTime) -> Result<SecretString, Error> {
+        const ISSUING: &str = "issuing a user's certificate of the cluster's";
+        let user = program.word();
+        if !atomos_namespace::is_within(user, REVERSE_DOMAIN) {
+            return Err(Error {
+                what: ISSUING,
+                why: format!(
+                    "{user} is a standard's name: a user of the cluster's is a program of \
+                     atomos's, named within {REVERSE_DOMAIN}"
+                ),
+            });
+        }
+        let issuer = Certificate::read_pem(self.held(ClusterFile::ClientCertificate).as_bytes())
+            .map_err(failed("reading the cluster's clients' authority"))?;
+        let issuing = PrivateKey::read_pem(self.held(ClusterFile::ClientKey).as_bytes()).map_err(
+            failed("reading the key of the cluster's clients' authority"),
+        )?;
+        let from = seconds(now)? - SKEW;
+        let key = key()?;
+        let request = Request {
+            subject: user,
+            serial: Serial::Random,
+            from,
+            until: from + INTERMEDIATE_DAYS * DAY,
+            role: Role::Leaf,
+            purpose: Some(certificate::Purpose::Client),
+            names: &[],
+            permitted: None,
+        };
+        let certificate = issued(&request, &key, Issuer::Authority(&issuer, &issuing))
+            .map_err(failed(ISSUING))?
+            .pem()
+            .map_err(failed(ISSUING))?;
+        let key = key.pem().map_err(failed(ISSUING))?;
+        Ok(SecretString::from(format!(
+            "{certificate}{}",
+            key.expose_secret()
+        )))
+    }
+
+    /// What the entry holds of `file`: every file is in it, as
+    /// [`Cluster::read`] and [`Cluster::made`] hold.
+    fn held(&self, file: ClusterFile) -> &str {
         self.files
             .iter()
-            .find(|(file, _)| *file == ClusterFile::ServerCertificate)
+            .find(|(held, _)| *held == file)
             .map_or("", |(_, contents)| contents.expose_secret())
     }
 }
