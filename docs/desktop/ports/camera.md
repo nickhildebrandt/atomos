@@ -49,11 +49,11 @@ QR-code branch and its own encoding profiles.
 | `src/enums.rs` | capture mode, picture format, shutter mode | model `capture::Mode` |
 | `aperture/src/device_provider.rs`, `camera.rs` | cameras listed by `pipewiredeviceprovider` on the portal's descriptor, infrared cameras ignored | app `devices.rs`; model `camera` |
 | `aperture/src/utils.rs`, `lib.rs` | the choice of a camera's mode, the bit rate, infrared caps | model `mode`; app `modes.rs` (caps to offers and back) |
-| `aperture/src/viewfinder.rs`, `pipeline_tee.rs` | `camerabin`, the viewfinder, pictures, videos, the encoders' settings, the front camera's mirror | app `pipeline.rs`, `window/`; model `orientation`, `profile` |
+| `aperture/src/viewfinder.rs`, `pipeline_tee.rs` | `camerabin`, the viewfinder, pictures, videos, the encoders' settings, the front camera's mirror | app `pipeline/`, `window/`; model `orientation`, `profile` |
 | `aperture/src/enums.rs` | viewfinder state, camera location, video format | model `capture::State`, `camera::Location` |
 | `src/widgets/gallery_button.rs` | the gallery's button, its thumbnail | app `gallery.rs`, `window/capture.rs` |
 | `src/widgets/gallery*.rs`, `video_player.rs`, `sliding_view.rs` | the gallery's own viewer | not ported: the Image Viewer and the Video Player open a capture (§9) |
-| `src/widgets/qr_bottom_sheet.rs`, `qr_screen_bin.rs`, `aperture/src/code_detector.rs` | code detection, the code's sheet | app `pipeline.rs` (the branch), `window/codes.rs`; model `code`; `atomos-qr` (rqrr, decision 0265) |
+| `src/widgets/qr_bottom_sheet.rs`, `qr_screen_bin.rs`, `aperture/src/code_detector.rs` | code detection, the code's sheet | app `pipeline/` (the branch), `window/codes.rs`; model `code`; `atomos-qr` (rqrr, decision 0265) |
 | `src/widgets/preferences_window.rs`, `camera_row.rs` | preferences, the camera menu | app `preferences/`, `window/view.rs`; model `mode` (sizes, rates, the wanted mode); the microphones by `atomos-microphones`, the Sound Recorder's and the Camera's one reader |
 | `src/widgets/guidelines_bin.rs` | the composition guidelines | app `window/view.rs` |
 | `src/widgets/camera_controls.rs` (countdown) | the countdown button and its time | app `window/capture.rs`; model `countdown`, `capture::State::Counting` |
@@ -82,7 +82,8 @@ camera ! capsfilter ! [jpegparse ! vajpegdec | jpegdec] ! tee
                                                 (while recording, on the processor)
     the encoder: the first row of profile::ENCODERS the registry has and a ranked decoder plays (decision 0330)
     a row whose branch fails before its first frame reached the file gives way to the next (journal says so)
-    pulsesrc device=<chosen> ! audioconvert ! audioresample ! avenc_aac|opusenc ! the muxer   (if sound)
+    pulsesrc device=<chosen> ! queue leaky ! audioconvert ! audioresample ! avenc_aac|opusenc ! the muxer   (if sound)
+    sound and picture begin together: the sound held behind its queue until the picture begins, the picture begun no earlier than the first sample
     tee. ! valve ! queue leaky max-size-buffers=1 ! videorate max-rate=5 drop-only ! [vapostproc] ! videoconvert ! GRAY8 ! fakesink
            valve open in the QR mode alone; handoff -> atomos_qr::read -> bus: atomos-camera-code
 picture: the tee's last frame -> appsrc ! [vapostproc] ! videoconvert ! videoflip ! jpegenc|pngenc ! filesink
@@ -446,11 +447,14 @@ left as upstream has it until it is decided. Issues are
    after the same five seconds. The tee lets the branch go before its end
    of stream enters it, since a branch that ended answers further frames
    with an end the tee passes back to the camera; a recording stopped
-   before its first frame is said as failed at once. The branch opens its
-   file before it joins the pipeline, so that a file that cannot be opened
-   leaves no failed state change behind, which would keep every later
-   recording from starting; the microphone is readied before it, so that
-   a sound server that does not answer is said as that, not as the file.
+   before its encoder took its first frame -- none came, or each was
+   dropped on its way or held until the sound began -- is said as failed
+   at once, its time at nought, and no frame is taken after it. The
+   branch opens its file before it joins the pipeline, so that a file
+   that cannot be opened leaves no failed state change behind, which
+   would keep every later recording from starting; the microphone is
+   readied before it, so that a sound server that does not answer is
+   said as that, not as the file.
    A video that fails leaves no empty file behind, and keeps what was
    written of it. A picture that fails, or is cut off because its camera
    is given up (the window closed, the camera unplugged or failed) before

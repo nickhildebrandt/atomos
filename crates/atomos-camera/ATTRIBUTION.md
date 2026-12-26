@@ -80,6 +80,6 @@ carry a notice say.
   proprietary records royalty-free (the rulebook, R22.20); the hardware
   encoders wait for the measurements of the test laptop (roadmap M22.33).
 - `camerabin`, `wrappercamerabinsrc` and `glsinkbin`: the port's pipeline
-  is the base and good plugins' alone (`src/pipeline.rs`).
+  is the base and good plugins' alone (`src/pipeline/`).
 - The meson build, the GResource bundle, the Flatpak manifests, the
   screenshots and the release history.
