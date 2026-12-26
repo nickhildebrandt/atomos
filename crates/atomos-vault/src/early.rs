@@ -26,6 +26,7 @@
 //! early key sealed with that key against the two before it.
 
 use atomos_cryptography::password::{self, Cost};
+use atomos_cryptography::policy::keys::KeyKind;
 use atomos_cryptography::{random, seal};
 use atomos_secret::SecretBox;
 
@@ -56,11 +57,7 @@ impl EarlyKey {
     ///
     /// [`Error::Unusable`] if the machine cannot produce randomness.
     pub fn create() -> Result<Self, Error> {
-        let mut made = Ok(());
-        let key = SecretBox::init_with_mut(|key: &mut [u8; EARLY_KEY]| {
-            made = random::private(key);
-        });
-        made?;
+        let key = random::key(KeyKind::EarlyDatasets)?;
         Ok(Self(key))
     }
 
