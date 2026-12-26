@@ -26,9 +26,10 @@
 //! and outliving a lost network (decision 0224, roadmap M22.96); an app's
 //! unsaved work holding the session's end (decision 0209); an app on a
 //! monitor whose density asks for a scale of 1.5, drawn at it on the KMS
-//! path and clicked where it is drawn (roadmap M22.9); and the desktop
+//! path and clicked where it is drawn (roadmap M22.9); the desktop
 //! alone and with one application chosen, each claiming what it carries
-//! (roadmap M22.298). And a file made in the person's home found by the
+//! (roadmap M22.298); and the desktop with every app open drawing nothing
+//! it need not at rest (M22.426). And a file made in the person's home found by the
 //! shell's search provider (decision 0205, roadmap M22.48). In the person's
 //! session, a change of the machine's zone followed by the Clocks and their
 //! alarm service (decision 0331). And a person's earlier versions of their
@@ -51,7 +52,8 @@ use crate::acceptance::building::{its_raw_disk, started_from};
 use crate::acceptance::desktop::{
     CHECK_EVERY_FRAME, DesktopMachine, FRAME_RECORDS, a_desktop_built, a_desktop_built_choosing,
     a_desktop_machine, a_desktop_machine_asking, a_desktop_machine_attacked, a_desktop_machine_on,
-    a_desktop_machine_showing, a_desktop_started, a_killed_compositor_takes_its_lock_s_record_back,
+    a_desktop_machine_showing, a_desktop_machine_showing_asking, a_desktop_started,
+    a_killed_compositor_takes_its_lock_s_record_back,
     a_session_that_cannot_start_gives_the_screen_to_the_consoles,
     a_stopped_session_leaves_its_handover_frame, an_alarm_opens_the_clocks,
     an_ended_app_leaves_no_picture, as_ada, dmabuf_line, every_app_draws, from_power_on,
@@ -1197,6 +1199,34 @@ fn on_a_monitor_asking_for_1_5_an_app_is_drawn_at_its_logical_size_and_meets_its
     println!("{}", the_compositor_chose_the_scale(&machine));
     an_app_is_drawn_at_the_scale_and_its_keys_are_where_they_are_drawn(&mut machine, port, &key);
     nothing_failed_to_start(&plain(&machine.said()));
+    machine
+        .power_off(Timeout::Boot.duration())
+        .unwrap_or_else(|why| panic!("{why}"));
+}
+
+#[test]
+fn the_desktop_with_every_app_open_draws_nothing_it_need_not_at_rest() {
+    // Roadmap M22.426, on a virtio GPU, whose cursor plane keeps the
+    // pointer out of the frames as the laptop's does: every app the
+    // session starts open and the System Monitor raised on its Resources
+    // page under the resting pointer, the compositor's attribution of its
+    // frames counts, over a rest between two turns of the bar's minute,
+    // none but the bar's clock's minute and the System Monitor's samples
+    // where its window is seen -- the overview opened before it counted as
+    // the compositor's animation. Attribution is asked for at the
+    // compositor's start by the test image's drop-in alone.
+    let at = workspace();
+    let DesktopMachine {
+        mut machine,
+        port,
+        key,
+        ..
+    } = a_desktop_machine_showing_asking(&at, Display::VirtioVga, &[FRAME_RECORDS]).session();
+    acceptance::desktop_rest::the_desktop_draws_nothing_it_need_not_at_rest(
+        &machine,
+        port,
+        (&key, &at.join("keys/ssh-root")),
+    );
     machine
         .power_off(Timeout::Boot.duration())
         .unwrap_or_else(|why| panic!("{why}"));
