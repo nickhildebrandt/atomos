@@ -23,9 +23,10 @@
 //! separator says where a record begins, so a reader finds the next one
 //! after anything that is no record; the checksum says the payload is the
 //! one written. The line feed keeps the stream readable a record a line.
-//! The daemon's line holds no line break -- it folds one into `; ` before
-//! it writes -- so that [`Reading::said`], its lines one after another, is
-//! read back a line a record.
+//! A line the daemon says holds no line break -- it folds one into `; `
+//! before it writes -- and an answer's record holds the lines it wrote, a
+//! suite's claim and each of its cases, a line each: [`Reading::said`], the
+//! records' payloads one after another, is read back a line an answer.
 //!
 //! ## Reading
 //!
