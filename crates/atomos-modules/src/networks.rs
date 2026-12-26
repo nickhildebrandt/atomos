@@ -31,7 +31,7 @@ use atomos_config::schema::{Config, at};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
-use atomos_modulekit::module::{Error, Legacy, Module, ModuleId};
+use atomos_modulekit::module::{Error, Legacy, Module, ModuleId, Runs};
 use atomos_modulekit::step::Step;
 use atomos_objects::KernelDirectory;
 
@@ -888,6 +888,21 @@ impl Module for Networks {
     /// (Q-398).
     fn package_units(&self) -> &'static [&'static str] {
         &UNITS
+    }
+
+    /// `atomos-unbound-reload`, the resolver's reload, run as the
+    /// resolver's account.
+    fn programs(&self) -> &'static [Runs] {
+        &[Runs {
+            program: &atomos_programs::UNBOUND_RELOAD,
+            mode: 0o755,
+        }]
+    }
+
+    /// For a machine that runs its own resolver: the condition the
+    /// resolver's step, and with it its unit, is written on.
+    fn runs(&self, config: &Config, _: &atomos_programs::Program) -> bool {
+        matches!(config.resolution(), Resolution::Local(_))
     }
 
     fn legacy(&self) -> Option<&dyn Legacy> {
