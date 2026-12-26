@@ -40,7 +40,7 @@ use std::time::{Duration, Instant};
 use atomos_syscall_process::process::{WaitId, WaitIdOptions, noted_signal, waitid};
 
 use super::bound::{Bound, Listed};
-use super::conditions::{self, Draw, OWN_PORTS, ROWS, STARVED_QUOTA, UNSTARVED};
+use super::conditions::{self, Condition, Draw, OWN_PORTS, ROWS, STARVED_QUOTA, UNSTARVED};
 use super::enter::{Conditions, NOT_ENTERED, UNENTERED};
 use super::groups::{self, Starving};
 use crate::process::{Exit, Program, RELAYED, Started};
@@ -102,6 +102,10 @@ pub struct Setting<'a> {
     /// kept count holds it ([`super::record::Record::counts`]): a list a
     /// program, a count a row. None known for a program it does not reach.
     pub kept: Vec<Vec<u32>>,
+    /// The words every program is handed after its own: what
+    /// ci/obsolete.tsv leaves out, as the driver hands them
+    /// ([`crate::obsolete::VARIABLE`]), a word a line.
+    pub left_out: Vec<String>,
 }
 
 /// The processors' pressure a program ran under, at most: the share of
@@ -596,6 +600,35 @@ fn windowed(entry: &mut Running) -> Result<(), Error> {
     Ok(())
 }
 
+/// The words `of`, a program of `setting`'s, is started with after its
+/// path under `condition`: its thread count, where the row asks one; the
+/// tests only the machine's network serves skipped, where the row gives it
+/// a network of its own; and what ci/obsolete.tsv leaves out, handed every
+/// program (CONTRIBUTING §9, [`Setting::left_out`]). Beside them, whether
+/// the program runs in a network of its own, and whether tests of it were
+/// skipped for one.
+pub(super) fn words(
+    setting: &Setting<'_>,
+    of: &Unit,
+    condition: &Condition,
+) -> (Vec<String>, bool, bool) {
+    let mut given: Vec<String> = Vec::new();
+    if let Some(threads) = condition.threads.asked(setting.processors) {
+        given.push(format!("--test-threads={threads}"));
+    }
+    let listed = setting.bound.get(&(of.krate.clone(), of.target.clone()));
+    let own_network = condition.network && listed != Some(&Bound::Whole);
+    let mut without_bound = false;
+    if own_network && let Some(Bound::Tests(tests)) = listed {
+        without_bound = true;
+        for test in tests {
+            given.extend(["--skip".to_owned(), test.clone()]);
+        }
+    }
+    given.extend(setting.left_out.iter().cloned());
+    (given, own_network, without_bound)
+}
+
 /// Program `unit` started under row `row` in round `round`, its log in
 /// `directory`, in slot `slot`'s group where its row starves.
 fn start(
@@ -616,19 +649,7 @@ fn start(
     let bound = took
         .get(&(unit, row))
         .map_or(setting.unmeasured, |first| setting.floor.max(*first * 3));
-    let mut given: Vec<String> = Vec::new();
-    if let Some(threads) = condition.threads.asked(setting.processors) {
-        given.push(format!("--test-threads={threads}"));
-    }
-    let listed = setting.bound.get(&(of.krate.clone(), of.target.clone()));
-    let own_network = condition.network && listed != Some(&Bound::Whole);
-    let mut without_bound = false;
-    if own_network && let Some(Bound::Tests(tests)) = listed {
-        without_bound = true;
-        for test in tests {
-            given.extend(["--skip".to_owned(), test.clone()]);
-        }
-    }
+    let (given, own_network, without_bound) = words(setting, of, &condition);
     let starved = match (condition.starved, setting.starving) {
         (true, Some(starving)) => {
             let group = starving.slot(slot)?;

@@ -314,10 +314,11 @@ pub fn environment(left: &[Left]) -> [(String, String); 2] {
     ]
 }
 
-/// The stages of the shell script whose steps hand every test program
-/// they run the words of [`VARIABLE`]: those that run cargo's test steps
-/// (the README's, the manual's and the transcripts' in `contract` and
-/// `docbuild`), the coverage's measurement, and the flakes' plan. The doc
+/// The stages whose steps hand every test program they run the words of
+/// [`VARIABLE`]: the shell script's that run cargo's test steps (the
+/// README's, the manual's and the transcripts' in `contract` and
+/// `docbuild`) and the coverage's measurement, and the driver's flakes
+/// rounds (`flakes::rounds::words`). The doc
 /// tests are rustdoc's, which no row names; `effect` runs claims, which no
 /// row leaves out.
 pub const LEAVING: [Stage; 6] = [

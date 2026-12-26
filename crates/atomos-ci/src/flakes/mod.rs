@@ -812,6 +812,9 @@ struct Asked {
     seed: Option<String>,
     /// The programs alone, where the run names some.
     programs: Option<Vec<(String, String)>>,
+    /// What ci/obsolete.tsv leaves out, a word a line of
+    /// [`crate::obsolete::VARIABLE`]: handed every program.
+    left_out: Vec<String>,
 }
 
 /// What a run asks of the stage, by its tier and the variables: the rows,
@@ -854,6 +857,15 @@ fn asked(tier: Tier, variable: &dyn Fn(&str) -> Option<String>) -> Result<Asked,
             .map(|seed| seed.trim().to_owned())
             .filter(|seed| !seed.is_empty()),
         programs: programs(variable("ATOMOS_FLAKES_PROGRAMS").as_deref())?,
+        left_out: variable(crate::obsolete::VARIABLE)
+            .map(|words| {
+                words
+                    .lines()
+                    .filter(|word| !word.is_empty())
+                    .map(str::to_owned)
+                    .collect()
+            })
+            .unwrap_or_default(),
     })
 }
 
@@ -909,6 +921,7 @@ fn ran(root: &Path, within: &Within, say: &mut dyn FnMut(&str)) -> Result<Outcom
         budget,
         seed,
         programs,
+        left_out,
     } = asked(within.tier, &|name| std::env::var(name).ok())?;
     let (scope, why) = scope(root, within.tier, within.base.as_deref())?;
     say(&format!("flakes: {why}"));
@@ -984,6 +997,7 @@ fn ran(root: &Path, within: &Within, say: &mut dyn FnMut(&str)) -> Result<Outcom
         starving: starving.as_ref(),
         processors,
         kept: counts,
+        left_out,
     };
     say(&announced(&setting));
     // A spent budget is said in the line of the round it was spent in;
@@ -1536,6 +1550,48 @@ mod tests {
         pruned(Path::new("/nonexistent/atomos-flakes"));
     }
 
+    /// Verifies: REQ-CI-617. Technique: decision table over a row without
+    /// and a row with a network of the program's own. Oracle:
+    /// specification -- every program the rounds start is handed what
+    /// ci/obsolete.tsv leaves out, as the driver hands it, after its own
+    /// words: its thread count, and the tests only the machine's network
+    /// serves skipped where the row gives it a network of its own.
+    #[test]
+    fn every_program_of_the_rounds_is_handed_what_ci_obsolete_leaves_out() {
+        let handed = |name: &str| {
+            (name == crate::obsolete::VARIABLE).then(|| "--skip\nplanted::old\n".to_owned())
+        };
+        let left_out = asked(Tier::Feature, &handed).expect("asked").left_out;
+        assert_eq!(left_out, ["--skip", "planted::old"]);
+        let units = window();
+        let mut bound = Listed::new();
+        bound.insert(
+            ("atomos-a".to_owned(), "test/window".to_owned()),
+            Bound::Tests(vec!["bound".to_owned()]),
+        );
+        let setting = Setting {
+            left_out,
+            ..judging_setting(&units, Path::new("/out"), bound)
+        };
+        let words = |row: usize| rounds::words(&setting, &units[0], &super::conditions::ROWS[row]);
+        assert_eq!(
+            words(1),
+            (
+                ["--test-threads=1", "--skip", "planted::old"]
+                    .map(str::to_owned)
+                    .to_vec(),
+                false,
+                false
+            )
+        );
+        let (given, own_network, without_bound) = words(5);
+        assert!(own_network && without_bound);
+        assert!(
+            given.ends_with(&["--skip", "bound", "--skip", "planted::old"].map(str::to_owned)),
+            "{given:?}"
+        );
+    }
+
     /// Verifies: REQ-CI-655. Technique: decision table over the tier and
     /// the variables. Oracle: specification -- the release tier's 42
     /// rounds within five hours, any other's seven within twenty minutes,
@@ -1688,6 +1744,7 @@ mod tests {
             starving: None,
             processors: 1,
             kept: Vec::new(),
+            left_out: Vec::new(),
         }
     }
 

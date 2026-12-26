@@ -1031,7 +1031,8 @@ and why:
   Before any job the driver makes the same judgement and hands every
   test program of the stages contract, docbuild, affected, mechanism,
   coverage and flakes `--skip` and each admitted test's full name
-  (`ATOMOS_CI_LEFT_OUT`; the flakes' plan carries them to every round);
+  (`ATOMOS_CI_LEFT_OUT`; the flakes stage's rounds hand them to every
+  program they start);
   the run's summary and `events.jsonl` (`"event":"left out"`) say each by
   its number, its name and its row, for each of those jobs. The coverage
   stage runs each row's left-out tests in a pass of their own

@@ -515,7 +515,6 @@ BREAKERS=(
     "check_test_steps|breaker_test_steps_silence_passes|-|a step the runner said nothing of passed"
     "check_test_steps|breaker_test_steps_bound_misnamed|-|a step the bound ended was not named by the program that had run longest"
     "check_test_steps|breaker_test_steps_left_out_dropped|-|did not hand its programs the words ci/obsolete.tsv leaves out"
-    "check_left_out_handed|breaker_left_out_flakes_dropped|-|the flakes' plan runs a test ci/obsolete.tsv leaves out"
     "check_left_out_handed|breaker_left_out_coverage_dropped|-|coverage's measurement runs a test ci/obsolete.tsv leaves out"
     "check_left_out_handed|breaker_left_out_rows_merged|-|coverage's passes of the tests ci/obsolete.tsv leaves out are not one a row"
     "check_test_steps|breaker_test_steps_interrupt_unpassed|-|an interrupt of the steps' run left a test program running"
@@ -3339,10 +3338,11 @@ check_test_steps() {
 
 # The words the run leaves out by ci/obsolete.tsv (CONTRIBUTING §9), held
 # where the script hands them beyond the test steps (check_test_steps holds
-# those): every line of the flakes' plan carries them after its own
-# arguments; coverage's measurement skips them besides the property tests;
+# those): coverage's measurement skips them besides the property tests;
 # and its passes of the left-out tests are one a row, each row's tests
-# together, in the rows' order.
+# together, in the rows' order. The flakes stage's rounds are the driver's,
+# which hands every program they start the same words (atomos-ci's
+# flakes::rounds).
 check_left_out_handed() {
     ask_breakers check_left_out_handed || return
     local said
@@ -3350,9 +3350,6 @@ check_left_out_handed() {
         ATOMOS_CI_LEFT_OUT=$'--skip\nplanted::old\n--skip\nplanted::older'
         ATOMOS_CI_LEFT_OUT_ROWS=$'test a/lib/a/old\tplanted::old\nprogram a/test/b\tplanted::older\nprogram a/test/b\tplanted::oldest'
         property_tests() { printf 'planted_property\n'; }
-        line="$(flakes_plan_line oracles-1 messages.json - named --ignored only)"
-        [ "$line" = $'oracles-1\tmessages.json\t-\t--ignored only --skip planted::old --skip planted::older\tnamed' ] \
-            || printf 'FAIL\tthe flakes\x27 plan runs a test ci/obsolete.tsv leaves out: %s\n' "$line"
         coverage_skips
         [ "${COVERAGE_SKIPS[*]}" = "--skip planted_property --skip planted::old --skip planted::older" ] \
             || printf 'FAIL\tcoverage\x27s measurement runs a test ci/obsolete.tsv leaves out: %s\n' "${COVERAGE_SKIPS[*]}"
@@ -3363,19 +3360,10 @@ check_left_out_handed() {
         printf 'NOTE\tthe words ci/obsolete.tsv leaves out are handed the flakes\x27 plan and coverage, its passes one a row\n'
     )"
     said_by_planted_cases "the words left out" "check_left_out_handed's planted words" 0 "$said" \
-        "flakes_plan_line, coverage_skips and coverage_left_out_rows hand every program what ci/obsolete.tsv leaves out; mend them, not the case"
-}
-breaker_left_out_flakes_dropped() {
-    flakes_plan_line() {
-        local label="$1" messages="$2" environment="$3" named="$4"
-        shift 4
-        printf '%s\t%s\t%s\t%s\t%s\n' "$label" "$messages" "$environment" "$*" "$named"
-    }
-    check_left_out_handed
+        "coverage_skips and coverage_left_out_rows hand every program what ci/obsolete.tsv leaves out; mend them, not the case"
 }
 breaker_left_out_coverage_dropped() {
     left_out_words() { LEFT_OUT=(); }
-    flakes_plan_line() { printf 'oracles-1\tmessages.json\t-\t--ignored only --skip planted::old --skip planted::older\tnamed\n'; }
     check_left_out_handed
 }
 breaker_left_out_rows_merged() {
