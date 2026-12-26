@@ -68,6 +68,10 @@ pub struct Fault {
     /// with a linger of nought) rather than an orderly close (`FIN`): a
     /// connection a middlebox or a crashed server drops.
     pub reset: bool,
+    /// Where [`Fault::cut_after`] cuts, the connection kept open with
+    /// nothing more sent until the peer closes it: a server alive but
+    /// silent, its body standing still.
+    pub still: bool,
     /// The `Content-Range` a range is answered with in place of its own,
     /// for the answers the fault spoils: a server that says another range
     /// than it sends, or one that cannot be.
@@ -490,7 +494,12 @@ impl Chosen {
             answer = answer.paced(rate);
         }
         if let Some(cut) = fault.cut_after.filter(|_| spoiled) {
-            answer = answer.cut_after(cut, if fault.reset { Cut::Reset } else { Cut::Closed });
+            let then = match (fault.reset, fault.still) {
+                (true, _) => Cut::Reset,
+                (false, true) => Cut::Still,
+                (false, false) => Cut::Closed,
+            };
+            answer = answer.cut_after(cut, then);
         }
         answer
     }

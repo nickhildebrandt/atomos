@@ -260,12 +260,16 @@ impl Inner {
                 Ok(read) => read,
                 Err(error) => {
                     let _ = file.flush();
-                    return Err(Outcome::Lost {
-                        why: format!(
+                    let why = match atomos_https::stood_still(&error) {
+                        Some(after) => {
+                            format!("stood still: nothing came for {after:?} after {arrived} bytes")
+                        }
+                        None => format!(
                             "cut short after {arrived} bytes: {}",
                             atomos_error::said(&error)
                         ),
-                    });
+                    };
+                    return Err(Outcome::Lost { why });
                 }
             };
             if start + have + read as u64 > end {
@@ -288,7 +292,12 @@ impl Inner {
     }
 
     /// The bytes at `url`, of at most `limit`: one request, on the caller's
-    /// thread, its bytes counted as `host`'s.
+    /// thread, its bytes counted as `host`'s, ended by the time `left` of
+    /// its fetch ([`super::Settings::longest`]). Its body is given up where
+    /// it stands still ([`super::Settings::still`]), or where it comes
+    /// slower than [`super::Settings::slowest`] -- reckoned over the length
+    /// the host names, or `limit` where it names none -- each said with
+    /// how many bytes came.
     #[expect(
         clippy::disallowed_methods,
         reason = "configures one request of an agent atomos-https made; an agent's own configuration is atomos-https's (CONTRIBUTING.md §5d rule 38)"
@@ -298,13 +307,14 @@ impl Inner {
         agent: &ureq::Agent,
         host: &str,
         url: &str,
-        limit: u64,
+        (limit, left): (u64, Duration),
     ) -> Result<Vec<u8>, Again> {
         let started = Instant::now();
         let budget = body_budget_at(limit, self.settings.slowest, self.settings.body_at_least);
         let mut response = agent
             .get(url)
             .config()
+            .timeout_global(Some(left))
             .timeout_recv_body(Some(budget))
             .build()
             .call()
@@ -345,31 +355,78 @@ impl Inner {
                 }));
             }
         }
-        let longer = || {
-            Again::Final(Error::Unfetched {
-                url: url.to_owned(),
-                why: format!("longer than the {limit} bytes it may be"),
-            })
+        let body = self.read_whole(host, url, &mut response, limit)?;
+        tracing::debug!(
+            "GET {url}: {} bytes in {:.1?}",
+            body.len(),
+            started.elapsed()
+        );
+        Ok(body)
+    }
+
+    /// The body of `response`, from `url`, of at most `limit` bytes, read
+    /// whole and counted as `host`'s as it comes: or why not, with how many
+    /// bytes came -- one more than `limit`, a body that stood still, one
+    /// slower than the slowest waited out, one cut short.
+    fn read_whole(
+        self: &Arc<Self>,
+        host: &str,
+        url: &str,
+        response: &mut ureq::http::Response<ureq::Body>,
+        limit: u64,
+    ) -> Result<Vec<u8>, Again> {
+        let began = Instant::now();
+        let named = response.body().content_length();
+        let expected = named.unwrap_or(limit).min(limit);
+        let floor = body_budget_at(expected, self.settings.slowest, self.settings.body_at_least);
+        let lost = |why: String| Again::Again {
+            why,
+            after: None,
+            ending: Ending::Lost,
         };
-        // One byte past the limit: the client refuses a body once it has
-        // read as much as its limit and is asked for more, so a body of the
-        // limit itself is read, and one byte more is refused.
-        let body = response
+        // One byte past the limit: a body of the limit itself is read, and
+        // one byte more is refused.
+        let mut reader = response
             .body_mut()
             .with_config()
             .limit(limit.saturating_add(1))
-            .read_to_vec()
-            .map_err(|error| match error {
-                ureq::Error::BodyExceedsLimit(_) => longer(),
-                other => Again::Again {
-                    why: said(&other, budget),
-                    after: None,
-                    ending: Ending::Lost,
-                },
-            })?;
-        let bytes = body.len() as u64;
-        self.arrived(host, None, bytes);
-        tracing::debug!("GET {url}: {bytes} bytes in {:.1?}", started.elapsed());
+            .reader();
+        let mut body = Vec::new();
+        let mut buffer = vec![0u8; CHUNK];
+        loop {
+            let read = match reader.read(&mut buffer) {
+                Ok(0) => break,
+                Ok(read) => read,
+                Err(error) => {
+                    let came = body.len();
+                    return Err(match atomos_https::stood_still(&error) {
+                        Some(after) => lost(format!(
+                            "stood still: nothing came for {after:?} after {came} bytes"
+                        )),
+                        None => lost(format!(
+                            "cut short after {came} bytes: {}",
+                            atomos_error::said(&error)
+                        )),
+                    });
+                }
+            };
+            body.extend_from_slice(&buffer[..read]);
+            self.arrived(host, None, read as u64);
+            if body.len() as u64 > limit {
+                return Err(Again::Final(Error::Unfetched {
+                    url: url.to_owned(),
+                    why: format!("longer than the {limit} bytes it may be"),
+                }));
+            }
+            let took = began.elapsed();
+            if took > floor && (body.len() as u64) < expected {
+                return Err(lost(format!(
+                    "slower than {} bytes a second: {} of {expected} bytes came in {took:.1?}",
+                    self.settings.slowest,
+                    body.len()
+                )));
+            }
+        }
         Ok(body)
     }
 }
@@ -464,8 +521,12 @@ fn verdict(
 /// for the scheme of its address, a redirect's included: at most
 /// [`REDIRECTS`] redirects followed, each recorded, and for an HTTPS host's
 /// none to anything but HTTPS.
-pub(super) fn agent(most: usize, proxies: atomos_https::Proxies, https: bool) -> ureq::Agent {
-    atomos_https::agent_through(
+pub(super) fn agent(
+    most: usize,
+    proxies: atomos_https::Proxies,
+    (https, still): (bool, Duration),
+) -> ureq::Agent {
+    atomos_https::agent_standing_still(
         crate::client::config(https)
             .max_redirects(REDIRECTS)
             .save_redirect_history(true)
@@ -473,6 +534,7 @@ pub(super) fn agent(most: usize, proxies: atomos_https::Proxies, https: bool) ->
             .max_idle_connections(most * 8),
         Remembering::default(),
         proxies,
+        still,
     )
 }
 
@@ -489,6 +551,9 @@ fn said(error: &ureq::Error, budget: Duration) -> String {
             format!("no answer in {:?}", crate::client::ANSWER)
         }
         ureq::Error::Timeout(ureq::Timeout::RecvBody) => format!("not all of it in {budget:?}"),
+        ureq::Error::Timeout(ureq::Timeout::Global) => {
+            "not had in the time its fetch is given".to_owned()
+        }
         other => atomos_error::said(other),
     }
 }
@@ -501,6 +566,7 @@ mod tests {
 
     use atomos_testkit::hosted::{Fault, Hosted};
     use atomos_testkit::published::{Document, Published};
+    use atomos_testkit::timeout::Timeout;
 
     use super::super::files::{self, Hashed, Lock};
     use super::super::range::Span;
@@ -693,7 +759,11 @@ mod tests {
         let content = b"held, kept, superseded";
         let wanted = wanted_in(directory.path(), URL, content);
         let inner = Arc::new(Inner::default());
-        let agent = agent(1, atomos_https::Proxies::default(), false);
+        let agent = agent(
+            1,
+            atomos_https::Proxies::default(),
+            (false, super::super::STILL),
+        );
         let host = host_of(URL);
         let task = task_of(&wanted, None);
         let holder = files::locked(&wanted).expect("looked").expect("free");
@@ -779,7 +849,12 @@ mod tests {
         );
         hosted.host("/InRelease", Vec::new(), moved(published.url("/InRelease")));
         assert!(matches!(
-            inner.answer(&agent, &host, &hosted.url("/InRelease"), 64),
+            inner.answer(
+                &agent,
+                &host,
+                &hosted.url("/InRelease"),
+                (64, Timeout::Answer.duration())
+            ),
             Err(Again::Final(Error::Redirected {
                 downgrade: false,
                 ..
