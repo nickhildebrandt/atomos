@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: CC0-1.0 -->
+<!-- Ported from Loupe 48.1's AppStream metainfo (data/org.gnome.Loupe.metainfo.xml.in.in):
+     its name and summary; the description says what the port reads, as File Roller's
+     port does, and keeps upstream's first sentence. -->
+<component type="desktop-application">
+  <id>de.ts13.atomos.ImageViewer</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <name>Image Viewer</name>
+  <summary>View images</summary>
+  <description>
+    <p>Browse through your images and inspect their metadata with:</p>
+    <ul>
+      <li>Extendable and sandboxed image decoding</li>
+    </ul>
+  </description>
+  <supports>
+    <control>keyboard</control>
+    <control>pointing</control>
+    <control>touch</control>
+  </supports>
+  <requires>
+    <display_length compare="ge">360</display_length>
+  </requires>
+  <developer id="de.ts13.atomos">
+    <name translate="no">atomos</name>
+  </developer>
+  <url type="homepage">https://atomos.ts13.de</url>
+  <url type="vcs-browser">https://github.com/nickhildebrandt/atomos</url>
+  <translation type="gettext">atomos-image-viewer</translation>
+  <launchable type="desktop-id">de.ts13.atomos.ImageViewer.desktop</launchable>
+  <provides>
+    <binary>atomos-image-viewer</binary>
+  </provides>
+  <content_rating type="oars-1.1" />
+  <custom>
+    <value key="Purism::form_factor">mobile</value>
+  </custom>
+</component>

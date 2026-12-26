@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Ported from Loupe 48.1's data/org.gnome.Loupe.gschema.xml.in. Upstream's one key,
+     show-properties, comes with the properties view, a later slice of the port
+     (docs/desktop/ports/image-viewer.md); the window's size is the kit's (R23.13). -->
+<schemalist>
+  <schema id="de.ts13.atomos.ImageViewer" path="/de/ts13/atomos/ImageViewer/">
+    <key name="window-width" type="i">
+      <default>-1</default>
+      <summary>Window width</summary>
+      <description>The width the main window had when it was last closed, not maximized; -1 leaves the window its own.</description>
+    </key>
+    <key name="window-height" type="i">
+      <default>-1</default>
+      <summary>Window height</summary>
+      <description>The height the main window had when it was last closed, not maximized; -1 leaves the window its own.</description>
+    </key>
+    <key name="window-maximized" type="b">
+      <default>false</default>
+      <summary>Window maximized</summary>
+      <description>Whether the main window was maximized when it was last closed.</description>
+    </key>
+  </schema>
+</schemalist>

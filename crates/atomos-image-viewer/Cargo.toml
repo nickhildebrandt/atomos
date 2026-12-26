@@ -1,0 +1,105 @@
+[package]
+name = "atomos-image-viewer"
+version.workspace = true
+edition.workspace = true
+license = "GPL-3.0-or-later"
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The Image Viewer of the atomos Desktop: Loupe's view mode ported to Rust on GTK 4 and libadwaita, every picture decoded by the confined decode helper"
+
+# What this crate's program is, declared once for atomos's one table of
+# programs (crates/atomos-programs): who starts it, the data it carries,
+# what it needs, whether an image carries it yet: not yet, until its
+# reference picture, its memory budget and its workflow join the QEMU
+# desktop test that draws every app an image carries (roadmap M22.124).
+[package.metadata.atomos]
+carried = false
+data = ["entry", "icons", "schema", "catalogue"]
+domain = "desktop/apps/image-viewer"
+identifier = "de.ts13.atomos.ImageViewer"
+needs = ["atomos-picture-loader"]
+role = "app"
+set = "utilities"
+
+[package.metadata.atomos.origin]
+kind = "ported"
+
+[[package.metadata.atomos.origin.upstream]]
+follows = "48.1"
+licence = "GPL-3.0-or-later"
+name = "loupe"
+source = "git+https://gitlab.gnome.org/GNOME/loupe"
+version = "48.1"
+
+# The window, its pictures, keys and dialogs on a headless display, every
+# picture decoded by the helper the tests' own program is when it is
+# started under the helper's name: GTK on one thread, the harness's
+# (decision 0104).
+[[test]]
+harness = false
+name = "window"
+
+# The memory the program holds with a 15-megapixel picture shown whole
+# (roadmap M22.27), in a process of its own: the harness on its headless
+# display and this one test alone, so that no other test's windows count.
+[[test]]
+harness = false
+name = "memory"
+
+[dependencies]
+adw = { workspace = true }
+# The helpers' launcher, whose reasons a picture's file is refused before
+# its helper starts the client's error carries (`launch::Input`).
+atomos-confinement = { workspace = true }
+# The application's skeleton, its common actions and keys, the primary
+# menu's standard group, help, translations, settings, the window's state,
+# and the about and shortcuts dialogs every app of the atomos Desktop is
+# built on.
+atomos-desktop-kit = { workspace = true }
+# An error said with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
+# The desktop's one message type, and its one way of filling a translated
+# message's placeholders, upstream's printf style (`%s`, `%d`).
+atomos-gettext = { workspace = true }
+# The model: what the view shows of a picture and where -- its zoom, its
+# place and its turns -- the pictures of its folder in their order, and the
+# picture's metadata, its orientation among it, without a screen.
+atomos-image-viewer-model = { workspace = true }
+# The priority a failure is written to the journal with.
+atomos-journal = { workspace = true }
+# The orientation a picture is shown in, the one reader's of a picture's
+# metadata (decision 0233), which the helper's frame says and the view turns.
+atomos-metadata = { workspace = true }
+# The decode helper's client (decision 0247): every picture the window
+# shows decoded in the confined helper, its frames checked before a pixel
+# is read.
+atomos-picture = { workspace = true }
+# GTK 4 through gtk-rs (decision 0104): the files a person opens or drops,
+# the main loop the helper's answers come back on, and the window.
+gio = { workspace = true }
+glib = { workspace = true }
+gtk = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The headless display, the harness, the reference pictures and the
+# accessibility trees of the UI tests (decision 0104).
+atomos-desktop-testkit = { workspace = true }
+# The helper's work, which the window tests' own program does when it is
+# started under the helper's name, confined as the helper confines itself:
+# the pictures the windows show are decoded by the helper.
+atomos-picture-loader = { workspace = true }
+# The request and the memory beside it, read as the helper reads them, by
+# the stand-in helper that answers once.
+atomos-syscall = { workspace = true }
+# The bounds of the tests' waits (§5d rule 35), and the run of the program
+# as a person starts it.
+atomos-testkit = { workspace = true }
+# The pictures the tests open, written by the tests themselves.
+png = { workspace = true }
+# The folders the tests' pictures lie in (§5d rule 31).
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

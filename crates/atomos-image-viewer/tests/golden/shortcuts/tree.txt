@@ -1,0 +1,3 @@
+Dialog AdwDialog [named]
+  Generic AdwBreakpointBin
+    Generic AdwFloatingSheet

@@ -79,6 +79,7 @@
   - [Camera](desktop/camera.md)
   - [Weather](desktop/weather.md)
   - [Document Scanner](desktop/document-scanner.md)
+  - [Image Viewer](desktop/image-viewer.md)
 
 # Foundations
 

@@ -25,6 +25,7 @@ atomos-files-thumbnailer	atomos-files-thumbnailer	usr/libexec/atomos	release	des
 atomos-forecasts	atomos-forecasts	usr/lib/atomos	release	none
 atomos-greeter	atomos-greeter	usr/lib/atomos	release	desktop
 atomos-hotplug	atomos-hotplug	usr/lib/atomos	release	none
+atomos-image-viewer	atomos-image-viewer	usr/bin	release	none
 atomos-ingress	atomos-ingress	usr/lib/atomos	release	beside
 atomos-init	atomos-init	usr/lib/atomos	release	beside
 atomos-keyring	atomos-keyring	usr/lib/atomos	release	beside
