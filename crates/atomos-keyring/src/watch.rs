@@ -1,25 +1,33 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The expiry watch (Q-162, Q-202): the internal CA's root, and the servers'
-//! intermediate the keyring issued from it, looked at when the keyring starts
-//! and every day after -- on a machine whose units are given them.
+//! The expiry watch (Q-162, Q-202, Q-485): the authorities the keyring
+//! issues from -- the machine's issuing intermediate, a router pair's
+//! authority -- and the certificates it issued from them, looked at when
+//! the keyring starts and every day after, on a machine whose units are
+//! given them.
 //!
-//! The root lasts ten years and is renewed by hand: `atomos key rotate
-//! ca-root` where the configuration is, an image built with the vault it
-//! changed, and the new root given to every device that trusts the old one.
-//! From [`WARNED`] days before it ends, the watch says so every day, as
+//! An authority is renewed where the project's vault is: the machine's
+//! issuing intermediate lasts the policy's ninety days and a build issues
+//! another in its last [`atomos_pki::authority::ISSUED_AGAIN_WITHIN`] days,
+//! which an update delivers (roadmap M4.59); a pair's authority lasts ten
+//! years and is made anew by `atomos key rotate pair-authority`. From
+//! [`WARNED`] days before the intermediate ends -- a month after a build
+//! issued another, which no update delivered -- and [`WARNED_PAIR`] days
+//! before a pair's authority does, the watch says so every day, as
 //! critical, which the keyring's unit puts on the console as well as in the
-//! journal.
+//! journal: a machine that lags behind its updates is said before it serves
+//! nothing a client takes (Q-485: "the risk analysis when devices lag").
 //!
-//! The intermediate lasts a year from the start it was issued at, and a
-//! machine up for longer is not left serving one that has ended: [`RENEWED`]
-//! days before it does, the watch issues another, gives it from then on, and
-//! asks systemd over the system bus to restart the units given it, which
-//! take it as they start. Nothing is renewed by hand. Not where the root ends
-//! first, as another would end with it: the root's line is the one to heed
-//! then. A unit systemd did not restart is asked for again at the next look.
+//! A certificate issued lasts a year from the start it was issued at, never
+//! past its authority, and a machine up for longer is not left serving one
+//! that has ended: [`RENEWED`] days before it does, the watch issues
+//! another, gives it from then on, and asks systemd over the system bus to
+//! restart the units given it, which take it as they start. Nothing is
+//! renewed by hand. Not where its authority ends first, as another would
+//! end with it: the authority's line is the one to heed then. A unit systemd
+//! did not restart is asked for again at the next look.
 //!
-//! Nor is one served that has not begun: an intermediate begins an hour
+//! Nor is one served that has not begun: a certificate begins an hour
 //! before the clock it was issued by, and a clock set back past that since --
 //! one that ran ahead before its keeper set it, as on the virtual clock of the
 //! long run (measurement 0108) -- finds it not yet valid, as every client
@@ -42,23 +50,28 @@ use atomos_journal::message::keyring::{
     KEYRING_ROOT_ENDED, KEYRING_ROOT_ENDING, KEYRING_UNIT_NOT_RESTARTED, KEYRING_UNIT_RESTARTED,
 };
 use atomos_journal::{Priority, Said};
+use atomos_pki::authority::written;
 use atomos_systemd_client::Error;
 use atomos_systemd_client::manager::{self, Mode};
 use atomos_vault::Vault;
-use atomos_vault::authority::{SERVERS_CERTIFICATE, SERVERS_KEY, written};
 
 use crate::credentials::Table;
 use crate::device_vault::Kept;
 use crate::issue::{self, Issued, Validity};
 use crate::periods::Periods;
 
-/// How many days before the root ends the watch begins to say so: two months,
-/// time to make another and give it to every device before the old one ends.
-/// The claim `trust:root_lasts` fails from the same day, which
-/// `tests/watch.rs` holds it to.
-pub const WARNED: i64 = 60;
+/// How many days before the machine's issuing intermediate ends the watch
+/// begins to say so: [`atomos_pki::authority::LAGGING_WITHIN`], a month
+/// after a build issued another -- a machine whose updates come never says
+/// it, one that lags says it for a month.
+pub const WARNED: i64 = atomos_pki::authority::LAGGING_WITHIN;
 
-/// How many days before the intermediate ends the watch issues another.
+/// How many days before a router pair's authority ends the watch begins to
+/// say so: two months, time to make it anew and build both members with it.
+pub const WARNED_PAIR: i64 = 60;
+
+/// How many days before a certificate it issued ends the watch issues
+/// another.
 pub const RENEWED: i64 = 30;
 
 /// How often the watch looks.
@@ -79,7 +92,7 @@ pub struct Watch {
     vault: Arc<Vault>,
     issued: Arc<RwLock<Issued>>,
     bus: Option<String>,
-    /// The units given an intermediate that systemd did not restart: by
+    /// The units given a certificate that systemd did not restart: by
     /// each, when the one it still serves ends.
     unrestarted: BTreeMap<String, Option<i64>>,
     /// How long what it issues lasts, when it issues again, and how often
@@ -92,7 +105,7 @@ pub struct Watch {
 
 impl Watch {
     /// A watch over `issued` -- what the giver gives -- that issues again
-    /// from the root in `vault` for the units `table` gives it to, and asks
+    /// from the authorities in `vault` for the units `table` gives it to, and asks
     /// systemd on the bus at `bus` -- the system's, where it is none -- to
     /// restart them, keeping `periods` (Q-266): those the keyring's
     /// configuration says, which it issued `issued` for.
@@ -133,7 +146,7 @@ impl Watch {
             (
                 issued.validity(),
                 issued.holds_a_kept_one(),
-                issued.ending_root().map(str::to_owned),
+                issued.ending_authority().map(str::to_owned),
             )
         };
         let at = now
@@ -142,13 +155,8 @@ impl Watch {
             .and_then(|since| i64::try_from(since.as_secs()).ok())
             .unwrap_or_default();
         let mut said: Vec<Said> = validity
-            .and_then(|validity| {
-                root(
-                    validity.root_ends,
-                    at,
-                    ending.as_deref().unwrap_or(atomos_vault::authority::ENTRY),
-                )
-            })
+            .zip(ending.as_deref())
+            .and_then(|(validity, ending)| authority(validity.authority_ends, at, ending))
             .map(|(message, line)| (Priority::Critical, message, line))
             .into_iter()
             .collect();
@@ -166,7 +174,7 @@ impl Watch {
                     Priority::Notice,
                     &KEYRING_UNIT_RESTARTED,
                     format!(
-                        "asked systemd to restart {unit}, which takes the new intermediate as it \
+                        "asked systemd to restart {unit}, which takes the new certificate as it \
                          starts"
                     ),
                 )),
@@ -175,7 +183,7 @@ impl Watch {
                         Priority::Critical,
                         &KEYRING_UNIT_NOT_RESTARTED,
                         format!(
-                            "{unit} was not restarted to take the new intermediate ({}): it \
+                            "{unit} was not restarted to take the new certificate ({}): it \
                              serves {} until it is, and is asked for again tomorrow",
                             atomos_error::said(&error),
                             serving.map_or_else(
@@ -222,14 +230,14 @@ impl Watch {
                 let what = if kept_one {
                     "a router pair member's certificate"
                 } else {
-                    "the internal CA's servers' intermediate"
+                    "the certificates of the machine's servers"
                 };
                 said.push((
                     Priority::Notice,
                     &KEYRING_ISSUED_AGAIN,
                     format!("issued {what} again, as the one before {because}"),
                 ));
-                for unit in self.table.units_given(intermediate) {
+                for unit in self.table.units_given(issue::issues) {
                     self.unrestarted
                         .insert(unit.to_owned(), validity.map(|validity| validity.ends));
                 }
@@ -248,7 +256,7 @@ impl Watch {
                     Priority::Critical,
                     &KEYRING_INTERMEDIATE_NOT_ISSUED,
                     format!(
-                        "the internal CA's servers' intermediate {because}, and another could \
+                        "a certificate of the machine's servers {because}, and another could \
                          not be issued: {why}"
                     ),
                 )
@@ -275,41 +283,52 @@ pub fn keep(mut watch: Watch) -> ! {
     }
 }
 
-/// What is said of the root in the vault entry `entry` -- the internal CA's,
-/// or a router pair's authority -- that ends at `ends`, at `now`, as
-/// critical, with the message it is an instance of: nothing until
-/// [`WARNED`] days before.
-fn root(
+/// How many days before the authority in the vault entry `entry` ends it
+/// is said to: [`WARNED_PAIR`] for a router pair's authority, [`WARNED`]
+/// for the machine's issuing intermediate.
+fn warned(entry: &str) -> i64 {
+    if entry.starts_with(atomos_pki::authority::PAIR_ENTRY) {
+        WARNED_PAIR
+    } else {
+        WARNED
+    }
+}
+
+/// What is said of the authority in the vault entry `entry` -- the
+/// machine's issuing intermediate, or a router pair's authority -- that ends
+/// at `ends`, at `now`, as critical, with the message it is an instance of:
+/// nothing until [`WARNED`] days before the intermediate ends, or
+/// [`WARNED_PAIR`] days before a pair's authority does.
+fn authority(
     ends: i64,
     now: i64,
     entry: &str,
 ) -> Option<(&'static atomos_journal::message::Message, String)> {
     let left = ends - now;
-    if left > WARNED * DAY {
+    let pair = entry.starts_with(atomos_pki::authority::PAIR_ENTRY);
+    if left > warned(entry) * DAY {
         return None;
     }
-    let (what, renew) = if entry == atomos_vault::authority::ENTRY {
-        (
-            "the internal CA's root".to_owned(),
-            "`atomos key rotate ca-root` makes another where the configuration is, an image \
-             built with it serves it, and every device that trusts this one is to be given it"
-                .to_owned(),
-        )
-    } else {
+    let (what, renew, unheld) = if pair {
         (
             format!("the router pair's authority {entry}"),
             format!(
                 "`atomos key rotate pair-authority --of {entry}` makes another where the \
                  configuration is, and both members are to be built with it"
             ),
+            "neither member takes the other's certificate",
+        )
+    } else {
+        (
+            format!("this machine's issuing intermediate {entry}"),
+            "a build of the machine where the project's vault is issues another, and an update \
+             delivers it -- where the project's CA root ends with it, after `atomos key rotate \
+             ca-root`"
+                .to_owned(),
+            "no device takes what is served with what it issued",
         )
     };
     Some(if left <= 0 {
-        let unheld = if entry == atomos_vault::authority::ENTRY {
-            "no device trusts what is served with it"
-        } else {
-            "neither member takes the other's certificate"
-        };
         (
             &KEYRING_ROOT_ENDED,
             format!("{what} ended on {}, and {unheld}: {renew}", written(ends)),
@@ -329,12 +348,12 @@ fn root(
     })
 }
 
-/// Why another intermediate is to be issued at `now`, in words for the
+/// Why another certificate is to be issued at `now`, in words for the
 /// journal; nothing where the one there serves on. Either of two: it begins
 /// after `now` -- the clock was set back past it since it was issued, and no
-/// client takes it -- whenever the root ends; or it ends within `renewed`
-/// seconds -- [`RENEWED`] days, as shipped -- unless the root ends with it,
-/// which another would too.
+/// client takes it -- whenever its authority ends; or it ends within
+/// `renewed` seconds -- [`RENEWED`] days, as shipped -- unless its authority
+/// ends with it, which another would too.
 fn due(validity: Validity, now: i64, renewed: i64) -> Option<String> {
     if now < validity.begins {
         return Some(format!(
@@ -342,21 +361,12 @@ fn due(validity: Validity, now: i64, renewed: i64) -> Option<String> {
             written(validity.begins)
         ));
     }
-    (validity.ends - now <= renewed && validity.root_ends > validity.ends)
+    (validity.ends - now <= renewed && validity.authority_ends > validity.ends)
         .then(|| format!("ends on {}", written(validity.ends)))
 }
 
-/// Whether `entry` is the intermediate or a server's certificate issued
-/// from it, which change when they are issued again; the root's certificate
-/// does not.
-fn intermediate(entry: &str) -> bool {
-    entry == SERVERS_CERTIFICATE
-        || entry == SERVERS_KEY
-        || entry.starts_with(crate::credentials::ISSUED)
-}
-
 /// Asks systemd on the bus at `bus` -- the system's, where it is none -- to
-/// restart `unit` if it runs: one that does not takes the new intermediate
+/// restart `unit` if it runs: one that does not takes the new certificate
 /// when it next starts. systemd answers with the job it queued, which is
 /// not waited for.
 fn restart(bus: Option<&str>, unit: &str) -> Result<(), Error> {
@@ -369,49 +379,53 @@ fn restart(bus: Option<&str>, unit: &str) -> Result<(), Error> {
 mod tests {
     use atomos_journal::message::keyring::{KEYRING_ROOT_ENDED, KEYRING_ROOT_ENDING};
 
-    use super::{DAY, Validity, due, root};
+    use super::{DAY, Validity, authority, due};
     use crate::periods::Periods;
 
     #[test]
-    fn the_root_is_said_to_end_from_sixty_days_before_and_every_day_after() {
+    fn the_machine_s_intermediate_is_said_to_end_from_thirty_days_before_and_every_day_after() {
+        // Technique: boundary values. Oracle: a build issues another sixty
+        // days before (atomos_pki::authority::ISSUED_AGAIN_WITHIN); a month
+        // on, the machine lags (LAGGING_WITHIN).
         let ends = 2_118_132_000;
-        let ca = atomos_vault::authority::ENTRY;
-        assert_eq!(root(ends, ends - 61 * DAY, ca), None);
-        let (message, said) = root(ends, ends - 60 * DAY, ca).expect("said");
+        let issuing = "ca_issuing_gw";
+        assert_eq!(authority(ends, ends - 60 * DAY, issuing), None);
+        assert_eq!(authority(ends, ends - 30 * DAY - 1, issuing), None);
+        let (message, said) = authority(ends, ends - 30 * DAY, issuing).expect("said");
         assert_eq!(message, &KEYRING_ROOT_ENDING);
-        assert!(said.starts_with("the internal CA's root ends on"), "{said}");
+        assert_eq!(
+            said,
+            "this machine's issuing intermediate ca_issuing_gw ends on Feb 13 10:00:00 2037 GMT, \
+             in 30 days: a build of the machine where the project's vault is issues another, and \
+             an update delivers it -- where the project's CA root ends with it, after `atomos \
+             key rotate ca-root`, before then"
+        );
+        let (_, said) = authority(ends, ends - DAY / 2, issuing).expect("said");
+        assert!(said.contains("in a day:"), "{said}");
+        let (message, said) = authority(ends, ends + DAY, issuing).expect("said");
+        assert_eq!(message, &KEYRING_ROOT_ENDED);
         assert!(
-            said.contains("Feb 13 10:00:00 2037 GMT, in 60 days"),
+            said.contains("ended on")
+                && said.contains("no device takes what is served with what it issued"),
             "{said}"
         );
-        assert!(said.contains("`atomos key rotate ca-root`"), "{said}");
-        let (message, said) = root(ends, ends - DAY / 2, ca).expect("said");
-        assert_eq!(message, &KEYRING_ROOT_ENDING);
-        assert!(said.contains("in a day:"), "{said}");
-        let (message, said) = root(ends, ends + DAY, ca).expect("said");
-        assert_eq!(message, &KEYRING_ROOT_ENDED);
-        assert!(said.contains("ended on"), "{said}");
     }
 
     #[test]
     fn a_router_pair_s_authority_is_said_to_end_by_its_own_entry() {
-        // A pair member given nothing of the internal CA's: its pair's
-        // authority is the root that ends, and the remedy rotates it.
+        // A pair member given nothing of the project's CA: its pair's
+        // authority is the one that ends, and the remedy rotates it.
         let ends = 2_118_132_000;
-        let (message, said) = root(ends, ends - 60 * DAY, "pair_gw").expect("said");
+        assert_eq!(authority(ends, ends - 60 * DAY - 1, "pair_gw"), None);
+        let (message, said) = authority(ends, ends - 60 * DAY, "pair_gw").expect("said");
         assert_eq!(message, &KEYRING_ROOT_ENDING);
-        assert!(
-            said.starts_with("the router pair's authority pair_gw ends on"),
-            "{said}"
+        assert_eq!(
+            said,
+            "the router pair's authority pair_gw ends on Feb 13 10:00:00 2037 GMT, in 60 days: \
+             `atomos key rotate pair-authority --of pair_gw` makes another where the \
+             configuration is, and both members are to be built with it, before then"
         );
-        assert!(
-            said.contains("`atomos key rotate pair-authority --of pair_gw`")
-                && said.contains("both members are to be built with it")
-                && !said.contains("internal CA")
-                && !said.contains("ca_root"),
-            "{said}"
-        );
-        let (message, said) = root(ends, ends + DAY, "pair_gw").expect("said");
+        let (message, said) = authority(ends, ends + DAY, "pair_gw").expect("said");
         assert_eq!(message, &KEYRING_ROOT_ENDED);
         assert!(
             said.contains("ended on") && said.contains("neither member takes the other's"),
@@ -424,7 +438,7 @@ mod tests {
         let validity = Validity {
             begins: 635 * DAY,
             ends: 1_000 * DAY,
-            root_ends: 4_000 * DAY,
+            authority_ends: 4_000 * DAY,
         };
         let renewed = Periods::Shipped.renewed();
         assert_eq!(due(validity, 969 * DAY, renewed), None);
@@ -437,7 +451,7 @@ mod tests {
             "and after it ended"
         );
         let with_the_root = Validity {
-            root_ends: 1_000 * DAY,
+            authority_ends: 1_000 * DAY,
             ..validity
         };
         assert_eq!(due(with_the_root, 990 * DAY, renewed), None);
@@ -452,7 +466,7 @@ mod tests {
         let validity = Validity {
             begins: 635 * DAY,
             ends: 1_000 * DAY,
-            root_ends: 4_000 * DAY,
+            authority_ends: 4_000 * DAY,
         };
         let renewed = Periods::Short.renewed();
         assert_eq!(
@@ -470,7 +484,7 @@ mod tests {
         // Even where the root ends with it: one issued by the clock as it is
         // now begins before it.
         let with_the_root = Validity {
-            root_ends: 1_000 * DAY,
+            authority_ends: 1_000 * DAY,
             ..validity
         };
         assert!(due(with_the_root, 1, renewed).is_some());
