@@ -17,6 +17,7 @@ use atomos_system_monitor::messages::{self, Units};
 use atomos_system_monitor::process_dialog;
 use atomos_system_monitor::process_listing::{self, Listing, ProcessListing};
 use atomos_system_monitor::process_properties::ProcessProperties;
+use atomos_system_monitor::processes_page::ProcessesPage;
 use atomos_system_monitor::sampler::{Asked, Sampler};
 use atomos_system_monitor::window::Window;
 use atomos_system_monitor_model::open_files::{Kind, OpenFile};
@@ -641,11 +642,10 @@ fn context_menu() {
     let window = scripted();
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
     let page = window.processes_page();
-    let context = page.context();
     WidgetExt::activate_action(&page, "list.context-menu", None)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     settled();
-    assert!(!context.is_visible());
+    assert!(atomos_desktop_kit::menu::shown(&menu_host(&page)).is_none());
     let click = super::descendants(page.upcast_ref())
         .into_iter()
         .flat_map(|widget| {
@@ -661,10 +661,10 @@ fn context_menu() {
         .unwrap_or_else(|| panic!("no row's right click"));
     click.emit_by_name::<()>("pressed", &[&1_i32, &4.0_f64, &3.0_f64]);
     settled();
-    assert!(context.is_visible());
+    let context = opened(&page);
     let clicked = page.selected();
     assert_eq!(clicked.len(), 1);
-    context.popdown();
+    closed(&page, &context);
     // A second click on a row selected keeps the selection as it is.
     let position = page
         .rows()
@@ -678,14 +678,67 @@ fn context_menu() {
     click.emit_by_name::<()>("pressed", &[&1_i32, &4.0_f64, &3.0_f64]);
     settled();
     assert_eq!(page.selected().len(), 2);
-    context.popdown();
+    closed(&page, &opened(&page));
     WidgetExt::activate_action(&page, "list.context-menu", None)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     settled();
-    assert!(context.is_visible());
-    context.popdown();
-    settled();
+    closed(&page, &opened(&page));
     window.destroy();
+}
+
+/// The page's context menu, open and held by the host around the list,
+/// which presents it as it is allocated (`atomos_desktop_kit::menu::Host`),
+/// and shows every item's key beside it -- Resume's, the list's own,
+/// among them.
+#[track_caller]
+fn opened(page: &ProcessesPage) -> gtk::PopoverMenu {
+    let host = menu_host(page);
+    let context =
+        atomos_desktop_kit::menu::shown(&host).unwrap_or_else(|| panic!("no context menu open"));
+    assert!(host.is_ancestor(page));
+    let keys: Vec<(String, String)> = super::descendants(context.upcast_ref())
+        .into_iter()
+        .filter(|widget| widget.type_().name() == "GtkModelButton")
+        .filter_map(|button| {
+            let key = button.property::<Option<String>>("accel")?;
+            (!key.is_empty()).then(|| (button.property::<String>("text"), key))
+        })
+        .collect();
+    let keys: Vec<(&str, &str)> = keys
+        .iter()
+        .map(|(item, key)| (item.as_str(), key.as_str()))
+        .collect();
+    assert_eq!(
+        keys,
+        [
+            ("Properties", "<Alt>Return"),
+            ("Memory Maps", "<Control>m"),
+            ("Open Files", "<Control>o"),
+            ("Pause\u{2026}", "<Control>s"),
+            ("Resume", "<Control>c"),
+            ("End\u{2026}", "<Control>t"),
+            ("Force Stop\u{2026}", "<Control>k"),
+        ]
+    );
+    context
+}
+
+/// Closes `context` and waits until the page holds it no more.
+fn closed(page: &ProcessesPage, context: &gtk::PopoverMenu) {
+    context.popdown();
+    assert!(atomos_desktop_kit::menu::shown(&menu_host(page)).is_none());
+    until("the context menu goes", || context.parent().is_none());
+}
+
+/// The host of the page's context menu: the `AdwBin` around its list.
+#[track_caller]
+fn menu_host(page: &ProcessesPage) -> adw::Bin {
+    super::descendants(page.upcast_ref())
+        .into_iter()
+        .find(glib::object::ObjectExt::is::<gtk::ColumnView>)
+        .and_then(|list| list.ancestor(adw::Bin::static_type()))
+        .and_downcast()
+        .unwrap_or_else(|| panic!("the list is in no host"))
 }
 
 /// Workers that panic as they read the details or a list leave the dialog

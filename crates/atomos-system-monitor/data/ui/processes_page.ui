@@ -73,44 +73,51 @@
           </object>
         </child>
         <child>
-          <object class="GtkScrolledWindow">
-            <property name="hexpand">True</property>
-            <property name="vexpand">True</property>
+          <!-- The host of the rows' context menu (atomos_desktop_kit::menu::Host): it
+               presents it as it is allocated, as the list does not. -->
+          <object class="AdwBin" id="menu_host">
             <property name="child">
-              <object class="GtkColumnView" id="column_view">
-                <property name="reorderable">True</property>
-                <!-- Resume on upstream's Ctrl+C, the list's own: reached only while the
-                     list has the focus, so the search's Ctrl+C copies (src/keys.rs). -->
-                <child>
-                  <object class="GtkShortcutController">
-                    <property name="scope">local</property>
+              <object class="GtkScrolledWindow">
+                <property name="hexpand">True</property>
+                <property name="vexpand">True</property>
+                <property name="child">
+                  <object class="GtkColumnView" id="column_view">
+                    <property name="reorderable">True</property>
+                    <!-- The process menu at the rows: the Menu key and Shift+F10, as GTK's
+                         own widgets open theirs. -->
                     <child>
-                      <object class="GtkShortcut">
-                        <property name="trigger">&lt;Control&gt;c</property>
-                        <property name="action">action(win.send-signal)</property>
-                        <property name="arguments">'resume'</property>
+                      <object class="GtkShortcutController">
+                        <property name="scope">local</property>
+                        <child>
+                          <object class="GtkShortcut">
+                            <property name="trigger">Menu|&lt;Shift&gt;F10</property>
+                            <property name="action">action(list.context-menu)</property>
+                          </object>
+                        </child>
                       </object>
                     </child>
+                    <style>
+                      <class name="data-table"/>
+                    </style>
                   </object>
-                </child>
-                <!-- The process menu at the rows: the Menu key and Shift+F10, as GTK's
-                     own widgets open theirs. -->
-                <child>
-                  <object class="GtkShortcutController">
-                    <property name="scope">local</property>
-                    <child>
-                      <object class="GtkShortcut">
-                        <property name="trigger">Menu|&lt;Shift&gt;F10</property>
-                        <property name="action">action(list.context-menu)</property>
-                      </object>
-                    </child>
-                  </object>
-                </child>
-                <style>
-                  <class name="data-table"/>
-                </style>
+                </property>
               </object>
             </property>
+            <!-- Resume on upstream's Ctrl+C, the list's own: reached only while the
+                 list, or its menu, has the focus, so the search's Ctrl+C copies
+                 (src/keys.rs); bound on the host, so that the menu shows it. -->
+            <child>
+              <object class="GtkShortcutController">
+                <property name="scope">local</property>
+                <child>
+                  <object class="GtkShortcut">
+                    <property name="trigger">&lt;Control&gt;c</property>
+                    <property name="action">action(win.send-signal)</property>
+                    <property name="arguments">'resume'</property>
+                  </object>
+                </child>
+              </object>
+            </child>
           </object>
         </child>
         <child>
