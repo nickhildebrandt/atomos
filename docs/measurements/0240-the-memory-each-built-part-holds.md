@@ -1,7 +1,8 @@
 # 0240 -- The memory each built part of a machine holds
 
 **Date:** 2026-12-24; amended 2026-12-25 (the rest of a machine by its
-memory, below)
+memory, below) and 2026-12-26 (a template's instances; the journal and
+ZFS's event daemon measured again, below)
 **Question:** Until 2026-12-23 four parts atomos builds and ships counted
 nothing in an image's hardware requirements, each waiting for "a
 measurement" (decision 0099): the services of the networks a machine
@@ -30,9 +31,9 @@ every 8 MiB, holds 12.4 MiB beside the UKI it holds whole -- 35.2 MiB
 with a test's UKI, where it held 223.8 MiB before -- after it. Everything
 else is small: the XDP ingress program 22.7 MiB and 2.4 MiB for each
 network it is attached to, Unbound 21.3 MiB, Kea 8.4 MiB for each network
-it hands addresses out on, the updater 11.9 MiB, journald 11.4 MiB, the
+it hands addresses out on, the updater 11.9 MiB, journald 20.3 MiB (amended 2026-12-26, below), the
 threat feeds 8.5 MiB, nftables 6.0 MiB, a push 5.3 MiB, ZFS's event
-daemon 4.3 MiB and each pool's creation and import 12.2 MiB, beside the
+daemon 6.4 MiB and each pool's creation and import 12.2 MiB, beside the
 ARC's floor, which OpenZFS keeps of the whole: a 32nd, read back as
 `c_min` exactly what the requirements derive.
 
@@ -168,9 +169,9 @@ to spare, in whole mebibytes.
 | the ingress program's attachments | `system-atomos\x2dingress.slice` | 2,465,792 | 3 for each | for each of 1 network it is attached to | vaulted |
 | the ingress program's clients | `atomos-ingress-clients.service` | 2,572,288 | 4 | where it limits DHCP | gateway |
 | the threat feeds | `atomos-feeds.service`, `atomos-feeds-load.service`, `atomos-feeds-sets.service` | 8,904,704 | 11 | where a feed is fetched | gateway |
-| ZFS's event daemon | `zfs-zed.service` | 4,558,848 | 6 | on a machine with a pool | pooled |
+| ZFS's event daemon | `zfs-zed.service` | 6,721,536 | 9 | on a machine with a pool | pooled (amended 2026-12-26, below) |
 | a pool's creation and import | `atomos-pool-create-data.service`, `atomos-pool-import-data.service` | 12,763,136 | 16 for each | for each of 1 pool | pooled |
-| the journal | `systemd-journald.service` | 11,972,608 | 15 | on every machine | pooled |
+| the journal | `systemd-journald.service` | 21,286,912 | 26 | on every machine | pooled (amended 2026-12-26, below) |
 | the keyring | `atomos-keyring.service` | 137,048,884 | 132 | where a vault opens, at the start; 134,217,728 of it exact; never beside a push, which waits for the start to end: the larger of the two phases counts, not both | pushed, from its console |
 | the updater | `atomos-update-floor.service`, `atomos-update-hardware.service`, `atomos-update-raise.service` | 12,478,055 | 15 | where a project publishes versions | vaulted, pooled, gateway |
 | a push | `system-atomos\x2dupdate\x2dreceive.slice`, `system-atomos\x2dupdate\x2dreboot.slice` | 5,557,453 | 7 | where administrators push versions, after the start, never beside the keyring's derivation: with the slot written, the larger of the two phases counts | pushed, pooled |
@@ -411,3 +412,33 @@ where its receivers say one. Its share stays the one measured above,
 from the slices of 2026-12-24. Block pushpeak closes this, by reading a
 push's units wherever they run rather than from what systemd chooses to
 say on the console.
+
+## Amended 2026-12-26: the journal and ZFS's event daemon measured again
+
+The pooled run, which shows both, failed on them from 2026-12-25 on: the
+journal held more than its 15 MiB in every run since, ZFS's event daemon
+more than its 6 MiB in one. Each was read again in the same test,
+`pools::a_machine_with_a_pool_loads_the_openzfs_its_build_signed`, on the
+build VMs, as `READ shares pooled: part` says it:
+
+| Tree | Run | the journal, bytes | ZFS's event daemon, bytes |
+| --- | --- | --- | --- |
+| `75db5d1afc` (2026-12-25) | one run | 21,286,912 | 5,816,320 |
+| `67f493f77c` | QA's effect stage | 21,282,816 | 6,721,536 |
+| `fe56331966` | QA's effect stage | 21,053,440 | 5,238,784 |
+| `68ef9b6285` | one run | 21,045,248 | 4,886,528 |
+| `eb4ab69122` | five runs | 21,045,248; 21,053,440; 21,028,864; 21,090,304; 21,020,672 | 4,780,032; 4,603,904; 4,947,968; 5,509,120; 5,812,224 |
+
+The journal moved by 266,240 bytes over ten runs of four trees, and by
+69,632 over the five of one; it held about 12 MB until it did not. The
+last tree it held 12 MB on is the one of pass 3 above, develop at
+`d338ac3132` with this measurement's change (11,931,648 bytes); the
+first a run read 21 MB on is `75db5d1afc` of 2026-12-25, which descends
+from it. What between them made journald hold 9 MB more is not measured
+here. ZFS's event daemon moved by 2.1 MB between these runs, and by
+1.2 MB between the five of one tree, more than the quarter spared over the 4,558,848 bytes of the passes above.
+
+Each is counted by the most any of these runs read, with the same
+quarter to spare: the journal by 21,286,912 bytes, 26 MiB where it was 15,
+on every machine; ZFS's event daemon by 6,721,536, 9 MiB where it was 6,
+on a machine with a pool.
