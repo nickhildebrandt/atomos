@@ -75,7 +75,7 @@ fn main() -> ExitCode {
                             .map(|word| Directory::named(word))
                             .collect(),
                         machine: PathBuf::from(MACHINE_ID),
-                        accounts: PathBuf::from(atomos_accounts::Database::Passwd.path()),
+                        user_database: PathBuf::from(atomos_user_database::MULTIPLEXER),
                     },
                     &mut Clock,
                     journal,

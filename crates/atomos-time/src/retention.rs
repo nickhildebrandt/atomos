@@ -96,8 +96,8 @@ pub const STEERER_ACCOUNT: &str = "atomos-time-steer";
 /// the service accounts (atomos-config's `accounts::derived`, which the
 /// time module's tests hold equal to this), kept by every image and every
 /// update (decision 0295, amended 2026-12-26). A record of an older boot was
-/// taken by the number of its day; a machine whose accounts give the
-/// steerer another judges nothing ([`Steerer::in_passwd`]), as an old
+/// taken by the number of its day; a machine whose user database gives
+/// the steerer another judges nothing ([`Steerer::asked`]), as an old
 /// record would then count for no one and the files it dates would go by
 /// the moment their names say.
 pub const STEERER_NUMBER: u32 = 469;
@@ -129,21 +129,22 @@ impl Steerer {
         Self { uid }
     }
 
-    /// The steerer as `passwd`, the machine's `/etc/passwd`, numbers its
-    /// account ([`STEERER_ACCOUNT`]), read by the one reader of the
-    /// database (decision 0290).
+    /// The steerer as `database`, systemd's user database, numbers its
+    /// account ([`STEERER_ACCOUNT`]), its record asked for by name: the one
+    /// way a program of atomos's finds an account (decision 0317).
     ///
     /// # Errors
     ///
-    /// [`Unnumbered::Absent`] where it has no such account, and
+    /// [`Unnumbered::Absent`] where the database has no such account,
     /// [`Unnumbered::Renumbered`] where it gives it a number other than
-    /// [`STEERER_NUMBER`].
-    pub fn in_passwd(passwd: &str) -> Result<Self, Unnumbered> {
-        let id = atomos_accounts::Database::Passwd
-            .identities(passwd)
-            .find(|identity| identity.name == STEERER_ACCOUNT)
+    /// [`STEERER_NUMBER`], and [`Unnumbered::Unanswered`] where it gives no
+    /// answer at all -- which says nothing of the account.
+    pub fn asked(database: &atomos_user_database::Database) -> Result<Self, Unnumbered> {
+        let id = database
+            .user_by_name(STEERER_ACCOUNT)
+            .map_err(Unnumbered::Unanswered)?
             .ok_or(Unnumbered::Absent)?
-            .id;
+            .uid;
         if id == STEERER_NUMBER {
             Ok(Self::numbered(id))
         } else {
@@ -165,13 +166,17 @@ impl Steerer {
     }
 }
 
-/// Why a machine's accounts give no steerer to take records by.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// Why a machine's user database gives no steerer to take records by.
+#[derive(Debug)]
 pub enum Unnumbered {
     /// No account is named [`STEERER_ACCOUNT`].
     Absent,
     /// The account has this number, not [`STEERER_NUMBER`].
     Renumbered(u32),
+    /// The database was not reached, did not answer, or answered an error
+    /// other than that there is no such record: nothing is known of the
+    /// account this time, neither that it is absent nor its number.
+    Unanswered(atomos_user_database::Error),
 }
 
 /// The field a record is read from.

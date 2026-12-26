@@ -2414,7 +2414,6 @@ dependencies = [
 name = "atomos-time"
 version = "0.1.0"
 dependencies = [
- "atomos-accounts",
  "atomos-cryptography",
  "atomos-dns",
  "atomos-error",
@@ -2426,6 +2425,7 @@ dependencies = [
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-time-interface",
+ "atomos-user-database",
  "atomos-version",
  "atomos-yaml",
  "hex",

@@ -722,7 +722,11 @@ mod tests {
         }
         // No path unit: no file tells the state.
         assert!(
-            !rootfs.changes().iter().any(|path| path.ends_with(".path")),
+            !rootfs.changes().iter().any(|path| {
+                std::path::Path::new(path)
+                    .extension()
+                    .is_some_and(|extension| extension == "path")
+            }),
             "{:?}",
             rootfs.changes()
         );

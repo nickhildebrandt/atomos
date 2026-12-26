@@ -26,6 +26,8 @@ use atomos_testkit::stepped::{
 };
 use atomos_time::program::{self, Directory, HELD, Keeper, Reading, Retained};
 use atomos_time::retention::{self, Clocks, DAY, Dated, Newest, Steerer, Unnumbered, Unreadable};
+use atomos_user_database::multiplexer::{Multiplexer, Records, user};
+use atomos_user_database::{Database, WITHIN};
 
 use common::directory::workspace;
 
@@ -33,10 +35,21 @@ use common::directory::workspace;
 /// number, the one its name leads to (decision 0295).
 const STEERER: Steerer = Steerer::numbered(retention::STEERER_NUMBER);
 
-/// The machine's accounts, the steerer's among them, as `/etc/passwd`
-/// holds them.
-const PASSWD: &str = "root:x:0:0:root:/root:/bin/bash\n\
-                      atomos-time-steer:x:469:469:atomos-time-steer:/nonexistent:/usr/sbin/nologin\n";
+/// The machine's accounts, the steerer's among them at its number, as
+/// systemd's user database answers them.
+fn accounts() -> Records {
+    Records {
+        users: vec![
+            user("root", 0),
+            user(retention::STEERER_ACCOUNT, retention::STEERER_NUMBER),
+        ],
+        ..Records::default()
+    }
+}
+
+/// What the user database's multiplexer's socket is named, as systemd
+/// names it.
+const MULTIPLEXER: &str = "io.systemd.Multiplexer";
 
 /// The machine ID the fixtures were written under.
 const MACHINE: &str = "0a70f1c5f1c5f1c5f1c5f1c5f1c5f1c5";
@@ -193,8 +206,9 @@ fn a_directory_that_cannot_be_listed_is_said() {
 /// steerer: the persistent one with this machine's journal -- the set
 /// boot, a boot nothing set the clock of (2026-12-16), the boot a year
 /// behind, and journald's active file, the boot a year behind's too, which
-/// runs -- and the volatile one, which may be missing, without.
-fn machine(root: &Path) -> (Retained, PathBuf) {
+/// runs -- and the volatile one, which may be missing, without; and its
+/// user database, answering [`accounts`] until it is dropped.
+fn machine(root: &Path) -> (Retained, PathBuf, Multiplexer) {
     std::fs::write(root.join("machine-id"), format!("{MACHINE}\n")).expect("written");
     let journal = root.join("persistent").join(MACHINE);
     std::fs::create_dir_all(&journal).expect("a directory");
@@ -203,6 +217,8 @@ fn machine(root: &Path) -> (Retained, PathBuf) {
     put(&journal, "system@unset.journal", UNSEALED);
     put(&journal, "system@stepped.journal", STEPPED);
     put(&journal, "system.journal", STEPPED);
+    let database =
+        Multiplexer::serving(&root.join(MULTIPLEXER), accounts()).expect("a multiplexer");
     let retained = Retained {
         days: 1,
         keeper: Keeper::Steerer,
@@ -217,9 +233,9 @@ fn machine(root: &Path) -> (Retained, PathBuf) {
             },
         ],
         machine: root.join("machine-id"),
-        accounts: put(root, "passwd", PASSWD.as_bytes()),
+        user_database: database.socket().to_path_buf(),
     };
-    (retained, journal)
+    (retained, journal, database)
 }
 
 /// The names of the files left in `directory`, in order.
@@ -315,7 +331,7 @@ fn run(retained: &Retained, clock: Result<(bool, i64), Errno>, now: u64) -> (Exi
 #[test]
 fn the_boot_a_year_behind_is_kept_and_what_is_older_than_the_days_kept_goes() {
     let workspace = workspace();
-    let (retained, journal) = machine(workspace.path());
+    let (retained, journal, _database) = machine(workspace.path());
     put(&journal, "system@early.journal", EARLY);
     // Ten minutes after the step: by its stamps the boot a year behind's
     // beginning is 253 days old, by the clock as set ten minutes. The boot
@@ -399,7 +415,7 @@ fn an_active_file_of_an_earlier_boot_past_its_days_is_named_and_kept() {
     // days; the retention removes no file journald may write to, and says
     // what archives it.
     let workspace = workspace();
-    let (mut retained, journal) = machine(workspace.path());
+    let (mut retained, journal, _database) = machine(workspace.path());
     retained.keeper = Keeper::Nothing;
     put(&journal, "user-1000.journal", UNSEALED);
     let (exit, said) = run(&retained, Ok(SET_CLOCK), STEPPED_AT + 2 * DAY);
@@ -429,7 +445,7 @@ fn a_boot_recorded_set_is_judged_whatever_the_kernel_says() {
     // writes the journal now -- its system file's newest entry's -- was set,
     // and the steerer steps it no more.
     let workspace = workspace();
-    let (retained, journal) = machine(workspace.path());
+    let (retained, journal, _database) = machine(workspace.path());
     let mut kernel = Kernel::at(Ok(UNSET_CLOCK), STEPPED_AT + 2 * DAY);
     let (exit, said) = run_with(&retained, &mut kernel);
     assert_eq!(exit, ExitCode::from(HELD), "{said}");
@@ -452,7 +468,7 @@ fn a_clock_not_yet_set_holds_the_journal_and_names_what_its_stamps_would_remove(
     // file is kept, and what its stamps say has passed its days is named
     // with its room and what to do; the unit fails, and the claim with it.
     let workspace = workspace();
-    let (retained, journal) = machine(workspace.path());
+    let (retained, journal, _database) = machine(workspace.path());
     put(&journal, "system.journal", ACTIVE);
     let (exit, said) = run(&retained, Ok(UNSET_CLOCK), STEPPED_AT + 400 * DAY);
     assert_eq!(exit, ExitCode::from(HELD), "{said}");
@@ -505,7 +521,7 @@ fn a_clock_not_yet_set_holds_the_journal_and_names_what_its_stamps_would_remove(
 #[test]
 fn a_machine_nothing_can_set_the_clock_of_is_judged_by_the_clock_as_it_runs() {
     let workspace = workspace();
-    let (mut retained, journal) = machine(workspace.path());
+    let (mut retained, journal, _database) = machine(workspace.path());
     retained.keeper = Keeper::Nothing;
     let mut kernel = Kernel::at(Err(Errno::PERM), STEPPED_AT + 2 * DAY);
     let (exit, said) = run_with(&retained, &mut kernel);
@@ -524,7 +540,7 @@ fn a_machine_nothing_can_set_the_clock_of_is_judged_by_the_clock_as_it_runs() {
 #[test]
 fn a_file_unread_is_kept_and_said_and_one_that_cannot_go_fails_the_round() {
     let workspace = workspace();
-    let (retained, journal) = machine(workspace.path());
+    let (retained, journal, _database) = machine(workspace.path());
     put(&journal, "system@damaged.journal", b"no journal at all");
     atomos_testkit::mode::set(&journal, 0o555).expect("made read-only");
     let (exit, said) = run(&retained, Ok(SET_CLOCK), STEPPED_AT + 2 * DAY);
@@ -563,7 +579,7 @@ fn a_file_unread_is_kept_and_said_and_one_that_cannot_go_fails_the_round() {
 #[test]
 fn a_machine_without_its_id_judges_nothing() {
     let workspace = workspace();
-    let (mut retained, journal) = machine(workspace.path());
+    let (mut retained, journal, _database) = machine(workspace.path());
     retained.machine = workspace.path().join("no-machine-id");
     let (exit, said) = run(&retained, Ok(SET_CLOCK), STEPPED_AT + 2 * DAY);
     assert_eq!(exit, ExitCode::FAILURE);
@@ -575,56 +591,129 @@ fn a_machine_without_its_id_judges_nothing() {
 }
 
 #[test]
-fn a_machine_whose_accounts_do_not_name_the_steerer_judges_nothing() {
+fn a_machine_whose_user_database_does_not_number_the_steerer_judges_nothing() {
     // Decision 0295: a record is the steerer's by its account's number
-    // alone. Accounts that cannot be read, that name no steerer, or that
-    // give it another number than older boots' records were taken by,
-    // judge nothing and remove nothing.
+    // alone. A user database that names no steerer, or gives it another
+    // number than older boots' records were taken by, judges nothing,
+    // removes nothing and fails. One that gives no answer -- answering an
+    // error, or not reached -- says nothing of the account (decision 0317):
+    // nothing is judged or removed in that run, which says why and is held,
+    // and the next asks again.
     let workspace = workspace();
-    let (mut retained, journal) = machine(workspace.path());
-    retained.accounts = workspace.path().join("no-passwd");
+    let (retained, journal, database) = machine(workspace.path());
+    let socket = retained.user_database.display().to_string();
+    let judged_nothing = |why: &str| {
+        format!(
+            "<3>atomos-time: the steerer, whose records date the journal: the user database at \
+             {socket} {why}; nothing is judged\n"
+        )
+    };
+    let not_known = format!(
+        "<4>atomos-time: the steerer, whose records date the journal, is not known in this run: \
+         the user database at {socket} "
+    );
+    let asks_again = "; nothing is judged and nothing removed, and the next run asks again\n";
+    database.answer(Records {
+        users: vec![user("root", 0)],
+        ..Records::default()
+    });
     let (exit, said) = run(&retained, Ok(SET_CLOCK), STEPPED_AT + 2 * DAY);
     assert_eq!(exit, ExitCode::FAILURE);
+    assert_eq!(
+        said,
+        judged_nothing(
+            "has no account atomos-time-steer, whose number the time service's records are \
+             taken by"
+        )
+    );
+    database.answer(Records {
+        users: vec![user(retention::STEERER_ACCOUNT, 470)],
+        ..Records::default()
+    });
+    let (exit, said) = run(&retained, Ok(SET_CLOCK), STEPPED_AT + 2 * DAY);
+    assert_eq!(exit, ExitCode::FAILURE);
+    assert_eq!(
+        said,
+        judged_nothing(
+            "gives the account atomos-time-steer the number 470, not 469, the number its name \
+             leads to and older boots' records were taken by"
+        )
+    );
+    database.answer(Records {
+        failing: Some("io.systemd.UserDatabase.ServiceNotAvailable".to_owned()),
+        ..Records::default()
+    });
+    let (exit, said) = run(&retained, Ok(SET_CLOCK), STEPPED_AT + 2 * DAY);
+    assert_eq!(exit, ExitCode::from(HELD), "{said}");
+    assert_eq!(
+        said,
+        format!("{not_known}answered io.systemd.UserDatabase.ServiceNotAvailable{asks_again}")
+    );
+    // Its socket taken away with it: not reached.
+    drop(database);
+    let (exit, said) = run(&retained, Ok(SET_CLOCK), STEPPED_AT + 2 * DAY);
+    assert_eq!(exit, ExitCode::from(HELD), "{said}");
     assert!(
-        said.starts_with(&format!(
-            "<3>atomos-time: the steerer, whose records date the journal: {} could not be read: ",
-            retained.accounts.display()
-        )) && said.ends_with("; nothing is judged\n"),
+        said.starts_with(&format!("{not_known}cannot be reached: ")) && said.ends_with(asks_again),
         "{said}"
     );
-    retained.accounts = put(
-        workspace.path(),
-        "others",
-        b"root:x:0:0:root:/root:/bin/bash\n",
-    );
-    let (exit, said) = run(&retained, Ok(SET_CLOCK), STEPPED_AT + 2 * DAY);
-    assert_eq!(exit, ExitCode::FAILURE);
-    assert_eq!(
-        said,
-        format!(
-            "<3>atomos-time: the steerer, whose records date the journal: {} has no account \
-             atomos-time-steer, whose number the time service's records are taken by; nothing \
-             is judged\n",
-            retained.accounts.display()
-        )
-    );
-    retained.accounts = put(
-        workspace.path(),
-        "renumbered",
-        b"atomos-time-steer:x:470:470::/:/usr/sbin/nologin\n",
-    );
-    let (exit, said) = run(&retained, Ok(SET_CLOCK), STEPPED_AT + 2 * DAY);
-    assert_eq!(exit, ExitCode::FAILURE);
-    assert_eq!(
-        said,
-        format!(
-            "<3>atomos-time: the steerer, whose records date the journal: {} gives the account \
-             atomos-time-steer the number 470, not 469, the number its name leads to and older \
-             boots' records were taken by; nothing is judged\n",
-            retained.accounts.display()
-        )
-    );
     assert_eq!(left(&journal).len(), 4);
+}
+
+#[test]
+fn the_steerer_is_numbered_by_its_record_in_the_user_database() {
+    // Decision 0317: the steerer's account asked of systemd's user database
+    // by its name. At its number it is the steerer; absent, or at another
+    // number -- one beside it -- it is not; a database not reached, or
+    // answering an error, says nothing of the account, neither of the two.
+    let workspace = workspace();
+    let socket = workspace.path().join(MULTIPLEXER);
+    let asked = || Steerer::asked(&Database::at(socket.clone(), WITHIN));
+    let found = asked();
+    assert!(
+        matches!(
+            found,
+            Err(Unnumbered::Unanswered(
+                atomos_user_database::Error::Unreachable { .. }
+            ))
+        ),
+        "no multiplexer: {found:?}"
+    );
+    let database = Multiplexer::serving(&socket, accounts()).expect("a multiplexer");
+    let found = asked();
+    assert!(
+        matches!(found, Ok(steerer) if steerer == STEERER),
+        "{found:?}"
+    );
+    database.answer(Records {
+        users: vec![user("atomos-time", 823)],
+        ..Records::default()
+    });
+    let found = asked();
+    assert!(matches!(found, Err(Unnumbered::Absent)), "{found:?}");
+    // Boundary of the kept number: one beside it is another's.
+    database.answer(Records {
+        users: vec![user(retention::STEERER_ACCOUNT, 470)],
+        ..Records::default()
+    });
+    let found = asked();
+    assert!(
+        matches!(found, Err(Unnumbered::Renumbered(470))),
+        "{found:?}"
+    );
+    database.answer(Records {
+        failing: Some("io.systemd.UserDatabase.ServiceNotAvailable".to_owned()),
+        ..Records::default()
+    });
+    let found = asked();
+    assert!(
+        matches!(
+            &found,
+            Err(Unnumbered::Unanswered(atomos_user_database::Error::Refused { error, .. }))
+                if error == "io.systemd.UserDatabase.ServiceNotAvailable"
+        ),
+        "{found:?}"
+    );
 }
 
 #[test]
@@ -663,21 +752,6 @@ fn a_record_is_the_steerer_s_by_its_unit_its_stream_and_its_account_s_number() {
             stepped: Some(STEP),
         })
     );
-    assert_eq!(Steerer::in_passwd(PASSWD), Ok(STEERER));
-    assert_eq!(
-        Steerer::in_passwd("a line that is no entry\natomos-time-steer:x:469:469::/:/bin/sh\n"),
-        Ok(STEERER),
-        "a line that is no entry is passed"
-    );
-    assert_eq!(
-        Steerer::in_passwd("atomos-time:x:823:823::/:/bin/sh\n"),
-        Err(Unnumbered::Absent)
-    );
-    // Boundary of the kept number: one beside it is another's.
-    assert_eq!(
-        Steerer::in_passwd("atomos-time-steer:x:470:470::/:/bin/sh\n"),
-        Err(Unnumbered::Renumbered(470))
-    );
 }
 
 #[test]
@@ -687,7 +761,7 @@ fn the_records_of_one_directory_date_the_files_of_the_other() {
     // where it would have gone by its stamps, 253 days old -- and goes two
     // days on, dated by the clock the step set.
     let workspace = workspace();
-    let (retained, journal) = machine(workspace.path());
+    let (retained, journal, _database) = machine(workspace.path());
     std::fs::remove_file(journal.join("system@unset.journal")).expect("removed");
     let volatile = workspace.path().join("volatile").join(MACHINE);
     std::fs::create_dir(&volatile).expect("a directory");
@@ -737,7 +811,7 @@ fn a_directory_named_twice_has_each_file_removed_once() {
     // share of the disk took it, or here the same directory named twice
     // -- is said nowhere and fails nothing.
     let workspace = workspace();
-    let (mut retained, journal) = machine(workspace.path());
+    let (mut retained, journal, _database) = machine(workspace.path());
     retained.keeper = Keeper::Nothing;
     retained.directories = vec![retained.directories[0].clone(); 2];
     let (exit, said) = run(&retained, Ok(SET_CLOCK), STEPPED_AT + 2 * DAY);
@@ -757,7 +831,7 @@ fn an_archive_without_an_entry_is_left_to_journald_and_said_nowhere() {
     // 208), and its tail entry array's offset, count and tail entry (256 to
     // 272); the objects stay unlinked.
     let workspace = workspace();
-    let (mut retained, journal) = machine(workspace.path());
+    let (mut retained, journal, _database) = machine(workspace.path());
     retained.keeper = Keeper::Nothing;
     let mut empty = SET.to_vec();
     empty[56..72].fill(0);
@@ -781,7 +855,7 @@ fn a_directory_the_journal_must_be_in_and_is_not_is_warned_of() {
     // sandbox, or never made -- is said, where memory's, gone once journald
     // moved the journal to the pool, is not.
     let workspace = workspace();
-    let (mut retained, _) = machine(workspace.path());
+    let (mut retained, _, _database) = machine(workspace.path());
     retained.keeper = Keeper::Nothing;
     retained.directories[0].path = workspace.path().join("hidden");
     let (exit, said) = run(&retained, Ok(SET_CLOCK), STEPPED_AT);
@@ -806,7 +880,7 @@ fn a_file_that_cannot_be_read_is_never_removed_by_the_moment_its_name_says() {
     // a damaged one no record after it bounds is no other.
     for keeper in [Keeper::Nothing, Keeper::Steerer] {
         let workspace = workspace();
-        let (mut retained, journal) = machine(workspace.path());
+        let (mut retained, journal, _database) = machine(workspace.path());
         retained.keeper = keeper;
         for name in [
             "system@set.journal",
@@ -874,7 +948,7 @@ fn a_clock_stepped_after_the_judgement_removes_nothing_in_that_run() {
     // what the wall clock moved beyond it.
     for (by, words) in [(10_i64, "9999"), (-10, "-10001")] {
         let workspace = workspace();
-        let (retained, journal) = machine(workspace.path());
+        let (retained, journal, _database) = machine(workspace.path());
         let moved = u64::try_from(i64::try_from(now).expect("a moment") + by * 1_000_000)
             .expect("a moment");
         let mut kernel = Kernel {
@@ -903,7 +977,7 @@ fn a_clock_stepped_after_the_judgement_removes_nothing_in_that_run() {
     }
     // Slewed: the two clocks drift apart by what a slew moves them.
     let workspace = workspace();
-    let (retained, journal) = machine(workspace.path());
+    let (retained, journal, _database) = machine(workspace.path());
     let mut kernel = Kernel {
         answer: Ok(SET_CLOCK),
         readings: vec![
@@ -931,7 +1005,7 @@ fn the_moment_judged_by_is_read_only_after_the_clock_is_known_set() {
     // setting yet, so that the kernel is asked first -- and the file of the
     // boot no record dates held, as the steerer's machine holds it.
     let unrecorded = workspace();
-    let (retained, journal) = machine(unrecorded.path());
+    let (retained, journal, _database) = machine(unrecorded.path());
     for name in ["system.journal", "system@stepped.journal"] {
         std::fs::remove_file(journal.join(name)).expect("removed");
     }
@@ -946,7 +1020,7 @@ fn the_moment_judged_by_is_read_only_after_the_clock_is_known_set() {
         (1, "the kernel would not say the time before a removal: "),
     ] {
         let workspace = workspace();
-        let (retained, journal) = machine(workspace.path());
+        let (retained, journal, _database) = machine(workspace.path());
         let mut said = Vec::new();
         let exit = program::retain_journal(
             &retained,
@@ -992,7 +1066,7 @@ impl program::Clocks for Silent {
 #[test]
 fn a_running_boot_found_right_is_said_synchronised_and_never_stepped() {
     let workspace = workspace();
-    let (retained, journal) = machine(workspace.path());
+    let (retained, journal, _database) = machine(workspace.path());
     put(&journal, "system.journal", SET);
     let (_, said) = run(&retained, Ok(SET_CLOCK), SET_AT);
     assert!(
@@ -1013,7 +1087,7 @@ fn a_file_a_boot_never_set_began_goes_by_its_newest_entry_of_a_set_boot() {
     // after that, removed two days after -- where by its oldest entry it
     // had gone at once.
     let workspace = workspace();
-    let (retained, journal) = machine(workspace.path());
+    let (retained, journal, _database) = machine(workspace.path());
     for name in [
         "system@set.journal",
         "system@unset.journal",

@@ -164,6 +164,11 @@ directories to write:
   4, so the unit is failed and `journal:keep` fails until it is resolved.
   journald's share of the filesystem, a tenth and at most 4 GiB, bounds
   what is held, so the hold never fills the pool;
+- judges nothing where the steerer's account is not known: where systemd's
+  user database names no `atomos-time-steer`, or gives it another number,
+  it fails; where the database gives no answer, it says so at warning
+  level, removes nothing in that run and ends with exit code 4, and the
+  next run asks again (decision 0317);
 - says how the running boot's clock was set, each file it removes and why,
   and a pool's directory of the journal that is missing.
 

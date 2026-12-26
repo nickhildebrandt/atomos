@@ -209,9 +209,10 @@ struct Made<'a> {
 }
 
 /// The boot of the image at `path`, called `display`, with what it
-/// `carried`: what was `made` for it handed on as made, and the claims left
-/// out and left unbroken handed to both machines only where there are any,
-/// and the claims left unbroken kept for the run's own breaking.
+/// `carried`: what was `made` for it handed on as made, the ids of the
+/// claims left out and of those left unbroken handed to the image as its
+/// credentials only where there are any, and the claims left unbroken kept
+/// for the run's own breaking.
 fn boot<'a>(
     (path, display, carried): (&'a Path, &'a str, &'a Carried),
     (asked, recorder): (&Asked<'a>, &'a Recorder<'a>),
@@ -352,7 +353,8 @@ fn machine_on<'a>(wire: &'a plan::Wire, radios: &'a [plan::Aerial]) -> &'a str {
         .map_or(wire.card.as_str(), |aerial| aerial.port.as_str())
 }
 
-/// The claims the run leaves out, as [`left_out`] answers.
+/// Claims the run leaves out or leaves unbroken, each by its id with why,
+/// and their ids, a line each, as [`left_out`] answers.
 type Chosen = (BTreeMap<String, String>, String);
 
 /// What `asked` leaves out of what `carried` claims, and what it leaves
@@ -992,8 +994,9 @@ mod tests {
     #[test]
     fn what_a_run_leaves_out_and_leaves_unbroken_is_each_claim_by_its_id() {
         // Q-187 and measurement 0073: an id leaves out the one claim, a
-        // family every claim it begins; what is left out handed on as a line
-        // each, what is left unbroken kept by the run alone.
+        // family every claim it begins; what is left out and what is left
+        // unbroken each handed on as a line of ids, what is left unbroken
+        // kept by the run too, for its own breaking.
         use crate::command_line::arguments::{LeftOut, Unbroken};
         let asking = crate::vault::Asking::new(true);
         let left_out = [LeftOut::Claims("base:hostname".to_owned())];

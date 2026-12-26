@@ -402,7 +402,7 @@ fn copied_with_links(from: &Path, to: &Path) {
         } else if kind.is_dir() {
             copied_with_links(&path, &into);
         } else if kind.is_file() {
-            std::fs::copy(&path, &into).expect("the file");
+            atomos_testkit::mode::copied(&path, &into).expect("the file");
         }
     }
 }

@@ -386,9 +386,7 @@ fn the_wait_with_no_bound_ends_well_only_once_the_service_says_synchronised() {
         let mut said = Vec::new();
         while !String::from_utf8_lossy(&said).contains('\n') {
             said.extend(
-                lines
-                    .recv_timeout(Timeout::Answer.duration())
-                    .expect("away said"),
+                atomos_testkit::waited::received(&lines, Timeout::Answer).expect("away said"),
             );
         }
         let serving = interface_served_at(

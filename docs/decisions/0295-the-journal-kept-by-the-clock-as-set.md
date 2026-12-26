@@ -355,7 +355,12 @@ made, and ends well; and that `journalctl --verify` passes after it.
 > and a build where something else holds it is refused, so that an
 > update never makes older boots' records count for nobody; the reader
 > takes records by that number, 469, alone, and a machine whose accounts
-> give the steerer another judges nothing and removes nothing. Its walls stay
+> give the steerer another judges nothing and removes nothing. The
+> steerer's number is asked of systemd's user database, by the account's
+> name, not read from `/etc/passwd`
+> ([decision 0317](0317-programs-ask-systemd-s-user-database.md)); where the
+> database gives no answer, the run judges and removes nothing, says why
+> and ends held, and the next asks again. Its walls stay
 > those of the baseline, which already writes every setting `DynamicUser=`
 > implies. A record written before the account existed is not read: no
 > compatibility before 1.0 (decision 0082).
