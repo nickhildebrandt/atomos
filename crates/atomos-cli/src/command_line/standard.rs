@@ -108,6 +108,7 @@ pub const NOUNS: &[&str] = &[
     "backup",
     "coverage",
     "module",
+    "device",
 ];
 
 /// The verbs below a noun (CLI-010): the closed vocabulary.
@@ -196,6 +197,30 @@ pub const VERBS: &[Verb] = &[
         word: "accept",
         changes: true,
     },
+    Verb {
+        word: "admit",
+        changes: true,
+    },
+    Verb {
+        word: "lock",
+        changes: true,
+    },
+    Verb {
+        word: "unlock",
+        changes: true,
+    },
+    Verb {
+        word: "revoke",
+        changes: true,
+    },
+    Verb {
+        word: "lift",
+        changes: true,
+    },
+    Verb {
+        word: "wipe",
+        changes: true,
+    },
 ];
 
 /// What a positional may name: the verb's object, by the name of its kind
@@ -249,6 +274,7 @@ pub const WORDS: &[&str] = &[
     "create",
     "delete",
     "desktop",
+    "device",
     "directory",
     "disk",
     "doctor",
@@ -264,6 +290,7 @@ pub const WORDS: &[&str] = &[
     "fresh",
     "from",
     "generate",
+    "identity",
     "image",
     "images",
     "ingress",
@@ -277,6 +304,7 @@ pub const WORDS: &[&str] = &[
     "keys",
     "leave",
     "length",
+    "lift",
     "list",
     "lock",
     "locked",
@@ -322,6 +350,7 @@ pub const WORDS: &[&str] = &[
     "revoke",
     "right",
     "rights",
+    "role",
     "rotate",
     "run",
     "sandbox",
@@ -332,18 +361,22 @@ pub const WORDS: &[&str] = &[
     "sheet",
     "show",
     "sign",
+    "site",
     "size",
     "staff",
+    "subject",
     "test",
     "threats",
     "trust",
     "unbroken",
+    "unlock",
     "update",
     "validate",
     "vault",
     "verbose",
     "verify",
     "why",
+    "wipe",
     "write",
     "yes",
 ];

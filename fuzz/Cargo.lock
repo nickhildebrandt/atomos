@@ -931,6 +931,7 @@ dependencies = [
  "atomos-recipe",
  "atomos-recovery",
  "atomos-reflect",
+ "atomos-register",
  "atomos-release-index",
  "atomos-replication",
  "atomos-resample",
@@ -1876,6 +1877,18 @@ dependencies = [
  "atomos-version",
  "serde",
  "serde_json",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-register"
+version = "0.1.0"
+dependencies = [
+ "atomos-brake",
+ "atomos-cryptography",
+ "atomos-ledger",
+ "atomos-vault",
+ "hex",
  "thiserror",
 ]
 

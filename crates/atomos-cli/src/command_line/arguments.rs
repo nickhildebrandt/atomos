@@ -38,7 +38,8 @@ pub struct Cli {
     /// without a person would lack is said before the first step. Writing
     /// over a device a person would confirm by typing its name takes that
     /// name as the value, `--yes=sdc`: given for another disk, or not given,
-    /// nothing is written.
+    /// nothing is written. Locking an infrastructure machine is confirmed
+    /// by its name the same way, `--yes=gw`.
     #[arg(
         short,
         long,
@@ -498,6 +499,17 @@ pub enum Command {
         what: SshHosts,
     },
 
+    /// Admit, lock, revoke or wipe the project's machines (decision 0379)
+    ///
+    /// The project's admission register, where it has no plane: each
+    /// machine admitted, locked, unlocked, revoked, lifted or wiped by an
+    /// act your key signs, which the register logs and every push reads.
+    Device {
+        /// What to do.
+        #[command(subcommand)]
+        what: Devices,
+    },
+
     /// Print what a shell needs to complete atomos's commands and options.
     ///
     /// For bash, `atomos completions bash > ~/.local/share/bash-completion/completions/atomos`;
@@ -685,6 +697,115 @@ pub enum Machine {
         /// The settings file.
         settings: PathBuf,
     },
+}
+
+/// The acts the admission register takes of a project's machines (decision
+/// 0379), each signed by the administrator's key.
+#[derive(Debug, Subcommand)]
+pub enum Devices {
+    /// Admit a machine to the register by its public identity
+    ///
+    /// Its identity is its TPM's endorsement key's public area, or a
+    /// foreign device's `WireGuard` key; the act names it by that identity
+    /// and gives it the machine's name, its site and what it serves.
+    Admit {
+        /// The project, the machine and the rehearsal.
+        #[command(flatten)]
+        act: DeviceArguments,
+        /// The file of its public identity: the endorsement key's public
+        /// area as the TPM writes it (`tpm2_readpublic -c 0x81010001 -o
+        /// <file>`), or, for a foreign device, its `WireGuard` key in base64.
+        #[arg(long, value_name = "FILE")]
+        identity: PathBuf,
+        /// What it is: an atomos device, an atomos virtual machine, or a
+        /// device atomos does not build.
+        #[arg(long, value_enum, default_value = "device")]
+        subject: Admitted,
+        /// What it serves: others -- a router, a server -- or a person.
+        #[arg(long, value_enum, default_value = "endpoint")]
+        role: Serving,
+        /// Its site, where the project's file places it at none.
+        #[arg(long, value_name = "NAME")]
+        site: Option<String>,
+        /// The SHA-256 of a key bound to it, in hexadecimal -- its TPM's
+        /// usage keys, its `WireGuard` key; given again for each.
+        #[arg(long = "key-sha256", value_name = "SHA256")]
+        keys: Vec<String>,
+    },
+    /// Lock a machine, until it is unlocked
+    ///
+    /// Nothing is pushed to a locked machine. An infrastructure machine's
+    /// lock first says what stands at its site, and is confirmed by the
+    /// machine's name, typed or given as `--yes=<MACHINE>`.
+    Lock {
+        /// The project, the machine and the rehearsal.
+        #[command(flatten)]
+        act: DeviceArguments,
+    },
+    /// End a machine's lock
+    Unlock {
+        /// The project, the machine and the rehearsal.
+        #[command(flatten)]
+        act: DeviceArguments,
+    },
+    /// Revoke a machine's admission, until it is lifted
+    Revoke {
+        /// The project, the machine and the rehearsal.
+        #[command(flatten)]
+        act: DeviceArguments,
+    },
+    /// End a machine's revocation
+    Lift {
+        /// The project, the machine and the rehearsal.
+        #[command(flatten)]
+        act: DeviceArguments,
+    },
+    /// Order a locked machine to wipe itself
+    Wipe {
+        /// The project, the machine and the rehearsal.
+        #[command(flatten)]
+        act: DeviceArguments,
+    },
+}
+
+/// What every act of `atomos device` is told: the project, the machine it
+/// is of, and whether it is rehearsed.
+#[derive(Debug, clap::Args)]
+pub struct DeviceArguments {
+    /// The project: its file, or its directory. Defaults to the project in
+    /// the working directory.
+    #[arg(short, long, value_name = "PATH")]
+    pub project: Option<PathBuf>,
+
+    /// Make every check, the act signed and judged by the register's rule,
+    /// and write nothing.
+    #[arg(short = 'n', long)]
+    pub dry_run: bool,
+
+    /// The machine, by its name.
+    #[arg(value_name = "MACHINE")]
+    pub machine: String,
+}
+
+/// What a machine `atomos device admit` admits is.
+#[derive(Debug, Clone, Copy, clap::ValueEnum)]
+pub enum Admitted {
+    /// An atomos device, known by its TPM.
+    Device,
+    /// An atomos virtual machine, known by its virtual TPM.
+    Guest,
+    /// A device atomos does not build, known by its `WireGuard` key.
+    Foreign,
+}
+
+/// What a machine serves.
+#[derive(Debug, Clone, Copy, clap::ValueEnum)]
+pub enum Serving {
+    /// Others: a router, a server. Locked only after what stands at its site
+    /// is said, and confirmed by its name.
+    Infrastructure,
+    /// A person.
+    Endpoint,
 }
 
 /// The things that can be done with the project's SSH host keys.

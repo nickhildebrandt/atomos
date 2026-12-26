@@ -1558,6 +1558,7 @@ can test.
 | `atomos-kiosk-options` | What a kiosk's configuration hands its compositor, in the one form both take: the administrator's key chord -- modifiers held and a function key pressed with them -- read and written, and the longest the screen may stay lit before it blanks |
 | `atomos-brake` | The velocity brake (decision 0097): security-critical acts counted per actor and class over an hour and a day from the executor's chained ledger, alerted at half a limit and blocked at it, and released or planned by approvals administrators sign |
 | `atomos-ledger` | The one append-only log engine (decision 0307): entries and their Merkle tree as C2SP tiles under write-once keys, the head a C2SP checkpoint signed by RFC 10073's composite and moved by compare and swap, RFC 9162's inclusion and consistency proofs, and a log's anchor in the TPM |
+| `atomos-register` | The admission register (decision 0379): one append-only log of signed acts per project -- admit, supersede, lock, unlock, revoke, lift, wipe, suspend, release and the administrator list's grants, renewals, scopes and removals and the recovery key it names -- judged by one rule of who signs, which reads the register alone, braked by its writer, and kept on the one log engine |
 | `atomos-replication` | The decisions of atomos's own replication of the volumes that do not replicate themselves (decision 0127): the fencing token, the node agent's Lease held on the boot clock with its self-fence, the takeover and the drain's handover, whom a copy is pulled from and how, the snapshots' thinning grid and the interval a recovery point asks; model-checked against every fault of three machines |
 | `atomos-pgwire` | PostgreSQL's frontend and backend protocol as the atomos pooler speaks it (decision 0158): the messages of protocols 3.0 and 3.2 read and written without any input or output, the startup packets and cancel keys, and the SQL a client sends lexed and classified by what it leaves behind in a session |
 | `atomos-pooler` | The atomos pooler for PostgreSQL (decision 0158): sessions lent a server connection a transaction at a time, their settings and prepared statements carried to the next, state that cannot be carried pinned by what the classifier and the database's catalogue say, and the fence that resolves a commit in flight when its primary failed |
@@ -1776,6 +1777,15 @@ inherited from the workspace, each by the crate it is:
   0307). `atomos-update` holds the brake's ledger to its anchor in the TPM
   by its protocol (`anchor`), the machine's reading of the brake unit's
   files the first instance of its `Anchor`.
+- `atomos-register` depends on `atomos-ledger`, whose log keeps the
+  register and whose checkpoint is its head, on `atomos-vault`, whose
+  reader of administrators' keys and signatures and whose catalogue of
+  rights every act is judged by, on `atomos-brake`, whose classes and
+  limits its writer counts each act against, and on `atomos-cryptography`,
+  whose SHA-256 makes an identity id (decision 0379). Its rule of who
+  signs reads no clock and no state but the register's, so that the
+  writer and every acceptor judge an act alike; `atomos-cli` writes and
+  reads the register of a project without a plane (item 15).
 - `atomos-replication` depends on nothing of this project. It decides and
   does nothing -- no process, no file, no clock read, no Kubernetes client
   -- so that the node agent that holds a Lease, the program a copy is
@@ -5191,6 +5201,7 @@ rule C-DATA-1 admits such files under `src/` and `tests/`.
 | The template engine's lexer | `Lexer`, `lex` | `Tokenizer`, `tokenize` |
 | A module of what several others need | named for what it holds: `bounds`, `escaping`, `undefined`, `splitting` | `utils`, `util`, `common`, `helpers` |
 | The one append-only log engine, `atomos-ledger` (decision 0307), and nothing else | `ledger` | for the CI's share of the machine `ledger` (it is the `allotment`), for the archive manager's marks of half-written files `ledger` (they are its `register`) |
+| The one log of signed acts on whether a subject is admitted (decision 0379), and its crate | the admission `register`, `atomos-register` | `approval list` and `device directory` for its acts, which the register replaced (decision 0379 item 1); the archive manager's marks of half-written files keep their own `register` inside that crate |
 | A log's signed head (decision 0307), and a secret bound to a machine's TPM | `checkpoint`, `seal` -- two things, two words | `seal` for a checkpoint, `sealing` for a journal's checkpoints |
 | A machine's actual state apart from its plan (§11e) | `deviation` (the owner's word, 04:23); §11e's prose keeps his verb, "departs" | `departure`, `drift` -- the network's records keep `drift` until 47-netreconciler |
 | Whoever supplies a piece of software, as CycloneDX, NTIA and CISA say it (decision 0281) | `supplier` | `maker` |

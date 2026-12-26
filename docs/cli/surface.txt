@@ -117,6 +117,43 @@ atomos coverage show
     -m, --machine <NAME>...
     --record <FILE>
 
+atomos device
+
+atomos device admit
+    -p, --project <PATH>
+    -n, --dry-run
+    <MACHINE>
+    --identity <FILE>  required
+    --subject <SUBJECT>  one of device|guest|foreign, default device
+    --role <ROLE>  one of infrastructure|endpoint, default endpoint
+    --site <NAME>
+    --key-sha256 <SHA256>...
+
+atomos device lift
+    -p, --project <PATH>
+    -n, --dry-run
+    <MACHINE>
+
+atomos device lock
+    -p, --project <PATH>
+    -n, --dry-run
+    <MACHINE>
+
+atomos device revoke
+    -p, --project <PATH>
+    -n, --dry-run
+    <MACHINE>
+
+atomos device unlock
+    -p, --project <PATH>
+    -n, --dry-run
+    <MACHINE>
+
+atomos device wipe
+    -p, --project <PATH>
+    -n, --dry-run
+    <MACHINE>
+
 atomos dns
 
 atomos dns why

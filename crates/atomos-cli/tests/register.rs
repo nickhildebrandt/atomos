@@ -1,0 +1,1283 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! `atomos device` from the outside (decision 0379 item 15): the admission
+//! register of a project without a plane, written by its one
+//! administrator's command line in `atomos.project.register` -- founded by
+//! the first act, a machine admitted, locked, wiped, unlocked, revoked and
+//! lifted, an infrastructure machine locked only by its name, an act
+//! rehearsed writing nothing, an act refused making nothing, a project with
+//! a plane refused, the administrator list's acts judged by the register
+//! -- its rule and its velocity brake -- before the project's file is
+//! written, a second person refused (D-20261225-0852), the recovery key
+//! named by the register at its founding and at every replacement, an act
+//! kept pending finished or discarded by the next command, and the register
+//! following a renewed key in one act -- a renewal it missed finished by the
+//! next run.
+
+#[expect(
+    dead_code,
+    reason = "a frame's text read whole: no summary of this target's is asked for a path"
+)]
+mod common;
+
+use std::os::unix::fs::PermissionsExt as _;
+use std::path::Path;
+
+use atomos_ledger::key;
+use atomos_register::act::{Act, ActId, Body, Kind};
+use atomos_register::identity::{Id, Subject};
+use atomos_register::kept::{self, Kept, Read};
+use atomos_register::standing::Standing;
+use atomos_vault::administrator::rights::{Grant, Grants, Right, Scope};
+use atomos_vault::administrator::{Day, PublicKey, RecoveryKey};
+
+use common::{PHRASE, Workspace, opened, run};
+
+/// A project of two machines at one site: `gw`, its router, and `laptop`.
+const PROJECT: &str = "name: office\nsites:\n  - name: berlin\n    timezone: Europe/Berlin\n\
+                       machines:\n  - name: gw\n    instances: one\n  - name: laptop\n    \
+                       instances: one\n";
+
+/// A directory of this test's own, with [`PROJECT`] -- and `more` after it
+/// -- and its one administrator, ada.
+fn administered_project(name: &str, more: &str) -> Workspace {
+    administered(name, &format!("{PROJECT}{more}"))
+}
+
+/// A directory of this test's own, with the project's file `project` of
+/// the machines `gw` and `laptop`, and its one administrator, ada.
+fn administered(name: &str, project: &str) -> Workspace {
+    let at = Workspace::new(&format!("register-{name}"));
+    std::fs::write(at.join("atomos.project.yaml"), project).expect("a project");
+    for machine in ["gw", "laptop"] {
+        std::fs::write(
+            at.join(format!("{machine}.atomos.yaml")),
+            format!("# {machine}, with nothing to build\n"),
+        )
+        .expect("a machine");
+    }
+    atomos_config::recommended::write(&at).expect("its choices written");
+    let (ok, said) = run(
+        &at,
+        &["admin", "init", "ada", "--mail=ada@example.org"],
+        &[PHRASE, PHRASE],
+    );
+    assert!(ok, "{said}");
+    at
+}
+
+/// An endorsement key's public area of `machine`'s own, in a file of `at`.
+fn identity(at: &Path, machine: &str) -> String {
+    let file = format!("{machine}.ek.pub");
+    std::fs::write(at.join(&file), format!("the public area of {machine}'s EK")).expect("written");
+    file
+}
+
+/// `atomos device admit <machine>` in `at`, as `role`.
+fn admit_machine(at: &Path, machine: &str, role: &str) -> (bool, String) {
+    let file = identity(at, machine);
+    run(
+        at,
+        &[
+            "device",
+            "admit",
+            machine,
+            "--identity",
+            &file,
+            "--role",
+            role,
+        ],
+        &[PHRASE],
+    )
+}
+
+/// `atomos device <verb> <machine>` in `at`.
+fn decided(at: &Path, verb: &str, machine: &str) -> (bool, String) {
+    run(at, &["device", verb, machine], &[PHRASE])
+}
+
+/// The register in `at`, read as a push reads it: by its verifier, from its
+/// log alone.
+fn register(at: &Path) -> Read {
+    let root = at.join("atomos.project.register");
+    let written = std::fs::read_to_string(root.join("verifier")).expect("the verifier");
+    let verifier = key::read(written.trim_end()).expect("a verifier key");
+    kept::read(&root, "office", &[verifier]).expect("it reads")
+}
+
+/// The project's file in `at`, read.
+fn project_file(at: &Path) -> atomos_config::project::Project {
+    let project = std::fs::read_to_string(at.join("atomos.project.yaml")).expect("the project");
+    atomos_config::project::read("atomos.project.yaml", &project).expect("it reads")
+}
+
+/// The recovery key the project's file in `at` names, where it names one.
+fn recovery(at: &Path) -> Option<PublicKey> {
+    project_file(at).recovery.as_ref().map(|recovery| {
+        atomos_config::schema::recovery::read("atomos.project.yaml", recovery)
+            .expect("it reads")
+            .key
+    })
+}
+
+/// The register in `at` opened by a writer of the test's own, with the
+/// checkpoint key whose seed the vault keeps -- opened with `key`: what
+/// logs an act the command line never signs, a recovery key's.
+fn writer(at: &Path, key: &Path) -> Kept<key::Composite> {
+    let vault = std::fs::read_to_string(at.join("atomos.project.vault")).expect("the vault");
+    let open = atomos_vault::project::Vault::open(&vault, &opened(key)).expect("it opens");
+    let held = open.get("register_checkpoint").expect("the seed");
+    let seed: [u8; 32] = held
+        .expose_secret()
+        .as_slice()
+        .try_into()
+        .expect("32 bytes");
+    let signer = key::Composite::new(
+        &atomos_register::checkpoint::origin("office"),
+        &atomos_secret::Key::new(Box::new(seed)),
+    )
+    .expect("the checkpoint key");
+    Kept::open(&at.join("atomos.project.register"), signer, "office").expect("the register")
+}
+
+/// An act of the register of `office`, `kind` of the administrator's key
+/// whose id is `about`, carrying `body`.
+fn act(kind: Kind, about: Id, body: Body) -> Act {
+    Act {
+        project: "office".to_owned(),
+        kind,
+        id: ActId::new().expect("an id"),
+        subject: Subject::Administrator,
+        about,
+        body,
+    }
+}
+
+/// The recovery key printed to `file` in `at`, read as a person types it
+/// and verified against the key the project in `at` lists.
+fn printed(at: &Path, file: &str) -> RecoveryKey {
+    let project = std::fs::read_to_string(at.join("atomos.project.yaml")).expect("the project");
+    let read = atomos_config::project::read("atomos.project.yaml", &project).expect("it reads");
+    let recovery = read.recovery.as_ref().expect("a recovery key");
+    let listed = atomos_config::schema::recovery::read("atomos.project.yaml", recovery)
+        .expect("it reads")
+        .key;
+    RecoveryKey::read(
+        &std::fs::read_to_string(at.join(file)).expect("the paper"),
+        &recovery.scope.value,
+        &listed,
+    )
+    .expect("a key")
+    .key
+}
+
+/// Where `machine` stands in the register in `at`.
+fn standing_of(at: &Path, machine: &str) -> Standing {
+    let read = register(at);
+    let (_, held) = read
+        .register
+        .named(machine, &[Subject::Device])
+        .expect("admitted");
+    held.standing
+}
+
+#[test]
+fn a_machine_is_admitted_locked_wiped_revoked_and_lifted_by_the_one_administrator() {
+    let at = administered_project("standings", "");
+
+    // Nothing to act on before it is admitted.
+    let (ok, said) = decided(&at, "lock", "laptop");
+    assert!(
+        !ok && said.contains("admits no machine named laptop"),
+        "{said}"
+    );
+    assert!(!at.join("atomos.project.register").exists());
+
+    // The first act founds the register: ada's key, `full`, then laptop.
+    let (ok, said) = admit_machine(&at, "laptop", "endpoint");
+    assert!(ok && said.contains("is founded"), "{said}");
+    assert!(said.contains("admitted"), "{said}");
+    let read = register(&at);
+    assert_eq!(read.entries.len(), 2);
+    let ada = opened(&common::administrator_key(&at))
+        .public()
+        .expect("public");
+    let founding = &read.entries[0].act.act;
+    assert_eq!(founding.kind, Kind::Grant);
+    // Until the day the project's file says her key expires.
+    let expiring = atomos_config::schema::administrators::admitted(
+        "atomos.project.yaml",
+        &project_file(&at).administrators,
+    )[0]
+    .expires;
+    assert!(
+        matches!(&founding.body, Body::Grant { key, expires, .. } if *key == ada && *expires == expiring),
+        "{founding:?}"
+    );
+    assert_eq!(read.register.persons(), 1);
+    // A project's file that names no recovery key: the register names none.
+    assert_eq!(read.register.recovery(), None);
+    assert_eq!(standing_of(&at, "laptop"), Standing::Admitted);
+    // Its checkpoint key's seed kept in the vault, never printed.
+    let vault = std::fs::read_to_string(at.join("atomos.project.vault")).expect("the vault");
+    let sealed = atomos_vault::project::read(&vault).expect("a vault");
+    assert!(
+        sealed.names().any(|name| name == "register_checkpoint"),
+        "{:?}",
+        sealed.names().collect::<Vec<_>>()
+    );
+
+    // Admitted once.
+    let (ok, said) = admit_machine(&at, "laptop", "endpoint");
+    assert!(!ok && said.contains("is admitted"), "{said}");
+
+    // Each act in the standing it applies to, and refused in another.
+    let (ok, said) = decided(&at, "wipe", "laptop");
+    assert!(!ok && said.contains("is admitted"), "{said}");
+    for (verb, now) in [("lock", Standing::Locked), ("wipe", Standing::Wiped)] {
+        let (ok, said) = decided(&at, verb, "laptop");
+        assert!(ok && said.contains(now.word()), "{said}");
+        assert_eq!(standing_of(&at, "laptop"), now);
+    }
+    let (ok, said) = decided(&at, "unlock", "laptop");
+    assert!(!ok && said.contains("is wiped"), "{said}");
+    for (verb, now) in [
+        ("revoke", Standing::Revoked),
+        ("lift", Standing::Admitted),
+        ("lock", Standing::Locked),
+        ("unlock", Standing::Admitted),
+    ] {
+        let (ok, said) = decided(&at, verb, "laptop");
+        assert!(ok && said.contains(now.word()), "{said}");
+        assert_eq!(standing_of(&at, "laptop"), now);
+    }
+    // Every act logged once, in order, the founding first.
+    let kinds: Vec<Kind> = register(&at)
+        .entries
+        .iter()
+        .map(|entry| entry.act.act.kind.clone())
+        .collect();
+    assert_eq!(
+        kinds,
+        [
+            Kind::Grant,
+            Kind::Admit,
+            Kind::Lock,
+            Kind::Wipe,
+            Kind::Revoke,
+            Kind::Lift,
+            Kind::Lock,
+            Kind::Unlock
+        ]
+    );
+}
+
+#[test]
+fn an_infrastructure_machine_is_locked_only_by_its_name_once_its_site_is_said() {
+    let at = administered_project("infrastructure", "");
+    let (ok, said) = admit_machine(&at, "gw", "infrastructure");
+    assert!(ok, "{said}");
+    let (ok, said) = admit_machine(&at, "laptop", "endpoint");
+    assert!(ok, "{said}");
+
+    // Under --yes, its name is the confirmation: none, or another, locks
+    // nothing, and says what stands at its site.
+    let (ok, said) = run(&at, &["--yes", "device", "lock", "gw"], &[PHRASE]);
+    assert!(
+        !ok && said.contains("--yes=gw") && said.contains("at the site berlin stand laptop"),
+        "{said}"
+    );
+    let (ok, said) = run(&at, &["--yes=laptop", "device", "lock", "gw"], &[PHRASE]);
+    assert!(
+        !ok && said.contains("names another machine than gw"),
+        "{said}"
+    );
+    assert_eq!(standing_of(&at, "gw"), Standing::Admitted);
+
+    let (ok, said) = run(&at, &["--yes=gw", "device", "lock", "gw"], &[PHRASE]);
+    assert!(ok && said.contains("locked"), "{said}");
+    assert_eq!(standing_of(&at, "gw"), Standing::Locked);
+
+    // A name given to --yes is read by a lock alone.
+    let (ok, said) = run(&at, &["--yes=gw", "device", "unlock", "gw"], &[PHRASE]);
+    assert!(!ok && said.contains("writes over none"), "{said}");
+    // An endpoint's lock asks for no name, and reads none given.
+    let (ok, said) = run(
+        &at,
+        &["--yes=laptop", "device", "lock", "laptop"],
+        &[PHRASE],
+    );
+    assert!(
+        !ok && said.contains("laptop serves no others") && said.contains("Nothing was locked"),
+        "{said}"
+    );
+    assert_eq!(standing_of(&at, "laptop"), Standing::Admitted);
+    let (ok, said) = run(&at, &["--yes", "device", "lock", "laptop"], &[PHRASE]);
+    assert!(ok, "{said}");
+}
+
+/// The bytes of the project's file and of its vault in `at`.
+fn files(at: &Path) -> (Vec<u8>, Vec<u8>) {
+    (
+        std::fs::read(at.join("atomos.project.yaml")).expect("the project"),
+        std::fs::read(at.join("atomos.project.vault")).expect("the vault"),
+    )
+}
+
+/// `name`, asking with a key of their own in `at`, admitted by ada to
+/// `right`: their key's file.
+fn appointed(at: &Path, name: &str, right: &str) -> std::path::PathBuf {
+    let key = at.join(format!(".{name}/id_atomos"));
+    common::asks(at, &key, name, PHRASE);
+    let fingerprint = opened(&key).public().expect("public").fingerprint();
+    let (ok, said) = run(
+        at,
+        &[
+            "admin",
+            "add",
+            name,
+            &format!("--right={right}"),
+            "--fingerprint",
+            &fingerprint,
+        ],
+        &[PHRASE],
+    );
+    assert!(ok, "{said}");
+    key
+}
+
+#[test]
+fn an_act_refused_makes_nothing_for_it_and_founds_nothing() {
+    let at = administered_project("refused", "");
+    let ben = appointed(&at, "ben", "enrol");
+    let before = files(&at);
+
+    // Ben may enrol, and is no owner: the register's founding is refused
+    // before its directory, its log, its verifier or the vault's seed is
+    // made.
+    let file = identity(&at, "laptop");
+    let (ok, said) = common::run_as(
+        &at,
+        &ben,
+        &["device", "admit", "laptop", "--identity", &file],
+        &[PHRASE],
+    );
+    assert!(
+        !ok && said.contains("is founded by the project's owner"),
+        "{said}"
+    );
+    assert!(!at.join("atomos.project.register").exists());
+    assert_eq!(files(&at), before);
+}
+
+#[test]
+fn the_administrator_lists_acts_are_judged_by_the_register_before_the_file_is_written() {
+    let at = administered_project("listing", "");
+    // Ada makes the recovery key before the register is: nothing logs it.
+    let paper = at.join("paper.txt").display().to_string();
+    let (ok, said) = run(
+        &at,
+        &["admin", "recovery-key", "--recovery-key-file", &paper],
+        &[PHRASE],
+    );
+    assert!(ok && !said.contains("logs the"), "{said}");
+    assert!(!at.join("atomos.project.register").exists());
+    let ben = appointed(&at, "ben", "full");
+    let carl = at.join(".carl/id_atomos");
+    common::asks(&at, &carl, "carl", PHRASE);
+    let fingerprint = opened(&carl).public().expect("public").fingerprint();
+
+    // Ben's first act founds the register: he is its one administrator,
+    // and it names the recovery key the project's file names, signed by
+    // him.
+    let file = identity(&at, "laptop");
+    let (ok, said) = common::run_as(
+        &at,
+        &ben,
+        &["device", "admit", "laptop", "--identity", &file],
+        &[PHRASE],
+    );
+    assert!(
+        ok && said.contains("is founded") && said.contains("its second names the project's"),
+        "{said}"
+    );
+    let read = register(&at);
+    let kinds: Vec<Kind> = read
+        .entries
+        .iter()
+        .map(|entry| entry.act.act.kind.clone())
+        .collect();
+    assert_eq!(kinds, [Kind::Grant, Kind::Recovery, Kind::Admit]);
+    assert_eq!(read.register.recovery(), recovery(&at).as_ref());
+    let ben_public = opened(&ben).public().expect("public");
+    let before = files(&at);
+    let entries = read.entries.len();
+
+    // Ada, an owner of the file, is nobody to the register: what she
+    // changes of the list it refuses, and nothing is written.
+    let add = [
+        "admin",
+        "add",
+        "carl",
+        "--right=lock",
+        "--fingerprint",
+        &fingerprint,
+    ];
+    let (ok, said) = run(&at, &add, &[PHRASE]);
+    assert!(!ok && said.contains("refuses the grant"), "{said}");
+    let (ok, said) = run(&at, &["admin", "rights", "ben", "--right=lock"], &[PHRASE]);
+    assert!(!ok && said.contains("refuses the scope"), "{said}");
+    let (ok, said) = run(&at, &["admin", "remove", "ben"], &[PHRASE]);
+    assert!(!ok && said.contains("refuses the removal"), "{said}");
+    assert_eq!(files(&at), before);
+
+    // Without a plane the register has one administrator: a second person
+    // is refused, by Ben and by the recovery key alike (D-20261225-0852),
+    // before anything is written.
+    let (ok, said) = common::run_as(&at, &ben, &add, &[PHRASE]);
+    assert!(
+        !ok && said.contains("refuses the grant") && said.contains("D-20261225-0852"),
+        "{said}"
+    );
+    let recovered = [
+        "admin",
+        "add",
+        "carl",
+        "--recovery",
+        "--recovery-key-file",
+        &paper,
+        "--right=lock",
+        "--fingerprint",
+        &fingerprint,
+    ];
+    let (ok, said) = common::run_as(&at, &ben, &recovered, &[PHRASE]);
+    assert!(
+        !ok && said.contains("refuses the grant") && said.contains("by the recovery key too"),
+        "{said}"
+    );
+    assert_eq!(files(&at), before);
+    let read = register(&at);
+    assert_eq!(read.entries.len(), entries);
+    assert_eq!(read.register.persons(), 1);
+    assert!(read.register.administrator(&ben_public).is_some());
+
+    // Nothing refused was kept pending.
+    assert!(!at.join("atomos.project.register/pending").exists());
+}
+
+#[test]
+fn a_renewal_the_register_missed_is_finished_by_the_next_run_and_not_made_again() {
+    let at = administered_project("renewal-resumed", "");
+    let file = common::administrator_key(&at);
+    let before = opened(&file).public().expect("public");
+    let (ok, said) = admit_machine(&at, "laptop", "endpoint");
+    assert!(ok, "{said}");
+
+    // The register cannot be written: the renewal is in the files, and not
+    // in the register.
+    let root = at.join("atomos.project.register");
+    let mode = |bits| std::fs::Permissions::from_mode(bits);
+    std::fs::set_permissions(&root, mode(0o555)).expect("read-only");
+    let (ok, said) = run(&at, &["admin", "renew"], &[PHRASE]);
+    std::fs::set_permissions(&root, mode(0o755)).expect("writable");
+    assert!(!ok, "{said}");
+    let renewed = opened(&file).public().expect("public");
+    assert_ne!(renewed, before);
+    let read = register(&at);
+    assert_eq!(
+        read.register.administrator(&before).map(|key| key.standing),
+        Some(Standing::Admitted)
+    );
+
+    // The key before signs what is missing: it is kept until it has.
+    let (ok, said) = run(&at, &["admin", "renew", "--forget-previous"], &[PHRASE]);
+    assert!(!ok && said.contains("lists the key before"), "{said}");
+
+    // The next run finishes it in the register, and renews nothing anew.
+    let (ok, said) = run(&at, &["admin", "renew"], &[PHRASE]);
+    assert!(
+        ok && said.contains("Renewal finished") && said.contains("holds the renewed key"),
+        "{said}"
+    );
+    assert_eq!(opened(&file).public().expect("public"), renewed);
+    let read = register(&at);
+    let standings = |key| {
+        read.register
+            .administrator(key)
+            .map(|administrator| administrator.standing)
+    };
+    assert_eq!(
+        (standings(&renewed), standings(&before)),
+        (Some(Standing::Admitted), Some(Standing::Removed))
+    );
+    // Logged once, as one act.
+    let renewals = read
+        .entries
+        .iter()
+        .filter(|entry| entry.act.act.kind == Kind::Renewal)
+        .count();
+    assert_eq!((renewals, read.entries.len()), (1, 3));
+    // Finished, the key before goes.
+    let (ok, said) = run(&at, &["admin", "renew", "--forget-previous"], &[PHRASE]);
+    assert!(ok, "{said}");
+}
+
+#[test]
+fn a_rehearsed_act_is_signed_and_judged_and_writes_nothing() {
+    let at = administered_project("rehearsed", "");
+    let vault = at.join("atomos.project.vault");
+    let sealed = std::fs::read(&vault).expect("the vault");
+
+    // Before the register is founded: the founding said, and nothing made
+    // -- no register, no seed in the vault.
+    let file = identity(&at, "laptop");
+    let (ok, said) = run(
+        &at,
+        &["device", "admit", "laptop", "--identity", &file, "-n"],
+        &[PHRASE],
+    );
+    assert!(
+        ok && said.contains("would be founded") && said.contains("nothing written"),
+        "{said}"
+    );
+    assert!(said.contains("admitted"), "{said}");
+    assert!(!at.join("atomos.project.register").exists());
+    assert_eq!(std::fs::read(&vault).expect("the vault"), sealed);
+
+    // Once it is: a lock rehearsed from elsewhere, by `-p`, judged and not
+    // logged; an act the rule refuses refused in the rehearsal as well.
+    let (ok, said) = admit_machine(&at, "laptop", "endpoint");
+    assert!(ok, "{said}");
+    let elsewhere = at.parent().expect("a directory above");
+    let project = at.to_str().expect("a path in UTF-8");
+    let key = common::administrator_key(&at);
+    let (ok, said) = common::run_as(
+        elsewhere,
+        &key,
+        &["device", "lock", "laptop", "--dry-run", "-p", project],
+        &[PHRASE],
+    );
+    assert!(ok && said.contains(Standing::Locked.word()), "{said}");
+    let (ok, said) = common::run_as(
+        elsewhere,
+        &key,
+        &["device", "wipe", "laptop", "-n", "--project", project],
+        &[PHRASE],
+    );
+    assert!(!ok && said.contains("is admitted"), "{said}");
+    assert_eq!(register(&at).entries.len(), 2);
+    assert_eq!(standing_of(&at, "laptop"), Standing::Admitted);
+}
+
+#[test]
+fn a_project_with_a_plane_keeps_no_register_beside_its_file() {
+    let at = administered_project("plane", "plane: gw\n");
+    let (ok, said) = admit_machine(&at, "laptop", "endpoint");
+    assert!(
+        !ok && said.contains("runs its plane on gw") && said.contains("item 15"),
+        "{said}"
+    );
+    assert!(!at.join("atomos.project.register").exists());
+}
+
+#[test]
+fn a_renewed_key_is_one_act_granting_the_same_person_the_new_key_in_place_of_the_old() {
+    let at = administered_project("renewed", "");
+    let file = common::administrator_key(&at);
+    let before = opened(&file).public().expect("public");
+    let (ok, said) = admit_machine(&at, "laptop", "endpoint");
+    assert!(ok, "{said}");
+    let entries = register(&at).entries.len();
+
+    let (ok, said) = run(&at, &["admin", "renew"], &[PHRASE]);
+    assert!(ok && said.contains("holds the renewed key"), "{said}");
+    let after = opened(&file).public().expect("public");
+    let read = register(&at);
+    // One entry: the renewal, signed by the key before alone.
+    assert_eq!(read.entries.len(), entries + 1);
+    let renewal = &read.entries[entries].act;
+    assert_eq!(renewal.act.kind, Kind::Renewal);
+    assert_eq!(renewal.signatures.len(), 1);
+    // The one administrator's own new key: the same person, the same
+    // rights, until the day the project's file says it expires.
+    let new = read.register.administrator(&after).expect("granted");
+    let old = read.register.administrator(&before).expect("listed");
+    assert_eq!(new.person, old.person);
+    assert_eq!(new.rights, old.rights);
+    let expiring = atomos_config::schema::administrators::admitted(
+        "atomos.project.yaml",
+        &project_file(&at).administrators,
+    )[0]
+    .expires;
+    assert_eq!(new.expires, expiring);
+    assert_eq!(
+        (new.standing, old.standing),
+        (Standing::Admitted, Standing::Removed)
+    );
+    assert_eq!(read.register.persons(), 1);
+
+    // The renewed key acts, alone, as the one administrator.
+    let (ok, said) = decided(&at, "lock", "laptop");
+    assert!(ok, "{said}");
+    assert_eq!(standing_of(&at, "laptop"), Standing::Locked);
+
+    // A renewing key found in place with no key before beside it finishes
+    // the renewal in the files, and logs nothing: no key is there to sign
+    // the register's acts.
+    let entries = register(&at).entries.len();
+    let mut previous = file.clone().into_os_string();
+    previous.push(".previous");
+    std::fs::remove_file(&previous).expect("the key before taken away");
+    let mut renewing = file.clone().into_os_string();
+    renewing.push(".renewing");
+    std::fs::copy(&file, &renewing).expect("the key in place, as renewing");
+    let (ok, said) = run(&at, &["admin", "renew"], &[PHRASE]);
+    assert!(
+        ok && said.contains("Renewal finished") && !said.contains("holds the renewed key"),
+        "{said}"
+    );
+    assert_eq!(register(&at).entries.len(), entries);
+}
+
+/// Two sites, each machine of the project's file placed at its own.
+const SITED: &str = "name: office\nsites:\n  - name: berlin\n    timezone: Europe/Berlin\n  \
+                     - name: hamburg\n    timezone: Europe/Berlin\nmachines:\n  - name: gw\n    \
+                     instances: one\n    site: berlin\n  - name: laptop\n    instances: one\n    \
+                     site: hamburg\n";
+
+/// `atomos device admit <machine>` in `at` with `more` arguments and the
+/// identity in `file`.
+fn admitted_with(at: &Path, machine: &str, file: &str, more: &[&str]) -> (bool, String) {
+    let mut arguments = vec!["device", "admit", machine, "--identity", file];
+    arguments.extend_from_slice(more);
+    run(at, &arguments, &[PHRASE])
+}
+
+#[test]
+fn a_machine_is_admitted_by_what_identifies_it_and_refused_by_what_does_not() {
+    let at = administered("identities", SITED);
+    let (ok, said) = admit_machine(&at, "gw", "infrastructure");
+    assert!(ok, "{said}");
+    let file = identity(&at, "laptop");
+    // A key bound to it: 64 lowercase hexadecimal digits, each once, and no
+    // more than an act carries.
+    let digits = |at: usize| format!("{at:064x}");
+    for (keys, refused) in [
+        (vec!["xyz".to_owned()], "is no key's SHA-256"),
+        (vec!["AB".repeat(32)], "is no key's SHA-256"),
+        (vec![digits(1), digits(1)], "is given twice"),
+        ((0..=16).map(digits).collect(), "would not read back"),
+    ] {
+        let mut more = vec![];
+        for key in &keys {
+            more.extend(["--key-sha256", key.as_str()]);
+        }
+        let (ok, said) = admitted_with(&at, "laptop", &file, &more);
+        assert!(!ok && said.contains(refused), "{said}");
+    }
+    let (ok, said) = admitted_with(&at, "laptop", &file, &["--key-sha256", &digits(7)]);
+    assert!(ok, "{said}");
+    let read = register(&at);
+    let (_, laptop) = read
+        .register
+        .named("laptop", &[Subject::Device])
+        .expect("laptop");
+    // Placed where its entry places it.
+    assert_eq!(laptop.admission.site.as_deref(), Some("hamburg"));
+    assert_eq!(
+        laptop.admission.keys,
+        [[0; 32]].map(|mut key| {
+            key[31] = 7;
+            key
+        })
+    );
+
+    // A foreign device by its WireGuard key, a guest by its virtual TPM's,
+    // each at a site given: the register's machines, which the project's
+    // file does not name.
+    let phone = at.join("phone.key");
+    std::fs::write(&phone, "not a key\n").expect("written");
+    let (ok, said) = admitted_with(
+        &at,
+        "phone",
+        "phone.key",
+        &["--subject", "foreign", "--site", "berlin"],
+    );
+    assert!(!ok && said.contains("holds no WireGuard key"), "{said}");
+    std::fs::write(&phone, format!("{}=\n", "A".repeat(43))).expect("written");
+    let (ok, said) = admitted_with(
+        &at,
+        "phone",
+        "phone.key",
+        &["--subject", "foreign", "--site", "berlin"],
+    );
+    assert!(ok, "{said}");
+    let guest = identity(&at, "vm");
+    let (ok, said) = admitted_with(&at, "vm", &guest, &["--subject", "guest"]);
+    assert!(ok, "{said}");
+    let read = register(&at);
+    assert!(read.register.named("phone", &[Subject::Foreign]).is_some());
+    assert!(read.register.named("vm", &[Subject::Guest]).is_some());
+
+    // An identity of no bytes, or more than an act carries; a name or a
+    // site the register does not write.
+    std::fs::write(at.join("empty.pub"), b"").expect("written");
+    std::fs::write(at.join("large.pub"), vec![b'k'; 4097]).expect("written");
+    let entries = read.entries.len();
+    for (machine, file, more, refused) in [
+        ("tablet", "empty.pub", &[][..], "is 0 bytes"),
+        ("tablet", "large.pub", &[][..], "is 4097 bytes"),
+        (
+            "Tablet",
+            "laptop.ek.pub",
+            &[][..],
+            "the machine \"Tablet\" is no name",
+        ),
+        (
+            "tablet",
+            "laptop.ek.pub",
+            &["--site", "Berlin"][..],
+            "the site \"Berlin\" is no name",
+        ),
+    ] {
+        let (ok, said) = admitted_with(&at, machine, file, more);
+        assert!(!ok && said.contains(refused), "{said}");
+    }
+    assert_eq!(register(&at).entries.len(), entries);
+
+    // gw's lock says what stands at berlin: the phone, which the register
+    // alone places there -- not laptop, at hamburg.
+    let (ok, said) = run(&at, &["--yes", "device", "lock", "gw"], &[PHRASE]);
+    assert!(
+        !ok && said.contains("at the site berlin stand phone,"),
+        "{said}"
+    );
+    // Nobody at a terminal to type its name: nothing is locked.
+    let (ok, said) = decided(&at, "lock", "gw");
+    assert!(
+        !ok && said.contains("typed on a terminal or given as --yes=gw"),
+        "{said}"
+    );
+    assert_eq!(standing_of(&at, "gw"), Standing::Admitted);
+}
+
+#[test]
+fn an_infrastructure_machine_placed_at_no_site_is_locked_with_nothing_said_beside_it() {
+    let at = administered_project("no-site", "");
+    // A project's directory nobody may write: the checkpoint key's seed
+    // cannot be kept, and the register is not begun.
+    let mode = |bits| std::fs::Permissions::from_mode(bits);
+    identity(&at, "gw");
+    std::fs::set_permissions(&*at, mode(0o555)).expect("read-only");
+    let (ok, said) = admit_machine(&at, "gw", "infrastructure");
+    std::fs::set_permissions(&*at, mode(0o755)).expect("writable");
+    assert!(
+        !ok && said.contains("keeping register_checkpoint in"),
+        "{said}"
+    );
+    assert!(!at.join("atomos.project.register").exists());
+
+    // A vault whose entry is no seed of the key's length makes no key.
+    let vault = at.join("atomos.project.vault");
+    let ada = opened(&common::administrator_key(&at));
+    let mut open = atomos_vault::project::Vault::open(
+        &std::fs::read_to_string(&vault).expect("the vault"),
+        &ada,
+    )
+    .expect("it opens");
+    let short = atomos_secret::SecretBox::new(Box::new(vec![1; 5]));
+    open.put_generated("register_checkpoint", &short)
+        .expect("put");
+    let sealed = std::fs::read(&vault).expect("the vault");
+    std::fs::write(&vault, open.written().expect("sealed")).expect("written");
+    let (ok, said) = admit_machine(&at, "gw", "infrastructure");
+    assert!(!ok && said.contains("is no seed of 32 bytes"), "{said}");
+    std::fs::write(&vault, sealed).expect("written back");
+
+    let (ok, said) = admit_machine(&at, "gw", "infrastructure");
+    assert!(ok, "{said}");
+
+    // A router the project's file does not name, and no site given: placed
+    // nowhere, and nothing said to stand beside it.
+    let (ok, said) = admit_machine(&at, "router", "infrastructure");
+    assert!(ok, "{said}");
+    let root = at.join("atomos.project.register");
+    let read = kept::read(&root, "office", &[verifier(&at)]).expect("it reads");
+    let (_, router) = read
+        .register
+        .named("router", &[Subject::Device])
+        .expect("router");
+    assert_eq!(router.admission.site, None);
+    let (ok, said) = run(&at, &["--yes", "device", "lock", "router"], &[PHRASE]);
+    assert!(
+        !ok && said.contains(
+            "router serves others, and nothing else the register or the project's file knows \
+             stands at no site."
+        ),
+        "{said}"
+    );
+    let (ok, said) = run(
+        &at,
+        &["--yes=router", "device", "lock", "router"],
+        &[PHRASE],
+    );
+    assert!(ok, "{said}");
+}
+
+/// The register's verifier in `at`.
+fn verifier(at: &Path) -> key::Verifier {
+    let written =
+        std::fs::read_to_string(at.join("atomos.project.register/verifier")).expect("the verifier");
+    key::read(written.trim_end()).expect("a verifier key")
+}
+
+#[test]
+fn a_register_whose_verifier_is_gone_or_another_s_is_read_by_nobody() {
+    let at = administered_project("verifier", "");
+    let (ok, said) = admit_machine(&at, "laptop", "endpoint");
+    assert!(ok, "{said}");
+    let root = at.join("atomos.project.register");
+    let file = root.join("verifier");
+    let kept = std::fs::read_to_string(&file).expect("the verifier");
+
+    // Gone, or no key: the register does not read, and nothing is decided.
+    std::fs::remove_file(&file).expect("taken away");
+    let (ok, said) = decided(&at, "lock", "laptop");
+    assert!(!ok && said.contains("the register's verifier"), "{said}");
+    std::fs::write(&file, "no key\n").expect("written");
+    let (ok, said) = decided(&at, "lock", "laptop");
+    assert!(!ok && said.contains("is no verifier key"), "{said}");
+
+    // Another key's: the head is not its.
+    let mut other = key::Composite::new(
+        &atomos_register::checkpoint::origin("office"),
+        &atomos_secret::Key::new(Box::new([9; 32])),
+    )
+    .expect("a key");
+    let others = key::Verifier::of(&other).expect("its verifier").write();
+    std::fs::write(&file, format!("{others}\n")).expect("written");
+    let (ok, said) = decided(&at, "lock", "laptop");
+    assert!(!ok && said.contains("reading the register in"), "{said}");
+
+    // The head signed by that key beside the writer's: it reads, and its
+    // writer, whose key the vault keeps, refuses the verifier as not its.
+    let head = root.join("checkpoint");
+    let mut note = atomos_ledger::note::read(&std::fs::read_to_string(&head).expect("the head"))
+        .expect("a note");
+    let checkpoint = atomos_ledger::checkpoint::read(&note.text).expect("a checkpoint");
+    let signed =
+        atomos_ledger::note::read(&checkpoint.signed(&mut other).expect("signed")).expect("a note");
+    note.signatures.extend(signed.signatures);
+    std::fs::write(&head, note.write()).expect("written");
+    let (ok, said) = decided(&at, "lock", "laptop");
+    assert!(
+        !ok && said.contains("is not the verifier of the checkpoint key"),
+        "{said}"
+    );
+    std::fs::write(&file, kept).expect("written back");
+    assert_eq!(standing_of(&at, "laptop"), Standing::Admitted);
+}
+
+#[test]
+fn the_velocity_brake_s_alerts_and_alarms_are_said_with_the_acts_they_were_logged_with() {
+    let at = administered_project(
+        "brake",
+        "brake:\n  device_locks: [1/h, 1/d]\n  project:\n    device_locks: [1/h, 1/d]\n",
+    );
+    for (machine, role) in [("gw", "infrastructure"), ("laptop", "endpoint")] {
+        let (ok, said) = admit_machine(&at, machine, role);
+        assert!(ok, "{said}");
+    }
+    let router = identity(&at, "gw-2");
+    let (ok, said) = admitted_with(
+        &at,
+        "gw-2",
+        &router,
+        &["--role", "infrastructure", "--site", "berlin"],
+    );
+    assert!(ok, "{said}");
+
+    // The first lock is at half the limit of one: a note.
+    let (ok, said) = decided(&at, "lock", "laptop");
+    assert!(
+        ok && said.contains(
+            "the device_locks acts of yours over the last hour are 1, half the \
+                             limit of 1 or more"
+        ),
+        "{said}"
+    );
+    // The second past it, the project's too: logged, and alarmed.
+    let (ok, said) = run(&at, &["--yes=gw", "device", "lock", "gw"], &[PHRASE]);
+    assert!(
+        ok && said.contains(
+            "the device_locks acts of the project's over the last day are 2, past \
+                             the limit of 1"
+        ),
+        "{said}"
+    );
+    // A second infrastructure machine locked in a day.
+    let (ok, said) = run(&at, &["--yes=gw-2", "device", "lock", "gw-2"], &[PHRASE]);
+    assert!(
+        ok && said.contains("the infrastructure machines you locked over the last day are 2"),
+        "{said}"
+    );
+    assert_eq!(standing_of(&at, "gw-2"), Standing::Locked);
+}
+
+#[test]
+fn the_administrator_list_s_change_of_a_key_the_register_does_not_list_logs_nothing() {
+    let at = administered_project("unlisted", "");
+    let ben = appointed(&at, "ben", "full");
+    // Carl, appointed before the register is, is in the file alone.
+    let carl = appointed(&at, "carl", "lock");
+    let file = identity(&at, "laptop");
+    let (ok, said) = common::run_as(
+        &at,
+        &ben,
+        &["device", "admit", "laptop", "--identity", &file],
+        &[PHRASE],
+    );
+    assert!(ok && said.contains("is founded"), "{said}");
+    let entries = register(&at).entries.len();
+    // His rights appointed anew are no scope of the register's.
+    let (ok, said) = common::run_as(
+        &at,
+        &ben,
+        &["admin", "rights", "carl", "--right=diagnostics"],
+        &[PHRASE],
+    );
+    assert!(ok && !said.contains("logs the"), "{said}");
+    assert!(carl.exists());
+    // Ada is in the file, and not in the register Ben founded: her renewal,
+    // and her removal of Carl, log nothing.
+    let (ok, said) = run(&at, &["admin", "renew"], &[PHRASE]);
+    assert!(
+        ok && said.contains("Key renewed") && !said.contains("holds the renewed key"),
+        "{said}"
+    );
+    let (ok, said) = run(&at, &["admin", "remove", "carl"], &[PHRASE]);
+    assert!(ok && !said.contains("logs the"), "{said}");
+    assert_eq!(register(&at).entries.len(), entries);
+
+    // Ben's own key, which he takes out of the list himself, having
+    // admitted nobody: the register logs its removal once the file no
+    // longer lists it.
+    let ben_public = opened(&ben).public().expect("public");
+    let (ok, said) = common::run_as(&at, &ben, &["admin", "remove", "ben"], &[PHRASE]);
+    assert!(ok && said.contains("logs the removal"), "{said}");
+    let read = register(&at);
+    assert_eq!(read.entries.len(), entries + 1);
+    assert_eq!(
+        read.register
+            .administrator(&ben_public)
+            .map(|administrator| administrator.standing),
+        Some(Standing::Removed)
+    );
+}
+
+/// Milliseconds since the epoch, now: when a writer of the test's own logs.
+fn milliseconds_now() -> u64 {
+    let since = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("after 1970");
+    u64::try_from(since.as_millis()).expect("counted")
+}
+
+/// `enrol`, on every machine of the project.
+fn enrol() -> Grants {
+    Grants::new(vec![Grant {
+        right: Right::Enrol,
+        scope: Scope::Project,
+    }])
+    .expect("grants")
+}
+
+#[test]
+fn the_register_names_the_recovery_key_at_its_making_and_at_every_replacement() {
+    let at = administered_project("recovery-named", "");
+    appointed(&at, "ben", "full");
+    let (ok, said) = admit_machine(&at, "laptop", "endpoint");
+    assert!(ok, "{said}");
+    assert_eq!(register(&at).register.recovery(), None);
+
+    // Made where the register is: an act of its own names it.
+    let first = at.join("first.txt").display().to_string();
+    let (ok, said) = run(
+        &at,
+        &["admin", "recovery-key", "--recovery-key-file", &first],
+        &[PHRASE],
+    );
+    assert!(ok && said.contains("logs the recovery"), "{said}");
+    let named = printed(&at, "first.txt").public().expect("public");
+    assert_eq!(register(&at).register.recovery(), Some(&named));
+    assert_eq!(recovery(&at), Some(named));
+
+    // An act the recovery key signs: laptop locked by it.
+    let mut kept = writer(&at, &common::administrator_key(&at));
+    let (laptop, _) = kept
+        .register()
+        .named("laptop", &[Subject::Device])
+        .expect("admitted");
+    let lock = Act {
+        project: "office".to_owned(),
+        kind: Kind::Lock,
+        id: ActId::new().expect("an id"),
+        subject: Subject::Device,
+        about: *laptop,
+        body: Body::Bare,
+    };
+    let signed = lock
+        .signed(printed(&at, "first.txt").key())
+        .expect("signed");
+    kept.offer(
+        signed,
+        milliseconds_now(),
+        &atomos_brake::limits::Limits::default(),
+    )
+    .expect("logged");
+    drop(kept);
+
+    // Replaced: named anew, and what the key before signed replays from
+    // the log alone.
+    let second = at.join("second.txt").display().to_string();
+    let (ok, said) = run(
+        &at,
+        &[
+            "admin",
+            "recovery-key",
+            "--rotate",
+            "--recovery-key-file",
+            &second,
+        ],
+        &[PHRASE],
+    );
+    assert!(ok && said.contains("logs the recovery"), "{said}");
+    let read = register(&at);
+    let named = printed(&at, "second.txt").public().expect("public");
+    assert_eq!(read.register.recovery(), Some(&named));
+    assert_eq!(recovery(&at), Some(named));
+    assert_eq!(standing_of(&at, "laptop"), Standing::Locked);
+
+    // Replaced as Ben leaves: named anew, and his removal -- a key the
+    // register does not list -- logs nothing.
+    let third = at.join("third.txt").display().to_string();
+    let (ok, said) = run(
+        &at,
+        &[
+            "admin",
+            "remove",
+            "ben",
+            "--rotate-recovery",
+            "--recovery-key-file",
+            &third,
+        ],
+        &[PHRASE],
+    );
+    assert!(
+        ok && said.contains("logs the recovery") && !said.contains("logs the removal"),
+        "{said}"
+    );
+    let read = register(&at);
+    let named = printed(&at, "third.txt").public().expect("public");
+    assert_eq!(read.register.recovery(), Some(&named));
+    let recoveries = read
+        .entries
+        .iter()
+        .filter(|entry| entry.act.act.kind == Kind::Recovery)
+        .count();
+    assert_eq!(recoveries, 3);
+}
+
+/// Every directory below the register's in `at` -- its log's, not its
+/// staging -- set to `bits`: a log nothing more is appended to, beside a
+/// directory that is written still.
+fn log_directories(at: &Path, bits: u32) {
+    fn each(directory: &Path, bits: u32) {
+        for entry in std::fs::read_dir(directory).expect("listed") {
+            let path = entry.expect("an entry").path();
+            let hidden = path
+                .file_name()
+                .is_some_and(|name| name.to_string_lossy().starts_with('.'));
+            if path.is_dir() && !hidden {
+                each(&path, bits);
+                std::fs::set_permissions(&path, std::fs::Permissions::from_mode(bits))
+                    .expect("set");
+            }
+        }
+    }
+    each(&at.join("atomos.project.register"), bits);
+}
+
+#[test]
+fn an_act_the_register_could_not_log_once_the_file_was_written_is_logged_by_the_next_command() {
+    let at = administered_project("pending-finished", "");
+    let (ok, said) = admit_machine(&at, "laptop", "endpoint");
+    assert!(ok, "{said}");
+    let entries = register(&at).entries.len();
+
+    // The log takes nothing more: the act naming the recovery key is
+    // judged and kept pending, the files are written, and the log refuses
+    // it -- the key said all the same.
+    log_directories(&at, 0o555);
+    let paper = at.join("paper.txt").display().to_string();
+    let (ok, said) = run(
+        &at,
+        &["admin", "recovery-key", "--recovery-key-file", &paper],
+        &[PHRASE],
+    );
+    log_directories(&at, 0o755);
+    assert!(!ok && said.contains("Recovery key made"), "{said}");
+    let made = recovery(&at).expect("the file names it");
+    let pending = at.join("atomos.project.register/pending");
+    let kept = std::fs::read_to_string(&pending).expect("kept pending");
+    let read = register(&at);
+    assert_eq!(
+        (read.entries.len(), read.register.recovery()),
+        (entries, None)
+    );
+
+    // The next command that writes the register logs it first.
+    let (ok, said) = decided(&at, "lock", "laptop");
+    assert!(ok && said.contains("logs the recovery"), "{said}");
+    assert!(!pending.exists());
+    let read = register(&at);
+    assert_eq!(read.entries.len(), entries + 2);
+    assert_eq!(read.register.recovery(), Some(&made));
+
+    // One left after it was logged -- a run cut short before it took it
+    // away -- is taken away, and not logged again.
+    std::fs::write(&pending, kept).expect("written back");
+    let (ok, said) = decided(&at, "unlock", "laptop");
+    assert!(
+        ok && !said.contains("logs the recovery") && !said.contains("discarded"),
+        "{said}"
+    );
+    assert!(!pending.exists());
+    assert_eq!(register(&at).entries.len(), entries + 3);
+}
+
+#[test]
+fn a_pending_act_the_project_s_file_does_not_say_is_discarded_and_said() {
+    let at = administered_project("pending-discarded", "");
+    let (ok, said) = admit_machine(&at, "laptop", "endpoint");
+    assert!(ok, "{said}");
+    let ada = opened(&common::administrator_key(&at));
+    let read = register(&at);
+    let about = read.register.key_id(&ada.public().expect("public"));
+    let stranger = atomos_vault::administrator::PrivateKey::generate()
+        .expect("a key")
+        .public()
+        .expect("public");
+    let named = read.register.key_id(&stranger);
+    let pending = at.join("atomos.project.register/pending");
+
+    // Each as a run cut short before the file was written leaves it: a
+    // scope the file does not give, a removal of a key it lists, a recovery
+    // key it does not name, and an act nothing keeps pending.
+    let acts = [
+        act(Kind::Scope, about, Body::Scope(enrol())),
+        act(Kind::Removal, about, Body::Bare),
+        act(Kind::Recovery, named, Body::Recovery(stranger)),
+        act(Kind::Suspend, about, Body::Bare),
+    ];
+    for (verb, act) in ["lock", "unlock", "lock", "unlock"].into_iter().zip(acts) {
+        let before = register(&at);
+        let id = act.id;
+        let signed = act.signed(&ada).expect("signed");
+        std::fs::write(&pending, signed.text()).expect("kept pending");
+        let (ok, said) = decided(&at, verb, "laptop");
+        assert!(ok && said.contains("is discarded"), "{said}");
+        assert!(!pending.exists());
+        let read = register(&at);
+        assert!(!read.register.holds(&id));
+        assert_eq!(read.entries.len(), before.entries.len() + 1);
+        assert!(
+            read.register
+                .administrators()
+                .eq(before.register.administrators()),
+            "{:?}",
+            read.register.administrators().collect::<Vec<_>>()
+        );
+        assert_eq!(read.register.recovery(), None);
+    }
+
+    // One that does not read is refused, and nothing is decided.
+    std::fs::write(&pending, "no act\n").expect("written");
+    let (ok, said) = decided(&at, "lock", "laptop");
+    assert!(
+        !ok && said.contains("holds no act of the register's"),
+        "{said}"
+    );
+    assert_eq!(standing_of(&at, "laptop"), Standing::Admitted);
+}
+
+#[test]
+fn the_velocity_brake_refuses_a_list_act_before_the_file_is_written() {
+    let at = administered_project(
+        "braked-list",
+        "brake:\n  project:\n    administrator_removals: [1/h, 1/d]\n",
+    );
+    let paper = at.join("paper.txt").display().to_string();
+    let (ok, said) = run(
+        &at,
+        &["admin", "recovery-key", "--recovery-key-file", &paper],
+        &[PHRASE],
+    );
+    assert!(ok, "{said}");
+    let carl = appointed(&at, "carl", "full");
+    let (ok, said) = admit_machine(&at, "laptop", "endpoint");
+    assert!(ok, "{said}");
+
+    // Carl, an owner of the file, holds `enrol` alone in the register, and
+    // Dave a key removed this hour: each granted, and Dave's removed, by the
+    // recovery key beside the one administrator (Q-480), as the command
+    // line does not without a plane.
+    let carl_public = opened(&carl).public().expect("public");
+    let dave = atomos_vault::administrator::PrivateKey::generate()
+        .expect("a key")
+        .public()
+        .expect("public");
+    let mut kept = writer(&at, &common::administrator_key(&at));
+    let listed = kept.register();
+    let granted = |(person, key): (u8, &PublicKey)| {
+        act(
+            Kind::Grant,
+            listed.key_id(key),
+            Body::Grant {
+                person: atomos_register::act::Person([person; 16]),
+                key: key.clone(),
+                expires: Day::at(4_102_444_800),
+                rights: enrol(),
+            },
+        )
+    };
+    let acts = [
+        granted((3, &carl_public)),
+        granted((4, &dave)),
+        act(Kind::Removal, listed.key_id(&dave), Body::Bare),
+    ];
+    let recovery = printed(&at, "paper.txt");
+    for act in acts {
+        let signed = act.signed(recovery.key()).expect("signed");
+        kept.offer(
+            signed,
+            milliseconds_now(),
+            &atomos_brake::limits::Limits::default(),
+        )
+        .expect("logged");
+    }
+    drop(kept);
+    let before = files(&at);
+    let entries = register(&at).entries.len();
+
+    // His own removal, alone and without `full`, past the project's limit
+    // of one an hour: refused before the file is written.
+    let (ok, said) = common::run_as(&at, &carl, &["admin", "remove", "carl"], &[PHRASE]);
+    assert!(
+        !ok && said.contains("refuses the removal") && said.contains("velocity brake"),
+        "{said}"
+    );
+    assert_eq!(files(&at), before);
+    assert_eq!(register(&at).entries.len(), entries);
+    assert!(!at.join("atomos.project.register/pending").exists());
+}
