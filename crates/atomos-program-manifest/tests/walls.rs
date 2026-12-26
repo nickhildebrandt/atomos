@@ -635,6 +635,7 @@ fn start_and_end_are_said_as_systemd_names_them() {
     for (kind, said) in [
         (Kind::Simple, "simple"),
         (Kind::Exec, "exec"),
+        (Kind::Batch, "exec"),
         (Kind::Oneshot, "oneshot"),
         (Kind::Standing, "oneshot"),
         (Kind::Held, "oneshot"),

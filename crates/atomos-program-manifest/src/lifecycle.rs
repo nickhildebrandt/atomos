@@ -11,6 +11,10 @@ pub enum Kind {
     /// As `Simple`, but up only once the program has been executed, so a
     /// failure to start is reported as one.
     Exec,
+    /// As `Exec`, and it ends by itself once its work is done: a batch run
+    /// whose start does not wait for its end -- a fetch a timer starts,
+    /// which neither the timer nor the boot waits for (decision 0089).
+    Batch,
     /// It runs once and exits. Ordering waits for it.
     Oneshot,
     /// As `Oneshot`, and it stays active once it has exited
@@ -187,10 +191,20 @@ impl Kind {
     pub fn directive(self) -> &'static str {
         match self {
             Self::Simple => "simple",
-            Self::Exec => "exec",
+            Self::Exec | Self::Batch => "exec",
             Self::Oneshot | Self::Standing | Self::Held => "oneshot",
             Self::Notify | Self::Holding => "notify",
             Self::Forking => "forking",
+        }
+    }
+
+    /// Whether the program a service of this kind starts ends by itself
+    /// once its work is done, where every other serves until it is stopped.
+    #[must_use]
+    pub const fn ends(self) -> bool {
+        match self {
+            Self::Batch | Self::Oneshot | Self::Standing | Self::Held => true,
+            Self::Simple | Self::Exec | Self::Notify | Self::Holding | Self::Forking => false,
         }
     }
 }

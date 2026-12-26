@@ -527,6 +527,7 @@ fn every_kind_restart_and_capability_has_a_name_systemd_knows() {
     for (kind, expected) in [
         (Kind::Simple, "simple"),
         (Kind::Exec, "exec"),
+        (Kind::Batch, "exec"),
         (Kind::Oneshot, "oneshot"),
         (Kind::Standing, "oneshot"),
         (Kind::Held, "oneshot"),
@@ -1418,6 +1419,7 @@ fn every_shape() -> Vec<Service> {
     for (n, kind) in [
         Kind::Simple,
         Kind::Exec,
+        Kind::Batch,
         Kind::Oneshot,
         Kind::Standing,
         Kind::Held,
@@ -1614,6 +1616,10 @@ fn a_change_replaces_the_command_rather_than_adding_one() {
             "SupplementaryGroups=unbound _kea",
             // After the package's own reload, never in place of it.
             "ExecReload=/usr/bin/systemctl --no-block restart sets.service",
+            // Its commands end by themselves: the stream kept for every process
+            // of the unit (decision 0256).
+            "# By its stream (decision 0256): a command beside its program ends by itself, perhaps before journald has read its last lines.",
+            "UnsetEnvironment=JOURNAL_STREAM",
         ],
         "{written}"
     );

@@ -28,6 +28,8 @@ Description=Check the memory controllers' error counters
 [Service]
 Type=oneshot
 Slice=base-agent.slice
+# By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
+UnsetEnvironment=JOURNAL_STREAM
 ExecStart=/bin/sh -c "found=0; for count in /sys/devices/system/edac/mc/mc*/ce_count /sys/devices/system/edac/mc/mc*/ue_count; do [ -e \"$$count\" ] || continue; errors=$$(cat \"$$count\"); [ \"$$errors\" = 0 ] || { echo \"$$count: $$errors\"; found=1; }; done; exit $$found"
 Restart=no
 DynamicUser=yes

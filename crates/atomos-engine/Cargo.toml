@@ -123,6 +123,10 @@ atomos-init = { workspace = true }
 # installer's, which the system's verity salt is derived by as well
 # (§13): the build knows what runs on the target, never the other way.
 atomos-installer = { workspace = true }
+# The variable systemd names a process's stream to journald in, which a
+# unit whose processes end by themselves withholds (decision 0256 as
+# amended 2026-12-26): the audit of the image holds every unit to it.
+atomos-journal = { workspace = true }
 # The kernel's modules as depmod describes them, read by the one reader
 # atomos-init reads the initramfs's by (roadmap M15.71).
 atomos-kernel-modules = { workspace = true }
@@ -202,7 +206,6 @@ atomos-cyclonedx = { workspace = true }
 # A publisher's answer head read by the one reader of HTTP/1.1's heads
 # (decision 0336).
 atomos-http = { workspace = true }
-atomos-journal = { workspace = true }
 # The places the keyring answers at and reads from, held equal to the ones a
 # build writes into the image's units. §5 permits the edge in this direction
 # alone: the build knows what runs on the target, never the other way round.

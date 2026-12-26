@@ -532,8 +532,8 @@ fn fetcher(build: &mut Build<'_>, given: &[(&str, &String)], resolving: bool) ->
     let mut fetcher = Service::declared(ProgramManifest {
         // Up once it was executed, not once it ended: its start job does
         // not wait for the world, and a run that asks to be started again
-        // is no failed start (decision 0089).
-        kind: Kind::Exec,
+        // is no failed start (decision 0089). It ends once it has fetched.
+        kind: Kind::Batch,
         // Its zones and lists, kept; and its requests to the loaders, each
         // in its group to take one away, until the machine stops: a boot
         // loads what is kept by itself.

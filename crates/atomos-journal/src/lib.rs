@@ -63,7 +63,9 @@ mod recording;
 mod system;
 
 pub use recording::{Recorded, Recording, SharedRecording};
-pub use system::{Journal, Process, SOCKET, Stream, System, keep_the_stream, record, say, say_to};
+pub use system::{
+    Journal, Process, SOCKET, STREAM, Stream, System, keep_the_stream, record, say, say_to,
+};
 
 /// An entry to say, held until it is said: its priority, the message of the
 /// catalogue it is an instance of and its text -- what a part that cannot
