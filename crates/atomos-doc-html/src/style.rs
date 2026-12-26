@@ -34,11 +34,10 @@ pub(crate) fn script() -> Raw {
 pub(crate) fn sheet(characters: &BTreeSet<char>) -> Result<Raw, Error> {
     let mut text = String::new();
     for face in Face::ALL {
-        let weight = if face == Face::SansBold { 700 } else { 400 };
         text.push_str(&declared(
             face.program(),
             face.renamed(),
-            weight,
+            face.weight(),
             characters,
         )?);
     }

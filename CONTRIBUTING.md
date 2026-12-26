@@ -1157,6 +1157,14 @@ WebAuthn and the passkey store each wrote a reader of their own;
 [decision 0385](docs/decisions/0385-atomos-acme-the-acme-protocol-for-both-ends.md),
 which made ACME one library for both ends, `atomos-acme`, protocol alone,
 before atomos CA's server and the device's renewing client each wrote one;
+[decision 0314](docs/decisions/0314-the-release-document-a-signed-archive-of-json-and-html.md)
+section 7, which made every diagram atomos generates one engine's,
+`atomos-diagram`, in safe Rust with no external program, and its section
+5, which embeds the documents' typefaces in the page the figures are
+measured for: the faces and their metrics one leaf, `atomos-font`, which
+the engine measures every text by and the page embeds, so that what a
+layout reserves is what a browser draws, read by the one reader of
+TrueType and OpenType decision 0254 names;
 and the dependency audit's item 9 (decision 0086's amendment by this block,
 roadmap M5.159), which made the ingress program's definition a leaf of its
 own, `atomos-ingress-definition`, so that the configuration and the build
@@ -1386,8 +1394,9 @@ can test.
 | `atomos-toolchain-file` | The workspace's one reader of rustup's toolchain file, `rust-toolchain.toml`: a release of Rust's by its whole version, and the components, targets and profile rustup installs from that release, every other line refused -- for the CI's deps stage and the image programs' build |
 | `atomos-security-documents` | What software's suppliers and tools say about it, read (decision 0281): the one reader of each format of security documents -- CycloneDX's bills and statements, OSV's records, package URLs -- pure, bounded and fuzzed, and the evidence model they are read into, where a document comes from, which bytes it is about and who wrote it kept apart |
 | `atomos-doc-model` | The release document's model, atomos.doc/1 (decision 0314): its parts each present or not applicable with the reason, its canonical JSON by RFC 8785 for integers and strings alone, read back exactly, its JSON Schema 2020-12 generated from the types, and the design part's SHA-512 -- pure |
-| `atomos-font` | The release document's typefaces: Liberation Sans and Liberation Mono as the Liberation project released them, pinned by their digests, read by the one font reader; and a face cut to the characters a page sets, renamed as its licence asks, written as WOFF |
+| `atomos-font` | The typefaces atomos's documents are set in (decision 0314): Liberation Sans, regular and bold, and Liberation Mono, as the Liberation project released them in 2.1.5, pinned by their digests and compiled in once for everything that embeds or measures them; a font's metrics -- its em, its line and each character's advance -- read by the one reader of TrueType and OpenType (decision 0254); and a face cut to the characters a page sets, renamed as its licence asks, written as WOFF |
 | `atomos-doc-html` | The release document's page (decision 0314): one self-contained HTML file rendered from the model alone -- its style, script, figures and fonts inside, locked by a Content Security Policy of their digests, readable without scripts, the same bytes for the same model -- written by a writer whose types hold no inline style and no event handler |
+| `atomos-diagram` | atomos's one diagram engine (decision 0314): the drawing model -- nodes, clusters, edges and buses with the ids, meanings and links of their caller's model --, every text measured from the face the page embeds, the geometric check every drawing passes before it is written, and the SVG writer with semantic classes, the house style sheet and the diagram in words |
 
 Dependency direction is a rule the pipeline enforces, not an intention, on
 every edge a manifest declares as Cargo reads it (`cargo metadata`): one
@@ -2169,6 +2178,26 @@ inherited from the workspace, each by the crate it is:
   a security document, the scan, the engine that writes atomos's own
   namespace of a bill and the advisory step to come, reads each format the
   one way (decision 0281).
+- `atomos-font` depends on nothing of this project but `atomos-error`,
+  whose one way of saying an error with every cause under it its reader's
+  refusal is said by (§5d rule 39); of the libraries, on `skrifa`, the one
+  reader of TrueType and OpenType decision 0254 names for every font
+  atomos reads. It is the documents' faces, compiled in, what a text set
+  in a font measures, and a face cut to the characters a page sets and
+  written as WOFF, pure -- no input or output -- so that the
+  diagram engine measures the very advances the page that embeds its
+  figures draws: a subset keeps every glyph's id and its `hmtx` advance
+  (decision 0314 section 5).
+- `atomos-diagram` depends on nothing of this project but `atomos-font`,
+  whose faces it measures every text in, `atomos-matching`, whose one
+  table of Unicode's default-ignorable code points it refuses a text that
+  holds one by (a browser draws them as nothing), and `atomos-xml`, whose
+  one escaping its SVG is written with. It lays out, checks and writes
+  figures, pure -- no input or output, no program run -- so that the
+  release document, the Management Plane and the manual draw every
+  diagram the one way (decision 0314 section 7). The layouts on the one
+  dependency model's engine, `atomos-graph`, come with their parts of
+  roadmap M14.52.
 - `atomos-syscall` depends on nothing of this project but
   `atomos-syscall-process`, and any crate may depend on either, PID 1 among
   them: every system call atomos makes beyond the standard library's goes
@@ -3165,7 +3194,7 @@ and a test of it to compare every row with the source (class T).
     only what `lib.rs` defines: accounts, acme, archive, config, confinement,
     cryptography, dns, dyndns, engine, escl, hardware, image, init,
     kernel-modules, keyring, location, mdns, modulekit, modules, netlink,
-    oci, peer, permissions, portal, pppoe, qemu, reflect, scan, scand, secret, testkit, unbound-control. A crate with a small surface keeps its modules private behind the root: cbor, jinja,
+    oci, peer, permissions, portal, pppoe, qemu, reflect, scan, scand, secret, testkit, unbound-control, diagram. A crate with a small surface keeps its modules private behind the root: cbor, jinja,
     network-pppoe, output, provider-simulator, settings, template. A crate may
     have a module of each kind -- vault's `authority` is `pub` beside a
     private rest, jsonpath's `iregexp` beside its query's private modules, device-simulator's `usb` beside its

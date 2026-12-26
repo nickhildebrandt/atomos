@@ -60,7 +60,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-files | yes | yes | no -- what a person types and what a folder holds are the model's to read, held by the model's property tests and fuzz targets | no -- no target under fuzz/targets/ names its library; they fuzz atomos-files-model and atomos-files-thumbnailer |
 | atomos-files-model | yes | yes | yes | yes |
 | atomos-files-thumbnailer | no -- its work is the helper confined in a process of its own, run whole by its integration tests, the reference trace and the breakers | yes | no -- the protocol it speaks is the model's, held by the model's property tests and the read_thumbnail fuzz target | yes |
-| atomos-font | yes | yes | yes | no -- it reads only the three faces it carries, pinned by their digests, through skrifa; a fuzz target of a font's reading comes with the crate's own block (M14.52) |
+| atomos-font | yes | yes | yes | yes |
 | atomos-conformance | yes | yes | yes | yes |
 | atomos-secret-patterns | yes | no -- each function reads a string or a file's bytes handed to it, held by its unit tests; the secrets stage and the test kit's records that read through it hold it in theirs | yes | yes |
 | atomos-manual-build | yes | yes | yes | no -- reads only the repository's own manual and the grammar compiled into it, never what a user hands it; its readers are held by property tests |
@@ -231,3 +231,4 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-security-documents | yes | yes | yes | yes |
 | atomos-diff | yes | yes | yes | no -- it parses nothing: it compares two sequences and writes their difference, held by its property tests, which apply each difference back as `patch` does |
 | atomos-ecosystem | yes | yes | yes | yes |
+| atomos-diagram | yes | yes | yes | no -- it reads no bytes: a drawing is made of the caller's typed model, held whole by the check's property tests, and the one parser beneath it, a font's metrics, is atomos-font's, fuzzed there (`read_font`) |

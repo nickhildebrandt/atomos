@@ -86,6 +86,7 @@ source that owes them named in the inventory.
 | DESKTOP | The atomos Desktop: its requirement ids are the rulebook's R-ids, never REQ rows (decision 0259 section 1) | `R<section>.<rule>` | [the desktop rulebook](../desktop/rules.md) | `atomos-compositor`, `atomos-shell`, `atomos-desktop-kit`, `atomos-wayland`, `atomos-wayland-protocols` |
 | RATES | The exchange rates: the European Central Bank's reference rates, when they are fetched, how they are read, kept and answered | `REQ-RATES-<n>` | [rates.md](rates.md) | `atomos-exchange-rates` |
 | APPOBS | Every workload observed by its declaration: its folder, generated dashboard and data sources in Grafana, the people's dashboards checked as hostile input, the scrape of its own metrics, its row on the Service page | `REQ-APPOBS-<n>` | [appobs.md](appobs.md) | `atomos-grafana`; `crates/atomos-config/src/observation/`, `crates/atomos-config/src/schema/observation.rs` |
+| DIAGRAM | The diagram engine: the drawing model, every text measured from the face the page embeds, the geometric check and the SVG writer; the layouts as their parts add them | `REQ-DIAGRAM-<n>` | [diagram.md](diagram.md) | `atomos-diagram`, `atomos-font` |
 
 ## The integrity level of every module
 
@@ -862,6 +863,7 @@ at the rates that measurement assumes.
 | crates/atomos-dhcp/src/option.rs | major | [0137](../decisions/0137-dhcpv4-a-state-machine-of-atomos-s-own.md) | each option's reader and writer; a misread is refused |
 | crates/atomos-dhcp/src/privacy.rs | critical | [0137](../decisions/0137-dhcpv4-a-state-machine-of-atomos-s-own.md); Q-539 | what a machine tells each network about itself by whose network it is; a fault discloses the machine's identity to a foreign network |
 | crates/atomos-dhcp/src/search.rs | major | [0137](../decisions/0137-dhcpv4-a-state-machine-of-atomos-s-own.md); [0271](../decisions/0271-dns-s-wire-format-read-once.md) | option 119's compressed search domains; a misread is refused |
+| crates/atomos-diagram/ | major | REQ-DIAGRAM-17 to REQ-DIAGRAM-32 ([0314](../decisions/0314-the-release-document-a-signed-archive-of-json-and-html.md)) | the one diagram engine: a figure drawn from a project's own model, a fault a figure refused or drawn wrongly, visibly |
 | crates/atomos-dns/ | major | [0271](../decisions/0271-dns-s-wire-format-read-once.md) | DNS's wire format read once, from any bytes |
 | crates/atomos-dns/src/lib.rs | major | [0271](../decisions/0271-dns-s-wire-format-read-once.md) | the crate's surface |
 | crates/atomos-dns/src/message.rs | major | [0271](../decisions/0271-dns-s-wire-format-read-once.md) | a message read totally from outside bytes and written whole; a misread is refused |
@@ -1015,7 +1017,7 @@ at the rates that measurement assumes.
 | crates/atomos-files-thumbnailer/src/lib.rs | critical | [0139](../decisions/0139-the-desktop-s-helpers-confine-themselves.md); [0235](../decisions/0235-files-decodes-thumbnails-in-rust-and-reads-gio-s-unix-half.md) | lays the helper's confinement and its limits before the work on an image it must not trust; a layer missed leaves a decoder exploit unconfined |
 | crates/atomos-files-thumbnailer/src/main.rs | critical | [0139](../decisions/0139-the-desktop-s-helpers-confine-themselves.md) | takes its descriptors before reading a byte of the image and confines itself; a descriptor kept reaches beyond the helper |
 | crates/atomos-files/ | major | [0140](../decisions/0140-long-work-is-one-kit-operation-and-writes-outlive-the-window.md); M22.23 | Files's window, views and dialogs; every operation on files is the model's |
-| crates/atomos-font/ | major | [0314](../decisions/0314-the-release-document-a-signed-archive-of-json-and-html.md) | the documents' faces, cut to a page's characters and written as WOFF; a fault is a face refused or a character drawn wrongly, which the browser oracle and the eye see |
+| crates/atomos-font/ | major | REQ-DIAGRAM-19 ([0314](../decisions/0314-the-release-document-a-signed-archive-of-json-and-html.md)) | the documents' faces, a font's metrics, and a face cut to a page's characters and written as WOFF; a fault is a text measured at the wrong width, a face refused or a character drawn wrongly, which the check, the browser oracle and the eye see |
 | crates/atomos-forecasts/ | major | [0206](../decisions/0206-the-weather-app-and-its-forecast-service.md) | the forecasts service, fetching MET Norway's answers from outside; a fault is a missing forecast |
 | crates/atomos-forecasts/src/accounts.rs | major | [0206](../decisions/0206-the-weather-app-and-its-forecast-service.md) | part of the forecasts service; a fault is a missing or stale forecast |
 | crates/atomos-forecasts/src/answer.rs | major | [0206](../decisions/0206-the-weather-app-and-its-forecast-service.md) | the one reader of MET Norway's GeoJSON answer, fuzzed; a misread is refused |
