@@ -257,6 +257,11 @@ fn what_atomos_init_lays_over_the_slices_is_what_the_claims_work_out() {
                 laid::of(total, kept).most,
                 "{total}, {kept}%"
             );
+            assert_eq!(
+                claimed::workload_tasks(total, kept),
+                laid::of(total, kept).tasks,
+                "{total}, {kept}%: tasks"
+            );
         }
     }
     assert_eq!(format!("/{}", laid::BASE_MEMORY), claimed::BASE_MEMORY);

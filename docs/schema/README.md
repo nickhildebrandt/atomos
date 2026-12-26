@@ -1323,7 +1323,14 @@ person's session and its services, and gives its workloads that much less:
 | 64 GiB | 52.18 GB | 91,001 | 26.07 GB | 45,463 |
 
 A workload that needs more tasks than its machine's row needs a machine of
-more memory.
+more memory. The build holds atomos's own units to it: where the ceilings
+the workload's units declare -- each unit's `TasksMax=`, times the
+instances a socket of its accepts at once -- sum to more than the bound at
+the image's least memory, it is refused
+([`workload-tasks-beyond-its-bound`](../warnings/workload-tasks-beyond-its-bound.md)),
+naming the memory at which they fit. A service of yours (`services:`)
+declares no ceiling: it is never counted or refused, and shares what the
+units with a ceiling leave of the bound.
 
 ## DynDNS keeps the domain pointing at the machine
 

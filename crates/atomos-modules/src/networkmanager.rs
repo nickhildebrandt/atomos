@@ -108,6 +108,7 @@ pub(crate) const DISPATCHER: &str = "NetworkManager-dispatcher.service";
 pub(crate) const HARDENED: systemd::Daemon<'static> = systemd::Daemon {
     unit: UNIT,
     layer: Layer::Network,
+    tasks: None,
     because: &[
         "NetworkManager brings up every network this machine is on.",
         "It configures interfaces, addresses and routes (CAP_NET_ADMIN), asks DHCP over a",

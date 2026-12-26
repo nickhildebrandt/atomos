@@ -220,6 +220,18 @@ pub fn workload_most(total: u64, kept: u8) -> u64 {
         .saturating_sub(kept)
 }
 
+/// The workload's bound of tasks on a machine of `total` bytes whose
+/// image's slices beside the base and the workload keep `kept` percent of
+/// it: as many processes as [`TASKS_OF_THE_THROTTLE`] of its throttle hold,
+/// each at [`PROCESS_COST`], and one at the least -- what
+/// `atomos_init::layers::of` lays at every start, for what a build reckons
+/// before any machine is known. A test of the modules holds the two equal.
+#[must_use]
+pub fn workload_tasks(total: u64, kept: u8) -> u64 {
+    let high = workload_most(total, kept).saturating_sub(total / THROTTLE_PARTS);
+    (high / TASKS_OF_THE_THROTTLE / PROCESS_COST).max(1)
+}
+
 #[cfg(test)]
 mod tests {
     use super::{BASE, Layer, WORKLOAD};

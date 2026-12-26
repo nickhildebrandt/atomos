@@ -40,6 +40,10 @@ pub struct Daemon<'a> {
     /// said for every daemon, as nothing a package ships knows atomos's
     /// layers.
     pub layer: Layer,
+    /// The most tasks it holds, where its own configuration bounds them:
+    /// its unit's `TasksMax=`, which the build sums for the workload's
+    /// bound (decision 0152 §4); none leaves systemd's default.
+    pub tasks: Option<u32>,
     /// Why it runs, and why each grant below: a line each, in the drop-in.
     pub because: &'a [&'a str],
     /// The socket families it opens, of the one list of them
@@ -158,6 +162,9 @@ pub fn harden(rootfs: &mut Rootfs, daemon: &Daemon<'_>) -> Result<(), Error> {
     // The layer's slice, as every unit atomos writes is placed (decision
     // 0152).
     let _ = writeln!(out, "Slice={}", daemon.layer.slice());
+    if let Some(tasks) = daemon.tasks {
+        let _ = writeln!(out, "TasksMax={tasks}");
+    }
     for (directive, value) in BASELINE {
         if daemon.lifted.iter().any(|(lifted, _)| lifted == directive) {
             continue;
