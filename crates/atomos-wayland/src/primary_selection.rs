@@ -358,10 +358,10 @@ where
 #[macro_export]
 macro_rules! delegate_primary_selection {
     ($state:ty) => {
-        wayland_server::delegate_global_dispatch!($state: [atomos_wayland_protocols::primary_selection::server::zwp_primary_selection_device_manager_v1::ZwpPrimarySelectionDeviceManagerV1: ()] => $crate::primary_selection::PrimarySelectionState);
-        wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::primary_selection::server::zwp_primary_selection_device_manager_v1::ZwpPrimarySelectionDeviceManagerV1: ()] => $crate::primary_selection::PrimarySelectionState);
-        wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::primary_selection::server::zwp_primary_selection_source_v1::ZwpPrimarySelectionSourceV1: $crate::primary_selection::PrimarySourceData] => $crate::primary_selection::PrimarySelectionState);
-        wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::primary_selection::server::zwp_primary_selection_device_v1::ZwpPrimarySelectionDeviceV1: $crate::primary_selection::PrimaryDeviceData] => $crate::primary_selection::PrimarySelectionState);
-        wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::primary_selection::server::zwp_primary_selection_offer_v1::ZwpPrimarySelectionOfferV1: $crate::primary_selection::PrimaryOfferData] => $crate::primary_selection::PrimarySelectionState);
+        $crate::delegate_global_dispatch!($state: [atomos_wayland_protocols::primary_selection::server::zwp_primary_selection_device_manager_v1::ZwpPrimarySelectionDeviceManagerV1: ()] => $crate::primary_selection::PrimarySelectionState);
+        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::primary_selection::server::zwp_primary_selection_device_manager_v1::ZwpPrimarySelectionDeviceManagerV1: ()] => $crate::primary_selection::PrimarySelectionState);
+        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::primary_selection::server::zwp_primary_selection_source_v1::ZwpPrimarySelectionSourceV1: $crate::primary_selection::PrimarySourceData] => $crate::primary_selection::PrimarySelectionState);
+        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::primary_selection::server::zwp_primary_selection_device_v1::ZwpPrimarySelectionDeviceV1: $crate::primary_selection::PrimaryDeviceData] => $crate::primary_selection::PrimarySelectionState);
+        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::primary_selection::server::zwp_primary_selection_offer_v1::ZwpPrimarySelectionOfferV1: $crate::primary_selection::PrimaryOfferData] => $crate::primary_selection::PrimarySelectionState);
     };
 }

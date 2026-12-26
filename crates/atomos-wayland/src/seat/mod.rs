@@ -375,10 +375,10 @@ where
 #[macro_export]
 macro_rules! delegate_seat {
     ($state:ty) => {
-        wayland_server::delegate_global_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_seat::WlSeat: $crate::seat::SeatData] => $crate::seat::SeatState);
-        wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_seat::WlSeat: $crate::seat::SeatData] => $crate::seat::SeatState);
-        wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_keyboard::WlKeyboard: $crate::seat::KeyboardData] => $crate::seat::SeatState);
-        wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_pointer::WlPointer: $crate::seat::PointerData] => $crate::seat::SeatState);
-        wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_touch::WlTouch: ()] => $crate::seat::SeatState);
+        $crate::delegate_global_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_seat::WlSeat: $crate::seat::SeatData] => $crate::seat::SeatState);
+        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_seat::WlSeat: $crate::seat::SeatData] => $crate::seat::SeatState);
+        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_keyboard::WlKeyboard: $crate::seat::KeyboardData] => $crate::seat::SeatState);
+        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_pointer::WlPointer: $crate::seat::PointerData] => $crate::seat::SeatState);
+        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_touch::WlTouch: ()] => $crate::seat::SeatState);
     };
 }
