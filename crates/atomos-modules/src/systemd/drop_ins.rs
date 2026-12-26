@@ -1069,6 +1069,14 @@ pub fn change(rootfs: &mut Rootfs, changed: &Changed<'_>) -> Result<(), Error> {
         for reloaded in changed.reloaded {
             let _ = writeln!(out, "ExecReload={}", command(reloaded));
         }
+        if !changed.start_before.is_empty()
+            || !changed.then.is_empty()
+            || !changed.reloaded.is_empty()
+        {
+            // Each command it adds ends by itself, and systemd gives the
+            // unit's every process one environment (`super::by_the_stream`).
+            super::ByTheStream::ACommandBesideEnds.said(&mut out);
+        }
     }
 
     super::write_unit(

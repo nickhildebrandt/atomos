@@ -285,6 +285,8 @@ After=unbound.service
 [Service]
 Type=simple
 Slice=base-network.slice
+# By its stream (decision 0256): a command beside its program ends by itself, perhaps before journald has read its last lines.
+UnsetEnvironment=JOURNAL_STREAM
 ExecStart=/usr/lib/atomos/lease-names
 ExecReload=/usr/lib/atomos/lease-names again
 Restart=on-failure
@@ -346,6 +348,8 @@ Before=nss-lookup.target
 [Service]
 Type=notify
 Slice=base-network.slice
+# By its stream (decision 0256): a command beside its program ends by itself, perhaps before journald has read its last lines.
+UnsetEnvironment=JOURNAL_STREAM
 ExecStart=/usr/sbin/unbound -d -p
 ExecReload=/usr/sbin/unbound-control reload
 Restart=on-failure
