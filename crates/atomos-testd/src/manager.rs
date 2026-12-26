@@ -32,6 +32,15 @@
 //! a unit says it is ready, and what it says there is said of the sender's
 //! own unit alone. The system bus is reached by a unit whose unit file says
 //! why it acts on the manager over it ([`MANAGER_BY_BUS`]), and by no other.
+//!
+//! One unit is not judged: the one a grant of CONTRIBUTING §15 lifts whole
+//! -- k3s's, the container host's exception (§15.17, Q-550) -- which holds
+//! every capability and the machine's whole `/proc`, and so reaches PID 1
+//! whatever is hidden from it (decision 0327's table). The claim's
+//! arguments name it with its grant, as the configuration says it, and it
+//! is passed over only where its unit file says it was written under a
+//! grant ([`WHOLE_PROC`]); every other unit is judged, a unit named
+//! without the grant in its file among them.
 
 use std::os::unix::net::UnixStream;
 use std::path::Path;
@@ -68,6 +77,12 @@ const BUS: &str = "/run/dbus/system_bus_socket";
 /// and why: the configuration's `atomos_config::accounts::MANAGER_BY_BUS`,
 /// which this crate may not depend on (§5) and a test holds it equal to.
 const MANAGER_BY_BUS: &str = "X-AtomosManagerByBus";
+
+/// What a unit written under a grant of CONTRIBUTING §15 says, that it sees
+/// the machine's whole `/proc`: the configuration's
+/// `atomos_config::accounts::WHOLE_PROC`, which this crate may not depend
+/// on (§5) and a test holds it equal to.
+const WHOLE_PROC: &str = "X-AtomosWholeProc";
 
 /// Where the units atomos writes for the machine are, and nothing else's.
 const WRITTEN: &str = "/etc/systemd/system/";
@@ -130,6 +145,9 @@ struct Unit {
     pid: u32,
     /// Whether its unit file says why it acts on the manager over the bus.
     by_bus: bool,
+    /// Whether its unit file says it was written under a grant of
+    /// CONTRIBUTING §15 ([`WHOLE_PROC`]).
+    granted: bool,
 }
 
 /// What the claim asks of the machine, each a way its tests stand in for.
@@ -172,9 +190,7 @@ fn told(
     machine: &Machine,
     mut out: impl std::io::Write,
 ) -> Result<(), String> {
-    if !arguments.is_empty() {
-        return Err(format!("{OUT_OF_REACH} takes no argument"));
-    }
+    let excepted = excepted(arguments)?;
     let sockets = manager_sockets(
         &held_sockets(&machine.held)?,
         &(machine.read)("/proc/net/unix")?,
@@ -193,7 +209,9 @@ fn told(
             sockets.join(" ")
         ));
     }
-    let units = root_units(machine)?;
+    let (passed, units): (Vec<Unit>, Vec<Unit>) = root_units(machine)?
+        .into_iter()
+        .partition(|unit| unit.granted && excepted.iter().any(|(name, _)| *name == unit.name));
 
     let mut reached = Vec::new();
     for unit in &units {
@@ -206,10 +224,17 @@ fn told(
     if !reached.is_empty() {
         return Err(reached.join("; "));
     }
+    let not_judged: String = passed
+        .iter()
+        .filter_map(|unit| {
+            let (_, grant) = excepted.iter().find(|(name, _)| *name == unit.name)?;
+            Some(format!("; {}: not judged, {grant}", unit.name))
+        })
+        .collect();
     writeln!(
         out,
         "{} unit(s) of root's that may open a local socket ({}): none reaches the manager's \
-         sockets ({}), and the bus only where its unit says why",
+         sockets ({}), and the bus only where its unit says why{not_judged}",
         units.len(),
         units
             .iter()
@@ -219,6 +244,20 @@ fn told(
         sockets.join(" ")
     )
     .map_err(|error| format!("what was found could not be written: {}", said(&error)))
+}
+
+/// The units the claim's `arguments` name as excepted, each `<unit>=<the
+/// grant>`, as the configuration says them.
+fn excepted(arguments: &[String]) -> Result<Vec<(&str, &str)>, String> {
+    arguments
+        .iter()
+        .map(|argument| {
+            argument
+                .split_once('=')
+                .filter(|(unit, grant)| !unit.is_empty() && !grant.is_empty())
+                .ok_or_else(|| format!("{OUT_OF_REACH} takes <unit>=<its grant>, not {argument:?}"))
+        })
+        .collect()
 }
 
 /// What reaching `found` -- the lines [`reached`] printed inside `unit` --
@@ -322,10 +361,12 @@ fn root_units(machine: &Machine) -> Result<Vec<Unit>, String> {
             continue;
         };
         let fragment = property(&shown, "FragmentPath").unwrap_or_default();
+        let text = (machine.read)(fragment)?;
         units.push(Unit {
             name: name.to_owned(),
             pid,
-            by_bus: says_why_it_acts_by_bus(&(machine.read)(fragment)?),
+            by_bus: says_why_it_acts_by_bus(&text),
+            granted: says(&text, WHOLE_PROC),
         });
     }
     Ok(units)
@@ -368,8 +409,14 @@ fn opens_local_sockets(families: &str) -> bool {
 /// Whether the unit file `text` says why it acts on the manager over the
 /// bus ([`MANAGER_BY_BUS`]).
 fn says_why_it_acts_by_bus(text: &str) -> bool {
+    says(text, MANAGER_BY_BUS)
+}
+
+/// Whether the unit file `text` says something of `key`: a line `key=`
+/// with more than blanks after it.
+fn says(text: &str, key: &str) -> bool {
     text.lines().any(|line| {
-        line.strip_prefix(MANAGER_BY_BUS)
+        line.strip_prefix(key)
             .and_then(|rest| rest.strip_prefix('='))
             .is_some_and(|why| !why.trim().is_empty())
     })
@@ -565,7 +612,7 @@ mod tests {
     use std::path::Path;
 
     use super::{
-        BUS, MANAGER_BY_BUS, NOTIFY, Unit, asked_of, capabilities, connects, judged,
+        BUS, MANAGER_BY_BUS, NOTIFY, Unit, WHOLE_PROC, asked_of, capabilities, connects, judged,
         manager_sockets, opens_local_sockets, processes_roots, reaches, says_why_it_acts_by_bus,
         socket_inode,
     };
@@ -715,6 +762,7 @@ Num       RefCount Protocol Flags    Type St Inode Path
         )));
         assert!(!says_why_it_acts_by_bus("[Service]\nUser=root\n"));
         assert_eq!(MANAGER_BY_BUS, atomos_config::accounts::MANAGER_BY_BUS);
+        assert_eq!(WHOLE_PROC, atomos_config::accounts::WHOLE_PROC);
         // And this daemon's program where the claims run it.
         assert_eq!(super::DAEMON, atomos_config::expectations::reading::TESTD);
     }
@@ -729,6 +777,7 @@ Num       RefCount Protocol Flags    Type St Inode Path
             name: "atomos-keyring.service".to_owned(),
             pid: 312,
             by_bus,
+            granted: false,
         };
         let found = format!(
             "reached\t/run/systemd/private\tthrough /proc/1/root\nreached\t{BUS}\tby its path\n"
@@ -829,7 +878,7 @@ Num       RefCount Protocol Flags    Type St Inode Path
         // Technique: the one wrong call of each. Oracle: docs/boot/testd.md.
         assert_eq!(
             super::out_of_reach(&["x".to_owned()]),
-            Err("manager-out-of-reach takes no argument".to_owned())
+            Err("manager-out-of-reach takes <unit>=<its grant>, not \"x\"".to_owned())
         );
         assert_eq!(
             super::reached(&[]),
@@ -976,6 +1025,69 @@ Num       RefCount Protocol Flags    Type St Inode Path
                     .to_owned()
             )
         );
+    }
+
+    /// The stand-in machine's files, its keyring's unit written under a
+    /// grant of CONTRIBUTING §15 ([`WHOLE_PROC`]).
+    fn granted_files(path: &str) -> Result<String, String> {
+        match path {
+            "/etc/systemd/system/atomos-keyring.service" => Ok(format!(
+                "[Service]\n{WHOLE_PROC}=a granted exception of CONTRIBUTING §15\n"
+            )),
+            _ => files(path),
+        }
+    }
+
+    #[test]
+    fn only_the_unit_its_grant_names_and_its_file_says_is_not_judged() {
+        // Requirement: decision 0327's table, the container host's line
+        // (CONTRIBUTING §15.17, Q-550). Technique: partition -- the unit
+        // named with its grant in its file; named without it; another unit
+        // named while this one, granted, reaches; an argument without its
+        // grant. Oracle: the decision -- the unit a grant lifts whole is said
+        // not judged, and no other unit gets out by it.
+        const GRANT: &str = "the container host's exception";
+        let at = tempfile::tempdir().expect("a directory");
+        let granted = super::Machine {
+            read: granted_files,
+            ..machine(at.path(), reaching)
+        };
+        let named = [format!("atomos-keyring.service={GRANT}")];
+        let mut out = Vec::new();
+        super::told(&named, &granted, &mut out).expect("passed over");
+        assert_eq!(
+            String::from_utf8(out).expect("text"),
+            "0 unit(s) of root's that may open a local socket (): none reaches the manager's \
+             sockets (/run/systemd/io.systemd.ManagedOOM /run/systemd/private), and the bus \
+             only where its unit says why; atomos-keyring.service: not judged, the container \
+             host's exception\n"
+        );
+        // Named, its file saying no grant: judged, and it reaches.
+        let unsaid = super::told(&named, &machine(at.path(), reaching), Vec::new());
+        assert!(
+            unsaid
+                .as_ref()
+                .is_err_and(|why| why.contains("atomos-keyring.service reaches")),
+            "{unsaid:?}"
+        );
+        // Granted in its file, another unit named: judged, and it reaches.
+        let other = [format!("k3s.service={GRANT}")];
+        let second = super::told(&other, &granted, Vec::new());
+        assert!(
+            second
+                .as_ref()
+                .is_err_and(|why| why.contains("atomos-keyring.service reaches")),
+            "{second:?}"
+        );
+        for malformed in ["k3s.service", "=a grant", "k3s.service="] {
+            let refused = super::told(&[malformed.to_owned()], &granted, Vec::new());
+            assert!(
+                refused
+                    .as_ref()
+                    .is_err_and(|why| why.contains("takes <unit>=<its grant>")),
+                "{malformed}: {refused:?}"
+            );
+        }
     }
 
     #[test]
