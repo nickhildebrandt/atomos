@@ -473,26 +473,7 @@ fn every_acceptance_fixture_validates_as_its_tests_build_it() {
             &temporary.path().join(format!("form-{index}")),
             Some(administrator.as_str()),
         );
-        if let Some((machine, change)) = form.machine {
-            let file = project.join(machine);
-            let text = std::fs::read_to_string(&file).expect("the machine");
-            std::fs::write(&file, change(&text)).expect("the machine, changed");
-        }
-        if let Some(change) = form.project {
-            let file = project.join("atomos.project.yaml");
-            let text = std::fs::read_to_string(&file).expect("the project");
-            std::fs::write(&file, change(&text)).expect("the project, changed");
-        }
-        match form.machine {
-            Some((machine, _)) => {
-                common::administrator::acknowledging(&project, machine, form.acknowledges);
-            }
-            None => assert!(
-                form.acknowledges.is_empty(),
-                "{}: what it acknowledges is of no machine's file",
-                form.name
-            ),
-        }
+        common::fixtures::formed(&project, form);
         if let Err(why) = validates(&project, machines_of(&project).len()) {
             refused.push(format!("{}:\n{why}", form.name));
         }

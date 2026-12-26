@@ -486,6 +486,21 @@ pub enum Accelerator {
     Emulated,
 }
 
+impl Accelerator {
+    /// How many times as long anything a machine does is waited for: once
+    /// on KVM; emulated, on the virtual clock, twenty times, as a boot
+    /// took eight times as long idle (measurement 0061) and a busy machine
+    /// emulated takes longer still. Said once for `atomos test` and the
+    /// acceptance tests that start a machine emulated.
+    #[must_use]
+    pub const fn slower(self) -> u32 {
+        match self {
+            Self::Kvm => 1,
+            Self::Emulated => 20,
+        }
+    }
+}
+
 /// The processor a machine has. Everything atomos compiles assumes its
 /// baseline, x86-64-v3 (decision 0301), which QEMU's default processor,
 /// `qemu64`, does not have.
