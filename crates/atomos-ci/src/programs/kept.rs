@@ -8,10 +8,12 @@
 //! orders the programs and says what each needs of the machine
 //! ([`Measured::median`], [`Measured::need`]); the tree's own decides each
 //! program's deadline ([`Measured::deadline`]), which no other tree's runs
-//! move. Each is written under an exclusive lock of `<file>.lock`
-//! ([`kept_in`]): runs in other trees write the machine's at the same time,
-//! and no line may be split by another's, nor a compaction drop another's
-//! runs.
+//! shorten: the machine's runs of a program, in any tree and tier, only
+//! lengthen the half hour of one the tree never ran in the tier
+//! ([`passed_anywhere`], roadmap M0.465). Each is written under an
+//! exclusive lock of `<file>.lock` ([`kept_in`]): runs in other trees
+//! write the machine's at the same time, and no line may be split by
+//! another's, nor a compaction drop another's runs.
 
 use std::collections::HashMap;
 use std::io::Write as _;
@@ -21,7 +23,7 @@ use std::time::Duration;
 use atomos_syscall_process::locked::{self, Locked};
 use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 
-use crate::deadline::{Bounds, Deadline, Timed, drawn};
+use crate::deadline::{Bounds, Deadline, Timed, of_program};
 use crate::secrets::Undigested;
 
 /// How many of a program's last passing runs its place and its need are
@@ -174,19 +176,14 @@ impl Measured {
             .fold(LEAST_NEED, f64::max)
     }
 
-    /// Its deadline by the CI's one rule over its runs ([`drawn`]): `floor`
-    /// at the least, `unmeasured` -- its step's -- where it never ran so,
-    /// and `ceiling` the most a hang raises it to.
+    /// Its deadline by the CI's one rule for a test program
+    /// ([`of_program`]): over its runs here, held between `bounds`; where
+    /// it has none, the bound of the never measured -- half an hour --
+    /// lengthened by `elsewhere`, its passing runs kept elsewhere, and held
+    /// to `step`, its step's deadline.
     #[must_use]
-    pub fn deadline(&self, floor: Duration, unmeasured: Duration, ceiling: Duration) -> Deadline {
-        drawn(
-            &self.timed,
-            Bounds {
-                floor,
-                unmeasured,
-                ceiling,
-            },
-        )
+    pub fn deadline(&self, elsewhere: &[Timed], step: Duration, bounds: Bounds) -> Deadline {
+        of_program(&self.timed, elsewhere, step, bounds)
     }
 }
 
@@ -223,6 +220,29 @@ pub fn measured(text: &str, tier: &str) -> HashMap<String, Measured> {
         }
     }
     known
+}
+
+/// Of each program, its runs that passed in the history `text`, in any
+/// tier, in the order they ran: the runs kept elsewhere that lengthen the
+/// half hour of a program its tree never ran in the tier, and never
+/// shorten it ([`Measured::deadline`]).
+#[must_use]
+pub fn passed_anywhere(text: &str) -> HashMap<String, Vec<Timed>> {
+    let mut passed: HashMap<String, Vec<Timed>> = HashMap::new();
+    for row in RUN_FORM.rows(text).filter_map(Result::ok) {
+        let [_, _, _, seconds, result, _, key] = row.values;
+        if result != "ok" {
+            continue;
+        }
+        let Ok(seconds) = seconds.parse::<f64>() else {
+            continue;
+        };
+        passed.entry(key.to_owned()).or_default().push(Timed {
+            seconds,
+            hung: false,
+        });
+    }
+    passed
 }
 
 /// The history at `path` read whole; nothing where there is none yet.
@@ -318,8 +338,10 @@ mod tests {
     use std::fmt::Write as _;
     use std::time::Duration;
 
-    use super::{Measured, compacted, digested, kept_in, key_of, keys_of, measured, read};
-    use crate::deadline::{Basis, Timed};
+    use super::{
+        Measured, compacted, digested, kept_in, key_of, keys_of, measured, passed_anywhere, read,
+    };
+    use crate::deadline::{Basis, Bounds, Timed};
 
     fn words(words: &[&str]) -> Vec<String> {
         words.iter().map(|word| (*word).to_owned()).collect()
@@ -409,14 +431,61 @@ mod tests {
                     .collect(),
             };
             assert_eq!(
-                history.deadline(floor, step, ceiling).within,
+                history
+                    .deadline(&[], step, Bounds::new(floor, ceiling))
+                    .within,
                 Duration::from_secs(expected),
                 "{runs:?}"
             );
         }
         assert_eq!(
-            key.deadline(floor, step, ceiling).basis,
+            key.deadline(&[], step, Bounds::new(floor, ceiling)).basis,
             Basis::Measured { runs: 4 }
+        );
+    }
+
+    /// Verifies: REQ-CI-612. Technique: partition. Oracle: specification.
+    /// The machine's runs of a program, in every tier: only those that
+    /// passed, each a run, lengthen the half hour of one the tree never ran
+    /// in the tier, and never move a deadline the tree's own runs drew
+    /// (roadmap M0.465).
+    #[test]
+    fn the_machine_s_passing_runs_in_any_tier_lengthen_only_a_program_never_run_here() {
+        let text = "1\tfeature\tc\t700.0\tok\t0.5\tkey\n\
+                    2\trelease\tc\t900.0\tok\t1.0\tkey\n\
+                    3\tfeature\tc\t5000.0\tfailed\t1.0\tkey\n\
+                    4\tfeature\tc\t9000.0\thung\t1.0\tkey\n\
+                    5\tfeature\tc\tsoon\tok\t1.0\tkey\n\
+                    6\tfeature\tc\t1.0\tok\t1.0\tother\n\
+                    a line of no run\n";
+        let anywhere = passed_anywhere(text);
+        let ran = |seconds: f64| Timed {
+            seconds,
+            hung: false,
+        };
+        assert_eq!(anywhere["key"], [ran(700.0), ran(900.0)]);
+        assert_eq!(anywhere["other"], [ran(1.0)]);
+        assert_eq!(anywhere.len(), 2);
+        // A test step's bounds, and a step whose deadline holds none down.
+        let drawn = |runs: &Measured, kept: &[Timed]| {
+            let deadline = runs.deadline(kept, Duration::MAX, crate::deadline::STEP);
+            (deadline.within.as_secs(), deadline.basis)
+        };
+        assert_eq!(
+            drawn(&Measured::default(), &anywhere["key"]),
+            (2_700, Basis::Machine { runs: 2 })
+        );
+        assert_eq!(
+            drawn(&Measured::default(), &anywhere["other"]),
+            (1_800, Basis::Unmeasured)
+        );
+        let own = Measured {
+            passed: Vec::new(),
+            timed: vec![ran(200.0)],
+        };
+        assert_eq!(
+            drawn(&own, &anywhere["key"]),
+            (600, Basis::Measured { runs: 1 })
         );
     }
 

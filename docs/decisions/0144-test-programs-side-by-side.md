@@ -91,10 +91,12 @@ seconds of one core, 177 s.
    `/srv/work` (the machine's home survives one), finds its programs
    measured and runs them side by side as a second gate does, where a
    history in each tree's `target/` had them run one at a time. Its deadline
-   (point 4) is the tree's alone, from the same lines kept in the tree's own
+   (point 4) is drawn from the same lines kept in the tree's own
    `programs.tsv`: a program of the same name that another branch split, or
-   hung, moves no verdict here. A history that cannot be written is said on
-   standard error and fails no step; the steps' files are written first. The
+   hung, ends no run here sooner; the machine's runs only lengthen the half
+   hour of a program the tree never ran (amended 2026-12-26). A history
+   that cannot be written is said on standard error and fails no step; the
+   steps' files are written first. The
    next that fits starts where the next in order does not, while the cores
    the running programs need, or the threads the whole machine ran or waited
    for in the last half second (`procs_running`) where they were more, leave
@@ -120,8 +122,10 @@ seconds of one core, 177 s.
    the cores kept, a program that cannot start, the history kept short,
    written under its lock and
    failing nothing where it cannot be written, the deadline the tree's and
-   not the machine's, a count that is none refused, `again` and `record`
-   (`--quiet` after the arguments refused), a binary built again found and
+   not the machine's -- whose runs only lengthen the half hour of a program
+   the tree never ran (amended 2026-12-26) -- a count that is none
+   refused, `again` and `record` (`--quiet` after the arguments refused), a
+   binary built again found and
    not started, a signal ending every group, and a runner killed outright
    leaving no program. Each of these was broken on purpose once and the
    check failed. The shell's half has a check of its own,
@@ -146,9 +150,11 @@ seconds of one core, 177 s.
    minutes at the least, a hang raising it no further than half an hour or
    three times the most a run that did not hang took -- the rule a step's
    deadline has always had (`deadlines_of`), over the program's own runs. A
-   program never measured has its step's deadline, measured as before, and
-   half an hour where the step was never measured either; the steps run
-   together are bounded by the sum of theirs. A step's time is its programs'
+   program never measured in the tree in the tier has half an hour, or
+   three times the most its passing runs on the machine took, in any tree
+   and tier, where that is more, and never more than its step's deadline
+   (amended 2026-12-26); the steps run together are bounded by the sum of
+   theirs. A step's time is its programs'
    together -- what they took one after another -- so the times kept before
    still measure it. A program's deadline is its own because its step's
    would let one program of a hundred hang for the whole step's three times.
@@ -241,7 +247,8 @@ group a program with its standard input closed, and the history's
 format: one line a run, tab-separated -- when, the tier, the commit, the
 seconds, `ok`, `failed` or `hung`, the cores, the program's key -- in the
 machine's state directory, written under its lock, for the order and the
-cores, and in the tree's, for the deadlines.
+cores -- and the half hour of a program the tree never ran, which its runs
+lengthen (amended 2026-12-26) -- and in the tree's, for the deadlines.
 
 *Amended 2026-12-22 by the coordinator* (roadmap M0.159): point 4's rule
 is written once, in Rust, as `atomos_ci::deadline` -- the steps' and the
@@ -371,6 +378,49 @@ whose `executable` is its file; a step whose program no message names, or
 names as an example or a benchmark, fails, naming it. The judging of a
 failed test reads the target from there (`ci/quarantine.tsv`, CONTRIBUTING
 §10).
+
+*Amended 2026-12-26 by the coordinator* (roadmap M0.465, from foldtrainp
+pin 3's coverage hang): point 4 gave a program never measured its step's
+deadline, so that a long program's first run is not taken for a hang. A
+step's deadline is three times all its programs' time together, and so it
+let one program hang for all of the step, which point 4 itself gives as
+the reason a program's deadline is its own: a coverage run on
+atomos-build12 (tier `commit`, b13c564975) hung 68 minutes in one test of
+the atomos-cli library's program, under its step's 14,918 s, because the
+tree had run that program in the `feature` tier alone, while the machine's
+history held seven runs of it of 38.8 to 90.3 s. A program the tree never
+ran in the tier is now ended at half an hour -- the runner's `--ceiling`,
+`STEP_UNMEASURED`, the ceiling a hang raises a measured program's to -- or
+at three times the most its passing runs on the machine took where that is
+more, never past its step's deadline, five minutes at the least. The
+machine's runs are those of every tree and every tier, the most of them
+all: a program is known to the history by its package, its build
+directory, its file and its arguments (point 3), which a tier changes none
+of, and a bound that only lengthens ends fewer healthy runs the more runs
+it reads. They only ever lengthen it, so another tree's runs make no hang
+of a healthy one, and point 3's rule stands that only the tree's own runs
+shorten a deadline. The hung program would so have been ended at 30
+minutes, a long program the machine has measured is given what its runs
+ask, and one never run anywhere half an hour -- as long as a step never
+measured. A program cut says, on its step's `DEADLINE` line, its bound and
+what it was drawn from, as `atomos_ci::deadline`'s `Basis` says it, before
+the test still running the line named already; and before its first
+signal the runner keeps, after its output in the step's log, what each
+process and thread of its group was doing -- name, state, wait channel,
+system call and kernel stack where `/proc` lets the runner's user read it,
+read within two seconds of its own (`atomos_ci::stacks`), whatever cannot
+be read said and failing nothing -- and the last twenty lines it had said:
+a hang left only its tests' words before (the coordinator, 2026-12-26). A
+program the run's own signal ends -- the steps' bound together, or an
+interrupt -- gets none: each record takes up to two seconds, and the run's
+programs are given ten together before they are killed. The rule is
+`atomos_ci::deadline::of_program`, by which the runner draws each program's
+deadline (`atomos_ci::programs`, `kept::Measured::deadline`) and writes
+what a late program's was drawn from on its step's `.done`; its tests hold
+it: a program never run anywhere, one the machine ran fast, one it ran
+slowly and one past whose step that would be, each given its bound and said
+with what it was drawn from; one the tree ran fast held to its tree's runs;
+and the machine's runs of every tier read, a failed or hung one none.
 
 ## Consequences
 
