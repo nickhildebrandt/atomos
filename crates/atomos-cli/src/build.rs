@@ -1608,10 +1608,15 @@ mod tests {
             "{:?}",
             read.keys()
         );
-        // The time service and the USB admission service, which every
-        // machine's modules run (decisions 0207 and 0310), read for each;
-        // said apart from those a condition brings.
-        for every in [&atomos_programs::TIME, &atomos_programs::HOTPLUG] {
+        // The time service, the USB admission service and the crash
+        // handler, which every machine's modules run (decisions 0207 and
+        // 0310, measurement 0410), read for each; said apart from those a
+        // condition brings.
+        for every in [
+            &atomos_programs::TIME,
+            &atomos_programs::HOTPLUG,
+            &atomos_programs::CRASH_HANDLER,
+        ] {
             assert!(read.remove(every.name).is_some(), "{:?}", read.keys());
         }
         let runs = registry.runs(config);
@@ -1808,9 +1813,13 @@ mod tests {
              mirrored: false\n    datasets:\n      - name: srv\n        path: /srv\n",
         )
         .expect("parses");
-        // Every image's admission service and time service found, the
-        // pools' program not.
+        // Every image's crash handler, admission service and time service
+        // found, the pools' program not.
         let missing = [
+            crate::command_line::arguments::ProgramAt {
+                program: &atomos_programs::CRASH_HANDLER,
+                path: std::path::PathBuf::from("/bin/true"),
+            },
             crate::command_line::arguments::ProgramAt {
                 program: &atomos_programs::HOTPLUG,
                 path: std::path::PathBuf::from("/bin/true"),

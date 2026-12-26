@@ -20,8 +20,10 @@
 //! session bus reads (decision 0242); the pointer on a virtio GPU's
 //! cursor plane, moved without a frame (decision 0289); the scan
 //! service finding ten scanners behind the machine, scanning, cancelling
-//! and outliving a lost network (decision 0224, roadmap M22.96); and an app's
-//! unsaved work holding the session's end (decision 0209).
+//! and outliving a lost network (decision 0224, roadmap M22.96); an app's
+//! unsaved work holding the session's end (decision 0209); and a person's
+//! program that crashes said without the document it was given (roadmap
+//! M4.208).
 
 use std::path::Path;
 use std::time::Duration;
@@ -297,6 +299,24 @@ fn a_desktop_app_keeps_a_secret_that_no_monitor_of_the_session_bus_reads() {
 
     let at = workspace();
     a_secret_is_kept_and_read_and_never_seen_on_the_bus(&a_desktop_to_log_in_to(&at));
+}
+
+#[test]
+fn a_person_s_program_that_crashes_is_said_without_the_document_it_was_given() {
+    // Requirement (roadmap M4.208, D-20261225-0413): a crash of a person's
+    // program says no document's name, nor anything the program held, in
+    // the journal -- its arguments, for a desktop program, are file names.
+    // Technique: scenario, the Text Editor given a marked document in a
+    // running session and ended by SIGABRT. Oracle: atomos's handler's
+    // entry, and every entry since, read as root.
+    use acceptance::crashes::a_person_s_crashed_program_is_said_without_its_document;
+    use acceptance::desktop::the_session_s_apps_run;
+
+    let at = workspace();
+    let (machine, port, key) = a_desktop_machine(&at);
+    the_session_s_apps_run(&machine, port, &key);
+    a_person_s_crashed_program_is_said_without_its_document(port, &key, &at.join("keys/ssh-root"));
+    drop(machine);
 }
 
 /// Verifies: R23.15. Technique: scenario. Oracle: observation.

@@ -4,6 +4,8 @@
 //! files and programs it reads, a module of its own beside `answer` so that
 //! neither file is longer than the rule's bound (C-LENGTH-1).
 
+#![cfg(test)]
+
 #[test]
 fn a_program_talked_to_hears_and_answers_a_line_at_a_time_and_says_how_it_ended() {
     use std::io::{BufRead, Read, Write};
@@ -167,15 +169,6 @@ fn a_kernel_setting_s_claim_is_answered_from_the_kernel_s_own_proc_sys() {
     );
     assert!(matches!(
         about(&claim("kernel-setting-not", &["kernel/ostype", "Linux"])),
-        Answer::Failed(_)
-    ));
-    // And one of systemd's configuration's, asked of the machine's own
-    // files: a file no machine has assigns nothing.
-    assert!(matches!(
-        about(&claim(
-            "systemd-setting",
-            &["systemd/atomos-none.conf", "None", "Key", "value"]
-        )),
         Answer::Failed(_)
     ));
 }

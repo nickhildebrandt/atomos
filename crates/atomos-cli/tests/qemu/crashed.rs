@@ -13,18 +13,22 @@
 //! that held fails.
 //!
 //! And a program that crashes, which leaves no copy of its memory anywhere
-//! and is said once in the journal (§12d; makeshift B3-30): the kernel hands
-//! it to systemd's handler, which keeps no core. And the breaker: the
-//! handler told to keep the memory on the disk, and a crash after leaves its
-//! file, which the same look finds.
+//! and is said once in the journal without what it held (§12d, roadmap
+//! M4.208, measurement 0410): the kernel hands it to atomos's handler,
+//! which reads none of its memory, environment, arguments or files. And the
+//! breaker: the kernel's crashes handed to the test daemon's stand-in for
+//! systemd-coredump, which says them as systemd 257 does, and the same look
+//! finds the mark.
 
 use std::path::Path;
 
+use atomos_config::expectations::CRASH_HANDLER;
 use atomos_config::expectations::reading::TESTD;
 use atomos_testkit::qemu::{Machine, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::booted::{every_claim_it_makes_about_itself, tail};
+use crate::acceptance::crashes::{CURSOR, CrashEntry, mark, the_crash_s_journal};
 use crate::acceptance::pooled::{as_root, booted_on_its_pool};
 
 /// What the kernel says as `sysrq` makes it panic, on the console and in
@@ -116,45 +120,28 @@ fn a_kernel_that_panics_is_read_back_after_it_starts_again_and_not_once_pstore_i
     drop(machine);
 }
 
-/// `systemd-coredump`'s message of a crash it handled, by its identifier
-/// (`sd-messages.h`, `SD_MESSAGE_COREDUMP`).
-const CRASH_HANDLED: &str = "fc2e22bc6ee647b6b90729ab34a250b1";
-
-/// Where `systemd-coredump` keeps a crash's memory, told to keep it on the
-/// disk (`Storage=external`).
-const KEPT_CRASHES: &str = "/var/lib/systemd/coredump";
-
-/// A drop-in that tells `systemd-coredump` to keep a crash's memory on the
-/// disk, read after the hardening module's, for the breaker.
-const KEEPING: &str = "/run/systemd/coredump.conf.d/zz-atomos-broken.conf";
-
-/// A drop-in that lifts what of the hardening module's ceiling keeps the
-/// handler from naming a copy -- `ProcSubset=pid`, which hides the boot's
-/// identifier under `/proc/sys` -- read after the module's, for the breaker.
-const UNHIDDEN: &str = "/run/systemd/system/systemd-coredump@.service.d/zz-atomos-broken.conf";
-
 #[test]
-fn a_program_that_crashes_leaves_no_copy_of_its_memory_and_is_said_once_in_the_journal() {
-    // Requirement (§12d, makeshift B3-30): a program that crashes leaves no
-    // copy of its memory on any file system the machine writes, and the
-    // crash is said in the journal, once, naming the program. Technique: a
-    // shell that crashes itself on purpose (`SIGSEGV`, whose action is a
-    // core) in a directory it may write, as root and as an account of its
-    // own (`nobody`), the handler's service under the module's ceiling --
-    // what it keeps of root's power measured by the crash it says; then the
-    // breaker -- the handler told to keep it, which under the ceiling it
-    // still cannot, and with the ceiling's `ProcSubset=pid` lifted too
-    // does -- and a crash each time, the second of which the same look
-    // must find. Oracle: the journal's entries of systemd-coredump's
-    // message for the process -- none holding its memory --, and every file
-    // a crash could have left on every file system mounted writable.
+fn a_program_that_crashes_is_said_once_without_what_it_held_and_leaves_no_copy_of_its_memory() {
+    // Requirement (§12d, roadmap M4.208, D-20261225-0413): a program that
+    // crashes leaves no copy of its memory on any file system the machine
+    // writes, and is said in the journal once, by its program, its signal
+    // and its build -- without its environment, its arguments, the names of
+    // its files or its folder. Technique: a shell that crashes itself on
+    // purpose (`SIGSEGV`, whose action is a core), marked in each of the
+    // four, as root and as an account of its own (`nobody`); then the
+    // breaker -- the crash handed to the test daemon's stand-in for
+    // systemd-coredump -- and a crash again, whose mark the same look must
+    // find. Oracle: the handler's entry for the process, every entry since
+    // the crash's cursor, and every file a crash could have left on every
+    // file system mounted writable.
     let at = workspace();
     let (machine, port, root, said) = booted_on_its_pool(&at);
     for claim in [
         "hardening:core_dumps",
-        "hardening:core_dumps/kept",
-        "hardening:core_dumps/read",
+        "hardening:core_dumps/pipe_limit",
         "hardening:core_dumps/setuid",
+        "hardening:core_dumps/kernel_line",
+        "hardening:core_dumps/said",
     ] {
         assert!(
             said.contains(&format!("TESTD ok {claim} ")),
@@ -162,126 +149,79 @@ fn a_program_that_crashes_leaves_no_copy_of_its_memory_and_is_said_once_in_the_j
             tail(&said)
         );
     }
-    // The handler's service under the ceiling: of root's power, what
-    // dropping to the crashed program's user takes, and nothing else.
-    let bounded = as_root(
-        port,
-        &root,
-        "systemctl show -P CapabilityBoundingSet systemd-coredump@ceiling.service",
-    );
-    assert_eq!(
-        bounded.trim(),
-        "cap_setgid cap_setuid cap_setpcap",
-        "systemd-coredump@.service is not under the module's ceiling"
-    );
-    let kept = crashed(port, &root, "");
-    eprintln!("crashed, kept nothing:\n{kept}");
-    assert!(
-        kept.contains("said 1\n")
-            && kept.contains("Process ")
-            && kept.contains(" (sh) of user 0 ")
-            && kept.contains("memory 0\n"),
-        "the crash was not said once in the journal, naming the program and holding none of its memory:\n{kept}"
-    );
+    let (_, kept) = crashed(port, &root, "");
+    eprintln!("crashed as root:\n{kept}");
+    CrashEntry::of(&kept).said_once_without_the_mark("dash", "SIGSEGV", 0);
     assert!(
         kept.contains("left:\nend\n"),
         "the crash left a file behind:\n{kept}"
     );
-    // A program of an account's: said as the account's, the service having
-    // dropped to it under the ceiling.
-    let theirs = crashed(
+    // A program of an account's: said as the account's.
+    let (_, theirs) = crashed(
         port,
         &root,
         "setpriv --reuid=65534 --regid=65534 --clear-groups ",
     );
-    eprintln!("crashed as nobody, kept nothing:\n{theirs}");
+    eprintln!("crashed as nobody:\n{theirs}");
+    CrashEntry::of(&theirs).said_once_without_the_mark("dash", "SIGSEGV", 65534);
     assert!(
-        theirs.contains("said 1\n")
-            && theirs.contains(" (sh) of user 65534 ")
-            && theirs.contains("memory 0\n")
-            && theirs.contains("left:\nend\n"),
-        "an account's crash was not said once in the journal, naming it, or left a copy:\n{theirs}"
+        theirs.contains("left:\nend\n"),
+        "an account's crash left a file behind:\n{theirs}"
     );
 
-    // Broken: the handler told to keep the memory on the disk. Under the
-    // ceiling it still keeps none: it cannot name the copy, the boot's
-    // identifier hidden from it (measured 2026-12-25: "Failed to determine
-    // coredump file name").
+    // Broken: the kernel's crashes handed to the daemon's stand-in, which
+    // says them as systemd-coredump 257 does; the same look finds the mark.
     as_root(
         port,
         &root,
-        &format!(
-            "mkdir -p {dir} && printf '[Coredump]\\nStorage=external\\nProcessSizeMax=1G\\n' > {KEEPING}",
-            dir = Path::new(KEEPING).parent().expect("a directory").display()
-        ),
+        &format!("echo '|{TESTD} crash-disclosed %P' > /proc/sys/kernel/core_pattern"),
     );
-    let told = crashed(port, &root, "");
-    eprintln!("crashed, told to keep, under the ceiling:\n{told}");
+    let (broken_mark, broken) = crashed(port, &root, "");
+    eprintln!("crashed, disclosed:\n{broken}");
+    as_root(
+        port,
+        &root,
+        &format!("echo '{CRASH_HANDLER}' > /proc/sys/kernel/core_pattern"),
+    );
     assert!(
-        told.contains("said 1\n") && told.contains("left:\nend\n"),
-        "a crash the handler was told to keep was kept under the ceiling, or not said:\n{told}"
-    );
-    // And the ceiling's hiding lifted too: the copy is kept, and the same
-    // look finds what the crash left.
-    as_root(
-        port,
-        &root,
-        &format!(
-            "mkdir -p {dir} && printf '[Service]\\nProcSubset=all\\n' > {UNHIDDEN} && \
-             systemctl daemon-reload",
-            dir = Path::new(UNHIDDEN).parent().expect("a directory").display()
-        ),
-    );
-    let broken = crashed(port, &root, "");
-    eprintln!("crashed, kept:\n{broken}");
-    assert!(
-        broken.contains(&format!("left:\n{KEPT_CRASHES}/core.sh.")),
-        "a crash the handler was told to keep left no file the look finds:\n{broken}"
-    );
-    as_root(
-        port,
-        &root,
-        &format!(
-            "rm {KEEPING} {UNHIDDEN} && systemctl daemon-reload && rm -f {KEPT_CRASHES}/core.sh.*"
-        ),
+        !broken.contains("marked 0\n") && broken.contains(&format!("{broken_mark}-environment")),
+        "the stand-in's entry, which holds the environment, was not found by the look:\n{broken}"
     );
     drop(machine);
 }
 
 /// What a crash of a shell that sends itself `SIGSEGV` left -- crashed as
 /// root, or as whom `as_whom` -- a command's words before the shell's --
-/// makes it, in a directory it may write, its limit for a core as high as it goes,
-/// and by its own hand, so the process that crashes is the shell `sh` once
-/// it runs, never the copy of the test's shell before its `execve`: how many
-/// of systemd-coredump's messages name its process this boot, once the test
-/// daemon saw the first within a minute (`journal-says`), then that message,
-/// then how many of those entries hold the crash's memory (`COREDUMP=`),
-/// then every regular file named as a core is, made since the crash, on
-/// each file system mounted writable, and `end`; and, for a crash not
-/// said, the handler's own last lines.
-fn crashed(port: u16, root: &Path, as_whom: &str) -> String {
-    as_root(
+/// makes it: the mark, and what the journal says of it ([`the_crash_s_journal`]), then
+/// every regular file named as a core is, made since the crash, on each
+/// file system mounted writable, and `end`. The shell holds the mark in
+/// its environment, its argument -- a document's path --, the document it
+/// holds open and its working directory, its limit for a core as high as it
+/// goes; it crashes by its own hand, so the process that crashes is the
+/// shell once it runs, never the copy of the test's shell before its
+/// `execve`.
+fn crashed(port: u16, root: &Path, as_whom: &str) -> (String, String) {
+    let mark = mark();
+    let said = as_root(
         port,
         root,
         &format!(
-            "set -e; touch /run/atomos-crash-mark; cd /var/tmp; ulimit -c unlimited; \
-             {as_whom}sh -c 'kill -SEGV $$' & pid=$!; wait $pid || true; \
-             {TESTD} journal-says --within 60 --contains \"Process $pid \" -- --boot \
-             MESSAGE_ID={CRASH_HANDLED} COREDUMP_PID=$pid || true; \
-             echo \"said $(journalctl --boot --no-pager --output=cat MESSAGE_ID={CRASH_HANDLED} \
-             COREDUMP_PID=$pid | grep -c \"^Process $pid \" || true)\"; \
-             journalctl --boot --no-pager --output=cat MESSAGE_ID={CRASH_HANDLED} COREDUMP_PID=$pid; \
-             echo \"memory $(journalctl --boot --no-pager --output=verbose MESSAGE_ID={CRASH_HANDLED} \
-             COREDUMP_PID=$pid | grep -c '^ *COREDUMP=' || true)\"; \
+            "set -e; touch /run/atomos-crash-mark; folder=/var/tmp/{mark}-folder; \
+             mkdir -p $folder && echo doc > $folder/{mark}-document.txt && chmod -R a+rX $folder; \
+             cd $folder; ulimit -c unlimited; {CURSOR}; \
+             {as_whom}env ATOMOS_CRASH_MARK={mark}-environment sh -c 'exec 7<\"$1\"; kill -SEGV $$' \
+             sh $folder/{mark}-document.txt & pid=$!; wait $pid || true; set +e; \
+             {journal}; \
              echo left:; \
              findmnt -rn -O rw -o TARGET | while read -r mounted; do \
              case $mounted in /proc*|/sys*|/dev*) continue ;; esac; \
              find \"$mounted\" -xdev -type f -newer /run/atomos-crash-mark \\( -name 'core' -o \
              -name 'core.*' \\) -print 2>/dev/null; done | sort -u; \
-             echo end; echo handler:; journalctl --boot --no-pager --output=cat \
-             SYSLOG_IDENTIFIER=systemd-coredump | tail -n 4; rm /run/atomos-crash-mark"
+             echo end; cd /; rm -r $folder /run/atomos-crash-mark",
+            journal = the_crash_s_journal(&mark),
         ),
-    )
+    );
+    (mark, said)
 }
 
 /// The machine made to panic once it has said what it is about to, and

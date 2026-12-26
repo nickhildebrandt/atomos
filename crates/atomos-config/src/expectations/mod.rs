@@ -72,14 +72,13 @@ use crate::schema::firewall::Port;
 pub use desktop::SCREEN_COMMAND_LINE;
 pub use hardening::{
     ADMISSION_EXPOSURE, ADMISSION_UNIT, AS_SHIPPED, BACKEND_EXPOSURE, BASELINE_AS_SYSTEMD_SHOWS,
-    BLUETOOTH_EXPOSURE, CORE_DUMP_CONFIGURATION, CORE_DUMP_KEPT, CORE_DUMP_SETTINGS,
-    CORE_DUMP_SETTINGS_CONTENTS, CRASH_HANDLER, DHCP_EXPOSURE, DRAWING_EXPOSURE, DRAWING_UNIT,
-    DYNDNS_EXPOSURE, Debt, Excepted, GRAPHICS_DEVICE_RULES, HARDENING_DROP_IN,
-    INGRESS_ATTACH_EXPOSURE, INGRESS_CLIENTS_EXPOSURE, INGRESS_EXPOSURE, K3S_AUTHORITIES_EXPOSURE,
-    KERNEL_COMMAND_LINE, KERNEL_PARAMETERS_EXPOSURE, KEYRING_EXPOSURE, NAMING, NAMING_EXPOSURE,
-    NOTHING_DENIED, OPENING_EXPOSURE, OPENING_UNIT, PERSON_UNITS, PRINT_EXPOSURE,
-    REALTIME_EXPOSURE, REALTIME_UNIT, REFLECT_MDNS_EXPOSURE, REFLECT_SSDP_EXPOSURE, RESEARCHED,
-    RESOLVER_EXPOSURE, RESOLVER_NOT_UNPACKED, RESOLVER_UNIT, Researched, SCAN_EXPOSURE,
+    BLUETOOTH_EXPOSURE, CORE_PIPE_LIMIT, CRASH_ACCOUNT, CRASH_HANDLER, DHCP_EXPOSURE,
+    DRAWING_EXPOSURE, DRAWING_UNIT, DYNDNS_EXPOSURE, Debt, Excepted, GRAPHICS_DEVICE_RULES,
+    HARDENING_DROP_IN, INGRESS_ATTACH_EXPOSURE, INGRESS_CLIENTS_EXPOSURE, INGRESS_EXPOSURE,
+    K3S_AUTHORITIES_EXPOSURE, KERNEL_COMMAND_LINE, KERNEL_PARAMETERS_EXPOSURE, KEYRING_EXPOSURE,
+    NAMING, NAMING_EXPOSURE, NOTHING_DENIED, OPENING_EXPOSURE, OPENING_UNIT, PERSON_UNITS,
+    PRINT_EXPOSURE, REALTIME_EXPOSURE, REALTIME_UNIT, REFLECT_MDNS_EXPOSURE, REFLECT_SSDP_EXPOSURE,
+    RESEARCHED, RESOLVER_EXPOSURE, RESOLVER_NOT_UNPACKED, RESOLVER_UNIT, Researched, SCAN_EXPOSURE,
     SESSION_MANAGER_EXPOSURE, SESSION_MANAGER_UNIT, SMART_EXPOSURE, SUPPLICANT_EXPOSURE,
     TELEMETRY_EXPOSURE, THREATS_EXPOSURE, THREATS_LOADER_EXPOSURE, THREATS_SETS_EXPOSURE,
     TIME_RETENTION_EXPOSURE, TIME_SERVER_EXPOSURE, TIME_STEERER_EXPOSURE,
@@ -343,24 +342,17 @@ pub enum Check {
         /// Whether every setting matched holds the value, else another.
         held: bool,
     },
-    /// A key of one of systemd's own configuration files holds this value as
-    /// the daemon reads it: the file -- the first of `/etc`, `/run`,
-    /// `/usr/local/lib` and `/usr/lib` that has it -- and its drop-ins in the
-    /// order of their names, the last assignment of the key in the section
-    /// taken, as the test daemon reads them itself (`coredump.conf(5)`),
-    /// no program asked. A key no file assigns fails the claim: the
-    /// daemon's own default is not what the claim says.
-    SystemdSetting {
-        /// The file, as it is named under each directory:
-        /// `systemd/coredump.conf`.
-        file: String,
-        /// The section: `Coredump`.
-        section: String,
-        /// The key: `Storage`.
-        key: String,
-        /// The value, compared word by word.
-        value: String,
-    },
+    /// A crash is said once in the journal, by its program, its signal and
+    /// its program's build, and by nothing of the crashed process's
+    /// environment, arguments, open files or working directory: the test
+    /// daemon crashes a program of its own that holds a mark in each
+    /// (`SIGABRT`), and reads the crash's entry and every entry the journal
+    /// took since.
+    ///
+    /// Asked of a crash and the journal after it: what the handler says is
+    /// what it reads of a process, which no file of its configuration
+    /// shows.
+    CrashSaid,
     /// The file exists and contains this substring.
     FileContains {
         /// Absolute path inside the image.

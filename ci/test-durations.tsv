@@ -140,6 +140,8 @@ crates/atomos-testd/src/answer/tests.rs	Duration::from_secs(10)	until: 2027-01-3
 crates/atomos-testd/src/answer/tests.rs	Duration::from_secs(130)	a value the code under test answers
 crates/atomos-testd/src/answer/tests.rs	Duration::from_secs(310)	a value the code under test answers
 crates/atomos-testd/src/breaking.rs	Duration::from_millis(100)	a time handed to the code under test
+crates/atomos-testd/src/crash.rs	Duration::from_secs(1)	a limit handed to the code under test
+crates/atomos-testd/src/crash.rs	Duration::from_secs(5)	a limit handed to the code under test
 crates/atomos-testd/src/systemd.rs	Duration::from_millis(100)	a limit handed to the code under test
 crates/atomos-testd/src/probe/audits.rs	Duration::from_millis(20)	a pause between looks
 crates/atomos-testd/src/probe/crossing.rs	Duration::from_millis(200)	a look's length within a window of its own

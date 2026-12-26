@@ -14,6 +14,7 @@ atomos-time:x:823:
 atomos-time-serve:x:382:
 atomos-feeds:x:149:
 atomos-feeds-sets:x:215:
+atomos-crash:x:641:
 atomos-ingress:x:487:
 nick:x:40907:
 == /etc/gshadow  file, 0640, 0:42
@@ -29,6 +30,7 @@ atomos-time:!::
 atomos-time-serve:!::
 atomos-feeds:!::
 atomos-feeds-sets:!::
+atomos-crash:!::
 atomos-ingress:!::
 nick:!::
 == /etc/passwd  file, 0644, 0:0
@@ -40,6 +42,7 @@ atomos-time:x:823:823:atomos-time:/nonexistent:/usr/sbin/nologin
 atomos-time-serve:x:382:382:atomos-time-serve:/nonexistent:/usr/sbin/nologin
 atomos-feeds:x:149:149:atomos-feeds:/nonexistent:/usr/sbin/nologin
 atomos-feeds-sets:x:215:215:atomos-feeds-sets:/nonexistent:/usr/sbin/nologin
+atomos-crash:x:641:641:atomos-crash:/nonexistent:/usr/sbin/nologin
 atomos-ingress:x:487:487:atomos-ingress:/nonexistent:/usr/sbin/nologin
 nick:x:40907:40907:nick:/home/nick:/bin/bash
 == /etc/shadow  file, 0640, 0:42
@@ -51,6 +54,7 @@ atomos-time:!:::::::
 atomos-time-serve:!:::::::
 atomos-feeds:!:::::::
 atomos-feeds-sets:!:::::::
+atomos-crash:!:::::::
 atomos-ingress:!:::::::
 nick:!:::::::
 == /home/nick  directory, 0700, 40907:40907

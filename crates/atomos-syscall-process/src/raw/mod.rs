@@ -385,6 +385,11 @@ mod tests {
             // `/proc/meminfo` (decision 0067's amendment of 2026-12-23).
             "sysinfo",
             "Zeroable for sysinfo",
+            // the crash handler's own account become (roadmap M4.208, the
+            // review of crashsecrets): the real, effective and saved group
+            // and user, every thread's, `setresgid(3)` and `setresuid(3)`.
+            "setresgid",
+            "setresuid",
         ];
         // And moved since, unchanged, from atomos-syscall's `raw/` to this
         // crate's, which the count over both does not see: the calls of the

@@ -1,0 +1,54 @@
+[package]
+name = "atomos-crash-handler"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The program the kernel hands every crash to (kernel.core_pattern): the crash said once in the journal by its program, its units, its signal, its build identifiers and the address it was at, and never its environment, its arguments, its files or its memory, none of which it reads"
+
+# What this crate's program is, declared once for atomos's one table of
+# programs (crates/atomos-programs): who starts it, the data it carries,
+# what it needs, whether an image carries it yet.
+[package.metadata.atomos]
+libraries = ["libc.so.6", "libgcc_s.so.1"]
+role = "service"
+
+[dependencies]
+# The handler's own account found by its name in passwd(5) and group(5),
+# by the one reader of their lines (decision 0290).
+atomos-accounts = { workspace = true }
+# An error said with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
+# Its one entry, by the journal's native protocol, an instance of the
+# catalogue's message (decision 0256).
+atomos-journal = { workspace = true }
+# Which process a pidfd names, and the units a process's control group
+# places it in: the one reader of each (decision 0216).
+atomos-peer = { workspace = true }
+# The kernel: the pidfd it hands over, whether the process is still there,
+# and the capabilities given up before anything is parsed (decision 0125).
+atomos-syscall = { workspace = true }
+atomos-syscall-process = { workspace = true }
+# The line it says to `--version`, and the atomos it says a crash in
+# (decision 0068).
+atomos-version = { workspace = true }
+# A build identifier said as `readelf -n` says it, in lower-case
+# hexadecimal (§5d: no hand-written encoding).
+hex = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# Every wait of a test bounded by its category (§7, §5d rule 35).
+atomos-testkit = { workspace = true }
+# The readers of the kernel's texts and of a program's ELF headers held to
+# any input (§7); the afl targets are fuzz/targets/read_crashed_process.rs
+# and fuzz/targets/read_build_id.rs.
+proptest = { workspace = true }
+# A test's directory, a process's /proc laid in it, removed when the test
+# ends (§5d rule 31, decision 0052).
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

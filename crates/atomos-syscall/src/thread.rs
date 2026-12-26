@@ -13,7 +13,7 @@ use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::Pid;
 use bitflags::bitflags;
 
-use crate::process::Gid;
+use crate::process::{Gid, Uid};
 use crate::raw;
 
 bitflags! {
@@ -216,6 +216,24 @@ pub fn setgroups(groups: &[Gid]) -> Result<(), Errno> {
     raw::thread::setgroups(&groups)
 }
 
+/// `setresgid(3)`, then `setresuid(3)`: the process's real, effective and
+/// saved group all `group`, and its user all `user` -- every thread's, as
+/// the C library sets them, not the calling thread's alone, as the system
+/// calls would. The group first: once the user is no longer root, nothing
+/// is left that may change it. A process that was root and holds no root's
+/// ID after the change loses every capability with it (capabilities(7),
+/// "Effect of user ID changes on capabilities").
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::PERM`] without `CAP_SETGID` or
+/// `CAP_SETUID` for an ID the process does not already hold; then the user
+/// is as it was, and the group may have changed.
+pub fn set_identity(user: Uid, group: Gid) -> Result<(), Errno> {
+    raw::thread::setresgid(group.as_raw())?;
+    raw::thread::setresuid(user.as_raw())
+}
+
 /// A test's namespaces: this process, which must have no other thread --
 /// a child [`crate::raw::process::forked`] made -- given a user namespace
 /// in which it is root, mapped to its user and group, and a mount namespace
@@ -250,6 +268,7 @@ mod tests {
     use atomos_syscall_process::Errno;
 
     use super::{CapabilitySet, CapabilitySets, UnshareFlags};
+    use crate::process::{Gid, Uid};
     use crate::raw::process::forked;
 
     #[test]
@@ -351,6 +370,30 @@ mod tests {
         let status = forked(|| {
             super::in_namespaces()
                 && super::setgroups(&[crate::process::getegid()]) == Err(Errno::PERM)
+        });
+        assert_eq!(status, 0);
+    }
+
+    #[test]
+    fn an_identity_is_taken_only_where_it_may_be() {
+        // Requirement (crashsecrets): a root process gives its user and
+        // group up for an account's, process-wide. Technique: a child takes
+        // its own IDs again, which needs no right, and, root of a user
+        // namespace that maps its one ID, an ID the namespace does not map.
+        // Oracle: getuid and getgid after, and the kernel's answer.
+        let status = forked(|| {
+            let (user, group) = (crate::process::getuid(), crate::process::getgid());
+            let taken = Uid::of_account(user.as_raw());
+            super::set_identity(taken, Gid::of_account(group.as_raw())).is_ok()
+                && crate::process::getuid() == user
+                && crate::process::geteuid() == user
+                && crate::process::getgid() == group
+        });
+        assert_eq!(status, 0);
+        let status = forked(|| {
+            super::in_namespaces()
+                && super::set_identity(Uid::of_account(1), Gid::of_account(1)) == Err(Errno::INVAL)
+                && crate::process::getuid().is_root()
         });
         assert_eq!(status, 0);
     }

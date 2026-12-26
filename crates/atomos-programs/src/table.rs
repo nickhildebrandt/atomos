@@ -156,6 +156,21 @@ pub const CONSOLE_HOST: Program = Program {
     profile: "release",
 };
 
+/// `atomos-crash-handler`, built by `crates/atomos-crash-handler`.
+pub const CRASH_HANDLER: Program = Program {
+    name: "atomos-crash-handler",
+    package: "atomos-crash-handler",
+    role: Role::Service,
+    path: "/usr/lib/atomos/atomos-crash-handler",
+    identifier: None,
+    data: &[],
+    desktop: false,
+    needs: &[],
+    carried: true,
+    tested_on_machines: false,
+    profile: "release",
+};
+
 /// `atomos-device-signer`, built by `crates/atomos-device-signer`.
 pub const DEVICE_SIGNER: Program = Program {
     name: "atomos-device-signer",
@@ -783,6 +798,7 @@ pub const PROGRAMS: &[Program] = &[
     CONNECTION_TABLE,
     CONSOLE,
     CONSOLE_HOST,
+    CRASH_HANDLER,
     DEVICE_SIGNER,
     DOCUMENT_SCANNER,
     DYNDNS,
@@ -971,6 +987,13 @@ pub const LINKAGE: &[Linkage] = &[
             "libm.so.6",
             "libpango-1.0.so.0",
             "libvte-2.91-gtk4.so.0",
+        ],
+    },
+    Linkage {
+        program: "atomos-crash-handler",
+        libraries: &[
+            "libc.so.6",
+            "libgcc_s.so.1",
         ],
     },
     Linkage {

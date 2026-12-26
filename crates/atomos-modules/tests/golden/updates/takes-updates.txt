@@ -44,6 +44,7 @@ nogroup:x:65534:
 atomos-time:x:823:
 atomos-time-serve:x:382:
 atomos-receive:x:345:
+atomos-crash:x:641:
 atomos-ingress:x:487:
 == /etc/gshadow  file, 0640, 0:42
 root:*::
@@ -57,6 +58,7 @@ nogroup:*::
 atomos-time:!::
 atomos-time-serve:!::
 atomos-receive:!::
+atomos-crash:!::
 atomos-ingress:!::
 == /etc/passwd  file, 0644, 0:0
 root:x:0:0:root:/root:/bin/bash
@@ -66,6 +68,7 @@ nobody:x:65534:65534:nobody:/nonexistent:/usr/sbin/nologin
 atomos-time:x:823:823:atomos-time:/nonexistent:/usr/sbin/nologin
 atomos-time-serve:x:382:382:atomos-time-serve:/nonexistent:/usr/sbin/nologin
 atomos-receive:x:345:345:atomos-receive:/nonexistent:/usr/sbin/nologin
+atomos-crash:x:641:641:atomos-crash:/nonexistent:/usr/sbin/nologin
 atomos-ingress:x:487:487:atomos-ingress:/nonexistent:/usr/sbin/nologin
 == /etc/shadow  file, 0640, 0:42
 root:*:20714:0:99999:7:::
@@ -75,6 +78,7 @@ nobody:*:20714:0:99999:7:::
 atomos-time:!:::::::
 atomos-time-serve:!:::::::
 atomos-receive:!:::::::
+atomos-crash:!:::::::
 atomos-ingress:!:::::::
 == /etc/systemd/system-generators/atomos-trial-generator  link to /usr/lib/atomos/atomos-trial-generator, 0777, 0:0
 == /etc/systemd/system/atomos-update-brake-clock.service  file, 0644, 0:0

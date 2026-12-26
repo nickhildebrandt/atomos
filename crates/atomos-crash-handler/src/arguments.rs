@@ -1,0 +1,190 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! What the kernel says of a crash on the handler's command line, in the
+//! order [`crate::PATTERN`] asks for it: the process's ID and the crashing
+//! thread's, both in the initial PID namespace (`%P`, `%I`), the signal's
+//! number (`%s`), the process's real user in the initial user namespace
+//! (`%u`), and the number of the descriptor at which the kernel installed
+//! a pidfd of the process (`%F`; `kernel.rst`, "`core_pattern`"; core(5)).
+//! The kernel writes each, so none is the crashed process's to choose.
+
+use atomos_syscall_process::process::Signal;
+
+/// One crash, as the kernel said it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Crash {
+    /// The process, in the initial PID namespace.
+    pub process: u32,
+    /// The thread that crashed, in the initial PID namespace.
+    pub thread: u32,
+    /// The signal that ended it.
+    pub signal: Signal,
+    /// The process's real user.
+    pub user: u32,
+    /// The descriptor the kernel installed the process's pidfd at.
+    pub pidfd: i32,
+}
+
+/// Why the command line is no crash the kernel said.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Error {
+    /// Not five words.
+    #[error(
+        "the handler takes the five words its pattern names -- process, thread, signal, user, \
+         pidfd -- and was given {0}"
+    )]
+    Count(usize),
+    /// A word that is no number of its kind.
+    #[error("the {what}, {word:?}, is no number of its kind")]
+    Number {
+        /// Which word.
+        what: &'static str,
+        /// The word, its first characters.
+        word: String,
+    },
+}
+
+/// The characters of a word an error repeats at most.
+const QUOTED: usize = 32;
+
+/// The crash `words` -- the command line after the program's name -- say.
+///
+/// # Errors
+///
+/// [`Error`] where they are not the five numbers the pattern names, each
+/// of its kind: an ID or a user of 32 bits, a signal of signal(7)'s 1 to
+/// 64, a descriptor that is no standard stream's.
+pub fn read(words: &[&str]) -> Result<Crash, Error> {
+    let [process, thread, signal, user, pidfd] = words else {
+        return Err(Error::Count(words.len()));
+    };
+    let signal = number::<i32>("signal", signal)
+        .and_then(|raw| within("signal", signal, raw, 1..=64))
+        .map(Signal::from_raw)?;
+    let pidfd = number::<i32>("pidfd's descriptor", pidfd)
+        .and_then(|raw| within("pidfd's descriptor", pidfd, raw, 3..=i32::MAX))?;
+    Ok(Crash {
+        process: number::<u32>("process", process)
+            .and_then(|raw| within("process", process, raw, 1..=u32::MAX))?,
+        thread: number::<u32>("thread", thread)
+            .and_then(|raw| within("thread", thread, raw, 1..=u32::MAX))?,
+        signal,
+        user: number("user", user)?,
+        pidfd,
+    })
+}
+
+/// `word` read as a decimal number of type `T`, named `what` where it is
+/// none: digits alone, as the kernel writes them.
+fn number<T: std::str::FromStr>(what: &'static str, word: &str) -> Result<T, Error> {
+    if word.is_empty() || !word.bytes().all(|byte| byte.is_ascii_digit()) {
+        return Err(refused(what, word));
+    }
+    word.parse().map_err(|_| refused(what, word))
+}
+
+/// `raw`, the reading of `word`, where it lies in `range`.
+fn within<T: PartialOrd>(
+    what: &'static str,
+    word: &str,
+    raw: T,
+    range: std::ops::RangeInclusive<T>,
+) -> Result<T, Error> {
+    if range.contains(&raw) {
+        Ok(raw)
+    } else {
+        Err(refused(what, word))
+    }
+}
+
+/// The refusal of `word` as the `what`.
+fn refused(what: &'static str, word: &str) -> Error {
+    Error::Number {
+        what,
+        word: word.chars().take(QUOTED).collect(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use atomos_syscall_process::process::Signal;
+    use proptest::prelude::*;
+
+    use super::{Crash, Error, read};
+
+    #[test]
+    fn the_five_words_the_kernel_writes_are_one_crash() {
+        assert_eq!(
+            read(&["4242", "4243", "11", "1000", "3"]),
+            Ok(Crash {
+                process: 4242,
+                thread: 4243,
+                signal: Signal::SEGV,
+                user: 1000,
+                pidfd: 3,
+            })
+        );
+        assert_eq!(
+            read(&["1", "1", "64", "0", "2147483647"]).map(|crash| crash.user),
+            Ok(0)
+        );
+    }
+
+    #[test]
+    fn another_count_of_words_is_refused_with_its_count() {
+        assert_eq!(read(&[]), Err(Error::Count(0)));
+        assert_eq!(read(&["1", "2", "11", "0"]), Err(Error::Count(4)));
+        assert_eq!(
+            read(&["1", "2", "11", "0", "3", "%F"]),
+            Err(Error::Count(6))
+        );
+        assert!(Error::Count(4).to_string().contains("was given 4"));
+    }
+
+    #[test]
+    fn a_word_out_of_its_kind_is_refused_by_its_name() {
+        for (words, what) in [
+            (["x", "2", "11", "0", "3"], "process"),
+            (["0", "2", "11", "0", "3"], "process"),
+            (["1", "-2", "11", "0", "3"], "thread"),
+            (["1", "0", "11", "0", "3"], "thread"),
+            (["1", "2", "0", "0", "3"], "signal"),
+            (["1", "2", "65", "0", "3"], "signal"),
+            (["1", "2", "99999999999", "0", "3"], "signal"),
+            (["1", "2", "11", "4294967296", "3"], "user"),
+            (["1", "2", "11", "", "3"], "user"),
+            (["1", "2", "11", "0", "2"], "pidfd's descriptor"),
+            (["1", "2", "11", "0", "+3"], "pidfd's descriptor"),
+        ] {
+            let Err(Error::Number { what: said, word }) = read(&words) else {
+                panic!("{words:?} was read");
+            };
+            assert_eq!(said, what, "{words:?}");
+            assert!(words.contains(&word.as_str()), "{words:?}: {word}");
+        }
+        let long = "9".repeat(80);
+        let Err(error) = read(&["1", "2", "11", &long, "3"]) else {
+            panic!("a user of 80 digits was read");
+        };
+        assert_eq!(
+            error.to_string(),
+            format!("the user, {:?}, is no number of its kind", "9".repeat(32))
+        );
+    }
+
+    proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+
+        #[test]
+        fn any_words_are_read_or_refused_never_more(
+            words in proptest::collection::vec("[0-9a-z+-]{0,12}", 0..8)
+        ) {
+            let words: Vec<&str> = words.iter().map(String::as_str).collect();
+            if let Ok(crash) = read(&words) {
+                prop_assert_eq!(words.len(), 5);
+                prop_assert!(crash.process > 0 && crash.thread > 0 && crash.pidfd > 2);
+                prop_assert!((1..=64).contains(&crash.signal.as_raw()));
+            }
+        }
+    }
+}

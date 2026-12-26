@@ -1315,11 +1315,6 @@ pub enum Capability {
     /// Become another user and group: what a daemon that starts as root needs
     /// to drop to its own account.
     SwitchUser,
-    /// Take capabilities out of its own bounding set: what a daemon that
-    /// starts as root and drops to another user keeping none of root's
-    /// power needs beside [`Capability::SwitchUser`] (systemd's own
-    /// `drop_privileges`, which `systemd-coredump` calls for every crash).
-    DropCapabilities,
     /// Set the clock: what keeping it is. Its unit is written without
     /// `ProtectClock=`, which would take it away again, and with the calls
     /// that set the clock (`@clock`), which `@system-service` leaves out;
@@ -1794,7 +1789,6 @@ impl Capability {
             Self::RawSocket => "CAP_NET_RAW",
             Self::ChangeOwner => "CAP_CHOWN",
             Self::SwitchUser => "CAP_SETUID CAP_SETGID",
-            Self::DropCapabilities => "CAP_SETPCAP",
             Self::SetClock => "CAP_SYS_TIME",
             Self::OverridePermissions => "CAP_DAC_OVERRIDE",
             Self::SignalOthers => "CAP_KILL",

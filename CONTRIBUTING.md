@@ -1230,6 +1230,7 @@ can test.
 | `atomos-network-manager` | The atomos Network Manager (decision 0121): the one writer of a machine's links, their addresses, routes and rules, driving the kernel towards the network plan over route netlink, telling systemd when it holds it, and serving its model over Varlink -- a stream of whole objects, the facts agents tell and the enforcement they ask for, each made in one transaction (decision 0136); and Wi-Fi Personal over wpa_supplicant's D-Bus interface, each network joined under an address of its own (decisions 0243, 0137), and the profiles a person keeps (decision 0245) |
 | `atomos-wake` | The one process that holds CAP_WAKE_ALARM (decision 0138): a suspended machine woken at the instant a logged-in person's alarm service asks for, one instant on the boot clock per person, kept as long as the service's connection, and asked by nobody else |
 | `atomos-hotplug` | The service that decides which interface of a USB device gets its driver, and when (decision 0310): every interface at once while a person's session is unlocked, while locked hubs, input and screens, what is fixed in the machine and what was there at the lock alone, the seat's presence from logind with a latch on its Lock and on sleep, a device whose driver ended it refused, and every gate opened, loudly, where it cannot run and no device ended it |
+| `atomos-crash-handler` | The program the kernel hands every crash to (kernel.core_pattern): the crash said once in the journal by its program, its units, its signal, its build identifiers and the address it was at, and never its environment, its arguments, its files or its memory, none of which it reads |
 | `atomos-varlink` | Varlink, synchronous (decision 0136): its messages read and written, a connection over a Unix stream socket that passes descriptors beside its messages, a client that waits by its deadline, and the service interface every Varlink service answers |
 | `atomos-location` | The location service of the atomos Desktop (decision 0201): where the machine is, for the applications a person granted it precisely or approximately, measured from the access points around or the public address, never taken from the project's site -- a coarsened position for an approximate grant, and access points sent only for a precise one |
 | `atomos-peer` | A caller named and judged by its pidfd (decision 0216): the process at the other end of a Unix socket and the user it connected as, the unit of the system's or a logged-in person's own manager it runs in, the logind session it is in, each still there once judged -- the one way every service names and judges who connected |
@@ -1411,7 +1412,8 @@ inherited from the workspace, each by the crate it is:
 - `atomos-modules` depends on `atomos-modulekit`, never the other way round.
 - `atomos-init`, `atomos-pools`, `atomos-connection-table`,
   `atomos-trial-generator`, `atomos-update`, `atomos-feeds`, `atomos-ingress`,
-  `atomos-wake`, `atomos-hotplug`, `atomos-peer`, `atomos-location`,
+  `atomos-wake`, `atomos-hotplug`, `atomos-crash-handler`, `atomos-peer`,
+  `atomos-location`,
   `atomos-portal`, `atomos-settingsd`,
   `atomos-scand`, `atomos-escl`, `atomos-ipp`, `atomos-printd`, `atomos-mdns`,
   `atomos-reflect`, `atomos-usb`, `atomos-testd`,
@@ -1628,6 +1630,15 @@ inherited from the workspace, each by the crate it is:
   whose netlink socket of the kernel's announcements and `poll(2)` it
   waits in (decision 0125). It runs on the target, nothing from the build
   side.
+- `atomos-crash-handler` depends on `atomos-journal`, through whose native
+  protocol it says a crash, and `atomos-error`; on `atomos-peer`, whose readers of a pidfd's
+  `fdinfo` and of a process's group it checks the crashed process and
+  finds its unit by (decision 0216); on `atomos-version`; and on
+  `atomos-syscall` and `atomos-syscall-process`, through which it takes
+  the pidfd and gives up its capabilities (decision 0125). It runs on the
+  target, started by the kernel, nothing from the build side;
+  `atomos-config` reads its pattern, the words the kernel starts it with,
+  defined beside their reader.
 - `atomos-wake` depends on `atomos-journal`, `atomos-error`,
   `atomos-version`, `atomos-peer`, by which it judges a caller (decision
   0216), and `atomos-syscall` and `atomos-syscall-process`, whose timers

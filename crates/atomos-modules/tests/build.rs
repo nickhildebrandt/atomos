@@ -279,12 +279,13 @@ fn the_base_module_contributes_nothing_on_its_own() {
     );
     // What a configuration with nothing in it still asks for: the four
     // settings every machine has, each defaulted and each from its own module,
-    // plus the hardening no configuration asks for and every image gets.
+    // plus the hardening no configuration asks for and every image gets,
+    // and the crash handler's account it makes.
     assert_eq!(
         plan.len(),
-        19,
+        20,
         "the root laid, hostname, identity, the kernel, keyboard, locale, \
-         timezone, hardening, the firewall, the clock, the journal, the manual pages, the \
+         timezone, hardening and the crash handler's account, the firewall, the clock, the journal, the manual pages, the \
          system bus, compressed memory, the layers' slices, the made-up accounts' names, \
          the disks' health, a new version's boots counted, and atomos Setup's target"
     );

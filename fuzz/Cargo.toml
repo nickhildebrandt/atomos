@@ -228,6 +228,11 @@ atomos-objects = { path = "../crates/atomos-objects" }
 # (`read_content_range`), and an answer to a part of a file as it judges it
 # (`judge_partial_answer`).
 atomos-oci = { path = "../crates/atomos-oci" }
+# What atomos's crash handler reads of a crashed process: the kernel's
+# words, a thread's `stat` and a process's `maps`
+# (`read_crashed_process`), and the build identifier of the file it ran
+# (`read_build_id`, measurement 0410).
+atomos-crash-handler = { path = "../crates/atomos-crash-handler" }
 # The files a peer is judged by: a control group's processes, a pidfd's
 # information and logind's record of a person (`read_wake_request`);
 # where a process runs in a person's service manager, read from its group
@@ -317,9 +322,8 @@ atomos-test-world = { path = "../crates/atomos-test-world" }
 # (`read_dns_frames`), and a desktop session's key files and manual pages
 # as its claims read them (`read_key_file`, `read_manual_page`), and a
 # kernel setting's value as the kernel prints one and the breaker's other
-# value for it (`read_kernel_setting_name`), and a configuration file of
-# systemd's as a claim reads it (`look_up_systemd_setting`): the test
-# daemon's library, which holds those alone.
+# value for it (`read_kernel_setting_name`): the test daemon's library,
+# which holds those alone.
 atomos-testd = { path = "../crates/atomos-testd" }
 # The kernel's socket diagnostics, as a test's server's port is proven by
 # them (`read_socket_diagnostics`).
@@ -816,10 +820,6 @@ path = "targets/read_manual_page.rs"
 [[bin]]
 name = "read_kernel_setting_name"
 path = "targets/read_kernel_setting_name.rs"
-
-[[bin]]
-name = "look_up_systemd_setting"
-path = "targets/look_up_systemd_setting.rs"
 
 [[bin]]
 name = "read_dns_frames"
@@ -2058,3 +2058,11 @@ path = "targets/read_unit_presets.rs"
 [[bin]]
 name = "derive_claim_programs"
 path = "targets/derive_claim_programs.rs"
+
+[[bin]]
+name = "read_crashed_process"
+path = "targets/read_crashed_process.rs"
+
+[[bin]]
+name = "read_build_id"
+path = "targets/read_build_id.rs"

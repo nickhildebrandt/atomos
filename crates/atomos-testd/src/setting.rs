@@ -347,7 +347,7 @@ mod tests {
             ("10", "9"),
             ("432000", "431999"),
             ("-1", "0"),
-            ("|/usr/lib/systemd/systemd-coredump %P", "atomos-broken"),
+            ("|/usr/lib/atomos/atomos-crash-handler %P", "atomos-broken"),
         ] {
             assert_eq!(another(value), other, "{value}");
         }

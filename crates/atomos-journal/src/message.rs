@@ -146,12 +146,42 @@ pub static HARDWARE_CLAIM: Message = Message {
              where it was unmet, give the claim what it needs.",
 };
 
+/// A process ended by a signal whose action is a core dump, said by the
+/// crash handler the kernel hands every such crash to
+/// (`atomos-crash-handler`, `kernel.core_pattern`): its program, its unit,
+/// the signal and where it was, and never its environment, its arguments,
+/// its files or its memory.
+pub static PROCESS_CRASHED: Message = Message {
+    id: 0xe8f4_9f59_2c9c_4cb4_be4e_cc05_60ac_0900,
+    name: "process-crashed",
+    subject: "A process crashed",
+    explanation: "A process was ended by a signal whose action is a core \
+                  dump -- SIGSEGV, SIGABRT, SIGBUS and their kind -- and the \
+                  kernel handed it to the crash handler, which keeps no copy \
+                  of its memory. COREDUMP_PID, COREDUMP_UID and \
+                  COREDUMP_SIGNAL_NAME name the process, its user and the \
+                  signal, COREDUMP_UNIT and COREDUMP_USER_UNIT the units it \
+                  ran in, ATOMOS_PROGRAM and ATOMOS_BUILD_ID its program's \
+                  file and the build it is, and ATOMOS_CRASH_MODULE, \
+                  ATOMOS_CRASH_MODULE_BUILD_ID and ATOMOS_CRASH_ADDRESS the \
+                  instruction it was at, as an address within that file. \
+                  The process's environment, its arguments, its open files \
+                  and its memory are never read into the entry: they may \
+                  hold a secret or a document's name.",
+    remedy: "A program that crashes has a defect. The build identifiers \
+             name the exact files: the crash address resolved against the \
+             module of that build identifier's debugging information names \
+             the function. Read the unit's entries before this one for what \
+             the program was doing, and report the crash with this entry.",
+};
+
 /// Every message of the catalogue, in the order of their names.
 pub static MESSAGES: &[&Message] = &[
     &AUTHENTICATION_FAILED,
     &AUTHENTICATION_SUCCEEDED,
     &ENTRIES_LEFT_OUT,
     &HARDWARE_CLAIM,
+    &PROCESS_CRASHED,
 ];
 
 /// The catalogue as systemd's message catalogue writes it: for each

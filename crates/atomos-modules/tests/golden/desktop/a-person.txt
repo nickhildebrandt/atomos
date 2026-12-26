@@ -15,6 +15,7 @@ kvm:x:993:
 nogroup:x:65534:
 atomos-time:x:823:
 atomos-printd:x:220:
+atomos-crash:x:641:
 atomos-realtime:x:513:
 atomos-drawing:x:702:
 ada:x:36398:
@@ -29,6 +30,7 @@ kvm:*::
 nogroup:*::
 atomos-time:!::
 atomos-printd:!::
+atomos-crash:!::
 atomos-realtime:!::
 atomos-drawing:!::
 ada:!::
@@ -45,6 +47,7 @@ _apt:x:42:65534::/nonexistent:/usr/sbin/nologin
 nobody:x:65534:65534:nobody:/nonexistent:/usr/sbin/nologin
 atomos-time:x:823:823:atomos-time:/nonexistent:/usr/sbin/nologin
 atomos-printd:x:220:220:atomos-printd:/nonexistent:/usr/sbin/nologin
+atomos-crash:x:641:641:atomos-crash:/nonexistent:/usr/sbin/nologin
 atomos-realtime:x:513:513:atomos-realtime:/nonexistent:/usr/sbin/nologin
 atomos-drawing:x:702:702:atomos-drawing:/nonexistent:/usr/sbin/nologin
 ada:x:36398:36398:ada:/home/ada:/bin/bash
@@ -55,6 +58,7 @@ _apt:*:20714:0:99999:7:::
 nobody:*:20714:0:99999:7:::
 atomos-time:!:::::::
 atomos-printd:!:::::::
+atomos-crash:!:::::::
 atomos-realtime:!:::::::
 atomos-drawing:!:::::::
 ada:!:::::::

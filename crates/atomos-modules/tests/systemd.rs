@@ -550,7 +550,6 @@ fn every_kind_restart_and_capability_has_a_name_systemd_knows() {
         (Capability::ManageNetwork, "CAP_NET_ADMIN"),
         (Capability::RawSocket, "CAP_NET_RAW"),
         (Capability::ChangeOwner, "CAP_CHOWN"),
-        (Capability::DropCapabilities, "CAP_SETPCAP"),
         (Capability::Administer, "CAP_SYS_ADMIN"),
         (Capability::ReachHardware, "CAP_SYS_RAWIO"),
         (Capability::ReadEverything, "CAP_DAC_READ_SEARCH"),

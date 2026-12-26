@@ -28,6 +28,13 @@ impl Uid {
         Self(raw)
     }
 
+    /// The user an account database names by its ID (passwd(5), read by
+    /// `atomos-accounts`).
+    #[must_use]
+    pub const fn of_account(id: u32) -> Self {
+        Self(id)
+    }
+
     /// The ID itself.
     #[must_use]
     pub const fn as_raw(self) -> u32 {
@@ -49,6 +56,13 @@ impl Gid {
     /// The group of an ID the kernel said.
     pub(crate) const fn from_raw(raw: u32) -> Self {
         Self(raw)
+    }
+
+    /// The group an account database names by its ID (group(5), read by
+    /// `atomos-accounts`).
+    #[must_use]
+    pub const fn of_account(id: u32) -> Self {
+        Self(id)
     }
 
     /// The ID itself.

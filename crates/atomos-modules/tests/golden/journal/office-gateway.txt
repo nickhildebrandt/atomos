@@ -127,6 +127,14 @@ Defined-By: atomos
 The hardware test harness measured one claim of this machine's hardware -- sleep, the lid, power, heat, the GPU, the input's latency -- and recorded it here, beside what the machine's services said at the time. ATOMOS_CLAIM names the claim, ATOMOS_VERDICT says whether it held, failed, was unmet or invalid, or was recorded for its trend, ATOMOS_REQUIREMENTS names what it verifies, each ATOMOS_MEASURE_ field is a measure with its unit, and ATOMOS_RECORD is the record whole.
 
 What to do: Nothing, where it held or was recorded. Where it failed, read the record's evidence and the entries of the machine's services around it; where it was invalid, measure it again; where it was unmet, give the claim what it needs.
+
+-- e8f49f592c9c4cb4be4ecc0560ac0900
+Subject: A process crashed
+Defined-By: atomos
+
+A process was ended by a signal whose action is a core dump -- SIGSEGV, SIGABRT, SIGBUS and their kind -- and the kernel handed it to the crash handler, which keeps no copy of its memory. COREDUMP_PID, COREDUMP_UID and COREDUMP_SIGNAL_NAME name the process, its user and the signal, COREDUMP_UNIT and COREDUMP_USER_UNIT the units it ran in, ATOMOS_PROGRAM and ATOMOS_BUILD_ID its program's file and the build it is, and ATOMOS_CRASH_MODULE, ATOMOS_CRASH_MODULE_BUILD_ID and ATOMOS_CRASH_ADDRESS the instruction it was at, as an address within that file. The process's environment, its arguments, its open files and its memory are never read into the entry: they may hold a secret or a document's name.
+
+What to do: A program that crashes has a defect. The build identifiers name the exact files: the crash address resolved against the module of that build identifier's debugging information names the function. Read the unit's entries before this one for what the program was doing, and report the crash with this entry.
 == /usr/lib/systemd/system-preset/00-atomos.preset  file, 0644, 0:0
 # Written by atomos: the units this image starts, each under the module that runs it, and no other (Q-398).
 # Changes here are replaced on the next build; change the configuration instead.

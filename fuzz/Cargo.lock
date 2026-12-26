@@ -336,6 +336,7 @@ dependencies = [
  "atomos-accounts",
  "atomos-brake",
  "atomos-catalogue",
+ "atomos-crash-handler",
  "atomos-cryptography",
  "atomos-debian",
  "atomos-dns",
@@ -413,6 +414,21 @@ version = "0.1.0"
 dependencies = [
  "atomos-namespace",
  "atomos-peer",
+ "hex",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-crash-handler"
+version = "0.1.0"
+dependencies = [
+ "atomos-accounts",
+ "atomos-error",
+ "atomos-journal",
+ "atomos-peer",
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "atomos-version",
  "hex",
  "thiserror",
 ]
@@ -713,6 +729,7 @@ dependencies = [
  "atomos-conformance",
  "atomos-console-host",
  "atomos-console-model",
+ "atomos-crash-handler",
  "atomos-crc",
  "atomos-cryptography",
  "atomos-cyclonedx",

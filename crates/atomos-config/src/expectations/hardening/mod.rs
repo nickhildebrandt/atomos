@@ -85,11 +85,21 @@ const ALWAYS: &[(&str, &str, &str)] = &[
         "1",
     ),
     ("ptrace", "kernel.yama.ptrace_scope", "2"),
-    // A crash handed to systemd's own handler, which keeps no copy of its
-    // memory (`hardening:core_dumps/kept`); and no crash of a program that
-    // changed its user handed to anything.
+    // A crash handed to atomos's own handler, which keeps no copy of its
+    // memory and says it without its secrets (`hardening:core_dumps/said`);
+    // the crashed process held until the handler has read it; no crash of a
+    // program that changed its user handed to anything; and none told by
+    // the kernel's own line, whose bytes beside the instruction may be the
+    // process's memory and whose name of the thread is the program's to
+    // choose.
     ("core_dumps", "kernel.core_pattern", CRASH_HANDLER),
+    (
+        "core_dumps/pipe_limit",
+        "kernel.core_pipe_limit",
+        CORE_PIPE_LIMIT,
+    ),
     ("core_dumps/setuid", "fs.suid_dumpable", "0"),
+    ("core_dumps/kernel_line", "debug.exception-trace", "0"),
     ("ldisc_autoload", "dev.tty.ldisc_autoload", "0"),
     ("kexec", "kernel.kexec_load_disabled", "1"),
     ("panic/reboots", "kernel.panic", "10"),
@@ -107,43 +117,27 @@ const ALWAYS: &[(&str, &str, &str)] = &[
     ("userfaultfd", "vm.unprivileged_userfaultfd", "0"),
 ];
 
-/// Where the kernel hands a program that crashed: to `systemd-coredump`, as
-/// its package's `50-coredump.conf` says (systemd 257) -- the process, its
-/// user and group, the signal, the time, its limit for a core, the host's
-/// name, whether it may be dumped and its descriptor (`core(5)`). A pipe,
-/// never a file: what a crash leaves is what systemd's handler keeps, and
-/// the hardening module tells it to keep no copy of the memory
-/// ([`CORE_DUMP_SETTINGS_CONTENTS`]). What the handler's entry in the
-/// journal carries beside its line is not yet proven (roadmap: crashsecrets).
-pub const CRASH_HANDLER: &str = "|/usr/lib/systemd/systemd-coredump %P %u %g %s %t %c %h %d %F";
+/// Where the kernel hands a process that crashed: through a pipe to
+/// atomos's own handler, `atomos-crash-handler`, which says the crash in
+/// the journal by its program, units, signal, build identifiers and
+/// address, and keeps nothing and reads nothing of the process's memory,
+/// environment, arguments or files (crate `atomos-crash-handler`, roadmap
+/// M4.208). A pipe, never a file: whatever a process's limit for a core
+/// says, nothing of a crash is written anywhere.
+pub const CRASH_HANDLER: &str = atomos_crash_handler::PATTERN;
 
-/// Where the hardening module tells `systemd-coredump` what to keep of a
-/// crash.
-pub const CORE_DUMP_SETTINGS: &str = "/etc/systemd/coredump.conf.d/atomos.conf";
+/// The crash handler's own account, which the hardening module makes on
+/// every image and the handler becomes before it parses anything
+/// (`atomos_crash_handler::ACCOUNT`).
+pub const CRASH_ACCOUNT: &str = atomos_crash_handler::ACCOUNT;
 
-/// The configuration `systemd-coredump` reads, as it is named under `/etc`,
-/// `/run`, `/usr/local/lib` and `/usr/lib`, with its drop-ins
-/// (`coredump.conf(5)`), and its one section.
-pub const CORE_DUMP_CONFIGURATION: (&str, &str) = ("systemd/coredump.conf", "Coredump");
-
-/// What the hardening module tells `systemd-coredump`, each with the facet
-/// it is claimed as: no copy of a crash's memory kept anywhere (`kept`),
-/// and none read either (`read`). Each a line of
-/// [`CORE_DUMP_SETTINGS_CONTENTS`].
-pub const CORE_DUMP_KEPT: [(&str, &str, &str); 2] =
-    [("kept", "Storage", "none"), ("read", "ProcessSizeMax", "0")];
-
-/// What it tells it: no copy of the crash's memory kept anywhere
-/// (`Storage=none`) and none read either (`ProcessSizeMax=0`): the crash is
-/// then said in the journal, by the program, its user and its signal, as
-/// `coredump.conf(5)` says. Which other fields that entry carries -- the
-/// handler gathers the process's metadata -- is not yet proven
-/// (crashsecrets).
-pub const CORE_DUMP_SETTINGS_CONTENTS: &str = "[Coredump]\n\
-     # No copy of a crash's memory: not on a disk, not in the journal.\n\
-     Storage=none\n\
-     # Nor read: what is left is the line in the journal that says it crashed.\n\
-     ProcessSizeMax=0\n";
+/// How many crashes the kernel hands to the handler at once, each process
+/// held until the handler has read it and ended (`kernel.core_pipe_limit`,
+/// `kernel.rst`): the value systemd's `50-coredump.conf` sets. `0`, the
+/// kernel's own, would let a crashed process end -- and its number go to
+/// another -- while the handler still reads it; a crash beyond the
+/// sixteenth at once is said by the kernel's log alone.
+pub const CORE_PIPE_LIMIT: &str = "16";
 
 /// What the kernel's command line hardens, word by word: the three that
 /// decide which modules load (§12) -- only a signed one, and of those none
@@ -687,12 +681,6 @@ pub const RESEARCHED: &[Researched] = &[
         page: "docs/modules/hardening.md",
         checked: "2026-10-23",
         until: "2027-04-24",
-    },
-    Researched {
-        unit: "systemd-coredump@*.service",
-        page: "docs/modules/hardening.md",
-        checked: "2026-12-25",
-        until: "2027-06-26",
     },
     Researched {
         unit: "systemd-*.service",
@@ -2315,27 +2303,20 @@ fn set(key: &str) -> Breaker {
     Breaker::OfItsKind
 }
 
-/// That `systemd-coredump` keeps no copy of a crash's memory: what it reads of its configuration and its drop-ins says
-/// `Storage=none` and `ProcessSizeMax=0` last, as the test daemon reads
-/// them in systemd's order. Each broken as its kind is: a drop-in read after
-/// the hardening module's that says another value, taken away again.
+/// That a crash is said once in the journal by its program, its signal and
+/// its build, and by nothing of the crashed process's environment,
+/// arguments, files or memory: the test daemon crashes a program of its own
+/// that holds a mark in each, and reads every entry of the journal written
+/// since. Broken as its kind is: the kernel's crashes handed to a handler
+/// that says what systemd-coredump says, the pattern put back after.
 fn crash_records() -> Vec<Expectation> {
-    let (file, section) = CORE_DUMP_CONFIGURATION;
-    CORE_DUMP_KEPT
-        .iter()
-        .map(|(facet, key, value)| Expectation {
-            breaker: Breaker::OfItsKind,
-            id: format!("hardening:core_dumps/{facet}"),
-            level: Level::Two,
-            origin: Origin::defaulted("hardening"),
-            check: Check::SystemdSetting {
-                file: file.to_owned(),
-                section: section.to_owned(),
-                key: (*key).to_owned(),
-                value: (*value).to_owned(),
-            },
-        })
-        .collect()
+    vec![Expectation {
+        breaker: Breaker::OfItsKind,
+        id: "hardening:core_dumps/said".to_owned(),
+        level: Level::Two,
+        origin: Origin::defaulted("hardening"),
+        check: Check::CrashSaid,
+    }]
 }
 
 /// Which kernel modules may load, asked of the kernel.

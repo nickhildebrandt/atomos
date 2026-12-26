@@ -653,6 +653,7 @@ dependencies = [
  "atomos-brake",
  "atomos-catalogue",
  "atomos-config",
+ "atomos-crash-handler",
  "atomos-cryptography",
  "atomos-debian",
  "atomos-dns",
@@ -796,6 +797,24 @@ dependencies = [
  "atomos-testkit",
  "hex",
  "proptest",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-crash-handler"
+version = "0.1.0"
+dependencies = [
+ "atomos-accounts",
+ "atomos-error",
+ "atomos-journal",
+ "atomos-peer",
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "atomos-testkit",
+ "atomos-version",
+ "hex",
+ "proptest",
+ "tempfile",
  "thiserror",
 ]
 

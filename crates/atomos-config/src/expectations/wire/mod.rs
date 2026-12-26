@@ -726,20 +726,7 @@ fn check(check: &Check) -> Vec<String> {
             name,
             value,
         ),
-        Check::SystemdSetting {
-            file,
-            section,
-            key,
-            value,
-        } => [
-            "systemd-setting",
-            file.as_str(),
-            section.as_str(),
-            key.as_str(),
-            value.as_str(),
-        ]
-        .map(str::to_owned)
-        .to_vec(),
+        Check::CrashSaid => vec!["crash-said".to_owned()],
         Check::MemoryAvailable { bytes, at_least } => {
             two("memory-available", &bytes.to_string(), bound(*at_least))
         }

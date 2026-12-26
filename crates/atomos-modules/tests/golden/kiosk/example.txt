@@ -54,6 +54,7 @@ kvm:x:993:
 nogroup:x:65534:
 atomos-time:x:823:
 atomos-kiosk-screen:x:298:
+atomos-crash:x:641:
 atomos-ingress:x:487:
 kiosk:x:763:
 == /etc/gshadow  file, 0640, 0:42
@@ -67,6 +68,7 @@ kvm:*::
 nogroup:*::
 atomos-time:!::
 atomos-kiosk-screen:!::
+atomos-crash:!::
 atomos-ingress:!::
 kiosk:!::
 == /etc/pam.d/atomos-kiosk  file, 0644, 0:0
@@ -82,6 +84,7 @@ _apt:x:42:65534::/nonexistent:/usr/sbin/nologin
 nobody:x:65534:65534:nobody:/nonexistent:/usr/sbin/nologin
 atomos-time:x:823:823:atomos-time:/nonexistent:/usr/sbin/nologin
 atomos-kiosk-screen:x:298:298:atomos-kiosk-screen:/nonexistent:/usr/sbin/nologin
+atomos-crash:x:641:641:atomos-crash:/nonexistent:/usr/sbin/nologin
 atomos-ingress:x:487:487:atomos-ingress:/nonexistent:/usr/sbin/nologin
 kiosk:x:763:763:kiosk:/nonexistent:/usr/sbin/nologin
 == /etc/shadow  file, 0640, 0:42
@@ -91,6 +94,7 @@ _apt:*:20714:0:99999:7:::
 nobody:*:20714:0:99999:7:::
 atomos-time:!:::::::
 atomos-kiosk-screen:!:::::::
+atomos-crash:!:::::::
 atomos-ingress:!:::::::
 kiosk:!:::::::
 == /etc/systemd/system/atomos-kiosk-program.service  file, 0644, 0:0

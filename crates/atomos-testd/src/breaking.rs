@@ -30,6 +30,7 @@ use atomos_syscall_process::replacement::{Existing, Name, moved};
 
 use crate::answer::{self, Answer};
 use crate::claim::{Claim, unescape};
+use crate::crash::failed;
 use crate::systemd;
 
 /// Where the build puts how each claim is broken, where its kind does not say.
@@ -280,16 +281,10 @@ enum ByItsKind {
         value: String,
         held: bool,
     },
-    /// A key of one of systemd's configuration files given another value
-    /// than the claim's by a drop-in under the root's `/run`, read after
-    /// every other, and the drop-in taken away again.
-    DroppedIn {
-        root: PathBuf,
-        file: String,
-        section: String,
-        key: String,
-        value: String,
-    },
+    /// The kernel's crashes handed to the daemon itself as systemd's
+    /// handler says them (`crash-disclosed`), by the pattern under the
+    /// root, `kernel/core_pattern`, and the pattern given back.
+    Disclosing { root: PathBuf },
 }
 
 /// How `kind` breaks a claim with `fields` -- the table of
@@ -331,18 +326,14 @@ fn by_its_kind(kind: &str, fields: &[&str]) -> Result<ByItsKind, String> {
             )
         }
         ("keymap", [_]) => ByItsKind::Keymap,
-        ("systemd-setting", [file, section, key, value]) => ByItsKind::DroppedIn {
-            root: PathBuf::from("/"),
-            file: (*file).to_owned(),
-            section: (*section).to_owned(),
-            key: (*key).to_owned(),
-            value: (*value).to_owned(),
-        },
         (kind @ ("kernel-setting" | "kernel-setting-not"), [name, value]) => ByItsKind::Set {
             root: PathBuf::from(atomos_testd::setting::ROOT),
             name: (*name).to_owned(),
             value: (*value).to_owned(),
             held: kind == "kernel-setting",
+        },
+        ("crash-said", []) => ByItsKind::Disclosing {
+            root: PathBuf::from(atomos_testd::setting::ROOT),
         },
         ("machine-id-kept", []) => ByItsKind::Replaced(
             PathBuf::from("/etc/machine-id"),
@@ -394,42 +385,6 @@ fn set_otherwise(root: &Path, name: &str, value: &str, held: bool) -> Result<Und
         .map_err(|error| format!("reading {}: {}", last.display(), said(&error)))?;
     atomos_testd::setting::write(&last, &value).map_err(|error| said(&error))?;
     Ok(Undo::Write(last, was))
-}
-
-/// The drop-in a claim of a key of systemd's configuration is broken by:
-/// under `/run`, which systemd reads beside `/etc`, and named to sort after
-/// every drop-in a package or a module writes.
-const BROKEN_DROP_IN: &str = "zz-atomos-broken.conf";
-
-/// A claim that `key` in `[section]` of systemd's configuration `file`
-/// holds `value` broken: a drop-in under `root`'s `/run` that says another
-/// value ([`atomos_testd::setting::another`]), read after every other
-/// drop-in; and taken away to mend it. One that is there already is never
-/// overwritten, so that taking it away takes nothing of anybody else's.
-fn dropped_in_otherwise(
-    root: &Path,
-    file: &str,
-    section: &str,
-    key: &str,
-    value: &str,
-) -> Result<Undo, String> {
-    let directory = root.join("run").join(format!("{file}.d"));
-    let path = directory.join(BROKEN_DROP_IN);
-    if path.exists() {
-        return Err(format!("{} is there already", path.display()));
-    }
-    std::fs::create_dir_all(&directory)
-        .and_then(|()| {
-            std::fs::write(
-                &path,
-                format!(
-                    "[{section}]\n{key}={}\n",
-                    atomos_testd::setting::another(value)
-                ),
-            )
-        })
-        .map_err(|error| format!("{} could not be written: {}", path.display(), said(&error)))?;
-    Ok(Undo::Remove(path))
 }
 
 /// Break a claim as its kind says to, and how to put it back.
@@ -499,14 +454,21 @@ fn applied(planned: ByItsKind) -> Result<Undo, String> {
             value,
             held,
         } => set_otherwise(&root, &name, &value, held),
-        ByItsKind::DroppedIn {
-            root,
-            file,
-            section,
-            key,
-            value,
-        } => dropped_in_otherwise(&root, &file, &section, &key, &value),
+        ByItsKind::Disclosing { root } => disclosing(&root),
     }
+}
+
+/// A claim that a crash is said without its secrets broken: the kernel's
+/// pattern under `root` pointed at the daemon's own `crash-disclosed`; and
+/// what it held, to give it back.
+fn disclosing(root: &Path) -> Result<Undo, String> {
+    let pattern = root.join("kernel/core_pattern");
+    let program = std::env::current_exe().map_err(failed("the daemon's own program"))?;
+    let was = std::fs::read(&pattern)
+        .map_err(|error| format!("reading {}: {}", pattern.display(), said(&error)))?;
+    atomos_testd::setting::write(&pattern, &crate::crash::disclosing(&program))
+        .map_err(failed("the kernel's pattern"))?;
+    Ok(Undo::Write(pattern, was))
 }
 
 /// The key of `q` on a US keyboard, and of `a` on a French one, made `@`:
@@ -1455,82 +1417,6 @@ mod tests {
     }
 
     #[test]
-    fn a_systemd_setting_is_said_otherwise_by_a_drop_in_and_the_drop_in_taken_away() {
-        // Requirement: a claim of a key of systemd's configuration is broken
-        // as its kind is (docs/boot/testd.md, "How each claim is broken"): a
-        // drop-in under /run read after every other says another value, and
-        // is taken away again. Technique: a tree standing for the machine's
-        // root, the claim asked before, during and after. Oracle: the
-        // daemon's own reading of the configuration
-        // (`atomos_testd::configuration`), as the claim reads it.
-        let root = scratch("configuration");
-        let fields = ["systemd/coredump.conf", "Coredump", "ProcessSizeMax", "0"];
-        assert_eq!(
-            by_its_kind("systemd-setting", &fields),
-            Ok(ByItsKind::DroppedIn {
-                root: PathBuf::from("/"),
-                file: fields[0].to_owned(),
-                section: fields[1].to_owned(),
-                key: fields[2].to_owned(),
-                value: fields[3].to_owned(),
-            })
-        );
-        let modules = root.path().join("etc/systemd/coredump.conf.d");
-        std::fs::create_dir_all(&modules).expect("made");
-        std::fs::write(
-            modules.join("atomos.conf"),
-            "[Coredump]\nStorage=none\nProcessSizeMax=0\n",
-        )
-        .expect("written");
-        let in_effect = |key: &str| {
-            atomos_testd::configuration::in_effect(
-                root.path(),
-                "systemd/coredump.conf",
-                "Coredump",
-                key,
-            )
-            .expect("read")
-            .map(|(value, _)| value)
-        };
-        let plan = |key: &str, value: &str| ByItsKind::DroppedIn {
-            root: root.path().to_owned(),
-            file: "systemd/coredump.conf".to_owned(),
-            section: "Coredump".to_owned(),
-            key: key.to_owned(),
-            value: value.to_owned(),
-        };
-        let undo = applied(plan("ProcessSizeMax", "0")).expect("broken");
-        assert_eq!(in_effect("ProcessSizeMax"), Some("1".to_owned()));
-        assert_eq!(in_effect("Storage"), Some("none".to_owned()));
-        // One broken already is never written over.
-        let why = applied(plan("Storage", "none"))
-            .map(|_| ())
-            .expect_err("there already");
-        assert!(
-            why.ends_with("zz-atomos-broken.conf is there already"),
-            "{why}"
-        );
-        undo.apply().expect("mended");
-        assert_eq!(in_effect("ProcessSizeMax"), Some("0".to_owned()));
-        let undo = applied(plan("Storage", "none")).expect("broken");
-        assert_eq!(in_effect("Storage"), Some("atomos-broken".to_owned()));
-        undo.apply().expect("mended");
-        // Where nothing can be written: no breaker, and why.
-        let blocked = scratch("blocked");
-        std::fs::write(blocked.path().join("run"), "a file").expect("written");
-        let why = applied(ByItsKind::DroppedIn {
-            root: blocked.path().to_owned(),
-            file: "systemd/coredump.conf".to_owned(),
-            section: "Coredump".to_owned(),
-            key: "Storage".to_owned(),
-            value: "none".to_owned(),
-        })
-        .map(|_| ())
-        .expect_err("no directory");
-        assert!(why.contains("could not be written"), "{why}");
-    }
-
-    #[test]
     fn a_kernel_setting_is_given_another_value_on_its_last_match_and_given_back() {
         // Requirement: a kernel setting's claim is broken as its kind is
         // (docs/boot/testd.md, "How each claim is broken"), on the last
@@ -1604,6 +1490,45 @@ mod tests {
         let why = set_otherwise(root.path(), "held", "0", true)
             .map(|_| ())
             .expect_err("not readable");
+        assert!(why.starts_with("reading "), "{why}");
+    }
+
+    #[test]
+    fn a_crash_s_claim_is_broken_by_the_pattern_handing_crashes_to_the_daemon_and_given_back() {
+        // Requirement (crashsecrets): the claim that a crash leaves no secret
+        // in the journal is broken as its kind is (docs/boot/testd.md, "How
+        // each claim is broken"): the kernel hands its crashes to the
+        // daemon's `crash-disclosed`, which says them as systemd-coredump
+        // does, and is given its pattern back. Technique: a tree standing
+        // for /proc/sys. Oracle: the pattern's file.
+        assert_eq!(
+            by_its_kind("crash-said", &[]),
+            Ok(ByItsKind::Disclosing {
+                root: PathBuf::from("/proc/sys"),
+            })
+        );
+        let root = scratch("crash");
+        let pattern = root.path().join("kernel/core_pattern");
+        std::fs::create_dir_all(root.path().join("kernel")).expect("made");
+        let handler = "|/usr/lib/atomos/atomos-crash-handler %P %I %s %u %F\n";
+        std::fs::write(&pattern, handler).expect("written");
+        let undo = applied(ByItsKind::Disclosing {
+            root: root.path().to_owned(),
+        })
+        .expect("broken");
+        let program = std::env::current_exe().expect("the test's program");
+        assert_eq!(
+            std::fs::read_to_string(&pattern).expect("read"),
+            format!("|{} crash-disclosed %P\n", program.display())
+        );
+        undo.apply().expect("mended");
+        assert_eq!(std::fs::read_to_string(&pattern).expect("read"), handler);
+        // No pattern to give back: no breaker, and why.
+        let why = applied(ByItsKind::Disclosing {
+            root: root.path().join("none"),
+        })
+        .map(|_| ())
+        .expect_err("nothing to break");
         assert!(why.starts_with("reading "), "{why}");
     }
 

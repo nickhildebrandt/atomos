@@ -45,6 +45,7 @@ nogroup:x:65534:
 atomos-time:x:823:
 atomos-time-serve:x:382:
 atomos-feeds:x:149:
+atomos-crash:x:641:
 atomos-ingress:x:487:
 == /etc/gshadow  file, 0640, 0:42
 root:*::
@@ -58,6 +59,7 @@ nogroup:*::
 atomos-time:!::
 atomos-time-serve:!::
 atomos-feeds:!::
+atomos-crash:!::
 atomos-ingress:!::
 == /etc/passwd  file, 0644, 0:0
 root:x:0:0:root:/root:/bin/bash
@@ -67,6 +69,7 @@ nobody:x:65534:65534:nobody:/nonexistent:/usr/sbin/nologin
 atomos-time:x:823:823:atomos-time:/nonexistent:/usr/sbin/nologin
 atomos-time-serve:x:382:382:atomos-time-serve:/nonexistent:/usr/sbin/nologin
 atomos-feeds:x:149:149:atomos-feeds:/nonexistent:/usr/sbin/nologin
+atomos-crash:x:641:641:atomos-crash:/nonexistent:/usr/sbin/nologin
 atomos-ingress:x:487:487:atomos-ingress:/nonexistent:/usr/sbin/nologin
 == /etc/shadow  file, 0640, 0:42
 root:*:20714:0:99999:7:::
@@ -76,6 +79,7 @@ nobody:*:20714:0:99999:7:::
 atomos-time:!:::::::
 atomos-time-serve:!:::::::
 atomos-feeds:!:::::::
+atomos-crash:!:::::::
 atomos-ingress:!:::::::
 == /etc/systemd/system/atomos-feeds-load.path  file, 0644, 0:0
 # Written by atomos: what starts atomos-feeds-load.

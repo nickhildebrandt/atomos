@@ -76,6 +76,7 @@ atomos-thin:x:180:
 atomos-restore:x:944:
 atomos-receive-1:x:921:
 atomos-backup:x:578:
+atomos-crash:x:641:
 atomos-ingress:x:487:
 == /etc/gshadow  file, 0640, 0:42
 root:*::
@@ -92,6 +93,7 @@ atomos-thin:!::
 atomos-restore:!::
 atomos-receive-1:!::
 atomos-backup:!::
+atomos-crash:!::
 atomos-ingress:!::
 == /etc/passwd  file, 0644, 0:0
 root:x:0:0:root:/root:/bin/bash
@@ -104,6 +106,7 @@ atomos-thin:x:180:180:atomos-thin:/nonexistent:/usr/sbin/nologin
 atomos-restore:x:944:944:atomos-restore:/nonexistent:/usr/sbin/nologin
 atomos-receive-1:x:921:921:atomos-receive-1:/nonexistent:/usr/sbin/nologin
 atomos-backup:x:578:578:atomos-backup:/nonexistent:/usr/lib/atomos/send-a-backup
+atomos-crash:x:641:641:atomos-crash:/nonexistent:/usr/sbin/nologin
 atomos-ingress:x:487:487:atomos-ingress:/nonexistent:/usr/sbin/nologin
 == /etc/shadow  file, 0640, 0:42
 root:*:20714:0:99999:7:::
@@ -116,6 +119,7 @@ atomos-thin:!:::::::
 atomos-restore:!:::::::
 atomos-receive-1:!:::::::
 atomos-backup:!:::::::
+atomos-crash:!:::::::
 atomos-ingress:!:::::::
 == /etc/systemd/system/atomos-backup-delegation.service  file, 0644, 0:0
 # Written by atomos: the atomos-backup-delegation service.

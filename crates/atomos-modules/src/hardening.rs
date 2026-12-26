@@ -79,11 +79,9 @@
 use std::fmt::Write as _;
 
 use atomos_config::expectations::{
-    ADMISSION_UNIT, CORE_DUMP_SETTINGS, CORE_DUMP_SETTINGS_CONTENTS, GRAPHICS_DEVICE_RULES,
-    HARDENING_DROP_IN, OPENING_UNIT, UDISKS_MOUNT_OPTIONS, USB_HOLDING, graphics_device_rules,
-    udisks_mount_options,
+    ADMISSION_UNIT, CORE_PIPE_LIMIT, CRASH_ACCOUNT, CRASH_HANDLER, GRAPHICS_DEVICE_RULES,
+    OPENING_UNIT, UDISKS_MOUNT_OPTIONS, USB_HOLDING, graphics_device_rules, udisks_mount_options,
 };
-use atomos_config::layers::Layer;
 use atomos_config::schema::Config;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
@@ -91,9 +89,13 @@ use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Module, ModuleId, Runs};
 use atomos_modulekit::step::Step;
 
-use crate::apt::{self, Request};
 use crate::systemd::{self, Kind, Network, Restart, Root, Service, Shown, Stopped, User};
 use crate::systemfile::{self, SystemFile};
+
+/// The input that tells the module's steps apart, and the account step's
+/// value of it.
+const PART: &str = "part";
+const ACCOUNT_PART: &str = "account";
 
 /// The name the configuration and the build log use.
 pub const ID: ModuleId = ModuleId::new("hardening");
@@ -101,44 +103,6 @@ pub const ID: ModuleId = ModuleId::new("hardening");
 /// Where the settings go. The number puts them after a distribution's own,
 /// which is where a system's own answer belongs.
 const SYSCTL: &str = "/etc/sysctl.d/90-atomos.conf";
-
-/// systemd's own handler of a program that crashes, `systemd-coredump`: the
-/// kernel hands it every crash
-/// ([`CRASH_HANDLER`](atomos_config::expectations::CRASH_HANDLER), its package's
-/// `50-coredump.conf`), and it says each in the journal -- the program, its
-/// user, its signal -- and keeps no copy of its memory, as
-/// [`CORE_DUMP_SETTINGS`] tells it. Which other fields its journal entry
-/// carries is not yet proven (crashsecrets).
-const CRASH_HANDLER_PACKAGE: &str = "systemd-coredump";
-
-/// The service the kernel's helper hands each crash to, over its socket:
-/// a package's, run as root for the seconds a crash takes, laid under the
-/// baseline here as every packaged daemon is (Q-091).
-const CRASH_HANDLER_SERVICE: systemd::Daemon<'static> = systemd::Daemon {
-    unit: "systemd-coredump@.service",
-    // What looks after the machine: a crash of any service, the base's
-    // among them, said in the journal (decision 0152).
-    layer: Layer::Agent,
-    because: &[
-        "systemd-coredump takes a crash from the kernel's helper over its socket, says it in",
-        "the journal and keeps no core (Storage=none, ProcessSizeMax=0). It speaks only over",
-        "local sockets, opens no device, and keeps of root's power what dropping to the",
-        "crashed program's user takes, as it does before it says the crash: its user and",
-        "group, and its own bounding set emptied (measured by a crash in QEMU, 2026-12-25).",
-    ],
-    families: &["AF_UNIX"],
-    capabilities: &[
-        systemd::Capability::SwitchUser,
-        systemd::Capability::DropCapabilities,
-    ],
-    writes: &[],
-    runtime: None,
-    state: None,
-    configuration_mode: None,
-    devices: &[],
-    system_calls: &[],
-    lifted: &[],
-};
 
 /// What every image gets, whatever it is for.
 ///
@@ -199,14 +163,20 @@ const ALWAYS: &[(&str, &str)] = &[
     // Only a process with the right to may trace another (Yama's mode 2): a
     // service that is taken over cannot read the memory of the next one.
     ("kernel.yama.ptrace_scope", "2"),
-    // A program that crashes leaves no copy of its memory behind: not a core
-    // file beside it -- a file of its own (§12d), with whatever secret it
-    // held -- and not one of a program that changed its user. The kernel
-    // hands every crash to systemd's handler, as its package says
-    // (`50-coredump.conf`), which says it in the journal and keeps no copy
-    // of its memory ([`CORE_DUMP_SETTINGS`]); and of a program that changed its user it
-    // hands nothing at all -- read after that file, which says `2`.
+    // A program that crashes leaves no copy of its memory behind -- not a
+    // core file beside it, a file of its own (§12d) with whatever secret it
+    // held -- and its crash is said without its secrets: the kernel hands
+    // every crash through a pipe to atomos's own handler, which reads none
+    // of the process's memory, environment, arguments or files
+    // ([`CRASH_HANDLER`]); holds each crashed process until the handler has
+    // read it, sixteen at once ([`CORE_PIPE_LIMIT`]); hands it nothing of a
+    // program that changed its user; and says nothing of a crash in its own
+    // line, which would show bytes of the memory beside the instruction and
+    // the thread's name the program chose.
+    ("kernel.core_pattern", CRASH_HANDLER),
+    ("kernel.core_pipe_limit", CORE_PIPE_LIMIT),
     ("fs.suid_dumpable", "0"),
+    ("debug.exception-trace", "0"),
     // What the Kernel Self-Protection Project recommends and nothing here
     // uses: no line discipline loaded for an account that asks, no other
     // kernel started with kexec, no magic SysRq keys -- the rescue shell is
@@ -249,15 +219,22 @@ impl Module for Hardening {
     fn after(&self) -> &'static [ModuleId] {
         // The units of the USB admission service are written by the unit
         // module's code, which is registered before this one.
-        &[systemfile::ID, apt::ID, systemd::ID]
+        &[systemfile::ID, systemd::ID]
     }
 
-    /// `atomos-hotplug`, root's alone to run: its units are root's.
+    /// `atomos-hotplug`, root's alone to run: its units are root's; and
+    /// `atomos-crash-handler`, which the kernel alone starts, as root.
     fn programs(&self) -> &'static [Runs] {
-        &[Runs {
-            program: &atomos_programs::HOTPLUG,
-            mode: 0o700,
-        }]
+        &[
+            Runs {
+                program: &atomos_programs::HOTPLUG,
+                mode: 0o700,
+            },
+            Runs {
+                program: &atomos_programs::CRASH_HANDLER,
+                mode: 0o700,
+            },
+        ]
     }
 
     /// Every image: its units start where the kernel holds new USB devices.
@@ -282,32 +259,36 @@ impl Module for Hardening {
         // with a desktop session (decision 0310: every other is locked).
         let seated = config.desktop.is_some();
 
-        let step = apt::installing(
-            Step::new(
-                ID,
-                if routes {
-                    "Harden kernel settings, and enable IP forwarding"
-                } else {
-                    "Harden kernel settings"
-                },
-                crate::limits::INSTALLS,
-            ),
-            [CRASH_HANDLER_PACKAGE],
+        let step = Step::new(
+            ID,
+            if routes {
+                "Harden kernel settings, and enable IP forwarding"
+            } else {
+                "Harden kernel settings"
+            },
+            crate::limits::WRITES,
         )
         .writes(Place::path(SYSCTL))
-        .writes(Place::path(CORE_DUMP_SETTINGS))
-        .writes(Place::path(format!(
-            "{}/{}.d/{HARDENING_DROP_IN}",
-            systemd::DIRECTORY,
-            CRASH_HANDLER_SERVICE.unit
-        )))
         .writes(Place::path(UDISKS_MOUNT_OPTIONS))
         .writes(Place::path(GRAPHICS_DEVICE_RULES));
         let step = systemd::written_by(&admission(seated))
             .into_iter()
             .chain(systemd::written_by(&opening()))
             .fold(step, Step::writes);
+        // The crash handler's own account, which it becomes before it
+        // parses anything a crashed process's user wrote: a step of its
+        // own, the four account files read to choose its ids and written
+        // with its lines.
+        let account = crate::account::DATABASES.iter().fold(
+            Step::new(
+                ID,
+                "Make the crash handler's own account",
+                crate::limits::WRITES,
+            ),
+            |step, file| step.reads(Place::path(file)).writes(Place::path(file)),
+        );
         Ok(vec![
+            account.with(PART, ACCOUNT_PART),
             step.with("forwards", routes.to_string())
                 .with("cluster", cluster.join("\n"))
                 .with("seated", seated.to_string()),
@@ -316,6 +297,10 @@ impl Module for Hardening {
 
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
         let image = &mut *build.image;
+        if step.inputs.get(PART).map(String::as_str) == Some(ACCOUNT_PART) {
+            crate::account::install(image, &crate::account::Account::service(CRASH_ACCOUNT))?;
+            return Ok(());
+        }
 
         let Some(forwards) = step.inputs.get("forwards") else {
             return Err(Error::Unsupported {
@@ -356,16 +341,6 @@ impl Module for Hardening {
             },
         )?;
 
-        systemfile::install(
-            image,
-            &SystemFile {
-                path: CORE_DUMP_SETTINGS.to_owned(),
-                contents: CORE_DUMP_SETTINGS_CONTENTS.to_owned(),
-                because: "§12: a crash leaves no copy of its memory, and is said in the journal"
-                    .to_owned(),
-            },
-        )?;
-
         // The text the claim holds the machine to, its header in it.
         systemfile::install_value(
             image,
@@ -392,9 +367,7 @@ impl Module for Hardening {
             .get("seated")
             .is_some_and(|seated| seated == "true");
         systemd::install(image, ID, &admission(seated))?;
-        systemd::install(image, ID, &opening())?;
-        apt::install(build, &Request::of([CRASH_HANDLER_PACKAGE])?)?;
-        systemd::harden(build.image, &CRASH_HANDLER_SERVICE)
+        systemd::install(image, ID, &opening())
     }
 }
 

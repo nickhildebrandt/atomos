@@ -21,6 +21,10 @@ atomos-brake = { workspace = true }
 # 0154, roadmap M3.114): the entries are raised here, as that leaf's type,
 # which `atomos-output` says them as.
 atomos-catalogue = { workspace = true }
+# The kernel's pattern a crash is handed to atomos's crash handler by
+# (crashsecrets, measurement 0410): its words defined once, beside the
+# reader of them, which the hardening expectations hold every machine to.
+atomos-crash-handler = { workspace = true }
 # The digest an account's id is derived from (Q-125), and the one list of
 # groups every TLS client of atomos's offers, which the scripts a machine
 # asks the others with are held to (decision 0066): the policy's (decision
