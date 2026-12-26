@@ -472,14 +472,18 @@ fn a_desktop_machine_keeps_its_person_s_session_when_logins_fill_its_memory() {
     // whose apps are in memory, as the person meets it after every start.
     let DesktopMachine {
         machine: mut attacked,
+        port: attacked_port,
         key,
         told,
-        ..
     } = a_desktop_machine_attacked(&at).session();
     let said = plain(told.said());
     it_handed_over(&said);
     every_attack_made(&said);
     every_claim_it_makes_about_itself(&said, &[], 30);
+    let root = at.join("keys/ssh-root");
+    // The round that kills the workload is the attack round's: asked again
+    // where the start asked it.
+    the_holder_follows_the_session_s_asked_stop(&mut attacked, attacked_port, &root);
     attacked
         .power_off(Timeout::Boot.duration())
         .unwrap_or_else(|why| panic!("{why}"));
@@ -510,17 +514,17 @@ fn a_desktop_machine_keeps_its_person_s_session_when_logins_fill_its_memory() {
         );
     }
     every_claim_it_makes_about_itself(&said, &[], 30);
-    let root = at.join("keys/ssh-root");
     a_machine_at_rest_has_swapped_none_of_its_session(&machine, port, (&key, &root));
     a_login_that_fills_memory_leaves_the_session(&machine, port, (&key, &root));
     a_second_account_meets_its_own_bound(&machine, port, (&key, &root));
     a_program_of_the_session_meets_the_logins_bound(&machine, port, (&key, &root));
-    the_holder_follows_the_session_s_asked_stop(&mut machine, port, &root);
+    let again = plain(&machine.ask_again(Timeout::Scenario.duration()));
+    every_claim_it_makes_about_itself(&again, &[], 30);
 }
 
-/// The round asked again on `machine` (root's key at `root`): the console's
-/// holder ends by the session's stop that the round asks for, and is never
-/// killed.
+/// The attack round asked again on `machine`, a start that asked it
+/// (root's key at `root`): the console's holder ends by the session's stop
+/// that the round asks for, and is never killed.
 fn the_holder_follows_the_session_s_asked_stop(machine: &mut Machine, port: u16, root: &Path) {
     // The round asked again kills the workload whole and stops it
     // (`layers:lower_layers_serve`, decision 0152), the person's session
