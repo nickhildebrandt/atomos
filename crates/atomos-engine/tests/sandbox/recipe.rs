@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 
 use atomos_engine::sandbox::{self, SENTINEL, Sandbox};
 use atomos_modulekit::facility::{Declared, Recipe, Source};
-use atomos_modulekit::rootfs::{Content, Owner, Rootfs};
+use atomos_modulekit::rootfs::{Content, Entry, Owner, Rootfs};
 
 use super::{directories, path_only, pool_of, recipe_built, sandbox_in, shell, with_a_shell};
 
@@ -535,4 +535,61 @@ pub(super) fn left_behind_under_no_new_privs(work: &Path) {
     );
     drop(next);
     assert!(directories(work).is_empty(), "nothing left");
+}
+
+/// M24.6, a recipe of the closed list built in this sandbox by its own
+/// commands and variables -- the XDP program's, `env -C /build clang-<n>
+/// ... -o /out/<object>` -- as the facility's door hands them over: what its
+/// program writes to the output comes back, and a program that fails is
+/// refused, its failure named (requirement M24.6, a recipe built through the
+/// module interface; oracle: the output, and the refusal naming the
+/// program's failure). The door's own lines -- the holder named in the log,
+/// the engine's `Sandbox::build` for a grant -- take a grant only the
+/// module kit makes, which no test outside it reaches.
+pub(super) fn a_shipped_recipe_builds_by_its_own_commands(work: &Path) {
+    let recipe =
+        atomos_modulekit::recipes::Recipe::XdpIngress(atomos_modulekit::recipes::XdpIngress {
+            compiler: "clang-19",
+            source: "s.c",
+            object: "s.o",
+        });
+    let (commands, variables) = (recipe.commands().expect("its commands"), recipe.variables());
+    // Its environment: a shell, `env` taking `-C` as coreutils' does, and a
+    // compiler that writes what it is given to its last argument, the
+    // object -- or fails.
+    let root = |compiler: &str| {
+        let mut root = with_a_shell();
+        root.put(
+            "/usr/bin/env",
+            Entry::file("#!/bin/sh\ncd \"$2\" && shift 2 && exec \"$@\"\n", 0o755),
+        )
+        .expect("written");
+        root.put("/usr/bin/clang-19", Entry::file(compiler, 0o755))
+            .expect("written");
+        root
+    };
+    let built_with = |compiler: &str| {
+        let root = root(compiler);
+        let declared = BTreeMap::new();
+        let over = Recipe {
+            root: &root,
+            sources: &[Source {
+                name: "s.c",
+                contents: b"int x;\n",
+            }],
+            declared: &declared,
+        };
+        sandbox_in(work).build(&over, &commands, &variables)
+    };
+    let built = built_with("#!/bin/sh\nfor last; do :; done\ncat s.c > \"$last\"\n")
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert_eq!(built.read("/s.o"), Some(&b"int x;\n"[..]));
+    let Err(error) = built_with("#!/bin/sh\nexit 3\n") else {
+        panic!("a recipe whose program failed was built");
+    };
+    let said = atomos_error::said(&error);
+    assert!(
+        said.contains("clang-19") && said.contains("exit status: 3"),
+        "{said}"
+    );
 }
