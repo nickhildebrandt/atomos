@@ -628,8 +628,11 @@ impl Document {
 
     /// Reads the document: from its draft where one exists, else from its
     /// file, in `charset` where a person chose one, else in the encoding
-    /// GtkSourceView detects; else leaves it empty. `syntax` is the language
-    /// a person chose for it before, which the session remembers.
+    /// GtkSourceView detects; else leaves its text as it is. `syntax` is the
+    /// language a person chose for it before, which the session remembers.
+    /// Text a read leaves in a document without a file -- typed while the
+    /// read looked for a draft that is not there -- is held nowhere else,
+    /// and due its draft once the read ends, as standard input's is.
     ///
     /// # Errors
     ///
@@ -649,9 +652,9 @@ impl Document {
         if let Err(error) = &result {
             self.track(error);
         }
-        self.read_ended(false);
+        self.read_ended(result.as_ref().is_ok_and(|(_, unwritten)| *unwritten));
         self.unmark_busy();
-        result
+        result.map(|(loaded, _)| loaded)
     }
 
     /// Reads the document again from its file, in `charset` where given,
@@ -686,12 +689,14 @@ impl Document {
         result
     }
 
-    /// The reading of [`Self::load`].
+    /// The reading of [`Self::load`]: what it found, and whether the text it
+    /// leaves is held nowhere else -- a document without a file whose draft
+    /// is not there keeps the text it had, typed in while the read looked.
     async fn read(
         &self,
         syntax: Option<&SessionLanguage>,
         charset: Option<&str>,
-    ) -> Result<Loaded, glib::Error> {
+    ) -> Result<(Loaded, bool), glib::Error> {
         let draft = self.draft_file();
         let draft_exists = draft
             .query_info_future(
@@ -724,8 +729,9 @@ impl Document {
         self.imp().quiet.set(true);
         self.select_range(&start, &start);
         self.imp().quiet.set(false);
+        let unwritten = !draft_exists && self.is_draft() && self.char_count() > 0;
         if !draft_exists {
-            self.set_modified(self.is_draft() && self.char_count() > 0);
+            self.set_modified(unwritten);
         }
         let manager = sourceview5::LanguageManager::default();
         // The language is decided anew: none an earlier read set aside.
@@ -742,7 +748,7 @@ impl Document {
             _ => self.guess_language(loaded.content_type.as_deref()),
         }
         self.weigh();
-        Ok(loaded)
+        Ok((loaded, unwritten))
     }
 
     /// Reads the document's file -- in `charset` where given, else through

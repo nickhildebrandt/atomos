@@ -22,7 +22,7 @@ use std::str::FromStr as _;
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::picture;
-use atomos_desktop_testkit::wait::{completed, ran_for};
+use atomos_desktop_testkit::wait::{completed, ran_for, until_undrained};
 use atomos_text_editor::application::Windows;
 use atomos_text_editor::document::Document;
 use atomos_text_editor::messages;
@@ -162,6 +162,10 @@ fn reading_tests() -> Vec<Test> {
             typed_while_reading,
         ),
         Test::new(
+            "text_typed_while_a_page_finds_no_draft_is_drafted_once_the_read_ends",
+            typed_while_no_draft_is_found,
+        ),
+        Test::new(
             "a_read_begun_as_a_draft_is_written_is_not_drafted",
             read_begun_while_drafting,
         ),
@@ -200,6 +204,8 @@ const SECOND_DRAFT: &str = "88888888-8888-4888-8888-888888888888";
 const ORPHAN_DRAFT: &str = "99999999-9999-4999-8999-999999999999";
 /// A draft of a file, listed by the session.
 const FILE_DRAFT: &str = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+/// A draft the open popover names whose file is not there.
+const GONE_DRAFT: &str = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 
 /// What a session file that is no JSON holds.
 const BROKEN: &[u8] = b"{ broken";
@@ -2092,6 +2098,36 @@ fn typed_while_reading() {
     fresh_settings();
 }
 
+/// Text a person types into a draft's page while its read looks for the
+/// draft, which is not there, is drafted once the read ends: the read
+/// leaves it as it is, held nowhere else, and its changes wrote no draft
+/// meanwhile. The text is typed between the read's start and its end: the
+/// main loop is turned until the read has begun and no further, so that
+/// the answer of a thread whether the draft is there is not dispatched
+/// before it (the flakes stage's row 7, 2026-12-25: a test's text typed
+/// there was never drafted).
+fn typed_while_no_draft_is_found() {
+    quick_drafts();
+    let scratch = scratch();
+    let kept = scratch.path().join("kept");
+    let windows = own(&kept, true, false);
+    windows.activate();
+    until("the session started", || windows.list().len() == 1);
+    windows.open_recent(&newest(&windows), &Recent::draft(GONE_DRAFT, "Gone"));
+    let document = of_draft(&windows, GONE_DRAFT).unwrap_or_else(|| panic!("no page"));
+    until_undrained("the read begun", || document.loading());
+    document.begin_user_action();
+    document.insert_at_cursor("typed");
+    document.end_user_action();
+    until("the read ended", || !document.busy());
+    let draft = kept.join(model::DRAFTS_DIRECTORY).join(GONE_DRAFT);
+    until("the draft with the text typed", || {
+        std::fs::read_to_string(&draft).is_ok_and(|text| text.contains("typed"))
+    });
+    session_ended(&windows);
+    fresh_settings();
+}
+
 /// A read begun as a draft is written -- by a handler of the write's
 /// `save` signal, the read going on while the draft's folder is made --
 /// writes no draft: the text it reads in is no draft, and its end asks for
@@ -2546,6 +2582,12 @@ fn privacy() {
     until("the session started", || windows.list().len() == 1);
     let window = newest(&windows);
     windows.open(&window, &gio::File::for_path(&file), None);
+    // Closed once read: the history is visited as the file opens, and the
+    // write that the blank page it replaces queues as it closes carries it
+    // a moment later, read or not. A page closed while its text comes in is
+    // modified, and its close asks rather than closes (stage 2's coverage,
+    // 2026-12-25: the page stayed, and the open popover listed no file).
+    until("the file read", || read_file(&windows, &file).is_some());
     until("the history written", || {
         read_state(&kept).is_some_and(|state| state.history.get(&uri(&file)).is_some())
     });
