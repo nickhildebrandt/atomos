@@ -686,6 +686,22 @@ mod tests {
             "{}",
             atomos_error::said(&symbol)
         );
+        // Nor may one be held to a Go module's entry, which a go build's
+        // set alone is.
+        let module = refused(changed(
+            "      - with: build-sysroot\n        value: /sysroot\n",
+            "      - set: build-sysroot\n        value: /sysroot\n        module: {version: example.org/m}\n",
+        ));
+        assert!(
+            matches!(&module, Unplanned::Switch { pass: 8, .. }),
+            "{module:?}"
+        );
+        assert!(
+            atomos_error::said(&module)
+                .contains("build-sysroot: a module's version or replacement"),
+            "{}",
+            atomos_error::said(&module)
+        );
         let unshipped = refused(LINE.replace("place: destination", "place: sysroot"));
         assert_eq!(unshipped, Unplanned::NothingShipped);
         assert!(atomos_error::said(&unshipped).contains("destination"));

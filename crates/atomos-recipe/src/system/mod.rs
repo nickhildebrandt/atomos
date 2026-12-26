@@ -1452,9 +1452,11 @@ impl Build {
                 module: None,
             })?);
         }
-        if let Some(place) = self.switches_mut() {
-            *place = given;
-        }
+        // Put back in the place taken from: found again, as `planned` read
+        // the build.
+        self.switches_mut()
+            .into_iter()
+            .for_each(|place| std::mem::swap(place, &mut given));
         Ok(())
     }
 
