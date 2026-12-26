@@ -799,34 +799,42 @@ messages! {
         finding: None,
     };
 
-    /// A root of the machine's certificates ends soon.
+    /// An authority the machine's certificates are issued from ends soon.
     KEYRING_ROOT_ENDING = Message {
         id: 0x9832_9fae_6fe9_4163_a578_d328_d668_1768,
         name: "keyring-root-ending",
-        subject: "A root of the machine's certificates ends soon",
-        explanation: "The internal CA's root, or a router pair's authority, ends within \
-                      two months: the entry names it, the day and how many days are \
-                      left, and is said every day until another is made. What is issued \
-                      from it ends with it, and nothing issued again outlives it.",
-        remedy: "Make another as the entry says -- `atomos vault rotate` and the \
-                 entry's name where the configuration is -- build the images with it, \
-                 and give every device that trusts the old one the new one, before the \
-                 day the entry names.",
+        subject: "An authority of the machine's certificates ends soon",
+        explanation: "The project's certificate authority for this machine -- the issuing \
+                      intermediate its vault holds -- ends within a month, or a router \
+                      pair's authority within two: the entry names which, the day it ends \
+                      and how many days are left, and is said every day until another is \
+                      there. What is issued from it ends with it, and nothing issued again \
+                      outlives it.",
+        remedy: "For this machine's authority, build the machine where the project's \
+                 vault is -- the build issues another -- and update the machine with that \
+                 build before the day the entry names; where the project's CA root ends \
+                 with it, `atomos key rotate ca-root` there first. For a router pair's, \
+                 `atomos key rotate pair-authority --of` and the entry's name where the \
+                 configuration is, then build and update both members with it.",
         finding: None,
     };
 
-    /// A root of the machine's certificates has ended.
+    /// An authority the machine's certificates are issued from has ended.
     KEYRING_ROOT_ENDED = Message {
         id: 0xd851_74f0_01c8_4fcf_aa57_13fc_2ff3_a68a,
         name: "keyring-root-ended",
-        subject: "A root of the machine's certificates has ended",
-        explanation: "The internal CA's root, or a router pair's authority, ended on the \
-                      day the entry names: no device trusts what is served with the \
-                      internal CA's certificates, or neither member of the router pair \
-                      takes the other's. Said every day until another is made.",
-        remedy: "Make another as the entry says -- `atomos vault rotate` and the \
-                 entry's name where the configuration is -- build the images with it, \
-                 and give every device that trusted the old one the new one.",
+        subject: "An authority of the machine's certificates has ended",
+        explanation: "The project's certificate authority for this machine -- the issuing \
+                      intermediate its vault holds -- or a router pair's authority ended on \
+                      the day the entry names: no device takes what this machine serves \
+                      with the certificates it issued, or neither member of the router pair \
+                      takes the other's. Said every day until another is there.",
+        remedy: "For this machine's authority, build the machine where the project's \
+                 vault is -- the build issues another -- and update the machine with that \
+                 build; where the project's CA root has ended too, `atomos key rotate \
+                 ca-root` there first. For a router pair's, `atomos key rotate \
+                 pair-authority --of` and the entry's name where the configuration is, \
+                 then build and update both members with it.",
         finding: None,
     };
 

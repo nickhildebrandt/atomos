@@ -212,7 +212,7 @@ fn atomos_test_boots_a_project_s_machines_beside_each_other() {
     // project's vault and said in its summary; found by the second (M3.5).
     assert_eq!(said.matches("Made by this build").count(), 1, "{said}");
     assert!(
-        said.contains("the internal CA's root, made now: in"),
+        said.contains("the project's CA root, made now: in"),
         "{said}"
     );
     for (claim, times) in [

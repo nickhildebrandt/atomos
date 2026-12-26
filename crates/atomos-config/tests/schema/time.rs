@@ -38,7 +38,7 @@ fn a_clock_served_over_nts_names_the_internal_ca_s_root_at_the_network_it_serves
         .iter()
         .map(|reference| (reference.field, &*reference.entry))
         .collect();
-    assert_eq!(named, [("networks.role", "ca_root")]);
+    assert_eq!(named, [("networks.role", "ca_issuing_gw")]);
 }
 
 #[test]

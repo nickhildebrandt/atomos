@@ -51,6 +51,10 @@ atomos-namespace = { workspace = true }
 # a socket named by its pidfd, its control group read, and the process
 # still there after (decision 0216, amended 2026-12-22).
 atomos-peer = { workspace = true }
+# The CA's authorities the vault holds: the machine's issuing intermediate
+# and a router pair's authority, issued from at every start (Q-485,
+# decision 0128).
+atomos-pki = { workspace = true }
 # The one rule's numbers a refused PPPoE session is dialled again by
 # (quirk Q-11), the PPPoE client's too, by which it paces NetworkManager's
 # dials until atomos's own network manager replaces it (decision 0032,
@@ -89,8 +93,8 @@ serde = { features = ["derive"], workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
-# How long before the root ends the claim `trust:root_lasts` fails, which the
-# watch says too: one number, held to by tests/watch.rs.
+# The vault's places the image's units name, which the keyring's own are
+# held to (decision 0258).
 atomos-config = { workspace = true }
 # The crashes of a power cut, injected before each step of the device
 # vault's one writer (CONTRIBUTING.md §5d rule 52): tests/faults.rs.
