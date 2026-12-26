@@ -25,15 +25,18 @@
 //! of its own waits for (`waitid(2)`) and hands on at once.
 //!
 //! **The deadline.** Each program to its own, from its own start: the
-//! CI's rule over its runs in the tree's history, its step's where it
-//! never ran there ([`Measured::deadline`]). Past it, its group is asked to
+//! CI's rule over its runs in the tree's history; where it never ran there,
+//! half an hour, or three times the most its passing runs on the machine
+//! took, in any tree and tier, where that is more, and never past its
+//! step's ([`Measured::deadline`], roadmap M0.465). Past it, its group is asked to
 //! end and ended a [`crate::process::GRACE`] later, and it counts as hung.
 //! Before that first signal, what each of its processes and threads was
 //! doing and the last lines it had said are read ([`crate::stacks`]), and
 //! kept after its output in its step's `.ran`; the grace counts from after.
-//! The machine's history orders and admits; only the tree's decides a
-//! verdict, which another tree's runs of a program of the same name -- a
-//! test split, or hung, on another branch -- never move.
+//! The machine's history orders and admits; only the tree's shortens a
+//! deadline, which another tree's runs of a program of the same name -- a
+//! test split, or hung, on another branch -- never do: they only lengthen
+//! the half hour of a program the tree never ran.
 //!
 //! **What it writes.** For each step, `<results>/<step>.ran` -- what each
 //! program said, in the order cargo started them, after the line cargo
@@ -47,7 +50,9 @@
 //! of its programs never started, and the log of the first program that ran
 //! past its deadline, or else of the one a signal cut short that had run
 //! longest ([`cut_short_longest`]); `-` for the seconds and the log where
-//! none did. Then each program's time and cores are kept in
+//! none did; and, on a second line where a program ran past its deadline,
+//! what that deadline was drawn from ([`Basis`]), which the step's
+//! `DEADLINE` line says. Then each program's time and cores are kept in
 //! both histories ([`super::kept`]) -- never of one cut short or not
 //! started. A history that cannot be written is said and fails nothing:
 //! times are kept for the order and the deadlines, and are no test.
@@ -75,7 +80,7 @@ use super::kept::{self, Measured};
 use super::network;
 use super::recorded::{self, Recorded};
 use super::stage::NOT_STARTED;
-use crate::deadline::{Basis, Deadline};
+use crate::deadline::{Basis, Bounds, Deadline, Timed};
 use crate::process::{Exit, Program, Started};
 use crate::stacks;
 
@@ -107,7 +112,8 @@ pub struct Setting {
     pub jobs: usize,
     /// The least deadline.
     pub floor: Duration,
-    /// The most a hang raises a deadline to.
+    /// The most a hang raises a deadline to, and the bound of a program
+    /// the tree never ran in the tier: half an hour for a test step.
     pub ceiling: Duration,
     /// The machine's history: the order and the needs.
     pub history: PathBuf,
@@ -591,12 +597,14 @@ pub fn run(setting: &Setting, steps: &[StepLine]) -> Result<u8, Error> {
             String::new()
         })
     };
-    let known = kept::measured(&read(&setting.history), &setting.tier);
+    let machine = read(&setting.history);
+    let known = kept::measured(&machine, &setting.tier);
+    let elsewhere = kept::passed_anywhere(&machine);
     let own = kept::measured(&read(&setting.times), &setting.tier);
     let cores = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
     let share = counted(shared_out(cores, setting.jobs));
     let cores = counted(cores);
-    let mut programs = planned(setting, steps, &known, &own, share)?;
+    let mut programs = planned(setting, steps, (&known, &elsewhere), &own, share)?;
     // Noted from here on, once the programs are planned: a signal before
     // ends the runner as it would end any program, before it started one
     // -- the planning's own `sha256sum` would take it for its own end.
@@ -626,11 +634,12 @@ pub fn run(setting: &Setting, steps: &[StepLine]) -> Result<u8, Error> {
 /// The programs of `steps`, each run of each recorded program as
 /// `setting`'s list says, with its need by `known`, the machine's history
 /// -- `share` where it never passed there -- and its deadline by `own`, the
-/// tree's.
+/// tree's, lengthened where the tree never ran it by `elsewhere`, its
+/// passing runs on the machine in any tier.
 fn planned(
     setting: &Setting,
     steps: &[StepLine],
-    known: &HashMap<String, Measured>,
+    (known, elsewhere): (&HashMap<String, Measured>, &HashMap<String, Vec<Timed>>),
     own: &HashMap<String, Measured>,
     share: f64,
 ) -> Result<Vec<Planned>, Error> {
@@ -693,9 +702,9 @@ fn planned(
         program.need = runs.need(share);
         program.measured = !runs.passed.is_empty();
         program.deadline = own.get(&key).unwrap_or(&empty).deadline(
-            setting.floor,
+            elsewhere.get(&key).map_or(&[], Vec::as_slice),
             steps[program.step].deadline,
-            setting.ceiling,
+            Bounds::new(setting.floor, setting.ceiling),
         );
         program.key = key;
     }
@@ -965,6 +974,11 @@ fn written<'a>(
     let deadline = late.map_or(step.deadline, |(position, _, _)| {
         programs[position].deadline.within
     });
+    // What the late program's deadline was drawn from, on a line of its
+    // own: its words are not one field.
+    let basis = late.map_or_else(String::new, |(position, _, _)| {
+        format!("{}\n", programs[position].deadline.basis)
+    });
     let write = |name: String, bytes: &[u8]| {
         let path = results.join(name);
         std::fs::write(&path, bytes).map_err(|source| Error::Written { path, source })
@@ -973,7 +987,7 @@ fn written<'a>(
     write(
         format!("{}.done", step.number),
         format!(
-            "{outcome} {:.1} {:.1} {} {:.0} {ran_for} {unstarted} {named}\n",
+            "{outcome} {:.1} {:.1} {} {:.0} {ran_for} {unstarted} {named}\n{basis}",
             took.as_secs_f64(),
             slowest.as_secs_f64(),
             programs.len(),
@@ -1467,6 +1481,39 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-CI-612. Technique: scenario. Oracle: specification.
+    /// A program past its deadline: the `.done` line names it, and a second
+    /// line says what its deadline was drawn from, which the step's
+    /// `DEADLINE` line in `ci/legacy.sh` says (roadmap M0.465).
+    #[test]
+    fn a_late_program_s_step_says_what_its_deadline_was_drawn_from() {
+        let results = tempfile::tempdir().expect("a directory of the test's own");
+        let late = State::Ended {
+            status: Status::Hung,
+            took: crate::deadline::STEP.unmeasured,
+            cores: 0.0,
+            spawned: true,
+            cut_short: false,
+            late: Some(Instant::now()),
+            ran: crate::deadline::STEP.unmeasured,
+        };
+        let programs = [Planned {
+            deadline: Deadline {
+                within: crate::deadline::STEP.unmeasured,
+                basis: Basis::Unmeasured,
+            },
+            ..ended(results.path(), 0, late)
+        }];
+        written(results.path(), &minute(), programs.iter()).expect("written");
+        assert_eq!(
+            std::fs::read_to_string(results.path().join("0.done")).expect("said"),
+            format!(
+                "hung 1800.0 1800.0 1 1800 1800.0 0 {}\nnever measured here\n",
+                results.path().join("0.0.program").display()
+            )
+        );
+    }
+
     /// A case of the comparison with 8d677ffd3b's runner: programs, their
     /// history, the machine, a signal, and what that runner did.
     #[derive(Debug, serde::Deserialize)]
@@ -1655,7 +1702,12 @@ mod tests {
         };
         written(results, &step, planned_as(case, &clock, results).iter()).expect("written");
         let read = |name: &str| std::fs::read_to_string(results.join(name)).expect("said");
+        // Its first line: the second, where a program was late, is what
+        // its deadline was drawn from, which the first runner never said.
         let mut done: Vec<String> = read("0.done")
+            .lines()
+            .next()
+            .unwrap_or_default()
             .split_whitespace()
             .map(str::to_owned)
             .collect();
