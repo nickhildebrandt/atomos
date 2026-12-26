@@ -580,6 +580,12 @@ repetitions classify and never make a red green, so §7's "never retried
 until it passes" and the rejection of retries below stand. `cargo xtask
 rerun` runs a recorded test again, 300 times for the mending.
 
+*Built 2026-12-25 (M0.435):* a test broken or flaky so is run five times
+more on the base's own build; where the base fails it of the same cause
+and that accounts for the change's failure, it is foreign -- the base's
+red, said with its evidence and both captures and counted -- and its job
+fails all the same, so that a foreign red, too, is never made green.
+
 ### 10. Verification beyond tests
 
 - **Undefined behaviour**: AddressSanitizer through the stable toolchain's
