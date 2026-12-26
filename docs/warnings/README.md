@@ -201,6 +201,7 @@ Each held entry's own impact:
 | [`account-id-displaced`](account-id-displaced.md) | medium |
 | [`account-id-held-by-the-image`](account-id-held-by-the-image.md) | medium |
 | [`location-on-google-maps-only`](location-on-google-maps-only.md) | low |
+| [`contact-named-like-a-person`](contact-named-like-a-person.md) | low |
 | [`unbuilt-tpm-staging`](unbuilt-tpm-staging.md) | high |
 | [`unbuilt-receiver`](unbuilt-receiver.md) | high |
 | [`unbuilt-telemetry`](unbuilt-telemetry.md) | low |
@@ -368,6 +369,7 @@ rather than left to answer nothing:
 | [`choice-not-written`](choice-not-written.md) | configuration sense | A choice the configuration has to make is not written | refused | -- |
 | [`finding-not-acknowledged`](finding-not-acknowledged.md) | configuration sense | A held finding is not acknowledged | refused | -- |
 | [`location-on-google-maps-only`](location-on-google-maps-only.md) | configuration sense | Google's terms allow the positions it finds on Google's maps alone | held until acknowledged | -- |
+| [`contact-named-like-a-person`](contact-named-like-a-person.md) | configuration sense | An emergency contact reads like a person's name | held until acknowledged | emergency contact, by its duty or mail address |
 | [`test-repeats-a-claim`](test-repeats-a-claim.md) | configuration sense | A test asks exactly what a claim atomos derives asks | information | -- |
 | [`retention-outlived`](retention-outlived.md) | configuration sense | A consumer reads data further back than its class keeps it | refused | -- |
 | [`unbuilt-network-sockets`](unbuilt-network-sockets.md) | not built yet | A network without a socket does not come up | operational | -- |

@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "A bill of materials held to CycloneDX's own JSON Schema: the schema as CycloneDX published it, pinned by its hashes, and the part of JSON Schema draft 7 it uses, every other keyword refused"
+description = "A bill of materials held to CycloneDX's own JSON Schema: the schema as CycloneDX published it, pinned by its hashes, and the part of JSON Schema draft 7 it uses, and the same part of 2020-12, the dialect of the release document's schema (decision 0314), every other keyword refused"
 
 [package.metadata.atomos]
 # A check only tests run, never shipped: a development dependency alone

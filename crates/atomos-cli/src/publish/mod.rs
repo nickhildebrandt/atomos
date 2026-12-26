@@ -873,7 +873,8 @@ mod tests {
             std::fs::write(
                 at.join("atomos.project.yaml"),
                 format!(
-                    "name: office\ndomain: home.arpa\nsites:\n  - name: berlin\n    timezone: \
+                    "name: office\norganisation: Example office\ntitle: The office's \
+                     machines\nlanguage: en\ndomain: home.arpa\nsites:\n  - name: berlin\n    timezone: \
                      Europe/Berlin\nnetworks:\n  - name: lan\n    range: 192.168.10.0/24\n    \
                      vlan: 10\n    internet: none\nmachines:\n  - name: gw\n    instances: \
                      one\nplane: gw\nproprietary: true\nretention:\n  security_evidence: 90d\nadministrators:\n{}",
@@ -1501,6 +1502,9 @@ mod tests {
             key: carl.public().expect("public"),
             ..project.administrators[0].clone()
         };
+        // Appended to the file's end, so the project's file ends in its
+        // `administrators`: [`Project::with_days`] writes the metadata
+        // above them, where the helper would paste it after them.
         let file = project.at.join("atomos.project.yaml");
         let listed = std::fs::read_to_string(&file).expect("the project");
         std::fs::write(&file, listed + &entry(&record, &project.key, "rollout"))

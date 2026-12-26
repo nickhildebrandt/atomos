@@ -12,6 +12,10 @@ proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: pr
 retention:
   security_evidence: 90d  # the journal, incidents, the audit: attacks surface late (BSI)
 
+organisation: Example Office
+title: The office laptop beside another system
+language: en
+
 machines:
   - name: laptop
     instances: one

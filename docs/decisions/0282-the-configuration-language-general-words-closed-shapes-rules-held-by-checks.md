@@ -487,6 +487,10 @@ M3.54's to make required, as the image file's is; M3.177 renames
 | `key_value_stores` | project | The cluster's key-value stores | |
 | `buckets` | project | The cluster's buckets | |
 | `volumes` | project | The cluster's volumes | |
+| `organisation` | project | The organisation the project is of: the first line of the release document every version comes with (Q-504) | |
+| `title` | project | The project's title in the release document (Q-504) | |
+| `language` | project | The language the release document is written in (Q-504) | |
+| `emergency_contacts` | project | Whom the release document names to reach in an emergency, by the duty they hold | |
 | `name` | site | The site's identity, its entry's first key (S-SHAPE-2) | identity |
 | `timezone` | site | The clock of the site's machines, until M3.180 makes it the installed machine's (L5) | |
 | `country` | site | The regulatory domain its radios obey: a fact of the place | |

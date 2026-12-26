@@ -428,6 +428,12 @@ entries! {
     /// 0201, the owner's P-1).
     LOCATION_ON_GOOGLE_MAPS_ONLY = "location-on-google-maps-only", Sense, Held(Low), Configuration, None,
         "Google's terms allow the positions it finds on Google's maps alone";
+    /// An emergency contact whose duty reads like a person's name -- two or
+    /// three words, each a capital and small letters (Q-504): a contact is
+    /// written by the duty it holds, and the project's history holds no
+    /// person's name (Q-489) -- once for each duty.
+    CONTACT_NAMED_LIKE_A_PERSON = "contact-named-like-a-person", Sense, Held(Low), Configuration, Some("emergency contact, by its duty or mail address"),
+        "An emergency contact reads like a person's name";
     /// A test of the project's that asks exactly what a claim atomos derives
     /// asks (Q-566: every property tested once; decision 0277 §9): a
     /// repetition, with no bearing on security, reliability or correctness.
@@ -636,8 +642,10 @@ fn answers(acknowledged: &crate::schema::acknowledge::Acknowledgement, warning: 
 
 /// The acknowledgement that names `warning`: the machine's own, or --
 /// where it is raised at a line of the project's file -- the project's;
-/// none for a finding that is not held.
-fn acknowledgement<'a>(
+/// none for a finding that is not held. The release document says who
+/// signed it and until when (decision 0314, REQ-DOCUMENT-23).
+#[must_use]
+pub fn acknowledgement<'a>(
     config: &'a crate::schema::Config,
     warning: &Warning,
 ) -> Option<&'a crate::schema::acknowledge::Acknowledgement> {

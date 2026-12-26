@@ -17,6 +17,35 @@ name: reference
 # For a human reader. Default: none.
 description: "Every field of the configuration, edition ${edition} of ${generated}, kept by ${maintainer}"
 
+# The organisation the project is of, as it names itself: the first line of
+# the release document every version comes with (Q-504, decision 0314). One
+# line of 256 characters at most. A fact only the project knows: no default,
+# and `atomos validate` asks for it in every project a person wrote.
+organisation: Example Reference Organisation
+
+# The project's title for a human reader: the release document's title. As
+# `organisation`, a fact with no default.
+title: Every field of the configuration
+
+# The organisation's language, a tag of BCP 47 (RFC 5646) -- `en`, `de-DE`,
+# `sr-Latn-RS`, `es-419` -- the language of the release document's first
+# page; not a machine's `locale`. A choice, written in every project; `en`
+# is recommended.
+language: en
+
+# Whom to reach in an emergency, each by the duty they hold and never by a
+# person's name (Q-489): the release document names them. A duty that reads
+# like one -- two or three capitalised words -- is the warning
+# contact-named-like-a-person. Default: none.
+emergency_contacts:
+  # The duty, on one line, each once. Required.
+  - duty: Network operations on call
+    # A telephone number as ITU-T E.164 writes it: `+`, 8 to 15 digits, a
+    # space allowed between groups. A phone, a mail or both.
+    phone: +49 30 5550199
+    # A mailbox, as an administrator's `mail` is written.
+    mail: noc@reference.example.com
+
 # Values looked up once, before the file is read: each `${name}` in this
 # file and in every machine's file of the project -- the whole of a value,
 # its kind kept, or a piece of text. Each is used somewhere, and a machine's

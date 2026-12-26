@@ -160,6 +160,12 @@ atomos dns why
     <NAME>
     [CONFIG]
 
+atomos doc
+
+atomos doc show
+    -p, --project <PATH>
+    --bill <BILL>...
+
 atomos doctor
     --image <IMAGE>
     --json
@@ -171,6 +177,8 @@ atomos init
     --recovery-key-file <RECOVERY_KEY_FILE>
     --proprietary <TRUE_OR_FALSE>  one of true|false
     --people <COUNT>
+    --organisation <NAME>
+    --title <TITLE>
 
 atomos install
     [CONFIG]

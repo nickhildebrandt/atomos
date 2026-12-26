@@ -383,6 +383,8 @@ A network of the VPN's own, and a sensor that reaches it — in the project:
 ```yaml
 # atomos.project.yaml
 name: office
+organisation: Example Organisation
+title: The office's machines
 domain: office.example.com
 sites:
   - name: berlin
@@ -437,6 +439,8 @@ of its clients:
 ```yaml
 # atomos.project.yaml
 name: office
+organisation: Example Organisation
+title: The office's machines
 domain: office.example.com
 sites:
   - name: berlin

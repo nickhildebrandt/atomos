@@ -150,3 +150,9 @@ workloads:
     database: wiki
     migrations: { command: [/app/bin/migrate] }
     buckets: [wiki-attachments]
+
+# The organisation the project is of, its title and its language: what
+# the release document of every version says first (Q-504).
+organisation: Example Studio
+title: The studio's network, machines and services
+language: de

@@ -28,3 +28,7 @@ plane: keeper  # where the atomos Management Plane runs, whole
 backup:
   every: 1d  # the most data a loss may cost
   keep: 90d  # how far back a restore reaches
+
+organisation: Example Bench
+title: The test bench of the fixture backup
+language: en

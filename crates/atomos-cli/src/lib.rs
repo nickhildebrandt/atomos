@@ -29,6 +29,7 @@ mod derived;
 mod device;
 mod direct;
 mod dns;
+mod doc;
 mod doctor;
 mod fetching;
 mod git_signing;

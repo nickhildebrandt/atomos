@@ -30,6 +30,28 @@ fn named_directory(name: &str) -> (tempfile::TempDir, PathBuf) {
 
 const PHRASE: &str = "a passphrase for the new project";
 
+/// The project `atomos init` made in `at`, with its organisation and its
+/// title written where init left them as comments -- facts only the person
+/// knows, which `atomos validate` asks for until they are there (Q-504).
+fn facts_written(at: &Path) {
+    let file = at.join("atomos.project.yaml");
+    let made = std::fs::read_to_string(&file).expect("made");
+    let written: String = made
+        .lines()
+        .map(|line| {
+            if line.starts_with("# organisation: ") {
+                "organisation: Example Studio\n".to_owned()
+            } else if line.starts_with("# title: ") {
+                "title: The studio's machines\n".to_owned()
+            } else {
+                format!("{line}\n")
+            }
+        })
+        .collect();
+    assert_ne!(written, made, "init leaves both as comments:\n{made}");
+    std::fs::write(&file, written).expect("written");
+}
+
 #[test]
 fn a_path_wider_than_the_summary_s_column_is_said_whole_and_read_back_whole() {
     // Without a terminal, at the hundred columns a log has: a project whose
@@ -139,7 +161,16 @@ fn a_project_made_by_init_validates_and_its_secrets_stay_out_of_git() {
         "target/\n# The private halves of the keys atomos makes.\n/atomos.project.keys/\n",
         "the keys, and not the vault, which is committed"
     );
-    // What it wrote is a project, taken from the directory as it is.
+    // What it wrote is a project, taken from the directory as it is once
+    // the person wrote the facts only they know -- and asked for them
+    // before.
+    let (ok, said) = run(&at, &["--yes", "validate"], &[]);
+    assert!(
+        !ok && said.contains("`organisation` is not written")
+            && said.contains("`title` is not written"),
+        "{said}"
+    );
+    facts_written(&at);
     let (ok, said) = run(&at, &["--yes", "validate"], &[]);
     assert!(ok && said.contains("office-gw.atomos.yaml"), "{said}");
     // A second init where there is one is refused.
@@ -332,6 +363,7 @@ fn the_project_s_consent_is_asked_and_never_given_for_anybody() {
     assert!(ok, "{said}");
     let project = std::fs::read_to_string(at.join("atomos.project.yaml")).expect("written");
     assert!(project.contains("\nproprietary: false\n"), "{project}");
+    facts_written(&at);
     let (ok, said) = run(&at, &["--yes", "validate"], &[]);
     assert!(!ok && said.contains("proprietary-left-out"), "{said}");
 }
@@ -475,6 +507,7 @@ fn the_configuration_s_words_agents_md_names_are_the_ones_validate_reads() {
         "\ntests:\n  - name: telnet-gone\n    file: /usr/sbin/telnetd\n    holds: false\n",
     );
     std::fs::write(&machine, text).expect("written");
+    facts_written(&at);
     let (ok, said) = run(&at, &["--yes", "validate"], &[]);
     assert!(!ok && said.contains("proprietary-left-out"), "{said}");
     // The entry as the refusal proposes it, with the digest of the facts

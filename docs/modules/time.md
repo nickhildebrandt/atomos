@@ -709,6 +709,8 @@ A project on a network with a clock of its own, which speaks NTS:
 ```yaml
 # atomos.project.yaml
 name: lab
+organisation: Example Organisation
+title: The office's machines
 networks:
   - name: lab
     internet: outbound

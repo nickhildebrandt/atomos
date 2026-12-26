@@ -14,3 +14,9 @@ sites:
   - name: ci
     timezone: UTC  # the machines' clocks: the zone they stand in
     people: 3
+
+# The organisation the project is of, its title and its language: what
+# the release document of every version says first (Q-504).
+organisation: Example Software
+title: The continuous-integration runners and their cache
+language: en

@@ -20,3 +20,7 @@ machines:
   - name: measured
     instances: one
 plane: measured  # where the atomos Management Plane runs, whole
+
+organisation: Example Bench
+title: The machine a coverage run measures
+language: en

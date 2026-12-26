@@ -507,7 +507,12 @@ fn every_acceptance_fixture_validates_as_its_tests_build_it() {
     std::fs::create_dir_all(&prober).expect("a directory for the prober");
     std::fs::write(
         prober.join("atomos.project.yaml"),
-        atomos_config::project::alone_s("prober"),
+        // The facts a project a person wrote holds (Q-504), which the
+        // project a machine is read in alone never asks for.
+        format!(
+            "{}organisation: Example Studio\ntitle: The prober's machine\nlanguage: en\n",
+            atomos_config::project::alone_s("prober")
+        ),
     )
     .expect("its project");
     std::fs::copy("data/prober.atomos.yaml", prober.join("prober.atomos.yaml"))
@@ -1433,7 +1438,7 @@ fn the_project_s_acknowledgements_answer_its_own_lines_and_one_nothing_answers_i
     );
     assert!(
         every.contains(
-            "\"dns-without-dnssec\" is acknowledged (./atomos.project.yaml: acknowledge, line 33)"
+            "\"dns-without-dnssec\" is acknowledged (./atomos.project.yaml: acknowledge, line 36)"
         ),
         "{every}"
     );
