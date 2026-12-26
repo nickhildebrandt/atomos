@@ -3546,9 +3546,9 @@ dependencies = [
 
 [[package]]
 name = "dav1d"
-version = "0.11.1"
+version = "0.12.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3ee89cb860616069c67520dcd66cacdb900b57c799f634a0eb6d91f6e2a82b61"
+checksum = "cf85b83c90fbff47fb6492cb6df4df72dcb26cf14e33e79840f8ccda82bb4674"
 dependencies = [
  "av-data",
  "bitflags",
@@ -3558,12 +3558,12 @@ dependencies = [
 
 [[package]]
 name = "dav1d-sys"
-version = "0.8.3"
+version = "0.9.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c3c91aea6668645415331133ed6f8ddf0e7f40160cd97a12d59e68716a58704b"
+checksum = "10a6d658b9c1a80d8ea5d574eb71d1ce6bd4949cd81994a625729d3874786a96"
 dependencies = [
  "libc",
- "system-deps 7.0.8",
+ "system-deps 9.0.1",
 ]
 
 [[package]]

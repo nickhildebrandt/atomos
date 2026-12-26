@@ -20,7 +20,15 @@
 //! - [`plane`], [`copy`] and [`fill`]: a picture's planes copied out of
 //!   dav1d's memory into the buffer handed on, row by row;
 //! - [`FRAME_DELAY`] and [`latency`]: how many frames dav1d holds back,
-//!   and the time that is.
+//!   and the time that is;
+//! - [`FRAME_SIZE_LIMIT`]: the most samples a picture dav1d decodes may
+//!   have.
+//!
+//! A code point AV1 reserves -- colour primaries 0, 3, 13 to 21 and 23 and
+//! up, transfer characteristics 0, 3 and 19 and up, matrix coefficients 3
+//! and 15 and up, chroma sample position 3 -- comes from the `dav1d` crate
+//! as unspecified, as ITU-T H.273 asks a reader to take a value it does
+//! not know, and is handed on as an unspecified one is.
 
 use dav1d::PixelLayout;
 use dav1d::pixel::{ChromaLocation, ColorPrimaries, MatrixCoefficients};
@@ -123,7 +131,8 @@ pub fn range(range: YUVRange) -> video::VideoColorRange {
     }
 }
 
-/// A matrix in `GStreamer`'s words; one it has no word for is unknown.
+/// A matrix in `GStreamer`'s words, an unspecified one -- a reserved one
+/// among them -- as BT.709's; one it has no word for is unknown.
 #[must_use]
 pub fn matrix(matrix: MatrixCoefficients) -> video::VideoColorMatrix {
     use video::VideoColorMatrix as M;
@@ -138,7 +147,8 @@ pub fn matrix(matrix: MatrixCoefficients) -> video::VideoColorMatrix {
     }
 }
 
-/// A transfer function in `GStreamer`'s words; one it has no word for is
+/// A transfer function in `GStreamer`'s words, an unspecified one -- a
+/// reserved one among them -- as BT.709's; one it has no word for is
 /// unknown.
 #[must_use]
 pub fn transfer(transfer: TransferCharacteristic) -> video::VideoTransferFunction {
@@ -161,7 +171,8 @@ pub fn transfer(transfer: TransferCharacteristic) -> video::VideoTransferFunctio
     }
 }
 
-/// Primaries in `GStreamer`'s words; ones it has no word for are unknown.
+/// Primaries in `GStreamer`'s words, unspecified ones -- reserved ones
+/// among them -- as BT.709's; ones it has no word for are unknown.
 #[must_use]
 pub fn primaries(primaries: ColorPrimaries) -> video::VideoColorPrimaries {
     use video::VideoColorPrimaries as P;
@@ -182,8 +193,9 @@ pub fn primaries(primaries: ColorPrimaries) -> video::VideoColorPrimaries {
 
 /// Where a picture's chroma samples sit: as the stream's caps say it
 /// (`given`, where they say it at all), else, for a subsampled layout, as
-/// its sequence header does, and else the site `default` the caps' video
-/// information takes.
+/// its sequence header does, and else -- a layout without subsampled
+/// chroma, or a site the header leaves unspecified, the reserved one
+/// among them -- the site `default` the caps' video information takes.
 #[must_use]
 pub fn chroma_site(
     layout: PixelLayout,
@@ -264,6 +276,23 @@ pub fn fill(to: &mut Rows<&mut [u8]>, length: usize, rows: usize, value: u16, wi
 /// takes (measurement 0236, section 6). Frame threading comes back with
 /// a dav1d whose scheduler is shown mended by the same test.
 pub const FRAME_DELAY: u32 = 1;
+
+/// The most samples a picture dav1d decodes may have, its width times its
+/// height: the largest AV1 defines, levels 6.0 to 6.3's `MaxPicSize`
+/// (AV1, annex A.3), such as 8192 by 4352 -- every film of 8K plays. A
+/// stream that declares a picture of more samples -- up to AV1's 65,536
+/// by 65,536, a gibibyte and more of memory a picture from a file of a
+/// few kilobytes -- is refused by dav1d frame by frame before a picture's
+/// memory is taken, each frame an error of the stream's.
+///
+/// It bounds a picture, not a stream: the pictures dav1d keeps for
+/// reference are as many as the stream says. A file of 9,713 bytes whose
+/// pictures are as large as the bound allows, 8192 by 4352 at 4:4:4 and
+/// 10 bits -- two bytes a sample, as dav1d stores 12 bits too -- took
+/// 1,711 MB in the process that decoded it (measurement 0422, section 5), as a legal stream of
+/// level 6.3 may. What ends a greedier stream is the memory bound of the
+/// program the element runs in, never the element.
+pub const FRAME_SIZE_LIMIT: u32 = 35_651_584;
 
 /// The latency `delay` frames are at `rate` frames a second, or at 30
 /// where the rate is not known.

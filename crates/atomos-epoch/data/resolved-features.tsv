@@ -6,7 +6,7 @@
 # again and fails a commit where it differs. The roots: the workspace, the
 # workspace with its tests' dependencies, and each program whose build
 # works out a cache epoch.
-inputs	7209faf611556ef4
+inputs	89bd35579f5d114c
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -238,8 +238,8 @@ workspace	crypto-common 0.2.2	-
 workspace	darling 0.20.11	default,suggestions
 workspace	darling_core 0.20.11	strsim,suggestions
 workspace	darling_macro 0.20.11	-
-workspace	dav1d 0.11.1	-
-workspace	dav1d-sys 0.8.3	-
+workspace	dav1d 0.12.1	-
+workspace	dav1d-sys 0.9.1	-
 workspace	derive_builder 0.20.2	default,std
 workspace	derive_builder_core 0.20.2	lib_has_std
 workspace	derive_builder_macro 0.20.2	lib_has_std
@@ -716,8 +716,8 @@ workspace-tests	crypto-common 0.2.2	-
 workspace-tests	darling 0.20.11	default,suggestions
 workspace-tests	darling_core 0.20.11	strsim,suggestions
 workspace-tests	darling_macro 0.20.11	-
-workspace-tests	dav1d 0.11.1	-
-workspace-tests	dav1d-sys 0.8.3	-
+workspace-tests	dav1d 0.12.1	-
+workspace-tests	dav1d-sys 0.9.1	-
 workspace-tests	derive_builder 0.20.2	default,std
 workspace-tests	derive_builder_core 0.20.2	lib_has_std
 workspace-tests	derive_builder_macro 0.20.2	lib_has_std

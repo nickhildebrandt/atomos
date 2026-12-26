@@ -529,6 +529,15 @@ atomos-keyring = { path = "../crates/atomos-keyring" }
 atomos-budget = { path = "../crates/atomos-budget" }
 atomos-pdf-syntax = { path = "../crates/atomos-pdf-syntax" }
 
+# atomos's own AV1 element over dav1d, fed temporal units by hand, its
+# pictures taken at a pad of the target's own (`decode_av1_stream`,
+# decision 0272 point 5); the pads, events and buffers it is fed through,
+# and the video meta and pool its downstream offers, at the workspace's
+# versions.
+atomos-av1-decoder = { path = "../crates/atomos-av1-decoder" }
+gstreamer = { version = "0.25.4", features = ["v1_26"] }
+gstreamer-video = { version = "0.25.4", features = ["v1_26"] }
+
 [[bin]]
 name = "check_machine"
 path = "targets/check_machine.rs"
@@ -883,6 +892,10 @@ path = "targets/read_hardware.rs"
 [[bin]]
 name = "read_requirements"
 path = "targets/read_requirements.rs"
+
+[[bin]]
+name = "decode_av1_stream"
+path = "targets/decode_av1_stream.rs"
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(fuzzing)'] }

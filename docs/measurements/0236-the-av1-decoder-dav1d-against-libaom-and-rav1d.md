@@ -479,6 +479,28 @@ only: no shared library, no `dav1d.pc`, so no `dav1d-sys` finds it.
 **By the owner's rule (2026-12-18):** within about 5 % -- no (7.8 %);
 conformant -- yes; maintained -- no. rav1d is not taken.
 
+## 8. The largest picture, and the code points AV1 reserves (block av1harden, 2026-12-26)
+
+Neither element of sections 1 to 6 bounds a picture's size: dav1d's
+`frame_size_limit` is 0, none, unless set, and so a file of a few
+kilobytes that says pictures of 16,384 by 16,384 took 1,311 MB in
+atomos's element and 4,847 MB in the project's (the study
+adoptedoptimise, strand av1; 1,310 MB in atomos's element in measurement
+0422's own run). atomos's element now sets it at AV1's largest level,
+levels 6.0 to 6.3's `MaxPicSize`, **35,651,584 samples** (such as 8192 by
+4352: every film of 8K plays; `picture::FRAME_SIZE_LIMIT`); a frame of
+more is refused before a picture's memory is taken, such a file in under
+10 ms at 29 MB. The element also takes the `dav1d` wrapper 0.12.1, which
+reads every code point AV1 reserves in a sequence header's colour
+description and chroma sample position as unspecified. 0.11.1 had no arm
+for 15 of them (colour primaries 0, 3 and 13 to 21, transfer
+characteristics 0 and 3, matrix coefficients 3, chroma sample position
+3) and met each with `unreachable!()`, which a program built to abort on
+a panic died of -- the chroma sample position from a change of two bits
+of a file.
+The figures, the element's processor time before and after, and the
+breakers are [measurement 0422](0422-the-av1-element-hardened.md).
+
 ## Conclusion
 
 - Every player decodes AV1 with dav1d, through atomos's own element

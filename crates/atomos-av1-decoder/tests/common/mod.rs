@@ -8,6 +8,8 @@
 
 #![allow(dead_code, reason = "each test target uses a part of it")]
 
+pub(crate) mod sequence;
+
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -70,8 +72,23 @@ pub(crate) enum Ended {
     Whole,
     /// With an error, said by the element that posted it.
     Refused(String),
-    /// Neither, within the bound.
+    /// With a panic of an element's, said by the element it ended:
+    /// gstreamer-rs catches it, in a test built to unwind, and posts it
+    /// as an error of its own ([`panicked`]). A program built as atomos
+    /// releases them, which aborts on a panic, ends there.
+    Panicked(String),
+    /// None of them, within the bound.
     Stalled,
+}
+
+/// Whether `error`, an error an element posted, is gstreamer-rs's word
+/// for a panic it caught in one of the element's functions: a library's
+/// failure said `Panicked`, with what the panic said after a colon or
+/// alone (gstreamer 0.25's `post_panic_error_message`).
+#[must_use]
+pub(crate) fn panicked(error: &gst::glib::Error) -> bool {
+    error.matches(gst::LibraryError::Failed)
+        && (error.message() == "Panicked" || error.message().starts_with("Panicked: "))
 }
 
 /// `path` decoded by `decoder` -- through `av1parse` where `parsed`, else
@@ -260,19 +277,19 @@ pub(crate) fn make(factory: &str) -> gst::Element {
 }
 
 /// `pipeline` played to its end, an error, or `bound`; then stopped.
-fn run(pipeline: &gst::Pipeline, bound: Duration) -> Ended {
+pub(crate) fn run(pipeline: &gst::Pipeline, bound: Duration) -> Ended {
     let bus = pipeline
         .bus()
         .unwrap_or_else(|| panic!("a pipeline without a bus"));
     if pipeline.set_state(gst::State::Playing).is_err() {
-        let said = bus
+        let ended = bus
             .timed_pop_filtered(gst::ClockTime::ZERO, &[gst::MessageType::Error])
             .map_or_else(
-                || "it would not play".to_owned(),
-                |message| error_of(&message),
+                || Ended::Refused("it would not play".to_owned()),
+                |message| ended_by(&message),
             );
         let _ = pipeline.set_state(gst::State::Null);
-        return Ended::Refused(said);
+        return ended;
     }
     let nanoseconds = u64::try_from(bound.as_nanos()).unwrap_or(u64::MAX);
     let ended = match bus.timed_pop_filtered(
@@ -280,11 +297,23 @@ fn run(pipeline: &gst::Pipeline, bound: Duration) -> Ended {
         &[gst::MessageType::Eos, gst::MessageType::Error],
     ) {
         None => Ended::Stalled,
-        Some(message) if message.type_() == gst::MessageType::Eos => Ended::Whole,
-        Some(message) => Ended::Refused(error_of(&message)),
+        Some(message) => ended_by(&message),
     };
     let _ = pipeline.set_state(gst::State::Null);
     ended
+}
+
+/// How `message`, the end of the stream or an error, ended a pipeline: an
+/// error gstreamer-rs posted for a panic it caught a panic, any other a
+/// refusal.
+fn ended_by(message: &gst::Message) -> Ended {
+    match message.view() {
+        gst::MessageView::Error(error) if panicked(&error.error()) => {
+            Ended::Panicked(error_of(message))
+        }
+        gst::MessageView::Error(_) => Ended::Refused(error_of(message)),
+        _ => Ended::Whole,
+    }
 }
 
 /// What an error message says, with the element that posted it.

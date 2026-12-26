@@ -148,19 +148,23 @@ const COMPONENTS: [PlanarImageComponent; 3] = [
 
 /// dav1d's settings: every in-loop filter and film grain, which make
 /// AV1's pictures; the highest spatial layer of a temporal unit alone, as
-/// AV1's reference decoder hands it on; a thread a core; and one frame
-/// decoded at a time ([`picture::FRAME_DELAY`]).
+/// AV1's reference decoder hands it on; a thread a core; one frame
+/// decoded at a time ([`picture::FRAME_DELAY`]); and no picture of more
+/// samples than AV1's largest level allows ([`picture::FRAME_SIZE_LIMIT`]),
+/// where dav1d's own default is no bound.
 fn settings() -> dav1d::Settings {
     let mut settings = dav1d::Settings::new();
     settings.set_n_threads(0);
     settings.set_max_frame_delay(picture::FRAME_DELAY);
+    settings.set_frame_size_limit(picture::FRAME_SIZE_LIMIT);
     settings.set_apply_grain(true);
     settings.set_inloop_filters(dav1d::InloopFilterType::all());
     settings.set_all_layers(false);
     settings
 }
 
-/// What a picture is coded in, from its sequence header.
+/// What a picture is coded in, from its sequence header: a code point AV1
+/// reserves read as unspecified ([`crate::picture`]).
 fn coded(decoded: &dav1d::Picture) -> Coded {
     Coded {
         range: decoded.color_range(),

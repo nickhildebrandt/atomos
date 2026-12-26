@@ -1,0 +1,24 @@
+# The OBU headers and prefixes of AV1 (section 5.3) that `decode_av1_stream`
+# is fed: a temporal delimiter, a sequence header and a frame header, each
+# with its size, with and without the extension byte, and the sequence
+# headers of its seeds as libaom writes them -- for a campaign on the
+# target (`-x fuzz/dict/decode_av1_stream.dict`, README.md).
+temporal_delimiter="\x12\x00"
+temporal_delimiter_extended="\x16\x00\x00"
+sequence_header="\x0a"
+sequence_header_extended="\x0e\x00"
+frame_header="\x1a"
+frame_header_extended="\x1e\x00"
+redundant_frame_header="\x3a"
+frame="\x32"
+frame_extended="\x36\x00"
+tile_group="\x22"
+metadata="\x2a"
+padding="\x7a"
+sequence_header_8_bit="\x0a\x0a\x00\x00\x00"
+sequence_header_10_bit="\x0a\x0b\x00\x00\x00\x24"
+sequence_header_16x16="\x0a\x0a\x00\x00\x00\x01\x9f\xfb"
+sequence_header_66x66="\x0a\x0a\x00\x00\x00\x03\x34\x18"
+sequence_header_monochrome="\x0a\x0a\x00\x00\x00\x04\x3c\xfe"
+unit_start="\x12\x00\x0a\x0a\x00"
+unit_start_shown_frame="\x12\x00\x32"

@@ -5,8 +5,8 @@
 //! names for them, row by row.
 
 use atomos_av1_decoder::picture::{
-    Coded, Rows, chroma_site, colorimetry, copy, fill, format, latency, matrix, neutral, plane,
-    primaries, range, rgb, transfer,
+    Coded, FRAME_SIZE_LIMIT, Rows, chroma_site, colorimetry, copy, fill, format, latency, matrix,
+    neutral, plane, primaries, range, rgb, transfer,
 };
 use dav1d::PixelLayout;
 use dav1d::pixel::{ChromaLocation, ColorPrimaries, MatrixCoefficients};
@@ -125,6 +125,67 @@ fn every_code_point_has_gstreamer_s_word_or_none() {
     ];
     for (coded, word) in primary_sets {
         assert_eq!(primaries(coded), word, "{coded:?}");
+    }
+}
+
+/// Verifies: R22.18. Technique: decision-table. Oracle: specification.
+#[test]
+fn an_unspecified_colour_is_handed_on_as_bt_709_and_an_unspecified_site_as_the_caps_say() {
+    // The dav1d crate reads every code point AV1 reserves -- `pri` 0, 3,
+    // 13 to 21 and 23 and up, `trc` 0, 3 and 19 and up, `mtrx` 3 and 15
+    // and up, `chr` 3 -- as unspecified (its `map_*` functions since
+    // 0.12; 0.11.1 had no arm for 15 of them, pri 0, 3 and 13 to 21, trc
+    // 0 and 3, mtrx 3 and chr 3, and panicked on each; the fed tests hold
+    // those). ITU-T H.273's unspecified is BT.709 in GStreamer's words,
+    // and an unspecified site is the caps'.
+    use video::VideoTransferFunction as T;
+    use video::{VideoColorMatrix as M, VideoColorPrimaries as P, VideoColorRange as R};
+    let reserved = Coded {
+        range: YUVRange::Limited,
+        matrix: MatrixCoefficients::Unspecified,
+        transfer: TransferCharacteristic::Unspecified,
+        primaries: ColorPrimaries::Unspecified,
+        location: ChromaLocation::Unspecified,
+    };
+    assert_eq!(
+        colorimetry(&reserved, None),
+        video::VideoColorimetry::new(R::Range16_235, M::Bt709, T::Bt709, P::Bt709)
+    );
+    assert!(!rgb(reserved.matrix, M::Unknown));
+    for layout in [PixelLayout::I420, PixelLayout::I422] {
+        assert_eq!(
+            chroma_site(
+                layout,
+                reserved.location,
+                None,
+                video::VideoChromaSite::NONE
+            ),
+            video::VideoChromaSite::NONE
+        );
+    }
+}
+
+/// Verifies: R22.18. Technique: boundary. Oracle: specification.
+#[test]
+fn the_largest_picture_is_av1_s_largest_level_s_and_every_8k_film_fits() {
+    // AV1's annex A.3: levels 6.0 to 6.3 allow 35,651,584 samples, the
+    // largest any level defines; 8K UHD and 8192 by 4352 fit, a picture
+    // of 16,384 by 16,384 -- level 6's largest width, past its largest
+    // height of 8704 -- does not.
+    let pictures = [
+        ((8192_u64, 4352_u64), true),
+        ((7680, 4320), true),
+        ((16_384, 2176), true),
+        ((8192, 4353), false),
+        ((16_384, 16_384), false),
+    ];
+    for ((width, height), fits) in pictures {
+        let samples: u64 = width * height;
+        assert_eq!(
+            samples <= u64::from(FRAME_SIZE_LIMIT),
+            fits,
+            "{width} by {height}"
+        );
     }
 }
 

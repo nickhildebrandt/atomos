@@ -6,7 +6,10 @@
 //! video meta as every player's sink does. What a pipeline of a file does
 //! not show: new caps in the middle of a stream, a frame dav1d refuses,
 //! pictures refused downstream while dav1d holds data back, and pictures
-//! held downstream, in dav1d's memory, until a flush lets them go.
+//! held downstream, in dav1d's memory, until a flush lets them go; and a
+//! stream whose sequence header says a code point AV1 reserves, fed as a
+//! demuxer hands a stream on without `av1parse`, read by the element
+//! alone.
 
 mod common;
 
@@ -18,7 +21,8 @@ use gstreamer::prelude::*;
 use gstreamer_video as video;
 use gstreamer_video::prelude::*;
 
-use common::{atomos, counted, parsed};
+use common::sequence::{Field, ivf, unit_rewritten};
+use common::{atomos, caps, counted, fixture, parsed, published};
 
 /// What the catcher does with a picture.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -216,6 +220,15 @@ impl Fed {
             .collect()
     }
 
+    /// The caps the element told its output last.
+    fn told_last(&self) -> Option<gst::Caps> {
+        self.caught
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .last()
+            .cloned()
+    }
+
     /// The pictures handed to the catcher.
     fn pictures(&self) -> usize {
         *self.pictures.lock().unwrap_or_else(PoisonError::into_inner)
@@ -406,4 +419,99 @@ fn a_downstream_that_offers_a_pool_of_its_own_is_written_into_it_and_lent_nothin
     assert_eq!(fed.counted("copied"), buffers.len());
     assert_eq!(fed.counted("held"), 0);
     assert_eq!(fed.errors(), Vec::<String>::new());
+}
+
+/// A stream of temporal units as a demuxer says it without `av1parse`:
+/// nothing of its colour, so that what the element hands on is what the
+/// sequence header says.
+const UNITS: &str = "video/x-av1, stream-format=(string)obu-stream, alignment=(string)tu";
+
+/// The libaom vector the reserved code points are written into: 8 bits,
+/// 4:2:0, no colour description, chroma sample position 0 (unknown).
+const SMALLEST: &str = "av1-1-b8-01-size-16x16.ivf";
+
+/// `SMALLEST` with `field` of its sequence header set to `value`, fed to
+/// atomos's element unit by unit: played whole -- every unit taken, the
+/// end taken, every picture handed on, no error posted, a panic caught by
+/// gstreamer-rs least of all, which would have aborted a program built as
+/// atomos releases them -- and handed on with the colorimetry and the
+/// chroma site its output's caps say.
+fn plays_whole(field: Field, value: u32) -> (Option<String>, Option<String>) {
+    let fed = Fed::new(Catch::Take);
+    let file = std::fs::read(fixture(SMALLEST))
+        .unwrap_or_else(|error| panic!("{SMALLEST}: {}", atomos_error::said(&error)));
+    let (_, frames) = ivf(&file).unwrap_or_else(|| panic!("{SMALLEST} is no IVF file"));
+    let units: Vec<gst::Buffer> = frames
+        .iter()
+        .map(|frame| gst::Buffer::from_mut_slice(unit_rewritten(frame, field, value)))
+        .collect();
+    assert!(
+        units.iter().zip(&frames).any(|(unit, frame)| unit
+            .map_readable()
+            .is_ok_and(|unit| unit.as_slice() != *frame)),
+        "{field:?} {value}: no sequence header rewritten"
+    );
+    fed.told(&caps(UNITS));
+    let answers = fed.fed(&units);
+    assert!(answers.iter().all(Result::is_ok), "{answers:?}");
+    assert!(fed.ended(), "the end refused");
+    assert_eq!(fed.errors(), Vec::<String>::new());
+    assert_eq!(fed.pictures(), published(SMALLEST).len());
+    let told = fed.told_last().unwrap_or_else(|| panic!("no caps told"));
+    let structure = told
+        .structure(0)
+        .unwrap_or_else(|| panic!("empty caps: {told}"));
+    let field_of = |name: &str| structure.get::<String>(name).ok();
+    (field_of("colorimetry"), field_of("chroma-site"))
+}
+
+/// Every value of `field` in `values` plays whole, handed on with
+/// `expected`'s colorimetry and chroma site.
+fn each_plays_whole(field: Field, values: &[u32], expected: (Option<&str>, Option<&str>)) {
+    let expected = (expected.0.map(str::to_owned), expected.1.map(str::to_owned));
+    for &value in values {
+        assert_eq!(plays_whole(field, value), expected, "{field:?} {value}");
+    }
+}
+
+/// Verifies: R22.18. Technique: fault-injection. Oracle: specification.
+#[test]
+fn reserved_colour_primaries_are_read_as_unspecified_and_the_stream_plays_whole() {
+    // `color_primaries` reserved by ITU-T H.273, in a colour description
+    // the header did not carry: 0, 3 and 13 to 21, at each of which
+    // dav1d's wrapper 0.11.1 aborted the player on the first picture, and
+    // 23 and 255, which it read as unspecified already.
+    let mut values: Vec<u32> = vec![0, 3];
+    values.extend(13..=21);
+    values.extend([23, 255]);
+    each_plays_whole(Field::Primaries, &values, (Some("bt709"), Some("jpeg")));
+}
+
+/// Verifies: R22.18. Technique: fault-injection. Oracle: specification.
+#[test]
+fn a_reserved_transfer_is_read_as_unspecified_and_the_stream_plays_whole() {
+    // `transfer_characteristics` reserved: 0 and 3, which 0.11.1 aborted
+    // at, and 19 and 255.
+    each_plays_whole(
+        Field::Transfer,
+        &[0, 3, 19, 255],
+        (Some("bt709"), Some("jpeg")),
+    );
+}
+
+/// Verifies: R22.18. Technique: fault-injection. Oracle: specification.
+#[test]
+fn a_reserved_matrix_is_read_as_unspecified_and_the_stream_plays_whole() {
+    // `matrix_coefficients` reserved: 3, which 0.11.1 aborted at, and 15
+    // and 255.
+    each_plays_whole(Field::Matrix, &[3, 15, 255], (Some("bt709"), Some("jpeg")));
+}
+
+/// Verifies: R22.18. Technique: fault-injection. Oracle: specification.
+#[test]
+fn a_reserved_chroma_sample_position_leaves_the_site_to_the_caps_and_the_stream_plays_whole() {
+    // `chroma_sample_position` 3, reserved: two bits of the header, where
+    // the vector says 0 (unknown), which the `dav1d` crate reads as the
+    // centre. The caps say no site, so none is said.
+    each_plays_whole(Field::ChromaPosition, &[3], (Some("bt709"), None));
 }

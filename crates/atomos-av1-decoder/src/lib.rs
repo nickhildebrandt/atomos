@@ -22,7 +22,15 @@
 //!   decodes and in its process alone ([`register`]): no plugin file,
 //!   nothing another program's registry finds, at rank none. It always
 //!   gives the pictures AV1 defines: every in-loop filter and film grain,
-//!   the highest spatial layer, monochrome as 4:2:0 with neutral chroma.
+//!   the highest spatial layer, monochrome as 4:2:0 with neutral chroma;
+//!   and none of more samples than AV1's largest level allows,
+//!   35,651,584, such as 8192 by 4352 ([`picture::FRAME_SIZE_LIMIT`]):
+//!   a frame whose size exceeds it is refused, however large a stream
+//!   says its pictures are. It bounds a picture, not a stream -- a file
+//!   of a few kilobytes of pictures within it took 1.7 GB (measurement
+//!   0422, section 5) -- so the memory bound of the program the element
+//!   runs in is what ends a greedier stream: the confined media worker's
+//!   per plan (roadmap M22.214), open until it is built.
 //!   dav1d is the base's shared library, asked of `pkg-config` through
 //!   `dav1d-sys`, and called through the `dav1d` crate alone
 //!   (CONTRIBUTING §3).

@@ -15,7 +15,10 @@ followed (`ci/adopted.tsv`), and `ci/adopted.py watch` makes a newer
 release that changes a file named below a dated work item.
 
 Its tests decode files of another project as well: the AV1 test vectors in
-`tests/fixtures/libaom/` (below).
+`tests/fixtures/libaom/` (below), four of which are the seeds of the fuzz
+target `decode_av1_stream` as well, copied unchanged into
+`fuzz/corpus/decode_av1_stream/`, beside three inputs made of them
+(below).
 
 ## Licence
 
@@ -131,3 +134,33 @@ Their SHA-256s:
     f2af0263e91d460366d4230e83724a91dbcc8b86fb217ca0f417b58df4e2c0ad  av1-1-b8-22-svc-L2T2-2.ivf
     ba3edd82a58414f009e1c821b947ec8de4e0420f33803ca7bfea39af6aeea155  av1-1-b8-23-film_grain-50.ivf
     3dcc2a3c181f74788bd9575d94f0862d9e914415ac358a4da4ed7d904f0535b7  av1-1-b8-24-monochrome.ivf
+
+The four seeds of `fuzz/corpus/decode_av1_stream/` are
+`av1-1-b8-01-size-16x16.ivf`, `av1-1-b8-01-size-66x66.ivf`,
+`av1-1-b10-00-quantizer-63.ivf` and `av1-1-b8-24-monochrome.ivf`, with the
+SHA-256s above, under the same licence. Two more are
+`av1-1-b8-01-size-16x16.ivf` with the IVF header's fifth byte, which the
+target reads as what downstream offers, set to 1
+(`av1-1-b8-01-size-16x16-downstream-plain.ivf`, SHA-256
+102c13c0893cc70810b946885ee8561aecf5dccb2307cead2221ea9bbaae6afe) and to 2
+(`av1-1-b8-01-size-16x16-downstream-pooled.ivf`, SHA-256
+98c1e5e05d5a74a68e6638a4c97c123c24935c84c6596f7a7859ce9f9378ce4c), so
+that every way a picture is handed on is seeded. The last input,
+`chroma-sample-position-3.ivf` (SHA-256
+465047e06b925c381b583dd008aaa7b0e98b60364af00eaa871df9f2379ba8da), is
+`av1-1-b10-00-quantizer-63.ivf` changed in one byte (its 52nd, 0x24 to
+0x44): the sequence header's `seq_level_idx` goes from 4 to 8, past 7, so
+that a reader takes the next bit as `seq_tier`, and every field after it
+is read one bit later -- a picture of 4 by 4, and a chroma sample position
+of 3, reserved. It is the crash AFL found in the element on the `dav1d`
+wrapper 0.11.1 (measurement 0422), kept as the target's regression. All
+are under libaom's licence, as the vectors they were made of.
+
+## atomos's own fixture
+
+`tests/fixtures/atomos/black-16384x16384.mkv`, which `tests/limit.rs`
+decodes, is atomos's own, under atomos's licence: one black frame of
+GStreamer's `videotestsrc`, 16,384 by 16,384 in 8-bit 4:2:0, encoded by
+libaom's encoder through GStreamer's `av1enc` (`cpu-used` 9, the realtime
+profile, 2,000 kbit/s) and written into Matroska by `matroskamux`, on a
+build machine (measurement 0422).

@@ -248,16 +248,17 @@ seek.
      release since 2025-05 and no shared library) under the owner's rule
      of 2026-12-18 (within about 5 %, conformant, maintained).
    - **The dependency** (CONTRIBUTING §4): `dav1d`, rust-av's Rust wrapper
-     of dav1d (0.11.1), the one code that calls dav1d -- through its
-     binding `dav1d-sys`, which links the system's library -- and the
-     wrapper the project's element is built on. The alternatives were the
-     project's element (above), libaom's `av1dec` (measured against:
-     point 3, measurements 0189 and 0236), FFmpeg through `gst-libav`,
-     whose own AV1 decoder decodes only through a hardware accelerator and
-     whose software AV1 is dav1d again behind a second wrapper and the
-     patent-pool consent, and atomos's own binding of dav1d's C API -- a
-     sixth `unsafe` boundary where a maintained wrapper exists. Dropping
-     it costs the element and its tests: the seam stays.
+     of dav1d (0.11.1; 0.12.1 since 2026-12-26), the one code that calls
+     dav1d -- through its binding `dav1d-sys`, which links the system's
+     library -- and the wrapper the project's element is built on. The
+     alternatives were the project's element (above), libaom's `av1dec`
+     (measured against: point 3, measurements 0189 and 0236), FFmpeg
+     through `gst-libav`, whose own AV1 decoder decodes only through a
+     hardware accelerator and whose software AV1 is dav1d again behind a
+     second wrapper and the patent-pool consent, and atomos's own binding
+     of dav1d's C API -- a sixth `unsafe` boundary where a maintained
+     wrapper exists. Dropping it costs the element and its tests: the seam
+     stays.
    - **The owner's rule for every C library (2026-12-22 20:36)** -- the
      library linked dynamically, a generated binding, one checked wrapper
      -- is met but for the binding, which is a grant, the owner's.
@@ -286,6 +287,30 @@ seek.
      So the binding is not the generated one, and the one wrapper,
      `dav1d`, is checked by atomos's tests -- 19 conformance vectors to
      their published MD5s -- in what atomos calls of it alone.
+     **Amended 2026-12-26** (block av1harden, roadmap M22.458; the owner's
+     order of 12:00 to optimise adopted code for speed, security and
+     stability): the wrapper is 0.12.1 and the binding `dav1d-sys` 0.9.1,
+     their newest releases, and none of the three divergences is left. The
+     same comparison against the generated binding (`semdiff.py` of the
+     av1element block over both) shows two of them gone:
+     `dav1d_get_frame_delay` takes the settings, and `Dav1dPicture` carries
+     `n_itut_t35` where dav1d does. The third it cannot show, for it lists
+     the operating point's structs of the two bindings under different names,
+     each only in one of them; it rests on the binding's own unit test
+     instead, which asserts `Dav1dSequenceHeader`'s 808 bytes -- an operating
+     point's `initial_display_delay` and `idc` of dav1d's types -- with
+     `Dav1dPicture`'s 272. What still differs is form alone, the logger's
+     callback an untyped pointer among it: dav1d calls it with a `va_list`,
+     and atomos sets none. The binding is still kept by hand in the crate,
+     not generated, so the grant the C-library rule asks for is unchanged and
+     still the owner's. The upgrade also ends a panic: 0.11.1 had no arm for
+     15 of the code points AV1 reserves in a sequence header's colour
+     description and chroma sample position (colour primaries 0, 3 and 13 to
+     21, transfer characteristics 0 and 3, matrix coefficients 3, chroma
+     sample position 3) and met each with `unreachable!()`, which a program
+     built with `panic = "abort"` died of -- the chroma sample position from
+     a change of two bits of a file; 0.12.1 reads every reserved code point
+     as unspecified (measurement 0422).
 6. **No replacement is built only for a project with the patent-pool
    formats off** (the owner, 23:40): such formats are refused there by
    name; VP8 and VP9, which only FFmpeg plays (never libvpx, 23:39), are
