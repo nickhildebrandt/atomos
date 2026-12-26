@@ -4073,7 +4073,11 @@ again to write it (`atomos_syscall_process::file::openat2`,
     and counts and names the rest in `beyond-the-bound.txt` (M0.254). A
     gate brings them home with its evidence: a picture that differs only
     under a gate's load is read from them, never guessed at. A fixture's
-    generator sits beside it as `make-fixtures.*`. A file atomos writes for
+    generator sits beside it as `make-fixtures.*`. A screen kept from a
+    QEMU run is evidence, which no generator makes again: it has its source
+    beside it instead, `<name>.source.txt` with the lines `commit:`,
+    `test:`, `run:` and `date:`, and the rule holds that for every picture
+    under a `tests/fixtures/desktop/` without a generator. A file atomos writes for
     a program of its own to read is made by the writer the product uses,
     never written by hand: a build's record is begun with
     `atomos_engine::manifest::Manifest::of` -- the one way `atomos build`

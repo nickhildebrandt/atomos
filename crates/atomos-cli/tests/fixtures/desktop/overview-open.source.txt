@@ -1,0 +1,4 @@
+commit: 9a4eb681d9366a39dd4043baad7a7d8202b21be0 with block overviewleft's probe staged, which kept the screen two seconds after the overview was seen open
+test: desktop_session::a_desktop_machine_keeps_its_person_s_session_when_logins_fill_its_memory, every_part_drawn
+run: vm-qemu atomos-overviewleft-qemu-20261226T004916-2356767 on atomos-build13, its file probe-open-rest.ppm
+date: 2026-12-26

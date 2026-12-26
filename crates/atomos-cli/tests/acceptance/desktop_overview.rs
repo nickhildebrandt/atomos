@@ -17,13 +17,99 @@ use std::time::{Duration, Instant};
 
 use atomos_palette::{BACKDROP, BACKGROUND};
 use atomos_testkit::qemu::{Machine, plain};
-use atomos_testkit::screen::Picture;
+use atomos_testkit::screen::{Picture, Region};
 
 use super::booted::tail;
 use super::desktop::{
-    PARKED, SCREEN, SLACK, differ_where, kept_picture, look_at, settled, timeless,
+    BAR_HEIGHT, PARKED, SCREEN, SLACK, differ_where, kept_picture, look_at, settled, timeless,
     two_apps_arranged,
 };
+
+/// How many of the screen's leftmost columns [`left_edge`] holds.
+const EDGE_COLUMNS: usize = 64;
+
+/// The screen's left edge beneath the top bar, its [`EDGE_COLUMNS`]
+/// leftmost columns from the first row below the bar to the screen's last:
+/// where the overview wholly open draws its own colour round the workspace
+/// it shows scaled, and the desktop its background. The bar draws one row
+/// more than [`BAR_HEIGHT`], the row below it black across the whole width
+/// on every reference picture of the desktop and on the open overview's:
+/// its 2.2em at 11 pt Cantarell come to 32.3 pixels, drawn as 33 rows. No
+/// window lies at the edge, whichever lies in front: the compositor centres
+/// a new window in the work area and cascades each next one down and to
+/// the right of it (`atomos-compositor`'s `desktop/place.rs`, as Mutter's
+/// `place.c`), and the widest window of the kit, the System Settings',
+/// leaves 136 columns of the background to its left at 1280x800 -- each
+/// app's reference picture, held so by the tests below. That holds for
+/// windows at the size their apps open at, as in a session whose person
+/// maximised none, and with the pointer elsewhere, which the claims park at
+/// [`PARKED`]. So the edge tells the overview from the desktop where a
+/// share of the whole screen cannot: the overview's colour, `#222226`, is
+/// libadwaita's dark window background as well, in which the Camera's
+/// window is drawn, and the order the session's windows lie in is the order
+/// their apps first drew, which differs from boot to boot.
+fn left_edge() -> Region {
+    Region {
+        left: 0,
+        top: BAR_HEIGHT + 1,
+        right: EDGE_COLUMNS - 1,
+        bottom: usize::try_from(SCREEN.1).map_or(usize::MAX, |rows| rows.saturating_sub(1)),
+    }
+}
+
+/// How far a channel of the [`left_edge`] may be from the colour it is
+/// judged by. Both colours there are fills the compositor draws, the same
+/// on every VM, and they differ by 11 in blue: the overview's colour, laid
+/// over the background as opaque as its passage is far, comes within 2 of
+/// itself past four fifths of the passage open, and leaves the background
+/// within 2 of its own below one fifth of it on the way back.
+const EDGE_SLACK: u8 = 2;
+
+/// Whether the screen's [`left_edge`] is `colour` in every pixel, give or
+/// take [`EDGE_SLACK`].
+fn edge_wholly(screen: &Picture, colour: [u8; 3]) -> bool {
+    screen.part(left_edge()).share_of(colour, EDGE_SLACK) >= 1.0
+}
+
+/// Whether `screen` shows the overview open: its [`left_edge`] the
+/// overview's own colour throughout, as it is from four fifths of the
+/// passage open, the workspace shrunk away from the edge, and at rest.
+pub(crate) fn overview_open(screen: &Picture) -> bool {
+    edge_wholly(screen, BACKDROP)
+}
+
+/// What [`overview_open`] judges, for a wait's or an assertion's words: a
+/// red run says what was looked at, never the screen's commonest colour.
+pub(crate) fn overview_open_criterion() -> String {
+    format!(
+        "the overview open: the screen's left edge, {}, wholly its colour {}",
+        left_edge(),
+        hex(BACKDROP)
+    )
+}
+
+/// Whether `screen` shows the desktop, the overview left or never opened:
+/// its [`left_edge`] the desktop's background throughout, as it is from
+/// four fifths of the passage back, and at rest.
+pub(crate) fn desktop_shown(screen: &Picture) -> bool {
+    edge_wholly(screen, BACKGROUND)
+}
+
+/// What [`desktop_shown`] judges, in the words [`overview_open_criterion`]
+/// gives its own.
+pub(crate) fn desktop_shown_criterion() -> String {
+    format!(
+        "the desktop shown, the overview left: the screen's left edge, {}, wholly the \
+         background {}",
+        left_edge(),
+        hex(BACKGROUND)
+    )
+}
+
+/// `colour` as CSS writes it, `#rrggbb`.
+fn hex([red, green, blue]: [u8; 3]) -> String {
+    format!("#{red:02x}{green:02x}{blue:02x}")
+}
 
 /// The longest the overview may take from Super to resting wholly open on
 /// a build VM's software rasteriser, its passage of 200 ms drawn at the
@@ -104,29 +190,31 @@ pub(super) fn course(taken: &[(Duration, f64)]) -> String {
 pub(crate) fn the_overview_and_the_switcher(machine: &Machine, port: u16, key: &Path) {
     let desktop = two_apps_arranged(machine, port, key);
     assert!(
-        desktop.share_of(BACKDROP, 2) < 0.01,
-        "the overview is not open yet"
+        desktop_shown(&desktop),
+        "the arranged desktop is not {}",
+        desktop_shown_criterion()
     );
     let pressed = Instant::now();
     machine
         .press(&["meta_l"])
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    // Wholly open, the overview's own colour covers the output round its
-    // workspace: a fifth of it and more at 1280x800.
-    let (taken, open) = watched(machine, &desktop, pressed, OVERVIEW_WITHIN, |now| {
-        now.share_of(BACKDROP, 2) > 0.15
-    });
+    let (taken, open) = watched(machine, &desktop, pressed, OVERVIEW_WITHIN, overview_open);
     println!(
         "the overview, Super pressed to wholly open, each picture: {}",
         course(&taken)
     );
     assert!(
         open,
-        "the overview did not come to rest open within {OVERVIEW_WITHIN:?}\n{}",
+        "{} was not seen within {OVERVIEW_WITHIN:?}\n{}",
+        overview_open_criterion(),
         tail(&plain(&machine.said()))
     );
     let overview = settled(machine, "the overview");
-    assert!(overview.share_of(BACKDROP, 2) > 0.15);
+    assert!(
+        overview_open(&overview),
+        "the overview did not stay open: {}",
+        overview_open_criterion()
+    );
     // The pointer on the left half of the workspace: on the first window,
     // which lifts -- grows by 5 pixels each side at its longer side -- with
     // its close button on its top right corner, and no outline.
@@ -151,8 +239,9 @@ pub(crate) fn the_overview_and_the_switcher(machine: &Machine, port: u16, key: &
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let left = settled(machine, "the overview left");
     assert!(
-        left.share_of(BACKDROP, 2) < 0.01,
-        "the overview was not left"
+        desktop_shown(&left),
+        "the overview was not left: {}",
+        desktop_shown_criterion()
     );
     the_switcher(machine, &left);
     // The pointer back where [`two_apps_arranged`] left it: the screen is
@@ -171,7 +260,21 @@ pub(crate) fn the_overview_and_the_switcher(machine: &Machine, port: u16, key: &
 
 /// The switcher's list, `#2e2e33`, as the shell's switcher draws it
 /// (`atomos-shell`'s `data/style.css`, `$osd_bg_color`).
-pub(crate) const SWITCHER_LIST: [u8; 3] = [0x2e, 0x2e, 0x33];
+const SWITCHER_LIST: [u8; 3] = [0x2e, 0x2e, 0x33];
+
+/// The share of the screen over which the shell's switcher list is seen:
+/// its colour, give or take 2, over more than a hundredth of it. Unlike the
+/// overview, the list is judged on the whole screen, since it is drawn in
+/// the middle, where the windows lie: no app of the kit draws the colour
+/// over a thousandth of the screen, nor all of them together over this
+/// share -- each app's reference picture, held so by the tests below.
+const SWITCHER_SHOWN_OVER: f64 = 0.01;
+
+/// Whether `screen` shows the shell's switcher list: its colour over more
+/// than [`SWITCHER_SHOWN_OVER`] of the screen.
+pub(crate) fn switcher_list_shown(screen: &Picture) -> bool {
+    screen.share_of(SWITCHER_LIST, 2) > SWITCHER_SHOWN_OVER
+}
 
 /// The shell's switcher list on the desktop `left`: Alt held, Tab, the
 /// list shows a moment later and stays while Alt is; letting Alt go
@@ -186,9 +289,7 @@ fn the_switcher_s_list_shows_while_alt_is_held(machine: &Machine, left: &Picture
     }
     drop(qmp);
     let shown = Instant::now();
-    let (taken, popup) = watched(machine, left, shown, OVERVIEW_WITHIN, |now| {
-        now.share_of(SWITCHER_LIST, 2) > 0.01
-    });
+    let (taken, popup) = watched(machine, left, shown, OVERVIEW_WITHIN, switcher_list_shown);
     println!(
         "the switcher's popup, Tab pressed to shown, each picture: {}",
         course(&taken)
@@ -202,7 +303,7 @@ fn the_switcher_s_list_shows_while_alt_is_held(machine: &Machine, left: &Picture
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     drop(qmp);
     let after = settled(machine, "the switch made");
-    assert!(after.share_of(SWITCHER_LIST, 2) < 0.01, "the popup stayed");
+    assert!(!switcher_list_shown(&after), "the popup stayed");
     after
 }
 
@@ -319,3 +420,151 @@ fn switched_by(machine: &Machine, steps: &[Step], what: &str) -> Picture {
 /// Calculator's in its backdrop state, so that the picture holds the focus
 /// as well as the order.
 const SWITCHED: &str = "tests/golden/desktop/switched.ppm.gz";
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use atomos_testkit::screen::Picture;
+
+    use super::{
+        BAR_HEIGHT, SWITCHER_LIST, SWITCHER_SHOWN_OVER, desktop_shown, desktop_shown_criterion,
+        overview_open, overview_open_criterion, switcher_list_shown,
+    };
+
+    /// A picture of the screen in `tests/`, a binary PPM compressed by
+    /// gzip, which no test writes.
+    fn picture(file: &str) -> Picture {
+        let file = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests")
+            .join(file);
+        atomos_testkit::screen::reference(
+            &file,
+            "a screen a QEMU run kept, never written by a test",
+        )
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+    }
+
+    /// The reference picture of each app of the kit, drawn alone where the
+    /// session places it (`every_app_draws` in [`super::super::desktop`]).
+    fn every_app_alone() -> Vec<(&'static str, Picture)> {
+        atomos_programs::desktop()
+            .into_iter()
+            .filter(|program| program.role == atomos_programs::Role::App)
+            .map(|app| {
+                (
+                    app.name,
+                    picture(&format!("golden/desktop/{}.ppm.gz", app.name)),
+                )
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_desktop_is_seen_whichever_window_lies_in_front_the_camera_s_dark_one_too() {
+        // The screen the effect run of train G (901ef8a542) waited on for
+        // the overview left, which had long gone -- all ten pictures it kept
+        // were this one: the Calculator in front of the Camera, whose dark
+        // window is the overview's colour over a quarter of the screen.
+        let screen = picture("fixtures/desktop/overview-left-dark-window-in-front.ppm.gz");
+        assert!(desktop_shown(&screen));
+        // Nor is the Camera's dark window taken for the overview open, which
+        // the memory claim waits for before it looks for the desktop.
+        assert!(!overview_open(&screen));
+        // Nor is the dark window taken for the switcher's list.
+        assert!(!switcher_list_shown(&screen));
+    }
+
+    #[test]
+    fn every_app_of_the_kit_leaves_the_screen_s_left_edge_to_the_desktop() {
+        // Each app centred where the session places it: a window cascaded
+        // past others only moves down and to the right of that place, so
+        // no order of the session's windows covers the edge.
+        let apps = every_app_alone();
+        assert!(apps.len() >= 10, "{} apps", apps.len());
+        for (app, screen) in &apps {
+            assert!(desktop_shown(screen), "{app}");
+            assert!(!overview_open(screen), "{app}");
+        }
+        // The two apps the overview's claim arranges, the Clocks dragged to
+        // the left, and the switch between them.
+        for arranged in [
+            "golden/desktop/arranged.ppm.gz",
+            "golden/desktop/switched.ppm.gz",
+        ] {
+            assert!(desktop_shown(&picture(arranged)), "{arranged}");
+        }
+    }
+
+    #[test]
+    fn the_windows_of_the_kit_draw_less_of_the_switcher_s_colour_than_its_list_is_seen_by() {
+        // Each under a thousandth of the screen, and all of them side by
+        // side, none hiding another, under the share the list is seen by:
+        // more of the colour than any order of the session's windows shows.
+        let apps = every_app_alone();
+        for (app, screen) in &apps {
+            let share = screen.share_of(SWITCHER_LIST, 2);
+            assert!(share < 0.001, "{app}: {share} of the screen");
+        }
+        let together: f64 = apps
+            .iter()
+            .map(|(_, screen)| screen.share_of(SWITCHER_LIST, 2))
+            .sum();
+        assert!(together < SWITCHER_SHOWN_OVER, "{together} of the screen");
+    }
+
+    #[test]
+    fn the_overview_open_is_seen_and_refused_as_the_desktop() {
+        // The overview at rest, Super pressed in the memory claim's session
+        // with every app running (the probe of block overviewleft on
+        // develop 9a4eb681d9, its run atomos-overviewleft-qemu-20261226T004916),
+        // the System Monitor's window in front.
+        let screen = picture("fixtures/desktop/overview-open.ppm.gz");
+        assert!(overview_open(&screen));
+        assert!(!desktop_shown(&screen));
+    }
+
+    #[test]
+    fn the_bar_draws_one_row_below_its_height_and_the_edge_begins_after_it() {
+        // Every reference picture of the desktop and the open overview: the
+        // row at the bar's height is the bar's black across the whole width,
+        // the row below it no longer.
+        let mut screens = every_app_alone();
+        screens.push((
+            "the overview open",
+            picture("fixtures/desktop/overview-open.ppm.gz"),
+        ));
+        for (what, screen) in &screens {
+            let row = |at: usize| {
+                screen
+                    .pixels
+                    .chunks(screen.width)
+                    .nth(at)
+                    .unwrap_or_default()
+            };
+            let (bar, below) = (row(BAR_HEIGHT), row(BAR_HEIGHT + 1));
+            assert!(
+                !bar.is_empty() && bar.iter().all(|pixel| *pixel == [0; 3]),
+                "{what}"
+            );
+            assert!(
+                !below.is_empty() && below.iter().all(|pixel| *pixel != [0; 3]),
+                "{what}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_red_wait_says_the_edge_and_the_colour_it_judged() {
+        assert_eq!(
+            overview_open_criterion(),
+            "the overview open: the screen's left edge, x 0..=63, y 33..=799, wholly its colour \
+             #222226"
+        );
+        assert_eq!(
+            desktop_shown_criterion(),
+            "the desktop shown, the overview left: the screen's left edge, x 0..=63, y 33..=799, \
+             wholly the background #241f31"
+        );
+    }
+}
