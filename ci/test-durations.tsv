@@ -718,3 +718,4 @@ crates/atomos-testkit/src/qemu/tests.rs	Duration::from_millis(500)	the patience 
 crates/atomos-device-signer/src/serving.rs	Duration::from_millis(100)	the signer's idle time, after which it ends: its end is the test's subject, each test waiting it out once, never a bound that fails it
 crates/atomos-exchange-rates/tests/answering.rs	Duration::from_millis(50)	how long the answerer lets a quiet caller be in the test, the bound whose end the test expects
 crates/atomos-exchange-rates/tests/answering.rs	Duration::from_secs(10)	the answerer's patience, PATIENCE, held to the 10 s decision 0369 gives it: a value compared, never waited on
+crates/atomos-acme/src/server/nonces.rs	Duration::from_secs(60)	the lifetime of nonces handed to the code under test, whose end, a minute after the second a nonce was handed out, is the boundary the test expects

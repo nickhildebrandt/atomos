@@ -230,7 +230,8 @@ entered by the block that adds it.
 | [0314](../decisions/0314-the-release-document-a-signed-archive-of-json-and-html.md) | - | in force | owed: RELEASE |
 | [0318](../decisions/0318-one-build-for-every-image.md) | - | in force | REQ-BUILD-1, REQ-BUILD-2, REQ-BUILD-3, REQ-BUILD-4, REQ-BUILD-5 |
 | [0319](../decisions/0319-every-name-atomos-coins-is-built-from-one-namespace.md) | - | in force | REQ-NAMESPACE-1, REQ-NAMESPACE-2, REQ-NAMESPACE-3, REQ-NAMESPACE-4, REQ-NAMESPACE-5, REQ-NAMESPACE-6 |
-| [0322](../decisions/0322-cbor-read-and-written-once.md) | - | in force | REQ-CBOR-1, REQ-CBOR-2, REQ-CBOR-3, REQ-CBOR-4, REQ-CBOR-5, REQ-CBOR-6, REQ-CBOR-7, REQ-CBOR-8, REQ-CBOR-9, REQ-CBOR-10 |
+| [0322](../decisions/0322-cbor-read-and-written-once.md) | - | in force | REQ-ACME-16, REQ-CBOR-1, REQ-CBOR-2, REQ-CBOR-3, REQ-CBOR-4, REQ-CBOR-5, REQ-CBOR-6, REQ-CBOR-7, REQ-CBOR-8, REQ-CBOR-9, REQ-CBOR-10 |
+| [0385](../decisions/0385-atomos-acme-the-acme-protocol-for-both-ends.md) | - | in force | REQ-ACME-1, REQ-ACME-2, REQ-ACME-3, REQ-ACME-4, REQ-ACME-5, REQ-ACME-6, REQ-ACME-7, REQ-ACME-8, REQ-ACME-9, REQ-ACME-10, REQ-ACME-11, REQ-ACME-12, REQ-ACME-13, REQ-ACME-14, REQ-ACME-15, REQ-ACME-16, REQ-ACME-17, REQ-ACME-18, REQ-ACME-19, REQ-ACME-20 |
 | [0360](../decisions/0360-generic-netlink-ethtool-nl80211-and-nf-tables-read-by-atomos-netlink.md) | - | in force | REQ-NETLINK-20, REQ-NETLINK-21, REQ-NETLINK-22, REQ-NETLINK-23, REQ-NETLINK-24, REQ-NETLINK-25, REQ-NETLINK-26, REQ-NETLINK-27, REQ-NETLINK-28, REQ-SYSCALL-104 |
 | [0369](../decisions/0369-the-exchange-rates-fetched-by-one-service-and-answered-without-network.md) | - | in force | REQ-RATES-1, REQ-RATES-2, REQ-RATES-3, REQ-RATES-4, REQ-RATES-5, REQ-RATES-6, REQ-RATES-7, REQ-RATES-8, REQ-RATES-9, REQ-RATES-10, REQ-RATES-11, REQ-RATES-12, REQ-RATES-13, REQ-RATES-14 |
 
@@ -721,7 +722,7 @@ entered by the block that adds it.
 | Q-481 | amended 2026-12-20 | in force | REQ-VAULT-185; owed: FLEET, IDENTITY |
 | Q-482 | - | in force | REQ-PERM-127, REQ-PERM-129, REQ-PERM-134, REQ-VAULT-186; owed: IDENTITY |
 | Q-483 | - | in force | REQ-PERM-14, REQ-PERM-127, REQ-PERM-142, REQ-PERM-163; owed: IDENTITY |
-| Q-484 | - | in force | REQ-BOOT-130, REQ-BOOT-131, REQ-BOOT-133, REQ-VAULT-125, REQ-VAULT-126; owed: INSTALL, IDENTITY |
+| Q-484 | - | in force | REQ-ACME-18, REQ-BOOT-130, REQ-BOOT-131, REQ-BOOT-133, REQ-VAULT-125, REQ-VAULT-126; owed: INSTALL, IDENTITY |
 | Q-485 | amended by [0268](../decisions/0268-ssh-host-certificates-from-the-project-s-vault.md) | in force in part; superseded in part by Q-511 | REQ-LOGIN-107, REQ-LOGIN-109, REQ-LOGIN-114, REQ-LOGIN-140, REQ-VAULT-153, REQ-VAULT-219, REQ-VAULT-221, REQ-VAULT-222, REQ-VAULT-223; owed: IDENTITY |
 | Q-486 | amended 2026-12-20 | in force in part; superseded in part by Q-511, Q-512 | owed: IDENTITY, FLEET |
 | Q-487 | - | in force | REQ-FIREWALL-48, REQ-FIREWALL-64, REQ-FIREWALL-67, REQ-FIREWALL-190, REQ-FIREWALL-191; owed: IDENTITY, CONFIG, NET |

@@ -78,3 +78,4 @@ crates/atomos-vault/src/administrator/recovery.rs	content	the uses a recovery ke
 crates/atomos-vault/src/administrator/signature.rs	standard	OpenSSH's SSHSIG (PROTOCOL.sshsig): the message's digest it signs, and a signature's fingerprint
 crates/atomos-vault/src/authority.rs	shared	the hash of the servers' authority a k3s join token names (K10<hash>::), which k3s computes of the same certificate's bytes
 crates/atomos-wayland-scanner/src/pins.rs	content	a protocol's XML file, its bytes, as its pin names them
+crates/atomos-acme/src/key.rs	standard	RFC 7638's thumbprint of a JWK's required members in its order, and the digest of a key authorization RFC 8555 section 8.4, RFC 8737 section 3 and device-attest-01 fix

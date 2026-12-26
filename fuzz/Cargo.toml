@@ -13,6 +13,13 @@ license = "Apache-2.0 AND GPL-3.0-or-later"
 
 [dependencies]
 afl = "0.18.2"
+# ACME (RFC 8555) as atomos-acme reads and serves it (decision 0385): a
+# request's JWS, a problem document and device-attest-01's attestation
+# object (`read_acme_request`, `read_acme_problem`,
+# `read_device_attestation`), and the server half driven by a client whose
+# requests are read from the input, against the reference store of its
+# `harness` feature (`drive_acme_server`).
+atomos-acme = { path = "../crates/atomos-acme", features = ["harness"] }
 # tar and ZIP, read as everything of atomos's reads them (`read_tar`,
 # `read_zip`, and OSV's archive in `read_vulnerability_feeds`).
 atomos-archive = { path = "../crates/atomos-archive" }
@@ -2057,3 +2064,19 @@ path = "targets/read_nl80211_message.rs"
 [[bin]]
 name = "read_nftables_table"
 path = "targets/read_nftables_table.rs"
+
+[[bin]]
+name = "read_acme_request"
+path = "targets/read_acme_request.rs"
+
+[[bin]]
+name = "read_acme_problem"
+path = "targets/read_acme_problem.rs"
+
+[[bin]]
+name = "read_device_attestation"
+path = "targets/read_device_attestation.rs"
+
+[[bin]]
+name = "drive_acme_server"
+path = "targets/drive_acme_server.rs"

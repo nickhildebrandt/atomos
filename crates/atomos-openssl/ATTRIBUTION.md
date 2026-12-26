@@ -71,7 +71,7 @@ File by file, the upstream file each module follows:
 
 - rust-openssl `src/asn1.rs`, `src/base64.rs`, `src/bio.rs`, `src/bn.rs`,
   `src/cipher.rs`, `src/cipher_ctx.rs`, `src/derive.rs`,
-  `src/ec.rs`, `src/error.rs`, `src/ex_data.rs`, `src/hash.rs`,
+  `src/ec.rs`, `src/ecdsa.rs`, `src/error.rs`, `src/ex_data.rs`, `src/hash.rs`,
   `src/kdf.rs`, `src/md.rs`, `src/memcmp.rs`, `src/nid.rs`,
   `src/ossl_param.rs`, `src/pkcs5.rs`, `src/pkey.rs`, `src/pkey_ctx.rs`,
   `src/rand.rs`, `src/rsa.rs`, `src/sha.rs`, `src/sign.rs`,
@@ -91,7 +91,7 @@ File by file, the upstream file each module follows:
 - foreign-types `src/lib.rs` and foreign-types-shared `src/lib.rs` ->
   `raw::foreign` (the owner and borrowed-form traits).
 
-Left out whole: `aes`, `cms`, `conf`, `dsa`, `ecdsa`, `encrypt`, `lib_ctx`,
+Left out whole: `aes`, `cms`, `conf`, `dsa`, `encrypt`, `lib_ctx`,
 `envelope`, `fips`, `md_ctx`, `ocsp`, `pkcs12`, `pkcs7`, `provider` and
 `srtp`, which atomos does not reach, and the build script; and `dh`, with
 `SslContextBuilder::set_tmp_dh` and `SslAcceptor::mozilla_intermediate_v5`,
