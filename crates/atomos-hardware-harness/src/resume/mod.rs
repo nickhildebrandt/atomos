@@ -52,7 +52,7 @@ use crate::machine::Machine;
 use crate::pace::microseconds;
 use crate::record::{Measure, Record, Unit};
 use crate::sleep::Slept;
-use recorder::{Instance, Recorder};
+use recorder::{Instance, Recorder, Span};
 use trace::{Kind, Trace};
 
 /// How many of the slowest devices' callbacks a split names.
@@ -407,11 +407,15 @@ pub fn noted(
     }
 }
 
-/// A claim asked with the harness's instance recording each resume, the
-/// instance taken away after; where it cannot be made, the claim is asked
-/// without one and its record says why no resume was split.
-pub fn recording(machine: &Machine, asked: impl FnOnce(Option<&mut Instance>) -> Record) -> Record {
-    asked_with(Instance::made(machine), asked)
+/// A claim asked with the harness's instance recording `span` of each
+/// sleep, the instance taken away after; where it cannot be made, the
+/// claim is asked without one and its record says why no resume was split.
+pub fn recording(
+    machine: &Machine,
+    span: Span,
+    asked: impl FnOnce(Option<&mut Instance>) -> Record,
+) -> Record {
+    asked_with(Instance::made(machine, span), asked)
 }
 
 /// A claim asked with the instance `made`, as [`recording`] asks it.
@@ -592,7 +596,7 @@ impl fmt::Display for Growth {
 }
 
 /// `nanoseconds` said in milliseconds to a tenth, rounded towards zero.
-fn milliseconds(nanoseconds: i64) -> String {
+pub(crate) fn milliseconds(nanoseconds: i64) -> String {
     let tenths = nanoseconds / 100_000;
     let sign = if tenths < 0 { "-" } else { "" };
     let tenths = tenths.unsigned_abs();
@@ -607,7 +611,7 @@ pub(crate) mod tests {
 
     use proptest::prelude::{prop_assert_eq, proptest};
 
-    use super::recorder::{self, INSTANCE, Recorder};
+    use super::recorder::{self, INSTANCE, Recorder, Span};
     use super::trace::read;
     use super::{Phase, Split, Unsplit, asked_with, milliseconds, recorded, recording, split};
     use crate::machine::Machine;
@@ -952,15 +956,16 @@ pub(crate) mod tests {
         assert_eq!(milliseconds(0), "0.0 ms");
     }
 
-    /// The instance's `file` failed to be `action` -- `read`, `written` --
+    /// `instance`'s `file` failed to be `action` -- `read`, `written` --
     /// for `kind`, as [`recorder::Instance`] fails.
     pub(crate) fn unreached(
+        instance: &str,
         file: &str,
         action: &'static str,
         kind: std::io::ErrorKind,
     ) -> recorder::Error {
         recorder::Error::Machine(crate::machine::Error::Reached {
-            path: format!("{}/{file}", recorder::INSTANCE),
+            path: format!("{instance}/{file}"),
             action,
             source: kind.into(),
         })
@@ -972,18 +977,22 @@ pub(crate) mod tests {
 
     /// A cycle begun by the test's own recorder.
     fn handing_begun() -> Result<(), recorder::Error> {
-        Handing(None, true).begin(0)
+        Handing(None, true).begin(&mut || 0)
     }
 
     impl Recorder for Handing {
-        fn begin(&mut self, _wall: i64) -> Result<(), recorder::Error> {
+        fn begin(&mut self, _wall: &mut dyn FnMut() -> i64) -> Result<(), recorder::Error> {
             Ok(())
         }
 
         fn recorded(&mut self, _wall: i64) -> Result<String, recorder::Error> {
             self.0
                 .clone()
-                .ok_or_else(|| unreached("trace", "read", std::io::ErrorKind::NotFound))
+                .ok_or_else(|| unreached(INSTANCE, "trace", "read", std::io::ErrorKind::NotFound))
+        }
+
+        fn closing(&mut self, _wall: i64) -> Result<String, recorder::Error> {
+            Err(recorder::Error::Unasked)
         }
 
         fn blanks(&self) -> bool {
@@ -1003,6 +1012,8 @@ pub(crate) mod tests {
         };
         let mut handing = Handing(Some(traced(&cycle())), true);
         let split = recorded(&mut handing, handing_begun(), 0, &slept).expect("split");
+        // The test's own recorder records no closing.
+        assert!(matches!(handing.closing(0), Err(recorder::Error::Unasked)));
         assert_eq!(split.phases[2], 305_000_000);
         assert_eq!((split.blanks, split.first_blank), (true, Some(15_000_000)));
         // Without the display's blanks recorded, the split says so, and no
@@ -1055,7 +1066,7 @@ pub(crate) mod tests {
         let directory = tempfile::tempdir().expect("a directory");
         let machine = Machine::under(directory.path());
         std::fs::create_dir_all(machine.path("/sys/kernel/tracing/instances")).expect("laid out");
-        let record = recording(&machine, |instance| {
+        let record = recording(&machine, Span::Resume, |instance| {
             assert!(instance.is_some());
             // The kernel takes an instance's files away with it: here the
             // claim empties it as the kernel would.
@@ -1070,7 +1081,7 @@ pub(crate) mod tests {
         assert!(!machine.path(INSTANCE).exists());
         // Where the kernel offers the display's blanks, they are recorded
         // and nothing is said of them.
-        let offering = recorder::Instance::made_by(&machine, |made| {
+        let offering = recorder::Instance::made_by(&machine, Span::Resume, |made| {
             std::fs::create_dir_all(made.join(recorder::BLANKS_OFFERED))
         });
         let record = asked_with(offering, |instance| {
@@ -1082,7 +1093,7 @@ pub(crate) mod tests {
         assert!(record.evidence.is_empty(), "{:?}", record.evidence);
         assert!(!machine.path(INSTANCE).exists());
         // Left behind where it could not be taken away, and said.
-        let record = recording(&machine, |_| blank_record());
+        let record = recording(&machine, Span::Resume, |_| blank_record());
         assert_eq!(record.evidence[0], unblanked);
         assert!(
             record.evidence[1].starts_with(
@@ -1093,7 +1104,7 @@ pub(crate) mod tests {
         );
         // Asked without one where none can be made.
         let none = Machine::under(directory.path().join("none"));
-        let record = recording(&none, |instance| {
+        let record = recording(&none, Span::Resume, |instance| {
             assert!(instance.is_none());
             blank_record()
         });
@@ -1116,6 +1127,17 @@ pub(crate) mod tests {
         sleeps: Rc<RefCell<Vec<(i64, i64)>>>,
         begun: i64,
         failing: (bool, bool),
+        /// Where the lid's closings are logged on the wall clock: the
+        /// closing after the last is recorded, as the lid's recorder
+        /// records it, its phases 4, 2, 1 -- or as [`Tracing::frozen_after`]
+        /// says -- and 1 ms long, then 3 ms to the machine's suspend with a
+        /// sync of 0.3 ms in it; none where the
+        /// claim records no closing.
+        pub(crate) closings: Option<Rc<RefCell<Vec<i64>>>>,
+        /// The closing's event the kernel is said not to offer.
+        pub(crate) unoffered: Option<&'static str>,
+        /// When the person's slice froze, in microseconds after the lid.
+        pub(crate) frozen_after: i64,
     }
 
     impl Tracing {
@@ -1125,15 +1147,32 @@ pub(crate) mod tests {
                 sleeps: Rc::clone(sleeps),
                 begun: 0,
                 failing,
+                closings: None,
+                unoffered: None,
+                frozen_after: 7_000,
             }
+        }
+
+        /// The boot clock's microsecond at `wall`: 100 s behind.
+        const fn boot(wall: i64) -> i64 {
+            (wall - 100_000_000_000) / 1_000
+        }
+
+        /// A mark of the wall clock `wall`.
+        fn mark(wall: i64) -> (i64, String) {
+            (
+                Self::boot(wall),
+                format!("tracing_mark_write: hardware-harness wall-clock {wall}"),
+            )
         }
     }
 
     impl Recorder for Tracing {
-        fn begin(&mut self, wall: i64) -> Result<(), recorder::Error> {
-            self.begun = wall;
+        fn begin(&mut self, wall: &mut dyn FnMut() -> i64) -> Result<(), recorder::Error> {
+            self.begun = wall();
             if self.failing.0 {
                 return Err(unreached(
+                    INSTANCE,
                     "trace",
                     "written",
                     std::io::ErrorKind::PermissionDenied,
@@ -1144,21 +1183,19 @@ pub(crate) mod tests {
 
         fn recorded(&mut self, wall: i64) -> Result<String, recorder::Error> {
             if self.failing.1 {
-                return Err(unreached("trace", "read", std::io::ErrorKind::NotFound));
+                return Err(unreached(
+                    INSTANCE,
+                    "trace",
+                    "read",
+                    std::io::ErrorKind::NotFound,
+                ));
             }
             let (alarm, back) = *self.sleeps.borrow().last().expect("slept");
-            let boot = |wall: i64| (wall - 100_000_000_000) / 1_000;
-            let mark = |wall: i64| {
-                (
-                    boot(wall),
-                    format!("tracing_mark_write: hardware-harness wall-clock {wall}"),
-                )
-            };
-            let mut at = boot(alarm);
+            let mut at = Self::boot(alarm);
             let noirq = (back - alarm) / 1_000 - 121_000;
             let mut lines = vec![
-                mark(self.begun),
-                step(boot(self.begun) + 1, "machine_suspend[1]", "begin"),
+                Self::mark(self.begun),
+                step(Self::boot(self.begun) + 1, "machine_suspend[1]", "begin"),
             ];
             for (gap, name, edge) in [
                 (1_000, "timekeeping_freeze[0]", "end"),
@@ -1173,8 +1210,96 @@ pub(crate) mod tests {
                 at += gap;
                 lines.push(step(at, name, edge));
             }
-            lines.push(mark(wall));
+            lines.push(Self::mark(wall));
             Ok(traced(&lines))
+        }
+
+        fn closing(&mut self, wall: i64) -> Result<String, recorder::Error> {
+            if self.failing.1 {
+                return Err(unreached(
+                    recorder::CLOSING_INSTANCE,
+                    "trace",
+                    "read",
+                    std::io::ErrorKind::NotFound,
+                ));
+            }
+            if let Some(event) = self.unoffered {
+                return Err(recorder::Error::Unoffered(event));
+            }
+            let closings = self.closings.as_ref().ok_or(recorder::Error::Unasked)?;
+            let lid = Self::boot(*closings.borrow().last().expect("closed"));
+            let (begun, begun_text) = Self::mark(self.begun);
+            let (ended, ended_text) = Self::mark(wall);
+            Ok(crate::closing::tests::traced(&[
+                (begun, "bash", 4040, 10, begun_text),
+                (
+                    lid + 4_000,
+                    "systemd-sleep",
+                    4130,
+                    5,
+                    "sched_process_exec: filename=/usr/lib/systemd/systemd-sleep pid=4130 old_pid=4130"
+                        .to_owned(),
+                ),
+                (
+                    lid + 6_000,
+                    "systemd",
+                    1,
+                    2,
+                    "cgroup_freeze: root=0 id=9 level=3 path=/user.slice/user-40907.slice/session-c1.scope"
+                        .to_owned(),
+                ),
+                (
+                    lid + 6_010,
+                    "systemd",
+                    1,
+                    2,
+                    "cgroup_freeze: root=0 id=4 level=1 path=/user.slice".to_owned(),
+                ),
+                (
+                    lid + 6_500,
+                    "atomos-composit",
+                    2101,
+                    4,
+                    "cgroup_notify_frozen: root=0 id=9 level=3 path=/user.slice/user-40907.slice/session-c1.scope val=1"
+                        .to_owned(),
+                ),
+                (
+                    lid + self.frozen_after,
+                    "atomos-composit",
+                    2101,
+                    4,
+                    "cgroup_notify_frozen: root=0 id=4 level=1 path=/user.slice val=1".to_owned(),
+                ),
+                (
+                    lid + self.frozen_after + 1_000,
+                    "systemd-sleep",
+                    4130,
+                    5,
+                    "suspend_resume: suspend_enter[1] begin".to_owned(),
+                ),
+                (
+                    lid + self.frozen_after + 1_100,
+                    "systemd-sleep",
+                    4130,
+                    5,
+                    "suspend_resume: sync_filesystems[0] begin".to_owned(),
+                ),
+                (
+                    lid + self.frozen_after + 1_400,
+                    "systemd-sleep",
+                    4130,
+                    5,
+                    "suspend_resume: sync_filesystems[0] end".to_owned(),
+                ),
+                (
+                    lid + self.frozen_after + 4_000,
+                    "systemd-sleep",
+                    4130,
+                    5,
+                    "suspend_resume: machine_suspend[1] begin".to_owned(),
+                ),
+                (ended, "bash", 4247, 8, ended_text),
+            ]))
         }
 
         fn blanks(&self) -> bool {

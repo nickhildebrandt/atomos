@@ -31,20 +31,13 @@ pub mod power;
 pub mod privacy;
 pub mod tpm;
 
-use std::io::Write as _;
 use std::str::FromStr;
-
-use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 
 use self::archive::Archive;
 use self::privacy::{Check, Finding, Kind};
 use crate::command::Settings;
-use crate::machine::Machine;
+use crate::machine::{DIRECTORY, Machine};
 use crate::record::{Measure, Record, Unit, Verdict};
-
-/// Where the archive is written: the harness's own directory, a memory
-/// file system the next boot empties.
-pub const DIRECTORY: &str = "/run/atomos-hardware-harness";
 
 /// What a capture traces to.
 pub const REQUIREMENTS: [&str; 3] = ["M22.186", "M22.33", "0263"];
@@ -221,7 +214,7 @@ fn recorded(
     .into_iter()
     .map(|(name, value, unit)| Measure::new(name, i64::try_from(value).unwrap_or(i64::MAX), unit))
     .collect();
-    match written(&path, &bytes) {
+    match machine.kept(&topic.archive(), &bytes) {
         Ok(()) => {
             record.verdict = Verdict::Recorded;
             record.evidence.push(format!(
@@ -233,8 +226,7 @@ fn recorded(
         Err(error) => {
             record.verdict = Verdict::Failed;
             record.evidence.push(format!(
-                "the archive was not written to {}: {}",
-                topic.archive(),
+                "the archive was not kept: {}",
                 atomos_error::said(&error)
             ));
         }
@@ -352,18 +344,6 @@ fn gathered_said(identifiers: &[privacy::Identifier]) -> String {
     )
 }
 
-/// `bytes` written to `path`, mode 0600, whole before it has its name:
-/// its content replaced the one way
-/// ([`atomos_syscall_process::replacement::replace`]).
-fn written(path: &std::path::Path, bytes: &[u8]) -> Result<(), std::io::Error> {
-    replace(
-        path,
-        Attributes::mode(0o600),
-        Existing::Replaced,
-        |mut file| file.write_all(bytes),
-    )
-}
-
 #[cfg(test)]
 mod tests {
     use std::os::unix::fs::PermissionsExt as _;
@@ -372,8 +352,9 @@ mod tests {
 
     use super::archive::Archive;
     use super::privacy::{Check, Kind};
-    use super::{DIRECTORY, Topic, found, identifiers, run, tpm};
+    use super::{Topic, found, identifiers, run, tpm};
     use crate::command::Settings;
+    use crate::machine::DIRECTORY;
     use crate::machine::Machine;
     use crate::record::{Unit, Verdict};
 
@@ -811,7 +792,7 @@ mod tests {
         assert_eq!(record.verdict, Verdict::Failed);
         assert!(
             record.evidence.last().is_some_and(|said| said.starts_with(
-                "the archive was not written to /run/atomos-hardware-harness/capture-power.tar: "
+                "the archive was not kept: /run/atomos-hardware-harness/capture-power.tar could not be written: "
             )),
             "{record:?}"
         );

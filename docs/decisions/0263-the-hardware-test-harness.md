@@ -443,3 +443,112 @@ owner's word.
   made, or a trace that lost events, leaves the resume unsplit and says
   why. The trace's lines are read by `atomos-frametrace`'s one reader of
   tracefs's format (`line`), which the frame trace reads by too.
+
+## Amended 2026-12-26: the lid splits its closing too
+
+One lid closing of fourteen on the test laptop took 943 ms where the others
+took 51 to 82, and nothing recorded could say where the time went: the
+claim's own trace covered that very window and recorded no event of it
+(the lidfreeze study of 2026-12-26, its M2; block lidphases, roadmap
+M22.466).
+
+- **`lid` records the closing in a tracefs instance of its own**
+  (`atomos-hardware-harness-closing`), beside the resume's, each with its
+  own buffer of 4 MiB on each CPU, so that a busy closing can never cost
+  the resume's split an event: `sched:sched_process_exec`, filtered in the kernel to
+  systemd-sleep; `cgroup:cgroup_freeze` and `cgroup:cgroup_notify_frozen`;
+  `sched:sched_switch` filtered to uninterruptible switches
+  (`prev_state == 2`, the `D` the scheduler reports for an uninterruptible
+  and a killable wait alike), with a `stacktrace` trigger of the same
+  filter that records each such task's kernel stack; and the sleep's own
+  steps, to find `suspend_enter`. `suspend` writes the sleep itself and
+  records no closing. Where the kernel offers one of these events not, no
+  closing is recorded and the record names the event; where the closing's
+  instance cannot be made, set up or begun, it is taken away and the record
+  says why: the resume is recorded all the same. Its frames are named by
+  symbol alone (`sym-offset` and `sym-addr` off), and a frame the kernel
+  could not name is said as an address, not by it. The wall clock is read
+  for each instance's first mark after its buffer was emptied, which waits
+  for every CPU to leave it. The closing's recording ends as soon as the
+  harness runs again, before the resume's runs on.
+- **Four phases, from the lid to the sleep's entry, without a gap:**
+  `exec` to systemd-sleep's start (logind's answer, PID 1's job), `request`
+  to PID 1's first freeze of a control group under `user.slice`
+  (systemd-sleep's start and its call to PID 1), `freeze` to `user.slice`
+  frozen, and `entry` to `suspend_enter`. A freeze counts only where PID 1
+  wrote it: a user's manager freezes the groups delegated to it, and that
+  is no step of the sleep. The phases sum to the lid-to-`suspend_enter`
+  time and are measured as `closing-<phase>`; the lid's moment is tied to
+  the trace's clock by the cycle's first mark, as the alarm is, and a lid
+  before that mark leaves the closing unsplit. `closed-to-sleep` keeps its
+  meaning, the lid to the harness's last look before the sleep, which also
+  holds the file systems' sync and the processes' freeze after
+  `suspend_enter`.
+- **The sleep after its entry is measured too, whether or not the phases
+  are:** `closing-suspend`, from `suspend_enter` begun to `machine_suspend`
+  begun -- the file systems' sync, the processes' freeze, the devices'
+  suspend. The four phases and it sum to the time from the lid to the
+  machine's suspend, which holds `closed-to-sleep` and the steps after the
+  harness's own freeze. The laptop's lid cycle of 2026-12-23, recorded
+  before this amendment, took 489 ms there, 64 us of it the sync.
+- **The sync is measured apart** within it (`closing-sync`,
+  `sync_filesystems` begun to ended after `suspend_enter`, before
+  `machine_suspend`), with what the kernel had not yet written
+  just before the lid closed (`dirty-before-closing` and
+  `writeback-before-closing`, `/proc/meminfo`'s `Dirty` and `Writeback`):
+  QA's rounds M1 and M1b of 2026-12-26 found the slow closings to be that
+  sync -- 0.254 and 0.868 s against 4 to 7 ms -- while the person's slice
+  froze within 65 ms. `sync_on_suspend` stays on: data on the disk before
+  sleeping is worth more than a second nobody sees, the session already
+  frozen and the screen dark. The device the sync flushed is not recorded:
+  the unwritten pages explain a slow sync.
+- **No bound judges a closing yet:** its own part, from the lid to the
+  person's slice frozen (`closed-to-frozen`, the first three phases), is
+  measured and said; its bound comes with a measurement record of QA's
+  rounds, which roadmap M22.466 owes, as every bound of this decision is
+  measured on the laptop first (measurement 0184). Today's figures are
+  `closed-to-sleep`'s: 50 to 92 ms for the fast closings over 29 lids, an
+  upper bound of `closed-to-frozen`, not its measure. The sync gets no
+  bound: it is the disk's and the person's own writes'.
+- **Who held the freeze:** when PID 1 wrote the slice's own freeze, its
+  last write -- the `freeze` phase before it is PID 1 writing, after it the
+  tasks stopping; the last control group to freeze (the latest frozen
+  under the slice that the kernel did not say frozen only because a member
+  froze: an ancestor said in the same task right after its member, with no
+  other event of that task between), the
+  task in whose context the kernel said it frozen, and the tasks that went
+  into an uninterruptible sleep in it from the lid to the slice frozen --
+  by their group after the resume, or by being that task -- each with its
+  count, when it last did, before or after the first write, and the stack
+  of that sleep after the scheduler's own frames. The cgroup freezer wakes
+  only an interruptible sleep, so such a task holds its group's freeze
+  until its wait ends, whether it began before the freeze or within it.
+- **Privacy:** a task is named by its program's file name only where the
+  program lies under `/usr/` but not `/usr/local/`, the image's, and is
+  seen from the machine's own root and mount namespace, not a container's
+  or a `chroot`'s: the system's and the desktop's programs.
+  Another is said as a program of the person's own, by its process; a
+  task that ended as one that could not be named. The task's own name,
+  which a script or a thread chooses, is not said. A control group's unit
+  is said only where the image defines it (under `/usr/lib/systemd/`) or
+  systemd and logind name it by a number (`user-1000.slice`,
+  `session-c1.scope`, `init.scope`); another as a unit of the person's own.
+  No command line and no window title is read.
+- **Missing steps are named, never guessed:** a trace without one of the
+  phases' steps leaves the phases unsplit and says which -- a sleep that
+  freezes no session (`SYSTEMD_SLEEP_FREEZE_USER_SESSIONS` off) writes no
+  freeze -- and the sleep after its entry is measured all the same; one
+  without the entry leaves the whole closing unsplit. A kernel stack that
+  is its CPU's first record in a trace that lost events -- its switch
+  overwritten -- is passed over, and the loss said.
+- **A slow closing keeps its trace:** over 200 ms by the looks -- the
+  laptop's usual closings lay within 51 to 82 ms -- the whole trace is
+  written to `/run/atomos-hardware-harness/lid-<the lid's wall-clock
+  nanoseconds>.trace`, mode 0600, in the directory only root reads and the
+  next boot empties; the record says where. It stays on the machine: the
+  driver pulls no trace home. Unlike the record, the kept trace holds what
+  the kernel wrote -- every task's own name and every control group's path
+  -- for root alone to read there.
+- `atomos-frametrace`'s line reader reads the kernel's stacks
+  (`<stack trace>` and its ` => ` frames); the frame trace refuses them, as
+  its recorder sets no such trigger.

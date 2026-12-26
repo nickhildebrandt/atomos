@@ -4,14 +4,26 @@
 //! reads it (§7: every parser boundary; decision 0263): tracefs's `trace`
 //! file as the harness's instance writes it out, its header's account, the
 //! kernel's words for lost events, the power-management tracepoints'
-//! lines, DRM's delivered blanks and the harness's marks of the wall clock.
+//! lines, DRM's delivered blanks, the harness's marks of the wall clock and
+//! a lid's closing: systemd-sleep's start, the control groups' freezes and
+//! frozen states, and the uninterruptible switches with their kernel
+//! stacks.
 //!
 //! What reads is in the order of its times, and is split against an alarm
 //! and a return the input's first sixteen bytes name, without a panic:
 //! where it splits, its eight phases together are the time from the alarm
 //! to the return, it names at most `SLOWEST` callbacks, slowest first,
-//! and its first blank comes after the thaw.
+//! and its first blank comes after the thaw. Its closing is split too,
+//! the lid closed at the alarm's time: where it splits, the sleep from its
+//! entry to the machine's suspend took no negative time and its sync lies
+//! within it; where its phases split too, no phase is negative, the
+//! closing's own part lies within the whole, PID 1 wrote the slice's own
+//! freeze and the last control group froze within the freeze, and each
+//! task said to have slept uninterruptibly did so at least once, the most
+//! often first.
 
+use atomos_hardware_harness::closing;
+use atomos_hardware_harness::machine::Machine;
 use atomos_hardware_harness::resume::{self, SLOWEST, trace};
 
 /// One run: the alarm and the return from the first sixteen bytes, the
@@ -65,6 +77,30 @@ fn exercise(data: &[u8]) {
         assert!(split.followed >= 0);
         let _ = split.to_string();
         let _ = split.grown(&[&split]);
+    }
+    if let Ok(closing) = closing::split(&trace, alarm) {
+        let suspend = closing.suspend;
+        assert!(suspend.to_machine.is_none_or(|length| length >= 0));
+        if let closing::Synced::Took(length) = suspend.synced {
+            assert!(length >= 0);
+            assert!(suspend.to_machine.is_none_or(|whole| length <= whole));
+        }
+        if let Ok(split) = &closing.phases {
+            assert!(split.phases.iter().all(|&phase| phase >= 0), "{split:?}");
+            assert!((0..=split.phases[2]).contains(&split.last.after));
+            assert!((0..=split.phases[2]).contains(&split.slice_written));
+            assert!((0..=split.whole()).contains(&split.own()));
+            assert!(split.sleepers.iter().all(|sleeper| sleeper.sleeps >= 1));
+            assert!(
+                split
+                    .sleepers
+                    .windows(2)
+                    .all(|pair| pair[0].sleeps >= pair[1].sleeps)
+            );
+        }
+        let _ = closing.measures("closing");
+        // Said for a machine with no process to look at.
+        let _ = closing.said(&Machine::under("/nonexistent"));
     }
 }
 

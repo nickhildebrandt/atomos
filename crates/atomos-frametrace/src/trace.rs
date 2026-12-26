@@ -213,6 +213,9 @@ pub fn read(text: &str) -> Result<Trace, Error> {
                 continue;
             }
             Ok(Line::Event(stamped)) => stamped,
+            // The frame recorder sets no trigger that records a kernel
+            // stack, so a frame of one is no line of its trace.
+            Ok(Line::Frame(_)) => return Err(malformed(Fault::Event(line::STACK.to_owned()))),
             Err(line::Error::Account) => return Err(malformed(Fault::Account)),
             Err(line::Error::Context) => return Err(malformed(Fault::Context)),
         };
@@ -640,6 +643,13 @@ mod tests {
                 " a-1 [000] .....  1.000000: sched_switch: prev_comm=a",
                 Fault::Event("sched_switch".to_owned()),
             ),
+            // A kernel stack, which no trigger of the frame recorder's
+            // records: its beginning and a frame of it.
+            (
+                " a-1 [000] .....  1.000000: <stack trace>",
+                Fault::Event("<stack trace>".to_owned()),
+            ),
+            (" => io_schedule", Fault::Event("<stack trace>".to_owned())),
             (
                 " a-1 [000] .....  1.000000: tracing_mark_write: frametrace begin",
                 Fault::Marker(crate::marker::Error::Unknown("begin".to_owned())),

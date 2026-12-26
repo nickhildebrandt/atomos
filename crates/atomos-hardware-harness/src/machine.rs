@@ -8,6 +8,14 @@
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
+use atomos_syscall_process::replacement::{Attributes, Existing, replace};
+
+/// The harness's own directory on the machine, where `cargo xtask
+/// hardware` copies its program: a memory file system the next boot
+/// empties, which only root reads. What a claim or a capture keeps is
+/// written there.
+pub const DIRECTORY: &str = "/run/atomos-hardware-harness";
+
 /// Why a file of the machine was not read or written.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -123,6 +131,27 @@ impl Machine {
             .map_err(reached)?
             .write_all(contents.as_bytes())
             .map_err(reached)
+    }
+
+    /// `bytes` kept in the machine's file `absolute`, mode 0600, whole
+    /// before it has its name: its content replaced the one way
+    /// ([`atomos_syscall_process::replacement::replace`]).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Reached`] where it cannot be written.
+    pub fn kept(&self, absolute: &str, bytes: &[u8]) -> Result<(), Error> {
+        replace(
+            &self.path(absolute),
+            Attributes::mode(0o600),
+            Existing::Replaced,
+            |mut file| file.write_all(bytes),
+        )
+        .map_err(|source| Error::Reached {
+            path: absolute.to_owned(),
+            action: "written",
+            source,
+        })
     }
 
     /// The names in the machine's directory `absolute`, sorted, so that
