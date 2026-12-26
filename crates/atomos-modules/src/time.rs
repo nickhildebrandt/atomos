@@ -408,7 +408,9 @@ fn kept_by_the_time_service(
     // outstanding -- is wanted by a target the synchronising process's
     // marker reaches; on every machine, as a clock judged unsettable from
     // the configuration may still be set (`settable` misjudged).
-    let marker = places.status.with_file_name(atomos_time::waiting::MARKER);
+    let marker = places
+        .status
+        .with_file_name(atomos_time_record::waiting::MARKER);
     systemd::marked(
         build.image,
         ID,
@@ -569,7 +571,7 @@ fn waiter() -> Service {
     let mut service = Service::declared(ProgramManifest {
         kind: Kind::Standing,
         restart: Restart::Never,
-        refused_status: Some(atomos_time::waiting::NOT_YET),
+        refused_status: Some(atomos_time::program::NOT_YET),
         clock: ClockAccess::Read,
         private_devices: true,
         limits: Limits {

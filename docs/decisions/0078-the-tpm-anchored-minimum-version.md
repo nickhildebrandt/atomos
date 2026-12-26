@@ -726,6 +726,97 @@ reload starts the target again and with it whatever it wants that is not
 active ([measurement 0415](../measurements/0415-a-raise-the-clock-starts-later.md)).
 The 300 s of the wait are unchanged.
 
+**Amended 2026-12-26 (block `trialoffline`, roadmap M9.96), a version
+proves itself without a clock:** the table above asks the clock in its last
+three rows alone -- a version of an earlier day than the minimum -- yet the
+floor's unit waited for it, two minutes at most, at every start, as a step
+of its own before `floor held` judged: `atomos-time wait 120`, its end never
+failing the unit. `boot-complete.target`, which requires the check, waited
+with it, and so did `multi-user.target`, which wants the check and is
+ordered after it, and with that `systemd-boot-check-no-failures`, which
+the target requires and which runs after `multi-user.target`. A version on
+trial whose machine reached no time server -- a laptop on a train, Wi-Fi
+not joined yet -- was marked good some two minutes into its start rather
+than in seconds, and a person who started it three times for less than
+that got the version before back, nothing wrong with the new one (the
+brief trialoffline, read from the units by raiseunsaid, and measured, see
+below). Now `atomos-update floor held <clock>` judges at once and waits
+for the clock in its own process, inside the unit's sandbox, only where its
+verdict needs it (`floor::Error::Unsynchronised`): by the one wait for
+the clock (`atomos_time_record::waiting::on_the_machine`, which `atomos-time
+wait` runs too), two minutes at most where something can set the clock, once
+where nothing can -- the word `settable` or `unsettable` the module writes
+from the configuration, as for `floor outstanding` -- and the version
+judged again by the clock as the wait leaves it, today read anew. The
+unit's step of its own is gone. A version of the minimum's day or later --
+every update, which is newer than the version marked good the minimum was
+raised to -- is held at once, offline as online; but under a minimum ahead
+of the clock (a counter raised past today, by a clock that ran ahead or by
+something else), where every version is of an earlier day than the
+minimum, and the check waits for the clock as before.
+
+What each ordering guards against, and that it still holds:
+
+- **A rollback to an older signed version**, put on the ESP or chosen from
+  the boot menu -- of an earlier day than the minimum: the check waits for
+  the clock as long as before and fails closed without it, a version on
+  trial falling back. It judges by the day of the reading in which the
+  kernel says the clock is set -- as it first reads the clock, and again
+  as the wait ends -- that reading asking the kernel before the wall
+  clock, never by the day the program began on: the check now runs while
+  the time service may make its first step, and a firmware clock set back
+  a year would make any minimum look ahead (held by the program's test,
+  the day the program began on set back a year, the clock set before the
+  check read it and by the wait).
+- **The firmware's clock set back**, so that a minimum looks ahead: it
+  decides nothing but a version below the minimum, as before.
+- **The minimum raised by a clock nobody proved**: the raise is unchanged
+  -- after `boot-complete.target`, its condition waiting five minutes for
+  the clock, raising nothing and recording nothing without it, and started
+  again as the clock comes (the amendment above).
+- **A version marked good before its minimum is raised**: not new. An
+  offline machine marked the version good after the two minutes all the
+  same, with nothing raised or recorded; the window in which the version
+  before -- of the minimum's day or later -- still starts from the boot menu
+  until a clock raises the minimum is the same window, reached sooner.
+
+No verdict changes; only how long the same verdict takes. Held by
+`program::the_minimum_s_check_waits_for_the_clock_where_its_verdict_needs_it_and_nowhere_else`
+(every wait observed) and by the QEMU tests
+`clocked::a_version_on_trial_offline_is_marked_good_without_waiting_for_the_clock_and_raises_its_minimum_later`
+and `clocked::a_desktop_on_trial_offline_is_marked_good_without_waiting_for_the_clock`,
+which judge by what was called -- no wait for the clock said while the
+check ran -- never by how long the boot took (CONTRIBUTING.md §5d rule
+45). Measured, 2026-12-26, on a bench offline -- the hypervisor's clock
+hidden and the cable of its uplink pulled before its first instruction, a
+version on trial with three tries -- by systemd's moments of the boot:
+before, `network-online.target` was reached at 13.1 s, the check ran
+121.2 s and ended at 127.0 s, `multi-user.target` at 127.06 s, and
+`systemd-bless-boot` marked the version good at 127.1 s, the boot's try
+counted off already (`+3` to `+2-1` as systemd-boot started it). After,
+`network-online.target` at 18.2 s, `multi-user.target` at 18.2 s and
+`boot-complete.target` at 18.4 s (20.8 s in a later run on a build
+machine shared with other runs), the version marked good and its UKI
+uncounted with the clock still not set; at the next start, its clock set,
+the minimum was raised to the version's day. On a desktop
+(`graphical.target`) the check ended at 9.6 s and `graphical.target` was
+reached at 15.4 s. The three short starts themselves, by the measurement
+`clocked::a_version_on_trial_offline_is_kept_through_three_short_starts`
+(ignored, run with `--ignored`): three starts offline, each stopped by
+its power button a minute after it was switched on, then a start whose
+clock the hypervisor's sets. Before, no start reached the mark, and the
+fourth was the version before's (systemd-boot started
+`atomos_20261224t1200z.efi`, the copy ranked below the version on trial);
+after, the first start was marked good 37.6 s after it was switched on,
+and the fourth was the version's, uncounted, its minimum raised to its
+day. A network that is plugged in and never answers is another matter:
+`NetworkManager-wait-online.service` fails after its minute,
+`multi-user.target` waits for it through the time service's
+`After=network-online.target`, and `systemd-boot-check-no-failures` then
+marks the boot bad -- measured on the version before this amendment; the
+owner decided on 2026-12-26 that no unit `multi-user.target` or
+`graphical.target` waits for may wait for the network, a block of its own.
+
 ### The boot assessment by what the machine runs
 
 systemd's own: `boot-complete.target` requires each check, and
@@ -901,7 +992,10 @@ once, and started by hand from the boot menu it is said so.
 - **The cost of the clock rule**: every start of the floor's unit waits
   until chrony set the clock, two minutes at most -- on a counted start,
   the time the boot's assessment completes later; on others, nothing waits
-  on it that does not wait for the clock anyway. And a machine whose
+  on it that does not wait for the clock anyway. (*Amended 2026-12-26:*
+  only a start of a version below the minimum waits, as the amendment of
+  that day in "The clock a trial is judged by" says; every other start's
+  verdict is given at once.) And a machine whose
   minimum is ahead, offline or refused by its servers through a trial,
   fails the trial of every update it took -- it falls back -- until it
   reaches a server: closed rather than open, for a state that is already

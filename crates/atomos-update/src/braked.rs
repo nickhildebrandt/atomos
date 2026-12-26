@@ -111,12 +111,19 @@ pub struct Clocks {
 }
 
 impl Clocks {
-    /// The clocks, now.
+    /// The clocks, now: the kernel asked whether the clock is set before
+    /// the wall clock is read, so that a reading that says it is set gives
+    /// the wall clock as it was set -- never the day before the time
+    /// service's first step, taken an instant before the kernel's word.
     ///
     /// # Errors
     ///
     /// Where the kernel would not say `CLOCK_BOOTTIME`.
     pub fn read() -> Result<Self, atomos_syscall_process::Errno> {
+        let synchronised = set(atomos_syscall::time::clock_adjtime(
+            &atomos_syscall::time::Timex::READ,
+        )
+        .map(|(_, read)| read.synchronised()));
         let wall = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |since| {
@@ -131,10 +138,7 @@ impl Clocks {
         Ok(Self {
             wall,
             boottime,
-            synchronised: set(atomos_syscall::time::clock_adjtime(
-                &atomos_syscall::time::Timex::READ,
-            )
-            .map(|(_, read)| read.synchronised())),
+            synchronised,
         })
     }
 }

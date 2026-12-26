@@ -1998,6 +1998,7 @@ dependencies = [
  "atomos-template",
  "atomos-testkit",
  "atomos-time",
+ "atomos-time-record",
  "atomos-unbound-control",
  "atomos-update",
  "atomos-vault",
@@ -3502,6 +3503,7 @@ dependencies = [
 name = "atomos-time-record"
 version = "0.1.0"
 dependencies = [
+ "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",
  "proptest",
@@ -3587,6 +3589,7 @@ dependencies = [
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",
+ "atomos-time-record",
  "atomos-varlink",
  "atomos-vault",
  "atomos-version",

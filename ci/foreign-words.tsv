@@ -67,7 +67,7 @@ crates/atomos-syscall/tests/pam.rs:err	Linux-PAM's status names (PAM_AUTH_ERR an
 crates/atomos-login/src/authentication.rs:err	Linux-PAM's status names (PAM_AUTH_ERR and its kin), as _pam_types.h fixes them
 crates/atomos-syscall/src/raw/net.rs:msg	struct msghdr's fields (msg_iov, msg_control, msg_flags and the like) and the MSG_* flags, as libc and recvmsg(2) name them
 crates/atomos-clocks-alarms/src/clocks.rs:canceled	atomos-syscall's Errno::CANCELED, the kernel's ECANCELED
-crates/atomos-time/src/waiting.rs:canceled	atomos-syscall's Errno::CANCELED, the kernel's ECANCELED, the wall clock's timer cancelled as the clock is set
+crates/atomos-time-record/src/waiting.rs:canceled	atomos-syscall's Errno::CANCELED, the kernel's ECANCELED, the wall clock's timer cancelled as the clock is set
 crates/atomos-clocks-alarms/src/wake.rs:err	GLib's IOCondition::ERR, G_IO_ERR
 crates/atomos-manual-build/src/site/pictures.rs:color	image-webp's ColorType, the kind of pixels its WebPEncoder::encode is given (ColorType::Rgb8, ColorType::Rgba8)
 crates/atomos-files-model/src/order.rs:unicode_normalization	the unicode-normalization crate, named unicode_normalization in Rust, and its trait UnicodeNormalization

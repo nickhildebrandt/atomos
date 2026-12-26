@@ -173,6 +173,10 @@ atomos-template = { workspace = true }
 # reads: one format and one set of places between the module and the
 # program (decision 0207), as the telemetry module's are with its shipper.
 atomos-time = { workspace = true }
+# The marker the time service keeps beside its status record while it holds
+# the clock synchronised, which the time module's path unit waits for: its
+# one definition, beside the record's (decision 0207).
+atomos-time-record = { workspace = true }
 # Unbound's control socket, which the resolver's configuration names and the
 # threat feeds' loader tells it over: one place, as the ingress module's
 # names are with its loader (decision 0313).

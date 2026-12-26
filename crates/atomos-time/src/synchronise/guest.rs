@@ -394,7 +394,9 @@ mod tests {
     #[test]
     fn nothing_sets_the_clock_once_the_hypervisor_s_is_missed_until_one_is_read() {
         let directory = tempfile::tempdir().expect("a directory");
-        let unsettable = directory.path().join(crate::waiting::UNSETTABLE);
+        let unsettable = directory
+            .path()
+            .join(atomos_time_record::waiting::UNSETTABLE);
         let behind = Arc::new(Mutex::new(3 * NANOSECONDS));
         let mut journal = Vec::new();
         let ((on_time, (within, missed, marked), (withdrawn, taken_away)), _, _) =

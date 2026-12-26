@@ -101,6 +101,7 @@ fn pushed_context(machine: &Machine) -> Context {
         idle: Timeout::Answer.duration(),
         credentials: None,
         clocks: common::clocks(true),
+        wait_for_the_clock: common::never_waited,
     }
 }
 

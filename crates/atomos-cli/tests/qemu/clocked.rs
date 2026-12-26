@@ -60,7 +60,8 @@ use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::booted::{every_claim_it_makes_about_itself, reported, tail};
 use crate::acceptance::building::{
-    built, built_answering, enrolled_firmware, signing_keys, started_from, wire,
+    built, built_answering, built_with_its_desktop, enrolled_firmware, signing_keys, started_from,
+    wire,
 };
 use crate::acceptance::kept::{vault_secret, with_ssh_forwarded};
 use crate::acceptance::login::written_as;
@@ -1707,7 +1708,8 @@ fn a_clock_that_comes_after_the_raise_s_wait_raises_the_minimum_in_the_same_star
     machine.cable(0, false).expect("the cable pulled");
     let first = atomos_update::floor::day(atomos_image::floor::Floor { count: 1 });
     let unraised = format!("{}{first}, not yet raised to ", crate::OUTSTANDING);
-    // The minimum's read waits two minutes, the raise five more.
+    // The minimum's check judges at once -- a version of the minimum's
+    // day -- and the raise waits five minutes for the clock.
     let said = plain(&machine.waiting_for(
         &format!("{unraised:?}"),
         Timeout::Scenario.duration(),
@@ -1769,6 +1771,412 @@ fn a_clock_that_comes_after_the_raise_s_wait_raises_the_minimum_in_the_same_star
     );
     drop(machine);
     drop(prober);
+}
+
+/// What systemd says as `systemd-bless-boot` marked the boot good: its run
+/// at `boot-complete.target`, ended.
+const MARKED_GOOD: &str = "Finished systemd-bless-boot.service";
+
+/// What systemd says as a check `boot-complete.target` requires failed for
+/// good, the boot then neither marked good nor complete.
+const NOT_COMPLETE: &str = "Dependency failed for boot-complete.target";
+
+/// Whether a start's console `said` how its boot was assessed: marked good
+/// ([`MARKED_GOOD`]), or not complete ([`NOT_COMPLETE`]).
+fn assessed(said: &str) -> bool {
+    let said = plain(said);
+    said.contains(MARKED_GOOD) || said.contains(NOT_COMPLETE)
+}
+
+/// A start as short as the brief trialoffline's: a minute after it was
+/// switched on, the person stops the machine again. The measurement's
+/// power button, never a test's bound: how long a boot takes on a shared
+/// machine is no verdict (CONTRIBUTING.md §5d rule 45).
+const A_SHORT_START: Duration = Duration::from_secs(60);
+
+/// The unit of the minimum's check, which `boot-complete.target` waits
+/// for.
+const THE_MINIMUM_S_CHECK: &str = "atomos-update-floor.service";
+
+/// How a wait for the clock is said as it ends, by `atomos-time wait` and
+/// by the minimum's check alike (`atomos_time_record::waiting::Waited`):
+/// the clock synchronised, or not. A line of either in the journal of
+/// [`THE_MINIMUM_S_CHECK`] is a wait it called.
+const A_WAIT_ENDED: [&str; 2] = ["the clock is synchronised", "the clock is not synchronised"];
+
+/// What [`SAVED_CONFIGURATION`] is given to be a desktop: a person, and a
+/// desktop session for her.
+const A_DESKTOP: &str =
+    "users:\n  - name: ada\n    shell: /bin/bash\n    service: false\ndesktop:\n  users: [ada]\n";
+
+/// The machine of `configuration` -- [`SAVED_CONFIGURATION`], or that
+/// machine as a desktop where `desktop` ([`A_DESKTOP`]) -- of a project
+/// that admits an administrator, built in `at`, its version laid on trial
+/// as the writer leaves a version it wrote: its UKI counted with three
+/// tries, and, where `before`, a copy of it named as the version before
+/// the writer ranked below it, with one try -- the entry systemd-boot
+/// starts once the version on trial has spent its tries. Answers the
+/// version.
+fn built_on_trial(at: &Path, configuration: &Path, (desktop, before): (bool, bool)) -> String {
+    admitted(at.as_os_str());
+    signing_keys(&at.join("keys"));
+    let configuration = configuration.display().to_string();
+    if desktop {
+        built_with_its_desktop(at, &configuration);
+    } else {
+        built_answering(at, &configuration, (true, None), &[PASSPHRASE]);
+    }
+    let record = std::fs::read_to_string(at.join("image.manifest.json")).expect("the record");
+    let version =
+        atomos_engine::manifest::version(&record).expect("a record that names its version");
+    let earlier = crate::acceptance::slots::days_before(&version, 2);
+    let mut named = vec![(version.as_str(), "+3")];
+    if before {
+        named.push((earlier.as_str(), "+1"));
+    }
+    crate::acceptance::slots::counted(&started_from(at), &version, &named);
+    version
+}
+
+/// The machine built in `at` ([`built_on_trial`]), started there from its
+/// disk and its TPM as they were left, its firmware's variables made anew
+/// from the enrolled ones (systemd-boot counts a version's tries in the
+/// names of its UKIs on the disk, never in a variable): its card
+/// on the network its time servers are behind with its cable pulled before
+/// its first instruction -- a laptop on a train, its network not joined --
+/// on the listening end of a wire, `at`'s `wire<wire>`, which no machine
+/// joins, and one on the host's network, which forwards a port to its SSH; a
+/// bench where `hidden`, the hypervisor hidden from it and with it its clock,
+/// so that nothing it reaches sets its clock, and a virtual machine
+/// otherwise, whose clock the hypervisor's sets; with a screen, a sound card
+/// and the desktop's memory and processors where `desktop`. The machine,
+/// and that port.
+fn started_offline(at: &Path, wire_at: usize, (hidden, desktop): (bool, bool)) -> (Machine, u16) {
+    let own = vault_secret(at, "passphrase_saved");
+    let (machine, port) = with_ssh_forwarded(|network| {
+        let mut started = machine::Machine {
+            memory: machine::mebibytes(2048),
+            identity: if hidden {
+                bench(at)
+            } else {
+                described(at).identity
+            },
+            disks: vec![booted_from(&started_from(at))],
+            cards: vec![
+                card(ITS_CARD.0, Some(ITS_CARD.1), wire(at, wire_at, true)),
+                card(ITS_OWN_CARD.0, Some(ITS_OWN_CARD.1), network),
+            ],
+            credentials: vec![credential("atomos.vault", &own)],
+            ports: vec![asked(at)],
+            start: machine::Start::Held,
+            ..described(at)
+        };
+        if desktop {
+            started.memory = machine::mebibytes(3072);
+            started.processors = std::num::NonZeroU32::new(2).expect("two");
+            started.display = machine::Display::for_screen(true);
+            started.sound = machine::Sound::Hda;
+        }
+        Machine::start(&enrolled_firmware(&at.join("keys"), at), at, &started)
+    });
+    machine.cable(0, false).expect("the cable pulled");
+    machine
+        .monitor()
+        .and_then(|mut monitor| monitor.execute(r#"{"execute":"cont"}"#))
+        .expect("the machine let run");
+    (machine, port)
+}
+
+/// What a start of the machine says of itself, asked as root through `port`
+/// by the key `root`: when `boot-complete.target` was reached, in
+/// microseconds of the boot -- 0 where it was not -- `systemd-bless-boot`'s
+/// status, the exit status of a wait of no time for the clock --
+/// `atomos_config::schema::time::NOT_YET` where nothing set it -- and the
+/// TPM's counter as the minimum's units last read it.
+fn said_of_the_start(port: u16, root: &Path) -> Vec<String> {
+    as_root(
+        port,
+        root,
+        &format!(
+            "systemctl show -P ActiveEnterTimestampMonotonic boot-complete.target; \
+             /usr/lib/systemd/systemd-bless-boot status; {} >/dev/null 2>&1; echo $?; \
+             {COUNTED}",
+            atomos_config::schema::time::waited(0)
+        ),
+    )
+    .split_whitespace()
+    .map(str::to_owned)
+    .collect()
+}
+
+/// The lines a start's console `said` while [`THE_MINIMUM_S_CHECK`] ran --
+/// from systemd's start of it to its end -- that end a wait for the clock
+/// ([`A_WAIT_ENDED`]), as the program that waited said them: none where
+/// the check called no wait. None as well where the check never ended,
+/// which [`marked_good_without_waiting_for_the_clock`] refuses first.
+fn waits_of_the_check(said: &str) -> Vec<&str> {
+    let started = format!("Starting {THE_MINIMUM_S_CHECK}");
+    let ended = format!("Finished {THE_MINIMUM_S_CHECK}");
+    said.lines()
+        .skip_while(|line| !line.contains(&started))
+        .take_while(|line| !line.contains(&ended))
+        .filter(|line| A_WAIT_ENDED.iter().any(|wait| line.contains(wait)))
+        .collect()
+}
+
+/// That the start of `what`, whose console said `said` up to its boot's
+/// assessment ([`assessed`]), was marked good while nothing had set its
+/// clock, and its check of the minimum ended having called no wait for the
+/// clock ([`waits_of_the_check`]) -- read from the console, so that a boot
+/// that did not complete, which the updater starts again at once, still
+/// says why; then, asked as root through `port` by the key `root` once
+/// root logged in to `machine`, its minimum the count its machine's first
+/// start gave the counter, raised by no clock ([`said_of_the_start`]).
+/// Held by what was called, never by how long the boot took
+/// (CONTRIBUTING.md §5d rule 45): that moment, systemd's of
+/// `boot-complete.target`, is printed, a measurement.
+fn marked_good_without_waiting_for_the_clock(
+    said: &str,
+    (machine, port, root): (&Machine, u16, &Path),
+    what: &str,
+) {
+    assert!(
+        said.contains(&format!("Finished {THE_MINIMUM_S_CHECK}")),
+        "{what}: the check of the minimum never ended:\n{}",
+        tail(said)
+    );
+    let waits = waits_of_the_check(said);
+    assert!(
+        waits.is_empty(),
+        "{what}: the check of the minimum waited for the clock, which its verdict on a version \
+         of the minimum's day does not need: {waits:?}"
+    );
+    let failed: Vec<&str> = said
+        .lines()
+        .filter(|line| line.contains("Failed with result"))
+        .collect();
+    assert!(
+        !said.contains(NOT_COMPLETE),
+        "{what}: the boot did not complete, the units failed: {failed:?}\n{}",
+        tail(said)
+    );
+    root_logs_in(machine, port, root);
+    let facts = said_of_the_start(port, root);
+    eprintln!(
+        "{what}: boot-complete.target reached {:?} into the boot",
+        facts
+            .first()
+            .and_then(|moment| moment.parse().ok())
+            .map(Duration::from_micros)
+    );
+    assert_eq!(
+        facts.get(1..).unwrap_or_default(),
+        [
+            "good".to_owned(),
+            atomos_config::schema::time::NOT_YET.to_string(),
+            "1".to_owned()
+        ],
+        "{what}: marked good, the clock not set, the minimum its first count"
+    );
+}
+
+/// The entry systemd-boot started this boot from, as it told the
+/// firmware's variable (`LoaderEntrySelected`: four bytes of attributes,
+/// then the name in UTF-16), asked as root through `port` by the key
+/// `root`: in lower case, as systemd-boot may give it. Read through a
+/// pipe, as efivarfs lets no reader seek.
+fn the_entry_started(port: u16, root: &Path) -> String {
+    as_root(
+        port,
+        root,
+        &format!(
+            "cat /sys/firmware/efi/efivars/{} | tail -c +5 | tr -d '\\000'",
+            atomos_init::slot::LOADER_ENTRY_SELECTED
+        ),
+    )
+    .trim()
+    .to_ascii_lowercase()
+}
+
+/// The start that follows a version's trial offline, of the machine built
+/// in `at` with `version` on trial and `before` beside it
+/// ([`built_on_trial`]): a virtual machine whose clock the hypervisor's
+/// sets, its cable on `at`'s `wire<wire_at>` pulled, asked as root by the
+/// key `root`. Holds that systemd-boot started the version's entry, not
+/// the version before's, and that, once the raise ran, the version is
+/// uncounted, its minimum raised to its day by the clock, the version
+/// before untouched; `what` names the trial in what fails.
+fn kept_and_raised(at: &Path, (version, before): (&str, &str), wire_at: usize, what: &str) {
+    let root = at.join("keys/ssh-root");
+    let (machine, port) = started_offline(at, wire_at, (false, false));
+    root_logs_in(&machine, port, &root);
+    let started = the_entry_started(port, &root);
+    assert!(
+        started.starts_with(&format!("atomos_{}", version.to_ascii_lowercase())),
+        "after {what} systemd-boot started {started:?}, not {version}"
+    );
+    let raised = plain(
+        &machine.waiting_for(RAISE_RAN, Timeout::Scenario.duration(), |said| {
+            plain(said).contains(RAISE_RAN)
+        }),
+    );
+    let built = atomos_update::floor::day_of(version).expect("a version of a day");
+    assert_eq!(
+        as_root(
+            port,
+            &root,
+            &format!("/usr/lib/systemd/systemd-bless-boot status; {COUNTED}; ls /efi/EFI/Linux")
+        )
+        .split_whitespace()
+        .collect::<Vec<_>>(),
+        [
+            "clean".to_owned(),
+            atomos_image::floor::count(built.number()).to_string(),
+            format!("atomos_{before}+1.efi"),
+            format!("atomos_{version}.efi")
+        ],
+        "after {what}: uncounted, the minimum raised to {built}, the version before \
+         untouched:\n{}",
+        tail(&raised)
+    );
+}
+
+#[test]
+fn a_version_on_trial_offline_is_marked_good_without_waiting_for_the_clock_and_raises_its_minimum_later()
+ {
+    // Requirement: the brief trialoffline, and decision 0078 as amended
+    // 2026-12-26 (REQ-UPDATE-230) -- a version on trial proves itself
+    // without a clock: the check of the minimum, which needs the clock for
+    // a version of an earlier day than the minimum alone, gives its verdict
+    // at once for one of the minimum's day or later, calling no wait for
+    // the clock, and the version is marked good while nothing has set the
+    // clock; the minimum is not raised without the clock, and is raised to
+    // the version's day at the next start, whose clock is set. Before the
+    // amendment the check waited up to two minutes for the clock at every
+    // start. Technique: state transition over two starts of one machine that
+    // takes updates, its version laid on trial as the writer leaves one it
+    // wrote, the version before beside it: the first a bench, the
+    // hypervisor's clock hidden, the cable of its card to its time servers
+    // pulled -- offline -- the second a virtual machine whose clock the
+    // hypervisor's sets. Oracles: the console (no wait for the clock said
+    // while the check ran), `systemd-bless-boot`'s status, the kernel's word
+    // on the clock (`atomos-time wait 0`), the TPM's counter as the
+    // minimum's units last read it, the entry systemd-boot started
+    // (`LoaderEntrySelected`) and the UKIs' names on the ESP. How long the
+    // boot took is printed, never judged (CONTRIBUTING.md §5d rule 45); the
+    // measurement of three short starts is the ignored test below.
+    let workspace = workspace();
+    let at = workspace.directory("machine");
+    let configuration = changed_in_its_project(&at, SAVED_CONFIGURATION, |fixture| fixture);
+    let version = built_on_trial(&at, &configuration, (false, true));
+    let before = crate::acceptance::slots::days_before(&version, 2);
+    let root = at.join("keys/ssh-root");
+    let (mut machine, port) = started_offline(&at, 0, (true, false));
+    let said = plain(&machine.waiting_for(
+        &format!("{MARKED_GOOD}, or {NOT_COMPLETE}"),
+        Timeout::Boot.duration(),
+        assessed,
+    ));
+    marked_good_without_waiting_for_the_clock(&said, (&machine, port, &root), "the start offline");
+    machine
+        .power_off(Timeout::Boot.duration())
+        .unwrap_or_else(|unstopped| panic!("{unstopped:?}\n{}", tail(&said)));
+    kept_and_raised(&at, (&version, &before), 1, "a start offline");
+}
+
+#[test]
+#[ignore = "a measurement: run it with --ignored when a version's trial offline is in question (decision 0078, amended 2026-12-26)"]
+fn a_version_on_trial_offline_is_kept_through_three_short_starts() {
+    // Requirement: the brief trialoffline -- a person whose laptop starts
+    // offline three times, and stops it a minute after switching it on each
+    // time, keeps the version on trial: the fourth start is the version's,
+    // not the version before's. A measurement, run by hand on a quiet
+    // machine (CONTRIBUTING.md §5d rules 33 and 45): whether a version is
+    // marked good within a minute is how fast the machine boots, which a
+    // shared machine's load decides; recorded in decision 0078's amendment
+    // of 2026-12-26, before and after. Technique: state transition over
+    // four starts of one machine that takes updates, its version laid on
+    // trial as the writer leaves one it wrote, the version before beside
+    // it: the first three a bench, the hypervisor's clock hidden, its cable
+    // pulled -- offline -- each stopped by its power button a minute after
+    // it was switched on, or once the version is marked good, after which
+    // the rest of the minute counts nothing (a start whose entry is no
+    // longer counted marks nothing, and runs its minute); nobody logs in
+    // until the fourth, a virtual machine whose clock the hypervisor's sets.
+    // Oracles: whether each start said the version marked good within its
+    // minute (printed), the entry systemd-boot started at the fourth
+    // (`LoaderEntrySelected`), and the UKIs' names on the ESP.
+    let workspace = workspace();
+    let at = workspace.directory("machine");
+    let configuration = changed_in_its_project(&at, SAVED_CONFIGURATION, |fixture| fixture);
+    let version = built_on_trial(&at, &configuration, (false, true));
+    let before = crate::acceptance::slots::days_before(&version, 2);
+    for start in 0..3 {
+        let (mut machine, _) = started_offline(&at, start, (true, false));
+        let switched_on = Instant::now();
+        let marked = machine
+            .try_waiting_for(
+                A_SHORT_START.saturating_sub(switched_on.elapsed()),
+                |said| plain(said).contains(MARKED_GOOD),
+            )
+            .is_ok();
+        eprintln!(
+            "start {} offline, stopped {:?} after it was switched on: marked good at this start \
+             {marked}",
+            start + 1,
+            switched_on.elapsed()
+        );
+        machine
+            .power_off(Timeout::Boot.duration())
+            .expect("the machine shut down");
+    }
+    kept_and_raised(
+        &at,
+        (&version, &before),
+        3,
+        "three starts of a minute offline",
+    );
+}
+
+#[test]
+fn a_desktop_on_trial_offline_is_marked_good_without_waiting_for_the_clock() {
+    // Requirement: the brief trialoffline, item 3, and decision 0078 as
+    // amended 2026-12-26 (REQ-UPDATE-230) -- on a desktop, whose default
+    // target is `graphical.target`, which `systemd-boot-check-no-failures`
+    // waits for as for `multi-user.target`, the check of the minimum calls
+    // no wait for a clock the version's trial does not need, and offline
+    // the version is marked good while nothing has set the clock.
+    // Technique: a scenario, the machine of the test above made a desktop
+    // for a person, with the desktop's memory, processors, screen and sound
+    // card, started once as a bench with its cable pulled. Oracles: the
+    // console -- `graphical.target` reached, the check of the minimum ended
+    // with no wait for the clock said while it ran, the boot assessed --
+    // `systemd-bless-boot`'s status, the kernel's word on the clock, and
+    // the TPM's counter as the minimum's units read it; how long the boot
+    // took printed, never judged (CONTRIBUTING.md §5d rule 45).
+    let workspace = workspace();
+    let at = workspace.directory("machine");
+    let configuration = changed_in_its_project(&at, SAVED_CONFIGURATION, |fixture| {
+        format!("{fixture}\n{A_DESKTOP}")
+    });
+    built_on_trial(&at, &configuration, (true, false));
+    let root = at.join("keys/ssh-root");
+    let (machine, port) = started_offline(&at, 0, (true, true));
+    let said = plain(&machine.waiting_for(
+        &format!("{MARKED_GOOD}, or {NOT_COMPLETE}"),
+        Timeout::Boot.duration(),
+        assessed,
+    ));
+    assert!(
+        said.contains("Reached target graphical.target"),
+        "the desktop's boot never reached graphical.target:\n{}",
+        tail(&said)
+    );
+    marked_good_without_waiting_for_the_clock(
+        &said,
+        (&machine, port, &root),
+        "the desktop's start offline",
+    );
 }
 
 /// The machine whose clock the world's time servers alone set: on one

@@ -227,7 +227,8 @@ assessment](../../manual/src/concepts/updates-and-boot-assessment.md#pushed-hop-
   day). Refused as before where the clock is not set; `updates:writer_clock`
   asks the kernel in the writer's sandbox, and
   `updates:clock_wait_unprivileged` holds every process of the updater's
-  units to no capability while the minimum's read waits.
+  units to no capability while the minimum's check waits (where its
+  verdict needs the clock, decision 0078 as amended 2026-12-26).
 - **Units.** The receiver's socket and template; per slot a push socket
   and its writer template, `OnSuccess=` a reboot unit that restarts the
   machine only where the writer wrote; the report socket

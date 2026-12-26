@@ -513,7 +513,7 @@ fn the_writer<'a>(template: &'a str, ready: Option<&'a str>) -> Sandboxed<'a> {
 /// What `updates:writer_clock` asks first on a machine whose clock
 /// something can set: the kernel, once, whether the clock is set -- the
 /// time service's own command -- the claim failing at once where it does
-/// not say so: not set, status 3 (`atomos_time::waiting::NOT_YET`), or not
+/// not say so: not set, status 3 (`atomos_time::program::NOT_YET`), or not
 /// said, status 1. Asked by the coordinator on 2026-12-26 (roadmap M9.95).
 /// The writer it starts would hear the same in its sandbox and fail the
 /// claim all the same; but its start waits for the raise of

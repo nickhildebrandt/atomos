@@ -2182,6 +2182,7 @@ dependencies = [
 name = "atomos-time-record"
 version = "0.1.0"
 dependencies = [
+ "atomos-syscall",
  "atomos-syscall-process",
  "thiserror",
 ]
@@ -2230,6 +2231,7 @@ dependencies = [
  "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",
+ "atomos-time-record",
  "atomos-vault",
  "atomos-version",
  "hex",

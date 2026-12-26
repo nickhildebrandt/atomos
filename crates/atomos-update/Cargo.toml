@@ -47,6 +47,12 @@ atomos-secret = { workspace = true }
 # by the one rule `atomos-time wait` waits by (decisions 0125 and 0207).
 atomos-syscall = { workspace = true }
 atomos-syscall-process = { workspace = true }
+# The one wait for the clock, beside the time service's record (decision
+# 0207) -- a leaf, never the time service's program (§5d rule 4): what the
+# check of the minimum waits by, in its own process, where its verdict needs
+# a clock its keeper set and only there (decision 0078, as amended
+# 2026-12-26).
+atomos-time-record = { workspace = true }
 # An administrator's key and the OpenSSH signature it makes, checked as every
 # signature of an administrator is (decisions 0057 and 0060).
 atomos-vault = { workspace = true }

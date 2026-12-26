@@ -144,7 +144,7 @@ const UNSTARTED: [(&str, &str); 7] = [
 
 /// The writer's refusal of the clock nobody confirmed, in its own words:
 /// `atomos-time wait` ended with the clock not synchronised (its status 3,
-/// `atomos_time::waiting::NOT_YET`) -- what `updates:writer_clock` fails
+/// `atomos_time::program::NOT_YET`) -- what `updates:writer_clock` fails
 /// with where atomos-time is not started, and with nothing else.
 const REFUSED: &str = "the writer asked the kernel whether the clock is set and heard status 3, \
                        where the clock is set (0)";

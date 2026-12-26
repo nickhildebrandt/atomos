@@ -790,7 +790,7 @@ fn time_sync_target_is_reached_once_the_kernel_says_the_clock_is_set() {
         "WantedBy=multi-user.target",
         "DefaultDependencies=no",
         // The status the program ends a wait whose time ran out with.
-        &format!("SuccessExitStatus={}", atomos_time::waiting::NOT_YET),
+        &format!("SuccessExitStatus={}", atomos_time::program::NOT_YET),
         "PrivateNetwork=yes",
         "RestrictAddressFamilies=none",
         "CapabilityBoundingSet=",

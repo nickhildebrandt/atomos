@@ -42,7 +42,7 @@ crates/atomos-cli/tests/qemu/braked.rs	Duration::from_hours(48)	until: 2027-01-3
 crates/atomos-cli/tests/qemu/clocked.rs	Duration::from_hours(72)	the fault injected: the real-time clock three days ahead at the start, which the time service steps back once
 crates/atomos-cli/tests/qemu/clocked.rs	Duration::from_hours(8760)	the fault injected: the real-time clock a year behind at the start, which the time service steps forward once
 crates/atomos-cli/tests/qemu/clocked.rs	Duration::from_secs(8)	the fault injected: the machine paused once its clock is set, its clock that far behind when it runs on
-crates/atomos-cli/tests/qemu/clocked.rs	Duration::from_secs(60)	the time the slew is watched over, which the offset seen before and after it is compared across
+crates/atomos-cli/tests/qemu/clocked.rs	Duration::from_secs(60)	the time the slew is watched over, which the offset seen before and after it is compared across; and the short start of the measurement of a version's trial offline, after which its power button stops the machine
 crates/atomos-cli/tests/qemu/clocked.rs	Duration::from_hours(60 * 24)	the fault injected: the real-time clock two months ahead at the start, past the end of the world's clock's certificate
 crates/atomos-cli/tests/qemu/clocked.rs	Duration::from_secs(1)	the claim: the error at most the kernel's mark of a set clock allows, which the clock read is held to
 crates/atomos-cli/tests/qemu/clocked.rs	Duration::from_hours(1)	the fault injected: the time saved an hour before the true time, the real-time clock dead, which the raise and one step correct

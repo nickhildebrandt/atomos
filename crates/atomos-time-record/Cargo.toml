@@ -6,13 +6,17 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The time service's status record (decision 0207), its one definition -- its types, its place, its reader and its writer: what the synchroniser knows of the clock and of each source, which `atomos-time status` and its server read, and which atomos-testd writes for the world's time servers"
+description = "The time service's status record (decision 0207), its one definition -- its types, its place, its reader and its writer: what the synchroniser knows of the clock and of each source, which `atomos-time status` and its server read, and which atomos-testd writes for the world's time servers; and the one wait for the clock, which the time service's wait and the updater's check of the minimum version wait by"
 
 [package.metadata.atomos]
 # Written by the time service (machine) and by the prober (test).
 domain = "foundation"
 
 [dependencies]
+# The wait for the clock (waiting.rs): the kernel's word on it
+# (clock_adjtime(2)) and the one rule it is read by, the runtime directory
+# watched (inotify(7)), and a timer the clock's setting cancels.
+atomos-syscall = { workspace = true }
 # The record replaced whole, the one way (atomos_syscall_process::replacement,
 # CONTRIBUTING.md §5d rule 52).
 atomos-syscall-process = { workspace = true }

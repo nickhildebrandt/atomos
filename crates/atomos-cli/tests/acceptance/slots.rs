@@ -1003,7 +1003,7 @@ fn declared_by_the_project(at: &Path) -> atomos_update::manifest::Declared {
 
 /// The version of noon on the day `days` before the one `version` was
 /// built on.
-fn days_before(version: &str, days: i64) -> String {
+pub(crate) fn days_before(version: &str, days: i64) -> String {
     let day = atomos_update::floor::day_of(version)
         .unwrap_or_else(|| panic!("{version} is of a day"))
         .days_later(-days);
@@ -1631,7 +1631,7 @@ fn started_on_trial_held(
 /// running UKI: atomos's FAT writer dates every entry, as the firmware's
 /// driver asks of one systemd-boot renames to count a try. A slot keeps the
 /// version's own name: a partition's carries no count.
-fn counted(disk: &Path, version: &str, named: &[(&str, &str)]) {
+pub(crate) fn counted(disk: &Path, version: &str, named: &[(&str, &str)]) {
     let image = |(version, count): (&str, &str)| {
         format!(
             "::/{}/atomos_{version}{count}.efi",

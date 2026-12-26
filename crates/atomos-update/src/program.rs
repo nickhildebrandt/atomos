@@ -8,7 +8,7 @@
 //!
 //! | Started as | By | It |
 //! | --- | --- | --- |
-//! | `atomos-update floor held` | `atomos-update-floor.service`, before `boot-complete.target`, once `tpm2-tools` read the TPM's counter and the kernel was asked whether the clock is set -- and `atomos-update-raise.service` once it raised it | says the minimum version the TPM holds, 0; 0 too where it is ahead of a clock its keeper set, said at the highest priority and not enforced -- where then no record of the last version marked good holds the version that runs, only a version of the last thirty days by its own signed moment passes, said as a warning; 1 where the TPM refused the unit -- the cause named: not reached, an owner authorization, NV memory full, busy -- the counter is not atomos's, the image says no version, or the version is of an earlier day than the minimum or the record: a version on trial then falls back, and one marked good is said, a unit failed. Of an earlier day and the clock's keeper did not set the clock: 1, said at the highest priority (decisions 0078 and 0094) |
+//! | `atomos-update floor held <clock>` | `atomos-update-floor.service`, before `boot-complete.target`, once `tpm2-tools` read the TPM's counter -- and `atomos-update-raise.service` once it raised it; `<clock>` is `settable` or `unsettable`, as the configuration says whether anything can set the machine's clock | says the minimum version the TPM holds, 0; 0 too where it is ahead of a clock its keeper set, said at the highest priority and not enforced -- where then no record of the last version marked good holds the version that runs, only a version of the last thirty days by its own signed moment passes, said as a warning; 1 where the TPM refused the unit -- the cause named: not reached, an owner authorization, NV memory full, busy -- the counter is not atomos's, the image says no version, or the version is of an earlier day than the minimum or the record: a version on trial then falls back, and one marked good is said, a unit failed. Of an earlier day, and only then, the clock waited for -- two minutes at most where `settable`, asked once where `unsettable` -- and where its keeper did not set it: 1, said at the highest priority (decisions 0078 and 0094); every other verdict at once, no clock waited for (decision 0078, as amended 2026-12-26); 2 for a `<clock>` it does not know, said |
 //! | `atomos-update floor raise` | `atomos-update-raise.service`, once the version that runs is marked good and the clock set | says on its standard output the count the counter is raised to, the day of the version that runs as its image says it, 0; 1 where it is raised to none: for an image that says no version, one of no day, one built after tomorrow, or a minimum ahead of the clock -- said at the highest priority, the unit failed on every start |
 //! | `atomos-update trial` | `atomos-update-fallback.service`, confined, started by its timer the trial window after the vault is open and by a check of the boot's assessment that failed for good | takes away every reason to start the machine again earlier runs left ([`Machine::restart_cleared`]) -- 1 where it cannot -- then leaves the reason to start the machine again in `/run/atomos-update-restart` ([`Restart::Trial`]) where the boot that runs is counted, its file not renamed since, and a version's UKI on the ESP keeps a try -- the unit that starts the machine again is started on it once this ends -- 0; 0 where it is not counted, or renamed since; 1 where no version keeps one -- said at the highest priority: the machine stays where it is rather than start again into what has no try left -- and 1 where the ESP or the firmware's variable does not read, or the reason could not be left |
 //! | `atomos-update marked-good` | `atomos-update-raise.service`, confined, as its first `ExecCondition=` | exits 0 where the version that runs is marked good, as the Boot Loader Interface's assessment says it -- on this boot (`good`) or before it (`clean`); 1 where it is on trial or marked bad (`indeterminate`, `bad`); 255 where that cannot be said -- the firmware's variable or the ESP unread, the file counted in under none of the names its assessment gives it -- said at an alert's priority |
@@ -69,6 +69,11 @@ pub struct Context {
     /// How the clocks are read, and whether the kernel says the wall clock
     /// is set: [`Clocks::read`] on a machine.
     pub clocks: fn() -> Result<Clocks, atomos_syscall_process::Errno>,
+    /// The clock waited for to be set, the time given at most, answering
+    /// how the wait ended as the check says it ([`waited_said`]):
+    /// [`wait_for_the_clock`] on a machine. The clock is read anew after it
+    /// ([`Context::clocks`]), never taken from it.
+    pub wait_for_the_clock: fn(Duration) -> (Priority, String),
 }
 
 /// The name the receiver's key is given under, among its credentials:
@@ -88,6 +93,7 @@ pub fn run(arguments: impl IntoIterator<Item = OsString>, root: &Path) -> u8 {
         idle: source::IDLE,
         credentials: atomos_secret::credential::directory(),
         clocks: Clocks::read,
+        wait_for_the_clock,
     };
     run_with(
         arguments,
@@ -178,9 +184,9 @@ pub const MODES: &[Mode] = &[
         run: |machine, context, _, _, _| receive(machine, context),
     },
     Mode {
-        words: &["floor", "held"],
+        words: &["floor", "held", "<clock>"],
         starter: Starter::Unit,
-        run: |machine, context, _, _, _| floor_held(machine, context),
+        run: |machine, context, given, _, _| floor_held(machine, context, given[0]),
     },
     Mode {
         words: &["floor", "record"],
@@ -854,14 +860,21 @@ fn slot_of(machine: &Machine, device: &str, output: &mut dyn Write) -> u8 {
     0
 }
 
-/// The clock a version is held to the minimum by: `context`'s day, where
-/// the kernel says the clock is set as the clocks are read now; not set
-/// where it does not, or where the clocks would not read, said.
+/// The clock what is outstanding of the minimum is judged by: `context`'s
+/// day, where the kernel says the clock is set as the clocks are read now;
+/// not set where it does not, or where the clocks would not read, said.
 fn clock_of(context: &Context) -> Clock {
+    clock_by(context, |_| context.today)
+}
+
+/// The clock as `context`'s reader says it stands now, the day it gives
+/// where the kernel says it is set the one `day` takes from its reading:
+/// the context's today, or the wall clock's own day in the same reading
+/// ([`day_of_the_wall`]). Where the kernel would not say, that is said and
+/// the clock taken as not set.
+fn clock_by(context: &Context, day: impl FnOnce(&Clocks) -> Day) -> Clock {
     match (context.clocks)() {
-        Ok(Clocks {
-            synchronised: true, ..
-        }) => Clock::Synchronised(context.today),
+        Ok(clocks) if clocks.synchronised => Clock::Synchronised(day(&clocks)),
         Ok(_) => Clock::Unsynchronised,
         Err(error) => {
             say(
@@ -876,19 +889,90 @@ fn clock_of(context: &Context) -> Clock {
     }
 }
 
-/// `floor held`: the minimum version the TPM holds, said, and the version
-/// that runs held to it -- the check `boot-complete.target` waits for
-/// (decision 0078) -- by the clock, `context`'s day, where the kernel says
-/// it is set ([`Clocks::synchronised`]), as the unit's wait before asked it
-/// two minutes at most. The version that runs is the one its verified root
-/// says ([`Machine::version`]), and one that says none fails the check. A
-/// minimum ahead of the clock is said at the highest priority, and never
+/// The day the wall clock of `clocks` gives: what the check of the minimum
+/// judges by, read with the kernel's word that the clock is set -- never
+/// the day the program began on, which the time service may have stepped
+/// since, as it may during a wait for the clock.
+fn day_of_the_wall(clocks: &Clocks) -> Day {
+    let since = Duration::from_millis(u64::try_from(clocks.wall).unwrap_or(0));
+    Day::of(std::time::UNIX_EPOCH + since)
+}
+
+/// [`Context::wait_for_the_clock`] on a machine: the one wait for the clock
+/// ([`atomos_time_record::waiting::on_the_machine`]), which `atomos-time
+/// wait` waits by too, `within` at most, answering how it ended as the
+/// program says its lines ([`waited_said`]).
+#[must_use]
+pub fn wait_for_the_clock(within: Duration) -> (Priority, String) {
+    waited_said(&atomos_time_record::waiting::on_the_machine(within))
+}
+
+/// How a wait for the clock ended, `waited`, as the program says it, at
+/// the weight the wait's own rule gives it
+/// ([`atomos_time_record::waiting::Waited::warning`]): a warning where the
+/// clock is not synchronised, information where it is, and an error, every
+/// cause said, where the wait failed -- the clock then taken as not set.
+#[must_use]
+pub fn waited_said(
+    waited: &Result<atomos_time_record::waiting::Waited, atomos_time_record::waiting::Error>,
+) -> (Priority, String) {
+    match waited {
+        Ok(waited) if waited.warning() => (Priority::Warning, waited.to_string()),
+        Ok(waited) => (Priority::Info, waited.to_string()),
+        Err(error) => (Priority::Error, atomos_error::said(error)),
+    }
+}
+
+/// Whether something can set the machine's clock, as the word `clock` a
+/// unit hands the program says, the module having written it from the
+/// configuration ([`atomos_image::floor::SETTABLE`],
+/// [`atomos_image::floor::UNSETTABLE`]); none for a word it does not know,
+/// said with what it was `asked`: a unit that would wait, or warn, as the
+/// machine does not.
+fn settable_of(clock: &str, asked: &str) -> Option<bool> {
+    match clock {
+        atomos_image::floor::SETTABLE => Some(true),
+        atomos_image::floor::UNSETTABLE => Some(false),
+        _ => {
+            say(
+                Priority::Error,
+                format_args!(
+                    "asked {asked} on a clock {clock:?}: it is `{}` or `{}`, as the module writes \
+                     the unit",
+                    atomos_image::floor::SETTABLE,
+                    atomos_image::floor::UNSETTABLE
+                ),
+            );
+            None
+        }
+    }
+}
+
+/// `floor held <clock>`: the minimum version the TPM holds, said, and the
+/// version that runs held to it -- the check `boot-complete.target` waits
+/// for (decision 0078) -- by the clock, the day of the reading in which the
+/// kernel says it is set ([`Clocks::synchronised`], [`day_of_the_wall`]).
+/// The version that runs is the one its verified root says
+/// ([`Machine::version`]), and one that says none fails the check. The
+/// clock decides one verdict alone: a version of an
+/// earlier day than the minimum, below it or under a minimum ahead of the
+/// clock ([`crate::floor::Error::Unsynchronised`]). There, and only there,
+/// the clock is waited for, two minutes at most
+/// ([`atomos_image::floor::CLOCK_PATIENCE`]), where `clock` says something
+/// can set it -- asked once where nothing the machine reaches can -- and the
+/// version judged again by the clock then; every other verdict is given at
+/// once, so that a version's trial waits for no clock it does not need
+/// (decision 0078, as amended 2026-12-26: an update proves itself offline).
+/// A minimum ahead of the clock is said at the highest priority, and never
 /// fails the check; a version below the minimum with no clock its keeper
 /// set fails it, said at the highest priority. With the minimum ahead and
 /// no record of the last version marked good, a version of the last thirty
 /// days passes, said as a warning that names why there is no record
-/// (decision 0094).
-fn floor_held(machine: &Machine, context: &Context) -> u8 {
+/// (decision 0094). A `clock` it does not know: 2, said.
+fn floor_held(machine: &Machine, context: &Context, clock: &str) -> u8 {
+    let Some(settable) = settable_of(clock, "to hold the version that runs to the minimum") else {
+        return 2;
+    };
     let held = || -> Result<(atomos_image::floor::Floor, String), crate::machine::Error> {
         Ok((machine.floor()?, machine.version()?))
     };
@@ -899,7 +983,6 @@ fn floor_held(machine: &Machine, context: &Context) -> u8 {
             return 1;
         }
     };
-    let clock = clock_of(context);
     // What a version is held to beside the minimum, and in its place while
     // it is ahead of the clock: a record not read is no record, and never
     // taken for one taken away.
@@ -907,7 +990,19 @@ fn floor_held(machine: &Machine, context: &Context) -> u8 {
     let recorded = record
         .as_ref()
         .map_or(Proven::Lost(Lost::Unread), |proven| *proven);
-    match crate::floor::held(floor, &running, clock, recorded) {
+    // Judged by the day of the reading that says the clock is set, never
+    // the day the program began on: the check runs while the time service
+    // may set the clock for the first time, and a day taken before that
+    // step may be the firmware's, set back.
+    let judged = |clock| crate::floor::held(floor, &running, clock, recorded);
+    let mut verdict = judged(clock_by(context, day_of_the_wall));
+    if settable && matches!(verdict, Err(crate::floor::Error::Unsynchronised { .. })) {
+        let patience = Duration::from_secs(u64::from(atomos_image::floor::CLOCK_PATIENCE));
+        let (priority, said) = (context.wait_for_the_clock)(patience);
+        say(priority, said);
+        verdict = judged(clock_by(context, day_of_the_wall));
+    }
+    match verdict {
         Ok(Minimum::InForce(floor)) => {
             if let Err(unread) = &record {
                 say(
@@ -1053,21 +1148,9 @@ fn floor_record(machine: &Machine, today: Day) -> u8 {
 /// changes nothing, and fails no unit -- but for a `clock` it does not know,
 /// 2, said: a unit that would warn with the wrong remedy.
 fn floor_outstanding(machine: &Machine, context: &Context, clock: &str) -> u8 {
-    let settable = match clock {
-        atomos_image::floor::SETTABLE => true,
-        atomos_image::floor::UNSETTABLE => false,
-        _ => {
-            say(
-                Priority::Error,
-                format_args!(
-                    "asked whether the raise of the minimum is outstanding on a clock {clock:?}: \
-                     it is `{}` or `{}`, as the module writes the unit",
-                    atomos_image::floor::SETTABLE,
-                    atomos_image::floor::UNSETTABLE
-                ),
-            );
-            return 2;
-        }
+    let Some(settable) = settable_of(clock, "whether the raise of the minimum is outstanding")
+    else {
+        return 2;
     };
     let marked_good = || marked_good_read(machine).0 == 0;
     let held = || machine.floor().ok().zip(machine.version().ok());

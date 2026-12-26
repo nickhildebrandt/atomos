@@ -21,15 +21,15 @@ use std::os::fd::{AsFd, OwnedFd};
 use std::os::unix::fs::{FileTypeExt as _, MetadataExt as _};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use atomos_error::said;
 use atomos_journal::Priority;
 use atomos_publicsuffix::SuffixList;
 use atomos_syscall::net::{RecvFlags, accept, recv, send};
-use atomos_syscall::time;
 use atomos_syscall_process::Errno;
 use atomos_time_record::Status;
+use atomos_time_record::waiting::{self, Waited};
 
 use crate::configuration::{self, Configuration};
 use crate::lookup;
@@ -37,7 +37,6 @@ use crate::record::{Record, SAID_AS};
 use crate::retention;
 use crate::saved;
 use crate::steering::{self, Bounds, Kernel, Leap, Refusal, Reply, Request, Steerer};
-use crate::waiting;
 
 /// Why a file the program reads is not what it reads.
 #[derive(Debug, thiserror::Error)]
@@ -259,101 +258,42 @@ pub fn status(context: &Context, out: &mut dyn Write, journal: &mut dyn Write) -
     }
 }
 
-/// `atomos-time wait SECONDS`: the kernel asked by `read` -- whether the
-/// clock is marked unsynchronised, and its maximum error -- until it says
-/// the clock is synchronised ([`time::synchronised`]), asked first and
-/// then again each time `woken` says something happened that may have
-/// changed it ([`waiting::Watched`]); or until `within` is up, or the
-/// synchronising process said that nothing can set the clock
-/// ([`waiting::UNSETTABLE`]), either of which it ends with
-/// [`waiting::NOT_YET`] -- never taken for synchronised.
-pub fn wait(
-    within: Duration,
-    read: &mut dyn FnMut() -> Result<(bool, i64), Errno>,
-    woken: &mut dyn waiting::Woken,
-    journal: &mut dyn Write,
-) -> ExitCode {
-    let started = Instant::now();
-    loop {
-        match read() {
-            Ok((unsynchronised, maximum_error))
-                if time::synchronised(unsynchronised, maximum_error) =>
-            {
-                say(
-                    journal,
-                    Priority::Info,
-                    format_args!("the clock is synchronised, within {maximum_error} microseconds"),
-                );
-                return ExitCode::SUCCESS;
-            }
-            Ok(_) => {}
-            Err(error) => {
-                say(
-                    journal,
-                    Priority::Error,
-                    format_args!(
-                        "the kernel would not say how the clock stands: {}",
-                        said(&error)
-                    ),
-                );
-                return ExitCode::FAILURE;
-            }
-        }
-        if !woken.settable() {
-            say(
-                journal,
-                Priority::Warning,
-                "the clock is not synchronised, and nothing this machine reaches can set it: no \
-                 server to ask, and no hypervisor's clock (`atomos-time status` says why)",
-            );
-            return ExitCode::from(waiting::NOT_YET);
-        }
-        let left = within.saturating_sub(started.elapsed());
-        match woken.woken(left) {
-            Ok(true) => {}
-            Ok(false) => {
-                say(
-                    journal,
-                    Priority::Warning,
-                    format_args!(
-                        "the clock is not synchronised after {} s: no source met the quorum yet",
-                        within.as_secs()
-                    ),
-                );
-                return ExitCode::from(waiting::NOT_YET);
-            }
-            Err(error) => {
-                say(
-                    journal,
-                    Priority::Error,
-                    format_args!(
-                        "the clock's changes could not be waited for: {}",
-                        said(&error)
-                    ),
-                );
-                return ExitCode::FAILURE;
-            }
-        }
-    }
+/// The exit status of an `atomos-time wait` whose time ran out with the
+/// clock not yet synchronised, or that nothing can set: its own, apart from
+/// 1 -- the kernel would not say how the clock stands, a failure -- and 2,
+/// the usage, so that the waiter's unit counts this one alone as no failure
+/// of its own (`SuccessExitStatus=3`).
+pub const NOT_YET: u8 = 3;
+
+/// `atomos-time wait SECONDS`: the one wait for the clock
+/// ([`waiting::on_the_machine`], which the updater's check of the minimum
+/// version waits by too), `within` at most, woken by the time service's
+/// runtime directory and by the clock set, the kernel asked as every reader
+/// of the clock's state asks it; its end said on `journal` and given as the
+/// exit status ([`said_waited`]).
+pub fn wait_on_the_machine(within: Duration, journal: &mut dyn Write) -> ExitCode {
+    said_waited(waiting::on_the_machine(within), journal)
 }
 
-/// [`wait`] on the machine, woken by the events of `directory`, the time
-/// service's runtime directory, and of the clock: watched before the
-/// kernel is asked the first time, so that nothing between is missed.
-pub fn wait_on(
-    directory: &Path,
-    within: Duration,
-    read: &mut dyn FnMut() -> Result<(bool, i64), Errno>,
-    journal: &mut dyn Write,
-) -> ExitCode {
-    match waiting::Watched::of(directory) {
-        Ok(mut watched) => wait(within, read, &mut watched, journal),
+/// How a wait ended, `waited`, said on `journal` at the weight the wait's
+/// own rule gives it ([`Waited::warning`]), and its exit status: success
+/// where the kernel says the clock is synchronised, [`NOT_YET`] where the
+/// time ran out or nothing can set the clock -- never taken for
+/// synchronised -- and a failure, said as an error with its cause, where
+/// the kernel would not say or the clock's changes could not be watched or
+/// waited for.
+pub fn said_waited(waited: Result<Waited, waiting::Error>, journal: &mut dyn Write) -> ExitCode {
+    match waited {
+        Ok(waited) if waited.warning() => {
+            say(journal, Priority::Warning, waited);
+            ExitCode::from(NOT_YET)
+        }
+        Ok(waited) => {
+            say(journal, Priority::Info, waited);
+            ExitCode::SUCCESS
+        }
         Err(error) => {
-            say(
-                journal,
-                Priority::Error,
-                format_args!("the clock's changes could not be watched: {}", said(&error)),
-            );
+            say(journal, Priority::Error, said(&error));
             ExitCode::FAILURE
         }
     }
