@@ -201,6 +201,49 @@ fn a_viewport_scales_a_buffer_to_its_destination_and_crops_it_to_its_source() {
     assert!(near(world.pixel(170, 120), background()));
 }
 
+/// Verifies: the porting record's F-21 (damage through the viewport), the
+/// case GTK's fractional scaling makes. Technique: partition -- a viewport
+/// that halves its buffer, damage given in the surface's coordinates over
+/// its lower right quarter. Oracle: the viewporter protocol's text --
+/// surface coordinates are the destination's, so the quarter names the
+/// buffer's lower right quarter -- read back from the screen: those pixels
+/// renewed, the rest kept, since only the damaged rows are read.
+#[test]
+fn surface_damage_through_a_halving_viewport_renews_the_buffer_pixels_it_names() {
+    let mut world = World::new(60_000);
+    let viewporter: wp_viewporter::WpViewporter = world.bind("wp_viewporter", 1);
+    let window = world.window();
+    let viewport = viewporter.get_viewport(&window.surface, &world.handle(), ());
+    viewport.set_destination(100, 100);
+    world.show(&window.surface, 200, 200, RED);
+    let at = world.session.desktop().windows()[0]
+        .location
+        .expect("a placed window");
+    let on_screen = |x: i32, y: i32| {
+        (
+            u32::try_from(at.x + x).expect("on the screen"),
+            u32::try_from(at.y + y).expect("on the screen"),
+        )
+    };
+    // A buffer of the same size, blue throughout; damage names the
+    // surface's lower right quarter alone.
+    let buffer = world.buffer(200, 200, BLUE);
+    window.surface.attach(Some(&buffer), 0, 0);
+    window.surface.damage(50, 50, 50, 50);
+    let frames = world.told.done.len();
+    let _frame = window.surface.frame(&world.handle(), ());
+    window.surface.commit();
+    world.until(|told| told.done.len() > frames, "the frame drawn");
+    for (x, y) in [(50, 50), (75, 75), (99, 99)] {
+        let (x, y) = on_screen(x, y);
+        assert_eq!(world.pixel(x, y), BLUE_READ, "renewed at {x}, {y}");
+    }
+    for (x, y) in [(0, 0), (25, 25), (49, 49), (75, 25), (25, 75)] {
+        let (x, y) = on_screen(x, y);
+        assert_eq!(world.pixel(x, y), RED_READ, "kept at {x}, {y}");
+    }
+}
+
 #[test]
 fn a_client_drawing_at_its_output_s_scale_lands_pixel_for_pixel_where_its_geometry_says() {
     // Requirement (M22.9, porting record D-40): a window is drawn at its

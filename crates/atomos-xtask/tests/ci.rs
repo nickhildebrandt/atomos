@@ -610,6 +610,7 @@ fn stages_that_pass_end_in_nought_and_are_kept_under_the_tier_that_runs_them() {
     for file in [
         "plan.txt",
         "events.jsonl",
+        "clippy-wayland-panics.log",
         "clippy-legacy.log",
         "contract-legacy.log",
         "contract-cryptography.log",
@@ -618,12 +619,14 @@ fn stages_that_pass_end_in_nought_and_are_kept_under_the_tier_that_runs_them() {
     ] {
         assert!(runs[0].join(file).is_file(), "{file}");
     }
-    // Five jobs, each started and ended: clippy's, and the contract stage's
-    // four -- the shell script's checks, the cryptography audit, the test
-    // targets' suites and the tests on their way out. The fixture's list is
-    // empty: no line says a test left out.
+    // Six jobs, each started and ended: clippy's two -- the compositor's
+    // protocol code held to no reachable panic, and the shell script's
+    // checks -- and the contract stage's four -- the shell script's checks,
+    // the cryptography audit, the test targets' suites and the tests on
+    // their way out. The fixture's list is empty: no line says a test left
+    // out.
     let events = std::fs::read_to_string(runs[0].join("events.jsonl")).expect("read");
-    assert_eq!(events.lines().count(), 10, "{events}");
+    assert_eq!(events.lines().count(), 12, "{events}");
     assert!(!events.contains(r#""event":"left out""#), "{events}");
     assert!(events.contains(r#""outcome":"passed""#), "{events}");
     // Each job's end says what it spent of the processor.

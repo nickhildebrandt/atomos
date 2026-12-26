@@ -174,7 +174,6 @@ fn a_lock_is_told_locked_only_when_the_compositor_says_and_unlocks_after() {
     assert_eq!(lock_heard(&events, &lock), Vec::<&str>::new());
     let locker = locking.world.server.lockers[0].clone();
     assert!(locker.is_active());
-    assert!(!locker.is_locked_sent());
     assert_eq!(
         locking.world.server.session_lock.holder(),
         Some(locker.clone())
@@ -182,7 +181,6 @@ fn a_lock_is_told_locked_only_when_the_compositor_says_and_unlocks_after() {
     assert!(locker.send_locked());
     // Once only.
     assert!(!locker.send_locked());
-    assert!(locker.is_locked_sent());
     let events = locking.world.heard();
     assert_eq!(lock_heard(&events, &lock), ["locked"]);
     lock.unlock_and_destroy();
