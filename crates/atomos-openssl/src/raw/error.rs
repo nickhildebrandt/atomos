@@ -136,6 +136,10 @@ pub enum Refusal {
     /// keying material before its handshake is complete.
     #[error("{0}")]
     Premature(&'static str),
+    /// A call the object takes, but not at this point of its operation:
+    /// a cipher context's associated data after the message's data.
+    #[error("{0}")]
+    OutOfOrder(&'static str),
     /// Bytes after the one DER encoding a reader was given (X.690, 10).
     #[error("bytes after the one DER encoding")]
     TrailingBytes,
