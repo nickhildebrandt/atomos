@@ -13,6 +13,8 @@
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
 
 use adw::prelude::*;
 use atomos_desktop_kit::program;
@@ -829,31 +831,65 @@ fn opened(window: &Window, scratch: &Path, name: &str, contents: &[u8]) -> (Page
 
 /// Starts reading `document` again from a stream that gives more than
 /// GtkSourceView's loader reads at a time and then waits, as a slow address
-/// does, and waits until the text half read is in it, modified; the stream's
-/// writer is returned, whose closing ends the read.
+/// does, and waits until the loader wrote what it read first: it asks for
+/// its second step once its first is written. The text is the one before
+/// until the read ends. The stream's writer is returned, whose closing ends
+/// the read.
 fn half_read(document: &Document) -> std::io::PipeWriter {
-    let writer = read_begun(document);
-    until("the half read in", || {
-        document.loading() && document.is_modified() && text_of(document).starts_with("half")
-    });
+    let before = text_of(document);
+    let (writer, steps) = stream_read(document);
+    until("the half read", || steps.load(Ordering::SeqCst) >= 2);
+    assert!(document.loading(), "the read ended before its input did");
+    assert_eq!(
+        text_of(document),
+        before,
+        "the text half read was shown before the read ended"
+    );
     writer
 }
 
 /// Begins reading `document` again from a stream as [`half_read`] does,
 /// without waiting for it: the stream's writer is returned.
 fn read_begun(document: &Document) -> std::io::PipeWriter {
+    stream_read(document).0
+}
+
+/// A pipe's reader that counts the reads asked of it, as each begins.
+struct Counted {
+    /// The pipe read.
+    reader: std::io::PipeReader,
+    /// How many reads were asked.
+    reads: Arc<AtomicU32>,
+}
+
+impl std::io::Read for Counted {
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        self.reads.fetch_add(1, Ordering::SeqCst);
+        self.reader.read(buffer)
+    }
+}
+
+/// Begins reading `document` again from a pipe holding more than
+/// GtkSourceView's loader reads at a time: the pipe's writer, and how many
+/// reads the loader asked of it.
+fn stream_read(document: &Document) -> (std::io::PipeWriter, Arc<AtomicU32>) {
     let (reader, mut writer) = std::io::pipe().unwrap_or_else(|error| panic!("{}", said(&error)));
     writer
         .write_all("half\n".repeat(4096).as_bytes())
         .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let reads = Arc::new(AtomicU32::new(0));
+    let counted = Counted {
+        reader,
+        reads: Arc::clone(&reads),
+    };
     glib::spawn_future_local({
         let document = document.clone();
         async move {
-            let stream = gio::ReadInputStream::new(reader).upcast::<gio::InputStream>();
+            let stream = gio::ReadInputStream::new(counted).upcast::<gio::InputStream>();
             let _ = document.load_stream(&stream).await;
         }
     });
-    writer
+    (writer, reads)
 }
 
 /// The document's whole text.
