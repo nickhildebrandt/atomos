@@ -1164,6 +1164,9 @@ impl<S: Screen> Session<S> {
         for dropped in self.clients.take_dropped() {
             self.said.push((Priority::Warning, dropped.to_string()));
         }
+        for held in self.clients.take_held() {
+            self.said.push((Priority::Notice, held.to_string()));
+        }
         let ended = self.clients.take_ended();
         let pictures_gone = self.desktop.take_pictures_gone();
         self.kiosk_client_left();

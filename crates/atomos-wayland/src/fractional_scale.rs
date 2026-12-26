@@ -215,8 +215,8 @@ where
 #[macro_export]
 macro_rules! delegate_fractional_scale {
     ($state:ty) => {
-        wayland_server::delegate_global_dispatch!($state: [atomos_wayland_protocols::fractional_scale::server::wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1: ()] => $crate::fractional_scale::FractionalScaleState);
-        wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::fractional_scale::server::wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1: ()] => $crate::fractional_scale::FractionalScaleState);
-        wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::fractional_scale::server::wp_fractional_scale_v1::WpFractionalScaleV1: $crate::fractional_scale::FractionalScaleData] => $crate::fractional_scale::FractionalScaleState);
+        $crate::delegate_global_dispatch!($state: [atomos_wayland_protocols::fractional_scale::server::wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1: ()] => $crate::fractional_scale::FractionalScaleState);
+        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::fractional_scale::server::wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1: ()] => $crate::fractional_scale::FractionalScaleState);
+        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::fractional_scale::server::wp_fractional_scale_v1::WpFractionalScaleV1: $crate::fractional_scale::FractionalScaleData] => $crate::fractional_scale::FractionalScaleState);
     };
 }
