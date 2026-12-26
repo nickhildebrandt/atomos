@@ -36,7 +36,7 @@ pub(crate) fn assembled(variant: &Variant) -> Result<atomos_config::schema::Conf
 /// Where it has a vault, the administrator is admitted to its project --
 /// whose one administrator is acknowledged with every other held finding
 /// ([`choices_written`]) -- and the vault holds every
-/// secret it references but what the build makes itself: the internal CA's
+/// secret it references but what the build makes itself: the project's CA
 /// root and each `WireGuard` key. Then every choice it leaves out is written
 /// into its files ([`choices_written`]): after the admission, as what an
 /// admitted administrator is asked is a choice too.
@@ -62,7 +62,9 @@ pub(crate) fn prepared(
             .collect();
         for entry in entries
             .iter()
-            .filter(|entry| *entry != atomos_config::schema::vault::CA_ROOT)
+            .filter(|entry| {
+                **entry != atomos_config::schema::vault::issuing_entry(&config.name.value)
+            })
             .filter(|entry| !entry.starts_with("wireguard_"))
         {
             crate::common::administrator::atomos_typed_as(

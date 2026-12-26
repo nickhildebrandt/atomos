@@ -1,13 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! What the keyring issues rather than keeps (Q-201): the internal CA's
-//! servers' intermediate, issued from the root the vault holds afresh at every
-//! start -- nothing stored, nothing renewed by hand -- and given, with the
-//! root's certificate, to the units the table says may have them; and a
-//! router pair's members' certificates, issued the same way from the pair's
-//! own authority (decision 0128).
+//! What the keyring issues rather than keeps: the certificates of the
+//! machine's servers -- its clock's NTS keys (Q-263) -- issued afresh at
+//! every start from the machine's issuing intermediate its vault holds
+//! (Q-485, roadmap M4.59), which a build issued from the project's root:
+//! the root itself is in no machine's vault; and a router pair's members'
+//! certificates, issued the same way from a peers' intermediate the pair's
+//! own authority issues at every start (decision 0128). Nothing renewed by
+//! hand.
 //!
-//! Issued only where the table gives one of the CA's names, or a pair's
+//! The issuing is temporary in the keyring, whose job is custody: atomos
+//! CA's host service (roadmap M18.7) takes it over where the project's plane
+//! runs, and the intermediate's key is born in the machine's TPM once the
+//! device's usage keys are (roadmap M4.54); until then it is a key of the
+//! machine's vault, which its TPM opens at boot.
+//!
+//! Issued only where the table gives a server's certificate, or a pair's
 //! certificate, to a unit: a machine whose units ask for none of them makes
 //! no key for nobody.
 //!
@@ -23,9 +31,9 @@ use std::fmt::Write as _;
 use std::time::SystemTime;
 
 use atomos_journal::Priority;
+use atomos_pki::authority::{Issued as Intermediate, PairAuthority};
 use atomos_secret::SecretBox;
 use atomos_vault::Vault;
-use atomos_vault::authority::{ENTRY, ROOT_CERTIFICATE, Root, SERVERS_CERTIFICATE, SERVERS_KEY};
 
 use crate::credentials::{Peer, Table};
 use crate::runtime::Kept;
@@ -39,20 +47,22 @@ pub struct Issued {
     /// Whether a pair member's certificate is the one kept from before, as
     /// another could not be issued.
     kept: bool,
-    /// The vault entry of the root that ends first, of those issued from.
+    /// The vault entry of the authority that ends first, of those issued
+    /// from.
     ending: Option<String>,
 }
 
-/// When the intermediate issued begins and ends, and when the root it was
-/// issued from ends: in seconds since 1970.
+/// When what was issued begins and ends, and when the authority it was
+/// issued from ends -- the machine's issuing intermediate, or a router
+/// pair's authority: in seconds since 1970.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Validity {
-    /// When the servers' intermediate begins.
+    /// When what was issued begins.
     pub begins: i64,
     /// When it ends.
     pub ends: i64,
-    /// When the root ends.
-    pub root_ends: i64,
+    /// When the authority ends, which nothing issued again outlives.
+    pub authority_ends: i64,
 }
 
 impl Issued {
@@ -74,8 +84,8 @@ impl Issued {
         self.validity
     }
 
-    /// Whether the keyring keeps watch over it: something issued, whose
-    /// root and intermediate end, or a pair member's certificate kept from
+    /// Whether the keyring keeps watch over it: something issued, which
+    /// ends with its authority, or a pair member's certificate kept from
     /// before, which it issues again at its next look.
     #[must_use]
     pub fn watched(&self) -> bool {
@@ -90,74 +100,73 @@ impl Issued {
         self.kept
     }
 
-    /// The vault entry of the root that ends first of those it was issued
-    /// from -- the internal CA's, or a router pair's authority -- whose end
-    /// [`Validity::root_ends`] is; nothing where nothing was issued.
+    /// The vault entry of the authority that ends first of those it was
+    /// issued from -- the machine's issuing intermediate, or a router pair's
+    /// authority -- whose end [`Validity::authority_ends`] is; nothing where
+    /// nothing was issued.
     #[must_use]
-    pub fn ending_root(&self) -> Option<&str> {
+    pub fn ending_authority(&self) -> Option<&str> {
         self.ending.as_deref()
     }
 
-    /// `validity`, of what was issued from the root in the vault entry
-    /// `root`, taken in: what is valid now lies within it as well.
-    fn valid_within(&mut self, validity: Validity, root: &str) {
+    /// `validity`, of what was issued from the authority in the vault entry
+    /// `authority`, taken in: what is valid now lies within it as well.
+    fn valid_within(&mut self, validity: Validity, authority: &str) {
         let within = within(self.validity, validity);
-        if within.root_ends == validity.root_ends
+        if within.authority_ends == validity.authority_ends
             && self
                 .validity
-                .is_none_or(|before| before.root_ends > validity.root_ends)
+                .is_none_or(|before| before.authority_ends > validity.authority_ends)
         {
-            self.ending = Some(root.to_owned());
+            self.ending = Some(authority.to_owned());
         }
         self.validity = Some(within);
     }
 }
 
-/// The CA's names, as a table gives them.
-const NAMES: [&str; 3] = [ROOT_CERTIFICATE, SERVERS_CERTIFICATE, SERVERS_KEY];
-
-/// Whether `name` is one the keyring issues rather than finds in a vault: the
-/// CA's, and each server's certificate a table asks for (Q-263).
+/// Whether `name` is one the keyring issues rather than finds in a vault:
+/// each certificate a table asks for (Q-263, decision 0128).
 #[must_use]
 pub fn issues(name: &str) -> bool {
-    NAMES.contains(&name) || name.starts_with(crate::credentials::ISSUED)
+    name.starts_with(crate::credentials::ISSUED)
 }
 
-/// Why the internal CA's could not be issued, in words for the journal.
+/// Why a certificate could not be issued, in words for the journal.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    /// The vault holds no root, or no pair's authority, to issue from.
+    /// The vault holds no issuing intermediate, or no pair's authority, to
+    /// issue from.
     #[error(
         "a unit is to be given a certificate of {entry}'s, and the vault holds none to issue it \
          from ({why}): the build of a machine that needs one makes it"
     )]
-    Rootless {
+    Absent {
         /// The entry the authority was to be.
         entry: String,
         /// What the vault said.
         why: atomos_vault::Error,
     },
-    /// The root cannot be read, or cannot issue.
+    /// The authority cannot be read, or cannot issue.
     #[error("{why}")]
     Unissued {
         /// What the authority said.
-        why: atomos_vault::authority::Error,
+        why: atomos_pki::authority::Error,
     },
 }
 
-/// What `table` asks the keyring to issue, issued from the root in `vault`,
-/// at `now`: nothing where it asks for nothing.
+/// What `table` asks the keyring to issue, issued from the authorities in
+/// `vault`, at `now`: nothing where it asks for nothing.
 ///
 /// # Errors
 ///
-/// [`Error`], in words for the journal: the vault holds no root, or one
-/// that cannot be read or issue.
+/// [`Error`], in words for the journal: the vault holds no authority to
+/// issue from, or one that cannot be read or issue.
 pub fn issued(table: &Table, vault: &Vault, now: SystemTime) -> Result<Issued, Error> {
     issued_lasting(table, vault, now, crate::periods::Periods::SHIPPED.lasts)
 }
 
-/// [`issued`], the servers' intermediate lasting `lasts` seconds: the
-/// periods the keyring keeps (Q-266).
+/// [`issued`], what is issued lasting `lasts` seconds and never past its
+/// authority: the periods the keyring keeps (Q-266).
 ///
 /// # Errors
 ///
@@ -169,7 +178,7 @@ pub fn issued_lasting(
     lasts: i64,
 ) -> Result<Issued, Error> {
     let mut issued = Issued::default();
-    rooted(table, vault, now, lasts, &mut issued)?;
+    served(table, vault, now, lasts, &mut issued)?;
     for peer in table.peers() {
         member(&peer, vault, now, lasts, &mut issued)?;
     }
@@ -191,11 +200,13 @@ pub fn issued_or_kept(
 ) -> (Issued, Vec<(Priority, String)>) {
     let mut issued = Issued::default();
     let mut said = Vec::new();
-    match rooted(table, vault, now, lasts, &mut issued) {
+    match served(table, vault, now, lasts, &mut issued) {
         Err(error) => said.push((Priority::Error, atomos_error::said(&error))),
-        Ok(()) if issued.get(SERVERS_CERTIFICATE).is_some() => said.push((
+        Ok(()) if table.servers().next().is_some() => said.push((
             Priority::Info,
-            "issued the internal CA's servers' intermediate for this boot".to_owned(),
+            "issued the servers' certificates for this boot from the machine's issuing \
+             intermediate"
+                .to_owned(),
         )),
         Ok(()) => {}
     }
@@ -319,9 +330,10 @@ fn given_kept(peer: &Peer<'_>, unit: &str, kept: &Kept, issued: &mut Issued, why
     }
 }
 
-/// The internal CA's, issued into `issued` where `table` gives a unit one
-/// of its names or a server's certificate.
-fn rooted(
+/// Each server's certificate `table` asks for, issued into `issued` from
+/// the machine's issuing intermediate its line names, lasting `lasts`
+/// seconds and never past the intermediate.
+fn served(
     table: &Table,
     vault: &Vault,
     now: SystemTime,
@@ -330,45 +342,59 @@ fn rooted(
 ) -> Result<(), Error> {
     let unissued = |why| Error::Unissued { why };
     let bytes = |text: &str| SecretBox::new(Box::new(text.as_bytes().to_vec()));
-    // The internal CA's, where a unit is given one of its names or a
-    // server's certificate.
-    let rooted =
-        table.entries_given().any(|name| NAMES.contains(&name)) || table.servers().next().is_some();
-    if !rooted {
-        return Ok(());
-    }
-    let entry = vault.get(ENTRY).map_err(|why| Error::Rootless {
-        entry: ENTRY.to_owned(),
-        why,
-    })?;
-    let root = Root::read(entry.expose_secret()).map_err(unissued)?;
-    let servers = root.servers_lasting(now, lasts).map_err(unissued)?;
     let mut given = BTreeMap::new();
-    given.extend([
-        (
-            ROOT_CERTIFICATE.to_owned(),
-            bytes(&root.certificate().map_err(unissued)?),
-        ),
-        (SERVERS_CERTIFICATE.to_owned(), bytes(servers.certificate())),
-        (SERVERS_KEY.to_owned(), bytes(servers.key().expose_secret())),
-    ]);
-    // Each server's certificate, from the intermediate issued just now,
-    // for as long as it lasts.
-    for (certificate, key, names) in table.servers() {
-        let names: Vec<&str> = names.iter().map(String::as_str).collect();
-        let server = servers.server(&names, now).map_err(unissued)?;
-        given.insert(certificate.to_owned(), bytes(server.certificate()));
-        given.insert(key, bytes(server.key().expose_secret()));
+    let mut validities = Vec::new();
+    for server in table.servers() {
+        let entry = vault.get(server.issuing).map_err(|why| Error::Absent {
+            entry: server.issuing.to_owned(),
+            why,
+        })?;
+        let issuing = Intermediate::read(entry.expose_secret()).map_err(unissued)?;
+        let names: Vec<&str> = server.names.iter().map(String::as_str).collect();
+        let certificate = match issuing.server(&names, now, lasts) {
+            Ok(certificate) => certificate,
+            Err(why) => {
+                // One that has ended issues nothing, and is said by the
+                // watch every day as one that ends soon is: taken in as
+                // what would be valid, given to nobody.
+                let at = now
+                    .duration_since(SystemTime::UNIX_EPOCH)
+                    .ok()
+                    .and_then(|since| i64::try_from(since.as_secs()).ok())
+                    .unwrap_or_default();
+                if issuing.ends() <= at {
+                    issued.valid_within(
+                        Validity {
+                            begins: issuing.begins(),
+                            ends: issuing.ends(),
+                            authority_ends: issuing.ends(),
+                        },
+                        server.issuing,
+                    );
+                }
+                return Err(unissued(why));
+            }
+        };
+        given.insert(
+            server.certificate.to_owned(),
+            bytes(certificate.certificate()),
+        );
+        given.insert(server.key, bytes(certificate.key().expose_secret()));
+        validities.push((
+            Validity {
+                begins: certificate.begins(),
+                ends: certificate.ends(),
+                authority_ends: issuing.ends(),
+            },
+            server.issuing,
+        ));
     }
+    // Given all or none: a server is given no certificate beside a key of
+    // another.
     issued.given.extend(given);
-    issued.valid_within(
-        Validity {
-            begins: servers.begins(),
-            ends: servers.ends(),
-            root_ends: root.ends().map_err(unissued)?,
-        },
-        ENTRY,
-    );
+    for (validity, authority) in validities {
+        issued.valid_within(validity, authority);
+    }
     Ok(())
 }
 
@@ -384,11 +410,11 @@ fn member(
 ) -> Result<(), Error> {
     let unissued = |why| Error::Unissued { why };
     let bytes = |text: &str| SecretBox::new(Box::new(text.as_bytes().to_vec()));
-    let entry = vault.get(peer.authority).map_err(|why| Error::Rootless {
+    let entry = vault.get(peer.authority).map_err(|why| Error::Absent {
         entry: peer.authority.to_owned(),
         why,
     })?;
-    let authority = Root::read(entry.expose_secret()).map_err(unissued)?;
+    let authority = PairAuthority::read(entry.expose_secret()).map_err(unissued)?;
     let peers = authority.peers_lasting(now, lasts).map_err(unissued)?;
     let names: Vec<&str> = peer.names.iter().map(String::as_str).collect();
     let issued_member = peers.peer(&names, now).map_err(unissued)?;
@@ -396,7 +422,7 @@ fn member(
     let validity = Validity {
         begins: peers.begins(),
         ends: peers.ends(),
-        root_ends: authority.ends().map_err(unissued)?,
+        authority_ends: authority.ends().map_err(unissued)?,
     };
     issued.given.extend([
         (
@@ -416,6 +442,6 @@ fn within(earlier: Option<Validity>, these: Validity) -> Validity {
     earlier.map_or(these, |earlier| Validity {
         begins: earlier.begins.max(these.begins),
         ends: earlier.ends.min(these.ends),
-        root_ends: earlier.root_ends.min(these.root_ends),
+        authority_ends: earlier.authority_ends.min(these.authority_ends),
     })
 }

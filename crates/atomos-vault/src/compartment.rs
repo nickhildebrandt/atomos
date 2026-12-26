@@ -2,9 +2,11 @@
 
 //! The project vault's compartments (Q-489, roadmap M4.58): every private key
 //! the project keeps, in the vault and nowhere else -- each machine's own in
-//! `machines/<machine>`. The keys the project signs with join as a
-//! compartment of their own once the reading of Q-489's amendment R-23 for
-//! them is settled (roadmap M4.58).
+//! `machines/<machine>`, and the keys the project signs with each in
+//! `signing/<key>`: the project's CA root in `signing/ca_root` (Q-485: "the
+//! offline CA's key in a compartment of its own", roadmap M4.59). The db and
+//! the PCR policy keys join `signing/` once the reading of Q-489's amendment
+//! R-23 for them is settled (roadmap M4.58).
 //!
 //! A compartment is a **body**: its entries, written as one canonical byte
 //! string and sealed whole with the vault's key, bound to the compartment's
@@ -20,7 +22,10 @@
 //! The `vault:` entries a configuration names stay lines of their own, their
 //! names in the clear (decision 0012: `atomos validate` resolves a reference
 //! against a vault it cannot open). A compartment holds nothing a
-//! configuration names, so its names are sealed with its values.
+//! configuration names, so its names are sealed with its values -- and
+//! nothing of a compartment reaches a machine's vault, which is made of the
+//! entries its configuration names alone: the key a `signing/` compartment
+//! holds never leaves the administrators' vault.
 //!
 //! A body is, in the order of its names, for each entry: the name's length
 //! in one byte, the name, the value's length in four bytes, big-endian, and
@@ -37,6 +42,10 @@ use crate::format::{self, Error};
 
 /// What the name of every machine's compartment starts with.
 const MACHINES: &str = "machines/";
+
+/// What the name of every compartment of a key the project signs with
+/// starts with.
+const SIGNING: &str = "signing/";
 
 /// What a body is sealed bound to, before its compartment's name: no entry's
 /// name, which has no space.
@@ -75,14 +84,59 @@ const _: () = assert!(
     "a value's length is four bytes"
 );
 
-/// A compartment of the project's vault: a machine's own, what its vault
-/// opens with and the vault itself as its images carry it. Made only by
-/// [`Compartment::machine`] and [`Compartment::named`], which hold its
-/// machine's name to what a line can say.
+/// A key the project signs with, each kept in a compartment of its own
+/// under `signing/` (Q-485, Q-489).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Signing {
+    /// The project's CA root (roadmap M4.59): its domain, its certificate
+    /// and its key, which sign each machine's issuing intermediate at a
+    /// build.
+    CaRoot,
+}
+
+impl Signing {
+    /// Every key the project signs with that a compartment keeps.
+    pub const ALL: [Self; 1] = [Self::CaRoot];
+
+    /// Its name after `signing/`: the name it is rotated by.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::CaRoot => "ca_root",
+        }
+    }
+
+    /// The one entry its compartment's body holds it as.
+    pub const ENTRY: &'static str = "key";
+}
+
+/// What a compartment keeps: a machine's own vault, or a key the project
+/// signs with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kept<'a> {
+    /// The machine of that name's own vault and its passphrase.
+    Machine(&'a str),
+    /// A key the project signs with.
+    Signing(Signing),
+}
+
+/// A compartment of the project's vault: a machine's own -- what its vault
+/// opens with and the vault itself as its images carry it -- or one key the
+/// project signs with. Made only by [`Compartment::machine`],
+/// [`Compartment::signing`] and [`Compartment::named`], which hold its name
+/// to what a line can say.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Compartment {
+    of: Of,
+}
+
+/// What a compartment is of, by its name after its kind's.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+enum Of {
     /// The machine's name.
-    machine: String,
+    Machine(String),
+    /// The key.
+    Signing(Signing),
 }
 
 impl Compartment {
@@ -96,20 +150,35 @@ impl Compartment {
     pub fn machine(name: &str) -> Result<Self, Error> {
         format::usable_name(name)?;
         Ok(Self {
-            machine: name.to_owned(),
+            of: Of::Machine(name.to_owned()),
         })
     }
 
-    /// The machine whose it is.
+    /// The compartment of the key `key` the project signs with.
     #[must_use]
-    pub fn machine_name(&self) -> &str {
-        &self.machine
+    pub const fn signing(key: Signing) -> Self {
+        Self {
+            of: Of::Signing(key),
+        }
     }
 
-    /// Its name, as its line says it: `machines/<machine>`.
+    /// What it keeps.
+    #[must_use]
+    pub fn kept(&self) -> Kept<'_> {
+        match &self.of {
+            Of::Machine(machine) => Kept::Machine(machine),
+            Of::Signing(key) => Kept::Signing(*key),
+        }
+    }
+
+    /// Its name, as its line says it: `machines/<machine>` or
+    /// `signing/<key>`.
     #[must_use]
     pub fn name(&self) -> String {
-        format!("{MACHINES}{}", self.machine)
+        match &self.of {
+            Of::Machine(machine) => format!("{MACHINES}{machine}"),
+            Of::Signing(key) => format!("{SIGNING}{}", key.word()),
+        }
     }
 
     /// The compartment a line names.
@@ -118,11 +187,21 @@ impl Compartment {
     ///
     /// [`Error::Damaged`] for a name no compartment has.
     pub fn named(name: &str) -> Result<Self, Error> {
+        let signing = || {
+            name.strip_prefix(SIGNING).and_then(|word| {
+                Signing::ALL
+                    .into_iter()
+                    .find(|key| key.word() == word)
+                    .map(Self::signing)
+            })
+        };
         name.strip_prefix(MACHINES)
             .and_then(|machine| Self::machine(machine).ok())
+            .or_else(signing)
             .ok_or_else(|| Error::Damaged {
                 what: format!(
-                    "{name:?} is no compartment's name: a compartment is \"{MACHINES}<machine>\""
+                    "{name:?} is no compartment's name: a compartment is \"{MACHINES}<machine>\" \
+                     or \"{SIGNING}<key>\" of a key the project signs with"
                 ),
             })
     }
@@ -316,7 +395,7 @@ impl Body {
 
 #[cfg(test)]
 mod tests {
-    use super::{Body, BodyName, Compartment, Error, LONGEST_NAME, LONGEST_VALUE};
+    use super::{Body, BodyName, Compartment, Error, Kept, LONGEST_NAME, LONGEST_VALUE, Signing};
 
     /// The name of the body `sealed` of `machines/gw`.
     const KNOWN_BODY_NAME: &str =
@@ -332,15 +411,23 @@ mod tests {
 
     #[test]
     fn a_compartment_is_named_as_its_line_says_and_read_back_from_it() {
-        // Partition: a machine's, and names that are none.
+        // Partition: a machine's, a key's the project signs with, and names
+        // that are none.
         let machine = Compartment::machine("gw01").expect("a machine's");
         assert_eq!(machine.name(), "machines/gw01");
         assert_eq!(machine.to_string(), "machines/gw01");
-        assert_eq!(machine.machine_name(), "gw01");
+        assert_eq!(machine.kept(), Kept::Machine("gw01"));
         assert_eq!(Compartment::named("machines/gw01").expect("named"), machine);
+        let root = Compartment::signing(Signing::CaRoot);
+        assert_eq!(root.name(), "signing/ca_root");
+        assert_eq!(root.kept(), Kept::Signing(Signing::CaRoot));
+        assert_eq!(Compartment::named("signing/ca_root").expect("named"), root);
         for refused in [
             "",
             "signing",
+            "signing/",
+            "signing/db",
+            "signing/ca_root/key",
             "machines/",
             "machines/GW",
             "machines/a b",
@@ -364,6 +451,11 @@ mod tests {
             machine.sealed_as(),
             b"atomos project vault compartment machines/gw01"
         );
+        assert_eq!(
+            root.sealed_as(),
+            b"atomos project vault compartment signing/ca_root"
+        );
+        assert_ne!(root.sealed_as(), machine.sealed_as());
     }
 
     #[test]

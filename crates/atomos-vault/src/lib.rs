@@ -33,7 +33,6 @@
 #![forbid(unsafe_code)]
 
 pub mod administrator;
-pub mod authority;
 pub mod compartment;
 mod early;
 mod format;
