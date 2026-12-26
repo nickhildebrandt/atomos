@@ -118,7 +118,20 @@ fn a_consumer_network_is_claimed_to_serve_nothing_where_this_machine_hands_addre
         "    range: 192.168.10.0/24\n",
         "    range: 192.168.10.0/24\n    dhcp: 192.168.10.100-192.168.10.200\n",
     );
-    let expectations = claims_on(&pooled, COHERENT);
+    // A network that dials PPPoE -- COHERENT's external -- is a
+    // point-to-point link no Kea can serve: nothing claimed of it.
+    assert!(
+        !claims_on(&pooled, COHERENT)
+            .iter()
+            .any(|expectation| expectation.id.starts_with("networks:serves_nothing/"))
+    );
+    // Joined by DHCP instead: claimed.
+    let joined = COHERENT.replace(
+        "    pppoe:\n      username: ISP-user\n      password: vault:pppoe-isp\n",
+        "",
+    );
+    assert_ne!(joined, COHERENT, "the session taken out");
+    let expectations = claims_on(&pooled, &joined);
     // Asked of the kernel's account of Kea's packet sockets by the daemon,
     // where the network's interface is there: its tests say that one of
     // Kea's on it fails it, one on another holds it, and no socket of

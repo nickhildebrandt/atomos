@@ -551,8 +551,17 @@ fn role_claims(config: &Config, network: &Network) -> Vec<Expectation> {
         // serves on some other: with neither, no socket of Kea's is no
         // evidence, and the breaker could not make one (stage 3 at
         // 0ee0371e, where it held while broken on a machine booted with no
-        // network device, Kea skipped by its conditions).
-        (Role::Consumer, Some(served)) => vec![Expectation {
+        // network device, Kea skipped by its conditions). Not on a network
+        // that dials PPPoE: its interface is the session's, a
+        // point-to-point link, whose address the kernel names the peer's
+        // (IFA_ADDRESS, `linux/if_addr.h`), and Kea takes that for its own
+        // -- told to serve there, it cannot bind its socket to the peer's
+        // address and opens none (`DHCPSRV_OPEN_SOCKET_FAIL ... failed to
+        // bind fallback socket to address <the peer>`, the flagship's
+        // effect run of 2026-12-26). No Kea can serve that link, so no
+        // socket of Kea's on it is no evidence, and the breaker could break
+        // nothing: a claim that held while broken in every run.
+        (Role::Consumer, Some(served)) if network.pppoe.is_none() => vec![Expectation {
             // The network among the interfaces the first served network's Kea
             // serves after all -- the edit held to the line it makes -- and
             // that Kea started again on it; its configuration kept, and put
@@ -565,7 +574,7 @@ fn role_claims(config: &Config, network: &Network) -> Vec<Expectation> {
                 interface: name.clone(),
             },
         }],
-        (Role::Consumer, None) => Vec::new(),
+        (Role::Consumer, _) => Vec::new(),
     };
 
     if let Some((dhcp, (first, last))) = network.dhcp.as_ref().and_then(|dhcp| {
