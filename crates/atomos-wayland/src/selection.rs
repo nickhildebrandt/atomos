@@ -88,6 +88,7 @@ use crate::data_device::{Clipboard, Drag};
 use crate::locking::locked;
 use crate::primary_selection::Primary;
 use crate::quota;
+use crate::retained::{Charge, Retained, hold};
 use crate::seat::{Inner, SeatData, SeatState};
 use crate::serial::Serial;
 
@@ -788,6 +789,9 @@ pub(crate) struct Offered {
     pub(crate) mime_types: Vec<WireString>,
     /// The seat the source was made a selection or a drag of.
     pub(crate) seat: Option<Weak<Mutex<Inner>>>,
+    /// What the mime types are counted as against the client's
+    /// [`quota::RETAINED_BYTES`], from the first.
+    charge: Option<Charge>,
 }
 
 /// `source`, a client's of the protocol `P` used on `seat`, offered
@@ -806,10 +810,12 @@ impl Offered {
     /// [`crate::quota`] hold, each with its error: a type longer than
     /// [`quota::MIME_TYPE_BYTES`] names no type (RFC 6838, section 4.2),
     /// and ends the client with `wl_display.invalid_method`, a malformed
-    /// request; a type past [`quota::MIME_TYPES`] ends it with
+    /// request; a type past [`quota::MIME_TYPES`], or past what its
+    /// client may have kept ([`quota::RETAINED_BYTES`]), ends it with
     /// `wl_display.no_memory`. Returns whether it was kept or held already.
     pub(crate) fn offer(
         &mut self,
+        retained: &Retained,
         client: &Client,
         handle: &DisplayHandle,
         mime_type: WireString,
@@ -835,6 +841,16 @@ impl Offered {
                 handle,
                 &format!("a data source may offer {} mime types", quota::MIME_TYPES),
             );
+            return false;
+        }
+        // Each type as it is kept: its text and the string that holds it.
+        let bytes = self
+            .mime_types
+            .iter()
+            .chain([&mime_type])
+            .map(|kept| size_of::<WireString>() + kept.as_str().len())
+            .sum();
+        if !hold(retained, &mut self.charge, client, handle, bytes) {
             return false;
         }
         self.mime_types.push(mime_type);

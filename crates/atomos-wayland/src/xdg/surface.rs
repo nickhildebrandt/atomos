@@ -207,13 +207,13 @@ fn get_toplevel<D>(
         sent: VecDeque::new(),
         acknowledged: None,
         capabilities,
+        retained: None,
     });
     let toplevel = ToplevelSurface {
         surface: data.surface.clone(),
         role,
         serials: state.xdg_shell_state().serials.clone(),
     };
-    state.xdg_shell_state().toplevels.push(toplevel.clone());
     state.new_toplevel(toplevel);
 }
 

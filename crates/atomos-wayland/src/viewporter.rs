@@ -34,7 +34,9 @@ use wayland_server::backend::{ClientId, GlobalId};
 use wayland_server::{Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource};
 
 use crate::compositor::{BufferAssignment, SurfaceState, buffer_size, is_alive, with_inner};
-use crate::geometry::{Buffer, Logical, Size, Transform, surface_size as buffer_surface_size};
+use crate::geometry::{
+    Buffer, Logical, Point, Rectangle, Size, Transform, surface_size as buffer_surface_size,
+};
 
 /// The version of `wp_viewporter` served: 1, the only one.
 pub const VIEWPORTER_VERSION: u32 = 1;
@@ -113,9 +115,94 @@ pub fn surface_size(state: &SurfaceState, buffer: Option<Size<Buffer>>) -> Optio
     ))
 }
 
+/// The part of the buffer of `buffer`'s size that `rectangle`, in the
+/// surface's coordinates, shows: the inverse of what [`surface_size`]
+/// measures -- the viewport's destination back to its source, the source
+/// at the buffer's scale, then the buffer's transform undone -- so that
+/// damage a client names in the surface's coordinates (`wl_surface.damage`)
+/// names the pixels it changed, whatever its viewport, scale and transform.
+/// Edges are rounded outward, a pixel the rectangle touches in part counted
+/// whole, as libwayland compositors count it (wlroots' `wlr_region_scale_xy`);
+/// the transform is wlroots' `wlr_region_transform` by the transform's
+/// inverse, which Weston's `weston_transformed_coord` maps points by. An
+/// empty rectangle, or a surface whose destination is empty, shows none of
+/// the buffer. What is returned is not held to the buffer: its caller
+/// clips it.
+#[must_use]
+pub fn surface_to_buffer(
+    rectangle: Rectangle<Logical>,
+    state: &SurfaceState,
+    buffer: Size<Buffer>,
+) -> Option<Rectangle<Buffer>> {
+    // Wide enough that no number a client sends overflows: a source's
+    // 32 bits, a scale's and a destination's multiplied.
+    let scale = i128::from(state.buffer_scale.max(1));
+    let one = i128::from(FIXED_ONE);
+    let turned = state.buffer_transform.size(buffer);
+    // The source, in the turned buffer's pixels and in FIXED_ONE's units.
+    let (source_x, source_y, source_width, source_height) = match state.viewport.source {
+        Some(source) => (
+            i128::from(source.x) * scale,
+            i128::from(source.y) * scale,
+            i128::from(source.width) * scale,
+            i128::from(source.height) * scale,
+        ),
+        None => (
+            0,
+            0,
+            i128::from(turned.width) * one,
+            i128::from(turned.height) * one,
+        ),
+    };
+    let shown = surface_size(state, Some(buffer))?;
+    if rectangle.size.is_empty() || shown.is_empty() {
+        return None;
+    }
+    // A surface coordinate `at` of the destination's `extent` is the
+    // source's `origin + at * length / extent`, in the turned buffer's
+    // pixels once divided by FIXED_ONE: near edges rounded down, far up.
+    let near = |at: i32, origin: i128, length: i128, extent: i32| {
+        let extent = i128::from(extent);
+        (origin * extent + i128::from(at) * length).div_euclid(one * extent)
+    };
+    let far = |at: i32, origin: i128, length: i128, extent: i32| {
+        let extent = i128::from(extent);
+        -(-(origin * extent + i128::from(at) * length)).div_euclid(one * extent)
+    };
+    let right = rectangle.location.x.saturating_add(rectangle.size.width);
+    let bottom = rectangle.location.y.saturating_add(rectangle.size.height);
+    let (left, top) = (
+        near(rectangle.location.x, source_x, source_width, shown.width),
+        near(rectangle.location.y, source_y, source_height, shown.height),
+    );
+    let (right, bottom) = (
+        far(right, source_x, source_width, shown.width),
+        far(bottom, source_y, source_height, shown.height),
+    );
+    let (width, height) = (i128::from(turned.width), i128::from(turned.height));
+    // The edges in the buffer's own pixels: the transform undone.
+    let (x0, y0, x1, y1) = match state.buffer_transform {
+        Transform::Normal => (left, top, right, bottom),
+        Transform::Rotated90 => (top, width - right, bottom, width - left),
+        Transform::Rotated180 => (width - right, height - bottom, width - left, height - top),
+        Transform::Rotated270 => (height - bottom, left, height - top, right),
+        Transform::Flipped => (width - right, top, width - left, bottom),
+        Transform::Flipped90 => (top, left, bottom, right),
+        Transform::Flipped180 => (left, height - bottom, right, height - top),
+        Transform::Flipped270 => (height - bottom, width - right, height - top, width - left),
+    };
+    let clamped = |value: i128| {
+        i32::try_from(value.clamp(i128::from(i32::MIN), i128::from(i32::MAX))).unwrap_or_default()
+    };
+    Some(Rectangle::new(
+        Point::new(clamped(x0), clamped(y0)),
+        Size::new(clamped(x1 - x0), clamped(y1 - y0)),
+    ))
+}
+
 /// Why a commit's viewport was refused, as the protocol names it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Refusal {
+pub enum Refused {
     /// A source of a fractional size, with no destination: the surface
     /// would measure a fraction (`bad_size`).
     #[error("a source of a fractional size needs a destination")]
@@ -125,11 +212,11 @@ pub enum Refusal {
     OutOfBuffer,
 }
 
-impl From<Refusal> for wp_viewport::Error {
-    fn from(refusal: Refusal) -> Self {
+impl From<Refused> for wp_viewport::Error {
+    fn from(refusal: Refused) -> Self {
         match refusal {
-            Refusal::BadSize => Self::BadSize,
-            Refusal::OutOfBuffer => Self::OutOfBuffer,
+            Refused::BadSize => Self::BadSize,
+            Refused::OutOfBuffer => Self::OutOfBuffer,
         }
     }
 }
@@ -141,21 +228,21 @@ impl From<Refusal> for wp_viewport::Error {
 ///
 /// # Errors
 ///
-/// The [`Refusal`] the protocol names.
+/// The [`Refused`] the protocol names.
 pub fn check(
     viewport: Viewport,
     buffer: Option<Size<Buffer>>,
     scale: i32,
     transform: Transform,
-) -> Result<(), Refusal> {
+) -> Result<(), Refused> {
     let Some(source) = viewport.source else {
         return Ok(());
     };
     if viewport.destination.is_none() && !source.is_integral() {
-        return Err(Refusal::BadSize);
+        return Err(Refused::BadSize);
     }
     match buffer {
-        Some(size) if !source.lies_within(transform.size(size), scale) => Err(Refusal::OutOfBuffer),
+        Some(size) if !source.lies_within(transform.size(size), scale) => Err(Refused::OutOfBuffer),
         // No buffer is never out of it.
         _ => Ok(()),
     }
@@ -400,7 +487,7 @@ mod tests {
     use atomos_wayland_protocols::viewporter::server::wp_viewport;
 
     use super::{
-        BadValue, FIXED_ONE, Refusal, SourceRectangle, Viewport, check, destination, fixed, source,
+        BadValue, FIXED_ONE, Refused, SourceRectangle, Viewport, check, destination, fixed, source,
         surface_size,
     };
     use crate::compositor::SurfaceState;
@@ -418,11 +505,11 @@ mod tests {
     #[test]
     fn each_refusal_is_the_protocols_error() {
         assert_eq!(
-            wp_viewport::Error::from(Refusal::BadSize),
+            wp_viewport::Error::from(Refused::BadSize),
             wp_viewport::Error::BadSize
         );
         assert_eq!(
-            wp_viewport::Error::from(Refusal::OutOfBuffer),
+            wp_viewport::Error::from(Refused::OutOfBuffer),
             wp_viewport::Error::OutOfBuffer
         );
     }
@@ -470,7 +557,7 @@ mod tests {
                 1,
                 Transform::Normal
             ),
-            Err(Refusal::BadSize)
+            Err(Refused::BadSize)
         );
         assert_eq!(
             check(
@@ -503,7 +590,7 @@ mod tests {
         let beyond = rectangle(FIXED_ONE, 0, 5 * FIXED_ONE, 10 * FIXED_ONE);
         assert_eq!(
             check(viewport(beyond), buffer, 2, Transform::Rotated90),
-            Err(Refusal::OutOfBuffer)
+            Err(Refused::OutOfBuffer)
         );
         // No buffer is never left.
         assert_eq!(check(viewport(beyond), None, 2, Transform::Normal), Ok(()));
@@ -539,8 +626,9 @@ mod tests {
         use proptest::prelude::*;
 
         use super::rectangle;
-        use crate::geometry::Size;
-        use crate::viewporter::FIXED_ONE;
+        use crate::compositor::SurfaceState;
+        use crate::geometry::{Buffer, Logical, Point, Rectangle, Size, Transform};
+        use crate::viewporter::{FIXED_ONE, Viewport, surface_size, surface_to_buffer};
 
         proptest! {
             #![proptest_config(atomos_testkit::properties::configuration())]
@@ -563,6 +651,178 @@ mod tests {
                 prop_assert_eq!(
                     within,
                     fits(x, width, buffer_width) && fits(y, height, buffer_height)
+                );
+            }
+        }
+
+        /// The point of the buffer, in its pixels, that the surface's point
+        /// `(x, y)` shows, by the reference mapping: the viewport's
+        /// destination to its source, the source at the scale, then Weston's
+        /// `weston_transformed_coord` -- a point of the surface's turned
+        /// space of `turned` to the buffer, by the buffer's transform.
+        fn reference((x, y): (f64, f64), state: &SurfaceState, buffer: Size<Buffer>) -> (f64, f64) {
+            let scale = f64::from(state.buffer_scale);
+            let turned = state.buffer_transform.size(buffer);
+            let (width, height) = (f64::from(turned.width), f64::from(turned.height));
+            let one = f64::from(FIXED_ONE);
+            let (source_x, source_y, source_width, source_height) =
+                state
+                    .viewport
+                    .source
+                    .map_or((0.0, 0.0, width / scale, height / scale), |source| {
+                        (
+                            f64::from(source.x) / one,
+                            f64::from(source.y) / one,
+                            f64::from(source.width) / one,
+                            f64::from(source.height) / one,
+                        )
+                    });
+            let shown = surface_size(state, Some(buffer)).expect("a buffer shown");
+            let sx = (source_x + x * source_width / f64::from(shown.width)) * scale;
+            let sy = (source_y + y * source_height / f64::from(shown.height)) * scale;
+            match state.buffer_transform {
+                Transform::Normal => (sx, sy),
+                Transform::Flipped => (width - sx, sy),
+                Transform::Rotated90 => (sy, width - sx),
+                Transform::Flipped90 => (sy, sx),
+                Transform::Rotated180 => (width - sx, height - sy),
+                Transform::Flipped180 => (sx, height - sy),
+                Transform::Rotated270 => (height - sy, sx),
+                Transform::Flipped270 => (height - sy, width - sx),
+            }
+        }
+
+        fn transform() -> impl Strategy<Value = Transform> {
+            prop_oneof![
+                Just(Transform::Normal),
+                Just(Transform::Rotated90),
+                Just(Transform::Rotated180),
+                Just(Transform::Rotated270),
+                Just(Transform::Flipped),
+                Just(Transform::Flipped90),
+                Just(Transform::Flipped180),
+                Just(Transform::Flipped270),
+            ]
+        }
+
+        proptest! {
+            #![proptest_config(atomos_testkit::properties::configuration())]
+            /// Verifies: the porting record's W2-3. Technique: property.
+            /// Oracle: the reference mapping above, a point at a time --
+            /// every point of the damaged rectangle shows a point of the
+            /// buffer inside the rectangle the damage is turned into.
+            #[test]
+            fn every_point_of_surface_damage_shows_a_pixel_inside_its_buffer_damage(
+                (buffer_width, buffer_height) in (1..=64_i32, 1..=64_i32),
+                scale in 1..=3_i32,
+                transform in transform(),
+                crop in proptest::option::of(any::<(u32, u32, u32, u32)>()),
+                destination in proptest::option::of((1..=128_i32, 1..=128_i32)),
+                damage in any::<(u32, u32, u32, u32)>(),
+                points in proptest::collection::vec(any::<(u16, u16)>(), 16),
+            ) {
+                let buffer = Size::new(buffer_width * scale, buffer_height * scale);
+                let turned = transform.size(buffer);
+                // `value` within `0..extent`, of the numbers drawn.
+                let within = |value: u32, extent: i32| {
+                    i32::try_from(value % u32::try_from(extent).expect("an extent"))
+                        .expect("below an extent")
+                };
+                // A source inside the buffer, in FIXED_ONE's units of the
+                // surface before the crop.
+                let source = crop.map(|(left, top, width, height)| {
+                    let whole_width = turned.width / scale * FIXED_ONE;
+                    let whole_height = turned.height / scale * FIXED_ONE;
+                    let x = within(left, whole_width);
+                    let y = within(top, whole_height);
+                    rectangle(
+                        x,
+                        y,
+                        1 + within(width, whole_width - x),
+                        1 + within(height, whole_height - y),
+                    )
+                });
+                let state = SurfaceState {
+                    buffer_scale: scale,
+                    buffer_transform: transform,
+                    viewport: Viewport {
+                        source,
+                        destination: destination
+                            .map(|(width, height)| Size::new(width, height))
+                            .or_else(|| {
+                                source
+                                    .filter(|source| !source.is_integral())
+                                    .map(|_| Size::new(17, 11))
+                            }),
+                    },
+                    ..SurfaceState::default()
+                };
+                let shown = surface_size(&state, Some(buffer)).expect("a buffer shown");
+                let left = within(damage.0, shown.width);
+                let top = within(damage.1, shown.height);
+                let damaged = Rectangle::<Logical>::new(
+                    Point::new(left, top),
+                    Size::new(
+                        1 + within(damage.2, shown.width - left),
+                        1 + within(damage.3, shown.height - top),
+                    ),
+                );
+                let converted =
+                    surface_to_buffer(damaged, &state, buffer).expect("damage shows pixels");
+                for (along, down) in points {
+                    let part = |value: u16| f64::from(value) / f64::from(u16::MAX);
+                    let point = (
+                        f64::from(damaged.location.x)
+                            + part(along) * f64::from(damaged.size.width),
+                        f64::from(damaged.location.y) + part(down) * f64::from(damaged.size.height),
+                    );
+                    let (x, y) = reference(point, &state, buffer);
+                    let (x0, y0) = (
+                        f64::from(converted.location.x),
+                        f64::from(converted.location.y),
+                    );
+                    let (x1, y1) = (
+                        x0 + f64::from(converted.size.width),
+                        y0 + f64::from(converted.size.height),
+                    );
+                    let slack = 1e-9;
+                    prop_assert!(
+                        x >= x0 - slack && x <= x1 + slack && y >= y0 - slack && y <= y1 + slack,
+                        "{point:?} shows ({x}, {y}), outside {converted:?}"
+                    );
+                }
+                // And no more than that: the damage's corners mapped, their
+                // hull rounded out to whole pixels, holds the rectangle.
+                let (left, top) = (f64::from(damaged.location.x), f64::from(damaged.location.y));
+                let (right, bottom) = (
+                    left + f64::from(damaged.size.width),
+                    top + f64::from(damaged.size.height),
+                );
+                let corners = [(left, top), (right, top), (left, bottom), (right, bottom)]
+                    .map(|corner| reference(corner, &state, buffer));
+                let least = |along: fn(&(f64, f64)) -> f64| {
+                    corners.iter().map(along).fold(f64::INFINITY, f64::min)
+                };
+                let most = |along: fn(&(f64, f64)) -> f64| {
+                    corners.iter().map(along).fold(f64::NEG_INFINITY, f64::max)
+                };
+                let slack = 1e-9;
+                let hull = (
+                    (least(|corner| corner.0) - slack).floor(),
+                    (least(|corner| corner.1) - slack).floor(),
+                    (most(|corner| corner.0) + slack).ceil(),
+                    (most(|corner| corner.1) + slack).ceil(),
+                );
+                let (x0, y0) = (
+                    f64::from(converted.location.x),
+                    f64::from(converted.location.y),
+                );
+                prop_assert!(
+                    x0 >= hull.0
+                        && y0 >= hull.1
+                        && x0 + f64::from(converted.size.width) <= hull.2
+                        && y0 + f64::from(converted.size.height) <= hull.3,
+                    "{converted:?} is more than {hull:?}, the corners' hull"
                 );
             }
         }

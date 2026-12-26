@@ -61,9 +61,11 @@ pub fn generate(sources: &[Source]) -> Result<Tree, Error> {
             pub mod #module;
         }
     });
+    let errors = errors(sources);
     let root = quote! {
         #documentation
         #(#modules)*
+        #errors
     };
     file(
         &mut tree,
@@ -75,6 +77,55 @@ pub fn generate(sources: &[Source]) -> Result<Tree, Error> {
         protocol(&mut tree, &index, source)?;
     }
     Ok(tree)
+}
+
+/// Every error the interfaces of `sources` define -- the entries of each
+/// interface's enumeration `error`, in the XML's order -- as one table of
+/// the interface, the value and the name the XML gives it, and the lookup
+/// a compositor names an error it ended a client with by: the code of
+/// `wl_display.error` alone says nothing to a person reading the journal.
+fn errors(sources: &[Source]) -> TokenStream {
+    let rows: Vec<TokenStream> = sources
+        .iter()
+        .flat_map(|source| &source.protocol.interfaces)
+        .flat_map(|interface| {
+            interface
+                .enumerations
+                .iter()
+                .filter(|enumeration| enumeration.name == "error")
+                .flat_map(move |enumeration| {
+                    enumeration.entries.iter().map(move |entry| {
+                        let name = &interface.name;
+                        let value = crate::enumerations::literal(entry);
+                        let word = &entry.name;
+                        quote!((#name, #value, #word))
+                    })
+                })
+        })
+        .collect();
+    let count = proc_macro2::Literal::usize_unsuffixed(rows.len());
+    let table = outer(
+        "Every error an interface defines, in the order the XML defines them: \
+         the interface, the error's value -- the code `wl_display.error` \
+         carries -- and its name, as the XML gives them.",
+    );
+    let lookup = outer(
+        "The name the XML gives the error `code` of `interface`: `role` for \
+         `xdg_wm_base`'s 0; none where the interface defines no such error.",
+    );
+    quote! {
+        #table
+        pub static ERRORS: [(&str, u32, &str); #count] = [#(#rows),*];
+
+        #lookup
+        #[must_use]
+        pub fn error_word(interface: &str, code: u32) -> Option<&'static str> {
+            ERRORS
+                .iter()
+                .find(|(named, value, _)| *named == interface && *value == code)
+                .map(|(_, _, word)| *word)
+        }
+    }
 }
 
 /// Nothing, where every interface `source` lists for a side is one its
