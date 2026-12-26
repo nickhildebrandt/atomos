@@ -547,6 +547,55 @@ messages! {
         finding: None,
     };
 
+    /// A time server's answer as it was measured, before any filter: a
+    /// diagnostic, kept for a replay of the filter.
+    TIME_ANSWER_RECORDED = Message {
+        id: 0xacdf_7722_60d5_42e5_ba7c_1b19_fb75_50a0,
+        name: "time-answer-recorded",
+        subject: "A time server's answer was recorded as measured",
+        explanation: "The time service measured the clock by the answer of \
+                      the server the entry names: its offset and its round \
+                      trip in nanoseconds, and the moment it was taken, as \
+                      the answer gave them before any filter weighed them. \
+                      Said at the debug level, so that the filter can be \
+                      replayed on a run's answers as they came, and a clock \
+                      kept apart from its servers told from a filter that \
+                      weighed them wrongly (roadmap M5.239).",
+        remedy: "Nothing: a diagnostic.",
+        finding: None,
+    };
+
+    /// The kernel's frequency correction the steering starts from was
+    /// read: a diagnostic, kept for a replay of the filter.
+    CLOCK_FREQUENCY_FOUND = Message {
+        id: 0x112b_af3a_de19_4465_833d_9b12_4910_cd00,
+        name: "clock-frequency-found",
+        subject: "The clock's frequency correction was found at the start",
+        explanation: "The time service's synchronising process read the \
+                      kernel's frequency correction as it started, the one \
+                      its filter starts from. Said at the debug level, the \
+                      first of a run's entries a replay of the filter reads \
+                      (roadmap M5.239).",
+        remedy: "Nothing: a diagnostic.",
+        finding: None,
+    };
+
+    /// The steerer made a frequency correction the filter asked for: a
+    /// diagnostic, kept for a replay of the filter.
+    CLOCK_FREQUENCY_MADE = Message {
+        id: 0xb81f_a7b0_d86b_46ef_af3c_dee2_2ada_ba5e,
+        name: "clock-frequency-made",
+        subject: "A frequency correction of the clock was made",
+        explanation: "The steerer made the kernel's frequency correction \
+                      the entry says, as the synchronising process's filter \
+                      asked for it. Said at the debug level, each in the \
+                      order it was made, so that a replay of the filter on \
+                      the run's answers is held to the corrections the run \
+                      made (roadmap M5.239).",
+        remedy: "Nothing: a diagnostic.",
+        finding: None,
+    };
+
     /// The synchronising process could not serve its interface.
     TIME_INTERFACE_UNSERVED = Message {
         id: 0x08b4_fafa_e22e_4b2a_82fd_dabb_9037_6d8c,
