@@ -16,6 +16,12 @@
 //! on the test's private bus as Files, the dock and the shell call it, by
 //! the one launcher (`atomos_activation`).
 //!
+//! An app's program started as the bus starts it -- its unit runs it as a
+//! `GApplication` service, `--gapplication-service` -- and asked as a
+//! launcher asks it ([`started_by_the_bus`]): the windows it then shows, read from what
+//! GTK exports on the bus, are the ones the call asked, and no other
+//! (rulebook R22.63).
+//!
 //! The fake app ([`App`]), on the display's own session bus
 //! ([`crate::display`]), owns its well-known name, serves
 //! `org.freedesktop.Application` at the object path the name makes, and
@@ -28,13 +34,19 @@
 //! object leave the bus with it.
 
 use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 use std::path::Path;
+use std::process::{Child, ChildStderr, Command, Stdio};
 use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use atomos_activation::{self as activation, ACTIVATABLE, ACTIVATE_ACTION, Request};
 use atomos_desktop_entry::entry::{Flag, List};
 use atomos_desktop_kit::program::Program;
+use atomos_peer::unit::APP_SERVICE_OPTION;
+use atomos_testkit::timeout::Timeout;
 use gtk::gio;
 use gtk::glib;
 use gtk::prelude::*;
@@ -396,6 +408,393 @@ pub fn command_line_read(application: &impl IsA<gio::Application>) -> bool {
 /// The activation token the tests hand an app.
 pub const TOKEN: &str = "atomos-test-token";
 
+/// What an app's program did, started as the bus starts it and asked as a
+/// launcher asks it ([`started_by_the_bus`]).
+#[derive(Debug)]
+pub struct Served {
+    /// The windows it exported on the bus once it answered: their numbers
+    /// below its object path's `window` (GTK's `<path>/window/<n>`), in
+    /// order.
+    pub windows: Vec<String>,
+    /// Its exit code, once asked to quit (`app.quit`); none where a signal
+    /// ended it.
+    pub exit: Option<i32>,
+    /// What it said on its standard error.
+    pub errors: String,
+}
+
+/// The app `identifier`'s program, at `program`, started as the session
+/// bus starts it by its unit -- a `GApplication` service, [`APP_SERVICE_OPTION`]
+/// -- on a session bus of its own, so that no application of the test's
+/// process owns its name there, with the test's display, settings and the
+/// environment `prepared` adds; asked `request` with [`TOKEN`] once it owns
+/// its name, as a launcher asks it; then asked to quit. What it showed:
+/// the windows it exported once its first window was there -- GTK exports
+/// a window as the application takes it, and an app whose handler makes
+/// its window on its main loop, after it answered, has made it by then,
+/// each window of the call's with it -- and how it ended.
+///
+/// # Panics
+///
+/// Where the program does not start, does not own its name within a
+/// start's bound, refuses the call, or does not end once asked to quit:
+/// the test fails there, with what the program said.
+#[must_use]
+pub fn started_by_the_bus(
+    program: &Path,
+    identifier: &str,
+    request: Request<'_>,
+    prepared: impl FnOnce(&mut Command),
+) -> Served {
+    let (_bus, connection, said, mut running) = started_as_a_service(program, prepared);
+    wait_owned(&connection, identifier, &said);
+    // What wakes the waits below: a change of its actions -- a window's are
+    // exported with the window, and change as its content comes -- its
+    // busy state, which GLib says on the bus as the application marks
+    // itself busy and no longer (`org.gtk.Application`'s `Busy`): an app
+    // that makes its window after it answered, as the Text Editor does once
+    // it restored its session, is busy until the window shows, and the
+    // window's export itself says nothing on the bus -- and its standard
+    // error, which closes as it ends. From any sender: the bus is the
+    // program's alone, and a match on its well-known name drops what comes
+    // before GDBus has learned the name's owner, which it asks after.
+    let changes = connection.subscribe_to_signal(
+        None,
+        Some("org.gtk.Actions"),
+        Some("Changed"),
+        None,
+        None,
+        gio::DBusSignalFlags::NONE,
+        |_| {},
+    );
+    let busy = connection.subscribe_to_signal(
+        None,
+        Some("org.freedesktop.DBus.Properties"),
+        Some("PropertiesChanged"),
+        None,
+        Some("org.gtk.Application"),
+        gio::DBusSignalFlags::NONE,
+        |_| {},
+    );
+    matched(&connection);
+    let answer = glib::MainContext::default().block_on(activation::ask_on(
+        &connection,
+        identifier,
+        request,
+        Some(TOKEN),
+    ));
+    surely(&format!("{identifier} refused the call"), answer);
+    // An app may make its window after it answered -- the Text Editor
+    // restores its session first, on its main loop -- so the windows are
+    // read once the first is there.
+    wait::until_within(
+        &format!("a window of {identifier}'s"),
+        Timeout::Start,
+        || {
+            assert!(
+                !said.closed(),
+                "{identifier} ended before it showed a window: {}",
+                said.text()
+            );
+            !exported_windows(&connection, identifier).is_empty()
+        },
+    );
+    let windows = exported_windows(&connection, identifier);
+    drop((changes, busy));
+    let exit = quit(&connection, identifier, &said, &mut running);
+    Served {
+        windows,
+        exit,
+        errors: said.text(),
+    }
+}
+
+/// How an app's program ended, started as the bus starts it and asked
+/// nothing ([`started_by_the_bus_unasked`]).
+#[derive(Debug)]
+pub struct Unasked {
+    /// Its exit code; none where a signal ended it.
+    pub exit: Option<i32>,
+    /// What it said on its standard error.
+    pub errors: String,
+}
+
+/// The app `identifier`'s program, at `program`, started as
+/// [`started_by_the_bus`] starts it -- a `GApplication` service, on a
+/// session bus of its own, with the environment `prepared` adds -- and
+/// asked nothing once it owns its name: as a service, it shows no window
+/// and ends by itself once unused (GLib's ten seconds), where a program
+/// started without [`APP_SERVICE_OPTION`] activates itself, shows its
+/// window and runs on. How it ended.
+///
+/// # Panics
+///
+/// Where the program does not start, does not own its name within a
+/// start's bound, or does not end by itself within it: the test fails
+/// there, with what the program said.
+#[must_use]
+pub fn started_by_the_bus_unasked(
+    program: &Path,
+    identifier: &str,
+    prepared: impl FnOnce(&mut Command),
+) -> Unasked {
+    let (_bus, connection, said, mut running) = started_as_a_service(program, prepared);
+    wait_owned(&connection, identifier, &said);
+    // Its standard error closed as it ends wakes the wait; a window it
+    // showed holds it, so that it runs on.
+    wait::until_within(
+        &format!("{identifier}, asked nothing, ending by itself as an unused service"),
+        Timeout::Start,
+        || said.closed(),
+    );
+    let ended = running.0.take().map(|mut child| child.wait()).transpose();
+    let status = surely(&format!("{identifier}'s end"), ended);
+    Unasked {
+        exit: status.and_then(|status| status.code()),
+        errors: said.text(),
+    }
+}
+
+/// The program at `program` started with [`APP_SERVICE_OPTION`] as the
+/// session bus starts it by its unit, on a session bus of its own, with the
+/// test's display and settings and the environment `prepared` adds: the
+/// bus, a connection to it, what the program says on its standard error,
+/// and the program, ended as it goes.
+fn started_as_a_service(
+    program: &Path,
+    prepared: impl FnOnce(&mut Command),
+) -> (atomos_testkit::bus::Bus, gio::DBusConnection, Said, Running) {
+    let bus = atomos_testkit::bus::Bus::start("served");
+    let mut command = atomos_testkit::run::command(program);
+    command
+        .arg(APP_SERVICE_OPTION)
+        .env(atomos_testkit::bus::SESSION_BUS, bus.address())
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped());
+    prepared(&mut command);
+    let mut child = surely(&program.display().to_string(), command.spawn());
+    let said = Said::read(child.stderr.take());
+    let running = Running(Some(child));
+    let connected = gio::DBusConnection::for_address_sync(
+        bus.address(),
+        gio::DBusConnectionFlags::AUTHENTICATION_CLIENT
+            | gio::DBusConnectionFlags::MESSAGE_BUS_CONNECTION,
+        None,
+        gio::Cancellable::NONE,
+    );
+    let connection = surely("the bus of its own", connected);
+    (bus, connection, said, running)
+}
+
+/// Returns once the bus has the matches `connection` asked for: the bus
+/// takes a connection's messages in order, so its answer to a call sent
+/// after them says they are in place.
+fn matched(connection: &gio::DBusConnection) {
+    let answer = connection.call_sync(
+        Some("org.freedesktop.DBus"),
+        "/org/freedesktop/DBus",
+        "org.freedesktop.DBus",
+        "GetId",
+        None,
+        None,
+        gio::DBusCallFlags::NONE,
+        -1,
+        gio::Cancellable::NONE,
+    );
+    surely("the bus of its own", answer);
+}
+
+/// Waits until `identifier` owns its name on `connection`'s bus, as it
+/// registers; fails the test where it ended before.
+fn wait_owned(connection: &gio::DBusConnection, identifier: &str, said: &Said) {
+    let owned = Rc::new(Cell::new(false));
+    // Its name taken wakes the wait, and its standard error closed as it
+    // ends.
+    let watch = gio::bus_watch_name_on_connection(
+        connection,
+        identifier,
+        gio::BusNameWatcherFlags::NONE,
+        {
+            let owned = owned.clone();
+            move |_, _, _| owned.set(true)
+        },
+        |_, _| {},
+    );
+    wait::until_within(
+        &format!("{identifier} owning its name"),
+        Timeout::Start,
+        || owned.get() || said.closed(),
+    );
+    gio::bus_unwatch_name(watch);
+    assert!(
+        owned.get(),
+        "{identifier} ended before it owned its name: {}",
+        said.text()
+    );
+}
+
+/// Asks `identifier` to quit (`app.quit`) and waits for its end: its exit
+/// code, none where a signal ended it.
+fn quit(
+    connection: &gio::DBusConnection,
+    identifier: &str,
+    said: &Said,
+    running: &mut Running,
+) -> Option<i32> {
+    let answer = connection.call_sync(
+        Some(identifier),
+        &activation::object_path(identifier),
+        "org.gtk.Actions",
+        "Activate",
+        Some(&glib::Variant::tuple_from_iter([
+            "quit".to_variant(),
+            Vec::<glib::Variant>::new().to_variant(),
+            HashMap::<String, glib::Variant>::new().to_variant(),
+        ])),
+        None,
+        gio::DBusCallFlags::NONE,
+        -1,
+        gio::Cancellable::NONE,
+    );
+    surely(&format!("{identifier} not quit"), answer);
+    wait::until_within(
+        &format!("{identifier}'s end once asked to quit"),
+        Timeout::Answer,
+        || said.closed(),
+    );
+    let ended = running.0.take().map(|mut child| child.wait()).transpose();
+    let status = surely(&format!("{identifier}'s end"), ended);
+    status.and_then(|status| status.code())
+}
+
+/// What a program [`started_by_the_bus`] started says on its standard
+/// error, read as it says it by a thread of its own: so that its pipe never
+/// fills, and so that its end -- the pipe closed with the process -- wakes
+/// a wait on the default main context, which the thread announces
+/// ([`wait::announce`]).
+struct Said {
+    /// What it said so far.
+    text: Arc<Mutex<Vec<u8>>>,
+    /// Whether the pipe was closed: the program ended.
+    closed: Arc<AtomicBool>,
+}
+
+impl Said {
+    /// Reads `stderr` from now on, to its end.
+    fn read(stderr: Option<ChildStderr>) -> Self {
+        let text = Arc::new(Mutex::new(Vec::new()));
+        let closed = Arc::new(AtomicBool::new(false));
+        let (kept, ended) = (text.clone(), closed.clone());
+        let reader = std::thread::Builder::new()
+            .name("served-stderr".to_owned())
+            .spawn(move || {
+                kept_to_end(stderr, &kept);
+                ended.store(true, Ordering::SeqCst);
+                wait::announce();
+            });
+        let _reader = surely("its reader", reader);
+        Self { text, closed }
+    }
+
+    /// Whether the program ended: its standard error closed.
+    fn closed(&self) -> bool {
+        self.closed.load(Ordering::SeqCst)
+    }
+
+    /// What it said so far.
+    fn text(&self) -> String {
+        String::from_utf8_lossy(&self.text.lock().unwrap_or_else(PoisonError::into_inner))
+            .into_owned()
+    }
+}
+
+/// What `said` says, kept in `kept` as it comes, to its end: nothing where
+/// there is no pipe to read.
+fn kept_to_end(said: Option<impl std::io::Read>, kept: &Mutex<Vec<u8>>) {
+    let Some(mut said) = said else {
+        return;
+    };
+    let mut buffer = [0_u8; 4096];
+    while let Ok(read @ 1..) = said.read(&mut buffer) {
+        kept.lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .extend_from_slice(buffer.get(..read).unwrap_or_default());
+    }
+}
+
+/// What `result` holds, or the test fails there, saying `what` it was and
+/// the error with every cause under it.
+///
+/// # Panics
+///
+/// Where `result` is an error.
+#[track_caller]
+fn surely<T, E: std::error::Error>(what: &str, result: Result<T, E>) -> T {
+    match result {
+        Ok(value) => value,
+        Err(error) => panic!("{what}: {}", atomos_error::said(&error)),
+    }
+}
+
+/// A program [`started_by_the_bus`] started: killed, should the test fail
+/// before it ended, so that no program outlives its test.
+struct Running(Option<Child>);
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        if let Some(child) = self.0.as_mut()
+            && child.try_wait().ok().flatten().is_none()
+        {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+    }
+}
+
+/// The windows the application `identifier` exports on `connection`: the
+/// nodes below its object path's `window`, by their numbers, in order --
+/// none where its object path has no `window` below it yet.
+fn exported_windows(connection: &gio::DBusConnection, identifier: &str) -> Vec<String> {
+    let path = activation::object_path(identifier);
+    if children(connection, identifier, &path)
+        .iter()
+        .any(|node| node == "window")
+    {
+        let mut windows = children(connection, identifier, &format!("{path}/window"));
+        windows.sort_by_key(|name| (name.len(), name.clone()));
+        windows
+    } else {
+        Vec::new()
+    }
+}
+
+/// The nodes `identifier` exports right below `path` on `connection`, as
+/// its introspection names them.
+fn children(connection: &gio::DBusConnection, identifier: &str, path: &str) -> Vec<String> {
+    let answered = connection.call_sync(
+        Some(identifier),
+        path,
+        "org.freedesktop.DBus.Introspectable",
+        "Introspect",
+        None,
+        None,
+        gio::DBusCallFlags::NONE,
+        -1,
+        gio::Cancellable::NONE,
+    );
+    let answer = surely(path, answered);
+    let (xml,) = surely(
+        &format!("{path} answered {answer}"),
+        answer.try_get::<(String,)>(),
+    );
+    surely(path, gio::DBusNodeInfo::for_xml(&xml))
+        .nodes()
+        .iter()
+        .filter_map(|node| node.path().map(str::to_owned))
+        .collect()
+}
+
 /// How the app made of `application` answers a launcher, asked as Files,
 /// the dock and the shell ask it: `Activate`, with an activation token,
 /// shows a window of it -- the one it has, presented again, or a new one
@@ -476,4 +875,76 @@ pub fn answered(application: &impl IsA<gio::Application>) -> Vec<String> {
         window.set_visible(true);
     }
     found
+}
+
+#[cfg(test)]
+mod tests {
+    use std::process::Stdio;
+    use std::sync::Mutex;
+
+    use atomos_testkit::run::command;
+
+    use super::{Running, kept_to_end, surely};
+
+    /// Equivalence classes of what a started program says on its standard
+    /// error -- more than one read's buffer, nothing, no pipe at all --
+    /// oracle `std::io::Read`'s contract: every byte said is kept, in
+    /// order, and the reading ends at the end.
+    /// Verifies: R22.63
+    #[test]
+    fn what_a_program_says_is_kept_whole_to_its_end() {
+        let said: Vec<u8> = (0..10_000_u32)
+            .map(|at| u8::try_from(at % 251).expect("a byte"))
+            .collect();
+        let kept = Mutex::new(Vec::new());
+        kept_to_end(Some(said.as_slice()), &kept);
+        assert_eq!(*kept.lock().expect("kept"), said);
+        let nothing = Mutex::new(Vec::new());
+        kept_to_end(Some(&b""[..]), &nothing);
+        kept_to_end(None::<&[u8]>, &nothing);
+        assert!(nothing.lock().expect("kept").is_empty());
+    }
+
+    /// State transition of a started program's guard, oracle `kill(2)` and
+    /// `waitpid(2)`: one still running as its test ends is killed and
+    /// reaped, so that its process is gone; one that ended is reaped as it
+    /// was.
+    /// Verifies: R22.63
+    #[test]
+    fn a_program_still_running_as_its_test_ends_is_killed_and_reaped() {
+        let child = command("cat")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .spawn()
+            .expect("cat started");
+        let process = format!("/proc/{}", child.id());
+        assert!(std::path::Path::new(&process).exists());
+        drop(Running(Some(child)));
+        assert!(!std::path::Path::new(&process).exists(), "{process}");
+        let mut ended = command("cat")
+            .stdin(Stdio::null())
+            .spawn()
+            .expect("cat started");
+        let status = ended.wait().expect("cat ended");
+        drop(Running(Some(ended)));
+        assert!(status.success());
+        drop(Running(None));
+    }
+
+    /// Equivalence classes of a result the harness holds, oracle its
+    /// specification: a value is handed on, and an error fails the test
+    /// saying what it was and the error.
+    /// Verifies: R22.63
+    #[test]
+    fn a_result_held_hands_on_its_value() {
+        assert_eq!(surely("a value", Ok::<_, std::io::Error>(7)), 7);
+    }
+
+    /// As [`a_result_held_hands_on_its_value`], its error.
+    /// Verifies: R22.63
+    #[test]
+    #[should_panic(expected = "the bus of its own: refused")]
+    fn a_result_held_fails_the_test_at_its_error() {
+        surely::<(), _>("the bus of its own", Err(std::io::Error::other("refused")));
+    }
 }

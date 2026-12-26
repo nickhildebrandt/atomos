@@ -360,9 +360,10 @@ The application registers under its identifier and is D-Bus activatable
 reach the one instance -- `Open` opens each archive in a window of its
 own, and an activation presents the window shown last, as upstream's
 `fr_application_activate` does -- while a batch, which ends the process
-with its work, runs apart. Started by the bus for an `Open`, it shows its
-empty window beside the archive's while the unit runs it without
-`--gapplication-service` (decision 0239), as the session starts every app.
+with its work, runs apart. Started by the bus, its unit runs it as a
+`GApplication` service (`--gapplication-service`, decision 0239 as amended
+on 2026-12-25): for an `Open` it shows the archive's window alone, as
+upstream's service does.
 
 ## 6. Tests
 
