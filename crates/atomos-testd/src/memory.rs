@@ -9,13 +9,19 @@
 //! `atomos_config::requirements`): measured where the part runs, never
 //! estimated.
 //!
-//! The same reader answers `memory-peak <unit> <bytes>` (decision 0148):
-//! the unit's peak, as systemd keeps it, is no more than the bytes the
-//! image's hardware requirements say it needs at the least (Q-505). It is
-//! systemd's property and not the control group's `memory.peak`: a unit
-//! that has ended -- a oneshot, a job -- has no control group left, and
-//! systemd keeps its peak while it stays loaded. One source for the line
-//! and the claim, for running and ended units alike.
+//! The same reader answers `memory-peak <unit> <bytes> [<subgroup>]`
+//! (decision 0148): the unit's peak, as systemd keeps it, is no more than
+//! the bytes the image's hardware requirements say it needs at the least
+//! (Q-505). It is systemd's property and not the control group's
+//! `memory.peak`: a unit that has ended -- a oneshot, a job -- has no
+//! control group left, and systemd keeps its peak while it stays loaded.
+//! One source for the line and the claim, for running and ended units
+//! alike. Where a running unit delegates its group and its own processes
+//! run in a subgroup of it (`DelegateSubgroup=`), the subgroup's peak is
+//! asked instead: the kernel's `memory.peak` of it, in the group systemd
+//! says is the unit's, which systemd keeps no property of -- the groups the
+//! unit makes beside it for others not counted (a container host's pods,
+//! roadmap M11.22).
 //!
 //! What no readout can ask -- an instance for one connection, unloaded as
 //! it ends, and a unit of a machine that reboots after it -- says its own
@@ -23,6 +29,7 @@
 //! updater, by its group's `memory.peak`, the counter systemd's property is
 //! read from (`atomos_peer::peak`; measurement 0240, amended 2026-12-26).
 
+use std::path::Path;
 use std::time::Duration;
 
 use crate::answer::{Answer, output_within};
@@ -33,31 +40,54 @@ const PATIENCE: Duration = Duration::from_secs(30);
 /// The kind of the claim it answers.
 pub(crate) const KIND: &str = "memory-peak";
 
-/// The command that says one unit's peak, the unit's name after it.
-const SHOWING_ONE: &[&str] = &["systemctl", "show", "--property=Id,MemoryPeak", "--"];
+/// The command that says one unit's peak and its control group, the
+/// unit's name after it.
+const SHOWING_ONE: &[&str] = &[
+    "systemctl",
+    "show",
+    "--property=Id,MemoryPeak,ControlGroup",
+    "--",
+];
+
+/// Where the kernel's control groups are, which a unit's control group, as
+/// systemd says it, is a path below.
+const GROUPS: &str = "/sys/fs/cgroup";
 
 /// A mebibyte, which the answer says the bytes in as well.
 const MEBIBYTE: u64 = 1 << 20;
 
-/// `memory-peak` asked with `fields`: none where they are not a unit and a
-/// number of bytes.
+/// `memory-peak` asked with `fields`: none where they are not a unit, a
+/// number of bytes and perhaps a subgroup.
 pub(crate) fn about(kind: &str, fields: &[&str]) -> Option<Answer> {
+    let groups = Path::new(GROUPS);
     match (kind, fields) {
-        (KIND, [unit, most]) => Some(peak(SHOWING_ONE, unit, most)),
+        (KIND, [unit, most]) => Some(peak(SHOWING_ONE, groups, unit, None, most)),
+        (KIND, [unit, most, subgroup]) => {
+            Some(peak(SHOWING_ONE, groups, unit, Some(subgroup), most))
+        }
         _ => None,
     }
 }
 
 /// The peak of `unit`, as `showing` with the unit's name after it says
-/// it, held to `most` bytes -- refused, nothing asked, where the unit is
-/// no service's name or `most` no number.
-fn peak(showing: &[&str], unit: &str, most: &str) -> Answer {
+/// it -- or of its `subgroup` where one is given, as the kernel says it in
+/// the unit's control group below `groups` -- held to `most` bytes --
+/// refused, nothing asked, where the unit is no service's name, the
+/// subgroup no name of one part or `most` no number.
+fn peak(showing: &[&str], groups: &Path, unit: &str, subgroup: Option<&str>, most: &str) -> Answer {
     let named = unit.ends_with(".service")
         && !unit.starts_with(['.', '-'])
         && !unit.contains(['/', '\0'])
         && unit != ".service";
     if !named {
         return Answer::Failed(format!("`{unit}` is no service's unit"));
+    }
+    if let Some(subgroup) = subgroup
+        && (subgroup.is_empty() || subgroup.starts_with('.') || subgroup.contains(['/', '\0']))
+    {
+        return Answer::Failed(format!(
+            "`{subgroup}` is no subgroup of a unit's, one directory of its group"
+        ));
     }
     let Ok(most) = most.parse::<u64>() else {
         return Answer::Failed(format!("`{most}` is no number of bytes"));
@@ -68,14 +98,23 @@ fn peak(showing: &[&str], unit: &str, most: &str) -> Answer {
         Ok(ran) => return Answer::Failed(format!("{}: {}", asked.join(" "), ran.said.trim())),
         Err(why) => return Answer::Failed(format!("{}: {why}", asked.join(" "))),
     };
-    let Some(bytes) = units(&shown, "MemoryPeak")
-        .into_iter()
-        .find_map(|(id, bytes)| (id == unit).then_some(bytes))
-    else {
-        return Answer::Failed(format!(
-            "systemd keeps no peak of {unit}: it has not run since it was loaded, or its \
-             memory is not counted"
-        ));
+    let (bytes, unit) = match subgroup {
+        None => {
+            let Some(bytes) = units(&shown, "MemoryPeak")
+                .into_iter()
+                .find_map(|(id, bytes)| (id == unit).then_some(bytes))
+            else {
+                return Answer::Failed(format!(
+                    "systemd keeps no peak of {unit}: it has not run since it was loaded, or \
+                     its memory is not counted"
+                ));
+            };
+            (bytes, unit.to_owned())
+        }
+        Some(subgroup) => match subgroup_peak(&shown, groups, unit, subgroup) {
+            Ok(bytes) => (bytes, format!("{unit}'s {subgroup}")),
+            Err(why) => return Answer::Failed(why),
+        },
     };
     let said = format!(
         "{unit} took {bytes} bytes ({} MiB) at its most, of {most} ({} MiB) it may",
@@ -89,6 +128,34 @@ fn peak(showing: &[&str], unit: &str, most: &str) -> Answer {
             "{said}: the image's requirements say less than it takes"
         ))
     }
+}
+
+/// The peak of `subgroup` of `unit`'s control group, as systemd says it in
+/// `shown`, below `groups`: the kernel's `memory.peak` of it; or why it
+/// was not read.
+fn subgroup_peak(shown: &str, groups: &Path, unit: &str, subgroup: &str) -> Result<u64, String> {
+    let group = said_of_each(shown, "ControlGroup")
+        .find_map(|(id, group)| (id == unit).then_some(group))
+        .filter(|group| !group.is_empty())
+        .ok_or_else(|| format!("systemd places {unit} in no control group: it is not running"))?;
+    let file = groups
+        .join(group.trim_start_matches('/'))
+        .join(subgroup)
+        .join("memory.peak");
+    let read = std::fs::read_to_string(&file).map_err(|why| {
+        format!(
+            "{unit}'s {subgroup}'s peak was not read from {}: {why} -- it has not started, or \
+             the kernel keeps no peak",
+            file.display()
+        )
+    })?;
+    read.trim().parse::<u64>().map_err(|_| {
+        format!(
+            "{} says {:?}, which is no number of bytes",
+            file.display(),
+            read.trim()
+        )
+    })
 }
 
 /// Every unit of `shown` -- what `systemctl show
@@ -325,9 +392,24 @@ mod tests {
     use crate::answer::Answer;
 
     /// A stand-in for systemd that says the unit asked of had `bytes` at its
-    /// most, as `systemctl show --property=Id,MemoryPeak` does.
+    /// most, as `systemctl show --property=Id,MemoryPeak,ControlGroup` does
+    /// of a unit that has ended.
     fn showing(bytes: &str) -> [String; 2] {
-        ["printf".to_owned(), format!("Id=%s\nMemoryPeak={bytes}\n")]
+        [
+            "printf".to_owned(),
+            format!("Id=%s\nMemoryPeak={bytes}\nControlGroup=\n"),
+        ]
+    }
+
+    /// [`peak`] of a whole unit, which reads no control group.
+    fn whole(showing: &[&str], unit: &str, most: &str) -> Answer {
+        peak(
+            showing,
+            std::path::Path::new("/nonexistent"),
+            unit,
+            None,
+            most,
+        )
     }
 
     #[test]
@@ -335,7 +417,7 @@ mod tests {
         let shown = showing("1073741824");
         let shown = [shown[0].as_str(), shown[1].as_str()];
         assert_eq!(
-            peak(&shown, "k3s.service", "2147483648"),
+            whole(&shown, "k3s.service", "2147483648"),
             Answer::Measured(
                 "k3s.service took 1073741824 bytes (1024 MiB) at its most, of 2147483648 \
                  (2048 MiB) it may"
@@ -344,10 +426,10 @@ mod tests {
         );
         // The most, to the byte, is within it.
         assert!(matches!(
-            peak(&shown, "k3s.service", "1073741824"),
+            whole(&shown, "k3s.service", "1073741824"),
             Answer::Measured(_)
         ));
-        let Answer::Failed(why) = peak(&shown, "k3s.service", "1073741823") else {
+        let Answer::Failed(why) = whole(&shown, "k3s.service", "1073741823") else {
             panic!("a byte above the most");
         };
         assert!(
@@ -358,7 +440,7 @@ mod tests {
 
     #[test]
     fn what_is_no_peak_or_no_unit_is_said_and_never_held() {
-        let failed = |showing: &[&str], unit: &str, most: &str| match peak(showing, unit, most) {
+        let failed = |showing: &[&str], unit: &str, most: &str| match whole(showing, unit, most) {
             Answer::Failed(why) => why,
             other => panic!("{unit} {most}: {other:?}"),
         };
@@ -408,9 +490,99 @@ mod tests {
         );
     }
 
+    /// A unit that delegates its group is asked of its own processes'
+    /// subgroup, in the group systemd says is the unit's: the pods beside
+    /// it not counted; a subgroup that is no name of one part refused before
+    /// anything is asked, and a unit systemd places in no group, or a
+    /// subgroup the kernel keeps no peak of, never held.
+    ///
+    /// Technique: equivalence classes, error guessing.
     #[test]
-    fn only_its_kind_with_two_fields_is_answered() {
+    fn a_subgroup_s_peak_is_its_own() {
+        let groups = tempfile::tempdir().expect("a directory of the test's own");
+        let own = groups.path().join("workload.slice/k3s.service/supervisor");
+        std::fs::create_dir_all(&own).expect("its subgroup");
+        std::fs::write(own.join("../memory.peak"), "9999\n").expect("written");
+        std::fs::write(own.join("memory.peak"), "1048576\n").expect("written");
+        let placed = [
+            "printf",
+            "Id=%s\nMemoryPeak=9999\nControlGroup=/workload.slice/k3s.service\n",
+        ];
+        assert_eq!(
+            peak(
+                &placed,
+                groups.path(),
+                "k3s.service",
+                Some("supervisor"),
+                "1048576"
+            ),
+            Answer::Measured(
+                "k3s.service's supervisor took 1048576 bytes (1 MiB) at its most, of 1048576 \
+                 (1 MiB) it may"
+                    .to_owned()
+            )
+        );
+        for subgroup in ["", ".", "..", "a/b", "a\0"] {
+            assert_eq!(
+                peak(
+                    &["false"],
+                    groups.path(),
+                    "k3s.service",
+                    Some(subgroup),
+                    "1"
+                ),
+                Answer::Failed(format!(
+                    "`{subgroup}` is no subgroup of a unit's, one directory of its group"
+                )),
+                "{subgroup:?}"
+            );
+        }
+        let Answer::Failed(why) = peak(&placed, groups.path(), "k3s.service", Some("absent"), "1")
+        else {
+            panic!("a subgroup the kernel keeps no peak of");
+        };
+        assert!(
+            why.starts_with("k3s.service's absent's peak was not read from "),
+            "{why}"
+        );
+        let ended = showing("5");
+        let ended = [ended[0].as_str(), ended[1].as_str()];
+        assert_eq!(
+            peak(
+                &ended,
+                groups.path(),
+                "k3s.service",
+                Some("supervisor"),
+                "1"
+            ),
+            Answer::Failed(
+                "systemd places k3s.service in no control group: it is not running".to_owned()
+            )
+        );
+        std::fs::write(own.join("memory.peak"), "a lot\n").expect("written");
+        let Answer::Failed(why) = peak(
+            &placed,
+            groups.path(),
+            "k3s.service",
+            Some("supervisor"),
+            "1",
+        ) else {
+            panic!("no number");
+        };
+        assert!(
+            why.ends_with("says \"a lot\", which is no number of bytes"),
+            "{why}"
+        );
+    }
+
+    #[test]
+    fn only_its_kind_with_two_or_three_fields_is_answered() {
         assert!(about(KIND, &["k3s.service"]).is_none());
+        assert!(about(KIND, &["k3s.service", "1", "supervisor", "more"]).is_none());
+        assert!(matches!(
+            about(KIND, &["atomos-never-started.service", "1", "supervisor"]),
+            Some(Answer::Failed(_))
+        ));
         assert!(about("hardware-seen", &["k3s.service", "1"]).is_none());
         // A unit this machine has never started: asked of systemd, which
         // keeps no peak of it -- or is not there to ask.
