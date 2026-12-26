@@ -3,20 +3,31 @@
 //! The recorder: the kernel's trace of the display, set up, marked and
 //! read through tracefs (`/sys/kernel/tracing`), as root in the guest.
 //!
-//! [`Tracefs::start`] stops any tracing, takes the `nop` tracer and the
-//! `mono` clock -- the monotonic clock DRM stamps its blanks by, so that
-//! the trace's times and the blanks' are one time line -- sizes the buffer,
-//! sets the harness's three probes in a group of its own ([`PROBES`]),
-//! enables DRM core's three events and the probes ([`EVENTS`]), empties the
-//! buffer, starts tracing and marks the start; where a step fails, it
-//! takes away what the steps before it set. [`Tracefs::mark`] writes a
-//! mark. [`Tracefs::stop`] marks the stop, stops tracing, reads the trace
-//! whole -- with the header that accounts for its events -- disables and
-//! removes what it set, in the order the kernel needs (a probe whose event
-//! is enabled cannot be removed), and gives the buffer back
-//! (`free_buffer`): every step, whichever failed before it, so that a
+//! [`Tracefs::start`] notes the clock and the buffer it finds, stops any
+//! tracing, takes the `nop` tracer and the `mono` clock -- the monotonic
+//! clock DRM stamps its blanks by, so that the trace's times and the
+//! blanks' are one time line -- sizes the buffer, takes away what a
+//! recording that did not stop left behind -- every event of the trace
+//! disabled (`events/enable`), its own filters cleared and the harness's
+//! probes removed; another caller's filter on an event it leaves disabled
+//! stays, harmless -- sets the
+//! harness's three probes in a group of its own ([`PROBES`]), sets the
+//! recording's filters, enables its events -- the display's, DRM core's
+//! three and the probes ([`EVENTS`]), or those a caller names
+//! ([`Tracefs::recording`]) -- empties the buffer, starts tracing and marks
+//! the start; where a step fails, it takes away what the steps before it
+//! set. [`Tracefs::mark`] writes a mark. [`Tracefs::stop`] marks the stop,
+//! stops tracing, reads the trace whole -- with the header that accounts
+//! for its events -- disables and removes what it set, in the order the
+//! kernel needs (a probe whose event is enabled cannot be removed), and
+//! gives the clock and the buffer back as the start found them
+//! ([`Former`]): every step, whichever failed before it, so that a
 //! recording never stays on, and the trace is kept where it could be read
 //! ([`Stopped`]).
+//!
+//! One recorder serves every trace of the project's: the frame trace's,
+//! and a caller's own events with their filters -- the desktop's rest,
+//! whose wakeups the scheduler's and the timers' events name.
 //!
 //! Each write to a file of tracefs is one `write(2)` of the whole line, as
 //! tracefs parses what a write hands it; nothing runs another program.
@@ -76,10 +87,42 @@ pub struct Stopped {
     pub teardown: Result<(), Error>,
 }
 
-/// A tracefs.
+/// A tracefs, and the recording made in it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Tracefs {
     root: PathBuf,
+    /// The events enabled, as directories under `events/`.
+    events: Vec<String>,
+    /// The filters set, each an event's directory and its filter.
+    filters: Vec<(String, String)>,
+    /// What the start found, which the stop gives back.
+    former: Option<Former>,
+}
+
+/// The clock and the buffer a recording found, which its stop gives back.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Former {
+    /// The clock that was chosen, where `trace_clock` named one in
+    /// brackets.
+    clock: Option<String>,
+    /// The buffer per CPU in KiB, where it was allocated; none where the
+    /// kernel had not yet expanded it (`7 (expanded: 1408)`), which giving
+    /// the buffer back (`free_buffer`) comes nearest.
+    buffer_kib: Option<u32>,
+}
+
+impl Former {
+    /// What `trace_clock` and `buffer_size_kb` said.
+    fn read(clock: &str, buffer: &str) -> Self {
+        let clock = clock
+            .split_whitespace()
+            .find_map(|name| name.strip_prefix('[')?.strip_suffix(']'))
+            .map(str::to_owned);
+        Self {
+            clock,
+            buffer_kib: buffer.trim().parse().ok(),
+        }
+    }
 }
 
 /// Why the recorder failed.
@@ -99,26 +142,52 @@ pub enum Error {
 }
 
 impl Tracefs {
-    /// The tracefs at `root`.
+    /// The tracefs at `root`, recording the display: [`EVENTS`].
     #[must_use]
     pub fn new(root: impl Into<PathBuf>) -> Self {
-        Self { root: root.into() }
+        Self::recording(root, &EVENTS, &[])
+    }
+
+    /// The tracefs at `root`, recording `events`, each a directory under
+    /// `events/`, with `filters`, each an event's directory and the filter
+    /// its `filter` file takes. The harness's probes are set all the same;
+    /// their events are recorded where `events` names their group,
+    /// [`GROUP`].
+    #[must_use]
+    pub fn recording(root: impl Into<PathBuf>, events: &[&str], filters: &[(&str, &str)]) -> Self {
+        Self {
+            root: root.into(),
+            events: events.iter().map(|event| (*event).to_owned()).collect(),
+            filters: filters
+                .iter()
+                .map(|(event, filter)| ((*event).to_owned(), (*filter).to_owned()))
+                .collect(),
+            former: None,
+        }
     }
 
     /// Set the recording up and start it, with `buffer_kib` of buffer per
-    /// CPU.
+    /// CPU. What it finds of the clock and the buffer is kept for
+    /// [`Tracefs::stop`] to give back.
     ///
     /// # Errors
     ///
     /// [`Error::Io`] for a file of tracefs that could not be written: the
     /// first, and nothing after it is tried.
-    pub fn start(&self, buffer_kib: u32) -> Result<(), Error> {
+    pub fn start(&mut self, buffer_kib: u32) -> Result<(), Error> {
+        self.former = Some(Former::read(
+            &self.read("trace_clock").unwrap_or_default(),
+            &self.read("buffer_size_kb").unwrap_or_default(),
+        ));
         let started = self.started(buffer_kib);
         if started.is_err() {
             // The failure answered is the first; taking away what was set
             // is tried for its effect, and fails, where it does, for the
             // same cause.
-            let _ = self.write("tracing_on", "0").and(self.removed());
+            let _ = self
+                .write("tracing_on", "0")
+                .and(self.removed())
+                .and(self.given_back());
         }
         started
     }
@@ -129,13 +198,21 @@ impl Tracefs {
         self.write("current_tracer", "nop")?;
         self.write("trace_clock", "mono")?;
         self.write("buffer_size_kb", &buffer_kib.to_string())?;
-        // Probes a recording that did not stop left behind are taken away
-        // first; setting one that exists fails.
+        // What a recording that did not stop left behind is taken away
+        // first: every event of the trace the recording takes whole, which
+        // another caller's may have left enabled, and the harness's probes,
+        // since setting one that exists fails.
+        if self.root.join("events/enable").exists() {
+            self.write("events/enable", "0")?;
+        }
         self.removed()?;
         for probe in PROBES {
             self.append("kprobe_events", probe)?;
         }
-        for event in EVENTS {
+        for (event, filter) in &self.filters {
+            self.write(&format!("events/{event}/filter"), filter)?;
+        }
+        for event in &self.events {
             self.write(&format!("events/{event}/enable"), "1")?;
         }
         self.write("trace", "")?;
@@ -171,9 +248,12 @@ impl Tracefs {
     }
 
     /// Stop the recording, read the trace and take away what the
-    /// recording set: every step, whichever failed.
+    /// recording set: every step, whichever failed. The clock and the
+    /// buffer go back to what this tracefs's start found; a stop whose
+    /// start was another process's, which found nothing it knows of, gives
+    /// the buffer back (`free_buffer`) and leaves the clock.
     #[must_use]
-    pub fn stop(&self) -> Stopped {
+    pub fn stop(&mut self) -> Stopped {
         let marked = self.mark(&Marker::Stop);
         let stopped = self.write("tracing_on", "0");
         let path = self.root.join("trace");
@@ -183,23 +263,46 @@ impl Tracefs {
             source,
         });
         let removed = self.removed();
-        // The buffer back to its least: tracefs shrinks it when
-        // `free_buffer` is closed after a write.
-        let freed = self.write("free_buffer", "");
+        let given_back = self.given_back();
         Stopped {
             trace,
-            teardown: marked.and(stopped).and(removed).and(freed),
+            teardown: marked.and(stopped).and(removed).and(given_back),
         }
     }
 
-    /// The events disabled and the harness's probes removed, where set.
-    fn removed(&self) -> Result<(), Error> {
-        let path = self.root.join("kprobe_events");
-        let set = std::fs::read_to_string(&path).map_err(|source| Error::Io {
+    /// The buffer and the clock given back as the start found them: both
+    /// tried, the first failure answered.
+    fn given_back(&mut self) -> Result<(), Error> {
+        let former = self.former.take();
+        let freed = match former.as_ref().and_then(|former| former.buffer_kib) {
+            Some(kib) => self.write("buffer_size_kb", &kib.to_string()),
+            // The buffer back to its least: tracefs shrinks it when
+            // `free_buffer` is closed after a write.
+            None => self.write("free_buffer", ""),
+        };
+        let clocked = match former.and_then(|former| former.clock) {
+            Some(clock) => self.write("trace_clock", &clock),
+            None => Ok(()),
+        };
+        freed.and(clocked)
+    }
+
+    /// The text of the file `relative`.
+    fn read(&self, relative: &str) -> Result<String, Error> {
+        let path = self.root.join(relative);
+        std::fs::read_to_string(&path).map_err(|source| Error::Io {
             path,
             writing: false,
             source,
-        })?;
+        })
+    }
+
+    /// The events disabled, the filters cleared and the harness's probes
+    /// removed, where set. The probes' group is disabled whatever the
+    /// recording's events: a recording of another caller's that did not
+    /// stop may have left it enabled.
+    fn removed(&self) -> Result<(), Error> {
+        let set = self.read("kprobe_events")?;
         // A line is `<p|r>[maxactive]:<group>/<event> <place> <arguments>`.
         let ours: Vec<&str> = set
             .lines()
@@ -210,10 +313,18 @@ impl Tracefs {
             })
             .map(|(_, name)| name)
             .collect();
-        for event in EVENTS {
+        let group = (!self.events.iter().any(|event| event == GROUP)).then_some(GROUP);
+        for event in self.events.iter().map(String::as_str).chain(group) {
             let enable = format!("events/{event}/enable");
             if self.root.join(&enable).exists() {
                 self.write(&enable, "0")?;
+            }
+        }
+        for (event, _) in &self.filters {
+            let filter = format!("events/{event}/filter");
+            if self.root.join(&filter).exists() {
+                // A filter of "0" clears it.
+                self.write(&filter, "0")?;
             }
         }
         for name in ours {
