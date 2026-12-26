@@ -474,7 +474,7 @@ fn held_without_its_device_vault(said: &Said, port: u16, root: &Path) -> Result<
         ));
     }
     if wrong.is_empty() {
-        nothing_failed_to_start_but(said, &DEVICE_VAULT_REFUSED);
+        nothing_failed_to_start_but(said, &DEVICE_VAULT_REFUSED, &[]);
         Ok(())
     } else {
         Err(format!("{}:\n{}", wrong.join("; "), tail(said)))
