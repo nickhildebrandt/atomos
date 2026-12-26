@@ -725,6 +725,7 @@ fn raise(settable: bool) -> Service {
             DIRECTORY,
             RAISE_PATIENCE,
         )),
+        Command::of(&[PROGRAM, "floor", "recorded"]),
         shell(&atomos_image::floor::raise_commands(
             DIRECTORY,
             &format!("{PROGRAM} floor raise"),
@@ -2300,6 +2301,7 @@ mod tests {
                 inside(shell(&atomos_image::floor::proven::record_commands(
                     directory, 300
                 ))),
+                inside(words(&[PROGRAM, "floor", "recorded"])),
                 inside(shell(&atomos_image::floor::raise_commands(
                     directory,
                     "/usr/lib/atomos/atomos-update floor raise",
