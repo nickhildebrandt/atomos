@@ -6,7 +6,7 @@
 # again and fails a commit where it differs. The roots: the workspace, the
 # workspace with its tests' dependencies, and each program whose build
 # works out a cache epoch.
-inputs	ad7562fb91a7e745
+inputs	99b8e75756c7cb36
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -106,6 +106,7 @@ workspace	atomos-https 0.1.0	-
 workspace	atomos-identity 0.1.0	-
 workspace	atomos-image 0.1.0	-
 workspace	atomos-image-names 0.1.0	-
+workspace	atomos-image-viewer 0.1.0	-
 workspace	atomos-image-viewer-model 0.1.0	-
 workspace	atomos-ingress 0.1.0	-
 workspace	atomos-init 0.1.0	-
@@ -135,6 +136,7 @@ workspace	atomos-monitor 0.1.0	-
 workspace	atomos-motion 0.1.0	-
 workspace	atomos-mounts 0.1.0	-
 workspace	atomos-multiprecision 0.1.0	-
+workspace	atomos-name-order 0.1.0	-
 workspace	atomos-namespace 0.1.0	-
 workspace	atomos-netlink 0.1.0	-
 workspace	atomos-network-manager 0.1.0	-
@@ -660,6 +662,7 @@ workspace-tests	atomos-https 0.1.0	-
 workspace-tests	atomos-identity 0.1.0	-
 workspace-tests	atomos-image 0.1.0	-
 workspace-tests	atomos-image-names 0.1.0	-
+workspace-tests	atomos-image-viewer 0.1.0	-
 workspace-tests	atomos-image-viewer-model 0.1.0	-
 workspace-tests	atomos-ingress 0.1.0	-
 workspace-tests	atomos-init 0.1.0	-
@@ -689,6 +692,7 @@ workspace-tests	atomos-monitor 0.1.0	-
 workspace-tests	atomos-motion 0.1.0	-
 workspace-tests	atomos-mounts 0.1.0	-
 workspace-tests	atomos-multiprecision 0.1.0	-
+workspace-tests	atomos-name-order 0.1.0	-
 workspace-tests	atomos-namespace 0.1.0	-
 workspace-tests	atomos-netlink 0.1.0	-
 workspace-tests	atomos-network-manager 0.1.0	-

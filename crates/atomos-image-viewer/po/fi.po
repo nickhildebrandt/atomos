@@ -1,0 +1,341 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: Loupe main\n"
+"Report-Msgid-Bugs-To: https://gitlab.gnome.org/GNOME/loupe/-/issues\n"
+"POT-Creation-Date: 2025-03-05 23:37+0000\n"
+"PO-Revision-Date: 2025-03-06 08:44+0200\n"
+"Last-Translator: Jiri Grönroos <jiri.gronroos+l10n@iki.fi>\n"
+"Language-Team: Finnish <lokalisointi-lista@googlegroups.com>\n"
+"Language: fi\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"X-Generator: Poedit 3.4.4\n"
+
+msgid "_Open"
+msgstr "_Avaa"
+
+msgid "Rotate _Left"
+msgstr ""
+
+msgid "Rotate _Right"
+msgstr ""
+
+msgid "Image Viewer"
+msgstr "Kuvakatselin"
+
+msgid "Main Menu"
+msgstr "Päävalikko"
+
+msgid "Toggle Fullscreen"
+msgstr "Koko näyttö päälle/pois"
+
+msgid "View Images"
+msgstr "Katso kuvia"
+
+msgid "Drag and drop images here"
+msgstr "Vedä ja pudota kuvat tähän"
+
+msgid "_Open Files"
+msgstr "_Avaa tiedostoja"
+
+msgid "Previous Image"
+msgstr "Edellinen kuva"
+
+msgid "Next Image"
+msgstr "Seuraava kuva"
+
+msgid "Zoom Out"
+msgstr "Loitonna"
+
+msgid "Toggle Zoom"
+msgstr "Suurennus päällä/pois"
+
+msgid "Zoom In"
+msgstr "Lähennä"
+
+msgid "Could not Load Image"
+msgstr "Kuvaa ei voitu ladata"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr "Jiri Grönroos"
+
+msgid "Print version information and exit"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Sulje ikkuna"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Lopeta"
+
+msgid "_Preferences"
+msgstr ""
+
+msgid "_Keyboard Shortcuts"
+msgstr "_Pikanäppäimet"
+
+msgid "_Help"
+msgstr "O_hje"
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr "Peru"
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr ""
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Operation Still Running"
+msgid_plural "Operations Still Running"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "It can keep running after the window closes, and a notification tells when it has ended."
+msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "_Keep Running"
+msgstr ""
+
+msgid "_Cancel Operation"
+msgid_plural "_Cancel Operations"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "_Back"
+msgstr "Ta_kaisin"
+
+msgid "Search"
+msgstr ""
+
+msgid "Location"
+msgstr "Sijainti"
+
+msgid "View Options"
+msgstr ""
+
+msgid "View images"
+msgstr "Katsele kuvia"
+
+msgid "_About Image Viewer"
+msgstr "_Tietoja - Kuvakatselin"
+
+msgid "Open Image"
+msgstr "Avaa kuva"
+
+msgid "Supported image formats"
+msgstr "Tuetut kuvamuodot"
+
+msgid "All files"
+msgstr "Kaikki tiedostot"
+
+msgid "Image copied to clipboard"
+msgstr "Kuva kopioitu leikepöydälle"
+
+#. Translators: The zoom level of the image shown; %d is the percent, %% the percent sign. Write it as your language writes a percentage, for example "%d %%".
+msgid "%d %%"
+msgstr ""
+
+msgid "The image format is not supported."
+msgstr ""
+
+msgid "The image is damaged."
+msgstr ""
+
+msgid "The image is too large to be shown."
+msgstr ""
+
+msgid "The image could not be read."
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Navigate Images"
+msgstr "Kuvien välillä liikkuminen"
+
+msgctxt "shortcut window"
+msgid "Rotate Image"
+msgstr "Kierrä kuvaa"
+
+msgctxt "shortcut window"
+msgid "Zoom Image"
+msgstr "Suurenna kuvaa"
+
+msgctxt "shortcut window"
+msgid "View"
+msgstr "Näkymä"
+
+msgctxt "shortcut window"
+msgid "Open Files"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Copy Image to Clipboard"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Next Image"
+msgstr "Seuraava kuva"
+
+msgctxt "shortcut window"
+msgid "Previous Image"
+msgstr "Edellinen kuva"
+
+msgctxt "shortcut window"
+msgid "First Image"
+msgstr "Ensimmäinen kuva"
+
+msgctxt "shortcut window"
+msgid "Last Image"
+msgstr "Viimeinen kuva"
+
+msgctxt "shortcut window"
+msgid "Rotate Clockwise"
+msgstr "Kierrä myötäpäivään"
+
+msgctxt "shortcut window"
+msgid "Rotate Counterclockwise"
+msgstr "Kierrä vastapäivään"
+
+msgctxt "shortcut window"
+msgid "Zoom In"
+msgstr "Lähennä"
+
+msgctxt "shortcut window"
+msgid "Zoom Out"
+msgstr "Loitonna"
+
+msgctxt "shortcut window"
+msgid "Best Fit"
+msgstr "Paras sovitus"
+
+msgctxt "shortcut window"
+msgid "Original Scale"
+msgstr "Alkuperäinen skaalaus"
+
+msgctxt "shortcut window"
+msgid "200% Scale"
+msgstr "200 %:in skaalaus"
+
+msgctxt "shortcut window"
+msgid "Toggle Fullscreen"
+msgstr "Koko näyttö päälle/pois"
+
+msgctxt "shortcut window"
+msgid "Leave Fullscreen"
+msgstr "Poistu koko näytön tilasta"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "Picture;Graphics;Loupe;"
+msgstr "Picture;Graphics;Loupe;kuva;grafiikka;"
+
+msgid "Browse through your images and inspect their metadata with:"
+msgstr "Selaa kuvia ja tutki niiden metatietoja:"
+
+msgid "Extendable and sandboxed image decoding"
+msgstr "Laajennettavaa ja eristettyä kuvien käsittelyä"
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width the main window had when it was last closed, not maximized; -1 leaves the window its own."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height the main window had when it was last closed, not maximized; -1 leaves the window its own."
+msgstr ""
+
+msgid "Window maximized"
+msgstr ""
+
+msgid "Whether the main window was maximized when it was last closed."
+msgstr ""
