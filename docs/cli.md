@@ -3784,7 +3784,8 @@ leaves every event that ended before in place. A build's steps are named by phas
 `record`, `keys`, `cache`, and `other` for a step no phase names; a test's,
 `prober` (the prober started), `start` (the machine under test started),
 `asked-inside` and `asked-outside` (its claims asked from inside and by the
-prober), `operator-tests`, `floods`, `broken` and `disturbed`. It is what
+prober), `operator-tests`, `served` (the rounds of the machines beside it that
+it pulls, as its pulls serve them), `floods`, `broken` and `disturbed`. It is what
 [`cargo xtask bench`](ci.md#the-performance-gate-bench) measures phases by;
 nothing is written without it, and a file that cannot be made stops the command
 before its first step. The output on the terminal is the same with and without

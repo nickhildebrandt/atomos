@@ -693,7 +693,7 @@ entered by the block that adds it.
 | Q-451 | amended 2026-12-20 | in force | none: carried by 0088 |
 | Q-452 | - | in force | REQ-SERVICES-12 |
 | Q-453 | - | in force | none: carried by 0087 |
-| Q-454 | amended 2026-12-20 | in force | REQ-BACKUP-1, REQ-BACKUP-6, REQ-BACKUP-8, REQ-BACKUP-9; owed: BACKUP, STORAGE |
+| Q-454 | amended 2026-12-20 | in force | REQ-BACKUP-1, REQ-BACKUP-6, REQ-BACKUP-8, REQ-BACKUP-9, REQ-TEST-851; owed: BACKUP, STORAGE |
 | Q-455 | - | in force | none: carried by 0091 |
 | Q-456 | - | in force | REQ-FIREWALL-179 |
 | Q-457 | amended by Q-495 | in force | REQ-FIREWALL-82, REQ-FIREWALL-180, REQ-FIREWALL-184, REQ-SIGN-33; owed: BUILD |
@@ -1704,6 +1704,7 @@ entered by the block that adds it.
 | M10.40 | - | in force | owed: BACKUP, STORAGE |
 | M10.41 | - | in force | none: the audit's blocks sorted into rows or the closing table, planning |
 | M10.42 | - | in force | owed: BACKUP, CLUSTER |
+| M10.50 | - | in force | REQ-TEST-851 |
 | M11.1 | amended 2026-12-20 | in force | owed: VM, CLUSTER |
 | M11.2 | amended 2026-12-20 | in force | owed: VM, IMAGE |
 | M11.3 | amended 2026-12-13 | in force | REQ-BOOT-2; owed: VM, IMAGE |

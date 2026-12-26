@@ -395,7 +395,10 @@ which the breaking run says of its breaker.
 `crates/atomos-cli/data/machines/backup`, tested by `atomos test`, each of its
 machines with the other booted beside it -- `keeper`, the hub, and `files`,
 the machine it pulls -- and nothing standing for either ([the backup hub
-beside the machine](../boot/testd.md#the-backup-hub-beside-the-machine)). Real
+of the machine](../boot/testd.md#the-backup-hub-of-the-machine)). In
+`keeper`'s own run, `atomos test` asks `keeper` to pull `files` on
+`keeper`'s own line to its daemon, which the run lends the pulls from
+`keeper`'s round until `files` has said its own on its line. Real
 OpenZFS and real OpenSSH on both ends: `keeper` pulls `files` through the
 machine's endpoint, as the account it receives it as, into generations below
 its part, the newest held; tested, `files` is pulled by `keeper` as the test

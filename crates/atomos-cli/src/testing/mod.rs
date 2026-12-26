@@ -23,6 +23,7 @@ mod flooding;
 mod handing;
 mod impairment;
 mod leaving;
+mod lending;
 mod plan;
 mod pulling;
 mod qemu;
@@ -67,8 +68,8 @@ pub(crate) use building::expired;
 /// The phases of a test's steps on its timeline (`ATOMOS_TIMINGS`, roadmap
 /// M15.49), what `cargo xtask bench` sums a test by: the prober started, the
 /// machine started, its claims asked from inside and from the networks, the
-/// operator's tests, the floods counted, the claims broken, the
-/// disturbances.
+/// operator's tests, the rounds its pulls serve, the floods counted, the
+/// claims broken, the disturbances.
 const PROBER_STARTED: Timed = Timed::phase("prober");
 /// The machine under test started.
 const MACHINE_STARTED: Timed = Timed::phase("start");
@@ -84,6 +85,9 @@ const FLOODS: Timed = Timed::phase("floods");
 const BROKEN: Timed = Timed::phase("broken");
 /// A disturbance, and every claim asked again after it.
 const DISTURBED: Timed = Timed::phase("disturbed");
+/// The rounds of the machines beside it that the machine under test pulls,
+/// waited for as its pulls serve them.
+const SERVED: Timed = Timed::phase("served");
 
 /// How much of a file is read to tell a configuration from an image.
 pub(crate) const LOOKED_AT: usize = 4096;
@@ -983,44 +987,56 @@ struct Boot<'a> {
 type Ends = (Network, Network);
 
 impl Boot<'_> {
-    /// `during` run while the hub that pulls the machine, of its neighbours
-    /// `running` (Q-454), pulls it as the test goes on ([`pulling`]), asked
-    /// on `line` -- its stop or halt said with what `during` came to; the
-    /// neighbours stopped once it ran. `during` is handed another member of
-    /// the machine's cluster among them, where one is
-    /// ([`booting::member_of`]), which a disturbance stops a while (decision
-    /// 0148): set apart from the hub's line, which is asked meanwhile.
-    fn pulled_meanwhile<L: Send, T>(
-        &self,
-        mut running: Vec<L>,
-        line: pulling::Line<L>,
-        during: impl FnOnce(Option<&L>) -> Result<T, Error>,
-    ) -> Result<T, Error> {
-        let hub = self.carried.hub.as_ref();
-        let mut names: Vec<&str> = self
+    /// Who pulls whom of the machines it boots (Q-454): each hub among the
+    /// image and its neighbours, by the hub each machine's world names --
+    /// the image's own, and each neighbour's by its place -- and the
+    /// machines booted that it pulls.
+    fn pulls(&self) -> Vec<pulling::Pulls> {
+        let names: Vec<&str> = self
             .neighbours
             .iter()
             .map(|beside| beside.name.as_str())
-            .take(running.len())
             .collect();
-        let member = booting::member_of(
-            names.iter().copied(),
-            &self.carried.cluster,
-            hub.map(|pulling| pulling.name.as_str()),
-        );
-        // The member, where there is one, moved last: the hub found among
-        // the others before it, by their names.
-        let others = match member {
-            Some(index) => {
-                names.remove(index);
-                running[index..].rotate_left(1);
-                running.len().saturating_sub(1)
-            }
-            None => running.len(),
-        };
-        let (beside, member) = running.split_at_mut(others);
-        let hub = pulling::hub(hub, names, beside);
-        pulling::pulled(hub, line, || during(member.first()))
+        let pullings = std::iter::once((None, &self.carried.hub))
+            .chain(
+                self.neighbours
+                    .iter()
+                    .enumerate()
+                    .map(|(at, beside)| (Some(at), &beside.carried.hub)),
+            )
+            .filter_map(|(said_by, hub)| hub.as_ref().map(|hub| (said_by, hub)));
+        pulling::pulls((self.found.named, &names), pullings)
+    }
+
+    /// `during` run while each hub among the image -- on its line `image`
+    /// -- and its neighbours `running` (Q-454) pulls the machines beside it
+    /// as the test goes on ([`pulling`]) -- a hub's stop, halt or silence
+    /// said with what `during` came to; the neighbours stopped once it ran.
+    /// `during` is handed another member of the machine's cluster among
+    /// them, where one is ([`booting::member_of`]), which a disturbance
+    /// stops a while (decision 0148): held apart from the hubs' lines,
+    /// which are asked meanwhile.
+    fn pulled_meanwhile<N: pulling::Line + pulling::Beside, T>(
+        &self,
+        mut running: Vec<N>,
+        image: Option<&std::sync::Arc<lending::DaemonLine>>,
+        during: impl FnOnce(Option<&N>) -> Result<T, Error>,
+    ) -> Result<T, Error> {
+        let pulls = self.pulls();
+        let names = self
+            .neighbours
+            .iter()
+            .map(|beside| beside.name.as_str())
+            .take(running.len());
+        let hubs: Vec<&str> = pulls.iter().filter_map(pulling::Pulls::neighbour).collect();
+        let member = booting::member_of(names, &self.carried.cluster, &hubs);
+        let lines: Vec<_> = running.iter().map(pulling::Beside::daemon).collect();
+        // The member, where there is one, held apart: every other in its
+        // place, which the pulls name it by.
+        let mut places: Vec<Option<&mut N>> = running.iter_mut().map(Some).collect();
+        let member = member.and_then(|at| places.get_mut(at)?.take());
+        let hubs = pulling::hubs(pulls, image, places, &lines);
+        pulling::pulled(hubs, || during(member.map(|member| &*member)))
     }
 }
 
@@ -1487,21 +1503,56 @@ mod tests {
         told: std::sync::Arc<std::sync::Mutex<Vec<&'static str>>>,
     }
 
+    impl StartedBeside {
+        /// What its daemon said: its round's summary, and each of the asks
+        /// it was told answered, held.
+        fn said(&self) -> String {
+            let told = self.told.lock().expect("not poisoned");
+            let asked = told.iter().filter(|name| **name == self.name).count();
+            "TESTD summary 9 answered, 0 failed\n".to_owned()
+                + &"TESTD ok backup:pulled/files [pools.holds:20]\n".repeat(asked)
+        }
+    }
+
     /// The line to a [`StartedBeside`]'s daemon: told as a daemon is, and
-    /// watched as one whose patience is over at once -- each of the asks it
-    /// was told answered, held.
-    const TOLD_BESIDE: super::pulling::Line<StartedBeside> = (
-        |started, _| {
-            let mut told = started.told.lock().expect("not poisoned");
-            told.push(started.name);
+    /// watched as one whose patience is over at once.
+    impl super::pulling::Line for StartedBeside {
+        fn said(&mut self) -> Result<String, anyhow::Error> {
+            Ok(Self::said(self))
+        }
+
+        fn tell(&mut self, _: &str) -> Result<(), anyhow::Error> {
+            self.told.lock().expect("not poisoned").push(self.name);
             Ok(())
-        },
-        |started, _, _, _| {
-            let told = started.told.lock().expect("not poisoned");
-            let asked = told.iter().filter(|name| **name == started.name).count();
-            Ok("TESTD ok backup:pulled/files [pools.holds:20]\n".repeat(asked))
-        },
-    );
+        }
+
+        fn watch(
+            &mut self,
+            _: &str,
+            _: std::time::Duration,
+            _: &[std::os::fd::BorrowedFd<'_>],
+            _: &mut dyn FnMut(&str) -> bool,
+        ) -> Result<String, anyhow::Error> {
+            Ok(Self::said(self))
+        }
+
+        fn until(
+            &mut self,
+            _: &str,
+            _: std::time::Duration,
+            _: &[std::os::fd::BorrowedFd<'_>],
+            _: &mut dyn FnMut(&str) -> bool,
+        ) -> Result<String, anyhow::Error> {
+            Ok(Self::said(self))
+        }
+    }
+
+    /// A [`StartedBeside`] has no line of its own to wait on for its round.
+    impl super::pulling::Beside for StartedBeside {
+        fn daemon(&self) -> Option<std::sync::Arc<super::lending::DaemonLine>> {
+            None
+        }
+    }
 
     #[test]
     fn a_member_of_the_cluster_beside_the_machine_is_set_apart_and_the_hub_alone_is_asked() {
@@ -1548,7 +1599,11 @@ mod tests {
             memory: None,
             capture: false,
             neighbours: &neighbours,
-            found: super::Found::default(),
+            // Found by its project's name, which its hub's line names.
+            found: super::Found {
+                named: Some("files"),
+                class: false,
+            },
             unbroken: &unbroken,
             recorder: &recorder,
         };
@@ -1560,7 +1615,7 @@ mod tests {
                 told: std::sync::Arc::clone(&told),
             };
             let running = vec![started("db2"), started("keeper")];
-            boot.pulled_meanwhile(running, TOLD_BESIDE, |member| {
+            boot.pulled_meanwhile(running, None, |member| {
                 let until =
                     std::time::Instant::now() + atomos_testkit::timeout::Timeout::Answer.duration();
                 while told.lock().expect("not poisoned").is_empty() {
@@ -1585,6 +1640,29 @@ mod tests {
         assert_eq!(pulled(&boot), None);
         let asked = told.lock().expect("not poisoned").clone();
         assert!(asked.iter().all(|name| *name == "keeper"), "{asked:?}");
+        // No hub: the test comes to what it came to, its member set apart
+        // all the same, nothing asked, and the neighbours given up with it.
+        let mut unpulled = wired("", "", Vec::new());
+        unpulled.cluster = vec!["keeper".to_owned(), "db2".to_owned()];
+        let boot = super::Boot {
+            carried: &unpulled,
+            ..boot
+        };
+        told.lock().expect("not poisoned").clear();
+        let running = Vec::from(["db2", "keeper"].map(|name| StartedBeside {
+            name,
+            told: std::sync::Arc::clone(&told),
+        }));
+        let came = boot
+            .pulled_meanwhile(running, None, |member| Ok(member.map(|member| member.name)))
+            .expect("the test came to what it came to");
+        assert_eq!(came, Some("db2"));
+        assert!(told.lock().expect("not poisoned").is_empty());
+        assert_eq!(
+            std::sync::Arc::strong_count(&told),
+            1,
+            "the neighbours given up"
+        );
     }
 
     #[test]

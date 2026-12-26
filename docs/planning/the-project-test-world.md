@@ -108,8 +108,8 @@ with what each machine says, until a segment can be told its ports' modes.
    its file -- tests that one alone, with the others built and booted beside
    it, so that what it is to reach of them is there -- the backup hub that
    pulls it (Q-454) among them, which the test asks to pull it as it goes
-   on, the hub pulling on its own clock otherwise ([the backup hub beside
-   the machine](../boot/testd.md#the-backup-hub-beside-the-machine),
+   on, the hub pulling on its own clock otherwise ([the backup hub of the
+   machine](../boot/testd.md#the-backup-hub-of-the-machine),
    `a_hub_pulls_its_machine_raw_and_the_machine_restores_from_it_read_whole`).
    A machine booted without its project, as the flagship's boot is,
    excuses the claim.

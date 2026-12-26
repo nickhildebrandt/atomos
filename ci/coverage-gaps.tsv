@@ -15,18 +15,18 @@ crates/atomos-cli/src/install/mod.rs	18	open: M0.383, until 2027-01-31: a finish
 crates/atomos-cli/src/material.rs	2	open: M0.383, until 2027-01-31: a lock the kernel refuses and the metadata of a file just opened
 crates/atomos-cli/src/placing.rs	1	open: M0.383, until 2027-01-31: a write cut short by a full disk
 crates/atomos-cli/src/program.rs	46	open: M0.383, until 2027-01-31: a build of a machine run through to its end and `atomos test <machine>`, which the QEMU tests reach
-crates/atomos-cli/src/testing/booting.rs	354
-crates/atomos-cli/src/testing/breaking.rs	167
+crates/atomos-cli/src/testing/booting.rs	346
+crates/atomos-cli/src/testing/breaking.rs	138
 crates/atomos-cli/src/testing/building.rs	44
 crates/atomos-cli/src/testing/disturbing.rs	191
 crates/atomos-cli/src/testing/handing.rs	90
 crates/atomos-cli/src/testing/mod.rs	102
 crates/atomos-cli/src/testing/plan.rs	3
-crates/atomos-cli/src/testing/qemu/mod.rs	38
+crates/atomos-cli/src/testing/qemu/mod.rs	37
 crates/atomos-cli/src/testing/report.rs	2
 crates/atomos-cli/src/testing/running.rs	133
 crates/atomos-cli/src/testing/switch.rs	8
-crates/atomos-cli/src/testing/telling.rs	32
+crates/atomos-cli/src/testing/telling.rs	31
 crates/atomos-cli/src/validate.rs	2	open: M0.383, until 2027-01-31: a plan the engine cannot derive and own sockets refused past the schema
 crates/atomos-cli/src/vault/mod.rs	3	open: M0.383, until 2027-01-31: the passphrase asked of a person for a QEMU test machine, and an entry whose seal holds but which does not open
 crates/atomos-config/src/project/mod.rs	1	open: M0.383, until 2027-01-31: an error arm `Config::validate`'s error type keeps, removed by narrowing it
