@@ -7,10 +7,14 @@ member, one server or three to seven, k3s in the workload's layer, TLS 1.3
 for etcd too); the container host's exception to §12 granted by the owner
 on 2026-12-21 under [Q-550](../QUESTIONS.md) (a) (CONTRIBUTING §15.17),
 `NoNewPrivileges` lifted with it for KubeVirt; the other departures
-[below](#departures-from-the-brief) open to the owner as Q-550 (b) to (d) · **Built on:** `feat/k3s-cluster`
+[below](#departures-from-the-brief) open to the owner as Q-550 (b) to (d);
+amended 2026-12-25 by the block `podconfine1` (roadmap M5.88): a second
+policy of the API server's, which keeps every object written by hand out
+of a workload's namespace ([below](#a-workloads-objects-amended-2026-12-25)) · **Built on:** `feat/k3s-cluster`
 (roadmap M5.1) · **Amends:** [0047](0047-k3s-and-the-cluster-stack.md)
 (Traefik not run until the cluster's images are built) · **Measurement:**
-[0136](../measurements/0136-a-k3s-server-s-memory.md) · **Paragraphs:**
+[0136](../measurements/0136-a-k3s-server-s-memory.md),
+[0400](../measurements/0400-workloads-confined-in-k3s.md) · **Paragraphs:**
 §3, §5a, §11, §12, §12c, §12e, §13
 
 > **Amended 2026-12-25** (workloadcore, roadmap M5.87 part 2): **the
@@ -391,6 +395,8 @@ would be inherited by every container it starts and break both. So:
   applying this one (a `.skip` file beside it, k3s's own way) and starts
   k3s again, so that no start just before puts the binding back
   meanwhile.
+- **No object written by hand into a workload's namespace**
+  ([below](#a-workloads-objects-amended-2026-12-25), amended 2026-12-25).
 - **Kept:** the workload's layer below the base, the kubelet's reserved
   resources and eviction, TLS 1.3 on every listener, the audit, the
   secrets' encryption -- each a protection that does not get in the way.
@@ -521,12 +527,13 @@ certificate, so that the refusal is the version's), `k3s:below_the_base`
 started at this boot, read back from the journal: the authorities laid
 down and how it joined), `k3s:pod_security_labels`
 ([above](#professional-operation-kubevirt-on-the-container-host)),
+`k3s:workload_objects` ([below](#a-workloads-objects-amended-2026-12-25)),
 `k3s:pod_sources` (the firewall's set `pods_own` holds this member's
 subnet alone, as the cluster gave it to its node, `.spec.podCIDR`; broken
 by emptying the set, mended by loading the unit's file again);
 `hardening:<key>` for each kernel setting the kubelet needs. The breaker
-of the cluster's claims stops k3s and starts it again; the labels'
-policy's binds it to warn alone and to refuse again. `atomos test` boots every other member beside the machine it tests,
+of the cluster's claims stops k3s and starts it again; each policy's
+binds it to warn alone and to refuse again. `atomos test` boots every other member beside the machine it tests,
 and its disturbance `member` stops another member where it is for a minute
 and asks every claim while it is gone: three servers keep their quorum
 with two. The QEMU test (`a_cluster_of_three_servers_is_healthy_and_keeps_its_quorum_when_one_is_gone`)
@@ -594,6 +601,125 @@ mark of good waiting for no voter -- is held to no such rule yet: a
 defect a person's real cluster can meet, two members published to one
 after the other ending the quorum and every server's k3s with it;
 roadmap M5.244.
+
+### A workload's objects (amended 2026-12-25)
+
+Roadmap M5.88 (the block `podconfine1`; research `platform-services.md`
+§7.1's admission row; Q-396, no hand-written manifests): every object of
+a workload is to be atomos's to write, from the project's lines, through
+one applier -- k3s's deploy controller, which applies the manifests
+`atomos-node cluster-join` lays; the derivation that writes them is
+M5.87's part 2 -- and a second `ValidatingAdmissionPolicy` beside the
+labels' one, `atomos-workload-objects`, bound with
+`validationActions: [Deny]` and `failurePolicy: Fail`, holds every other
+requester to that:
+
+- **A workload's namespace** is one the applier made, told by the label
+  Kubernetes recommends for the tool that manages an object,
+  `app.kubernetes.io/managed-by: atomos`, which the derivation is to give
+  every object it writes (M5.87). Its create, update and delete -- with
+  the label on the new object or the old one, so that nobody takes the
+  label away or deletes a workload's namespace with its claims, and
+  through its `status` and `finalize` too, which carry its labels (as the
+  labels' policy found, above) -- are refused to every requester not on
+  the list.
+- **Inside one,** a create, an update or a delete of a kind the applier
+  writes -- `Deployment`, `StatefulSet`, `Service`, `ConfigMap`, `Secret`,
+  `PersistentVolumeClaim`, `ServiceAccount`, `Role`, `RoleBinding`,
+  `NetworkPolicy` (`atomos_config::workload::admission::Applied`, the one
+  list the policy is built from) -- is refused to every requester not on
+  the list, naming the requester, the operation and the object.
+- **The list** (`REQUESTERS`), each with its reason in the shipped file,
+  each a writer the API server's audit records or the policy's own
+  partition showed in a workload's namespace
+  ([measurement 0400](../measurements/0400-workloads-confined-in-k3s.md),
+  runs 4 and 6):
+  the applier, `system:k3s-supervisor`, the client certificate k3s
+  issues to its own controllers; every member of
+  `system:serviceaccounts:kube-system` asking with a credential no pod
+  holds -- the controller manager's controllers, each of which k3s runs
+  as an account of its own with a token bound to no pod: the namespace
+  controller emptying a withdrawn namespace, the root certificate's
+  publisher (`kube-root-ca.crt`), the service account controller
+  (`default`), the garbage collector, the volume binder and protection
+  controllers, the StatefulSet controller's claims; a token bound to a
+  pod carries the pod's name (`authentication.kubernetes.io/pod-name`),
+  so that a pod later run in `kube-system` with its token as a pod is
+  given one does not ask as the controllers do (but see what it does not
+  claim); and the scheduler, `system:kube-scheduler`, which
+  names the node a claim of a class that waits for its first consumer is
+  to be provisioned on. An operator that writes a workload's objects of
+  its own (`CloudNativePG`'s, M5.9), a storage driver's provisioner that
+  edits claims from a pod (45-csidriver), and CDI's controller, which
+  makes a `DataVolume`'s claim in a guest's namespace
+  (`system:serviceaccount:cdi:cdi-sa`; 47-kubevirt, decision 0047), are
+  each added with their row, by their service account's name: until then
+  a guest's `DataVolume` in a workload's namespace gets no disk.
+- **Out of its match, so that the cluster works as k3s is meant to**
+  (Q-550; the owner, 2026-12-23 22:41): every other subresource -- a rule
+  that names a resource matches none of its subresources, so a
+  controller's `status` and `scale`, `binding`, `eviction`,
+  `ephemeralcontainers`, `exec`, `log` and `portforward` are never asked
+  -- and every kind the applier does not write, among them what
+  controllers derive (Pods, `ReplicaSets`, `EndpointSlices`, Events,
+  Leases) and an operator's own kinds; and every namespace without the
+  label (`default`, `kube-system`, an operator's own, one an
+  administrator made).
+- **What it does not claim:** an object of a kind the applier does not
+  write -- a Pod, a Job, a `CronJob`, a `DaemonSet`, a `ReplicaSet`, an
+  `Ingress`, a `PodDisruptionBudget` -- is admitted into a workload's
+  namespace from whoever Pod Security admits it from, and may mount the
+  namespace's Secrets: the policy holds the kinds atomos writes, not every
+  kind. And the cluster's administration may still remove the policy, or
+  ask as a requester of the list by impersonation, or make a token of a
+  `kube-system` account bound to no pod; and a pod of `kube-system` that
+  mounts a service account's legacy token (a Secret of the
+  `kubernetes.io/service-account-token` type) or a token bound to a
+  Secret carries no pod's name either, and asks as the controllers do --
+  an operator installed into `kube-system` so could write a workload's
+  objects (part 2 may name the controllers' accounts one by one from
+  measurement 0400's audit table instead of their group); the policy keeps a hand-written
+  object of those kinds out on the ordinary paths -- `kubectl apply`,
+  `edit`, `label` or `delete` by an administrator, a workload's own
+  service account, an operator nobody named -- not against an
+  administrator who sets out to bypass it.
+- **Refused, and what to do instead** (the coordinator's ruling on the
+  block's review, 2026-12-25): an update of a workload's Deployment or
+  `StatefulSet` by hand is refused like any other -- `kubectl rollout
+  restart`, `rollout undo`, `set image`, `set env` and `annotate` each
+  change the object itself, not a subresource -- since a change by hand
+  is one the applier never reconciles and the next publish undoes. The
+  refusal says the way that is the administrator's: "a workload's objects
+  are written by atomos alone: change the project and publish it". A
+  scale, an eviction, `exec`, `logs` and `debug` stay the administrator's.
+- **A changed secret restarts what reads it, without a hand** -- which is
+  what `rollout restart` is otherwise used for. The applier does not do
+  that today: on this base no applier writes a workload's objects at all,
+  and the one in flight (M5.87's part 2, 47-workloadcore) writes a
+  namespace and a Deployment and no Secret, with no hash of a Secret in
+  the pod's template. It is part 2's first item (M5.88, 47-podconfine):
+  every Secret and ConfigMap a pod reads hashed into its template's
+  annotations, so that a changed one is a changed template and the
+  Deployment rolls its pods through the applier.
+
+The image ships it at `/etc/rancher/k3s/workload-objects.yaml`;
+`atomos-node cluster-join` lays it at every start at
+`server/manifests/atomos-workload-objects.yaml`. Claimed:
+`k3s:workload_objects` asks the API server as an administrator
+(`system:admin`, k3s's own client) and as the applier (by impersonation,
+which the administrator may), in a namespace of the member's own the
+claim makes as the applier and takes away however it ends: refused, each
+with the requester, the object and the policy's reason -- an
+administrator's namespace labelled as a workload's, an administrator's
+Deployment into one, the applier's Deployment deleted by an
+administrator, the label taken away by a label and through `status`, the
+namespace's delete, a workload's own service account's ConfigMap;
+admitted -- the applier's namespace and Deployment (of no copies), the
+ReplicaSet its controller makes, an administrator's scale of it, a
+`kube-system` controller's ConfigMap, and an administrator's Deployment
+into `default`. Every request but the
+applier's is asked with `--dry-run=server`. Broken as the labels' policy
+is.
 
 ### The hardware
 

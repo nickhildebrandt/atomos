@@ -21,10 +21,13 @@ use super::{Breaker, Check, Expectation, Level, Origin, Takes, Why};
 use crate::project::{
     API_PORT, AUTHORITIES_UNIT, CLUSTER_DATA, Cluster, ETCD_CLIENT_PORT, ETCD_PEER_PORT,
     K3S_PROGRAM, K3S_SHA256, K3S_TLS, K3S_UNIT, KUBELET_PORT, PODS_FILE, PODS_SET, PODS_SLICE,
-    POLICY_MANIFEST,
+    POLICY_MANIFEST, WORKLOAD_OBJECTS_MANIFEST,
 };
 use crate::requirements::K3S;
 use crate::schema::Config;
+use crate::workload::admission::{
+    APPLIER, CONTROLLERS, MANAGED_BY, MANAGER, POLICY as OBJECTS_POLICY, REFUSAL,
+};
 
 /// A listener of a member's k3s, as a claim asks it.
 struct Listener {
@@ -308,6 +311,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     )
     .chain([
         pod_security(origin("sites.cluster")),
+        workload_objects(name, origin("sites.cluster")),
         pod_sources(name, origin("sites.cluster")),
     ])
     .collect()
@@ -346,34 +350,11 @@ case $said in *'violates PodSecurity \"restricted:latest\"'*) ;; *) echo \"$said
 const POD_SECURITY_WITHIN: &str = "200";
 
 /// The claim of the Pod Security labels' policy: broken by binding it to
-/// warn of what it refuses, mended by binding it to refuse again. k3s
-/// applies the policy again at every start, so the breaker first keeps it
-/// from doing so (a `.skip` file beside the manifest, k3s's own way) and
-/// starts k3s again, and only then binds it to warn: a start just before
-/// -- the mend of the claim asked before -- would put it back meanwhile
-/// (the QEMU test, 2026-12-21). Each binding waits for the API server, and
-/// for the admission plugin, which reads its policies again every second.
-/// The start again takes this server's voter for its while.
+/// warn of what it refuses, mended by binding it to refuse again
+/// ([`warned`]).
 fn pod_security(origin: Origin) -> Expectation {
-    let bound = |action: &str| {
-        format!(
-            "bound=; for i in $(seq 30); do {} && {{ bound=1; break; }}; sleep 2; done; [ -n \
-             \"$bound\" ] && sleep 3",
-            kubectl(&format!(
-                "patch validatingadmissionpolicybinding {POLICY} --type=merge -p \
-                 '{{\"spec\":{{\"validationActions\":[\"{action}\"]}}}}'"
-            ))
-        )
-    };
-    let skip = format!("{CLUSTER_DATA}/{POLICY_MANIFEST}.skip");
     Expectation {
-        breaker: Breaker::TakesAVoter {
-            breaks: format!(
-                "touch {skip} && systemctl restart {K3S_UNIT} && {}",
-                bound("Warn")
-            ),
-            mends: format!("rm -f {skip} && {}", bound("Deny")),
-        },
+        breaker: warned(POLICY, POLICY_MANIFEST),
         id: "k3s:pod_security_labels".to_owned(),
         level: Level::Three,
         origin,
@@ -381,6 +362,148 @@ fn pod_security(origin: Origin) -> Expectation {
             argv: ["timeout".to_owned(), POD_SECURITY_WITHIN.to_owned()]
                 .into_iter()
                 .chain(shell(POD_SECURITY, &[POLICY]))
+                .collect(),
+        },
+    }
+}
+
+/// The breaker of the claim of the policy `policy`, laid at `manifest`
+/// below k3s's data: the policy bound to warn of what it refuses, and
+/// mended by binding it to refuse again. k3s applies the policy again at
+/// every start, so the breaker first keeps it from doing so (a `.skip` file
+/// beside the manifest, k3s's own way) and starts k3s again, and only then
+/// binds it to warn: a start just before -- the mend of the claim asked
+/// before -- would put it back meanwhile (the QEMU test, 2026-12-21). Each
+/// binding waits for the API server, and for the admission plugin, which
+/// reads its policies again every second. The start again takes this
+/// server's voter for its while (decision 0148, amended 2026-12-26).
+fn warned(policy: &str, manifest: &str) -> Breaker {
+    let bound = |action: &str| {
+        format!(
+            "bound=; for i in $(seq 30); do {} && {{ bound=1; break; }}; sleep 2; done; [ -n \
+             \"$bound\" ] && sleep 3",
+            kubectl(&format!(
+                "patch validatingadmissionpolicybinding {policy} --type=merge -p \
+                 '{{\"spec\":{{\"validationActions\":[\"{action}\"]}}}}'"
+            ))
+        )
+    };
+    let skip = format!("{CLUSTER_DATA}/{manifest}.skip");
+    Breaker::TakesAVoter {
+        breaks: format!(
+            "touch {skip} && systemctl restart {K3S_UNIT} && {}",
+            bound("Warn")
+        ),
+        mends: format!("rm -f {skip} && {}", bound("Deny")),
+    }
+}
+
+/// No object written by hand into a workload's namespace (roadmap M5.88,
+/// Q-396), asked of the API server as `atomos test` asks it, an
+/// administrator (`system:admin`, k3s's own client) beside atomos's applier
+/// -- `$1`, asked as by impersonation, which the administrator may -- in
+/// the namespace `$2`, which the applier makes for the claim and takes away
+/// as the claim ends, however it ends. Refused, each naming the requester
+/// and the object and saying why (`$5`): an administrator's namespace
+/// marked as a workload's, an administrator's Deployment into one, the
+/// applier's Deployment deleted by an administrator, the mark taken away --
+/// by a label and through the namespace's `status` -- and the namespace's
+/// delete; and a workload's own service account's `ConfigMap`, asked with
+/// the cluster's rights so that what refuses is the policy. Admitted: the
+/// applier's namespace and Deployment, of no copies, and the `ReplicaSet`
+/// its controller makes of it; the administrator's scale of it, a
+/// subresource the policy leaves alone; a controller's `ConfigMap`, a
+/// service account of `kube-system` (`$6`) with no pod bound to its
+/// credential; and in a namespace no workload's, `default`, the
+/// administrator's Deployment -- nothing is asked there. The Deployment is named as the
+/// namespace is, a name no other writer gives one. Each request but the
+/// applier's is asked without being made (`--dry-run=server`, every
+/// admission run). Asked once the policy's binding is there, which k3s
+/// applies at its start, and once a namespace of the claim's before is
+/// gone -- taken away here, where a claim's end could not.
+const WORKLOAD_OBJECTS: &str = "\
+kc() { /usr/bin/k3s kubectl --request-timeout=30s \"$@\"; }
+for i in $(seq 60); do kc get validatingadmissionpolicybinding \"$0\" >/dev/null 2>&1 && break; sleep 2; done
+applier=\"--as=$1 --as-group=system:masters --as-group=system:authenticated\"
+ns=$2 mark=$3 manager=$4 refusal=$5
+namespace() { printf 'apiVersion: v1\\nkind: Namespace\\nmetadata:\\n  name: %s\\n  labels:\\n    %s: %s\\n' \
+\"$ns\" \"$mark\" \"$manager\"; }
+deployment() { printf 'apiVersion: apps/v1\\nkind: Deployment\\nmetadata:\\n  name: %s\\n  namespace: %s\\n\
+spec:\\n  replicas: 0\\n  selector:\\n    matchLabels:\\n      app: claim\\n  template:\\n    metadata:\\n      \
+labels:\\n        app: claim\\n    spec:\\n      containers:\\n        - name: claim\\n          \
+image: atomos.invalid/claim\\n' \"$ns\" \"$1\"; }
+refused() { case $1 in *\"$2: $refusal\"*) ;; *) echo \"not refused as $2: $1\"; exit 1 ;; esac; }
+said=$(namespace | kc create --dry-run=server -f - 2>&1) && { echo \"admitted: $said\"; exit 1; }
+refused \"$said\" \"system:admin may not CREATE namespaces $ns\"
+kc delete namespace \"$ns\" $applier --ignore-not-found --timeout=60s >/dev/null 2>&1 \\
+|| { echo \"a namespace $ns of a claim before not gone\"; exit 1; }
+said=$(namespace | kc apply $applier -f - 2>&1) || { echo \"the applier refused: $said\"; exit 1; }
+trap 'kc delete namespace \"$ns\" $applier --wait=false >/dev/null 2>&1' EXIT
+trap 'exit 1' INT TERM
+said=$(deployment \"$ns\" | kc create --dry-run=server -f - 2>&1) && { echo \"admitted: $said\"; exit 1; }
+refused \"$said\" \"system:admin may not CREATE deployments $ns/$ns\"
+said=$(deployment \"$ns\" | kc create $applier -f - 2>&1) || { echo \"the applier's refused: $said\"; exit 1; }
+said=$(kc scale deployment \"$ns\" -n \"$ns\" --replicas=0 --dry-run=server 2>&1) \\
+|| { echo \"its scale refused: $said\"; exit 1; }
+said=$(kc delete deployment \"$ns\" -n \"$ns\" --dry-run=server 2>&1) && { echo \"deleted: $said\"; exit 1; }
+refused \"$said\" \"system:admin may not DELETE deployments $ns/$ns\"
+kc wait '--for=jsonpath={.status.observedGeneration}=1' \"deployment/$ns\" -n \"$ns\" --timeout=60s >/dev/null 2>&1 \
+&& [ -n \"$(kc get replicasets -n \"$ns\" -o name)\" ] || { echo \"its controller's ReplicaSet not made\"; exit 1; }
+workload=\"--as=system:serviceaccount:$ns:default --as-group=system:serviceaccounts \
+--as-group=system:serviceaccounts:$ns --as-group=system:masters --as-group=system:authenticated\"
+said=$(kc create configmap \"$ns\" -n \"$ns\" --from-literal=claim=asked --dry-run=server $workload 2>&1) \
+&& { echo \"admitted: $said\"; exit 1; }
+refused \"$said\" \"system:serviceaccount:$ns:default may not CREATE configmaps $ns/$ns\"
+controller=\"--as=system:serviceaccount:kube-system:namespace-controller --as-group=system:serviceaccounts \
+--as-group=$6 --as-group=system:masters --as-group=system:authenticated\"
+said=$(kc create configmap \"$ns\" -n \"$ns\" --from-literal=claim=asked --dry-run=server $controller 2>&1) \\
+|| { echo \"a controller refused: $said\"; exit 1; }
+said=$(kc label namespace \"$ns\" \"$mark-\" --dry-run=server 2>&1) && { echo \"unmarked: $said\"; exit 1; }
+refused \"$said\" \"system:admin may not UPDATE namespaces $ns\"
+said=$(kc patch namespace \"$ns\" --subresource=status --type=merge --dry-run=server \
+-p \"{\\\"metadata\\\":{\\\"labels\\\":{\\\"$mark\\\":null}}}\" 2>&1) && { echo \"unmarked: $said\"; exit 1; }
+refused \"$said\" \"system:admin may not UPDATE namespaces/status $ns\"
+said=$(kc delete namespace \"$ns\" --dry-run=server 2>&1) && { echo \"deleted: $said\"; exit 1; }
+refused \"$said\" \"system:admin may not DELETE namespaces $ns\"
+said=$(deployment default | kc create --dry-run=server -f - 2>&1) \\
+|| { echo \"refused outside a workload's namespace: $said\"; exit 1; }";
+
+/// The namespace the claim of a workload's objects on the member `name`
+/// makes as the applier and takes away: of the member's own, so that
+/// members asked at once never take each other's away.
+fn claimed_namespace(name: &str) -> String {
+    format!("atomos-claim-workload-{name}")
+}
+
+/// How long the claim of a workload's objects is given: two minutes for
+/// its binding, as k3s applies it at a start, a minute for a namespace of
+/// the claim's before to go, a minute for the Deployment's controller, and
+/// fifteen requests.
+const WORKLOAD_OBJECTS_WITHIN: &str = "300";
+
+/// The claim of the policy of a workload's objects on the member `name`:
+/// broken as the policy of the Pod Security labels is ([`warned`]).
+fn workload_objects(name: &str, origin: Origin) -> Expectation {
+    Expectation {
+        breaker: warned(OBJECTS_POLICY, WORKLOAD_OBJECTS_MANIFEST),
+        id: "k3s:workload_objects".to_owned(),
+        level: Level::Three,
+        origin,
+        check: Check::CommandSucceeds {
+            argv: ["timeout".to_owned(), WORKLOAD_OBJECTS_WITHIN.to_owned()]
+                .into_iter()
+                .chain(shell(
+                    WORKLOAD_OBJECTS,
+                    &[
+                        OBJECTS_POLICY,
+                        APPLIER,
+                        &claimed_namespace(name),
+                        MANAGED_BY,
+                        MANAGER,
+                        REFUSAL,
+                        CONTROLLERS,
+                    ],
+                ))
                 .collect(),
         },
     }
@@ -590,6 +713,7 @@ mod tests {
                 "k3s:tls/etcd",
                 "k3s:tls/etcd_peers",
                 "k3s:pod_security_labels",
+                "k3s:workload_objects",
                 "k3s:pod_sources",
             ]
         );
@@ -695,6 +819,7 @@ mod tests {
                 "k3s:tls/etcd",
                 "k3s:tls/etcd_peers",
                 "k3s:pod_security_labels",
+                "k3s:workload_objects",
             ]
         );
         let layer = claims
@@ -808,6 +933,93 @@ mod tests {
         }
     }
 
+    /// Verifies: M5.88. Technique: partition. Oracle: specification.
+    /// The claim asks the API server the policy's breakers -- an
+    /// administrator's namespace marked as a workload's, an administrator's
+    /// Deployment into a workload's namespace and its delete, the mark
+    /// taken away by a label and through `status`, the namespace's delete
+    /// -- each refused with the requester, the object and the policy's
+    /// reason named, and its controls -- the applier's namespace and
+    /// Deployment, the administrator's scale, an administrator's Deployment
+    /// where no workload is -- admitted, in a namespace of the member's own
+    /// taken away however the claim ends; and the policy bound to warn
+    /// breaks it (research `platform-services.md` §7.1's admission row,
+    /// Q-396).
+    #[test]
+    fn a_workload_s_objects_are_asked_as_an_administrator_and_as_the_applier() {
+        let claims = one_member();
+        let objects = argv(&claims, "k3s:workload_objects");
+        assert_eq!(
+            [&objects[..2], &objects[5..]].concat(),
+            [
+                "timeout",
+                "300",
+                "atomos-workload-objects",
+                "system:k3s-supervisor",
+                "atomos-claim-workload-node1",
+                "app.kubernetes.io/managed-by",
+                "atomos",
+                "a workload's objects are written by atomos alone: change the project and publish it \
+                 (roadmap M5.88, Q-396)",
+                "system:serviceaccounts:kube-system",
+            ]
+        );
+        for step in [
+            "kc delete namespace \"$ns\" $applier --ignore-not-found --timeout=60s",
+            "applier=\"--as=$1 --as-group=system:masters --as-group=system:authenticated\"",
+            "refused() { case $1 in *\"$2: $refusal\"*) ;;",
+            "said=$(namespace | kc create --dry-run=server -f - 2>&1) && { echo \"admitted: \
+             $said\"; exit 1; }",
+            "refused \"$said\" \"system:admin may not CREATE namespaces $ns\"",
+            "said=$(namespace | kc apply $applier -f - 2>&1) || {",
+            "trap 'kc delete namespace \"$ns\" $applier --wait=false >/dev/null 2>&1' EXIT\n",
+            "refused \"$said\" \"system:admin may not CREATE deployments $ns/$ns\"",
+            "said=$(deployment \"$ns\" | kc create $applier -f - 2>&1)",
+            "said=$(kc scale deployment \"$ns\" -n \"$ns\" --replicas=0 --dry-run=server 2>&1) \\\n|| {",
+            "refused \"$said\" \"system:admin may not DELETE deployments $ns/$ns\"",
+            "refused \"$said\" \"system:admin may not UPDATE namespaces $ns\"",
+            "-p \"{\\\"metadata\\\":{\\\"labels\\\":{\\\"$mark\\\":null}}}\"",
+            "refused \"$said\" \"system:admin may not UPDATE namespaces/status $ns\"",
+            "refused \"$said\" \"system:admin may not DELETE namespaces $ns\"",
+            "said=$(deployment default | kc create --dry-run=server -f - 2>&1)",
+            // The brief's controls and the partition's three sides: the
+            // controller's ReplicaSet admitted, a workload's own account
+            // refused, a controller of kube-system admitted.
+            "kc wait '--for=jsonpath={.status.observedGeneration}=1' \"deployment/$ns\" -n \"$ns\" \
+             --timeout=60s >/dev/null 2>&1 && [ -n \"$(kc get replicasets -n \"$ns\" -o name)\" ] || {",
+            "workload=\"--as=system:serviceaccount:$ns:default --as-group=system:serviceaccounts \
+             --as-group=system:serviceaccounts:$ns --as-group=system:masters \
+             --as-group=system:authenticated\"",
+            "refused \"$said\" \"system:serviceaccount:$ns:default may not CREATE configmaps $ns/$ns\"",
+            "controller=\"--as=system:serviceaccount:kube-system:namespace-controller \
+             --as-group=system:serviceaccounts --as-group=$6 --as-group=system:masters \
+             --as-group=system:authenticated\"",
+            "said=$(kc create configmap \"$ns\" -n \"$ns\" --from-literal=claim=asked --dry-run=server \
+             $controller 2>&1) \\\n|| { echo \"a controller refused: $said\"; exit 1; }",
+        ] {
+            assert!(objects[4].contains(step), "{step}");
+        }
+        let Some(Breaker::TakesAVoter { breaks, mends }) = claims
+            .iter()
+            .find(|claim| claim.id == "k3s:workload_objects")
+            .map(|claim| &claim.breaker)
+        else {
+            panic!("a breaker of commands");
+        };
+        let skip = "/var/lib/rancher/k3s/server/manifests/atomos-workload-objects.yaml.skip";
+        assert!(
+            breaks.starts_with(&format!(
+                "touch {skip} && systemctl restart k3s.service && "
+            )) && breaks.contains("atomos-workload-objects --type=merge")
+                && breaks.contains("[\"Warn\"]"),
+            "{breaks}"
+        );
+        assert!(
+            mends.starts_with(&format!("rm -f {skip} && ")) && mends.contains("[\"Deny\"]"),
+            "{mends}"
+        );
+    }
+
     #[test]
     fn the_pods_sources_are_the_nodes_subnet_and_broken_by_emptying_the_set() {
         let claims = one_member();
@@ -855,8 +1067,9 @@ mod tests {
             }
         }
         // The client of the readiness, the node, the voters, the layer,
-        // the policy's two and the pods' sources.
-        assert_eq!(asked, 7);
+        // the labels' policy's two, the workload objects' policy's one
+        // function and the pods' sources.
+        assert_eq!(asked, 8);
     }
 
     #[test]
