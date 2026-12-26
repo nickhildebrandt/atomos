@@ -940,9 +940,17 @@ fn a_file_whose_host_stands_still_is_asked_again_for_the_rest() {
 /// A body that comes steadily is never taken for one that stood still:
 /// one at twice the slowest rate waited out is had, one at a fifth of it
 /// is given up once the time its length takes at that rate has passed,
-/// said with how many of its bytes came.
+/// said with how many of its bytes came. Each verdict is held against what
+/// the host did ([`Hosted::writes`]), never against the pace it was asked
+/// for: a host the machine held up silent for the bound did stand still,
+/// and one whose body took longer than its length at the slowest rate was
+/// slower than it (2026-12-26: a paced write held up past 300 ms on a full
+/// machine turned a slow body into one that stood still). The claim is
+/// asked of a round in which the host kept its pace, and the rounds go on
+/// until one has.
 #[test]
 fn a_steady_body_is_had_above_the_slowest_rate_and_said_below_it() {
+    const ROUNDS: usize = 10;
     let host = Hosted::start();
     let content = bytes(43, 4_000);
     let paced = |rate| Fault {
@@ -951,20 +959,63 @@ fn a_steady_body_is_had_above_the_slowest_rate_and_said_below_it() {
     };
     host.host("/steady.csv.gz", content.clone(), paced(20_000));
     host.host("/crawling.csv.gz", content.clone(), paced(2_000));
-    let fetcher = Scheduler::new(bounded()).fetcher();
-    assert_eq!(
-        fetcher
-            .bytes(&host.url("/steady.csv.gz"), 1 << 20)
-            .expect("steady"),
-        content
-    );
-    let failed = fetcher.bytes(&host.url("/crawling.csv.gz"), 1 << 20);
-    assert!(
-        matches!(&failed, Err(Error::Unfetched { why, .. })
-            if why.starts_with("slower than 10000 bytes a second: ")
-                && why.contains(" of 4000 bytes came in ")),
-        "{failed:?}"
-    );
+    let settings = bounded();
+    // The time the body's length takes at the slowest rate: 4,000 bytes at
+    // 10,000 a second.
+    let floor = Duration::from_millis(400);
+    let still = settings.still;
+    let fetcher = Scheduler::new(settings).fetcher();
+    // The newest answer of `path`: the longest silence a client of it can
+    // have met, and the time from its request heard to its last write.
+    let kept = |path: &str| {
+        let writes = host.writes(path);
+        let newest = writes.last().expect("answered");
+        let silence = newest
+            .windows(2)
+            .map(|pair| pair[1].end.saturating_duration_since(pair[0].start))
+            .max()
+            .unwrap_or_default();
+        let took = newest
+            .last()
+            .expect("heard")
+            .end
+            .saturating_duration_since(newest[0].start);
+        (silence, took)
+    };
+    let mut asked = 0;
+    loop {
+        assert!(
+            asked < ROUNDS,
+            "the host was held up in each of {ROUNDS} rounds"
+        );
+        asked += 1;
+        let steady = fetcher.bytes(&host.url("/steady.csv.gz"), 1 << 20);
+        let (silence, took) = kept("/steady.csv.gz");
+        let steady_kept = silence < still && took < floor;
+        match &steady {
+            Ok(had) => assert_eq!(had, &content),
+            Err(error) => assert!(
+                !steady_kept,
+                "a body its host sent steadily was refused: {}",
+                atomos_error::said(error)
+            ),
+        }
+        let crawled = fetcher.bytes(&host.url("/crawling.csv.gz"), 1 << 20);
+        let (silence, _) = kept("/crawling.csv.gz");
+        let crawl_kept = silence < still;
+        let Err(Error::Unfetched { why, .. }) = &crawled else {
+            panic!("a body slower than the slowest was had: {crawled:?}");
+        };
+        let slower = why.starts_with("slower than 10000 bytes a second: ")
+            && why.contains(" of 4000 bytes came in ");
+        assert!(
+            slower || (!crawl_kept && why.contains("stood still")),
+            "{why}"
+        );
+        if steady_kept && crawl_kept {
+            break;
+        }
+    }
 }
 
 #[test]
