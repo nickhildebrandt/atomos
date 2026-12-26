@@ -269,10 +269,12 @@ relay watches that directory by inotify and asks logind again at each
 change, so a login is heard by an event (measurement 0407 reads, in the
 QEMU world, that no signal of logind's names `State`).
 
-### The unit (amended 2026-12-24 and 2026-12-25)
+### The unit (amended 2026-12-24, 2026-12-25 and 2026-12-26)
 
 The coordinator's rulings of 2026-12-24 03:21 and 10:05 and archreview-r46 R46-6;
-roadmap M4.176 for the relay (2026-12-25).
+roadmap M4.176 for the relay (2026-12-25); the coordinator's ruling of
+2026-12-26 on train P for who reaches the relay's socket (block
+admissiongroup).
 `atomos-hotplug.service`, written by the hardening module on every image
 and started only where the kernel holds new devices
 (`ConditionKernelCommandLine=usbcore.authorized_default=0`), before any
@@ -301,11 +303,8 @@ login (`Before=systemd-user-sessions.service`):
   from a `signalfd`, as the kernel gives such a process no signal it has
   no handler for.
 - **Its `/run`** is a file system of its own holding systemd's readiness
-  socket alone -- and, where a person sits at the machine, systemd's user
-  database's, read-only, which names the relay's account once at the
-  service's start (amended 2026-12-26: decision 0317, every program finds
-  an account there; the coordinator's ruling on train P) -- and its
-  runtime directory (`RuntimeDirectoryPreserve=yes`, mode 0700), in which it binds the relay's socket itself before its
+  socket alone and its runtime directory (`RuntimeDirectoryPreserve=yes`,
+  mode 0700), in which it binds the relay's socket itself before its
   Landlock domain is laid; systemd's private socket is not there, nor the
   system bus's (amended 2026-12-25: R46-6 holds), and the journal hears it
   on the standard error systemd connects. Until 2026-12-25 the system
@@ -317,9 +316,9 @@ login (`Before=systemd-user-sessions.service`):
   is the owner's ("The switch").
 - **The relay** (roadmap M4.176), where a person sits at the machine:
   `atomos-hotplug relay --seat seat0` as `atomos-hotplug-relay.service`,
-  the fixed account `atomos-hotplug-relay` -- the service names its uid
-  from the account databases once at its start, which a user of the
-  moment would not keep across a restart of either -- with no capability,
+  the fixed account `atomos-hotplug-relay` -- the service runs in its
+  group, which a user of the moment would not keep across a restart of
+  either -- with no capability,
   `AF_UNIX` alone, the first of its own PID namespace, and of `/run` the
   system bus's socket, logind's sessions' directory and the directory of
   the service's socket alone, read-only; after the service, logind and the
@@ -327,9 +326,35 @@ login (`Before=systemd-user-sessions.service`):
   system bus, it hears logind as the service did and tells it, in Varlink
   on `/run/atomos-hotplug/relay/de.ts13.atomos.Hotplug.Presence`
   (`de.ts13.atomos.Hotplug.Presence`), the seat's state in full on
-  connecting and after every change, with what logind said in order; the
-  service judges each connection by its peer's credentials and refuses
-  and says every account but the relay's. Without a connected relay, the
+  connecting and after every change, with what logind said in order.
+  **Who reaches that socket** (amended 2026-12-26, block admissiongroup;
+  the coordinator's ruling on train P, which takes the design built
+  there): the service's unit runs it in the relay's group
+  (`Group=atomos-hotplug-relay`), which systemd names as it starts the
+  unit from the image's own group file -- the service asks nobody for an
+  account, so neither a user database that does not answer nor a lookup
+  that hangs keeps it from starting, and its `/run` shows no third
+  socket. The socket's directory is root's and the group's,
+  `0750`, the socket the same, `0660`, both made in the group the service
+  runs in whoever made them before; the group holds the relay's account
+  alone, made with it (CONTRIBUTING §12b), its password locked, and no
+  configuration declares that account or puts a person in its group: both
+  are refused as the configuration is read, the account being one of those
+  atomos makes for itself (`accounts::ATOMOS`; the coordinator, 2026-12-26,
+  on the review's finding 5). That nothing at the build puts another
+  account into it is roadmap M4.216. The kernel decides the rest:
+  the service takes a connection for the relay's only where `SO_PEERCRED`
+  names the group the service runs in -- the peer's effective group,
+  never a supplementary one -- and a user that is not root, as the
+  service itself is root in that group and root may take any group; every
+  other peer is refused and said at each doubling of their count. Where
+  the service runs in root's group nothing is the relay's, said. Before
+  the socket's own modes, the service's runtime directory (`0700`) keeps
+  every process off that is not shown the socket's directory as the
+  relay's unit is. What none of this keeps off: a process of root's that
+  may change its user and group (`CAP_SETUID`, `CAP_SETGID`) can make
+  itself an account of the relay's group, as it could make itself the
+  relay's account under the check by account before. Without a connected relay, the
   machine counts as locked -- the keyboard family still admitted -- and
   that is said: the opening of every gate is for the service failed for
   good alone, never for a missing relay.
@@ -403,9 +428,14 @@ the system on, holds the stick again once the system is found on the
 other, and the stick waits as one that came while locked. PID 1's opening
 where a controller cannot be held is proven by its unit test alone, as no
 machine refuses that. A breaker also lists every socket of the unit's
-`/run`, which must be the relay's, the readiness's and -- where a person
-sits at the machine -- systemd's user database's alone, and finds no
-system bus there (amended 2026-12-25 and 2026-12-26); the relay is started again while
+`/run`, which must be the relay's and the readiness's alone, and finds no
+system bus there (amended 2026-12-25); the relay's socket's directory and
+the socket are read as the relay's group's alone -- a unit of another
+account shown the directory as the relay is, and the person's session,
+cannot connect, and root, in root's group and in the relay's, connects
+and is refused, said -- and the service started again while systemd's
+user database is stopped binds its socket anew and the relay is
+connected again (amended 2026-12-26, block admissiongroup); the relay is started again while
 unlocked and while locked, and the machine is put to sleep and woken
 (roadmap M4.176); and the
 world reads that the service's network namespace is not PID 1's while it
@@ -422,7 +452,7 @@ alone is M22.163's and M22.109's: not on develop.
 | Person's processes → service | **Denial of service** to force the opening: `/run` filled, memory exhausted | a mark that cannot be written holds its device and the service goes on; out of the OOM killer's reach |
 | Person's processes → logind | **Spoofing**: `SetLockedHint` true then false, or `Unlock`, from any process of the person's | **open:** the latch makes a `Lock` count at once, but a process of the person's that sets the hint locked and unlocked clears it; `Unlock` is ignored. Closed only by atomos-bus admitting `SetLockedHint` from the compositor alone (M22.163, the study's S4) |
 | Bus → relay | **Spoofing**: a stranger's `Lock`, hint or `PrepareForSleep` | only logind's unique name is believed |
-| Any process → service (the relay's socket) | **Spoofing** of presence: a process that connects and tells the service a person is present | every connection judged by its peer's credentials: the relay's account alone; every other peer refused and said; a call of another seat or out of the interface's bounds refused and said (amended 2026-12-25) |
+| Any process → service (the relay's socket) | **Spoofing** of presence: a process that connects and tells the service a person is present | the socket's directory and the socket the relay's group's alone to reach (`0750`, `0660`), and every connection judged by its peer's group as the kernel names it: the relay's, which the service runs in and which holds the relay's account alone, and never root; every other peer refused and said; a call of another seat or out of the interface's bounds refused and said (amended 2026-12-25 and 2026-12-26) |
 | Relay → service | **Elevation** by a relay taken over: it tells the service a person is present while nobody is | residual: the relay has no capability and no device, reaches local sockets alone and believes logind's unique name alone; taken over, it admits what an unlocked desk would, never more |
 | Same port, another device | **Spoofing** of what was there at the lock | port, descriptors and serial must all match: the same trust as the kernel's `persist`; a perfect clone passes (stated in the manual) |
 | Service → kernel | **Tampering** by a device swapped between decision and write | every write through the handle of the directory the facts were read from; the kernel refuses a write to a device that is gone |
@@ -519,7 +549,9 @@ alone is M22.163's and M22.109's: not on develop.
 Q-594 (settled 2026-12-20; its "everything at unlock" superseded by the
 owner's item 3), Q-C5, Q-064, Q-616, Q-624, 0099, 0102 (the image's own
 line; a machine that starts from USB), 0116 (one lock path through logind),
-0216 (a peer's identity by its pidfd), 0226, 0080, 0096 (signed acts, for
+0216 (a peer's identity by its pidfd; the relay's by its group, amended
+2026-12-26), 0317 (the service asks no account of systemd's user
+database: the relay's group is the one its unit runs it in), 0226, 0080, 0096 (signed acts, for
 servers' declarations), 0082 (no compatibility before 1.0), 0200 (new
 checks in Rust), 0259 (the test strategy), the roadmap's M4.84, M4.98,
 M4.99, M4.100, M8.40, M22.11, M22.109, M22.163, M22.164, M21.40.

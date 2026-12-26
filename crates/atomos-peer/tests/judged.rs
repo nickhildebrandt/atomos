@@ -232,14 +232,18 @@ fn a_unit_allowed_that_is_none_is_refused_before_the_process_is_asked() {
 }
 
 // Requirement: a connection speaks for the user its process ran as when it
-// connected (decision 0136 point 6), named alike by the user alone and with
-// the process. Technique: both ends of a pair; oracle: getuid(2).
+// connected (decision 0136 point 6), and for the group it ran in (decision
+// 0310: the USB admission service judges its relay by it), named alike by
+// the user alone and with the process. Technique: both ends of a pair;
+// oracle: getuid(2) and getegid(2).
 #[test]
 fn the_user_of_a_connection_is_the_one_its_process_ran_as() {
     let (ours, theirs) = UnixStream::pair().expect("a pair");
     for end in [&ours, &theirs] {
-        assert_eq!(User::of(end).expect("named").uid(), own_uid());
-        assert_eq!(caller(end).user(), User::of(end).expect("named"));
+        let user = User::of(end).expect("named");
+        assert_eq!(user.uid(), own_uid());
+        assert_eq!(user.gid(), atomos_syscall::process::getegid().as_raw());
+        assert_eq!(caller(end).user(), user);
     }
 }
 
