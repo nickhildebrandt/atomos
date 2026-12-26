@@ -92,9 +92,7 @@ impl Signature {
             return Err(refused(&format!("it does not end with `{END}`")));
         }
         let blob = atomos_cryptography::base64::decode(&encoded)
-            .ok()
-            .filter(|blob| atomos_cryptography::base64::encode(blob) == encoded)
-            .ok_or_else(|| refused("what the armour holds is not base64"))?;
+            .map_err(|_| refused("what the armour holds is not base64"))?;
         Self::from_blob(&blob)
     }
 
@@ -157,10 +155,11 @@ impl Signature {
     /// that names this very signature, and no other, holds.
     #[must_use]
     pub fn digest(&self) -> String {
-        let digest = atomos_cryptography::base64::encode(&atomos_cryptography::digest::sha256(
-            self.to_string().as_bytes(),
-        ));
-        format!("SHA256:{}", digest.trim_end_matches('='))
+        let digest = atomos_cryptography::digest::sha256(self.to_string().as_bytes());
+        format!(
+            "SHA256:{}",
+            atomos_cryptography::base64::encode_unpadded(&digest)
+        )
     }
 
     /// Whether it is its signer's signature over `message`, made for
@@ -249,6 +248,8 @@ TQuHWb5gMfWYqsXTHcgQs=
     const ITS_KEY: &str =
         "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAID6DYPdutFFRzyN7Dd21NItmXusqxONngsVrKPwy3VOk";
 
+    /// Verifies: REQ-SIGN-123. Technique: partition. Oracle: reference (a signature ssh-keygen
+    /// made).
     #[test]
     fn a_signature_ssh_keygen_made_verifies_and_is_written_back_as_it_was() {
         let read = Signature::read(MADE_BY_SSH_KEYGEN).expect("a signature");
@@ -266,6 +267,7 @@ TQuHWb5gMfWYqsXTHcgQs=
         ));
     }
 
+    /// Verifies: REQ-SIGN-123. Technique: partition. Oracle: relation.
     #[test]
     fn a_signature_made_here_verifies_and_reads_back() {
         let key = PrivateKey::generate().expect("a key");
@@ -283,6 +285,7 @@ TQuHWb5gMfWYqsXTHcgQs=
         assert_eq!(Signature::read(&indented).expect("indented"), made);
     }
 
+    /// Verifies: REQ-SIGN-123. Technique: syntax. Oracle: specification.
     #[test]
     fn what_is_no_signature_says_what_about_it_is_not() {
         let blob = |bytes: &[u8]| {
@@ -325,6 +328,7 @@ TQuHWb5gMfWYqsXTHcgQs=
         }
     }
 
+    /// Verifies: REQ-SIGN-123. Technique: partition. Oracle: specification.
     #[test]
     fn a_signature_of_another_digest_or_kind_is_refused() {
         use atomos_cryptography::ssh::wire::put_string;

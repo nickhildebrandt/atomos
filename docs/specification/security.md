@@ -37,3 +37,4 @@ which the kernel lets the namespace's owner trace -- held there to what the
 sandbox's profile lends, with no other user namespace, no capability of the
 machine's own user namespace, no file in the machine's `/etc` and no
 process of root's.
+| REQ-SEC-225 | Where a file of the resolver's under `/etc/unbound` names a socket by `interface:` or `control-interface:`, every unit of the image that runs a program reading those files -- `unbound`, `unbound-control`, `unbound-checkconf` or `unbound-anchor`, directly or from a program of the image that names one -- shall be permitted `AF_NETLINK` by its `RestrictAddressFamilies=` assignments -- its file's, then its drop-ins' -- as systemd.exec(5) reads them, or restrict no address families. | CONTRIBUTING §12 "Not every service needs the same hardening" | in force | reliability.availability | critical | test: partition, decision-table |

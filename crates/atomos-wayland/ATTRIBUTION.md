@@ -173,9 +173,8 @@ What of its upstream's `src/` the crate did not take, a unit each, and why
 - `smithay:src/wayland/output/handlers.rs` -> `src/output.rs`
 - `smithay:src/wayland/output/mod.rs` -> `src/output.rs` -- `wl_output` only; `xdg-output` is not served
 - `smithay:src/wayland/seat/keyboard.rs` -> `src/seat/keyboard.rs` -- no xkbcommon: the compositor reads keys; the keymap in one sealed memfd handed to every client
-- `smithay:src/wayland/seat/mod.rs` -> `src/seat/mod.rs` -- the protocol and the foci only: grabs, key repeat and focus policy are the compositor's; seats, keyboards and pointers bounded per client; the selections are offered by the seat's one move of the keyboard's focus
+- `smithay:src/wayland/seat/mod.rs` -> `src/seat/mod.rs` -- the protocol and the foci only: grabs, key repeat and focus policy are the compositor's; seats, keyboards and pointers bounded per client; the selections are offered by the seat's one move of the keyboard's focus; no touch capability, so upstream's `touch.rs` has no counterpart: `get_touch` is refused before a `wl_touch` is made
 - `smithay:src/wayland/seat/pointer.rs` -> `src/seat/pointer.rs` -- no grabs: they are the compositor's
-- `smithay:src/wayland/seat/touch.rs` -> `src/seat/touch.rs` -- no touch capability: a `wl_touch` asked for is `missing_capability`
 - `smithay:src/wayland/selection/data_device/device.rs` -> `src/data_device.rs` -- `wl_data_device`'s requests; a drag granted by the compositor for a press on the client's own surface
 - `smithay:src/wayland/selection/data_device/mod.rs` -> `src/data_device.rs` -- the manager; the offers, the clipboard served through the module `selection`, and drag and drop with version 3's negotiation of actions are atomos's own
 - `smithay:src/wayland/selection/data_device/source.rs` -> `src/data_device.rs` -- a source's mime types bounded, through the module `selection`; every refusal the protocol names is made where Smithay logged it

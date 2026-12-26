@@ -16,7 +16,6 @@
 
 mod common;
 
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -515,11 +514,9 @@ fn a_file_unread_is_kept_and_said_and_one_that_cannot_go_fails_the_round() {
     let workspace = workspace();
     let (retained, journal) = machine(workspace.path());
     put(&journal, "system@damaged.journal", b"no journal at all");
-    std::fs::set_permissions(&journal, std::fs::Permissions::from_mode(0o555))
-        .expect("made read-only");
+    atomos_testkit::mode::set(&journal, 0o555).expect("made read-only");
     let (exit, said) = run(&retained, Ok(SET_CLOCK), STEPPED_AT + 2 * DAY);
-    std::fs::set_permissions(&journal, std::fs::Permissions::from_mode(0o755))
-        .expect("made writable");
+    atomos_testkit::mode::set(&journal, 0o755).expect("made writable");
     assert_eq!(exit, ExitCode::FAILURE, "{said}");
     let lines: Vec<&str> = said.lines().collect();
     assert_eq!(lines.len(), 5, "{said}");
@@ -702,11 +699,9 @@ fn a_file_that_cannot_be_read_is_never_removed_by_the_moment_its_name_says() {
         }
         put(&journal, UNSEALED_NAME, b"no journal at all");
         let closed = put(&journal, OPENED_NAME, SET);
-        std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o000))
-            .expect("made unreadable");
+        atomos_testkit::mode::set(&closed, 0o000).expect("made unreadable");
         let (exit, said) = run(&retained, Ok(SET_CLOCK), STEPPED_AT + 400 * DAY);
-        std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o644))
-            .expect("made readable");
+        atomos_testkit::mode::set(&closed, 0o644).expect("made readable");
         assert_eq!(exit, ExitCode::from(HELD), "{keeper:?}: {said}");
         assert_eq!(
             left(&journal),

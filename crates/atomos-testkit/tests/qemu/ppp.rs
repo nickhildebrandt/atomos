@@ -46,7 +46,9 @@ echo "PROBE attach-ppp $?"
 while read -r step rest; do echo "PROBE $step $rest"; done < /ppp.txt
 $B sync
 echo PROBE done
-$B sleep 1
+# Stopped on the host's word, once it has read every line said before
+# (`Machine::finished_after`).
+read -r _ < /dev/console
 $B poweroff -f
 "#;
 
@@ -96,7 +98,7 @@ fn the_kernel_s_ppp_carries_a_pppoe_session_s_channel_through_a_unit_and_refuses
             ..described(&at)
         },
     );
-    let said = plain(&machine.finished(Timeout::Boot.duration()));
+    let said = plain(&machine.finished_after("PROBE done", Timeout::Boot));
     drop(machine);
     let probe: BTreeMap<&str, &str> = reported(&said);
     assert!(

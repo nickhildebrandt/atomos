@@ -178,6 +178,12 @@ CycloneDX's `severity` and the journal's priority:
 | `negligible` | low | `none` | 1 | `none` | 6 `info` |
 | `unknown` | medium | `warning` | 0 | `unknown` | 4 `warning` |
 
+A known rating's OCSF severity is its journal priority's, by the one
+pairing of the two (`atomos_journal::Priority::ocsf_severity`), which a
+security event shipped to a SIEM is classed by too ([decision
+0356](../decisions/0356-security-events-classed-by-ocsf-over-otlp.md)): a
+finding and an event of one priority are of one severity.
+
 The findings are listed of the greatest severity first, those known to be
 exploited first among one severity, then the more likely to be.
 
@@ -231,10 +237,10 @@ A finding that holds an image back stands above all three: 4.
 ## Fetched, held and kept
 
 Each feed is **fetched live** (round 16), from its publisher over the one
-HTTPS client -- TLS 1.2 at the least and the hybrid key exchange where the
-server speaks 1.3, as decision 0066 sets it, every feed's publisher does
-today -- and asked first whether it changed since it was kept, by its
-entity tag and its date. None of the five is signed by its publisher, so the
+HTTPS client -- TLS 1.3 alone, with the hybrid key exchange, as decision
+0066 sets it (amended 2026-12-24, D-20261222-2056-2); every feed's publisher
+spoke TLS 1.3 when measured on 2026-12-24 -- and asked first whether it
+changed since it was kept, by its entity tag and its date. None of the five is signed by its publisher, so the
 scan holds what it can: NVD's feed to the size and SHA-256 its `.meta` file
 says -- asked for once more where the two disagree, since NVD may change
 both between the two requests -- and every feed to its own SHA-256, under

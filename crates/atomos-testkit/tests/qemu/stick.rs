@@ -93,7 +93,7 @@ fn atomos_init_finds_its_slot_on_a_usb_stick_as_soon_as_the_kernel_announces_its
             ..described(&at)
         },
     );
-    let said = plain(&machine.finished(Timeout::Boot.duration()));
+    let said = plain(&machine.finished_after("PROBE done", Timeout::Boot));
     assert!(
         reported(&said).get("handover").copied() == Some("1"),
         "the system on the stick was not started:\n{said}"
@@ -148,8 +148,8 @@ fn atomos_init_finds_its_slot_on_a_usb_stick_as_soon_as_the_kernel_announces_its
     );
     eprintln!(
         "the stick's slot found at look {looks} after a wait of {:.3} s, {after} us after the \
-         announcement that called for the look, {:.1} ms after the kernel's line that the disk \
-         is attached",
+        announcement that called for the look, {:.1} ms after the kernel's line that the disk \
+        is attached",
         announced - detected,
         waited * 1000.0
     );

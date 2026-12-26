@@ -19,9 +19,10 @@ use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
+use std::time::Instant;
 
 use atomos_cryptography::secret_service::{Exchange, TransferKey};
-use atomos_dbus::connection::{BUS, BUS_PATH, Connection, Error};
+use atomos_dbus::connection::{BUS, BUS_PATH, Connection, Credentials, Error};
 use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::peer_to_peer::PeerConnection;
 use atomos_dbus::signature::Type;
@@ -34,6 +35,8 @@ use atomos_secret_service::service::Program;
 use atomos_secret_service::store::{FILE, MAGIC};
 use atomos_secret_service::transfer::{byte_array, bytes_value};
 use atomos_testkit::peers::own_uid;
+use atomos_testkit::timeout::Timeout;
+use atomos_testkit::waited;
 
 use common::{
     Bus, DEFAULT, DH, PATIENCE, SERVICE, attributes, connected, item_properties, object_paths,
@@ -196,9 +199,7 @@ impl Provider {
 
     /// The exit code, once its bus went.
     fn ended(&self) -> u8 {
-        self.ended
-            .recv_timeout(PATIENCE)
-            .expect("the provider ends")
+        waited::received(&self.ended, Timeout::Answer).expect("the provider ends")
     }
 }
 
@@ -733,6 +734,49 @@ fn raw(connection: &PeerConnection) -> UnixStream {
     stream
 }
 
+/// What `write` writes down `stream`, read by its peer, within
+/// [`PATIENCE`]. The kernel frees what a Unix stream socket wrote as its
+/// peer reads it, and then says the writer has room again
+/// (`unix_write_space`, `net/unix/af_unix.c`): an edge that an
+/// edge-triggered epoll(7) watch of `EPOLLOUT` tells each time it comes.
+/// An edge says only that something written was read, so at each the
+/// socket is asked what is still unread (`SIOCOUTQ`, unix(7)), and the
+/// wait ends at nought; it is waited for before `write` writes too, so
+/// that what was read is what `write` wrote, not an earlier write.
+fn read_by_the_peer(stream: &UnixStream, write: impl FnOnce()) {
+    use atomos_syscall::event::epoll::{self, Event, EventFlags, Events};
+    let watch = epoll::create().expect("an epoll descriptor");
+    epoll::add(
+        &watch,
+        stream,
+        Event {
+            flags: EventFlags::OUT | EventFlags::EDGE_TRIGGERED,
+            data: 0,
+        },
+    )
+    .expect("the socket watched");
+    let mut events = Events::with_capacity(1);
+    let deadline = Instant::now() + PATIENCE;
+    let mut all_read = || loop {
+        let unsent = atomos_syscall::net::ioctl_siocoutq(stream)
+            .unwrap_or_else(|error| panic!("what is unread: {}", atomos_error::said(&error)));
+        if unsent == 0 {
+            return;
+        }
+        let told = atomos_testkit::polled::within(deadline, |left| {
+            epoll::wait(&watch, &mut events, Some(left))
+        })
+        .unwrap_or_else(|error| panic!("the peer's read: {}", atomos_error::said(&error)));
+        assert_eq!(
+            told, 1,
+            "the peer did not read what was written: {unsent} unread"
+        );
+    };
+    all_read();
+    write();
+    all_read();
+}
+
 /// `ping` written down `stream`, a peer's socket that reads no more: the
 /// provider's answer fails and it lets the peer go -- its end closed hangs
 /// the socket up -- and what the peer writes then is refused.
@@ -787,16 +831,14 @@ fn a_peer_s_messages_are_answered_however_they_arrive_and_one_that_hears_no_more
         assert_eq!(answer.kind(), Kind::MethodReturn);
     };
 
-    // A message in two parts, a pause between: answered once whole.
+    // A message in two parts, the first read alone before the second is
+    // written: answered once whole.
     let mut parted = provider.direct();
     let mut stream = raw(&parted);
     let first = ping(1);
-    stream.write_all(&first[..10]).expect("written");
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "debt (ci/pauses.tsv): a message's first part let be read alone, 200 ms before the rest is written; the event would be the provider's read of the part, which it says to nobody"
-    )]
-    std::thread::sleep(std::time::Duration::from_millis(200));
+    read_by_the_peer(&stream, || {
+        (&stream).write_all(&first[..10]).expect("written");
+    });
     stream.write_all(&first[10..]).expect("written");
     stream.set_nonblocking(true).expect("as it was");
     answered(&mut parted);
@@ -920,11 +962,7 @@ fn a_start_that_cannot_be_says_why() {
     std::fs::remove_file(base.join("data/key")).expect("removed");
 
     std::fs::write(base.join("data/key"), [7_u8; 32]).expect("a key");
-    std::fs::set_permissions(
-        base.join("data/key"),
-        std::os::unix::fs::PermissionsExt::from_mode(0o600),
-    )
-    .expect("the person's alone");
+    atomos_testkit::mode::set(base.join("data/key"), 0o600).expect("the person's alone");
     std::fs::write(base.join("data").join(FILE), "no store").expect("no store");
     assert!(started(&unbussed).contains("is no secret store of the provider's"));
     std::fs::remove_file(base.join("data").join(FILE)).expect("removed");
@@ -960,52 +998,26 @@ fn a_start_that_cannot_be_says_why() {
     assert!(started(&unbound).contains("could not be bound"));
 }
 
+/// Verifies: REQ-PERM-80. Technique: partition. Oracle: specification (the unit `atomos-peer`
+/// places the pidfd's process in, or why it is untold).
 #[test]
 fn a_caller_is_told_by_the_unit_its_process_runs_in_and_never_by_its_word() {
     let uid = own_uid();
     let directory = tempfile::tempdir().expect("a directory");
-    let call = common::call(
-        SERVICE,
-        Some(SERVICE_INTERFACE),
-        "SearchItems",
-        Vec::new(),
-        1,
-        Some(":1.9"),
-    );
     // The test's process, as the bus would hand its pidfd over: a socket's
     // peer is the test itself.
     let (ours, theirs) = UnixStream::pair().expect("a pair");
     let pidfd =
         || atomos_syscall::net::sockopt::socket_peerpidfd(&ours).expect("the test's own pidfd");
-    let told_by = |entries: Vec<(&str, Value)>, fds: Vec<OwnedFd>, processes: &Path| {
-        let credentials = Array::dictionary(
-            Type::String,
-            Type::Variant,
-            entries
-                .into_iter()
-                .map(|(key, value)| (Value::from(key), Value::Variant(Box::new(value))))
-                .collect(),
-        )
-        .expect("credentials");
-        let mut answer = Message::method_return(&call)
-            .and_then(|answer| answer.with_body(vec![Value::Array(credentials)]))
-            .expect("an answer")
-            .with_fds(fds);
-        told(identified(&mut answer, uid, processes))
+    let told_by = |user: u32, process: OwnedFd, processes: &Path| {
+        told(identified(&Credentials { user, process }, uid, processes))
     };
     let app = placed_in(directory.path(), "app.slice/app-org.example.App.service");
     let in_app = Program::Unit(Placement {
         slices: vec!["app.slice".to_owned()],
         unit: "app-org.example.App.service".to_owned(),
     });
-    let named = |fds: Vec<OwnedFd>| {
-        (
-            vec![("UnixUserID", uid.into()), ("ProcessFD", Value::UnixFd(0))],
-            fds,
-        )
-    };
-    let (entries, fds) = named(vec![pidfd()]);
-    assert_eq!(told_by(entries, fds, &app), in_app);
+    assert_eq!(told_by(uid, pidfd(), &app), in_app);
     // A socket's peer, by the kernel's pidfd of it.
     assert_eq!(
         told(identified_peer(atomos_peer::Caller::of(&theirs), &app)),
@@ -1014,32 +1026,22 @@ fn a_caller_is_told_by_the_unit_its_process_runs_in_and_never_by_its_word() {
     // Outside the person's manager.
     let own = app.join(std::process::id().to_string());
     std::fs::write(own.join("cgroup"), "0::/system.slice/cron.service\n").expect("written");
-    let (entries, fds) = named(vec![pidfd()]);
-    assert_eq!(told_by(entries, fds, &app), Program::Outside);
-    // What cannot be told says why: no user, another user, no pidfd, a
-    // descriptor that is no pidfd, and a peer that is no socket's.
+    assert_eq!(told_by(uid, pidfd(), &app), Program::Outside);
+    // What cannot be told says why: another user, a descriptor that is no
+    // pidfd, and a peer that is no socket's.
     let untold = |program: Program| match program {
         Program::Untold(why) => why,
         other => panic!("untold, not {other}"),
     };
-    assert!(untold(told_by(Vec::new(), Vec::new(), &app)).contains("as user None"));
     let other = uid.wrapping_add(1);
-    assert!(
-        untold(told_by(
-            vec![("UnixUserID", other.into())],
-            Vec::new(),
-            &app
-        ))
-        .contains(&format!("as user Some({other})"))
-    );
-    assert!(
-        untold(told_by(vec![("UnixUserID", uid.into())], Vec::new(), &app))
-            .contains("the bus handed over no pidfd of it")
+    assert_eq!(
+        untold(told_by(other, pidfd(), &app)),
+        format!("it runs as user {other}, not as the person")
     );
     let (reader, _writer) = std::io::pipe().expect("a pipe");
-    let (entries, fds) = named(vec![OwnedFd::from(reader)]);
     assert!(
-        untold(told_by(entries, fds, &app)).starts_with("where its process runs could not be read")
+        untold(told_by(uid, OwnedFd::from(reader), &app))
+            .starts_with("where its process runs could not be read")
     );
     let (reader, _writer) = std::io::pipe().expect("a pipe");
     assert!(

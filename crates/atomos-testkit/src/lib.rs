@@ -4,12 +4,13 @@
 //! The claims it is booted for are made in `atomos-config` and answered on the
 //! machine by `atomos-testd`; this is what gets them there. And the
 //! configurations tests build: the schema's pairwise [`variants`], each the
-//! project of one machine a command reads. And what a program is
-//! [`linked`] against. And a server that says something before its first
-//! word, [`prefaced`]. And an [`executable`] a test puts in place, written
-//! so that starting it is never refused as busy. And a server a test starts,
-//! proven to be [`listening`] on a port of its own, by the [`sockets`] the
-//! kernel lists on the port. And the [`processes`] a test's process
+//! project of one machine a command reads. And a server that says
+//! something before its first word, [`prefaced`]. And an [`executable`] a
+//! test puts in place, written so that starting it is never refused as
+//! busy, and the [`mode`] a test gives every other file, never one that
+//! lets it be started. And a server a test starts, proven to be
+//! [`listening`] on a port of its own, by the [`sockets`] the kernel lists
+//! on the port. And the [`processes`] a test's process
 //! started, and theirs, by which a test finds its own. And documents
 //! [`published`] over HTTPS, as a feed's publisher publishes them. And
 //! Debian's programs an oracle test asks, laid over the machine's own:
@@ -25,10 +26,10 @@
 //! timeout of its own time that ends its whole process group.
 //! And `systemd-analyze verify` asked of atomos's own units, looked up where
 //! an image has them, never in the machine's own configuration:
-//! [`systemd`]. And an IPP Everywhere printer a test stands up, scripted
-//! to fail as real printers fail, over HTTP and over TLS: [`ipp`] -- served
-//! by the one server of a simulated device, `atomos-device-simulator`,
-//! which the eSCL scanner (`atomos-escl-simulator`) is served by too.
+//! [`systemd`]. The simulated devices of the local network a test stands
+//! up are crates of their own, which the test daemon serves too: the eSCL
+//! scanner (`atomos-escl-simulator`) and the IPP Everywhere printer
+//! (`atomos-ipp-simulator`), on one server (`atomos-device-simulator`).
 //! And a D-Bus [`bus`] of a test's own -- atomos's own broker, listening
 //! once it is started -- and both of the machine's buses closed to every
 //! program the testkit starts; and
@@ -62,7 +63,9 @@
 //! And what a program a test started has [`told`] it through a named pipe,
 //! the write the event the test waits for; and a state of the file system
 //! [`watched`] for, looked at again as the kernel says its directory
-//! changed.
+//! changed, and a file another process writes, read again as the kernel
+//! says it grew. And a program a test follows line by line as it says
+//! them, each line the event a wait wakes on: [`followed`].
 //! And the one way a property test draws a float from a range, an integer
 //! scaled onto it, never proptest's own sampler, which fails now and then:
 //! [`floats`].
@@ -75,8 +78,16 @@
 //! wait looked at again as each is told: [`changed`].
 //! And a QEMU test's [`evidence`]: its phases' times and its machines'
 //! consoles, kept whether it passed or failed.
-//! And the configuration every property test runs by, its failing cases
-//! kept beside the test that finds them again: [`properties`].
+//! And the configuration every property test runs by, its case count the
+//! tier's or one a test sets with its reason, and its failing cases kept
+//! beside the test that finds them again: [`properties`].
+//! And a wait with a bound -- a value on a channel, a change a
+//! condition variable is told of, a connection -- [`waited`] for within a
+//! timeout's category, never a duration.
+//! And the [`port`] of a socket a test bound, read only while the socket
+//! stays bound.
+//! And the tests of other crates the module contract names, which each of
+//! them holds to its own tests: [`module_contract`].
 //! And the one HTTP/1.1 server on the loopback of which every server here
 //! that speaks HTTP is a configuration: [`http`] -- but for the IPP
 //! printer's ([`ipp`]), which reads a request's body in chunks, as no
@@ -90,6 +101,7 @@
 #![forbid(unsafe_code)]
 
 pub mod accepting;
+pub mod blocked;
 pub mod budget;
 pub mod bus;
 pub mod case;
@@ -100,23 +112,25 @@ pub mod elf;
 pub mod evidence;
 pub mod executable;
 pub mod floats;
+pub mod followed;
 pub mod golden;
 pub mod heard;
 pub mod hosted;
 pub mod http;
-pub mod ipp;
 pub mod journal_files;
 pub mod kernel_module;
-pub mod linked;
 pub mod listening;
 pub mod logind;
 pub mod measured;
+pub mod mode;
+pub mod module_contract;
 pub mod network_namespace;
 pub mod oracle;
 pub mod own_time;
 pub mod pairwise;
 pub mod peers;
-mod polled;
+pub mod polled;
+pub mod port;
 pub mod prefaced;
 pub mod processes;
 pub mod properties;
@@ -138,6 +152,7 @@ pub mod told;
 pub mod tpm;
 pub mod transcript;
 pub mod variants;
+pub mod waited;
 pub mod watched;
 pub mod wire;
 pub mod workspace;

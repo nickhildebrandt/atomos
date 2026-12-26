@@ -340,7 +340,7 @@ fn held_to_pin(
             sha256: found,
         }) => Err(Refusal(format!(
             "{url} is {length} bytes with the SHA-256 {found}, and atomos pins {size} bytes with \
-             {sha256}"
+           {sha256}"
         ))),
     }
 }
@@ -393,7 +393,10 @@ pub fn built(cache: &Cache, key: &[u8; 32]) -> Option<Rootfs> {
     let mut result = Rootfs::new();
     match crate::layer::apply(&mut result, &bytes) {
         Ok(_) => {
-            result.take_changes();
+            // What the layer put there is the recipe's result, no step's
+            // change: the tree taken into a custody of its own, its record
+            // of the layer forgotten.
+            result.recorded();
             Some(result)
         }
         Err(error) => {
@@ -507,6 +510,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-SIGN-30. Technique: partition. Oracle: specification.
     #[test]
     fn a_fetched_file_is_kept_only_when_it_is_the_one_pinned() {
         let directory = tempfile::TempDir::new().expect("a directory");
@@ -550,7 +554,7 @@ mod tests {
         );
     }
 
-    /// Requirement: a pinned source is retained, where a pinned download is
+    /// A pinned source is retained, where a pinned download is
     /// collected (debianexit's addendum, item 3: "a build never needs the
     /// upstream server once a source is pinned"), served to every build,
     /// a fresh one's too, held to its digest on every read (Q-307), and goes
@@ -676,7 +680,6 @@ mod tests {
 
     #[test]
     fn a_store_that_cannot_keep_costs_a_fetch_or_a_build_and_fails_nothing() {
-        use std::os::unix::fs::PermissionsExt as _;
         let log = atomos_testkit::heard::listen();
         let directory = tempfile::TempDir::new().expect("a directory");
         let cache = Cache::at(directory.path()).expect("a store");
@@ -688,8 +691,7 @@ mod tests {
         for place in ["blobs", "recipes"] {
             let at = directory.path().join(place);
             std::fs::create_dir_all(&at).expect("its place");
-            std::fs::set_permissions(&at, std::fs::Permissions::from_mode(0o500))
-                .expect("read-only");
+            atomos_testkit::mode::set(&at, 0o500).expect("read-only");
         }
         let sha256 = hex::encode(atomos_cryptography::digest::sha256(b"release"));
         let digest = Digest::read(&format!("sha256:{sha256}")).expect("a digest");
@@ -754,11 +756,8 @@ mod tests {
             )
         );
         for place in ["blobs", "recipes"] {
-            std::fs::set_permissions(
-                directory.path().join(place),
-                std::fs::Permissions::from_mode(0o700),
-            )
-            .expect("its own again, to be removed");
+            atomos_testkit::mode::set(directory.path().join(place), 0o700)
+                .expect("its own again, to be removed");
         }
     }
 

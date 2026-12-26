@@ -8,6 +8,7 @@ use indoc::indoc;
 use super::accepts;
 use crate::common::refusals::{expect_contradiction, expect_contradiction_on, expect_invalid};
 
+/// Verifies: REQ-PERM-2. Technique: partition. Oracle: specification.
 #[test]
 fn a_file_owned_by_an_account_the_image_does_not_create_is_refused() {
     let c = expect_contradiction(indoc! {"
@@ -24,6 +25,7 @@ fn a_file_owned_by_an_account_the_image_does_not_create_is_refused() {
     );
 }
 
+/// Verifies: REQ-PERM-2. Technique: partition. Oracle: specification.
 #[test]
 fn a_file_owned_by_a_declared_account_or_by_root_is_accepted() {
     accepts(indoc! {"
@@ -42,6 +44,7 @@ fn a_file_owned_by_a_declared_account_or_by_root_is_accepted() {
     "});
 }
 
+/// Verifies: REQ-PERM-36. Technique: syntax. Oracle: specification.
 #[test]
 fn a_file_s_owner_is_a_name_and_never_an_id() {
     // C-4, Q-337: an account is named; an id is nothing to check against --
@@ -58,6 +61,7 @@ fn a_file_s_owner_is_a_name_and_never_an_id() {
     }
 }
 
+/// Verifies: REQ-PERM-2. Technique: partition. Oracle: specification.
 #[test]
 fn a_file_may_belong_to_an_account_debian_makes() {
     // base-passwd's, on every image, and one a package creates when it is
@@ -75,6 +79,7 @@ fn a_file_may_belong_to_an_account_debian_makes() {
     "});
 }
 
+/// Verifies: REQ-PERM-2. Technique: partition. Oracle: specification.
 #[test]
 fn a_misspelt_account_is_refused_with_the_one_that_was_meant() {
     let c = expect_contradiction(indoc! {"
@@ -98,6 +103,7 @@ fn a_misspelt_account_is_refused_with_the_one_that_was_meant() {
     assert!(c.remedy.contains("`www-data`"), "{}", c.remedy);
 }
 
+/// Verifies: REQ-PERM-2. Technique: partition. Oracle: specification.
 #[test]
 fn a_person_joins_only_groups_the_image_has() {
     accepts(indoc! {"
@@ -123,6 +129,7 @@ fn a_person_joins_only_groups_the_image_has() {
     );
 }
 
+/// Verifies: REQ-PERM-4. Technique: partition. Oracle: specification.
 #[test]
 fn a_person_is_not_named_like_an_account_every_image_has() {
     for (name, said) in [
@@ -138,6 +145,7 @@ fn a_person_is_not_named_like_an_account_every_image_has() {
     accepts("users:\n  - name: postgres\n    service: false\n");
 }
 
+/// Verifies: REQ-PERM-4. Technique: partition. Oracle: specification.
 #[test]
 fn an_account_is_not_named_like_one_atomos_makes_for_itself() {
     // Every account of atomos's own (§12b) -- the restore's, the feeds',
@@ -173,8 +181,8 @@ fn an_account_is_not_named_like_one_atomos_makes_for_itself() {
                      atomos-restore, atomos-receive, atomos-kiosk-screen, atomos-feeds, \
                      atomos-feeds-sets, atomos-ingress, atomos-node, atomos-time, \
                      atomos-time-serve, atomos-wpa-supplicant, atomos-bluetoothd, atomos-realtime, \
-                     atomos-search-feed, atomos-drawing, atomos-scand, atomos-signer is, nor one \
-                     beginning with atomos-receive-"
+                     atomos-search-feed, atomos-drawing, atomos-scand, atomos-printd, \
+                     atomos-signer is, nor one beginning with atomos-receive-"
                 ),
                 "{}",
                 invalid.expected

@@ -88,6 +88,7 @@ row of each.
 | `bonds.mode` | fact | Refused: what the switch the bond is plugged into is set to, a fact atomos does not guess -- a bond whose mode the switch does not share never comes up (decision 0100) |
 | `bonds.name` | identity | Refused: how a network's `socket` names the bond |
 | `bonds.sockets` | fact | Refused: which sockets the bond bundles; atomos cannot know the machine's wiring |
+| `bonds.switches` | fact | one is assumed (D5): how many independent switches the bond's sockets reach is a fact of the wiring atomos cannot know, and where machines others depend on reach a network through one switch the risk analysis raises `single-switch` in proportion (Q-613); refused at none, or at more than the bond has sockets |
 | `description` | fact | none |
 | `desktop` | feature | nothing |
 | `desktop.users` | fact | Refused: the people who sit at the machine, persons `users` declares; nobody is guessed to, and a session for nobody is refused |
@@ -189,7 +190,7 @@ row of each.
 | `ssh.users` | list | Refused: who logs in; SSH that lets nobody in is SSH off |
 | `ssh.users.keys` | fact | Refused: its public keys, or `generate`; SSH is by key alone, and atomos cannot know a person's |
 | `ssh.users.user` | fact | Refused: which account is let in |
-| `target` | choice | choice-not-written: on every machine; installation is recommended |
+| `target` | choice | choice-not-written: on every machine -- `installation`, `vm`, or `test_world` for a machine of the test world alone; installation is recommended |
 | `tests` | list | none |
 | `tests.address` | fact | none: any address it is answered with |
 | `tests.audit` | fact | none: a kind of test, one of which each test writes |
@@ -234,6 +235,7 @@ row of each.
 | `tests.postgres` | removed | none: refused wherever it is written -- the query of a machine's own PostgreSQL went with the native module (Q-362) |
 | `tests.process` | fact | none: a kind of test, one of which each test writes |
 | `tests.reachable` | fact | none: a kind of test, one of which each test writes |
+| `tests.report` | fact | none: a command's test claims its exit alone; beside `command`, the file on the machine its suite writes its report to -- JUnit's XML, CTRF or TAP, read by what it is -- each case of which is a result of its own; refused beside `holds: false` and `logged_by`, and in the verified system or the kernel's file systems |
 | `tests.resolves` | fact | none: a kind of test, one of which each test writes |
 | `tests.route` | fact | none: a kind of test, one of which each test writes |
 | `tests.severity` | fact | none: a line of any severity; beside `journal`, the least severe its line is of |
@@ -374,6 +376,7 @@ row of each.
 | `machines.file` | fact | <name>.atomos.yaml, the file named after the machine |
 | `machines.instances` | fact | Refused: `one`, `many` or `pair` -- a router pair, two machines `<name>-a` and `<name>-b` from one file (Q-378, decision 0128), read and assembled but refused where it would be built until roadmap M21.11; a member's name may be no other machine's or network's, the pair provides only networks with a `range`, and its virtual address lies outside the `dhcp` run and is no other machine's: a wrong guess silently clones one identity or renames a server (D4) |
 | `machines.name` | identity | Refused: the machine's name, its host name and its file's |
+| `machines.power_feeds` | fact | its place's: the room's `power_feeds`, or its site's for a machine that names no room. How many independent power feeds supply the machine, each through a supply of its own, is a fact of the building and the machine atomos cannot know; written, it is the machine's alone, over its place's -- two supplies on two feeds in a place fed once, or one supply in a place fed twice -- and the `single-power-feed` finding says which of the two it read (Q-613, roadmap M4.95); refused at none |
 | `machines.room` | fact | none: the machine is in no particular room of its site, its failure domain the site's; refused where its site has no room of the name (decision 0201) |
 | `machines.site` | fact | the project's one site; refused where it has several |
 | `name` | identity | Refused: what the file builds; nothing names it otherwise |
@@ -446,15 +449,20 @@ row of each.
 | `sites.position.latitude` | fact | Refused: where the site is, degrees north on WGS 84; atomos cannot know it |
 | `sites.position.longitude` | fact | Refused: where the site is, degrees east on WGS 84; atomos cannot know it |
 | `sites.position.radius` | fact | Refused: how far from the point the site's machines are; a position without it would claim a certainty nobody has |
+| `sites.power_feeds` | fact | one is assumed (D5): how many independent power feeds supply the site's machines that name no room is a fact of the building atomos cannot know, and where machines others depend on draw from one the risk analysis raises `single-power-feed` in proportion (Q-613); refused at none |
 | `sites.rooms` | list | none |
 | `sites.rooms.name` | identity | Refused: the room's name, which a machine's `room` names |
 | `sites.rooms.position` | feature | none: the project keeps no position of the room; an application's position never comes from it either way (decision 0201, amended 2026-12-22) |
 | `sites.rooms.position.latitude` | fact | Refused: where the room is, degrees north on WGS 84; atomos cannot know it |
 | `sites.rooms.position.longitude` | fact | Refused: where the room is, degrees east on WGS 84; atomos cannot know it |
 | `sites.rooms.position.radius` | fact | Refused: how far from the point the room's machines are; a position without it would claim a certainty nobody has |
+| `sites.rooms.power_feeds` | fact | one is assumed (D5): how many independent power feeds supply the room's machines is a fact of the building atomos cannot know, and where machines others depend on draw from one the risk analysis raises `single-power-feed` in proportion (Q-613); refused at none |
 | `sites.timezone` | fact | Refused: the site's clock, the one thing a site is for |
 | `telemetry` | feature | none: no machine ships its journal |
 | `telemetry.authority` | fact | none: the receiver is under the project's domain, which the project's CA certifies; refused for a receiver outside it, whose authority atomos cannot know (decision 0122, item 7) |
+| `telemetry.security` | feature | none: no security receiver; the journal's receiver is sent every security event already, with its OCSF class (decision 0356) |
+| `telemetry.security.authority` | fact | none: the security receiver is under the project's domain, which the project's CA certifies; refused for one outside it, whose authority atomos cannot know, as `telemetry.authority` |
+| `telemetry.security.to` | fact | Refused: the security receiver every machine of the project that ships its journal sends its security events alone to, a SIEM, `https://` with the receiver's name, never an address, and never the journal's receiver again (decision 0356); atomos cannot know where it is |
 | `telemetry.to` | fact | Refused: the receiver every machine of the project ships its journal to, `https://` with a domain and the receiver's name, never an address (decision 0122); atomos cannot know where it is |
 | `tests` | list | none |
 | `tests.address` | fact | none: any address it is answered with |
@@ -500,6 +508,7 @@ row of each.
 | `tests.postgres` | removed | none: refused wherever it is written -- the query of a machine's own PostgreSQL went with the native module (Q-362) |
 | `tests.process` | fact | none: a kind of test, one of which each test writes |
 | `tests.reachable` | fact | none: a kind of test, one of which each test writes |
+| `tests.report` | fact | none: a command's test claims its exit alone; beside `command`, the file on the machine its suite writes its report to -- JUnit's XML, CTRF or TAP, read by what it is -- each case of which is a result of its own; refused beside `holds: false` and `logged_by`, and in the verified system or the kernel's file systems |
 | `tests.resolves` | fact | none: a kind of test, one of which each test writes |
 | `tests.route` | fact | none: a kind of test, one of which each test writes |
 | `tests.severity` | fact | none: a line of any severity; beside `journal`, the least severe its line is of |

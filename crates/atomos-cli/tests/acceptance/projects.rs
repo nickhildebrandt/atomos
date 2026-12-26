@@ -25,6 +25,11 @@ pub(crate) const BEHIND: &str = "data/machines/behind";
 /// nginx, its journal, and the clock's certificate held to a horizon.
 pub(crate) const APPLIED: &str = "data/machines/applied";
 
+/// A person's own suite, run by a machine of the test world alone against
+/// the sensor's service on a router, its TAP 14 report imported, one case
+/// failing on purpose (roadmap M3.153, decision 0277 §5).
+pub(crate) const SUITED: &str = "data/machines/suited";
+
 /// Two sites' routers joined by a link between them (round 15, Q-274).
 pub(crate) const LINKED: &str = "data/machines/linked";
 /// Two sites linked, the end that dials going out by two ways (Q-274,
@@ -141,10 +146,11 @@ fn copied_with_its_vault(
                 std::fs::write(at.join(file), listed).expect("the project, copied");
             }
             Some((machine, to)) if *file == format!("{machine}.atomos.yaml") => {
-                std::fs::copy(&from, at.join(format!("{to}.atomos.yaml"))).expect("the fixture");
+                atomos_testkit::mode::copied(&from, at.join(format!("{to}.atomos.yaml")))
+                    .expect("the fixture");
             }
             _ => {
-                std::fs::copy(&from, at.join(file)).expect("the fixture");
+                atomos_testkit::mode::copied(&from, at.join(file)).expect("the fixture");
             }
         }
     }

@@ -39,7 +39,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-arguments | yes | yes | yes | yes |
 | atomos-attestation | yes | yes | yes | yes |
 | atomos-authority-model | no -- every module held through its public interface, by the tests of `tests/`, as the build and the authority use it | yes | yes | yes |
-| atomos-brake | yes | no -- pure over what its executor hands it, held executed by atomos-update's tests of the brake and read from a project by atomos-config's | yes | yes |
+| atomos-brake | yes | yes | yes | yes |
 | atomos-cache | yes | yes | yes | yes |
 | atomos-calculator | yes | yes | no -- what a person types is the model's to read, held by the model's property tests | no -- no target under fuzz/targets/ names its library; they fuzz atomos-calculator-model |
 | atomos-calculator-model | yes | yes | yes | yes |
@@ -48,12 +48,14 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-code-coverage | yes | yes | yes | yes |
 | atomos-toolchain-file | yes | no -- one reader over a text, held by its unit tests and by its callers' integration tests: the deps stage's, which hold the index's pin to it, and the image programs' build's | yes | yes |
 | atomos-intake | yes | yes | yes | yes |
+| atomos-git-configuration | yes | yes | yes | yes |
 | atomos-kiosk-options | no -- every function held through its public interface, by the tests of `tests/`, as the configuration and the compositor use it | yes | yes | yes |
 | atomos-cargo | yes | no -- it reads text it is handed and the files it is named; its unit tests read real manifests, locks, resolved features and the workspace's configuration of Cargo's, and atomos-epoch's, the driver's -- the deps stage holds a tree's configurations to it -- and the image programs' build's integration tests read the workspace's | yes | yes |
 | atomos-catalogue | yes | no -- types and their order alone, held in use by atomos-config's and atomos-output's tests of every entry | yes | no -- reads nothing |
 | atomos-ci | yes | yes | yes | yes |
 | atomos-clocks | yes | yes | no -- the records it keeps are the model's to read, held by the model's property tests | no -- no target under fuzz/targets/ names its library; they fuzz atomos-clocks-model |
 | atomos-clocks-model | yes | yes | yes | yes |
+| atomos-operations | yes | yes | yes | yes |
 | atomos-places | yes | yes | yes | yes |
 | atomos-weather | yes | yes | no -- the forecasts, places and searches it shows are the model's to read, held by the model's property tests | no -- no target under fuzz/targets/ names its library; they fuzz atomos-weather-model |
 | atomos-weather-model | yes | yes | yes | yes |
@@ -95,15 +97,16 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-node | yes | yes | yes | yes |
 | atomos-ntp | yes | yes | yes | yes |
 | atomos-time | yes | yes | yes | yes |
-| atomos-time-record | yes | no -- one record, its reader and its writer, held by its unit tests on files of a directory of the test's own; the time service's and atomos-testd's tests hold it as each writes and reads it | yes | yes |
+| atomos-time-interface | yes | yes | yes | yes |
 | atomos-engine | yes | yes | yes | yes |
 | atomos-error | yes | no -- one function over the standard library's `Error`, held by its unit tests and by every report of the workspace's that says through it | no -- it reads nothing: it says an error it is handed, whose chain its unit tests build by hand | yes |
 | atomos-cryptography | yes | yes | yes | yes |
-| atomos-openssl | yes | yes | yes | no -- its parsers are fuzzed through `atomos-cryptography`'s `decode_certificate` (X.509 in DER and PEM), `decode_key` (PKCS #8, a traditional private key and SPKI, in PEM), `decode_encrypted_key` (encrypted PKCS #8 in PEM, its PBES2 parameters among them) and `read_composite_key` (a PEM block of a label of its caller's, RFC 10073's composite public key), which call them and nothing else, and its QUIC layer through `read_quic_handshake` (a starter's CRYPTO bytes through the QUIC TLS callbacks of `raw/quic`) and `open_quic_packet` (header protection's AES-ECB mask under QUIC's Initial keys); no crate but `atomos-cryptography` may name this one (decision 0261) |
+| atomos-openssl | yes | yes | yes | no -- its parsers are fuzzed through `atomos-cryptography`'s `decode_certificate` (X.509 in DER and PEM), `decode_key` (PKCS #8, a traditional private key and SPKI, in PEM), `decode_encrypted_key` (encrypted PKCS #8 in PEM, its PBES2 parameters among them), `read_composite_key` (a PEM block of a label of its caller's, RFC 10073's composite public key) and `decode_base64` (base64, behind the strict reader in front of `EVP_DecodeBlock`), which call them and nothing else, and its QUIC layer through `read_quic_handshake` (a starter's CRYPTO bytes through the QUIC TLS callbacks of `raw/quic`) and `open_quic_packet` (header protection's AES-ECB mask under QUIC's Initial keys); no crate but `atomos-cryptography` may name this one (decision 0261) |
 | atomos-epoch | yes | yes | yes | yes |
 | atomos-gettext | yes | yes | yes | yes |
-| atomos-cyclonedx | yes | yes | yes | yes |
+| atomos-cyclonedx | yes | yes | no -- its one property, a literal pattern found exactly where a text holds it, is the matcher's and moved with it to atomos-ecmascript-pattern; the checker's verdicts are held to CycloneDX's 90 published examples, each to its verdict | yes |
 | atomos-report-oracles | yes | no -- each reader is a module's, held by its unit tests to its specification's own examples and breaches, and used whole by atomos-cli's tests of its writers and its QEMU test | no -- what it reads is what atomos's writers write, generated by their property tests in atomos-cli, which hold every generated report to it | no -- test machinery, reading only the reports atomos's own writers write in a test |
+| atomos-suite-report | yes | yes | yes | yes |
 | atomos-dbus | yes | yes | yes | yes |
 | atomos-bluetooth | yes | yes | yes | yes |
 | atomos-debian | yes | yes | yes | yes |
@@ -112,12 +115,14 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-systemd-client | yes | yes | yes | yes |
 | atomos-textdomain | yes | no -- one function over two foreign calls, held by unit tests that ask the C library back what it holds; a translation read through the binding is `atomos-desktop-kit`'s test | no -- a domain and a directory, each refused before the call or bound, a case each in its unit tests | no -- it reads nothing: it hands two strings to the C library |
 | atomos-crc | yes | yes | yes | yes |
+| atomos-erasure | yes | yes | yes | yes |
 | atomos-png | yes | yes | yes | yes |
 | atomos-jsonpath | yes | yes | yes | yes |
 | atomos-graph | yes | yes | yes | yes |
 | atomos-migrate | yes | no -- the contract is held module by module in `src/`, and whole by atomos-migrate-simulator's runs, which drive a reconciler through it | yes | no -- it reads no input: what it is handed is typed, and drive_migrations fuzzes the simulation it is driven through |
 | atomos-migrate-simulator | yes | yes | yes | yes |
 | atomos-composition | yes | yes | yes | yes |
+| atomos-objects | yes | no -- the composition's integration tests declare every kind of resource keyed in its objects, and the test daemon's tests say a machine's sockets, bus names and kernel settings in them | no -- each spelling is held by its unit tests, and the composition's property tests carry every object through a catalogue's canonical text and back | yes |
 | atomos-programs | yes | yes | yes | no -- it reads no outside input when a program runs: its table is generated, and the manifests it is derived from are read by `atomos-epoch`'s reader, fuzzed as `read_cargo_manifest` |
 | atomos-graphics | yes | yes | yes | yes |
 | atomos-multiprecision | yes | yes | yes | yes |
@@ -211,6 +216,8 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-motion | yes | no -- two curves and three constants, pure functions held by its unit and property tests; the desktop kit's motion test holds both curves to libadwaita's own easings, and the compositor's tests its overview and flash | yes | no -- reads nothing; a curve is a function of a number, held by its property test over every number |
 | atomos-label-colour | yes | yes | yes | no -- a word is looked up among nine, which its property test holds over any text; the untrusted word a provider sends is read through `atomos-shell-model`, whose target `read_provided_items` fuzzes it |
 | atomos-namespace | yes | yes | yes | no -- it reads no input from outside the repository: every name it checks is a constant of a program, checked as the program is compiled, or a file a crate ships, read by its test; its property tests hold the check over arbitrary text |
+| atomos-openapi | yes | no -- one pure function over bytes, `read`, whose unit tests read whole documents and whose callers' tests, the API Standard's lint's, read the standard's example and every breaker made from it through it | yes | yes |
+| atomos-ecmascript-pattern | yes | no -- one pure matcher with no file, process or other crate of its own to meet, whose callers' tests, CycloneDX's published examples and the API Standard's lint, read whole schemas through it | yes | yes |
 | atomos-palette | yes | no -- constants alone: the compositor's window tests read its background back from the screen, the portal's settings tests the accents it serves, and the desktop's QEMU test the backdrop and the accent | no -- reads nothing | no -- reads nothing |
 | atomos-event-loop | yes | yes | yes | no -- it reads no format: a signalfd record is read into the C library's structure inside `atomos-syscall`'s `raw` module, and every other event is a token epoll hands back as the loop gave it |
 | atomos-wake | yes | yes | yes | yes |
@@ -218,10 +225,12 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-escl | yes | yes | yes | yes |
 | atomos-device-simulator | yes | no -- its integration is its callers': the eSCL scanner and the IPP printer are served by it, and the scan and print services, atomos-https's links and the eSCL and IPP clients speak HTTP to it over TCP, TLS and IPP over USB end to end in their tests | no -- test code that answers what a client under test sends; what is held to any input is the clients' reading of its answers, by atomos-https's, atomos-escl's and atomos-ipp's property tests | no -- test code: what it reads comes from the client under test, whose own readers are fuzzed |
 | atomos-escl-simulator | yes | no -- its integration is its callers': atomos-escl's client, the scan service and the Document Scanner speak eSCL to it end to end in their tests, and the scan service in QEMU to ten of it that atomos-testd stands up | no -- test code that answers what a client under test asks; what is held to any input is the client's reading of its answers, by atomos-escl's property tests | no -- test code: what it reads comes from the client under test, through atomos-escl's fuzzed readers |
+| atomos-ipp-simulator | yes | no -- its integration is its callers': atomos-ipp's client and the print service speak IPP to it over TLS end to end in their tests, CUPS's ipptool and libcups's own programs too, and the print service in QEMU to the printers atomos-testd stands up | no -- test code that answers what a client under test asks; what is held to any input is the client's reading of its answers, by atomos-ipp's property tests | no -- test code: what it reads comes from the client under test, through atomos-ipp's fuzzed readers |
 | atomos-scand | yes | yes | yes | yes |
 | atomos-reflect | yes | yes | yes | yes |
 | atomos-usb | yes | yes | yes | yes |
 | atomos-portal | yes | yes | yes | yes |
+| atomos-document-store | yes | yes | yes | yes |
 | atomos-scanner-interface | no -- every module held through its public interface, by the tests of `tests/`: the client against the real scan service and the eSCL simulator, and each reply read | yes | yes | yes |
 | atomos-ipp | yes | yes | yes | yes |
 | atomos-printd | yes | yes | yes | yes |
@@ -246,5 +255,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-program-manifest | no -- every function held through its public interface, by the tests of `tests/`, as the unit writer and the claims use it | yes | yes | no -- it reads nothing: a description is Rust the build holds, compiled into lines systemd's own reader and the verifier read |
 | atomos-trial-generator | yes | yes | no -- a decision over a few files, each state of it enumerated by the unit tests; what it parses -- the boot counter's variable, the ESP's names, a unit's `FailureAction=` -- atomos-init's `slot` and `esp` read, and their own tests hold | no -- it parses nothing of its own: the boot counter's variable, the ESP's names and a unit's `FailureAction=` are read by atomos-init's `slot` and `esp`, the boot count fuzzed there (`read_boot_count`, `read_esp`) |
 | atomos-cbor | yes | yes | yes | yes |
+| atomos-pki | yes | yes | yes | yes |
 | atomos-security-documents | yes | yes | yes | yes |
 | atomos-recovery | yes | yes | yes | yes |
+| atomos-user-database | yes | yes | yes | yes |

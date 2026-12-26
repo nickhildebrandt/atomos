@@ -140,6 +140,35 @@ impl Bus {
         failed.map_or(Ok(()), Err)
     }
 
+    /// The controllers on the bus, by their root hub's name, each opened as
+    /// it is now -- the directory below which every switch of the devices on
+    /// it is -- sorted; one gone between the listing and its opening is not
+    /// among them.
+    #[must_use]
+    pub fn controllers(&self) -> Vec<(String, OwnedFd)> {
+        self.names()
+            .into_iter()
+            .filter(|name| root_hub(name))
+            .filter_map(|name| {
+                let directory = opened(&self.root.join(DEVICES).join(&name)).ok()?;
+                Some((name, directory))
+            })
+            .collect()
+    }
+
+    /// The bus's `drivers_probe`, which an interface is named to be bound
+    /// to: the one switch of the bus's own that is written.
+    #[must_use]
+    pub fn probe(&self) -> PathBuf {
+        self.root.join(PROBE)
+    }
+
+    /// `usbcore`'s default for new devices, which only [`Bus::open`] writes.
+    #[must_use]
+    pub fn parameter(&self) -> PathBuf {
+        self.root.join(PARAMETER)
+    }
+
     /// The devices on the bus, root hubs aside, each opened as it is now;
     /// one gone between the listing and its opening is not among them.
     #[must_use]
@@ -498,6 +527,37 @@ mod tests {
         std::fs::write(sys.join("bus/usb/drivers_probe"), "").expect("the probe");
     }
 
+    /// Verifies: decision 0310 (the service writes below the controllers and
+    /// the bus's probe alone). Technique: partition -- controllers among the
+    /// bus's names, one gone, devices and interfaces. Oracle: the kernel's
+    /// sysfs layout, `Documentation/ABI/testing/sysfs-bus-usb`.
+    #[test]
+    fn the_controllers_are_the_root_hubs_each_opened_and_the_bus_s_switches_are_named() {
+        use std::os::unix::fs::MetadataExt as _;
+        let sys = tempfile::tempdir().expect("a directory");
+        machine(sys.path(), "0\n");
+        std::os::unix::fs::symlink(
+            "../../../devices/pci0000:00/0000:00:15.0/usb2",
+            sys.path().join("bus/usb/devices/usb2"),
+        )
+        .expect("a link to nothing");
+        let bus = Bus::under(sys.path());
+        let controllers = bus.controllers();
+        let names: Vec<&str> = controllers.iter().map(|(name, _)| name.as_str()).collect();
+        assert_eq!(names, ["usb1"]);
+        let (_, handle) = controllers.into_iter().next().expect("one");
+        let opened = std::fs::File::from(handle).metadata().expect("its facts");
+        let directory = std::fs::metadata(sys.path().join("devices/pci0000:00/0000:00:14.0/usb1"))
+            .expect("the controller's directory");
+        assert_eq!(opened.ino(), directory.ino());
+        assert_eq!(bus.probe(), sys.path().join("bus/usb/drivers_probe"));
+        assert_eq!(
+            bus.parameter(),
+            sys.path()
+                .join("module/usbcore/parameters/authorized_default")
+        );
+    }
+
     /// Verifies: REQ-PERIPHERAL-4. Technique: state-transition. Oracle: specification.
     /// State transition of each controller's interface default, from the kernel's `1` to `0`, and a
     /// second pass that finds nothing to write; the kernel's authorisation document.
@@ -607,9 +667,11 @@ mod tests {
         assert_eq!(stick.interfaces().len(), 0);
     }
 
-    /// Verifies: REQ-PERIPHERAL-14. Technique: state-transition, fault-injection. Oracle: specification.
-    /// State transition of every gate from held to open, and fault injection of a switch the kernel
-    /// refuses; decision 0310, "the service dies": every device allowed.
+    /// Verifies: REQ-PERIPHERAL-14. Technique: state-transition, fault-injection.
+    /// Oracle: specification.
+    ///
+    /// Every gate from held to open, and a switch the kernel refuses; decision 0310, "the
+    /// service dies": every device allowed.
     #[test]
     fn opening_every_gate_admits_every_device_and_every_controller_to_come() {
         let sys = tempfile::tempdir().expect("a directory");

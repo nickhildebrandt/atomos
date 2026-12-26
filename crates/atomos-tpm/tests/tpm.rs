@@ -671,7 +671,10 @@ impl Interposed {
     /// The stand-in in front of `emulator`, handing every command on.
     fn before(emulator: &SoftwareTpm) -> Self {
         let (commands, control) = two_ports();
-        let port = commands.local_addr().expect("bound").port();
+        let port = atomos_testkit::port::Port::of_listener(&commands)
+            .map(|port| port.address())
+            .expect("bound")
+            .port();
         let behind = emulator.port();
         let asked = Arc::new(Mutex::new(Vec::new()));
         let answering: Arc<Mutex<Answering>> = Arc::new(Mutex::new(Box::new(|_| None)));
@@ -719,7 +722,10 @@ impl Interposed {
 fn two_ports() -> (TcpListener, TcpListener) {
     for _ in 0..64 {
         let commands = TcpListener::bind(("127.0.0.1", 0)).expect("a port");
-        let port = commands.local_addr().expect("bound").port();
+        let port = atomos_testkit::port::Port::of_listener(&commands)
+            .map(|port| port.address())
+            .expect("bound")
+            .port();
         if let Some(control) = port
             .checked_add(1)
             .and_then(|next| TcpListener::bind(("127.0.0.1", next)).ok())

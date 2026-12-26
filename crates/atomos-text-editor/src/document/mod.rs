@@ -1695,6 +1695,10 @@ fn administrator(file: &gio::File) -> gio::File {
 /// # Errors
 ///
 /// The error of making the directory or of setting its mode, said whole.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the editor's own directories are their owner's alone at 0700"
+)]
 pub(crate) async fn private_directory(directory: &Path) -> Result<(), glib::Error> {
     use std::os::unix::fs::{DirBuilderExt as _, PermissionsExt as _};
     let directory = directory.to_owned();

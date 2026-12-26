@@ -158,11 +158,10 @@ fn every_entry_appended_is_read_back_and_proven_in_every_later_head() {
 }
 
 proptest! {
-    // Each case signs a checkpoint per append with ML-DSA-87 and P-384 and
-    // writes its tiles synced: a tenth of the tier's cases covers the
-    // shapes of a few hundred leaves.
     #![proptest_config(atomos_testkit::properties::with_cases(
-        (atomos_testkit::properties::configuration().cases / 10).max(8)
+        (atomos_testkit::properties::configuration().cases / 10).max(8),
+        "Each case signs a checkpoint per append with ML-DSA-87 and P-384 and writes its \
+        tiles synced: a tenth of the tier's cases covers the shapes of a few hundred leaves."
     ))]
     #[test]
     fn appending_never_changes_an_earlier_leaf_and_every_two_heads_are_consistent(
@@ -395,6 +394,8 @@ fn a_pruned_range_loses_its_entries_and_keeps_every_proof_above_it() {
     assert_eq!(log.reader().verify().expect("verified").entries, 98);
 }
 
+/// Verifies: REQ-UPDATE-107. Technique: state-transition. Oracle: specification (the count
+/// asked for recorded before the counter takes it, kept by appends that do not anchor).
 #[test]
 fn a_checkpoint_records_the_count_its_anchor_is_asked_for_and_keeps_it_between() {
     let directory = tempfile::tempdir().expect("a directory");
@@ -827,6 +828,8 @@ fn a_reader_holding_an_older_head_reads_a_tile_its_writer_filled_since_as_a_pref
     ));
 }
 
+/// Verifies: REQ-UPDATE-109. Technique: state-transition, boundary. Oracle: specification
+/// (a log behind its counter takes an append only where its writer begins it anew).
 #[test]
 fn a_log_behind_its_counter_takes_no_append_until_its_writer_begins_it_anew() {
     let directory = tempfile::tempdir().expect("a directory");

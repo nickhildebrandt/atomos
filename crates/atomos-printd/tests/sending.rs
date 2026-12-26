@@ -3,7 +3,8 @@
 //! A printer's worker (decision 0249, roadmap M12.72): a job sent again
 //! while its printer cannot take it, and aborted, said, once what it needs
 //! is gone -- its printer from the directory, its document, its printer's
-//! confirmed key, its printer's TLS, its printer; a job its printer took
+//! confirmed key, its printer's address on the local networks, its
+//! printer; a job its printer took
 //! followed until its printer says it is over, cancelled there, or left
 //! to its printer once followed as long as the service follows a job.
 //!
@@ -12,16 +13,14 @@
 
 mod common;
 
-use std::str::FromStr as _;
 use std::time::Duration;
 
-use atomos_dns::name::Name;
 use atomos_ipp::message::{Attribute, Value};
+use atomos_ipp_simulator::{self as simulator, Device, Faults};
 use atomos_printd::jobs::{Patience, State, Wait};
-use atomos_testkit::ipp::{self as simulator, Device, Faults};
 use atomos_testkit::timeout::Timeout;
 
-use common::{OFFICE, PAGE, QUICK, Served, alice, instance, job_id, print_job, request};
+use common::{PAGE, QUICK, Served, alice, job_id, print_job, request};
 
 /// A printer busy for every job sent: a job waits for it as long as the
 /// test needs.
@@ -56,7 +55,8 @@ fn aborted(served: &Served, id: i32) -> String {
 /// reason.
 #[test]
 fn a_waiting_job_whose_printer_left_the_directory_is_aborted() {
-    let simulated = simulator::Printer::start_tls(Device::office(), busy(), "localhost");
+    let simulated =
+        simulator::Printer::start_tls(Device::office(), busy(), "localhost").expect("a printer");
     let served = Served::office(&simulated, QUICK);
     let created = job_id(&served.ask(
         &alice(),
@@ -81,7 +81,8 @@ fn a_waiting_job_whose_printer_left_the_directory_is_aborted() {
 /// reason.
 #[test]
 fn a_waiting_job_whose_document_is_gone_is_aborted() {
-    let simulated = simulator::Printer::start_tls(Device::office(), busy(), "localhost");
+    let simulated =
+        simulator::Printer::start_tls(Device::office(), busy(), "localhost").expect("a printer");
     let served = Served::office(&simulated, QUICK);
     let id = job_id(&served.ask(&alice(), &print_job("office", PAGE)));
     waiting(&served, id);
@@ -96,27 +97,30 @@ fn a_waiting_job_whose_document_is_gone_is_aborted() {
 /// key replaced. Oracle: the outcome's reason, and the simulator's jobs.
 #[test]
 fn a_waiting_job_whose_printer_now_shows_another_key_is_aborted() {
-    let mut simulated = simulator::Printer::start_tls(Device::office(), busy(), "localhost");
+    let mut simulated =
+        simulator::Printer::start_tls(Device::office(), busy(), "localhost").expect("a printer");
     let served = Served::office(&simulated, QUICK);
     let id = job_id(&served.ask(&alice(), &print_job("office", PAGE)));
     waiting(&served, id);
-    simulated.presenting_another();
+    simulated.presenting_another().expect("another key");
     let why = aborted(&served, id);
     assert!(
-        why.starts_with("the printer shows the key SHA256:"),
+        why.starts_with("the printer office shows the key SHA256:"),
         "{why}"
     );
     assert_eq!(simulated.jobs(), []);
 }
 
-/// Verifies: decision 0249 (IPPS alone: a printer found speaking plain
-/// IPP alone while a job waits for it is sent nothing). Technique: fault
-/// injection -- the printer found under `_ipp._tcp` alone. Oracle: the
-/// outcome's reason.
+/// Verifies: M12.75 (a printer whose address the directory moves outside
+/// the local networks while a job waits for it is sent nothing: the job
+/// is aborted, saying which printer and where). Technique: fault
+/// injection -- the directory's address changed to the internet's. Oracle:
+/// the outcome's reason, and the simulator's jobs.
 #[test]
-fn a_waiting_job_whose_printer_now_speaks_no_tls_is_aborted() {
-    let simulated = simulator::Printer::start_tls(Device::office(), busy(), "localhost");
-    // What a browse found is taken anew at each look.
+fn a_waiting_job_whose_printer_is_now_outside_the_local_networks_is_aborted() {
+    let simulated =
+        simulator::Printer::start_tls(Device::office(), busy(), "localhost").expect("a printer");
+    // How the printer stands is taken anew at each look.
     let patience = Patience {
         fresh: Duration::ZERO,
         ..QUICK
@@ -124,14 +128,52 @@ fn a_waiting_job_whose_printer_now_speaks_no_tls_is_aborted() {
     let served = Served::office(&simulated, patience);
     let id = job_id(&served.ask(&alice(), &print_job("office", PAGE)));
     waiting(&served, id);
-    let mut plain = instance(&simulated, OFFICE);
-    plain.service = Name::from_str("_ipp._tcp.local").expect("a service");
-    plain.name = Name::below(b"Office", &plain.service).expect("a name");
-    *served.instances.lock().expect("the instances") = vec![plain];
-    assert_eq!(
-        aborted(&served, id),
-        "the printer speaks no TLS, and the print service prints over IPPS alone"
+    let key = simulated.fingerprint().expect("a key");
+    served.printers(&format!("office ipps://8.8.8.8/ipp/print {key} default\n"));
+    let why = aborted(&served, id);
+    assert!(
+        why.starts_with(
+            "the printer office is at 8.8.8.8, none of which the print service reaches"
+        ),
+        "{why}"
     );
+    assert_eq!(simulated.jobs(), []);
+}
+
+/// Verifies: decision 0249 as amended 2026-12-24 (a printer whose name the
+/// directory gives in place of its address, and which resolves to nothing
+/// while a job waits for it, keeps the job waiting, saying the name: a
+/// name out of reach now is no refusal). Technique: fault injection -- the
+/// directory's address changed to a name under `.invalid`, which never
+/// resolves (RFC 6761 section 6.4). Oracle: the job's state and its
+/// message, and the simulator's jobs.
+#[test]
+fn a_waiting_job_whose_printer_s_name_resolves_to_nothing_waits_saying_so() {
+    let simulated =
+        simulator::Printer::start_tls(Device::office(), busy(), "localhost").expect("a printer");
+    // How the printer stands is taken anew at each look.
+    let patience = Patience {
+        fresh: Duration::ZERO,
+        ..QUICK
+    };
+    let served = Served::office(&simulated, patience);
+    let id = job_id(&served.ask(&alice(), &print_job("office", PAGE)));
+    waiting(&served, id);
+    let key = simulated.fingerprint().expect("a key");
+    served.printers(&format!(
+        "office ipps://printer.invalid/ipp/print {key} default\n"
+    ));
+    let job = served.when(
+        id,
+        |job| matches!(job.state, State::Waiting(Wait::Unreachable)),
+        Timeout::Answer,
+    );
+    let message = job.message.unwrap_or_default();
+    assert!(
+        message.contains("its name printer.invalid could not be resolved"),
+        "{message}"
+    );
+    assert_eq!(simulated.jobs().len(), 0);
 }
 
 /// Verifies: M12.72 (a printer that stops answering while a job waits for
@@ -140,7 +182,8 @@ fn a_waiting_job_whose_printer_now_speaks_no_tls_is_aborted() {
 /// (unreachable) -> aborted. Oracle: the outcome's reason.
 #[test]
 fn a_waiting_job_whose_printer_stopped_answering_is_aborted_in_time() {
-    let simulated = simulator::Printer::start_tls(Device::office(), busy(), "localhost");
+    let simulated =
+        simulator::Printer::start_tls(Device::office(), busy(), "localhost").expect("a printer");
     let patience = Patience {
         busy: Duration::from_millis(300),
         ..QUICK
@@ -168,7 +211,8 @@ fn a_job_for_a_printer_that_answers_no_ipp_is_aborted() {
             ..Faults::default()
         },
         "localhost",
-    );
+    )
+    .expect("a printer");
     // Should the service take it for a printer away, it waits not long.
     let patience = Patience {
         busy: Duration::from_millis(300),
@@ -196,7 +240,8 @@ fn a_job_its_printer_keeps_is_followed_until_cancelled_there_or_left_to_it() {
             ..Faults::default()
         },
         "localhost",
-    );
+    )
+    .expect("a printer");
     let served = Served::office(&simulated, QUICK);
     let id = job_id(&served.ask(&alice(), &print_job("office", PAGE)));
     served.when(
@@ -230,7 +275,8 @@ fn a_printing_job_cancelled_once_its_printer_left_the_directory_is_cancelled_her
             ..Faults::default()
         },
         "localhost",
-    );
+    )
+    .expect("a printer");
     // A job its printer took is asked after at once, then an hour on.
     let patience = Patience {
         following: Duration::from_hours(1),
@@ -274,7 +320,8 @@ fn jobs_are_sent_in_the_order_they_came_however_long_the_first_waits() {
             ..Faults::default()
         },
         "localhost",
-    );
+    )
+    .expect("a printer");
     let patience = Patience {
         first: Duration::from_millis(300),
         ..QUICK

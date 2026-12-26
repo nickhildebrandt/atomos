@@ -6,9 +6,11 @@
 //! everything else: a round of every claim again, the breaking run, one claim
 //! broken or mended, one claim asked. What it is for is the machine after
 //! something was done to it, and two machines taking turns: the prober asks
-//! what the machine broke.
+//! what the machine broke. The same port carries what the daemon says back,
+//! a record a line ([`crate::said`]).
 
 use std::io::BufRead as _;
+use std::path::Path;
 use std::time::Duration;
 
 /// The port the harness asks on: QEMU's `virtserialport` of this name, which
@@ -17,6 +19,10 @@ pub(crate) const PORT: &str = concat!(
     "/dev/virtio-ports/",
     atomos_namespace::reverse_domain!("testd")
 );
+
+/// How many times the port is tried before the daemon goes on without it: a
+/// minute, by [`AGAIN`] -- a port not set up by then is never going to be.
+pub(crate) const ATTEMPTS: u32 = 300;
 
 /// How long to wait before reading again where the harness's end is not
 /// there: nobody connected yet, or gone and coming back.
@@ -192,20 +198,28 @@ pub(crate) fn present() -> bool {
     std::fs::metadata(PORT).is_ok()
 }
 
-/// Hand every command read from the port to `handle`, for as long as the
-/// machine runs; at once, where there is no port.
+/// The port at `path`, opened once for reading what the daemon is asked and
+/// for writing what it says ([`crate::said`]); none where there is no port.
+/// Tried `attempts` times, [`AGAIN`] apart: `virtio_console` refuses a port
+/// another opener holds or one not yet set up.
 ///
-/// The port is opened once and kept open: closing the guest's end throws
-/// away what arrived in it meanwhile, and a harness that connects while it
-/// is closed again would lose its first line -- a breaking run waiting for
-/// an answer to a line nobody read.
-pub(crate) fn serve(mut handle: impl FnMut(Command)) {
-    if !present() {
-        return;
+/// Opened once and kept open: the port has one opener at a time, closing
+/// the guest's end throws away what arrived in it meanwhile, and a harness
+/// that connects while it is closed would lose its first line -- a breaking
+/// run waiting for an answer to a line nobody read.
+///
+/// # Errors
+///
+/// Why the port did not open, `attempts` times tried.
+pub(crate) fn opened(path: &Path, attempts: u32) -> Result<Option<std::fs::File>, String> {
+    if std::fs::metadata(path).is_err() {
+        return Ok(None);
     }
-    let port = loop {
-        if let Ok(port) = std::fs::File::open(PORT) {
-            break port;
+    let mut refused = String::new();
+    for _ in 0..attempts {
+        match std::fs::File::options().read(true).write(true).open(path) {
+            Ok(port) => return Ok(Some(port)),
+            Err(error) => refused = atomos_error::said(&error),
         }
         #[expect(
             clippy::disallowed_methods,
@@ -214,8 +228,17 @@ pub(crate) fn serve(mut handle: impl FnMut(Command)) {
                       be opened"
         )]
         std::thread::sleep(AGAIN);
+    }
+    Err(format!("{} did not open: {refused}", path.display()))
+}
+
+/// Hand every command read from the daemon's `line` ([`crate::said::port`]) to
+/// `handle`, for as long as the machine runs; at once, where it has none.
+pub(crate) fn serve(line: Option<&std::fs::File>, mut handle: impl FnMut(Command)) {
+    let Some(line) = line else {
+        return;
     };
-    let mut port = std::io::BufReader::new(port);
+    let mut port = std::io::BufReader::new(line);
     let mut line = String::new();
     loop {
         match port.read_line(&mut line) {
@@ -291,6 +314,27 @@ mod tests {
                     places: vec!["/srv/greeter".to_owned()],
                 })),
             ]
+        );
+    }
+
+    /// Verifies: REQ-TEST-2. Technique: partition. Oracle: specification (no port, a port, one that does not open).
+    #[test]
+    fn the_port_is_opened_for_both_ways_none_where_there_is_none_and_why_where_it_does_not_open() {
+        let directory = tempfile::tempdir().expect("a directory");
+        assert_eq!(
+            super::opened(&directory.path().join("absent"), 2).map(|port| port.is_some()),
+            Ok(false)
+        );
+        let path = directory.path().join("port");
+        std::fs::write(&path, b"ask\n").expect("a file standing for the port");
+        let port = super::opened(&path, 2).expect("opened").expect("a port");
+        // Opened for reading and for writing, one descriptor.
+        std::io::Write::write_all(&mut &port, b"x").expect("written");
+        // A directory opens for no writing, each time tried.
+        let why = super::opened(directory.path(), 2).expect_err("refused");
+        assert!(
+            why.starts_with(&format!("{} did not open: ", directory.path().display())),
+            "{why}"
         );
     }
 

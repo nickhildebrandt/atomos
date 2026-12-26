@@ -139,11 +139,18 @@ pub fn of(
         ));
     }
     said.extend(memory(&platform));
+    // A machine of the test world alone is none of the field's.
+    let alone: Vec<String> = crate::project::of_the_test_world(
+        files.iter().map(|(entry, _, machine)| (*entry, *machine)),
+    )
+    .into_iter()
+    .map(str::to_owned)
+    .collect();
     Ok(Shown {
         said,
         findings: findings::weighed(
             findings::raised(&platform),
-            crate::project::scale(project).tier(),
+            crate::project::scale(project, &alone).tier(),
         ),
     })
 }

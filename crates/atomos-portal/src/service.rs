@@ -450,7 +450,7 @@ impl Portal {
         let file = usize::try_from(descriptor)
             .ok()
             .and_then(|index| fds.get(index));
-        let app = match caller::of(
+        let principal = match caller::of(
             connection,
             call,
             self.places.uid,
@@ -467,12 +467,12 @@ impl Portal {
                 return Answer::Refusal(ACCESS_DENIED, "the caller could not be told".to_owned());
             }
         };
-        let result = match trash::trashed(file, &app, &self.places.data) {
+        let result = match trash::trashed(file, &principal, &self.places.data) {
             Ok(name) => {
                 say(
                     journal,
                     Priority::Info,
-                    format_args!("{app} trashed a file, as {name}"),
+                    format_args!("{principal} trashed a file, as {name}"),
                 );
                 1_u32
             }
@@ -481,7 +481,7 @@ impl Portal {
                 say(
                     journal,
                     Priority::Notice,
-                    format_args!("{app} asked to trash a file, and it was not: {error}"),
+                    format_args!("{principal} asked to trash a file, and it was not: {error}"),
                 );
                 0
             }

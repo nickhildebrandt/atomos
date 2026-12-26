@@ -524,6 +524,7 @@ fn a_step_that_lost_its_country_falls_back_to_the_world_domain() {
     assert!(written.contains("ieee80211_regdom=00"), "{written}");
 }
 
+/// Verifies: REQ-PERM-65. Technique: partition. Oracle: specification.
 #[test]
 fn the_supplicant_runs_as_a_user_of_its_own_with_two_capabilities() {
     // Decision 0243, point 9: not root. Its own account, no way in; its

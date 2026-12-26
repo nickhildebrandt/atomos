@@ -34,7 +34,7 @@ fn a_class_s_devices_are_named_by_their_machine_ids() {
     // Claimed as the device has it: the class's name and its ID's digits.
     let asked: Vec<(String, String)> = atomos_config::expectations::derive(kiosk)
         .into_iter()
-        .filter(|claim| claim.id.starts_with("system:hostname/") || claim.id == "system:fqdn")
+        .filter(|claim| claim.id.starts_with("system:hostname/"))
         .map(|claim| {
             let atomos_config::expectations::Check::CommandSucceeds { argv } = claim.check else {
                 panic!("a command: {:?}", claim.check);
@@ -54,11 +54,19 @@ fn a_class_s_devices_are_named_by_their_machine_ids() {
                 "system:hostname/live".to_owned(),
                 format!("test \"$(hostname)\" = {device}\"")
             ),
-            (
-                "system:fqdn".to_owned(),
-                format!("test \"$(hostname -f)\" = {device}.office.example.com\"")
-            ),
         ]
+    );
+    // And its whole name, which the daemon completes from the ID.
+    let fqdn = atomos_config::expectations::derive(kiosk)
+        .into_iter()
+        .find(|claim| claim.id == "system:fqdn")
+        .expect("claimed");
+    assert_eq!(
+        fqdn.check,
+        atomos_config::expectations::Check::FullyNamed {
+            name: atomos_config::expectations::MachineName::Device("kiosk".to_owned()),
+            domain: "office.example.com".to_owned(),
+        }
     );
 }
 
@@ -91,6 +99,47 @@ fn a_class_s_file_is_refused_a_card_s_hardware_address() {
         ),
     ])
     .expect("a slot");
+}
+
+/// Round 15, rule 4 as the oracle, its second partition: a bond's socket is
+/// a card as a network's is, so a hardware address among a class's bond's
+/// sockets is one device's card and refused at that line, as `bonds.sockets`.
+#[test]
+fn a_class_s_bond_is_refused_a_card_s_hardware_address() {
+    let bonded = |sockets: &str| {
+        format!(
+            "networks:\n  - network: lan\n    role: consumer\n    socket: bond0\n    tagged: \
+             false\nbonds:\n  - name: bond0\n    mode: active-backup\n    sockets: [{sockets}]\n"
+        )
+    };
+    let refused = super::refused(office(&[
+        ("gw", ROUTER),
+        ("files", SERVER),
+        ("desk", DESK),
+        ("kiosk", &bonded("pci-0000:00:10.0, \"52:54:00:00:36:02\"")),
+    ]));
+    assert_eq!(
+        (
+            refused.field.as_str(),
+            refused.problem.as_str(),
+            refused.found.as_str(),
+            refused.location.line
+        ),
+        (
+            "bonds.sockets",
+            "a card's hardware address on a class",
+            "\"52:54:00:00:36:02\"",
+            9
+        )
+    );
+    // Slots every device of the class has.
+    office(&[
+        ("gw", ROUTER),
+        ("files", SERVER),
+        ("desk", DESK),
+        ("kiosk", &bonded("pci-0000:00:10.0, pci-0000:00:11.0")),
+    ])
+    .expect("slots");
 }
 
 #[test]
@@ -250,11 +299,11 @@ fn a_class_s_vault_holds_only_what_every_device_shares() {
 
 #[test]
 fn a_class_is_refused_an_entry_the_build_keeps_for_one_machine() {
-    // The entries atomos keeps itself are each one machine's: the CA's key,
-    // a tunnel end's key, a machine's vault's passphrase. Their names have an
-    // underscore, which no reference may name -- in the project's lines a
-    // class takes as much as anywhere.
-    for entry in ["ca_root", "wireguard_vpn", "passphrase_kiosk"] {
+    // The entries atomos keeps itself: the CA's key, a tunnel end's key,
+    // the SSH host authority. Their names have an underscore, which no
+    // reference may name -- in the project's lines a class takes as much as
+    // anywhere.
+    for entry in ["ca_root", "wireguard_vpn", "ssh_host_authority"] {
         let refused = super::refused(of_shared(
             &SHARED.replace("vault:office-air", &format!("vault:{entry}")),
             "kiosk",

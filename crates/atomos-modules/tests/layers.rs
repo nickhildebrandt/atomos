@@ -75,9 +75,9 @@ const ASSIGNED: &[(&str, bool, Layer)] = &[
     // The clock before any network: the one process that sets it, as the
     // time service asks within the image's bounds.
     ("atomos-time-steer.service", true, Layer::Clock),
-    // Storage: the pools, their room and keys, the ARC's share of memory,
-    // what looks after them, and a restore carried out before the datasets
-    // mount.
+    // Storage: the pools, their room and keys, the host ID they are
+    // imported under, the ARC's share of memory, what looks after them, and
+    // a restore carried out before the datasets mount.
     ("atomos-pool-", false, Layer::Storage),
     ("atomos-early-key.service", true, Layer::Storage),
     ("atomos-early-unlock.service", true, Layer::Storage),
@@ -87,6 +87,7 @@ const ASSIGNED: &[(&str, bool, Layer)] = &[
     ("atomos-restore-", false, Layer::Storage),
     ("zfs-zed.service", true, Layer::Storage),
     ("atomos-zfs-arc.service", true, Layer::Storage),
+    ("atomos-zfs-hostid.service", true, Layer::Storage),
     // The network: the firewall, the size of its connection table and its
     // sets, links, the ingress program, DHCP, the resolver and the clock
     // taken from the network.
@@ -112,15 +113,19 @@ const ASSIGNED: &[(&str, bool, Layer)] = &[
     ("atomos-ask-password-serial.service", true, Layer::Trust),
     ("atomos-ssh-host-key", false, Layer::Trust),
     // The agent: logins, the journal's retention and shipping, the
-    // machine's health, its updates, its backups, its domain and the feeds
-    // it fetches.
+    // security events' shipping, the machine's health, its updates, its
+    // backups, its domain and the feeds it fetches.
     ("ssh.service", true, Layer::Agent),
     ("sshd-keygen.service", true, Layer::Agent),
     ("atomos-time-retain-journal.service", true, Layer::Agent),
     ("atomos-node-journal.service", true, Layer::Agent),
+    ("atomos-node-security.service", true, Layer::Agent),
     ("atomos-sensors.service", true, Layer::Agent),
     ("atomos-memory-errors.service", true, Layer::Agent),
     ("smartmontools.service", true, Layer::Agent),
+    // A crash of any service, the base's among them, said in the journal
+    // by systemd's handler.
+    ("systemd-coredump@.service", true, Layer::Agent),
     ("atomos-update", false, Layer::Agent),
     ("atomos-backup-", false, Layer::Agent),
     ("atomos-dyndns.service", true, Layer::Agent),

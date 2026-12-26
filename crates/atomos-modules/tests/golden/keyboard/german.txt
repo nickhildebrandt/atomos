@@ -34,6 +34,9 @@ enable fstrim.timer
 # The units the firewall module runs:
 enable nftables.service
 
+# The units the hardening module runs:
+enable atomos-hotplug.service
+
 # The units the health module runs:
 enable atomos-memory-errors.timer
 enable atomos-sensors.service
@@ -46,6 +49,9 @@ enable atomos-time-retain-journal.timer
 enable console-setup.service
 enable keyboard-setup.service
 
+# The units the nss module runs:
+enable systemd-userdbd.socket
+
 # The units the systemd-unit module runs:
 enable getty@.service tty1
 enable remote-fs.target
@@ -54,6 +60,7 @@ enable systemd-pstore.service
 # The units the time module runs:
 enable atomos-time-steer.socket
 enable atomos-time.service
+enable atomos-time.socket
 
 # The units the updates module runs:
 enable systemd-boot-check-no-failures.service

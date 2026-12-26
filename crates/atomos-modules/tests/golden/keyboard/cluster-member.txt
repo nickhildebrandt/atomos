@@ -34,6 +34,9 @@ enable fstrim.timer
 # The units the firewall module runs:
 enable nftables.service
 
+# The units the hardening module runs:
+enable atomos-hotplug.service
+
 # The units the health module runs:
 enable atomos-memory-errors.timer
 enable atomos-sensors.service
@@ -62,6 +65,9 @@ enable NetworkManager-dispatcher.service
 enable NetworkManager-wait-online.service
 enable NetworkManager.service
 
+# The units the nss module runs:
+enable systemd-userdbd.socket
+
 # The units the storage module runs:
 enable atomos-device-errors-data.timer
 enable atomos-pool-create-data.service
@@ -71,6 +77,7 @@ enable atomos-pool-room-data.timer
 enable atomos-scrub-data.timer
 enable atomos-trim-data.timer
 enable atomos-zfs-arc.service
+enable atomos-zfs-hostid.service
 enable var-lib-atomos\x2dkeyring-vault.mount
 enable var-lib-rancher-k3s.mount
 enable var-lib-systemd-timers.mount
@@ -88,6 +95,7 @@ enable systemd-pstore.service
 enable atomos-time-steer.socket
 enable atomos-time-wait.service
 enable atomos-time.service
+enable atomos-time.socket
 
 # The units the updates module runs:
 enable systemd-boot-check-no-failures.service

@@ -15,8 +15,9 @@
 //! connection, its body kept whole and answered with the next status the
 //! test set ([`Received::answering`]), 200 once none is left -- kept by the
 //! path it was posted to, `/v1/logs` or `/v1/metrics`
-//! ([`Received::bodies`]). It reads no body: the test reads what it kept
-//! with the shipper's own reader.
+//! ([`Received::bodies`]), the bodies kept waited for as the thread keeps
+//! each ([`Received::taken_within`]). It reads no body: the test reads what
+//! it kept with the shipper's own reader.
 //!
 //! It can go away and come back on the same port ([`Received::away`],
 //! [`Received::back`]): away, nothing listens there, and a connection is
@@ -190,11 +191,31 @@ impl Received {
     /// have -- each waited for as the receiver's thread counts it -- or once
     /// `patience` is over without: the count then, fewer than `least`.
     #[must_use]
-    pub fn refused_within(&self, least: usize, patience: Duration) -> usize {
+    pub fn refused_within(&self, least: usize, patience: Timeout) -> usize {
+        self.refused_by(least, patience.duration())
+    }
+
+    /// [`Received::refused_within`] with a patience of any length: its
+    /// tests show a patience of none, which no category is.
+    fn refused_by(&self, least: usize, patience: Duration) -> usize {
         self.server.record_when(
             |record| record.refused >= least,
             patience,
             |record| record.refused,
+        )
+    }
+
+    /// How many requests posted to `path` it kept the bodies of, whatever
+    /// it answered them, once at least `least` are and every answer's
+    /// writing is over -- each waited for as the receiver's thread keeps it
+    /// -- or once `patience` is over without: the count then, fewer than
+    /// `least`.
+    #[must_use]
+    pub fn taken_within(&self, path: &str, least: usize, patience: Duration) -> usize {
+        self.server.record_when(
+            |record| settled(record) && taken(record, path) >= least,
+            patience,
+            |record| taken(record, path),
         )
     }
 
@@ -234,6 +255,12 @@ fn bodies(record: &Record, path: &str) -> Vec<(u16, Vec<u8>)> {
         .collect()
 }
 
+/// How many requests posted to `path` `record` holds the bodies of, as
+/// [`bodies`] keeps them.
+fn taken(record: &Record, path: &str) -> usize {
+    bodies(record, path).len()
+}
+
 #[cfg(test)]
 mod tests {
     use std::io::{ErrorKind, Read, Write};
@@ -241,7 +268,7 @@ mod tests {
     use std::sync::{Arc, Mutex};
     use std::time::Duration;
 
-    use super::{Received, Receiver, SETTINGS, bodies, server};
+    use super::{Received, Receiver, SETTINGS, bodies, server, settled, taken};
     use crate::http::Serving;
     use crate::timeout::Timeout;
 
@@ -422,20 +449,68 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-CI-647. Technique: boundary. Oracle: specification.
+    ///
+    /// A wait for more refusals than came, with a patience of none -- over
+    /// as it begins: it ends at the count then, fewer than waited for,
+    /// before a refusal and after one alike; a wait for as many as came ends
+    /// at the count once the receiver's thread made it.
     #[test]
     fn a_wait_for_more_refusals_than_came_ends_with_its_patience_at_the_count() {
-        // A patience of none: the count as it is, whatever is waited for.
         let (certificate, key, roots) = world();
         let received = Received::start(certificate.as_bytes(), key.as_bytes(), roots.as_bytes());
-        assert_eq!(received.refused_within(1, Duration::ZERO), 0);
+        assert_eq!(received.refused_by(1, Duration::ZERO), 0);
         drop(std::net::TcpStream::connect(received.address()).expect("it listens"));
         assert_eq!(
-            received.refused_within(1, Timeout::Answer.duration()),
+            received.refused_within(1, Timeout::Answer),
             1,
             "a client that shows nothing"
         );
-        assert_eq!(received.refused_within(2, Duration::ZERO), 1);
+        assert_eq!(received.refused_by(2, Duration::ZERO), 1);
         assert_eq!(received.refused(), 1);
+    }
+
+    /// Boundary values of a wait for requests taken, oracle the bodies
+    /// kept: none waited for none is answered at once; one waited for with
+    /// none kept ends with its patience at the count, nought; one kept,
+    /// the wait for it answers it at once, and a wait for two with one kept
+    /// ends with its patience at one -- a body kept whatever it was
+    /// answered, and counted by the path it was posted to.
+    /// Verifies: STD-TEST-12
+    #[test]
+    fn a_wait_for_more_requests_than_came_ends_with_its_patience_at_the_count() {
+        let (certificate, key, roots) = world();
+        let received = Received::start(certificate.as_bytes(), key.as_bytes(), roots.as_bytes());
+        assert_eq!(received.taken_within(LOGS, 0, Duration::ZERO), 0);
+        assert_eq!(received.taken_within(LOGS, 1, Duration::ZERO), 0);
+        assert_eq!(received.refused(), 0, "no wait is a refusal");
+        // The wait [`Received::taken_within`] makes, of a server answered
+        // here, where a body is kept.
+        let serving = serving(&[503]);
+        answered(
+            &serving,
+            b"POST /v1/logs HTTP/1.1\r\nContent-Length: 3\r\n\r\nabc",
+            true,
+        );
+        let taken_within = |path: &str, least: usize, patience: Duration| {
+            serving.record_when(
+                |record| settled(record) && taken(record, path) >= least,
+                patience,
+                |record| taken(record, path),
+            )
+        };
+        assert_eq!(taken_within(LOGS, 1, Timeout::Answer.duration()), 1);
+        assert_eq!(taken_within(LOGS, 2, Duration::ZERO), 1);
+        assert_eq!(taken_within(METRICS, 1, Duration::ZERO), 0);
+        assert_eq!(
+            serving.record(|record| bodies(record, LOGS)),
+            [(503, b"abc".to_vec())]
+        );
+        assert_eq!(
+            serving.record(|record| record.refused),
+            0,
+            "a body kept is no refusal"
+        );
     }
 
     /// The system call a thread waiting on a condition variable is in:
@@ -447,7 +522,7 @@ mod tests {
         let (certificate, key, roots) = world();
         let received = Received::start(certificate.as_bytes(), key.as_bytes(), roots.as_bytes());
         let answer = told_while_waiting(
-            || received.refused_within(1, Timeout::Start.duration()),
+            || received.refused_within(1, Timeout::Start),
             // A client that shows nothing, refused on the receiver's thread.
             || drop(std::net::TcpStream::connect(received.address()).expect("it listens")),
         );
@@ -495,6 +570,32 @@ mod tests {
         assert_eq!(answer, [(200, b"abc".to_vec())]);
     }
 
+    /// State transitions of a wait for requests taken, oracle the receiver
+    /// thread's word: a body kept while a test waits for it ends the wait,
+    /// long before its patience -- whatever it was answered.
+    /// Verifies: STD-TEST-12
+    #[test]
+    fn a_request_kept_while_one_waits_for_it_ends_the_wait() {
+        let serving = serving(&[503]);
+        let answer = told_while_waiting(
+            || {
+                serving.record_when(
+                    |record| settled(record) && taken(record, LOGS) >= 1,
+                    Timeout::Start.duration(),
+                    |record| taken(record, LOGS),
+                )
+            },
+            || {
+                answered(
+                    &serving,
+                    b"POST /v1/logs HTTP/1.1\r\nContent-Length: 3\r\n\r\nabc",
+                    true,
+                );
+            },
+        );
+        assert_eq!(answer, 1);
+    }
+
     /// What `wait` answers, called on a thread of its own, where `tell` is
     /// done once the thread waits: the waiter's patience is longer than
     /// this waits for its answer, so that only the signal `tell` gives ends
@@ -511,9 +612,7 @@ mod tests {
                 task_told.send(task).expect("the test listens");
                 answer_told.send(wait()).expect("the test listens");
             });
-            let task = task
-                .recv_timeout(Timeout::Answer.duration())
-                .expect("the waiter's entry");
+            let task = crate::waited::received(&task, Timeout::Answer).expect("the waiter's entry");
             let syscall = std::path::Path::new("/proc").join(task).join("syscall");
             let waits = || {
                 let said = std::fs::read_to_string(&syscall).expect("its system call");
@@ -532,9 +631,7 @@ mod tests {
                 std::thread::yield_now();
             }
             tell();
-            answer
-                .recv_timeout(Timeout::Answer.duration())
-                .expect("the waiter's answer")
+            crate::waited::received(&answer, Timeout::Answer).expect("the waiter's answer")
         })
     }
 
@@ -554,7 +651,7 @@ mod tests {
         // receiver's thread after the client is gone: the count waited for.
         let refused = |received: &Received, least: usize| {
             drop(std::net::TcpStream::connect(received.address()).expect("it listens"));
-            received.refused_within(least, Timeout::Answer.duration())
+            received.refused_within(least, Timeout::Answer)
         };
         assert_eq!(refused(&received, 1), 1, "a client that shows nothing");
         received.asking(

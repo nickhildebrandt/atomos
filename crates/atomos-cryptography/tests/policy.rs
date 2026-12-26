@@ -5,9 +5,25 @@
 //! the code stands, and the rows this crate holds say what the profile its
 //! code reads says, and are held by it alone.
 
+use atomos_cryptography::key::{Kind, RsaBits};
 use atomos_cryptography::password::Cost;
 use atomos_cryptography::policy::{self, Exception, Profile, Purpose, Status};
 use atomos_cryptography::{chap, derive, digest, mac, object, password, seal, tls};
+
+/// The internal CA's profile (decision 0346).
+const P384: policy::CertificateProfile = policy::INTERNAL_CERTIFICATES;
+
+/// The same, of Ed25519 keys.
+const ED25519: policy::CertificateProfile = policy::CertificateProfile {
+    key: Kind::Ed25519,
+    ..P384
+};
+
+/// The same, of RSA keys.
+const RSA: policy::CertificateProfile = policy::CertificateProfile {
+    key: Kind::Rsa(RsaBits::B4096),
+    ..P384
+};
 
 #[test]
 fn every_purpose_has_its_one_row_in_the_standard_s_order() {
@@ -104,7 +120,8 @@ fn a_held_row_says_what_the_profile_its_code_reads_says() {
         ]
     );
     // What a planned row's code does today is said too, and is not the
-    // row's: the TLS client of TLS 1.2, the MAC with no floor for its key.
+    // row's: the TLS client with OpenSSL's suites of TLS 1.3, the MAC with
+    // no floor for its key.
     for purpose in [
         Purpose::TlsClientKeyAgreement,
         Purpose::TlsVersionsAndSuites,
@@ -131,9 +148,35 @@ fn a_held_row_says_what_the_profile_its_code_reads_says() {
     };
     assert_eq!(today.primary(), row.primary);
     assert_eq!(today.parameters().as_deref(), Some(row.parameters));
+    // The internal CA's profile (decision 0346): its algorithm by its key's
+    // kind, every kind said, and its lifetimes.
+    for (profile, said) in [
+        (&P384, "ECDSA P-384 with SHA-384"),
+        (&ED25519, "Ed25519"),
+        (&RSA, "RSA, PKCS #1 v1.5 with SHA-256"),
+    ] {
+        assert_eq!(Profile::Certificates(profile).primary(), said);
+    }
+    assert_eq!(
+        Profile::Certificates(&P384).parameters().as_deref(),
+        Some(
+            "a root valid 3650 days, until 2035-12-31 at the latest; intermediates 365 days; \
+             serials of 159 bits; name constraints"
+        )
+    );
+    // The client's version is the profile's one typed value, which every
+    // client reads and the row's words say: TLS 1.3, and no other.
+    assert_eq!(policy::TLS_CLIENT.version, policy::TlsVersion::Tls13);
+    assert_eq!(policy::TLS_CLIENT.version.word(), "TLS 1.3");
     assert_eq!(
         Profile::TlsClient(&policy::TLS_CLIENT).primary(),
-        "TLS 1.2 at the least, the groups *X25519MLKEM768:*X25519:secp384r1:secp256r1"
+        "TLS 1.3 alone, the groups *X25519MLKEM768:*X25519:secp384r1:secp256r1"
+    );
+    assert_eq!(
+        Profile::TlsClient(&policy::TLS_CLIENT)
+            .parameters()
+            .as_deref(),
+        Some("TLS 1.3's suites OpenSSL's own")
     );
     assert!(matches!(
         Purpose::TlsServerKeyAgreement.row().status,
@@ -253,7 +296,6 @@ fn the_code_does_what_its_profile_says() {
     ] {
         assert_eq!((digest.word(), digest.length()), (name, length));
     }
-    assert_eq!(policy::TlsVersion::Tls13.word(), "TLS 1.3");
     // The protocol checksums are the digests their row names, each of its
     // length, and the row stands under the exception for what a peer
     // dictates.

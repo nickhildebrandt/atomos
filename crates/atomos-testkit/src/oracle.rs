@@ -396,6 +396,8 @@ mod tests {
         laid
     }
 
+    /// Verifies: REQ-CI-570. Technique: partition. Oracle: specification (the
+    /// environment's root handed to the test, laid over the machine's).
     #[test]
     fn the_environment_s_usr_and_etc_are_laid_over_the_machine_s() {
         let laid = environment();
@@ -409,44 +411,76 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-CI-771. Technique: exhaustive. Oracle: specification
+    /// (overlayfs's `lowerdir`, its topmost layer first).
+    ///
+    /// Every stack of up to three layers above the environment, each with
+    /// `usr`, `etc`, both or neither: one overlay a directory however many
+    /// layers -- an overlay over an overlay is refused past the kernel's
+    /// depth, which a machine whose root is an overlay reaches with the
+    /// second -- each layer that has the directory in it, in the order given,
+    /// then the environment's, then the machine's; each mount ending the
+    /// script where it is refused.
     #[test]
-    fn a_layer_above_the_environment_is_one_more_lower_layer_of_the_same_overlay() {
-        // One overlay a directory, however many layers: an overlay over an
-        // overlay is refused past the kernel's depth, which a machine whose
-        // root is an overlay reaches with the second. The topmost first,
-        // and each mount ending the script where it is refused.
+    fn every_stack_of_layers_is_one_overlay_a_directory_its_topmost_layer_first() {
         let laid = environment();
         let root = laid.path().to_str().expect("a plain path");
-        let extra = tempfile::tempdir().expect("a directory of the test's own");
-        for top in ["usr", "etc"] {
-            std::fs::create_dir(extra.path().join(top)).expect("made");
+        // A layer of each kind: what it holds of `usr` and `etc`.
+        let kinds = [[false, false], [true, false], [false, true], [true, true]];
+        let made: Vec<tempfile::TempDir> = kinds
+            .iter()
+            .map(|holds| {
+                let layer = tempfile::tempdir().expect("a directory of the test's own");
+                for (top, held) in ["usr", "etc"].iter().zip(holds) {
+                    if *held {
+                        std::fs::create_dir(layer.path().join(top)).expect("made");
+                    }
+                }
+                layer
+            })
+            .collect();
+        let mut stacks: Vec<Vec<usize>> = vec![Vec::new()];
+        for depth in 1..=3 {
+            let shorter: Vec<Vec<usize>> = stacks
+                .iter()
+                .filter(|stack| stack.len() == depth - 1)
+                .cloned()
+                .collect();
+            for stack in shorter {
+                for kind in 0..kinds.len() {
+                    stacks.push([stack.clone(), vec![kind]].concat());
+                }
+            }
         }
-        let above = extra.path().to_str().expect("a plain path");
-        let said = script(Some(OsStr::new(root)), &[extra.path()]);
         assert_eq!(
-            said,
-            format!(
-                "mount -t overlay overlay -o lowerdir={above}/usr:{root}/usr:/usr /usr || exit 1; \
-                 mount -t overlay overlay -o lowerdir={above}/etc:{root}/etc:/etc /etc || exit 1"
-            )
+            stacks.len(),
+            1 + 4 + 16 + 64,
+            "every stack of up to three layers"
         );
-        assert_eq!(said.matches(" /etc ").count(), 1, "{said}");
-    }
-
-    #[test]
-    fn a_layer_without_a_directory_is_left_out_of_that_directory_s_overlay() {
-        let laid = environment();
-        let root = laid.path().to_str().expect("a plain path");
-        let extra = tempfile::tempdir().expect("a directory of the test's own");
-        std::fs::create_dir(extra.path().join("etc")).expect("made");
-        let above = extra.path().to_str().expect("a plain path");
-        assert_eq!(
-            script(Some(OsStr::new(root)), &[extra.path()]),
-            format!(
-                "mount -t overlay overlay -o lowerdir={root}/usr:/usr /usr || exit 1; mount -t \
-                 overlay overlay -o lowerdir={above}/etc:{root}/etc:/etc /etc || exit 1"
-            )
-        );
+        for stack in stacks {
+            let layers: Vec<&Path> = stack.iter().map(|kind| made[*kind].path()).collect();
+            let expected: Vec<String> = ["usr", "etc"]
+                .iter()
+                .enumerate()
+                .map(|(at, top)| {
+                    let mut lower: Vec<String> = stack
+                        .iter()
+                        .filter(|kind| kinds[**kind][at])
+                        .map(|kind| format!("{}/{top}", made[*kind].path().display()))
+                        .collect();
+                    lower.extend([format!("{root}/{top}"), format!("/{top}")]);
+                    format!(
+                        "mount -t overlay overlay -o lowerdir={} /{top} || exit 1",
+                        lower.join(":")
+                    )
+                })
+                .collect();
+            assert_eq!(
+                script(Some(OsStr::new(root)), &layers),
+                expected.join("; "),
+                "the layers {stack:?}"
+            );
+        }
     }
 
     #[test]

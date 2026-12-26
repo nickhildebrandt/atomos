@@ -237,9 +237,11 @@ fn key(toolchain: &Toolchain, recipes: &[Recipe], environment: [u8; 32], epoch: 
 }
 
 proptest! {
-    // 32 cases, fewer than the tier's: each case reads the line's recipes
-    // and keys the whole toolchain four times, every pass's plan with it.
-    #![proptest_config(atomos_testkit::properties::with_cases(32))]
+    #![proptest_config(atomos_testkit::properties::with_cases(
+        32,
+        "32 cases, fewer than the tier's: each case reads the line's recipes and keys the \
+        whole toolchain four times, every pass's plan with it."
+    ))]
 
     /// Requirement: the toolchain's key is a function of what makes its
     /// bytes -- the Debian environment's key and the engine's epoch among

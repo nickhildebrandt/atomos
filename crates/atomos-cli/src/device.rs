@@ -1245,8 +1245,9 @@ pub(crate) mod tests {
     use atomos_syscall_process::replacement::{Existing, Name, moved};
 
     use super::{
-        Device, IntoFile, KernelSerial, Laid, Onto, Out, alone, as_udev_writes, esp_unopened,
-        in_use, mounted, named, said, sector_of, sector_said, serial_of, unopened, whole_disk,
+        Device, IntoFile, KernelSerial, Laid, Onto, Out, alone, as_udev_writes, esp_alone,
+        esp_unopened, in_use, mounted, named, said, sector_of, sector_said, serial_of, unopened,
+        whole_disk,
     };
     use crate::direct::Alignment;
 
@@ -1894,8 +1895,7 @@ pub(crate) mod tests {
             let directory = tempfile::tempdir().expect("a directory");
             let kept = directory.path().join("kept.img");
             std::fs::write(&kept, b"kept").expect("written");
-            std::fs::set_permissions(&kept, std::os::unix::fs::PermissionsExt::from_mode(0o444))
-                .expect("read only");
+            atomos_testkit::mode::set(&kept, 0o444).expect("read only");
             let said = atomos_error::said(
                 Onto::opened(&kept, None)
                     .map(drop)
@@ -2221,6 +2221,135 @@ pub(crate) mod tests {
         assert_eq!(
             mounted(&["8:32".to_owned()], &mountinfo),
             Vec::<String>::new()
+        );
+    }
+
+    #[test]
+    fn a_usb_disk_without_a_serial_is_said_without_its_hub_s() {
+        // Boundary of the search upwards: the USB device it is, which shows
+        // no serial, ends it. Oracle: the serial a person recognises is the
+        // disk's own; what is above the USB device, its hub's, is not.
+        let directory = tempfile::tempdir().expect("a directory");
+        let sys = directory.path().join("8:16");
+        std::fs::create_dir_all(&sys).expect("made");
+        let usb = directory.path().join("usb1/1-3");
+        std::fs::create_dir_all(usb.join("host1/target1/1:0:0:0")).expect("made");
+        std::fs::write(usb.join("idVendor"), "0781\n").expect("written");
+        std::fs::write(directory.path().join("usb1/serial"), "HUB-0001\n").expect("written");
+        std::os::unix::fs::symlink(usb.join("host1/target1/1:0:0:0"), sys.join("device"))
+            .expect("a link");
+        std::fs::write(sys.join("removable"), "1\n").expect("written");
+        assert_eq!(said(&sys, 1 << 30), "1.0 GiB, removable");
+    }
+
+    #[test]
+    fn a_device_this_user_may_not_write_is_said_as_not_opened() {
+        // Partition of the kernel's answers to opening alone: refused for
+        // its permissions, said as a device that cannot be opened, with the
+        // kernel's word.
+        // Root may write anywhere, its permissions or not: what follows only
+        // where this is not root.
+        if atomos_syscall::process::geteuid().is_root() {
+            return;
+        }
+        let directory = tempfile::tempdir().expect("a directory");
+        let path = directory.path().join("device");
+        std::fs::write(&path, [0u8; 512]).expect("written");
+        atomos_testkit::mode::set(&path, 0o444).expect("read only");
+        let found = atomos_syscall::fs::open(
+            &path,
+            atomos_syscall::fs::OFlags::PATH | atomos_syscall::fs::OFlags::CLOEXEC,
+            atomos_syscall::fs::Mode::empty(),
+        )
+        .expect("found");
+        let refused = alone(&found, &path).expect_err("not this user's to write");
+        let said = atomos_error::said(refused.as_ref());
+        assert!(
+            said.starts_with(&format!(
+                "cannot open {} to write it, and nothing has been written: ",
+                path.display()
+            )),
+            "{said}"
+        );
+        assert_eq!(std::fs::read(&path).expect("there"), [0u8; 512]);
+    }
+
+    #[test]
+    fn an_esp_admitted_alone_is_held_to_the_sectors_the_kernel_says() {
+        // State transition through the ESP's admission: its numbers the
+        // ones listed, nothing of it mounted, opened alone -- and then
+        // measured, where the kernel says its sectors. A file says none
+        // (ENOTTY): refused, never taken for 512 (decision 0133).
+        let directory = tempfile::tempdir().expect("a directory");
+        let path = directory.path().join("esp");
+        std::fs::write(&path, [0u8; 4096]).expect("written");
+        let found = atomos_syscall::fs::open(
+            &path,
+            atomos_syscall::fs::OFlags::PATH | atomos_syscall::fs::OFlags::CLOEXEC,
+            atomos_syscall::fs::Mode::empty(),
+        )
+        .expect("found");
+        let esp = crate::admission::EspExclusive {
+            disk: Path::new("/dev/sdx"),
+            numbers: (8, 1),
+            mounts: &[],
+        };
+        let refused = esp_alone(&esp, &path, &found, (8, 1)).expect_err("no sectors said");
+        let said = atomos_error::said(refused.as_ref());
+        assert!(
+            said.starts_with(&format!(
+                "cannot ask the kernel how large the sectors of {} are (ioctl, BLKSSZGET), and \
+                 nothing has been written: ",
+                path.display()
+            )),
+            "{said}"
+        );
+    }
+
+    #[test]
+    fn an_image_whose_holes_cannot_be_asked_is_read_never_zeroed_in_its_place() {
+        // Boundary of what the image's filesystem says of its data: neither
+        // where it is nor that there is none -- an error, here a descriptor
+        // that reads nothing (O_PATH). Oracle: a filesystem that cannot say
+        // is taken to hold data there, so nothing it holds is taken for a
+        // hole: the image is read, the read refused, and said as a write cut
+        // short -- the device not zeroed in its place.
+        let directory = tempfile::tempdir().expect("a directory");
+        let image = directory.path().join("disk.raw");
+        std::fs::write(&image, vec![0x11; 2 * 4096]).expect("written");
+        let unreadable = std::fs::File::from(
+            atomos_syscall::fs::open(
+                &image,
+                atomos_syscall::fs::OFlags::PATH | atomos_syscall::fs::OFlags::CLOEXEC,
+                atomos_syscall::fs::Mode::empty(),
+            )
+            .expect("found"),
+        );
+        let device = directory.path().join("device");
+        let said = atomos_error::said(
+            stood_in(&device, 4 * 4096, sector::Size::Bytes4096)
+                .written(
+                    (&image, unreadable),
+                    4 * 4096..4 * 4096,
+                    &atomos_output::Output::new(false),
+                )
+                .expect_err("not read")
+                .as_ref(),
+        );
+        assert!(
+            said.starts_with(&format!(
+                "writing {} to {}: what is there now is neither the old contents nor the image",
+                image.display(),
+                device.display()
+            )),
+            "{said}"
+        );
+        assert!(
+            std::fs::read(&device)
+                .expect("there")
+                .iter()
+                .all(|byte| *byte == 0xee),
+            "nothing zeroed in place of what it holds"
         );
     }
 

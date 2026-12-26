@@ -533,17 +533,34 @@ fn root(ssh: &crate::schema::Ssh) -> Expectation {
     }
 }
 
+/// What `sshd -T` says of a program that could be asked for keys beside the
+/// one file: none, and no account to run one as. No line of the image says
+/// it, and none may: OpenSSH 10.0 keeps `AuthorizedKeysCommand none` as the
+/// command `none` (servconf.c clears the word for other keywords, not this
+/// one), which it then tries to run at every key the file does not hold,
+/// saying an error each time -- as the account named by a fragment read
+/// after it, or for want of one. The one fragment that names a program,
+/// systemd's user database's, the `nss` module takes out of the image
+/// (decision 0317).
+pub const SSH_NO_KEYS_COMMAND: [&str; 2] = [
+    "authorizedkeyscommand none",
+    "authorizedkeyscommanduser none",
+];
+
 /// The server reads its policy as it was written: every line of
 /// [`SSH_POLICY`] in its own reading, `sshd -T` -- the key exchanges,
 /// ciphers and MACs it offers and nothing else among them, keys alone, no
-/// forwarding, the limits on connections that have not logged in.
+/// forwarding, the limits on connections that have not logged in -- and no
+/// program asked for keys ([`SSH_NO_KEYS_COMMAND`]).
 ///
 /// Verifies: STD-SEC-57
 /// Class: P.
 fn policy() -> Expectation {
     let lines: Vec<String> = SSH_POLICY
         .iter()
-        .map(|directive| super::quoted(&directive.reported()))
+        .map(SshDirective::reported)
+        .chain(SSH_NO_KEYS_COMMAND.map(str::to_owned))
+        .map(|line| super::quoted(&line))
         .collect();
     Expectation {
         breaker: first_said(
@@ -588,15 +605,13 @@ fn host_key(config: &Config) -> Vec<Expectation> {
             id: "ssh:host_key_ed25519".to_owned(),
             level: Level::Three,
             origin: Origin::defaulted("ssh"),
-            check: Check::CommandSucceeds {
-                argv: vec![
-                    "sh".to_owned(),
-                    "-c".to_owned(),
-                    format!(
-                        "sshd -T | awk '$1 == \"hostkey\" {{ n++; k = $2 }} \
-                         $1 == \"hostkeyagent\" {{ a = $2 }} \
-                         END {{ exit !(n == 1 && k == \"{SSH_HOST_KEY}\" && \
-                         a == \"{SSH_HOST_KEY_AGENT_SOCKET}\") }}'"
+            // One host key, named to sshd with the agent that holds it.
+            check: Check::SshdReads {
+                read: vec![
+                    ("hostkey".to_owned(), SSH_HOST_KEY.to_owned()),
+                    (
+                        "hostkeyagent".to_owned(),
+                        SSH_HOST_KEY_AGENT_SOCKET.to_owned(),
                     ),
                 ],
             },
@@ -1115,13 +1130,13 @@ fn declared_keys(granted: &crate::schema::SshUser) -> Vec<Expectation> {
 mod tests {
     use super::SshDirective;
 
+    /// Verifies: STD-SEC-57. Technique: partition. Oracle: reference (`sshd -T` of
+    /// OpenSSH 10.0p2).
+    ///
+    /// Class: C. One case for each way sshd reads a directive back -- as
+    /// written, its keyword in lower case, or expanded.
     #[test]
     fn a_directive_is_reported_as_sshd_reads_it_back() {
-        // Verifies: STD-SEC-57
-        // Class: C.
-        // Technique: one case for each way
-        // sshd reads a directive back -- as written, its keyword in lower
-        // case, or expanded (oracle: `sshd -T` of OpenSSH 10.0p2).
         assert_eq!(
             SshDirective::same("MaxAuthTries", "3").reported(),
             "maxauthtries 3"

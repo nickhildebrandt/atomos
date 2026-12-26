@@ -353,6 +353,8 @@ fn notification_server(bus: &Bus) -> Service {
     let next = AtomicU32::new(1);
     Service::start(bus, &[NOTIFICATIONS], move |call| {
         let body = match call.member().map(AsRef::as_ref) {
+            // Ordering: Relaxed -- a sequence that only makes the notification numbers unique;
+            // nothing else is published through it.
             Some("Notify") => vec![next.fetch_add(1, Ordering::Relaxed).into()],
             _ => Vec::new(),
         };

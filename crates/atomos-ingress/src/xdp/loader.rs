@@ -131,6 +131,10 @@ impl Loaded {
                 .map_err(|error| Error::Pin(format!("the map `{}`", map.name), error))?;
         }
         let clients = directory.join(CLIENTS.name);
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the clients' map is pinned writable by the program's group at 0660"
+        )]
         std::fs::set_permissions(&clients, std::fs::Permissions::from_mode(0o660)).map_err(
             |error| {
                 Error::Pins(
@@ -244,6 +248,25 @@ impl Loaded {
         let info = program(&mut self.ebpf)?.info().map_err(Error::Program)?;
         Ok(info.tag())
     }
+}
+
+/// The program the kernel has loaded under the id `id`, by its name and its
+/// tag -- what `ip -details link show` says after `prog/xdp`: none where
+/// the kernel lists none of that id.
+///
+/// # Errors
+///
+/// [`Error::Program`] where the kernel refused to describe a program and
+/// none of that id was described.
+pub fn running(id: u32) -> Result<Option<(String, u64)>, Error> {
+    let found = super::links::first_described(aya::programs::loaded_programs(), |program| {
+        program.id() == id
+    })
+    .map_err(Error::Program)?;
+    Ok(found.map(|program| {
+        let name = program.name_as_str().unwrap_or_default().to_owned();
+        (name, program.tag())
+    }))
 }
 
 /// The object's hash map `name`, of keys `K` and values `V`.

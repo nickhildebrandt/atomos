@@ -626,8 +626,9 @@ fn unshipped(workspace: &Metadata, said: &mut Said) {
 /// `static` on, or `zstd-sys` not asked for `pkg-config` -- read from what
 /// Cargo resolved, so that a feature turned on by a crate in between counts
 /// as much as one in our manifests. The other way a copy arrives, a
-/// library `pkg-config` did not find, each shipped program's
-/// `tests/linked.rs` asks.
+/// library `pkg-config` did not find, the effect stage holds on the bytes a
+/// release ships: every program the release ships needs exactly the shared
+/// objects its crate declares (`atomos_programs::LINKAGE`, REQ-BUILD-15).
 fn debian(tree: &Tree, workspace: &Metadata, said: &mut Said) {
     let mut found = false;
     for node in &workspace.resolve.nodes {
@@ -939,6 +940,7 @@ mod tests {
     use super::{Said, debian, last_error, metadata};
     use crate::run::Outcome;
 
+    /// Verifies: REQ-DEP-6. Technique: partition. Oracle: specification.
     #[test]
     fn a_c_library_compiled_of_its_own_is_found() {
         // Partition: a -sys crate vendored; zstd-sys with and without
@@ -1014,6 +1016,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-DEP-7. Technique: partition. Oracle: specification.
     #[test]
     fn a_tool_that_stopped_is_quoted_by_its_last_error() {
         // Partition: an error line before a help line; no error line; nothing.

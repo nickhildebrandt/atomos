@@ -403,6 +403,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-UPDATE-74. Technique: partition, boundary. Oracle: specification.
     #[test]
     fn a_version_is_of_the_day_it_was_built_on() {
         assert_eq!(day_of("20261213T1200Z"), Some(on("2026-12-13")));
@@ -413,6 +414,7 @@ mod tests {
         assert_eq!(day(Floor { count: 347 }), on("2026-12-13"));
     }
 
+    /// Verifies: REQ-UPDATE-78. Technique: boundary, partition. Oracle: specification.
     #[test]
     fn the_minimum_is_raised_to_the_day_of_the_version_that_runs_and_never_lowered() {
         let today = on("2026-12-14");
@@ -434,6 +436,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-UPDATE-79. Technique: partition. Oracle: specification.
     #[test]
     fn a_version_of_no_day_or_from_the_future_raises_nothing() {
         let today = on("2026-12-14");
@@ -456,6 +459,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-UPDATE-83. Technique: boundary, partition. Oracle: specification.
     #[test]
     fn a_minimum_after_tomorrow_is_ahead_and_not_enforced() {
         let today = on("2026-12-14");
@@ -496,6 +500,8 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-UPDATE-74, REQ-UPDATE-67. Technique: boundary, partition.
+    /// Oracle: specification.
     #[test]
     fn the_version_that_runs_is_held_to_the_minimum_and_the_clock_asked_only_below_it() {
         let today = Clock::Synchronised(on("2026-12-14"));
@@ -556,6 +562,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-UPDATE-75, REQ-UPDATE-74. Technique: partition. Oracle: specification.
     #[test]
     fn below_the_minimum_a_clock_not_set_holds_the_version_below_it() {
         // A counter pumped far ahead, and a version of an earlier day: by a
@@ -611,6 +618,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-UPDATE-88. Technique: boundary, partition. Oracle: specification.
     #[test]
     fn a_version_below_the_last_proven_fails_the_check_with_the_minimum_ahead_or_in_force() {
         // Review 3, minor 6, and decision 0094: a counter pumped ahead
@@ -681,6 +689,8 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-UPDATE-89, REQ-UPDATE-86, REQ-UPDATE-188. Technique: combinatorial, boundary.
+    /// Oracle: specification.
     #[test]
     fn with_the_minimum_ahead_and_no_record_only_a_version_of_the_last_thirty_days_passes() {
         // Decision 0094, amended 2026-12-23: with no record to hold a

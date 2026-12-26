@@ -33,6 +33,8 @@ const SUITES: [(&str, usize); 3] = [
     ("trixie-security.InRelease", 2),
 ];
 
+/// Verifies: REQ-SIGN-16, REQ-SIGN-18. Technique: partition.
+/// Oracle: reference (the signers `gpgv` names).
 #[test]
 fn each_suite_verifies_with_the_signers_gpgv_names() {
     let keyring = debian();
@@ -75,6 +77,8 @@ fn when_detached() -> SystemTime {
     common::moment(1_793_404_800)
 }
 
+/// Verifies: REQ-SIGN-21, REQ-SIGN-16, REQ-SIGN-17. Technique: partition, fault-injection.
+/// Oracle: reference (the signers `gpgv` names).
 #[test]
 fn a_detached_signature_verifies_with_the_signers_gpgv_names_and_nothing_else() {
     let keyring = debian();
@@ -149,6 +153,7 @@ fn dearmoured(armoured: &[u8]) -> Vec<u8> {
     atomos_cryptography::base64::decode(&body).expect("base64")
 }
 
+/// Verifies: REQ-SIGN-21. Technique: partition. Oracle: reference (the signers `gpgv` names).
 #[test]
 fn a_binary_detached_signature_verifies_as_its_armour_does() {
     let keyring = debian();
@@ -183,6 +188,7 @@ fn a_binary_detached_signature_verifies_as_its_armour_does() {
     ));
 }
 
+/// Verifies: REQ-SIGN-17. Technique: fault-injection. Oracle: specification.
 #[test]
 fn a_changed_byte_in_what_was_signed_is_a_forgery() {
     let keyring = debian();
@@ -208,6 +214,8 @@ fn a_changed_byte_in_what_was_signed_is_a_forgery() {
     }
 }
 
+/// Verifies: REQ-SIGN-18. Technique: metamorphic.
+/// Oracle: relation (the text verified as published).
 #[test]
 fn what_the_signature_does_not_cover_does_not_matter_and_is_not_returned() {
     // Spaces and tabs at the ends of lines, and CRLF for LF: the canonical
@@ -225,10 +233,12 @@ fn what_the_signature_does_not_cover_does_not_matter_and_is_not_returned() {
     }
 }
 
+/// Verifies: REQ-SIGN-18. Technique: partition over the header.
+/// Oracle: specification (RFC 9580, 6.2.2.3).
+///
 /// A conformant `Hash:` header is ignored: each signature is checked by the
 /// digest it says it was made with, whatever the header names, and a message
-/// without one is read alike (RFC 9580, 6.2.2.3). Technique: equivalence
-/// partitioning over the header. Oracle: the RFC.
+/// without one is read alike.
 #[test]
 fn a_conformant_hash_header_is_ignored_and_the_signature_s_own_digest_rules() {
     let signer = crafted("test-signer.pgp");
@@ -256,11 +266,13 @@ fn a_conformant_hash_header_is_ignored_and_the_signature_s_own_digest_rules() {
     );
 }
 
+/// Verifies: REQ-SIGN-18. Technique: exhaustive over which of the
+/// fixture's lines are escaped. Oracle: specification (RFC 9580, 7.2) --
+/// the message signed unescaped verifies, with the same text.
+///
 /// Any line of a clear-signed message may be dash-escaped, and is read as
-/// the line it stands for (RFC 9580, 7.2): escaping, then reading, is the
-/// identity. The escaped empty line is the unit tests' of the module. Technique: exhaustive over which of the
-/// fixture's lines are escaped. Oracle: the RFC -- the message signed
-/// unescaped verifies, with the same text.
+/// the line it stands for: escaping, then reading, is the identity. The
+/// escaped empty line is the unit tests' of the module.
 #[test]
 fn every_line_may_be_escaped_and_is_read_as_the_line_it_stands_for() {
     let signer = crafted("test-signer.pgp");
@@ -290,6 +302,7 @@ fn every_line_may_be_escaped_and_is_read_as_the_line_it_stands_for() {
     }
 }
 
+/// Verifies: REQ-SIGN-18. Technique: syntax. Oracle: specification.
 #[test]
 fn nothing_unsigned_may_come_with_it() {
     let keyring = debian();
@@ -308,6 +321,7 @@ fn nothing_unsigned_may_come_with_it() {
     }
 }
 
+/// Verifies: REQ-SIGN-16. Technique: partition. Oracle: specification.
 #[test]
 fn without_a_key_the_image_trusts_nothing_holds() {
     let empty = Keyring::default();
@@ -321,6 +335,8 @@ fn without_a_key_the_image_trusts_nothing_holds() {
     ));
 }
 
+/// Verifies: REQ-SIGN-12, REQ-SIGN-16. Technique: partition.
+/// Oracle: specification (the expiry dates of the keys in Debian's keyring).
 #[test]
 fn a_key_that_has_expired_counts_for_nothing() {
     // The bookworm archive subkey that signed the main suite expires in 2031;
@@ -337,6 +353,7 @@ fn a_key_that_has_expired_counts_for_nothing() {
     ));
 }
 
+/// Verifies: REQ-SIGN-16. Technique: partition. Oracle: specification.
 #[test]
 fn a_signature_made_after_now_is_not_one_yet() {
     let keyring = debian();
@@ -375,6 +392,7 @@ fn made(seconds_later: u64) -> SystemTime {
 const HOUR: u64 = 60 * 60;
 const DAY: u64 = 24 * HOUR;
 
+/// Verifies: REQ-SIGN-12, REQ-SIGN-13. Technique: partition. Oracle: specification.
 #[test]
 fn a_signing_subkey_and_a_signing_primary_are_both_good() {
     let signer = crafted("test-signer.pgp");
@@ -397,6 +415,7 @@ fn a_signing_subkey_and_a_signing_primary_are_both_good() {
     assert_ne!(by_subkey.signers, by_primary.signers, "two keys");
 }
 
+/// Verifies: REQ-SIGN-13. Technique: partition. Oracle: specification.
 #[test]
 fn a_primary_whose_newest_self_signature_does_not_sign_signs_nothing() {
     let certifies = crafted("test-primary-certifies.pgp");
@@ -417,6 +436,7 @@ fn a_primary_whose_newest_self_signature_does_not_sign_signs_nothing() {
     .expect("the subkey");
 }
 
+/// Verifies: REQ-SIGN-22, REQ-SIGN-23. Technique: partition. Oracle: specification.
 #[test]
 fn a_primary_anchored_by_its_pin_signs_whatever_its_own_signatures_say() {
     // Q-283: a key atomos pins by the SHA-256 of its key packet signs with
@@ -471,6 +491,7 @@ fn a_primary_anchored_by_its_pin_signs_whatever_its_own_signatures_say() {
     ));
 }
 
+/// Verifies: REQ-SIGN-22, REQ-SIGN-24. Technique: partition. Oracle: specification.
 #[test]
 fn a_pinned_key_s_revocation_over_sha1_ends_it_as_its_other_signatures_cannot_vouch() {
     // The case pinning exists for: an RSA-3072 key whose self-signatures
@@ -499,6 +520,7 @@ fn a_pinned_key_s_revocation_over_sha1_ends_it_as_its_other_signatures_cannot_vo
     );
 }
 
+/// Verifies: REQ-SIGN-22. Technique: partition. Oracle: specification.
 #[test]
 fn a_pinned_primary_that_revoked_itself_signs_nothing() {
     // The same key, its revocation of itself taken in: anchored or not, it
@@ -526,11 +548,13 @@ fn a_pinned_primary_that_revoked_itself_signs_nothing() {
 
 // --- what a pinned primary binds (decision 0024, amended 2026-12-24) --------
 
-/// Requirement: a signing subkey of a pinned primary signs where it would
+/// Verifies: REQ-SIGN-22. Technique: partition.
+/// Oracle: specification (the unpinned rule's verdict on the same files).
+///
+/// A signing subkey of a pinned primary signs where it would
 /// under the primary unpinned -- its binding by the primary holding, backed
 /// by the subkey, neither of them revoked or expired -- and not otherwise.
-/// Technique: equivalence classes of a subkey's standing, each a key file of
-/// the crafted key's. Oracle: the unpinned rule's verdict on the same files.
+/// The cases: a subkey's standing, each a key file of the crafted key's.
 #[test]
 fn a_pinned_primary_s_subkey_signs_where_its_binding_holds_and_nowhere_else() {
     let pin = crafted("test-signer.pgp").pins().remove(0);
@@ -565,11 +589,14 @@ fn certifier(file: &str) -> Keyring {
     pinned_key(file, &crafted("test-certifier.pgp").pins().remove(0))
 }
 
-/// Requirement: of a pinned primary that only certifies, the subkeys it
+/// Verifies: REQ-SIGN-22, REQ-SIGN-12. Technique: partition, differential.
+/// Oracle: reference (`gpgv` and `sqv`).
+///
+/// Of a pinned primary that only certifies, the subkeys it
 /// bound to sign over SHA-256 and that signed it back sign; one bound over
 /// SHA-1, one whose back-signature is another subkey's, and one that
-/// encrypts sign nothing. Technique: equivalence classes of a binding.
-/// Oracle: the unpinned rule, and `gpgv` and `sqv` -- which differ for the
+/// encrypts sign nothing. The cases: a binding's classes; decided by the
+/// unpinned rule, and by `gpgv` and `sqv` -- which differ for the
 /// binding over SHA-1 alone, the cryptography standard of 2026-12-13
 /// refusing what both still accept.
 #[test]
@@ -629,15 +656,17 @@ fn a_certifying_pinned_primary_s_subkeys_sign_by_a_binding_that_counts() {
     }
 }
 
-/// Requirement: the release keys of OpenSSL, expat and pcre2 -- each a
+/// Verifies: REQ-SIGN-22. Technique: partition.
+/// Oracle: specification (the fingerprint each project publishes for its signing subkey).
+///
+/// The release keys of OpenSSL, expat and pcre2 -- each a
 /// primary that only certifies, signing by a subkey -- pinned as their
 /// recipes pin them, sign their releases by the subkey each project
-/// publishes. Technique: the real keys and the real signatures of OpenSSL
+/// publishes. The cases: the real keys and the real signatures of OpenSSL
 /// 3.5.10, expat 2.11.0 and pcre2 10.50, over bytes that are not the
 /// release: the signer found and trusted, the signature then held to the
 /// bytes (the releases themselves verified on a build VM with `gpgv` and
-/// `sqv`, 2026-12-24, as the corelibs block's evidence). Oracle: the
-/// fingerprint each project publishes for its signing subkey.
+/// `sqv`, 2026-12-24, as the corelibs block's evidence).
 #[test]
 fn openssl_s_expat_s_and_pcre2_s_pinned_keys_sign_by_their_published_subkeys() {
     let openssl = std::fs::read(
@@ -676,6 +705,7 @@ fn openssl_s_expat_s_and_pcre2_s_pinned_keys_sign_by_their_published_subkeys() {
     }
 }
 
+/// Verifies: REQ-SIGN-11. Technique: partition. Oracle: specification.
 #[test]
 fn a_signature_over_sha1_counts_for_nothing() {
     let Err(Error::Unsigned(why)) = verify(
@@ -688,6 +718,7 @@ fn a_signature_over_sha1_counts_for_nothing() {
     assert!(why.contains("too weak"), "{why}");
 }
 
+/// Verifies: REQ-SIGN-12. Technique: partition. Oracle: specification.
 #[test]
 fn a_signature_ends_when_it_says_and_a_subkey_when_its_binding_does() {
     let signer = crafted("test-signer.pgp");
@@ -722,6 +753,7 @@ fn a_signature_ends_when_it_says_and_a_subkey_when_its_binding_does() {
     ));
 }
 
+/// Verifies: REQ-SIGN-12. Technique: partition. Oracle: specification.
 #[test]
 fn a_revoked_subkey_signs_nothing() {
     assert!(matches!(
@@ -734,6 +766,7 @@ fn a_revoked_subkey_signs_nothing() {
     ));
 }
 
+/// Verifies: REQ-SIGN-12. Technique: partition. Oracle: specification.
 #[test]
 fn a_subkey_that_has_not_signed_its_binding_back_signs_nothing() {
     // Without the cross-signature anybody could bind somebody else's subkey to
@@ -748,6 +781,7 @@ fn a_subkey_that_has_not_signed_its_binding_back_signs_nothing() {
     ));
 }
 
+/// Verifies: REQ-SIGN-16. Technique: partition. Oracle: specification.
 #[test]
 fn before_a_key_was_made_it_signs_nothing() {
     assert!(matches!(
@@ -760,6 +794,8 @@ fn before_a_key_was_made_it_signs_nothing() {
     ));
 }
 
+/// Verifies: REQ-SIGN-11. Technique: partition.
+/// Oracle: relation (the verdict and the text of the same message over SHA-256).
 #[test]
 fn signatures_over_sha384_and_sha512_hold_as_one_over_sha256_does() {
     let signer = crafted("test-signer.pgp");
@@ -779,6 +815,7 @@ fn signatures_over_sha384_and_sha512_hold_as_one_over_sha256_does() {
     }
 }
 
+/// Verifies: REQ-SIGN-18. Technique: boundary. Oracle: specification.
 #[test]
 fn a_message_of_no_lines_is_the_empty_text() {
     let verified = verify(
@@ -790,6 +827,7 @@ fn a_message_of_no_lines_is_the_empty_text() {
     assert_eq!(verified.text, "", "not a line of nothing");
 }
 
+/// Verifies: REQ-SIGN-12. Technique: partition. Oracle: specification.
 #[test]
 fn a_revoked_primary_signs_nothing_and_its_subkey_nothing_either() {
     let signed = common::fixture("openpgp", "test-signed.txt");
@@ -907,7 +945,9 @@ fn gpgv(message: &[u8]) -> bool {
         .spawn()
         .expect("gpgv runs");
     let _ = child.stdin.take().expect("stdin").write_all(message);
-    child.wait().expect("gpgv ends").success()
+    atomos_testkit::run::reaped(&mut child, atomos_testkit::timeout::Timeout::Answer)
+        .expect("gpgv ends")
+        .success()
 }
 
 /// Whether `program` -- `gpgv` or `sqv` -- says the clear-signed `message`
@@ -1049,11 +1089,15 @@ fn edit() -> impl proptest::strategy::Strategy<Value = Edit> {
 }
 
 proptest::proptest! {
-    // More than the tier's count: most edits land in text the signature
-    // covers, where every verifier refuses alike; the few that reach the
-    // armour or the signature are what tells the three apart.
-    #![proptest_config(atomos_testkit::properties::with_cases(400))]
+    #![proptest_config(atomos_testkit::properties::with_cases(
+        400,
+        "More than the tier's count: most edits land in text the signature covers, where \
+        every verifier refuses alike; the few that reach the armour or the signature are \
+        what tells the three apart."
+    ))]
 
+    /// Verifies: REQ-SIGN-25, REQ-SIGN-18. Technique: differential, property.
+    /// Oracle: reference (`sqv` and `gpgv`).
     #[test]
     #[ignore = "an oracle: needs sqv and gpgv, and the mechanism stage runs it"]
     fn every_verdict_is_the_one_sqv_and_gpgv_give(
@@ -1087,10 +1131,14 @@ proptest::proptest! {
 }
 
 proptest::proptest! {
-    // More than the tier's count, for the same reason; fewer than above, as
-    // half the cases edit the signature itself, where an edit always counts.
-    #![proptest_config(atomos_testkit::properties::with_cases(300))]
+    #![proptest_config(atomos_testkit::properties::with_cases(
+        300,
+        "More than the tier's count, for the same reason; fewer than above, as half the cases \
+        edit the signature itself, where an edit always counts."
+    ))]
 
+    /// Verifies: REQ-SIGN-25, REQ-SIGN-21. Technique: differential, property.
+    /// Oracle: reference (`sqv` and `gpgv`).
     #[test]
     #[ignore = "an oracle: needs sqv and gpgv, and the mechanism stage runs it"]
     fn every_verdict_on_a_detached_signature_is_the_one_sqv_and_gpgv_give(

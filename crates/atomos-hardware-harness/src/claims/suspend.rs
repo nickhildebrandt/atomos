@@ -892,11 +892,7 @@ mod tests {
         let directory = tempfile::tempdir().expect("a directory");
         let machine = machine(directory.path(), "s2idle [deep]\n");
         // The gates run as a person, whom a read-only file refuses.
-        std::fs::set_permissions(
-            machine.path(MEM_SLEEP),
-            std::os::unix::fs::PermissionsExt::from_mode(0o444),
-        )
-        .expect("read-only");
+        atomos_testkit::mode::set(machine.path(MEM_SLEEP), 0o444).expect("read-only");
         let record = measured(
             &machine,
             &Settings::default(),

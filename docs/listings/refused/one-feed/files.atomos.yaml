@@ -1,0 +1,16 @@
+# files -- a server of the office's lan, on one socket.
+
+target: installation  # installed on the machine's own disks; vm for a virtual machine
+keyboard: us  # the console's layout, for a passphrase typed at boot
+locale: C.UTF-8  # messages and formats; a person's language where people use it
+
+networks:
+  - network: lan
+    socket: pci-0000:03:00.0
+    tagged: false
+
+services:
+  - name: shares
+    command: [/usr/sbin/smbd, --foreground]
+    speaks: [smb]
+    reachable_from: [lan]

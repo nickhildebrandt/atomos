@@ -42,6 +42,9 @@ for module in minix fat; do
 done
 echo "PROBE said $($B dmesg | $B grep -F 'Module minix' | $B tail -n 1 | $B sed 's/^\[[^]]*\] //')"
 echo PROBE done
+# Stopped on the host's word, once it has read every line said before
+# (`Machine::finished_after`).
+read -r _ < /dev/console
 $B poweroff -f
 "#;
 
@@ -82,7 +85,7 @@ fn booted_with(parts: &Parts, at: &std::path::Path, words: &[&str]) -> String {
             ..described(at)
         },
     );
-    let said = plain(&machine.finished(Timeout::Boot.duration()));
+    let said = plain(&machine.finished_after("PROBE done", Timeout::Boot));
     // The whole console, kept in the run's log as its evidence.
     eprintln!("the guest booted with {line}:\n{said}");
     assert!(

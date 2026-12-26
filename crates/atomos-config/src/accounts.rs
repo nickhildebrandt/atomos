@@ -211,6 +211,13 @@ pub const SCANNER: Own = Own {
     module: "desktop",
 };
 
+/// The print service, on a machine that prints (decision 0249): its spool
+/// and the directory root hands it are its own.
+pub const PRINTD: Own = Own {
+    name: crate::printing::PRINTD_ACCOUNT,
+    module: "printing",
+};
+
 /// Every service account atomos's own modules make under a fixed name, and
 /// nothing else: the account module makes one of atomos's own from an
 /// entry of this list alone (`atomos_modules::account::Account::service`),
@@ -239,6 +246,7 @@ pub const ATOMOS: &[Own] = &[
     SEARCH_FEED,
     DRAWING,
     SCANNER,
+    PRINTD,
     SIGNER,
 ];
 

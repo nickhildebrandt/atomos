@@ -26,11 +26,11 @@ mod montgomery;
 mod passphrase;
 
 use atomos_openssl::bn::BigNum;
-use atomos_openssl::ec::{EcGroup, EcKey};
+use atomos_openssl::ec::EcGroup;
 use atomos_openssl::hash::MessageDigest;
 use atomos_openssl::nid::Nid;
 use atomos_openssl::pkey::{HasPublic, Id, PKey, PKeyRef, Private, Public};
-use atomos_openssl::rsa::{self, Padding};
+use atomos_openssl::rsa::Padding;
 use atomos_openssl::sign::{Signer, Verifier};
 use atomos_secret::Zeroize as _;
 use atomos_secret::{SecretBox, SecretString};
@@ -106,15 +106,11 @@ const EXPONENT: [u8; 3] = [1, 0, 1];
 fn kind_of<T: HasPublic>(key: &PKeyRef<T>) -> Option<Kind> {
     match key.id() {
         Id::ED25519 => Some(Kind::Ed25519),
-        Id::EC => key
-            .ec_key()
-            .ok()
-            .filter(|ec| ec.group().curve_name() == Some(Nid::SECP384R1))
-            .map(|_| Kind::EcdsaP384),
+        Id::EC => (key.ec_curve() == Some(Nid::SECP384R1)).then_some(Kind::EcdsaP384),
         Id::RSA => key
-            .rsa()
+            .rsa_public_exponent()
             .ok()
-            .filter(|rsa| rsa.public_exponent().to_vec() == EXPONENT)
+            .filter(|exponent| exponent.to_vec() == EXPONENT)
             .and_then(|_| RsaBits::of(key.bits()))
             .map(Kind::Rsa),
         _ => None,
@@ -146,10 +142,11 @@ impl PrivateKey {
     pub fn generate(kind: Kind) -> Result<Self, Refused> {
         let key = match kind {
             Kind::Ed25519 => PKey::generate_ed25519()?,
-            Kind::EcdsaP384 => PKey::from_ec_key(EcKey::generate(&*EcGroup::from_curve_name(
-                Nid::SECP384R1,
-            )?)?)?,
-            Kind::Rsa(bits) => PKey::from_rsa(rsa::Rsa::generate(bits.bits())?)?,
+            Kind::EcdsaP384 => {
+                let group = EcGroup::from_curve_name(Nid::SECP384R1)?;
+                PKey::generate_ec(&group)?
+            }
+            Kind::Rsa(bits) => PKey::generate_rsa(bits.bits())?,
         };
         Ok(Self { key })
     }
@@ -356,9 +353,8 @@ impl PublicKey {
     /// [`Refused`] where OpenSSL would not make one of the two.
     pub fn rsa(modulus: &[u8], exponent: &[u8]) -> Result<Self, Refused> {
         let (modulus, exponent) = (BigNum::from_slice(modulus)?, BigNum::from_slice(exponent)?);
-        let rsa = rsa::Rsa::from_public_components(modulus, exponent)?;
         Ok(Self {
-            key: PKey::from_rsa(rsa)?,
+            key: PKey::public_key_from_rsa_components(&modulus, &exponent)?,
         })
     }
 
@@ -366,8 +362,9 @@ impl PublicKey {
     /// of an RSA key; `None` for a key of another kind.
     #[must_use]
     pub fn rsa_components(&self) -> Option<(Vec<u8>, Vec<u8>)> {
-        let rsa = self.key.rsa().ok()?;
-        Some((rsa.modulus().to_vec(), rsa.public_exponent().to_vec()))
+        let modulus = self.key.rsa_modulus().ok()?;
+        let exponent = self.key.rsa_public_exponent().ok()?;
+        Some((modulus.to_vec(), exponent.to_vec()))
     }
 
     /// What the key is, where the policy names its kind.

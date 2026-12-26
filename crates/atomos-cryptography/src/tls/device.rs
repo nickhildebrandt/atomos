@@ -40,7 +40,7 @@ use std::io::{Read, Write};
 use std::str::FromStr;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use atomos_openssl::ssl::{SslConnector, SslVerifyMode, SslVersion};
+use atomos_openssl::ssl::{SslConnector, SslVerifyMode};
 use atomos_openssl::x509::X509StoreContextRef;
 use atomos_openssl::x509::store::X509StoreBuilder;
 
@@ -104,7 +104,7 @@ impl fmt::Display for Fingerprint {
         write!(
             formatter,
             "SHA256:{}",
-            crate::base64::encode(&self.0).trim_end_matches('=')
+            crate::base64::encode_unpadded(&self.0)
         )
     }
 }
@@ -127,19 +127,12 @@ impl FromStr for Fingerprint {
     fn from_str(text: &str) -> Result<Self, Self::Err> {
         let refused = || Unfingerprinted(text.to_owned());
         let digits = text.strip_prefix("SHA256:").ok_or_else(refused)?;
-        if digits.len() != 43 {
-            return Err(refused());
-        }
-        let bytes = crate::base64::decode(&format!("{digits}=")).map_err(|_| refused())?;
+        // The canonical unpadded base64 of 32 bytes alone: of the four
+        // writings of the last character, the reader takes the one this type
+        // writes.
+        let bytes = crate::base64::decode_unpadded(digits).map_err(|_| refused())?;
         let digest: [u8; 32] = bytes.try_into().map_err(|_| refused())?;
-        // Base64 has four writings of the last character for the same 32
-        // bytes; only the one this type writes is its fingerprint.
-        let fingerprint = Self(digest);
-        if fingerprint.to_string() == text {
-            Ok(fingerprint)
-        } else {
-            Err(refused())
-        }
+        Ok(Self(digest))
     }
 }
 
@@ -168,13 +161,11 @@ impl Device {
     ///
     /// [`Error::Unmade`] where OpenSSL would not make it.
     pub fn new() -> Result<Self, Error> {
+        // TLS 1.3 alone, as every client's builder is, outward as the
+        // standard asks (O10): TLS 1.2 to a scanner is an exception the
+        // configuration declares for a named peer (DQ-14), never a client's
+        // default.
         let mut builder = builder(None)?;
-        // TLS 1.3 alone, outward as the standard asks (O10): TLS 1.2 to a
-        // scanner is an exception the configuration declares for a named
-        // peer (DQ-14), never a client's default.
-        builder
-            .set_min_proto_version(Some(SslVersion::TLS1_3))
-            .map_err(unmade)?;
         // No authority is trusted: a device is taken by its key alone.
         builder.set_cert_store(X509StoreBuilder::new().map_err(unmade)?.build());
         Ok(Self {
@@ -266,6 +257,7 @@ mod tests {
     use std::thread::JoinHandle;
 
     use atomos_openssl::x509::X509;
+    use atomos_testkit::port::Port;
     use atomos_testkit::timeout::Timeout;
 
     use super::super::{Error, Server, Uninterrupted};
@@ -279,7 +271,7 @@ mod tests {
     /// the thread that ends with the connection.
     fn device(server: Server) -> (u16, JoinHandle<()>) {
         let listener = TcpListener::bind("127.0.0.1:0").expect("a port");
-        let port = listener.local_addr().expect("its address").port();
+        let port = Port::of_listener(&listener).expect("its port").number();
         let thread = std::thread::spawn(move || {
             let (socket, _) = listener.accept().expect("a connection");
             let socket = Uninterrupted::new(socket, Timeout::Answer.duration());
@@ -392,7 +384,8 @@ mod tests {
     #[test]
     fn a_peer_that_speaks_no_tls_fails_the_handshake() {
         let listener = TcpListener::bind("127.0.0.1:0").expect("a port");
-        let port = listener.local_addr().expect("its address").port();
+        let bound = Port::of_listener(&listener).expect("its port");
+        let port = bound.number();
         let thread = std::thread::spawn(move || {
             let (mut socket, _) = listener.accept().expect("a connection");
             let _ = socket.write_all(b"HTTP/1.1 400 Bad Request\r\n\r\n");
@@ -406,13 +399,12 @@ mod tests {
 
     /// A key of P-256.
     fn key() -> atomos_openssl::pkey::PKey<atomos_openssl::pkey::Private> {
-        atomos_openssl::ec::EcKey::generate(
+        atomos_openssl::pkey::PKey::generate_ec(
             &atomos_openssl::ec::EcGroup::from_curve_name(
                 atomos_openssl::nid::Nid::X9_62_PRIME256V1,
             )
             .expect("P-256"),
         )
-        .and_then(atomos_openssl::pkey::PKey::from_ec_key)
         .expect("a key")
     }
 
@@ -466,7 +458,7 @@ mod tests {
     /// client that completes a handshake: its port, and whether it did.
     fn accepting(acceptor: atomos_openssl::ssl::SslAcceptor) -> (u16, JoinHandle<bool>) {
         let listener = TcpListener::bind("127.0.0.1:0").expect("a port");
-        let port = listener.local_addr().expect("its address").port();
+        let port = Port::of_listener(&listener).expect("its port").number();
         let thread = std::thread::spawn(move || {
             let (socket, _) = listener.accept().expect("a connection");
             let socket = Uninterrupted::new(socket, Timeout::Answer.duration());
@@ -500,7 +492,7 @@ mod tests {
             .set_max_proto_version(Some(SslVersion::TLS1_2))
             .expect("TLS 1.2 at most");
         acceptor
-            .set_cipher_list(crate::policy::TLS_CLIENT.tls12_suites)
+            .set_cipher_list("ECDHE+AESGCM:ECDHE+CHACHA20")
             .expect("ECDHE alone");
         let (port, thread) = accepting(acceptor.build());
         // Confirmed or not, the handshake fails before any key is judged.

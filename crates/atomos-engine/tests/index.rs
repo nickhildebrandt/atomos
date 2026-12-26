@@ -49,6 +49,7 @@ fn served(url: &str) -> Result<Vec<u8>, atomos_engine::upstream::Unfetched> {
     }
 }
 
+/// Verifies: REQ-SIGN-27, REQ-SIGN-28. Technique: partition. Oracle: specification.
 #[test]
 fn an_index_fetched_by_its_hash_names_each_packages_checksum_and_file() {
     let catalogue = index::read(&[named()], &Cache::none(), &served)
@@ -68,6 +69,7 @@ fn an_index_fetched_by_its_hash_names_each_packages_checksum_and_file() {
     assert!(catalogue.names("base-files"));
 }
 
+/// Verifies: REQ-SIGN-27. Technique: fault-injection, partition. Oracle: specification.
 #[test]
 fn an_index_that_is_not_what_its_release_file_names_is_not_read() {
     // A byte changed in transit, or a mirror serving another file under the
@@ -136,7 +138,7 @@ fn an_index_read_once_is_read_from_the_store_after() {
     let nothing = |url: &str| -> Result<Vec<u8>, atomos_engine::upstream::Unfetched> {
         panic!("fetched again: {url}")
     };
-    // Requirement: decision 0091, what a build is made of is its root's
+    // Decision 0091: what a build is made of is its root's
     // and used when it is. Technique: state transition, a warm read by a
     // build of its own. Oracle: the index the table was read from is in
     // that build's usage, and marked used now.
@@ -161,7 +163,7 @@ fn an_index_read_once_is_read_from_the_store_after() {
         .and_then(|found| found.modified())
         .expect("a time");
     assert!(marked > long_ago, "used now");
-    // Requirement: Q-307. Technique: state transition, warm to fresh.
+    // Q-307. Technique: state transition, warm to fresh.
     // Oracle: a fresh build reads the index again, from the xz form the
     // cache keeps under the hash its release file names, fetching nothing.
     let (fresh, _) =
@@ -171,7 +173,6 @@ fn an_index_read_once_is_read_from_the_store_after() {
 
 #[test]
 fn an_index_the_store_cannot_keep_is_read_all_the_same_and_said() {
-    use std::os::unix::fs::PermissionsExt as _;
     let temporary = tempfile::Builder::new()
         .prefix("atomos-index-unkept-")
         .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
@@ -183,8 +184,7 @@ fn an_index_the_store_cannot_keep_is_read_all_the_same_and_said() {
     let shut = |mode: u32| {
         for entry in std::fs::read_dir(directory).expect("the cache's directories") {
             let path = entry.expect("an entry").path();
-            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(mode))
-                .expect("its mode");
+            atomos_testkit::mode::set(&path, mode).expect("its mode");
         }
     };
     shut(0o555);
@@ -570,7 +570,7 @@ fn the_sbom_is_cyclonedx_with_the_image_and_every_package_in_it() {
 
 #[test]
 fn the_tooling_taken_out_forms_the_image_and_is_no_component_of_it() {
-    // Requirement: the bill names what the finished image holds (decision
+    // The bill names what the finished image holds (decision
     // 0162); the tooling taken out of it (decision 0064) is what formed
     // it, CycloneDX's `formulation`. Technique: exhaustive enumeration of
     // every choice of the tooling taken out, among them one named like the
@@ -643,7 +643,7 @@ fn the_tooling_taken_out_forms_the_image_and_is_no_component_of_it() {
 
 #[test]
 fn every_thing_atomos_laid_is_a_component_of_its_hash_supplied_by_atomos_with_its_crates() {
-    // Requirement: every program and tree atomos places itself is a
+    // Every program and tree atomos places itself is a
     // component -- its name, the atomos version and commit (decision 0068),
     // the SHA-256 of the bytes laid, and the crates it is built from as
     // nested components of `pkg:cargo` package URLs, as the list handed
@@ -753,7 +753,7 @@ fn every_thing_atomos_laid_is_a_component_of_its_hash_supplied_by_atomos_with_it
 
 #[test]
 fn the_object_and_the_trees_atomos_laid_are_components_of_the_image_too() {
-    // Requirement: the XDP object and every tree atomos places are
+    // The XDP object and every tree atomos places are
     // components of the image, by their hashes (roadmap M4.102).
     // Technique: an example of each kind. Oracle: the record.
     let mut record = record();

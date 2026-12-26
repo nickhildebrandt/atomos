@@ -26,6 +26,8 @@ thiserror = { workspace = true }
 atomos-error = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51).
+# The mode a test gives a directory nothing may be removed from,
+# atomos_testkit::mode (§5d rule 36).
 atomos-testkit = { workspace = true }
 proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision

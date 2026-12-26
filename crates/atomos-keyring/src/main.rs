@@ -60,6 +60,7 @@ use atomos_keyring::credentials::{self, TABLES};
 use atomos_keyring::periods::Periods;
 use atomos_keyring::runtime::{self, Kept, MARKS, Place};
 use atomos_keyring::secrets::{self, TABLE};
+use atomos_keyring::serving::Serving;
 use atomos_keyring::{
     PROCESSES, VAULT, early, give, issue, keep, networkmanager, say, sealed, watch,
 };
@@ -93,8 +94,8 @@ enum Failure {
     )]
     Way(String),
     /// The image carries no vault, or one that cannot be read.
-    #[error("the vault at {VAULT} cannot be read")]
-    Unreadable(#[source] std::io::Error),
+    #[error("the vault at {} cannot be read", .0.display())]
+    Unreadable(PathBuf, #[source] std::io::Error),
     /// The hypervisor's credential gave no passphrase.
     #[error(transparent)]
     Credential(#[from] hypervisor::Missing),
@@ -116,27 +117,35 @@ enum Failure {
     /// The vault refused.
     #[error("the vault does not open")]
     Vault(#[from] atomos_vault::Error),
+    /// The kernel made no timer for the watch over what the keyring
+    /// issued.
+    #[error("the watch over the certificates the keyring issues has no timer")]
+    Watch(#[source] std::io::Error),
     /// The table of NetworkManager's secrets cannot be read.
-    #[error("the table at {TABLE} cannot be read")]
-    Table(#[source] std::io::Error),
+    #[error("the table at {} cannot be read", .0.display())]
+    Table(PathBuf, #[source] std::io::Error),
     /// Nor read as one.
     #[error(transparent)]
     Malformed(#[from] secrets::Malformed),
     /// It names an entry the vault does not hold, which the build checked.
-    #[error("the table at {TABLE} names {0}, which the vault does not hold")]
-    NotHeld(String),
+    #[error(
+        "the table at {table} names {entry}, which the vault does not hold",
+        table = .0.display(),
+        entry = .1
+    )]
+    NotHeld(PathBuf, String),
     /// The runtime vault did not open, or could not be made.
     #[error(transparent)]
     Runtime(#[from] runtime::Failure),
-    /// A table of credentials cannot be read.
-    #[error("the tables at {TABLES} cannot be read")]
-    Tables(#[source] std::io::Error),
+    /// A table of credentials, or their directory, cannot be read.
+    #[error("the tables at {} cannot be read", .0.display())]
+    Tables(PathBuf, #[source] std::io::Error),
     /// Nor read as one.
     #[error("a table at {TABLES}")]
     Credentials(#[from] credentials::Malformed),
     /// A socket could not be made.
-    #[error("the socket at {0} cannot be made")]
-    Socket(&'static str, #[source] std::io::Error),
+    #[error("the socket at {} cannot be made", .0.display())]
+    Socket(PathBuf, #[source] std::io::Error),
     /// The early key the pool keeps cannot be read.
     #[error("the early key at {0} cannot be read")]
     Sealed(String, #[source] std::io::Error),
@@ -168,11 +177,14 @@ fn main() -> ExitCode {
     {
         return early_at_boot(way, Path::new(sealed), &mut systemd);
     }
+    let credentials = atomos_secret::credential::directory();
     let runtime = arguments.get(1).map(PathBuf::from);
-    let held = open(arguments.first().map(String::as_str), &mut systemd)
-        .and_then(|(vault, entries)| answer(vault, entries, runtime.as_deref(), &mut systemd))
-        .and_then(|(vault, status)| hold(&vault, &status, &mut systemd));
-    let Err(failure) = held;
+    let Err(failure) = keyring(
+        arguments.first().map(String::as_str),
+        runtime.as_deref(),
+        &Machine::running(credentials.as_deref()),
+        &mut systemd,
+    );
     // To the console as well as the journal, as the unit sets it up: this is
     // the reason the machine stops, and the journal has it as critical.
     say!(Priority::Critical, "{}", atomos_error::said(&failure));
@@ -238,22 +250,95 @@ fn hand_over(socket: &Path, entry: &str, file: &Path) -> ExitCode {
     }
 }
 
-/// Opens the vault the way `way` names: the vault, and how many entries it
-/// holds.
-fn open(way: Option<&str>, systemd: &mut dyn Supervisor) -> Result<(Vault, usize), Failure> {
+/// The machine the keyring runs on, as the keyring reaches it: where the
+/// vault is and what opens it, where a person is asked, how a pool is told,
+/// where its tables are read, its marks kept and its sockets made, where the
+/// processes are read and the user systemd asks as.
+struct Machine<'a> {
+    /// The vault the image carries: [`VAULT`].
+    vault: &'a Path,
+    /// What opens it, each way.
+    ways: Ways<'a>,
+    /// Where the password agents look for questions: [`ask::QUESTIONS`].
+    questions: &'a Path,
+    /// Where their answer comes to: [`PRIVATE`].
+    private: &'a Path,
+    /// Whether a directory is on a pool: [`on_a_pool`].
+    pooled: fn(&Path) -> bool,
+    /// Where each entry the runtime vault holds is marked: [`MARKS`].
+    marks: &'a Path,
+    /// The tables of credentials: [`TABLES`].
+    tables: &'a Path,
+    /// Where systemd asks for a unit's credential: [`give::SOCKET`].
+    give: &'a Path,
+    /// Where a unit hands something over to keep: [`keep::SOCKET`].
+    keep: &'a Path,
+    /// Where the kernel shows the processes: [`PROCESSES`].
+    processes: &'a Path,
+    /// The user systemd asks for a unit's credential as: [`give::ROOT`].
+    user: u32,
+    /// The table of NetworkManager's secrets: [`TABLE`].
+    table: &'a Path,
+}
+
+impl<'a> Machine<'a> {
+    /// As the image's units have it, the hypervisor's credential in
+    /// `credentials` where systemd gave the unit any.
+    fn running(credentials: Option<&'a Path>) -> Self {
+        Self {
+            vault: Path::new(VAULT),
+            ways: Ways {
+                credentials,
+                early: Path::new(early::SOCKET),
+                tpm: Tpm::running(),
+            },
+            questions: Path::new(ask::QUESTIONS),
+            private: Path::new(PRIVATE),
+            pooled: on_a_pool,
+            marks: Path::new(MARKS),
+            tables: Path::new(TABLES),
+            give: Path::new(give::SOCKET),
+            keep: Path::new(keep::SOCKET),
+            processes: Path::new(PROCESSES),
+            user: give::ROOT,
+            table: Path::new(TABLE),
+        }
+    }
+}
+
+/// The keyring on `machine`: its vault opened the way `way` names, the
+/// runtime vault kept in `runtime` where that is on a pool, their entries
+/// answered for, and the vault held until systemd stops the keyring -- or
+/// why not.
+fn keyring(
+    way: Option<&str>,
+    runtime: Option<&Path>,
+    machine: &Machine<'_>,
+    systemd: &mut dyn Supervisor,
+) -> Result<Infallible, Failure> {
+    let (vault, entries) = open(way, machine, systemd)?;
+    let place = place(runtime, machine.pooled);
+    let answering = answer(vault, entries, place, machine, systemd)?;
+    // Where it stops, its sockets stop first, as it is let go.
+    hold(&answering.vault, &answering.open, machine.table, systemd)
+}
+
+/// Opens the vault on `machine` the way `way` names: the vault, and how many
+/// entries it holds.
+fn open(
+    way: Option<&str>,
+    machine: &Machine<'_>,
+    systemd: &mut dyn Supervisor,
+) -> Result<(Vault, usize), Failure> {
     let systemd = std::cell::RefCell::new(systemd);
     let status = |status: &str| systemd.borrow_mut().tell(&format!("STATUS={status}"));
-    let written = std::fs::read_to_string(VAULT).map_err(Failure::Unreadable)?;
-    let credentials = atomos_secret::credential::directory();
+    let written = std::fs::read_to_string(machine.vault)
+        .map_err(|error| Failure::Unreadable(machine.vault.to_owned(), error))?;
     let vault = opened_by(
         way,
         &written,
-        &Ways {
-            credentials: credentials.as_deref(),
-            early: Path::new(early::SOCKET),
-            tpm: Tpm::running(),
-        },
-        || asked(Path::new(ask::QUESTIONS), Path::new(PRIVATE)),
+        &machine.ways,
+        || asked(machine.questions, machine.private),
         &status,
     )?;
     let entries = Vault::names(&written).map_or_default(|names| names.len());
@@ -436,13 +521,16 @@ fn early_at_boot(way: &str, sealed: &Path, systemd: &mut dyn Supervisor) -> Exit
         (way, sealed, Path::new(VAULT), Path::new(sealed::OPENED)),
         systemd,
         credentials.as_deref(),
+        (Path::new(ask::QUESTIONS), Path::new(EARLY_PRIVATE)),
         (Path::new(early::SOCKET), until),
     )
 }
 
 /// The early unit (Q-399): opens the early key sealed at `sealed` the way
 /// `way` names -- the hypervisor's credential in `credentials`, or a person
-/// asked -- or, where the pool keeps none yet, makes it beside the vault
+/// asked through the password agents watching `questions`, the answer
+/// coming to a socket in `private` -- or, where the pool keeps none yet,
+/// makes it beside the vault
 /// carried at `carried` (Q-370); gives it, sealed, and the passphrase each
 /// once at `socket`, and ends, by `until` at the latest; or says why not,
 /// and fails, which stops the machine as a vault that does not open does.
@@ -450,10 +538,11 @@ fn early_unlocked(
     (way, sealed, carried, opened): (&str, &Path, &Path, &Path),
     systemd: &mut dyn Supervisor,
     credentials: Option<&Path>,
+    (questions, private): (&Path, &Path),
     (socket, until): (&Path, std::time::Instant),
 ) -> ExitCode {
     let given = early_giving((way, sealed, carried), (credentials, opened), || {
-        asked(Path::new(ask::QUESTIONS), Path::new(EARLY_PRIVATE))
+        asked(questions, private)
     })
     .and_then(|giving| early_given(giving, socket, systemd, until));
     match given {
@@ -486,7 +575,10 @@ fn early_giving(
     } else {
         None
     };
-    let written = || std::fs::read_to_string(carried).map_err(Failure::Unreadable);
+    let written = || {
+        std::fs::read_to_string(carried)
+            .map_err(|error| Failure::Unreadable(carried.to_owned(), error))
+    };
     let (key, passphrase, sealed) = match (way, from_the_tpm, kept) {
         // Opened by the TPM: the keyring reads it there itself.
         ("tpm", Some(passphrase), Some(kept)) => {
@@ -540,28 +632,41 @@ fn early_given(
     until: std::time::Instant,
 ) -> Result<(), Failure> {
     let listener =
-        UnixListener::bind(socket).map_err(|error| Failure::Socket(early::SOCKET, error))?;
+        UnixListener::bind(socket).map_err(|error| Failure::Socket(socket.to_owned(), error))?;
     systemd.tell("READY=1\nSTATUS=The early key is open, and given to the unit that loads it");
     early::serve(&listener, giving, until).map_err(Failure::Giving)
 }
 
-/// Opens the machine's runtime vault in `runtime` -- or in memory, where
-/// there is none -- and makes the sockets that give and keep its entries,
-/// then says it is ready: the vault, and what the keyring's status says now.
+/// The keyring answering for its vault: its sockets that give and keep,
+/// each stopped, and waited for, when this is let go.
+struct Answering {
+    /// The vault it answers for.
+    vault: Arc<Vault>,
+    /// What the keyring's status says.
+    open: String,
+    /// The socket that gives.
+    _giving: Serving,
+    /// The socket that keeps.
+    _keeping: Serving,
+}
+
+/// Opens the machine's runtime vault at `place` and makes the sockets on
+/// `machine` that give and keep its entries, then says it is ready: what
+/// answers, the vault and what the keyring's status says now among it.
 fn answer(
     vault: Vault,
     entries: usize,
-    runtime: Option<&Path>,
+    place: Place,
+    machine: &Machine<'_>,
     systemd: &mut dyn Supervisor,
-) -> Result<(Arc<Vault>, String), Failure> {
-    let place = place(runtime, on_a_pool);
+) -> Result<Answering, Failure> {
     let mut kept = Kept::open(
         place,
         vault.runtime_key()?,
         &vault,
-        Some(PathBuf::from(MARKS)),
+        Some(machine.marks.to_owned()),
     )?;
-    let table = tables(Path::new(TABLES))?;
+    let table = tables(machine.tables)?;
     let open = match kept.place() {
         Place::File(_) => format!(
             "The vault is open, {entries} entries, and {} kept on this machine",
@@ -583,36 +688,46 @@ fn answer(
     let watching = issued.watched();
     let vault = Arc::new(vault);
     let kept = Arc::new(Mutex::new(kept));
-    let giving =
-        UnixListener::bind(give::SOCKET).map_err(|error| Failure::Socket(give::SOCKET, error))?;
-    let keeping =
-        UnixListener::bind(keep::SOCKET).map_err(|error| Failure::Socket(keep::SOCKET, error))?;
+    let giving = UnixListener::bind(machine.give)
+        .map_err(|error| Failure::Socket(machine.give.to_owned(), error))?;
+    let keeping = UnixListener::bind(machine.keep)
+        .map_err(|error| Failure::Socket(machine.keep.to_owned(), error))?;
     let issued = Arc::new(RwLock::new(issued));
     let giver = give::Giver {
         table: table.clone(),
         vault: Arc::clone(&vault),
         kept: Arc::clone(&kept),
         issued: Arc::clone(&issued),
-        user: give::ROOT,
-        processes: PathBuf::from(PROCESSES),
+        user: machine.user,
+        processes: machine.processes.to_owned(),
     };
     // It looks at once, so that a root about to end is said at every boot.
+    // Its timers made before it serves, as everything it starts on: a
+    // keyring that could not keep watch does not start.
     if watching {
         let watch = watch::Watch::new(table.clone(), Arc::clone(&vault), issued, None)
             .keeping(periods)
             .kept_in(Arc::clone(&kept));
-        std::thread::spawn(move || watch::keep(watch));
+        watch::begun(watch).map_err(|errno| Failure::Watch(errno.into()))?;
     }
     let keeper = keep::Keeper {
         table,
         vault: Arc::clone(&vault),
         kept,
-        processes: PathBuf::from(PROCESSES),
+        processes: machine.processes.to_owned(),
     };
-    std::thread::spawn(move || give::serve(&giving, &giver));
-    std::thread::spawn(move || keep::serve(&keeping, &keeper));
-    systemd.tell(&format!("READY=1\nSTATUS={open}"));
-    Ok((vault, open))
+    let answering = Answering {
+        vault,
+        _giving: Serving::on(giving, move |listener, stop| {
+            give::serve(listener, &giver, stop);
+        }),
+        _keeping: Serving::on(keeping, move |listener, stop| {
+            keep::serve(listener, &keeper, stop);
+        }),
+        open,
+    };
+    systemd.tell(&format!("READY=1\nSTATUS={}", answering.open));
+    Ok(answering)
 }
 
 /// Where the runtime vault is kept: in `runtime`, where that is on a pool
@@ -645,44 +760,37 @@ fn on_a_pool(directory: &Path) -> bool {
 /// the order of its name; none where there are none.
 fn tables(directory: &Path) -> Result<credentials::Table, Failure> {
     let mut table = credentials::Table::default();
+    let unread = |error| Failure::Tables(directory.to_owned(), error);
     let mut files: Vec<PathBuf> = match std::fs::read_dir(directory) {
         Ok(files) => files
             .map(|file| file.map(|file| file.path()))
             .collect::<Result<_, _>>()
-            .map_err(Failure::Tables)?,
+            .map_err(unread)?,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Vec::new(),
-        Err(error) => return Err(Failure::Tables(error)),
+        Err(error) => return Err(unread(error)),
     };
     files.sort();
     for file in files {
-        let text = std::fs::read_to_string(&file).map_err(Failure::Tables)?;
+        let text =
+            std::fs::read_to_string(&file).map_err(|error| Failure::Tables(file.clone(), error))?;
         table.read(&file.display().to_string(), &text)?;
     }
     Ok(table)
 }
 
 /// Holds the open vault until systemd stops the keyring, answering
-/// NetworkManager for the secrets the table beside its profiles names for as
-/// long as the system bus is there -- or, where there is no table, nobody.
-/// An agent that ended is warned of once, with what answers NetworkManager
-/// again: the machine started anew, whose keyring opens the vault as at
-/// every boot. What gives and keeps answers on.
+/// NetworkManager for the secrets the table at `table` beside its profiles
+/// names for as long as the system bus is there -- or, where there is no
+/// table, nobody. An agent that ended is warned of once, with what answers
+/// NetworkManager again: the machine started anew, whose keyring opens the
+/// vault as at every boot. What gives and keeps answers on.
 fn hold(
     vault: &Arc<Vault>,
     open: &str,
+    table: &Path,
     systemd: &mut dyn Supervisor,
 ) -> Result<Infallible, Failure> {
-    let table = match std::fs::read_to_string(TABLE) {
-        Ok(text) => secrets::read(&text)?,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => secrets::Table::new(),
-        Err(error) => return Err(Failure::Table(error)),
-    };
-    if let Some(missing) = table
-        .values()
-        .find(|secret| vault.get(&secret.entry).is_err())
-    {
-        return Err(Failure::NotHeld(missing.entry.clone()));
-    }
+    let table = secrets_held(table, vault)?;
     if !table.is_empty() {
         networkmanager::agent(
             None,
@@ -696,6 +804,23 @@ fn hold(
     loop {
         std::thread::park();
     }
+}
+
+/// The table of NetworkManager's secrets at `path`, every entry it names one
+/// `vault` holds: an empty one where there is no table.
+fn secrets_held(path: &Path, vault: &Vault) -> Result<secrets::Table, Failure> {
+    let table = match std::fs::read_to_string(path) {
+        Ok(text) => secrets::read(&text)?,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => secrets::Table::new(),
+        Err(error) => return Err(Failure::Table(path.to_owned(), error)),
+    };
+    if let Some(missing) = table
+        .values()
+        .find(|secret| vault.get(&secret.entry).is_err())
+    {
+        return Err(Failure::NotHeld(path.to_owned(), missing.entry.clone()));
+    }
+    Ok(table)
 }
 
 #[cfg(test)]
@@ -713,8 +838,9 @@ mod tests {
     use atomos_vault::{EarlyKey, Vault};
 
     use super::{
-        ASKED, Cost, Failure, Systemd, Tpm, Ways, asked, by_passphrase, early_at_boot, early_given,
-        early_giving, early_unlocked, hand_over, opened_by, place, tables,
+        ASKED, Cost, Failure, Machine, Systemd, Tpm, Ways, answer, asked, by_passphrase,
+        early_at_boot, early_given, early_giving, early_unlocked, hand_over, on_a_pool, opened_by,
+        place, secrets_held, tables,
     };
 
     /// A directory of the test's own, shallow (§5d rule 31): the program's
@@ -725,7 +851,7 @@ mod tests {
 
     /// A keyring at `socket` that answers one hand-over with `answer`, and
     /// gives back what it was handed.
-    fn keyring(socket: &Path, answer: &'static str) -> std::thread::JoinHandle<Vec<u8>> {
+    fn keyring_answering(socket: &Path, answer: &'static str) -> std::thread::JoinHandle<Vec<u8>> {
         let listener = UnixListener::bind(socket).expect("a socket");
         std::thread::spawn(move || {
             let (mut stream, _) = listener.accept().expect("a hand-over");
@@ -744,40 +870,39 @@ mod tests {
         (file, public)
     }
 
+    /// Verifies: REQ-VAULT-253. Technique: partition. Oracle: specification.
     #[test]
     fn a_kept_file_and_its_public_half_are_taken_from_where_they_were() {
         let at = directory();
         let socket = at.path().join("keep");
-        let answered = keyring(&socket, "kept\n");
+        let answered = keyring_answering(&socket, "kept\n");
         let (file, public) = made(at.path());
         assert_eq!(hand_over(&socket, "ssh_host_key", &file), ExitCode::SUCCESS);
         assert_eq!(answered.join().expect("answered"), b"ssh_host_key\nprivate");
         assert!(!file.exists() && !public.exists());
     }
 
+    /// Verifies: REQ-VAULT-253. Technique: fault-injection. Oracle: specification.
     #[test]
     fn a_kept_file_that_cannot_be_taken_away_fails_the_hand_over() {
-        use std::os::unix::fs::PermissionsExt as _;
         let at = directory();
         let socket = at.path().join("keep");
-        let answered = keyring(&socket, "kept\n");
+        let answered = keyring_answering(&socket, "kept\n");
         let made_in = at.path().join("made");
         std::fs::create_dir(&made_in).expect("its directory");
         let (file, public) = made(&made_in);
-        std::fs::set_permissions(&made_in, std::fs::Permissions::from_mode(0o500))
-            .expect("read-only");
+        atomos_testkit::mode::set(&made_in, 0o500).expect("read-only");
         assert_eq!(hand_over(&socket, "ssh_host_key", &file), ExitCode::FAILURE);
         assert_eq!(answered.join().expect("answered"), b"ssh_host_key\nprivate");
         assert!(file.exists() && public.exists(), "nothing was taken away");
-        std::fs::set_permissions(&made_in, std::fs::Permissions::from_mode(0o700))
-            .expect("its own again, to be removed");
+        atomos_testkit::mode::set(&made_in, 0o700).expect("its own again, to be removed");
     }
 
     #[test]
     fn a_refused_file_stays_and_the_hand_over_fails() {
         let at = directory();
         let socket = at.path().join("keep");
-        let answered = keyring(&socket, "refused: no unit keeps it\n");
+        let answered = keyring_answering(&socket, "refused: no unit keeps it\n");
         let (file, public) = made(at.path());
         assert_eq!(hand_over(&socket, "ssh_host_key", &file), ExitCode::FAILURE);
         answered.join().expect("answered");
@@ -798,6 +923,7 @@ mod tests {
         assert!(file.exists());
     }
 
+    /// Verifies: REQ-VAULT-58. Technique: decision-table. Oracle: specification.
     #[test]
     fn the_runtime_vault_is_kept_on_its_pool_and_in_memory_without_one() {
         let at = Path::new("/var/lib/atomos/runtime");
@@ -809,6 +935,8 @@ mod tests {
         assert_eq!(place(Some(at), |_| false), Place::Memory);
     }
 
+    /// Verifies: REQ-VAULT-67, REQ-VAULT-74. Technique: partition, fault-injection.
+    /// Oracle: specification.
     #[test]
     fn the_credential_tables_are_read_in_the_order_of_their_names_and_none_is_no_table() {
         let at = directory();
@@ -826,7 +954,27 @@ mod tests {
         assert!(matches!(tables(at.path()), Err(Failure::Credentials(_))));
         std::fs::create_dir(at.path().join("40-directory")).expect("made");
         std::fs::remove_file(at.path().join("30-broken")).expect("removed");
-        assert!(matches!(tables(at.path()), Err(Failure::Tables(_))));
+        let directory_in = at.path().join("40-directory");
+        assert!(matches!(
+            tables(at.path()),
+            Err(Failure::Tables(unread, _)) if unread == directory_in
+        ));
+        // Where the tables' place is no directory, but a table: refused,
+        // naming it.
+        let file = at.path().join("20-wifi");
+        assert!(matches!(
+            tables(&file),
+            Err(Failure::Tables(unread, _)) if unread == file
+        ));
+    }
+
+    #[test]
+    fn a_directory_is_on_a_pool_only_where_it_is_a_zfs_dataset() {
+        // Decision 0054, partition by the file system statfs(2) says: the
+        // kernel's processes are on procfs, never ZFS; a directory that is
+        // not there is on nothing.
+        assert!(!on_a_pool(Path::new("/proc")));
+        assert!(!on_a_pool(&directory().path().join("absent")));
     }
 
     fn phrase(text: &str) -> SecretBox<str> {
@@ -901,6 +1049,8 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-VAULT-81, REQ-VAULT-125. Technique: partition, fault-injection.
+    /// Oracle: specification.
     #[test]
     fn the_tpm_s_passphrase_opens_the_vault_and_a_staged_one_is_sealed_again() {
         // Decision 0258: the full seal opens it and nothing is left to seal;
@@ -968,6 +1118,7 @@ mod tests {
         opened_by(Some("tpm"), &written, &ways, || panic!("asked"), &status).expect("opened");
     }
 
+    /// Verifies: REQ-VAULT-81. Technique: partition. Oracle: specification.
     #[test]
     fn the_vault_opens_by_the_one_way_its_unit_names() {
         let at = directory();
@@ -1015,6 +1166,8 @@ mod tests {
         ));
     }
 
+    /// Verifies: REQ-VAULT-104, REQ-VAULT-81. Technique: partition, fault-injection.
+    /// Oracle: specification.
     #[test]
     fn the_early_unit_opens_the_sealed_key_the_way_the_vault_opens() {
         let at = directory();
@@ -1151,6 +1304,8 @@ mod tests {
         playing.join().expect("the agent");
     }
 
+    /// Verifies: REQ-VAULT-109, REQ-VAULT-104. Technique: partition, fault-injection.
+    /// Oracle: specification.
     #[test]
     fn the_early_unit_ends_once_its_time_is_up_and_fails_where_the_key_does_not_open() {
         let at = directory();
@@ -1165,6 +1320,11 @@ mod tests {
         let credentials = at.path().join("credentials");
         std::fs::create_dir(&credentials).expect("made");
         std::fs::write(credentials.join("atomos.vault"), "right").expect("written");
+        // Where a person is asked, as the password agents ask.
+        let (questions, private) = (at.path().join("questions"), at.path().join("private"));
+        for made in [&questions, &private] {
+            std::fs::create_dir(made).expect("made");
+        }
         // Opened and offered; nobody asks before its time is up, which is
         // said, and the unit that loads it fails without it.
         let socket = at.path().join("give");
@@ -1174,6 +1334,7 @@ mod tests {
                 ("hypervisor", &sealed, &vault, &at.path().join("opened")),
                 &mut Systemd::default(),
                 Some(&credentials),
+                (&questions, &private),
                 (&socket, now)
             ),
             ExitCode::SUCCESS
@@ -1188,6 +1349,7 @@ mod tests {
                 ("tpm", &sealed, &vault, &opened),
                 &mut Systemd::default(),
                 None,
+                (&questions, &private),
                 (&socket, now)
             ),
             ExitCode::SUCCESS
@@ -1199,9 +1361,28 @@ mod tests {
                 ("tpm", &sealed, &vault, &opened),
                 &mut Systemd::default(),
                 None,
+                (&questions, &private),
                 (&at.path().join("give-unread"), now)
             ),
             ExitCode::FAILURE
+        );
+        // A person's, asked through the password agents: opened with what
+        // was typed, and offered.
+        let playing = crate::ask::tests::agent(questions.clone(), vec![b"+right\0".to_vec()]);
+        assert_eq!(
+            early_unlocked(
+                ("passphrase", &sealed, &vault, &opened),
+                &mut Systemd::default(),
+                None,
+                (&questions, &private),
+                (&at.path().join("give-asked"), now)
+            ),
+            ExitCode::SUCCESS
+        );
+        let question = playing.join().expect("the agent");
+        assert!(
+            question.contains(&format!("\nMessage={ASKED}\n")),
+            "{question}"
         );
         // A way it does not know is said, and fails.
         assert_eq!(
@@ -1209,6 +1390,7 @@ mod tests {
                 ("pin", &sealed, &vault, &opened),
                 &mut Systemd::default(),
                 Some(&credentials),
+                (&questions, &private),
                 (&at.path().join("give-pin"), now)
             ),
             ExitCode::FAILURE
@@ -1221,6 +1403,8 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-VAULT-103, REQ-VAULT-104. Technique: partition, fault-injection.
+    /// Oracle: relation (the key sealed opens again with the passphrase that opened the vault).
     #[test]
     fn at_the_first_start_the_early_unit_makes_the_key_beside_the_vault_it_opens() {
         // Q-370: the pool is new and keeps no key -- `zfs get` says `-`. A
@@ -1278,10 +1462,11 @@ mod tests {
                 (None, &none),
                 answers(&["right"])
             ),
-            Err(Failure::Unreadable(_))
+            Err(Failure::Unreadable(..))
         ));
     }
 
+    /// Verifies: REQ-VAULT-109. Technique: scenario. Oracle: specification.
     #[test]
     fn the_early_unit_gives_the_key_and_the_passphrase_once_each_and_ends() {
         let at = directory();
@@ -1308,7 +1493,8 @@ mod tests {
         let until = std::time::Instant::now() + Timeout::Answer.duration();
         // Asked once the unit says it is ready, as systemd waits for it: its
         // socket's file is there from bind(2), and a connection before
-        // listen(2) is refused (the flakes3 block, 2026-12-21).
+        // listen(2) is refused (measurement 0170,
+        // docs/measurements/0170-the-third-flake-round.md).
         let notify = at.path().join("notify");
         let told = std::os::unix::net::UnixDatagram::bind(&notify).expect("a notify socket");
         let served = {
@@ -1394,5 +1580,394 @@ mod tests {
             ),
             Err(Failure::Socket(..))
         ));
+    }
+
+    /// A machine of the test's own in a directory: each place named for
+    /// what it is, the test the user systemd asks as, standing in the unit
+    /// [`SIGNER`] of the system's manager, and every directory on a pool.
+    struct Places {
+        vault: PathBuf,
+        questions: PathBuf,
+        private: PathBuf,
+        marks: PathBuf,
+        tables: PathBuf,
+        give: PathBuf,
+        keep: PathBuf,
+        processes: PathBuf,
+        table: PathBuf,
+        /// Where nothing is: the early unit's socket, the TPM's places.
+        nowhere: PathBuf,
+    }
+
+    /// The unit the test stands in.
+    const SIGNER: &str = "signer.service";
+
+    impl Places {
+        /// In `at`, its directories made.
+        fn in_directory(at: &Path) -> Self {
+            let places = Self {
+                vault: at.join("vault"),
+                questions: at.join("questions"),
+                private: at.join("private"),
+                marks: at.join("kept"),
+                tables: at.join("credentials.d"),
+                give: at.join("give"),
+                keep: at.join("keep"),
+                processes: at.join("proc"),
+                table: at.join("secrets"),
+                nowhere: at.join("nowhere"),
+            };
+            for made in [&places.questions, &places.private, &places.tables] {
+                std::fs::create_dir(made).expect("made");
+            }
+            atomos_testkit::peers::placed(
+                &places.processes,
+                std::process::id(),
+                &format!("/system.slice/{SIGNER}"),
+            );
+            places
+        }
+
+        fn machine(&self) -> Machine<'_> {
+            Machine {
+                vault: &self.vault,
+                ways: Ways {
+                    credentials: None,
+                    early: &self.nowhere,
+                    tpm: Tpm {
+                        opened: &self.nowhere,
+                        staged: &self.nowhere,
+                        to_seal: &self.nowhere,
+                    },
+                },
+                questions: &self.questions,
+                private: &self.private,
+                pooled: |_| true,
+                marks: &self.marks,
+                tables: &self.tables,
+                give: &self.give,
+                keep: &self.keep,
+                processes: &self.processes,
+                user: atomos_syscall::process::getuid().as_raw(),
+                table: &self.table,
+            }
+        }
+    }
+
+    /// The vault the image carries: a token, and the internal CA's root,
+    /// opened by `right`.
+    fn carried() -> Vault {
+        let mut vault = Vault::create(&phrase("right"), Cost::FLOOR).expect("a vault");
+        vault
+            .put(
+                "api_token",
+                &SecretBox::new(Box::new(b"the token".to_vec())),
+            )
+            .expect("put");
+        let root = atomos_vault::authority::Root::made(
+            "gw",
+            "office.example.com",
+            std::time::SystemTime::now(),
+        )
+        .expect("a root");
+        vault
+            .put(
+                atomos_vault::authority::ENTRY,
+                &root.entry().expect("written"),
+            )
+            .expect("put");
+        vault
+    }
+
+    /// The table that lets the signer ask for a token and the CA's
+    /// intermediate, and hand over an SSH host key, written in `tables`.
+    fn signer_s_table(tables: &Path) {
+        std::fs::write(
+            tables.join("50-signer"),
+            format!(
+                "give\t{SIGNER}\ttoken\tapi_token\n\
+                 give\t{SIGNER}\tservers.pem\tca_servers_certificate\n\
+                 keep\t{SIGNER}\tssh_host_key\n"
+            ),
+        )
+        .expect("written");
+    }
+
+    /// Whether `socket` answers no more: a connection to it refused, as the
+    /// kernel refuses one to a socket nobody holds (`ECONNREFUSED`, unix(7)).
+    fn answers_no_more(socket: &Path) -> bool {
+        std::os::unix::net::UnixStream::connect(socket)
+            .is_err_and(|error| error.kind() == std::io::ErrorKind::ConnectionRefused)
+    }
+
+    /// What the keyring at `socket` gives a connection whose end is named
+    /// as systemd names it, for `unit` and `credential`: the random part
+    /// this process's number and a count, unique in the network namespace
+    /// the abstract name is in.
+    fn asked_as_systemd(socket: &Path, unit: &str, credential: &str) -> Vec<u8> {
+        static COUNT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        // Ordering: Relaxed -- a sequence that only makes the sockets' abstract names unique;
+        // nothing else is published through it.
+        let count = COUNT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let end = atomos_syscall::net::socket(
+            atomos_syscall::net::AddressFamily::UNIX,
+            atomos_syscall::net::SocketType::STREAM,
+            None,
+        )
+        .expect("a socket");
+        atomos_syscall::net::bind(
+            &end,
+            &atomos_syscall::net::SocketAddrUnix::new_abstract_name(
+                format!(
+                    "{:08x}{count:08x}/unit/{unit}/{credential}",
+                    std::process::id()
+                )
+                .as_bytes(),
+            )
+            .expect("a name"),
+        )
+        .expect("bound");
+        atomos_syscall::net::connect(
+            &end,
+            &atomos_syscall::net::SocketAddrUnix::new(socket).expect("a path"),
+        )
+        .expect("connected");
+        let mut given = Vec::new();
+        std::os::unix::net::UnixStream::from(end)
+            .read_to_end(&mut given)
+            .expect("read");
+        given
+    }
+
+    #[test]
+    fn the_keyring_opens_its_vault_answers_says_it_is_ready_and_stops_where_a_table_names_more() {
+        // Q-115 and decision 0033, a state transition through the keyring's
+        // start on a machine of the test's own: the vault opened by the
+        // passphrase a person types, the runtime vault made on its pool,
+        // the sockets that give and keep made, ready said once they are,
+        // with the status -- then NetworkManager's table naming an entry
+        // the vault does not hold, which stops it, its sockets first.
+        // Oracles: what the vault was made with, systemd's notify
+        // protocol (sd_notify(3)), and the kernel's refusal of a connection
+        // to a socket nobody holds. What the sockets answer, the next test
+        // but one asks.
+        let at = directory();
+        let places = Places::in_directory(at.path());
+        std::fs::write(&places.vault, carried().written().expect("written")).expect("written");
+        signer_s_table(&places.tables);
+        std::fs::write(
+            &places.table,
+            "0d5c2b8e-6a43-4f7e-9d1a-3b2c4e5f6a7b\thome\t802-11-wireless-security\tpsk\twifi_home\n",
+        )
+        .expect("written");
+        let pool = at.path().join("runtime");
+        std::fs::create_dir(&pool).expect("made");
+        let notify = at.path().join("notify");
+        let told = std::os::unix::net::UnixDatagram::bind(&notify).expect("a notify socket");
+        let playing =
+            crate::ask::tests::agent(places.questions.clone(), vec![b"+right\0".to_vec()]);
+
+        let Err(failure) = super::keyring(
+            Some("passphrase"),
+            Some(&pool),
+            &places.machine(),
+            &mut Systemd {
+                socket: Some(notify.to_str().expect("a path of text").to_owned()),
+                watchdog: None,
+            },
+        );
+        playing.join().expect("the agent");
+        assert!(
+            matches!(
+                &failure,
+                Failure::NotHeld(table, entry) if *table == places.table && entry == "wifi_home"
+            ),
+            "{failure:?}"
+        );
+        let mut said = [0_u8; 512];
+        let mut next = || {
+            let read =
+                atomos_cryptography::tls::Uninterrupted::new(&told, Timeout::Answer.duration())
+                    .received(|socket| socket.recv(&mut said))
+                    .expect("told");
+            String::from_utf8_lossy(&said[..read]).into_owned()
+        };
+        assert_eq!(
+            [next(), next(), next()],
+            [
+                "STATUS=Asking for the vault's passphrase",
+                "STATUS=Opening the vault",
+                "READY=1\nSTATUS=The vault is open, 2 entries, and 0 kept on this machine",
+            ]
+        );
+        // Stopped, it stopped its sockets first.
+        assert!(answers_no_more(&places.give) && answers_no_more(&places.keep));
+    }
+
+    #[test]
+    fn the_keyring_stops_where_its_vault_or_its_runtime_vault_does_not_open() {
+        // Q-115 and Q-128, a partition of the start by where it stops: a
+        // way the unit names that the keyring does not know, before
+        // anything is asked; and the runtime vault's file that cannot be
+        // read -- here a directory -- once the vault is open.
+        let at = directory();
+        let places = Places::in_directory(at.path());
+        std::fs::write(&places.vault, carried().written().expect("written")).expect("written");
+        let Err(failure) = super::keyring(
+            Some("pin"),
+            None,
+            &places.machine(),
+            &mut Systemd::default(),
+        );
+        assert!(
+            matches!(&failure, Failure::Way(way) if way == "pin"),
+            "{failure:?}"
+        );
+        let pool = at.path().join("runtime");
+        std::fs::create_dir_all(pool.join(runtime::FILE)).expect("made");
+        let playing =
+            crate::ask::tests::agent(places.questions.clone(), vec![b"+right\0".to_vec()]);
+        let Err(failure) = super::keyring(
+            Some("passphrase"),
+            Some(&pool),
+            &places.machine(),
+            &mut Systemd::default(),
+        );
+        playing.join().expect("the agent");
+        let unread = pool.join(runtime::FILE);
+        assert!(
+            matches!(
+                &failure,
+                Failure::Runtime(runtime::Failure::File { path, .. }) if *path == unread
+            ),
+            "{failure:?}"
+        );
+    }
+
+    #[test]
+    fn the_keyring_answers_once_both_its_sockets_are_made_and_stops_where_one_is_not() {
+        // Decision 0033, a partition by socket: the giving one, then the
+        // keeping one, each where its directory is not, refused naming it;
+        // both made, answered until the keyring lets them go, which stops
+        // both. The runtime vault in memory, the
+        // status says nothing kept; on its pool, how much.
+        let at = directory();
+        let places = Places::in_directory(at.path());
+        let absent = at.path().join("absent").join("socket");
+        let refused = |machine: &Machine<'_>| {
+            let vault = Vault::create(&phrase("right"), Cost::FLOOR).expect("a vault");
+            match answer(vault, 0, Place::Memory, machine, &mut Systemd::default()) {
+                Err(Failure::Socket(socket, _)) => socket,
+                other => panic!("{:?}", other.map(|answering| answering.open)),
+            }
+        };
+        let giving = Machine {
+            give: &absent,
+            ..places.machine()
+        };
+        assert_eq!(refused(&giving), absent);
+        // The giving one is made first, here at a place of its own that
+        // the answering one below does not share.
+        let given_first = at.path().join("give-first");
+        let keeping = Machine {
+            give: &given_first,
+            keep: &absent,
+            ..places.machine()
+        };
+        assert_eq!(refused(&keeping), absent);
+        let in_memory = (at.path().join("give-memory"), at.path().join("keep-memory"));
+        let vault = Vault::create(&phrase("right"), Cost::FLOOR).expect("a vault");
+        let answering = answer(
+            vault,
+            0,
+            Place::Memory,
+            &Machine {
+                give: &in_memory.0,
+                keep: &in_memory.1,
+                ..places.machine()
+            },
+            &mut Systemd::default(),
+        )
+        .expect("answered");
+        assert_eq!(answering.open, "The vault is open, 0 entries");
+        drop(answering);
+        assert!(answers_no_more(&in_memory.0) && answers_no_more(&in_memory.1));
+        // On its pool: the unit given a token and the CA's intermediate,
+        // issued at the start, and what it hands over kept in the runtime
+        // vault on the pool, and marked.
+        signer_s_table(&places.tables);
+        let pool = at.path().join("runtime");
+        std::fs::create_dir(&pool).expect("made");
+        let answering = answer(
+            carried(),
+            2,
+            Place::File(pool.join(runtime::FILE)),
+            &places.machine(),
+            &mut Systemd::default(),
+        )
+        .expect("answered");
+        assert_eq!(
+            answering.open,
+            "The vault is open, 2 entries, and 0 kept on this machine"
+        );
+        assert_eq!(
+            asked_as_systemd(&places.give, SIGNER, "token"),
+            b"the token"
+        );
+        let servers = asked_as_systemd(&places.give, SIGNER, "servers.pem");
+        assert!(
+            servers.starts_with(b"-----BEGIN CERTIFICATE-----\n"),
+            "{}",
+            String::from_utf8_lossy(&servers)
+        );
+        let (file, _) = made(at.path());
+        assert_eq!(
+            hand_over(&places.keep, "ssh_host_key", &file),
+            ExitCode::SUCCESS
+        );
+        assert!(places.marks.join("ssh_host_key").exists());
+        assert!(pool.join(runtime::FILE).exists());
+        drop(answering);
+        assert!(answers_no_more(&places.give) && answers_no_more(&places.keep));
+    }
+
+    #[test]
+    fn network_manager_s_table_is_answered_from_only_where_the_vault_holds_every_entry_it_names() {
+        // Decision 0032, a partition of the table's file: none, one that
+        // cannot be read, one that is no table, one naming an entry the
+        // vault does not hold, and one naming only what it holds.
+        let at = directory();
+        let vault = carried();
+        let table = at.path().join("secrets");
+        assert!(secrets_held(&table, &vault).expect("none").is_empty());
+        std::fs::create_dir(&table).expect("made");
+        assert!(matches!(
+            secrets_held(&table, &vault),
+            Err(Failure::Table(unread, _)) if unread == table
+        ));
+        std::fs::remove_dir(&table).expect("removed");
+        std::fs::write(&table, "nonsense\n").expect("written");
+        assert!(matches!(
+            secrets_held(&table, &vault),
+            Err(Failure::Malformed(_))
+        ));
+        let naming = |entry: &str| {
+            format!(
+                "0d5c2b8e-6a43-4f7e-9d1a-3b2c4e5f6a7b\thome\t802-11-wireless-security\tpsk\t{entry}\n"
+            )
+        };
+        std::fs::write(&table, naming("wifi_home")).expect("written");
+        assert!(matches!(
+            secrets_held(&table, &vault),
+            Err(Failure::NotHeld(named, entry)) if named == table && entry == "wifi_home"
+        ));
+        std::fs::write(&table, naming("api_token")).expect("written");
+        let held = secrets_held(&table, &vault).expect("a table");
+        assert_eq!(
+            held.values()
+                .map(|secret| secret.entry.as_str())
+                .collect::<Vec<_>>(),
+            ["api_token"]
+        );
     }
 }

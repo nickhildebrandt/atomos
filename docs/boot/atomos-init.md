@@ -33,9 +33,7 @@ finds this, and runs it. What it does is short and in one order:
 6. Put the machine's ID into the new root's `/etc/machine-id`, from the ESP it
    booted from — or made there, where there is none
    ([below](#the-machines-id)) — and, on a class's device, the host name
-   made of it ([below](#a-classs-devices-name)); and its host ID,
-   `/etc/hostid`, of the machine ID, before any pool is imported
-   ([below](#the-machines-host-id)); where the image carries the text of
+   made of it ([below](#a-classs-devices-name)); where the image carries the text of
    the slices' memory, the base's floor and the workload's bounds, of
    `MemTotal`, laid over `base.slice` and `workload.slice` under
    `/run/systemd/system` for this boot ([layers](../modules/layers.md)); and
@@ -89,6 +87,13 @@ belongs:
   boot, as `systemd-bless-boot-generator` adds its unit for the same count
   (the section on a failed start, below).
 
+And a fourth on 2026-12-25 (B4-07): **the host ID** (decision 0054), which
+only a pool's creation and import need, not systemd:
+`atomos-zfs-hostid.service` runs `atomos-pools hostid` before any pool is
+created or imported, and writes `/etc/hostid` of the machine ID systemd
+placed in `/etc/machine-id`
+([atomos-pools](atomos-pools.md#the-machines-host-id)).
+
 What is still here that the paragraph above does not cover, each with the
 work that moves it:
 
@@ -98,7 +103,7 @@ work that moves it:
 | Setup's try given back (`setup_try.rs`) | `06-setupentry` |
 | The sealed secrets checked and handed (`sealed_key.rs`) | `06-setupseals`, and `04-hostkeytpm1` item 4 |
 | The repair of the ESP's names after a power cut, in place before it is mounted | for the meantime: until `60-espcommit`'s transactional writer leaves no half-written state to repair and `64-bootheal`'s one way of healing takes what damage remains |
-| `/etc/hostid` and the ESP mounted again at `/efi` (B4-07, B4-09) | `28-pid1hostesp` |
+| The ESP mounted at `/efi` for the running machine (B4-09; [below](#why-the-esp-is-mounted-here)) | `63-espwriter`, which leaves no ESP mounted read-write |
 | `IMAGE_VERSION` in `os-release` (B4-10) | `00-versioninimage` |
 | The host name's `?` filled | `debianexit` (systemd 258 fills it itself) |
 | The cryptographic modules loaded before dm-verity | `verityhash`, and `debianexit`'s own kernel configuration |
@@ -509,6 +514,31 @@ What it costs a boot is within what one boot differs from the next: systemd
 started 1.1 to 1.3 seconds after the kernel on a virtual machine with it, and
 1.3 without it.
 
+### Why the ESP is mounted here
+
+The mount at `/efi` stays PID 1's, the one mount the machine runs with, until
+`63-espwriter`'s one writer of the boot set leaves no ESP mounted read-write
+at all (its item 4). Neither of the ways a unit or a generator could mount it
+instead is open (28-pid1hostesp, 2026-12-25):
+
+- **systemd's GPT generator** is off on every system in a slot: the image's
+  line carries `systemd.gpt_auto=0`, so that systemd mounts nothing of a disk
+  another system may share by its partitions' types (decision 0061,
+  REQ-BOOT-70); and where it mounts the ESP, it mounts it behind an
+  automount.
+- **A generator of atomos's own**, writing `efi.mount` from
+  `LoaderDevicePartUUID`, would mount the ESP a second time: PID 1 mounts
+  the partition all the same before the root, to read the machine's ID
+  there or write a new one (Q-130), to give back atomos Setup's try
+  ([decision 0283](../decisions/0283-atomos-setup-gives-back-its-boot-counting-try.md))
+  and to hand on
+  the sealed secrets and put them on the boot set's other ESPs
+  ([below](#the-ssh-host-key-sealed-on-the-esp)); and two read-write mounts
+  a boot write the volume's held-for-writing mark twice as often and warn
+  of one left marked twice (above; roadmap M7.68). The coordinator ruled on
+  2026-12-23 that no automount and no mounting again come in between:
+  63-espwriter's design, in which PID 1 writes no ESP, replaces both.
+
 ### A class's device's name
 
 A class's devices are one image, and each needs a name of its own
@@ -525,31 +555,6 @@ in words the claim of the ID's keeping does not take for its own:
 ```
 atomos-init: the host name is kiosk-4f1c2a9b: the class's, with the first digits of its ID
 ```
-
-### The machine's host ID
-
-A ZFS pool carries the host ID of the machine that imported it last, and is
-not imported by another without `-f`, which atomos never says
-([decision 0054](../decisions/0054-zfs-the-one-filesystem.md)): so a machine's
-host ID is its own, and the same at every boot. It is made of its machine ID —
-the last of its four groups of eight hexadecimal digits that is not all
-noughts, read as a number — and written as the C library and OpenZFS read it,
-`/etc/hostid`, four bytes in the machine's order, once the machine ID is in
-the new root and before systemd, and so before ZFS is loaded or any pool
-imported. A machine whose ID systemd makes for the boot has no host ID of its
-own, and none is written. It says which:
-
-```
-atomos-init: the host ID is e5f60718, of the machine ID
-```
-
-**Claimed** where the machine has a pool: `storage:hostid`, the C library's
-`hostid` against the machine ID's group, broken by another host ID in the
-file for a moment ([`storage`](../modules/storage.md)). Tested: the rule, and
-that it is never nought, in `host.rs`'s unit and property tests; and an
-**oracle**, `the_c_library_reads_back_the_host_id_atomos_init_writes`
-(`crates/atomos-init/tests/hostid.rs`), has `hostid` read the file in a mount
-namespace of its own.
 
 ### The SSH host key sealed on the ESP
 

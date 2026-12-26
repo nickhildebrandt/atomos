@@ -5,7 +5,8 @@
 //! [`until_within`], [`until_telling`], [`until_unsettled`], [`waited`]), until nothing is
 //! pending ([`settled`]),
 //! or for a window in which something is not to happen ([`ran_for`], and
-//! [`ran_on`] a context of the test's own).
+//! [`ran_on`] a context of the test's own); a context of the test's own
+//! is waited on alike ([`waited_on`]).
 //! The picture's frames and an activation's window are waited for by a
 //! deadline ([`ran_until`]) and what is pending dispatched until one
 //! ([`drained`]).
@@ -177,16 +178,35 @@ pub fn waited(bound: Timeout, done: impl Fn() -> bool) -> Result<(), Missed> {
     waited_on(&glib::MainContext::default(), bound, done)
 }
 
-/// [`waited`] on `context`.
-fn waited_on(
+/// Runs `context` until `done` holds, within `bound`, and no further, as
+/// [`waited`] the default main context: for a test that runs a context of
+/// its own -- a worker's steps put on a context the test holds, a thread's
+/// default it made -- which a wait on the default context is not woken by.
+/// The bound is a timeout source on `context`, destroyed on every way out
+/// of the wait, a panic of `done` too.
+///
+/// # Errors
+///
+/// [`Missed`], where `done` is not seen to hold.
+pub fn waited_on(
     context: &glib::MainContext,
     bound: Timeout,
     done: impl Fn() -> bool,
 ) -> Result<(), Missed> {
-    let limit = Bound::on(context, bound.duration());
-    let ended = held(context, &limit, done);
-    drop(limit);
-    ended.within(bound)
+    bounded(context, bound, bound.duration(), done)
+}
+
+/// Runs `context` until `done` holds, within `duration`, said as a miss of
+/// the category `bound`. The bound's source goes with `limit`, which is
+/// dropped as the wait ends or unwinds.
+fn bounded(
+    context: &glib::MainContext,
+    bound: Timeout,
+    duration: Duration,
+    done: impl Fn() -> bool,
+) -> Result<(), Missed> {
+    let limit = Bound::on(context, duration);
+    held(context, &limit, done).within(bound)
 }
 
 /// Runs the default main context for `window`, dispatching what comes in
@@ -210,8 +230,14 @@ pub fn ran_on(context: &glib::MainContext, window: Duration) {
 /// that wakes an iteration which would otherwise wait for an event.
 const TICK: Duration = Duration::from_millis(10);
 
-/// Runs the main loop until `done`, or `deadline` has passed.
-pub fn ran_until(deadline: Instant, done: impl Fn() -> bool) {
+/// Runs the main loop until `done`, or `within` has passed.
+pub fn ran_until(within: Timeout, done: impl Fn() -> bool) {
+    ran_until_by(Instant::now() + within.duration(), done);
+}
+
+/// [`ran_until`] by a deadline: the kit's own waits, which spend one bound
+/// over several.
+pub(crate) fn ran_until_by(deadline: Instant, done: impl Fn() -> bool) {
     let tick = glib::timeout_add_local(TICK, || glib::ControlFlow::Continue);
     let context = glib::MainContext::default();
     while !done() && Instant::now() < deadline {
@@ -338,7 +364,8 @@ mod tests {
     use gtk::glib;
 
     use super::{
-        Bound, Missed, Waited, held, ran_on, required, settled_on, told, until_undrained_on,
+        Bound, Missed, Waited, bounded, held, ran_on, required, settled_on, told,
+        until_undrained_on, waited_on,
     };
 
     /// An idle on `context` that sets the flag it returns when it is
@@ -494,6 +521,46 @@ mod tests {
         assert_eq!(waited, Waited::Held);
         assert_eq!(looked.get(), 2, "only the idle's dispatch woke the wait");
         assert!(!marked.load(Ordering::SeqCst), "the dropped bound fired");
+    }
+
+    /// State transition of a wait on a context of the test's own, oracle
+    /// GLib's contract of `g_main_context_iteration` on that context: the
+    /// event arriving there ends the wait, and no bound is left behind.
+    /// Verifies: STD-TEST-12
+    #[test]
+    fn a_wait_on_a_context_of_the_test_s_own_ends_with_its_event() {
+        let context = glib::MainContext::new();
+        let flag = flag_set_by_an_idle(&context);
+        assert_eq!(
+            waited_on(&context, Timeout::Answer, || flag.load(Ordering::SeqCst)),
+            Ok(())
+        );
+        assert!(!context.pending(), "the bound is left behind");
+    }
+
+    /// Boundary value of the bound, nought, oracle the timeout source's
+    /// dispatch and `g_main_context_pending`: a wait whose event is missing
+    /// is missed at its bound, said as its category; and a wait that ends
+    /// by a panic leaves no bound behind to wake a later one.
+    /// Verifies: STD-TEST-12
+    #[test]
+    fn a_wait_on_a_context_of_the_test_s_own_is_missed_at_its_bound_and_leaves_none() {
+        let context = glib::MainContext::new();
+        assert_eq!(
+            bounded(&context, Timeout::Answer, Duration::ZERO, || false),
+            Err(Missed::Out(Timeout::Answer))
+        );
+        assert!(!context.pending(), "the bound is left behind");
+        let unwound = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            bounded(&context, Timeout::Answer, Duration::ZERO, || {
+                panic!("a look that fails")
+            })
+        }));
+        assert!(unwound.is_err());
+        assert!(
+            !context.iteration(false),
+            "the bound of a wait that panicked is left behind"
+        );
     }
 
     /// Boundary value of a window, nought, oracle

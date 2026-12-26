@@ -404,7 +404,7 @@ And what the rest of the ruleset holds to:
   works the size out of it and the memory the kernel counts at every start,
   before `systemd-sysctl` applies it, as root holding no capability and
   writing two files of the image's in place and nothing else (the unit
-  module's `Root::Sizing`): the share over 384 bytes an entry,
+  module's `Root::KernelParameters`): the share over 384 bytes an entry,
   between 131,072 and 4,194,304 -- 671,088 on a router of 4 GiB; any size
   will do, as the kernel spreads entries over its buckets by
   `reciprocal_scale`, so none is rounded -- written as `nf_conntrack_max`
@@ -412,7 +412,8 @@ And what the rest of the ruleset holds to:
   rounded up to a whole 4 KiB page of bucket heads, 512 of them, which is
   what the kernel allocates whatever it is asked (671,232 for 671,088).
   The image carries that file for the least table, which the machine keeps
-  where the unit fails. It is held under the sizing units' ceiling,
+  where the unit fails. It is held under the ceiling of the units that give
+  the kernel a parameter only the running machine knows,
   `hardening:confined/atomos-connection-table.service`, and stays active
   once it wrote its files, `hardening:running/atomos-connection-table.service`.
   Nothing of it is PID 1's
@@ -790,7 +791,7 @@ configuration:
 
 | Claim | Level | What it asks |
 | --- | --- | --- |
-| `firewall:hairpin/<network>/<machine>/<protocol>/<port>[/from/<sender>]` | L2 | Where the network's clients are kept apart: `nft list ruleset` holds the rule that lets a client through to the machine of the project at its address there, on the port it opens to the network -- `oifname "<network>" [ip saddr <sender> ]ip daddr <address> <protocol> dport <port> accept` (Q-492); an opening narrowed to one sender, as a backup's endpoint is to each machine its hub pulls, claimed once per sender. Said of the machine's entry in the project file; broken by the ruleset taken away |
+| `firewall:hairpin/<network>/<machine>/<protocol>/<port>[/from/<sender>]` | L2 | Where the network's clients are kept apart: `nft -t list ruleset` holds the rule that lets a client through to the machine of the project at its address there, on the port it opens to the network -- `oifname "<network>" [ip saddr <sender> ]ip daddr <address> <protocol> dport <port> accept` (Q-492); an opening narrowed to one sender, as a backup's endpoint is to each machine its hub pulls, claimed once per sender. Said of the machine's entry in the project file; broken by the ruleset taken away |
 | `firewall:routes/<from>-><to>` | L4 | Traffic crosses where a route permits it, sent by a host on the source network |
 | `firewall:closed/<from>-><to>` | L4 | Traffic does **not** cross, for every ordered pair of networks no route permits — the claims that catch a ruleset that grew a hole |
 
@@ -801,7 +802,7 @@ prober asks a pair it stands on both of.
 | `firewall:answers/<network>` | L4 | What answers at the machine's address on the network, asked from it, is what the ruleset opens there, and nothing else — every TCP port scanned, and of UDP the ports a scanner can tell answering: the resolver and the clock, never a `WireGuard` access's, which answers nothing it is not asked in its own protocol. A port opened to one peer's address alone -- the backup's endpoint, a router pair's failover -- is closed to the scanner, and a router pair's standby is not asked for DHCP, as it answers nobody while its partner serves (hot standby, [decision 0128](../decisions/0128-a-router-pair-shares-its-leases-through-kea.md)). DHCP's `udp/67` is asked as a client asks -- whether the prober was handed an address -- since a server answers at the client's port, never at a scanner's (RFC 2131, 4.1). Round 14's security scan by default: a port nobody declared is found, whatever opened it. One list decides both, `atomos_config::openings`, which the ruleset is written from (§11c); broken by a listener of the breaker's own on one port more, opened on the network |
 | `firewall:port/<pair>/<port>` | L4 | A host on the route's destination network answers at the named port from its source network, through this machine ([`forwards-port`](../boot/testd.md#the-file-it-reads)) |
 | `firewall:echo/<network>`, `firewall:no_echo/<network>` | L4 | An echo sent from the network to the machine's address on it is answered on a network it serves, and on no other (Q-255) — the claim of one the internet is behind points at its `internet` line. Broken by the echo dropped on its way in, or let in where it is not |
-| `firewall:within/<network>/<protocol>/<port>`, `firewall:within_link/…` | L2 | On a network whose `internet` is `outbound`: `nft list ruleset` holds the opening accepted from the network's IPv4 subnet, `iifname "<network>" ip saddr <subnet> <protocol> dport <port> accept`, and from IPv6 link-local, `… ip6 saddr fe80::/10 …` (Q-330). Broken by flushing the ruleset |
+| `firewall:within/<network>/<protocol>/<port>`, `firewall:within_link/…` | L2 | On a network whose `internet` is `outbound`: `nft -t list ruleset` holds the opening accepted from the network's IPv4 subnet, `iifname "<network>" ip saddr <subnet> <protocol> dport <port> accept`, and from IPv6 link-local, `… ip6 saddr fe80::/10 …` (Q-330). Broken by flushing the ruleset |
 | `firewall:not_beyond/<network>/<protocol>/<port>` | L2 | And no rule accepts it from every source on the interface, `iifname "<network>" <protocol> dport <port> accept`. Broken by adding that rule |
 | `firewall:echoes/<from>-><to>`, `firewall:no_echoes/<from>-><to>` | L4 | An echo crosses a route that names no port, sent as a host on the source network pings one on the other; and does not cross one that names its ports |
 | `services:dhcp/<net>`, `services:resolver/<net>`, `services:ntp/<net>` | L4 | Each provider network reaches what it is served — DHCP only where it has a pool; the keys of its clock over NTS on 4460/tcp, where the machine serves NTS, are [`time`](time.md)'s to claim |
@@ -814,17 +815,17 @@ prober asks a pair it stands on both of.
 | `firewall:network_rate/<network>/<way>` | L2 | The network's named limit that way, as `nft list limit` prints it: one for what every route from it carries (roadmap M5.64). Only the ways its rate holds |
 | `firewall:network_rate_counts/<network>/<way>` | L2 | The routes' rules drop through it |
 | `firewall:connection_table` | L3 | The kernel holds the connection table, entries and buckets, at the size the image gave it -- on a machine that carries other machines' connections worked out on the machine from `MemTotal` as `atomos-connection-table` works it out, its buckets rounded up to a whole page of them as the kernel rounds them. Broken by a smaller one |
-| `firewall:tracking/whole` | L3 | Where a port is proxied, the tracker takes up no connection in its middle, as `sysctl -n` says |
+| `firewall:tracking/whole` | L3 | Where a port is proxied, the tracker takes up no connection in its middle, as `net.netfilter.nf_conntrack_tcp_loose` under `/proc/sys` says (`kernel-setting`) |
 | `firewall:handshake_thresholds` | L3 | Where a port is proxied, each port's limit is the rate `atomos-connection-table` derives from the table it sized, worked out on the machine as it works it out: a sixteenth of the table over 120 s over the proxied ports, at least one. Broken by every limit at one a second, the ruleset loaded again |
-| `firewall:tracking/routed` | L3 | Where the machine carries other machines' connections, an idle established one it routes is kept the kernel's five days, as `sysctl -n` says: nothing global lowers it. Broken by the translator's 7,440 seconds, as it once was everywhere |
+| `firewall:tracking/routed` | L3 | Where the machine carries other machines' connections, an idle established one it routes is kept the kernel's five days, as `net.netfilter.nf_conntrack_tcp_timeout_established` under `/proc/sys` says (`kernel-setting`): nothing global lowers it. Broken as its kind is, by another value written there |
 | `firewall:tracking/translated` | L3 | Where the machine translates, the timeout object holds 7,440 seconds of an idle established connection, and the `translation` chain sets it on each connection it translates. Broken by the rule taken out of `translation` |
 | `firewall:synproxy/<network>/<port>` | L4 | On a network the internet reaches into, while SYNs from forged sources flood the port, the SYN proxy answers them -- its SYN-ACKs, seen where the machine sends them, offer no window and the scale it announces -- and a client of the prober's own connects ten times in ten ([`synproxied`](../boot/testd.md#the-file-it-reads)); and the flood, asked once more between two counts of the machine's table (`tracked` on its daemon's line), leaves no more in it than a sixteenth of it. Broken by keeping the SYN from the tracker no longer |
 | `firewall:window_scale/<network>/<port>` | L4 | Under no flood, a SYN to the port is answered by the listening socket itself -- its SYN-ACK offers a window -- at the scale the proxy announces in its stead ([`window-scaled`](../boot/testd.md#the-file-it-reads)). Broken by a larger `rmem_max`, which grows the listener's scale |
 | `firewall:unspoofed/<network>` | L4 | On a network this machine serves, a SYN to its resolver over TCP whose source is the prober's address on another network is dropped: nothing reaches that network, where an honest SYN is answered ([`unspoofed`](../boot/testd.md#the-file-it-reads)). Broken by the ruleset's `fib saddr` rules taken out: the kernel's own filter is off, so nothing else drops it. And on a network the internet reaches into, a SYN to its first proxied port whose source is the prober's address on the first network this machine serves -- a client's of its own, which nothing from the internet carries -- is dropped the same; broken there by the `fib saddr` rules and the `@bogons` rules taken out, as an address of a private range is a bogon as well |
 | `firewall:reverse_path/<tunnel>` | L2 | Each `WireGuard` tunnel's interface, an access's or a link's, is filtered loosely: the early chain's loose rule names it and the strict one leaves it out. Broken by the loose rules taken out |
 | `firewall:bogons/<network>` | L4 | On a network the internet reaches into at a written address it routes to, a handshake from 192.0.2.66 to the first proxied port is refused, where the prober's own is answered ([`bogon-refused`](../boot/testd.md#the-file-it-reads)). Broken by the `@bogons` rules taken out |
-| `firewall:limit/<network>/<protocol>/<port>` | L2 | `nft list ruleset` on the machine holds each opening's limit per source, at the ceiling the opening carries, as nft lists it back |
-| `firewall:ceiling/concurrent`, `firewall:ceiling/new` | L2 | `nft list ruleset` on the machine holds every client's ceilings, the same for each |
+| `firewall:limit/<network>/<protocol>/<port>` | L2 | `nft -t list ruleset` on the machine holds each opening's limit per source, at the ceiling the opening carries, as nft lists it back |
+| `firewall:ceiling/concurrent`, `firewall:ceiling/new` | L2 | `nft -t list ruleset` on the machine holds every client's ceilings, the same for each |
 | `firewall:ceiling/<network>/concurrent`, `firewall:ceiling/<network>/new` | L2 | And a network's own, for each it says, of its line in the project file |
 
 The ceilings are claimed as rules and not driven: reaching one from a network

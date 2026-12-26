@@ -1,331 +1,108 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! Whether the clock is synchronised, as the kernel says it: what
-//! `atomos-time wait` waits for before `time-sync.target` is reached, in
-//! place of `chronyc waitsync`.
+//! `atomos-time wait SECONDS`: until the time service says the clock is
+//! synchronised -- what `time-sync.target` is reached by, in place of
+//! `chronyc waitsync` -- asked over its interface
+//! ([`atomos_time_interface`], the owner's D-20261224-1329-4: the clock's
+//! state through an interface of the time service, never a file).
 //!
-//! The kernel's word is the standard signal -- `STA_UNSYNC` clear, and a
-//! maximum error under a bound -- which `timedatectl` and
-//! `systemd-time-wait-sync` read too. In atomos only the steerer sets it
-//! ([`crate::steering`]), and only for a clock set from sources that met
-//! the quorum, or from the hypervisor's clock. The bound and the rule are
-//! written once below both the time service and the updater, which asks it
-//! too (§5d rule 28): [`atomos_syscall::time::synchronised`].
+//! The waiter watches (`Watch`) and is told the synchronisation at once and
+//! again at each change, by the process that keeps the clock; it reads no
+//! file and wakes on no timer of its own. The service's word is the kernel's
+//! and more: synchronised is the quorum met *and* the kernel saying so --
+//! `STA_UNSYNC` clear, a maximum error of a second at most, the standard
+//! signal `timedatectl` and `systemd-time-wait-sync` read
+//! ([`atomos_syscall::time::synchronised`]) -- so that no waiter is
+//! released by a clock its sources no longer agree on. Where the service
+//! says nothing this machine reaches can set the clock (`unsettable`), the
+//! waiter ends at once, as after its time.
 //!
-//! A waiter looks at that word again only when something happened that
-//! may have changed it, as `systemd-time-wait-sync` does
-//! (`src/timesync/wait-sync.c`): the clock set -- a timer on the wall
-//! clock that the kernel cancels as it is set (`TFD_TIMER_CANCEL_ON_SET`)
-//! -- or the time service's word, a marker it keeps under its runtime
-//! directory, [`MARKER`], while it holds the clock synchronised, which
-//! covers what sets no clock: a slew's end, the mark set without a step.
-//! It watches before it looks the first time, so that nothing that happens
-//! between is missed, and it watches the directory's parent too, so that
-//! a directory made, or made again by a service started again, is watched
-//! as it comes. Unlike systemd's, the marker alone releases nobody: it
-//! wakes the waiter, which then asks the kernel -- the one word every
-//! reader of the clock's state takes. A second marker, [`UNSETTABLE`],
-//! says that nothing the machine reaches can set its clock: the waiter
-//! then ends as its time ran out, at once.
+//! A waiter started before the time service is answered once it has
+//! started: systemd listens on its socket from the boot's start and starts
+//! it at the first connection (socket activation), so the waiter waits on
+//! the socket, and on nothing else; one started again under it watches
+//! again, on a new connection.
 
-use std::os::fd::OwnedFd;
-use std::path::{Path, PathBuf};
+use std::io::Write;
+use std::path::Path;
+use std::process::ExitCode;
 use std::time::Duration;
 
-use atomos_syscall::event::{PollFd, PollFlags, poll};
-use atomos_syscall::fs::inotify::{self, CreateFlags, WatchFlags};
-use atomos_syscall::time::{
-    Itimerspec, TimerfdClockId, TimerfdFlags, TimerfdTimerFlags, Timespec, timerfd_create,
-    timerfd_settime,
-};
-use atomos_syscall_process::Errno;
+use atomos_error::said;
+use atomos_journal::Priority;
+use atomos_time_interface::Synchronisation;
+use atomos_time_interface::client::{self, Waited};
 
-/// The marker the synchronising process keeps beside its status record
-/// while it holds the clock synchronised -- made as the quorum and the
-/// kernel say so, taken away as either stops saying it, and as the process
-/// stops.
-pub const MARKER: &str = "synchronised";
-
-/// The marker the synchronising process keeps beside its status record
-/// while nothing this machine reaches can set its clock -- no server to
-/// ask, and no hypervisor's clock once udev had its patience to name it --
-/// so that a waiter ends at once, as after its time, rather than holding
-/// `time-sync.target` and every calendar timer behind it for its whole
-/// wait. A clock read later takes it away.
-pub const UNSETTABLE: &str = "unsettable";
-
-/// What wakes a waiter, so that it looks at the kernel's word again.
-pub trait Woken {
-    /// Whether anything can still set the clock, as the synchronising
-    /// process last said: false once it marked that nothing can
-    /// ([`UNSETTABLE`]).
-    fn settable(&self) -> bool;
-
-    /// Whether something happened within `within` that may have changed
-    /// the clock's state: false where the time ran out first.
-    ///
-    /// # Errors
-    ///
-    /// What the kernel answered, where the events could not be waited for
-    /// or read.
-    fn woken(&mut self, within: Duration) -> Result<bool, Errno>;
-}
-
-/// The machine's events a waiter is woken by: the clock set, and every
-/// change in the time service's runtime directory or of the directory in
-/// its parent.
-#[derive(Debug)]
-pub struct Watched {
-    /// The watches on the directory and its parent.
-    changes: OwnedFd,
-    /// The timer the kernel cancels as the clock is set.
-    timer: OwnedFd,
-    /// When the timer would run out: never, on the machine.
-    expires: Timespec,
-    /// The time service's runtime directory.
-    directory: PathBuf,
-}
-
-impl Watched {
-    /// The events of `directory`, the time service's runtime directory,
-    /// and of the clock, watched from now on.
-    ///
-    /// # Errors
-    ///
-    /// What the kernel answered, where a watch or the timer could not be
-    /// made.
-    pub fn of(directory: &Path) -> Result<Self, Errno> {
-        Self::expiring(
-            directory,
-            Timespec {
-                tv_sec: i64::MAX,
-                tv_nsec: 0,
-            },
-        )
-    }
-
-    /// [`Self::of`], its timer running out at `expires` on the wall clock:
-    /// systemd's far future on the machine, so that it wakes nobody but by
-    /// the clock set.
-    fn expiring(directory: &Path, expires: Timespec) -> Result<Self, Errno> {
-        let changes = inotify::init(CreateFlags::CLOEXEC | CreateFlags::NONBLOCK)?;
-        let parent = directory.parent().unwrap_or(directory);
-        inotify::add_watch(&changes, parent, WatchFlags::CREATE | WatchFlags::MOVED_TO)?;
-        let timer = timerfd_create(
-            TimerfdClockId::Realtime,
-            TimerfdFlags::CLOEXEC | TimerfdFlags::NONBLOCK,
-        )?;
-        let watched = Self {
-            changes,
-            timer,
-            expires,
-            directory: directory.to_owned(),
-        };
-        watched.armed()?;
-        watched.watched()?;
-        Ok(watched)
-    }
-
-    /// The timer set to run out at [`Self::expires`], cancelled as the
-    /// clock is set.
-    fn armed(&self) -> Result<(), Errno> {
-        timerfd_settime(
-            &self.timer,
-            TimerfdTimerFlags::ABSTIME | TimerfdTimerFlags::CANCEL_ON_SET,
-            &Itimerspec {
-                it_interval: Timespec {
-                    tv_sec: 0,
-                    tv_nsec: 0,
-                },
-                it_value: self.expires,
-            },
-        )
-    }
-
-    /// The timer read -- cancelled as the clock was set (`ECANCELED`), run
-    /// out, or with nothing to read (`EAGAIN`) -- and armed again for the
-    /// next.
-    fn rearmed(&self) -> Result<(), Errno> {
-        let read = atomos_syscall::io::read(&self.timer, &mut [0; 8]);
-        if !matches!(read, Err(Errno::CANCELED | Errno::AGAIN)) {
-            read?;
-        }
-        self.armed()
-    }
-
-    /// The directory watched for its marker made, where it is there: a
-    /// watch added again where one stands is the same.
-    fn watched(&self) -> Result<(), Errno> {
-        let added = inotify::add_watch(
-            &self.changes,
-            &self.directory,
-            WatchFlags::CREATE | WatchFlags::MOVED_TO | WatchFlags::CLOSE_WRITE,
-        );
-        if matches!(added, Err(Errno::NOENT)) {
-            return Ok(());
-        }
-        added.map(drop)
-    }
-}
-
-impl Woken for Watched {
-    fn settable(&self) -> bool {
-        !self.directory.join(UNSETTABLE).exists()
-    }
-
-    fn woken(&mut self, within: Duration) -> Result<bool, Errno> {
-        let mut asked = [
-            PollFd::new(&self.changes, PollFlags::IN),
-            PollFd::new(&self.timer, PollFlags::IN),
-        ];
-        if poll(&mut asked, Some(&Timespec::from(within)))? == 0 {
-            return Ok(false);
-        }
-        let (changed, set) = (asked[0].revents(), asked[1].revents());
-        if !changed.is_empty() {
-            drained(&self.changes)?;
-            // The directory made again, or made at all, is watched now.
-            self.watched()?;
-        }
-        if !set.is_empty() {
-            self.rearmed()?;
-        }
-        Ok(true)
-    }
-}
-
-/// Every event `changes` holds, read and let go: what changed is asked of
-/// the kernel, not of them.
-fn drained(changes: &OwnedFd) -> Result<(), Errno> {
-    let mut events = [0_u8; 4096];
-    loop {
-        let read = atomos_syscall::io::read(changes, &mut events);
-        if matches!(read, Ok(0) | Err(Errno::AGAIN)) {
-            return Ok(());
-        }
-        read?;
-    }
-}
+use crate::program::{ANSWERED_WITHIN, say};
 
 /// The exit status of an `atomos-time wait` whose time ran out with the
-/// clock not yet synchronised: its own, apart from 1 -- the kernel would
-/// not say how the clock stands, a failure -- and 2, the usage, so that the
-/// waiter's unit counts this one alone as no failure of its own
+/// clock not yet synchronised, or that the service told nothing can set
+/// it: its own, apart from 1 -- the time service would not say how the
+/// clock stands, a failure -- and 2, the usage, so that the waiter's unit
+/// counts this one alone as no failure of its own
 /// (`SuccessExitStatus=3`).
 pub const NOT_YET: u8 = 3;
 
-#[cfg(test)]
-mod tests {
-    use std::time::Duration;
-
-    use atomos_syscall::time::Timespec;
-    use atomos_syscall_process::Errno;
-    use atomos_testkit::timeout::Timeout;
-
-    use super::{MARKER, UNSETTABLE, Watched, Woken as _};
-
-    /// Every waking `watched` holds now, let go: how many there were.
-    fn wakings(watched: &mut Watched) -> usize {
-        let mut woken = 0;
-        while watched.woken(Duration::ZERO).expect("woken") {
-            woken += 1;
+/// `atomos-time wait SECONDS`: the time service at `interface` watched
+/// until it says the clock is synchronised -- exit 0 -- or that nothing can
+/// set it, or `within` is up -- [`NOT_YET`] -- each said to `journal`; the
+/// first answer waited for [`ANSWERED_WITHIN`] at least. A service that
+/// cannot be reached, or ends the connection before it answers, is a
+/// failure: 1.
+pub fn wait(interface: &Path, within: Duration, journal: &mut dyn Write) -> ExitCode {
+    match client::wait(interface, within, ANSWERED_WITHIN) {
+        Ok(Waited::Synchronised(synchronisation)) => {
+            say(
+                journal,
+                Priority::Info,
+                format_args!("the clock is synchronised{}", exactness(&synchronisation)),
+            );
+            ExitCode::SUCCESS
         }
-        woken
-    }
-
-    #[test]
-    fn a_marker_made_after_the_watch_wakes_the_waiter_once() {
-        let root = tempfile::tempdir().expect("a directory");
-        let directory = root.path().join("atomos-time");
-        std::fs::create_dir(&directory).expect("made");
-        let mut watched = Watched::of(&directory).expect("watched");
-        assert!(!watched.woken(Duration::ZERO).expect("asked"));
-        std::fs::write(directory.join(MARKER), "").expect("marked");
-        assert!(watched.woken(Duration::ZERO).expect("woken"));
-        // Its events read and let go together: nothing more to wake by.
-        assert!(!watched.woken(Duration::ZERO).expect("asked"));
-    }
-
-    #[test]
-    fn a_directory_made_after_the_watch_and_made_again_is_watched_as_it_comes() {
-        // The time service not started yet, then started, stopped -- its
-        // runtime directory taken away -- and started again.
-        let root = tempfile::tempdir().expect("a directory");
-        let directory = root.path().join("atomos-time");
-        let mut watched = Watched::of(&directory).expect("watched");
-        for _ in 0..2 {
-            std::fs::create_dir(&directory).expect("made");
-            assert!(wakings(&mut watched) > 0);
-            std::fs::write(directory.join(MARKER), "").expect("marked");
-            assert!(wakings(&mut watched) > 0);
-            std::fs::remove_file(directory.join(MARKER)).expect("taken away");
-            std::fs::remove_dir(&directory).expect("taken away");
-            wakings(&mut watched);
+        Ok(Waited::Unsettable { reason }) => {
+            say(
+                journal,
+                Priority::Warning,
+                format_args!(
+                    "the clock is not synchronised, and nothing this machine reaches can set it: \
+                     {reason}"
+                ),
+            );
+            ExitCode::from(NOT_YET)
+        }
+        Ok(Waited::NotYet(_)) => {
+            say(
+                journal,
+                Priority::Warning,
+                format_args!(
+                    "the clock is not synchronised after {} s: no source met the quorum yet \
+                     (`atomos-time status` says what the service has heard)",
+                    within.as_secs()
+                ),
+            );
+            ExitCode::from(NOT_YET)
+        }
+        Err(error) => {
+            say(
+                journal,
+                Priority::Error,
+                format_args!(
+                    "the time service at {} would not say how the clock stands: {}",
+                    interface.display(),
+                    said(&error)
+                ),
+            );
+            ExitCode::FAILURE
         }
     }
+}
 
-    #[test]
-    fn the_word_that_nothing_can_set_the_clock_is_read_and_withdrawn() {
-        let root = tempfile::tempdir().expect("a directory");
-        let directory = root.path().join("atomos-time");
-        std::fs::create_dir(&directory).expect("made");
-        let mut watched = Watched::of(&directory).expect("watched");
-        assert!(watched.settable());
-        std::fs::write(directory.join(UNSETTABLE), "").expect("marked");
-        // Its marker made wakes the waiter, which then reads it.
-        assert!(watched.woken(Duration::ZERO).expect("woken"));
-        assert!(!watched.settable());
-        std::fs::remove_file(directory.join(UNSETTABLE)).expect("withdrawn");
-        assert!(watched.settable());
-    }
-
-    #[test]
-    fn the_clock_set_or_the_timer_run_out_wakes_the_waiter_and_arms_it_again() {
-        // A timer that ran out already stands for the clock set: both are
-        // read and armed again alike. Armed again for a moment past, it
-        // wakes again. The directory and its parent are the test's own, so
-        // that the timer alone wakes the waiter -- no other test's file in
-        // the shared temporary directory -- and the kernel's expiry, due
-        // at once but run on its own interrupt, is waited for within a
-        // bound, not taken by chance.
-        let root = tempfile::tempdir().expect("a directory");
-        let directory = root.path().join("atomos-time");
-        std::fs::create_dir(&directory).expect("made");
-        let mut watched = Watched::expiring(
-            &directory,
-            Timespec {
-                tv_sec: 1,
-                tv_nsec: 0,
-            },
-        )
-        .expect("watched");
-        assert!(watched.woken(Timeout::Answer.duration()).expect("woken"));
-        assert!(
-            watched
-                .woken(Timeout::Answer.duration())
-                .expect("woken again")
-        );
-    }
-
-    #[test]
-    fn a_timer_with_nothing_to_read_is_armed_again_as_one_cancelled() {
-        // The kernel answers a cancelled timer's read (`ECANCELED`, the
-        // clock set) and an empty one's (`EAGAIN`) alike with no count:
-        // neither is a failure, and the waiter is armed again. A test
-        // cannot set the clock; a timer far off has nothing to read.
-        let root = tempfile::tempdir().expect("a directory");
-        let mut watched = Watched::of(&root.path().join("atomos-time")).expect("watched");
-        assert_eq!(watched.rearmed(), Ok(()));
-        // Armed again for the far future: it wakes nobody.
-        assert!(!watched.woken(Duration::ZERO).expect("asked"));
-    }
-
-    #[test]
-    fn nothing_is_watched_where_the_runtime_directory_s_parent_is_not() {
-        let root = tempfile::tempdir().expect("a directory");
-        assert_eq!(
-            Watched::of(&root.path().join("missing").join("atomos-time")).err(),
-            Some(Errno::NOENT)
-        );
-    }
+/// How exact a synchronised clock is, as the service said it: within its
+/// uncertainty, where it said one.
+fn exactness(synchronisation: &Synchronisation) -> String {
+    synchronisation
+        .uncertainty
+        .map_or_else(String::new, |uncertainty| {
+            format!(", within {} microseconds", uncertainty / 1000)
+        })
 }

@@ -57,6 +57,7 @@ fn a_service_runs_its_program_as_a_user_of_its_own_with_no_device_and_nothing_to
     assert!(!unit.contains("PrivateNetwork"), "{unit}");
 }
 
+/// Verifies: REQ-PERM-52. Technique: partition. Oracle: specification.
 #[test]
 fn a_port_below_1024_is_the_one_capability_granted_and_none_is_above_it() {
     let unit = common::built_case(common::RELEASE_PAGE).text(RELEASES);
@@ -294,6 +295,7 @@ fn a_step_with_nothing_in_it_says_so() {
     );
 }
 
+/// Verifies: REQ-FIREWALL-26. Technique: partition. Oracle: specification.
 #[test]
 fn each_port_of_a_service_is_opened_from_its_network_alone_with_a_ceiling_per_client() {
     let both = UNPRIVILEGED

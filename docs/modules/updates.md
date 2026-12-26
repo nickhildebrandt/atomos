@@ -22,7 +22,7 @@ file as the writer asks:
 | File | What it is |
 | --- | --- |
 | `manifest` | The project, the machine, the version, the barrier it requires where it is of a later Debian release than the first version published (`requires`), the root hash, each part's size and SHA-256, and the day it expires -- thirty days after it is signed -- signed by one of the project's administrators: a list of signatures, each after a line naming its scheme, today `signature ed25519` (OpenSSH's, namespace `atomos-update`) -- and what the version's image carries that decides whom the machine trusts and how it brakes: the administrators it admits, a line each, `administrator <name> <created> <expires> <key>`, the recovery key's public half, `recovery <key>`, and the velocity brake's limits, `brake <class> <hour> <day> <project hour> <project day>`: what the velocity brake counts by |
-| `approval.<SHA-256>` | An approval of the velocity brake's, named by the SHA-256 of the manifest's bytes it releases or plans, naming the manifest's signer and every act it makes -- class, weight, objects: `atomos approve` writes it into the versions `atomos publish` keeps of the machine, signed by one administrator alone where the project admits one, by two where it admits several -- one neither the signer nor one the signer added in the last day -- or by the recovery key. Asked for after the manifest; an empty answer is none |
+| `approval.<SHA-256>` | An approval of the velocity brake's, named by the SHA-256 of the manifest's bytes it releases, plans or acknowledges -- a publication an owner made past a limit, asked of every later push until one holds -- naming the manifest's signer and every act it makes -- class, weight, objects: `atomos approve` writes it into the versions `atomos publish` keeps of the machine, signed by one administrator alone where the project admits one, by two where it admits several -- one neither the signer nor one the signer added in the last day -- or by the recovery key. An acknowledgement, or a plan of what goes past a limit, is a second person's: one administrator neither the signer nor one the signer added in the last day, or the recovery key -- in a project of one, the recovery key. Asked for after the manifest; an empty answer is none |
 | `<version>.root.raw` | the system, the build's `<name>.root.raw` |
 | `<version>.root-verity.raw` | its verity partition, the build's `<name>.root-verity.raw` |
 | `<version>.efi` | the UKI that starts it, the build's `<name>.efi` |
@@ -53,29 +53,39 @@ for the machine's report.
 0097](../decisions/0097-the-velocity-brake.md), [the velocity
 brake](../../manual/src/concepts/the-velocity-brake.md)). What its manifest
 declares, held to what the version that runs carries, makes acts, all of
-them the signer's: the version is a publication, which wants four eyes
-where the version that runs admits several administrators and is counted
-alone where it admits one; each administrator added,
-given another key or more days is a grant, each one left out or given fewer
-days a removal; a limit raised is a weakening. An administrator added wants
-the recovery key's signature where the version that runs admits one
-administrator, four eyes where it admits several; another's entry changed,
-another removed and a limit raised want four eyes; one's own key renewed is
-counted alone; one's own key revoked, and the removal of a signer this
-machine blocked for their own count in the last day, are responses --
-counted, never blocked; a block for a consent stops nobody.
+them the signer's -- an owner, who holds `full` -- and each with the consent
+the brake's closed list of especially critical acts gives it: the version
+is a publication, which wants four eyes where the version that runs admits
+several administrators and is counted alone where it admits one; each
+administrator added, given another key or more days is a grant, each one
+left out or given fewer days a removal; a limit raised is a weakening. An
+administrator added wants the recovery key's signature where the version
+that runs admits one administrator, four eyes where it admits several;
+another's entry changed, another removed and a limit raised want four eyes
+where several are admitted, and are counted alone where one is; one's own
+key renewed is counted alone; one's own key revoked is a response --
+counted, never blocked.
 The writer counts them in the machine's ledger,
 `EFI/atomos/brake-ledger` -- each entry chained by SHA-256 to the one
 before, written beside, synced and renamed over it -- per signer and for
 every signer together, per class over the last hour and the last day,
 against the lower of the limits the image carries in `/etc/atomos/brake`
 and those the manifest declares. Half a limit is said at a warning's
-priority; a limit passed, or a consent wanted, blocks the version --
-nothing written, the writer's pass refused and said at an alert's priority
-and on the connection, recorded as blocked -- until an approval the writer
-asks the connection for names every act and gives each its consent, or
-planned it before. `atomos publish` holds back by itself what the machine
-would block for a consent, and pushes it once `atomos approve` gave it. The time elapsed is the least of
+priority. **No count blocks an owner** (the owner, 2026-12-24 14:52): a
+limit passed writes the version all the same, said at the highest priority
+with what, how many and since when, recorded as past its limit and open --
+in the ledger, the journal and the metrics' `atomos_brake_unacknowledged`
+-- until a second person's approval naming it is handed over -- another
+administrator's, or the recovery key's: every later pass asks the
+connection for one for each publication still open, records it
+acknowledged once one holds, and says each that does not. A consent wanted
+blocks the version -- nothing written, the writer's pass refused and said
+at an alert's priority and on the connection, recorded as blocked -- until
+an approval the writer asks the connection for names every act and gives
+each its consent, or planned it before; an approval handed over with a
+publish that goes past a limit plans it, and nothing stays open.
+`atomos publish` holds back by itself what the machine would block for a
+consent, and pushes it once `atomos approve` gave it. The time elapsed is the least of
 the wall clock's, the boot's (`CLOCK_BOOTTIME`, of one boot alone) and the
 TPM's clock, so that no clock set forward empties a window; where neither
 the boot nor the TPM goes back to an entry, a wall clock set by NTS
@@ -83,7 +93,8 @@ then and now, or else how long this boot has run. The ledger is never taken
 for empty: one that cannot be read is put aside as `brake-ledger.unread`
 and begun anew; one behind its anchor in the TPM, and one under a TPM
 clock gone back begin an
-epoch -- each an entry saying why, every act but a response held for a day.
+epoch -- each an entry saying why, every act but a response taken as past
+its limit for a day.
 
 systemd-boot starts the newest version, a try counted off its name at each
 start. Once the new UKI is in place, the writer renames the running
@@ -389,7 +400,7 @@ unsigned systemd-boot over the build's signed one.
 | `updates:writer_unreached` | L2 | An instance of the writer started with its commands replaced by a shell in its sandbox, which passes where `/run` holds no socket and `systemctl` reaches no manager. The start waits for the minimum's units and the velocity brake's clock: so the writer's four claims come after `updates:units` and the minimum's claims, and each waits for its start as long as the brake's clock may take and a minute more, four minutes: an instance not started by then stopped, said, and its drop-in taken away all the same | Root in the writer cannot start, stop or change a unit, nor reboot the machine but by the unit's own command: asked of what reaches, not of what is configured. Broken by a drop-in giving the template `/run` back |
 | `updates:writer_alone` | L2 | The same, the shell asking whether it is PID 1 and a signal to every process it may signal (`kill -s 0 -- -1`) reaches none | Root in the writer signals neither PID 1 -- which isolates `rescue.target` and reboots on signals -- nor another root process. Broken by a drop-in taking `PrivatePIDs=` back |
 | `updates:writer_dev_read_only` | L2 | The same, the shell asking whether `/dev` and `/dev/disk` are writable, the first that is said on the console | Root in the writer replaces no link of udev's -- the slots' among them -- where other services find their devices. Broken by a drop-in taking `BindReadOnlyPaths=` back |
-| `updates:writer_clock` | L2 | The same, the shell asking the kernel whether the clock is set, once, by the time service's own command (`atomos-time wait 0`): it is (0); where nothing can set the clock, it is not (3) -- never the reading refused (1) | The writer asks, in its sandbox, whether the clock is set -- the reading granted it, nothing to change the clock -- and judges nothing before; where nothing can set it, it hears no clock set, so every push is refused. Broken by a drop-in that gives the template `ProtectClock=` again, which refuses the reading |
+| `updates:writer_clock` | L2 | The same, the shell asking the kernel whether the clock is set, once, by the updater's own reading (`atomos-update clock`, the one its judgements make): it is (0); where nothing can set the clock, it is not (3) -- never the reading refused (1) | The writer asks, in its sandbox, whether the clock is set -- the reading granted it, nothing to change the clock -- and judges nothing before; where nothing can set it, it hears no clock set, so every push is refused. Broken by a drop-in that gives the template `ProtectClock=` again, which refuses the reading |
 | `updates:by_stick_alone` | L2 | Wherever no receiver runs -- `updates.reachable_from: []`, no network derived, a class, no vault: neither the receiver's socket, nor a push socket, nor the report's, is loaded, and there is no account `atomos-receive` | Nothing listens for a push on a machine that must not be reachable. Broken by a push socket written under `/run/systemd/system` and the manager reloaded |
 | `updates:floor` | L3 | The TPM's counter `0x01a70001`, read with `tpm2_nvread`, is the count of the day of `IMAGE_VERSION` -- days since 2026-01-01, a count of 1 that day -- read again until it is or the unit that raises it ended (or the unit that reads it failed), and once more after; never longer than the raising unit's own timeout, twenty minutes; where it does not hold, what it read of both indices, how the floor's unit ended and the cause it named, and what the raising unit did. Where nothing can set the machine's clock, it holds as well where the raising unit is loaded and never started its command this boot -- what systemd keeps through `systemctl reset-failed`, which the breaking run asks before each breaker -- and the counter is still what the reading unit read at boot (`/run/atomos-update-floor/count`), the TPM having refused it nothing (no `failed` beside it), and no more than the version's count; a failure says that reading first, and the raise's own last line | The version marked good is the minimum: no version of an earlier day is written again -- and where nothing can set the clock, none is raised, closed rather than open (decision 0078). `IMAGE_VERSION` is read from the image's own `/usr/lib/os-release`. Broken by an `os-release` bound over it that names a version of the day before the epoch, 2025-12-31 -- the count 0, which no minimum holds |
 | `updates:recorded` | L3 | The record beside the counter of the last version marked good, `0x01a70002` (decision 0094), read and waited for as `updates:floor` reads the counter, is the same count -- or, where nothing can set the clock, as there, the raise never started, what was read at boot (`/run/atomos-update-floor/proven`), unrefused (no `proven-failed`), and no more than the version's count, or none as marked -- none at its handle (`proven-absent`), or one never written (`proven-public` alone) | A version is held to the last one marked good, the counter ahead of the clock or not. Broken by the record written one day lower with `tpm2_nvwrite` under its own policy, PCR 7 of this start, and mended by what it held written back; where no record is there yet, it is broken as `updates:floor` is, by an `os-release` of the day before the epoch bound over the image's (the index looked for with `tpm2_nvreadpublic` first) |

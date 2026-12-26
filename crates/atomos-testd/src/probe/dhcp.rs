@@ -275,6 +275,11 @@ const BOUND: &str = "#!/bin/sh\n\
 /// script still held open for writing then would be refused the client as
 /// busy (ETXTBSY) -- an address not taken for a reason of the prober's, not
 /// the machine's.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the DHCP client's scripts are written before the daemon has a thread that forks, as \
+              said above"
+)]
 pub(super) fn scripts(directory: &Path) -> Result<(), String> {
     use std::os::unix::fs::PermissionsExt as _;
 
@@ -490,6 +495,8 @@ pub(super) fn defended_beside(
     let address = format!("{own}/32");
     let silent = format!("net.ipv6.conf.{DEFENDER}.disable_ipv6=1");
     let probes_only = format!("net.ipv4.conf.{DEFENDER}.arp_ignore=2");
+    // The daemon itself sets them, in the namespace it is run in.
+    let program = super::itself()?;
     let steps: [&[&str]; 6] = [
         &[
             "tc", "-n", namespace, "qdisc", "add", "dev", "wire", "clsact",
@@ -506,9 +513,8 @@ pub(super) fn defended_beside(
             "netns",
             "exec",
             &beside,
-            "sysctl",
-            "-q",
-            "-w",
+            &program,
+            "set-kernel-setting",
             &silent,
             &probes_only,
         ],
@@ -1727,8 +1733,12 @@ mod tests {
                 "tc -n probe1 filter add dev wire egress pref 1 protocol all flower src_mac \
                  7e:21:90:60:47:ad action drop",
                 "ip -n probe1 link set defender netns probe1-defender",
-                "ip netns exec probe1-defender sysctl -q -w net.ipv6.conf.defender.disable_ipv6=1 \
-                 net.ipv4.conf.defender.arp_ignore=2",
+                format!(
+                    "ip netns exec probe1-defender {} set-kernel-setting \
+                     net.ipv6.conf.defender.disable_ipv6=1 net.ipv4.conf.defender.arp_ignore=2",
+                    super::super::itself().expect("the daemon's path")
+                )
+                .as_str(),
                 "ip -n probe1-defender address add 192.0.2.151/32 dev defender",
                 "ip -n probe1-defender link set defender up",
             ]
@@ -1850,7 +1860,8 @@ mod tests {
     /// the lock time of its neighbour entries 0, so that an answer after the
     /// first moves one at once; the wire's card `wire` of the prober's
     /// hardware address beside it; and Kea's configuration: the pool
-    /// 10.30.0.100 to 10.30.0.110, its leases in a file of their own. Says
+    /// 10.30.0.100 to 10.30.0.110, its leases in a file of their own, its
+    /// log in Debian's place and on its output, which the lab keeps. Says
     /// `ready`, then holds the namespaces while the test asks.
     const BESIDE_A_ROUTER: &str = r#"
 set -eu
@@ -1880,7 +1891,8 @@ cat > /run/kea.json <<'CONFIGURATION'
                "pools": [{"pool": "10.30.0.100-10.30.0.110"}],
                "option-data": [{"name": "routers", "data": "10.30.0.1"}]}],
   "loggers": [{"name": "kea-dhcp4", "severity": "INFO",
-               "output-options": [{"output": "/var/log/kea/kea-dhcp4.log"}]}]
+               "output-options": [{"output": "/var/log/kea/kea-dhcp4.log"},
+                                  {"output": "stdout"}]}]
 }}
 CONFIGURATION
 echo ready
@@ -2013,6 +2025,47 @@ exec sleep 600
         );
     }
 
+    /// The variable that makes this test binary the daemon's verb
+    /// `set-kernel-setting` in a lab's namespace: its assignments, one a line.
+    const ASSIGNING: &str = "ATOMOS_TESTD_LAB_ASSIGNING";
+
+    /// The test that is the verb's part.
+    const ASSIGNS: &str =
+        "a_lab_s_child_sets_the_settings_of_the_namespace_it_runs_in_when_it_is_one";
+
+    /// What the verb's part says once every setting is set.
+    const ASSIGNED: &str = "assigned";
+
+    /// The verb's part: the daemon's own `set-kernel-setting` -- the same
+    /// call its `main` makes -- with the assignments its variable hands,
+    /// saying [`ASSIGNED`] once they are set, and what went wrong where one
+    /// is not, ending with its status either way.
+    #[test]
+    fn a_lab_s_child_sets_the_settings_of_the_namespace_it_runs_in_when_it_is_one() {
+        if let Some(handed) = std::env::var_os(ASSIGNING) {
+            let assignments: Vec<String> = handed
+                .to_string_lossy()
+                .lines()
+                .map(str::to_owned)
+                .collect();
+            match atomos_testd::setting::assigned(
+                std::path::Path::new(atomos_testd::setting::ROOT),
+                &assignments,
+            ) {
+                Ok(()) => {
+                    // On a line of its own, after the harness's name of
+                    // the test, which ends without one.
+                    println!("\n{ASSIGNED}");
+                    std::process::exit(0);
+                }
+                Err(error) => {
+                    eprintln!("{}", atomos_error::said(&error));
+                    std::process::exit(1);
+                }
+            }
+        }
+    }
+
     /// The router and the wire beside it of [`BESIDE_A_ROUTER`], held until
     /// it is dropped, and what is run there.
     struct Lab {
@@ -2064,8 +2117,7 @@ exec sleep 600
                 let read = std::io::BufReader::new(ready).read_line(&mut said);
                 let _ = tell.send(read.map(|_| said));
             });
-            let said = told
-                .recv_timeout(Timeout::Start.duration())
+            let said = atomos_testkit::waited::received(&told, Timeout::Start)
                 .expect("the lab says something in time")
                 .expect("the lab says it is ready");
             assert_eq!(said.trim(), "ready");
@@ -2113,16 +2165,57 @@ exec sleep 600
 
         /// What the prober runs, run in the lab ([`super::run`]).
         fn run(&self, argv: &[&str]) -> Result<String, String> {
+            // The daemon setting a kernel setting in a namespace, which this
+            // test's own program is not: the verb's own code, run where the
+            // daemon would be -- this program, for the test that is the
+            // verb's part ([`ASSIGNS`]) -- and said to have run there.
+            if let [
+                "ip",
+                "netns",
+                "exec",
+                namespace,
+                _,
+                "set-kernel-setting",
+                assignments @ ..,
+            ] = argv
+            {
+                let handed = format!("{ASSIGNING}={}", assignments.join("\n"));
+                let myself = super::super::itself()?;
+                let test = module_path!()
+                    .split_once("::")
+                    .map_or_default(|(_, path)| format!("{path}::{ASSIGNS}"));
+                let set = [
+                    handed.as_str(),
+                    "ip",
+                    "netns",
+                    "exec",
+                    namespace,
+                    &myself,
+                    "--exact",
+                    &test,
+                    "--test-threads=1",
+                    "--nocapture",
+                ];
+                let said = super::run(&super::words(&self.entered(&set)))?;
+                return if said.lines().any(|line| line == ASSIGNED) {
+                    Ok(said)
+                } else {
+                    Err(format!("{test} did not run in {namespace}: {said}"))
+                };
+            }
             super::run(&super::words(&self.entered(argv)))
         }
 
         /// Kea in the router's namespace -- the program itself, which the
         /// shell, `nsenter`, `env` and `ip netns exec` become, so that ending
-        /// it ends Kea -- what it says before its log is open written to a
-        /// file of the lab's, and waited for until it listens.
+        /// it ends Kea -- what it says written to a file of the lab's, and
+        /// waited for until it says it started, its socket then listening.
         fn kea(&self) -> atomos_testkit::run::Kept {
             let said_by_kea = self.scratch.path().join("kea-dhcp4.said");
             let said_by_kea_named = said_by_kea.display().to_string();
+            // Where this Kea's words will begin: an earlier Kea's are in the
+            // file before them.
+            let earlier = std::fs::metadata(&said_by_kea).map_or(0, |file| file.len());
             let argv = self.entered(&[
                 "ip",
                 "netns",
@@ -2147,22 +2240,31 @@ exec sleep 600
                 .chain(argv.iter().map(String::as_str)),
             )
             .expect("Kea starts");
-            let deadline = std::time::Instant::now() + Timeout::Start.duration();
-            while !self
-                .run(&["ip", "netns", "exec", "router", "cat", "/proc/net/udp"])
-                .is_ok_and(|table| table.contains(":0043 "))
-            {
-                assert!(
-                    std::time::Instant::now() < deadline,
-                    "Kea never listened: {}",
-                    std::fs::read_to_string(&said_by_kea).unwrap_or_default()
-                );
-                #[expect(
-                    clippy::disallowed_methods,
-                    reason = "debt (ci/pauses.tsv): Kea's socket tried every 50 ms until it listens; the event it should wait on instead: Kea's line of listening in its log, watched by inotify"
-                )]
-                std::thread::sleep(std::time::Duration::from_millis(50));
-            }
+            // Kea says `DHCP4_STARTED` once it has opened its sockets and
+            // "is ready to process DHCPv4 packets" (Kea's messages manual,
+            // 2.6): its log, written to its output too, is read again each
+            // time the file grows, from where this Kea's words begin.
+            let started = || {
+                std::fs::read(&said_by_kea).is_ok_and(|said| {
+                    said.get(usize::try_from(earlier).unwrap_or(usize::MAX)..)
+                        .is_some_and(|own| String::from_utf8_lossy(own).contains(" DHCP4_STARTED "))
+                })
+            };
+            assert!(
+                atomos_testkit::watched::until(
+                    self.scratch.path(),
+                    atomos_syscall::fs::inotify::WatchFlags::MODIFY,
+                    Timeout::Start,
+                    started
+                ),
+                "Kea never said it started: {}",
+                std::fs::read_to_string(&said_by_kea).unwrap_or_default()
+            );
+            let table = self.run(&["ip", "netns", "exec", "router", "cat", "/proc/net/udp"]);
+            assert!(
+                table.as_ref().is_ok_and(|table| table.contains(":0043 ")),
+                "Kea started without listening on the DHCP server's port: {table:?}"
+            );
             running
         }
     }

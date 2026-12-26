@@ -63,7 +63,7 @@ use kiosk::Kiosk;
 use mounts::Mount;
 use networks::{Network, Role};
 
-pub use delivery::{SETUP_TARGET, Target};
+pub use delivery::{SETUP_TARGET, TEST_WORLD_ALONE, Target};
 pub use files::{FileCopy, SET_ID, UNIT_DIRECTORIES, parse_mode};
 pub use ssh::{GENERATE, KEYGEN, Ssh, SshUser};
 pub use system::Sleep;
@@ -326,6 +326,13 @@ pub struct Config {
     /// assembled.
     pub scale: crate::risk::Scale,
 
+    /// The single points of failure of its place the machine depends on,
+    /// where the risk analysis finds one in proportion -- each with every
+    /// machine of the project that depends on it, so that every one says
+    /// the one finding alike (Q-613, Q-617). Never in a file, derived once
+    /// every machine is assembled ([`crate::single_points::derived`]).
+    pub single_points: Vec<crate::single_points::SinglePoint>,
+
     /// The router pair this machine is a member of, where it is one
     /// (decision 0128): the pair's name, its partner, and on each network
     /// it provides the virtual address and both members' own. Never in a
@@ -351,6 +358,95 @@ pub struct Config {
     /// its site's `cluster` block as the project is assembled.
     pub cluster: Option<crate::project::Cluster>,
 }
+
+/// [`Config::FIELDS`], every field of the configuration named once, and
+/// the names held to the struct by the compiler: a pattern that binds each
+/// field by its name and leaves none to `..` refuses a field the list does
+/// not name (E0027), a name no field has (E0026) and a name given twice
+/// (E0025). A field added to the struct is a build that fails until it is
+/// named here.
+macro_rules! fields {
+    ($($field:ident),+ $(,)?) => {
+        impl Config {
+            /// Every field of the configuration, by its name in Rust, in the
+            /// order the struct declares them: the blocks a machine's file
+            /// and its project's file write, and what assembling the machine
+            /// adds to them. Asked here by a crate that goes through them --
+            /// the pairwise variants, which vary each or say why not -- and
+            /// never read from this module's source (CONTRIBUTING.md 5d rule
+            /// 7).
+            pub const FIELDS: &'static [&'static str] = &[$(stringify!($field)),+];
+        }
+
+        // The list held to the struct, at compile time: a pattern of every
+        // field the list names and no other, evaluated by the compiler and
+        // never at run time.
+        const _: () = {
+            let none: Option<&Config> = None;
+            let (Some(Config { $($field: _),+ }) | None) = none;
+        };
+    };
+}
+
+fields!(
+    name,
+    domain,
+    description,
+    hostname,
+    timezone,
+    keyboard,
+    locale,
+    country,
+    sleep,
+    packages,
+    files,
+    users,
+    networks,
+    bonds,
+    hardware,
+    dns,
+    firewall,
+    tests,
+    kiosk,
+    desktop,
+    ssh,
+    wireguard,
+    dyndns,
+    backup,
+    services,
+    vault,
+    pools,
+    mounts,
+    retention,
+    file_cache,
+    time,
+    target,
+    acknowledge,
+    project_acknowledge,
+    machine,
+    from_the_project,
+    written_empty,
+    trust,
+    asks,
+    links,
+    published,
+    updates,
+    threats,
+    location,
+    proprietary,
+    telemetry,
+    project_dns,
+    administrators,
+    passwords,
+    brake,
+    administration,
+    scale,
+    single_points,
+    pair,
+    ssh_hosts,
+    management,
+    cluster,
+);
 
 impl Config {
     /// The person whose home a mount of `mounts` holds, with the mount: a
@@ -1093,7 +1189,11 @@ pub fn special_use(domain: &str) -> bool {
 /// write a certificate for.
 pub(crate) fn validate_domain(path: &str, domain: &Spanned<String>) -> Result<(), Error> {
     let value = &domain.value;
-    if lower_case_host(value).is_some_and(|name| name.label_count() >= 2) {
+    // The one rule of a host's name, in lower case, of two labels or more,
+    // the last no number.
+    if lower_case_host(value).is_some_and(|name| name.label_count() >= 2)
+        && atomos_dns::name::is_host_name(value)
+    {
         return Ok(());
     }
     Err(crate::error::Invalid {
@@ -1129,7 +1229,7 @@ pub(crate) fn https_url(url: &str, query: bool) -> bool {
     !url.chars().any(|c| c.is_whitespace() || c.is_control())
         && !rest.contains('@')
         && (query || !rest.contains('?'))
-        && (dns_name(host) || networks::parse_octets(host).is_some())
+        && (atomos_dns::name::is_host_name(host) || networks::parse_octets(host).is_some())
 }
 
 /// A host name (RFC 1123 section 2.1): labels of letters, digits and
@@ -1592,7 +1692,8 @@ fn reached(
     what: &'static str,
 ) -> Option<NameInUse> {
     let name = host?.trim_end_matches('.').to_ascii_lowercase();
-    (name.parse::<std::net::Ipv4Addr>().is_err() && dns_name(&name)).then(|| NameInUse {
+    // A host name's top label is never a number: no address is one.
+    atomos_dns::name::is_host_name(&name).then(|| NameInUse {
         name,
         what,
         field,
@@ -1606,4 +1707,28 @@ fn reached(
 pub(crate) fn url_host(url: &str) -> Option<&str> {
     let (_, rest) = url.split_once("://")?;
     rest.split(['/', '?', '#', ':']).next()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Config;
+
+    /// Verifies: REQ-CI-50. Technique: differential. Oracle: reference.
+    ///
+    /// The reference is the fields `#[derive(Debug)]` writes of a
+    /// configuration, each at the first level of its pretty form, in the
+    /// order the struct declares them. The compiler holds the list to the
+    /// struct as a set; this holds its order too.
+    #[test]
+    fn the_configuration_names_every_field_in_the_order_it_declares_them() {
+        let config = crate::recommended::alone("gw.atomos.yaml", "gw", "").expect("a machine");
+        let written = format!("{config:#?}");
+        let debugged: Vec<&str> = written
+            .lines()
+            .filter_map(|line| line.strip_prefix("    "))
+            .filter(|rest| !rest.starts_with(' '))
+            .filter_map(|rest| rest.split_once(": ").map(|(name, _)| name))
+            .collect();
+        assert_eq!(debugged, Config::FIELDS);
+    }
 }

@@ -73,6 +73,7 @@ crates/atomos-scan/src/fetch/arrival.rs	content	a feed's bytes as they arrive, h
 crates/atomos-scand/src/found.rs	content	a device's instance name, whose digest is its id where it has no UUID
 crates/atomos-security-documents/src/evidence.rs	content	a security document's own bytes, or the artefact it names, by which a statement is bound to what it is about (decision 0281)
 crates/atomos-testd/src/ingress/kernel.rs	content	the XDP object's bytes, compared with the one the image holds
+crates/atomos-testd/src/printers/mod.rs	content	a document a simulated printer took, its own bytes, said so that the acceptance holds it to the file printed
 crates/atomos-testd/src/scanners/asking.rs	content	a scanned page's own bytes, read from the descriptor the scan service hands over, said for the acceptance to hold to the scanner's
 crates/atomos-testd/src/scanners/mod.rs	content	a simulated scanner's page, its own bytes, said as it stands so that a scan of it is held to them
 crates/atomos-testkit/src/executable.rs	content	a test program's bytes, whose digest names its copy

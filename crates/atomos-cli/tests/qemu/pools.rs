@@ -15,11 +15,13 @@
 //! (measurement 0250), and what a copy costs with cloning off (0348).
 
 use atomos_qemu::machine;
-use atomos_testkit::qemu::{Machine, booted_from, card, credential, described, plain, workspace};
+use atomos_testkit::qemu::{
+    Machine, asked, booted_from, card, credential, described, plain, workspace,
+};
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::booted::{
-    every_claim_it_makes_about_itself, it_handed_over, reported, tail,
+    every_claim_it_makes_about_itself, it_handed_over, reported, reported_at, tail,
 };
 use crate::acceptance::building::{
     built_answering, created_on_its_member, enrolled_firmware, its_raw_disk, signing_keys,
@@ -68,7 +70,7 @@ fn an_encrypted_pool_opens_its_early_datasets_before_its_vault_and_the_rest_afte
         (true, None),
         &[PASSPHRASE],
     );
-    let own = vault_secret(&at, "passphrase_kept");
+    let own = vault_secret(&at, "machines/kept/passphrase");
     let file = its_raw_disk(&at);
 
     let boot = |name: &str| {
@@ -83,13 +85,16 @@ fn an_encrypted_pool_opens_its_early_datasets_before_its_vault_and_the_rest_afte
                     disks: vec![booted_from(&started_from(&at))],
                     cards: vec![card("52:54:00:00:04:05", Some(0x10), network)],
                     credentials: vec![credential("atomos.vault", &own)],
+                    // Its daemon's line, which its answers come back on.
+                    ports: vec![asked(&workspace)],
                     ..described(&workspace)
                 },
             )
         });
-        let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+        let answered = reported_at(&machine, 0, Timeout::Boot);
+        let said = plain(&machine.said());
         it_handed_over(&said);
-        let answers = reported(&said);
+        let answers = reported(&answered);
         for claim in [
             "storage:early_encrypted/data",
             "storage:early_key_sealed/data",
@@ -108,10 +113,10 @@ fn an_encrypted_pool_opens_its_early_datasets_before_its_vault_and_the_rest_afte
                     .iter()
                     .any(|line| line.starts_with(&format!("TESTD ok {claim} "))),
                 "{claim} was not answered on the {name} boot:\n{}",
-                tail(&said)
+                tail(&answered)
             );
         }
-        every_claim_it_makes_about_itself(&said, &[], 20);
+        every_claim_it_makes_about_itself(&answered, &[], 20);
         let key = at.join("keys/ssh-root");
         root_logs_in(&machine, port, &key);
         let (read, sealed) = logged_in_as(
@@ -122,7 +127,7 @@ fn an_encrypted_pool_opens_its_early_datasets_before_its_vault_and_the_rest_afte
         );
         assert!(read, "{sealed}");
         machine
-            .power_off(Timeout::Boot.duration())
+            .power_off(Timeout::Boot)
             .unwrap_or_else(|why| panic!("{why}"));
         (said, sealed.trim().to_owned())
     };
@@ -143,7 +148,9 @@ fn a_machine_with_a_pool_loads_the_openzfs_its_build_signed() {
     // signed with the db key loads under Secure Boot -- lockdown and
     // `module.sig_enforce=1` -- with only the firmware's keys in db; its
     // signer is the db certificate's, nothing is tainted as unsigned, and
-    // the programs are of the same build as the module.
+    // the programs are of the same build as the module. The pool's label
+    // carries the host ID written to `/etc/hostid` before the pool, the
+    // machine ID's.
     //
     // A machine of a project whose vault its hypervisor opens: its build
     // makes the machine's own passphrase, which the hypervisor is handed.

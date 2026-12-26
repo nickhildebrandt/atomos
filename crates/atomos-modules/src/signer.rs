@@ -44,8 +44,8 @@ pub const ID: ModuleId = ModuleId::new("signer");
 /// the C library: the TPM Software Stack -- ESAPI, its response codes and
 /// marshalling, the device's TCTI ([`systemd::TPM_STACK`]) -- with the
 /// loader of TCTIs the binding links, and OpenSSL (decision 0040): what
-/// `tests/linked.rs` of `atomos-device-signer` finds it linked against, and
-/// the TCTI that loader opens.
+/// the signer links (REQ-TPM-11), held by the release's bytes once an image
+/// carries it, and the TCTI that loader opens.
 pub const LINKS: [&str; 6] = [
     systemd::TPM_STACK[0],
     systemd::TPM_STACK[1],

@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "What an image needs of a machine's hardware, at a minimum and a recommended level, as its manifest carries it; what a machine has, read from its kernel's files and its processor; what carries a disk; the one comparison of the two the installer, the updater and `atomos doctor` make (decision 0099); and the parts a machine is made of, each with its serials, their record and what changed between two of them (decision 0308)"
+description = "What an image needs of a machine's hardware, at a minimum and a recommended level, as its manifest carries it; what a machine has, read from its kernel's files and its processor; what carries a disk; the one comparison of the two the installer, the updater and `atomos doctor` make (decision 0099); and the parts a machine is made of, each with its serials, their record and what changed between two of them (decision 0308); and what a display says it is, read from its EDID by the one reader the compositor and the hardware harness share"
 
 [package.metadata.atomos]
 domain = "foundation"
@@ -33,8 +33,10 @@ atomos-cyclonedx = { workspace = true }
 atomos-error = { workspace = true }
 # A block device renamed in a test's tree, by the one move (§5d rule 52).
 atomos-syscall-process = { workspace = true }
-# The configuration every property test runs by, its failing cases kept
-# beside the test (§5d rule 51).
+# The configuration every property test runs by, its own case count set
+# with its reason and its failing cases kept beside the test (§5d rules 34
+# and 51), and a test's copy of a file, which refuses a program (§5d rule
+# 36).
 atomos-testkit = { workspace = true }
 proptest = { workspace = true }
 # The requirements as a build's record carries them, read back.

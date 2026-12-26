@@ -590,7 +590,7 @@ esac
         );
         put(&root, "fuzz/targets/edit.rs", "");
         put(&root, "fuzz/corpus/edit/a", "seed");
-        std::fs::copy(MEASURE, root.join("ci/fuzz-seeds.py")).expect("copied");
+        atomos_testkit::mode::copied(MEASURE, root.join("ci/fuzz-seeds.py")).expect("copied");
         put(&results, "crashes/edit/c1", "crash one");
         put(&results, "corpus/edit/s1", "new seed");
         let failure = imported(&root, &results, cargo.as_os_str(), &output).expect_err("lacks");

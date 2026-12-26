@@ -33,6 +33,13 @@
 //! a repository, so everything the editor writes there is sealed under a
 //! key of the running user's own ([`Keyring`]), and what does not open
 //! under it is foreign: never honoured, never taken away, and said.
+//!
+//! The same writer is the one way atomos puts any file it writes for a
+//! person in place: [`created`] makes a file whole where none is there --
+//! a key, which two commands at once must not both keep -- and
+//! [`replaced_under_lock`] replaces a file another program writes as well
+//! by that program's own lock-file protocol, as Git writes its
+//! configuration.
 
 mod journal;
 mod key;
@@ -52,7 +59,7 @@ use self::operations::Planned;
 
 pub use self::journal::{Journal, Malformed, Recovered, recovered};
 pub use self::key::{JournalKey, Keyring, Refusal};
-pub use self::replace::{Replacement, replaced};
+pub use self::replace::{Replacement, created, replaced, replaced_under_lock};
 
 /// One step of a [`Path`]: an entry of a mapping, or an item of a list.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -593,6 +600,22 @@ pub enum Error {
         /// Why not.
         why: &'static str,
     },
+    /// A comment holds a character a file holds only escaped, which a
+    /// comment cannot escape: nothing changed.
+    #[error(
+        "{path}: the comment holds U+{:04X} as its character {place}, a character written only \
+         escaped -- a control, an invisible or bidirectional character, a separator, a byte \
+         order mark -- and a comment cannot escape one: leave it out",
+        u32::from(*character)
+    )]
+    Unescapable {
+        /// Where the comment was to go.
+        path: String,
+        /// The character.
+        character: char,
+        /// Its place in the comment, counted in characters from 1.
+        place: usize,
+    },
     /// The result, read again, is not the intended change: nothing changed.
     #[error(
         "{path}: the file, read again after the {operation}, says something else than \
@@ -664,6 +687,19 @@ pub enum Error {
     Linked {
         /// The link.
         path: String,
+    },
+    /// The lock of a file another program writes as well is there: nothing
+    /// was written.
+    #[error(
+        "{lock} is there: the program that writes {path} holds it while it changes the file, or \
+         one that was stopped left it -- nothing was changed, and where no such program runs, \
+         remove {lock} and run this again"
+    )]
+    Locked {
+        /// The file.
+        path: String,
+        /// Its lock.
+        lock: String,
     },
     /// Every file was put in place, and a directory could not be synced.
     #[error(

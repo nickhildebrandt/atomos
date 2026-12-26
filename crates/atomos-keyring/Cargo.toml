@@ -10,6 +10,7 @@ description = "The open vault on a running machine (Q-115), and the runtime Unix
 
 [package.metadata.atomos]
 domain = "machine"
+libraries = ["libc.so.6", "libcrypto.so.3", "libgcc_s.so.1", "libssl.so.3"]
 # What this crate's program is, declared once for atomos's one table of
 # programs (crates/atomos-programs): who starts it, the data it carries,
 # what it needs, whether an image carries it yet.
@@ -44,9 +45,10 @@ atomos-secret = { workspace = true }
 # The filesystem the runtime vault is on (decision 0033).
 atomos-syscall = { workspace = true }
 # The runtime vault's and a request's files replaced whole, the one way
-# (atomos_syscall_process::replacement::replace); and the error a named
-# pipe nobody reads answers a writer that would not wait on it (`ENXIO`,
-# fifo(7)), by its one definition: tests/runtime.rs.
+# (atomos_syscall_process::replacement::replace); and the kernel's answers
+# by their one definition: the expiry watch's timer cancelled as the clock
+# is set (`ECANCELED`), and the error a named pipe nobody reads answers a
+# writer that would not wait on it (`ENXIO`, fifo(7)), tests/runtime.rs.
 atomos-syscall-process = { workspace = true }
 # systemd asked to restart a unit given a new intermediate, through the one
 # client of its manager.
@@ -61,7 +63,8 @@ thiserror = { workspace = true }
 # How long before the root ends the claim `trust:root_lasts` fails, which the
 # watch says too: one number, held to by tests/watch.rs.
 atomos-config = { workspace = true }
-# What the program is linked against (tests/linked.rs, decision 0039).
+# The program run, the peers it is handed to, a bus of the test's own, and
+# how long a test waits (§5d rule 35).
 atomos-testkit = { workspace = true }
 # Its readers held to any input (M0.17).
 proptest = { workspace = true }

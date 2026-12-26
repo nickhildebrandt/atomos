@@ -30,7 +30,10 @@
 //!   [`quota::SEAT_OBJECTS`] seats, keyboards and pointers, each of which
 //!   every event is sent to.
 //! - **No touch.** The seat never had the capability, so `get_touch` is the
-//!   protocol's `missing_capability` error.
+//!   protocol's `missing_capability` error, and the instance it names is
+//!   never made: the error ends the client at once, and wayland-backend
+//!   takes an object a request of an ended client names without its data.
+//!   No `wl_touch` handler exists, as none could ever be asked.
 //! - **The selections and a drag are the seat's**
 //!   ([`crate::selection`], [`crate::data_device`]): the clipboard and the
 //!   primary selection are offered by the same move of the keyboard's
@@ -41,7 +44,6 @@
 
 mod keyboard;
 mod pointer;
-mod touch;
 
 use std::sync::{Arc, Mutex};
 
@@ -50,7 +52,6 @@ use atomos_wayland_protocols::wayland::server::wl_keyboard::WlKeyboard;
 use atomos_wayland_protocols::wayland::server::wl_pointer::WlPointer;
 use atomos_wayland_protocols::wayland::server::wl_seat::{self, WlSeat};
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
-use atomos_wayland_protocols::wayland::server::wl_touch::WlTouch;
 use wayland_server::backend::ClientId;
 use wayland_server::{Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource};
 
@@ -178,7 +179,7 @@ impl SeatState {
 
     /// The seat's shared state, held weakly: what shows whether it outlived
     /// the seat.
-    #[cfg(test)]
+    #[cfg(all(test, feature = "harness"))]
     pub(crate) fn shared(&self) -> std::sync::Weak<Mutex<Inner>> {
         Arc::downgrade(&self.inner)
     }
@@ -308,7 +309,6 @@ where
     D: Dispatch<WlSeat, SeatData>
         + Dispatch<WlKeyboard, KeyboardData>
         + Dispatch<WlPointer, PointerData>
-        + Dispatch<WlTouch, ()>
         + 'static,
 {
     fn request(
@@ -352,11 +352,14 @@ where
                 inner.pointers.push(pointer);
             }
             wl_seat::Request::GetTouch { id } => {
-                let _touch = data_init.init(id, ());
+                // The error ends the client before `id` is let go, so the
+                // instance is never made (wayland-backend's dispatch takes
+                // a created object without data from an ended client).
                 seat.post_error(
                     wl_seat::Error::MissingCapability,
                     "the seat has never had a touch screen",
                 );
+                drop(id);
             }
             // The destructor: the instance is forgotten below.
             wl_seat::Request::Release => {}
@@ -370,7 +373,7 @@ where
     }
 }
 
-/// Delegates `wl_seat`, `wl_keyboard`, `wl_pointer` and `wl_touch` to
+/// Delegates `wl_seat`, `wl_keyboard` and `wl_pointer` to
 /// [`SeatState`] for the compositor's state type `$state`.
 #[macro_export]
 macro_rules! delegate_seat {
@@ -379,6 +382,5 @@ macro_rules! delegate_seat {
         wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_seat::WlSeat: $crate::seat::SeatData] => $crate::seat::SeatState);
         wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_keyboard::WlKeyboard: $crate::seat::KeyboardData] => $crate::seat::SeatState);
         wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_pointer::WlPointer: $crate::seat::PointerData] => $crate::seat::SeatState);
-        wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_touch::WlTouch: ()] => $crate::seat::SeatState);
     };
 }

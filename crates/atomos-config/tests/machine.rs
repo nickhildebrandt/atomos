@@ -289,7 +289,7 @@ fn a_session_s_claims_are_about_what_it_runs_over_and_the_session_itself() {
     // Q-112, Q-121: the device of the network's name is the session's; the
     // socket and the VLAN device under it have names of their own, are up,
     // and carry no address.
-    use atomos_config::expectations::Check;
+    use atomos_config::expectations::{Addressed, Check, LinkLayer};
     let blocks = "networks:\n  - name: external\n    internet: exposed\n    vlan: 7\n";
     let source = "networks:\n  - network: external\n    pppoe:\n      username: isp\n      \
                   password: vault:isp\n    socket: a4:bb:6d:00:1f:09\n    tagged: true\nvault:\n  \
@@ -313,27 +313,24 @@ fn a_session_s_claims_are_about_what_it_runs_over_and_the_session_itself() {
         &claim("networks:vlan/external").check,
         Check::CommandOutputContains { argv, .. } if argv.ends_with(&["external_vlan".to_owned()])
     ));
-    let shell = |id: &str| match &claim(id).check {
-        Check::CommandSucceeds { argv } => argv[2].clone(),
-        other => panic!("{id}: {other:?}"),
-    };
-    let over = shell("networks:pppoe_runs_over/external");
-    assert!(
-        over.contains("dev 'external_vlan' | grep -q LOWER_UP"),
-        "{over}"
+    // The line carries the session and nothing anybody could speak to: its
+    // carrier up and no address; the session's own link a PPP one, with a
+    // public address (Q-112, Q-121).
+    assert_eq!(
+        claim("networks:pppoe_runs_over/external").check,
+        Check::LinkHeld {
+            interface: "external_vlan".to_owned(),
+            layer: LinkLayer::Carrier,
+            address: Addressed::Nothing,
+        }
     );
-    assert!(
-        over.contains("! ip -o address show dev 'external_vlan'"),
-        "{over}"
-    );
-    let session = shell("networks:pppoe_session/external");
-    assert!(
-        session.contains("dev 'external' | grep -q 'link/ppp'"),
-        "{session}"
-    );
-    assert!(
-        session.contains("scope global | grep -q ' inet '"),
-        "{session}"
+    assert_eq!(
+        claim("networks:pppoe_session/external").check,
+        Check::LinkHeld {
+            interface: "external".to_owned(),
+            layer: LinkLayer::Session,
+            address: Addressed::Global,
+        }
     );
 
     // Untagged, it runs over the socket, which is claimed by its address.
@@ -368,7 +365,7 @@ fn a_session_bound_by_its_settings_is_claimed_over_what_they_bound_it_to() {
             .into_iter()
             .find(|claim| claim.id == "networks:pppoe_runs_over/external")
             .map(|claim| match claim.check {
-                Check::CommandSucceeds { argv } => argv[2].clone(),
+                Check::LinkHeld { interface, .. } => interface,
                 other => panic!("{other:?}"),
             })
     };
@@ -383,8 +380,11 @@ fn a_session_bound_by_its_settings_is_claimed_over_what_they_bound_it_to() {
             sockets: Vec::new(),
         })
         .expect("bound");
-    let over = over(&config).expect("bound tagged");
-    assert!(over.contains("dev 'external_vlan'"), "{over}");
+    assert_eq!(
+        over(&config).as_deref(),
+        Some("external_vlan"),
+        "bound tagged"
+    );
 }
 
 #[test]

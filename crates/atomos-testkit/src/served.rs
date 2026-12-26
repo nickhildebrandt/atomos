@@ -212,6 +212,7 @@ mod tests {
 
     use super::{Directory, SETTINGS, Served, fetched};
     use crate::http::Serving;
+    use crate::port::Port;
     use crate::timeout::Timeout;
 
     fn asked(served: &Served, request: &str) -> Vec<u8> {
@@ -376,8 +377,8 @@ mod tests {
             .expect("a directory of the test's own");
         std::fs::write(temporary.path().join("page.html"), b"MZ").expect("the page");
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
-        let mut guest =
-            TcpStream::connect(listener.local_addr().expect("its address")).expect("connected");
+        let port = Port::of_listener(&listener).expect("its port");
+        let mut guest = TcpStream::connect(port.address()).expect("connected");
         guest
             .write_all(b"GET /page.html HTTP/1.1\r\n\r\n")
             .expect("the request goes out");

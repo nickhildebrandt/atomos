@@ -160,6 +160,16 @@ pub struct Dyndns {
     /// ([`DyndnsEvery`]).
     #[serde(default)]
     pub every: Removed<DyndnsEvery>,
+
+    /// The account the provider knows the machine by: `username` for
+    /// `dyndns2`, `key_name` for `rfc2136` -- set as the file is read.
+    #[serde(skip_deserializing, default = "unset")]
+    pub account: Spanned<String>,
+
+    /// Where its secret is: `password` for `dyndns2`, `key` for `rfc2136`
+    /// -- set as the file is read.
+    #[serde(skip_deserializing, default = "VaultRef::unread")]
+    pub secret: Spanned<VaultRef>,
 }
 
 /// A protocol not yet read: the block's own fields say which, as the file is
@@ -168,20 +178,22 @@ fn unkept() -> Spanned<Protocol> {
     Spanned::new(Protocol::Dyndns2, atomos_yaml::Location::UNKNOWN)
 }
 
-/// A server not yet read, as [`unkept`] is a protocol.
+/// A text not yet read -- the server, the account -- as [`unkept`] is a
+/// protocol.
 fn unset() -> Spanned<String> {
     Spanned::new(String::new(), atomos_yaml::Location::UNKNOWN)
 }
 
 impl Dyndns {
     /// How the record is kept, and where, from the one of `dyndns2` and
-    /// `rfc2136` the block writes (Q-337): settled once the file is read,
-    /// as a type cannot say "exactly one of two keys".
+    /// `rfc2136` the block writes (Q-337), and the account and secret that
+    /// protocol takes: settled once the file is read, as a type cannot say
+    /// "exactly one of two keys".
     ///
     /// # Errors
     ///
     /// [`Error::Contradiction`] where both are written, naming both lines;
-    /// [`Error::Invalid`] where neither is.
+    /// [`Error::Invalid`] where neither is, and as [`Dyndns::credentials`].
     pub(crate) fn settle(&mut self, path: &str) -> Result<(), Error> {
         let (protocol, server) = match (&self.dyndns2, &self.rfc2136) {
             (Some(url), None) => (Protocol::Dyndns2, url),
@@ -219,7 +231,70 @@ impl Dyndns {
         };
         self.protocol = Spanned::new(protocol, server.defined);
         self.server = server.clone();
+        let (account, secret) = self.credentials(path)?;
+        self.account = account;
+        self.secret = secret;
         Ok(())
+    }
+
+    /// What the protocol takes, and none of what the other one does: its
+    /// account and its secret.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] where one of them is not there, or one of the
+    /// other protocol's is.
+    fn credentials(&self, path: &str) -> Result<(Spanned<String>, Spanned<VaultRef>), Error> {
+        let protocol = self.protocol.value;
+        let (takes, other) = match protocol {
+            Protocol::Dyndns2 => ("username and password", "key_name and key"),
+            Protocol::Rfc2136 => ("key_name and key", "username and password"),
+        };
+        // What each protocol takes, and the other one's fields here.
+        let ((account, account_field), (secret, secret_field), unwanted) = match protocol {
+            Protocol::Dyndns2 => (
+                (&self.username, "dyndns.username"),
+                (&self.password, "dyndns.password"),
+                [
+                    ("dyndns.key_name", self.key_name.as_ref().map(at)),
+                    ("dyndns.key", self.key.as_ref().map(at)),
+                ],
+            ),
+            Protocol::Rfc2136 => (
+                (&self.key_name, "dyndns.key_name"),
+                (&self.key, "dyndns.key"),
+                [
+                    ("dyndns.username", self.username.as_ref().map(at)),
+                    ("dyndns.password", self.password.as_ref().map(at)),
+                ],
+            ),
+        };
+        let missing = |field: &str| {
+            invalid(
+                path,
+                at(&self.protocol),
+                field,
+                &format!("{} takes it, and it is not there", protocol.word()),
+                &format!("{takes}, the secret as vault:<entry>"),
+                "nothing".to_owned(),
+                "the provider knows the machine by these; write them, the secret as a vault \
+                 reference",
+            )
+        };
+        let account = account.as_ref().ok_or_else(|| missing(account_field))?;
+        let secret = secret.as_ref().ok_or_else(|| missing(secret_field))?;
+        if let Some((field, Some(location))) = unwanted.iter().find(|(_, there)| there.is_some()) {
+            return Err(invalid(
+                path,
+                *location,
+                field,
+                &format!("{} takes no such field", protocol.word()),
+                takes,
+                "a value".to_owned(),
+                &format!("{other} are the other protocol's: take it out, or write that protocol"),
+            ));
+        }
+        Ok((account.clone(), secret.clone()))
     }
 }
 
@@ -248,66 +323,9 @@ impl Dyndns {
 ///
 /// Returns the first [`Error::Invalid`] found.
 pub(super) fn validate(path: &str, dyndns: &Dyndns) -> Result<(), Error> {
-    credentials(path, dyndns)?;
     where_it_is_kept(path, dyndns)?;
     fields(path, dyndns)?;
     asking(path, dyndns)
-}
-
-/// What each protocol takes, and none of what the other one does.
-fn credentials(path: &str, dyndns: &Dyndns) -> Result<(), Error> {
-    let protocol = dyndns.protocol.value;
-    let (takes, other) = match protocol {
-        Protocol::Dyndns2 => ("username and password", "key_name and key"),
-        Protocol::Rfc2136 => ("key_name and key", "username and password"),
-    };
-    // What each protocol takes, and the other one's fields here.
-    let (wanted, unwanted) = match protocol {
-        Protocol::Dyndns2 => (
-            [
-                ("dyndns.username", dyndns.username.is_some()),
-                ("dyndns.password", dyndns.password.is_some()),
-            ],
-            [
-                ("dyndns.key_name", dyndns.key_name.as_ref().map(at)),
-                ("dyndns.key", dyndns.key.as_ref().map(at)),
-            ],
-        ),
-        Protocol::Rfc2136 => (
-            [
-                ("dyndns.key_name", dyndns.key_name.is_some()),
-                ("dyndns.key", dyndns.key.is_some()),
-            ],
-            [
-                ("dyndns.username", dyndns.username.as_ref().map(at)),
-                ("dyndns.password", dyndns.password.as_ref().map(at)),
-            ],
-        ),
-    };
-    if let Some((field, _)) = wanted.iter().find(|(_, there)| !there) {
-        return Err(invalid(
-            path,
-            at(&dyndns.protocol),
-            field,
-            &format!("{} takes it, and it is not there", protocol.word()),
-            &format!("{takes}, the secret as vault:<entry>"),
-            "nothing".to_owned(),
-            "the provider knows the machine by these; write them, the secret as a vault \
-             reference",
-        ));
-    }
-    if let Some((field, Some(location))) = unwanted.iter().find(|(_, there)| there.is_some()) {
-        return Err(invalid(
-            path,
-            *location,
-            field,
-            &format!("{} takes no such field", protocol.word()),
-            takes,
-            "a value".to_owned(),
-            &format!("{other} are the other protocol's: take it out, or write that protocol"),
-        ));
-    }
-    Ok(())
 }
 
 /// The server, as its protocol reaches it.
@@ -371,7 +389,7 @@ fn fields(path: &str, dyndns: &Dyndns) -> Result<(), Error> {
         }
     }
     if let Some(key_name) = &dyndns.key_name
-        && !super::dns_name(key_name.value.trim_end_matches('.'))
+        && !atomos_dns::name::is_ldh_name(key_name.value.trim_end_matches('.'))
     {
         return Err(invalid(
             path,
@@ -435,18 +453,15 @@ fn invalid(
 }
 
 /// A name, never an address alone -- the name is what the server's
-/// certificate proves over TLS -- and a port where it is not 853. A name's
-/// top label is never all digits (RFC 3696 section 2), which is what tells
-/// it from an IPv4 address written as a name's labels are.
+/// certificate proves over TLS -- and a port where it is not 853. A host
+/// name's top label is never a number (RFC 3696 section 2,
+/// [`atomos_dns::name::is_host_name`]), which is what tells it from an IPv4
+/// address written as a name's labels are.
 fn server(written: &str) -> bool {
     let host = match written.rsplit_once(':') {
         Some((host, port)) if port.parse::<u16>().is_ok_and(|port| port > 0) => host,
         Some(_) => return false,
         None => written,
     };
-    super::dns_name(host)
-        && host
-            .rsplit('.')
-            .next()
-            .is_some_and(|top| !top.bytes().all(|byte| byte.is_ascii_digit()))
+    atomos_dns::name::is_host_name(host)
 }

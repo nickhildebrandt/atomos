@@ -29,7 +29,7 @@
 //! signer's is believed, as no other is made.
 
 use atomos_cryptography::Refused;
-use atomos_cryptography::certificate::{self, Certificate, Issuer, Request, Role, Serial};
+use atomos_cryptography::certificate::{Certificate, Issuer};
 use atomos_cryptography::digest::Sha256;
 use atomos_cryptography::key::{Kind, PrivateKey, PublicKey, RsaBits};
 use atomos_error::said;
@@ -79,6 +79,11 @@ pub enum Error {
     /// OpenSSL said, as words (decision 0074).
     #[error("secure boot: a key could not be made")]
     Unmade(#[from] Refused),
+
+    /// The signer's certificate could not be made by its profile (decision
+    /// 0346).
+    #[error("secure boot: the signer's certificate could not be made")]
+    Uncertified(#[from] atomos_pki::profile::Unissued),
 }
 
 /// A day, in seconds.
@@ -86,7 +91,7 @@ const DAY: i64 = 86_400;
 
 /// A key of a test run's own and its certificate: RSA-2048, self-signed,
 /// for a day, its serial drawn at random.
-fn made_for_a_test_run() -> Result<(PrivateKey, Certificate), Refused> {
+fn made_for_a_test_run() -> Result<(PrivateKey, Certificate), Error> {
     made("atomos test run", |now| now + DAY)
 }
 
@@ -111,28 +116,25 @@ pub fn made_for_a_project(project: &str) -> Result<(atomos_secret::SecretString,
 
 /// An RSA-2048 key and its self-signed certificate, `common_name` its
 /// subject and issuer, valid from now until what `until` makes of now, its
-/// serial drawn at random: a leaf, its key's use a digital signature.
+/// serial drawn at random: a Secure Boot signer's profile (decision 0346),
+/// a leaf, its key's use a digital signature.
 fn made(
     common_name: &str,
     until: impl FnOnce(i64) -> i64,
-) -> Result<(PrivateKey, Certificate), Refused> {
+) -> Result<(PrivateKey, Certificate), Error> {
     let key = PrivateKey::generate(Kind::Rsa(RsaBits::B2048))?;
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |since| {
             i64::try_from(since.as_secs()).unwrap_or(i64::MAX)
         });
-    let request = Request {
-        subject: common_name,
-        serial: Serial::Random,
-        from: now,
-        until: until(now),
-        role: Role::Leaf,
-        purpose: None,
-        names: &[],
-        permitted: None,
-    };
-    let certificate = certificate::issue(&request, &key.public()?, Issuer::Itself(&key))?;
+    let certificate = atomos_pki::profile::issue(
+        &atomos_pki::profile::Profile::SecureBootSigner { name: common_name },
+        &key.public()?,
+        Issuer::Itself(&key),
+        now,
+        until(now),
+    )?;
     Ok((key, certificate))
 }
 
@@ -264,12 +266,7 @@ impl Signer {
 
     /// The `SignedData` that vouches for an image of this hash.
     fn signed_data(&self, hash: &[u8; 32]) -> Result<Vec<u8>, Error> {
-        let signature = self
-            .signature(&attributes(hash))
-            .map_err(|error| Error::Unusable {
-                what: "the db key",
-                why: format!("it could not sign: {}", said(&error)),
-            })?;
+        let signature = self.signature(&attributes(hash))?;
         Ok(signed_data(
             (&self.certificate, &self.issuer, &self.serial),
             hash,
@@ -319,10 +316,7 @@ impl Signer {
                 why: "it is signed already".to_owned(),
             });
         }
-        let signature = self.signature(module).map_err(|error| Error::Unusable {
-            what: "the db key",
-            why: format!("it could not sign: {}", said(&error)),
-        })?;
+        let signature = self.signature(module)?;
         // SHA-256 with its parameters absent, as OpenSSL writes a SHA-2
         // digest algorithm; the signature algorithm's are NULL.
         let digest = sequence(&[&oid(&SHA256)]);
@@ -356,9 +350,13 @@ impl Signer {
     }
 
     /// RSA with SHA-256, PKCS #1 v1.5, over `attributes`: the scheme of an
-    /// RSA key's kind.
-    fn signature(&self, attributes: &[u8]) -> Result<Vec<u8>, Refused> {
-        self.key.sign(attributes)
+    /// RSA key's kind. The one place the db key signs, for an image and for
+    /// a module alike.
+    fn signature(&self, attributes: &[u8]) -> Result<Vec<u8>, Error> {
+        self.key.sign(attributes).map_err(|error| Error::Unusable {
+            what: "the db key",
+            why: format!("it could not sign: {}", said(&error)),
+        })
     }
 }
 
@@ -572,8 +570,26 @@ fn algorithm(which: &Arcs) -> Vec<u8> {
 mod tests {
     use atomos_cryptography::key::{Kind, PrivateKey};
 
-    use super::{Error, Signer, made_for_a_test_run};
+    use super::{Error, Signer, made, made_for_a_test_run};
 
+    #[test]
+    fn a_signer_that_would_end_before_it_begins_is_refused_by_its_profile() {
+        // Boundary of a certificate's lifetime (decision 0346): its end a
+        // second before its start.
+        let refused = made("db", |now| now - 1).map(|_| ()).expect_err("refused");
+        assert!(
+            matches!(refused, Error::Uncertified(_)),
+            "{}",
+            atomos_error::said(&refused)
+        );
+        assert!(
+            atomos_error::said(&refused).ends_with("it would end before it begins"),
+            "{}",
+            atomos_error::said(&refused)
+        );
+    }
+
+    /// Verifies: REQ-SIGN-51. Technique: partition. Oracle: specification.
     #[test]
     fn a_key_of_another_kind_or_another_certificate_s_is_refused_before_anything_is_signed() {
         let (key, certificate) = made_for_a_test_run().expect("a key of the run's own");

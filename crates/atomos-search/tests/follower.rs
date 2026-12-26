@@ -12,7 +12,6 @@ mod common;
 use std::fs;
 use std::io::{Read as _, Write as _};
 use std::os::fd::{AsFd as _, OwnedFd};
-use std::os::unix::fs::PermissionsExt as _;
 use std::os::unix::net::UnixStream;
 use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -33,6 +32,7 @@ use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit::waited;
 
 use common::opened;
 
@@ -56,9 +56,8 @@ fn heard() -> (Said, Receiver<(Priority, String)>) {
 /// over.
 fn next_starting(heard: &Receiver<(Priority, String)>, start: &str) -> (Priority, String) {
     loop {
-        let (priority, text) = heard
-            .recv_timeout(Timeout::Answer.duration())
-            .unwrap_or_else(|_| panic!("{start:?} said"));
+        let (priority, text) =
+            waited::received(heard, Timeout::Answer).unwrap_or_else(|_| panic!("{start:?} said"));
         if text.starts_with(start) {
             return (priority, text);
         }
@@ -413,7 +412,7 @@ fn a_directory_that_cannot_be_listed_is_said_with_why() {
     let locked = [home.path().join("a-locked"), home.path().join("b-locked")];
     for directory in &locked {
         fs::create_dir(directory).expect("made");
-        fs::set_permissions(directory, fs::Permissions::from_mode(0o000)).expect("locked");
+        atomos_testkit::mode::set(directory, 0o000).expect("locked");
     }
     let index = RwLock::new(Index::new(Home::new(opened(home.path())), Names::new(), 1));
     let cache = tempfile::tempdir().expect("a cache");
@@ -431,7 +430,7 @@ fn a_directory_that_cannot_be_listed_is_said_with_why() {
     )
     .expect("ended as asked");
     for directory in &locked {
-        fs::set_permissions(directory, fs::Permissions::from_mode(0o700)).expect("unlocked");
+        atomos_testkit::mode::set(directory, 0o700).expect("unlocked");
     }
     // The first of the two, as one thread lists them in order.
     let (_, walked) = next_starting(&heard, "walked: 2 names");

@@ -52,7 +52,8 @@
 //! logind's directory on a machine, a test's own directories in a test.
 //!
 //! A service that judges or records a caller by its account names the
-//! [`User`] by the machine's [`accounts`].
+//! [`User`] by the machine's [`accounts`], as systemd's user database
+//! names them (decision 0317).
 
 #![forbid(unsafe_code)]
 

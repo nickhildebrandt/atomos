@@ -171,6 +171,8 @@ fn random_passwords(count: usize) -> Vec<String> {
         .collect()
 }
 
+/// Verifies: REQ-LOGIN-8. Technique: scenario.
+/// Oracle: approved (the SHA-256 and count `data/sources.tsv` records).
 #[test]
 fn the_shipped_lists_are_the_ones_recorded_and_read() {
     let lists = built();
@@ -213,6 +215,8 @@ fn the_shipped_lists_are_the_ones_recorded_and_read() {
     }
 }
 
+/// Verifies: REQ-LOGIN-8. Technique: boundary. Oracle: specification (the
+/// Poisson tail of each list's count over 2^48 a lookup, at [`SIGNIFICANCE`]).
 #[test]
 fn passwords_nobody_chose_are_found_no_more_often_than_the_rate_says() {
     // A hundred thousand lookups a list: at the extensive list's rate of
@@ -240,6 +244,8 @@ fn passwords_nobody_chose_are_found_no_more_often_than_the_rate_says() {
     assert!((1050..1250).contains(&thousand), "{thousand}");
 }
 
+/// Verifies: REQ-LOGIN-8. Technique: scenario.
+/// Oracle: approved (the shipped file, byte for byte; each source by its recorded SHA-256).
 #[test]
 #[ignore = "a measurement: run it with --ignored when the lists data/sources.tsv names are downloaded into the directory ATOMOS_PASSWORD_LISTS names"]
 fn the_shipped_lists_are_built_from_their_sources() {

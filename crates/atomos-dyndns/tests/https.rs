@@ -14,6 +14,7 @@ use atomos_dyndns::dyndns2::{self, LATER, Outcome};
 use atomos_dyndns::{address, service};
 use atomos_http::{Request, Version};
 use atomos_testkit::http::{Answer, Asked, Origin, Server, Settings};
+use atomos_testkit::port::Port;
 use atomos_testkit::timeout::Timeout;
 
 const DOMAIN: &str = "office.example.com";
@@ -189,8 +190,8 @@ fn a_server_that_is_not_there_is_said_by_its_address() {
     // while the connection lasts -- one bound and let go is free for a test
     // beside this one to take at once, which then answers.
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
-    let held = std::net::TcpStream::connect(listener.local_addr().expect("its address"))
-        .expect("a connection");
+    let bound = Port::of_listener(&listener).expect("its port");
+    let held = std::net::TcpStream::connect(bound.address()).expect("a connection");
     let base = format!("http://{}", held.local_addr().expect("its end"));
     let why = service::asked(&agent(), &base)
         .expect_err("nobody there")
@@ -210,10 +211,19 @@ fn the_loopback_s_address_is_the_kernel_s_answer() {
     );
 }
 
+/// Boundary of a watch's patience: with nothing announced the wait returns
+/// once its patience is spent -- an announcement of another program's
+/// returns it sooner, which is no failure -- and never waits on. Oracle:
+/// `Watch::wait`'s specification, whose wait on the kernel's socket is
+/// bounded by its patience. Counted in the waiting thread's own time, the
+/// clock less its wait for a processor: the wait on the socket is its own, a
+/// loaded machine's run queue is not, so no load reaches the bound (§5d rule
+/// 45).
 #[test]
 fn a_watch_returns_when_its_patience_is_spent() {
     let watch = address::Watch::new().expect("listening");
-    let started = std::time::Instant::now();
-    watch.wait(Duration::from_millis(200)).expect("waited");
-    assert!(started.elapsed() < Duration::from_secs(10));
+    let (waited, took) =
+        atomos_testkit::own_time::own_time(|| watch.wait(Duration::from_millis(200)));
+    waited.expect("waited");
+    assert!(took < Duration::from_secs(10), "{took:?}");
 }

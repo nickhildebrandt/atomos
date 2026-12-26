@@ -430,7 +430,8 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        DOMAIN, LONGEST, REVERSE_DOMAIN, Refusal, ReverseDomainName, Standard, check, is_within,
+        ADDRESS, DOMAIN, LONGEST, REVERSE_DOMAIN, Refusal, ReverseDomainName, Standard, check,
+        is_within,
     };
 
     /// An element of the grammar: a letter or an underscore, then
@@ -458,6 +459,16 @@ mod tests {
         assert_eq!(reversed.join("."), REVERSE_DOMAIN);
         assert_eq!(REVERSE_DOMAIN, "de.ts13.atomos");
         assert_eq!(DOMAIN, "atomos.ts13.de");
+    }
+
+    /// Verifies: REQ-NAMESPACE-13. Technique: partition, the one address.
+    /// Oracle: specification, Q-420's one mailbox, of the domain the
+    /// project's domain is a label below.
+    #[test]
+    fn the_one_address_is_a_mailbox_of_the_domain_the_namespace_is_within() {
+        let (mailbox, domain) = ADDRESS.split_once('@').expect("an address");
+        assert_eq!(mailbox, "info");
+        assert_eq!(DOMAIN.strip_suffix(domain), Some("atomos."));
     }
 
     /// Verifies: REQ-NAMESPACE-2. Technique: partition, each macro and the

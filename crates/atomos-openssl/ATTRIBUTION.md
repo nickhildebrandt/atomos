@@ -131,8 +131,10 @@ Changed throughout:
 - **No panic where a caller can be told.** A length beyond a C `int`, a
   string with a NUL, a buffer shorter than OpenSSL may write, a cipher
   context asked about before it has a cipher: each is an `ErrorStack` of
-  the crate's own (`ErrorStack::internal_error`), not an assertion or an
-  `unwrap`, wherever the function answers a `Result`. Base64's encoder and
+  the crate's own (`ErrorStack::refused`), not an assertion or an
+  `unwrap`, wherever the function answers a `Result`; its kind is a
+  variant of `error::Refusal`, which a caller matches
+  (`ErrorStack::refusal`), never the words. Base64's encoder and
   the random fillers work in pieces, so no length is too long for them;
   `memcmp::eq` answers "not equal" for two lengths instead of panicking.
 - **The core trimmed further.** `hash::Hasher` keeps `new`, `update` and a
@@ -174,7 +176,12 @@ Changed throughout:
   bytes. `X509StoreContext::{init, verify_cert}` are the owner's, not the
   borrowed form's a verification callback is handed, which could free the
   chain OpenSSL is walking. `SubjectAlternativeName::build` takes no
-  context it never read. `X509VerifyParamRef::set_auth_level` is added.
+  context it never read. `X509VerifyParamRef::set_auth_level` is added, and
+  `X509VerifyParamRef::set_purpose` over `X509_VERIFY_PARAM_set_purpose`,
+  its purposes an enum of the two TLS handshakes (`X509Purpose`), and the
+  host flag `X509CheckFlags::NEVER_CHECK_SUBJECT`; `X509Ref::extended_key_usage`
+  over `X509_get_extended_key_usage`, its TLS bits `X509ExtendedKeyUsage`
+  and `None` for the extension's absence.
 - **The error queue of a TLS call.** The thread's queue of OpenSSL's
   errors is emptied before every `SSL_connect`, `SSL_accept`,
   `SSL_read_ex`, `SSL_write_ex` and `SSL_shutdown`, as `SSL_get_error(3)`
@@ -191,6 +198,39 @@ Changed throughout:
   of the data, so a stream cut inside its last record read as complete
   without the bytes of that record. Only the peer's `close_notify` reads
   as the end now.
+- **Held to atomos's standard** (archreview-r35, 2026-12-24). The
+  bindings are generated with `OPENSSL_API_COMPAT` 30500 and
+  `OPENSSL_NO_DEPRECATED` (`bindings.h`), so that no function OpenSSL 3
+  deprecated is declared at all: a key is generated, made from its parts
+  and read through the provider interface -- `PKey::{generate_ec,
+  generate_rsa}` over `EVP_PKEY_keygen` with its parameters,
+  `PKey::{private_key_from_ec_components, public_key_from_ec_point,
+  public_key_from_rsa_components}` over `EVP_PKEY_fromdata`, and
+  `PKeyRef::{ec_curve, rsa_modulus, rsa_public_exponent}` over
+  `EVP_PKEY_get_group_name` and `EVP_PKEY_get_bn_param` -- in place of
+  `EcKey` and `Rsa`, which are gone with `PKey::{from_ec_key, from_rsa,
+  ec_key, rsa}` (`rsa` keeps `Padding` alone); `PKeyRef::public_eq` is
+  `EVP_PKEY_eq`, `Deriver::set_dh_pad` the parameter `pad`, and
+  `sha::Sha256` an `EVP_MD_CTX` of SHA-256, not `SHA256_CTX`. The DER
+  readers refuse bytes after the one encoding they read
+  (`Refusal::TrailingBytes`), and `CipherCtxRef`'s initialisers a key or
+  an IV of another length than the cipher's, which OpenSSL would read
+  past or leave partly unread. `SslVersion`, `Unagreed`, `pkey::Id`,
+  `rsa::Padding`, `bn::MsbOption`, `ec::PointConversionForm` and
+  `pkey_ctx::NonceType` are written by name in their `Debug`. Gone, as
+  nothing calls them: the `version` module, `SslRef::version2`,
+  `symm::Cipher::iv_len`, `BigNumRef::{checked_add, checked_mul,
+  is_prime_fasttest}`, the AES CCM and OCB identifiers and the Poly1305
+  key identifier; every item no crate outside this one names is
+  `pub(crate)`.
+  Kept though only tests call it: `BigNumRef::is_const_time`, a method
+  over `BN_get_flags`, the one symbol of `bindings.list` no shipped code
+  calls -- this crate's tests and atomos-cryptography's, which hold a
+  derived key's scalar to the flag. OpenSSL shows the constant-time
+  flag in nothing a caller sees, so without it no test could tell
+  `set_const_time` from a method that does nothing; the flag a secret
+  number carries is what keeps its modular arithmetic out of the
+  branches and table lookups that leak it by time.
 - **Macros by path.** The declaring macros of `raw::foreign` and the
   DER and PEM macros of `raw::macros` are imported by path, not by
   `#[macro_use]`, and a declared type may be `pub(crate)`.
@@ -212,9 +252,10 @@ Added for atomos:
   (roadmap M4.16; M4.121's ML-DSA part pulled forward, 2026-12-23), taken
   from rust-openssl 0.10.83 and trimmed as the rest: `KeyType::ML_DSA_87`;
   `ec`'s `EcPoint` (`new`, `from_bytes`, `mul_generator`, `to_bytes`),
-  `PointConversionForm::UNCOMPRESSED` alone, `EcGroupRef::order`,
-  `EcKeyRef::public_key`, `EcKey::from_public_key` and
-  `EcKey::from_private_components`, upstream's sound `mul_generator2`
+  `PointConversionForm::UNCOMPRESSED` alone, `EcGroupRef::order`, and
+  the key of a scalar and a point and of a point alone (upstream's
+  `EcKey::from_private_components` and `EcKey::from_public_key`, made
+  `PKey`'s over `EVP_PKEY_fromdata` since), upstream's sound `mul_generator2`
   under the name its deprecated, unsound `mul_generator` (a shared
   `BigNumContext` that OpenSSL mutates) left free; and `NonceType` with
   `DETERMINISTIC_K` alone. Upstream sets a nonce type and an ML-DSA
@@ -228,7 +269,8 @@ Added for atomos:
   context string alone (`ec`, `sign`).
 - From `9c5f077`: `Signer::sign` and `Signer::sign_oneshot` check the
   output buffer against the signature's length before OpenSSL writes it,
-  and its tests for HMAC, Poly1305 and the one-shot form (`sign`). Its
+  and its tests for HMAC and the one-shot form (`sign`; its Poly1305 test
+  is left out, as atomos makes no Poly1305 key). Its
   change to `MdCtxRef::digest_sign_final` and `digest_sign` concerns
   methods atomos does not call, which are not kept.
 - For Network Time Security (RFC 8915; the time service, roadmap M5.133,
@@ -258,15 +300,24 @@ Added for atomos:
   the test program's own ELF image needs libcrypto's `OPENSSL_3.5.0`
   (`raw::tests`), and the header macros' arithmetic (`header_macros`).
 - The preconditions OS-1 to OS-11 of `raw` (its module docs), which every
-  `SAFETY:` comment names, and the tests that pin them: each core
-  constructor initialises OpenSSL first, in a process of its own (OS-2);
-  an owner frees its object once, a copy answered as null is never owned,
-  and a borrowed form cannot outlive its owner, a compile-fail doctest
-  (`raw::foreign`, OS-3 to OS-5); a passphrase callback's panic is resumed
-  only after OpenSSL returned, and an answer beyond its buffer is no
-  passphrase (`raw::util`, `tests/core.rs`, OS-6, OS-8); and property tests
-  of base64 and of the digests' interfaces against each other
-  (`tests/core.rs`).
+  `SAFETY:` comment names, and the tests that pin them, each saying
+  `Verifies:` its id and each seen to fail with its precondition broken:
+  the point forms are SEC 1's first bytes (`ec`, OS-1); each core
+  constructor initialises OpenSSL first, in a process of its own
+  (`raw::tests`, OS-2); an owner's borrowed form is its live object, and
+  cannot outlive it, a compile-fail doctest (`raw::foreign`, OS-3); a null
+  pointer is never wrapped (the crate's root, OS-4); an owner frees its
+  object once (`raw::foreign`, OS-5); an answer beyond a passphrase's
+  buffer is no passphrase (`raw::util`, OS-6); a string with a NUL inside
+  is refused (`raw::ssl::tests`, OS-7); a passphrase callback's panic is
+  resumed only after OpenSSL returned (`raw::util`, OS-8); every object
+  type is `Send` and `Sync`, and one certificate and one key are read
+  from two threads at once (`tests/x509.rs`, OS-9); every certificate
+  read from DER changed by any one bit holds its required fields
+  (`tests/x509.rs`, OS-10); a key holds the part its type says, and a
+  public key has no private writer, a compile-fail doctest
+  (`tests/pkey.rs`, `pkey`, OS-11). And property tests of base64 and of
+  the digests' interfaces against each other (`tests/core.rs`).
 
 ## Not taken
 
@@ -289,6 +340,7 @@ What of its upstream's `src/` the crate did not take, a unit each, and why
 - `openssl:src/pkcs7.rs` -- atomos does not reach it
 - `openssl:src/provider.rs` -- atomos does not reach it
 - `openssl:src/srtp.rs` -- atomos does not reach it
+- `openssl:src/version.rs` -- nothing calls it
 
 ## Files
 
@@ -330,7 +382,6 @@ What of its upstream's `src/` the crate did not take, a unit each, and why
 - `openssl:src/string.rs` -> `src/raw/string.rs`
 - `openssl:src/symm.rs` -> `src/raw/symm.rs`
 - `openssl:src/util.rs` -> `src/raw/util.rs`
-- `openssl:src/version.rs` -> `src/raw/version.rs`
 - `openssl:src/x509/extension.rs` -> `src/raw/x509/extension.rs`
 - `openssl:src/x509/mod.rs` -> `src/raw/x509/mod.rs`
 - `openssl:src/x509/tests.rs` -> `src/raw/x509/mod.rs` -- rewritten in its tests

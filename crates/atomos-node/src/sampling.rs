@@ -147,6 +147,12 @@ impl<R: Receiver> Sampler<R> {
     /// its own that the reading does not wait for past that time and a
     /// second: one whose connection hangs before it is made -- a socket
     /// whose queue is full -- holds up no other, nor the reading.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the wait on the event of a provider's reading arriving, bounded by the sampler's \
+                  own time for a reading and a second: reached, the providers not read by then \
+                  are said unread, and the reading goes on without them"
+    )]
     fn collected(&self) -> Vec<(String, Result<Read, Said>)> {
         let (sent, received) = std::sync::mpsc::channel();
         for interface in &self.sources {

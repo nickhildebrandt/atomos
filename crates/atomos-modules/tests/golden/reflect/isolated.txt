@@ -150,6 +150,9 @@ enable fstrim.timer
 enable atomos-connection-table.service
 enable nftables.service
 
+# The units the hardening module runs:
+enable atomos-hotplug.service
+
 # The units the health module runs:
 enable atomos-memory-errors.timer
 enable atomos-sensors.service
@@ -181,6 +184,9 @@ enable NetworkManager-wait-online.service
 enable NetworkManager.service
 enable unbound.service
 
+# The units the nss module runs:
+enable systemd-userdbd.socket
+
 # The units the reflect module runs:
 enable atomos-reflect@.service mdns ssdp
 
@@ -194,6 +200,7 @@ enable atomos-time-serve.service
 enable atomos-time-serve.socket
 enable atomos-time-steer.socket
 enable atomos-time.service
+enable atomos-time.socket
 
 # The units the updates module runs:
 enable systemd-boot-check-no-failures.service

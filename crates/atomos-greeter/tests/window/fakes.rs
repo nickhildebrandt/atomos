@@ -10,7 +10,6 @@ use std::cell::{Cell, RefCell};
 use std::io::{ErrorKind, Read as _, Write as _};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::rc::Rc;
-use std::sync::atomic::AtomicUsize;
 use std::sync::{Arc, Mutex, Once};
 use std::time::Duration;
 
@@ -22,12 +21,15 @@ use atomos_greeter::window::{Journal, Window};
 use atomos_greeter_model::conversation::Finish;
 use atomos_journal::Priority;
 use atomos_login::caller::Caller;
+use atomos_login::places::Places;
 use atomos_login::server::{self, Daemon as Served};
 use atomos_login::session::Sessions;
 use atomos_password_policy::blocklist::Blocklist;
 use atomos_password_policy::throttle::Throttle;
 use atomos_testkit::own_time::Within;
 use atomos_testkit::timeout::Timeout;
+use atomos_user_database::multiplexer::{Multiplexer, Records, user};
+use atomos_user_database::{Database, WITHIN};
 use atomos_varlink::message::{self, Message};
 use serde_json::{Value, json};
 
@@ -443,11 +445,28 @@ impl Drop for Rig {
     }
 }
 
-/// The accounts the real daemon reads: two persons, the greeter's, root.
-pub(crate) const PASSWD: &str = "root:x:0:0:root:/root:/bin/bash\n\
-                                 atomos-greeter:x:990:990::/nonexistent:/usr/sbin/nologin\n\
-                                 bob:x:1001:1001:Bob Example:/home/bob:/bin/bash\n\
-                                 alice:x:1000:1000:Alice Example:/home/alice:/bin/bash\n";
+/// The accounts the real daemon finds in the user database: two persons,
+/// the greeter's, root -- as systemd's multiplexer answers them (decision
+/// 0317).
+fn accounts() -> Records {
+    let account = |name: &str, uid: u32, real_name: &str, shell: &str| {
+        let mut record = user(name, uid);
+        if !real_name.is_empty() {
+            record["realName"] = real_name.into();
+        }
+        record["shell"] = shell.into();
+        record
+    };
+    Records {
+        users: vec![
+            account("root", 0, "root", "/bin/bash"),
+            account("atomos-greeter", 990, "", "/usr/sbin/nologin"),
+            account("bob", 1001, "Bob Example", "/bin/bash"),
+            account("alice", 1000, "Alice Example", "/bin/bash"),
+        ],
+        ..Records::default()
+    }
+}
 
 /// A stack that authenticates by a checker's verdict: `pam_exec` runs the
 /// shell with the password on its standard input and a NUL after it, told
@@ -492,33 +511,30 @@ pub(crate) struct Daemon {
     pub(crate) directory: tempfile::TempDir,
     pub(crate) started: Arc<Started>,
     served: Arc<Served>,
+    /// The user database the daemon asks, served for as long as it is.
+    database: Multiplexer,
 }
 
 impl Drop for Daemon {
     /// The test's directory kept until the daemon is done with it: no
     /// connection served and no transaction running, an answer's timeout
-    /// at most -- the greeter, made after the daemon, is gone first.
+    /// at most -- the greeter, made after the daemon, is gone first. Each
+    /// count is waited out on the daemon's word as a place is given back
+    /// (`atomos_login::places::Places`), the transactions after the
+    /// connections that begin them.
     fn drop(&mut self) {
+        // Bounded on the process's own time, which a loaded machine's run
+        // queue does not spend (§5d rule 44), looked at after each wait.
         let within = Within::new(Timeout::Answer.duration());
-        while self
-            .served
-            .served
-            .load(std::sync::atomic::Ordering::Acquire)
-            > 0
-            || self
-                .served
-                .running
-                .load(std::sync::atomic::Ordering::Acquire)
-                > 0
-        {
-            if within.passed() {
-                break;
+        // Ordering: Acquire -- pairs with the daemon's SeqCst decrements of both counts (in
+        // atomos-login's server and authentication): a zero read here makes what each
+        // finished connection and transaction did in the directory happen before it goes.
+        for places in [&self.served.served, &*self.served.running] {
+            while !places.emptied_within(within.bound()) {
+                if within.passed() {
+                    return;
+                }
             }
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "debt (ci/pauses.tsv): the connections counted every 5 ms until they are gone; the event it should wait on instead: a Condvar the last one notifies"
-            )]
-            std::thread::sleep(Duration::from_millis(5));
         }
     }
 }
@@ -536,14 +552,16 @@ impl Daemon {
                 panic!("{}: {}", path.display(), atomos_error::said(&error))
             });
         };
-        write(&root.join("passwd"), PASSWD);
+        let database =
+            Multiplexer::serving(&root.join("userdb/io.systemd.Multiplexer"), accounts())
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let pam = root.join("pam.d");
         std::fs::create_dir(&pam).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         write(&pam.join("atomos-login"), stack);
         write(&root.join("attempts"), attempts);
         let started = Arc::new(Started::default());
         let daemon = Arc::new(Served {
-            passwd: root.join("passwd"),
+            accounts: server::Lookup::new(Database::at(database.socket().to_path_buf(), WITHIN)),
             confdir: Some(pam),
             throttle: Mutex::new(Throttle::open(&root.join("attempts"), NOW).0),
             list: Blocklist::common()
@@ -552,9 +570,9 @@ impl Daemon {
             clock: || NOW,
             answer_within: Timeout::Answer.duration(),
             step_within: Timeout::Answer.duration(),
-            identify: Box::new(|_, _, _| Caller::Greeter),
-            served: AtomicUsize::new(0),
-            running: Arc::default(),
+            identify: Box::new(|_, _| Caller::Greeter),
+            served: Places::new(),
+            running: Arc::new(Places::new()),
         });
         let listener = UnixListener::bind(root.join("socket"))
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -564,7 +582,27 @@ impl Daemon {
             directory,
             started,
             served: daemon,
+            database,
         }
+    }
+
+    /// The user database answering the daemon, or failing every lookup
+    /// as systemd's multiplexer does with no service behind it
+    /// (`ServiceNotAvailable`).
+    pub(crate) fn answering(&self, answers: bool) {
+        self.database.answer(if answers {
+            accounts()
+        } else {
+            Records {
+                failing: Some("io.systemd.UserDatabase.ServiceNotAvailable".to_owned()),
+                ..accounts()
+            }
+        });
+    }
+
+    /// How many lookups the daemon asked of the user database.
+    pub(crate) fn asked(&self) -> usize {
+        self.database.calls()
     }
 
     /// A connection to it, as the compositor makes one for the greeter.

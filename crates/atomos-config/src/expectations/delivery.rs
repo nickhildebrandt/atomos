@@ -16,8 +16,8 @@
 //! and the disk on the running machine ([`root`]).
 
 use super::{Breaker, Check, Expectation, Level, Origin, Why};
+use crate::schema::Config;
 use crate::schema::storage::member;
-use crate::schema::{Config, Target};
 
 /// The UKI built, the recorded target, and a virtual machine's console and
 /// partitions.
@@ -53,7 +53,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     // A virtual machine's console is where a pipeline reads it: the serial
     // line. Asked of the kernel's own command line on the running machine,
     // because that is what the kernel was actually started with.
-    if target == Target::Vm {
+    if target.virtual_machine() {
         out.push(Expectation {
             breaker: Breaker::Unbreakable(
                 Why::SetAtStart,

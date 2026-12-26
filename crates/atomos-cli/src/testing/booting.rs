@@ -367,6 +367,9 @@ impl Boot<'_> {
                 // The long run's: on the virtual clock, its periods short
                 // (Q-266).
                 short_periods: qemu::Clock::under_test() == qemu::Clock::Virtual,
+                // The kernel holds new USB devices where its image's line
+                // says so, never by `atomos test`'s fitting (decision 0310).
+                usb: atomos_test_image::fitting::Usb::AsShipped,
                 aired: &aired,
                 // Where the TPM opens the vault, the test stands in for atomos
                 // Setup, which stages it sealed (decision 0258).
@@ -449,23 +452,12 @@ impl Boot<'_> {
         // the prober asking it (docs/boot/testd.md, "Asked on its line"). And
         // on one that disturbs it, the image is told on its line to answer
         // again, or to reboot.
-        // The claims left out, as a system credential of the image's, which
-        // its daemon reads before it asks anything; and the attack round
-        // asked, which a run makes of every attack it does not leave out
-        // (decision 0152) -- an ordinary start of a test machine makes none.
-        let credential = |name: &str, value: &str| {
-            let file = at.join(format!("{name}.credential"));
-            std::fs::write(
-                &file,
-                format!("io.systemd.credential:atomos.{name}={value}"),
-            )
-            .with_context(|| format!("writing {}", file.display()))
-            .map(|()| file)
-        };
-        let mut credentials = vec![credential("attacks", "asked")?];
-        if let Some(left) = self.keys.left_out {
-            credentials.push(credential("left-out", left)?);
-        }
+        // The claims left out and those left unbroken, as system credentials
+        // of the image's, which its daemon reads before it asks anything;
+        // and the attack round asked, which a run makes of every attack it
+        // does not leave out (decision 0152) -- an ordinary start of a test
+        // machine makes none.
+        let credentials = credentials(at, (self.keys.left_out, self.keys.unbroken))?;
         let (mut image, prober) = machines(
             carried,
             (at, self.enrolled.firmware()),
@@ -517,10 +509,37 @@ impl Boot<'_> {
     }
 }
 
+/// The system credentials the image is handed, each a file in `at` QEMU
+/// gives it as SMBIOS's: the attack round asked, `atomos.attacks`, which a
+/// run makes of every attack it does not leave out (decision 0152); the ids
+/// of the claims `left_out` leaves out, `atomos.left-out`, and of those
+/// `unbroken` leaves unbroken, `atomos.unbroken` (measurement 0073), a line
+/// each -- where either names any -- which its daemon reads from
+/// `/run/credentials/@system` before it asks or breaks anything.
+fn credentials(
+    at: &Path,
+    (left_out, unbroken): (Option<&str>, Option<&str>),
+) -> Result<Vec<PathBuf>, Error> {
+    [
+        ("attacks", Some("asked")),
+        ("left-out", left_out),
+        ("unbroken", unbroken),
+    ]
+    .into_iter()
+    .filter_map(|(name, ids)| ids.map(|ids| (name, ids)))
+    .map(|(name, ids)| {
+        let file = at.join(format!("{name}.credential"));
+        std::fs::write(&file, format!("io.systemd.credential:atomos.{name}={ids}"))
+            .with_context(|| format!("writing {}", file.display()))
+            .map(|()| file)
+    })
+    .collect()
+}
+
 /// The directory in the run's `at` the project's other machines keep their
-/// files in -- disks, firmware variables, TPMs, serial lines -- only this
-/// user's, as the run's is: a machine of the project may be called what the
-/// image or the prober is, and none of its files is theirs.
+/// files in -- disks, firmware variables, TPMs, serial and daemons' lines --
+/// only this user's, as the run's is: a machine of the project may be called
+/// what the image or the prober is, and none of its files is theirs.
 ///
 /// # Errors
 ///
@@ -864,9 +883,13 @@ fn disturbs(disturbing: &[Disturbance], (image_said, prober_said): (&str, &str))
         && !failed(prober_said, Speaker::Prober)
 }
 
-/// The prober started, once it says it stands on its wires.
-fn standing_prober(prober: &qemu::Machine<'_>, run: &Path) -> Result<Running, Error> {
-    let mut running = prober.start(run, run)?;
+/// `running`, the prober just started, once it says it stands on its wires:
+/// at the first boot and the breaking run's alike.
+///
+/// # Errors
+///
+/// It said it could ask nothing, or as [`Running::until`].
+pub(super) fn standing_on_its_wires(mut running: Running) -> Result<Running, Error> {
     last_said(
         &mut running,
         "the prober",
@@ -942,7 +965,9 @@ pub(super) fn asked_by_both(
     let counting = Counting::said(output, answered_by_the_machines(carried, left));
 
     let mut prober_running = match (standing, prober) {
-        (Some(step), Some(prober)) => Some(route.run(step, || standing_prober(prober, run))?),
+        (Some(step), Some(prober)) => {
+            Some(route.run(step, || standing_on_its_wires(prober.start(run, run)?))?)
+        }
         _ => None,
     };
     let mut running = route.run(starting, || image.start(run, run))?;
@@ -1096,7 +1121,40 @@ mod tests {
     use atomos_secret::SecretBox;
     use atomos_test_world::answer::Speaker;
 
+    use super::super::daemon_line::tests::say;
+    use super::super::qemu::tests::heard_on_a_stand_in;
     use super::super::tests::{wire, wired};
+
+    /// Verifies: REQ-TEST-3. Technique: partition. Oracle: specification (docs/boot/testd.md's `probing` and `probed nothing` lines, read on the daemon's line).
+    #[test]
+    fn the_prober_stands_once_it_says_so_and_one_that_can_ask_nothing_is_an_error() {
+        // Partition: the prober standing on its wires, and one that could
+        // stand on none. Oracle: docs/boot/testd.md's `probing` and
+        // `probed nothing` lines, read on its daemon's line.
+        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let at = temporary.path();
+        say(&at.join("testd.log"), &["TESTD probing: on every wire"]);
+        let mut standing =
+            super::standing_on_its_wires(heard_on_a_stand_in(at, &at.join("serial.log")))
+                .expect("standing");
+        assert_eq!(
+            standing.said().expect("read whole"),
+            "TESTD probing: on every wire\n"
+        );
+        drop(standing);
+        let other = tempfile::tempdir().expect("a directory of the test's own");
+        let at = other.path();
+        say(
+            &at.join("testd.log"),
+            &["TESTD probed nothing\tprivate: no card has the address 52:54:00:a1:00:01"],
+        );
+        let refused = super::standing_on_its_wires(heard_on_a_stand_in(at, &at.join("serial.log")))
+            .expect_err("it can ask nothing");
+        assert_eq!(
+            atomos_error::said(refused.as_ref()),
+            "the prober could ask nothing: private: no card has the address 52:54:00:a1:00:01"
+        );
+    }
 
     #[test]
     fn the_answers_are_waited_for_past_the_longest_a_claim_is_given() {
@@ -1178,6 +1236,53 @@ mod tests {
         assert!(machine.vault.is_none());
         assert!(machine.handed.is_empty() && machine.credentials.is_empty());
         assert!(!machine.lines.asked && machine.lines.timekeeping.is_none());
+    }
+
+    #[test]
+    fn the_image_is_handed_the_claims_left_out_and_those_left_unbroken_as_credentials() {
+        // Technique: equivalence partition -- neither named, both, and a
+        // place that cannot be written. Oracle: docs/boot/testd.md and
+        // docs/cli.md, the system credentials `atomos.attacks` (decision
+        // 0152: every run asks the attack round), `atomos.left-out` and
+        // `atomos.unbroken` the daemon reads (atomos-testd's `ATTACKING`
+        // and `UNBROKEN`), an id a line, as SMBIOS's
+        // `io.systemd.credential:<name>=<value>`.
+        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let at = temporary.path();
+        let read = |file: &Path| std::fs::read_to_string(file).expect("written");
+        let attacks = super::credentials(at, (None, None)).expect("the attack round's alone");
+        assert_eq!(attacks, [at.join("attacks.credential")]);
+        assert_eq!(
+            read(&attacks[0]),
+            "io.systemd.credential:atomos.attacks=asked"
+        );
+        let handed = super::credentials(at, (Some("a:one\n"), Some("b:two\nb:three\n")))
+            .expect("both written");
+        assert_eq!(
+            handed,
+            [
+                at.join("attacks.credential"),
+                at.join("left-out.credential"),
+                at.join("unbroken.credential")
+            ]
+        );
+        assert_eq!(
+            read(&handed[1]),
+            "io.systemd.credential:atomos.left-out=a:one\n"
+        );
+        assert_eq!(
+            read(&handed[2]),
+            "io.systemd.credential:atomos.unbroken=b:two\nb:three\n"
+        );
+        let nowhere = at.join("nowhere");
+        let why = super::credentials(&nowhere, (None, Some("b:two\n"))).expect_err("unwritten");
+        assert_eq!(
+            format!("{why:#}"),
+            format!(
+                "writing {}: No such file or directory (os error 2)",
+                nowhere.join("attacks.credential").display()
+            )
+        );
     }
 
     #[test]
@@ -1819,6 +1924,94 @@ mod tests {
             refused(&carried).contains("on a wire that carries 1 more network(s)"),
             "{}",
             refused(&carried)
+        );
+    }
+
+    /// The image a test boots made of `image`, a carried image at `path`
+    /// in `run`, with nothing broken and no shadow.
+    fn made_of(
+        image: &super::super::Carried,
+        path: &Path,
+        run: &Path,
+    ) -> Result<Vec<u8>, anyhow::Error> {
+        let unbroken = std::collections::BTreeMap::new();
+        let keys = tempfile::tempdir().expect("a keys directory");
+        crate::testing::enrolling::tests::a_db_key(keys.path());
+        let own = super::super::enrolling::enrolled(Some(keys.path()), "gw").expect("enrolled");
+        let recorder = crate::testing::record::Recorder::new(
+            None,
+            crate::testing::record::Subject::new("gw", (path, None, None), run),
+            "",
+        );
+        let boot = super::Boot {
+            path,
+            display: "gw.efi",
+            carried: image,
+            root: run,
+            testd: super::super::fixtures::Daemon::of(&[], &[]),
+            shadow: None,
+            prober: None,
+            keys: super::Beside::default(),
+            enrolled: &own,
+            memory: None,
+            capture: false,
+            neighbours: &[],
+            found: super::super::Found::default(),
+            unbroken: &unbroken,
+            recorder: &recorder,
+        };
+        boot.made(None, false)
+    }
+
+    #[test]
+    fn the_image_a_test_boots_holds_new_usb_devices_as_its_image_s_own_line_says() {
+        // Verifies: decision 0310 (item 8: `atomos test` fits the image as it
+        // ships, its USB holding the image's own line's; nothing `atomos
+        // test` runs holds new USB devices). Technique: equivalence
+        // partitioning -- an image whose line says nothing of USB. Oracle:
+        // the line of the UKI made, read by `atomos_image::uki::carried`:
+        // the image's own words and the test's fitting, and no holding
+        // `atomos test` added.
+        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let run = temporary.path();
+        let (uki_of, _) = super::super::tests::an_image_carrying(run, "");
+        let path = run.join("image.efi");
+        std::fs::write(&path, uki_of("")).expect("written");
+        let mut image = super::super::carried(&path).expect("carried");
+        // Every section an image of this atomos carries, its line its own.
+        image.image.uki =
+            crate::testing::enrolling::tests::an_image_saying("quiet lockdown=integrity");
+        let made = made_of(&image, &path, run).expect("made");
+        let line =
+            atomos_image::uki::carried(&made, atomos_image::uki::Section::Cmdline).expect("a line");
+        let line = String::from_utf8_lossy(line);
+        assert!(line.starts_with("quiet lockdown=integrity "), "{line}");
+        assert!(
+            !line
+                .split_whitespace()
+                .any(|word| word == atomos_config::expectations::USB_HOLDING),
+            "{line}"
+        );
+    }
+
+    #[test]
+    fn an_image_whose_uki_is_no_uki_is_refused_as_the_image_a_test_boots() {
+        // Verifies: the fitting's refusal of an image it cannot fit.
+        // Technique: error guessing -- the image the test is to be made from
+        // is no PE image. Oracle: `atomos_image::uki::stub_of`: the fitting
+        // refuses it, said under what the boot was making.
+        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let run = temporary.path();
+        let (uki_of, _) = super::super::tests::an_image_carrying(run, "");
+        let path = run.join("image.efi");
+        std::fs::write(&path, uki_of("")).expect("written");
+        let mut image = super::super::carried(&path).expect("carried");
+        image.image.uki = b"no UKI".to_vec();
+        let refused = made_of(&image, &path, run).expect_err("refused");
+        let said = atomos_error::said(refused.as_ref());
+        assert!(
+            said.starts_with("making the image a test boots: "),
+            "{said}"
         );
     }
 

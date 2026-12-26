@@ -20,9 +20,19 @@ kind = "own"
 # workspace's one reader of a lock, which the dependency rules build their
 # graph on (§5d rule 1, C-DEPS-1): a leaf.
 atomos-cargo = { workspace = true }
+# A schema's pattern, ECMA-262's, matched by the workspace's one matcher
+# of it, as the document's reader read it (Q-418): a leaf.
+atomos-ecmascript-pattern = { workspace = true }
 # An error a finding says, said with every cause under it (§5d rule 39):
 # a leaf.
 atomos-error = { workspace = true }
+# The project's one namespace and address, which an API's problem types,
+# its events' types and its contact are built from (Q-417, F43): a leaf.
+atomos-namespace = { workspace = true }
+# An OpenAPI 3.2 document of the API Standard's profile, read into its
+# typed model, which the standard's lint holds to its rules (Q-355, Q-418):
+# on two leaves, the error and the matcher of patterns.
+atomos-openapi = { workspace = true }
 # The desktop's interface definitions, for the signals they bind on a search
 # entry (R23.4), and its schemas, whose keys the table of the desktop's
 # settings is held to (R1.8), read by atomos's one XML reader (decision

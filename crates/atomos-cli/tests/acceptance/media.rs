@@ -867,12 +867,20 @@ pub(crate) fn the_sound_services_run_confined(desktop: &Desktop) {
 pub(crate) fn a_killed_sound_server_comes_back(desktop: &Desktop) {
     let process = "systemctl --user show -p MainPID --value pipewire.service";
     let before = desktop.as_ada(process);
+    let from = desktop.machine.said().len();
     desktop.as_ada("systemctl --user kill -s KILL pipewire.service");
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "debt (ci/pauses.tsv): PipeWire killed and two seconds let pass before the card is asked for again; the event it should wait on instead: the unit's restart as ada's service manager says it, the JobRemoved signal on her session bus"
-    )]
-    std::thread::sleep(Duration::from_secs(2));
+    // Her service manager's word of the unit started again -- its
+    // `Restart=on-failure` -- which the journal carries to the console:
+    // waited for as QEMU writes the serial line.
+    let started = "Started pipewire.service";
+    let _ = desktop.machine.waiting_for(
+        &format!("{started:?} after the kill: ada's service manager started PipeWire again"),
+        Timeout::Start,
+        |said| {
+            said.get(said.floor_char_boundary(from)..)
+                .is_some_and(|since| since.contains(started))
+        },
+    );
     the_card_is_the_default(desktop);
     let after = desktop.as_ada(process);
     println!(

@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The reader, over a root a test lays out as a machine's -- its `proc`,
-//! `sys` and `etc/passwd` -- and over this machine's own: what a sample
-//! holds, what it passes over and what it refuses.
+//! The reader, over a root a test lays out as a machine's -- its `proc`
+//! and `sys` -- its accounts named by a user database of the test's own,
+//! and over this machine's own: what a sample holds, what it passes over
+//! and what it refuses.
 
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
@@ -13,7 +14,41 @@ use atomos_system_monitor_model::proc;
 use atomos_system_monitor_model::reader::{self, Error, Reader};
 use atomos_system_monitor_model::sample::{Extras, Found, Source as _, Wanted};
 use atomos_system_monitor_model::signal::Target;
+use atomos_user_database::multiplexer::{Multiplexer, Records, user};
+use atomos_user_database::{Database, WITHIN};
 use tempfile::TempDir;
+
+/// The user database a test's machine names its accounts by: `root`'s and
+/// `ada`'s, at a socket in a directory of the test's own.
+struct Named {
+    _directory: TempDir,
+    multiplexer: Multiplexer,
+}
+
+impl Named {
+    /// The database, asked at its socket.
+    fn database(&self) -> Database {
+        Database::at(self.multiplexer.socket().to_path_buf(), WITHIN)
+    }
+}
+
+/// A user database of `root` and `ada`.
+fn named() -> Named {
+    let directory =
+        atomos_testkit::shallow::directory("system-monitor-reader").expect("a directory");
+    let multiplexer = Multiplexer::serving(
+        &directory.path().join("io.systemd.Multiplexer"),
+        Records {
+            users: vec![user("root", 0), user("ada", 1000)],
+            ..Records::default()
+        },
+    )
+    .expect("the multiplexer serving");
+    Named {
+        _directory: directory,
+        multiplexer,
+    }
+}
 
 /// A process's `stat` line, `name` its name.
 fn stat_line(pid: u32, name: &str, user_ticks: u64) -> String {
@@ -86,11 +121,6 @@ fn machine() -> TempDir {
         .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
         .expect("a directory");
     let at = root.path();
-    lay(
-        at,
-        "etc/passwd",
-        b"root:x:0:0:root:/root:/bin/bash\nada:x:1000:1000::/home/ada:/bin/bash\n",
-    );
     lay(at, "proc/uptime", b"1000.50 3000.00\n");
     lay(
         at,
@@ -124,8 +154,9 @@ fn machine() -> TempDir {
 
 #[test]
 fn a_sample_holds_the_machine_its_root_lays_out() {
+    let named = named();
     let root = machine();
-    let mut reader = Reader::open(root.path()).expect("a reader");
+    let mut reader = Reader::open(root.path(), named.database()).expect("a reader");
     let sample = reader.sample(&listed()).expect("a sample");
     assert_eq!(sample.uptime.centiseconds, 100_050);
     assert_eq!(sample.memory.available, 500 * 1024);
@@ -159,38 +190,160 @@ fn a_sample_holds_the_machine_its_root_lays_out() {
 }
 
 #[test]
-fn the_accounts_are_read_again_with_each_sample() {
+fn an_account_is_asked_once_while_its_processes_run_and_anew_after() {
+    let named = named();
     let root = machine();
-    let mut reader = Reader::open(root.path()).expect("a reader");
-    assert_eq!(reader.accounts().name(1001), None);
-    lay(
-        root.path(),
-        "etc/passwd",
-        b"bob:x:1001:1001::/home/bob:/bin/sh\n",
+    let mut reader = Reader::open(root.path(), named.database()).expect("a reader");
+    assert_eq!(
+        reader.accounts().name(1000),
+        None,
+        "nothing asked before a sample"
     );
     reader.sample(&listed()).expect("a sample");
-    assert_eq!(reader.accounts().name(1001), Some("bob"));
+    assert_eq!(reader.accounts().name(1000), Some("ada"));
+    assert_eq!(named.multiplexer.calls(), 2, "root's and ada's");
+    reader.sample(&listed()).expect("a sample");
+    assert_eq!(named.multiplexer.calls(), 2, "both named while they run");
+    // Ada's process ends; her number is another's by the time a process
+    // of it runs again -- as a `DynamicUser=` number is handed on.
+    std::fs::remove_dir_all(root.path().join("proc/4242")).expect("ended");
+    reader.sample(&listed()).expect("a sample");
+    assert_eq!(reader.accounts().name(1000), None, "forgotten");
+    named.multiplexer.answer(Records {
+        users: vec![user("root", 0), user("bob", 1000)],
+        ..Records::default()
+    });
+    lay_process(root.path(), 4243, "bash", 1000);
+    reader.sample(&listed()).expect("a sample");
+    assert_eq!(reader.accounts().name(1000), Some("bob"));
+    assert_eq!(named.multiplexer.calls(), 3);
+    assert!(reader.accounts().fault_begun().is_none());
 }
 
 #[test]
-fn a_look_for_the_graphs_reads_no_process_and_no_account() {
+fn an_account_the_database_does_not_have_is_shown_by_its_number() {
+    let named = named();
     let root = machine();
-    let mut reader = Reader::open(root.path()).expect("a reader");
-    // The accounts are gone: a look that read them would fail. The
-    // machine's two processes are not in the look.
-    std::fs::remove_file(root.path().join("etc/passwd")).expect("the accounts removed");
+    lay_process(root.path(), 5000, "orphan", 4321);
+    let mut reader = Reader::open(root.path(), named.database()).expect("a reader");
+    reader.sample(&listed()).expect("a sample");
+    assert_eq!(reader.accounts().name(4321), None);
+    assert_eq!(reader.accounts().name_of(4321), "4321");
+    assert_eq!(reader.accounts().name_of(1000), "ada");
+}
+
+#[test]
+fn a_database_that_does_not_answer_leaves_the_numbers_and_is_said_once() {
+    let directory =
+        atomos_testkit::shallow::directory("system-monitor-silent").expect("a directory");
+    let socket = directory.path().join("io.systemd.Multiplexer");
+    let root = machine();
+    let mut reader =
+        Reader::open(root.path(), Database::at(socket.clone(), WITHIN)).expect("a reader");
+    let sample = reader.sample(&listed()).expect("a sample all the same");
+    assert_eq!(sample.processes.len(), 2);
+    assert_eq!(reader.accounts().name_of(1000), "1000");
+    let fault = reader.accounts().fault_begun().expect("said once");
+    assert!(
+        matches!(fault, atomos_user_database::Error::Unreachable { socket: at, .. } if *at == socket),
+        "{fault:?}"
+    );
+    reader.sample(&listed()).expect("a sample");
+    assert!(reader.accounts().fault_begun().is_none(), "said once only");
+
+    // The database comes, and every number is named at the next sample.
+    let multiplexer = Multiplexer::serving(
+        &socket,
+        Records {
+            users: vec![user("root", 0), user("ada", 1000)],
+            ..Records::default()
+        },
+    )
+    .expect("the multiplexer serving");
+    reader.sample(&listed()).expect("a sample");
+    assert_eq!(reader.accounts().name(1000), Some("ada"));
+    assert!(reader.accounts().fault_begun().is_none());
+    // It goes again: a process not named before is not named, and that is
+    // said again.
+    drop(multiplexer);
+    lay_process(root.path(), 5000, "late", 4321);
+    reader.sample(&listed()).expect("a sample");
+    assert_eq!(
+        reader.accounts().name(1000),
+        Some("ada"),
+        "kept while it runs"
+    );
+    assert!(reader.accounts().fault_begun().is_some());
+}
+
+#[test]
+fn a_record_systemd_refuses_leaves_its_number_and_is_said_once() {
+    let directory =
+        atomos_testkit::shallow::directory("system-monitor-refused").expect("a directory");
+    let multiplexer = Multiplexer::serving(
+        &directory.path().join("io.systemd.Multiplexer"),
+        Records {
+            users: vec![user("root", 0), user("-", 1000)],
+            ..Records::default()
+        },
+    )
+    .expect("the multiplexer serving");
+    let root = machine();
+    let database = Database::at(multiplexer.socket().to_path_buf(), WITHIN);
+    let mut reader = Reader::open(root.path(), database).expect("a reader");
+    reader.sample(&listed()).expect("a sample");
+    assert_eq!(reader.accounts().name_of(1000), "1000");
+    assert_eq!(reader.accounts().name(0), Some("root"), "the other named");
+    let refusal = reader.accounts().refusal_begun().expect("said");
+    assert!(
+        refusal.starts_with(
+            "1 account(s) of the user database left out, their records refused by systemd's \
+           rules; the first: "
+        ),
+        "{refusal}"
+    );
+    assert!(reader.accounts().fault_begun().is_none());
+    reader.sample(&listed()).expect("a sample");
+    assert_eq!(reader.accounts().name_of(1000), "1000", "asked again");
+    assert!(reader.accounts().refusal_begun().is_none(), "said once");
+    // The record is mended, and named at the next sample.
+    multiplexer.answer(Records {
+        users: vec![user("root", 0), user("ada", 1000)],
+        ..Records::default()
+    });
+    reader.sample(&listed()).expect("a sample");
+    assert_eq!(reader.accounts().name(1000), Some("ada"));
+    assert!(reader.accounts().refusal_begun().is_none());
+}
+
+#[test]
+fn a_look_for_the_graphs_after_the_database_failed_says_it_no_more() {
+    let directory =
+        atomos_testkit::shallow::directory("system-monitor-graphs").expect("a directory");
+    let root = machine();
+    let database = Database::at(directory.path().join("io.systemd.Multiplexer"), WITHIN);
+    let mut reader = Reader::open(root.path(), database).expect("a reader");
+    reader.sample(&listed()).expect("a sample all the same");
+    assert!(reader.accounts().fault_begun().is_some(), "said");
+    reader.sample(&Wanted::default()).expect("a sample");
+    assert!(reader.accounts().fault_begun().is_none(), "said once");
+}
+
+#[test]
+fn a_look_for_the_graphs_reads_no_process_and_asks_no_account() {
+    let named = named();
+    let root = machine();
+    let mut reader = Reader::open(root.path(), named.database()).expect("a reader");
     let sample = reader.sample(&Wanted::default()).expect("a sample");
     assert_eq!(sample.processes, []);
     assert_eq!(sample.omitted, 0);
     assert_eq!(sample.uptime.centiseconds, 100_050);
-    assert_eq!(reader.accounts().name(1000), Some("ada"));
-    reader
-        .sample(&listed())
-        .expect_err("a look with the processes reads the accounts");
+    assert_eq!(named.multiplexer.calls(), 0);
 }
 
 #[test]
 fn a_process_that_ended_while_it_was_read_is_passed_over() {
+    let named = named();
     let root = machine();
     let at = root.path();
     // Listed, and gone before its directory is opened.
@@ -199,7 +352,7 @@ fn a_process_that_ended_while_it_was_read_is_passed_over() {
     std::fs::create_dir_all(at.join("proc/78")).expect("a directory");
     lay_process(at, 79, "cut", 1000);
     std::fs::remove_file(at.join("proc/79/cmdline")).expect("removed");
-    let sample = Reader::open(at)
+    let sample = Reader::open(at, named.database())
         .expect("a reader")
         .sample(&listed())
         .expect("a sample");
@@ -213,27 +366,21 @@ fn a_process_that_ended_while_it_was_read_is_passed_over() {
 
 #[test]
 fn a_process_the_kernel_does_not_show_is_passed_over() {
-    use std::os::unix::fs::PermissionsExt as _;
+    let named = named();
     let root = machine();
     let at = root.path();
     // Another user's directory under `hidepid=noaccess`: listed, and its
     // opening refused.
     lay_process(at, 80, "hidden", 1001);
-    std::fs::set_permissions(at.join("proc/80"), std::fs::Permissions::from_mode(0o000))
-        .expect("a directory refused");
+    atomos_testkit::mode::set(at.join("proc/80"), 0o000).expect("a directory refused");
     // A process whose file a security module refuses.
     lay_process(at, 81, "guarded", 1001);
-    std::fs::set_permissions(
-        at.join("proc/81/stat"),
-        std::fs::Permissions::from_mode(0o000),
-    )
-    .expect("a file refused");
-    let sample = Reader::open(at)
+    atomos_testkit::mode::set(at.join("proc/81/stat"), 0o000).expect("a file refused");
+    let sample = Reader::open(at, named.database())
         .expect("a reader")
         .sample(&listed())
         .expect("a sample");
-    std::fs::set_permissions(at.join("proc/80"), std::fs::Permissions::from_mode(0o755))
-        .expect("removable again");
+    atomos_testkit::mode::set(at.join("proc/80"), 0o755).expect("removable again");
     let pids: Vec<u32> = sample
         .processes
         .iter()
@@ -244,12 +391,13 @@ fn a_process_the_kernel_does_not_show_is_passed_over() {
 
 #[test]
 fn a_process_whose_storage_figures_are_refused_has_none() {
+    let named = named();
     let root = machine();
     let at = root.path();
     std::fs::remove_file(at.join("proc/4242/io")).expect("removed");
     std::fs::create_dir(at.join("proc/4242/io")).expect("a directory read refuses");
     std::fs::remove_file(at.join("proc/1/io")).expect("removed");
-    let sample = Reader::open(at)
+    let sample = Reader::open(at, named.database())
         .expect("a reader")
         .sample(&listed())
         .expect("a sample");
@@ -259,10 +407,11 @@ fn a_process_whose_storage_figures_are_refused_has_none() {
 
 #[test]
 fn a_long_command_line_is_cut_at_the_bound() {
+    let named = named();
     let root = machine();
     let long = format!("/usr/bin/bash\0{}\0", "x".repeat(reader::PROCESS_FILE * 2));
     lay(root.path(), "proc/4242/cmdline", long.as_bytes());
-    let sample = Reader::open(root.path())
+    let sample = Reader::open(root.path(), named.database())
         .expect("a reader")
         .sample(&listed())
         .expect("a sample");
@@ -276,12 +425,13 @@ fn a_long_command_line_is_cut_at_the_bound() {
 
 #[test]
 fn processes_beyond_the_bound_are_counted_and_left_out() {
+    let named = named();
     let root = machine();
     let proc = root.path().join("proc");
     for pid in 100_000..100_000 + u32::try_from(reader::PROCESSES).expect("a count") {
         symlink("no-such", proc.join(pid.to_string())).expect("a link");
     }
-    let sample = Reader::open(root.path())
+    let sample = Reader::open(root.path(), named.database())
         .expect("a reader")
         .sample(&listed())
         .expect("a sample");
@@ -301,32 +451,20 @@ fn said(error: &Error) -> String {
 
 #[test]
 fn a_root_that_is_no_machine_s_is_refused_with_the_file() {
+    let named = named();
     let root = machine();
     let at = root.path();
     let missing = at.join("nowhere");
-    let refused = Reader::open(&missing).expect_err("no root");
+    let refused = Reader::open(&missing, named.database()).expect_err("no root");
     assert!(
         matches!(&refused, Error::Unreadable { path, source: Errno::NOENT } if *path == missing),
         "{}",
         said(&refused)
     );
-    std::fs::remove_file(at.join("etc/passwd")).expect("removed");
-    let refused = Reader::open(at).expect_err("no accounts");
-    assert_eq!(
-        said(&refused),
-        format!(
-            "{} cannot be read: {}",
-            at.join("etc/passwd").display(),
-            Errno::NOENT
-        )
-    );
-    lay(at, "etc/passwd", b"+\nroot:x:0:0:root:/root:/bin/sh\n");
-    let reader = Reader::open(at).expect("a compat line passed over");
-    assert_eq!(reader.accounts().name(0), Some("root"));
     let bare = tempfile::Builder::new()
         .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
         .expect("a directory");
-    let refused = Reader::open(bare.path()).expect_err("no proc");
+    let refused = Reader::open(bare.path(), named.database()).expect_err("no proc");
     assert!(
         matches!(&refused, Error::Unreadable { path, .. } if *path == bare.path().join("proc"))
     );
@@ -334,6 +472,7 @@ fn a_root_that_is_no_machine_s_is_refused_with_the_file() {
 
 #[test]
 fn a_file_that_is_not_the_kernel_s_is_refused_with_its_path() {
+    let named = named();
     let cases: [(&str, &[u8], &str); 4] = [
         ("proc/uptime", b"soon", "proc/uptime"),
         ("proc/4242/stat", b"4242 bash", "proc/4242/stat"),
@@ -343,7 +482,7 @@ fn a_file_that_is_not_the_kernel_s_is_refused_with_its_path() {
     for (file, bytes, shown) in cases {
         let root = machine();
         lay(root.path(), file, bytes);
-        let refused = Reader::open(root.path())
+        let refused = Reader::open(root.path(), named.database())
             .expect("a reader")
             .sample(&listed())
             .expect_err("malformed");
@@ -355,7 +494,7 @@ fn a_file_that_is_not_the_kernel_s_is_refused_with_its_path() {
     }
     let root = machine();
     lay(root.path(), "proc/4242/io", b"read_bytes: x\n");
-    let refused = Reader::open(root.path())
+    let refused = Reader::open(root.path(), named.database())
         .expect("a reader")
         .sample(&listed())
         .expect_err("malformed");
@@ -366,11 +505,12 @@ fn a_file_that_is_not_the_kernel_s_is_refused_with_its_path() {
 
 #[test]
 fn a_file_the_reader_cannot_read_is_refused_with_its_path() {
+    let named = named();
     let root = machine();
     let at = root.path();
     std::fs::remove_file(at.join("proc/4242/statm")).expect("removed");
     std::fs::create_dir(at.join("proc/4242/statm")).expect("a directory");
-    let refused = Reader::open(at)
+    let refused = Reader::open(at, named.database())
         .expect("a reader")
         .sample(&listed())
         .expect_err("unreadable");
@@ -383,7 +523,7 @@ fn a_file_the_reader_cannot_read_is_refused_with_its_path() {
     let root = machine();
     let at = root.path();
     lay(at, "proc/5", b"a file where a process's directory is");
-    let refused = Reader::open(at)
+    let refused = Reader::open(at, named.database())
         .expect("a reader")
         .sample(&listed())
         .expect_err("unreadable");
@@ -397,7 +537,7 @@ fn a_file_the_reader_cannot_read_is_refused_with_its_path() {
     let at = root.path();
     std::fs::remove_file(at.join("proc/meminfo")).expect("removed");
     std::fs::create_dir(at.join("proc/meminfo")).expect("a directory");
-    let refused = Reader::open(at)
+    let refused = Reader::open(at, named.database())
         .expect("a reader")
         .sample(&listed())
         .expect_err("unreadable");
@@ -406,12 +546,26 @@ fn a_file_the_reader_cannot_read_is_refused_with_its_path() {
         "{}",
         said(&refused)
     );
+
+    let root = machine();
+    let at = root.path();
+    std::fs::remove_file(at.join("proc/uptime")).expect("removed");
+    let refused = Reader::open(at, named.database())
+        .expect("a reader")
+        .sample(&listed())
+        .expect_err("not there");
+    assert!(
+        matches!(&refused, Error::Unreadable { path, source: Errno::NOENT } if *path == at.join("proc/uptime")),
+        "{}",
+        said(&refused)
+    );
 }
 
 #[test]
 fn a_proc_that_cannot_be_listed_is_refused_with_its_path() {
+    let named = named();
     let root = machine();
-    let mut reader = Reader::open(root.path()).expect("a reader");
+    let mut reader = Reader::open(root.path(), named.database()).expect("a reader");
     std::fs::remove_dir_all(root.path().join("proc")).expect("removed");
     let refused = reader.sample(&listed()).expect_err("unlisted");
     assert!(
@@ -423,11 +577,12 @@ fn a_proc_that_cannot_be_listed_is_refused_with_its_path() {
 
 #[test]
 fn a_machine_file_beyond_the_bound_is_refused_not_cut() {
+    let named = named();
     let root = machine();
     let mut long = b"cpu  10 0 10 100 0 0 0 0 0 0\nbtime 1\n".to_vec();
     long.resize(reader::SYSTEM_FILE + 1, b'\n');
     lay(root.path(), "proc/stat", &long);
-    let refused = Reader::open(root.path())
+    let refused = Reader::open(root.path(), named.database())
         .expect("a reader")
         .sample(&listed())
         .expect_err("too large");
@@ -457,7 +612,8 @@ fn the_mount_table_s_failure_is_said_with_its_cause() {
 
 #[test]
 fn this_machine_is_read_with_this_process_among_its_own() {
-    let mut reader = Reader::open(Path::new("/")).expect("a reader");
+    let named = named();
+    let mut reader = Reader::open(Path::new("/"), named.database()).expect("a reader");
     let sample = reader.sample(&listed()).expect("a sample");
     let own = std::process::id();
     let this = sample
@@ -494,6 +650,7 @@ fn this_machine_is_read_with_this_process_among_its_own() {
 
 #[test]
 fn a_process_s_extra_files_are_read_where_they_are_wanted() {
+    let named = named();
     let root = machine();
     let at = root.path();
     lay(
@@ -512,7 +669,7 @@ fn a_process_s_extra_files_are_read_where_they_are_wanted() {
     lay(at, "proc/1/wchan", b"0");
     lay(at, "proc/1/cgroup", b"0::/\n");
     lay(at, "proc/1/smaps_rollup", b"not a map\n");
-    let mut reader = Reader::open(at).expect("a reader");
+    let mut reader = Reader::open(at, named.database()).expect("a reader");
     let every = reader
         .sample(&Wanted {
             processes: true,
@@ -538,10 +695,11 @@ fn a_process_s_extra_files_are_read_where_they_are_wanted() {
 
 #[test]
 fn a_process_s_details_are_read_for_the_process_the_list_showed() {
+    let named = named();
     let root = machine();
     let at = root.path();
     lay(at, "proc/4242/wchan", b"do_wait\n");
-    let reader = Reader::open(at).expect("a reader");
+    let reader = Reader::open(at, named.database()).expect("a reader");
     let details = reader
         .process_files()
         .details(&target(4242))
@@ -575,6 +733,7 @@ fn a_process_s_details_are_read_for_the_process_the_list_showed() {
 
 #[test]
 fn a_process_that_is_not_one_is_refused_with_why() {
+    let named = named();
     let root = machine();
     let at = root.path();
     lay(at, "proc/6", b"a file where a directory is");
@@ -583,7 +742,7 @@ fn a_process_that_is_not_one_is_refused_with_why() {
     lay_process(at, 8, "folded", 1000);
     std::fs::remove_file(at.join("proc/8/stat")).expect("removed");
     std::fs::create_dir(at.join("proc/8/stat")).expect("a directory");
-    let reader = Reader::open(at).expect("a reader");
+    let reader = Reader::open(at, named.database()).expect("a reader");
     let refused = reader
         .process_files()
         .memory_maps(&target(6))
@@ -615,7 +774,7 @@ fn a_process_that_is_not_one_is_refused_with_why() {
 
 #[test]
 fn a_process_s_memory_maps_are_read_and_bounded() {
-    use std::os::unix::fs::PermissionsExt as _;
+    let named = named();
     let root = machine();
     let at = root.path();
     lay(
@@ -623,7 +782,7 @@ fn a_process_s_memory_maps_are_read_and_bounded() {
         "proc/4242/smaps",
         b"55d4c8a00000-55d4c8a28000 r--p 00000000 fd:01 1310766 /usr/bin/bash\nPrivate_Clean: 4 kB\n7f00-7f10 rw-p 00000000 00:00 0\n",
     );
-    let reader = Reader::open(at).expect("a reader");
+    let reader = Reader::open(at, named.database()).expect("a reader");
     let maps = reader
         .process_files()
         .memory_maps(&target(4242))
@@ -656,11 +815,7 @@ fn a_process_s_memory_maps_are_read_and_bounded() {
             reader::MEMORY_MAPS_FILE
         )
     );
-    std::fs::set_permissions(
-        at.join("proc/4242/smaps"),
-        std::fs::Permissions::from_mode(0o000),
-    )
-    .expect("refused");
+    atomos_testkit::mode::set(at.join("proc/4242/smaps"), 0o000).expect("refused");
     let refused = reader
         .process_files()
         .memory_maps(&target(4242))
@@ -689,7 +844,7 @@ fn a_process_s_memory_maps_are_read_and_bounded() {
 
 #[test]
 fn a_process_s_open_files_are_named_by_their_links_and_sockets() {
-    use std::os::unix::fs::PermissionsExt as _;
+    let named = named();
     let root = machine();
     let at = root.path();
     let descriptors = at.join("proc/4242/fd");
@@ -718,7 +873,7 @@ fn a_process_s_open_files_are_named_by_their_links_and_sockets() {
     huge.resize(reader::SYSTEM_FILE + 1, b'\n');
     lay(at, "proc/4242/net/udp", &huge);
     lay(at, "proc/4242/net/tcp6", b"header\nnot a socket\n");
-    let reader = Reader::open(at).expect("a reader");
+    let reader = Reader::open(at, named.database()).expect("a reader");
     let file = |descriptor, kind, object: &str| OpenFile {
         descriptor,
         kind,
@@ -740,7 +895,7 @@ fn a_process_s_open_files_are_named_by_their_links_and_sockets() {
     let without_sockets = machine();
     std::fs::create_dir_all(without_sockets.path().join("proc/1/fd")).expect("none open");
     assert_eq!(
-        Reader::open(without_sockets.path())
+        Reader::open(without_sockets.path(), named.database())
             .expect("a reader")
             .process_files()
             .open_files(&target(1))
@@ -757,14 +912,12 @@ fn a_process_s_open_files_are_named_by_their_links_and_sockets() {
         "{}",
         said(&refused)
     );
-    std::fs::set_permissions(&descriptors, std::fs::Permissions::from_mode(0o000))
-        .expect("refused");
+    atomos_testkit::mode::set(&descriptors, 0o000).expect("refused");
     let refused = reader
         .process_files()
         .open_files(&target(4242))
         .expect_err("refused");
-    std::fs::set_permissions(&descriptors, std::fs::Permissions::from_mode(0o755))
-        .expect("removable again");
+    atomos_testkit::mode::set(&descriptors, 0o755).expect("removable again");
     assert!(
         matches!(refused, Error::Refused { pid: 4242 }),
         "{}",
@@ -774,7 +927,8 @@ fn a_process_s_open_files_are_named_by_their_links_and_sockets() {
 
 #[test]
 fn this_process_s_details_maps_and_files_are_its_own_to_read() {
-    let mut reader = Reader::open(Path::new("/")).expect("a reader");
+    let named = named();
+    let mut reader = Reader::open(Path::new("/"), named.database()).expect("a reader");
     let sample = reader.sample(&listed()).expect("a sample");
     let own = std::process::id();
     let this = sample

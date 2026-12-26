@@ -220,7 +220,7 @@ fn the_machine_s_settings_are_polkit_s_own() {
         machine.helper,
         std::path::Path::new("/run/polkit/agent-helper.socket")
     );
-    assert_eq!(machine.accounts, std::path::Path::new("/etc/passwd"));
+    assert_eq!(machine.accounts, atomos_user_database::Database::machine());
     assert_eq!(machine.places.processes, std::path::Path::new("/proc"));
     let variables = |set: &'static [(&'static str, &'static str)]| {
         move |name: &str| {

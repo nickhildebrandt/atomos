@@ -347,6 +347,7 @@ mod tests {
         image
     }
 
+    /// Verifies: REQ-LOGIN-101. Technique: partition. Oracle: specification.
     #[test]
     fn what_a_script_made_for_one_machine_is_taken_out_and_nothing_else() {
         let mut image = made_in_the_sandbox();

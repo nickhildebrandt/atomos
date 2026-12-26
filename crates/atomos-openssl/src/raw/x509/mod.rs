@@ -19,11 +19,14 @@ use std::marker::PhantomData;
 use std::net::IpAddr;
 use std::ptr;
 
+use bitflags::bitflags;
 use libc::{c_int, c_long, c_void};
 
-use crate::asn1::{Asn1IntegerRef, Asn1ObjectRef, Asn1OctetStringRef, Asn1StringRef, Asn1TimeRef};
+use crate::asn1::{
+    Asn1IntegerRef, Asn1ObjectRef, Asn1OctetStringRef, Asn1String, Asn1StringRef, Asn1TimeRef,
+};
 use crate::bio::MemBioSlice;
-use crate::error::ErrorStack;
+use crate::error::{ErrorStack, Refusal};
 use crate::ex_data::Index;
 use crate::hash::{DigestBytes, MessageDigest};
 use crate::nid::Nid;
@@ -38,6 +41,19 @@ use crate::ssl::SslRef;
 use crate::stack::{Stack, StackRef, Stackable};
 use crate::util::{self, ForeignTypeRefExt};
 use crate::{cvt, cvt_n, cvt_p};
+
+bitflags! {
+    /// The TLS handshakes a certificate's extended key usage admits, as
+    /// OpenSSL reads it (`X509_get_extended_key_usage`, `XKU_*`).
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+    #[repr(transparent)]
+    pub struct X509ExtendedKeyUsage: u32 {
+        /// A TLS server's: `serverAuth`.
+        const SSL_SERVER = ffi::XKU_SSL_SERVER.cast_unsigned();
+        /// A TLS client's: `clientAuth`.
+        const SSL_CLIENT = ffi::XKU_SSL_CLIENT.cast_unsigned();
+    }
+}
 
 pub mod extension;
 pub mod store;
@@ -68,7 +84,7 @@ impl X509StoreContext {
     /// # Errors
     ///
     /// OpenSSL's error where it cannot make the slot.
-    pub fn ssl_index() -> Result<Index<X509StoreContext, SslRef>, ErrorStack> {
+    pub(crate) fn ssl_index() -> Result<Index<X509StoreContext, SslRef>, ErrorStack> {
         ffi::init();
         // SAFETY: OS-2: OpenSSL is initialised; the call makes the slot once
         // for the process and answers it, or a negative number.
@@ -183,7 +199,7 @@ impl X509StoreContextRef {
     /// The value in the context's slot `index`, or `None` where the slot is
     /// empty (`X509_STORE_CTX_get_ex_data`).
     #[must_use]
-    pub fn ex_data<T>(&self, index: Index<X509StoreContext, T>) -> Option<&T> {
+    pub(crate) fn ex_data<T>(&self, index: Index<X509StoreContext, T>) -> Option<&T> {
         // SAFETY: OS-3: the context is live for the borrow.
         let data = unsafe { ffi::X509_STORE_CTX_get_ex_data(self.as_ptr(), index.as_raw()) };
         // SAFETY: OS-8: an index's type says what its slot holds (the
@@ -483,6 +499,20 @@ impl X509Ref {
         Some(unsafe { Stack::from_ptr(names.cast()) })
     }
 
+    /// The TLS handshakes its extended key usage extension admits, or
+    /// `None` where it has none (`X509_get_extended_key_usage`, which says
+    /// every usage then). An extension that does not decode admits none.
+    #[must_use]
+    pub fn extended_key_usage(&self) -> Option<X509ExtendedKeyUsage> {
+        // SAFETY: OS-3: the certificate is live for the borrow; OpenSSL
+        // decodes its extensions once and caches them in it under its own
+        // lock, which a shared borrow allows (the same as `X509_check_purpose`
+        // during a verification).
+        let usages = unsafe { ffi::X509_get_extended_key_usage(self.as_ptr()) };
+        // The extension's absence (`UINT32_MAX`, x509v3_cache_extensions).
+        (usages != u32::MAX).then(|| X509ExtendedKeyUsage::from_bits_truncate(usages))
+    }
+
     /// The subject's public key (`X509_get_pubkey`).
     ///
     /// # Errors
@@ -665,13 +695,12 @@ impl X509 {
     }
 
     from_der! {
-        /// The certificate `der` encodes (`d2i_X509`); bytes after it are
-        /// not read.
+        /// The certificate `der` encodes, whole (`d2i_X509`).
         ///
         /// # Errors
         ///
         /// OpenSSL's error where `der` begins with no certificate it can
-        /// read.
+        /// read; [`Refusal::TrailingBytes`] where bytes follow it.
         from_der,
         X509,
         ffi::d2i_X509
@@ -688,10 +717,19 @@ impl X509 {
         let mut certificates = Vec::new();
         loop {
             // SAFETY: OS-3: the BIO is live for the call; null for the
-            // object, the callback and its argument ask for a new
-            // certificate and no passphrase.
+            // object and the callback's argument ask for a new certificate.
+            // OS-8: `refuse_passphrase` is a `pem_password_cb` as the header
+            // declares it, and reads nothing through OpenSSL's pointer, which
+            // is null: a block under a passphrase is refused, never asked for
+            // on the terminal as OpenSSL's default callback would
+            // (pem_password_cb(3); archreview-r35 R35-9 (4)).
             let read = unsafe {
-                ffi::PEM_read_bio_X509(bio.as_ptr(), ptr::null_mut(), None, ptr::null_mut())
+                ffi::PEM_read_bio_X509(
+                    bio.as_ptr(),
+                    ptr::null_mut(),
+                    Some(util::refuse_passphrase),
+                    ptr::null_mut(),
+                )
             };
             if read.is_null() {
                 break;
@@ -767,7 +805,8 @@ impl X509Extension {
         name: Nid,
         value: &str,
     ) -> Result<X509Extension, ErrorStack> {
-        let value = CString::new(value).map_err(|_| ErrorStack::internal_error(NUL_INSIDE))?;
+        let value = CString::new(value)
+            .map_err(|_| ErrorStack::refused(Refusal::InteriorNul(NUL_INSIDE)))?;
         let mut context = context.map_or_else(X509v3Context::blank, |context| context.0);
         ffi::init();
         // SAFETY: OS-2, OS-3, OS-7: OpenSSL is initialised; the context is a
@@ -877,8 +916,8 @@ impl X509NameBuilder {
     /// OpenSSL's error where `field` is no attribute it knows, or `value`
     /// is longer than the attribute allows.
     pub fn append_entry_by_nid(&mut self, field: Nid, value: &str) -> Result<(), ErrorStack> {
-        let length =
-            c_int::try_from(value.len()).map_err(|_| ErrorStack::internal_error(TOO_LONG))?;
+        let length = c_int::try_from(value.len())
+            .map_err(|_| ErrorStack::refused(Refusal::TooLong(TOO_LONG)))?;
         // SAFETY: OS-3, OS-6: the name is ours through `&mut`; `value` is
         // `length` bytes of UTF-8, which OpenSSL copies; -1 and 0 append the
         // entry as a set of its own.
@@ -933,11 +972,12 @@ impl X509Name {
     }
 
     from_der! {
-        /// The name `der` encodes (`d2i_X509_NAME`).
+        /// The name `der` encodes, whole (`d2i_X509_NAME`).
         ///
         /// # Errors
         ///
-        /// OpenSSL's error where `der` begins with no name it can read.
+        /// OpenSSL's error where `der` begins with no name it can read;
+        /// [`Refusal::TrailingBytes`] where bytes follow it.
         from_der,
         X509Name,
         ffi::d2i_X509_NAME
@@ -957,7 +997,7 @@ impl X509NameRef {
 
     /// Every entry, in order.
     #[must_use]
-    pub fn entries(&self) -> X509NameEntries<'_> {
+    pub(crate) fn entries(&self) -> X509NameEntries<'_> {
         X509NameEntries {
             name: self,
             nid: None,
@@ -1055,7 +1095,7 @@ impl X509NameEntryRef {
 
     /// The entry's attribute (`X509_NAME_ENTRY_get_object`).
     #[must_use]
-    pub fn object(&self) -> &Asn1ObjectRef {
+    pub(crate) fn object(&self) -> &Asn1ObjectRef {
         // SAFETY: OS-3, OS-10: the entry is live for the borrow, and its
         // attribute, a required field, is not null and lives with it.
         unsafe { Asn1ObjectRef::from_ptr(ffi::X509_NAME_ENTRY_get_object(self.as_ptr())) }
@@ -1146,28 +1186,21 @@ impl GeneralName {
         string_type: c_int,
         value: &[u8],
     ) -> Result<GeneralName, ErrorStack> {
-        let length =
-            c_int::try_from(value.len()).map_err(|_| ErrorStack::internal_error(TOO_LONG))?;
-        ffi::init();
-        // SAFETY: OS-2, OS-4: OpenSSL is initialised; the name is checked for
-        // null before it is owned.
+        let string = Asn1String::new(string_type, value)?;
+        // SAFETY: OS-2, OS-4: OpenSSL is initialised (`Asn1String::new`); the
+        // name is checked for null before it is owned.
         let name = cvt_p(unsafe { ffi::GENERAL_NAME_new() })?;
         // SAFETY: OS-4, OS-5: its one reference is ours: freed, with what it
         // holds, on every path from here on.
         let name = unsafe { GeneralName::from_ptr(name) };
-        // SAFETY: OS-2, OS-4: the string is checked for null before it is
-        // given to the name.
-        let string = cvt_p(unsafe { ffi::ASN1_STRING_type_new(string_type) })?;
         // SAFETY: OS-3, OS-5: the name is ours; the string's one reference
         // moves into it, of the type its form holds (the caller's contract),
-        // and is freed with it.
+        // and is freed with it: its Rust owner is forgotten below.
         unsafe {
             (*name.as_ptr()).type_ = form;
-            (*name.as_ptr()).d.ptr = string.cast();
+            (*name.as_ptr()).d.ptr = string.as_ptr().cast();
         }
-        // SAFETY: OS-3, OS-6: the string is the name's, live; `value` is
-        // `length` bytes, which OpenSSL copies.
-        cvt(unsafe { ffi::ASN1_STRING_set(string, value.as_ptr().cast(), length) })?;
+        std::mem::forget(string);
         Ok(name)
     }
 
@@ -1224,7 +1257,7 @@ impl GeneralNameRef {
 
     /// The name's e-mail address, where it is an `rfc822Name`.
     #[must_use]
-    pub fn email(&self) -> Option<&str> {
+    pub(crate) fn email(&self) -> Option<&str> {
         self.ia5_string(ffi::GEN_EMAIL)
     }
 
@@ -1242,7 +1275,7 @@ impl GeneralNameRef {
 
     /// The name's address, 4 or 16 bytes, where it is an `iPAddress`.
     #[must_use]
-    pub fn ipaddress(&self) -> Option<&[u8]> {
+    pub(crate) fn ipaddress(&self) -> Option<&[u8]> {
         self.string(ffi::GEN_IPADD)
     }
 }
@@ -1329,7 +1362,8 @@ mod tests {
     };
     use crate::asn1::{Asn1Integer, Asn1Object, Asn1OctetString, Asn1Time};
     use crate::bn::BigNum;
-    use crate::ec::{EcGroup, EcKey};
+    use crate::ec::EcGroup;
+    use crate::error::Refusal;
     use crate::hash::{self, MessageDigest};
     use crate::nid::Nid;
     use crate::pkey::{PKey, Private};
@@ -1353,7 +1387,7 @@ mod tests {
 
     fn key() -> PKey<Private> {
         let group = EcGroup::from_curve_name(Nid::X9_62_PRIME256V1).expect("P-256");
-        PKey::from_ec_key(EcKey::generate(&group).expect("a key")).expect("a key")
+        PKey::generate_ec(&group).expect("a key")
     }
 
     fn name(common: &str) -> X509Name {
@@ -1584,6 +1618,19 @@ mod tests {
         assert_eq!(shown(b"\x30\x03\x82\x01\xff").0, "(a name of another form)");
     }
 
+    /// A root without the extension says none; a leaf of both handshakes
+    /// says both.
+    #[test]
+    fn a_certificate_s_extended_key_usage_reads_back_as_built() {
+        let (root, _, leaf, _) = chain();
+        assert_eq!(root.extended_key_usage(), None);
+        assert_eq!(
+            leaf.extended_key_usage(),
+            Some(super::X509ExtendedKeyUsage::SSL_SERVER | super::X509ExtendedKeyUsage::SSL_CLIENT)
+        );
+        assert!(crate::error::ErrorStack::get().errors().is_empty());
+    }
+
     /// An extension that does not decode is no alternative name, and leaves
     /// no error of OpenSSL's behind for the next call to take for its own.
     #[test]
@@ -1593,8 +1640,10 @@ mod tests {
         assert!(crate::error::ErrorStack::get().errors().is_empty());
     }
 
-    /// Pins OS-10: every required field a reader returns borrowed is there,
-    /// in a certificate `X509_new` made and in one `d2i_X509` read.
+    /// Every required field a reader returns borrowed is there, in a
+    /// certificate `X509_new` made and in one `d2i_X509` read.
+    ///
+    /// Verifies: OS-10
     #[test]
     fn an_empty_certificate_holds_every_required_field() {
         let empty = X509Builder::new().expect("a builder").build();
@@ -1661,6 +1710,22 @@ mod tests {
         );
     }
 
+    /// A configuration text with a NUL inside, which OpenSSL would read up
+    /// to the NUL alone, is refused before OpenSSL reads it (OS-7).
+    #[test]
+    fn an_extension_s_configuration_with_a_nul_inside_is_refused() {
+        let refused = X509Extension::from_configuration(None, Nid::BASIC_CONSTRAINTS, "CA:FALSE\0")
+            .expect_err("a NUL inside");
+        assert!(
+            matches!(refused.refusal(), Some(Refusal::InteriorNul(_))),
+            "{}",
+            atomos_error::said(&refused)
+        );
+        assert!(
+            X509Extension::from_configuration(None, Nid::BASIC_CONSTRAINTS, "CA:FALSE").is_ok()
+        );
+    }
+
     #[test]
     fn a_certificate_is_read_from_der_and_pem_and_refused_from_other_bytes() {
         let (_, _, leaf, _) = chain();
@@ -1670,6 +1735,16 @@ mod tests {
         assert_eq!(from_pem.to_der().expect("DER"), leaf.to_der().expect("DER"));
         assert!(X509::from_der(b"").is_err());
         assert!(X509::from_der(b"\x30\x03\x02\x01\x00").is_err());
+        // The certificate and a byte after it: one DER value is the whole.
+        let mut longer = leaf.to_der().expect("DER");
+        longer.push(0);
+        let refused = X509::from_der(&longer).expect_err("a byte after the certificate");
+        assert_eq!(
+            refused.refusal(),
+            Some(Refusal::TrailingBytes),
+            "{}",
+            atomos_error::said(&refused)
+        );
         assert!(X509::from_pem(b"no certificate").is_err());
     }
 
@@ -1687,6 +1762,37 @@ mod tests {
             X509::stack_from_pem(b"no certificate here")
                 .expect("none")
                 .is_empty()
+        );
+    }
+
+    /// Verifies: a certificate's block under a passphrase is refused by the
+    /// reader of a chain at once, its passphrase asked of nobody -- OpenSSL's
+    /// default callback would ask the terminal, and say first that it could
+    /// not where there is none. Technique: error guessing, the one input
+    /// that calls the callback. Oracle: `pem_password_cb(3)` and `PEM_do_header`
+    /// -- a callback answering below zero fails the read with "bad password
+    /// read" alone.
+    #[test]
+    fn a_certificate_block_under_a_passphrase_is_refused_unasked() {
+        let (root, _, _, _) = chain();
+        let pem = String::from_utf8(root.to_pem().expect("PEM")).expect("text");
+        let encrypted = pem.replacen(
+            "-----BEGIN CERTIFICATE-----\n",
+            "-----BEGIN CERTIFICATE-----\nProc-Type: 4,ENCRYPTED\nDEK-Info: \
+             AES-128-CBC,00112233445566778899AABBCCDDEEFF\n\n",
+            1,
+        );
+        let refused = X509::stack_from_pem(encrypted.as_bytes()).expect_err("refused");
+        let reasons: Vec<_> = refused
+            .errors()
+            .iter()
+            .map(crate::error::Error::reason)
+            .collect();
+        assert_eq!(
+            reasons,
+            [Some("bad password read")],
+            "{}",
+            atomos_error::said(&refused)
         );
     }
 
@@ -1930,6 +2036,7 @@ mod tests {
     fn a_name_is_read_from_der_and_written_back_as_itself() {
         let name = X509Name::from_der(SUBJECT_DER).expect("a name");
         assert_eq!(name.to_der().expect("DER"), SUBJECT_DER);
+        assert!(X509Name::from_der(&[SUBJECT_DER, &[0x30, 0x00]].concat()).is_err());
         let mut entries = name.entries();
         assert_eq!(
             format!("{entries:?}"),

@@ -502,6 +502,8 @@ fn the_reference_s_administrators_keys_are_not_near_their_day() {
     );
 }
 
+/// Verifies: REQ-PERM-134. Technique: partition. Oracle: specification (the reference's
+/// grants).
 #[test]
 fn every_machine_of_the_reference_takes_a_version_from_its_owners_alone() {
     // Decision 0096: publishing is `full`'s. What each machine is told of
@@ -552,6 +554,8 @@ fn administrators_line(text: &str) -> u64 {
     u64::try_from(index + 1).expect("a line")
 }
 
+/// Verifies: REQ-PERM-138. Technique: decision-table. Oracle: specification (the reference's
+/// grants).
 #[test]
 fn a_cosigner_is_competent_where_the_reference_grants_the_right_used_or_full() {
     // The velocity brake's question of rights (decisions 0096, 0097), asked

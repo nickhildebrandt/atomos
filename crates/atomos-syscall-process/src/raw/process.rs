@@ -134,3 +134,102 @@ pub(crate) fn parent_death_signal() -> Result<libc::c_int, Errno> {
     checked(unsafe { libc::prctl(libc::PR_GET_PDEATHSIG, &raw mut signal, 0_u64, 0_u64, 0_u64) })?;
     Ok(signal)
 }
+
+/// The handler of [`interrupt_on`]: it does nothing, which a handler may.
+/// Its one effect is the kernel's: a call it interrupts that waits -- a
+/// `flock(2)` among them -- ends with `EINTR`, as no `SA_RESTART` asks it
+/// made again.
+extern "C" fn interrupting(_signal: libc::c_int) {}
+
+/// `sigaction(2)`: `signal` caught by [`interrupting`], the calls it
+/// interrupts ended with `EINTR`, never restarted (no `SA_RESTART`), no
+/// other signal blocked while it runs.
+pub(crate) fn interrupt_on(signal: i32) -> Result<(), Errno> {
+    let mut action = zeroed::<libc::sigaction>();
+    action.sa_sigaction = interrupting as extern "C" fn(libc::c_int) as libc::sighandler_t;
+    action.sa_mask = sigemptyset();
+    action.sa_flags = 0;
+    // SAFETY: SC-4, the action ours and borrowed for the call, the old one
+    // not asked for, a null pointer the call takes; the handler is a plain
+    // `extern "C" fn` that does nothing, which is async-signal-safe. A
+    // number that is no signal, or one that cannot be caught, fails with
+    // EINVAL and changes nothing.
+    checked(unsafe { libc::sigaction(signal, &raw const action, std::ptr::null_mut()) }).map(drop)
+}
+
+/// `pthread_sigmask(3)`: the calling thread's mask changed by `how` with
+/// the set of `signal` alone; the mask before, to be set again. It
+/// returns its error number rather than setting `errno`.
+pub(crate) fn thread_mask(how: i32, signal: i32) -> Result<libc::sigset_t, Errno> {
+    let mut set = sigemptyset();
+    // SAFETY: SC-4 -- the set `sigemptyset` initialised, ours; the C
+    // library refuses a number that is no signal.
+    checked(unsafe { libc::sigaddset(&raw mut set, signal) })?;
+    let mut before = sigemptyset();
+    // SAFETY: SC-4 -- the set the call reads and the one it writes the mask
+    // before into, both ours and borrowed for the call.
+    answered(unsafe { libc::pthread_sigmask(how, &raw const set, &raw mut before) })?;
+    Ok(before)
+}
+
+/// `pthread_sigmask(3)` with `SIG_SETMASK`: the calling thread's mask set
+/// to `mask`, one [`thread_mask`] answered.
+pub(crate) fn set_thread_mask(mask: &libc::sigset_t) -> Result<(), Errno> {
+    // SAFETY: SC-4 -- an initialised set the call reads; the mask before
+    // not asked for, a null pointer the call takes.
+    answered(unsafe { libc::pthread_sigmask(libc::SIG_SETMASK, mask, std::ptr::null_mut()) })
+}
+
+/// What a call that answers its error number itself -- `pthread_sigmask(3)`
+/// -- answered: none for zero, that number else.
+fn answered(number: libc::c_int) -> Result<(), Errno> {
+    (number == 0)
+        .then_some(())
+        .ok_or_else(|| Errno::from_raw_os_error(number))
+}
+
+/// A POSIX timer of the calling thread's: `timer_create(2)` on `clock`,
+/// whose expiry sends `signal` to this thread alone (`SIGEV_THREAD_ID`,
+/// the thread named by `gettid(2)`), never to another of the process's.
+/// Deleted by [`timer_delete`].
+pub(crate) fn thread_timer(clock: libc::clockid_t, signal: i32) -> Result<libc::timer_t, Errno> {
+    // SAFETY: SC-16 -- it takes nothing and cannot fail.
+    let thread = unsafe { libc::gettid() };
+    let mut event = zeroed::<libc::sigevent>();
+    event.sigev_notify = libc::SIGEV_THREAD_ID;
+    event.sigev_signo = signal;
+    event.sigev_notify_thread_id = thread;
+    let mut timer: libc::timer_t = std::ptr::null_mut();
+    // SAFETY: SC-4 -- the event ours, borrowed for the call, which reads
+    // it; the timer's ID the call writes into ours, read only after it
+    // succeeded. The ID names a timer of the kernel's, no memory of ours.
+    checked(unsafe { libc::timer_create(clock, &raw mut event, &raw mut timer) })?;
+    Ok(timer)
+}
+
+/// `timer_settime(2)`: `timer` armed to expire `after` from now, and then
+/// every `every`; the setting before not asked for.
+pub(crate) fn timer_settime(
+    timer: libc::timer_t,
+    after: libc::timespec,
+    every: libc::timespec,
+) -> Result<(), Errno> {
+    let armed = libc::itimerspec {
+        it_interval: every,
+        it_value: after,
+    };
+    // SAFETY: SC-4 -- the setting ours, borrowed for the call, which reads
+    // it; the setting before not asked for, a null pointer the call takes.
+    // `timer` is an ID [`thread_timer`] answered: one the kernel does not
+    // know it refuses with EINVAL.
+    checked(unsafe { libc::timer_settime(timer, 0, &raw const armed, std::ptr::null_mut()) })
+        .map(drop)
+}
+
+/// `timer_delete(2)`: `timer` disarmed and gone; a signal it sent before
+/// is still delivered.
+pub(crate) fn timer_delete(timer: libc::timer_t) -> Result<(), Errno> {
+    // SAFETY: SC-16 -- an ID of the kernel's timers, no memory of ours; one
+    // it does not know it refuses with EINVAL.
+    checked(unsafe { libc::timer_delete(timer) }).map(drop)
+}

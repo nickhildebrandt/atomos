@@ -2,7 +2,10 @@
 
 //! The program: its command line, the socket it binds and opens to every
 //! account, a connection of a process that is neither the greeter nor a
-//! lock screen closed unanswered, and its end on SIGTERM.
+//! lock screen closed unanswered, and its end on SIGTERM; and which list of
+//! compromised passwords it carries: the common one every machine has, of
+//! the three `atomos-password-policy` ships (decision 0270's amendment of
+//! 2026-12-23).
 
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::os::unix::fs::PermissionsExt as _;
@@ -17,6 +20,9 @@ use atomos_testkit::timeout::Timeout;
 
 const PROGRAM: &str = env!("CARGO_BIN_EXE_atomos-login");
 
+/// The lists `atomos-password-policy` ships, by their files.
+const LISTS: [&str; 3] = ["common", "extensive", "extensive-standard"];
+
 /// What the attempts' file is when the program starts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Failures {
@@ -30,6 +36,9 @@ enum Failures {
     Directory,
 }
 
+/// Verifies: REQ-LOGIN-57, REQ-LOGIN-16, REQ-LOGIN-36, REQ-LOGIN-54. Technique: partition.
+/// Oracle: observation (systemd's notify socket, the socket's mode and the program's journal
+/// lines).
 #[test]
 fn it_serves_closes_on_anybody_else_and_ends_on_sigterm() {
     for failures in [Failures::Missing, Failures::Broken, Failures::Directory] {
@@ -75,9 +84,7 @@ fn served(failures: Failures) {
         }
     });
     if failures != Failures::Missing {
-        let first = said
-            .recv_timeout(Timeout::Start.duration())
-            .expect("a line");
+        let first = atomos_testkit::waited::received(&said, Timeout::Start).expect("a line");
         let (priority, end) = if failures == Failures::Broken {
             (
                 4,
@@ -93,9 +100,7 @@ fn served(failures: Failures) {
             "{first}"
         );
     }
-    let serving = said
-        .recv_timeout(Timeout::Start.duration())
-        .expect("a line");
+    let serving = atomos_testkit::waited::received(&said, Timeout::Start).expect("a line");
     assert_eq!(
         serving,
         format!(
@@ -128,9 +133,7 @@ fn served(failures: Failures) {
     }
     // And why, as logind's sessions say it: this test leads none answered.
     // Said once, not three times: the next line is the daemon's last.
-    let why = said
-        .recv_timeout(Timeout::Answer.duration())
-        .expect("a line");
+    let why = atomos_testkit::waited::received(&said, Timeout::Answer).expect("a line");
     assert!(
         why.starts_with("<6>atomos-login: a connection is not answered: process ")
             && why.ends_with(" is in none of the sessions that may ask"),
@@ -144,9 +147,7 @@ fn served(failures: Failures) {
     );
     let status = child.wait().expect("reaped");
     assert!(status.success(), "{status:?}");
-    let ending = said
-        .recv_timeout(Timeout::Answer.duration())
-        .expect("a line");
+    let ending = atomos_testkit::waited::received(&said, Timeout::Answer).expect("a line");
     assert_eq!(ending, "<6>atomos-login: ending on signal 15");
 }
 
@@ -202,4 +203,34 @@ fn a_socket_that_cannot_be_bound_is_said() {
             "{said}"
         );
     }
+}
+
+#[test]
+fn it_carries_the_common_list_of_compromised_passwords_alone() {
+    // The lists' crate, wherever it lies: the folder whose manifest names
+    // it.
+    let policy = atomos_testkit::workspace::crate_directories(
+        &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../crates"),
+    )
+    .expect("the crates listed")
+    .into_iter()
+    .find(|directory| {
+        std::fs::read_to_string(directory.join("Cargo.toml")).is_ok_and(|manifest| {
+            manifest
+                .lines()
+                .any(|line| line == "name = \"atomos-password-policy\"")
+        })
+    })
+    .expect("atomos-password-policy's folder");
+    // A list is known by its first 40 bytes, its magic and its SHA-256; the
+    // linker keeps the one list the daemon calls.
+    let program = std::fs::read(PROGRAM).expect("the program");
+    let carried: Vec<&str> = LISTS
+        .into_iter()
+        .filter(|name| {
+            let list = std::fs::read(policy.join("data").join(name)).expect("the list");
+            program.windows(40).any(|window| *window == list[..40])
+        })
+        .collect();
+    assert_eq!(carried, ["common"]);
 }

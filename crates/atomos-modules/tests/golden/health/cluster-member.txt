@@ -123,6 +123,14 @@ WantedBy=multi-user.target
 == /etc/systemd/system/multi-user.target.wants/atomos-sensors.service  link to ../atomos-sensors.service, 0777, 0:0
 == /etc/systemd/system/multi-user.target.wants/smartmontools.service  link to /usr/lib/systemd/system/smartmontools.service, 0777, 0:0
 == /etc/systemd/system/smartd.service  link to /usr/lib/systemd/system/smartmontools.service, 0777, 0:0
+== /etc/systemd/system/smartmontools.service.d/20-atomos-no-reload.conf  file, 0644, 0:0
+# Written by atomos: what this image changes of smartmontools.service.
+# Changes here are replaced on the next build; change the configuration instead.
+# What smartd watches is the image's and never changes while it runs, and
+# nothing asks a reload: Debian's reload signals it by /bin/kill, which the
+# image does not carry, and is cleared.
+[Service]
+ExecReload=
 == /etc/systemd/system/smartmontools.service.d/90-atomos-hardening.conf  file, 0644, 0:0
 # Written by atomos: the hardening of smartmontools.service (Q-091).
 # Changes here are replaced on the next build; change the configuration instead.
@@ -185,6 +193,9 @@ enable fstrim.timer
 # The units the firewall module runs:
 enable nftables.service
 
+# The units the hardening module runs:
+enable atomos-hotplug.service
+
 # The units the health module runs:
 enable atomos-memory-errors.timer
 enable atomos-sensors.service
@@ -213,6 +224,9 @@ enable NetworkManager-dispatcher.service
 enable NetworkManager-wait-online.service
 enable NetworkManager.service
 
+# The units the nss module runs:
+enable systemd-userdbd.socket
+
 # The units the storage module runs:
 enable atomos-device-errors-data.timer
 enable atomos-pool-create-data.service
@@ -222,6 +236,7 @@ enable atomos-pool-room-data.timer
 enable atomos-scrub-data.timer
 enable atomos-trim-data.timer
 enable atomos-zfs-arc.service
+enable atomos-zfs-hostid.service
 enable var-lib-atomos\x2dkeyring-vault.mount
 enable var-lib-rancher-k3s.mount
 enable var-lib-systemd-timers.mount
@@ -239,6 +254,7 @@ enable systemd-pstore.service
 enable atomos-time-steer.socket
 enable atomos-time-wait.service
 enable atomos-time.service
+enable atomos-time.socket
 
 # The units the updates module runs:
 enable systemd-boot-check-no-failures.service

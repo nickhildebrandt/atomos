@@ -81,7 +81,15 @@ unescaped is part of the field it is in.
 | --- | --- |
 | `file-equals` | path, contents |
 | `file-contains` | path, needle |
+| `kea-serves-not` | an interface; the claim is that the kernel has it, that some network's Kea of atomos's (`atomos-kea@<network>.service`) holds a packet socket, and that none holds one on it, as `/proc/net/packet` and each Kea's descriptors say -- with no interface or no Kea serving anywhere, no socket on it is no evidence and fails |
+| `time-source-answers` | a source's name; the claim is that the time service, asked over its interface (`de.ts13.atomos.Time`'s `Status`, by the interface's one client; decision 0207), lists that source, its name compared whole, answering: `agreeing`, `outvoted` or `unsynchronised`, not `unreached` |
+| `sshd-reads` | pairs of a keyword, as `sshd -T` prints it in lower case, and a value; the claim is that sshd's own reading of its configuration, `sshd -T`, has for each keyword named exactly the values given with it, in order -- a keyword given once is read once |
+| `fully-named` | `host` and a name, or `device` and a class, then a domain; the claim is that the kernel's host name, `/proc/sys/kernel/hostname`, resolves through `getent ahosts` -- getaddrinfo(3) with `AI_CANONNAME`, as `hostname -f` asks -- to the canonical name `<name>.<domain>`, a device's name its class, `-` and the first eight digits of `/etc/machine-id` |
+| `capabilities` | a unit, then sixteen hexadecimal digits, a bit for each capability (capabilities(7)); the claim is that the unit runs a main process, as `systemctl show -P MainPID` says, and that each of its capability sets -- `CapInh`, `CapPrm`, `CapEff`, `CapBnd`, `CapAmb` in `/proc/<pid>/status` -- is those |
+| `kernel-setting`, `kernel-setting-not` | name, value; the claim is that every kernel setting the name matches holds the value -- or, `kernel-setting-not`, holds another -- as the daemon reads it under `/proc/sys` itself, no program asked. The name is spelled as `sysctl.d(5)` spells one: its parts separated by `.`, a dot within a part -- a VLAN's interface -- written `/` (`net.ipv4.conf.eth0/10.rp_filter`); or, where its first separator is a `/`, the path under `/proc/sys` itself, a dot a dot (`net/ipv4/conf/eth0.10/rp_filter`); a `*` within a part stands for any run of characters there and never crosses a part (`net.ipv4.conf.*.accept_redirects`). A value is compared word by word, as the kernel prints a setting of several (`32768\t60999`) and a configuration writes them (`32768 60999`). A name that matches no setting fails either, and so does one that is no name: a claim over nothing would hold whatever the kernel did |
+| `systemd-setting` | file, section, key, value; the claim is that the key in the section of one of systemd's own configuration files -- `systemd/coredump.conf`, as it is named under each directory -- holds the value as the daemon reads it: the file itself, the first of `/etc`, `/run`, `/usr/local/lib` and `/usr/lib` that has it, then its drop-ins (`<file>.d/*.conf` in each of the four) in the order of their names whichever directory each is in, one in an earlier directory taking the place of one of the same name in a later, the last assignment of the key taken -- as the test daemon reads them itself, line by line as systemd's parser does (`#` and `;` comments, a `\` continuing a line, white space around the key and the value dropped), no program asked. A value is compared word by word. A key no file assigns fails: the daemon's own default is not what the claim says |
 | `memory-available` | bytes, then `at-least` or `less-than`; the claim is that the memory the kernel estimates it can give without swapping, `MemAvailable` in `/proc/meminfo`, is that many bytes or more, or fewer |
+| `memory-share` | a file's path or `upper`, then the least and the most share, in whole percent; the claim is that what the file holds as a number of bytes -- or, for `upper`, the size of the writable layer the root lies under, `/` an overlay by the magic number statfs(2) says and its size statvfs(3)'s fragments times their size -- is, as a share of `MemTotal` in `/proc/meminfo` rounded down to a whole percent, within the two |
 | `space-available` | path, bytes, then `at-least` or `less-than`; the claim is that the space free to an unprivileged writer on the file system the path is on, `statvfs(3)`'s available fragments, is that many bytes or more, or fewer |
 | `arc-limits` | the file cache's share in per cent; the claim is that OpenZFS's cache took the most `atomos-pools arc` derived -- `c_max` in `/proc/spl/kstat/zfs/arcstats` is the share of `MemTotal` in whole bytes -- and holds the least OpenZFS 2.4.5 derives beside it as `c_min`: a thirty-second of the memory, or half the most where that is not below the most, never below 32 MiB. Read from the cache's statistics, never from the parameter `zfs_arc_max`, whose file still shows a most OpenZFS ignored |
 | `symlink-ends-with` | path, suffix |
@@ -98,13 +106,15 @@ unescaped is part of the field it is in.
 | `machine-id-kept` | none; the claim is that the kernel's log of this boot holds `atomos-init`'s line that it kept the machine ID on the ESP — read or made now — and that it is the ID in `/etc/machine-id` |
 | `udf-read-only` | the directory the disc is written to and mounted under, `/run` on every machine; the claim is that the kernel mounts UDF, read-only (Q-636). The daemon writes a disc image laid out as Windows' installation media are -- UDF 1.02 behind an ISO 9660 volume that holds a note alone, its partition read-only by its access type, `autorun.inf` at its root and `sources/install.wim` of 5 GiB less 8 KiB in six extents, its last block written and the rest a hole -- to a directory of its own under the one named, and mounts it through a loop device with `mount`, in the C locale so that its words are util-linux's own: first `--read-write`, which never falls back to read-only and must be refused as write-protected (a refusal for another reason fails the claim); then `--read-only`, which must mount it as `udf` with `ro` among its options in `/proc/self/mountinfo`, the note not shown, `autorun.inf` as written, `install.wim` of its length, nought in its first block and its last block, past 4 GiB, as written. It unmounts whatever is mounted there -- a mount that ran past its time included -- and fails if something stays mounted or the kernel's table of mounts cannot be read, or if the image or its directories cannot be taken away, and takes the image and the directories away whatever happened; its answer says what `mount` said when it refused. A mount or an unmount is given 60 s |
 | `xdp-verdicts` | none; the claim is that the kernel, running the image's own XDP ingress program (decision 0086) on frames the daemon makes, gives each the verdict the program is for and keeps every record it should. The daemon loads the object at `/usr/lib/atomos/xdp/ingress.o` itself -- a fresh instance for each scenario, with maps of its own, attached nowhere -- enters a network with every protection at (the port, untagged) and a second at (the port, VLAN 30), writes the scenario's clients with a lease into its table for both, and runs it by `BPF_PROG_TEST_RUN` as arriving on the loopback, the one interface every machine has: the kernel refuses an index no interface has, so the loopback's index stands for the port the frames arrive on: a martian source, an unspecified one to a unicast address, TCP flags no stack sends and a martian behind a priority tag (VLAN 0) are dropped, as the ruleset's early chain drops them; a martian tagged for VLAN 10, which is none of the instance's, is dropped as the port's; an ordinary segment, a SYN, a segment tagged for VLAN 10, a DHCP client's first message and its unicast discovery from 0.0.0.0 pass; an IPv4 header of version 6 and one of four words are dropped, whatever they carry, as the stack refuses them; frames tagged for the instance's VLAN 30 are judged by the VLAN's budgets, a client with a lease let five at once and the newcomers sixteen, while the port's own budgets stay untouched; frames with a tag within VLAN 30's are judged as the kernel strips their tags -- a martian behind both dropped, an ordinary segment behind both passed, a third tag dropped, a second tag the frame is too short to hold dropped, and the VLAN's sixteen newcomers at once whether the tag within is a priority tag, VLAN 99, which the instance does not have, or VLAN 30's own within a priority tag, and not one more of any of them, while its client and the port's newcomers keep their budgets; a known client's source borrowed by frames asking for other hardware addresses is a newcomer, four at once and not a fifth -- and so is one naming the client's address with a length of 16 -- while the client asking for itself keeps its five; messages to a server's port 67 as Kea's packet filter takes them -- from port 1234, from a relay's port 67, and claiming in their IPv4 header no room for UDP's -- are each a newcomer's, four at once and not a fifth, and a client with a lease asking from port 1234 keeps its own five and not a sixth; a client with a lease is let five messages at once and not a sixth; a newcomer four and not a fifth; of twenty newcomers at once the first sixteen pass, and none of the twenty passes when it asks again; and after 300,000 broadcasts and 300,000 discoveries from made-up sources a client with a lease still passes, a host's record from before the flood is kept, and no more records were made than the budgets of new records let. It holds where every verdict and record is the program's; its answer says, beside, what the kernel measured a passed and a dropped frame to cost, the mean of 100,000 runs each, and how many records the flood made. A measuring run the kernel cuts short -- it ends a run of many with `EINTR` where `signal_pending()` holds between two of them: a stop and a continue, a cgroup's freezer, a debugger, a signal with a handler -- is made at most five times in all, as libbpf makes a load again that the verifier gave up on for a pending signal, and the answer says how often it was made again (`atomos_ingress::xdp::runs`); cut short at every attempt, it fails as cut short, and a run the kernel refuses fails as refused, its error said as its cause. What that retry relies on the claim asks of the machine's own kernel: the daemon starts itself again as `xdp-stopped`, which loads an instance of its own as the claim does and runs the frame measured to pass as it is told on its standard input, saying on its standard output what came of it (and on its standard error, which the daemon reads once it ended, why it could not); the daemon stops and continues that process (`SIGSTOP`, `SIGCONT`: no handler, which would take `unsafe`, and a process of its own, since a stop stops every thread of the process it is sent to), continuing only once `/proc/<pid>/stat` says it is stopped -- and, while it is, reads `/proc/<pid>/syscall` for where it stopped: in the `bpf` call (321 on x86-64) with `BPF_PROG_TEST_RUN` (10) as its command, or anywhere else. Only a stop that fell into that call is judged. A run of 1,000,000 is stopped once, 5 ms after it is said to begin, and asked again until a stop falls into it; then rounds of runs of one, each 250 ms by the process's own clock, while the daemon stops and continues them each millisecond, until at least ten stops fell into a run of one. It holds where the run of many a stop fell into was cut short and made again to the verdict pass, no run of one was cut short and each passed; and says so: in which round the stop fell into the run of many and how often it was cut short, how many runs of one were made, and how many stops fell into one of how many sent. A kernel that did not cut short a run a stop fell into -- that restarted it, or ran it to its end -- ended it with another error, or cut a run of one short, fails it, naming what it did; every wait for the process ends within 30 s, a failure to have enough stops fall into runs by then said as that |
-| `xdp-attached` | interface; the claim is that the XDP program the kernel runs on every interface the network's frames are judged on -- its port, the interface itself or for a VLAN the one `/sys/class/net/<interface>/iflink` names, and where that port is a bond each of its cards (`lower_*`) -- natively or generically, is the image's ingress program: `ip -details link show` names a program on it called `atomos_ingress`, and its tag is the tag the kernel gives the object at `/usr/lib/atomos/xdp/ingress.o`, which the daemon loads itself to ask, and that object's SHA-256 is the one `atomos-ingress` pins. Asked of every network the program protects, and asked again while the machine settles (level three): a network's unit attaches once its interface is there, and NetworkManager makes a VLAN's or a bond's after the boot began |
+| `xdp-attached` | interface; the claim is that the XDP program the kernel runs on every interface the network's frames are judged on -- its port, the interface itself or for a VLAN the one `/sys/class/net/<interface>/iflink` names, and where that port is a bond each of its cards (`lower_*`) -- natively or generically, is the image's ingress program: the link the kernel describes over route netlink names a program on it by its id (`IFLA_XDP`), the kernel's description of the program of that id (bpf(2)) calls it `atomos_ingress`, and its tag is the tag the kernel gives the object at `/usr/lib/atomos/xdp/ingress.o`, which the daemon loads itself to ask, and that object's SHA-256 is the one `atomos-ingress` pins. Asked of every network the program protects, and asked again while the machine settles (level three): a network's unit attaches once its interface is there, and NetworkManager makes a VLAN's or a bond's after the boot began |
 | `xdp-judged` | interface, the network's number, its VLAN; the claim is that the live program judges a frame tagged with the VLAN as the network's on every interface its frames are judged on (decision 0086). On each -- the port, or each card of the bond it is -- the daemon runs the pinned program once (`BPF_PROG_TEST_RUN`, on its live tables) on a DHCP discovery tagged with the VLAN from a made-up hardware address, as arriving on that interface, and the program must have recorded the source -- a newcomer, or a broadcaster -- under the network's number. Asked of each tagged network whose newcomers or broadcasters the program holds to budgets |
 | `xdp-served` | interface, which Kea serves; the claim is that the network's own Kea serves it as the ingress program protects it (decision 0086). Where the kernel has the interface: `atomos-kea@<interface>.service` runs, the network's statement (`/run/atomos-ingress/protected/<interface>/port`) names the port the interface is on now, and its main process holds a packet socket on the interface (`/proc/<pid>/fd` against `/proc/net/packet`). Where the kernel has it not: the network's Kea does not run -- bound to a unit bound to the interface -- and the boot's assessment (`atomos-ingress-assessment.service`, this boot) said the interface missing at the journal's critical level -- a fault of the hardware, which fails no boot |
 | `dhcp-held-back` | interface, the script that holds the ingress program back from it, the script that releases it; the claim is that a network's Kea answers nowhere the program does not protect, and every other network's serves on (decision 0086). Where the interface is not there or its Kea does not run, the claim fails. Otherwise the daemon runs the first script, by `sh -c` as root, which the claims' derivation writes beside the breakers' drop-ins: a runtime drop-in, `/run/systemd/system/atomos-ingress@<interface>.service.d/atomos-held-back.conf`, holds the network's unit in its start (`/usr/bin/sleep infinity`, no start timeout) in place of its attach, and the unit is started again without waiting -- its stop takes the network's entries and statement away, and its Kea, bound to it, stops and waits behind it. Within a minute the network's Kea must be out of the start it ran in, and for three seconds after, a look every tenth of a second, it must hold no packet socket on the interface; every other network's Kea must run in the start it ran in before. Then the second script takes the drop-in away and starts the unit again, and within a minute its Kea holds a socket on the interface again, the others still undisturbed. Asked once a machine, on the network Kea serves that arrives tagged, or else the first; the hold stops that network's DHCP for a few seconds |
 | `xdp-late-port` | interface, which Kea serves on a card, and every network Kea serves on that card, itself among them; the claim is that a port that appears while the machine runs is protected before any network's Kea answers on it, and the networks on other cards are served on (decision 0086). The daemon takes the interface's card off its PCI bus (`/sys/class/net/<interface>/device/remove`); within a minute the interface must be gone and the Kea of each network on the card stopped, every other network's Kea in the start it ran in. Then it has the buses looked through again (`/sys/bus/pci/rescan`): within a minute each network on the card is back at a new index, its Kea runs holding a packet socket on it, its unit became active no later than that Kea's start began, every other network's Kea is still undisturbed, and the image's program runs on the port, as `xdp-attached` asks. Asked once a machine, on the first network Kea serves whose port is no bond |
 | `xdp-vlan-remade` | interface, a VLAN Kea serves, and the script that makes it again; the claim is that a VLAN NetworkManager takes down and makes again is protected anew before its Kea answers on it (decision 0086). The daemon runs the script (`nmcli connection down id <interface> && nmcli connection up id <interface>`); within a minute the interface is there at another index, the network's Kea runs holding a packet socket on it and its unit became active no later than that Kea's start began, every other network's Kea is in the start it ran in, and the image's program runs where the network is judged, as `xdp-attached` asks. Asked once a machine, on the first network Kea serves that arrives tagged |
 | `bpf-unheld` | none; the claim is that once the machine has settled no process of the machine's own units of atomos's holds a right to the `bpf` call -- the bit of `CAP_BPF` or of `CAP_SYS_ADMIN`, which permits it too, in `CapEff` or `CapPrm` of `/proc/<pid>/status`, of a process in the machine's user namespace (`/proc/<pid>/ns/user` as PID 1's), where the call asks for it -- a browser sandbox's rights in the namespaces it makes for its pages are none over the machine's; the test's own units, the daemon's among them, which loads the image's object to ask the kernel about it, run in the test's slice, `atomos-test.slice`, and are passed over by where they run, never by their names; and that the units that load and attach the ingress program, `atomos-ingress.service` and `atomos-ingress@*.service`, have no process left, their oneshots done (decision 0086). The answer names each process by the unit that holds it, its own group or one the unit made below it, read from `/proc/<pid>/cgroup` by `atomos-peer`'s one reader through the process's pidfd, the process still there once its status is read (decision 0216) |
+| `link-held` | interface, then `carrier` or `session`, then `global`, `none` or an IPv4 address with its prefix (`10.0.0.1/24`); the claim is that the interface is there -- its carrier up, `IFF_LOWER_UP`, or a PPP session's link, `ARPHRD_PPP` -- and holds an IPv4 address of global scope, no address of either family, or that address with that prefix: asked of the kernel over a route netlink socket (rtnetlink(7); decision 0312), framed and read by `atomos-netlink`, never of a program that prints it (iproute2 leaves the image with Debian, decision 0300) |
+| `route-taken` | an address, an interface, then the router or `-`; the claim is that the route the kernel takes to the address -- asked of it for one packet, `RTM_GETROUTE`, as `ip route get` asks, and not read from its tables, where a second default of a worse metric is not the way taken -- leaves by the interface, through that router where one is named |
 | `hardware-seen` | the reader's unit and where it records the machine's hardware; the claim is that the unit, started again and waited for, ends well -- the machine held to the floor its image carries (decision 0099 as amended 2026-12-26) -- and that its record is what the same reader (`atomos_hardware::inventory`) reads of the machine from the daemon, outside the unit's confinement, line for line: a confinement that hides the TPM, the firmware's variables or the disks from the reader makes a record the machine contradicts. Where the unit fails, or records nothing, its last lines of this boot are said (decision 0099); a record that is no absolute path is refused before the unit is started |
 | `memory-peak` | a service's unit, and the most bytes it may have taken; the claim is that the memory its control group has taken at its most -- every process of it counted, in whichever slice it runs, the workload's for k3s (decision 0148) -- as systemd keeps it, `systemctl show --property=Id,MemoryPeak -- <unit>`, the same reader as the `memory` line's (below), which a unit that has ended keeps too, is no more than that: what the image's hardware requirements say it needs at the least (Q-505). The answer is the peak, in bytes and MiB, held or not, which a measurement reads (decision 0148); a unit that is no service's name, or a number that is none, is refused before anything is asked; a unit systemd keeps no peak of fails |
 | `wires-encrypted` | the declaration the classification reads, `answers;names;links;resolvers;zones`: each port the machine answers on with its protocol (`tcp/22=ssh,udp/53=dns`, `-` for none), how it asks for names (`over-tls` or `of-the-network`), the links it provides by its own address and prefix (`192.168.10.1/24`, `-` for none), the resolvers of its project it asks, each the address of a machine of the project that runs a network it is on (`192.168.46.1`, `-` for none), and the zones of the project's names its own resolver asks them for (`office.example.com`, `-` for none; a machine that runs no resolver asks them every name). The claim is that nothing the machine sent on its wires was plaintext but what is so by protocol. Neither daemon sees the wires: each says it is asked elsewhere, and `atomos test` answers it from [what it captured](../cli.md#what-crossed-the-wires) |
@@ -114,6 +124,7 @@ unescaped is part of the field it is in.
 | `command-contains` | needle, then the argument vector |
 | `command-excludes` | needle, then the argument vector; the command has to have worked, because what a failed command did not print is no answer |
 | `command-succeeds` | the argument vector; the claim is that it exits with status 0 |
+| `command-reports` | the report's absolute path, then the argument vector; a person's suite and the report it writes (decision 0277 §5, M3.153). The daemon removes a regular file left at the report's place first, without following a link (a place that holds anything else fails the claim unasked), so that what it reads is this run's; runs the command; and reads the report whole, at most 16 MiB, as JUnit's XML, CTRF 0.4 or TAP 14 by what the file is -- its first character past a byte-order mark and white space, `<` JUnit, `{` CTRF, anything else TAP -- never by its name (`atomos-suite-report`). The claim holds where the command exited with status 0, the report was read and no case of it failed; each case is said on a line of its own after the claim's ([What it says](#what-it-says)), and a report that holds no case answers `skipped`, "the report holds no case" -- nothing was asked -- where the command did not fail; a report the readers refuse, a command that failed or a case that failed fails the claim: a failed case said first, by the first, by its name as the suite wrote it, as a suite's runner exits otherwise where a case failed; then the command's exit, where the report holds no failed case or none was read; then why the report was refused. The daemon opens the report without following a link and without waiting on what is no file, and says a case by its name cut to 256 characters |
 | `attack` | the argument vector, answered as `command-succeeds` is: an attack, which freezes, kills or starves the workload to prove the base keeps serving (decision 0152), asked in the attack round alone -- see below |
 | `journal`, `journal-not` | unit, a severity by `journalctl`'s name or `-`, a message identifier or `-`, and a text where a line is to hold one (M3.150); the claim is that the unit logged a line since the machine started -- every line `journalctl --boot --unit` shows, the unit's own and systemd's about it -- that is of that severity or more severe, carries that `MESSAGE_ID` and holds the text, or, `journal-not`, that none did. The journal is read whole, as every read of it is: one that left a file out fails, because a line not shown is no line absent. Said once logged: never broken |
 | `command-refused` | needle, then the argument vector; the claim is that it fails and what it complained of -- its standard error, never its output -- holds the needle: a refusal, as the system bus's `Access denied` is said by `busctl`. A command that worked was refused nothing, and one that failed with other words, a program missing among them, is no answer about the refusal |
@@ -163,7 +174,11 @@ unescaped is part of the field it is in.
 the machine the ids of the claims `--leave-out` left out, a line each, as the
 system credential `atomos.left-out`, which systemd keeps in
 `/run/credentials/@system`: the daemon drops each before it asks anything,
-and says nothing of it. The run reports it as left out. An acceptance test
+and says nothing of it. The run reports it as left out. Those `--unbroken`
+leaves unbroken it is handed the same way, as `atomos.unbroken`: the
+breaking boot's daemon answers each and does not break it, and says so
+(measurement 0073; the credential handed since measurement 0342, before
+which only the prober's left them unbroken). An acceptance test
 hands a machine the same credential for the claims it cannot hold where the
 test boots it, each with why (`left_out_of` in the acceptance tests), and
 judges every other; or, judging some claims alone, every other claim its
@@ -319,8 +334,8 @@ from a test alone -- `atomos test` never writes it -- `offset`, how many
 nanoseconds the world's time is ahead of the true clock the prober keeps it
 from (behind where it is negative), so that a machine off for longer than
 its image is old meets a world dated later than the host (decision 0207's
-saved time): the prober's clock, the record the world's time servers serve
-and every date it judges move with it, and the test dates the world's
+saved time): the prober's clock, the synchronisation the world's time
+servers serve and every date it judges move with it, and the test dates the world's
 certificates by the same time;
 for each network of the
 machine's own that `WireGuard` makes, `tunnel`, its name, the machine's
@@ -447,7 +462,8 @@ breaking run, while broken and once mended -- it
    nothing renamed meanwhile moves the file elsewhere. The directories
    missing are made, root's, `0755`. The file is written unnamed in its
    directory (`O_TMPFILE`), its contents and mode as the layer has them, its
-   owner the account named -- by `/etc/passwd` -- and its group root's, the
+   owner the account named -- as systemd's user database names it, asked
+   over its multiplexer (decision 0317) -- and its group root's, the
    mode set after the owner, which would take a set-user-ID bit away; and
    only then is it linked at its name (`linkat`), which fails where anything
    is there by then -- a file, a directory, a link: what watches the place
@@ -579,7 +595,7 @@ mends it, each run by `sh -c` as root; and for each that has no breaker, its
 id, `unbreakable` and why:
 
 ```
-system:hostname/live	commands	hostname broken-by-a-test	hostname 'gw01'
+system:hostname/live	commands	printf broken-by-a-test > /proc/sys/kernel/hostname	printf %s 'gw01' > /proc/sys/kernel/hostname
 system:locale/live	unbreakable	the daemon's own environment, which systemd gave it at boot from the configured locale: no command changes it for a process that is running
 ```
 
@@ -599,12 +615,15 @@ about something not built yet as the claim inside it:
 | `timezone` | Another zone, whose offset is no other zone's |
 | `keymap` | Another keymap |
 | `machine-id-kept` | Another machine ID |
+| `kernel-setting` | The last setting the name matches, in the order of their paths -- an interface's where it matches every interface's, `all` and `default` sorting first -- given another value the kernel takes: a number one less, one more where it is nought or less, and for a text the word `atomos-broken`; and given back what it held -- and, for the forwarding of every interface, after it what the kernel derived from its change: each interface's `forwarding`, and for IPv4's `conf/all/accept_redirects`, which forwarding put back off turns on (Linux's `inet_forward_change` and `addrconf_fixup_forwarding`) |
+| `kernel-setting-not` | The last setting the name matches given the value itself, and given back what it held |
+| `systemd-setting` | A drop-in `/run/<file>.d/zz-atomos-broken.conf`, read after every other, that says another value of the key -- a number one less, one more where it is nought or less, and for a text the word `atomos-broken` -- and taken away; one there already is never written over |
 | `port-open` | Dropped as it arrives from the network it is asked from, before anything decides where it goes, in a table of the breaker's own -- but DHCP's, `udp/67`, on the network it serves, which the prober asks as a client does: broken as `leased` is, Kea's answers dropped as they leave, since Kea hears its client on a packet socket a drop on the way in never reaches (at 4ddb22d9 `services:dhcp/<network>` held while broken so) |
 | `port-closed` | Let in from that network ahead of atomos's own rules, with something listening on it |
 | `echo-answered` | Its echo dropped as it arrives from the network, in a table of the breaker's own, as `port-open` |
 | `echo-unanswered` | Its echo let in from the network ahead of atomos's own rules, for the kernel to answer |
 | `routes`, `forwards-port` | Dropped on its way through, in a table of the breaker's own |
-| `no-route` | Let through ahead of atomos's own rules, with forwarding on for the moment: on a machine that forwards nothing a rule alone lets nothing cross |
+| `no-route` | Let through ahead of atomos's own rules, with forwarding on for the moment: on a machine that forwards nothing a rule alone lets nothing cross; mended with forwarding put back and then `conf/all/accept_redirects`, which forwarding put back off turns on |
 | `echoed` | Its echo dropped on its way through, in a table of the breaker's own |
 | `http`, `http-node` | Refused with a TCP reset on its way in at the page's port from the network it is asked from, in a table of the breaker's own -- the client hears it at once, where a drop would leave it waiting out its patience |
 | `tls`, `tls-audited` | Refused with a TCP reset on its way in from the network it is asked from, at the certificate's port or the audited server's, in a table of the breaker's own, as `http` -- a horizon too, which a certificate not served is not held to; and before that, a prober's horizon asked one second past the last instant it lasts ([`beyond <id>`](#asked-on-its-line)), where the `horizon` verb must say it does not |
@@ -637,12 +656,16 @@ itself.
 
 ## What it says
 
-One line per claim on standard output — the answer, the claim, where in the
+A line that begins the round, `TESTD round <n>`, numbered from one each
+time the daemon starts; one line per claim on its line
+([below](#said-on-its-line)) — the answer, the claim, where in the
 configuration it came from in brackets, and after a tab what there is to say
 about it, then the values the answer has, how long asking took among them on
-every line the daemon writes — and a summary:
+every line the daemon writes — and a summary, which every reader holds the
+round to ([below](#said-on-its-line)):
 
 ```
+TESTD round 1
 TESTD ok system:hostname/live [hostname:4]		took=1
 TESTD failed dns:reaches/9.9.9.9 [dns.upstream:12]	nothing in the output matched "198.41.0.4"	took=2004
 TESTD elsewhere ssh:reachable/private [ssh.reachable_from:20]	a port is answered from a network, not from here	took=0
@@ -655,7 +678,7 @@ The answer's line, word by word (`atomos_test_world::answer`, the one
 definition the daemon writes it by and `atomos test` reads it by):
 
 - `TESTD `, then `probed ` where [the prober](#as-the-prober) says it, then
-  the verdict: `ok`, `failed`, `elsewhere` or `unbuilt`;
+  the verdict: `ok`, `failed`, `elsewhere`, `unbuilt` or `skipped`;
 - the claim's id, which holds no space, and its origin in brackets, as the
   claims file has it: `<field path>:<line>`, `<field path>:<line>:<column>`
   where the column is known -- always for the operator's own tests -- or
@@ -678,16 +701,6 @@ no other name, a key twice or out of its order, or a `took` that is not a
 whole number of digits is no answer; a reader that meets one says the claim
 was not answered, never that it held.
 
-**A line another writer broke into.** A serial console prints what the
-kernel and systemd say where it comes, in the middle of a daemon's line as
-well: `[  116.571905] loop0: detected capacity change ...` right after an
-answer's origin, its values on a later line (the project's acceptance test,
-2026-12-22). Such a line begins with `[`. Where it follows the origin, or
-stands in a field that is no field of the answer's, the answer is what came
-before it -- its verdict, its claim and what values it had said -- and the
-rest is the other writer's. The daemon writes each answer as one line; the
-console is what splits it.
-
 **No getty on the line.** A serial line's getty, as it starts, throws away
 whatever the console has not yet sent: systemd hangs the line up
 (`TTYVHangup=yes`) and `agetty` flushes it (`tcflush(TCIOFLUSH)`). Started
@@ -707,8 +720,14 @@ The kinds that carry values, and which:
 
 | Kind | `expected` | `found` |
 | --- | --- | --- |
-| `file-equals` (an operator's `sysctl` test is one) | the contents | the contents, trimmed, at most 60 characters |
+| `file-equals` | the contents | the contents, trimmed, at most 60 characters |
+| `kernel-setting` (an operator's `sysctl` test is one) | the value, word by word | the value of the first setting the name matches that holds another, at most 60 characters |
+| `systemd-setting` | the value, word by word | the value of the last assignment, at most 60 characters |
 | `memory-available` | `at least` or `less than`, and the bytes | the bytes `MemAvailable` says |
+| `memory-share` | the least and the most share, `49 to 51 percent` | the share found, `48 percent` |
+| `sshd-reads` | each keyword and its values, `hostkey /run/a/key; hostkeyagent /run/a/socket` | what `sshd -T` read of those keywords, in the same form |
+| `fully-named` | the name, `gw01.office.example.com` | the canonical name the kernel's name resolves to |
+| `capabilities` | the set in every one, `0000000002000000 in every set` | each set that departs and what it holds, `CapBnd 0000000002002000` |
 | `space-available` | `at least` or `less than`, and the bytes | the bytes free to an unprivileged writer there |
 | `arc-limits` | `c_min` and `c_max` as derived, in bytes | `c_min` and `c_max` as the cache's statistics say them |
 | `http` (the prober's) | the status, and the text the page is to hold where the test names one; `not` before both for a test turned round | the status, and the body's first 60 characters |
@@ -721,6 +740,28 @@ among them, on purpose: a file's contents may hold what the machine keeps
 secret, and its answer says that no line matched the needle without
 printing what the file holds.
 
+**A suite's cases.** A `command-reports` claim is said on its line, and
+each case its report holds on a line of its own right after it, in the
+report's order: the case's verdict -- `ok` for a case that passed,
+`failed` for one that failed, `skipped` for one the suite did not run --
+its id -- the claim's, a `/` and the
+case's name as the suite says it, every `%`, `#`, space and control character
+in it written as `%` and its two hexadecimal digits (RFC 3986, §2.1), and
+`#2`, `#3` after a name the report has said before -- the claim's origin, the
+case's message as the reason and its time as `took`. A case the suite did
+not run -- a TAP `# SKIP` or `not ok # TODO`, a JUnit `<skipped>`, a CTRF
+`skipped`, `pending` or `other` -- is `skipped`, with what the suite said: neither a
+pass nor a failure, which the record says `not_asked`. `skipped` is said of
+such a case, and of a suite whose report holds no case -- "the report holds
+no case" -- which asked nothing; the summary counts neither among its four.
+
+```
+TESTD failed tests:suite [tests.report:9:7]	2 of 3 cases failed, the first login page: expected 200	took=8123
+TESTD ok tests:suite/test_api.test_health [tests.report:9:7]		took=12
+TESTD failed tests:suite/login%20page [tests.report:9:7]	expected 200	took=93
+TESTD skipped tests:suite/slow [tests.report:9:7]	nightly only	took=0
+```
+
 A line of the claims file it cannot read is a failure of its own,
 `TESTD failed <line 7>` and why; a claims file it cannot open is
 `TESTD nothing <path> could not be read`, and nothing else is said.
@@ -728,6 +769,143 @@ A line of the claims file it cannot read is a failure of its own,
 The exit status is zero when nothing failed. A claim reported as `elsewhere` is
 not a failure here and is not a pass anywhere: the harness that *can* answer it
 is the one that has to.
+
+### Said on its line
+
+Every line the daemon says -- each answer, each summary, a round's, a
+breaking run's and the prober's lines, what came of what it was asked, and
+[what its pools hold](#what-its-pools-hold) -- goes to its unit's journal,
+for people, and, where whoever runs the machine gave it a line (the port
+it is [asked on](#asked-on-its-line), `de.ts13.atomos.testd`), as one record on
+that line, for the harness. Never on the serial console: the kernel,
+journald's forwarding and systemd write there where they please, and a line
+read back from it was found cut by another's words (`[  116.571905] loop0:
+detected capacity change ...` after an answer's origin, 2026-12-22), or gone
+-- six answers lost (the desktop's tests, 2026-12-24) while the daemon's
+own summary said each was answered. Seen in both captures: the lines went
+as `serial-getty@ttyS0.service` began, five seconds after it was queued
+(`Type=idle`), its terminal reset written onto the line (`ESC[!p ESC]104
+BEL ESC[?7h`, then a size query); and a line that ended in the middle of a
+path, its rest never shown. Documented (systemd.exec(5), systemd 257): the
+unit resets the terminal before it runs (`TTYReset=`) and disconnects
+every client that opened it (`TTYVHangup=`), journald's descriptor among
+them, whose next write is refused. Inferred, not read in systemd's source:
+that the reset also flushes the line (`tcflush(TCIOFLUSH)`), throwing away
+what journald had written and the line had not yet sent. The unit stays as
+Debian ships it, with no setting beside it: the console is a person's, and
+the daemon's line is the one way the harness hears it. The console still
+shows the daemon's lines, as journald forwards them on a test image's
+command line; nothing reads them there.
+
+The first line the daemon says each time it starts is `TESTD booted
+<boot ID>` (the kernel's, `/proc/sys/kernel/random/boot_id`), so that the
+answers of a machine started more than once are told apart by what the
+daemon said, never by when the console showed a start: a boot's answers
+run from its `booted` line to the next one with another ID
+(`atomos_test_world::answer::boots`).
+
+A record (`atomos_test_world::record`, one definition for the daemon that
+writes it and for `atomos test` and the test kit that read it):
+
+```text
+record   = RS length SP checksum SP payload LF
+RS       = %x1E            ; ASCII's record separator
+length   = 1*7DIGIT        ; the payload's octets, decimal, no leading zero
+checksum = 8HEXDIG         ; CRC-32 (IEEE 802.3) of the payload, lower case
+payload  = *OCTET          ; the line, UTF-8, as the daemon says it
+```
+
+A payload is at most a mebibyte. The length says where the line ends; the
+separator says where a record begins, so that a reader finds the next
+record after anything that is none; the checksum says the line is the one
+written. A line holds no line break: one in what the daemon says -- a
+command's complaint -- is folded into `; `, as a failed command's lines
+are, in the journal and in the record alike, so that no output of a
+command's reads as a line of its own. An answer is lines the daemon wrote,
+each escaped: a suite's claim and each of its cases travel as one record,
+a line each, and are each a line of the journal's. The port is opened as
+the daemon says its first line; one that has not opened within a minute
+of that is said in its journal, and the daemon answers without it.
+
+**The daemon never waits for the line's other end.** Linux's
+`virtio_console` holds a write back while nobody is on the harness's end
+of the port, and while the harness reads it slowly or not at all; a daemon
+that wrote each record as it said the line stopped with it, every claim of
+the round behind it (2026-12-26: a line said while the other end read
+nothing had not returned after 30 seconds). So the journal's line is
+written as the line is said, and its record handed to a thread of the
+daemon's own, the line's one writer, which writes each whole and in order.
+What that thread has still to write is bounded: a mebibyte of records
+besides the one it writes -- four times a round of the largest image's --
+or a single record however long, where it holds nothing else. A record
+that finds it full is left out, and the thread says how many in a row it
+left out before the next it writes, where they went missing, on the line
+and in the journal:
+
+```text
+TESTD unsent 3
+```
+
+That line fails every round said meanwhile, for every reader (below), and
+one outside every round fails the reading as well. Before a reboot it is
+asked for, and as it ends, the daemon waits for what its writer still
+holds, at most ten seconds: a reader drains a mebibyte in milliseconds,
+and one that reads nothing for so long does not read it later. A write the
+line refuses -- a port taken away -- ends the writer, said in the journal
+as `TESTD unsaid on its line` and why; the daemon answers on, to its
+journal -- as it does where the writer's thread did not start.
+
+The harness connects to the port as the machine starts and reads it for the
+machine's life, so that the writer's backlog stays empty. QEMU logs every
+octet the daemon writes there (`logfile=`), beside the serial line's own
+log: `testd.log` in a test's workspace, `<machine>.testd.log` in a run's
+directory, which a failed run keeps. A reader takes the log's whole records
+in order; octets that are no record -- a separator with no header, a
+checksum that refuses its payload, a record cut short and followed by
+another -- are never read as a line, and fail the reading, naming the log,
+where the octets are and why: the daemon is the line's one writer, so
+octets that are no record are a defect or a reset, and a line lost so may
+be just the one whose absence a test asserts. A reset the test causes
+itself -- the test kit's `Machine::reset`, a power cut, a disturbance of
+`atomos test` -- is declared as it is caused, and excuses one stretch: the
+record that reset cut, the first damage after the last whole record before
+it, and only where it ends before the next boot's `booted` line and is
+what a record cut short comes to (cut short, or the next record's octets
+read as its header, its end or its checked payload). A reset that cut
+nothing excuses nothing later; octets with no separator, a length no
+record has and a payload of no text are never excused. One reckoning,
+`atomos_test_world::lost`, serves both readers. A record not yet whole at
+the end is waited for while the machine runs; once its QEMU has ended, it
+is damage like any other.
+
+**Every round is held to its summary** as it is read
+(`atomos_test_world::summary`, by which the daemon writes its summaries
+too): each round the daemon summed up -- from its `TESTD round <n>` to its
+`TESTD summary`, the prober's from `TESTD probed round <n>` to its
+`TESTD probed summary` -- carries as many answers as its summary counts,
+count by count: `answered` (the answers `ok`), `failed` (and each line of
+the claims file it could not read), `elsewhere` and `unbuilt` of the
+daemon's; `answered` (every answer that did not fail) and `failed` of the
+prober's. A case of a person's suite is counted in none, nor is a
+`skipped`. A count its answers do not add up to fails the reading, saying
+both numbers and how many are missing:
+
+```text
+`TESTD summary 238 answered, 0 failed, 7 elsewhere, 0 unbuilt` counts 238 answered, and its line carried 237: 1 missing
+```
+
+So does a `TESTD unsent` line within the round -- within one no summary
+ended too, whether a new boot cut it short or it is still open where what
+was said ends -- and a round begun again within its boot -- the daemon
+started again in its middle -- before its summary: what that round
+counted is unknown. A round a new boot cut short with no line left out
+fails nothing: nothing summed it up, and whoever waits for its summary
+waits in vain and says so. `atomos test` fails its run so, naming the
+machine and the log; the test kit fails the test. The consoles kept of
+earlier runs show why it matters: a console that lost an answer
+(`TESTD summary 237 answered` over 236 `ok` lines), or ran two answers
+together in a getty's reset, leaves the daemon's line, and the judgement
+read from it, as they were (the test kit's fixtures, `console-loss`).
 
 ### Breaking what it asked
 
@@ -737,7 +915,7 @@ holding, asks it again, mends it and asks a third time, a line each, and a
 summary:
 
 ```
-TESTD broken failed system:hostname/live [hostname:4]	nothing in the output of hostname matched "gw01": broken-by-a-test
+TESTD broken failed system:hostname/live [hostname:4]	nothing in the output of hostname matched "gw01": broken-by-a-test	asked=TESTD failed system:hostname/live [hostname:4]\tnothing in the output of hostname matched "gw01": broken-by-a-test\ttook=3	mended=TESTD ok system:hostname/live [hostname:4]\t\ttook=2
 TESTD broken held hardening:running/atomos-time-serve.service [hardening:-]	it held while it was broken
 TESTD broken unmended system:root/no_password [(always):-]	it does not hold again: root's password field holds a hash, which a password opens
 TESTD broken none dns:forwards [dns.upstream:12]	no breaker for a command-succeeds claim: its module says how to break it, or why it cannot
@@ -746,7 +924,20 @@ TESTD broken summary 61 failed as they should, 2 did not, 30 without a breaker
 
 `failed` is as it should be: the claim failed while it was broken and held
 again once mended, and it says why the claim failed while broken -- what it
-found instead, as its answer said it. `held` is a claim that proves nothing, and `unmended` a
+found instead, as its answer said it. Each claim it asked says too what it
+was answered, after a tab each, escaped as a field of the claims file is:
+while it was broken, `asked=`, and once mended, `mended=` -- each the
+answer's own line; why and each answer cut to a kibibyte where longer,
+saying how many octets it left out, before they are escaped
+(`atomos_test_world::broken`, the one definition the daemon, the prober's
+breaking run in `atomos test` and every reader hold it by). A run keeps
+these lines whether it passed or failed -- `atomos test` in
+`broken/breakers.log`, copied with its machines' consoles where
+`ATOMOS_TEST_CONSOLES` names a directory, the test kit in `breakers.log`
+beside a machine's daemon's log, each test's record under `breakers/` --
+so that a run that passed shows afterwards that each breaker turned its
+claim red for the claim's own reason, not for another. `held` is a claim
+that proves nothing, and `unmended` a
 breaker that is wrong — one that did not mend what it broke, or could not
 break it, as its kind says or by its module's commands; both make the exit
 status non-zero. A script that breaks and fails partway may have changed
@@ -814,13 +1005,13 @@ coverage greeter.service<TAB>/srv/greeter
 ```
 
 **`ask`** is a round of its own: every claim answered again, with the same
-lines and the same settling as the first, after a line that numbers it from
-two:
+lines and the same settling as the first, after a line that numbers it,
+the first round of the daemon's start being 1:
 
 ```
 TESTD round 2
 TESTD ok system:hostname/live [hostname:4]
-TESTD failed networks:up/private [networks.address:32]	nothing in the output matched "LOWER_UP"
+TESTD failed networks:up/private [networks.address:32]	private has no carrier
 TESTD summary 40 answered, 1 failed, 45 elsewhere, 1 unbuilt
 ```
 
@@ -863,8 +1054,9 @@ refusal of AppArmor that came after the claim was first asked -- of the
 prober's traffic, a disturbance, a breaker -- is its answer then
 (STD-SEC-38).
 **`ask`**, to the prober, is its round again: every claim it was handed
-asked, with the same settling as the first, after a line that numbers it
-from two, `TESTD probed round 2`, and with its summary. Each claim is
+asked, with the same settling as the first, after a line that numbers it,
+`TESTD probed round 2` -- its first round being `TESTD probed round 1` --
+and with its summary. Each claim is
 asked afresh, as one asked by its id is: whether the machine's DHCP server
 answers, which the first round reads from the lease the prober took as the
 machine came up, is asked of a machine that may have been broken since --
@@ -1093,9 +1285,9 @@ the machine keeps its domain with, its secret among them, where it keeps one
 (Q-135), `left-out`, the claims the run
 leaves out (Q-187), and `unasked`
 on the boot that breaks what the machine claims, where it asks no round of
-its own -- the first boot's answered it -- says `TESTD probed summary 0
-answered, 0 failed` once it stands on its wires, and asks only what it is
-asked on its line — the
+its own -- the first boot's answered it -- says `TESTD probed round 1`
+and `TESTD probed summary 0 answered, 0 failed` once it stands on its
+wires, and asks only what it is asked on its line — the
 daemon is [the prober](../planning/the-prober.md) as well, started by [`atomos
 test`](../cli.md#atomos-test-file) or by an acceptance test: after its own
 machine's report it stands on every wire, says so, and answers the kinds the
@@ -1114,6 +1306,7 @@ fifteen seconds after the router took its lease):
 
 ```
 TESTD probing: on every wire, waiting for the machine
+TESTD probed round 1
 TESTD probed ok ssh:reachable/private [ssh.reachable_from:47]
 TESTD probed ok firewall:closed/uplink->private [firewall.routes:-]
 TESTD probed failed services:ntp/dmz [networks.role:31]	udp/123 at 172.16.20.1 does not answer from dmz
@@ -1169,7 +1362,10 @@ leased, the wire's address is defended (RFC 5227, 2.4) by a card of its own
 beside it, `defender` in the namespace named by the wire's and `-defender`:
 a `/32`, no subnet route, no IPv6, nothing listening, and `arp_ignore` 2, so
 that its kernel answers a probe of the address, from no address, and never a
-request from any other address. Nothing it says leaves the machine: the wire
+request from any other address -- both set by the daemon itself in that
+namespace, `ip netns exec <namespace> <program> set-kernel-setting
+<name>=<value>...`, which writes each setting a name matches under
+`/proc/sys`, as the namespace shows them to a process in it. Nothing it says leaves the machine: the wire
 drops every frame whose source is the defender's hardware address as it
 sends it (`tc`'s `clsact` and `flower`), and the defender's answers reach
 the prober's own cards from card to card. A router that probes the address
@@ -1442,9 +1638,11 @@ service, systemd.exec(5)): a datagram socket on 123 and a stream socket on
 4460 for each address it serves (`ListenDatagram=`, `ListenStream=`), the
 world's certificate and key as `nts.pem` and `nts.key`
 (`LoadCredential=`), a user of the moment (`DynamicUser=yes`), and what it
-says on the journal and the prober's console. It serves the record the
-daemon writes for it, `atomos-time serve /run/atomos-probe/clock/status`,
-in the time service's own form (`atomos_time_record`): synchronised, at
+says on the journal and the prober's console. It serves the clock the
+daemon publishes to it over the time service's own interface,
+`atomos-time serve /run/atomos-probe/clock/de.ts13.atomos.Time`: the
+daemon serves `de.ts13.atomos.Time` there by the interface's one server
+(`atomos_time_interface::server`), as the time service does -- synchronised, at
 stratum 1, the reference ID the kind of the true clock (`QEMU` on the
 virtual clock, `PHC` on the real one), a root delay of nought and a root
 dispersion of 10 ms -- the bound the daemon keeps the prober's clock to --
@@ -1471,7 +1669,7 @@ it sets it to the true time at every time request `serve-time` hands on and
 every second besides (`clock_settime(2)`), marks the kernel's clock
 synchronised (`clock_adjtime(2)`: its status rewritten empty -- unsynchronised
 no more, no leap second, its own discipline off -- no frequency correction,
-its errors 10 ms), and writes the record anew. Which clock is true is the one thing that differs:
+its errors 10 ms), and publishes the world's synchronisation anew. Which clock is true is the one thing that differs:
 
 - **On the real clock**, the hypervisor's, `/dev/ptp_kvm`, read by the
   daemon's own reader (`PTP_SYS_OFFSET`, which every PTP clock answers, the
@@ -1501,7 +1699,7 @@ its errors 10 ms), and writes the record anew. Which clock is true is the one th
   where it idles
   ([measurement 0120](../measurements/0120-the-world-keeps-the-machine-s-clock.md)).
 
-On either, the time it sets, records and answers is the true time moved by
+On either, the time it sets, publishes and answers is the true time moved by
 the world file's `offset`, where a test hands one: one reading, so that the
 prober's clock and the world's time servers never disagree.
 
@@ -1690,7 +1888,7 @@ a hub that renamed an older snapshot would.
 ### What its pools hold
 
 After each summary -- of a round, and of the breaking run -- a machine with
-ZFS says on its console what its pools hold, a line each: `ZFS after <the
+ZFS says on its line what its pools hold, a line each: `ZFS after <the
 round or the breaking run>`, then `ZFS list` and every dataset, snapshot and
 bookmark by its name, GUID, the transaction group it was made in and how
 many holds it has (`zfs list -H -p -t all -o name,guid,createtxg,userrefs`),
@@ -1702,7 +1900,7 @@ said with why. The
 daemon's own tests look for a device no machine has, so that they never list
 the pools of the host they run on. Nothing parses these lines: they are
 evidence. A
-run that failed keeps each machine's serial line, its journal on it, so
+run that failed keeps the log of each machine's line, and its serial line, so
 that what a backup was -- which generation a hub received, which snapshot
 held it, which GUID a rename carried -- is read from the run itself, of
 both machines, rather than guessed (Q-454). A machine without ZFS says
@@ -1871,6 +2069,73 @@ pages -- are
 covered by the daemon's tests, the answers read back by the browse's own
 reader; the machine's own part -- the card changed, the sockets bound on a
 booted machine -- by the acceptance that runs it.
+
+### A person's printers
+
+A machine with a desktop session prints through its print service to the
+printers its configuration names, each by its address and the key confirmed
+for it ([decision 0249](../decisions/0249-ipp-one-codec-for-the-print-service-and-its-client-printers-by-a-confirmed-key.md)); it searches
+for none. Its acceptance stands them up behind the machine on the scanners'
+plumbing -- one implementation for both kinds of device, the daemon's
+`behind`: a network namespace at the far end of a virtual wire, made by the
+test with `ip`, each device's address put on the card at the far end and
+the card set up -- and in it `serve-printers <card>`, run there by `ip netns
+exec`. It stands two printers at fixed addresses of 10.231.0.0/24, each the
+IPP Everywhere printer of `atomos-ipp-simulator`, which the print service's
+own tests are held to, taking PDF, over TLS at port 631 under a key of its
+own: `office` at 10.231.0.20 and `impostor` at 10.231.0.21 -- the printer
+whose key the test does not confirm. No printer is published by multicast
+DNS.
+
+What it says is one JSON object a line, `at` beside each as
+`serve-scanners` says it: each printer as it stands -- its name (`printer`),
+its URI (`uri`, `ipps://<address>:631/ipp/print`) and its key's
+fingerprints as a person compares them (`fingerprint`, `keySha256`) --
+then `"printers": "listening"` once every printer stands, the moment a test
+may print; then every request each printer hears (`heard`, its method and
+path), as it hears it, and after the request that brought it each job the
+printer took (`job`, its number, `state` as IPP numbers it, `document`, its
+length and SHA-256, and every `operation` and job attribute it was sent, as
+text). It takes no orders: it ends with its input, every printer stopped
+and every thread it started waited for, and a line that is not blank ends
+it as a refusal.
+
+`print <printer> <file>` is the app: the file sent as a PDF in a Print-Job
+to the service's printer `ipp://localhost/printers/<printer>` at its socket
+`/run/atomos-printd/ipp`, IPP over HTTP/1.1 (RFC 8010 section 4), each
+request a `POST` of a connection of its own, written by atomos-ipp's writer
+of messages, and no `requesting-user-name` sent: the service names its
+caller by the kernel's word alone. It sends that one Print-Job and says
+its answer; it does not follow the job. `job <printer> <job-id>` asks
+after a job once: one Get-Job-Attributes (RFC 8011 section 4.3.4) for the
+job `<job-id>` -- a positive 32-bit integer, as `job-id` is -- at the same
+printer and socket, asking for the attributes atomos-ipp's reader of a job
+reads, and says its answer. A test that waits for a job's end waits for
+the service's journal line of it (`job <id> is over: ...`) and then asks
+once with `job`: no pause of the app's stands for that event. Each says
+one line, `at` beside it:
+
+| Field | What it holds |
+| --- | --- |
+| `printer` | the printer asked for |
+| `status`, `code` | the answer's status, by IPP's name (`null` for one it names none) and as `0x....` |
+| `statusMessage` | the answer's `status-message`, `null` where it said none |
+| `job`, `state`, `reasons`, `jobMessage`, `impressions` | the job as the answer says it -- its number, `job-state` by RFC 8011's word, `job-state-reasons` but `none`, `job-state-message`, `job-impressions-completed` -- each `null` where the answer is a refusal or said none |
+| `over` | whether the job was over: completed, cancelled or aborted |
+
+A refusal is said as any other answer -- a print the service will not
+take is refused in the answer to its Print-Job, no job made; the program
+fails only where no
+conversation could be had -- no file, no service, an answer that is no
+HTTP, of a status other than 200, of no length, cut short or no IPP, or
+none within 120 seconds.
+
+The parts that decide -- the arguments and the input read, each printer's
+address and device, the lines said of them, the requests written, the
+answers read, one request a command -- are covered by the daemon's
+tests, the app against a service of the test's own over a socket pair; the
+machine's own part -- the card changed, the printers stood up on a booted
+machine -- by the acceptance that runs it.
 
 ## What reading the system costs
 

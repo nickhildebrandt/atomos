@@ -14,7 +14,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
 
 use atomos_syscall_process::Errno;
-use atomos_system_monitor_model::accounts::{self, Accounts};
+use atomos_system_monitor_model::accounts::Accounts;
 use atomos_system_monitor_model::file_systems::FileSystem;
 use atomos_system_monitor_model::open_files::{Kind, OpenFile};
 use atomos_system_monitor_model::proc::cpu::{Cpus, Ticks};
@@ -30,6 +30,8 @@ use atomos_system_monitor_model::sample::{
     Details, Extra, FileSystems, Found, ProcessFiles, ProcessSample, Sample, Source, Wanted,
 };
 use atomos_system_monitor_model::signal::{self, Action, Target};
+use atomos_user_database::multiplexer::{Multiplexer, Records, user};
+use atomos_user_database::{Database, WITHIN};
 
 /// The person's own user ID on the scripted machine.
 pub(crate) const ADA: u32 = 1000;
@@ -61,10 +63,26 @@ pub(crate) const MARKUP: &str = "<i>forged</i> & <b>";
 /// is written as a date alone, the same whenever the tests run.
 pub(crate) const BOOT: u64 = 1_740_816_000;
 
-/// The scripted machine's accounts.
-const PASSWD: &[u8] = b"root:x:0:0:root:/root:/bin/sh\n\
-ada:x:1000:1000:Ada:/home/ada:/bin/bash\n\
-bob:x:1001:1001:Bob:/home/bob:/bin/bash\n";
+/// The scripted machine's accounts, named by a user database of the
+/// test's own as the reader names a machine's.
+fn accounts() -> Accounts {
+    let directory = atomos_testkit::shallow::directory("system-monitor-accounts")
+        .expect("a directory for the database's socket");
+    let multiplexer = Multiplexer::serving(
+        &directory.path().join("io.systemd.Multiplexer"),
+        Records {
+            users: vec![user("root", 0), user("ada", 1000), user("bob", 1001)],
+            ..Records::default()
+        },
+    )
+    .expect("the multiplexer serving");
+    let mut accounts = Accounts::default();
+    accounts.ask(
+        &[0, 1000, 1001].into_iter().collect(),
+        &Database::at(multiplexer.socket().to_path_buf(), WITHIN),
+    );
+    accounts
+}
 
 /// What the source was asked to send, and what it answers.
 #[derive(Debug, Default)]
@@ -128,8 +146,49 @@ impl Scripted {
             forged: false,
             wanted: Arc::default(),
             cpus,
-            accounts: accounts::read(PASSWD),
+            accounts: accounts(),
             signals: Arc::default(),
+        }
+    }
+
+    /// A machine whose user database does not answer: its processes are
+    /// shown by their users' numbers.
+    pub(crate) fn unnamed() -> Self {
+        let directory = atomos_testkit::shallow::directory("system-monitor-unnamed")
+            .expect("a directory with no database's socket");
+        let mut accounts = Accounts::default();
+        accounts.ask(
+            &[0, 1000, 1001].into_iter().collect(),
+            &Database::at(directory.path().join("io.systemd.Multiplexer"), WITHIN),
+        );
+        Self {
+            accounts,
+            ..Self::new()
+        }
+    }
+
+    /// A machine whose user database answers a record of ada's that
+    /// systemd's rules refuse: her processes are shown by her number, and
+    /// every other user by name.
+    pub(crate) fn refused() -> Self {
+        let directory = atomos_testkit::shallow::directory("system-monitor-refused")
+            .expect("a directory for the database's socket");
+        let multiplexer = Multiplexer::serving(
+            &directory.path().join("io.systemd.Multiplexer"),
+            Records {
+                users: vec![user("root", 0), user("-", ADA), user("bob", BOB)],
+                ..Records::default()
+            },
+        )
+        .expect("the multiplexer serving");
+        let mut accounts = Accounts::default();
+        accounts.ask(
+            &[0, ADA, BOB].into_iter().collect(),
+            &Database::at(multiplexer.socket().to_path_buf(), WITHIN),
+        );
+        Self {
+            accounts,
+            ..Self::new()
         }
     }
 
@@ -373,6 +432,8 @@ impl Source for Scripted {
                 source: Errno::ACCESS,
             });
         }
+        // Ordering: Relaxed -- a count whose own value is all that is read, here and by
+        // the process files; no other data is published through it.
         let step = self.readings.fetch_add(1, Ordering::Relaxed) + 1;
         assert_ne!(
             self.panics_at,
@@ -482,6 +543,8 @@ impl Files {
     /// counts the read, and panics where the machine's listings do.
     fn listed(&self, target: &Target, own: bool) -> Result<u64, reader::Error> {
         assert!(!self.panics, "the scripted listing panics");
+        // Ordering: Relaxed -- counts whose own values are all that is read; no other
+        // data is published through them.
         let reads = self.listings.fetch_add(1, Ordering::Relaxed) + 1;
         if target.pid == CARGO && self.readings.load(Ordering::Relaxed) > 4 {
             return Err(reader::Error::Gone { pid: target.pid });

@@ -19,6 +19,7 @@ use common::bootable::{
     CAPABLE, VERSION, bootable, booted, entries_of, held, initrd_of, kernel, uki, with_modules,
 };
 
+/// Verifies: REQ-SIGN-55, REQ-BOOT-70. Technique: partition. Oracle: specification.
 #[test]
 fn the_root_hash_on_the_command_line_is_the_system_image_s_own() {
     // Decision 0061: the signed command line names the system by the root
@@ -85,6 +86,7 @@ fn an_image_with_everything_in_it_becomes_one_file() {
     }
 }
 
+/// Verifies: REQ-BOOT-26. Technique: partition. Oracle: specification.
 #[test]
 fn the_initrd_carries_the_command_line_where_no_boot_entry_replaces_it() {
     // Decision 0102: the line again, inside the initrd, where atomos-init
@@ -115,6 +117,7 @@ fn the_initrd_carries_the_command_line_where_no_boot_entry_replaces_it() {
     }
 }
 
+/// Verifies: REQ-BOOT-29. Technique: partition. Oracle: specification.
 #[test]
 fn the_rescue_shell_is_where_the_init_looks_for_one() {
     let image = uki(&bootable(CAPABLE), b"x", false).expect("an image");
@@ -131,6 +134,7 @@ fn the_rescue_shell_is_where_the_init_looks_for_one() {
     assert_eq!(shell.1, b"a rescue shell");
 }
 
+/// Verifies: REQ-BOOT-6. Technique: partition. Oracle: specification.
 #[test]
 fn the_kernel_is_taken_out_rather_than_copied() {
     // On a machine that boots a UKI the kernel is in its own section, and the
@@ -149,6 +153,33 @@ fn the_kernel_is_taken_out_rather_than_copied() {
         image.exists(&format!("/boot/config-{VERSION}")),
         "and its configuration stays, because it is small and tools read it"
     );
+}
+
+/// Verifies: REQ-BOOT-8. Technique: partition. Oracle: specification.
+#[test]
+fn the_links_the_kernel_package_left_at_the_top_go_with_the_kernel() {
+    // Partition: an image whose kernel package left its four links at the
+    // top of the filesystem, pointing into /boot. Oracle: take_the_kernel's
+    // contract -- with the kernel in the UKI's own section they point at
+    // nothing, so they go with it: the top level is what it was before the
+    // package made them.
+    let top = |image: &Rootfs| -> Vec<String> {
+        image
+            .entries()
+            .keys()
+            .filter(|path| !path.contains('/'))
+            .cloned()
+            .collect()
+    };
+    let mut image = bootable(CAPABLE);
+    let before = top(&image);
+    for link in ["/vmlinuz", "/vmlinuz.old", "/initrd.img", "/initrd.img.old"] {
+        image
+            .link(link, &format!("boot/vmlinuz-{VERSION}"))
+            .expect("a link");
+    }
+    deliver::take_the_kernel(&mut image).expect("a kernel");
+    assert_eq!(top(&image), before);
 }
 
 #[test]
@@ -173,6 +204,7 @@ fn an_image_with_no_kernel_says_so_rather_than_producing_something_unbootable() 
     );
 }
 
+/// Verifies: REQ-BOOT-8, REQ-BOOT-7. Technique: partition. Oracle: specification.
 #[test]
 fn a_kernel_or_a_driver_that_is_not_a_file_of_its_own_is_named_rather_than_left_empty() {
     // A link where the kernel is, or a module that is another name for a
@@ -205,6 +237,7 @@ fn a_kernel_or_a_driver_that_is_not_a_file_of_its_own_is_named_rather_than_left_
     );
 }
 
+/// Verifies: REQ-BOOT-8. Technique: partition. Oracle: specification.
 #[test]
 fn an_image_with_two_kernels_says_so_rather_than_picking_one() {
     let mut image = bootable(CAPABLE);
@@ -224,6 +257,7 @@ fn an_image_with_two_kernels_says_so_rather_than_picking_one() {
     assert!(said.contains("take out"), "and says what to do: {said}");
 }
 
+/// Verifies: REQ-BOOT-7. Technique: partition. Oracle: specification.
 #[test]
 fn a_kernel_that_cannot_read_this_image_is_refused_before_anything_is_built() {
     // The image is zstd-compressed. A squashfs driver that cannot read zstd
@@ -238,6 +272,7 @@ fn a_kernel_that_cannot_read_this_image_is_refused_before_anything_is_built() {
     assert!(said.contains(VERSION), "and which kernel it is: {said}");
 }
 
+/// Verifies: REQ-BOOT-8. Technique: partition. Oracle: specification.
 #[test]
 fn an_image_missing_the_stub_says_which_file_and_what_installs_it() {
     let mut image = bootable(CAPABLE);
@@ -253,6 +288,7 @@ fn an_image_missing_the_stub_says_which_file_and_what_installs_it() {
     assert!(said.contains("systemd-boot-efi"), "{said}");
 }
 
+/// Verifies: REQ-BOOT-8. Technique: partition. Oracle: specification.
 #[test]
 fn an_image_missing_the_boot_loader_says_which_file_and_what_installs_it() {
     let mut image = bootable(CAPABLE);
@@ -302,6 +338,7 @@ fn a_kernel_configuration_that_is_not_there_is_named_rather_than_assumed() {
 
 // --- the microcode --------------------------------------------------------
 
+/// Verifies: REQ-BOOT-20. Technique: partition. Oracle: specification.
 #[test]
 fn the_microcode_is_the_first_thing_in_the_initrd_under_the_names_the_kernel_wants() {
     // The early loader reads the start of the initrd, from an uncompressed
@@ -320,6 +357,27 @@ fn the_microcode_is_the_first_thing_in_the_initrd_under_the_names_the_kernel_wan
     // hook does -- and nothing that is not microcode.
     assert_eq!(files[0].1, b"intel-a|intel-b|");
     assert_eq!(files[1].1, b"amd-17|amd-19|");
+}
+
+/// Verifies: REQ-BOOT-22. Technique: partition. Oracle: specification.
+#[test]
+fn a_link_among_the_microcode_updates_adds_no_second_copy_of_the_one_it_names() {
+    // Q-521 -- requirement: each update once, in name order. Technique:
+    // equivalence partition of the directory's entries (file, link): a link
+    // that sorts between the files, as a second name for one of them.
+    // Oracle: the same image without the link, whose concatenation the test
+    // above holds to Debian's hook.
+    let mut image = bootable(CAPABLE);
+    image
+        .link("/usr/lib/firmware/intel-ucode/06-8e-0b", "06-8e-0a")
+        .expect("a link");
+    let uki = uki(&image, b"x", false).expect("an image");
+    let entries = entries_of(initrd_of(&uki));
+    let intel = entries
+        .iter()
+        .find(|(path, _)| path == "kernel/x86/microcode/GenuineIntel.bin")
+        .expect("Intel's microcode");
+    assert_eq!(intel.1, b"intel-a|intel-b|");
 }
 
 #[test]
@@ -365,6 +423,7 @@ fn a_machine_that_takes_no_microcode_has_none_in_its_initrd_and_needs_none() {
     );
 }
 
+/// Verifies: REQ-BOOT-21. Technique: partition. Oracle: specification.
 #[test]
 fn an_image_without_microcode_is_refused_rather_than_shipped() {
     // The kernel module installs it on a real machine of a project that
@@ -397,6 +456,7 @@ fn a_virtual_machine_keeps_its_console_on_the_serial_line() {
     assert!(!real.contains("console=ttyS0"));
 }
 
+/// Verifies: REQ-BOOT-23. Technique: partition. Oracle: specification.
 #[test]
 fn a_dynamic_init_takes_its_loader_and_its_libraries_out_of_the_image() {
     // Decision 0039: the init is linked against the base's C library, so
@@ -521,6 +581,7 @@ fn an_init_whose_loader_lies_round_the_image_s_links_is_refused_naming_them() {
     assert!(said.contains("/lib64 -> /lib64"), "{said}");
 }
 
+/// Verifies: REQ-SIGN-77. Technique: partition. Oracle: specification.
 #[test]
 fn an_image_carries_its_pcr_policy_signed_for_what_the_stub_will_measure_of_it() {
     // Decision 0065: `.pcrpkey` is the machine's key's public half, and
@@ -563,6 +624,8 @@ fn an_image_carries_its_pcr_policy_signed_for_what_the_stub_will_measure_of_it()
     );
 }
 
+/// Verifies: REQ-BOOT-16, REQ-BOOT-17, REQ-BOOT-18, REQ-BOOT-19. Technique: partition.
+/// Oracle: specification.
 #[test]
 fn every_image_carries_atomos_setup_as_a_profile_of_its_own_line_and_no_signature() {
     // Roadmap M8.24: the UKI's first profile the system's, holding the
@@ -750,6 +813,7 @@ fn unsigned(image: &[u8]) -> Vec<u8> {
     .expect("laid out")
 }
 
+/// Verifies: REQ-SIGN-86. Technique: partition. Oracle: specification.
 #[test]
 fn a_policy_is_signed_only_over_an_image_that_names_the_key() {
     // An image whose `.pcrpkey` is another key's, or that carries none --
@@ -889,6 +953,7 @@ fn systemd_measure(
         .to_owned()
 }
 
+/// Verifies: REQ-BOOT-117. Technique: differential. Oracle: reference (systemd-measure 257).
 #[test]
 #[ignore = "an oracle: needs the pinned systemd-measure and systemd-boot-efi, and the mechanism stage runs it"]
 fn systemd_measure_signs_an_image_s_policy_into_the_bytes_the_build_does() {
@@ -969,29 +1034,32 @@ impl SoftwareTpm {
         tpm
     }
 
+    /// Its command and control sockets are bound and listening before it
+    /// starts -- the test's own, handed to it as its standard input and
+    /// output (`--server` and `--ctrl` with `fd=`, swtpm(8)) -- so that a
+    /// client's connection waits in their queues until swtpm takes it, and
+    /// nothing waits for swtpm to listen. Its path is the TCTI's: the
+    /// command socket's, and the control socket's beside it with `.ctrl`.
     fn started(directory: &std::path::Path) -> Self {
         let state = directory.join("state");
         std::fs::create_dir_all(&state).expect("a directory");
         let socket = directory.join("tpm");
+        // Each socket's mode set, not left to the umask: its owner's alone,
+        // as the clients are this test's.
+        let listening = |path: &std::path::Path| {
+            let socket =
+                std::os::unix::net::UnixListener::bind(path).expect("a socket of the test's own");
+            atomos_testkit::mode::set(path, 0o600).expect("its mode set");
+            std::process::Stdio::from(std::os::fd::OwnedFd::from(socket))
+        };
         let emulator = atomos_testkit::run::orphanless("/usr/bin/swtpm")
             .args(["socket", "--tpm2", "--flags", "not-need-init,startup-clear"])
             .arg(format!("--tpmstate=dir={}", state.display()))
-            .arg(format!("--server=type=unixio,path={}", socket.display()))
-            .arg(format!("--ctrl=type=unixio,path={}.ctrl", socket.display()))
+            .args(["--server=type=unixio,fd=0", "--ctrl=type=unixio,fd=1"])
+            .stdin(listening(&socket))
+            .stdout(listening(&socket.with_extension("ctrl")))
             .spawn()
             .expect("swtpm starts");
-        let until = std::time::Instant::now() + atomos_testkit::timeout::Timeout::Start.duration();
-        while !atomos_testkit::accepting::accepts(&socket) {
-            assert!(std::time::Instant::now() < until, "swtpm did not listen");
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "debt (ci/pauses.tsv): swtpm's command and control sockets, asked of \
-                          the kernel every 20 ms until they accept; the event it should wait on \
-                          instead: sockets the test binds and listens on itself and hands swtpm by \
-                          descriptor (`--server` and `--ctrl` with `fd=`), which then need no wait"
-            )]
-            std::thread::sleep(std::time::Duration::from_millis(20));
-        }
         Self {
             emulator,
             device: format!("swtpm:path={}", socket.display()),
@@ -1075,11 +1143,12 @@ impl SoftwareTpm {
 
 impl Drop for SoftwareTpm {
     fn drop(&mut self) {
-        let _ = self.emulator.kill();
-        let _ = self.emulator.wait();
+        atomos_testkit::run::stopped(&mut self.emulator);
     }
 }
 
+/// Verifies: REQ-SIGN-77, REQ-BOOT-100. Technique: partition, scenario. Oracle: reference
+/// (a software TPM and systemd-creds).
 #[test]
 #[ignore = "an oracle: needs swtpm, and the pinned systemd-creds, systemd-measure, tpm2_pcrextend, tpm2_pcrread, unshare and systemd-boot-efi, and the mechanism stage runs it"]
 fn a_tpm_opens_what_is_sealed_to_the_policy_key_as_the_stub_leaves_it_and_never_after() {
@@ -1178,6 +1247,7 @@ fn a_tpm_opens_what_is_sealed_to_the_policy_key_as_the_stub_leaves_it_and_never_
     );
 }
 
+/// Verifies: REQ-BOOT-117. Technique: differential. Oracle: reference (systemd-measure 257).
 #[test]
 #[ignore = "an oracle: needs the pinned systemd-measure and systemd-boot-efi, and the mechanism stage runs it"]
 fn systemd_measure_works_out_each_profile_s_pcr_11_as_the_build_does() {

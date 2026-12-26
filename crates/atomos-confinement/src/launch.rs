@@ -302,7 +302,7 @@ fn started_here(program: &Program<'_>) -> Result<Helper, Error> {
         .iter()
         .map(|&(source, number)| Descriptor { source, number })
         .collect();
-    let process = pidfd_spawn(arguments[0], &arguments, &environment, &descriptors)
+    let process = pidfd_spawn(arguments[0], &arguments, &environment, &descriptors, None)
         .map_err(|source| Error::Start { path, source })?;
     Ok(Helper {
         process,
@@ -491,6 +491,7 @@ mod tests {
         assert!(said.ends_with("missing\" could not be opened"), "{said}");
     }
 
+    /// Verifies: REQ-PERM-125. Technique: partition. Oracle: specification.
     #[test]
     fn a_helpers_environment_is_its_arenas_bound_where_coverage_counts_and_nothing_else() {
         let mut expected = vec![std::ffi::OsString::from(
@@ -557,6 +558,8 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-PERM-125. Technique: scenario.
+    /// Oracle: observation (what the started program says on the descriptor it was given).
     #[test]
     fn a_helper_is_started_with_its_arguments_and_descriptors_and_waited_for() {
         let (mut ours, theirs) = std::os::unix::net::UnixStream::pair().expect("a pair");
@@ -633,6 +636,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-PERM-125. Technique: partition, fault-injection. Oracle: specification.
     #[test]
     fn a_helper_that_cannot_be_started_is_said() {
         let relative = Helper::start(&program("bin/true", &[]));

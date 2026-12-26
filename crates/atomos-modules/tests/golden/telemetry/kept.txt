@@ -1,10 +1,10 @@
 == /etc/atomos/credentials.d/telemetry  file, 0600, 0:0
 # Written by atomos: atomos-node is given the machine's certificate for
-# the telemetry receiver, its chain and its key, the machine's own entry
-# of the project's vault (roadmap M7.5, M7.2).
+# the telemetry receivers, its chain and its key, the machine's own entry
+# of the project's vault (roadmap M7.5, M7.55, M7.2).
 give	atomos-node-journal.service	telemetry-client	telemetry_gw
 == /etc/atomos/telemetry  file, 0644, 0:0
-# Written by atomos: where atomos-node ships the journal to, and where it reads it (telemetry).
+# Written by atomos: where atomos-node ships the journal to, and where it reads the journal (telemetry.to).
 # Changes here are replaced on the next build; change the configuration instead.
 to https://telemetry.office.example.com:4318
 root /usr/local/share/ca-certificates/atomos-instance.crt
@@ -120,6 +120,9 @@ enable fstrim.timer
 # The units the firewall module runs:
 enable nftables.service
 
+# The units the hardening module runs:
+enable atomos-hotplug.service
+
 # The units the health module runs:
 enable atomos-memory-errors.timer
 enable atomos-sensors.service
@@ -146,6 +149,9 @@ enable NetworkManager-dispatcher.service
 enable NetworkManager-wait-online.service
 enable NetworkManager.service
 
+# The units the nss module runs:
+enable systemd-userdbd.socket
+
 # The units the storage module runs:
 enable atomos-device-errors-data.timer
 enable atomos-pool-create-data.service
@@ -155,6 +161,7 @@ enable atomos-pool-room-data.timer
 enable atomos-scrub-data.timer
 enable atomos-trim-data.timer
 enable atomos-zfs-arc.service
+enable atomos-zfs-hostid.service
 enable srv.mount
 enable var-lib-atomos\x2dkeyring-vault.mount
 enable var-lib-atomos\x2dnode.mount
@@ -176,6 +183,7 @@ enable atomos-node-journal.service
 enable atomos-time-steer.socket
 enable atomos-time-wait.service
 enable atomos-time.service
+enable atomos-time.socket
 
 # The units the updates module runs:
 enable systemd-boot-check-no-failures.service

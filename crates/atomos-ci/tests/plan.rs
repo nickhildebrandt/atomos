@@ -40,6 +40,8 @@ fn golden(name: &str, said: &str) {
     );
 }
 
+/// Verifies: REQ-CI-354, REQ-CI-351. Technique: partition (each tier on 8 cores with 16 GiB
+/// and on 64 cores with 128 GiB). Oracle: approved (the plans' golden files).
 #[test]
 fn each_tier_is_planned_to_the_machine_it_runs_on() {
     for tier in [Tier::Commit, Tier::Feature, Tier::Release] {
@@ -81,10 +83,10 @@ fn with_list(page: &str, heading: &str, list: &str) -> Option<String> {
     Some(format!("{}{list}{}", &page[..opened], &page[closed..]))
 }
 
-/// Verifies: REQ-CI-14, REQ-CI-601. Technique: golden comparison of the
-/// page's blocks with `cargo xtask ci --list`'s text and the driver's list
-/// of inputs. Oracle: the model's stages and tiers, and
-/// `atomos_ci::inputs` (§8: every shown command output is the command's).
+/// Verifies: REQ-CI-14, REQ-CI-601. Technique: exhaustive (the page's blocks
+/// against `cargo xtask ci --list`'s text and the driver's list of inputs).
+/// Oracle: approved (the page's blocks, the model's stages and tiers, and
+/// `atomos_ci::inputs`; §8: every shown command output is the command's).
 #[test]
 fn the_page_shows_the_stages_and_the_caller_s_variables_as_the_driver_lists_them() {
     let page = std::fs::read_to_string(PAGE).expect("docs/ci.md read");

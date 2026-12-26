@@ -4,6 +4,7 @@
 //! and from outside.
 
 use atomos_config::expectations::{Breaker, Check, Expectation, Level, PACKAGE_LIST};
+use atomos_testkit::port::Port;
 
 use super::common::claims::{claims, claims_on};
 use super::common::projects::{alone, on};
@@ -34,6 +35,9 @@ fn holds_here(check: &Check) -> bool {
                 .iter()
                 .map(|word| word.replace(PACKAGE_LIST, list)),
         )
+        // A scan of every process of the machine: a program run through,
+        // which a loaded machine's thousands of processes make long.
+        .timeout(atomos_testkit::timeout::Timeout::Start)
         .status()
         .expect("it runs")
         .success()
@@ -120,9 +124,24 @@ fn an_operators_test_is_a_claim_of_its_kind_and_not_turns_it_round() {
     );
     assert_eq!(
         forwarding.check,
-        Check::FileEquals {
-            path: "/proc/sys/net/ipv4/ip_forward".to_owned(),
-            content: "1".to_owned()
+        Check::KernelSetting {
+            name: "net.ipv4.ip_forward".to_owned(),
+            value: "1".to_owned(),
+            held: true,
+        }
+    );
+    // Turned round: the setting holds another value.
+    let routed = test_claim(
+        "  - name: forwarding\n    sysctl: net.ipv4.ip_forward\n    value: \"0\"\n    \
+         holds: false\n",
+        "forwarding",
+    );
+    assert_eq!(
+        routed.check,
+        Check::KernelSetting {
+            name: "net.ipv4.ip_forward".to_owned(),
+            value: "0".to_owned(),
+            held: false,
         }
     );
 }
@@ -774,7 +793,8 @@ fn the_ready_kinds_of_q_254_and_q_256_hold_here_as_they_hold_on_the_machine() {
         );
     }
     let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).expect("a port");
-    let port = listener.local_addr().expect("its address").port();
+    let listening = Port::of_listener(&listener).expect("its port");
+    let port = listening.number();
     both(&format!("  - name: t\n    listening: tcp/{port}\n"), true);
     // Not listening: the local end of a connection the test holds, whose
     // port nothing listens on and nothing else can take while it lasts -- a
@@ -783,7 +803,8 @@ fn the_ready_kinds_of_q_254_and_q_256_hold_here_as_they_hold_on_the_machine() {
     let port = held.local_addr().expect("its end").port();
     both(&format!("  - name: t\n    listening: tcp/{port}\n"), false);
     let socket = std::net::UdpSocket::bind(("127.0.0.1", 0)).expect("a port");
-    let port = socket.local_addr().expect("its address").port();
+    let receiving = Port::of_datagrams(&socket).expect("its port");
+    let port = receiving.number();
     both(&format!("  - name: t\n    listening: udp/{port}\n"), true);
     // A link broken by moving it aside, and put back.
     let link = test_claim(
@@ -920,8 +941,7 @@ fn an_operators_process_is_found_by_the_name_the_kernel_keeps() {
     ));
     // A name that is only part of another's is none.
     assert!(!ran("  - name: p\n    process: slee\n"));
-    let _ = sleeping.kill();
-    let _ = sleeping.wait();
+    atomos_testkit::run::stopped(&mut sleeping);
 }
 
 #[test]
@@ -1036,4 +1056,101 @@ fn a_test_s_file_s_source_is_no_part_of_the_image_s_world() {
         assert!(mode.is_none() || mode == Some(0o640), "{mode:?}");
         assert_eq!(owner, "root");
     }
+}
+
+#[test]
+fn a_suite_s_report_is_read_by_the_daemon_after_its_command_under_the_test_s_timeout() {
+    // Requirement: decision 0277 §5 (roadmap M3.153) -- a command a person
+    // runs as a test may name its `report`, read after it by the test
+    // daemon. Technique: example of the claim a test with a report derives.
+    // Oracle: the claims file's `command-reports` (docs/boot/testd.md):
+    // the report's place, then the command run under the test's timeout --
+    // the claim the report's, as what fails is a case of it.
+    let check = test_claim(
+        "  - name: suite\n    command: [/usr/bin/pytest, --junitxml, /var/tmp/suite.xml]\n    \
+         report: /var/tmp/suite.xml\n    timeout: 5min\n",
+        "suite",
+    );
+    assert_eq!(check.origin.field, "tests.report");
+    assert_eq!(check.level, Level::Three);
+    assert!(matches!(check.breaker, Breaker::Unbreakable(..)));
+    assert_eq!(
+        check.check,
+        Check::CommandReports {
+            argv: [
+                "timeout",
+                "300",
+                "/usr/bin/pytest",
+                "--junitxml",
+                "/var/tmp/suite.xml"
+            ]
+            .map(str::to_owned)
+            .to_vec(),
+            report: "/var/tmp/suite.xml".to_owned(),
+        }
+    );
+}
+
+#[test]
+fn a_report_is_refused_beside_another_kind_outside_a_place_a_program_writes_and_turned_round() {
+    // Requirement: decision 0277 §5 and the rulebook's one-meaning fields
+    // (docs/schema/rules.md). Technique: equivalence partition over where
+    // `report` is written -- beside no command, a relative path, the system
+    // the image verifies, the kernel's file systems, a test turned round, a
+    // line logged -- one refusal each. Oracle: the field's specification in
+    // docs/schema/README.md ("Where your own assertions fit").
+    for (block, field, problem) in [
+        (
+            "  - name: t\n    file: /etc/hostname\n    report: /var/tmp/r.xml\n",
+            "tests.report",
+            "a field of another kind",
+        ),
+        (
+            "  - name: t\n    command: [/usr/bin/true]\n    report: r.xml\n",
+            "tests.report",
+            "not a path on the machine",
+        ),
+        (
+            "  - name: t\n    command: [/usr/bin/true]\n    report: /usr/share/r.xml\n",
+            "tests.report",
+            "a file placed inside the system the image verifies",
+        ),
+        (
+            "  - name: t\n    command: [/usr/bin/true]\n    report: /proc/r\n",
+            "tests.report",
+            "a file placed where the kernel presents itself",
+        ),
+        (
+            "  - name: t\n    command: [/usr/bin/true]\n    report: /\n",
+            "tests.report",
+            "a place that names no file",
+        ),
+        (
+            "  - name: t\n    command: [/usr/bin/true]\n    report: /var/tmp/r.xml\n    holds: \
+             false\n",
+            "tests.holds",
+            "a suite's report turned round",
+        ),
+        (
+            "  - name: t\n    command: [/usr/bin/true]\n    report: /var/tmp/r.xml\n    \
+             logged_by: unbound.service\n    contains: x\n",
+            "tests.logged_by",
+            "a suite's report beside a line logged",
+        ),
+    ] {
+        let parsed = alone(&format!("tests:\n{block}"));
+        let Err(atomos_config::error::Error::Invalid(refused)) = &parsed else {
+            panic!("{block}: {parsed:?}");
+        };
+        assert_eq!(
+            (refused.field.as_str(), refused.problem.as_str()),
+            (field, problem),
+            "{block}"
+        );
+    }
+    // Written as the field says, it is taken.
+    assert!(
+        alone("tests:\n  - name: t\n    command: [/usr/bin/true]\n    report: /var/tmp/r.tap\n")
+            .is_ok()
+    );
 }

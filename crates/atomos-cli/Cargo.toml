@@ -14,6 +14,17 @@ domain = "cli"
 # What this crate's program is to atomos's one table of programs
 # (crates/atomos-programs): a program of the build host, in no image.
 host = "command-line"
+libraries = [
+    "libc.so.6",
+    "libcrypto.so.3",
+    "libgcc_s.so.1",
+    "libjemalloc.so.2",
+    "liblzma.so.5",
+    "libm.so.6",
+    "libssl.so.3",
+    "libz.so.1",
+    "libzstd.so.1",
+]
 
 [package.metadata.atomos.origin]
 kind = "own"
@@ -34,10 +45,12 @@ assets = [
     ["target/release/atomos", "usr/lib/atomos/", "755"],
     ["target/release/atomos-dyndns", "usr/lib/atomos/", "644"],
     ["target/release/atomos-init", "usr/lib/atomos/", "644"],
+    ["target/release/atomos-hotplug", "usr/lib/atomos/", "644"],
     ["target/release/atomos-keyring", "usr/lib/atomos/", "644"],
     ["target/release/atomos-node", "usr/lib/atomos/", "644"],
     ["target/release/atomos-ingress", "usr/lib/atomos/", "644"],
     ["target/release/atomos-reflect", "usr/lib/atomos/", "644"],
+    ["target/release/atomos-printd", "usr/lib/atomos/", "644"],
     ["target/release/atomos-pools", "usr/lib/atomos/", "644"],
     ["target/release/atomos-testd", "usr/lib/atomos/", "644"],
     ["target/release/atomos-time", "usr/lib/atomos/", "644"],
@@ -147,6 +160,9 @@ atomos-error = { workspace = true }
 # fetches them, read by its readers, and a name as they read one (decision
 # 0089).
 atomos-feeds = { workspace = true }
+# `--sign-commits`: the repository's configuration read as Git reads it,
+# and the key's path written in its grammar (roadmap M3.231).
+atomos-git-configuration = { workspace = true }
 # What an image needs of a machine's hardware and what this machine has:
 # the summary's profile, the installer's check before it writes, and
 # `atomos doctor` (Q-318).
@@ -296,6 +312,9 @@ atomos-palette = { workspace = true }
 # kiosk's records (the DQ-3 spike); and the names of the shell's units it
 # writes, which the desktop's acceptance reads the shell's parts by.
 atomos-peer = { workspace = true }
+# A Secure Boot signer's certificate and a receiver's pinned one, as their
+# profiles make them (decision 0346).
+atomos-pki = { workspace = true }
 # The reports `atomos test` writes held to their formats' own specifications
 # -- CTRF's schema, CTRF Stream's lifecycle, TAP 14's grammar -- by the unit
 # tests of each writer and by the QEMU test of a project's run: a check,
@@ -304,6 +323,10 @@ atomos-report-oracles = { workspace = true }
 # The device signer's admissions and protocol, for the image a QEMU test
 # lays the signer in with its callers (roadmap M4.69).
 atomos-signer = { workspace = true }
+# A person's suite's report read as the test daemon reads it (decision 0277
+# §5): every report `atomos test` writes read back by it, a round trip of
+# the writers and the readers; a development dependency only (§5d rule 3).
+atomos-suite-report = { workspace = true }
 # The harness the acceptance test boots the example configurations with, and
 # their pairwise variants; and each command a page of the manual shows, run
 # within a deadline, what it says held to the page (`run` and `transcript`,

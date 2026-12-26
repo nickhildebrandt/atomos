@@ -1,12 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! An approval: what administrators sign to let named statements pass the
-//! brake (decision 0097). One form serves both ways an approval is made:
+//! brake (decision 0097). One form serves the three ways an approval is
+//! made:
 //!
 //! - **a plan**, signed before an executor sees the statements -- known bulk
 //!   work, a new office's administrators, a fleet's replacement -- so that
-//!   the brake does not trip on what was decided;
-//! - **a release**, signed after an executor blocked them.
+//!   the brake does not trip, nor alert, on what was decided;
+//! - **a release**, signed after an executor blocked them;
+//! - **an acknowledgement**, signed after an administrator of full rights,
+//!   whom no count blocks, acted past a limit: the alert it raised closes
+//!   once a second administrator signs what was done (the owner,
+//!   2026-12-24 14:52).
 //!
 //! An approval names exactly what it covers: each statement by the SHA-256
 //! of the statement as it was handed over -- an update's manifest, signed --
@@ -306,6 +311,42 @@ impl Approvers {
     }
 }
 
+impl Approvers {
+    /// Whether they acknowledge an act `actor` executed past a limit: a
+    /// second person's signature -- an administrator who is not `actor` and
+    /// not one of `granted`, those the actor added in the last day, or the
+    /// recovery key -- however many administrators are trusted. One alone
+    /// is enough, as the alert asks a second person to have seen the act,
+    /// and the actor's own signature closes nothing: where one administrator
+    /// is trusted, the recovery key alone acknowledges (the owner,
+    /// 2026-12-24 14:52: "open until a second person has acknowledged it";
+    /// the security review, finding 3).
+    ///
+    /// # Errors
+    ///
+    /// [`Refusal::Unsigned`] where nobody signed it, and
+    /// [`Refusal::Unacknowledged`] where only the actor and those they added
+    /// did.
+    pub fn acknowledge(&self, actor: &str, granted: &[String]) -> Result<(), Refusal> {
+        if self.names.is_empty() && !self.recovery {
+            return Err(Refusal::Unsigned);
+        }
+        let second = self.recovery
+            || self
+                .names
+                .iter()
+                .any(|name| name != actor && !granted.contains(name));
+        if second {
+            Ok(())
+        } else {
+            Err(Refusal::Unacknowledged {
+                signed: self.names.clone(),
+                actor: actor.to_owned(),
+            })
+        }
+    }
+}
+
 impl Signed {
     /// One signature more over it, with `key`: an administrator's second
     /// pair of eyes, or the recovery key.
@@ -487,6 +528,19 @@ pub enum Refusal {
         signed_by(signed)
     )]
     Uninvolved {
+        /// Who signed it.
+        signed: Vec<String>,
+        /// The actor.
+        actor: String,
+    },
+    /// An acknowledgement signed by none but the actor and those they added.
+    #[error(
+        "the approval is signed by {} and acknowledges nothing: an act past a limit is \
+         acknowledged by a second person -- an administrator who is not {actor} and whom \
+         {actor} did not add in the last day, or the recovery key",
+        signed_by(signed)
+    )]
+    Unacknowledged {
         /// Who signed it.
         signed: Vec<String>,
         /// The actor.
@@ -717,12 +771,15 @@ mod tests {
         Act {
             class,
             actor: "nick".to_owned(),
+            authority: crate::decision::Authority::Full,
             weight: objects.len().max(1) as u64,
             objects: objects.iter().map(|object| (*object).to_owned()).collect(),
             consent,
         }
     }
 
+    /// Verifies: REQ-UPDATE-99. Technique: syntax. Oracle: specification (the approval's
+    /// written form, and what it reads back as).
     #[test]
     fn an_approval_reads_back_as_it_was_signed_and_names_every_act() {
         let key = PrivateKey::generate().expect("a key");
@@ -749,6 +806,7 @@ mod tests {
         assert!(read.covering(&[3; 32]).is_none());
     }
 
+    /// Verifies: REQ-UPDATE-99. Technique: partition. Oracle: specification.
     #[test]
     fn a_statement_covers_only_the_acts_it_names() {
         let statement = &approval().statements[0];
@@ -795,6 +853,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-UPDATE-97, REQ-UPDATE-98. Technique: decision-table. Oracle: specification.
     #[test]
     fn four_eyes_where_there_are_several_administrators_one_where_there_is_one() {
         let (nick, anna, ben) = (
@@ -906,6 +965,7 @@ mod tests {
         assert_eq!([0, 1, 2, 7].map(required), [1, 1, 2, 2]);
     }
 
+    /// Verifies: REQ-UPDATE-97, REQ-UPDATE-98. Technique: partition. Oracle: specification.
     #[test]
     fn the_recovery_key_gives_every_consent_alone() {
         let (nick, recovery) = (
@@ -932,6 +992,50 @@ mod tests {
         assert!(stranger.passed_over[0].contains("no administrator's and not the recovery key"));
     }
 
+    /// Requirement: REQ-UPDATE-192 -- an act past a limit is acknowledged
+    /// by a second person alone: an administrator neither the actor nor one
+    /// the actor added in the last day, or the recovery key; never by the
+    /// actor's own signature, however many are trusted. Technique: decision
+    /// table over who signed. Oracle: the owner's words, 2026-12-24 14:52.
+    #[test]
+    fn an_act_past_a_limit_is_acknowledged_by_a_second_person_alone() {
+        let approvers = |names: &[&str], recovery: bool| Approvers {
+            names: names.iter().map(|name| (*name).to_owned()).collect(),
+            recovery,
+            passed_over: Vec::new(),
+        };
+        let granted = ["carl".to_owned()];
+        for (names, recovery) in [
+            (&["anna"][..], false),
+            (&["nick", "anna"][..], false),
+            (&[][..], true),
+            (&["nick"][..], true),
+        ] {
+            assert_eq!(
+                approvers(names, recovery).acknowledge("nick", &granted),
+                Ok(())
+            );
+        }
+        for names in [&["nick"][..], &["carl"][..], &["nick", "carl"][..]] {
+            let refusal = approvers(names, false)
+                .acknowledge("nick", &granted)
+                .expect_err("the actor's own and those they added acknowledge nothing");
+            assert_eq!(
+                refusal,
+                Refusal::Unacknowledged {
+                    signed: names.iter().map(|name| (*name).to_owned()).collect(),
+                    actor: "nick".to_owned(),
+                }
+            );
+            assert!(refusal.to_string().contains("a second person"));
+        }
+        assert_eq!(
+            approvers(&[], false).acknowledge("nick", &granted),
+            Err(Refusal::Unsigned)
+        );
+    }
+
+    /// Verifies: REQ-UPDATE-99, REQ-UPDATE-98. Technique: partition. Oracle: specification.
     #[test]
     fn a_signature_that_does_not_hold_is_passed_over_and_said() {
         let (nick, anna) = (
@@ -1002,6 +1106,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-UPDATE-99. Technique: syntax. Oracle: specification.
     #[test]
     fn every_line_is_read_only_in_its_one_way_of_being_written() {
         let key = PrivateKey::generate().expect("a key");
@@ -1087,6 +1192,7 @@ mod tests {
         assert_eq!(Error::Text.to_string(), "the approval is not text");
     }
 
+    /// Verifies: REQ-UPDATE-99. Technique: syntax. Oracle: specification.
     #[test]
     fn an_approval_without_its_name_first_is_refused_at_line_one_naming_the_format() {
         let error = read(b"approval\nproject office\n").expect_err("no approval");
@@ -1109,6 +1215,8 @@ mod tests {
             let _ = read(&bytes);
         }
 
+        /// Verifies: REQ-UPDATE-99. Technique: syntax, property. Oracle: specification (the
+        /// first line is the namespace's name alone).
         #[test]
         fn an_approval_begins_with_its_name_alone_and_nothing_else_reads_as_one(
             first in proptest::prop_oneof![proptest::strategy::Just("atomos-brake-approval".to_owned()), "[ -~]{0,30}"],

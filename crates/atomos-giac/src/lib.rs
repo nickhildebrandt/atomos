@@ -159,6 +159,9 @@ impl Giac {
     /// A session is open already ([`Error::Open`]), or Giac answered its
     /// watchdog or a setting other than as measured.
     pub fn open() -> Result<Self, Error> {
+        // Ordering: AcqRel -- the flag is a lock on Giac's process-wide context: the Acquire
+        // pairs with the Release store in `Drop for Giac`, so what the session before wrote
+        // to that context, on whichever thread, happens before this session uses it.
         if OPEN.swap(true, Ordering::AcqRel) {
             return Err(Error::Open);
         }
@@ -189,6 +192,8 @@ impl Giac {
 
 impl Drop for Giac {
     fn drop(&mut self) {
+        // Ordering: Release -- pairs with the Acquire of the swap in `Giac::open`: it publishes
+        // what this session wrote to Giac's process-wide context to the next session.
         OPEN.store(false, Ordering::Release);
     }
 }

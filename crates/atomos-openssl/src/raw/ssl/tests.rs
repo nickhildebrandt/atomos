@@ -144,7 +144,8 @@ mod context {
         ErrorStack, Path, ROOT_FILE, SslContextBuilder, SslMethod, SslOptions, SslSessionCacheMode,
         SslVersion, certificate, key,
     };
-    use crate::ec::{EcGroup, EcKey};
+    use crate::ec::EcGroup;
+    use crate::error::Refusal;
     use crate::nid::Nid;
     use crate::pkey::PKey;
 
@@ -184,14 +185,21 @@ mod context {
         assert!(context.set_groups_list("X25519:P-256").is_ok());
     }
 
+    /// A string with a NUL inside, which OpenSSL would read up to the NUL
+    /// alone, is refused before OpenSSL reads it.
+    ///
+    /// Verifies: OS-7
     #[test]
     fn a_string_holding_a_nul_is_refused_before_openssl_reads_it() {
         let mut context = client();
-        let nul = "a string given to OpenSSL holds a NUL byte";
         let refused = context
             .set_cipher_list("DEFAULT\0:eNULL")
             .expect_err("a NUL");
-        assert!(said(&refused).contains(nul), "{}", said(&refused));
+        assert!(
+            matches!(refused.refusal(), Some(Refusal::InteriorNul(_))),
+            "{}",
+            said(&refused)
+        );
         assert!(
             context
                 .set_ciphersuites("TLS_AES_128_GCM_SHA256\0")
@@ -232,7 +240,7 @@ mod context {
             .set_certificate(&certificate())
             .expect("the certificate");
         let group = EcGroup::from_curve_name(Nid::X9_62_PRIME256V1).expect("P-256");
-        let other = PKey::from_ec_key(EcKey::generate(&group).expect("a key")).expect("a key");
+        let other = PKey::generate_ec(&group).expect("a key");
         context.set_private_key(&other).expect("a key, whichever");
         assert!(context.check_private_key().is_err(), "another key");
         context
@@ -325,7 +333,6 @@ mod handshake {
         assert_eq!(said, "hello");
         let ssl = stream.ssl();
         assert_eq!(ssl.verify_result(), X509VerifyResult::OK);
-        assert_eq!(ssl.version2(), Some(SslVersion::TLS1_3));
         assert_eq!(ssl.version_str(), "TLSv1.3");
         assert!(!ssl.session_reused(), "a first connection resumes nothing");
         let cipher = ssl.current_cipher().expect("a cipher");
@@ -1342,7 +1349,7 @@ mod exporter {
 
     use atomos_testkit::timeout::Timeout;
 
-    use super::{Ssl, SslVersion, presenting, serving, thread, trusting};
+    use super::{Ssl, presenting, serving, thread, trusting};
     use crate::hash::{MessageDigest, hash};
     use crate::pkey::PKey;
     use crate::sign::Signer;
@@ -1371,7 +1378,7 @@ mod exporter {
             .expect("a session")
             .connect(socket)
             .expect("connected");
-        assert_eq!(stream.ssl().version2(), Some(SslVersion::TLS1_3));
+        assert_eq!(stream.ssl().version_str(), "TLSv1.3");
         let exported = |label: &str, context: Option<&[u8]>| {
             let mut key = [0_u8; 32];
             stream
@@ -1453,7 +1460,9 @@ mod exporter {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
         let connect = format!(
             "127.0.0.1:{}",
-            listener.local_addr().expect("its address").port()
+            atomos_testkit::port::Port::of_listener(&listener)
+                .expect("its port")
+                .number()
         );
         let context = presenting().build();
         let server = thread::spawn(move || {
@@ -1823,4 +1832,22 @@ mod end {
         assert_eq!(error.kind(), io::ErrorKind::ConnectionReset);
         assert_eq!(server.join().expect("the server"), RECORD);
     }
+}
+
+#[test]
+fn a_version_and_a_refusal_show_their_names() {
+    for (version, name) in [
+        (SslVersion::TLS1, "SslVersion::TLS1"),
+        (SslVersion::TLS1_1, "SslVersion::TLS1_1"),
+        (SslVersion::TLS1_2, "SslVersion::TLS1_2"),
+        (SslVersion::TLS1_3, "SslVersion::TLS1_3"),
+    ] {
+        assert_eq!(format!("{version:?}"), name);
+    }
+    assert_eq!(format!("{:?}", SslVersion(1)), "SslVersion(1)");
+    assert_eq!(
+        format!("{:?}", Unagreed::ALERT_FATAL),
+        "Unagreed::ALERT_FATAL"
+    );
+    assert_eq!(format!("{:?}", Unagreed(0)), "Unagreed(0)");
 }

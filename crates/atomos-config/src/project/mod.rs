@@ -18,6 +18,7 @@ mod links;
 mod network_plan;
 mod pair;
 pub mod plane;
+mod test_world;
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -27,7 +28,7 @@ use serde::Deserialize;
 use crate::error::{Error, Location};
 use crate::schema::acknowledge::Acknowledgement;
 use crate::schema::networks::{
-    Addressing, Dhcp, Fixed, Internet, Isolation, Network, Pppoe, Role, Wifi,
+    Addressing, Dhcp, Fixed, Internet, Isolation, Network, Pppoe, Range, Role, Wifi,
 };
 use crate::schema::units::{self, NAME, NETWORK_NAME};
 use crate::schema::variables::Variable;
@@ -47,6 +48,7 @@ pub use introduce::{NamedBy, Neighbour, Reached, Trust};
 pub use links::{Link, LinkEnd, LinkPeer};
 pub use network_plan::{AddressFromName, HeldBefore};
 pub use pair::{FAILOVER_PORT, Member, Membership, Pair, Shared, awaiting_vrrp};
+pub(crate) use test_world::of_the_test_world;
 
 /// The project file's name, one in a project's directory.
 pub const FILE: &str = "atomos.project.yaml";
@@ -233,6 +235,11 @@ pub struct Site {
     /// own position of each where one is written.
     #[serde(default)]
     pub rooms: Vec<crate::schema::location::Room>,
+    /// How many independent power feeds supply its machines that name no
+    /// room: a fact of the building atomos cannot know
+    /// ([`crate::schema::location::POWER_FEEDS`]).
+    #[serde(default)]
+    pub power_feeds: Option<Spanned<u8>>,
     /// How many people work from it: its headcount, a fact only the project
     /// knows, required (the owner's decision of 2026-12-20, amending
     /// decision 0084) -- the input of the continuity model's derivations.
@@ -362,6 +369,14 @@ pub struct Entry {
     /// 0201).
     #[serde(default)]
     pub room: Option<Spanned<String>>,
+    /// How many independent power feeds supply this machine, each through
+    /// a supply of its own -- a fact of the building and the machine
+    /// (Q-613), as a server with two supplies on a room's A and B feeds, or
+    /// one supply in a room fed twice. Where written it is this machine's
+    /// alone, over its place's `power_feeds`; unwritten, its place's holds
+    /// ([`crate::single_points`]).
+    #[serde(default)]
+    pub power_feeds: Option<Spanned<u8>>,
     /// One, many or a pair -- no default (round 15, 1.5).
     pub instances: Spanned<Instances>,
     /// The pair it is a member of, where it is one: never written, made as
@@ -657,6 +672,9 @@ pub fn read_with(path: &str, source: &str, scope: &Scope<'_>) -> Result<Project,
     let (mut project, used): (Project, _) = crate::substitution::read(path, source, scope)?;
     project.used = used;
     project.ends = last_line(source);
+    for link in &mut project.links {
+        link.settle(path)?;
+    }
     project.check(path)?;
     crate::nothing_written(path, source)?;
     // After the check, which knows a pair by its name: everything after
@@ -890,11 +908,11 @@ impl Project {
                     "name the machine of the project's `machines` that asks the test",
                 ));
             }
+            // What the machine that asks it may ask, its `target` says, which
+            // its own file holds: held to it as every machine is assembled
+            // ([`asked_as_their_machines_ask`]).
             let asked_from_a_machine = self.asked_from_a_machine(test).is_some();
             self.no_pair_named(path, test)?;
-            if asked_from_a_machine {
-                crate::schema::operator_tests::validate_asked(path, test)?;
-            }
             let Some(on) = &test.on else {
                 if asked_from_a_machine {
                     continue;
@@ -966,12 +984,9 @@ impl Project {
                 "names a place machines are at",
             )?;
             // The machine's checks, said of the field as this file writes it.
-            let site_s = |error: Error| match error {
-                Error::Invalid(mut invalid) => {
-                    invalid.field = format!("sites.{}", invalid.field);
-                    Error::Invalid(invalid)
-                }
-                other => other,
+            let site_s = |mut invalid: Box<crate::error::Invalid>| {
+                invalid.field = format!("sites.{}", invalid.field);
+                Error::Invalid(invalid)
             };
             crate::schema::system::validate_timezone(path, &site.timezone).map_err(site_s)?;
             if let Some(country) = &site.country {
@@ -979,6 +994,9 @@ impl Project {
             }
             if let Some(position) = &site.position {
                 crate::schema::location::validate_position(path, "sites.position", position)?;
+            }
+            if let Some(feeds) = &site.power_feeds {
+                crate::schema::location::validate_power_feeds(path, "sites.power_feeds", feeds)?;
             }
             crate::schema::location::validate_rooms(path, &site.rooms)?;
         }
@@ -1155,6 +1173,9 @@ impl Project {
             }
             let site = self.site_of(path, machine)?;
             check_room(path, site, machine)?;
+            if let Some(feeds) = &machine.power_feeds {
+                crate::schema::location::validate_power_feeds(path, "machines.power_feeds", feeds)?;
+            }
         }
         Ok(())
     }
@@ -1520,6 +1541,7 @@ fn assemble_one(
     (entry, machine, chosen): (&Entry, MachineFile, crate::choices::Chosen),
     path: &str,
     (named, management): (Vec<network_plan::FromAName>, plane::Management),
+    alone: &[String],
 ) -> Result<Config, Error> {
     let many = entry.instances.value == Instances::Many;
     pair::held(project, path, entry, &machine)?;
@@ -1527,7 +1549,13 @@ fn assemble_one(
     let (networks, derived) = networks(project, path, machine.networks, many, named)?;
     let pair = pair::shared(entry, shared, &networks);
     let wireguard = tunnel_ends(project, &networks);
-    let ssh_hosts = project.ssh_hosts(entry, &host_keys::subdomains(&networks));
+    let mut ssh_hosts = project.ssh_hosts(entry, &host_keys::subdomains(&networks));
+    // A machine of the test world alone is no host of the field's
+    // (decision 0277 §5).
+    ssh_hosts
+        .machines
+        .retain(|machine| !alone.contains(machine));
+    let target = chosen.target.value;
     let config = Config {
         name: entry.name.clone(),
         domain: project.domain.clone(),
@@ -1546,7 +1574,7 @@ fn assemble_one(
         hardware: machine.hardware,
         dns: machine.dns,
         firewall: machine.firewall,
-        tests: with_the_project_s(machine.tests, project, entry),
+        tests: with_the_project_s(machine.tests, project, entry, target),
         kiosk: machine.kiosk,
         desktop: machine.desktop,
         ssh: machine.ssh,
@@ -1568,7 +1596,11 @@ fn assemble_one(
         from_the_project: Vec::new(),
         written_empty: None,
         trust: None,
-        asks: asked_by(project, entry).cloned().collect(),
+        asks: if target == crate::schema::Target::TestWorld {
+            Vec::new()
+        } else {
+            asked_by(project, entry).cloned().collect()
+        },
         links: links::of(project, entry),
         published: published(project, project_path),
         updates: machine.updates,
@@ -1581,7 +1613,9 @@ fn assemble_one(
         brake: project.brake.clone(),
         passwords: project.passwords.clone(),
         administration: administration(project, project_path),
-        scale: scale(project),
+        scale: scale(project, alone),
+        // Derived once every machine is assembled (`single_points::derived`).
+        single_points: Vec::new(),
         pair,
         ssh_hosts,
         management,
@@ -1656,8 +1690,9 @@ pub struct Administration {
 /// headcount is required, and one not written is refused before any machine
 /// is assembled ([`crate::choices`]) -- and its machines, each one, a pair's
 /// two members two and a class's devices none of their own: they are its
-/// people's, counted as people.
-pub(crate) fn scale(project: &Project) -> crate::risk::Scale {
+/// people's, counted as people. A machine of the test world alone, of
+/// `alone`, is none of the field's (decision 0277 §5).
+pub(crate) fn scale(project: &Project, alone: &[String]) -> crate::risk::Scale {
     crate::risk::Scale {
         people: project
             .sites
@@ -1668,6 +1703,7 @@ pub(crate) fn scale(project: &Project) -> crate::risk::Scale {
         machines: project
             .machines
             .iter()
+            .filter(|entry| !alone.iter().any(|name| *name == entry.name.value))
             .map(|entry| match entry.instances.value {
                 Instances::One => 1,
                 Instances::Pair => 2,
@@ -1748,21 +1784,61 @@ fn named_as_a_class(config: &mut Config, entry: &Entry) -> FromTheProject {
 
 /// A machine's tests, `own`, and the project's of it, each as its own -- its
 /// `on` said, and that it is written in the project file, whose directory
-/// its files' sources are relative to.
+/// its files' sources are relative to. A machine of the test world alone
+/// (`target`) asks the project's tests it is named to ask (`by`) as its
+/// own, of every kind its own file could ask, a person's suite among them
+/// (decision 0277 §5): nothing it asks ships, so it is no client held to
+/// what a client of the field asks; the machine `on` names, the one its
+/// suite is of, is the person's to say.
 fn with_the_project_s(
     own: Vec<crate::schema::operator_tests::Test>,
     project: &Project,
     entry: &Entry,
+    target: crate::schema::Target,
 ) -> Vec<crate::schema::operator_tests::Test> {
+    let asked = (target == crate::schema::Target::TestWorld)
+        .then(|| asked_by(project, entry))
+        .into_iter()
+        .flatten();
     own.into_iter()
-        .chain(
-            of_the_project(project, entry).map(|test| crate::schema::operator_tests::Test {
+        .chain(of_the_project(project, entry).chain(asked).map(|test| {
+            crate::schema::operator_tests::Test {
                 on: None,
+                by: None,
                 in_the_project: true,
                 ..test.clone()
-            }),
-        )
+            }
+        }))
         .collect()
+}
+
+/// Each of the project's tests a machine asks (`by`) held to what that
+/// machine may ask, by the `target` its own file, read in `read`, writes:
+/// a machine of the field what a client asks of another
+/// ([`crate::schema::operator_tests::validate_asked`]), a machine of the
+/// test world alone every kind its own file could ask, held as its own are
+/// once it is assembled.
+fn asked_as_their_machines_ask(
+    project: &Project,
+    project_path: &str,
+    read: &[(&Entry, String, MachineFile)],
+) -> Result<(), Error> {
+    for test in &project.tests {
+        let Some(asking) = &test.by else {
+            continue;
+        };
+        let of_the_test_world = read.iter().any(|(entry, _, machine)| {
+            entry.name.value == asking.value
+                && machine
+                    .target
+                    .as_ref()
+                    .is_some_and(|target| target.value == crate::schema::Target::TestWorld)
+        });
+        if !of_the_test_world {
+            crate::schema::operator_tests::validate_asked(project_path, test)?;
+        }
+    }
+    Ok(())
 }
 
 /// The project's tests of the machine `entry` is, asked on it or by the
@@ -1897,6 +1973,7 @@ fn from_the_project(config: &Config) -> Vec<FromTheProject> {
             take(at(key), "location.key", "location.key");
         }
     }
+    written_of_the_telemetry(config, &mut take);
     if let Some(time) = &config.time {
         take(at(time), "time", "time");
         for server in &time.value.servers {
@@ -1965,6 +2042,26 @@ fn from_the_project(config: &Config) -> Vec<FromTheProject> {
         }
     }
     owned
+}
+
+/// Where the security receiver was written in the project file, whose
+/// finding (`receiver-outside-retention`) the project's file acknowledges,
+/// as it names the receiver (roadmap M7.55): [`from_the_project`]'s.
+fn written_of_the_telemetry(
+    config: &Config,
+    take: &mut impl FnMut(Location, &'static str, &'static str),
+) {
+    if let Some(security) = config
+        .telemetry
+        .as_ref()
+        .and_then(|telemetry| telemetry.value.security())
+    {
+        take(
+            at(security.to),
+            "telemetry.security.to",
+            "telemetry.security.to",
+        );
+    }
 }
 
 /// Where a network's values from the project file were written there, each
@@ -2232,43 +2329,32 @@ fn a_host_of(
     declared: &ProjectNetwork,
     path: &str,
     written: &Spanned<String>,
-    (octets, length): ([u8; 4], u8),
+    range: Range,
 ) -> Result<(), Error> {
     let Ok(address) = written.value.parse::<std::net::Ipv4Addr>() else {
         return Ok(());
     };
-    let mask = crate::schema::networks::mask(length);
-    let network = u32::from_be_bytes(octets) & mask;
-    let host = u32::from(address);
-    let broadcast = network | !mask;
-    // A /31 has two hosts and neither address is the network's; a /32 one.
-    let edges = length < 31 && (host == network || host == broadcast);
-    if host & mask == network && !edges {
+    if range.holds_as_host(address) {
         return Ok(());
     }
-    let range = declared
+    let declared_range = declared
         .range
         .as_ref()
         .map_or("", |range| range.value.as_str());
-    let (first, last) = if length < 31 {
-        (network + 1, broadcast - 1)
-    } else {
-        (network, broadcast)
-    };
     Err(refused(
         path,
         at(written),
         "networks.address",
         (
-            if edges {
+            if range.holds(address) {
                 "the range's own address or its broadcast address, which no host holds"
             } else {
                 "an address outside the network's range"
             },
             &format!(
-                "a host of {range}, written alone: {} to {}",
-                std::net::Ipv4Addr::from(first),
-                std::net::Ipv4Addr::from(last)
+                "a host of {declared_range}, written alone: {} to {}",
+                range.first_host(),
+                range.last_host()
             ),
         ),
         format!("{:?} on {:?}", written.value, declared.name.value),
@@ -2291,17 +2377,18 @@ fn address(
     if let Some(session) = &attachment.pppoe {
         return dialled(path, attachment, session, many);
     }
+    // A range the project's check refused never gets here
+    // ([`crate::schema::networks::a_range`]).
     let range = declared
         .range
         .as_ref()
-        .and_then(|range| range.value.parse::<Fixed>().ok());
+        .and_then(|range| Range::read(&range.value));
     let Some(written) = &attachment.address else {
         return Ok(match range {
             Some(range) if attachment.provides() => {
-                let first = u32::from(range.host()).wrapping_add(1);
                 let defined = declared.range.as_ref().unwrap_or(&declared.name).defined;
                 Spanned::new(
-                    Addressing::Fixed(range.with_host(std::net::Ipv4Addr::from(first))),
+                    Addressing::Fixed(range.with_host(range.first_host())),
                     defined,
                 )
             }
@@ -2348,7 +2435,7 @@ fn address(
             "the project says the network's range once",
         )),
         (text, Some(range)) => {
-            a_host_of(declared, path, written, range.cidr())?;
+            a_host_of(declared, path, written, range)?;
             let host = crate::schema::networks::parse_octets(text).ok_or_else(|| {
                 crate::schema::networks::unreadable_address(
                     path,
@@ -2435,14 +2522,18 @@ pub fn assemble_every<'p>(
     project_path: &str,
     read: Vec<(&'p Entry, String, MachineFile)>,
 ) -> Result<Vec<(&'p Entry, String, Config)>, Error> {
+    asked_as_their_machines_ask(project, project_path, &read)?;
+    test_world::nothing_that_ships_depends_on_it(project, project_path, &read)?;
     one_provider_each(&read)?;
     every_variable_used(project, project_path, &read)?;
     // Every choice written where it applies, every one missing said at once
     // (Q-518, decision 0100).
     let settled = crate::choices::settle(project, project_path, &read)?;
     // What only every machine says -- who provides a network, who ends its
-    // tunnel -- is asked where every machine of the project is read.
-    if read.len() == project.machines.len() {
+    // tunnel, the single points its places share -- is asked where every
+    // machine of the project is read.
+    let every = read.len() == project.machines.len();
+    if every {
         the_internet_said_where_nobody_provides(project, project_path, &read)?;
         let all: Vec<(&str, &MachineFile)> = read
             .iter()
@@ -2461,13 +2552,25 @@ pub fn assemble_every<'p>(
             .collect();
         plane::managed(project, &files)
     };
+    let alone: Vec<String> =
+        test_world::of_the_test_world(read.iter().map(|(entry, _, machine)| (*entry, machine)))
+            .into_iter()
+            .map(str::to_owned)
+            .collect();
     let mut assembled = read
         .into_iter()
         .zip(named.into_iter().zip(management))
         .zip(settled.machines)
         .map(|(((entry, path, machine), told), chosen)| {
-            assemble_one(project, project_path, (entry, machine, chosen), &path, told)
-                .map(|config| (entry, path, config))
+            assemble_one(
+                project,
+                project_path,
+                (entry, machine, chosen),
+                &path,
+                told,
+                &alone,
+            )
+            .map(|config| (entry, path, config))
         })
         .collect::<Result<Vec<_>, _>>()?;
     network_plan::addresses_held_once(project, project_path, &assembled)?;
@@ -2484,6 +2587,10 @@ pub fn assemble_every<'p>(
         &mut assembled,
     )?;
     introduce::told_what_they_open(&mut assembled)?;
+    // Last, as what a machine is depended on for is all of the above.
+    if every {
+        crate::single_points::derived(project, project_path, &mut assembled);
+    }
     for (_, path, config) in &assembled {
         crate::coherence::told_a_resolver(path, config)?;
         crate::coherence::a_network_s_ceilings_have_connections_to_hold(path, config)?;

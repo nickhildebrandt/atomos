@@ -380,20 +380,20 @@ mod tests {
         assert_eq!(search.withdraw_all_but(Path::new("/dev/sda3")), []);
     }
 
-    /// Verifies: REQ-PERIPHERAL-14, REQ-PERIPHERAL-15. Technique: fault-injection. Oracle: specification.
-    /// Fault injection -- a controller that cannot be held; decision 0310, "the service dies":
+    /// Verifies: REQ-PERIPHERAL-14, REQ-PERIPHERAL-15. Technique: fault-injection.
+    /// Oracle: specification.
+    ///
+    /// A controller that cannot be held; decision 0310, "the service dies":
     /// every gate opened, said as critical.
     #[test]
     fn a_controller_that_cannot_be_held_opens_every_gate_and_says_so() {
-        use std::os::unix::fs::PermissionsExt as _;
         // A switch that cannot be read, but written: every gate opens.
         let sys = tempfile::tempdir().expect("a directory");
         machine(sys.path(), "0\n");
         let unread = sys
             .path()
             .join("devices/pci0000:00/0000:00:14.0/usb1/interface_authorized_default");
-        std::fs::set_permissions(&unread, std::fs::Permissions::from_mode(0o200))
-            .expect("write-only");
+        atomos_testkit::mode::set(&unread, 0o200).expect("write-only");
         let said = a_search(sys.path()).admit();
         assert_eq!(said.len(), 1);
         assert_eq!(said[0].0, Priority::Critical);
@@ -500,15 +500,10 @@ mod tests {
     /// says nothing of itself: each is passed by, and the search goes on.
     #[test]
     fn what_cannot_be_configured_or_read_is_passed_by() {
-        use std::os::unix::fs::PermissionsExt as _;
         let sys = tempfile::tempdir().expect("a directory");
         machine(sys.path(), "0\n");
         let usb = sys.path().join("devices/pci0000:00/0000:00:14.0/usb1");
-        std::fs::set_permissions(
-            usb.join("1-1/authorized"),
-            std::fs::Permissions::from_mode(0o400),
-        )
-        .expect("read-only");
+        atomos_testkit::mode::set(usb.join("1-1/authorized"), 0o400).expect("read-only");
         std::fs::remove_file(usb.join("1-2/1-2:1.0/modalias")).expect("removed");
         let said = a_search(sys.path()).admit();
         assert_eq!(switch(sys.path(), "1-1:1.0"), "0");

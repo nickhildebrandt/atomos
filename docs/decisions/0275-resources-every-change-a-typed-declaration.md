@@ -342,3 +342,17 @@ decided.
   detected, no function written twice, and F1 (a) -- a person's own
   resources declared in the project's YAML at the same depth as a
   module's.
+
+## Amended 2026-12-25: the owned objects in a leaf of their own
+
+The coordinator, 2026-12-25, on the review of roadmap M3.170: point 5's
+"one vocabulary crate" holds the composition and the resources, and keeps
+holding them; the owned objects and the words they are spelled in -- the
+validated names and paths, the socket keys of `listen:`, the bus names of
+`dbus:`, the one table of namespaces and every object's one spelling --
+sit below it in a leaf of their own, `atomos-objects`, pure and on
+nothing. The composition keys every claim in them as before; the test
+daemon, a program of the image that links nothing from the build side
+(CONTRIBUTING.md §5), says a booted machine's sockets and bus names in the
+same keys. One spelling for the build and for the machine, and no second
+vocabulary on either side.

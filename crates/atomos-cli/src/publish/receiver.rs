@@ -86,6 +86,10 @@ impl Receiver<'_> {
         )
         .context("issuing the connection's certificate")?;
         let client = Pinned::new(self.pin, &credential).context("making the TLS client")?;
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "an address of the machine that does not answer is given up on after REACHED_WITHIN, the publisher's patience with its peer, and the next one tried"
+        )]
         let reached = || -> std::io::Result<TcpStream> {
             let mut last = None;
             for address in (host, port).to_socket_addrs()? {
@@ -173,6 +177,7 @@ mod tests {
 
     use atomos_cryptography::tls::admission::Admitted;
     use atomos_cryptography::tls::{self, Identity, Pin};
+    use atomos_testkit::port::Port;
     use atomos_update::manifest::Part;
     use atomos_update::push::{Files, Verdict};
     use atomos_vault::administrator::PrivateKey;
@@ -209,8 +214,11 @@ mod tests {
         serve: impl FnOnce(tls::Stream<TcpStream>) + Send + 'static,
     ) -> (u16, Pin) {
         let (key, _) = Identity::generated().expect("a key");
+        let certificate =
+            atomos_pki::profile::pinned("gw", key.expose_secret().as_bytes(), super::now())
+                .expect("a certificate");
         let receiver = tls::Receiver::new(
-            "gw",
+            &certificate,
             &key,
             vec![Admitted {
                 name: "ada".to_owned(),
@@ -222,7 +230,7 @@ mod tests {
         .expect("a receiver");
         let pin = receiver.pin().clone();
         let listener = TcpListener::bind("127.0.0.1:0").expect("bound");
-        let port = listener.local_addr().expect("an address").port();
+        let port = Port::of_listener(&listener).expect("its port").number();
         std::thread::spawn(move || {
             let (stream, _) = listener.accept().expect("reached");
             if let Ok((tls, _)) = receiver.accept(stream) {

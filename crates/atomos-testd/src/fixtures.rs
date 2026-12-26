@@ -40,6 +40,7 @@ use atomos_syscall::fs::{
     unlinkat,
 };
 use atomos_syscall_process::Errno;
+use atomos_user_database::Database;
 
 use crate::answer::Answer;
 use crate::claim::Claim;
@@ -90,6 +91,9 @@ pub(crate) struct Placing {
     layer: PathBuf,
     /// The root they are placed in: `/` on the machine.
     root: PathBuf,
+    /// The user database a file's owner and group are found in: the
+    /// machine's (decision 0317).
+    accounts: Database,
 }
 
 /// The way from the root to the directory a file is placed in, held open:
@@ -149,28 +153,35 @@ impl Placing {
         Self::at(
             Path::new(atomos_test_world::WORLD),
             Path::new(atomos_test_world::FIXTURES),
-            Path::new("/"),
+            (Path::new("/"), Database::machine()),
         )
     }
 
     /// The files the world at `world` names, laid below `layer`, placed in
-    /// `root`: none where there is no world -- a machine no test was handed
-    /// one for -- and none known, saying why, where it cannot be read.
-    fn at(world: &Path, layer: &Path, root: &Path) -> Self {
+    /// `root`, owned as `accounts` names their owners: none where there is
+    /// no world -- a machine no test was handed one for -- and none known,
+    /// saying why, where it cannot be read.
+    fn at(world: &Path, layer: &Path, (root, accounts): (&Path, Database)) -> Self {
         let fixtures = match std::fs::read_to_string(world) {
             Ok(text) => read(&text),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
             Err(error) => Err(format!("{}: {}", world.display(), said(&error))),
         };
-        Self::of(fixtures, layer, root)
+        Self::of(fixtures, layer, (root, accounts))
     }
 
-    /// The files `fixtures`, laid below `layer`, placed in `root`.
-    pub(crate) fn of(fixtures: Result<Vec<Fixture>, String>, layer: &Path, root: &Path) -> Self {
+    /// The files `fixtures`, laid below `layer`, placed in `root`, owned
+    /// as `accounts` names their owners.
+    pub(crate) fn of(
+        fixtures: Result<Vec<Fixture>, String>,
+        layer: &Path,
+        (root, accounts): (&Path, Database),
+    ) -> Self {
         Self {
             fixtures,
             layer: layer.to_owned(),
             root: root.to_owned(),
+            accounts,
         }
     }
 
@@ -242,10 +253,7 @@ impl Placing {
         )
         .map(File::from)
         .map_err(|errno| format!("{}: {}", self.root.display(), said(&errno)))?;
-        let (owner, group) = (
-            self.id(&root, "etc/passwd", (&fixture.owner, "account"))?,
-            self.id(&root, "etc/group", ("root", "group"))?,
-        );
+        let (owner, group) = self.owner_and_group(&fixture.owner)?;
         let (way, name) = walked(root, to)?;
         match linked(&mut source, (&way, &name), (owner, group, mode), to) {
             Ok(file) => Ok(Placed {
@@ -261,29 +269,20 @@ impl Placing {
         }
     }
 
-    /// The number `name`, a `what`, has in the database `database` of
-    /// `root`: `etc/passwd` or `etc/group`, the two files that are the name
-    /// service on a machine like this one.
-    fn id(&self, root: &File, database: &str, (name, what): (&str, &str)) -> Result<u32, String> {
-        let path = self.root.join(database);
-        let contents = openat(
-            root,
-            database,
-            OFlags::RDONLY | OFlags::CLOEXEC,
-            Mode::empty(),
-        )
-        .map(File::from)
-        .map_err(std::io::Error::from)
-        .and_then(std::io::read_to_string)
-        .map_err(|error| format!("{}: {}", path.display(), said(&error)))?;
-        contents
-            .lines()
-            .find_map(|line| {
-                let mut parts = line.split(':');
-                (parts.next()? == name).then_some(())?;
-                parts.nth(1)?.parse().ok()
-            })
-            .ok_or_else(|| format!("{} names no {what} {name:?}", path.display()))
+    /// The user ID of the account `name` and the ID of the group `root`,
+    /// as the user database answers: every file a test places is root's
+    /// group's.
+    fn owner_and_group(&self, name: &str) -> Result<(u32, u32), String> {
+        let asked = self
+            .accounts
+            .user_by_name(name)
+            .and_then(|user| Ok((user, self.accounts.group_by_name("root")?)));
+        match asked {
+            Ok((Some(user), Some(group))) => Ok((user.uid, group.gid)),
+            Ok((None, _)) => Err(format!("the user database names no account {name:?}")),
+            Ok((Some(_), None)) => Err("the user database names no group \"root\"".to_owned()),
+            Err(error) => Err(said(&error)),
+        }
     }
 }
 
@@ -350,6 +349,10 @@ fn into(parent: &File, name: &str) -> Result<(File, bool), Errno> {
 /// `source` written unnamed in the directory `way` leads to, owned by
 /// `owner` and `group`, given `mode`, and only then linked there as `name`:
 /// the file, by its device and inode -- or why not, `to` saying where.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a fixture is placed at the mode the test gave it, set after its owner"
+)]
 fn linked(
     source: &mut File,
     (way, name): (&Way, &str),
@@ -473,6 +476,9 @@ pub(crate) mod tests {
     use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
     use std::path::Path;
 
+    use atomos_user_database::multiplexer::{Multiplexer, Records, group, user};
+    use atomos_user_database::{Database, WITHIN};
+
     use super::{Fixture, Placing, read};
     use crate::answer::Answer;
     use crate::claim::Claim;
@@ -488,14 +494,15 @@ pub(crate) mod tests {
         }
     }
 
-    /// A machine of the test's own: its root, whose name service knows the
-    /// accounts `root` and `readings` -- each this process's own ids, which
-    /// a test may give a file -- and the test's layer beside it, holding
-    /// `laid`, each at its path with its mode.
+    /// A machine of the test's own: its root, whose user database knows the
+    /// accounts `root` and `readings` and the group `root` -- each this
+    /// process's own ids, which a test may give a file -- and the test's
+    /// layer beside it, holding `laid`, each at its path with its mode.
     pub(crate) struct Machine {
         _directory: tempfile::TempDir,
         root: std::path::PathBuf,
         layer: std::path::PathBuf,
+        multiplexer: Multiplexer,
     }
 
     impl Machine {
@@ -506,36 +513,42 @@ pub(crate) mod tests {
                 .expect("a directory of the test's own");
             let root = directory.path().join("root");
             let layer = directory.path().join("layer");
-            std::fs::create_dir_all(root.join("etc")).expect("the root's /etc");
+            std::fs::create_dir_all(&root).expect("the root");
             let (uid, gid) = {
                 let own = std::fs::metadata(directory.path()).expect("its own");
                 (own.uid(), own.gid())
             };
-            std::fs::write(
-                root.join("etc/passwd"),
-                format!(
-                    "root:x:{uid}:{gid}::/root:/bin/sh\nreadings:x:{uid}:{gid}::/:/bin/false\n"
-                ),
+            let multiplexer = Multiplexer::serving(
+                &directory.path().join("userdb/io.systemd.Multiplexer"),
+                Records {
+                    users: vec![user("root", uid), user("readings", uid)],
+                    groups: vec![group("root", gid)],
+                    ..Records::default()
+                },
             )
-            .expect("accounts");
-            std::fs::write(root.join("etc/group"), format!("root:x:{gid}:\n")).expect("groups");
+            .expect("the multiplexer serving");
             for (to, content, mode) in laid {
                 let path = layer.join(to.trim_start_matches('/'));
                 std::fs::create_dir_all(path.parent().expect("a directory")).expect("made");
                 std::fs::write(&path, content).expect("laid");
-                std::fs::set_permissions(&path, std::fs::Permissions::from_mode(*mode))
-                    .expect("its mode");
+                atomos_testkit::mode::set(&path, *mode).expect("its mode");
             }
             Self {
                 _directory: directory,
                 root,
                 layer,
+                multiplexer,
             }
+        }
+
+        /// Its user database.
+        pub(crate) fn accounts(&self) -> Database {
+            Database::at(self.multiplexer.socket().to_path_buf(), WITHIN)
         }
 
         /// What places `fixtures` on it.
         pub(crate) fn placing(&self, fixtures: Vec<Fixture>) -> Placing {
-            Placing::of(Ok(fixtures), &self.layer, &self.root)
+            Placing::of(Ok(fixtures), &self.layer, (&self.root, self.accounts()))
         }
 
         /// Where `to` is on it.
@@ -733,7 +746,7 @@ pub(crate) mod tests {
         let unread = Placing::of(
             Err("line 1: nonsense".to_owned()),
             &machine.layer,
-            &machine.root,
+            (&machine.root, machine.accounts()),
         );
         let came = unread.about(&claim("tests:imported"), |_| Answer::Ok);
         assert_eq!(
@@ -819,11 +832,7 @@ pub(crate) mod tests {
         std::fs::create_dir(machine.at("/srv")).expect("there");
         std::fs::create_dir(machine.at("/srv/shut")).expect("there");
         let shut = || {
-            std::fs::set_permissions(
-                machine.at("/srv/shut"),
-                std::fs::Permissions::from_mode(0o555),
-            )
-            .expect("its mode");
+            atomos_testkit::mode::set(machine.at("/srv/shut"), 0o555).expect("its mode");
         };
         shut();
         let failed = |placing: &Placing, to: &str| {
@@ -851,19 +860,32 @@ pub(crate) mod tests {
         let nowhere = Placing::of(
             Ok(vec![fixture("tests:imported", "/srv/shut/x", "root")]),
             &machine.layer,
-            &machine.root.join("gone"),
+            (&machine.root.join("gone"), machine.accounts()),
         );
         let why = failed(&nowhere, "a root that is not there");
         assert!(why.contains("gone: No such file or directory"), "{why}");
-        std::fs::remove_file(machine.root.join("etc/group")).expect("no groups");
+        let uid = std::fs::metadata(&machine.root).expect("its own").uid();
+        machine.multiplexer.answer(Records {
+            users: vec![user("root", uid)],
+            ..Records::default()
+        });
         let why = failed(
             &machine.placing(vec![fixture("tests:imported", "/srv/shut/x", "root")]),
             "no groups",
         );
         assert!(
-            why.contains("etc/group: No such file or directory"),
+            why.contains("the user database names no group \"root\""),
             "{why}"
         );
+        machine.multiplexer.answer(Records {
+            failing: Some("io.systemd.UserDatabase.ServiceNotAvailable".to_owned()),
+            ..Records::default()
+        });
+        let why = failed(
+            &machine.placing(vec![fixture("tests:imported", "/srv/shut/x", "root")]),
+            "no user database",
+        );
+        assert!(why.contains("ServiceNotAvailable"), "{why}");
         // Nothing was placed or made anywhere.
         assert_eq!(
             std::fs::read_dir(machine.at("/srv/shut"))
@@ -892,18 +914,10 @@ pub(crate) mod tests {
             (0o000, "/srv/kept/readings: Permission denied"),
         ] {
             let came = placing.about(&claim("tests:imported"), |_| {
-                std::fs::set_permissions(
-                    machine.at("/srv/kept"),
-                    std::fs::Permissions::from_mode(mode),
-                )
-                .expect("shut");
+                atomos_testkit::mode::set(machine.at("/srv/kept"), mode).expect("shut");
                 Answer::Ok
             });
-            std::fs::set_permissions(
-                machine.at("/srv/kept"),
-                std::fs::Permissions::from_mode(0o755),
-            )
-            .expect("opened again");
+            atomos_testkit::mode::set(machine.at("/srv/kept"), 0o755).expect("opened again");
             let Answer::Failed(why) = came else {
                 panic!("{mode:o}: failed, not {came:?}");
             };
@@ -974,7 +988,9 @@ pub(crate) mod tests {
         let machine = Machine::with(&[]);
         let world = machine.root.join("world");
         std::fs::write(&world, "fixture\ttests:imported\t/srv/a\t-\troot\n").expect("a world");
-        let read = |at: &Path| Placing::at(at, &machine.layer, &machine.root).fixtures;
+        let read = |at: &Path| {
+            Placing::at(at, &machine.layer, (&machine.root, machine.accounts())).fixtures
+        };
         assert_eq!(
             read(&world),
             Ok(vec![fixture("tests:imported", "/srv/a", "root")])

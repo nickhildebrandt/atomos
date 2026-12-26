@@ -132,6 +132,7 @@ use std::time::{Duration, Instant};
 use atomos_syscall::net::{AddressFamily, SocketType};
 use atomos_syscall_process::process::{Pid, Signal};
 
+use crate::port::Port;
 use crate::sockets::Socket;
 use crate::timeout::Timeout;
 
@@ -293,10 +294,10 @@ pub fn refusing_datagrams() -> (UdpSocket, SocketAddrV4) {
     let held = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port of the loopback");
     held.connect((Ipv4Addr::LOCALHOST, DISCARD))
         .expect("connected to the discard port");
-    let port = held
-        .local_addr()
+    // The number alone is returned with the socket, which holds the port.
+    let port = Port::of_datagrams(&held)
         .expect("the address it was bound to")
-        .port();
+        .number();
     (held, SocketAddrV4::new(Ipv4Addr::LOCALHOST, port))
 }
 
@@ -579,6 +580,7 @@ mod tests {
         drawn_by, ended, exit_status, holding, refusing, refusing_datagrams, started, started_by,
         stop, zombie_or_dead,
     };
+    use crate::port::Port;
     use crate::sockets::{Socket, bound};
     use crate::timeout::Timeout;
 
@@ -735,8 +737,7 @@ mod tests {
 
     /// A process held to be stopped and reaped.
     fn ended_and_reaped(mut child: Child) {
-        let _ = child.kill();
-        let _ = child.wait();
+        crate::run::stopped(&mut child);
     }
 
     #[test]
@@ -778,11 +779,11 @@ mod tests {
     #[test]
     fn this_process_is_found_listening_on_a_port_of_its_own_and_not_on_another() {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
-        let port = listener.local_addr().expect("its address").port();
-        assert_eq!(looked(Transport::Tcp, port), Holding::Listens);
+        let port = Port::of_listener(&listener).expect("its port");
+        assert_eq!(looked(Transport::Tcp, port.number()), Holding::Listens);
         let socket = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
-        let datagrams = socket.local_addr().expect("its address").port();
-        assert_eq!(looked(Transport::Udp, datagrams), Holding::Listens);
+        let datagrams = Port::of_datagrams(&socket).expect("its port");
+        assert_eq!(looked(Transport::Udp, datagrams.number()), Holding::Listens);
         // A port nobody listens on, held.
         let (_held, refused) = refusing();
         assert_eq!(looked(Transport::Tcp, refused.port()), Holding::NotYet);
@@ -802,6 +803,8 @@ mod tests {
             let stop = Arc::clone(&stop);
             std::thread::spawn(move || {
                 let mut opened = 0_u64;
+                // Ordering: Relaxed -- a stop flag that is only polled; on seeing it the
+                // thread ends and reads nothing the test wrote before setting it.
                 while !stop.load(Ordering::Relaxed) {
                     let held: Vec<(TcpListener, UdpSocket)> = (0..64)
                         .map(|_| {
@@ -829,15 +832,11 @@ mod tests {
         for round in 0..64 {
             let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
             let socket = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
+            let listening = Port::of_listener(&listener).expect("its port");
+            let receiving = Port::of_datagrams(&socket).expect("its port");
             for (transport, port) in [
-                (
-                    Transport::Tcp,
-                    listener.local_addr().expect("its address").port(),
-                ),
-                (
-                    Transport::Udp,
-                    socket.local_addr().expect("its address").port(),
-                ),
+                (Transport::Tcp, listening.number()),
+                (Transport::Udp, receiving.number()),
             ] {
                 assert_eq!(looked(transport, port), Holding::Listens, "round {round}");
             }
@@ -847,6 +846,8 @@ mod tests {
                 "round {round}"
             );
         }
+        // Ordering: Relaxed -- the stop flag publishes no data; the join below
+        // synchronises, and the count comes back by it.
         stop.store(true, Ordering::Relaxed);
         let opened = churning.join().expect("the churning thread");
         drop(beside);
@@ -929,7 +930,8 @@ mod tests {
         // the foreign one, and a stand-in `/proc` for a server whose
         // descriptors hold no socket of it.
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
-        let port = listener.local_addr().expect("its address").port();
+        let listening = Port::of_listener(&listener).expect("its port");
+        let port = listening.number();
         let found = bound(Transport::Tcp, port).expect("the diagnostics");
         let temporary = tempfile::tempdir().expect("a directory of the test's own");
         stand_in(temporary.path(), 4711, OURS, &[]);
@@ -1109,14 +1111,20 @@ mod tests {
             |_| std::process::id(),
         )
         .expect("listening");
-        assert_eq!(listener.local_addr().expect("its address").port(), port);
+        assert_eq!(
+            Port::of_listener(&listener).expect("its port").number(),
+            port
+        );
         let (socket, port) = started(
             Transport::Udp,
             |port| UdpSocket::bind((Ipv4Addr::LOCALHOST, port)),
             |_| std::process::id(),
         )
         .expect("listening");
-        assert_eq!(socket.local_addr().expect("its address").port(), port);
+        assert_eq!(
+            Port::of_datagrams(&socket).expect("its port").number(),
+            port
+        );
     }
 
     #[test]
@@ -1432,27 +1440,30 @@ mod tests {
         // A shell that started a process of its own and waits for it: both
         // ended by the one stop, the shell's child as the kernel listed it.
         let mut shell = crate::run::command("sh")
-            .args(["-c", "sleep 60 & wait"])
+            .args(["-c", "sleep 60 & echo started; wait"])
+            .stdout(Stdio::piped())
             .spawn()
             .expect("sh runs");
-        let until = std::time::Instant::now() + Timeout::Answer.duration();
-        let started = loop {
-            let started = crate::processes::descendants(shell.id());
-            if !started.is_empty() {
-                break started;
-            }
-            assert!(std::time::Instant::now() < until, "sh started nothing");
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "debt (ci/pauses.tsv): a poll of the shell's children until it has started one; the event is the child's own word, a line on a pipe it inherits"
-            )]
-            std::thread::sleep(Duration::from_millis(10));
-        };
+        // The shell's word once its child is forked, a line on the pipe:
+        // read on a thread of its own, so that the wait has its bound.
+        let said = shell.stdout.take().expect("its standard output");
+        let (heard, word) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let mut line = String::new();
+            let read = std::io::BufRead::read_line(&mut std::io::BufReader::new(said), &mut line);
+            let _ = heard.send(read.map(|_| line));
+        });
+        let line = crate::waited::received(&word, Timeout::Answer)
+            .expect("sh's word within Timeout::Answer")
+            .expect("what sh said, read");
+        assert_eq!(line, "started\n", "sh started its child");
+        let started = crate::processes::descendants(shell.id());
+        assert!(!started.is_empty(), "sh started nothing");
         assert!(stop(shell.id()));
-        let _ = shell.wait();
+        let _ = crate::run::reaped(&mut shell, crate::timeout::Timeout::Answer);
         for pid in started {
             assert_eq!(
-                crate::processes::ended_within(pid, Timeout::Answer.duration()),
+                crate::processes::ended_within(pid, Timeout::Answer),
                 Ok(true),
                 "{pid} still runs"
             );
@@ -1602,7 +1613,8 @@ mod tests {
         // server itself ends; it is started again, and the port returned is
         // the one it listens on.
         let foreign = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
-        let taken = foreign.local_addr().expect("its address").port();
+        let held = Port::of_listener(&foreign).expect("its port");
+        let taken = held.number();
         let temporary = tempfile::tempdir().expect("a directory of the test's own");
         let at = temporary.path();
         let made = crate::run::command("openssl")
@@ -1639,12 +1651,11 @@ mod tests {
             Timeout::Start.duration(),
         )
         .expect("listening");
-        let _ = server.kill();
-        let _ = server.wait();
+        crate::run::stopped(&mut server);
         assert_ne!(
             port, taken,
             "the foreign listener's port is not the server's"
         );
-        drop(foreign);
+        drop((foreign, held));
     }
 }

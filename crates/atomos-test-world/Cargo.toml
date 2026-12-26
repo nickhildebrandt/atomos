@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The world file `atomos test` hands the prober, the escaped, tab-separated line it shares with the claims, and the test daemons' answer line with its values: each kind of line and how many fields it has, written and read by one definition for both sides of the workspace"
+description = "The world file `atomos test` hands the prober, the escaped, tab-separated line it shares with the claims, the test daemons' answer line with its values, the summary each round is held to, the breaking run's line of each claim, and the record each of their lines travels to the harness in: each kind of line and how many fields it has, written and read by one definition for both sides of the workspace"
 
 [package.metadata.atomos]
 domain = "foundation"
@@ -15,6 +15,7 @@ domain = "foundation"
 kind = "own"
 
 [dependencies]
+atomos-crc = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

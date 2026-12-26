@@ -170,6 +170,11 @@ pub(crate) struct Asked<'a> {
 /// Any does not hold, saying how the machine is updated instead.
 fn pushable(config: &atomos_config::schema::Config, name: &str) -> Result<(), Error> {
     anyhow::ensure!(
+        config.target.value.delivered(),
+        "{name} is of the test world alone, and nothing is published to it: {}",
+        atomos_config::schema::TEST_WORLD_ALONE
+    );
+    anyhow::ensure!(
         config.device_of().is_none(),
         "{name} is a class, whose devices would answer with one key between them: it runs no \
          receiver, and nothing is pushed to it -- its devices take their versions by their \
@@ -1282,7 +1287,6 @@ mod tests {
 
     #[test]
     fn what_the_prune_cannot_take_away_never_fails_a_publication_whose_push_succeeded() {
-        use std::os::unix::fs::PermissionsExt as _;
         let project = Project::new();
         let machine = Machine::running(project.administrators.clone(), "20230101T0000Z");
         // What an earlier prune left aside, and cannot remove: a directory
@@ -1292,7 +1296,7 @@ mod tests {
         std::fs::create_dir_all(&locked).expect("made");
         std::fs::write(locked.join("held"), "").expect("written");
         let set = |mode| {
-            std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(mode)).expect("set");
+            atomos_testkit::mode::set(&locked, mode).expect("set");
         };
         set(0o500);
         let image = project.built("20240101T0000Z", "trixie", 1);
@@ -1379,6 +1383,14 @@ mod tests {
         assert_eq!(machine.written(), []);
     }
 
+    /// State transition of a publication across runs: one cut off after
+    /// its first hop is said not reached, and a run again waits for that
+    /// hop where the machine is, pushes it no second time, and goes on.
+    /// Oracle: the module's words -- a hop waited for until the machine runs
+    /// it, proven and marked good, within the patience. The machine is never
+    /// reached again within the first run's patience, however long it is:
+    /// the patience ends that wait by its cause, which the test asserts, and
+    /// load only ends it after fewer questions (§5d rule 45).
     #[test]
     fn a_publication_cut_off_goes_on_where_the_machine_is() {
         let project = Project::new();
@@ -1444,6 +1456,14 @@ mod tests {
         );
     }
 
+    /// Partition of the ends of a wait for a machine that does not settle
+    /// on a version: one that falls back is said fallen back, and one that
+    /// is never proven is waited for to the end of its patience and said
+    /// unsettled, with what it last said; nothing is pushed after either.
+    /// Oracle: the module's words. The machine that is never proven is
+    /// never proven, however long it is asked: its patience ends the wait
+    /// by its cause, which the test asserts, and load only ends it after
+    /// fewer questions (§5d rule 45).
     #[test]
     fn a_version_that_does_not_start_is_said_fallen_back_and_nothing_after_it_pushed() {
         let project = Project::new();
@@ -1631,6 +1651,27 @@ mod tests {
             assert_eq!(atomos_error::said(unaccepted.as_ref()), said);
             assert_eq!(machine.written(), []);
         }
+        // A machine of the test world alone, which nothing delivers
+        // (decision 0277 §5) -- and which no plane is on.
+        let project = Project::new();
+        let file = project.at.join("atomos.project.yaml");
+        let text = std::fs::read_to_string(&file).expect("the project");
+        std::fs::write(&file, text.replace("plane: gw\n", "")).expect("no plane");
+        std::fs::write(
+            project.at.join("gw.atomos.yaml"),
+            "target: test_world\nnetworks:\n  - network: lan\nusers:\n  - name: nick\n    \
+             service: false\n",
+        )
+        .expect("the machine");
+        atomos_config::recommended::write(&project.at).expect("its choices written");
+        let refused = super::pinned(&file, "gw").map(|_| ()).expect_err("none");
+        assert_eq!(
+            atomos_error::said(refused.as_ref()),
+            format!(
+                "gw is of the test world alone, and nothing is published to it: {}",
+                atomos_config::schema::TEST_WORLD_ALONE
+            )
+        );
         // A class: its devices would share the key, and none is pushed to.
         let project = Project::new();
         let file = project.at.join("atomos.project.yaml");
@@ -1936,10 +1977,15 @@ mod tests {
         assert_eq!(machine.written(), []);
     }
 
+    /// Requirement: the owner, 2026-12-24 14:52; REQ-UPDATE-113 -- a
+    /// publication past its count is pushed, as no count blocks an owner,
+    /// recorded past its limit and alerted until acknowledged. Technique:
+    /// boundary value analysis, the sixth of a lone administrator's hour of
+    /// five. Oracle: the owner's rule.
     #[test]
-    fn a_publication_its_count_blocks_is_pushed_and_recorded_as_blocked_and_no_approval_handed() {
+    fn a_publication_past_its_count_is_pushed_and_recorded_open_and_no_approval_handed() {
         use atomos_brake::class::Class;
-        use atomos_brake::ledger::{Acted, Block, Outcome, Record};
+        use atomos_brake::ledger::{Acted, Outcome, Record};
         let project = Project::new();
         let machine = Machine::running(project.administrators.clone(), "20230101T0000Z");
         // Five publications by nick in the last hour, the most a lone
@@ -1963,9 +2009,10 @@ mod tests {
         }
         crate::brake::keep(&file, "gw", &ledger).expect("kept");
         let image = project.built("20240101T0000Z", "trixie", 1);
-        // Pushed all the same, so that the machine blocks it and says so --
+        // Pushed, as the machine takes it past its limit and alerts --
         // this one of the test's own does not brake -- with no approval to
-        // hand over; recorded as blocked, which every run alerts of first.
+        // hand over; recorded past its limit, which every run alerts of
+        // first until it is acknowledged.
         project.published(&image, &machine).expect("pushed");
         assert_eq!(machine.written().len(), 1);
         assert_eq!(machine.state.borrow().approvals, [None]);
@@ -1976,11 +2023,14 @@ mod tests {
                 .last()
                 .and_then(|entry| entry.acted())
                 .map(|acted| (acted.class, acted.outcome.clone())),
-            Some((Class::Publications, Outcome::Blocked(Block::Count)))
+            Some((Class::Publications, Outcome::Exceeded))
         );
         let alerts = crate::brake::alerts(&file, &crate::brake::now());
         assert!(
-            alerts[0].starts_with("gw: 1 publications by nick blocked until approved"),
+            alerts[0].starts_with(
+                "gw: 1 publications by nick executed past its limit, open until a second \
+                 administrator acknowledges it"
+            ),
             "{alerts:?}"
         );
     }

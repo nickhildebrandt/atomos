@@ -366,6 +366,7 @@ mod tests {
         assert_eq!(field("ID=\"atomos\n", "ID"), Some("\"atomos"));
     }
 
+    /// Verifies: REQ-BOOT-66. Technique: partition. Oracle: specification.
     #[test]
     fn a_unit_that_halts_or_powers_off_when_it_fails_stops_the_machine_and_no_other() {
         for action in [
@@ -403,6 +404,7 @@ mod tests {
         out
     }
 
+    /// Verifies: REQ-BOOT-67. Technique: syntax, partition. Oracle: specification.
     #[test]
     fn the_version_is_read_from_the_entry_systemd_boot_started() {
         for entry in [
@@ -437,6 +439,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-BOOT-67. Technique: syntax. Oracle: specification.
     #[test]
     fn an_entry_named_as_a_version_s_uki_and_not_exactly_one_s_names_no_version() {
         // Each refusal: what systemd-boot does not strip as counted boots, a
@@ -498,6 +501,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-BOOT-104. Technique: partition, syntax. Oracle: specification.
     #[test]
     fn the_counted_file_is_the_last_name_of_the_path_systemd_boot_gives() {
         let counted = |path: &str| {
@@ -555,6 +559,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-BOOT-69. Technique: partition. Oracle: specification.
     #[test]
     fn the_volatile_root_names_the_partition_by_its_numbers() {
         assert_eq!(volatile_root("8:3\n").as_deref(), Some("/dev/block/8:3"));

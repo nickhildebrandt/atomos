@@ -457,11 +457,11 @@ mod tests {
 
     use super::{Unverified, decompressed};
 
-    /// Requirement: a release signed decompressed is refused where it does
+    /// A release signed decompressed is refused where it does
     /// not decompress, or decompresses past what a release is -- read no
     /// further than that, so that a small file cannot fill the memory.
-    /// Technique: boundary value analysis at the bound, and error guessing
-    /// (a broken stream behind a good magic). Oracle: the bound itself.
+    /// The cases: the bound's values, and a broken stream behind a good
+    /// magic; decided by the bound itself.
     #[test]
     fn a_release_that_does_not_decompress_or_past_its_bound_disagrees() {
         let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::best());

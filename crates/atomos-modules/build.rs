@@ -119,12 +119,8 @@ fn main() {
         atomos_epoch::literal(fallback.epoch),
         not_installing = not_installing(&identifiers, &installing),
     );
-    atomos_epoch::generate(
-        std::env::var_os("OUT_DIR").as_deref(),
-        "epochs.rs",
-        &generated,
-    )
-    .unwrap_or_else(|error| atomos_epoch::stop(&error, "The modules' cache epochs"));
+    atomos_epoch::generate("epochs.rs", &generated)
+        .unwrap_or_else(|error| atomos_epoch::stop(&error, "The modules' cache epochs"));
 }
 
 /// The module every other one installs packages through (§5a), by its file.

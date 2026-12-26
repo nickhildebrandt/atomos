@@ -7,15 +7,16 @@
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
+use std::sync::mpsc;
 use std::thread::JoinHandle;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use atomos_console_host::inspect::Kernel;
 use atomos_console_host::service::{self, Settings};
 use atomos_console_model::interface;
 use atomos_dbus::connection::{self, Connection};
 use atomos_dbus::matching::MatchRule;
-use atomos_dbus::message::{Kind, Message};
+use atomos_dbus::message::{Argument, Kind, Message};
 use atomos_dbus::signature::Type;
 use atomos_dbus::value::{Array, Value};
 use atomos_testkit::bus::Bus;
@@ -166,27 +167,77 @@ impl World {
     }
 
     /// The next shell's end the service says, as it says it: the unit, the
-    /// code and the status; within `within`, or none.
+    /// code and the status; within `within`, or none. Within nothing, the
+    /// ends already with the client alone are read.
     pub(crate) fn exited(&mut self, within: Duration) -> Option<(String, i32, i32)> {
-        let deadline = std::time::Instant::now() + within;
+        let deadline = Instant::now() + within;
         loop {
-            let left = deadline.saturating_duration_since(std::time::Instant::now());
+            let left = deadline.saturating_duration_since(Instant::now());
             let message = self.client.receive(left).expect("received")?;
-            if message
-                .member()
-                .is_some_and(|member| *member == interface::EXITED_SIGNAL)
-            {
-                let body = message.body().expect("a body");
-                let [unit, code, status] = body else {
-                    panic!("Exited(sii), not {body:?}");
-                };
-                return Some((
-                    unit.string().expect("s").to_owned(),
-                    code.int32().expect("i"),
-                    status.int32().expect("i"),
-                ));
+            if let Some(end) = end_of(&message) {
+                return Some(end);
             }
         }
+    }
+
+    /// Every shell's end the service says until it lets go of its name, as
+    /// it does as it ends, within `within`: `None` where it still holds the
+    /// name then. None it said is missed: it says each end before it ends,
+    /// and the bus sends the client what the service sent ahead of the
+    /// bus's own word that the name is free -- its `NameOwnerChanged`, or
+    /// its answer that the name has no owner.
+    pub(crate) fn ends_until_let_go(
+        &mut self,
+        within: Duration,
+    ) -> Option<Vec<(String, i32, i32)>> {
+        let started = Instant::now();
+        let rule = MatchRule::new()
+            .kind(Kind::Signal)
+            .sender(connection::BUS)
+            .and_then(|rule| rule.member("NameOwnerChanged"))
+            .and_then(|rule| rule.argument(0, interface::NAME.word()))
+            .expect("a rule");
+        self.client.add_match(&rule, within).expect("listened");
+        let mut owned = self
+            .client
+            .name_owner(interface::NAME.word(), within)
+            .expect("asked")
+            .is_some();
+        let mut said = Vec::new();
+        loop {
+            // Once the name is free, only what is with the client already.
+            let left = if owned {
+                within.saturating_sub(started.elapsed())
+            } else {
+                Duration::ZERO
+            };
+            let Some(message) = self.client.receive(left).expect("received") else {
+                break;
+            };
+            if let Some(end) = end_of(&message) {
+                said.push(end);
+            } else if message.kind() == Kind::Signal
+                && message
+                    .member()
+                    .is_some_and(|member| *member == "NameOwnerChanged")
+                && message.argument(0) == Some(Argument::Text(interface::NAME.word()))
+            {
+                owned = message.argument(2) != Some(Argument::Text(""));
+            }
+        }
+        self.client
+            .remove_match(&rule, within)
+            .expect("no longer listened");
+        (!owned).then_some(said)
+    }
+
+    /// The units the manager is asked about by `GetUnit` from now on, each
+    /// name as it is asked: the service asks of a shell's unit when its
+    /// idle time is up and a shell runs, and when it inspects one.
+    pub(crate) fn units_asked(&self) -> mpsc::Receiver<String> {
+        let (sender, asked) = mpsc::channel();
+        self.systemd.state.lock().expect("the state").units_asked = Some(sender);
+        asked
     }
 
     /// The properties of the units the manager was asked to start.
@@ -214,6 +265,26 @@ impl World {
             .join()
             .expect("the service's thread")
     }
+}
+
+/// The shell's end `message` says, where it is the service's `Exited`:
+/// the unit, the code and the status.
+fn end_of(message: &Message) -> Option<(String, i32, i32)> {
+    if message
+        .member()
+        .is_none_or(|member| *member != interface::EXITED_SIGNAL)
+    {
+        return None;
+    }
+    let body = message.body().expect("a body");
+    let [unit, code, status] = body else {
+        panic!("Exited(sii), not {body:?}");
+    };
+    Some((
+        unit.string().expect("s").to_owned(),
+        code.int32().expect("i"),
+        status.int32().expect("i"),
+    ))
 }
 
 /// `options` as an `a{sv}`.

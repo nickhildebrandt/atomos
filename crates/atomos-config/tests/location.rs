@@ -406,3 +406,72 @@ fn a_room_in_a_project_of_no_site_is_refused() {
     assert_eq!(invalid.field, "machines.room");
     assert_eq!(invalid.found, "\"attic\"; its site has no rooms");
 }
+
+/// Verifies: REQ-RISK-5. Technique: boundary. Oracle: specification.
+/// A place's `power_feeds` at none and one, for a site and for a room, and a machine's own at
+/// none and two: the classes' fact rule (rules.md: a fact states the world, and a machine no
+/// feed supplies runs nothing) and Q-613.
+#[test]
+fn a_place_of_no_power_feed_is_refused_and_one_is_taken() {
+    for (more, field, line) in [
+        ("    power_feeds: 0\n", "sites.power_feeds", 5),
+        (
+            "    rooms:\n      - name: rack\n        power_feeds: 0\n",
+            "sites.rooms.power_feeds",
+            7,
+        ),
+    ] {
+        let (found, at, problem) = refusal_of_gw(&site(more), "");
+        assert_eq!((found.as_str(), at), (field, line), "{more}");
+        assert_eq!(problem, "no power feed at all");
+    }
+    // A machine's own, over its place's: refused at none as a place's is.
+    let entry = |feeds: &str| {
+        project::read(
+            project::FILE,
+            &format!(
+                "{}name: gw\nproprietary: true\nmachines:\n  - name: gw\n    instances: one\n    \
+                 power_feeds: {feeds}\n",
+                site("")
+            ),
+        )
+    };
+    match entry("0") {
+        Err(Error::Invalid(invalid)) => assert_eq!(
+            (
+                invalid.field.as_str(),
+                invalid.location.line,
+                invalid.problem.as_str()
+            ),
+            ("machines.power_feeds", 10, "no power feed at all")
+        ),
+        Err(other) => panic!("refused otherwise: {}", atomos_error::said(&other)),
+        Ok(_) => panic!("a machine of no feed taken"),
+    }
+    let read = entry("2").expect("a machine of two feeds taken");
+    assert_eq!(
+        read.machines[0]
+            .power_feeds
+            .as_ref()
+            .map(|feeds| feeds.value),
+        Some(2)
+    );
+    let read = project::read(
+        project::FILE,
+        &format!(
+            "{}name: gw\nproprietary: true\nmachines:\n  - name: gw\n    instances: one\n",
+            site("    power_feeds: 1\n    rooms:\n      - name: rack\n        power_feeds: 2\n")
+        ),
+    )
+    .expect("a feed and two taken");
+    assert_eq!(
+        (
+            read.sites[0].power_feeds.as_ref().map(|feeds| feeds.value),
+            read.sites[0].rooms[0]
+                .power_feeds
+                .as_ref()
+                .map(|feeds| feeds.value)
+        ),
+        (Some(1), Some(2))
+    );
+}

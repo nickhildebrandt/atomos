@@ -546,10 +546,11 @@ mod tests {
     }
 
     proptest::proptest! {
-        // Fewer than the tier's count: each case packs a package with xz and
-        // lays it, where the rule itself is asked of every mode in memory
-        // (`unprivileged`).
-        #![proptest_config(atomos_testkit::properties::with_cases(64))]
+        #![proptest_config(atomos_testkit::properties::with_cases(
+            64,
+            "Fewer than the tier's count: each case packs a package with xz and lays it, where \
+            the rule itself is asked of every mode in memory (`unprivileged`)."
+        ))]
 
         /// Verifies: REQ-SEC-3. Technique: property-based, over any mode of
         /// a package's directory, file and second name of the file. Oracle:

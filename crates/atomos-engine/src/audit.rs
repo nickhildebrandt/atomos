@@ -934,27 +934,22 @@ fn first_holding_a_private_key(image: &Rootfs) -> Option<&String> {
         .collect();
     let cores = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
     let share = files.len().div_ceil(cores).max(1);
+    let mut found: Vec<Option<&String>> = vec![None; files.len().div_ceil(share)];
+    // Each share answers in its own place. A share that panicked is not one
+    // that found nothing: the scope, which joins every share, panics with it.
     std::thread::scope(|scope| {
-        let found: Vec<_> = files
-            .chunks(share)
-            .map(|files| {
-                scope.spawn(crate::threads::inherited(move || {
-                    files
-                        .iter()
-                        .find(|(_, contents)| holds_a_private_key(contents))
-                        .map(|(path, _)| *path)
-                }))
-            })
-            .collect();
-        // The shares are in path order, so the first that found one has the
-        // first there is. A share that panicked is not one that found
-        // nothing, so its panic goes on.
-        found.into_iter().find_map(|share| {
-            share
-                .join()
-                .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
-        })
-    })
+        for (answer, files) in found.iter_mut().zip(files.chunks(share)) {
+            scope.spawn(crate::threads::inherited(move || {
+                *answer = files
+                    .iter()
+                    .find(|(_, contents)| holds_a_private_key(contents))
+                    .map(|(path, _)| *path);
+            }));
+        }
+    });
+    // The shares are in path order, so the first that found one has the
+    // first there is.
+    found.into_iter().flatten().next()
 }
 
 /// The ids the image's file of `database` -- `etc/passwd`, `etc/group` --
@@ -1145,9 +1140,28 @@ fn started_by_link(
 fn starts_what_the_image_has(image: &Rootfs, path: &str, contents: &[u8]) -> Result<(), Carries> {
     let entries = image.entries();
     let text = String::from_utf8_lossy(contents);
+    // A unit's own command a drop-in over it empties is never run: the
+    // drop-in's lines are asked as its own.
+    let emptied = match path.rsplit_once('/') {
+        Some((_, name)) if name.ends_with(".service") => {
+            crate::units::emptied_by_drop_ins(entries, name)
+        }
+        _ => std::collections::BTreeSet::new(),
+    };
     // A line only the machine decides is not this rule's to judge.
     let (started, _) = crate::edges::started(image, path, &text);
-    for crate::edges::Started { program, found, .. } in started {
+    for crate::edges::Started {
+        line,
+        program,
+        found,
+    } in started
+    {
+        if line
+            .split_once('=')
+            .is_some_and(|(key, _)| emptied.contains(key.trim()))
+        {
+            continue;
+        }
         // Walked by the one walk: a path that goes round the image's links
         // is refused with the links, never read as no file.
         let walked = match &found {

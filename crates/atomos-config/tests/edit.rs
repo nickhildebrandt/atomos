@@ -485,8 +485,9 @@ fn owned_lines(text: &str, start: usize, end: usize) -> Range<usize> {
             above = previous;
         }
         // The comment lines that begin the document, or follow its `---`,
-        // are its header.
-        let header = above == 0 || text[..above - 1].ends_with("---");
+        // are its header: the marker a line of its own, not the end of a
+        // line that ends in dashes, as a PEM block's last line does.
+        let header = above == 0 || text[line_start(text, above - 1)..above - 1].trim_end() == "---";
         if !header {
             from = above;
         }
@@ -661,6 +662,7 @@ fn exercised(
                 Error::Commented { .. } => "a person's comment there",
                 Error::Substituted { .. } => "a reference",
                 Error::Unwritable { why, .. } => why,
+                Error::Unescapable { .. } => "a character a comment cannot escape",
                 Error::Exists { .. } => "the key there",
                 Error::Mismatched { expected, .. } => expected,
                 _ => panic!("{name}: {operation:?}: {}", atomos_error::said(&error)),
@@ -1354,10 +1356,15 @@ fn ordered(keys: &[&str]) -> Placement {
     Placement::Ordered(keys.iter().map(|key| (*key).to_owned()).collect())
 }
 
-/// What a comment holding a character the file holds only escaped is
-/// refused with.
-const REFUSED_COMMENT: &str = "a: a comment is one line, of no character written only escaped: no \
-                               control character, no separator, no byte order mark";
+/// What a comment holding `character` at `place` is refused with: the
+/// character by its code point and its place, and why.
+fn refused_comment(code: &str, place: usize) -> String {
+    format!(
+        "a: the comment holds U+{code} as its character {place}, a character written only \
+         escaped -- a control, an invisible or bidirectional character, a separator, a byte \
+         order mark -- and a comment cannot escape one: leave it out"
+    )
+}
 
 /// Each of `cases` -- a file, an operation on it, and what it is to write
 /// or why it is refused -- on a file of its own: the text exactly, the
@@ -1400,7 +1407,7 @@ fn a_comment_of_a_character_the_file_holds_only_escaped_is_refused_unchanged() {
                 path: at("a"),
                 text: "a\u{7}".to_owned(),
             },
-            Err(REFUSED_COMMENT),
+            Err(refused_comment("0007", 2).as_str()),
         ),
         (
             "a: 1\n",
@@ -1408,7 +1415,7 @@ fn a_comment_of_a_character_the_file_holds_only_escaped_is_refused_unchanged() {
                 path: at("a"),
                 text: "\u{feff}x".to_owned(),
             },
-            Err(REFUSED_COMMENT),
+            Err(refused_comment("FEFF", 1).as_str()),
         ),
         (
             "a: 1\n",
@@ -1416,7 +1423,35 @@ fn a_comment_of_a_character_the_file_holds_only_escaped_is_refused_unchanged() {
                 path: at("a"),
                 text: "x\u{2028}".to_owned(),
             },
-            Err(REFUSED_COMMENT),
+            Err(refused_comment("2028", 2).as_str()),
+        ),
+        // A comment cannot escape: one that would show its line otherwise
+        // than a reader reads it (Trojan Source, R22-10) is never written.
+        (
+            "a: 1\n",
+            Operation::Comment {
+                path: at("a"),
+                text: "admin \u{202e}ton\u{2066}".to_owned(),
+            },
+            Err(refused_comment("202E", 7).as_str()),
+        ),
+        (
+            "a: 1\n",
+            Operation::Comment {
+                path: at("a"),
+                text: "x\u{200b}y".to_owned(),
+            },
+            Err(refused_comment("200B", 2).as_str()),
+        ),
+        // A joiner, as Persian and Indic text and emoji hold one: named by
+        // its code point and its place.
+        (
+            "a: 1\n",
+            Operation::Comment {
+                path: at("a"),
+                text: "ab\u{200d}c".to_owned(),
+            },
+            Err(refused_comment("200D", 3).as_str()),
         ),
     ]);
 }
@@ -1677,6 +1712,24 @@ fn a_value_is_written_plain_quoted_or_as_a_block_as_it_reads_back() {
             "a: 1\n",
             setting("a", "a\u{2028}b"),
             Ok("a: \"a\\u2028b\"\n"),
+        ),
+        // A bidirectional override, an invisible joiner and a tag beyond the
+        // Basic Multilingual Plane are written escaped, by the one writer of
+        // atomos's YAML (R22-10: the editor wrote U+202E as it is).
+        (
+            "a: 1\n",
+            setting("a", "ab\u{202e}cd"),
+            Ok("a: \"ab\\u202Ecd\"\n"),
+        ),
+        (
+            "a: 1\n",
+            setting("a", "x\u{200d}y\u{e0041}"),
+            Ok("a: \"x\\u200Dy\\U000E0041\"\n"),
+        ),
+        (
+            "a: [x]\n",
+            setting("a[0]", "\u{2067}x"),
+            Ok("a: [\"\\u2067x\"]\n"),
         ),
         (
             "a: 1\n",

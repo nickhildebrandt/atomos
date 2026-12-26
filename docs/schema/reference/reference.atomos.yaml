@@ -159,6 +159,11 @@ bonds:
     mode: active-backup
     # The sockets it bundles, by PCI slot or hardware address. Required.
     sockets: [pci-0000:03:00.0, pci-0000:03:00.1]
+    # How many independent switches its sockets reach: a fact of the
+    # wiring, at most one for each socket. Default: one is assumed, and the
+    # risk analysis says so where machines others depend on reach a network
+    # through it (single-switch).
+    switches: 2
 
 # Coarse hardware categories: amd_graphics, intel_graphics, nvidia_graphics,
 # audio, wifi. Default: none.
@@ -364,6 +369,17 @@ tests:
     # What the unit's line holds.
     contains: "ready to serve"
     timeout: 30s
+  - name: intranet-suite
+    # A person's own suite, compiled to a program of its own (`go test -c`):
+    # an image carries no interpreter's scripts. Its report written where its
+    # flag says.
+    command: [/srv/suite/intranet.test, -report, /var/tmp/suite.xml]
+    # Beside a program: the report it writes -- JUnit's XML, CTRF or TAP,
+    # read by what the file is -- each case of which is a result of its own,
+    # tests:<name>/<case>. A report left there is removed before the program
+    # runs. Never turned round, nor beside `logged_by`. Default: none.
+    report: /var/tmp/suite.xml
+    timeout: 5min
   - name: readings-are-imported
     # A program that reads the file the test places.
     command: [/usr/bin/cmp, /srv/reports/readings.csv, /srv/reports/expected.csv]

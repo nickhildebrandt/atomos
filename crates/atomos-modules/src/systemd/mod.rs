@@ -70,9 +70,9 @@ use atomos_modulekit::step::Step;
 // its walls: one manifest per program's (decision 0323). Callers name
 // them by the crate that owns them (§5d rule 11).
 use atomos_program_manifest::{
-    AddressFamily, Command, DevSeen, Exception, Failing, GroupAccess, Kind, Limits, Output,
-    Patience, Pids, ProgramManifest, Restart, SESSION_UNSET, Screen, Session, Slice, Stopped,
-    Succeeding, User, facts,
+    AddressFamily, Command, DevSeen, Entered, Exception, Failing, GroupAccess, Kind, Limits,
+    Output, Patience, Pids, ProgramManifest, Restart, SESSION_UNSET, Screen, Session, Slice,
+    Stopped, Succeeding, User, facts,
 };
 
 use crate::systemfile::{self, SystemFile};
@@ -413,6 +413,9 @@ fn directories(out: &mut String, service: &Service) {
     }
     if service.program.directories.private_runtime {
         let _ = writeln!(out, "RuntimeDirectoryMode=0700");
+    }
+    if service.program.directories.state_entered == Entered::OwnAlone {
+        let _ = writeln!(out, "StateDirectoryMode=0700");
     }
     match service.program.directories.group_access {
         GroupAccess::None => {}
@@ -1176,7 +1179,7 @@ impl Module for SystemdUnit {
 mod tests {
     use atomos_program_manifest::BASELINE;
 
-    /// Requirement: a generator of atomos's is placed one way, a link of its
+    /// A generator of atomos's is placed one way, a link of its
     /// file's name in the generators' directory to the program. Technique:
     /// equivalence partitioning -- an absolute path, one that is not, one
     /// naming no file, and a place already taken. Oracle:
@@ -1223,6 +1226,8 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-UPDATE-58, REQ-UPDATE-59. Technique: partition. Oracle: specification
+    /// (systemd.service(5): the last `Restart=` wins, an empty one resets it to `no`).
     #[test]
     fn the_container_host_lifts_every_directive_of_the_baseline() {
         // `NoNewPrivileges` among them, which every container would

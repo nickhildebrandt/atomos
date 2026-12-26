@@ -109,8 +109,7 @@ impl Compositor {
                 .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
             served(&listener, asked, &finding, &following);
         });
-        let asking = handed
-            .recv_timeout(Timeout::Start.duration())
+        let asking = atomos_testkit::waited::received(&handed, Timeout::Start)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         Self {
             runtime,

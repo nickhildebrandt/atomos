@@ -5,7 +5,7 @@
 //! exchange over TLS 1.3 with `ntske/1` that hands cookies and names the
 //! port the time is asked on, and an NTP server that opens each request
 //! with the key the exchange drew and answers it sealed (RFC 8915 §5.7) --
-//! until the server's offset is measured and recorded.
+//! until the server's offset is measured and said.
 
 mod common;
 
@@ -19,8 +19,8 @@ use atomos_cryptography::nts::{Algorithm, Key};
 use atomos_cryptography::tls::{NTS_PROTOCOL, NtsClient, Server, Uninterrupted};
 use atomos_ntp::identifiers::ReferenceId;
 use atomos_ntp::key_exchange::{self, Direction};
-use atomos_ntp::packet::{self, Answer, NtpLeapIndicator};
-use atomos_ntp::time::NtpDuration;
+use atomos_ntp::packet::{self, Answer, LeapIndicator};
+use atomos_ntp::time::SignedDuration;
 use atomos_syscall::ptp::Reading;
 use atomos_syscall::time::{ClockId, clock_gettime};
 use atomos_testkit::timeout::Timeout;
@@ -28,7 +28,7 @@ use atomos_time::configuration::{self, Configuration};
 use atomos_time::hypervisor::{Reads, Unread};
 use atomos_time::program::{self, Context};
 use atomos_time::synchronise::{Resolvers, Synchroniser, timestamp};
-use atomos_time_record::State;
+use atomos_time_interface::State;
 
 use common::nts::record;
 
@@ -37,7 +37,9 @@ use common::nts::record;
 /// been silent for a while.
 fn naming_the_loopback() -> SocketAddr {
     let socket = UdpSocket::bind(("127.0.0.1", 0)).expect("a port of the loopback");
-    let address = socket.local_addr().expect("its address");
+    let address = atomos_testkit::port::Port::of_datagrams(&socket)
+        .expect("its address")
+        .address();
     std::thread::spawn(move || {
         let mut question = [0_u8; 512];
         let mut bounded = Uninterrupted::new(&socket, Timeout::Answer.duration());
@@ -64,7 +66,10 @@ fn naming_the_loopback() -> SocketAddr {
 /// keys the exchange drew handed back.
 fn exchanging(server: Server, port: u16, named: bool) -> (u16, JoinHandle<(Key, Key)>) {
     let listener = TcpListener::bind(("127.0.0.1", 0)).expect("a port of the loopback");
-    let at = listener.local_addr().expect("its address").port();
+    let at = atomos_testkit::port::Port::of_listener(&listener)
+        .expect("its address")
+        .address()
+        .port();
     let serving = std::thread::spawn(move || {
         let (accepted, _) = listener.accept().expect("a connection");
         let mut tls = server
@@ -121,11 +126,12 @@ fn a_server_named_by_the_resolver_is_exchanged_with_asked_and_recorded() {
         Server::self_certified_speaking("localhost", Some(NTS_PROTOCOL)).expect("a server");
     let client = NtsClient::trusting_only(server.certificate().as_bytes()).expect("a client");
     let ntp = UdpSocket::bind(("127.0.0.1", 0)).expect("a port of the loopback");
-    let (key_exchange, exchanged) =
-        exchanging(server, ntp.local_addr().expect("its address").port(), true);
+    let ntp_port = atomos_testkit::port::Port::of_datagrams(&ntp).expect("its port");
+    let (key_exchange, exchanged) = exchanging(server, ntp_port.number(), true);
     let context = Context {
         configuration: directory.path().join("time.yaml"),
-        status: directory.path().join("status"),
+        runtime: directory.path().to_owned(),
+        interface: directory.path().join(atomos_time_interface::INTERFACE),
         socket: directory.path().join("steer"),
         resolvers: directory.path().join("resolv.conf"),
         suffixes: PathBuf::from(atomos_publicsuffix::DEBIAN),
@@ -167,11 +173,11 @@ fn a_server_named_by_the_resolver_is_exchanged_with_asked_and_recorded() {
         let answer = request
             .answer(
                 &Answer {
-                    leap: NtpLeapIndicator::NoWarning,
+                    leap: LeapIndicator::NoWarning,
                     stratum: 1,
                     precision: -20,
-                    root_delay: NtpDuration::ZERO,
-                    root_dispersion: NtpDuration::ZERO,
+                    root_delay: SignedDuration::ZERO,
+                    root_dispersion: SignedDuration::ZERO,
                     reference_id: ReferenceId::from_bytes(*b"PTB\0"),
                     reference_timestamp: now,
                     receive: now,
@@ -184,7 +190,7 @@ fn a_server_named_by_the_resolver_is_exchanged_with_asked_and_recorded() {
         ntp.send_to(&answer, from).expect("answered");
     });
 
-    // Rounds until the answer is measured and the record written.
+    // Rounds until the answer is measured.
     let recorded = loop {
         assert!(
             Instant::now() < deadline,
@@ -192,8 +198,7 @@ fn a_server_named_by_the_resolver_is_exchanged_with_asked_and_recorded() {
             String::from_utf8_lossy(&journal)
         );
         synchroniser.round(&mut Bare, Timeout::Answer.duration() / 100, &mut journal);
-        let record = std::fs::read_to_string(&context.status).expect("the record");
-        let record = atomos_time_record::Status::read(&record).expect("a record");
+        let record = synchroniser.synchronisation(false);
         if record.sources[0].state != State::Unreached {
             break record;
         }

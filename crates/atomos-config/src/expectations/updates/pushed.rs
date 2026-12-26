@@ -27,8 +27,9 @@
 //!   allowed its partitions by. Asked the same way, and broken by a drop-in
 //!   that takes back the read-only bind over `/dev`.
 //! - `updates:writer_clock` (decisions 0098 and 0207): and it asks the
-//!   kernel, in its sandbox, whether the clock is set that it judges a
-//!   manifest's days and its signer's by -- the reading granted it, and
+//!   kernel, in its sandbox and by its own program (`atomos-update
+//!   clock`), whether the clock is set that it judges a manifest's days and
+//!   its signer's by -- the reading granted it, and
 //!   nothing to change the clock -- and hears that it is, or, where nothing
 //!   the machine reaches can set the clock, that it is not: answered either
 //!   way, never refused. Asked the same way, and broken by a drop-in that
@@ -115,7 +116,8 @@ const DEV_READ_ONLY: &str = "for at in /dev /dev/disk; do [ ! -w $at ] || \
 
 /// And that it asks the kernel, in it, whether the clock it judges a
 /// manifest's days and its signer's by is set (decisions 0098 and 0207) --
-/// the time service's own command, once -- and hears what is expected: on a
+/// the updater's own reading, the one its judgements make (`atomos-update
+/// clock`), once -- and hears what is expected: on a
 /// machine whose claims the clock is set for, as `updates:units` asks,
 /// that it is (0); on one whose clock nothing it reaches can set
 /// ([`crate::schema::time::settable`]), that it is not (3) -- what it
@@ -128,10 +130,10 @@ fn clock_asked(settable: bool) -> String {
         (crate::schema::time::NOT_YET, "not set")
     };
     format!(
-        "{}; said=$?; [ $said = {expected} ] || {{ echo \"the writer asked the kernel whether \
-         the clock is set and heard status $said, where the clock is {what} ({expected})\" >&2; \
-         exit 1; }}",
-        crate::schema::time::waited(0)
+        "{} clock; said=$?; [ $said = {expected} ] || {{ echo \"the writer asked the kernel \
+         whether the clock is set and heard status $said, where the clock is {what} \
+         ({expected})\" >&2; exit 1; }}",
+        crate::schema::update::PROGRAM
     )
 }
 
@@ -632,6 +634,9 @@ mod tests {
         )
     }
 
+    /// Verifies: REQ-UPDATE-141. Technique: partition. Oracle: specification (with
+    /// `reachable_from` empty, nothing of a push's claimed, the minimum, the assessment and
+    /// the fallback kept).
     #[test]
     fn a_machine_by_stick_alone_is_claimed_to_listen_for_no_push() {
         let source = "users:\n  - name: nick\n    service: false\nupdates:\n  reachable_from: []\nacknowledge:\n  \
@@ -689,6 +694,8 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-UPDATE-141. Technique: partition. Oracle: specification (no unit of a
+    /// push's and no account `atomos-receive`).
     #[test]
     #[ignore = "an oracle: needs the pinned bash, and the mechanism stage runs it"]
     fn the_stick_claim_holds_where_nothing_listens_for_a_push() {
@@ -746,6 +753,8 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-UPDATE-6. Technique: partition. Oracle: specification (asked in the
+    /// writer's own sandbox, an empty `/run` of its own).
     #[test]
     fn the_writer_is_claimed_unreached_in_its_own_sandbox() {
         let config = receiving();
@@ -886,6 +895,8 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-UPDATE-6, REQ-UPDATE-139. Technique: partition. Oracle: specification
+    /// (a PID namespace of its own, `/dev` read-only, the clock's answer read).
     #[test]
     fn the_writer_is_claimed_alone_and_dev_read_only_in_its_own_sandbox() {
         let config = receiving();
@@ -913,7 +924,7 @@ mod tests {
                 claimed(&claims, "updates:writer_clock"),
                 "updates:writer_clock",
                 "clock",
-                "/usr/lib/atomos/atomos-time wait 0; said=$$?; [ $$said = 0 ] || { echo \"the \
+                "/usr/lib/atomos/atomos-update clock; said=$$?; [ $$said = 0 ] || { echo \"the \
                  writer asked the kernel whether the clock is set and heard status $$said, where \
                  the clock is set (0)\" >&2; exit 1; }",
                 "ProtectClock=yes\n",
@@ -978,6 +989,8 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-UPDATE-139. Technique: partition. Oracle: specification (where nothing
+    /// can set the clock, the writer hears it unset, status 3).
     #[test]
     fn a_writer_whose_clock_nothing_can_set_is_claimed_to_hear_it_unset() {
         // Its claims ask nothing of the clock first, as the writer waits for
@@ -1001,7 +1014,7 @@ mod tests {
                 argv[4]
             );
             assert_eq!(
-                argv[4].contains("atomos-time"),
+                argv[4].contains("atomos-update clock"),
                 id == "updates:writer_clock",
                 "{id}: {}",
                 argv[4]
@@ -1023,19 +1036,20 @@ mod tests {
         assert!(breaks.contains("ProtectClock=yes\n"), "{breaks}");
     }
 
+    /// Verifies: REQ-UPDATE-139. Technique: decision-table. Oracle: specification (decision
+    /// 0098: the clock set where it can be, unset where it cannot, and a refused reading
+    /// never taken for either).
     #[test]
     #[ignore = "an oracle: needs the pinned bash, and the mechanism stage runs it"]
     fn the_writer_s_question_of_the_clock_holds_where_its_answer_is_the_one_expected() {
-        // What the writer's sandbox is asked, the time service's command a
+        // What the writer's sandbox is asked, the updater's own reading a
         // stand-in of the test's own that ends `status`: set, not set, and
         // the reading refused, on a machine whose clock something can set
-        // and on one whose clock nothing can. Technique: decision table over
-        // the three answers and the two machines. Oracle: decision 0098 --
-        // the clock set where it can be, unset where it cannot, and a
-        // refused reading never taken for either.
+        // and on one whose clock nothing can -- the three answers and the
+        // two machines.
         let asked = |settable: bool, status: u8| {
             let at = tempfile::tempdir().expect("a directory of the test's own");
-            let program = at.path().join("atomos-time");
+            let program = at.path().join("atomos-update");
             atomos_testkit::executable::write(
                 &program,
                 format!("#!/bin/sh\nexit {status}\n"),
@@ -1044,8 +1058,10 @@ mod tests {
             let out = atomos_testkit::run::pinned("bash")
                 .args([
                     "-c",
-                    &super::clock_asked(settable)
-                        .replace(crate::schema::time::PROGRAM, &program.display().to_string()),
+                    &super::clock_asked(settable).replace(
+                        crate::schema::update::PROGRAM,
+                        &program.display().to_string(),
+                    ),
                 ])
                 .output()
                 .expect("bash runs");
@@ -1135,6 +1151,9 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-UPDATE-135, REQ-UPDATE-138. Technique: partition. Oracle: specification
+    /// (the receiver's confinement as systemd loaded it, and each socket it hands on to its
+    /// account's alone).
     #[test]
     fn the_receiver_is_claimed_confined_and_the_sockets_it_hands_on_to_its_alone() {
         let claims = super::super::derive(&receiving());
@@ -1326,6 +1345,8 @@ echo '{said}'
         );
     }
 
+    /// Verifies: REQ-UPDATE-135. Technique: partition. Oracle: specification (no capability,
+    /// a network namespace of its own, Unix sockets alone, its sockets' directory alone).
     #[test]
     fn the_receiver_is_claimed_powerless_unnetworked_and_unix_alone_in_its_own_sandbox() {
         let claims = super::super::derive(&receiving());
@@ -1436,6 +1457,8 @@ echo '{said}'
         )
     }
 
+    /// Verifies: REQ-UPDATE-135. Technique: partition. Oracle: observation (the kernel's
+    /// namespaces, made by `unshare`, and its refusal of a connection).
     #[test]
     #[ignore = "an oracle: needs the pinned bash, grep, find, sort, tr, unshare, mount and ip, and the mechanism stage runs it"]
     fn the_receiver_s_sandbox_claims_hold_in_such_a_sandbox_and_bite_outside_it() {
@@ -1518,6 +1541,8 @@ echo '{said}'
         )
     }
 
+    /// Verifies: REQ-UPDATE-138. Technique: partition. Oracle: specification (owner and
+    /// group `atomos-receive`, mode 0600).
     #[test]
     #[ignore = "an oracle: needs the pinned bash, and the mechanism stage runs it"]
     fn the_sockets_the_receiver_hands_on_to_are_its_account_s_alone() {

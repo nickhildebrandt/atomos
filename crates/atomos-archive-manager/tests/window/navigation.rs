@@ -490,6 +490,8 @@ fn view_options_sort() {
         false,
         false,
         move |_, _, _| {
+            // Ordering: Relaxed -- a count whose own value is all that is read; no other
+            // data is published through it.
             counted.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         },
     );
@@ -500,6 +502,8 @@ fn view_options_sort() {
         settled();
     }
     glib::log_remove_handler(Some("GLib-GIO"), handler);
+    // Ordering: Relaxed -- only the count's own value is read, once its handler is removed;
+    // no other data is published through it.
     assert_eq!(
         complaints.load(std::sync::atomic::Ordering::Relaxed),
         0,

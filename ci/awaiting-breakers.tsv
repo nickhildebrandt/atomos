@@ -9,15 +9,8 @@
 # a debt, its last day and the row of its port.
 # kind: exceptions
 # columns:	check	why
-check_bounded_programs	until: 2027-01-31	row: M0.85	no breaker, so it is not shown to fail; ported with breakers, or deleted for a construction, by CI-5b, the contract rules of structure (M0.85)
 check_documented_examples	until: 2027-01-31	row: M0.87	no breaker, so it is not shown to fail; ported with breakers, or deleted for a construction, by CI-6, the tests in Rust (M0.87)
 check_documented_transcripts	until: 2027-01-31	row: M0.87	no breaker, so it is not shown to fail; ported with breakers, or deleted for a construction, by CI-6, the tests in Rust (M0.87)
-check_executables_written_apart	until: 2027-01-31	row: M0.85	no breaker, so it is not shown to fail; ported with breakers, or deleted for a construction, by CI-5b, the contract rules of structure (M0.85)
-check_no_configuration_from_code	until: 2027-01-31	row: M0.266	no breaker, so it is not shown to fail; deleted for a construction, the modules handed no type that reads configuration text, by the modules' refusals as types (M0.266)
-check_one_hypervisor_command_line	until: 2027-01-31	row: M0.86	no breaker, so it is not shown to fail; ported with breakers, or deleted for a construction, by CI-5c, the metadata rules (M0.86)
-check_property_cases	until: 2027-01-31	row: M0.84	no breaker, so it is not shown to fail; ported with breakers, or deleted for a construction, by CI-5a, the contract rules of errors and tests (M0.84)
 check_readme	until: 2027-01-31	row: M0.88	no breaker, so it is not shown to fail; ported with breakers, or deleted for a construction, by CI-7, the release stages in Rust (M0.88)
-check_released_ports	until: 2027-01-31	row: M0.86	no breaker, so it is not shown to fail; ported with breakers, or deleted for a construction, by CI-5c, the metadata rules (M0.86)
 check_revision_statement	until: 2027-01-31	row: M0.87	no breaker, so it is not shown to fail; ported with breakers, or deleted for a construction, by CI-6, the tests in Rust (M0.87)
-check_test_durations	until: 2027-01-31	row: M0.84	no breaker, so it is not shown to fail; ported with breakers, or deleted for a construction, by CI-5a, the contract rules of errors and tests (M0.84)
 check_version_identity	until: 2027-01-31	row: M0.87	no breaker, so it is not shown to fail; ported with breakers, or deleted for a construction, by CI-6, the tests in Rust (M0.87)

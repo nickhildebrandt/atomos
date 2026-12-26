@@ -17,11 +17,14 @@
 )]
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::io::{Read, Write};
+use std::io::{BufRead as _, BufReader, Read, Write};
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
 use std::process::{Child, Stdio};
-use std::time::{Duration, Instant};
+use std::sync::Mutex;
+use std::sync::mpsc::{self, Receiver};
+use std::thread::JoinHandle;
+use std::time::Instant;
 
 use atomos_cryptography::tls::Uninterrupted;
 use atomos_error::said;
@@ -54,15 +57,30 @@ pub(crate) struct Postgres {
     data: TempDir,
     /// The directory of its socket.
     socket: TempDir,
+    /// The thread that keeps what the server writes, joined once the
+    /// server ended and its output closed.
+    reader: Option<JoinHandle<()>>,
+    /// Each line the server writes, told as the thread keeps it.
+    told: Mutex<Receiver<String>>,
 }
 
 impl Drop for Postgres {
     /// A test that fails says what the server and its namespaces said:
     /// a connection the server closed reads the same from the client
-    /// whatever ended it.
+    /// whatever ended it. The server ends with it, where the test did not
+    /// stop it, and the thread that kept its output is joined before its
+    /// directory goes.
     fn drop(&mut self) {
         if std::thread::panicking() {
             eprintln!("what the server said:\n{}", self.logs());
+        }
+        // A server the test stopped has ended already; what is left to
+        // say of one that did not end is said by the test's failure.
+        let _ = self.child.kill();
+        let _ =
+            atomos_testkit::run::reaped(&mut self.child, atomos_testkit::timeout::Timeout::Answer);
+        if let Some(reader) = self.reader.take() {
+            let _ = reader.join();
         }
     }
 }
@@ -78,7 +96,7 @@ impl Postgres {
             assert!(
                 pinned.is_file(),
                 "{} is not in the pinned environment: name postgresql-17 in ci/oracles/packages, \
-                 and run `cargo xtask oracles pin`",
+               and run `cargo xtask oracles pin`",
                 pinned.display()
             );
         }
@@ -95,13 +113,14 @@ impl Postgres {
             .unwrap_or_else(|error| panic!("a socket directory: {}", said(&error)));
         let server = format!(
             "{PROGRAMS}/initdb -D \"$0\" -U {SUPERUSER} --auth=trust -E UTF8 --locale=C.UTF-8 \
-             >\"$0.initdb\" 2>&1 || exit 1; \
-             exec {PROGRAMS}/postgres -D \"$0\" -k \"$1\" -c listen_addresses= \
-             -c track_commit_timestamp=on -c fsync=off -c max_connections=20 2>\"$0.log\""
+           >\"$0.initdb\" 2>&1 || exit 1; \
+           exec {PROGRAMS}/postgres -D \"$0\" -k \"$1\" -c listen_addresses= \
+           -c track_commit_timestamp=on -c fsync=off -c max_connections=20 \
+           -c log_disconnections=on 2>&1"
         );
         let script = format!(
             "PATH=/usr/sbin:/usr/bin:/sbin:/bin; {}; \
-             exec unshare --user --map-user=1000 --map-group=1000 sh -c '{server}' \"$0\" \"$1\"",
+           exec unshare --user --map-user=1000 --map-group=1000 sh -c '{server}' \"$0\" \"$1\"",
             atomos_testkit::oracle::laid_over()
         );
         // The server lives as long as the tests ask it, bounded by the
@@ -111,7 +130,7 @@ impl Postgres {
         // a server that ends before initdb wrote a word says why there.
         let said_aside = std::fs::File::create(data.path().join("cluster.unshare"))
             .unwrap_or_else(|error| panic!("unshare's log: {}", said(&error)));
-        let child = atomos_testkit::run::command("unshare")
+        let mut child = atomos_testkit::run::command("unshare")
             .args([
                 "--user",
                 "--map-root-user",
@@ -131,7 +150,7 @@ impl Postgres {
             .arg(data.path().join("cluster"))
             .arg(socket.path())
             .stdin(Stdio::null())
-            .stdout(Stdio::null())
+            .stdout(Stdio::piped())
             .stderr(said_aside)
             .env("LC_ALL", "C.UTF-8")
             .spawn()
@@ -141,44 +160,90 @@ impl Postgres {
                     said(&error)
                 )
             });
-        let mut server = Postgres {
+        let (reader, told) = Self::kept(&mut child, data.path().join("cluster.log"));
+        let server = Postgres {
             child,
             data,
             socket,
+            reader: Some(reader),
+            told: Mutex::new(told),
         };
         server.ready();
         server
     }
 
-    /// Waits for the server to say it takes connections, within the
-    /// category of what a test starts: its socket is bound before it has
-    /// started up, and refuses a login meanwhile (`57P03`).
-    fn ready(&mut self) {
-        let deadline = Instant::now() + Timeout::Start.duration();
-        while !self
-            .logs()
-            .contains("database system is ready to accept connections")
-        {
-            if let Ok(Some(status)) = self.child.try_wait() {
-                panic!(
-                    "PostgreSQL ended with {status} before it listened: {}",
-                    self.logs()
-                );
+    /// What the server writes on its output, kept line by line at `log` as
+    /// it writes it, for as long as it writes -- a pipe nobody read would
+    /// stop it -- and each line told on the channel this returns, with the
+    /// thread that keeps them.
+    fn kept(child: &mut Child, log: PathBuf) -> (JoinHandle<()>, Receiver<String>) {
+        let output = child.stdout.take().expect("the server's output");
+        let mut kept = std::fs::File::create(log)
+            .unwrap_or_else(|error| panic!("the server's log: {}", said(&error)));
+        let (tell, told) = mpsc::channel();
+        let reader = std::thread::spawn(move || {
+            let mut output = BufReader::new(output);
+            let mut line = Vec::new();
+            while output
+                .read_until(b'\n', &mut line)
+                .is_ok_and(|read| read > 0)
+            {
+                let _ = kept.write_all(&line);
+                // A test past the server's start no longer listens.
+                let _ = tell.send(String::from_utf8_lossy(&line).into_owned());
+                line.clear();
             }
-            assert!(
-                Instant::now() < deadline,
-                "PostgreSQL did not listen within {:?}: {}",
-                Timeout::Start.duration(),
-                self.logs()
-            );
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "debt (ci/pauses.tsv): PostgreSQL's ready line, its log file read \
-                          again every 50 ms; the event it should wait on instead: the line read \
-                          from the server's output pipe as it writes it"
-            )]
-            std::thread::sleep(Duration::from_millis(50));
-        }
+        });
+        (reader, told)
+    }
+
+    /// Waits for the server to say it takes connections, a line of its
+    /// output told as it writes it, within the category of what a test
+    /// starts: its socket is bound before it has started up, and refuses a
+    /// login meanwhile (`57P03`).
+    fn ready(&self) {
+        let said = self.told.lock().expect("the server's lines");
+        // Lines that keep coming end the wait at its bound all the same; its
+        // output closed is the server and its namespaces ended.
+        let ready = atomos_testkit::said_lines::first_matching(
+            &said,
+            |line| line.contains("database system is ready to accept connections"),
+            Instant::now() + Timeout::Start.duration(),
+        );
+        assert!(
+            ready.is_some(),
+            "PostgreSQL did not listen within {:?}, or ended first: {}",
+            Timeout::Start.duration(),
+            self.logs()
+        );
+    }
+
+    /// Whether the backend `process` said `line` before it ended: its
+    /// lines told as the server writes them, up to the one
+    /// `log_disconnections` has it write as it ends -- after all it wrote,
+    /// so that the wait ends at that event and not at a moment -- within
+    /// the category of an answer. The log file is no witness: the thread
+    /// that keeps it may not have written the line yet.
+    pub(crate) fn said_before_its_end(&self, process: &str, line: &str) -> bool {
+        let said = self.told.lock().expect("the server's lines");
+        let wanted = format!("[{process}] {line}");
+        let ended = format!("[{process}] LOG:  disconnection: ");
+        let heard = std::cell::Cell::new(false);
+        let end = atomos_testkit::said_lines::first_matching(
+            &said,
+            |next| {
+                heard.set(heard.get() || next.contains(&wanted));
+                next.contains(&ended)
+            },
+            Instant::now() + Timeout::Answer.duration(),
+        );
+        assert!(
+            end.is_some(),
+            "backend {process} did not end within {:?}: {}",
+            Timeout::Answer.duration(),
+            self.logs()
+        );
+        heard.get()
     }
 
     /// What unshare, `initdb` and the server wrote.
@@ -244,8 +309,7 @@ impl Postgres {
         self.child
             .kill()
             .unwrap_or_else(|error| panic!("unshare is killed: {}", said(&error)));
-        self.child
-            .wait()
+        atomos_testkit::run::reaped(&mut self.child, Timeout::Answer)
             .unwrap_or_else(|error| panic!("unshare ends: {}", said(&error)));
     }
 }

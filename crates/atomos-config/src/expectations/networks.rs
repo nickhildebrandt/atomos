@@ -16,7 +16,8 @@
 //! machine's but by its card, or one another lease holds.
 
 use super::{
-    Breaker, Check, Expectation, Level, Origin, Why, answers, as_nmcli_prints, quoted, unreachable,
+    Addressed, Breaker, Check, Expectation, Level, LinkLayer, Origin, Why, answers,
+    as_nmcli_prints, quoted, unreachable,
 };
 use crate::schema::Config;
 use crate::schema::networks::{Addressing, Fixed, Network, Role, mask, pppoe_port, pppoe_vlan};
@@ -419,15 +420,10 @@ fn up(network: &Network) -> Vec<Expectation> {
     let address = match network.address.value {
         // The session's device and its address are the PPPoE claims'.
         Addressing::Pppoe => return Vec::new(),
-        Addressing::Dhcp => {
-            format!("ip -4 -o address show dev '{name}' scope global | grep -q ' inet '")
-        }
-        // As the kernel writes it, which is the one way the schema takes it,
-        // with the space after it, so that 10.0.0.1/2 cannot pass on
-        // 10.0.0.1/24.
-        Addressing::Fixed(address) => {
-            format!("ip -4 -o address show dev '{name}' | grep -qF ' inet {address} '")
-        }
+        Addressing::Dhcp => Addressed::Global,
+        // As the kernel says it, which is the one way the schema takes it:
+        // 10.0.0.1/2 is not 10.0.0.1/24.
+        Addressing::Fixed(address) => Addressed::Exactly(address.to_string()),
     };
     vec![Expectation {
         breaker: Breaker::Commands {
@@ -437,12 +433,10 @@ fn up(network: &Network) -> Vec<Expectation> {
         id: format!("networks:up/{name}"),
         level: Level::Three,
         origin: Origin::placed("networks.address", &network.address),
-        check: Check::CommandSucceeds {
-            argv: vec![
-                "sh".to_owned(),
-                "-c".to_owned(),
-                format!("ip -o link show dev '{name}' | grep -q LOWER_UP && {address}"),
-            ],
+        check: Check::LinkHeld {
+            interface: name.clone(),
+            layer: LinkLayer::Carrier,
+            address,
         },
     }]
 }
@@ -595,12 +589,15 @@ fn role_claims(config: &Config, network: &Network) -> Vec<Expectation> {
         // evidence, and the breaker could not make one (stage 3 at
         // 0ee0371e, where it held while broken on a machine booted with no
         // network device, Kea skipped by its conditions). Not on a network
-        // joined over PPPoE, and nothing need claim it there: its link is a
-        // point-to-point one, its far end the provider's, where no DHCP is
-        // served or asked for -- Kea finds no address of its own to serve
-        // from there, so no server can, and the breaker could not make it,
-        // and the claim held while broken (the flagship's effect run of
-        // 2026-12-25).
+        // that dials PPPoE: its interface is the session's, a
+        // point-to-point link, whose address the kernel names the peer's
+        // (IFA_ADDRESS, `linux/if_addr.h`), and Kea takes that for its own
+        // -- told to serve there, it cannot bind its socket to the peer's
+        // address and opens none (`DHCPSRV_OPEN_SOCKET_FAIL ... failed to
+        // bind fallback socket to address <the peer>`, the flagship's
+        // effect run of 2026-12-26). No Kea can serve that link, so no
+        // socket of Kea's on it is no evidence, and the breaker could break
+        // nothing: a claim that held while broken in every run.
         (Role::Consumer, Some(served)) if network.pppoe.is_none() => vec![Expectation {
             // The network among the interfaces the first served network's Kea
             // serves after all -- the edit held to the line it makes -- and
@@ -610,20 +607,8 @@ fn role_claims(config: &Config, network: &Network) -> Vec<Expectation> {
             id: format!("networks:serves_nothing/{name}"),
             level: Level::Three,
             origin,
-            // A yes or no, which a pipeline that ends in a failing grep
-            // cannot give as an output: awk's exit says whether Kea serves
-            // at all, and on the network's interface not.
-            check: Check::CommandSucceeds {
-                argv: vec![
-                    "sh".to_owned(),
-                    "-c".to_owned(),
-                    format!(
-                        "ip -o link show dev '{name}' > /dev/null && ss -H -0 -p | awk \
-                         '/\"kea-dhcp4\"/ {{ serving = 1; for (i = 1; i <= NF; i++) if ($i == \
-                         \"*:{name}\") found = 1 }} END {{ if (!serving) print \"Kea serves on \
-                         no interface\"; exit !serving || found }}'"
-                    ),
-                ],
+            check: Check::KeaServesNot {
+                interface: name.clone(),
             },
         }],
         (Role::Consumer, _) => Vec::new(),
@@ -811,15 +796,10 @@ fn session(config: &Config, network: &Network) -> Vec<Expectation> {
         id: format!("networks:pppoe_session/{name}"),
         level: Level::Three,
         origin: origin.clone(),
-        check: Check::CommandSucceeds {
-            argv: vec![
-                "sh".to_owned(),
-                "-c".to_owned(),
-                format!(
-                    "ip -o link show dev '{name}' | grep -q 'link/ppp' && \
-                     ip -4 -o address show dev '{name}' scope global | grep -q ' inet '"
-                ),
-            ],
+        check: Check::LinkHeld {
+            interface: name.clone(),
+            layer: LinkLayer::Session,
+            address: Addressed::Global,
         },
     }];
     // Tagged or not, as the binding says: in the configuration, or in the
@@ -850,15 +830,10 @@ fn session(config: &Config, network: &Network) -> Vec<Expectation> {
             id: format!("networks:pppoe_runs_over/{name}"),
             level: Level::Three,
             origin,
-            check: Check::CommandSucceeds {
-                argv: vec![
-                    "sh".to_owned(),
-                    "-c".to_owned(),
-                    format!(
-                        "ip -o link show dev '{over}' | grep -q LOWER_UP && \
-                         ! ip -o address show dev '{over}' | grep -q inet"
-                    ),
-                ],
+            check: Check::LinkHeld {
+                interface: over,
+                layer: LinkLayer::Carrier,
+                address: Addressed::Nothing,
             },
         });
     }
@@ -1012,12 +987,13 @@ fn way_out(config: &Config, network: &Network) -> Vec<Expectation> {
         // cannot pass on `wan_lte`.
         // Through the provider's router, where a fixed address names it
         // (Q-275).
-        check: Check::CommandOutputContains {
-            argv: vec!["ip".to_owned(), "route".to_owned(), "get".to_owned(), away],
-            needle: match &network.gateway {
-                Some(gateway) => format!(" via {} dev {} ", gateway.value, network.name.value),
-                None => format!(" dev {} ", network.name.value),
-            },
+        check: Check::RouteTaken {
+            destination: away,
+            interface: network.name.value.clone(),
+            gateway: network
+                .gateway
+                .as_ref()
+                .map(|gateway| gateway.value.clone()),
         },
     });
     out
@@ -1072,17 +1048,15 @@ fn ordered(config: &Config, network: &Network) -> Vec<Expectation> {
             },
         },
         Expectation {
-            breaker: super::reassigned(
-                &format!("net/ipv4/conf/{name}/ignore_routes_with_linkdown"),
-                "1",
-            ),
+            breaker: Breaker::OfItsKind,
             id: format!("networks:linkdown_ignored/{name}"),
             level: Level::Two,
             origin,
-            check: Check::FileEquals {
-                path: format!("/proc/sys/net/ipv4/conf/{name}/ignore_routes_with_linkdown"),
-                content: "1".to_owned(),
-            },
+            // By its path: a network's interface may hold a dot.
+            check: super::kernel_setting(
+                &format!("net/ipv4/conf/{name}/ignore_routes_with_linkdown"),
+                "1",
+            ),
         },
     ]
 }

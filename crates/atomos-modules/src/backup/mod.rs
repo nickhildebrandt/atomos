@@ -1241,6 +1241,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-BACKUP-8. Technique: partition. Oracle: specification.
     #[test]
     fn a_restore_order_said_otherwise_than_the_build_reads_one_is_refused() {
         let step = a_machine_s_step(Some(("data", "restore data 20261215T103000Z newest")));

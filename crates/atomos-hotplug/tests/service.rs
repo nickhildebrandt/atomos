@@ -655,18 +655,14 @@ fn device(machine: &Machine, port: &str) -> std::path::PathBuf {
 /// goes on to every other device.
 #[test]
 fn what_the_kernel_refuses_is_passed_by_and_said() {
-    use std::os::unix::fs::PermissionsExt as _;
     let machine = Machine::new();
     machine.plug("1-1", KEYBOARD, false);
     machine.plug("1-2", STICK, false);
     machine.plug("1-3", KEYBOARD, false);
     machine.plug("1-4", KEYBOARD, false);
     std::fs::remove_file(device(&machine, "1-1").join("descriptors")).expect("removed");
-    std::fs::set_permissions(
-        device(&machine, "1-2").join("authorized"),
-        std::fs::Permissions::from_mode(0o400),
-    )
-    .expect("read-only");
+    atomos_testkit::mode::set(device(&machine, "1-2").join("authorized"), 0o400)
+        .expect("read-only");
     std::fs::remove_file(device(&machine, "1-3").join("1-3:1.0/modalias")).expect("removed");
     let (mut service, _) = started(&machine);
     let said = rounds(&mut service, State::Present);
@@ -703,7 +699,6 @@ fn what_the_kernel_refuses_is_passed_by_and_said() {
 /// start after, a refusal being kept for the boot.
 #[test]
 fn a_mark_that_cannot_be_removed_refuses_its_device_at_the_next_start() {
-    use std::os::unix::fs::PermissionsExt as _;
     let machine = Machine::new();
     machine.plug("1-1", KEYBOARD, false);
     let (mut service, _) = started(&machine);
@@ -717,14 +712,13 @@ fn a_mark_that_cannot_be_removed_refuses_its_device_at_the_next_start() {
             // Asked again before the admission, with the mark written: the
             // marks' directory can no longer be written, so it stays.
             if asked.get() == 2 {
-                std::fs::set_permissions(&marks, std::fs::Permissions::from_mode(0o500))
-                    .expect("read-only");
+                atomos_testkit::mode::set(&marks, 0o500).expect("read-only");
             }
             State::Present
         },
         &mut journal,
     );
-    std::fs::set_permissions(&marks, std::fs::Permissions::from_mode(0o700)).expect("writable");
+    atomos_testkit::mode::set(&marks, 0o700).expect("writable");
     let said = String::from_utf8(journal).expect("text");
     assert!(
         said.contains("<3>atomos-hotplug: the mark of the USB device 1-1 cannot be removed, so it is refused once the service starts again: "),
@@ -885,4 +879,42 @@ proptest::proptest! {
             }
         }
     }
+}
+
+/// Verifies: REQ-PERIPHERAL-14, decision 0310 ("What opens the gates"). Technique:
+/// state-transition -- every gate from held to open by a confined process, and by one the kernel
+/// would not confine. Oracle: the decision: every device admitted, said as critical; a confinement
+/// refused said, the gates opened all the same.
+#[test]
+fn opening_confined_admits_every_device_and_unconfined_says_so_first() {
+    let machine = Machine::new();
+    machine.plug("1-2", STICK, false);
+    let (sys, runtime) = (machine.sys(), machine.runtime());
+    // No runtime directory: `open` only reads it, and confines itself all the same.
+    let (opened, said) = std::thread::spawn(move || {
+        let mut journal = Vec::new();
+        let opened = atomos_hotplug::opening::opened(&sys, &runtime, &mut journal);
+        (opened, String::from_utf8(journal).expect("text"))
+    })
+    .join()
+    .expect("the thread ended");
+    assert!(opened);
+    assert!(said.starts_with("<2>"), "{said}");
+    assert_eq!(machine.switch("1-2", "1-2:1.0"), "1");
+    std::fs::remove_file(machine.sys().join("bus/usb/drivers_probe")).expect("no probe");
+    let (sys, runtime) = (machine.sys(), machine.runtime());
+    let said = std::thread::spawn(move || {
+        let mut journal = Vec::new();
+        atomos_hotplug::opening::opened(&sys, &runtime, &mut journal);
+        String::from_utf8(journal).expect("text")
+    })
+    .join()
+    .expect("the thread ended");
+    assert!(
+        said.starts_with(
+            "<3>atomos-hotplug: it runs unconfined, its writes bounded by its unit alone: "
+        ),
+        "{said}"
+    );
+    assert!(said.contains("\n<2>atomos-hotplug: "), "{said}");
 }

@@ -40,6 +40,14 @@ name = "machine_unique"
 required-features = ["network"]
 
 [[test]]
+# A whole build of a machine with nothing of its own, whose image carries no
+# procps: both halves in one binary, as the apt test.
+harness = false
+name = "hardening_built"
+# Debian's packages come from a mirror.
+required-features = ["network"]
+
+[[test]]
 # Both halves in one binary, as the apt test: OpenZFS built for real in the
 # sandbox, against Debian's headers and OpenZFS's own release.
 harness = false
@@ -151,6 +159,10 @@ atomos-peer = { workspace = true }
 # described in, the baseline and the compiler of its walls, which the unit
 # writer puts in the unit.
 atomos-program-manifest = { workspace = true }
+# The print service (decision 0249): the threads it may run and the path
+# its socket serves at -- one place, the program's own, as the scan
+# service's are.
+atomos-printd = { workspace = true }
 # atomos's own programs, each where its role puts it, from the one
 # table derived from the workspace's manifests (decision 0264).
 atomos-programs = { workspace = true }
@@ -175,9 +187,9 @@ atomos-scand = { workspace = true }
 atomos-signer = { workspace = true }
 atomos-template = { workspace = true }
 # The time service's file, written by the writer its program reads it with,
-# and the places its units name -- its socket, its status, the lists it
-# reads: one format and one set of places between the module and the
-# program (decision 0207), as the telemetry module's are with its shipper.
+# and the places its units name -- its socket, the lists it reads: one
+# format and one set of places between the module and the program
+# (decision 0207), as the telemetry module's are with its shipper.
 atomos-time = { workspace = true }
 # Unbound's control socket, which the resolver's configuration names and the
 # threat feeds' loader tells it over: one place, as the ingress module's
@@ -229,15 +241,16 @@ atomos-http = { workspace = true }
 # the ESP's places, which the updates and keyring modules write for: the two
 # held together, as the dyndns module's are.
 atomos-init = { workspace = true }
-# The libraries the keyring is linked against, which the keyring module's
-# oracle asks Debian about: held in one place with the program's own test.
-atomos-keyring = { workspace = true }
 # The network test fetches what a build gives its package steps (§15.5) the
 # way a build does: through the archive client.
 atomos-oci = { workspace = true }
+# A Secure Boot signer's certificate as its profile makes it (decision
+# 0346).
+atomos-pki = { workspace = true }
 # The program that writes the ARC's most of the share the storage module
-# carries, whose own reader and parameter are what the module writes: the
-# two held together, as the dyndns module's are.
+# carries, and the host ID to the file the module lays, whose own reader,
+# parameter and file are what the module writes: the two held together, as
+# the dyndns module's are.
 atomos-pools = { workspace = true }
 # The line's systemd recipe, whose build's sysusers.d(5) files layer zero
 # lays the accounts from that the account module takes over (decision 0026
@@ -263,10 +276,6 @@ atomos-update = { workspace = true }
 # over every mix of links that were there and links an install made.
 proptest = { workspace = true }
 serde_json = { workspace = true }
-# The derivation's source, read as Rust for the strings it writes claims'
-# ids with: the module contract's reverse check, exact where a text search
-# misses ids in helpers and macros (decision 0007).
-syn = { features = ["full", "parsing", "visit"], workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052).
 tempfile = { workspace = true }

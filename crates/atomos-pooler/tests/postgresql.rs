@@ -590,9 +590,7 @@ fn postgresql_bounds_each_message_as_the_pooler_does() {
         drop(connection);
         // PostgreSQL logs the refusal (COMMERROR) and tells the client
         // nothing of it.
-        server
-            .logs()
-            .contains(&format!("[{process}] LOG:  invalid message length"))
+        server.said_before_its_end(&process, "LOG:  invalid message length")
     };
     for tag in *b"QPBFd" {
         assert!(

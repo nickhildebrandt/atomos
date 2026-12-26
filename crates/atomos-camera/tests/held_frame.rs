@@ -100,7 +100,7 @@ fn a_frame_held_across_a_turn_of_the_ring_keeps_its_bytes() {
     pipeline
         .set_state(gstreamer::State::Playing)
         .unwrap_or_else(|error| panic!("the camera streams: {}", atomos_error::said(&error)));
-    let came = finished.recv_timeout(Timeout::Start.duration());
+    let came = atomos_testkit::waited::received(&finished, Timeout::Start);
     if let Some(probe) = probe {
         pad.remove_probe(probe);
     }

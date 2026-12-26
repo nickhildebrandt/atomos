@@ -424,7 +424,6 @@ fn digest(files: &BTreeMap<String, (u32, Vec<u8>)>) -> [u8; 32] {
 
 #[cfg(test)]
 mod tests {
-    use std::os::unix::fs::PermissionsExt as _;
 
     use atomos_syscall_process::replacement::{Existing, Name, moved};
 
@@ -451,7 +450,6 @@ mod tests {
             ("crates/a/src/main.rs", "fn main() {}\n"),
             ("crates/a/.hidden", "left out\n"),
             ("crates/.git/HEAD", "left out\n"),
-            ("crates/a/tests/run.sh", "#!/bin/sh\n"),
             ("tools/b/src/lib.rs", "left out: no member's folder\n"),
             ("docs/a.md", "left out\n"),
         ] {
@@ -459,11 +457,9 @@ mod tests {
             std::fs::create_dir_all(path.parent().expect("a folder")).expect("its folder");
             std::fs::write(&path, bytes).expect("written");
         }
-        std::fs::set_permissions(
-            at.join("crates/a/tests/run.sh"),
-            std::fs::Permissions::from_mode(0o750),
-        )
-        .expect("executable");
+        // A program, written by a process of its own (§5d rule 36).
+        std::fs::create_dir_all(at.join("crates/a/tests")).expect("its folder");
+        atomos_testkit::executable::write(at.join("crates/a/tests/run.sh"), "#!/bin/sh\n", 0o750);
     }
 
     #[test]
@@ -583,6 +579,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-BUILD-5. Technique: decision-table. Oracle: specification.
     #[test]
     fn a_build_with_no_clean_revision_stated_is_refused_unless_allowed() {
         let directory = tempfile::TempDir::new().expect("a directory");
@@ -687,20 +684,17 @@ mod tests {
         let directory = tempfile::TempDir::new().expect("a directory");
         made(directory.path());
         let closed = directory.path().join("crates/a/src");
-        std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o000)).expect("closed");
+        atomos_testkit::mode::set(&closed, 0o000).expect("closed");
         let refused = of(directory.path(), None, Uncommitted::Allowed);
-        std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o755))
-            .expect("open again, to be removed");
+        atomos_testkit::mode::set(&closed, 0o755).expect("open again, to be removed");
         let Err(Error::Workspace { path, .. }) = refused else {
             panic!("an unreadable folder is refused");
         };
         assert_eq!(path, closed);
         let unreadable = directory.path().join("crates/a/Cargo.toml");
-        std::fs::set_permissions(&unreadable, std::fs::Permissions::from_mode(0o000))
-            .expect("closed");
+        atomos_testkit::mode::set(&unreadable, 0o000).expect("closed");
         let refused = of(directory.path(), None, Uncommitted::Allowed);
-        std::fs::set_permissions(&unreadable, std::fs::Permissions::from_mode(0o644))
-            .expect("open again");
+        atomos_testkit::mode::set(&unreadable, 0o644).expect("open again");
         let Err(Error::Workspace { path, .. }) = refused else {
             panic!("an unreadable file is refused");
         };

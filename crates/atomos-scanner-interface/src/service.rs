@@ -262,6 +262,8 @@ impl Stopper {
     /// Ends the scan: the service tells the scanner to stop, and the scan
     /// ends with [`Refusal::Cancelled`].
     pub fn stop(&self) {
+        // Ordering: Release -- pairs with the Acquire load in `Stopper::stopped`; only the
+        // flag's own value is read there, it publishes no other data.
         self.stopped.store(true, Ordering::Release);
         // A connection already shut down, or ended by the service, has
         // nothing more to stop.
@@ -271,6 +273,8 @@ impl Stopper {
     /// Whether the scan was stopped.
     #[must_use]
     pub fn stopped(&self) -> bool {
+        // Ordering: Acquire -- pairs with the Release store in `Stopper::stop`; only the
+        // flag's own value is read, it publishes no other data.
         self.stopped.load(Ordering::Acquire)
     }
 }

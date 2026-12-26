@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! `atomos-time serve [RECORD]`: the time service's fourth process, the
+//! `atomos-time serve [INTERFACE]`: the time service's fourth process, the
 //! network's NTS and NTP server (decision 0207, roadmap M5.155). It keeps
-//! no clock: it answers with the clock `synchronise` keeps, as the status
-//! record says it ([`atomos_time_record`], `/run/atomos-time/status`, or
-//! `RECORD`).
+//! no clock: it answers with the clock `synchronise` keeps, as the time
+//! service's interface says it ([`atomos_time_interface`], at
+//! `/run/atomos-time/de.ts13.atomos.Time`, or `INTERFACE`).
 //!
 //! - Its sockets are systemd's (`LISTEN_FDS`), never bound here: a datagram
 //!   socket of port 123 and a stream socket of port 4460 for each address
@@ -27,12 +27,17 @@
 //! - The cookies' master keys are one set ([`KeySet`]), in memory alone,
 //!   shared by every thread and turned over by the main thread every
 //!   [`ROTATED_EVERY`].
-//! - The record is read again at most every [`READ_EVERY`], where its file
-//!   changed. A record missing, unreadable, unsynchronised, older than
-//!   [`STALE_AFTER`], dated more than [`AHEAD_AT_MOST`] ahead of the clock,
-//!   or of a root distance beyond [`MAXDIST`] is answered
-//!   with the leap indicator's alarm and stratum nought, so that no client
-//!   takes the time.
+//! - What the time service says is followed by a thread of its own
+//!   ([`following`]), which watches the interface (`Watch`) and is told
+//!   each change as the synchroniser publishes it; every socket's thread
+//!   reads the newest. A service started again is watched again at once;
+//!   one that cannot be reached is asked again when a request finds
+//!   nothing to answer with, at most every [`READ_EVERY`] -- never on a
+//!   timer. Nothing said, a clock not synchronised, a synchronisation
+//!   older than [`STALE_AFTER`], dated more than [`AHEAD_AT_MOST`] ahead of
+//!   the clock, or of a root distance beyond [`MAXDIST`] is answered with
+//!   the leap indicator's alarm and stratum nought, so that no client takes
+//!   the time.
 //!
 //! The firewall's limits per source are the one rate limit (decision 0207):
 //! the server bounds the key exchanges at once, and drops what is no
@@ -40,35 +45,36 @@
 //! every [`SAID_EVERY`], with the count of those passed over.
 
 use std::collections::HashMap;
+use std::convert::Infallible;
 use std::fmt::Display;
 use std::io::{Read, Write};
 use std::net::{IpAddr, SocketAddr, TcpListener, TcpStream, UdpSocket};
 use std::os::fd::OwnedFd;
-use std::os::unix::fs::MetadataExt as _;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::ExitCode;
-use std::sync::mpsc::{RecvTimeoutError, Sender, channel};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, SyncSender, channel, sync_channel};
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Duration, Instant};
 
 use atomos_cryptography::tls::{self, NtsServer, Stream, Uninterrupted};
 use atomos_error::said;
 use atomos_journal::Priority;
 use atomos_ntp::identifiers::ReferenceId;
 use atomos_ntp::key_exchange;
-use atomos_ntp::packet::{Answer, NtpLeapIndicator};
+use atomos_ntp::packet::{Answer, LeapIndicator};
 use atomos_ntp::server::cookie::{self, KeySet, ROTATED_EVERY, SessionKeys};
 use atomos_ntp::server::key_exchange::{self as served, COOKIES, Request};
 use atomos_ntp::server::request::{self, Reply};
-use atomos_ntp::time::{NtpDuration, NtpTimestamp};
+use atomos_ntp::time::{SignedDuration, Timestamp};
 use atomos_secret::credential;
 use atomos_syscall::io::retry_on_intr;
 use atomos_syscall::net::{AddressFamily, RecvFlags, SocketType, recvmsg, sockopt};
 use atomos_syscall::time::{ClockId, Timespec, clock_gettime};
 use atomos_syscall_process::Errno;
-use atomos_time_record::{LeapSecond, Status};
+use atomos_time_interface::client::{self, Client};
+use atomos_time_interface::{LeapSecond, Standing, Synchronisation};
 
-use crate::program::{self, say};
+use crate::program::{ANSWERED_WITHIN, say};
 use crate::synchronise::{LAST_RETRY, timestamp};
 
 /// The certificate's file among systemd's credentials: the server's own,
@@ -95,35 +101,37 @@ pub const PER_PEER: usize = 4;
 /// round trips.
 pub const EXCHANGED_WITHIN: Duration = Duration::from_secs(10);
 
-/// How often the status record is looked at again at most.
+/// How often a time service that cannot be reached is asked again at
+/// most, as requests come that find nothing to answer with.
 pub const READ_EVERY: Duration = Duration::from_secs(1);
 
-/// How old a record may be and still be served: twice the longest
-/// `synchronise` waits between two records ([`LAST_RETRY`]), so that a live
-/// synchroniser is never taken for a dead one, while one that died is
+/// How old a synchronisation may be and still be served: twice the longest
+/// `synchronise` waits between two rounds ([`LAST_RETRY`]), each of which
+/// publishes a new one of a synchronised clock, so that a live
+/// synchroniser is never taken for a dead one, while one that hangs is
 /// found within 35 minutes -- the root dispersion said meanwhile grew by
 /// [`PHI`] for every second of it, 31 ms at the most.
 pub const STALE_AFTER: Duration = Duration::from_secs(2 * LAST_RETRY.as_secs());
 
-/// How far ahead of now a record's moment may lie and still be served. A
-/// record is dated by the clock it is read against, so it lies ahead only
-/// where that clock was set back after it was written: by a correction of
-/// some hundred milliseconds, which the next record dates anew, or by more
-/// -- a clock set back an hour -- where the record says nothing of now and,
-/// were it served, would never grow older than [`STALE_AFTER`].
+/// How far ahead of now a synchronisation's moment may lie and still be
+/// served. It is dated by the clock it is read against, so it lies ahead
+/// only where that clock was set back after it was taken: by a correction
+/// of some hundred milliseconds, which the next dates anew, or by more --
+/// a clock set back an hour -- where it says nothing of now and, were it
+/// served, would never grow older than [`STALE_AFTER`].
 pub const AHEAD_AT_MOST: Duration = Duration::from_secs(1);
 
 /// RFC 5905's frequency tolerance, PHI: 15 parts per million, by which the
-/// root dispersion grows each second after the record's moment -- as the
-/// synchroniser grows it from its estimate to the record
+/// root dispersion grows each second after the synchronisation's moment --
+/// as the synchroniser grows it from its estimate to what it publishes
 /// ([`atomos_ntp::system::PHI`]).
 pub const PHI: Duration = atomos_ntp::system::PHI;
 
 /// The root distance -- half the root delay and the root dispersion -- past
 /// which a clock is no clock to follow: RFC 5905's MAXDIST, 1 s (section
 /// 7.2), the bound its clients select under, and the maximum error under
-/// which `atomos-time wait` calls the clock set. A record of a clock
-/// further off is answered with the alarm.
+/// which `atomos-time wait` calls the clock set. A clock further off is
+/// answered with the alarm.
 pub const MAXDIST: Duration = Duration::from_secs(1);
 
 /// How long the cookies' keys are left before a turn that made no key is
@@ -250,8 +258,9 @@ pub enum Kind {
     Unaccepted,
     /// An answer that could not be sent.
     Unsent,
-    /// The status record could not be read.
-    Unrecorded,
+    /// The time service said nothing of the clock: it could not be reached,
+    /// or ended its watch.
+    Unsaid,
     /// The cookies' keys could not be turned over.
     Unrotated,
 }
@@ -267,7 +276,7 @@ impl Kind {
             | Self::Threadless
             | Self::Unaccepted
             | Self::Unsent
-            | Self::Unrecorded
+            | Self::Unsaid
             | Self::Unrotated => Priority::Warning,
         }
     }
@@ -411,7 +420,7 @@ pub fn credentialed(directory: Option<&Path>) -> Result<NtsServer, Error> {
 }
 
 /// `atomos-time serve`: the sockets `handed` sorted and served with the
-/// time the record at `record` says, the key exchange's TLS under the
+/// time the time service at `interface` says, the key exchange's TLS under the
 /// credentials in `credentials` where a stream socket was handed -- until a
 /// socket fails, which ends it with a failure for systemd to start it again.
 ///
@@ -427,7 +436,7 @@ pub fn credentialed(directory: Option<&Path>) -> Result<NtsServer, Error> {
 pub fn run(
     handed: Result<Vec<OwnedFd>, Error>,
     credentials: Option<&Path>,
-    record: &Path,
+    interface: &Path,
     journal: &Arc<Journal>,
 ) -> ExitCode {
     let ready = handed.and_then(sorted).and_then(|sockets| {
@@ -439,7 +448,7 @@ pub fn run(
         Ok((sockets, server, KeySet::new(Instant::now(), ROTATED_EVERY)?))
     });
     match ready {
-        Ok((sockets, server, keys)) => serve(sockets, server, keys, record, journal),
+        Ok((sockets, server, keys)) => serve(sockets, server, keys, interface, journal),
         Err(error) => {
             journal.say(Priority::Error, said(&error));
             ExitCode::FAILURE
@@ -447,20 +456,36 @@ pub fn run(
     }
 }
 
-/// `sockets` served with the time the record at `record` says, the key
+/// `sockets` served with the time the time service at `interface` says
+/// ([`following`]), the key
 /// exchange's under `server` -- the stream sockets are its, and closed
 /// where there is none --, the cookies sealed under `keys`, which are
 /// turned over as they fall due ([`ROTATED_EVERY`] on a machine): until a
 /// socket's thread ends, which ends it, said, with a failure for systemd
 /// to start it again.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the time server says the addresses its sockets got, and waits for its end until its next key is due -- a product's own sockets and bound, no test's (CONTRIBUTING.md §5d rules 35 and 37)"
+)]
 pub fn serve(
     sockets: Sockets,
     server: Option<NtsServer>,
     keys: KeySet,
-    record: &Path,
+    interface: &Path,
     journal: &Arc<Journal>,
 ) -> ExitCode {
     let keys = Arc::new(RwLock::new(keys));
+    let newest: Arc<RwLock<Option<Synchronisation>>> = Arc::default();
+    // One ask at a time waits for the follower: a request finds it asked.
+    let (ask, asked) = sync_channel(1);
+    {
+        let (interface, newest, journal) = (
+            interface.to_owned(),
+            Arc::clone(&newest),
+            Arc::clone(journal),
+        );
+        std::thread::spawn(move || following(&interface, &newest, &asked, &journal));
+    }
     let precision = precision();
     let exchanges = server.map(|server| Exchanges {
         server: Arc::new(server),
@@ -481,10 +506,10 @@ pub fn serve(
             format_args!("answering NTP at {address}, {how}"),
         );
         let (keys, journal, ended) = (Arc::clone(&keys), Arc::clone(journal), ended.clone());
-        let mut record = Recorded::new(record);
+        let mut followed = Followed::new(Arc::clone(&newest), ask.clone());
         std::thread::spawn(move || {
             let why = loop {
-                if let Err(why) = answered(&socket, &keys, &mut record, precision, &journal) {
+                if let Err(why) = answered(&socket, &keys, &mut followed, precision, &journal) {
                     break why;
                 }
             };
@@ -511,9 +536,9 @@ pub fn serve(
     journal.say(
         Priority::Info,
         format_args!(
-            "serving the time {} records, its precision 2^{precision} s; cookies sealed under \
-             key {newest}",
-            record.display()
+            "serving the time the time service at {} says, its precision 2^{precision} s; \
+             cookies sealed under key {newest}",
+            interface.display()
         ),
     );
     let mut due = keys.read().unwrap_or_else(PoisonError::into_inner).due();
@@ -606,7 +631,7 @@ const fn unix(time: Timespec) -> i64 {
 }
 
 /// `nanoseconds` since 1970, as NTP counts them.
-fn ntp(nanoseconds: i64) -> NtpTimestamp {
+fn ntp(nanoseconds: i64) -> Timestamp {
     timestamp(Timespec {
         tv_sec: nanoseconds.div_euclid(NANOSECONDS),
         tv_nsec: nanoseconds.rem_euclid(NANOSECONDS),
@@ -614,25 +639,25 @@ fn ntp(nanoseconds: i64) -> NtpTimestamp {
 }
 
 /// `nanoseconds` as NTP's duration: nought for less.
-fn duration(nanoseconds: i64) -> NtpDuration {
-    NtpDuration::from_system_duration(Duration::from_nanos(
+fn duration(nanoseconds: i64) -> SignedDuration {
+    SignedDuration::from_system_duration(Duration::from_nanos(
         u64::try_from(nanoseconds).unwrap_or(0),
     ))
 }
 
-/// What a server of the clock `status` records says at `now`, nanoseconds
+/// What a server of the clock `status` says at `now`, nanoseconds
 /// since 1970, its clock's `precision` (RFC 5905 section 7.3), the receive
 /// and transmit timestamps left for the caller. A clock that keeps time --
 /// synchronised, below stratum 16, its root delay and dispersion known,
-/// recorded no longer than [`STALE_AFTER`] ago and no further than
+/// taken no longer than [`STALE_AFTER`] ago and no further than
 /// [`AHEAD_AT_MOST`] ahead, and its root distance at `now` within
-/// [`MAXDIST`] -- is said as the record says it, its root dispersion grown
-/// by [`PHI`] for each second since (a record a little ahead of `now`, as a
-/// clock set back by a correction finds one, by none).
+/// [`MAXDIST`] -- is said as the service says it, its root dispersion
+/// grown by [`PHI`] for each second since (one a little ahead of `now`, as
+/// a clock set back by a correction finds it, by none).
 /// Any other is the alarm: leap indicator 3, stratum nought -- sixteen,
 /// unsynchronised, as the wire writes it -- and the reference `INIT`.
 #[must_use]
-pub fn answer_of(status: Option<&Status>, now: i64, precision: i8) -> Answer {
+pub fn answer_of(status: Option<&Synchronisation>, now: i64, precision: i8) -> Answer {
     let stale = i64::try_from(STALE_AFTER.as_nanos()).unwrap_or(i64::MAX);
     let ahead = i64::try_from(AHEAD_AT_MOST.as_nanos()).unwrap_or(0);
     let farthest = i64::try_from(MAXDIST.as_nanos()).unwrap_or(i64::MAX);
@@ -644,7 +669,7 @@ pub fn answer_of(status: Option<&Status>, now: i64, precision: i8) -> Answer {
         let dispersion =
             root_dispersion.saturating_add(since.max(0).saturating_mul(phi) / NANOSECONDS);
         let distance = (root_delay / 2).saturating_add(dispersion);
-        (status.synchronised
+        (status.standing == Standing::Synchronised
             && status.stratum < 16
             && (-ahead..=stale).contains(&since)
             && distance <= farthest)
@@ -652,22 +677,22 @@ pub fn answer_of(status: Option<&Status>, now: i64, precision: i8) -> Answer {
     });
     let Some((status, root_delay, root_dispersion, updated)) = keeping else {
         return Answer {
-            leap: NtpLeapIndicator::Unsynchronised,
+            leap: LeapIndicator::Unsynchronised,
             stratum: 0,
             precision,
-            root_delay: NtpDuration::ZERO,
-            root_dispersion: NtpDuration::ZERO,
+            root_delay: SignedDuration::ZERO,
+            root_dispersion: SignedDuration::ZERO,
             reference_id: ReferenceId::KISS_INIT,
-            reference_timestamp: NtpTimestamp::default(),
-            receive: NtpTimestamp::default(),
-            transmit: NtpTimestamp::default(),
+            reference_timestamp: Timestamp::default(),
+            receive: Timestamp::default(),
+            transmit: Timestamp::default(),
         };
     };
     Answer {
         leap: match status.leap {
-            LeapSecond::None => NtpLeapIndicator::NoWarning,
-            LeapSecond::Insert => NtpLeapIndicator::Leap61,
-            LeapSecond::Delete => NtpLeapIndicator::Leap59,
+            LeapSecond::None => LeapIndicator::NoWarning,
+            LeapSecond::Insert => LeapIndicator::Leap61,
+            LeapSecond::Delete => LeapIndicator::Leap59,
         },
         stratum: status.stratum,
         precision,
@@ -675,72 +700,113 @@ pub fn answer_of(status: Option<&Status>, now: i64, precision: i8) -> Answer {
         root_dispersion: duration(root_dispersion),
         reference_id: ReferenceId::from_bytes(status.reference.to_be_bytes()),
         reference_timestamp: ntp(updated),
-        receive: NtpTimestamp::default(),
-        transmit: NtpTimestamp::default(),
+        receive: Timestamp::default(),
+        transmit: Timestamp::default(),
     }
 }
 
-/// The status record, as a socket's thread last read it.
-#[derive(Debug)]
-struct Recorded {
-    /// Its file.
-    path: PathBuf,
-    /// When it was last looked at.
-    looked: Option<Instant>,
-    /// Its file's modification, inode and length then, where there was
-    /// one: the modification is the kernel's tick of the clock, which a
-    /// file written twice within one may share.
-    seen: Option<(SystemTime, u64, u64)>,
-    /// What it said then, where it said anything.
-    status: Option<Status>,
-}
-
-impl Recorded {
-    /// The record at `path`, not read yet.
-    fn new(path: &Path) -> Self {
-        Self {
-            path: path.to_owned(),
-            looked: None,
-            seen: None,
-            status: None,
-        }
-    }
-
-    /// What it says at `now`: looked at again where [`READ_EVERY`] has
-    /// passed, and read again where its file changed -- written anew and
-    /// renamed over it -- or is gone.
-    fn at(&mut self, now: Instant, journal: &Journal) -> Option<&Status> {
-        if self
-            .looked
-            .is_none_or(|looked| now.duration_since(looked) >= READ_EVERY)
-        {
-            self.looked = Some(now);
-            let seen = std::fs::metadata(&self.path).ok().and_then(|metadata| {
-                Some((metadata.modified().ok()?, metadata.ino(), metadata.len()))
+/// What the time service says of the clock, followed at `interface` into
+/// `said` for every socket's thread: watched (`Watch`), each change taken
+/// as it comes. A watch the service ended after it answered -- the service
+/// started again -- is made again at once, systemd holding the new
+/// connection until the service answers (socket activation); a service
+/// that cannot be reached, or ends a watch before it answers, is asked
+/// again when a request sends an `asked`, which ends the thread once no
+/// socket's thread is left to send one. Until anything is said, and from
+/// a watch's end until the next says it, nothing is: the alarm.
+pub fn following(
+    interface: &Path,
+    said: &RwLock<Option<Synchronisation>>,
+    asked: &Receiver<()>,
+    journal: &Journal,
+) {
+    loop {
+        let mut answered = false;
+        let ended: Result<Infallible, client::Error> = Client::connect(interface)
+            .and_then(|client| client.watch(ANSWERED_WITHIN))
+            .and_then(|mut watching| {
+                loop {
+                    match watching.next(STALE_AFTER) {
+                        Ok(now) => {
+                            // Taken first: once it is said that it follows,
+                            // every request is answered from what it took.
+                            *said.write().unwrap_or_else(PoisonError::into_inner) = Some(now);
+                            if !std::mem::replace(&mut answered, true) {
+                                journal.say(
+                                    Priority::Info,
+                                    format_args!(
+                                        "following the time service at {}",
+                                        interface.display()
+                                    ),
+                                );
+                            }
+                        }
+                        Err(error) if error.timed_out() => {}
+                        Err(error) => return Err(error),
+                    }
+                }
             });
-            if seen != self.seen || seen.is_none() {
-                self.seen = seen;
-                let path = || self.path.clone();
-                let read = std::fs::read_to_string(&self.path)
-                    .map_err(|source| program::Error::Unread {
-                        path: path(),
-                        source,
-                    })
-                    .and_then(|text| {
-                        Status::read(&text).map_err(|source| program::Error::Status {
-                            path: path(),
-                            source,
-                        })
-                    });
-                self.status = journal.told(Kind::Unrecorded, "answering with the alarm", read);
-            }
+        *said.write().unwrap_or_else(PoisonError::into_inner) = None;
+        journal.told(
+            Kind::Unsaid,
+            format_args!(
+                "the time service at {} said nothing more; answering with the alarm",
+                interface.display()
+            ),
+            ended,
+        );
+        if !answered && asked.recv().is_err() {
+            return;
         }
-        self.status.as_ref()
     }
 }
 
-/// One datagram received on `socket` and answered: with the time the record
-/// says, `precision` the clock's, over NTS under `keys` -- or nothing, where
+/// What the time service says, as a socket's thread reads it: the newest
+/// [`following`] holds, and the way to ask it again.
+#[derive(Debug)]
+struct Followed {
+    /// The newest, where anything is said.
+    said: Arc<RwLock<Option<Synchronisation>>>,
+    /// Where an ask goes.
+    ask: SyncSender<()>,
+    /// When this thread last asked.
+    asked: Option<Instant>,
+}
+
+impl Followed {
+    /// What `said` holds, asked again through `ask`.
+    fn new(said: Arc<RwLock<Option<Synchronisation>>>, ask: SyncSender<()>) -> Self {
+        Self {
+            said,
+            ask,
+            asked: None,
+        }
+    }
+
+    /// What the service says at `now` -- nothing where it said nothing,
+    /// which asks it again where this thread did not in the last
+    /// [`READ_EVERY`].
+    fn at(&mut self, now: Instant) -> Option<Synchronisation> {
+        let said = self
+            .said
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
+        if said.is_none()
+            && self
+                .asked
+                .is_none_or(|asked| now.duration_since(asked) >= READ_EVERY)
+        {
+            self.asked = Some(now);
+            // One ask waiting is enough: a full channel is one asked.
+            let _ = self.ask.try_send(());
+        }
+        said
+    }
+}
+
+/// One datagram received on `socket` and answered: with the time the time
+/// service says, `precision` the clock's, over NTS under `keys` -- or nothing, where
 /// it is no request. Refusals and failures are said.
 ///
 /// # Errors
@@ -749,7 +815,7 @@ impl Recorded {
 fn answered(
     socket: &UdpSocket,
     keys: &RwLock<KeySet>,
-    record: &mut Recorded,
+    followed: &mut Followed,
     precision: i8,
     journal: &Journal,
 ) -> Result<(), Ended> {
@@ -762,7 +828,7 @@ fn answered(
         .ok_or(Ended::Shut)?;
     // The kernel's moment of arrival, which the socket is asked for.
     let receive = ntp(received.time.map_or_else(unix_now, unix));
-    let status = record.at(Instant::now(), journal).cloned();
+    let status = followed.at(Instant::now());
     let keys = keys.read().unwrap_or_else(PoisonError::into_inner);
     let reply = request::read(&buffer[..received.length]).and_then(|asked| {
         // The transmit timestamp as late as it can be: before the seal.
@@ -1082,25 +1148,30 @@ mod tests {
     use std::io::Write;
     use std::net::{IpAddr, Ipv4Addr, TcpListener, TcpStream, UdpSocket};
     use std::os::fd::OwnedFd;
-    use std::os::unix::net::UnixDatagram;
+    use std::os::unix::net::{UnixDatagram, UnixListener};
+    use std::sync::mpsc::sync_channel;
     use std::sync::{Arc, Mutex, PoisonError, RwLock};
     use std::time::{Duration, Instant};
 
     use atomos_cryptography::tls::NtsServer;
     use atomos_journal::Priority;
     use atomos_ntp::identifiers::ReferenceId;
-    use atomos_ntp::packet::NtpLeapIndicator;
+    use atomos_ntp::packet::LeapIndicator;
     use atomos_ntp::server::cookie::{self, KeySet, ROTATED_EVERY, Rotated};
     use atomos_ntp::server::key_exchange as served;
-    use atomos_ntp::time::NtpDuration;
+    use atomos_ntp::time::SignedDuration;
+    use atomos_syscall::event::{PollFd, poll};
+    use atomos_syscall::time::Timespec;
     use atomos_syscall_process::Errno;
-    use atomos_time_record::{LeapSecond, Status};
+    use atomos_testkit::timeout::Timeout;
+    use atomos_time_interface::server::{Product, Server};
+    use atomos_time_interface::{INTERFACE, LeapSecond, Standing, Synchronisation};
 
     use super::{
-        Accepted, Accepting, CERTIFICATE, CONNECTIONS, Crowded, Ended, Error, Exchanges, Journal,
-        KEY, Kind, MAXDIST, NANOSECONDS, PER_PEER, ROTATION_RETRY, Recorded, Refused, SAID_EVERY,
-        Slot, answer_of, asked, credentialed, duration, handed, listening, local, ntp, precision,
-        precision_of, sorted, told, turned,
+        Accepted, Accepting, CERTIFICATE, CONNECTIONS, Crowded, Ended, Error, Exchanges, Followed,
+        Journal, KEY, Kind, MAXDIST, NANOSECONDS, PER_PEER, ROTATION_RETRY, Refused, SAID_EVERY,
+        Slot, answer_of, asked, credentialed, duration, following, handed, listening, local, ntp,
+        precision, precision_of, sorted, told, turned,
     };
 
     /// A writer whose bytes a test reads back.
@@ -1140,29 +1211,28 @@ mod tests {
         (Journal::new(Box::new(shared.clone())), shared)
     }
 
-    /// The moment of the tests' records: 2025-12-22, in nanoseconds since
-    /// 1970.
+    /// The moment of the tests' synchronisations: 2025-12-22, in
+    /// nanoseconds since 1970.
     const UPDATED: i64 = 1_766_400_000 * NANOSECONDS;
 
-    /// A record of a clock of stratum 2 that keeps time, updated at
-    /// [`UPDATED`].
-    fn keeping() -> Status {
-        Status {
-            synchronised: true,
+    /// A synchronised clock of stratum 2, updated at [`UPDATED`].
+    fn keeping() -> Synchronisation {
+        Synchronisation {
+            standing: Standing::Synchronised,
             quorum: 2,
             stratum: 2,
             reference: 0xc000_0201,
             root_delay: Some(12_000_000),
             root_dispersion: Some(3_000_000),
             updated: Some(UPDATED),
-            ..Status::default()
+            ..Synchronisation::default()
         }
     }
 
     #[test]
     fn a_clock_that_keeps_time_is_said_as_its_record_says_with_its_dispersion_grown() {
         let answer = answer_of(Some(&keeping()), UPDATED, -24);
-        assert_eq!(answer.leap, NtpLeapIndicator::NoWarning);
+        assert_eq!(answer.leap, LeapIndicator::NoWarning);
         assert_eq!(answer.stratum, 2);
         assert_eq!(answer.precision, -24);
         assert_eq!(answer.reference_id, ReferenceId::from_bytes([192, 0, 2, 1]));
@@ -1177,10 +1247,10 @@ mod tests {
         let ahead = answer_of(Some(&keeping()), UPDATED - NANOSECONDS / 2, -24);
         assert_eq!(ahead.root_dispersion, duration(3_000_000));
         for (leap, indicator) in [
-            (LeapSecond::Insert, NtpLeapIndicator::Leap61),
-            (LeapSecond::Delete, NtpLeapIndicator::Leap59),
+            (LeapSecond::Insert, LeapIndicator::Leap61),
+            (LeapSecond::Delete, LeapIndicator::Leap59),
         ] {
-            let record = Status { leap, ..keeping() };
+            let record = Synchronisation { leap, ..keeping() };
             assert_eq!(answer_of(Some(&record), UPDATED, -24).leap, indicator);
         }
     }
@@ -1193,47 +1263,47 @@ mod tests {
         assert_eq!(answer_of(Some(&keeping()), UPDATED + stale, -24).stratum, 2);
         for record in [
             None,
-            Some(Status {
-                synchronised: false,
+            Some(Synchronisation {
+                standing: Standing::Holdover,
                 ..keeping()
             }),
-            Some(Status {
+            Some(Synchronisation {
                 stratum: 16,
                 ..keeping()
             }),
-            Some(Status {
+            Some(Synchronisation {
                 root_delay: None,
                 ..keeping()
             }),
-            Some(Status {
+            Some(Synchronisation {
                 root_dispersion: None,
                 ..keeping()
             }),
-            Some(Status {
+            Some(Synchronisation {
                 updated: None,
                 ..keeping()
             }),
         ] {
             let answer = answer_of(record.as_ref(), UPDATED, -24);
-            assert_eq!(answer.leap, NtpLeapIndicator::Unsynchronised, "{record:?}");
+            assert_eq!(answer.leap, LeapIndicator::Unsynchronised, "{record:?}");
             assert_eq!(answer.stratum, 0);
             assert_eq!(answer.reference_id, ReferenceId::KISS_INIT);
-            assert_eq!(answer.root_dispersion, NtpDuration::ZERO);
+            assert_eq!(answer.root_dispersion, SignedDuration::ZERO);
         }
         let old = answer_of(Some(&keeping()), UPDATED + stale + 1, -24);
-        assert_eq!(old.leap, NtpLeapIndicator::Unsynchronised);
+        assert_eq!(old.leap, LeapIndicator::Unsynchronised);
         // A clock whose root distance -- half its root delay and its root
         // dispersion grown to now -- is past 1 s: one slewing back an
         // hour after a pause, its offset in its dispersion.
         assert_eq!(MAXDIST, Duration::from_secs(1));
-        let slewing = Status {
+        let slewing = Synchronisation {
             root_dispersion: Some(3600 * NANOSECONDS),
             ..keeping()
         };
         let alarm = answer_of(Some(&slewing), UPDATED, -24);
-        assert_eq!(alarm.leap, NtpLeapIndicator::Unsynchronised);
+        assert_eq!(alarm.leap, LeapIndicator::Unsynchronised);
         assert_eq!(alarm.stratum, 0);
-        let within = Status {
+        let within = Synchronisation {
             root_delay: Some(NANOSECONDS),
             root_dispersion: Some(NANOSECONDS / 2 - 1000),
             ..keeping()
@@ -1241,8 +1311,8 @@ mod tests {
         assert_eq!(answer_of(Some(&within), UPDATED, -24).stratum, 2);
         // The same a second of PHI later: grown past it.
         let later = answer_of(Some(&within), UPDATED + 100 * NANOSECONDS, -24);
-        assert_eq!(later.leap, NtpLeapIndicator::Unsynchronised);
-        assert_eq!(duration(-1), NtpDuration::ZERO);
+        assert_eq!(later.leap, LeapIndicator::Unsynchronised);
+        assert_eq!(duration(-1), SignedDuration::ZERO);
     }
 
     #[test]
@@ -1256,7 +1326,7 @@ mod tests {
         assert_eq!(answer_of(Some(&keeping()), UPDATED - ahead, -24).stratum, 2);
         for now in [UPDATED - ahead - 1, UPDATED - 3600 * NANOSECONDS] {
             let answer = answer_of(Some(&keeping()), now, -24);
-            assert_eq!(answer.leap, NtpLeapIndicator::Unsynchronised, "{now}");
+            assert_eq!(answer.leap, LeapIndicator::Unsynchronised, "{now}");
             assert_eq!(answer.stratum, 0);
             assert_eq!(answer.reference_id, ReferenceId::KISS_INIT);
         }
@@ -1292,7 +1362,7 @@ mod tests {
             (Kind::Threadless, Priority::Warning),
             (Kind::Unaccepted, Priority::Warning),
             (Kind::Unsent, Priority::Warning),
-            (Kind::Unrecorded, Priority::Warning),
+            (Kind::Unsaid, Priority::Warning),
             (Kind::Unrotated, Priority::Warning),
         ] {
             assert_eq!(kind.priority(), priority, "{kind:?}");
@@ -1385,39 +1455,102 @@ mod tests {
     }
 
     #[test]
-    fn the_record_is_read_again_only_after_a_second_and_where_it_changed() {
-        let directory = tempfile::tempdir().expect("a directory");
-        let path = directory.path().join("status");
-        let (journal, said) = journal();
-        let mut recorded = Recorded::new(&path);
+    fn the_newest_said_is_read_and_nothing_said_asks_again_at_most_every_second() {
+        let said = Arc::new(RwLock::new(None));
+        let (ask, asked) = sync_channel(1);
+        let mut followed = Followed::new(Arc::clone(&said), ask);
         let start = Instant::now();
-        // Missing: none, and said.
-        assert_eq!(recorded.at(start, &journal), None);
+        // Nothing said: none, and asked again.
+        assert_eq!(followed.at(start), None);
+        assert_eq!(asked.try_recv(), Ok(()));
+        // Not asked again within the second.
+        assert_eq!(followed.at(start + Duration::from_millis(500)), None);
+        assert!(asked.try_recv().is_err());
+        assert_eq!(followed.at(start + super::READ_EVERY), None);
+        assert_eq!(asked.try_recv(), Ok(()));
+        // Said: the newest, and nothing asked.
+        *said.write().expect("held") = Some(keeping());
+        assert_eq!(followed.at(start + 3 * super::READ_EVERY), Some(keeping()));
+        assert!(asked.try_recv().is_err());
+    }
+
+    /// `server`'s connections served until `done` holds, within an
+    /// answer's bound.
+    fn served_until(server: &mut Server, done: impl Fn() -> bool) {
+        let deadline = Instant::now() + Timeout::Answer.duration();
+        while !done() {
+            assert!(Instant::now() < deadline, "not done in time");
+            {
+                let watched = server.watched();
+                let mut descriptors: Vec<PollFd<'_>> = watched
+                    .iter()
+                    .map(|(descriptor, events)| PollFd::new(descriptor, *events))
+                    .collect();
+                let a_moment = Timespec {
+                    tv_sec: 0,
+                    tv_nsec: 10_000_000,
+                };
+                poll(&mut descriptors, Some(&a_moment)).expect("waited");
+            }
+            server.served();
+        }
+    }
+
+    /// The interface served at `path`, saying the clock unset.
+    fn interface(path: &std::path::Path) -> Server {
+        let _ = std::fs::remove_file(path);
+        Server::listening(
+            UnixListener::bind(path).expect("bound"),
+            Product {
+                name: "atomos-time",
+                version: "0",
+            },
+            Synchronisation::default(),
+        )
+        .expect("served")
+    }
+
+    #[test]
+    fn the_follower_takes_each_change_says_the_alarm_at_the_end_and_is_asked_back() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let path = directory.path().join(INTERFACE);
+        let mut server = interface(&path);
+        let said: Arc<RwLock<Option<Synchronisation>>> = Arc::default();
+        let (ask, asked) = sync_channel(1);
+        let (journal, heard) = journal();
+        let follower = {
+            let (path, said) = (path.clone(), Arc::clone(&said));
+            std::thread::spawn(move || following(&path, &said, &asked, &journal))
+        };
+        let now = || said.read().expect("held").clone();
+        // Watched: what the service says now, then each change.
+        served_until(&mut server, || now() == Some(Synchronisation::default()));
+        server.publish(keeping());
+        served_until(&mut server, || now() == Some(keeping()));
+        // The service gone, its socket too: nothing said, the alarm, and
+        // said once.
+        drop(server);
+        let deadline = Instant::now() + Timeout::Answer.duration();
+        while now().is_some() || !heard.said().contains("said nothing more") {
+            assert!(Instant::now() < deadline, "{}", heard.said());
+            std::thread::yield_now();
+        }
         assert!(
-            said.said().contains("answering with the alarm: "),
-            "{}",
-            said.said()
-        );
-        atomos_time_record::write(&path, &keeping()).expect("written");
-        // Not looked at again within the second.
-        assert_eq!(
-            recorded.at(start + Duration::from_millis(500), &journal),
-            None
-        );
-        let at = start + super::READ_EVERY;
-        assert_eq!(recorded.at(at, &journal), Some(&keeping()));
-        // A record no longer what it was is read anew; one no record, none
-        // -- said to a journal of its own, the first's having said its kind
-        // within the minute.
-        std::fs::write(&path, "no record\n").expect("written");
-        let later = at + super::READ_EVERY;
-        let (fresh, heard) = self::journal();
-        assert_eq!(recorded.at(later, &fresh), None);
-        assert!(
-            heard.said().contains("is no status record"),
+            heard
+                .said()
+                .contains("said nothing more; answering with the alarm: "),
             "{}",
             heard.said()
         );
+        // Back, and asked by a request: watched again.
+        let mut server = interface(&path);
+        ask.send(()).expect("asked");
+        served_until(&mut server, || now() == Some(Synchronisation::default()));
+        // No socket's thread left to ask: the follower ends with the next
+        // watch's end.
+        drop(ask);
+        drop(server);
+        follower.join().expect("followed");
     }
 
     /// The `last`th address of 10.0.0.0/24.
@@ -1538,7 +1671,8 @@ mod tests {
         let (journal, said) = journal();
         let exchanges = exchanges(journal);
         let listener = TcpListener::bind(("127.0.0.1", 0)).expect("a port of the loopback");
-        let address = listener.local_addr().expect("its address");
+        let bound = atomos_testkit::port::Port::of_listener(&listener).expect("its port");
+        let address = bound.address();
         // One that finds no thread, the address's share, and one more.
         let clients: Vec<TcpStream> = (0..PER_PEER + 2)
             .map(|_| TcpStream::connect(address).expect("connected"))

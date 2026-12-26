@@ -54,7 +54,9 @@ pub(crate) fn every_part_held_within_its_share(
     carried: &[Measured],
     uki: u64,
 ) -> MemoryHeld {
-    every_attack_left_to_its_round(&plain(&machine.said()));
+    // The answers of the start the memory is read on, its last: on its
+    // daemon's line, never the console.
+    every_attack_left_to_its_round(&machine.answered().boots().pop().unwrap_or_default());
     let held = held_by_its_parts(machine, name);
     every_part_within_its_share(&held, name, carried, uki);
     held
@@ -67,7 +69,7 @@ pub(crate) fn every_part_held_within_its_share(
 ///
 /// Where the machine said nothing in time, or could not read a part.
 fn held_by_its_parts(machine: &mut Machine, name: &str) -> MemoryHeld {
-    let said = plain(&machine.told("memory", qemu::memory, Timeout::Scenario.duration()));
+    let said = machine.told("memory", qemu::memory, Timeout::Scenario);
     for line in said.lines() {
         println!("{READ} {name}: {line}");
     }

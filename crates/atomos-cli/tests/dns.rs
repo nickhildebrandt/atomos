@@ -84,7 +84,8 @@ fn a_machine_that_asks_no_resolver_upstream_refuses_nothing_as_a_threat() {
 fn office_with(project: &str, dns: &str) -> tempfile::TempDir {
     let directory = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
     for file in ["files.atomos.yaml", "motd"] {
-        std::fs::copy(Path::new(OFFICE).join(file), directory.path().join(file)).expect("copied");
+        atomos_testkit::mode::copied(Path::new(OFFICE).join(file), directory.path().join(file))
+            .expect("copied");
     }
     let office = std::fs::read_to_string(Path::new(OFFICE).join("atomos.project.yaml"))
         .expect("the project");

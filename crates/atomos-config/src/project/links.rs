@@ -33,11 +33,49 @@ pub struct Link {
     /// Its name: the tunnel's interface on both ends, and what the claims
     /// name it by.
     pub name: Spanned<String>,
-    /// The two machines it joins.
+    /// The two machines it joins, as written.
     pub between: Spanned<Vec<Spanned<String>>>,
     /// The UDP port both ends answer on; `WireGuard`'s own unless written.
     #[serde(default)]
     pub port: Option<Spanned<u16>>,
+    /// The two machines it joins: `between`'s two, settled as the project
+    /// is read, which refuses a link between any other number of them, as a
+    /// list's type cannot say "exactly two".
+    #[serde(skip_deserializing, default = "unsettled")]
+    pub ends: [Spanned<String>; 2],
+}
+
+/// Two ends not yet read: `between` says which, as the project is read.
+fn unsettled() -> [Spanned<String>; 2] {
+    let nobody = || Spanned::new(String::new(), atomos_yaml::Location::UNKNOWN);
+    [nobody(), nobody()]
+}
+
+impl Link {
+    /// Its two ends, from `between`.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] at `between` where it names one machine, or more
+    /// than two.
+    pub(super) fn settle(&mut self, path: &str) -> Result<(), Error> {
+        let named = &self.between.value;
+        let [first, second] = &named[..] else {
+            return Err(refused(
+                path,
+                at(&self.between),
+                "links.between",
+                (
+                    "a link that is not between two",
+                    "two machines: [gw-berlin, gw-hamburg]",
+                ),
+                format!("{} machines", named.len()),
+                "name both ends, and a link of its own for every further pair",
+            ));
+        };
+        self.ends = [first.clone(), second.clone()];
+        Ok(())
+    }
 }
 
 /// One end's half of a link, as the machine carries it: never written in a
@@ -173,23 +211,10 @@ impl Project {
         Ok(())
     }
 
-    /// The two machines a link joins: two, each a single machine of the
+    /// The two machines a link joins: each a single machine of the
     /// project, not the same one.
     fn ends(&self, path: &str, link: &Link) -> Result<[&Entry; 2], Error> {
-        let named = &link.between.value;
-        let [first, second] = &named[..] else {
-            return Err(refused(
-                path,
-                at(&link.between),
-                "links.between",
-                (
-                    "a link that is not between two",
-                    "two machines: [gw-berlin, gw-hamburg]",
-                ),
-                format!("{} machines", named.len()),
-                "name both ends, and a link of its own for every further pair",
-            ));
-        };
+        let [first, second] = &link.ends;
         let entry = |written: &Spanned<String>| {
             let Some(entry) = self
                 .machines
@@ -260,9 +285,7 @@ pub(super) fn of(project: &Project, entry: &Entry) -> Vec<LinkEnd> {
         .links
         .iter()
         .filter_map(|link| {
-            let [first, second] = &link.between.value[..] else {
-                return None;
-            };
+            let [first, second] = &link.ends;
             let other = if first.value == entry.name.value {
                 second
             } else if second.value == entry.name.value {
@@ -311,11 +334,9 @@ pub(super) fn linked(
                 .iter()
                 .position(|(entry, ..)| entry.name.value == written.value)
         };
-        // A project is read whole before it is assembled: a link that is
-        // not between two of its machines was refused then.
-        let [first_named, second_named] = &link.between.value[..] else {
-            continue;
-        };
+        let [first_named, second_named] = &link.ends;
+        // Machines assembled without the other end -- some of the project's,
+        // not all -- carry their end as the project alone says it ([`of`]).
         let (Some(first), Some(second)) = (index(first_named), index(second_named)) else {
             continue;
         };
@@ -368,11 +389,13 @@ pub(super) fn linked(
         told.push((first, ours));
         told.push((second, theirs));
     }
+    // Each end in place of the one [`of`] made as its machine was
+    // assembled, which has the link's name.
     for (index, end) in told {
-        let links = &mut machines[index].2.links;
-        match links.iter_mut().find(|known| known.name == end.name) {
-            Some(known) => *known = end,
-            None => links.push(end),
+        for known in &mut machines[index].2.links {
+            if known.name == end.name {
+                known.clone_from(&end);
+            }
         }
     }
     Ok(())

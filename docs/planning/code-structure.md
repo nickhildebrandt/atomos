@@ -817,8 +817,12 @@ functions (991 in `src/`, 2,164 in `tests/`), 95 property tests.
   `ci/run-all.sh` sets with `PROPTEST_CASES`. A file sets its own only with
   `ProptestConfig::with_cases` and a comment saying why.*
 - **Mend.** S.
-- **CI guard.** `contract` greps for the struct spelling and for an uncommented
-  `with_cases`.
+- **CI guard.** `contract` grepped for the struct spelling and for an
+  uncommented `with_cases`. Since 2026-12-24 held by construction instead
+  (M0.188): a test's own count is set through
+  `atomos_testkit::properties::with_cases(n, why)`, which takes its reason, and
+  proptest's `with_cases` is refused elsewhere by its row of
+  `ci/owners.tsv` (Clippy's `disallowed-methods`).
 
 ### Duplication
 

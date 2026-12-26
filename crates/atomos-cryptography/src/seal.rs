@@ -75,13 +75,13 @@ fn cipher() -> Result<Cipher, Error> {
 ///
 /// [`Error`]: no cipher, no nonce, or a cipher that refused.
 pub fn seal(key: &Key, plain: &[u8], about: &[u8]) -> Result<Vec<u8>, Error> {
-    let nonce = random::public_array::<NONCE>()?;
-    sealed_under(key, &nonce, plain, about)
+    sealed_under(key, &random::public_array::<NONCE>()?, plain, about)
 }
 
 /// [`seal`] with the nonce given: the one place the layout is made --
-/// `nonce`, the sealed bytes, the tag -- which RFC 8452's vectors hold it to
-/// (Appendix C), with the nonces they name.
+/// `nonce`, the sealed bytes, the tag -- which published vectors hold it to,
+/// with the nonces they name (RFC 8452 appendix C, Wycheproof). Nothing but
+/// [`seal`] gives it one outside the tests.
 fn sealed_under(
     key: &Key,
     nonce: &[u8; NONCE],
@@ -143,6 +143,8 @@ pub fn unseal(key: &Key, sealed: &[u8], about: &[u8]) -> Result<SecretBox<Vec<u8
 
 #[cfg(test)]
 mod tests {
+    use std::path::{Path, PathBuf};
+
     use atomos_secret::{KEY, Key, SecretBox};
 
     use super::{NONCE, TAG, seal, sealed_under, unseal};
@@ -469,6 +471,186 @@ mod tests {
         let opened = unseal(&key(7), &sealed, b"its name").expect("opened");
         assert_eq!(opened.expose_secret().as_slice(), b"a secret, sealed once");
         assert!(unseal(&key(7), &sealed, b"another name").is_err());
+    }
+
+    /// The published vectors (`tests/fixtures/vectors/README.md`).
+    fn vectors() -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/vectors")
+    }
+
+    /// The file `name` of the published vectors, read once its digest is
+    /// the one `SHA256SUMS` pins.
+    fn published(name: &str) -> String {
+        let sums = std::fs::read_to_string(vectors().join("SHA256SUMS")).expect("pinned");
+        let pinned = sums
+            .lines()
+            .find_map(|line| line.strip_suffix(name)?.strip_suffix("  "))
+            .expect("a digest pinned for the file");
+        let bytes = std::fs::read(vectors().join(name)).expect("vendored");
+        assert_eq!(hex::encode(crate::digest::sha256(&bytes)), pinned, "{name}");
+        String::from_utf8(bytes).expect("text")
+    }
+
+    /// One published case of AES-256-GCM-SIV: its bytes, and whether the
+    /// sealed bytes are the seal's of the rest.
+    #[derive(Debug)]
+    struct Case {
+        name: String,
+        key: Vec<u8>,
+        nonce: Vec<u8>,
+        about: Vec<u8>,
+        plain: Vec<u8>,
+        /// What is sealed, then the tag.
+        sealed: Vec<u8>,
+        valid: bool,
+    }
+
+    impl Case {
+        /// Holds the seal to the case: a valid case is sealed to its bytes
+        /// and opened to its plain text, an invalid one refused.
+        fn hold(&self) {
+            let key: Key = SecretBox::new(Box::new(
+                <[u8; KEY]>::try_from(self.key.as_slice()).expect("a 256-bit key"),
+            ));
+            let nonce = <[u8; NONCE]>::try_from(self.nonce.as_slice()).expect("a 96-bit nonce");
+            let written = [&nonce[..], &self.sealed].concat();
+            let opened = unseal(&key, &written, &self.about);
+            if self.valid {
+                let sealed = sealed_under(&key, &nonce, &self.plain, &self.about).expect("sealed");
+                assert_eq!(hex::encode(&sealed), hex::encode(&written), "{}", self.name);
+                let opened = opened.expect(&self.name);
+                assert_eq!(opened.expose_secret(), &self.plain, "{}", self.name);
+            } else {
+                assert!(opened.is_err(), "{} opened", self.name);
+            }
+        }
+    }
+
+    /// The cases of RFC 8452's appendices C.2 and C.3 as the RFC writes
+    /// them: a field per line, `Name (n bytes) =` or `Name =`, its hex after
+    /// the `=` and on the lines below it; every case begins with its
+    /// `Plaintext` and ends with its `Result`, the sealed bytes and the tag.
+    fn rfc_8452_cases(text: &str) -> Vec<Case> {
+        let mut fields: Vec<(String, Option<usize>, String)> = Vec::new();
+        for line in text.lines() {
+            let continued = line.strip_prefix(&" ".repeat(31));
+            if let (Some(hex), Some(last)) = (continued, fields.last_mut()) {
+                last.2.push_str(hex.trim());
+            } else if let Some((name, value)) = line
+                .strip_prefix("   ")
+                .filter(|line| !line.starts_with(' '))
+                .and_then(|line| line.split_once(" ="))
+            {
+                let (name, length) = match name.split_once(" (") {
+                    Some((name, length)) => {
+                        let bytes = length.strip_suffix(" bytes)").expect("a length");
+                        (name, Some(bytes.parse().expect("a number")))
+                    }
+                    None => (name, None),
+                };
+                fields.push((name.to_owned(), length, value.trim().to_owned()));
+            }
+        }
+        let mut cases = Vec::new();
+        let mut case: Vec<&(String, Option<usize>, String)> = Vec::new();
+        for field in &fields {
+            if field.0 == "Plaintext" {
+                case.clear();
+            }
+            case.push(field);
+            if field.0 == "Result" {
+                let read = |name: &str| {
+                    let (_, length, value) = case
+                        .iter()
+                        .find(|(named, _, _)| named == name)
+                        .unwrap_or_else(|| panic!("{name} in case {}", cases.len() + 1));
+                    let bytes = hex::decode(value).expect("hex");
+                    if let Some(length) = length {
+                        assert_eq!(bytes.len(), *length, "{name}'s length as the RFC says it");
+                    }
+                    bytes
+                };
+                cases.push(Case {
+                    name: format!("RFC 8452 case {}", cases.len() + 1),
+                    key: read("Key"),
+                    nonce: read("Nonce"),
+                    about: read("AAD"),
+                    plain: read("Plaintext"),
+                    sealed: read("Result"),
+                    valid: true,
+                });
+            }
+        }
+        cases
+    }
+
+    /// Verifies: the seal is AES-256-GCM-SIV byte for byte, not only an
+    /// AEAD of its lengths -- each of RFC 8452's 26 vectors of a 256-bit
+    /// key, its counter's wrap among them, sealed to the RFC's result and
+    /// opened to its plain text. Technique: specification-based, published
+    /// known-answer vectors. Oracle: RFC 8452 appendices C.2 and C.3.
+    #[test]
+    fn the_seal_answers_rfc_8452_s_vectors() {
+        let cases = rfc_8452_cases(&published("rfc8452-appendix-c2-c3.txt"));
+        assert_eq!(cases.len(), 26, "C.2's 24 vectors and C.3's 2");
+        for case in &cases {
+            case.hold();
+        }
+    }
+
+    /// Verifies: the seal agrees with Project Wycheproof on every case of
+    /// a 256-bit key -- the valid ones sealed and opened to their bytes,
+    /// each invalid one (a tag changed where an incomplete check passes it)
+    /// refused. Technique: specification-based, published vectors with
+    /// invalid cases. Oracle: Wycheproof's `aes_gcm_siv_test.json`.
+    #[test]
+    fn the_seal_answers_wycheproof_s_cases() {
+        let file: serde_json::Value =
+            serde_json::from_str(&published("wycheproof-aes_gcm_siv_test.json")).expect("JSON");
+        let field = |test: &serde_json::Value, name: &str| {
+            hex::decode(test[name].as_str().expect("a hex field")).expect("hex")
+        };
+        let groups = file["testGroups"].as_array().expect("its groups");
+        let (mut valid, mut invalid, mut other_keys) = (0, 0, 0);
+        for group in groups {
+            let tests = group["tests"].as_array().expect("its cases");
+            if group["keySize"].as_u64() != Some(256) {
+                other_keys += tests.len();
+                continue;
+            }
+            assert_eq!(group["ivSize"].as_u64(), Some(96));
+            assert_eq!(group["tagSize"].as_u64(), Some(128));
+            for test in tests {
+                let result = test["result"].as_str().expect("a verdict");
+                let case = Case {
+                    name: format!("Wycheproof case {}", test["tcId"]),
+                    key: field(test, "key"),
+                    nonce: field(test, "iv"),
+                    about: field(test, "aad"),
+                    plain: field(test, "msg"),
+                    sealed: [field(test, "ct"), field(test, "tag")].concat(),
+                    valid: result == "valid",
+                };
+                match result {
+                    "valid" => valid += 1,
+                    "invalid" => invalid += 1,
+                    other => panic!(
+                        "{}: a verdict the seal has no answer to: {other}",
+                        case.name
+                    ),
+                }
+                case.hold();
+            }
+        }
+        assert_eq!((valid, invalid), (69, 34), "the cases of a 256-bit key");
+        assert_eq!(
+            other_keys, 99,
+            "the cases of a 128-bit key, no key of the policy's"
+        );
+        assert_eq!(
+            file["numberOfTests"].as_u64(),
+            Some(valid + invalid + u64::try_from(other_keys).expect("counted"))
+        );
     }
 
     #[test]

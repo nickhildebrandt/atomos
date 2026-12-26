@@ -513,6 +513,7 @@ fn a_session_admits_chap_or_chap_and_pap_and_every_other_method_is_refused_at_it
     );
 }
 
+/// Verifies: REQ-VAULT-17. Technique: partition. Oracle: specification.
 #[test]
 fn the_pppoe_password_is_a_vault_reference_and_not_a_password() {
     let source = joins(

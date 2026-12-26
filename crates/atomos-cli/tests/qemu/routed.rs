@@ -7,12 +7,12 @@
 
 use atomos_qemu::machine;
 use atomos_testkit::qemu::{
-    Machine, attacked, booted_from, card, described, enclosing, plain, workspace,
+    Machine, asked, attacked, booted_from, card, described, enclosing, plain, workspace,
 };
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::booted::{
-    every_attack_made, every_claim_it_makes_about_itself, it_handed_over, tail,
+    every_attack_made, every_claim_it_makes_about_itself, it_handed_over, reported_at, tail,
 };
 use crate::acceptance::building::{enrolled_firmware, started_from, wire};
 use crate::acceptance::router::{
@@ -88,6 +88,7 @@ fn a_router_serves_its_network_to_a_machine_on_it() {
         // On the router's wires: started in the test's workspace, which
         // holds both machines' directories.
         directory: enclosing(&[&router_at, &client_at]),
+        ports: vec![asked(&client_at)],
         ..described(&client_at)
     };
     on_wires_alone(&[&world_described, &router_described, &client_described]);
@@ -100,7 +101,7 @@ fn a_router_serves_its_network_to_a_machine_on_it() {
         &world_at,
         &world_described,
     );
-    let standing = world.until(&["TESTD probing"], Timeout::Boot.duration());
+    let standing = world.until_answered(&["TESTD probing"], Timeout::Boot);
     assert!(
         standing.contains("TESTD probing"),
         "the prober did not stand as the router's world:\n{}",
@@ -111,10 +112,7 @@ fn a_router_serves_its_network_to_a_machine_on_it() {
         &router_at,
         &router_described,
     );
-    let router_said = plain(&router.until(
-        &["TESTD summary", "Reached target multi-user.target"],
-        Timeout::Boot.duration(),
-    ));
+    let (router_said, router_answered) = up_and_answered(&router);
     // The client once the router answers, so that what it is handed is the
     // router's and not a timeout's.
     let client = Machine::start(
@@ -122,10 +120,7 @@ fn a_router_serves_its_network_to_a_machine_on_it() {
         &client_at,
         &client_described,
     );
-    let client_said = plain(&client.until(
-        &["TESTD summary", "Reached target multi-user.target"],
-        Timeout::Boot.duration(),
-    ));
+    let (client_said, client_answered) = up_and_answered(&client);
 
     for said in [&router_said, &client_said] {
         it_handed_over(said);
@@ -138,9 +133,9 @@ fn a_router_serves_its_network_to_a_machine_on_it() {
             "something failed to start: {failures:?}"
         );
     }
-    every_claim_it_makes_about_itself(&router_said, ROUTER_NOT_BUILT_YET, 30);
-    every_attack_made(&router_said);
-    every_claim_it_makes_about_itself(&client_said, &[], 20);
+    every_claim_it_makes_about_itself(&router_answered, ROUTER_NOT_BUILT_YET, 30);
+    every_attack_made(&router_answered);
+    every_claim_it_makes_about_itself(&client_answered, &[], 20);
     // The world stood up whole: past its first line, the prober waits for
     // the router on its wire -- three minutes at most, then it goes on
     // without it -- and lays its routes, and says its round, empty, as it
@@ -148,14 +143,25 @@ fn a_router_serves_its_network_to_a_machine_on_it() {
     // stands no more. Either line ends it: the prober says one of them,
     // never both (until 2026-12-24 a wait for both sat out its patience
     // in every run).
-    let stood = world.until_any(
-        &["TESTD probed summary", "TESTD probed nothing"],
-        Timeout::Scenario.duration(),
-    );
+    let stood = world.waiting_for_answers(Timeout::Scenario, |answered| {
+        ["TESTD probed summary", "TESTD probed nothing"]
+            .iter()
+            .any(|marker| answered.contains(marker))
+    });
     assert!(
         stood.contains("TESTD probed summary 0 answered, 0 failed"),
         "the prober did not stand as the router's world:\n{}",
         tail(&stood)
     );
     cables_pulled_and_reset(&mut router);
+}
+
+/// What `machine` said on its console, and what its daemon answered on its
+/// own line, once it answered its claims and systemd reached its target.
+/// Its first start's, every answer its summary counts read; systemd reached
+/// its target before the daemon, which starts after it, answered.
+fn up_and_answered(machine: &Machine) -> (String, atomos_testkit::qemu::Answered) {
+    let answered = reported_at(machine, 0, Timeout::Boot);
+    let said = machine.until(&["Reached target multi-user.target"], Timeout::Boot);
+    (plain(&said), answered)
 }

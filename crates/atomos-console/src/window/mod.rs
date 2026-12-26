@@ -71,6 +71,8 @@ pub const RINGING: &str = "bell-outline-symbolic";
 fn next_number() -> u32 {
     use std::sync::atomic::{AtomicU32, Ordering};
     static NEXT: AtomicU32 = AtomicU32::new(1);
+    // Ordering: Relaxed -- a count whose own value is all that is read; the read-modify-write
+    // alone yields distinct numbers, and no other data is published through it.
     NEXT.fetch_add(1, Ordering::Relaxed)
 }
 

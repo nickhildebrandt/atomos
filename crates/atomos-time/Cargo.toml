@@ -15,6 +15,7 @@ domain = "machine"
 # What this crate's program is, declared once for atomos's one table of
 # programs (crates/atomos-programs): who starts it, the data it carries,
 # what it needs, whether an image carries it yet.
+libraries = ["libc.so.6", "libcrypto.so.3", "libgcc_s.so.1", "libm.so.6", "libssl.so.3"]
 role = "service"
 
 [package.metadata.atomos.origin]
@@ -57,9 +58,10 @@ atomos-secret = { workspace = true }
 atomos-syscall = { workspace = true }
 # The error number those calls fail with (decision 0200).
 atomos-syscall-process = { workspace = true }
-# Its status record's one definition, which its server answers from and
-# atomos-testd writes for the world's time servers (decision 0207).
-atomos-time-record = { workspace = true }
+# Its interface's one definition (decision 0207), de.ts13.atomos.Time: the
+# synchronising process serves it, and `wait`, `status` and the server ask
+# it, by its one server and its one client.
+atomos-time-interface = { workspace = true }
 # What it says to --version, as every atomos program (decision 0068).
 atomos-version = { workspace = true }
 # The file the build writes, read as every file of atomos is (decision

@@ -953,7 +953,7 @@ fn said_in_the_journal(port: u16, root: &Path, since: f64, words: &str, within: 
             at
         });
     let _killed = follow.kill();
-    let _ = follow.wait();
+    let _ = atomos_testkit::run::reaped(&mut follow, Timeout::Answer);
     found.unwrap_or_else(|| {
         panic!(
             "{words:?} was not said within {within:?} from {since}:\n{}",
@@ -1679,7 +1679,8 @@ fn bytes(size: &str) -> Option<u64> {
 /// printed: a part that fails all day pushes the oldest entries out
 /// (the coordinator's ruling of 2026-12-23 22:15, its second condition; reported by
 /// 04-restartloops). Held: each failure says what failed in at most
-/// [`OWN_LINES`] lines of the part's own, and no core is kept anywhere
+/// [`OWN_LINES`] lines of the part's own, and no core is kept anywhere:
+/// the kernel hands every crash to systemd's handler, which keeps none
 /// (`kernel.core_pattern`, the hardening's).
 fn the_journal_holds_a_day_of_it(port: u16, root: &Path, unit: &str, since: f64, failed: usize) {
     let counted = as_root(
@@ -1731,7 +1732,11 @@ fn the_journal_holds_a_day_of_it(port: u16, root: &Path, unit: &str, since: f64,
         own <= OWN_LINES * failures,
         "{unit} said {own} lines of its own in {failed} failures"
     );
-    assert_eq!(kept.lines().nth(1), Some("|/bin/false"), "{kept}");
+    assert_eq!(
+        kept.lines().nth(1),
+        Some(atomos_config::expectations::CRASH_HANDLER),
+        "{kept}"
+    );
 }
 
 #[test]

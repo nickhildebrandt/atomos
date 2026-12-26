@@ -223,8 +223,12 @@ held by one table, `crates/atomos-modules/tests/contract.rs`, a row a module:
   button, a provider that hangs up or whose line dies, a vault's wrong
   passphrase — and the breaking run, which stops what runs and asks it back.
 
-Each part names its tests, which the table's test finds where the tests are;
-or says why a module has none — a base module's are its callers', a module
+Each part names its tests, which the table's test finds among the modules'
+own; a test of another crate -- the acceptance tests of `atomos-cli`, nmcli's
+oracle in `atomos-settings` -- is one the test harness lists for that crate
+(`atomos_testkit::module_contract::ELSEWHERE`), and that crate's own test
+finds it among its tests, since no crate reads another's. Or a part says why
+a module has none — a base module's are its callers', a module
 that runs nothing loses nothing. The `contract` stage refuses the table's
 absence. A part could once be written as still to come; the last of them —
 the drivers' scenario and fault, and the faults of storage and the journal —

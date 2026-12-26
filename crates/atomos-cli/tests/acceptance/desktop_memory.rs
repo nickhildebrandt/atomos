@@ -38,7 +38,7 @@ use atomos_testkit::qemu::{Machine, plain};
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::tail;
-use super::desktop::{as_ada, quoted, the_session_s_apps_run};
+use super::desktop::{as_ada, line_said_after, quoted, the_session_s_apps_run};
 use super::login::{HeldLogin, logged_in, logged_in_as};
 
 /// What starts every line that names a part of the readout.
@@ -415,12 +415,21 @@ fn the_session_s_processes(port: u16, key: &Path, root: &Path, units: &[String])
     out
 }
 
+/// How long the kernel says no more kills out of memory before what it
+/// killed is taken as all: its account of a kill says no end of a burst of
+/// them (`mm/oom_kill.c`), so the end is a silence of its kill lines, the
+/// console's growth watched for it; a bound on the wait for its next
+/// line, never a pause.
+const NO_MORE_KILLS: Duration = Duration::from_secs(3);
+
 /// The kernel's lines of what it killed, out of memory, after the first
 /// `before` lines of what the machine said: once there is one, and no more
-/// came for three seconds. The serial console is slower than the login the
-/// kill ended -- the kernel writes its account of the memory first, line by
-/// line, and the kill's own line last -- so what the machine said when the
-/// login came back may not hold it yet.
+/// came for [`NO_MORE_KILLS`] -- read again each time the machine says
+/// more ([`Machine::watched`]), within a start's patience. The serial
+/// console is slower than the login the kill ended -- the kernel writes its
+/// account of the memory first, line by line, and the kill's own line last
+/// -- so what the machine said when the login came back may not hold it
+/// yet.
 pub(crate) fn kills_since(machine: &Machine, before: usize) -> Vec<String> {
     let read = || -> Vec<String> {
         plain(&machine.said())
@@ -430,19 +439,24 @@ pub(crate) fn kills_since(machine: &Machine, before: usize) -> Vec<String> {
             .map(str::to_owned)
             .collect()
     };
+    let mut growth = machine.watched();
     let until = Instant::now() + Timeout::Start.duration();
     let mut kills = read();
+    let mut last_seen = Instant::now();
     loop {
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the kernel's oom-kill lines on the serial console, read again every three seconds until none come; the event it should wait on instead: the serial log's growth, told by inotify's IN_MODIFY on the file QEMU writes the console to, each growth read once"
-        )]
-        std::thread::sleep(Duration::from_secs(3));
-        let now = read();
-        if (!now.is_empty() && now.len() == kills.len()) || Instant::now() >= until {
-            return now;
+        let quiet_by = if kills.is_empty() {
+            until
+        } else {
+            (last_seen + NO_MORE_KILLS).min(until)
+        };
+        if Instant::now() >= quiet_by || !growth.awaited(quiet_by) {
+            return read();
         }
-        kills = now;
+        let now = read();
+        if now.len() != kills.len() {
+            kills = now;
+            last_seen = Instant::now();
+        }
     }
 }
 
@@ -678,6 +692,7 @@ pub(crate) fn a_program_of_the_session_meets_the_logins_bound(
     let uid = uid.trim();
     let before = readout(port, root, "before the session's program grows");
     let said_before = lines_said(machine);
+    let console_before = machine.said().len();
 
     as_ada(
         port,
@@ -689,34 +704,27 @@ pub(crate) fn a_program_of_the_session_meets_the_logins_bound(
         "the session's program could not be started",
     );
     // Until it ended, which it does by being killed: it reads more than the
-    // machine has.
-    let until = Instant::now() + Timeout::Scenario.duration();
-    let ended = loop {
-        // A login refused or cut off under the pressure says nothing of the
-        // program: asked again.
-        let (asked, state) = logged_in(
-            port,
-            key,
-            &format!("systemctl --user show -p ActiveState -p Result {HOG}"),
-        );
-        let ended = state
-            .lines()
-            .filter_map(|line| line.strip_prefix("ActiveState="))
-            .any(|active| active != "active" && active != "activating");
-        if asked && ended {
-            break state;
-        }
-        assert!(
-            Instant::now() < until,
-            "the session's program still runs:\n{}",
-            tail(&plain(&machine.said()))
-        );
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the session's program's unit ended, asked over ssh every two seconds; the event it should wait on instead: the unit's PropertiesChanged on the bus, watched by one busctl monitor over a single ssh session"
-        )]
-        std::thread::sleep(Duration::from_secs(2));
-    };
+    // machine has. Its end as her service manager says it, then asked once:
+    // the pressure is over by then.
+    let ended_line = line_said_after(machine, console_before, Timeout::Scenario, |line| {
+        line.contains(&format!("]: {HOG}: Failed with result "))
+            || line.contains(&format!("]: {HOG}: Deactivated successfully"))
+    })
+    .unwrap_or_else(|said| panic!("the session's program still runs:\n{}", tail(&said)));
+    println!("{ended_line}");
+    let (asked, ended) = logged_in(
+        port,
+        key,
+        &format!("systemctl --user show -p ActiveState -p Result {HOG}"),
+    );
+    assert!(
+        asked
+            && ended
+                .lines()
+                .filter_map(|line| line.strip_prefix("ActiveState="))
+                .any(|active| active != "active" && active != "activating"),
+        "the session's program said it ended, and its state is not: {ended}"
+    );
     let after = readout(port, root, "after the session's program was stopped");
     let _ = logged_in(port, key, &format!("systemctl --user reset-failed {HOG}"));
     assert!(

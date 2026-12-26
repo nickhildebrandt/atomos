@@ -16,8 +16,8 @@ use atomos_modulekit::sources::Sources;
 use atomos_output::{Output, say};
 
 use crate::command_line::arguments::{
-    Administrators, Cli, Command, InitArguments, Machine, Modules, Refusals, Secrets, ShellName,
-    SshHosts, TestArguments,
+    Administrators, AppointingArguments, Cli, Command, InitArguments, Machine, Modules, Refusals,
+    Secrets, ShellName, SshHosts, TestArguments,
 };
 use crate::{
     admin, approve, brake, build, cache, derived, dns, doctor, init, install, installer, journal,
@@ -143,7 +143,7 @@ fn dispatched(cli: &Cli, output: &Output) -> Result<ExitCode, Error> {
     ) {
         brake::alerts_first(output);
     }
-    named_only_where_a_device_is_written(cli)?;
+    named_only_where_a_name_confirms(cli)?;
     let yes = cli.unattended();
     let ran = match &cli.command {
         Command::Validate {
@@ -160,7 +160,7 @@ fn dispatched(cli: &Cli, output: &Output) -> Result<ExitCode, Error> {
             Ok(())
         }
         Command::Manual { directory } => manual(directory),
-        Command::Vault { what } => secrets(what, yes, output),
+        Command::Vault { what } => secrets(what, (yes, cli.yes_to()), output),
         Command::Admin { what } => administrators(what, yes, output),
         Command::Ssh { what } => ssh_hosts(what, output),
         Command::Init(arguments) => founded(arguments, yes, output),
@@ -191,15 +191,25 @@ fn dispatched(cli: &Cli, output: &Output) -> Result<ExitCode, Error> {
     ran.map(|()| ExitCode::SUCCESS)
 }
 
-/// Refused where `--yes` is given a name and the command writes over no
-/// device it would confirm by one: a name nothing reads is a confirmation
-/// nobody checked.
-fn named_only_where_a_device_is_written(cli: &Cli) -> Result<(), Error> {
+/// Refused where `--yes` is given a name and the command confirms nothing
+/// by one -- a device written over, a machine's vault removed: a name
+/// nothing reads is a confirmation nobody checked.
+fn named_only_where_a_name_confirms(cli: &Cli) -> Result<(), Error> {
     match (cli.yes_to(), &cli.command) {
-        (Some(name), command) if !matches!(command, Command::Installer { .. }) => anyhow::bail!(
-            "--yes={name} names a device to write over, and this command writes over none: \
-             --yes alone says nobody is there"
-        ),
+        (Some(name), command)
+            if !matches!(
+                command,
+                Command::Installer { .. }
+                    | Command::Vault {
+                        what: Secrets::Remove { .. }
+                    }
+            ) =>
+        {
+            anyhow::bail!(
+                "--yes={name} names a device to write over, or a machine whose vault is removed, \
+                 and this command confirms neither: --yes alone says nobody is there"
+            )
+        }
         _ => Ok(()),
     }
 }
@@ -249,6 +259,7 @@ fn administrators(what: &Administrators, yes: bool, output: &Output) -> Result<(
                 &config,
                 (&words[0], mail.as_deref()),
                 *sign_commits,
+                None,
                 &asking,
                 output,
             )
@@ -260,28 +271,13 @@ fn administrators(what: &Administrators, yes: bool, output: &Output) -> Result<(
             fingerprint,
             recovery,
             recovery_key_file,
-        } => {
-            let (config, words) = reading::with_words(words, 1)?;
-            let granting = admin::Granting::from(appointing);
-            if *recovery {
-                return admin::recovery::admitted(
-                    &config,
-                    &words[0],
-                    (key.as_deref(), fingerprint),
-                    (granting, recovery_key_file.as_deref()),
-                    &asking,
-                    output,
-                );
-            }
-            admin::add(
-                &config,
-                &words[0],
-                (key.as_deref(), fingerprint),
-                granting,
-                &asking,
-                output,
-            )
-        }
+        } => admitted(
+            words,
+            (appointing, key.as_deref(), fingerprint),
+            (*recovery, recovery_key_file.as_deref()),
+            &asking,
+            output,
+        ),
         Administrators::Rights {
             words,
             right,
@@ -339,10 +335,49 @@ fn administrators(what: &Administrators, yes: bool, output: &Output) -> Result<(
     }
 }
 
+/// `atomos admin add`: the one `words` names, with the project it names or
+/// the one in the working directory, admitted to what `appointing` grants,
+/// by the key given or the one `fingerprint` vouches for -- under an
+/// owner's signature, or, for `recovery`, the recovery key's, read from
+/// `recovery_key_file` where one is named.
+fn admitted(
+    words: &[String],
+    (appointing, key, fingerprint): (&AppointingArguments, Option<&str>, &[String]),
+    (recovery, recovery_key_file): (bool, Option<&Path>),
+    asking: &vault::Asking,
+    output: &Output,
+) -> Result<(), Error> {
+    let (config, words) = reading::with_words(words, 1)?;
+    let granting = admin::Granting::from(appointing);
+    if recovery {
+        return admin::recovery::admitted(
+            &config,
+            &words[0],
+            (key, fingerprint),
+            (granting, recovery_key_file),
+            asking,
+            output,
+        );
+    }
+    admin::add(
+        &config,
+        &words[0],
+        (key, fingerprint),
+        granting,
+        asking,
+        output,
+    )
+}
+
 /// `atomos vault <verb>`: each verb, with the project it names -- by its
 /// file, its directory or one of its machines' -- or the one in the working
-/// directory.
-fn secrets(what: &Secrets, yes: bool, output: &Output) -> Result<(), Error> {
+/// directory; `yes` where nobody is there, and `named` the name `--yes` was
+/// given, which confirms a machine's vault removed.
+fn secrets(
+    what: &Secrets,
+    (yes, named): (bool, Option<&str>),
+    output: &Output,
+) -> Result<(), Error> {
     let asking = vault::Asking::new(yes);
     let found = |config: &Option<PathBuf>| reading::found(config.as_deref());
     match what {
@@ -369,7 +404,7 @@ fn secrets(what: &Secrets, yes: bool, output: &Output) -> Result<(), Error> {
         }
         Secrets::Remove { words } => {
             let (config, words) = reading::with_words(words, 1)?;
-            vault::remove(&config, &words[0], &asking, output)
+            vault::remove(&config, &words[0], named, &asking, output)
         }
         Secrets::List { config } => vault::list(&found(config)?, output),
         Secrets::Rotate { words, at_once } => {
@@ -411,8 +446,8 @@ fn build_and_test(
     // machine's own of a project, opened by the passphrase the build had.
     let beside = vault::beside(place.home());
     let (carried, opened) = match &made.vault {
-        Some((own, passphrase)) => (own.as_path(), Some(passphrase)),
-        None => (beside.as_path(), None),
+        Some((own, passphrase)) => (vault::BuiltWith::Written(own), Some(passphrase)),
+        None => (vault::BuiltWith::File(&beside), None),
     };
     let tested = match wanted {
         Wanted::ATest(testd) => testing::after_a_build(
@@ -511,7 +546,7 @@ fn tested(
         testd: programs.program(atomos_programs::TESTD.name),
         recording: recording.as_ref(),
         declared: testing::Declared::default(),
-        vault: vault.as_deref(),
+        vault: vault.as_deref().map(vault::BuiltWith::File),
         opened: None,
         root: keys.as_deref(),
         asking,
@@ -598,6 +633,17 @@ fn manual(directory: &Path) -> Result<(), Error> {
          dated by that commit's day: build it with ATOMOS_COMMIT and ATOMOS_COMMIT_DATE stated, \
          as ci/revision.py computes them (decision 0068)",
     )?;
+    pages_into(directory, date)
+}
+
+/// The manual pages of every command, dated `date`, written into
+/// `directory`, which is there: one file per page, named as `man` looks
+/// for it.
+///
+/// # Errors
+///
+/// `directory` is no directory, or a page cannot be written.
+fn pages_into(directory: &Path, date: &str) -> Result<(), Error> {
     anyhow::ensure!(
         directory.is_dir(),
         "writing the manual pages into {}: it is no directory",
@@ -840,11 +886,7 @@ fn built(asked: &Command, yes: bool, output: &Output) -> Result<(), Error> {
                         record: from_record.as_ref(),
                         lock: lock::Taken::of(*locked),
                     },
-                    if *for_a_test {
-                        Wanted::ATest(testd)
-                    } else {
-                        Wanted::WhatShips
-                    },
+                    Wanted::asked(*for_a_test, testd),
                     (recording.as_ref(), leave_out),
                     &asking,
                     output,
@@ -988,6 +1030,18 @@ pub(crate) enum Wanted<'a> {
     ATest(Option<&'a PathBuf>),
 }
 
+impl<'a> Wanted<'a> {
+    /// What `atomos build` is asked for: with `--test`, the image and then
+    /// its test, with the daemon `testd` names; without, the image alone.
+    fn asked(for_a_test: bool, testd: Option<&'a PathBuf>) -> Self {
+        if for_a_test {
+            Self::ATest(testd)
+        } else {
+            Self::WhatShips
+        }
+    }
+}
+
 /// What becomes PID 1 inside the image.
 pub(crate) fn init_binary(named: Option<&PathBuf>) -> Result<Vec<u8>, Error> {
     shipped_program(named, atomos_programs::INIT.name)
@@ -1031,11 +1085,11 @@ pub(crate) fn shipped_program(named: Option<&PathBuf>, program: &str) -> Result<
 fn shipped_at(named: Option<&PathBuf>, program: &str) -> Result<PathBuf, Error> {
     match named {
         Some(named) => Ok(named.clone()),
-        None => std::env::current_exe()
+        // The program's own path is absolute, so the name it ends in is
+        // the program's and the directory before it the one it is in.
+        None => Ok(std::env::current_exe()
             .with_context(|| format!("finding this program, to look for {program} beside it"))?
-            .parent()
-            .map(|beside| beside.join(program))
-            .ok_or_else(|| anyhow::anyhow!("this program is not in a directory")),
+            .with_file_name(program)),
     }
 }
 
@@ -1160,7 +1214,9 @@ mod tests {
     //! What this program reads and refuses itself: the init it puts inside
     //! an image, and the commands and caches it is handed.
 
-    use super::{built, cache_root, cache_under, said_refused, shipped_program};
+    use super::{
+        Wanted, built, cache_root, cache_under, pages_into, said_refused, shipped_program,
+    };
     use crate::command_line::arguments::a_cache_size;
 
     /// Requirement: REQ-SEC-11 -- under the sandbox's profile, a refusal
@@ -1177,7 +1233,77 @@ mod tests {
         );
     }
 
-    /// Requirement: a shipped program is checked before it goes into an
+    /// `atomos build --test` builds the image and then tests
+    /// it, with the daemon `--testd` names; without `--test` only the image
+    /// that ships is built (Q-185). Technique: partition by `--test`.
+    /// Oracle: `Wanted`'s documentation.
+    #[test]
+    fn a_build_is_asked_for_its_test_only_with_test() {
+        let daemon = std::path::PathBuf::from("/opt/atomos-testd");
+        assert!(matches!(
+            Wanted::asked(true, Some(&daemon)),
+            Wanted::ATest(Some(named)) if *named == daemon
+        ));
+        assert!(matches!(Wanted::asked(true, None), Wanted::ATest(None)));
+        assert!(matches!(Wanted::asked(false, None), Wanted::WhatShips));
+    }
+
+    /// `atomos manual` writes every command's page, dated by
+    /// the day it is given, into a directory that is there (decision 0071).
+    /// Technique: partition of the place -- a directory, a file, a page's
+    /// name taken by a directory. Oracle: `man::pages` for the same grammar,
+    /// version and day, byte for byte; the refusals name the place.
+    #[test]
+    fn the_manual_pages_are_written_whole_into_a_directory_or_refused_naming_where() {
+        let directory = tempfile::Builder::new()
+            .prefix("atomos-manual-pages-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let at = directory.path();
+        let pages = crate::man::pages(
+            &crate::command_line::command(),
+            env!("CARGO_PKG_VERSION"),
+            "2026-12-24",
+        );
+        let written_into = at.join("pages");
+        std::fs::create_dir(&written_into).expect("made");
+        pages_into(&written_into, "2026-12-24").expect("written");
+        for (name, page) in &pages {
+            assert_eq!(
+                &std::fs::read(written_into.join(name)).expect("written"),
+                page,
+                "{name}"
+            );
+        }
+        assert_eq!(
+            std::fs::read_dir(&written_into).expect("listed").count(),
+            pages.len()
+        );
+        // A file is no directory to write them into.
+        let file = at.join("a-file");
+        std::fs::write(&file, "").expect("written");
+        assert_eq!(
+            pages_into(&file, "2026-12-24")
+                .expect_err("no directory")
+                .to_string(),
+            format!(
+                "writing the manual pages into {}: it is no directory",
+                file.display()
+            )
+        );
+        // A page whose name a directory has taken is not written over it.
+        let taken = at.join("taken");
+        let (first, _) = pages.first_key_value().expect("a page");
+        std::fs::create_dir_all(taken.join(first)).expect("made");
+        assert_eq!(
+            pages_into(&taken, "2026-12-24")
+                .expect_err("taken")
+                .to_string(),
+            format!("writing the manual page {}", taken.join(first).display())
+        );
+    }
+
+    /// A shipped program is checked before it goes into an
     /// image, as `shipped_program`'s documentation says, since it would
     /// otherwise fail at boot on another machine with no shell. Equivalence
     /// partition: a file that is not a program at all -- a script -- is

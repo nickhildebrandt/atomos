@@ -20,8 +20,9 @@
 
 use std::io::Write as _;
 use std::os::linux::net::SocketAddrExt as _;
-use std::os::unix::net::{UnixListener, UnixStream};
+use std::os::unix::net::{SocketAddr, UnixListener, UnixStream};
 use std::path::PathBuf;
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
 use std::time::Duration;
 
@@ -33,6 +34,7 @@ use atomos_vault::Vault;
 use crate::credentials::Table;
 use crate::runtime::Kept;
 use crate::say;
+use crate::serving::going_on;
 
 /// Where systemd asks.
 pub const SOCKET: &str = "/run/atomos-keyring/give";
@@ -68,23 +70,28 @@ pub struct Giver {
 /// unit's program, whatever user the unit then is.
 pub const ROOT: u32 = 0;
 
-/// Answers whoever connects to `listener` for as long as it is there, each
-/// in turn: the credential, or nothing -- each write waiting no longer than
-/// `PATIENCE`, which no signal ends sooner.
+/// Answers whoever connects to `listener` until `stop` is set, each in turn:
+/// the credential, or nothing -- each write waiting no longer than
+/// `PATIENCE`, which no signal ends sooner. [`crate::serving::Serving`] sets
+/// it and wakes the loop.
 ///
 /// A connection that could not be accepted is waited out and said as
 /// [`atomos_journal::accepting`] has it.
-pub fn serve(listener: &UnixListener, giver: &Giver) {
+pub fn serve(listener: &UnixListener, giver: &Giver, stop: &AtomicBool) {
     #[expect(
         clippy::disallowed_methods,
         reason = "a failed accept's backoff (atomos_journal::accepting): the descriptor or the \
                   memory it wanted comes back when something is closed, which no event says"
     )]
     serve_from(
-        listener
-            .incoming()
-            .map(|stream| stream.map(|stream| Uninterrupted::new(stream, PATIENCE))),
-        |mut stream| match give(&mut stream, giver) {
+        // Each connection with the address of its other end, as accept(2)
+        // gives it: the name systemd gave its end.
+        std::iter::repeat_with(|| listener.accept())
+            .take_while(|_| going_on(stop))
+            .map(|accepted| {
+                accepted.map(|(stream, address)| (Uninterrupted::new(stream, PATIENCE), address))
+            }),
+        |(mut stream, address)| match give(&mut stream, &address, giver) {
             Ok(said) => crate::audit(said),
             // Closed with nothing written: the unit's credential is empty,
             // never somebody else's.
@@ -140,12 +147,6 @@ enum Error {
         user: u32,
         /// systemd's.
         expected: u32,
-    },
-    /// Where systemd asked from could not be told.
-    #[error("where systemd asked from could not be told: {why}")]
-    Unaddressed {
-        /// What the system said.
-        why: std::io::Error,
     },
     /// systemd's end of the connection names nothing.
     #[error("systemd's end of the connection names no unit and credential")]
@@ -208,18 +209,24 @@ enum Error {
     },
 }
 
-/// Gives the unit on the other end of `stream` its credential, and says so:
-/// the process that asked judged first -- the system unit it runs in, by
-/// its pidfd ([`atomos_peer::Caller::system_unit`]) --, then answered.
-fn give(stream: &mut Uninterrupted<UnixStream>, giver: &Giver) -> Result<String, Error> {
+/// Gives the unit on the other end of `stream`, whose end is at `address`,
+/// its credential, and says so: the process that asked judged first -- the
+/// system unit it runs in, by its pidfd
+/// ([`atomos_peer::Caller::system_unit`]) --, then answered.
+fn give(
+    stream: &mut Uninterrupted<UnixStream>,
+    address: &SocketAddr,
+    giver: &Giver,
+) -> Result<String, Error> {
     let judged = atomos_peer::Caller::of(stream.get_ref())?.system_unit(&giver.processes)?;
-    handed(stream, giver, &judged)
+    handed(stream, address, giver, &judged)
 }
 
 /// [`give`] to a caller `judged`: systemd's user, in the unit its end of
-/// the connection names.
+/// the connection, at `address`, names.
 fn handed(
     stream: &mut Uninterrupted<UnixStream>,
+    address: &SocketAddr,
     giver: &Giver,
     judged: &atomos_peer::Judged<Option<atomos_peer::unit::Placement>>,
 ) -> Result<String, Error> {
@@ -231,10 +238,6 @@ fn handed(
             expected: giver.user,
         });
     }
-    let address = stream
-        .get_ref()
-        .peer_addr()
-        .map_err(|why| Error::Unaddressed { why })?;
     let (unit, credential) = address
         .as_abstract_name()
         .and_then(asked)
@@ -328,6 +331,7 @@ mod tests {
         assert_eq!(paused, [10, 20, 10]);
     }
 
+    /// Verifies: REQ-VAULT-68. Technique: syntax. Oracle: specification.
     #[test]
     fn the_unit_and_credential_are_read_from_systemd_s_name() {
         assert_eq!(
@@ -348,6 +352,8 @@ mod tests {
 
     proptest::proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: REQ-VAULT-68. Technique: property. Oracle: invariant.
+        ///
         /// The name is the asker's to choose: whatever it is, it is read as a
         /// unit and a credential or not at all, and what is read is in it.
         #[test]
@@ -358,6 +364,8 @@ mod tests {
             }
         }
 
+        /// Verifies: REQ-VAULT-68. Technique: property. Oracle: relation (a round trip).
+        ///
         /// A name systemd makes is read back as the unit and credential in it.
         #[test]
         fn systemd_s_name_is_read_back(

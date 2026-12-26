@@ -6,10 +6,10 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The atomos print service (decision 0249): an IPP printer on one local socket, its caller named by the kernel and held to its print right, each job queued, retried and sent onward over IPPS alone to a printer of the device directory by the key confirmed for it, its outcome said on the journal"
+description = "The atomos print service (decision 0249): an IPP printer on one local socket, its caller named by the kernel and held to its print right, each job queued, retried and sent onward over IPPS alone to the ipps address the device directory names for its printer, on the local networks, by the key confirmed for it, its outcome said on the journal"
 
 [package.metadata.atomos]
-carried = false
+libraries = ["libc.so.6", "libcrypto.so.3", "libgcc_s.so.1", "libssl.so.3"]
 domain = "machine"
 role = "service"
 
@@ -19,8 +19,6 @@ kind = "own"
 [dependencies]
 # A printer's key, as the device directory confirms it.
 atomos-cryptography = { workspace = true }
-# The names of the services browsed for (decision 0271).
-atomos-dns = { workspace = true }
 # An error said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
 # The one HTTPS client, its agent for a device taken by its key.
@@ -30,16 +28,19 @@ atomos-https = { workspace = true }
 atomos-ipp = { workspace = true }
 # Its journal lines' priorities, and systemd told it is ready (§5d rule 27).
 atomos-journal = { workspace = true }
-# The printers of the local network, asked by DNS-SD over multicast DNS,
-# and the addresses one may be reached at (roadmap M12.75).
+# The addresses a printer may be reached at: the local networks', never
+# this machine's own, decided once for every service (roadmap M12.75).
 atomos-mdns = { workspace = true }
 # Who connected, named by the kernel (decision 0216), and the account the
-# user is, as the machine's accounts name it.
+# user is, as systemd's user database names it by atomos's rule of a name.
 atomos-peer = { workspace = true }
 # The kernel: the socket systemd handed it, and the wait on it.
 atomos-syscall = { workspace = true }
 # The error number a call fails with (decision 0200).
 atomos-syscall-process = { workspace = true }
+# systemd's user database, which the account a caller's user is asked of
+# (decision 0317).
+atomos-user-database = { workspace = true }
 # The line it says to `--version`, as every atomos program (decision 0068).
 atomos-version = { workspace = true }
 # A job's UUID written as hexadecimal (decision 0053).
@@ -49,9 +50,13 @@ thiserror = { workspace = true }
 ureq = { workspace = true }
 
 [dev-dependencies]
-# How long a test waits before it fails (§5d rule 35); the IPP Everywhere
-# printer a test stands up; and systemd-analyze asked of the units.
+# The IPP Everywhere printer a test stands up, over TLS (decision 0249).
+atomos-ipp-simulator = { workspace = true }
+# How long a test waits before it fails (§5d rule 35).
 atomos-testkit = { workspace = true }
+# The user database a test's callers are asked of, answering as the test
+# has it answer.
+atomos-user-database = { features = ["multiplexer"], workspace = true }
 # The readers of a request and of the directory held to any input (§7);
 # the afl target is fuzz/targets/read_print_request.rs.
 proptest = { workspace = true }

@@ -66,12 +66,9 @@ impl PublicKey {
                 ),
             });
         }
-        let blob = atomos_cryptography::base64::decode(encoded)
-            .ok()
-            .filter(|blob| atomos_cryptography::base64::encode(blob) == encoded)
-            .ok_or_else(|| Error::Key {
-                why: "what follows `ssh-ed25519` is not base64".to_owned(),
-            })?;
+        let blob = atomos_cryptography::base64::decode(encoded).map_err(|_| Error::Key {
+            why: "what follows `ssh-ed25519` is not base64".to_owned(),
+        })?;
         Self::from_blob(&blob)
     }
 
@@ -122,9 +119,11 @@ impl PublicKey {
     /// of its blob in base64, the padding left off.
     #[must_use]
     pub fn fingerprint(&self) -> String {
-        let digest =
-            atomos_cryptography::base64::encode(&atomos_cryptography::digest::sha256(&self.blob()));
-        format!("SHA256:{}", digest.trim_end_matches('='))
+        let digest = atomos_cryptography::digest::sha256(&self.blob());
+        format!(
+            "SHA256:{}",
+            atomos_cryptography::base64::encode_unpadded(&digest)
+        )
     }
 
     /// Whether `signature` is this key's over `message`.
@@ -186,12 +185,10 @@ impl PrivateKey {
         Ok(Self { key })
     }
 
-    /// Its 32-byte seed, in a box that wipes it: what a recovery key's
-    /// printed form writes, and what issues an admission certificate.
-    pub(super) fn seed(&self) -> Result<SecretBox<[u8; ED25519]>, Error> {
-        self.key
-            .ed25519_seed()
-            .map_err(unusable("the key's seed could not be read"))
+    /// The cryptography's key: what issues an admission certificate, by
+    /// `atomos-pki`'s profile.
+    pub(super) fn signing(&self) -> &key::PrivateKey {
+        &self.key
     }
 
     /// The key in `written`, an encrypted PKCS#8 file, opened with
@@ -278,6 +275,8 @@ mod tests {
         SecretBox::new(Box::from(text))
     }
 
+    /// Verifies: REQ-VAULT-193. Technique: partition. Oracle: reference (ssh-keygen -l's
+    /// fingerprint of the same key).
     #[test]
     fn a_public_key_is_read_as_openssh_writes_it_and_written_back() {
         let line =
@@ -292,6 +291,7 @@ mod tests {
         assert_eq!(PublicKey::from_blob(&key.blob()).expect("a blob"), key);
     }
 
+    /// Verifies: REQ-VAULT-193. Technique: syntax. Oracle: specification.
     #[test]
     fn a_line_that_is_no_administrator_s_key_says_what_it_is_instead() {
         for (line, said) in [
@@ -314,6 +314,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-VAULT-193. Technique: partition. Oracle: relation.
     #[test]
     fn a_private_key_is_written_under_its_passphrase_and_read_back() {
         let key = PrivateKey::generate().expect("a key");
@@ -336,6 +337,7 @@ mod tests {
         assert!(format!("{read:?}").contains("SHA256:"));
     }
 
+    /// Verifies: REQ-VAULT-193. Technique: partition. Oracle: specification.
     #[test]
     fn a_key_in_the_clear_or_of_another_kind_is_refused() {
         let clear = key::PrivateKey::generate(Kind::Ed25519)
@@ -352,6 +354,7 @@ mod tests {
         assert!(matches!(&refused, Error::Key { why } if why.contains("not an Ed25519")));
     }
 
+    /// Verifies: REQ-VAULT-193. Technique: partition. Oracle: reference (RFC 8032, 7.1, test 1).
     #[test]
     fn a_seed_makes_the_key_it_is_the_seed_of() {
         // RFC 8032, section 7.1, test 1: the seed and its public key.
@@ -365,9 +368,9 @@ mod tests {
             hex::encode(key.public().expect("public").raw()),
             "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a"
         );
-        assert_eq!(key.seed().expect("its seed").expose_secret(), &seed);
     }
 
+    /// Verifies: REQ-SIGN-123. Technique: partition. Oracle: specification.
     #[test]
     fn a_signature_of_another_length_never_verifies() {
         let key = PrivateKey::generate().expect("a key");

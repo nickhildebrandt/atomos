@@ -1008,6 +1008,8 @@ impl<D: Discovery> Service<D> {
                         "lossy": lossy,
                     }))));
                 }
+                // Ordering: Acquire -- pairs with the AcqRel swap in `Service::stop`; only the
+                // flag's own value is read, it publishes no other data.
                 Err(_) if job.stopped.load(Ordering::Acquire) => Refusal::Cancelled,
                 Err(_) if stalled => Refusal::ReaderStalled,
                 Err(error) => self.refusal(job.scanner, &error),
@@ -1027,6 +1029,8 @@ impl<D: Discovery> Service<D> {
     /// which then waits, so that the service's threads stay within
     /// `serving::MOST_THREADS`.
     fn stop(&self, job: &Job<'_>) {
+        // Ordering: AcqRel -- the swap is atomic, so the scanner is told once; it pairs
+        // with the Acquire load in `streamed`, and the flag publishes no other data.
         if job.stopped.swap(true, Ordering::AcqRel) {
             return;
         }
@@ -1126,6 +1130,7 @@ mod tests {
     use std::time::Duration;
 
     use atomos_escl::client::Patience as _;
+    use atomos_testkit::port::Port;
     use atomos_testkit::timeout::Timeout;
     use atomos_varlink::message::Reply;
     use serde_json::json;
@@ -1505,7 +1510,10 @@ mod tests {
         // name as well as any scanner's: never admitted, local as it is.
         let probe = std::net::UdpSocket::bind(("0.0.0.0", 0)).expect("a socket");
         probe.connect(("192.0.2.1", 9)).expect("a route out");
-        let own = probe.local_addr().expect("its address").ip();
+        let own = Port::of_datagrams(&probe)
+            .expect("its address")
+            .address()
+            .ip();
         assert!(!network.admits(own), "{own}");
     }
 
@@ -1530,11 +1538,9 @@ mod tests {
         let (letting, gate) = std::sync::mpsc::channel::<()>();
         stopping.run(move || {
             told.send(std::thread::current().id()).expect("told");
-            let _ = gate.recv_timeout(Timeout::Answer.duration());
+            let _ = atomos_testkit::waited::received(&gate, Timeout::Answer);
         });
-        let own = ran
-            .recv_timeout(Timeout::Answer.duration())
-            .expect("it ran");
+        let own = atomos_testkit::waited::received(&ran, Timeout::Answer).expect("it ran");
         assert_ne!(own, here, "a thread of its own");
         assert_eq!(
             stopping.0.load(std::sync::atomic::Ordering::SeqCst),

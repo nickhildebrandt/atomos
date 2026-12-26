@@ -27,6 +27,7 @@ use atomos_desktop_kit::{journal, settings, translation};
 use atomos_journal::Priority;
 use atomos_system_monitor_model::reader::Reader;
 use atomos_system_monitor_model::sample::Source;
+use atomos_user_database::Database;
 
 use crate::keys;
 use crate::messages::{self, DOMAIN, translated};
@@ -98,11 +99,11 @@ pub fn translate_from(directory: &Path) {
 }
 
 /// The state of the machine whose root is `root` -- the machine's own,
-/// `/` -- read: none where its `/proc` or `/etc/passwd` cannot be read,
-/// which the journal says.
+/// `/` -- read, its accounts named by systemd's user database: none where
+/// its `/proc` cannot be read, which the journal says.
 #[must_use]
 pub fn machine(root: &Path) -> Option<Box<dyn Source>> {
-    match Reader::open(root) {
+    match Reader::open(root, Database::machine()) {
         Ok(reader) => Some(Box::new(reader)),
         Err(error) => {
             journal::failed(Priority::Error, "the system could not be read", &error);

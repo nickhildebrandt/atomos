@@ -145,6 +145,10 @@ const PORT: u16 = 53;
 /// truncated reply over it — so a resolver that refuses one is a resolver
 /// worth asking about.
 fn answers(at: SocketAddr) -> bool {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a resolver that does not answer the connection within PATIENCE is taken as none, the advice's own patience with it"
+    )]
     let Ok(stream) = TcpStream::connect_timeout(&at, PATIENCE) else {
         return false;
     };
@@ -209,6 +213,8 @@ mod tests {
     use std::io::{Read as _, Write as _};
     use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener};
 
+    use atomos_testkit::port::Port;
+
     use super::{PORT, QUERY_ID, answered, answers, gather, query, resolvers_that_do_not_answer};
 
     /// Something that listens on a port of its own and answers the way the
@@ -216,7 +222,7 @@ mod tests {
     /// reply is read as one.
     fn listening(reply: Option<Vec<u8>>) -> SocketAddr {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port of its own");
-        let at = listener.local_addr().expect("its address");
+        let at = Port::of_listener(&listener).expect("its port").address();
 
         std::thread::spawn(move || {
             let Ok((mut stream, _)) = listener.accept() else {
@@ -302,7 +308,7 @@ mod tests {
     /// an end of stream, just silence.
     fn listening_silently() -> SocketAddr {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port of its own");
-        let at = listener.local_addr().expect("its address");
+        let at = Port::of_listener(&listener).expect("its port").address();
 
         std::thread::spawn(move || {
             let Ok((mut stream, _)) = listener.accept() else {
@@ -316,17 +322,23 @@ mod tests {
         at
     }
 
+    /// Boundary of the patience: a resolver that takes the connection and
+    /// never says a word is no answer, and is given up on rather than
+    /// waited for for ever. Oracle: the specification of `answers` -- the
+    /// connection and each read of the exchange bounded by `PATIENCE` -- so
+    /// the asking thread spends less than twice it. Counted in that
+    /// thread's own time, the clock less its wait for a processor: the wait
+    /// for the silent resolver is its own, a loaded machine's run queue is
+    /// not, so no load reaches the bound (§5d rule 45).
     #[test]
     fn silence_runs_out_rather_than_waiting_for_ever() {
         // The wait is short on purpose: this runs on somebody's build machine
-        // while they watch. Counted in the asking thread's own time -- the
-        // wait for the silent resolver is its own, a loaded machine's run
-        // queue is not (§5d rule 45).
+        // while they watch.
         let at = listening_silently();
         let (answered, took) = atomos_testkit::own_time::own_time(|| answers(at));
         assert!(!answered);
         assert!(
-            took < std::time::Duration::from_secs(3),
+            took < super::PATIENCE * 2,
             "it waited {took:?}, which is longer than it said it would"
         );
     }
@@ -345,8 +357,8 @@ mod tests {
         // The local end of a connection the test holds: nothing listens on
         // it, and nothing else can take it while the connection lasts.
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
-        let held = std::net::TcpStream::connect(listener.local_addr().expect("its address"))
-            .expect("a connection");
+        let bound = Port::of_listener(&listener).expect("its port");
+        let held = std::net::TcpStream::connect(bound.address()).expect("a connection");
         assert!(!answers(held.local_addr().expect("its end")));
     }
 

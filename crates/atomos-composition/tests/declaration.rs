@@ -20,13 +20,15 @@ use atomos_composition::resource::{
     Opening, Output, Owner, Owns, Piece, Setting, Start, Structured, Sysctl, Tmpfiles, Unit, Value,
 };
 use atomos_composition::{
-    Aggregate, Builder, Catalogue, Claim, Core, Declared, Derivation, DeviceName, DropInTarget,
-    Endpoint, Error, Footprint, Frame, Grants, HttpsUrl, InetSocket, Line, Lock, ModuleName, Name,
-    NetworkNamespace, NoCatalogue, Node, NormalPath, Object, ParameterName, Place, Port,
-    ProjectPath, Provenance, Read, Resource, ResourceKind, SectionName, Sharing, SocketKey,
-    SysctlKey, TreePath, UnitName, Variable, Word,
+    Builder, Catalogue, Claim, Declared, Derivation, Error, Footprint, Frame, Grants, NoCatalogue,
+    Node, Place, Provenance, Read, Resource, ResourceKind,
 };
 use atomos_graph::Relation;
+use atomos_objects::{
+    Aggregate, Core, DeviceName, DropInTarget, Endpoint, HttpsUrl, InetSocket, Line, Lock,
+    ModuleName, Name, NetworkNamespace, NormalPath, Object, ParameterName, Port, ProjectPath,
+    SectionName, Sharing, SocketKey, SysctlKey, TreePath, UnitName, Variable, Word,
+};
 use proptest::prelude::{
     BoxedStrategy, Just, Strategy, any, prop, prop_assert, prop_assert_eq, prop_oneof, proptest,
 };
@@ -72,7 +74,7 @@ fn owner(user: &str, group: &str) -> Owner {
 /// A section of directives, each a value of text alone.
 fn directives(
     entries: &[(&str, &[(&str, &str)])],
-) -> BTreeMap<SectionName, Vec<(atomos_composition::DirectiveName, Value)>> {
+) -> BTreeMap<SectionName, Vec<(atomos_objects::DirectiveName, Value)>> {
     entries
         .iter()
         .map(|(name, directives)| {
@@ -82,7 +84,7 @@ fn directives(
                     .iter()
                     .map(|(directive, value)| {
                         (
-                            atomos_composition::DirectiveName::read(directive)
+                            atomos_objects::DirectiveName::read(directive)
                                 .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
                             Value::text(line(value)),
                         )
@@ -558,9 +560,10 @@ fn a_resource_s_text_is_its_kind_s_word_and_its_fields_in_order() {
     }
 }
 
-/// Verifies: REQ-RESOURCE-1. Technique: metamorphic -- two spellings of
-/// one object. Oracle: relation (the two claim one object exclusively, so
-/// they contradict; the composition refuses two claimants of it).
+/// Verifies: REQ-RESOURCE-1. Technique: metamorphic. Oracle: relation (the two claim one
+/// object exclusively, so they contradict; the composition refuses two claimants of it).
+///
+/// The relation: two spellings of one object.
 #[test]
 fn two_spellings_of_one_object_are_one_object_claimed_twice() {
     let file = |text: &str| {
@@ -764,13 +767,14 @@ fn recorded(holdings: &[(&Resource, &[Object])]) -> Result<(), Error> {
     builder.build().map(|_| ())
 }
 
-/// Verifies: REQ-RESOURCE-18. Technique: decision table over resources of
-/// distinct identities at one object: a unit and its being boot-critical
-/// (a contribution beside an exclusive claim), an account's home and a
-/// directory there (two exclusive claims, though an account contributes
-/// what its aggregate holds). Oracle: specification (the review's finding
-/// D4; decision 0275 points 1 and 4) -- a contribution is no claimant of
-/// an object its aggregate holds, and nothing else.
+/// Verifies: REQ-RESOURCE-18. Technique: decision-table. Oracle: specification (the review's
+/// finding D4; decision 0275 points 1 and 4: a contribution is no claimant of an object
+/// its aggregate holds, and nothing else).
+///
+/// The table: resources of distinct identities at one object -- a unit and
+/// its being boot-critical (a contribution beside an exclusive claim), an
+/// account's home and a directory there (two exclusive claims, though an
+/// account contributes what its aggregate holds).
 #[test]
 fn a_contribution_beside_a_claim_is_recorded_and_two_claims_are_not() {
     let unit_x = Resource::Unit(Unit {
@@ -1311,13 +1315,13 @@ fn owners() -> impl Strategy<Value = Owner> {
 }
 
 fn sections()
--> impl Strategy<Value = BTreeMap<SectionName, Vec<(atomos_composition::DirectiveName, Value)>>> {
+-> impl Strategy<Value = BTreeMap<SectionName, Vec<(atomos_objects::DirectiveName, Value)>>> {
     prop::collection::btree_map(
         prop::sample::select(vec!["Unit", "Service"]).prop_map(section),
         prop::collection::vec(
             (
                 prop::sample::select(vec!["After", "ExecStart", "User"]).prop_map(|text| {
-                    atomos_composition::DirectiveName::read(text)
+                    atomos_objects::DirectiveName::read(text)
                         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
                 }),
                 values(),
@@ -1373,7 +1377,7 @@ fn reads() -> impl Strategy<Value = Read> {
         names().prop_map(Read::Pin),
         Just(Read::Tree),
         prop::sample::select(vec!["libc6", "zfs"]).prop_map(|text| Read::Closure(
-            atomos_composition::PackageName::read(text)
+            atomos_objects::PackageName::read(text)
                 .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
         )),
         Just(Read::SourceDate),
@@ -1777,7 +1781,7 @@ fn every_variant() -> Vec<Resource> {
         Read::Pin(valid_name("a")),
         Read::Tree,
         Read::Closure(
-            atomos_composition::PackageName::read("zfs")
+            atomos_objects::PackageName::read("zfs")
                 .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
         ),
         Read::SourceDate,
@@ -1910,7 +1914,7 @@ fn an_object_built_is_written_in_a_text_that_reads_back_as_it() {
 /// deeper is refused as it is made and as it is read).
 #[test]
 fn a_structured_value_as_deep_as_it_may_be_reads_back_and_a_deeper_one_is_refused() {
-    let nested = |levels: usize| -> Result<Structured, atomos_composition::Invalid> {
+    let nested = |levels: usize| -> Result<Structured, atomos_objects::Invalid> {
         let mut value = structured_of(Form::Text(line("x")));
         for _ in 0..levels {
             value = Structured::new(Form::Map([(line("k"), value)].into_iter().collect()))?;

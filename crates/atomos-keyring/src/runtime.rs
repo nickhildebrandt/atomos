@@ -33,6 +33,16 @@ pub enum Place {
     Memory,
 }
 
+impl Place {
+    /// What a failure says it is: its file, or `memory`.
+    fn shown(&self) -> PathBuf {
+        match self {
+            Self::File(path) => path.clone(),
+            Self::Memory => PathBuf::from("memory"),
+        }
+    }
+}
+
 /// Why the runtime vault was not opened.
 #[derive(Debug, thiserror::Error)]
 pub enum Failure {
@@ -57,8 +67,8 @@ pub enum Failure {
     /// A name is in both halves, which one of them must give up.
     #[error(
         "{names} {verb} both in the vault this image was built with and in this machine's \
-         runtime vault, and a name is in one half or the other (Q-128): take it out of the \
-         vault the configuration is built with",
+       runtime vault, and a name is in one half or the other (Q-128): take it out of the \
+       vault the configuration is built with",
         names = names.join(", "),
         verb = if names.len() == 1 { "is" } else { "are" },
     )]
@@ -101,24 +111,12 @@ impl Kept {
         vault: &Vault,
         marks: Option<PathBuf>,
     ) -> Result<Self, Failure> {
-        let runtime = match &place {
-            Place::Memory => Runtime::create(key).map_err(|source| Failure::Vault {
-                path: PathBuf::from("memory"),
-                source,
-            })?,
+        // What was written before: nothing in memory, nor on a first boot.
+        let written = match &place {
+            Place::Memory => None,
             Place::File(path) => match std::fs::read_to_string(path) {
-                Ok(written) => Runtime::open(&written, key).map_err(|source| Failure::Vault {
-                    path: path.clone(),
-                    source,
-                })?,
-                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                    let runtime = Runtime::create(key).map_err(|source| Failure::Vault {
-                        path: path.clone(),
-                        source,
-                    })?;
-                    write(path, &runtime)?;
-                    runtime
-                }
+                Ok(written) => Some(written),
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
                 Err(source) => {
                     return Err(Failure::File {
                         path: path.clone(),
@@ -126,6 +124,21 @@ impl Kept {
                     });
                 }
             },
+        };
+        let runtime = if let Some(written) = written {
+            Runtime::open(&written, key).map_err(|source| Failure::Vault {
+                path: place.shown(),
+                source,
+            })?
+        } else {
+            let runtime = Runtime::create(key).map_err(|source| Failure::Vault {
+                path: place.shown(),
+                source,
+            })?;
+            if let Place::File(path) = &place {
+                write(path, &runtime)?;
+            }
+            runtime
         };
         let both: Vec<String> = runtime
             .names()
@@ -187,10 +200,7 @@ impl Kept {
     /// then, in memory either.
     pub fn keep(&mut self, name: &str, secret: &SecretBox<Vec<u8>>) -> Result<(), Failure> {
         let place = |source| Failure::Vault {
-            path: match &self.place {
-                Place::File(path) => path.clone(),
-                Place::Memory => PathBuf::from("memory"),
-            },
+            path: self.place.shown(),
             source,
         };
         self.runtime.put(name, secret).map_err(place)?;

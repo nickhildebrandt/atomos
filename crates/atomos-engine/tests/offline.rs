@@ -776,15 +776,16 @@ fn fresh_from_the_cache(work: &Path) {
     );
 }
 
+/// Verifies: REQ-SIGN-29. Technique: fault-injection. Oracle: observation.
 fn damaged_in_the_cache(work: &Path) {
-    // Requirement: Q-307 -- each download checked against its signed
+    // Q-307 -- each download checked against its signed
     // checksum on every read, a broken one thrown away and fetched again.
-    // Technique: fault injection -- a byte changed in the kept package the
+    // A byte changed in the kept package the
     // step installs, in each kept index and in the rescue shell's kept
-    // package -- then a fresh build, which reads every one of them. Oracle:
-    // each damaged file fetched exactly once more and whole again on the
-    // disk afterwards, every other download not at all, and the image the
-    // one the undamaged cache built (§13).
+    // package -- then a fresh build, which reads every one of them: each
+    // damaged file is fetched exactly once more and whole again on the
+    // disk afterwards, every other download not at all, and the image is
+    // the one the undamaged cache built (§13).
     let served = Served::start(&fixtures());
     let (cache, lock) = empty_cache(work);
     let first = a_whole_build(work, &cache, Building::of(served.root(), lock.clone()));
@@ -916,6 +917,7 @@ fn held_to_too_little(work: &Path) {
     );
 }
 
+/// Verifies: REQ-BOOT-30. Technique: fault-injection. Oracle: specification.
 fn without_a_rescue_shell(work: &Path) {
     let served = Served::start(&fixtures());
     let (cache, lock) = empty_cache(work);
@@ -1105,19 +1107,16 @@ fn unknown_package(work: &Path) {
 }
 
 fn cache_unkept(work: &Path) {
-    use std::os::unix::fs::PermissionsExt as _;
-
     let served = Served::start(&fixtures());
     let (cache, lock) = empty_cache(work);
     // A cache that reads and keeps nothing more: every directory of it.
     let directories: Vec<PathBuf> = walk(&work.join("cache"));
     for directory in &directories {
-        std::fs::set_permissions(directory, std::fs::Permissions::from_mode(0o555))
-            .expect("made read-only");
+        atomos_testkit::mode::set(directory, 0o555).expect("made read-only");
     }
     let outcome = a_whole_build(work, &cache, Building::of(served.root(), lock));
     for directory in &directories {
-        std::fs::set_permissions(directory, std::fs::Permissions::from_mode(0o755))
+        atomos_testkit::mode::set(directory, 0o755)
             .expect("made writable again, for the directory to go");
     }
     let built = finished(&outcome);
@@ -1194,6 +1193,7 @@ fn archive_never_answered(work: &Path) {
     );
 }
 
+/// Verifies: REQ-PERM-41. Technique: differential. Oracle: reference (dpkg, a package at a time).
 fn the_same_root_the_slow_way(work: &Path) {
     let served = Served::start(&fixtures());
     let tree = |at: &str, reference: bool| {
@@ -1271,6 +1271,7 @@ fn command_line(work: &Path) -> String {
     String::from_utf8_lossy(line).into_owned()
 }
 
+/// Verifies: REQ-SIGN-55, REQ-BOOT-45. Technique: scenario. Oracle: specification.
 fn where_the_system_is(work: &Path) {
     // Decisions 0061 and 0063: every machine reads its system from its slot,
     // so its UKI names it by its root hash and is smaller than the system.

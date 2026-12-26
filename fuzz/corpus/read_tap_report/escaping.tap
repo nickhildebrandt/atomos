@@ -1,0 +1,5 @@
+TAP version 14
+ok 1 - hello \# \\ world # TODO escape \# characters with \\
+ok 2 - must not be skipped test \# SKIP
+ok 3 - hello \\\# todo
+1..3

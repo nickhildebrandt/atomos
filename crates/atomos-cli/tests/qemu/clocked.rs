@@ -58,7 +58,7 @@ use atomos_testkit::qemu::{
 };
 use atomos_testkit::timeout::Timeout;
 
-use crate::acceptance::booted::{every_claim_it_makes_about_itself, reported, tail};
+use crate::acceptance::booted::{every_claim_it_makes_about_itself, reported, reported_at, tail};
 use crate::acceptance::building::{
     built, built_answering, enrolled_firmware, signing_keys, started_from, wire,
 };
@@ -92,20 +92,27 @@ const SET_AFTER_THE_KEYS: Duration = Duration::from_secs(3);
 /// What the steerer says of each step it refuses.
 const REFUSED_A_STEP: &str = "refused a step of ";
 
+/// How the time service's units stand after the boot: the waiter's
+/// result, the target's state, and what the time service says. The order
+/// they started in is the journal's (`UNITS`).
+const BOOT_ORDER: &str = "echo \"waiter $(systemctl show -P Result atomos-time-wait.service)\"; \
+                        echo \"target $(systemctl show -P ActiveState time-sync.target)\"; \
+                        /usr/lib/atomos/atomos-time status";
+
 /// The time service's units, whose journal is the oracle.
 const UNITS: &str = "--unit=atomos-time-steer.service --unit=atomos-time.service \
-                     --unit=atomos-time-wait.service";
+                   --unit=atomos-time-wait.service";
 
 /// What the journal holds of the boot, read whatever the step did to it:
 /// the boots it lists, its files with their first and last entries' wall
 /// clock and whether sealed, journald's own lines, and the boot's first
 /// entries.
 const ACROSS_THE_STEP: &str = "journalctl --list-boots --no-pager; ls -l --time-style=full-iso \
-                               /var/log/journal/*/ /run/log/journal/*/ 2>&1; journalctl --header \
-                               --no-pager | grep -E '^(File path|State|Compatible flags|Head \
-                               realtime|Tail realtime|Entry objects)'; journalctl --boot \
-                               --no-pager --output=short-full --unit=systemd-journald.service; \
-                               journalctl --boot --no-pager --output=short-full | head -n 5";
+                             /var/log/journal/*/ /run/log/journal/*/ 2>&1; journalctl --header \
+                             --no-pager | grep -E '^(File path|State|Compatible flags|Head \
+                             realtime|Tail realtime|Entry objects)'; journalctl --boot \
+                             --no-pager --output=short-full --unit=systemd-journald.service; \
+                             journalctl --boot --no-pager --output=short-full | head -n 5";
 
 /// What the synchronising process says of a server whose certificate it
 /// took as lapsed (`atomos_time::synchronise`).
@@ -201,7 +208,9 @@ fn as_the_clock_starts(moment: SystemTime) -> Moment {
 fn set_once_and_slewed_after(at: &Path, off: Off) {
     let earliest = SystemTime::now();
     let starts_at = off.of_now();
-    let (machine, port, root, said) =
+    // What the console said, the time service's lines among it, and what
+    // its daemon answered on its own line.
+    let (machine, port, root, said, answered) =
         started_on_its_pool(at, Some(&as_the_clock_starts(starts_at)));
     let latest = SystemTime::now();
     // What the journal kept of this boot across the step, kept as evidence
@@ -212,7 +221,7 @@ fn set_once_and_slewed_after(at: &Path, off: Off) {
         as_root(port, &root, ACROSS_THE_STEP)
     );
     // The claims about the clock as the machine answered them.
-    let claims: Vec<&str> = reported(&said)
+    let claims: Vec<&str> = reported(&answered)
         .into_iter()
         .filter(|line| line.contains(" time:"))
         .collect();
@@ -223,7 +232,7 @@ fn set_once_and_slewed_after(at: &Path, off: Off) {
                 .iter()
                 .any(|line| line.starts_with(&format!("TESTD ok {claim} "))),
             "{claim} was not held:\n{}",
-            tail(&said)
+            tail(&answered)
         );
     }
     let told: Vec<&str> = said
@@ -242,9 +251,9 @@ fn set_once_and_slewed_after(at: &Path, off: Off) {
         &root,
         &format!(
             "journalctl --boot --no-pager --output=short-monotonic {UNITS}; echo \"time-sync.target \
-             $(systemctl show -P ActiveEnterTimestampMonotonic time-sync.target)\"; \
-             /usr/lib/atomos/atomos-time status; /usr/lib/atomos/atomos-time wait 0 && echo \
-             'marked synchronised'"
+           $(systemctl show -P ActiveEnterTimestampMonotonic time-sync.target)\"; \
+           /usr/lib/atomos/atomos-time status; /usr/lib/atomos/atomos-time wait 0 && echo \
+           'waited synchronised'"
         ),
     );
     eprintln!("the time service's journal and status:\n{journal}");
@@ -270,11 +279,12 @@ fn set_once_and_slewed_after(at: &Path, off: Off) {
         stepped_at <= reached,
         "time-sync.target reached at {reached} us, before the step at {stepped_at} us"
     );
-    // The kernel marks it set, the time service says so, and the hypervisor's
-    // clock -- its one source -- is the one it follows.
+    // The time service says it is synchronised -- which it says only where
+    // the kernel marks it so too -- a wait for it ends at once, and the
+    // hypervisor's clock -- its one source -- is the one it follows.
     for said in [
-        "marked synchronised",
-        "synchronised yes",
+        "waited synchronised",
+        "clock synchronised",
         "source hypervisor kvm agreeing ",
     ] {
         assert!(journal.contains(said), "{said:?} is missing:\n{journal}");
@@ -288,7 +298,7 @@ fn set_once_and_slewed_after(at: &Path, off: Off) {
         "the journal holds no step of {step} ns:\n{journal}"
     );
     // And every claim the machine makes held, the clock's among them.
-    every_claim_it_makes_about_itself(&said, &[], 20);
+    every_claim_it_makes_about_itself(&answered, &[], 20);
     kept_across_the_step(step, port, &root);
     slewed_after_a_pause(&machine, port, &root);
     drop(machine);
@@ -331,9 +341,9 @@ fn retained_by_its_unit(port: u16, root: &Path, days: Option<u64>) -> (String, S
     let changed = days.map_or_else(String::new, |days| {
         format!(
             " && set -- $(systemctl cat {unit} | sed -n 's/^ExecStart=//p') && program=$1 \
-             role=$2 && shift 3 && mkdir -p $(dirname {dropped}) && printf \
-             '[Service]\\nExecStart=\\nExecStart=%s %s %s %s\\n' \"$program\" \"$role\" {days} \
-             \"$*\" > {dropped} && systemctl daemon-reload"
+           role=$2 && shift 3 && mkdir -p $(dirname {dropped}) && printf \
+           '[Service]\\nExecStart=\\nExecStart=%s %s %s %s\\n' \"$program\" \"$role\" {days} \
+           \"$*\" > {dropped} && systemctl daemon-reload"
         )
     });
     as_root(
@@ -341,7 +351,7 @@ fn retained_by_its_unit(port: u16, root: &Path, days: Option<u64>) -> (String, S
         root,
         &format!(
             "rm -f {dropped} && systemctl daemon-reload{changed} && systemctl cat {unit} | grep \
-             '^ExecStart=' >&2; systemctl start {unit}; journalctl --sync"
+           '^ExecStart=' >&2; systemctl start {unit}; journalctl --sync"
         ),
     );
     let result = as_root(port, root, &format!("systemctl show -P Result {unit}"));
@@ -350,7 +360,7 @@ fn retained_by_its_unit(port: u16, root: &Path, days: Option<u64>) -> (String, S
         root,
         &format!(
             "journalctl --no-pager --output=cat _SYSTEMD_INVOCATION_ID=$(systemctl show -P \
-             InvocationID {unit})"
+           InvocationID {unit})"
         ),
     );
     (result.trim().to_owned(), lines)
@@ -398,7 +408,7 @@ fn kept_across_the_step(step: i128, port: u16, root: &Path) {
         root,
         &format!(
             "systemd-analyze cat-config systemd/journald.conf | grep -E \
-             '^(MaxRetentionSec|MaxFileSec|SystemMaxFiles)='; systemctl is-active {RETENTION}.timer"
+           '^(MaxRetentionSec|MaxFileSec|SystemMaxFiles)='; systemctl is-active {RETENTION}.timer"
         ),
     );
     assert!(
@@ -416,7 +426,7 @@ fn kept_across_the_step(step: i128, port: u16, root: &Path) {
             port,
             root,
             "cat /proc/uptime; du --bytes --all /var/log/journal; du --all /var/log/journal; \
-             journalctl --disk-usage"
+           journalctl --disk-usage"
         )
     );
     // The timer stopped while the unit is run by hand, so that no run of
@@ -458,7 +468,7 @@ fn kept_across_the_step(step: i128, port: u16, root: &Path) {
     let boot = as_root(port, root, "cat /proc/sys/kernel/random/boot_id").replace('-', "");
     let recorded = format!(
         "atomos-time: the running boot {}'s clock was set by the time service: stepped by {step} \
-         nanoseconds",
+       nanoseconds",
         boot.trim()
     );
     assert!(
@@ -476,7 +486,7 @@ fn kept_across_the_step(step: i128, port: u16, root: &Path) {
         port,
         root,
         "journalctl --rotate && journalctl --verify --quiet \
-         --file='/var/log/journal/*/*@*.journal' 2>&1; echo \"verified $?\"",
+       --file='/var/log/journal/*/*@*.journal' 2>&1; echo \"verified $?\"",
     );
     eprintln!("the journal verified:\n{verified}");
     assert!(
@@ -490,7 +500,7 @@ fn kept_across_the_step(step: i128, port: u16, root: &Path) {
         root,
         &format!(
             "journalctl --no-pager --output=cat --file='/var/log/journal/*/*@*.journal' \
-             --unit=atomos-time-steer.service | grep -F '{STEPPED}{step} nanoseconds'"
+           --unit=atomos-time-steer.service | grep -F '{STEPPED}{step} nanoseconds'"
         ),
     );
     assert!(
@@ -561,7 +571,7 @@ fn drift_while_kept(port: u16, key: &Path) -> Watched {
     let (unslewed, unslewed_within) = slewed_over(&kept, &control);
     eprintln!(
         "set, the wall clock ran {:e} faster than the log's clock, within {:e}; over a second \
-         window it moved {unslewed} ns past that, within {unslewed_within} ns",
+       window it moved {unslewed} ns past that, within {unslewed_within} ns",
         kept.rate(),
         kept.within_rate()
     );
@@ -613,8 +623,8 @@ fn slewed_after_a_pause(machine: &Machine, port: u16, root: &Path) {
         assert!(
             Instant::now() < seen_within,
             "the clock was not seen {behind_at_least} ns behind and unsynchronised within \
-             {patience:?} of \
-             the pause:\n{asked}"
+           {patience:?} of \
+           the pause:\n{asked}"
         );
         #[expect(
             clippy::disallowed_methods,
@@ -635,8 +645,8 @@ fn slewed_after_a_pause(machine: &Machine, port: u16, root: &Path) {
     let (fell, fell_within) = slewed_over(&kept, &slewing);
     eprintln!(
         "after {SLEWING:?} of slewing, the wall clock ran {:e} faster than the log's clock, \
-         within {:e}: the offset to the host's clock fell by {fell} ns past the drift's, within \
-         {fell_within} ns; the host's clock less the machine's is {still} ns, within {within} ns",
+       within {:e}: the offset to the host's clock fell by {fell} ns past the drift's, within \
+       {fell_within} ns; the host's clock less the machine's is {still} ns, within {within} ns",
         slewing.rate(),
         slewing.within_rate()
     );
@@ -662,7 +672,7 @@ fn slewed_after_a_pause(machine: &Machine, port: u16, root: &Path) {
     assert!(
         slewed(fell, fell_within, &slewing) && fell_at_most,
         "the offset to the host's clock fell by {fell} ns past the drift's, within {fell_within} \
-         ns, over {} ns: no slew towards the hypervisor's clock, or one past the steerer's bound",
+       ns, over {} ns: no slew towards the hypervisor's clock, or one past the steerer's bound",
         slewing.logged
     );
     // Slewed, not stepped: behind still, by most of the pause.
@@ -691,8 +701,9 @@ fn slewed_after_a_pause(machine: &Machine, port: u16, root: &Path) {
     );
 }
 
-/// What the time service and the kernel say of the clock: the status, and
-/// what `atomos-time wait 0` exits with -- 3, not yet synchronised.
+/// What the time service says of the clock: the status, and what
+/// `atomos-time wait 0`, which asks it, exits with -- 3, not yet
+/// synchronised.
 const BEHIND_THE_HYPERVISOR: &str =
     "/usr/lib/atomos/atomos-time status; /usr/lib/atomos/atomos-time wait 0; echo \"waited $?\"";
 
@@ -973,8 +984,8 @@ fn read_beside_the_log(port: u16, key: &Path, n: u32) -> (i128, i128, i128) {
         key,
         &format!(
             "bash -c 'for i in $(seq {READINGS}); do before=$EPOCHREALTIME; echo \"<7>{mark}$i\" > \
-             /dev/kmsg; after=$EPOCHREALTIME; echo $i $before $after; done'; dmesg | grep -F \
-             {mark}"
+           /dev/kmsg; after=$EPOCHREALTIME; echo $i $before $after; done'; dmesg | grep -F \
+           {mark}"
         ),
     );
     let read: Vec<(String, i128, i128)> = said
@@ -1034,6 +1045,73 @@ fn a_machine_started_with_its_clock_days_ahead_is_stepped_back_once_and_slewed_a
     // and no second step is asked for.
     let at = workspace();
     set_once_and_slewed_after(&at, Off::Ahead(Duration::from_hours(72)));
+}
+
+#[test]
+fn the_waiter_starts_before_the_time_service_and_is_released_once_it_says_the_clock_is_synchronised()
+ {
+    // Decision 0207 as amended for its interface (the owner's
+    // D-20261224-1329-4: programs learn the clock's state through an
+    // interface of the time service, not through files). Technique: the
+    // boot's order as the waiter's case -- `atomos-time-wait.service`
+    // starts before the synchronising process, connects to its socket,
+    // which systemd holds and which starts the process (socket
+    // activation), and waits on it; oracles: the units' starts and the
+    // waiter's end as the journal holds them -- the waiter started first
+    // and released only after the process started -- the waiter's result
+    // and `time-sync.target`'s state, what the time service says, and the
+    // clock's claims. Which want started the process the journal does not
+    // say at its default level; the units' `TriggeredBy=` is their
+    // configuration, which the module's own tests hold, and proves nothing
+    // here.
+    let at = workspace();
+    let (machine, port, root, _, answered) = started_on_its_pool(&at, None);
+    let order = as_root(port, &root, BOOT_ORDER);
+    let journal = as_root(
+        port,
+        &root,
+        &format!("journalctl --boot --no-pager --output=short-monotonic {UNITS}"),
+    );
+    eprintln!("the time service's units at the boot:\n{order}\n{journal}");
+    // The boot's order as the journal holds it: the units' own properties
+    // name their last start, and the claims after the boot start the
+    // synchronising process again.
+    let at = |text: &str| -> f64 {
+        journal
+            .lines()
+            .find(|line| line.contains(text))
+            .and_then(|line| line.strip_prefix('[')?.split_once(']'))
+            .and_then(|(seconds, _)| seconds.trim().parse().ok())
+            .unwrap_or_else(|| panic!("{text:?} never happened:\n{journal}"))
+    };
+    let (waiter, synchroniser, released) = (
+        at("Starting atomos-time-wait.service"),
+        at("Starting atomos-time.service"),
+        at("Finished atomos-time-wait.service"),
+    );
+    assert!(
+        waiter < synchroniser,
+        "the waiter started at {waiter} s, after the synchronising process at {synchroniser} \
+       s:\n{journal}"
+    );
+    // And it waited on the socket for the process: released only after the
+    // process started, which answered it.
+    assert!(
+        synchroniser < released,
+        "the waiter was released at {released} s, before the synchronising process started \
+       at {synchroniser} s:\n{journal}"
+    );
+    for line in ["waiter success", "target active", "clock synchronised"] {
+        assert!(
+            order.lines().any(|said| said == line),
+            "{line:?} is missing:\n{order}"
+        );
+    }
+    each_held(
+        &answered,
+        &["time:kept", "time:synchronised", "time:sync_target"],
+    );
+    drop(machine);
 }
 
 #[test]
@@ -1163,12 +1241,13 @@ fn the_image_s_date(at: &Path) -> SystemTime {
 /// its clock -- with a card on the prober's wire in `prober_at` and one on
 /// the host's network, which forwards a port to its SSH, its real-time clock
 /// starting at `clock`. Once it answered its claims and root logs in: the
-/// machine, that port, root's key and what it said.
+/// machine, that port, root's key and what its daemon answered on its own
+/// line.
 fn saved_started(
     (at, prober_at, workspace): (&Path, &Path, &Path),
     clock: &Moment,
-) -> (Machine, u16, PathBuf, String) {
-    let own = vault_secret(at, "passphrase_saved");
+) -> (Machine, u16, PathBuf, atomos_testkit::qemu::Answered) {
+    let own = vault_secret(at, "machines/saved/passphrase");
     let (machine, port) = with_ssh_forwarded(|network| {
         Machine::start(
             &enrolled_firmware(&at.join("keys"), at),
@@ -1192,10 +1271,10 @@ fn saved_started(
             },
         )
     });
-    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    let answered = reported_at(&machine, 0, Timeout::Boot);
     let root = at.join("keys/ssh-root");
     root_logs_in(&machine, port, &root);
-    (machine, port, root, said)
+    (machine, port, root, answered)
 }
 
 /// The host's time now, moved `ahead`: the world's, in nanoseconds since
@@ -1244,7 +1323,8 @@ fn started_again_with_its_battery_dead(saved: Off) {
     std::fs::create_dir_all(&again).expect("a directory for the second start");
     let restarted = the_world_s(ahead);
     let dead: Moment = DEAD.parse().expect("a moment a clock starts at");
-    let (machine, port, root, said) = saved_started((&at, &prober_at, &again), &dead);
+    let (machine, port, root, answered) = saved_started((&at, &prober_at, &again), &dead);
+    let said = plain(&machine.said());
     // Kept as evidence before anything is judged: the journal across the
     // raise and the step, and what journald forwarded to the console as
     // it took it.
@@ -1264,7 +1344,7 @@ fn started_again_with_its_battery_dead(saved: Off) {
         &root,
         &format!(
             "journalctl --boot --no-pager --output=short-monotonic {UNITS}; \
-             /usr/lib/atomos/atomos-time status"
+           /usr/lib/atomos/atomos-time status"
         ),
     );
     let read = the_world_s(ahead);
@@ -1289,7 +1369,7 @@ fn started_again_with_its_battery_dead(saved: Off) {
     reads_the_time(port, &root, ahead);
     started_at_the_image_s_date_alone(port, &root);
     journal_whole(port, &root, (step, Some(raised)), epoch);
-    every_claim_it_makes_about_itself(&said, &[], 20);
+    every_claim_it_makes_about_itself(&answered, &[], 20);
     drop(machine);
     drop(prober);
 }
@@ -1308,10 +1388,11 @@ fn started_as_the_world(prober_at: &Path, configuration: &Path, ahead: Duration)
             disks: vec![booted_from(&started_from(prober_at))],
             cards: vec![card(THE_PROBER_S_CARD, None, wire(prober_at, 0, true))],
             handed: handed_to_its_prober(prober_at, configuration, ahead),
+            ports: vec![asked(prober_at)],
             ..described(prober_at)
         },
     );
-    let standing = prober.until(&["TESTD probing"], Timeout::Boot.duration());
+    let standing = prober.until_answered(&["TESTD probing"], Timeout::Boot);
     assert!(
         standing.contains("TESTD probing"),
         "the prober did not stand on its wire:\n{}",
@@ -1333,12 +1414,12 @@ fn saved_and_moved(
     ahead: Duration,
 ) -> (SystemTime, i128, i128) {
     let first = the_world_s(ahead);
-    let (mut machine, port, root, said) = saved_started(
+    let (mut machine, port, root, answered) = saved_started(
         (at, prober_at, at),
         &as_the_clock_starts(SystemTime::now() + ahead),
     );
     each_held(
-        &said,
+        &answered,
         &["time:kept", "time:synchronised", "time:sync_target"],
     );
     // The time saved by the service itself, once the clock was set: a
@@ -1398,10 +1479,10 @@ fn saved_and_moved(
     assert!(
         moved >= epoch + i128::try_from(AFTER_THE_IMAGE.as_nanos()).expect("it fits"),
         "the time saved, {moved} ns, lies less than {AFTER_THE_IMAGE:?} after the image's date, \
-         {epoch} ns: the world was dated too early"
+       {epoch} ns: the world was dated too early"
     );
     machine
-        .power_off(Timeout::Boot.duration())
+        .power_off(Timeout::Boot)
         .unwrap_or_else(|why| panic!("{why}"));
     (moved_to, moved, epoch)
 }
@@ -1462,7 +1543,7 @@ fn started_at_the_image_s_date_alone(port: u16, root: &Path) {
         port,
         root,
         "journalctl --boot --no-pager --output=short-unix --identifier=systemd \
-         | sed -n 's/^[^ ]* [^ ]* systemd\\[1\\]: \\(System time .*\\)$/\\1/p'",
+       | sed -n 's/^[^ ]* [^ ]* systemd\\[1\\]: \\(System time .*\\)$/\\1/p'",
     );
     let lines: Vec<&str> = said
         .lines()
@@ -1594,7 +1675,7 @@ fn journal_whole(port: u16, root: &Path, (step, raised): (i128, Option<i128>), e
         assert!(
             near(*jump, step) || raised.is_some_and(|by| near(*jump, by)) || to_the_image_s_date,
             "the wall clock jumped by {jump} ns at {said:?}: neither the step of {step} ns, the \
-             raise {raised:?} nor PID 1's start at the image's date"
+           raise {raised:?} nor PID 1's start at the image's date"
         );
     }
 }
@@ -1667,9 +1748,18 @@ const PAST_ITS_END: Duration = Duration::from_hours(60 * 24);
 /// [`SKEWED_CONFIGURATION`] with `servers` in its project's place, built in
 /// a directory of the test's workspace and started as a bench with its
 /// clock `off`, the prober -- built in a directory of its own -- the network and the world
-/// beyond it: what the machine said until its claims' summary, the moment
-/// its clock started at, and the test's readings around its start.
-fn kept_by_the_world(servers: &str, off: Off) -> (String, SystemTime, (SystemTime, SystemTime)) {
+/// beyond it: what the machine said on its console until its claims'
+/// summary, what its daemon answered on its own line, the moment its clock
+/// started at, and the test's readings around its start.
+fn kept_by_the_world(
+    servers: &str,
+    off: Off,
+) -> (
+    String,
+    atomos_testkit::qemu::Answered,
+    SystemTime,
+    (SystemTime, SystemTime),
+) {
     let workspace = workspace();
     let at = workspace.directory("machine");
     let configuration = changed_in_its_project(&at, SKEWED_CONFIGURATION, |fixture| fixture);
@@ -1695,10 +1785,11 @@ fn kept_by_the_world(servers: &str, off: Off) -> (String, SystemTime, (SystemTim
             disks: vec![booted_from(&started_from(&prober_at))],
             cards: vec![card(THE_PROBER_S_CARD, None, wire(&prober_at, 0, true))],
             handed: handed_to_its_prober(&prober_at, &configuration, Duration::ZERO),
+            ports: vec![asked(&prober_at)],
             ..described(&prober_at)
         },
     );
-    let standing = prober.until(&["TESTD probing"], Timeout::Boot.duration());
+    let standing = prober.until_answered(&["TESTD probing"], Timeout::Boot);
     assert!(
         standing.contains("TESTD probing"),
         "the prober did not stand on its wire:\n{}",
@@ -1725,11 +1816,13 @@ fn kept_by_the_world(servers: &str, off: Off) -> (String, SystemTime, (SystemTim
             )],
             // On the prober's wire: started where both directories are.
             directory: enclosing(&[&prober_at, &at]),
+            ports: vec![asked(&at)],
             ..described(&at)
         },
     );
     let latest = SystemTime::now();
-    let said = plain(&skewed.until(&["TESTD summary"], Timeout::Scenario.duration()));
+    let answered = reported_at(&skewed, 0, Timeout::Scenario);
+    let said = plain(&skewed.said());
     drop(skewed);
     // The world's time servers are atomos-time serve itself, its sockets
     // bound in the world's namespace -- at addresses only that namespace
@@ -1749,7 +1842,7 @@ fn kept_by_the_world(servers: &str, off: Off) -> (String, SystemTime, (SystemTim
         "the time service's lines on the console:\n{}",
         the_time_service_s(&said)
     );
-    (said, starts_at, (earliest, latest))
+    (said, answered, starts_at, (earliest, latest))
 }
 
 /// What the prober is handed for the machine of `configuration`, written
@@ -1800,15 +1893,16 @@ fn the_time_service_s(said: &str) -> String {
         .join("\n")
 }
 
-/// That each claim of `claims` was answered held in what a machine `said`.
-fn each_held(said: &str, claims: &[&str]) {
+/// That each claim of `claims` was answered held in what a machine's daemon
+/// `answered` on its own line.
+fn each_held(answered: &atomos_testkit::qemu::Answered, claims: &[&str]) {
     for claim in claims {
         assert!(
-            reported(said)
+            reported(answered)
                 .iter()
                 .any(|line| line.starts_with(&format!("TESTD ok {claim} "))),
             "{claim} was not held:\n{}",
-            tail(said)
+            tail(answered)
         );
     }
 }
@@ -1823,7 +1917,7 @@ fn a_clock_ahead_past_its_servers_certificates_is_set_back_where_two_operators_a
     // agree, so the clock is stepped back once, and each server is asked
     // for keys again, its certificate now judged by the clock.
     let off = Off::Ahead(PAST_ITS_END);
-    let (said, starts_at, around) = kept_by_the_world(TWO_OPERATORS, off);
+    let (said, answered, starts_at, around) = kept_by_the_world(TWO_OPERATORS, off);
     let told = the_time_service_s(&said);
     for server in ["ptbtime1.ptb.de", "sth1.nts.netnod.se"] {
         for line in [
@@ -1841,7 +1935,7 @@ fn a_clock_ahead_past_its_servers_certificates_is_set_back_where_two_operators_a
         "a second step was asked for:\n{told}"
     );
     each_held(
-        &said,
+        &answered,
         &["time:kept", "time:synchronised", "time:sync_target"],
     );
 }
@@ -1852,7 +1946,7 @@ fn a_clock_ahead_past_its_servers_certificates_is_left_where_one_operator_alone_
     // alone: a lapsed certificate counts only beside a second operator, so
     // nothing sets the clock -- the price decision 0207 states -- and the
     // claim that it is synchronised fails.
-    let (said, ..) = kept_by_the_world(ONE_OPERATOR, Off::Ahead(PAST_ITS_END));
+    let (said, answered, ..) = kept_by_the_world(ONE_OPERATOR, Off::Ahead(PAST_ITS_END));
     let told = the_time_service_s(&said);
     for server in ["ptbtime1.ptb.de", "ptbtime4.ptb.de"] {
         assert!(
@@ -1865,11 +1959,11 @@ fn a_clock_ahead_past_its_servers_certificates_is_left_where_one_operator_alone_
         "one operator alone stepped the clock on a lapsed certificate:\n{told}"
     );
     assert!(
-        reported(&said)
+        reported(&answered)
             .iter()
             .any(|line| line.starts_with("TESTD failed time:synchronised ")),
         "the clock was taken as synchronised:\n{}",
-        tail(&said)
+        tail(&answered)
     );
 }
 
@@ -1880,7 +1974,7 @@ fn a_clock_a_year_before_its_servers_certificates_began_is_set_forward_by_them()
     // A certificate not valid yet is taken while the clock is not set, none
     // is lapsed, and the servers step the clock forward once.
     let off = Off::Behind(Duration::from_hours(8760));
-    let (said, starts_at, around) = kept_by_the_world(TWO_OPERATORS, off);
+    let (said, answered, starts_at, around) = kept_by_the_world(TWO_OPERATORS, off);
     let told = the_time_service_s(&said);
     assert!(
         !told.contains(LAPSED),
@@ -1890,7 +1984,7 @@ fn a_clock_a_year_before_its_servers_certificates_began_is_set_forward_by_them()
     stepped_soon_after_the_keys(&told);
     stepped_by_what_it_was_off(step, off, starts_at, around);
     each_held(
-        &said,
+        &answered,
         &["time:kept", "time:synchronised", "time:sync_target"],
     );
 }

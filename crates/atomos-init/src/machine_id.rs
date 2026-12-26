@@ -17,14 +17,15 @@ use std::collections::BTreeSet;
 use std::io::{Read as _, Seek as _, SeekFrom, Write as _};
 use std::ops::ControlFlow;
 use std::os::fd::OwnedFd;
+use std::os::unix::ffi::OsStrExt as _;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use atomos_init::arrival::{self, Waited};
-use atomos_init::esp;
 use atomos_init::peripherals::drivers::Families;
 use atomos_init::peripherals::search::Search;
 use atomos_init::slot;
+use atomos_init::{boot, esp};
 use atomos_journal::Priority;
 use atomos_kernel_modules::builtin::Builtin;
 use atomos_kernel_modules::tree::Tree;
@@ -353,43 +354,6 @@ pub(crate) fn name(root: &Path) {
     }
 }
 
-/// The machine's host ID, under `root`, from the machine ID `/etc/machine-id`
-/// holds there once [`keep`] and [`name`] are done (decision 0054): written
-/// to `/etc/hostid` before systemd starts, and so before any pool is
-/// imported -- the same at every boot, as the ID is kept on the ESP. A
-/// machine whose ID systemd makes for the boot has none: a pool it imported
-/// at its last boot would look like another machine's, and its import says
-/// so rather than takes it.
-pub(crate) fn hostid(root: &Path) {
-    use atomos_journal::Priority::{Info, Warning};
-    let etc = root.join("etc/machine-id");
-    let Some(hostid) = std::fs::read(&etc)
-        .ok()
-        .and_then(|kept| esp::machine_id(&kept))
-        .and_then(|id| atomos_init::host::hostid(&id))
-    else {
-        crate::say(
-            Info,
-            "atomos-init: no host ID, as the machine ID is made by systemd for this boot\n",
-        );
-        return;
-    };
-    let file = root.join("etc/hostid");
-    match std::fs::write(&file, atomos_init::host::hostid_file(hostid)) {
-        Ok(()) => crate::say(
-            Info,
-            &format!("atomos-init: the host ID is {hostid:08x}, of the machine ID\n"),
-        ),
-        Err(why) => crate::say(
-            Warning,
-            &format!(
-                "atomos-init: no host ID: {}\n",
-                Error::Unwritten { path: file, why }
-            ),
-        ),
-    }
-}
-
 /// [`name`]'s doing: the name filled, or none for a single machine.
 fn named(root: &Path) -> Result<Option<String>, Error> {
     let read = |path: &Path| {
@@ -447,9 +411,15 @@ fn named(root: &Path) -> Result<Option<String>, Error> {
 /// The ID, read or made, written to the new root's `/etc/machine-id`; the
 /// ESP it is kept on left mounted at [`esp::RUNNING_AT`] under `root`.
 fn kept(lower: &Path, root: &Path) -> Result<Kept, Error> {
-    let release = std::fs::read_to_string("/proc/sys/kernel/osrelease")
-        .map_err(|why| Error::Release { why })?;
-    let modules = Modules::of(&lower.join("usr/lib/modules").join(release.trim()))?;
+    // The one reading of the running kernel's release, the service that
+    // admits devices later reads too (decision 0310).
+    let release =
+        atomos_syscall::system::release().map_err(|errno| Error::Release { why: errno.into() })?;
+    let modules = Modules::of(
+        &lower
+            .join("usr/lib/modules")
+            .join(std::ffi::OsStr::from_bytes(&release)),
+    )?;
 
     let Some(wanted) = booted_from(&modules)? else {
         return Ok(Kept::NoDisk);
@@ -1001,6 +971,11 @@ fn entries_on(disk: &str) -> Option<(Vec<u8>, u32)> {
 pub(crate) struct Modules {
     directory: PathBuf,
     tree: Tree,
+    /// The kernel's line, `/proc/cmdline`, as the bytes the kernel splits,
+    /// whose parameters for a module it is loaded with
+    /// ([`atomos_init::boot::module_parameters`]); one that cannot be read
+    /// names none.
+    line: Vec<u8>,
 }
 
 impl Modules {
@@ -1028,6 +1003,7 @@ impl Modules {
         Ok(Self {
             tree: Tree::new(dependencies, soft, aliases, Builtin::default()),
             directory: directory.to_owned(),
+            line: std::fs::read("/proc/cmdline").unwrap_or_default(),
         })
     }
 
@@ -1071,14 +1047,16 @@ impl Modules {
     }
 
     /// Load a module, in the order `modprobe` loads it: what it needs and
-    /// what its soft dependency places around it. One built into the
+    /// what its soft dependency places around it, each with the parameters
+    /// the kernel's line names for it, as `modprobe` gives them. One built into the
     /// kernel is not in `modules.dep`, and is there already; one loaded
     /// already is too. One only a soft dependency places may refuse the
     /// machine, as modprobe lets it -- said, and passed over.
     pub(crate) fn load(&self, module: &str) -> Result<(), Unloaded> {
         let name = Name::new(module);
         for file in self.tree.load_order(&name) {
-            match sys::load_module(&self.directory.join(&file.path)) {
+            let parameters = boot::module_parameters(&self.line, &file.path);
+            match sys::load_module(&self.directory.join(&file.path), &parameters) {
                 Ok(()) => {}
                 Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
                 Err(why) if !self.tree.requires(&name, file) => crate::say(
@@ -1179,6 +1157,7 @@ mod tests {
         format!("{}.{}", text(&entry[..8]), text(&entry[8..11]))
     }
 
+    /// Verifies: REQ-BOOT-81, REQ-BOOT-83. Technique: scenario, partition. Oracle: specification.
     #[test]
     fn names_a_cut_power_left_on_one_chain_are_one_before_the_esp_is_mounted() {
         let temporary = tempfile::Builder::new()
@@ -1264,6 +1243,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-BOOT-82. Technique: fault-injection. Oracle: specification.
     #[test]
     fn a_name_that_cannot_be_forgotten_is_said_and_keeps_no_other_set_from_it() {
         let temporary = tempfile::Builder::new()
@@ -1366,6 +1346,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-BOOT-74. Technique: partition, state-transition. Oracle: specification.
     #[test]
     fn an_id_is_made_where_there_is_none_read_after_and_a_file_that_is_no_id_left_as_it_is() {
         // Q-130 on an ESP's directory: none there, one made and written
@@ -1480,6 +1461,7 @@ mod tests {
         drop(sent);
     }
 
+    /// Verifies: REQ-BOOT-51. Technique: boundary. Oracle: specification (the deadline set).
     #[test]
     fn a_disk_never_announced_is_waited_for_until_the_deadline_and_no_longer() {
         use std::time::{Duration, Instant};

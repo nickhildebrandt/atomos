@@ -10,8 +10,8 @@
 use proptest::prelude::*;
 
 use super::{
-    A_32_BIT_PROGRAM, Breaker, Check, SCAN_EXPOSURE, UNHELD, confinement_of, pattern_matches,
-    scan_service,
+    A_32_BIT_PROGRAM, Breaker, Check, PRINT_EXPOSURE, SCAN_EXPOSURE, UNHELD, confinement_of,
+    pattern_matches, print_service, scan_service,
 };
 
 /// The day `date`, `YYYY-MM-DD`, counted from 1970-01-01 (the proleptic
@@ -47,10 +47,12 @@ fn a_day_is_counted_as_the_calendar_counts_it() {
     assert_eq!(day("soon"), None);
 }
 
-/// Verifies: REQ-SEC-1 (decision 0279 §5, proposed; CONTRIBUTING §7's
-/// temporary exceptions). A debt row says why, what settles it, the row whose
-/// work ends it, and its last day -- no more than 92 days ahead, and
-/// not passed. Oracle: the roadmap itself, and the calendar.
+/// Verifies: REQ-SEC-1. Technique: exhaustive. Oracle: specification (the roadmap
+/// itself, and the calendar).
+///
+/// Decision 0279 section 5, proposed; CONTRIBUTING section 7's temporary exceptions. A
+/// debt row says why, what settles it, the row whose work ends it, and its
+/// last day -- no more than 92 days ahead, and not passed.
 #[test]
 fn every_debt_row_is_whole_ends_within_92_days_and_names_a_row_not_built() {
     let today = i64::try_from(
@@ -79,7 +81,7 @@ fn every_debt_row_is_whole_ends_within_92_days_and_names_a_row_not_built() {
         assert!(
             until >= today,
             "{}: its last day {} has passed; give it its ceiling, or the owner \
-             a new day",
+            a new day",
             row.unit,
             row.until
         );
@@ -102,10 +104,13 @@ fn every_debt_row_is_whole_ends_within_92_days_and_names_a_row_not_built() {
     }
 }
 
-/// Verifies: STD-SEC-34. Requirement: every packaged daemon's row cites
-/// its research by the page's own **Checked:** date, and is due again half
-/// a year on, a day that has not passed. Technique: every row. Oracle: the
-/// module pages themselves (CONTRIBUTING §12e) and the calendar.
+/// Verifies: STD-SEC-34. Technique: exhaustive. Oracle: specification (the module
+/// pages themselves, CONTRIBUTING section 12e, and the calendar).
+///
+/// Every packaged daemon's row cites its research by the page's own
+/// **Checked:** date -- or, a unit read on a day of its own, by its own
+/// **Checked for `<unit>`:** line -- and is due again half a year on, a day
+/// that has not passed.
 #[test]
 fn every_packaged_row_cites_its_research_and_is_due_half_a_year_on() {
     let today = i64::try_from(
@@ -141,10 +146,16 @@ fn every_packaged_row_cites_its_research_and_is_due_half_a_year_on() {
             .take_while(|line| !line.starts_with("## "))
             .collect::<Vec<_>>()
             .join("\n");
-        let said = section
-            .match_indices("**Checked:** ")
-            .filter_map(|(at, marker)| section.get(at + marker.len()..at + marker.len() + 10))
-            .last();
+        // A unit read on a day of its own says so by name; every other
+        // row of the page by the page's own date.
+        let own = format!("**Checked for `{}`:** ", row.unit);
+        let date = |marker: &str| {
+            section
+                .match_indices(marker)
+                .filter_map(|(at, _)| section.get(at + marker.len()..at + marker.len() + 10))
+                .last()
+        };
+        let said = date(&own).or_else(|| date("**Checked:** "));
         assert_eq!(said, Some(row.checked), "{}: {}", row.unit, row.page);
         let checked = day(row.checked).unwrap_or_else(|| panic!("no day: {row:?}"));
         assert_eq!(day(row.until), Some(checked + 183), "{row:?}");
@@ -159,11 +170,12 @@ fn every_packaged_row_cites_its_research_and_is_due_half_a_year_on() {
     }
 }
 
-/// Verifies: STD-SEC-77 (the confinement half, roadmap M4.9). Requirement:
-/// every unit that runs unconfined is one debt of the same reason, ended
-/// by the same row on the same day -- no row of its own extended alone.
-/// Technique: every row. Oracle: the roadmap's row M4.9, which builds the
-/// profiles.
+/// Verifies: STD-SEC-77. Technique: exhaustive. Oracle: invariant (every debt row the
+/// one `unprofiled` makes, and the roadmap's row M4.9, which builds the profiles).
+///
+/// The confinement half, roadmap M4.9: every unit that runs unconfined is
+/// one debt of the same reason, ended by the same row on the same day -- no
+/// row of its own extended alone.
 #[test]
 fn every_unprofiled_unit_is_ended_by_the_profiles_of_one_row_on_one_day() {
     let roadmap = std::fs::read_to_string(concat!(
@@ -184,9 +196,11 @@ fn every_unprofiled_unit_is_ended_by_the_profiles_of_one_row_on_one_day() {
     }
 }
 
-/// Verifies: REQ-SEC-2: the claims' patterns read as `sh` reads them. Technique:
-/// partition of the patterns -- none, one and two `*`, matched and
-/// not at each piece. Oracle: POSIX's pattern matching notation.
+/// Verifies: REQ-SEC-2. Technique: partition. Oracle: specification (POSIX's pattern
+/// matching notation).
+///
+/// The claims' patterns read as `sh` reads them: patterns of none, one and
+/// two `*`, matched and not at each piece.
 #[test]
 fn a_pattern_matches_a_unit_by_each_of_its_pieces_in_order() {
     for (pattern, unit, expected) in [
@@ -214,13 +228,17 @@ fn a_pattern_matches_a_unit_by_each_of_its_pieces_in_order() {
 }
 
 proptest! {
-    // Each case starts `sh`, the oracle: sixty-four cover the patterns'
-    // shapes as the tier's count would, at a fraction of its processes.
-    #![proptest_config(atomos_testkit::properties::with_cases(64))]
+    #![proptest_config(atomos_testkit::properties::with_cases(
+        64,
+        "Each case starts `sh`: sixty-four cover the patterns' shapes as the tier's count \
+         would, at a fraction of its processes."
+    ))]
 
-    /// Verifies: REQ-SEC-2: the claims' patterns read as the running machine reads
-    /// them. Technique: a property over generated patterns and names;
-    /// oracle: `sh`'s own `case`, which the machine's script uses.
+    /// Verifies: REQ-SEC-2. Technique: property, differential. Oracle: reference
+    /// (`sh`'s own `case`, which the machine's script uses).
+    ///
+    /// The claims' patterns read as the running machine reads them, over
+    /// generated patterns and names.
     #[test]
     fn a_pattern_matches_a_unit_as_sh_s_case_does(
         pattern in "[ab@*]{0,6}",
@@ -254,21 +272,50 @@ fn the_32_bit_program_is_an_i386_executable_that_only_exits() {
     assert_eq!(&bytes[84..], &[0xb8, 1, 0, 0, 0, 0x31, 0xdb, 0xcd, 0x80]);
 }
 
-/// Requirement: where the machine runs it, the scan service is measured
-/// under its ceiling, within SC-18's 2.0, and -- started by its socket,
-/// never at boot -- claimed by its socket listening at its path as a
-/// stream, never by running; where it does not, nothing of it is
-/// claimed (decision 0224, roadmap M22.96). Technique: equivalence
-/// partitioning, a machine that runs it and one that does not; the two
-/// properties of its socket, each its own claim. Oracle:
-/// systemd-analyze(1)'s `security --threshold=` in tenths, and the
-/// `Listen=` and `ActiveState=` systemd shows of a socket unit (systemd
-/// 257: `<path> (Stream)`, and `active` while it listens or the unit it
-/// started runs).
+/// Requirement: where the machine runs it, each service its socket
+/// starts -- the scan service and the print service -- is measured under
+/// its ceiling, the scan service's within SC-18's 2.0, and, started by
+/// its socket, never at boot, claimed by its socket listening at its
+/// path as a stream, never by running; where it does not, nothing of it
+/// is claimed (decisions 0224 and 0249, roadmap M22.96 and M12.72).
+/// Technique: equivalence partitioning, a machine that runs it and one
+/// that does not, for each service; the two properties of its socket,
+/// each its own claim. Oracle: systemd-analyze(1)'s `security
+/// --threshold=` in tenths, and the `Listen=` and `ActiveState=`
+/// systemd shows of a socket unit (systemd 257: `<path> (Stream)`, and
+/// `active` while it listens or the unit it started runs).
 #[test]
-fn the_scan_service_is_measured_and_its_socket_claimed_listening_where_it_runs() {
-    assert_eq!(scan_service(false), None);
-    let claims = confinement_of(scan_service(true).into_iter().collect());
+fn each_socket_started_service_is_measured_and_its_socket_claimed_listening_where_it_runs() {
+    for (of, name, ceiling, path) in [
+        (
+            scan_service as fn(bool) -> Option<(String, u32)>,
+            "atomos-scand",
+            SCAN_EXPOSURE,
+            "/run/atomos-scand/de.ts13.atomos.Scanner",
+        ),
+        (
+            print_service,
+            "atomos-printd",
+            PRINT_EXPOSURE,
+            "/run/atomos-printd/ipp",
+        ),
+    ] {
+        socket_started_service_claimed(of, name, ceiling, path);
+    }
+}
+
+/// The claims of the service `name` that `of` says, at its ceiling
+/// `ceiling`, its socket listening at `path`: as
+/// [`each_socket_started_service_is_measured_and_its_socket_claimed_listening_where_it_runs`]
+/// asks.
+fn socket_started_service_claimed(
+    of: fn(bool) -> Option<(String, u32)>,
+    name: &str,
+    ceiling: u32,
+    path: &str,
+) {
+    assert_eq!(of(false), None);
+    let claims = confinement_of(of(true).into_iter().collect());
     let claim = |id: &str| {
         claims
             .iter()
@@ -276,13 +323,13 @@ fn the_scan_service_is_measured_and_its_socket_claimed_listening_where_it_runs()
             .unwrap_or_else(|| panic!("{id} claimed"))
     };
     assert_eq!(
-        claim("hardening:confined/atomos-scand.service").check,
+        claim(&format!("hardening:confined/{name}.service")).check,
         Check::CommandSucceeds {
             argv: [
                 "systemd-analyze",
                 "security",
-                &format!("--threshold={SCAN_EXPOSURE}"),
-                "atomos-scand.service",
+                &format!("--threshold={ceiling}"),
+                &format!("{name}.service"),
             ]
             .map(str::to_owned)
             .to_vec()
@@ -291,53 +338,44 @@ fn the_scan_service_is_measured_and_its_socket_claimed_listening_where_it_runs()
     assert!(
         !claims
             .iter()
-            .any(|claim| claim.id == "hardening:running/atomos-scand.service"),
+            .any(|claim| claim.id == format!("hardening:running/{name}.service")),
         "started by its socket, and not at boot"
     );
-    let listening = claim("hardening:listening/atomos-scand.socket");
+    let socket = format!("{name}.socket");
+    let listening = claim(&format!("hardening:listening/{socket}"));
     assert_eq!(
         listening.check,
         Check::CommandOutputContains {
-            argv: [
-                "systemctl",
-                "show",
-                "--property=ActiveState",
-                "atomos-scand.socket"
-            ]
-            .map(str::to_owned)
-            .to_vec(),
+            argv: ["systemctl", "show", "--property=ActiveState", &socket]
+                .map(str::to_owned)
+                .to_vec(),
             needle: "ActiveState=active".to_owned(),
         }
     );
     assert_eq!(
         listening.breaker,
         Breaker::Commands {
-            breaks: "systemctl stop 'atomos-scand.socket'".to_owned(),
-            mends: "systemctl start 'atomos-scand.socket'".to_owned(),
+            breaks: format!("systemctl stop '{socket}'"),
+            mends: format!("systemctl start '{socket}'"),
         }
     );
-    let at = claim("hardening:listening_at/atomos-scand.socket");
+    let at = claim(&format!("hardening:listening_at/{socket}"));
     assert_eq!(
         at.check,
         Check::CommandOutputContains {
-            argv: [
-                "systemctl",
-                "show",
-                "--property=Listen",
-                "atomos-scand.socket"
-            ]
-            .map(str::to_owned)
-            .to_vec(),
-            needle: "Listen=/run/atomos-scand/de.ts13.atomos.Scanner (Stream)".to_owned(),
+            argv: ["systemctl", "show", "--property=Listen", &socket]
+                .map(str::to_owned)
+                .to_vec(),
+            needle: format!("Listen={path} (Stream)"),
         }
     );
     let Breaker::Commands { breaks, mends } = &at.breaker else {
         panic!("{:?}", at.breaker);
     };
     assert!(
-        breaks.contains(
-            "[Socket]\nListenStream=\nListenStream=/run/atomos-scand/de.ts13.atomos.Scanner.elsewhere\n"
-        ) && breaks.ends_with("systemctl daemon-reload"),
+        breaks.contains(&format!(
+            "[Socket]\nListenStream=\nListenStream={path}.elsewhere\n"
+        )) && breaks.ends_with("systemctl daemon-reload"),
         "{breaks}"
     );
     assert!(mends.ends_with("systemctl daemon-reload"), "{mends}");

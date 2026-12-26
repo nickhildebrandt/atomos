@@ -7,7 +7,6 @@
 //! bytes written; and documents saved to their files by themselves.
 
 use std::cell::Cell;
-use std::os::unix::fs::PermissionsExt as _;
 use std::path::Path;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -803,8 +802,7 @@ fn autosave_failed() {
     let (page, _) = opened(&window, &directory, "locked.txt", b"one\n");
     let path = directory.join("locked.txt");
     let mode = |path: &Path, mode: u32| {
-        std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode))
-            .unwrap_or_else(|error| panic!("{}", said(&error)));
+        atomos_testkit::mode::set(path, mode).unwrap_or_else(|error| panic!("{}", said(&error)));
     };
     mode(&path, 0o444);
     mode(&directory, 0o555);

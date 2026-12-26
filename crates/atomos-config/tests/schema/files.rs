@@ -10,6 +10,7 @@ use super::expect_unreadable;
 use crate::common::projects::alone;
 use crate::common::refusals::expect_invalid;
 
+/// Verifies: REQ-LOGIN-92. Technique: partition. Oracle: specification.
 #[test]
 fn a_copy_to_a_file_of_keys_in_a_home_is_refused_naming_ssh_users() {
     // Decision 0229: sshd reads every account's keys from root's file for
@@ -138,6 +139,7 @@ fn a_tree_never_replaces_what_atomos_writes() {
     assert_eq!(invalid.location.line, 6);
 }
 
+/// Verifies: REQ-PERM-36. Technique: syntax. Oracle: specification.
 #[test]
 fn an_unquoted_mode_is_refused_as_it_is_read() {
     // Q-337: a mode is text, octal. A number is refused at its line rather
@@ -170,6 +172,7 @@ fn an_unquoted_mode_is_refused_as_it_is_read() {
     assert_eq!(config.files[0].declared_mode(), Some(0o644));
 }
 
+/// Verifies: REQ-PERM-36. Technique: syntax. Oracle: specification.
 #[test]
 fn an_unquoted_octal_mode_is_refused_naming_its_quoted_form() {
     // The owner's F22 b (2026-12-10, Q-337): a mode is quoted octal text,
@@ -229,6 +232,7 @@ fn a_destination_with_a_name_no_filesystem_holds_is_rejected() {
     assert!(invalid.remedy.contains("255 bytes"), "{}", invalid.remedy);
 }
 
+/// Verifies: REQ-PERM-36. Technique: partition, boundary. Oracle: specification.
 #[test]
 fn an_owner_that_is_no_name_is_rejected() {
     let invalid =
@@ -283,6 +287,7 @@ fn an_empty_source_path_is_rejected_as_such() {
     assert_eq!(invalid.problem, "no source path");
 }
 
+/// Verifies: REQ-PERM-36. Technique: syntax. Oracle: specification.
 #[test]
 fn modes_that_are_neither_octal_nor_symbolic_are_rejected() {
     // One bad character in each of the three positions of a triple, because
@@ -306,6 +311,7 @@ fn modes_that_are_neither_octal_nor_symbolic_are_rejected() {
     }
 }
 
+/// Verifies: REQ-PERM-36. Technique: syntax. Oracle: specification.
 #[test]
 fn a_relative_mode_is_rejected_as_relative() {
     // It needs a starting value, and here that would be whatever the source
@@ -323,6 +329,7 @@ fn a_relative_mode_is_rejected_as_relative() {
     }
 }
 
+/// Verifies: REQ-PERM-36. Technique: syntax, partition. Oracle: specification.
 #[test]
 fn a_mode_is_octal_and_never_symbolic() {
     // Q-337: one spelling, the octal digits; the way `ls` writes a mode is
@@ -393,6 +400,7 @@ fn an_absent_mode_stays_absent_rather_than_defaulting() {
     );
 }
 
+/// Verifies: REQ-PERM-33. Technique: partition. Oracle: specification.
 #[test]
 fn an_absolute_source_without_a_mode_is_refused() {
     // Git's rule rests on Git holding the file, and Git holds nothing outside

@@ -127,7 +127,7 @@ fn ended(running: &Running) -> String {
             format!("`{command}` (process {process}) was running, and was ended")
         }
         Running::Itself => "the build's own work was running, which cannot be interrupted, so \
-                            the build ends"
+                          the build ends"
             .to_owned(),
     }
 }
@@ -231,6 +231,10 @@ impl Watch<'_> {
     /// Wait for the first deadline to pass, or for the work to be over --
     /// once a stage has gone past its limit, nothing more is watched: the
     /// build ends with it.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the watchdog sleeps until the first stage's deadline, the limit the build keeps on it, or for a change before it; an overrun stage is then given the watchdog's grace to end, a bound of the build's own"
+    )]
     fn keep(&self, sandbox: &dyn Sandbox, ends: Option<&Ends<'_>>) {
         let mut held = self.state();
         let stage = loop {
@@ -445,7 +449,9 @@ mod tests {
     use atomos_modulekit::limit::Limit;
     use atomos_modulekit::rootfs::Rootfs;
     use atomos_modulekit::sandbox::{Grant, Refusal, Sandbox};
+    use atomos_syscall::event::{PollFd, PollFlags, poll};
     use atomos_syscall::process::PidfdFlags;
+    use atomos_syscall::time::Timespec;
     use atomos_syscall_process::process::{Pid, Signal};
     use atomos_testkit::timeout::Timeout;
 
@@ -526,8 +532,8 @@ mod tests {
         assert_eq!(
             overran.to_string(),
             "step \"Install OpenSSH server\" (module ssh) exceeded its limit of 2 min: package \
-             openssh-server, script postinst (/var/lib/dpkg/info/openssh-server.postinst) was \
-             running, and was ended"
+           openssh-server, script postinst (/var/lib/dpkg/info/openssh-server.postinst) was \
+           running, and was ended"
         );
         let long = Overran {
             running: Running::Itself,
@@ -579,35 +585,53 @@ mod tests {
         assert_eq!(*heard.0.lock().unwrap(), [(0, true), (0, false)]);
     }
 
+    /// State transition of a stage: begun, past its limit, its program ended
+    /// and named. Oracle: the watchdog's contract (`within`) -- a stage past
+    /// its limit has the programs under its helpers ended, by `SIGKILL`, and
+    /// the overrun names the stage and the maintainer script that ran. The
+    /// program's end is said by its cause, the helper's report of the
+    /// status `SIGKILL` left (137), never by how soon it came; the clock
+    /// bounds only the wait for the helper's end (a liveness bound, §5d
+    /// rule 45), which a program never ended -- one of ten minutes -- fails.
     #[test]
     fn a_stage_past_its_limit_has_its_programs_ended_and_named() {
         // The helper: a shell, whose child stands for the namespace's first
-        // process, running under a maintainer script's name.
+        // process, running under a maintainer script's name; the shell goes
+        // on past it and says how it ended.
         let mut helper = atomos_testkit::run::command("sh")
             .arg("-c")
-            .arg("bash -c 'exec -a /var/lib/dpkg/info/demo.postinst sleep 600'; echo ended")
-            .stdout(Stdio::null())
+            .arg("bash -c 'exec -a /var/lib/dpkg/info/demo.postinst cat'; echo $?")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
             .spawn()
             .unwrap();
         let sandbox = Helper(Mutex::new(vec![helper.id()]));
-        // The script, under its name, is there before the limit passes.
-        once_settled(helper.id(), |running| {
-            matches!(running, Running::Script { .. })
-        });
+        // The script, under its name, is there before the limit passes; its
+        // input is held open, so that it runs until it is ended.
+        let (running, _input) = once_running(&mut helper);
+        assert!(matches!(running, Running::Script { .. }), "{running:?}");
         let bounds = [bound("step \"Install demo\" (module demo)", 1)];
-        let started = Instant::now();
         let (status, overran) = within(&bounds, (&Silent, &sandbox), None, |progress| {
             progress.began(0);
             // The stage's run: over when its helper is.
-            let status = helper.wait().unwrap();
+            let ended = atomos_testkit::run::ended(&helper, Timeout::Answer)
+                .expect("the helper's end waited for");
+            assert!(ended, "the stage's program was never ended");
+            let status = atomos_testkit::run::reaped(&mut helper, Timeout::Answer).unwrap();
             sandbox.0.lock().unwrap().clear();
             status
         });
         assert!(status.success(), "the helper itself goes on: {status}");
-        assert!(
-            started.elapsed() < Duration::from_secs(20),
-            "{:?}",
-            started.elapsed()
+        let mut said = String::new();
+        std::io::Read::read_to_string(
+            &mut helper.stdout.take().expect("the helper's output"),
+            &mut said,
+        )
+        .expect("the helper's output read");
+        assert_eq!(
+            said.trim(),
+            "137",
+            "the program ended by the watchdog's SIGKILL, not by itself"
         );
         let overran = overran.expect("past its limit");
         assert_eq!(
@@ -622,25 +646,38 @@ mod tests {
         assert_eq!(overran.what, "step \"Install demo\" (module demo)");
     }
 
+    /// Metamorphic: two stages of the same limit of a second, the first
+    /// begun first and allowed a minute besides, the second allowed
+    /// nothing. Oracle: the watchdog's contract -- a stage's limit is its
+    /// bound's and what it was allowed besides, and the first stage past
+    /// its limit is the one reported. Without the allowance the first
+    /// stage's deadline comes no later than the second's, and the first
+    /// would be reported; with it, the second stage is the one past its
+    /// limit, though the first has run longer. The event is the watchdog's
+    /// look at what runs, which it makes once a stage is past its limit; no
+    /// delay reaches the minute between the two deadlines, and nothing is
+    /// judged by how long anything took.
     #[test]
     fn what_a_stage_is_allowed_besides_is_in_its_limit() {
-        let bounds = [bound("step \"Install\"", 1)];
-        let sandbox = Helper(Mutex::new(Vec::new()));
-        let started = Instant::now();
+        let bounds = [bound("step \"Install\"", 1), bound("step \"Configure\"", 1)];
+        let (looking, looked) = mpsc::channel();
+        let sandbox = Looked(looking);
         let ((), overran) = within(&bounds, (&Silent, &sandbox), None, |progress| {
-            progress.allows(0, Duration::from_secs(1));
+            progress.allows(0, Duration::from_mins(1));
             progress.began(0);
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "debt (ci/pauses.tsv): the stage's run past its limit and within what \
-                          it is allowed besides; the event would be the watchdog's look past the \
-                          limit, which it says to no one"
-            )]
-            std::thread::sleep(Duration::from_millis(1500));
+            progress.began(1);
+            // Over once a stage was found past its limit.
+            atomos_testkit::waited::received(&looked, Timeout::Answer)
+                .expect("a stage found past its limit");
+            progress.ended(1, Ended::Ran);
             progress.ended(0, Ended::Ran);
         });
-        assert_eq!(overran, None, "two seconds in all");
-        assert!(started.elapsed() >= Duration::from_millis(1500));
+        let overran = overran.expect("past its limit");
+        assert_eq!(
+            overran.what, "step \"Configure\"",
+            "the stage allowed a minute besides is within its limit: {overran}"
+        );
+        assert_eq!(overran.limit, Limit::seconds(1));
     }
 
     #[test]
@@ -655,8 +692,7 @@ mod tests {
         let (told, overran) = within(&bounds, (&Silent, &sandbox), Some(&ends), |progress| {
             progress.began(0);
             // Stuck, until the build is told to end.
-            hearing
-                .recv_timeout(Timeout::Answer.duration())
+            atomos_testkit::waited::received(&hearing, Timeout::Answer)
                 .expect("the build told to end")
         });
         let overran = overran.expect("past its limit");
@@ -678,7 +714,7 @@ mod tests {
         assert_eq!(
             overran.to_string(),
             "stage \"Compress\" exceeded its limit of 30 s: `xz -9` (process 42) was running, \
-             and was ended"
+           and was ended"
         );
     }
 
@@ -694,28 +730,31 @@ mod tests {
         assert_eq!(*heard.0.lock().unwrap(), [(0, true), (0, false)]);
     }
 
-    /// What `found` says of the programs under `helper` once `settled`
-    /// says it is what they are to be: they start in a process of their
-    /// own, and are looked at until they have.
-    fn once_settled(helper: u32, settled: impl Fn(&Running) -> bool) -> Running {
-        let started = Instant::now();
-        loop {
-            let running = found(&[helper]);
-            if settled(&running) {
-                return running;
-            }
-            assert!(
-                started.elapsed() < Timeout::Start.duration(),
-                "never settled: {running:?}"
-            );
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "debt (ci/pauses.tsv): the helper's programs started under their own \
-                          names; the event would be their exec, which reaches the test by no \
-                          descriptor it can wait on"
-            )]
-            std::thread::sleep(Duration::from_millis(10));
-        }
+    /// What `found` says of the program under `helper` once it runs under
+    /// its own name, and its input, held open for it to run on: the program
+    /// is `cat`, which answers the line it is given only once it has
+    /// started -- the shell before it reads nothing -- so the line's return
+    /// is the event. The helper's output stays its own, for what it says
+    /// after.
+    fn once_running(helper: &mut std::process::Child) -> (Running, std::process::ChildStdin) {
+        use std::io::{Read as _, Write as _};
+        let mut input = helper.stdin.take().expect("its input");
+        input.write_all(b"running\n").expect("a line given");
+        let mut output = helper.stdout.take().expect("its output");
+        let patience = Timeout::Start.duration();
+        let waited = Timespec::from(patience);
+        let ready =
+            poll(&mut [PollFd::new(&output, PollFlags::IN)], Some(&waited)).expect("polled");
+        assert!(
+            ready > 0,
+            "the program has not answered within {patience:?}: {:?}",
+            found(&[helper.id()])
+        );
+        let mut said = [0; 8];
+        let read = output.read(&mut said).expect("its answer");
+        assert_eq!(&said[..read], b"running\n", "the program's answer");
+        helper.stdout = Some(output);
+        (found(&[helper.id()]), input)
     }
 
     #[test]
@@ -723,24 +762,22 @@ mod tests {
         let name = format!("/usr/bin/{}", "x".repeat(250));
         let mut helper = atomos_testkit::run::command("sh")
             .arg("-c")
-            .arg(r#"bash -c 'exec -a "$0" sleep 600' "$1"; echo ended"#)
+            .arg(r#"bash -c 'exec -a "$0" cat' "$1"; echo ended"#)
             .arg("sh")
             .arg(&name)
-            .stdout(Stdio::null())
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
             .stderr(Stdio::null())
             .spawn()
             .unwrap();
-        let running = once_settled(
-            helper.id(),
-            |running| matches!(running, Running::Program { command, .. } if command.starts_with(&name[..20])),
-        );
+        let (running, _input) = once_running(&mut helper);
         let Running::Program { command, process } = running else {
-            unreachable!("settled on a program");
+            panic!("a program, under its own name: {running:?}");
         };
         assert_eq!(command, format!("{}...", &name[..200]));
         assert_eq!(super::parent_of(process), Some(helper.id()));
         assert!(end(&[helper.id()]), "a run in progress, to end");
-        let status = helper.wait().unwrap();
+        let status = atomos_testkit::run::reaped(&mut helper, Timeout::Answer).unwrap();
         assert!(status.success(), "the helper itself goes on: {status}");
     }
 
@@ -748,22 +785,21 @@ mod tests {
     fn a_program_is_named_by_its_whole_command_line_when_short() {
         let mut helper = atomos_testkit::run::command("sh")
             .arg("-c")
-            .arg("sleep 600; echo ended")
-            .stdout(Stdio::null())
+            .arg("cat -u; echo ended")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
             .stderr(Stdio::null())
             .spawn()
             .unwrap();
-        // Forked, the shell's child is the shell until it starts `sleep`.
-        let running = once_settled(
-            helper.id(),
-            |running| matches!(running, Running::Program { command, .. } if command == "sleep 600"),
-        );
-        let Running::Program { process, .. } = running else {
-            unreachable!("settled on a program");
+        // Forked, the shell's child is the shell until it starts `cat`.
+        let (running, _input) = once_running(&mut helper);
+        let Running::Program { command, process } = running else {
+            panic!("a program: {running:?}");
         };
+        assert_eq!(command, "cat -u");
         assert_eq!(super::parent_of(process), Some(helper.id()));
         assert!(end(&[helper.id()]), "a run in progress, to end");
-        let status = helper.wait().unwrap();
+        let status = atomos_testkit::run::reaped(&mut helper, Timeout::Answer).unwrap();
         assert!(status.success(), "the helper itself goes on: {status}");
     }
 
@@ -825,7 +861,7 @@ mod tests {
             .collect();
         let named = found(&[helper.id()]);
         helper.kill().unwrap();
-        let end = helper.wait().unwrap();
+        let end = atomos_testkit::run::reaped(&mut helper, Timeout::Answer).unwrap();
         assert_eq!(
             stopped,
             Ok(Some(Signal::STOP)),
@@ -858,8 +894,7 @@ mod tests {
             |progress| {
                 progress.began(0);
                 // Stuck, until the build is told to end.
-                hearing
-                    .recv_timeout(Timeout::Answer.duration())
+                atomos_testkit::waited::received(&hearing, Timeout::Answer)
                     .expect("the build told to end")
             },
         );
@@ -891,8 +926,7 @@ mod tests {
         let ((), overran) = within(&bounds, (&Silent, &sandbox), None, |progress| {
             progress.began(0);
             // Over once what runs has been looked at.
-            looked
-                .recv_timeout(Timeout::Answer.duration())
+            atomos_testkit::waited::received(&looked, Timeout::Answer)
                 .expect("what runs looked at");
         });
         let overran = overran.expect("past its limit");

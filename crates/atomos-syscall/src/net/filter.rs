@@ -464,10 +464,12 @@ mod tests {
     }
 
     proptest! {
-        // More than the tier's count: each case is a few system calls, and
-        // the programs the kernel refuses and takes are many kinds -- jumps
-        // past the end, no answer last, either length bound.
-        #![proptest_config(atomos_testkit::properties::with_cases(512))]
+        #![proptest_config(atomos_testkit::properties::with_cases(
+            512,
+            "More than the tier's count: each case is a few system calls, and the programs \
+            the kernel refuses and takes are many kinds -- jumps past the end, no answer \
+            last, either length bound."
+        ))]
 
         /// Verifies: REQ-SYSCALL-2. Technique: property, differential. Oracle: reference.
         #[test]

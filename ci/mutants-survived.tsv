@@ -66,14 +66,7 @@ crates/atomos-cli/src/testing/disturbing.rs	delete ! in filled	1	398:8	2026-12-0
 crates/atomos-cli/src/testing/disturbing.rs	delete ! in once	1	381:27	2026-12-09	9adf065d
 crates/atomos-cli/src/testing/disturbing.rs	replace != with == in once	1	354:13	2026-12-09	9adf065d
 crates/atomos-cli/src/testing/disturbing.rs	replace != with == in told_early	1	490:89	2026-12-09	9adf065d
-crates/atomos-cli/src/testing/disturbing.rs	replace && with || in hung_up	1	459:9	2026-12-09	9adf065d
 crates/atomos-cli/src/testing/disturbing.rs	replace && with || in told_early	1	493:9	2026-12-09	9adf065d
-crates/atomos-cli/src/testing/disturbing.rs	replace < with <= in hung_up	1	459:30	2026-12-09	9adf065d
-crates/atomos-cli/src/testing/disturbing.rs	replace < with <= in told_where	1	513:43	2026-12-09	9adf065d
-crates/atomos-cli/src/testing/disturbing.rs	replace < with == in hung_up	1	459:30	2026-12-09	9adf065d
-crates/atomos-cli/src/testing/disturbing.rs	replace < with == in told_where	1	513:43	2026-12-09	9adf065d
-crates/atomos-cli/src/testing/disturbing.rs	replace < with > in hung_up	1	459:30	2026-12-09	9adf065d
-crates/atomos-cli/src/testing/disturbing.rs	replace < with > in told_where	1	513:43	2026-12-09	9adf065d
 crates/atomos-cli/src/testing/disturbing.rs	replace == with != in once	2	311:43 374:86	2026-12-09	9adf065d
 crates/atomos-cli/src/testing/disturbing.rs	replace Disturbance::step -> &'static str with ""	1	120:9	2026-12-09	9adf065d
 crates/atomos-cli/src/testing/disturbing.rs	replace Disturbance::step -> &'static str with "xyzzy"	1	120:9	2026-12-09	9adf065d
@@ -82,8 +75,6 @@ crates/atomos-cli/src/testing/disturbing.rs	replace disturbed -> Result<Vec<Dist
 crates/atomos-cli/src/testing/disturbing.rs	replace filled -> Result<()> with Ok(())	1	390:5	2026-12-09	9adf065d
 crates/atomos-cli/src/testing/disturbing.rs	replace hung_up with ()	1	447:5	2026-12-09	9adf065d
 crates/atomos-cli/src/testing/disturbing.rs	replace lived -> Result<()> with Ok(())	1	246:5	2026-12-09	9adf065d
-crates/atomos-cli/src/testing/disturbing.rs	replace match guard started.elapsed() < A_TEST with false in told_where	1	513:25	2026-12-09	9adf065d
-crates/atomos-cli/src/testing/disturbing.rs	replace match guard started.elapsed() < A_TEST with true in told_where	1	513:25	2026-12-09	9adf065d
 crates/atomos-cli/src/testing/disturbing.rs	replace served -> Result<()> with Ok(())	1	410:5	2026-12-09	9adf065d
 crates/atomos-cli/src/testing/disturbing.rs	replace told_early -> Result<()> with Ok(())	1	479:5	2026-12-09	9adf065d
 crates/atomos-cli/src/testing/disturbing.rs	replace told_where -> Result<()> with Ok(())	1	508:5	2026-12-09	9adf065d
@@ -178,24 +169,24 @@ crates/atomos-cli/src/testing/mod.rs	replace tested -> Result<()> with Ok(())	1	
 crates/atomos-cli/src/testing/mod.rs	replace workspace -> Result<PathBuf> with Ok(Default::default())	1	2992:5	2026-12-09	9adf065d
 crates/atomos-cli/src/testing/mod.rs	replace || with && in Boot<'_>::booted	1	1580:26	2026-12-09	9adf065d
 crates/atomos-cli/src/testing/plan.rs	replace && with || in hardware	3	425:9 427:17 429:52	2026-12-09	9adf065d
-crates/atomos-cli/src/testing/qemu.rs	delete ! in missing	2	134:8 140:12	2026-12-09	9adf065d
-crates/atomos-cli/src/testing/qemu.rs	replace * with / in Running::until	1	605:33	2026-12-09	9adf065d
-crates/atomos-cli/src/testing/qemu.rs	replace + with * in Running::told	1	556:72	2026-12-09	9adf065d
-crates/atomos-cli/src/testing/qemu.rs	replace < with <= in Running::answer	1	486:28	2026-12-09	9adf065d
-crates/atomos-cli/src/testing/qemu.rs	replace < with == in Running::answer	1	486:28	2026-12-09	9adf065d
-crates/atomos-cli/src/testing/qemu.rs	replace < with > in Running::answer	1	486:28	2026-12-09	9adf065d
-crates/atomos-cli/src/testing/qemu.rs	replace <impl Drop for Running>::drop with ()	1	640:9	2026-12-09	9adf065d
-crates/atomos-cli/src/testing/qemu.rs	replace <impl std::fmt::Debug for Typing>::fmt -> std::fmt::Result with Ok(Default::default())	1	258:9	2026-12-09	9adf065d
-crates/atomos-cli/src/testing/qemu.rs	replace == with != in missing	1	146:14	2026-12-09	9adf065d
-crates/atomos-cli/src/testing/qemu.rs	replace > with == in Running::until	1	624:31	2026-12-09	9adf065d
-crates/atomos-cli/src/testing/qemu.rs	replace > with >= in Running::until	1	624:31	2026-12-09	9adf065d
-crates/atomos-cli/src/testing/qemu.rs	replace Clock::slower -> u32 with 1	1	116:9	2026-12-09	9adf065d
-crates/atomos-cli/src/testing/qemu.rs	replace Running::cable -> Result<()> with Ok(())	1	515:9	2026-12-09	9adf065d
-crates/atomos-cli/src/testing/qemu.rs	replace Running::reboots_in_place -> Result<()> with Ok(())	1	535:9	2026-12-09	9adf065d
-crates/atomos-cli/src/testing/qemu.rs	replace Running::reset -> Result<()> with Ok(())	1	525:9	2026-12-09	9adf065d
-crates/atomos-cli/src/testing/qemu.rs	replace missing -> Vec<String> with vec!["xyzzy".into()]	1	126:5	2026-12-09	9adf065d
-crates/atomos-cli/src/testing/qemu.rs	replace missing -> Vec<String> with vec![String::new()]	1	126:5	2026-12-09	9adf065d
-crates/atomos-cli/src/testing/qemu.rs	replace missing -> Vec<String> with vec![]	1	126:5	2026-12-09	9adf065d
+crates/atomos-cli/src/testing/qemu/mod.rs	delete ! in missing	2	134:8 140:12	2026-12-09	9adf065d
+crates/atomos-cli/src/testing/qemu/mod.rs	replace * with / in Running::until	1	605:33	2026-12-09	9adf065d
+crates/atomos-cli/src/testing/qemu/mod.rs	replace + with * in Running::told	1	556:72	2026-12-09	9adf065d
+crates/atomos-cli/src/testing/qemu/mod.rs	replace < with <= in Running::answer	1	486:28	2026-12-09	9adf065d
+crates/atomos-cli/src/testing/qemu/mod.rs	replace < with == in Running::answer	1	486:28	2026-12-09	9adf065d
+crates/atomos-cli/src/testing/qemu/mod.rs	replace < with > in Running::answer	1	486:28	2026-12-09	9adf065d
+crates/atomos-cli/src/testing/qemu/mod.rs	replace <impl Drop for Running>::drop with ()	1	640:9	2026-12-09	9adf065d
+crates/atomos-cli/src/testing/qemu/mod.rs	replace <impl std::fmt::Debug for Typing>::fmt -> std::fmt::Result with Ok(Default::default())	1	258:9	2026-12-09	9adf065d
+crates/atomos-cli/src/testing/qemu/mod.rs	replace == with != in missing	1	146:14	2026-12-09	9adf065d
+crates/atomos-cli/src/testing/qemu/mod.rs	replace > with == in Running::until	1	624:31	2026-12-09	9adf065d
+crates/atomos-cli/src/testing/qemu/mod.rs	replace > with >= in Running::until	1	624:31	2026-12-09	9adf065d
+crates/atomos-cli/src/testing/qemu/mod.rs	replace Clock::slower -> u32 with 1	1	116:9	2026-12-09	9adf065d
+crates/atomos-cli/src/testing/qemu/mod.rs	replace Running::cable -> Result<()> with Ok(())	1	515:9	2026-12-09	9adf065d
+crates/atomos-cli/src/testing/qemu/mod.rs	replace Running::reboots_in_place -> Result<()> with Ok(())	1	535:9	2026-12-09	9adf065d
+crates/atomos-cli/src/testing/qemu/mod.rs	replace Running::reset -> Result<()> with Ok(())	1	525:9	2026-12-09	9adf065d
+crates/atomos-cli/src/testing/qemu/mod.rs	replace missing -> Vec<String> with vec!["xyzzy".into()]	1	126:5	2026-12-09	9adf065d
+crates/atomos-cli/src/testing/qemu/mod.rs	replace missing -> Vec<String> with vec![String::new()]	1	126:5	2026-12-09	9adf065d
+crates/atomos-cli/src/testing/qemu/mod.rs	replace missing -> Vec<String> with vec![]	1	126:5	2026-12-09	9adf065d
 crates/atomos-cli/src/testing/report.rs	replace + with * in could_not	1	132:62	2026-12-09	9adf065d
 crates/atomos-cli/src/testing/report.rs	replace + with * in summed_up	1	121:62	2026-12-09	9adf065d
 crates/atomos-cli/src/testing/report.rs	replace + with - in summed_up	1	121:62	2026-12-09	9adf065d
@@ -209,13 +200,10 @@ crates/atomos-cli/src/testing/stand_in.rs	replace | with ^ in uuid	1	177:36	2026
 crates/atomos-cli/src/testing/switch.rs	replace <impl std::fmt::Debug for Switch>::fmt -> std::fmt::Result with Ok(Default::default())	1	44:9	2026-12-09	eb867982
 crates/atomos-cli/src/testing/switch.rs	replace match guard destination[0] & 1 == 0 with true in Ports::onward	1	73:26	2026-12-09	eb867982
 crates/atomos-cli/src/validate.rs	delete ! in validate	1	123:8	2026-12-09	9adf065d
-crates/atomos-cli/src/vault.rs	replace < with <= in strong	2	753:19 753:42	2026-12-09	9adf065d
-crates/atomos-cli/src/vault.rs	replace Asking::ready -> Result<()> with Ok(())	1	57:9	2026-12-09	9adf065d
-crates/atomos-cli/src/vault.rs	replace carried -> Result<String> with Ok("xyzzy".into())	1	122:5	2026-12-09	9adf065d
-crates/atomos-cli/src/vault.rs	replace carried -> Result<String> with Ok(String::new())	1	122:5	2026-12-09	9adf065d
-crates/atomos-cli/src/vault.rs	replace match guard error.kind() != std::io::ErrorKind::NotFound with false in write	1	1328:23	2026-12-09	9adf065d
-crates/atomos-cli/src/vault.rs	replace match guard error.kind() == std::io::ErrorKind::NotFound with true in of_the_machine	1	219:23	2026-12-09	9adf065d
-crates/atomos-cli/src/vault.rs	replace passphrase_of -> String with "xyzzy".into()	1	191:5	2026-12-09	9adf065d
+crates/atomos-cli/src/vault/mod.rs	replace < with <= in strong	2	753:19 753:42	2026-12-09	9adf065d
+crates/atomos-cli/src/vault/mod.rs	replace Asking::ready -> Result<()> with Ok(())	1	57:9	2026-12-09	9adf065d
+crates/atomos-cli/src/vault/mod.rs	replace carried -> Result<String> with Ok("xyzzy".into())	1	122:5	2026-12-09	9adf065d
+crates/atomos-cli/src/vault/mod.rs	replace carried -> Result<String> with Ok(String::new())	1	122:5	2026-12-09	9adf065d
 crates/atomos-config/src/coherence/wireguard.rs	replace | with ^ in peers_sit_on_their_network	1	338:71	2026-12-10	f936add7
 crates/atomos-config/src/debian.rs	replace * with + in support_said	2	63:39 63:44	2026-12-09	eb867982
 crates/atomos-config/src/debian.rs	replace * with / in support_said	1	63:44	2026-12-09	eb867982
@@ -460,7 +448,6 @@ crates/atomos-engine/src/sandbox/kept.rs	replace match guard error.kind() == io:
 crates/atomos-engine/src/sandbox/mod.rs	delete ! in coverage::copied	2	268:16 284:16	2026-12-11	e2f31700
 crates/atomos-engine/src/sandbox/mod.rs	replace != with == in discard	1	1408:40	2026-12-11	e2f31700
 crates/atomos-engine/src/sandbox/mod.rs	replace != with == in first_process	2	1270:40 1377:40	2026-12-11	e2f31700
-crates/atomos-engine/src/sandbox/mod.rs	replace && with || in <impl std::io::Read for Waiting<'_>>::read	1	894:38	2026-12-11	e2f31700
 crates/atomos-engine/src/sandbox/mod.rs	replace && with || in coverage::copied	1	286:52	2026-12-11	e2f31700
 crates/atomos-engine/src/sandbox/mod.rs	replace < with <= in Said::listen	1	2247:42	2026-12-11	e2f31700
 crates/atomos-engine/src/sandbox/mod.rs	replace << with >>	1	202:41	2026-12-11	e2f31700
@@ -489,7 +476,6 @@ crates/atomos-engine/src/sandbox/mod.rs	replace match guard error.kind() == std:
 crates/atomos-engine/src/sandbox/mod.rs	replace match guard error.kind() == std::io::ErrorKind::NotFound with false in Sandbox::clear	1	712:27	2026-12-11	e2f31700
 crates/atomos-engine/src/sandbox/mod.rs	replace match guard error.kind() == std::io::ErrorKind::NotFound with true in first_process	1	1295:23	2026-12-11	e2f31700
 crates/atomos-engine/src/sandbox/mod.rs	replace match guard error.kind() == std::io::ErrorKind::NotFound with true in place_making	1	2181:27	2026-12-11	e2f31700
-crates/atomos-engine/src/sandbox/mod.rs	replace match guard error.kind() == std::io::ErrorKind::WouldBlock with true in <impl std::io::Read for Waiting<'_>>::read	1	899:31	2026-12-11	e2f31700
 crates/atomos-engine/src/sandbox/mod.rs	replace match guard restricting with true in refusers	1	2459:62	2026-12-11	e2f31700
 crates/atomos-engine/src/sandbox/mod.rs	replace take_the_system_away -> Result<(), Error> with Ok(())	1	1638:5	2026-12-11	e2f31700
 crates/atomos-engine/src/sandbox/mod.rs	replace | with & in a_dev_of_its_own	3	2092:43 2132:43 2147:43	2026-12-11	e2f31700
@@ -1161,12 +1147,8 @@ crates/atomos-output/src/summary.rs	replace / with * in Section::laid_out	1	121:
 crates/atomos-output/src/summary.rs	replace < with <= in Section::laid_out	2	121:55 145:35	2026-12-12	ee63406d
 crates/atomos-output/src/summary.rs	replace > with < in Summary::framed	1	75:31	2026-12-12	ee63406d
 crates/atomos-output/src/summary.rs	replace match guard index > 0 with false in Summary::framed	1	75:25	2026-12-12	ee63406d
-crates/atomos-qemu/src/monitor.rs	replace + with - in Qmp::connect	1	85:39	2026-12-12	ee63406d
 crates/atomos-qemu/src/monitor.rs	replace == with != in Qmp::execute	1	133:21	2026-12-12	ee63406d
-crates/atomos-qemu/src/monitor.rs	replace > with < in Qmp::connect	1	89:46	2026-12-12	ee63406d
-crates/atomos-qemu/src/monitor.rs	replace > with >= in Qmp::connect	1	89:46	2026-12-12	ee63406d
 crates/atomos-qemu/src/monitor.rs	replace Qmp::execute -> Result<(), Error> with Ok(())	1	123:9	2026-12-12	ee63406d
-crates/atomos-qemu/src/monitor.rs	replace match guard Instant::now() > deadline with true in Qmp::connect	1	89:31	2026-12-12	ee63406d
 crates/atomos-qemu/src/monitor.rs	replace power_button -> Result<(), Error> with Ok(())	1	158:5	2026-12-12	ee63406d
 crates/atomos-qemu/src/monitor.rs	replace reboots_in_place -> Result<(), Error> with Ok(())	1	180:5	2026-12-12	ee63406d
 crates/atomos-qemu/src/monitor.rs	replace || with && in cable	1	197:48	2026-12-12	ee63406d

@@ -17,10 +17,13 @@
 //! module whose code is another file's -- `mod shell;` under a lift, or in
 //! a file that lifts the lint for all it holds -- is found: that file is
 //! read with no lift, so the lift is to stand in it. And the tester's
-//! machine, `atomos-cli`'s `testing/qemu.rs`, starts the three programs
-//! §15.9 grants it and no other: each `Command::new` there is called with
-//! one of the constants `atomos-qemu` names them by, `QEMU`, `SWTPM` and
-//! `SWTPM_SETUP`, imported from it.
+//! machine, `atomos-cli`'s `testing/qemu/mod.rs`, starts the three programs
+//! §15.9 grants it and no other: QEMU by asking `atomos-qemu`'s machine to
+//! start it, which alone names it (roadmap M0.265), so that no row grants
+//! the file a way to start a program of the image's own; and the TPM's
+//! emulator and its manufacturer by `Command::new`, each call with one of
+//! the constants `atomos-qemu` names them by, `SWTPM` and `SWTPM_SETUP`,
+//! imported from it.
 //!
 //! A path is read as the file's `use` declarations, `extern crate` renames
 //! and type aliases bring it in -- under another name, in a group, by a
@@ -79,14 +82,15 @@ const FOLLOWED: usize = 3;
 const READINGS: usize = 8;
 
 /// The tester's machine, the file §15.9 grants the start of its programs.
-const MACHINE: &str = "crates/atomos-cli/src/testing/qemu.rs";
+const MACHINE: &str = "crates/atomos-cli/src/testing/qemu/mod.rs";
 
 /// The crate that names the machine's programs.
 const MACHINE_CRATE: &str = "atomos_qemu";
 
-/// The constants of the three programs it starts, as `atomos-qemu` names
-/// them: QEMU, the TPM's emulator and its manufacturer.
-const MACHINE_PROGRAMS: [&str; 3] = ["QEMU", "SWTPM", "SWTPM_SETUP"];
+/// The constants of the two programs it starts by [`START`], as
+/// `atomos-qemu` names them: the TPM's emulator and its manufacturer. The
+/// third, QEMU, `atomos-qemu`'s machine starts.
+const MACHINE_PROGRAMS: [&str; 2] = ["SWTPM", "SWTPM_SETUP"];
 
 /// The function the machine starts them through.
 const START: &str = "std::process::Command::new";
@@ -126,7 +130,7 @@ pub(super) fn covered(path: &str, bytes: &[u8], table: &Table) -> Covered {
     let rows: Vec<(Words, &Row)> = table
         .rows
         .iter()
-        .filter(|row| row.kind == Kind::Method)
+        .filter(|row| row.kind == Kind::Method && refuses_in(row, path))
         .map(|row| (row.item.split("::").map(str::to_owned).collect(), row))
         .collect();
     let own = crate_of(path);
@@ -184,10 +188,10 @@ pub(super) fn covered(path: &str, bytes: &[u8], table: &Table) -> Covered {
                 found(
                     *span,
                     format!(
-                        "starts a program by {START} that is none of {}, the three \u{a7}15.9 \
-                         grants this file: start one of them by the constant {MACHINE_CRATE} \
-                         names it by",
-                        MACHINE_PROGRAMS.join(", ")
+                        "starts a program by {START} that is none of {}, which \u{a7}15.9 grants \
+                         this file beside QEMU, which {MACHINE_CRATE}'s machine starts: start one \
+                         of them by the constant {MACHINE_CRATE} names it by",
+                        MACHINE_PROGRAMS.join(" and ")
                     ),
                 );
             }
@@ -254,6 +258,18 @@ fn type_words(ty: &syn::Type) -> Words {
 fn crate_of(path: &str) -> Option<String> {
     let krate = crate::domains::in_crate(path).filter(|krate| !krate.within.is_empty())?;
     Some(krate.folder.replace('-', "_"))
+}
+
+/// Whether `row` refuses its path in the file at `path`: everywhere, or in
+/// the product's code of a crate it names -- its library, its programs and
+/// its build script, what the `clippy` stage's job of the products'
+/// refusals lints; a lift elsewhere lifts nothing the row refuses.
+fn refuses_in(row: &Row, path: &str) -> bool {
+    row.product.is_empty()
+        || crate::domains::in_crate(path).is_some_and(|krate| {
+            row.product.iter().any(|name| name == krate.folder)
+                && (krate.within.starts_with("src/") || krate.within == "build.rs")
+        })
 }
 
 /// The word `ident` is, read as the compiler reads it: `r#fork` as `fork`.

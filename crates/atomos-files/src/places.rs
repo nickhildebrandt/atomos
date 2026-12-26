@@ -113,7 +113,8 @@ fn place(title: &str, tooltip: &str, icon: &str, location: Location) -> Place {
 }
 
 /// Reads the drives mounted off the main thread, from the window's mount
-/// table, and lists them in the sidebar's section of drives.
+/// table, and lists them in the sidebar's section of drives; the reading's
+/// end is counted on the window ([`Window::drives_read`]).
 pub fn drives(window: &Window) {
     let user = glib::user_name().to_string_lossy().into_owned();
     let home = glib::home_dir();
@@ -131,6 +132,7 @@ pub fn drives(window: &Window) {
             if let Some((section, count)) = window.drive_section() {
                 mounted(&window, &section, count, &found);
             }
+            window.drives_read_ended();
         }
     ));
 }

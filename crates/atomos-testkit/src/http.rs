@@ -376,7 +376,9 @@ impl<O: Origin> Server<O> {
         // A port of the server's own bind: proven by construction (§5d rule
         // 37), and held until the server is dropped.
         let listener = TcpListener::bind("127.0.0.1:0").expect("a port on the loopback");
-        let address = listener.local_addr().expect("the port it was given");
+        let address = crate::port::Port::of_listener(&listener)
+            .expect("the port it was given")
+            .address();
         let mut server = Self {
             address,
             serving: Arc::new(Serving::new(origin, settings)),
@@ -552,9 +554,10 @@ impl<O: Origin> Serving<O> {
         patience: Duration,
         read: impl FnOnce(&Record) -> T,
     ) -> T {
-        let (record, _) = self
-            .changed
-            .wait_timeout_while(locked(&self.record), patience, |record| !ready(record))
+        let (record, _) =
+            crate::waited::notified_by(&self.changed, locked(&self.record), patience, |record| {
+                !ready(record)
+            })
             .unwrap_or_else(PoisonError::into_inner);
         read(&record)
     }

@@ -562,13 +562,14 @@ mod tests {
     use atomos_dbus::connection::{BUS, BUS_PATH};
     use atomos_dbus::message::Message;
     use atomos_dbus::value::{Array, Value};
+    use atomos_peer::unit::Principal;
     use proptest::prelude::*;
 
     use super::{
         Error, HandleToken, Handles, LIVE, TOKEN_LENGTH, departed, departures, element, token,
     };
     use crate::call::{ACCESS_DENIED, EXISTS, FAILED, INVALID_ARGS, LIMITS_EXCEEDED};
-    use crate::caller::{App, Caller};
+    use crate::caller::Caller;
 
     /// The root the tests' handles lie below.
     const ROOT: &str = "/org/freedesktop/portal/desktop/request";
@@ -577,7 +578,7 @@ mod tests {
     fn host(name: &str) -> Caller {
         Caller {
             name: name.to_owned(),
-            app: App::Host,
+            app: Principal::Host,
         }
     }
 
@@ -955,7 +956,7 @@ mod tests {
         assert_eq!(handles.held(&path, &host(":1.8")), None);
         let app = Caller {
             name: ":1.7".to_owned(),
-            app: App::Confined("org.x".to_owned()),
+            app: Principal::App("org.x".to_owned()),
         };
         assert_eq!(handles.held(&path, &app), None);
         assert!(!handles.is_held_by("/nothing", ":1.7"));

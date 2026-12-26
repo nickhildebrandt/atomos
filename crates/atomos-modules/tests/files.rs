@@ -38,13 +38,18 @@ impl Shipped {
     }
 
     fn file(&self, path: &str, contents: &[u8], mode: u32) -> &Self {
-        use std::os::unix::fs::PermissionsExt as _;
         let target = self.path().join(path);
         if let Some(parent) = target.parent() {
             fs::create_dir_all(parent).expect("create the directories");
         }
-        fs::write(&target, contents).expect("write the file");
-        fs::set_permissions(&target, fs::Permissions::from_mode(mode)).expect("set the mode");
+        if mode & 0o111 == 0 {
+            fs::write(&target, contents).expect("write the file");
+            atomos_testkit::mode::set(&target, mode).expect("set the mode");
+        } else {
+            // A file someone may execute is written by a process of its
+            // own (§5d rule 36).
+            atomos_testkit::executable::write(&target, contents, mode);
+        }
         self
     }
 
@@ -130,6 +135,7 @@ fn a_file_that_is_not_text_survives_being_copied() {
     assert_eq!(image.read("/usr/share/blob").expect("the copy"), bytes);
 }
 
+/// Verifies: REQ-PERM-31, REQ-PERM-35. Technique: partition. Oracle: specification.
 #[test]
 fn a_copy_without_a_declared_mode_has_gits_whatever_the_checkout_made_it() {
     // The umask of whoever checked the project out made these modes; an
@@ -440,20 +446,17 @@ files:
 
 // --- a whole tree ------------------------------------------------------
 
+/// Verifies: REQ-PERM-32. Technique: partition. Oracle: specification.
 #[test]
 fn a_tree_named_through_a_link_is_copied_from_where_the_link_leads() {
     // `site` is a link to the directory a release lives in. The tree below it
     // was always walked there; its top used to be copied as the link, which
     // put the tree's files below a link in the image.
-    use std::os::unix::fs::PermissionsExt as _;
 
     let shipped = Shipped::new("tree-through-a-link");
     shipped.file("releases/42/index.html", b"<h1>", 0o644);
-    fs::set_permissions(
-        shipped.path().join("releases/42"),
-        fs::Permissions::from_mode(0o750),
-    )
-    .expect("a mode of the checkout's own");
+    atomos_testkit::mode::set(shipped.path().join("releases/42"), 0o750)
+        .expect("a mode of the checkout's own");
     shipped.link("site", "releases/42");
 
     let image = shipped.build(&copy(
@@ -499,21 +502,19 @@ fn a_recursive_copy_brings_the_tree_with_its_shape() {
     );
 }
 
+/// Verifies: REQ-PERM-32, REQ-PERM-31. Technique: partition. Oracle: specification
+/// (`chmod X`: a search bit for each read bit).
 #[test]
 fn a_declared_mode_closes_a_tree_s_directories_as_well_as_its_files() {
     // A tree declared private keeps its file names private too: its
     // directories take the declared mode as `chmod X` does, a search bit for
     // each read bit, whatever mode the checkout gave them.
-    use std::os::unix::fs::PermissionsExt as _;
 
     let shipped = Shipped::new("tree-declared");
     shipped.file("keys/host/id", b"material", 0o644);
     for directory in ["keys", "keys/host"] {
-        fs::set_permissions(
-            shipped.path().join(directory),
-            fs::Permissions::from_mode(0o775),
-        )
-        .expect("a mode of the checkout's own");
+        atomos_testkit::mode::set(shipped.path().join(directory), 0o775)
+            .expect("a mode of the checkout's own");
     }
 
     let tree = |mode: &str| {
@@ -579,6 +580,7 @@ fn a_tree_belongs_to_whoever_it_was_given_to() {
 
 // --- what is refused ---------------------------------------------------
 
+/// Verifies: REQ-PERM-37. Technique: partition. Oracle: specification.
 #[test]
 fn an_owner_the_image_does_not_have_is_refused_rather_than_guessed_at() {
     // The configuration's own route is closed by coherence, which is where
@@ -629,6 +631,7 @@ fn an_owner_the_image_does_not_have_is_refused_rather_than_guessed_at() {
     );
 }
 
+/// Verifies: REQ-PERM-37, REQ-PERM-5. Technique: partition. Oracle: specification.
 #[test]
 fn an_owner_a_package_creates_names_the_package_when_it_did_not_come() {
     use atomos_modulekit::module::Module as _;
@@ -791,5 +794,172 @@ fn a_copy_replaces_a_file_atomos_writes_only_where_the_configuration_says_so() {
     assert!(
         why.contains("nothing atomos writes is at /etc/motd"),
         "{why}"
+    );
+}
+
+#[test]
+fn a_copy_that_says_it_replaces_atomos_takes_the_file_over_in_its_step() {
+    // Q-099: the field reaches the step as an input and as the path it takes
+    // over, which is what the build's one-writer rule lets through; a copy
+    // that does not say so keeps the step it had. Partition: the field set
+    // and left out; oracle: the planner's contract above `steps`.
+    use atomos_modulekit::module::Module as _;
+    let step_of = |field: &str| {
+        let config = common::alone(&copy(&format!(
+            "  - from: ./sources.list\n    to: /etc/apt/sources.list\n{field}"
+        )));
+        let mut steps = atomos_modules::files::Files
+            .steps(&config, &Generated::default())
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        assert_eq!(steps.len(), 1, "{steps:?}");
+        steps.remove(0)
+    };
+    let replacing = step_of("    replaces_atomos: true\n");
+    assert_eq!(
+        replacing.inputs.get("replaces atomos").map(String::as_str),
+        Some("true")
+    );
+    assert_eq!(replacing.takes_over, ["/etc/apt/sources.list"]);
+    let plain = step_of("");
+    assert_eq!(plain.inputs.get("replaces atomos"), None);
+    assert_eq!(plain.takes_over, Vec::<String>::new());
+}
+
+/// What the files module answers to `step`, run on `image` with what
+/// `shipped` holds beside the configuration.
+fn step_answered_on(
+    step: &atomos_modulekit::step::Step,
+    mut image: Rootfs,
+    shipped: &Shipped,
+) -> Result<Rootfs, atomos_modulekit::module::Error> {
+    use atomos_modulekit::module::Module as _;
+    atomos_modules::files::Files
+        .run(
+            step,
+            &mut Build {
+                image: &mut image,
+                sources: &Sources::new(shipped.path()),
+                sandbox: &common::sandboxes::Nothing,
+                written: &atomos_modulekit::written::Written::default(),
+            },
+        )
+        .map(|()| image)
+}
+
+#[test]
+fn a_step_without_a_destination_or_a_source_to_read_is_refused_by_what_it_lacks() {
+    // The planner gives every copy a destination and the source it reads
+    // (`steps` above); a step without one is refused by its name rather than
+    // guessed at. Partition: each part left out alone.
+    let shipped = Shipped::new("lacking");
+    shipped.file("thing", b"x\n", 0o644);
+    let whole = a_copy_over("/srv/thing", false);
+
+    let mut no_destination = whole.clone();
+    no_destination.inputs.remove("to");
+    let refused =
+        step_answered_on(&no_destination, common::image(), &shipped).expect_err("no destination");
+    assert_eq!(
+        refused.to_string(),
+        "files: a step with no destination in it, which the planner does not produce"
+    );
+
+    let mut nothing_read = whole.clone();
+    nothing_read.needs.clear();
+    let refused =
+        step_answered_on(&nothing_read, common::image(), &shipped).expect_err("nothing to read");
+    assert_eq!(
+        refused.to_string(),
+        "files: a step with no source to read in it, which the planner does not produce"
+    );
+
+    let copied = step_answered_on(&whole, common::image(), &shipped).unwrap_or_else(|error| {
+        panic!("{}", atomos_error::said(&error));
+    });
+    assert_eq!(copied.read("/srv/thing"), Some(&b"x\n"[..]));
+}
+
+/// A tree copy of `from` to `/srv/tree`, as the planner makes one.
+fn a_tree_copy(from: &str) -> atomos_modulekit::step::Step {
+    atomos_modulekit::step::Step::new(
+        atomos_modules::files::ID,
+        format!("copy {from} to /srv/tree"),
+        atomos_modulekit::limit::Limit::minutes(1),
+    )
+    .with("from", from)
+    .with("to", "/srv/tree")
+    .with("owner", "root")
+    .with("group", "root")
+    .with("mode", "the source's executable bit")
+    .with("recursive", "true")
+    .with("dot files", "false")
+    .reading(atomos_modulekit::sources::Need::tree(from, false))
+}
+
+#[test]
+fn a_tree_that_cannot_be_copied_is_refused_by_what_in_it_cannot_be() {
+    // Partition of the tree's source: a file where a directory belongs, and
+    // a directory holding a name that is not text; oracle: the sources'
+    // contract (`tree_root`, `walk`), the source's name said as the
+    // configuration wrote it.
+    use std::os::unix::ffi::OsStrExt as _;
+
+    let shipped = Shipped::new("tree-refused");
+    shipped.file("plain", b"x\n", 0o644);
+    let refused =
+        step_answered_on(&a_tree_copy("plain"), common::image(), &shipped).expect_err("a file");
+    assert_eq!(refused.to_string(), "files: reading plain");
+    let said = atomos_error::said(&refused);
+    assert!(
+        said.contains("a tree is copied from a directory, and this is not one"),
+        "{said}"
+    );
+
+    shipped.file("site/index.html", b"<h1>", 0o644);
+    fs::write(
+        shipped
+            .path()
+            .join("site")
+            .join(std::ffi::OsStr::from_bytes(b"caf\xe9")),
+        b"latin-1",
+    )
+    .expect("a name of bytes");
+    let refused =
+        step_answered_on(&a_tree_copy("site"), common::image(), &shipped).expect_err("not text");
+    assert_eq!(refused.to_string(), "files: reading site");
+    let said = atomos_error::said(&refused);
+    assert!(said.contains("its name is not UTF-8"), "{said}");
+}
+
+#[test]
+fn a_copy_the_image_cannot_hold_where_it_goes_is_refused_by_its_destination() {
+    // The image holds a file at /srv, where the copy's directory belongs:
+    // the tree's refusal, said as the copy's destination. Oracle: `place`'s
+    // contract, the tree's error under the destination's name.
+    let shipped = Shipped::new("blocked");
+    shipped.file("thing", b"x\n", 0o644);
+    let mut image = common::image();
+    image.write("/srv", b"a file\n", 0o644).expect("written");
+    let refused =
+        step_answered_on(&a_copy_over("/srv/thing", false), image, &shipped).expect_err("blocked");
+    assert_eq!(refused.to_string(), "files: writing /srv/thing");
+}
+
+#[test]
+fn a_group_the_image_does_not_have_is_refused_by_its_name() {
+    // The group half of `an_owner_the_image_does_not_have_is_...`: resolved
+    // in the image's /etc/group, and refused as a group, not an account.
+    let shipped = Shipped::new("group-missing");
+    shipped.file("thing", b"x\n", 0o644);
+    let mut step = a_copy_over("/srv/thing", false);
+    step.inputs
+        .insert("group".to_owned(), "no-such-group".to_owned());
+    let refused = step_answered_on(&step, common::image(), &shipped).expect_err("no such group");
+    assert!(
+        refused
+            .to_string()
+            .starts_with("files: the image has no group called \"no-such-group\""),
+        "{}",
+        atomos_error::said(&refused)
     );
 }

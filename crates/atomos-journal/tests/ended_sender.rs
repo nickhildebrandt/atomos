@@ -197,7 +197,7 @@ fn a_line_said_by_the_stream_keeps_its_unit_where_its_sender_ended_and_one_by_th
         Stdio::from(std::os::fd::OwnedFd::from(stream)),
     );
     std::fs::write(out.join("sent"), "").expect("the mark written");
-    let ended = child.wait_with_output().expect("journald ended");
+    let ended = atomos_testkit::run::finished(child, Timeout::Start).expect("journald ended");
     assert!(
         ended.status.success(),
         "journald did not run:\n{}",

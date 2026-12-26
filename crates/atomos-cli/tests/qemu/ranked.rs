@@ -280,11 +280,11 @@ fn started_of(pair: &Pair<'_>) -> String {
         },
     );
     let words = [pair.own.word, pair.copy.word];
-    let said = plain(&machine.waiting_for(
-        "a kernel handed a UKI's line",
-        Timeout::Boot.duration(),
-        |said| word_told(&plain(said)).is_some_and(|word| words.contains(&word)),
-    ));
+    let said = plain(
+        &machine.waiting_for("a kernel handed a UKI's line", Timeout::Boot, |said| {
+            word_told(&plain(said)).is_some_and(|word| words.contains(&word))
+        }),
+    );
     word_told(&said)
         .unwrap_or_else(|| panic!("no kernel was handed a UKI's line:\n{}", tail(&said)))
         .to_owned()

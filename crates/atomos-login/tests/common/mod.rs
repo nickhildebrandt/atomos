@@ -3,32 +3,55 @@
 //! What the daemon's tests share: a bed -- the accounts, a PAM stack of the
 //! test's own, the attempts' file and the socket, in a directory of the
 //! test's -- with the daemon served on it from a thread, each connection
-//! taken for the caller the test names; and a client that speaks Varlink.
+//! taken for the caller the test names, and a module held until the test
+//! lets it go; and a client that speaks Varlink.
 
 use std::collections::VecDeque;
 use std::io::{BufRead as _, BufReader, Write as _};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::AtomicUsize;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use atomos_login::caller::Caller;
+use atomos_login::caller::{self, Caller};
+use atomos_login::people::Listed;
+use atomos_login::places::Places;
 use atomos_login::protocol;
 use atomos_login::server::{self, Daemon};
 use atomos_login::session::Sessions;
 use atomos_password_policy::blocklist::Blocklist;
 use atomos_password_policy::throttle::Throttle;
+use atomos_peer::InSession;
+use atomos_syscall_process::locked::{Locked, opened};
 use atomos_systemd_client::Error;
 use atomos_testkit::timeout::Timeout;
+use atomos_user_database::multiplexer::{Multiplexer, Records, user};
+use atomos_user_database::{Database, WITHIN};
 use atomos_varlink::message::{self, Message};
 use serde_json::Value;
 
 /// The accounts: two persons, the greeter's, and a service's.
-pub(crate) const PASSWD: &str = "root:x:0:0:root:/root:/bin/bash\n\
-                          atomos-greeter:x:990:990::/nonexistent:/usr/sbin/nologin\n\
-                          bob:x:1001:1001:Bob Example:/home/bob:/bin/bash\n\
-                          alice:x:1000:1000:Alice Example:/home/alice:/bin/bash\n";
+fn accounts() -> Records {
+    let person = |name: &str, uid: u32, real_name: &str| {
+        let mut person = user(name, uid);
+        person["realName"] = real_name.into();
+        person["shell"] = "/bin/bash".into();
+        person
+    };
+    let mut root = user("root", 0);
+    root["shell"] = "/bin/bash".into();
+    let mut greeter = user(caller::GREETER_ACCOUNT, 990);
+    greeter["shell"] = "/usr/sbin/nologin".into();
+    Records {
+        users: vec![
+            root,
+            greeter,
+            person("bob", 1001, "Bob Example"),
+            person("alice", 1000, "Alice Example"),
+        ],
+        ..Records::default()
+    }
+}
 
 /// The checker `pam_exec` runs, given the password on its standard input
 /// with `expose_authtok`, and a NUL after it: the shell, told to accept
@@ -38,6 +61,19 @@ const CHECKER: &str = "/bin/sh -c [test \"$(tr -d '\\000')\" = right]";
 
 /// A module that takes three seconds, longer than a test's daemon waits.
 const SLEEPER: &str = "/bin/sleep 3";
+
+/// A module held until the test lets it go: `flock(1)` waiting for a
+/// shared lock on the bed's file `held` under `root`, which the bed holds
+/// alone from its start until [`Bed::release`] or its end. Its return is an
+/// event of the test's, never a time: a daemon that waits for its step can
+/// only give up first, however loaded the machine, and a module that starts
+/// after the release returns at once.
+fn held(root: &Path) -> String {
+    format!(
+        "/usr/bin/flock --shared {} /usr/bin/true",
+        root.join("held").display()
+    )
+}
 
 /// A password on the list of compromised passwords the release ships.
 pub(crate) const LISTED: &str = "password1234";
@@ -84,24 +120,71 @@ impl Sessions for Shared {
     }
 }
 
+/// The caller a connection is told apart as: the greeter and a person's
+/// lock screen as `caller::of` judges the leader of their logind session,
+/// by the user database's listing, as the daemon judges them -- the
+/// greeter by its account's uid in the listing, a person by being one of
+/// its persons -- root and anybody else as they are. The uid a session runs
+/// as is the kernel's, here the test's accounts' (`accounts`).
+fn judged(caller: Caller, listed: &dyn Fn() -> Listed) -> Caller {
+    let (kind, account) = match &caller {
+        Caller::Greeter => (0, caller::GREETER_ACCOUNT),
+        Caller::Session { account } => (1, account.as_str()),
+        Caller::Root | Caller::Other => return caller,
+    };
+    let Some(uid) = uid_of(account) else {
+        return Caller::Other;
+    };
+    let found = InSession {
+        kind,
+        id: "c1".to_owned(),
+        leader: true,
+        foreground: true,
+    };
+    caller::of(&found, uid, listed)
+}
+
+/// The uid of `account` among the test's accounts.
+fn uid_of(account: &str) -> Option<u32> {
+    accounts()
+        .users
+        .iter()
+        .find(|user| user["userName"] == account)
+        .and_then(|user| user["uid"].as_u64())
+        .and_then(|uid| u32::try_from(uid).ok())
+}
+
 /// A daemon served for a test.
 pub(crate) struct Bed {
+    /// The lock that holds the stack's `HELD` modules, the bed's alone until
+    /// it is released or the bed goes -- first, so that no module is held
+    /// past the bed.
+    held: Mutex<Option<Locked>>,
     pub(crate) directory: tempfile::TempDir,
     pub(crate) socket: PathBuf,
     pub(crate) callers: Arc<Mutex<VecDeque<Caller>>>,
     pub(crate) started: Arc<Started>,
     pub(crate) daemon: Arc<Daemon>,
+    /// The user database the daemon asks, served for as long as the bed
+    /// is -- none where the bed is made with a database that does not
+    /// answer.
+    database: Option<Multiplexer>,
 }
 
 /// What a bed is made with.
 pub(crate) struct Made {
-    /// The stack, in which `CHECKER`, `SLEEPER` and `ATTEMPTS` -- the
-    /// attempts' file -- stand for theirs.
+    /// The stack, in which `CHECKER`, `SLEEPER`, `HELD` -- a module the
+    /// bed holds, [`held`] -- and `ATTEMPTS` -- the attempts' file -- stand
+    /// for theirs.
     pub(crate) stack: &'static str,
     pub(crate) step_within: Duration,
     pub(crate) answer_within: Duration,
     pub(crate) refuse: bool,
     pub(crate) attempts_in_missing_directory: bool,
+    /// Whether the user database answers: where not, its socket is where
+    /// the daemon looks and nothing listens on it, as on a machine whose
+    /// `systemd-userdbd` is stopped.
+    pub(crate) database_answers: bool,
 }
 
 impl Default for Made {
@@ -112,6 +195,7 @@ impl Default for Made {
             answer_within: Timeout::Answer.duration(),
             refuse: false,
             attempts_in_missing_directory: false,
+            database_answers: true,
         }
     }
 }
@@ -124,14 +208,24 @@ impl Bed {
             .tempdir()
             .expect("a directory");
         let root = directory.path();
-        std::fs::write(root.join("passwd"), PASSWD).expect("the accounts");
+        let database = root.join("userdb/io.systemd.Multiplexer");
+        let multiplexer = made
+            .database_answers
+            .then(|| Multiplexer::serving(&database, accounts()).expect("the multiplexer serving"));
         let pam = root.join("pam.d");
         std::fs::create_dir(&pam).expect("the stacks");
+        // Held before any module can ask for it.
+        let holding = Locked::exclusive(opened(&root.join("held"), true).expect("the held file"))
+            .expect("the held file locked");
+        // Each word replaced while the text holds only the stack's own and
+        // the constants': `HELD` before `ATTEMPTS`, whose path is random
+        // past the directory's prefix and could hold the word.
         std::fs::write(
             pam.join("atomos-login"),
             made.stack
                 .replace("CHECKER", CHECKER)
                 .replace("SLEEPER", SLEEPER)
+                .replace("HELD", &held(root))
                 .replace("ATTEMPTS", &root.join("attempts").to_string_lossy()),
         )
         .expect("the stack");
@@ -148,7 +242,7 @@ impl Bed {
         });
         let taken = Arc::clone(&callers);
         let daemon = Arc::new(Daemon {
-            passwd: root.join("passwd"),
+            accounts: server::Lookup::new(Database::at(database, WITHIN)),
             confdir: Some(pam),
             throttle: Mutex::new(Throttle::open(&attempts, NOW).0),
             list: Blocklist::common().expect("the common list reads"),
@@ -156,32 +250,60 @@ impl Bed {
             clock: || NOW,
             answer_within: made.answer_within,
             step_within: made.step_within,
-            identify: Box::new(move |_, _, _| {
-                taken
+            identify: Box::new(move |_, listed| {
+                let caller = taken
                     .lock()
                     .expect("not poisoned")
                     .pop_front()
-                    .unwrap_or(Caller::Other)
+                    .unwrap_or(Caller::Other);
+                judged(caller, listed)
             }),
-            served: AtomicUsize::new(0),
-            running: Arc::default(),
+            served: Places::new(),
+            running: Arc::new(Places::new()),
         });
         let listener = UnixListener::bind(&socket).expect("bound");
         let serving = Arc::clone(&daemon);
         std::thread::spawn(move || server::serve(&listener, &serving));
         Self {
+            held: Mutex::new(Some(holding)),
             directory,
             socket,
             callers,
             started,
             daemon,
+            database: multiplexer,
         }
+    }
+
+    /// Lets the stack's `HELD` modules go: those waiting return, and any
+    /// started later returns at once.
+    pub(crate) fn release(&self) {
+        drop(self.held.lock().expect("not poisoned").take());
     }
 
     /// A connection, as `caller`.
     pub(crate) fn connect(&self, caller: Caller) -> Client {
         self.callers.lock().expect("not poisoned").push_back(caller);
         Client::connect(&self.socket)
+    }
+
+    /// The user database answering again, after a bed made with one that
+    /// does not: served at the socket the daemon asks, for as long as the
+    /// bed is.
+    pub(crate) fn answering(&mut self) {
+        assert!(self.database.is_none(), "the database answers already");
+        self.database = Some(
+            Multiplexer::serving(self.daemon.accounts.database().socket(), accounts())
+                .expect("the multiplexer serving"),
+        );
+    }
+
+    /// The user database silenced, as `systemd-userdbd` stopped silences
+    /// it: its socket gone with it, nothing is where the daemon asks.
+    pub(crate) fn silenced(&mut self) {
+        let database = self.database.take();
+        assert!(database.is_some(), "the database answers no more already");
+        drop(database);
     }
 
     /// The attempts' file.
@@ -219,6 +341,19 @@ impl Client {
             .expect("a timeout");
         let reader = BufReader::new(stream.try_clone().expect("a second handle"));
         Self { stream, reader }
+    }
+
+    /// This client, each reply waited for up to `within` rather than
+    /// [`Timeout::Answer`]: past a daemon's bound that is itself as long.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the test's Varlink client, its replies read by the standard library's read_until, which makes an interrupted read again; a daemon that never answers fails the test at the timeout (CONTRIBUTING.md §5d rule 38)"
+    )]
+    pub(crate) fn waiting(self, within: Timeout) -> Self {
+        self.stream
+            .set_read_timeout(Some(within.duration()))
+            .expect("a timeout");
+        self
     }
 
     /// Writes `bytes` as they are.

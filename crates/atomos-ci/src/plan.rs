@@ -126,6 +126,10 @@ pub enum Work {
     /// judged against the index, its base and the list's history
     /// ([`crate::obsolete`]).
     Obsolete,
+    /// Clippy over the product's code of each crate the owner table refuses
+    /// a path of its own, with the configuration the table generates for it
+    /// ([`crate::refusals`]).
+    Refusals,
 }
 
 impl Work {
@@ -288,6 +292,10 @@ impl Job {
             }
             Work::Obsolete => "the rows of ci/obsolete.tsv against the index, its base and the \
                                list's history"
+                .to_owned(),
+            Work::Refusals => "cargo clippy over the product's code of each crate ci/owners.tsv \
+                               refuses a path of its own, with the configuration it generates \
+                               for it"
                 .to_owned(),
         };
         format!(
@@ -551,6 +559,28 @@ fn jobs_of(
         // coverage of many minutes; a scope would spare part of the build's
         // links alone.
         Stage::Replay => vec![job("corpus", Work::Replay, need_of(stage, tier, machine))],
+        // The script's passes over the workspace beside the driver's own
+        // over the product's code of each crate the owner table refuses a
+        // path of its own. That one builds in a directory of its own
+        // (crate::refusals, "A place of its own"): Clippy takes the
+        // configuration it is pointed at as an input of every crate it
+        // compiles, so in the workspace's directory each pass would find
+        // the other's crates changed and build them again in every run.
+        Stage::Clippy => vec![
+            job(
+                "legacy",
+                Work::Legacy { arguments },
+                need_of(stage, tier, machine),
+            ),
+            job(
+                "refusals",
+                Work::Refusals,
+                Need {
+                    build: Some(crate::refusals::BUILD),
+                    ..need_of(stage, tier, machine)
+                },
+            ),
+        ],
         // The script's checks beside the driver's own: its audit of
         // cryptography (slice CI-5c), which reads what Cargo resolved and
         // builds nothing, every test target in the stages of its suite,
@@ -821,6 +851,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-CI-330. Technique: partition. Oracle: specification.
     #[test]
     fn a_whole_run_plans_its_tier_s_stages_and_names_the_rest() {
         let planned = plan(&Asked::default(), &machine(16, 64), Inputs::default());
@@ -852,10 +883,10 @@ mod tests {
         assert_eq!(planned.left_out.len(), 16);
     }
 
-    /// Verifies: REQ-CI-8, REQ-CI-9. Technique: equivalence partitioning by
-    /// tier. Oracle: the stage table of CONTRIBUTING §10 -- stages 2 and 3 run
-    /// the doc tests and replay the fuzz targets' corpora, stage 1 neither, and
-    /// the replay is the driver's own, never a stage of the shell script.
+    /// Verifies: REQ-CI-8, REQ-CI-9. Technique: partition (by tier). Oracle: specification
+    /// (the stage table of CONTRIBUTING §10 -- stages 2 and 3 run the doc tests and replay
+    /// the fuzz targets' corpora, stage 1 neither, and the replay is the driver's own,
+    /// never a stage of the shell script).
     #[test]
     fn stages_2_and_3_run_the_doc_tests_and_replay_the_corpora() {
         let large = machine(64, 128);
@@ -915,6 +946,7 @@ mod tests {
         assert!(commit.left_out.contains(&Stage::Replay));
     }
 
+    /// Verifies: REQ-CI-352. Technique: partition. Oracle: specification.
     #[test]
     fn a_stage_named_twice_runs_once_where_it_was_first_named() {
         let asked = Asked {
@@ -956,6 +988,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-CI-352. Technique: partition. Oracle: specification.
     #[test]
     fn named_stages_run_in_the_order_named_and_only_the_first_takes_arguments() {
         let asked = Asked {
@@ -983,10 +1016,10 @@ mod tests {
         assert_eq!(planned.tier, Tier::Commit);
     }
 
-    /// Verifies: REQ-CI-587. Technique: partition by tier. Oracle:
-    /// specification -- the contract stage of stages 2 and 3 holds every
-    /// test target to the stages of its suite as the driver's own job, and
-    /// stage 1, which compiles nothing and runs no contract, does not.
+    /// Verifies: REQ-CI-587. Technique: partition (by tier). Oracle:
+    /// specification (the contract stage of stages 2 and 3 holds every test
+    /// target to the stages of its suite as the driver's own job, and stage
+    /// 1, which compiles nothing and runs no contract, does not).
     #[test]
     fn the_contract_stage_holds_every_test_target_to_its_stages() {
         let large = machine(64, 128);
@@ -1206,6 +1239,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-CI-354. Technique: partition, boundary. Oracle: specification.
     #[test]
     fn the_needs_follow_the_machine() {
         let small = machine(8, 16);
@@ -1240,6 +1274,8 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-CI-357. Technique: partition. Oracle: specification (the build
+    /// directories `ci/legacy.sh` names).
     #[test]
     fn stages_that_build_into_one_directory_hold_it_as_legacy_sh_builds() {
         let large = machine(64, 128);
@@ -1338,6 +1374,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-CI-351. Technique: boundary. Oracle: specification.
     #[test]
     fn sizes_are_said_in_gibibytes() {
         assert_eq!(gibibytes(16 * GIB), "16 GiB");
@@ -1345,6 +1382,7 @@ mod tests {
         assert_eq!(gibibytes(GIB + 1), "1.01 GiB");
     }
 
+    /// Verifies: REQ-CI-558. Technique: partition. Oracle: specification.
     #[test]
     fn the_list_names_every_stage_and_its_tiers() {
         let list = listed();
@@ -1370,6 +1408,7 @@ mod tests {
 
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: REQ-CI-351, REQ-CI-352. Technique: property. Oracle: invariant.
         #[test]
         fn a_plan_is_a_pure_function_of_what_it_is_handed(
             stages in any_stages(),
@@ -1403,11 +1442,11 @@ mod tests {
         }
     }
 
-    // Requirement: the driver's own program finds the work of a job of the
-    // driver's own by the id the plan names it with, and nothing else (every
-    // job a program; decision 0200). Technique: equivalence partitions
-    // (a job of its own, one handed arguments, one of the shell script, an
-    // unknown stage, name or form). Oracle: the plan's jobs.
+    // The driver's own program finds the work of a job of the driver's own
+    // by the id the plan names it with, and nothing else (every job a
+    // program; decision 0200). Technique: partition (a job of its own, one
+    // handed arguments, one of the shell script, an unknown stage, name or
+    // form). Oracle: relation (the plan's jobs, each found again by its id).
     #[test]
     fn a_job_of_the_driver_s_own_is_found_by_its_id_and_no_other() {
         assert_eq!(super::own("lint/rules", &[]), Some(Work::Rules(Set::Lint)));
