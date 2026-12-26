@@ -121,12 +121,7 @@ pub(super) fn created(
         .to_string();
     // Looked at once more, each member opened alone, right before libzfs is
     // handed it: `zpool_create()` looks at nothing a device holds.
-    atomos_pools_model::readied(machine, &tree).map_err(|why| {
-        format!(
-            "the pool {name} is not created: a member is not as it was marked ({})",
-            said(&why)
-        )
-    })?;
+    atomos_pools_model::readied(machine, &tree).map_err(atomos_pools_model::unreadied(name))?;
     told.say(
         Priority::Info,
         format!("creating the pool {name} on {}", tree.words().join(" ")),
@@ -153,9 +148,7 @@ pub(super) fn created(
         // go by its name, opened anew, so that a look that failed leaves
         // nothing imported either.
         let mut asked = atomos_pools_model::AskedAgain::in_(told);
-        let let_go = zfs.let_go(name, BUSY_WHOLE, |step, why| {
-            asked.waited(step, why, napped);
-        });
+        let let_go = zfs.let_go(name, BUSY_WHOLE, asked.napping(napped));
         return Err(atomos_pools_model::uncommitted(name, &error, let_go));
     }
     if held.asked() {

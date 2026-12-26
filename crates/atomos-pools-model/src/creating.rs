@@ -239,6 +239,17 @@ pub fn readied(machine: &Machine, tree: &Tree) -> Result<(), Unread> {
     Ok(())
 }
 
+/// What the create act says of the pool `name` that [`readied`] refused:
+/// it is not created, and why.
+pub fn unreadied(name: &str) -> impl FnOnce(Unread) -> String + '_ {
+    move |why| {
+        format!(
+            "the pool {name} is not created: a member is not as it was marked ({})",
+            atomos_error::said(&why)
+        )
+    }
+}
+
 /// Why a pool just created is not made the machine's.
 #[derive(Debug, thiserror::Error)]
 pub enum Uncommitted {
@@ -328,6 +339,15 @@ impl<'t> AskedAgain<'t> {
             self.told.say(atomos_journal::Priority::Debug, line);
         }
         nap(step);
+    }
+
+    /// [`waited`](Self::waited) as the nap a call that waits out its
+    /// refusals as busy is handed: each one waited out by `nap`.
+    pub fn napping<E: std::error::Error>(
+        &mut self,
+        nap: fn(Duration),
+    ) -> impl FnMut(Duration, &E) + '_ {
+        move |step, why| self.waited(step, why, nap)
     }
 }
 
@@ -489,9 +509,12 @@ mod tests {
         }
         let mut told = crate::acts::Told::default();
         let busy = std::io::Error::other("letting go of the pool data: pool is busy");
-        let mut asked = AskedAgain::in_(&mut told);
-        asked.waited(std::time::Duration::from_millis(10), &busy, nap);
-        asked.waited(std::time::Duration::from_millis(20), &busy, nap);
+        {
+            let mut asked = AskedAgain::in_(&mut told);
+            asked.waited(std::time::Duration::from_millis(10), &busy, nap);
+            let mut napping = asked.napping(nap);
+            napping(std::time::Duration::from_millis(20), &busy);
+        }
         assert_eq!(
             told.lines(),
             [(
