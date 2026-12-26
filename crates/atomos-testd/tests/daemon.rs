@@ -3,7 +3,9 @@
 //! The daemon's own run, off a machine: a claims file it cannot read is
 //! said and fails, and one with no claims is answered by a summary of
 //! nothing -- with no prober's world handed to it, no breaking run asked
-//! for and no line to whoever runs the machine, it ends there.
+//! for and no line to whoever runs the machine, it ends there. And its
+//! verb that marks the clock unsynchronised refuses an argument before it
+//! asks the kernel anything: no test marks the clock it runs on.
 
 use atomos_testkit::run::Run;
 
@@ -52,5 +54,18 @@ fn no_claims_are_answered_by_a_summary_of_nothing_and_the_run_holds() {
     assert!(
         said.lines().all(|line| !line.starts_with("TESTD failed")),
         "{said}"
+    );
+}
+
+#[test]
+fn the_mark_of_the_clock_takes_no_argument_and_asks_the_kernel_nothing_with_one() {
+    let out = Run::new(env!("CARGO_BIN_EXE_atomos-testd"))
+        .args(["mark-unsynchronised", "now"])
+        .output()
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert!(!out.status.success(), "{out:?}");
+    assert_eq!(
+        String::from_utf8_lossy(&out.stderr),
+        "mark-unsynchronised: usage: mark-unsynchronised\n"
     );
 }

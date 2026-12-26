@@ -9,11 +9,13 @@
 //!   updater's holds a capability -- permitted, in effect or ambient -- as
 //!   `/proc/<pid>/status` says of each process in the units' own groups.
 //!   The wait is made to happen first: the clock's keeper stopped, so that
-//!   nothing marks the clock set again, and the clock stepped to the time
-//!   it gives, which the kernel marks unsynchronised; the raise started
-//!   again -- a oneshot that ran at the boot and stays active once it ran,
-//!   so restarted, its version marked good, as `updates:blessed` holds
-//!   before -- and its `atomos-time wait` found
+//!   nothing marks the clock set again, and the kernel's clock marked
+//!   unsynchronised where it stands (`atomos-testd mark-unsynchronised`:
+//!   its status word alone, never a step, so that the claim leaves the
+//!   clock where it found it); the raise started again -- a oneshot that
+//!   ran at the boot and stays active once it ran, so restarted, its
+//!   version marked good, as `updates:blessed` holds before -- and its
+//!   `atomos-time wait` found
 //!   among its processes. A claim that found no wait says so and holds
 //!   nothing. The keeper started again afterwards, whatever it found; where
 //!   the kernel said the clock was set as the claim began, the clock waited
@@ -70,8 +72,9 @@ fn waiting_program() -> &'static str {
 /// kernel says the clock is set; `keeper` stopped -- started again at the
 /// end, however the script ends, and where the clock was set, the clock
 /// waited for and the raise's end for [`ENDED`] seconds -- and the clock
-/// stepped, until the kernel says it is not set; the raise restarted, as
-/// it stays active once it ran;
+/// marked unsynchronised by the test daemon, never stepped, until the
+/// kernel says it is not set; the raise restarted, as it stays active once
+/// it ran;
 /// its wait found among its processes; and then every
 /// process of every unit of the updater's -- its services and its
 /// templates' instances -- held to no capability, each one that holds one
@@ -82,6 +85,7 @@ fn script(keeper: &str, patience: u32) -> String {
     let once = crate::schema::time::waited(0);
     let again = crate::schema::time::waited(120);
     let not_yet = crate::schema::time::NOT_YET;
+    let testd = crate::expectations::reading::TESTD;
     format!(
         "{once} >/dev/null 2>&1; was=$?; \
          trap '{{ systemctl start {keeper}; [ $was != 0 ] || {{ {again}; i=0; \
@@ -89,8 +93,8 @@ fn script(keeper: &str, patience: u32) -> String {
          [ \"$(systemctl show -P ActiveState {RAISE})\" = activating ]; do sleep 1; \
          i=$((i + 1)); done; }}; }} >/dev/null 2>&1' EXIT; \
          systemctl stop {keeper} || {{ echo '{keeper} would not stop'; exit 1; }}; \
-         now=$(date +%s.%N) && date -s \"@$now\" >/dev/null || \
-         {{ echo 'the clock would not be stepped'; exit 1; }}; \
+         {testd} mark-unsynchronised 2>&1 || \
+         {{ echo 'the clock would not be marked unsynchronised'; exit 1; }}; \
          {once} >/dev/null 2>&1; said=$?; [ $said = {not_yet} ] || \
          {{ echo \"the kernel still says the clock is set, or would not say ($said)\"; \
          exit 1; }}; \
@@ -157,8 +161,9 @@ pub(super) fn unprivileged(config: &Config, origin: Origin) -> Option<Expectatio
 #[cfg(test)]
 mod tests {
     //! The claim run by `bash` against stand-ins for what it asks -- the
-    //! clock's keeper, the clock, systemd and the kernel's view of the
-    //! units' processes -- in a directory of the test's own (technique:
+    //! clock's keeper, the test daemon's mark of the clock, systemd and the
+    //! kernel's view of the units' processes -- in a directory of the
+    //! test's own (technique:
     //! state transitions of the clock and of the unit's wait, and
     //! equivalence partitioning over the processes' capability sets;
     //! oracle: the claim's exit status and what it says).
@@ -186,7 +191,8 @@ mod tests {
     const EVERY: [&str; 3] = ["000001ffffffffff", "000001ffffffffff", "0000000000000000"];
 
     /// The claim's script with every absolute path it reads under `root`:
-    /// the time service's program, the units' groups and the processes.
+    /// the time service's program, the test daemon, the units' groups and
+    /// the processes.
     fn rooted(root: &Path) -> String {
         let at = root.display();
         script("atomos-time.service", 2)
@@ -194,22 +200,43 @@ mod tests {
                 crate::schema::time::PROGRAM,
                 &format!("{at}/bin/atomos-time"),
             )
+            .replace(
+                crate::expectations::reading::TESTD,
+                &format!("{at}/bin/atomos-testd"),
+            )
             .replace("/sys/fs/cgroup", &format!("{at}/sys/fs/cgroup"))
             .replace("/proc/", &format!("{at}/proc/"))
     }
 
-    /// What the claim says and how it ends, run with the clock set until it
-    /// is stepped where `steps` (and never otherwise), set again once the
-    /// keeper starts, and the raise's processes and the others `processes`
-    /// once it is started -- none where `waits` is false.
-    /// And whether the keeper was started again at the end. The claim is
-    /// run by the image's `bash`, with the image's tools, Debian's pinned
-    /// (decision 0077); the keeper, `systemctl` and the processes are the
-    /// test's own stand-ins, first on its `PATH`.
-    fn asked(steps: bool, waits: bool, processes: &[Process<'_>]) -> (bool, String, bool) {
-        let (held, said, kept, _) = asked_from(Clock::Set, steps, waits, processes);
+    /// What the claim says and how it ends, run with the clock set until
+    /// the test daemon's `mark` is taken, set again once the keeper starts,
+    /// and the raise's processes and the others `processes` once it is
+    /// started -- none where `waits` is false. And whether the keeper was
+    /// started again at the end. The claim is run by the image's `bash`,
+    /// with the image's tools, Debian's pinned (decision 0077); the keeper,
+    /// `systemctl` and the processes are the test's own stand-ins, first on
+    /// its `PATH`.
+    fn asked(mark: Mark, waits: bool, processes: &[Process<'_>]) -> (bool, String, bool) {
+        let (held, said, kept, _) = asked_from(Clock::Set, mark, waits, processes);
         (held, said, kept)
     }
+
+    /// What comes of the test daemon's mark of the clock as unsynchronised.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    enum Mark {
+        /// The kernel takes it: the clock is not set from then.
+        Taken,
+        /// The daemon ends well, and the kernel still says the clock is
+        /// set.
+        Ignored,
+        /// The kernel refuses it, which the daemon says and fails on.
+        Refused,
+    }
+
+    /// What the stand-in daemon says where its mark is refused, as the
+    /// daemon says the kernel's `EPERM`.
+    const REFUSED: &str = "mark-unsynchronised: the clock could not be marked unsynchronised: \
+                           Operation not permitted (os error 1)";
 
     /// The kernel's word on the clock as the claim begins.
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -219,11 +246,12 @@ mod tests {
     }
 
     /// [`asked`], the clock `first` as the claim begins; and what the claim
-    /// asked of the time service and of systemd's units' states, in its
-    /// order: `wait <seconds>`, `show <unit>`.
+    /// asked of the time service, the test daemon and systemd's units'
+    /// states, in its order: `wait <seconds>`, `mark-unsynchronised`,
+    /// `show <unit>`.
     fn asked_from(
         first: Clock,
-        steps: bool,
+        mark: Mark,
         waits: bool,
         processes: &[Process<'_>],
     ) -> (bool, String, bool, Vec<String>) {
@@ -246,15 +274,18 @@ mod tests {
             ),
             0o755,
         );
+        // The test daemon's mark: what it was asked, and as `mark` says,
+        // the clock not set from then, nothing, or the kernel's refusal.
         atomos_testkit::executable::write(
-            bin.join("date"),
+            bin.join("atomos-testd"),
             format!(
-                "#!/bin/sh\ncase \"$1\" in -s) {} ;; *) echo 1797163200.000000000 ;; esac\n",
-                if steps {
-                    format!(": >{}", unset.display())
-                } else {
-                    String::new()
-                }
+                "#!/bin/sh\necho \"$*\" >>{waited}\n{}\n",
+                match mark {
+                    Mark::Taken => format!(": >{}", unset.display()),
+                    Mark::Ignored => "exit 0".to_owned(),
+                    Mark::Refused => format!("echo '{REFUSED}' >&2; exit 1"),
+                },
+                waited = waited.display()
             ),
             0o755,
         );
@@ -357,10 +388,10 @@ mod tests {
             sets,
         };
         assert_eq!(
-            asked(true, true, &[waiting(NONE), writer(NONE)]),
+            asked(Mark::Taken, true, &[waiting(NONE), writer(NONE)]),
             (true, String::new(), true)
         );
-        let (held, said, kept) = asked(true, true, &[waiting(EVERY)]);
+        let (held, said, kept) = asked(Mark::Taken, true, &[waiting(EVERY)]);
         assert!(!held && kept);
         assert!(
             said.contains(&format!(
@@ -370,7 +401,7 @@ mod tests {
             )),
             "{said}"
         );
-        let (held, said, _) = asked(true, true, &[waiting(NONE), writer(EVERY)]);
+        let (held, said, _) = asked(Mark::Taken, true, &[waiting(NONE), writer(EVERY)]);
         assert!(!held);
         assert!(
             said.contains("atomos-update-push-a@1.service (52, atomos-update)"),
@@ -378,7 +409,7 @@ mod tests {
         );
         // An ambient capability alone is one held.
         let (held, _, _) = asked(
-            true,
+            Mark::Taken,
             true,
             &[waiting([
                 "0000000000000000",
@@ -389,14 +420,23 @@ mod tests {
         assert!(!held);
     }
 
-    /// Requirement: the claim holds only of a wait it saw -- a clock the
-    /// kernel still says is set, or a raise that does not wait, fails it and
-    /// says which; the keeper started again either way.
+    /// Requirement: the claim holds only of a wait it saw -- a mark of the
+    /// clock the kernel refused, a clock the kernel still says is set, or a
+    /// raise that does not wait, fails it and says which, the refusal in the
+    /// daemon's words; the keeper started again either way.
     #[test]
     #[ignore = "an oracle: needs the pinned bash, awk, cat, tr, sleep and mkdir, and the mechanism stage runs it"]
     fn a_claim_that_finds_no_wait_holds_nothing_and_says_why() {
         assert_eq!(
-            asked(false, true, &[]),
+            asked(Mark::Refused, true, &[]),
+            (
+                false,
+                format!("{REFUSED}\nthe clock would not be marked unsynchronised\n"),
+                true
+            )
+        );
+        assert_eq!(
+            asked(Mark::Ignored, true, &[]),
             (
                 false,
                 "the kernel still says the clock is set, or would not say (0)\n".to_owned(),
@@ -404,7 +444,7 @@ mod tests {
             )
         );
         assert_eq!(
-            asked(true, false, &[]),
+            asked(Mark::Taken, false, &[]),
             (
                 false,
                 "the clock is not set, and atomos-update-raise.service does not wait for it \
@@ -435,13 +475,14 @@ mod tests {
             sets: NONE,
         };
         assert_eq!(
-            asked_from(Clock::Set, true, true, &[waiting()]),
+            asked_from(Clock::Set, Mark::Taken, true, &[waiting()]),
             (
                 true,
                 String::new(),
                 true,
                 [
                     "wait 0",
+                    "mark-unsynchronised",
                     "wait 0",
                     "wait 120",
                     "show atomos-update-raise.service"
@@ -451,12 +492,14 @@ mod tests {
             )
         );
         assert_eq!(
-            asked_from(Clock::NotSet, true, true, &[waiting()]),
+            asked_from(Clock::NotSet, Mark::Taken, true, &[waiting()]),
             (
                 true,
                 String::new(),
                 true,
-                ["wait 0", "wait 0"].map(str::to_owned).to_vec()
+                ["wait 0", "mark-unsynchronised", "wait 0"]
+                    .map(str::to_owned)
+                    .to_vec()
             )
         );
     }
