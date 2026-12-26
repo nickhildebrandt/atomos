@@ -325,7 +325,7 @@ fn every_program_runs_as_recorded_its_output_in_cargo_s_order_and_a_failure_name
 
 /// Verifies: REQ-CI-612. Technique: scenario. Oracle: specification.
 /// A program past its deadline: the step hung, the program's log named,
-/// the deadline said, and a process of its group deaf to the end asked of
+/// the deadline and what it was drawn from said, and a process of its group deaf to the end asked of
 /// it -- the program itself ended by it -- killed with it.
 #[test]
 fn a_program_past_its_deadline_is_ended_with_its_group_and_named() {
@@ -354,10 +354,79 @@ fn a_program_past_its_deadline_is_ended_with_its_group_and_named() {
     assert_eq!(done[0], "hung", "{log}");
     assert_ne!(done[7], "-");
     assert_eq!(done[4], PAST.to_string());
+    // What its deadline was drawn from: never run, and its step's, below
+    // the half hour (roadmap M0.465).
+    assert_eq!(
+        done[8..].join(" "),
+        "never measured here; its step's deadline, the most it is given"
+    );
     assert!(
         ends(written_id(&orphan)),
         "a process of the ended program's group ran on"
     );
+}
+
+/// Verifies: REQ-CI-612. Technique: scenario. Oracle: specification.
+/// A program the tree never ran (decision 0144 point 4 as amended
+/// 2026-12-26), longer than the half hour -- two seconds here: left to its
+/// end where the machine's history holds a passing run of it in another
+/// tier that asks for more, and kept as passed; cut at the half hour where
+/// nothing measured it, and its deadline said so.
+#[test]
+fn a_program_the_machine_measured_longer_is_left_to_its_end() {
+    let root = directory();
+    let scripts = ["sleep 3", "sleep 3"];
+    let slow = plant(root.path(), "slow", &scripts);
+    let key = |index: usize| {
+        kept_key(&[
+            "-c".to_owned(),
+            scripts[index].to_owned(),
+            format!("slow{index}"),
+        ])
+    };
+    let results = tempfile::tempdir_in(root.path()).expect("a directory of the run's");
+    let machine = root.path().join("machine");
+    std::fs::write(
+        &machine,
+        format!("1\trelease\tplanted\t10.0\tok\t0.10\t{}\n", key(0)),
+    )
+    .expect("the machine's history");
+    let list = results.path().join("machine-bound.tsv");
+    std::fs::write(&list, MACHINE_BOUND).expect("the list");
+    let [history, times, written, bound] = [
+        machine.clone(),
+        results.path().join("times"),
+        results.path().to_owned(),
+        list,
+    ]
+    .map(|path| path.display().to_string());
+    let said: Said = Run::new(PROGRAM)
+        .args(run_words(
+            "2",
+            "1",
+            "2",
+            [&history, &times, &written, &bound],
+        ))
+        .stdin(lines(&[step(&slow)]))
+        .timeout(Timeout::Start)
+        .output()
+        .expect("the run")
+        .into();
+    assert_eq!(said.code, Some(0), "{}", said.all());
+    let done = std::fs::read_to_string(results.path().join("0.done")).expect("said");
+    let words: Vec<&str> = done.split_whitespace().collect();
+    assert_eq!(words[0], "hung", "{done}");
+    assert!(words[7].ends_with("/0.1.program"), "{done}");
+    assert_eq!(done.lines().nth(1), Some("never measured here"), "{done}");
+    // The one the machine measured left to its end: kept as passed.
+    let kept = std::fs::read_to_string(&machine).expect("the machine's history");
+    let passed = kept.lines().any(|line| {
+        let fields: Vec<&str> = line.split('\t').collect();
+        fields.get(1) == Some(&"feature")
+            && fields.get(4) == Some(&"ok")
+            && fields.get(6) == Some(&key(0).as_str())
+    });
+    assert!(passed, "{kept}");
 }
 
 /// Verifies: REQ-CI-612. Technique: scenario. Oracle: specification.

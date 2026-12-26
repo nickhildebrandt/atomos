@@ -9901,30 +9901,38 @@ runs, the suites over the network, the documentation's tests and coverage's
 run. Each is built first, bounded only by the run. Its test programs then
 run each to three times the most it took in its last five runs in this tree
 on the machine, in the tier, and never less than five minutes, counted from
-its own start; a program never measured there runs to its step's deadline,
-the same rule over the step's runs, and half an hour where the step was
-never measured either. The steps run together are bounded by the sum of
-theirs. A program past its deadline fails its step, naming the test still
-running, or else the test binary. It does not hold its tier for hours, as an
-oracle hung in a FUSE mount once did (2026-12-18). A run that hung counts as
-one that took its deadline, though it raises the next no further than half
-an hour, or three times the most a run that did not hang took. So a test
-that grew on purpose fails once and has longer the next time, while a hung
-test fails every run, half an hour at most, until it is mended. Each step's
+its own start; a program never measured there runs half an hour, or three
+times the most its passing runs on the machine took, in any tree and tier,
+where that is more, and never past its step's deadline, the same rule over
+the step's runs: another tree's runs only lengthen its bound. The steps run
+together are bounded by the sum of theirs. A program past its deadline
+fails its step, naming its bound and what the bound was drawn from, and
+the test still running, or else the test binary; what each process and
+thread of its group was doing when the bound cut it -- name, state, wait
+channel, system call, kernel stack where readable (`atomos_ci::stacks`)
+-- and its last lines follow its output in the step's log. It does not
+hold its tier for hours, as an oracle hung in a FUSE mount once did
+(2026-12-18). A run
+that hung counts as one that took its deadline, though it raises the next
+no further than half an hour, or three times the most a run that did not
+hang took. So a test that grew on purpose fails once and has longer the
+next time, while a hung test fails every run, half an hour at most, until
+it is mended. Each step's
 time, the build left out, is its programs' together -- what they take one
 after another -- and is kept in `steps.tsv`, under the name of what it runs:
 an affected run under its crates, and coverage's breaker apart from
 coverage's run. Each program's, with the cores it kept busy and how it came
 out, is kept twice: in the tree's `programs.tsv` beside it, which its
-deadlines are taken from, and in the machine's own history,
+deadlines are drawn from, and in the machine's own history,
 `$XDG_STATE_HOME/atomos-ci/<machine>/programs.tsv`, beside the stages'
 times the CI's driver keeps there (the XDG base directories' state
 directory, `~/.local/state` by default; decision 0200), which every tree
 gated on the machine reads and adds to, under a lock, and which orders the
-programs and gives each its cores. A verdict is the tree's alone: another
-tree's runs of a program of the same name -- a test split, or hung, on
-another branch -- move no deadline. A history that cannot be written is
-said, and fails no step.
+programs and gives each its cores, and lengthens the half hour of a
+program the tree never ran. Only the tree's own runs shorten a deadline:
+another tree's runs of a program of the same name -- a test split, or hung,
+on another branch -- end no run of it sooner. A history that cannot be
+written is said, and fails no step.
 
 **Every job the CI's driver starts has a deadline, by the same rule.** The
 rule is written in Rust once, `atomos_ci::deadline`; the script's steps
@@ -10031,12 +10039,13 @@ and atomos-xtask's `tests/programs.rs`, through the driver's program):
 their output in the recorded order and directory, a failure named, a
 program past its deadline ended with its group and one deaf to the end
 killed, the order, the room and a whole-machine program alone, the deadline
-rule and the deadline the tree's, the cores kept, a program that cannot
-start, the history kept short, written under its lock and failing nothing
-where it cannot be written, a count that is none refused, `again` and
-`record`, a binary built again found and not started, the networks and the
-list of what needs the machine's, an interrupt ending every group, and a
-runner killed outright leaving no program.
+rule and the deadline the tree's, the machine's runs only lengthening the
+half hour of a program the tree never ran, the cores kept, a program that
+cannot start, the history kept short, written under its lock and failing
+nothing where it cannot be written, a count that is none refused, `again`
+and `record`, a binary built again found and not started, the networks and
+the list of what needs the machine's, an interrupt ending every group, and
+a runner killed outright leaving no program.
 `check_test_steps` holds the shell's half to planted steps and a planted
 cargo: a step refused where cargo ran a program past the runner, ran doc
 tests, or did not start at all; a group taken `again`, not asked of cargo
