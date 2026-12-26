@@ -232,9 +232,7 @@ fn made(path: &Path, seconds: u32, caps: &str, options: &str) {
     .map(|element| element.expect("made"));
     pipeline.add_many(&elements).expect("added");
     gstreamer::Element::link_many(&elements).expect("linked");
-    pipeline
-        .set_state(gstreamer::State::Playing)
-        .expect("playing");
+    graph::changed(&pipeline, gstreamer::State::Playing).expect("playing");
     let ended = pipeline
         .bus()
         .expect("a bus")
@@ -244,7 +242,7 @@ fn made(path: &Path, seconds: u32, caps: &str, options: &str) {
         )
         .expect("an end");
     assert_eq!(ended.type_(), gstreamer::MessageType::Eos, "{ended:?}");
-    pipeline.set_state(gstreamer::State::Null).expect("stopped");
+    graph::changed(&pipeline, gstreamer::State::Null).expect("stopped");
 }
 
 /// A clip of one keyframe, its first: a window's seek decodes from it, as
@@ -1181,6 +1179,7 @@ fn graphs_at_their_edges() {
     assert!(matches!(refused, graph::Error::Built(_)), "{refused:?}");
     let soundless = directory.path().join("sound.mkv");
     sound(&soundless);
+    let written = directory.path().join("unlinked.mkv");
     let unlinked = graph::Job {
         path: &soundless,
         encoder: Some(graph::Encoding {
@@ -1194,6 +1193,7 @@ fn graphs_at_their_edges() {
             start: 0,
             end: 1_000_000_000,
         }),
+        output: Some(&written),
         ..converting
     };
     let late = graph::measured(&machine, &unlinked, Duration::from_secs(1)).expect_err("no pad");
@@ -1201,6 +1201,30 @@ fn graphs_at_their_edges() {
         atomos_error::said(&late),
         "the graph did not end within 1 s"
     );
+    // The graph paused before its pad failed to come, its file sink holding
+    // the output open; one that did not start is stopped, and the file
+    // closed with it.
+    assert!(
+        written.exists(),
+        "the file sink opened {}",
+        written.display()
+    );
+    assert!(
+        !held(&written),
+        "a graph that did not start keeps {} open",
+        written.display()
+    );
+}
+
+/// Whether a descriptor of this process names `file`, as the kernel names
+/// it: its path with no link in it.
+fn held(file: &Path) -> bool {
+    let file = std::fs::canonicalize(file).expect("the file's own path");
+    std::fs::read_dir("/proc/self/fd")
+        .expect("this process's descriptors")
+        .filter_map(Result::ok)
+        .filter_map(|entry| std::fs::read_link(entry.path()).ok())
+        .any(|target| target == file)
 }
 
 /// A second of sound alone, Opus in Matroska, at `path`.
@@ -1220,9 +1244,7 @@ fn sound(path: &Path) {
     .map(|element| element.expect("made"));
     pipeline.add_many(&elements).expect("added");
     gstreamer::Element::link_many(&elements).expect("linked");
-    pipeline
-        .set_state(gstreamer::State::Playing)
-        .expect("playing");
+    graph::changed(&pipeline, gstreamer::State::Playing).expect("playing");
     let ended = pipeline
         .bus()
         .expect("a bus")
@@ -1232,5 +1254,36 @@ fn sound(path: &Path) {
         )
         .expect("an end");
     assert_eq!(ended.type_(), gstreamer::MessageType::Eos, "{ended:?}");
-    pipeline.set_state(gstreamer::State::Null).expect("stopped");
+    graph::changed(&pipeline, gstreamer::State::Null).expect("stopped");
+}
+
+/// Verifies: REQ-CI-6085. Technique: scenario. Oracle: observation.
+/// SVT-AV1's encoders opened and closed on two threads at once, a hundred
+/// times each, by the graphs' one way of changing state: every change is
+/// made and the program lives. SVT-AV1 2.3.0 clears, fills and frees one
+/// table of the process's for every encoder it opens and closes, unguarded,
+/// and graphs changing state at once ended this program by `SIGSEGV`
+/// (measurement 0413).
+#[test]
+fn encoders_open_and_close_on_two_threads_at_once() {
+    graph::started().expect("GStreamer");
+    let cycled = || {
+        let encoder = gstreamer::ElementFactory::make("svtav1enc")
+            .build()
+            .expect("made");
+        (0..100)
+            .flat_map(|_| [gstreamer::State::Ready, gstreamer::State::Null])
+            .filter(|state| {
+                graph::changed(&encoder, *state) == Ok(gstreamer::StateChangeSuccess::Success)
+            })
+            .count()
+    };
+    let changes: usize = std::thread::scope(|scope| {
+        let threads = [scope.spawn(cycled), scope.spawn(cycled)];
+        threads
+            .into_iter()
+            .map(|thread| thread.join().expect("ended"))
+            .sum()
+    });
+    assert_eq!(changes, 400);
 }

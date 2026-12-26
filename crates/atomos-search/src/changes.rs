@@ -271,6 +271,7 @@ mod tests {
     fn entry(mask: EventFlags, directory: u8, name: &str, changed: u8) -> Event {
         Event {
             mask,
+            process: None,
             identifiers: vec![
                 identifier(Identified::Entry, directory, Some(name)),
                 target(changed),
@@ -281,6 +282,7 @@ mod tests {
     fn rename(mask: EventFlags, from: (u8, &str), to: (u8, &str), changed: u8) -> Event {
         Event {
             mask: mask | EventFlags::RENAME,
+            process: None,
             identifiers: vec![
                 identifier(Identified::OldEntry, from.0, Some(from.1)),
                 identifier(Identified::NewEntry, to.0, Some(to.1)),
@@ -344,10 +346,12 @@ mod tests {
             entry(EventFlags::MODIFY, 2, "written", 5),
             Event {
                 mask: EventFlags::CREATE,
+                process: None,
                 identifiers: vec![identifier(Identified::Entry, 2, None)],
             },
             Event {
                 mask: EventFlags::CREATE,
+                process: None,
                 identifiers: vec![identifier(Identified::Directory, 2, Some("x"))],
             },
             rename(EventFlags::empty(), (9, "a"), (8, "b"), 5),
@@ -548,6 +552,7 @@ mod tests {
         let (mut names, ..) = home();
         let lost = Event {
             mask: EventFlags::Q_OVERFLOW,
+            process: None,
             identifiers: Vec::new(),
         };
         assert_eq!(

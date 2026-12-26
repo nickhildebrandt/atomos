@@ -17,7 +17,7 @@
 use std::path::Path;
 use std::str::FromStr as _;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, mpsc};
+use std::sync::{Arc, Mutex, PoisonError, mpsc};
 use std::time::{Duration, Instant};
 
 use atomos_hardware_harness::energy::Reading;
@@ -204,6 +204,45 @@ pub struct Encoding {
     pub codec: Codec,
     /// Its properties, as GStreamer reads them from text.
     pub settings: Vec<(&'static str, String)>,
+}
+
+/// The process's one lock on its graphs' changes of state.
+///
+/// SVT-AV1 before 4.0.0 keeps one table of the machine's processor groups
+/// for every encoder of a process (`lp_group` in its `enc_handle.c`): each
+/// encoder's handle, as it is made, clears the table and fills it from
+/// `/proc/cpuinfo`; each, as it ends, frees it and leaves it null -- and
+/// neither holds a lock. GStreamer's `svtav1enc` (1.26, and its main
+/// branch on 2026-12-26) makes its handle as the element goes from NULL to
+/// READY and ends it on the way back, guarding `svt_av1_enc_init` alone.
+/// Two graphs changing state at once on two threads then write through a
+/// table another has freed: Debian 13's 2.3.0 ended the claims' test
+/// program by `SIGSEGV` in 2 of 35 runs, at `enc_handle.c:234` with the
+/// table null (measurement 0413). So every change of state this program
+/// asks of a graph is made under this lock ([`changed`]), and no two
+/// elements of a process open or close at once, whatever library an
+/// element holds. (A bin's own changes on a streaming thread, as
+/// `sync_children_states` in a demuxer's pad's arrival or an asynchronous
+/// PAUSED to PLAYING, run outside it; none of them opens or closes an
+/// encoder.) The lock is not re-entrant: nothing called while it is held
+/// -- a bus's synchronous handler, a pad's callback -- may call
+/// [`changed`].
+static CHANGING: Mutex<()> = Mutex::new(());
+
+/// `element` brought to `state` under the process's one lock on its graphs'
+/// changes of state (SVT-AV1 before 4.0.0 shares one table between its
+/// encoders unguarded: measurement 0413): the one way a graph of this
+/// program changes its state.
+///
+/// # Errors
+///
+/// GStreamer's refusal of the change.
+pub fn changed(
+    element: &impl IsA<gstreamer::Element>,
+    state: gstreamer::State,
+) -> Result<gstreamer::StateChangeSuccess, gstreamer::StateChangeError> {
+    let _changing = CHANGING.lock().unwrap_or_else(PoisonError::into_inner);
+    element.set_state(state)
 }
 
 /// GStreamer started once for the program.
@@ -452,7 +491,7 @@ pub fn facts(path: &Path, limit: Duration) -> Result<Facts, Error> {
                 .and_then(|pad| pad.current_caps())
                 .map(|caps| (codec, caps))
         });
-    let _ = pipeline.set_state(gstreamer::State::Null);
+    let _ = changed(&pipeline, gstreamer::State::Null);
     result?;
     let packets = packets.lock().map_or_default(|p| p.clone());
     let (codec, structure) = found
@@ -492,9 +531,7 @@ fn filtered(caps: &str) -> Result<gstreamer::Element, Error> {
 
 /// `pipeline` played to its end within `limit`.
 fn run(pipeline: &gstreamer::Pipeline, limit: Duration) -> Result<(), Error> {
-    pipeline
-        .set_state(gstreamer::State::Playing)
-        .map_err(built)?;
+    changed(pipeline, gstreamer::State::Playing).map_err(built)?;
     ended(pipeline, limit)
 }
 
@@ -735,11 +772,41 @@ pub fn start(machine: &Machine, job: &Job<'_>, limit: Duration) -> Result<Runnin
     let began = Instant::now();
     let processor = processor_time();
     let energy = reading(machine, began);
+    if let Err(error) = played(&pipeline, job, &link_seen, gate, limit) {
+        // A graph that did not start is stopped, its elements closed under
+        // the lock, never left paused with its threads running.
+        let _ = changed(&pipeline, gstreamer::State::Null);
+        return Err(error);
+    }
+    Ok(Running {
+        pipeline,
+        bytes,
+        frames,
+        reported,
+        first: first_frame,
+        began,
+        processor,
+        energy,
+    })
+}
+
+/// `pipeline` of `job` played: first warmed and seeked to its window, where
+/// it has one, once the demuxer's pad is `linked`, its `gate` then lifted.
+///
+/// # Errors
+///
+/// [`Error`] where a change of state or the seek is refused, or the pad is
+/// not linked within `limit`.
+fn played(
+    pipeline: &gstreamer::Pipeline,
+    job: &Job<'_>,
+    linked: &mpsc::Receiver<()>,
+    gate: Option<(gstreamer::Pad, [gstreamer::PadProbeId; 2])>,
+    limit: Duration,
+) -> Result<(), Error> {
     if let Some(window) = job.window {
-        pipeline
-            .set_state(gstreamer::State::Paused)
-            .map_err(built)?;
-        link_seen
+        changed(pipeline, gstreamer::State::Paused).map_err(built)?;
+        linked
             .recv_timeout(limit)
             .map_err(|_| Error::Unfinished(limit.as_secs()))?;
         let _ = pipeline.state(gstreamer::ClockTime::from_seconds(limit.as_secs()));
@@ -759,19 +826,8 @@ pub fn start(machine: &Machine, job: &Job<'_>, limit: Duration) -> Result<Runnin
             pad.remove_probe(probe);
         }
     }
-    pipeline
-        .set_state(gstreamer::State::Playing)
-        .map_err(built)?;
-    Ok(Running {
-        pipeline,
-        bytes,
-        frames,
-        reported,
-        first: first_frame,
-        began,
-        processor,
-        energy,
-    })
+    changed(pipeline, gstreamer::State::Playing).map_err(built)?;
+    Ok(())
 }
 
 impl Running {
@@ -815,7 +871,7 @@ impl Running {
             .static_pad("sink")
             .and_then(|pad| pad.current_caps())
             .map_or_default(|caps| caps.to_string());
-        let _ = self.pipeline.set_state(gstreamer::State::Null);
+        let _ = changed(&self.pipeline, gstreamer::State::Null);
         Measured {
             bytes: self.bytes.load(Ordering::Relaxed),
             frames: self.frames.load(Ordering::Relaxed),
@@ -963,11 +1019,9 @@ pub fn judged(
         depth: 8,
         frame_rate: facts.whole_rate(),
     })?;
-    pipeline
-        .set_state(gstreamer::State::Playing)
-        .map_err(built)?;
+    changed(&pipeline, gstreamer::State::Playing).map_err(built)?;
     let outcome = paired([&original, &distorted], &pipeline, &mut measure, frame_wait);
-    let _ = pipeline.set_state(gstreamer::State::Null);
+    let _ = changed(&pipeline, gstreamer::State::Null);
     let frames = outcome?;
     let total = measure.total().ok_or(NO_FRAMES)?;
     Ok((total, frames))
@@ -998,5 +1052,62 @@ fn paired(
                 });
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::{Arc, Mutex, PoisonError};
+
+    use gstreamer::prelude::*;
+
+    use super::{CHANGING, changed, started};
+
+    /// Verifies: REQ-CI-6085. Technique: state-transition. Oracle: invariant.
+    /// A graph changes its state under the process's lock: each change its
+    /// elements and the graph post on the changing thread is posted while
+    /// the lock is held (the oracle: `try_lock` is refused a lock that is
+    /// held, by this thread too).
+    #[test]
+    fn a_graph_changes_its_state_under_the_process_s_lock() {
+        started().expect("GStreamer");
+        let pipeline = gstreamer::Pipeline::with_name("held");
+        let sink = gstreamer::ElementFactory::make("fakesink")
+            .name("sink")
+            .build()
+            .expect("made");
+        pipeline.add(&sink).expect("added");
+        let seen: Arc<Mutex<Vec<(String, gstreamer::State, bool)>>> = Arc::default();
+        let noted = Arc::clone(&seen);
+        pipeline
+            .bus()
+            .expect("a bus")
+            .set_sync_handler(move |_, message| {
+                if let gstreamer::MessageView::StateChanged(change) = message.view() {
+                    let source = message.src().map(|source| source.name().to_string());
+                    noted.lock().unwrap_or_else(PoisonError::into_inner).push((
+                        source.unwrap_or_default(),
+                        change.current(),
+                        CHANGING.try_lock().is_err(),
+                    ));
+                }
+                gstreamer::BusSyncReply::Drop
+            });
+        assert_eq!(
+            changed(&pipeline, gstreamer::State::Ready),
+            Ok(gstreamer::StateChangeSuccess::Success)
+        );
+        assert_eq!(
+            changed(&pipeline, gstreamer::State::Null),
+            Ok(gstreamer::StateChangeSuccess::Success)
+        );
+        let seen = seen.lock().unwrap_or_else(PoisonError::into_inner).clone();
+        for name in ["held", "sink"] {
+            assert!(
+                seen.contains(&(name.to_owned(), gstreamer::State::Ready, true)),
+                "{name}: {seen:?}"
+            );
+        }
+        assert!(seen.iter().all(|(_, _, held)| *held), "{seen:?}");
     }
 }
