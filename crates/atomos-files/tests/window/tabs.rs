@@ -212,6 +212,12 @@ fn restored() {
     let project = AtHome::project();
     let window = window_in(project.path());
     assert!(!enabled(&window, "win.reopen-tab"), "nothing was closed");
+    // Taken all the same, with nothing kept -- what its being off guards
+    // against --, it opens nothing.
+    window.action_set_enabled("win.reopen-tab", true);
+    act(&window, "win.reopen-tab", None);
+    assert_eq!(tab_places(&window), [folder(&project, "")]);
+    window.action_set_enabled("win.reopen-tab", false);
     act(&window, "win.new-tab", None);
     went(&window, folder(&project, "docs"));
     went(&window, folder(&project, "docs/guide"));
