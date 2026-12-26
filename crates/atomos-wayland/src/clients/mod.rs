@@ -73,6 +73,15 @@
 //!   ([`connections`]), and one past a bound is closed at once, never
 //!   served ([`Unserved::Refused`]), and said at most once in a while.
 //!
+//! - **A client the protocol refuses.** A request the protocol forbids --
+//!   a role taken twice, a popup of no parent, a string that is no UTF-8
+//!   -- ends its client with `wl_display.error`, posted by a handler or by
+//!   the request's parse; the backend disconnects it on the spot. Every such
+//!   ending is said once, [`Dropped::Refused`], with the error's interface,
+//!   its name as the protocol's XML gives it, and what the compositor told
+//!   the client -- at the end of the dispatch in which it was posted, or of
+//!   the next one where it was posted outside of one.
+//!
 //! Which clients have something to read is asked of the kernel in one
 //! `poll(2)` over the clients' sockets, each a duplicate of the descriptor
 //! the backend holds; the duplicate is what the deadline shuts. A client
@@ -111,7 +120,7 @@ use crate::access::ClientAccess;
 use crate::quota;
 use account::{Account, Accounting, Costs};
 use clock::{Clock, Monotonic};
-use connections::{Admission, Connections, Holder, Refused, Unsaid};
+use connections::{Admission, Connections, Refused, Unsaid};
 use deadline::{Deadline, Disarmed};
 use machine::{Machine, Observation, Sample};
 use room::Waker;
@@ -190,6 +199,11 @@ struct Served {
     socket: Arc<UnixStream>,
     /// Its process, as the kernel said it at its connection.
     pid: Option<i32>,
+    /// What the display holds of it: why it was ended, once it was.
+    access: Arc<ClientAccess>,
+    /// Whether its ending was said: by the line of the bound or failure
+    /// that ended it, or as [`Dropped::Refused`].
+    ending_said: bool,
     /// Its place among the connections served, given back as it goes.
     _admission: Admission,
     /// Its objects at their last count.
@@ -300,6 +314,20 @@ pub enum Dropped {
         /// How many it held when counted.
         objects: usize,
     },
+    /// It was ended with `wl_display.error`: a request the protocol
+    /// forbids, or a bound past which the compositor keeps nothing more of
+    /// it.
+    Refused {
+        /// Its process.
+        pid: Option<i32>,
+        /// The interface of the object the error was posted on.
+        interface: String,
+        /// The error's code, as the interface's `error` enumeration numbers
+        /// it.
+        code: u32,
+        /// What the compositor told it.
+        message: String,
+    },
 }
 
 /// A client in a line to say: by its process, where it is known.
@@ -360,6 +388,26 @@ impl fmt::Display for Dropped {
                 who(*pid),
                 quota::OBJECTS
             ),
+            Self::Refused {
+                pid,
+                interface,
+                code,
+                message,
+            } => {
+                write!(
+                    formatter,
+                    "{} was disconnected for a protocol error: ",
+                    who(*pid)
+                )?;
+                match atomos_wayland_protocols::error_word(interface, *code) {
+                    Some(word) => write!(formatter, "{interface}.{word} ({code})")?,
+                    None => write!(
+                        formatter,
+                        "{interface}'s error {code}, which its protocol does not define"
+                    )?,
+                }
+                write!(formatter, "; it was told {message:?}")
+            }
         }
     }
 }
@@ -547,16 +595,17 @@ impl Clients {
             .ok()
             .and_then(|said| said.pid)
             .map(|pid| pid.as_raw_nonzero().get());
+        access.connected_by(pid);
         let admission = self
             .connections
-            .admit(Holder::of(access.access(), pid), Instant::now())
+            .admit(access.holder(), Instant::now())
             .map_err(Unserved::Refused)?;
         let socket = Arc::new(stream.try_clone().map_err(Unserved::Socket)?);
         self.waker
             .watch(&socket)
             .map_err(|errno| Unserved::Socket(io::Error::from(errno)))?;
         let client = display
-            .insert_client(stream, access)
+            .insert_client(stream, Arc::<ClientAccess>::clone(&access))
             .map_err(Unserved::Socket)?;
         // Its outgoing buffer bounded, whatever the display's default: what
         // the backend may hold queued for it, descriptors among it, is what
@@ -570,6 +619,8 @@ impl Clients {
             id: client.id(),
             socket,
             pid,
+            access,
+            ending_said: false,
             _admission: admission,
             // Its `wl_display`, which no message of its own made.
             counted: objects(display, client.id()),
@@ -692,6 +743,7 @@ impl Clients {
         for ready in self.ready()? {
             self.dispatch_one(display, state, ready)?;
         }
+        self.say_refused();
         let handle = display.handle();
         let backend = handle.backend_handle();
         // A client forgotten closes its duplicate, the backend its own
@@ -705,6 +757,33 @@ impl Clients {
             alive
         });
         Ok(())
+    }
+
+    /// Says, once, each client the protocol ended -- with `wl_display.error`
+    /// -- whose ending no other line said.
+    fn say_refused(&mut self) {
+        for served in &mut self.served {
+            if served.ending_said {
+                continue;
+            }
+            if let Some(error) = served.access.protocol_error() {
+                served.ending_said = true;
+                self.dropped.push(Dropped::Refused {
+                    pid: served.pid,
+                    interface: error.object_interface,
+                    code: error.code,
+                    message: error.message,
+                });
+            }
+        }
+    }
+
+    /// Takes the ending of the client `id` as said, by the line about to be
+    /// pushed: what ended it is no refusal of the protocol's to say again.
+    fn ending_said(&mut self, id: &ClientId) {
+        for served in self.served.iter_mut().filter(|served| served.id == *id) {
+            served.ending_said = true;
+        }
     }
 
     /// Destroys the objects of the clients the backend disconnected outside
@@ -806,6 +885,7 @@ impl Clients {
                 None
             }
             (Err(panic), None) => {
+                self.ending_said(id);
                 self.dropped.push(Dropped::Failed {
                     pid,
                     cause: cause(panic.as_ref()),
@@ -818,6 +898,7 @@ impl Clients {
             // and disconnected; or the deadline came as the dispatch ended,
             // and the client goes now, as it would at its next.
             (_, Some(judged)) => {
+                self.ending_said(id);
                 self.dropped.push(Dropped::Overran {
                     pid,
                     judged,
@@ -838,6 +919,7 @@ impl Clients {
                     last_sample.as_ref(),
                 ) {
                     Some((judged, costs)) => {
+                        self.ending_said(id);
                         self.dropped.push(Dropped::Hogged { pid, judged, costs });
                         self.disconnect(display, state, id, pid)
                     }
@@ -867,6 +949,7 @@ impl Clients {
             .iter()
             .find(|served| served.id == *owner)
             .and_then(|served| served.pid);
+        self.ending_said(owner);
         self.dropped.push(Dropped::Failed {
             pid,
             cause: format!("as its objects were destroyed: {}", cause(panic)),
@@ -1021,6 +1104,7 @@ impl Clients {
         }
         match ended {
             Some((pid, objects)) => {
+                self.ending_said(id);
                 self.dropped.push(Dropped::Objects { pid, objects });
                 self.end(display, state, id, pid, Ending::NoMemory)
             }
@@ -1069,6 +1153,7 @@ impl Clients {
         let disarmed = self.deadline.disarm(&watch);
         self.held_past(pid, false, &disarmed, &account);
         if let Err(panic) = cleaned {
+            self.ending_said(id);
             self.dropped.push(Dropped::Failed {
                 pid,
                 cause: format!("as its objects were destroyed: {}", cause(panic.as_ref())),
@@ -1127,6 +1212,29 @@ mod tests {
         assert_eq!(
             Ending::NoMemory.message(),
             "the client holds more objects than the compositor keeps for one"
+        );
+    }
+
+    /// Verifies: 0122 (an ending is said, its cause named). Technique:
+    /// partition -- an error the protocol names, one it does not. Oracle:
+    /// xdg-shell's XML, whose `xdg_wm_base.error` 0 is `role`.
+    #[test]
+    fn a_refusal_says_the_error_s_name_or_that_its_protocol_names_none() {
+        let refused = |pid, code| Dropped::Refused {
+            pid,
+            interface: "xdg_wm_base".to_owned(),
+            code,
+            message: "a surface of two roles".to_owned(),
+        };
+        assert_eq!(
+            refused(Some(5), 0).to_string(),
+            "the client of process 5 was disconnected for a protocol error: xdg_wm_base.role \
+             (0); it was told \"a surface of two roles\""
+        );
+        assert_eq!(
+            refused(None, 99).to_string(),
+            "a client was disconnected for a protocol error: xdg_wm_base's error 99, which its \
+             protocol does not define; it was told \"a surface of two roles\""
         );
     }
 
