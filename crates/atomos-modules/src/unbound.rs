@@ -81,9 +81,11 @@ pub const FRAGMENTS: &str = "/etc/unbound/atomos.d";
 /// The root's keys, as Debian's `dns-root-data` ships them.
 const ROOT_KEYS: &str = "/usr/share/dns/root.key";
 
-/// What a TLS connection to an upstream resolver is checked against: the
-/// machine's own trust store ([`crate::trust`]).
-const TRUST_STORE: &str = "/etc/ssl/certs/ca-certificates.crt";
+/// What a TLS connection to an upstream resolver is checked against:
+/// atomos's own store of roots, which the trust module writes on every
+/// image -- never an organisation's authority the machine's people trust
+/// (Q-568, D-20261224-1413-11).
+const STORE: &str = atomos_cryptography::tls::trust::ATOMOS_BUNDLE;
 
 /// The `OpenSSL` configuration Unbound's TLS reads: the policy said, never
 /// left to a default (decision 0066, the crypto policy's O10).
@@ -501,8 +503,9 @@ pub fn configuration(upstream: &Upstream) -> String {
         let _ = writeln!(
             out,
             "    # The resolvers are asked over TLS 1.3 alone, each proving its name against\n\
-             \x20   # the machine's trust store; the groups are {TLS_POLICY}'s.\n\
-             \x20   tls-cert-bundle: \"{TRUST_STORE}\"\n\
+             \x20   # atomos's own store of roots, never an organisation's authority the\n\
+             \x20   # machine's people trust (Q-568); the groups are {TLS_POLICY}'s.\n\
+             \x20   tls-cert-bundle: \"{STORE}\"\n\
              \x20   tls-protocols: \"TLSv1.3\"\n\
              \x20   tls-ciphersuites: \"{SUITES}\""
         );
