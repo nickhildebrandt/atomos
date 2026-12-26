@@ -34,7 +34,7 @@
 //! for the access point, as `air`: a simulated radio of its own, bridged to
 //! the prober's wire ([`radios`]). A TLS server of the machine's it audits
 //! from there as `audit-tls` ([`tls`]), its SSH server as `audit-ssh`
-//! ([`ssh`]), and holds a certificate to its
+//! ([`ssh_audit`]), and holds a certificate to its
 //! horizon as `horizon` -- from there, and on a machine that asks another
 //! ([`horizon`]); and a handshake from a forged
 //! source, and a flood of them, it sends and watches for there as
@@ -91,8 +91,8 @@ mod service_manager;
 mod settling;
 mod shares;
 mod signer;
-mod ssh;
-mod sshd;
+mod ssh_audit;
+mod sshd_configuration;
 mod systemd;
 mod threads;
 mod time_source;
@@ -408,7 +408,7 @@ fn subcommand(arguments: &[String]) -> Option<ExitCode> {
         // What a server of the machine's shows a client there (Q-249).
         Some("audit-tls") => tls::audit(rest),
         // What the machine's SSH server offers a client there.
-        Some("audit-ssh") => ssh::audit(rest),
+        Some("audit-ssh") => ssh_audit::audit(rest),
         // Whether a certificate lasts its horizon (`tls` with `valid_for`),
         // asked from a network and on a machine that asks another.
         Some("horizon") => horizon::verb(rest),

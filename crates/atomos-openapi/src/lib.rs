@@ -33,6 +33,24 @@
 //!   rule that excludes it ([`Refusal`]); what it accepts, the lint judges.
 //!
 //! [`read`] is a pure function over bytes, fuzzed by `read_openapi_document`.
+//!
+//! ```
+//! use atomos_openapi::{Error, read};
+//!
+//! let document = read(br#"{"openapi": "3.2.0", "info": {"title": "Clock", "version": "1"}}"#)?;
+//! assert_eq!((document.info.title.as_str(), document.info.version.as_str()), ("Clock", "1"));
+//! assert!(document.paths.is_empty());
+//!
+//! // A webhook has no field to be written in: refused at its pointer, for
+//! // the rule that excludes it.
+//! let text = br#"{"openapi": "3.2.0", "info": {"title": "Clock", "version": "1"}, "webhooks": {}}"#;
+//! let Err(Error::Refused(refusals)) = read(text) else {
+//!     panic!("a document with webhooks is refused");
+//! };
+//! assert_eq!(refusals.len(), 1);
+//! assert_eq!((refusals[0].at.to_string(), refusals[0].rule), ("/webhooks".to_owned(), "API-829"));
+//! # Ok::<(), atomos_openapi::Error>(())
+//! ```
 
 #![forbid(unsafe_code)]
 

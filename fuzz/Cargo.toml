@@ -197,9 +197,11 @@ atomos-error = { path = "../crates/atomos-error" }
 # as the compositor reads a monitor's and scrubbed of its serials as the
 # hardware harness's capture scrubs a panel's (`read_edid`).
 atomos-hardware = { path = "../crates/atomos-hardware" }
-# The CRC32 a GPT's header and entry array carry, taken anew over a
-# mutated table so that the fuzzer reaches what lies behind them
-# (`read_partition_table`; archreview-r28 R28-8; C-CHECKSUMS-1).
+# The CRC32 a GPT's header and entry array carry, a test world record's
+# CRC-32 and an operations journal record's CRC-32C, taken anew over a
+# mutated input so that the fuzzer reaches what lies behind them
+# (`read_partition_table`, `read_testd_records`, `read_operations_input`;
+# archreview-r28 R28-8; C-CHECKSUMS-1).
 atomos-crc = { path = "../crates/atomos-crc" }
 atomos-image = { path = "../crates/atomos-image" }
 atomos-init = { path = "../crates/atomos-init" }

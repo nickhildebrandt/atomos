@@ -6,7 +6,11 @@
 //! - `0`: the rest as a piece of work's journal, through
 //!   `journal::read`: what reads takes no more than the bytes, is the
 //!   very bytes it took when its first line and its records are written
-//!   again, and says a state or none (`recovery::state`);
+//!   again, and says a state or none (`recovery::state`) -- read as the
+//!   bytes are, which fuzzes the CRC-32C's own check, and sealed again,
+//!   each record's CRC-32C taken anew over its payload, which reaches the
+//!   records' decoding and their order behind it; the sealing is this
+//!   harness's, never the service's;
 //! - `1`: the rest as a D-Bus message an app sends, its body read as a
 //!   `Copy`'s, a `Resume`'s and a `Discard`'s arguments: a work read is
 //!   one that may start, hands a descriptor for each of its folders and
@@ -21,6 +25,9 @@
 //! The journals are the person's own files; the calls come from any app
 //! of the person's; the reports from a helper that read files nobody
 //! vouches for.
+//!
+//! Checksums: the CRC-32C of each journal record's payload, recomputed by
+//! `sealed`; the calls, the reports and the requests carry none.
 
 use atomos_dbus::message::Message;
 use atomos_operations::interface;
@@ -29,6 +36,46 @@ use atomos_operations::proof::PROOFS;
 use atomos_operations::recovery;
 use atomos_operations::running::{Report, Request};
 use atomos_operations::work::Kind;
+
+/// The bytes that frame a journal's record: its payload's length and its
+/// CRC-32C, each a little-endian 32-bit number.
+const FRAME: usize = 8;
+
+/// `rest` with each journal record's CRC-32C taken anew over its payload,
+/// as `journal::Record::framed` writes it: after the journal's first line,
+/// record after record, each frame's length read and its checksum written,
+/// up to the first record longer than `journal::RECORD` or than the bytes
+/// left. Bytes that do not begin with the first line are left as they are.
+fn sealed(rest: &[u8]) -> Vec<u8> {
+    let mut sealed = rest.to_vec();
+    let Some(records) = rest
+        .strip_prefix(journal::NAME.as_bytes())
+        .and_then(|after| after.strip_prefix(b"\n"))
+    else {
+        return sealed;
+    };
+    let mut at = rest.len() - records.len();
+    while let Some(length) = sealed
+        .get(at..at + 4)
+        .and_then(|bytes| <[u8; 4]>::try_from(bytes).ok())
+        .and_then(|bytes| usize::try_from(u32::from_le_bytes(bytes)).ok())
+    {
+        if length > journal::RECORD {
+            break;
+        }
+        let payload_at = at + FRAME;
+        let Some(end) = payload_at
+            .checked_add(length)
+            .filter(|&end| end <= sealed.len())
+        else {
+            break;
+        };
+        let checksum = atomos_crc::CASTAGNOLI.checksum(&sealed[payload_at..end]);
+        sealed[at + 4..payload_at].copy_from_slice(&checksum.to_le_bytes());
+        at = end;
+    }
+    sealed
+}
 
 /// The rest as a journal.
 fn journal(rest: &[u8]) {
@@ -131,29 +178,17 @@ fn exercise(data: &[u8]) {
         return;
     };
     match selector % 4 {
-        0 => journal(rest),
+        0 => {
+            journal(rest);
+            journal(&sealed(rest));
+        }
         1 => call(rest),
         2 => report(rest),
         _ => request(rest),
     }
 }
 
-/// Under AFL -- `cargo afl build` sets this -- the loop is AFL's.
-#[cfg(fuzzing)]
+/// Each input on the fuzz workspace's one fixed stack (C-FUZZ-1).
 fn main() {
-    afl::fuzz!(|data: &[u8]| {
-        exercise(data);
-    });
-}
-
-/// Without it, one input from stdin: how a crash gets reproduced.
-#[cfg(not(fuzzing))]
-fn main() {
-    use std::io::Read as _;
-    let mut data = Vec::new();
-    if std::io::stdin().read_to_end(&mut data).is_err() {
-        eprintln!("read_operations_input: could not read the input from stdin");
-        std::process::exit(3);
-    }
-    exercise(&data);
+    atomos_fuzz::run(exercise);
 }

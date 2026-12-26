@@ -28,6 +28,27 @@
 //! `sockets.target`'s default dependencies is. Nothing is cached: systemd
 //! defines no caching for its clients, and a record asked is the record of
 //! that moment.
+//!
+//! ```
+//! use std::path::Path;
+//!
+//! use atomos_user_database::record::Disposition;
+//! use atomos_user_database::{Database, MULTIPLEXER, user};
+//!
+//! // The machine's database is asked at the multiplexer's socket.
+//! assert_eq!(Database::machine().socket(), Path::new(MULTIPLEXER));
+//!
+//! // A user's record, read: its group's ID the user's where it names none,
+//! // its disposition derived from its ID where it states none.
+//! let record = user::read(
+//!     br#"{"userName":"ada","uid":1000,"realName":"Ada Lovelace,,,",
+//!         "homeDirectory":"/home/ada","shell":"/bin/bash"}"#,
+//! )?;
+//! assert_eq!((record.uid, record.gid), (1000, 1000));
+//! assert_eq!(record.disposition, Disposition::Regular);
+//! assert_eq!(record.to_string(), "Ada Lovelace", "the real name's first word");
+//! # Ok::<(), atomos_user_database::record::Error>(())
+//! ```
 
 #![forbid(unsafe_code)]
 

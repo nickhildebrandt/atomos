@@ -1505,11 +1505,15 @@ mod tests {
             sources: &[],
             declared: &BTreeMap::new(),
         };
+        // Ordering: Relaxed -- a mark that publishes no data, read on the thread that made
+        // it, before anything borrowed `watched`.
         assert!(!watched.used.load(Ordering::Relaxed));
         let built = facility
             .build(&recipe, &commands, &BTreeMap::new())
             .expect("built");
         assert!(built.entries().is_empty());
+        // Ordering: Relaxed -- a mark that publishes no data; every store happened on this
+        // thread, or on one that borrowed `watched` and so ended before `build` returned.
         assert!(
             !watched.used.load(Ordering::Relaxed),
             "no program of the step's ran over the image"

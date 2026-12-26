@@ -37,6 +37,20 @@
 //!
 //! The address is `/ipp/print`, as IPP Everywhere printers name it. It
 //! stops when it is dropped.
+//!
+//! ```
+//! use atomos_ipp_simulator::{Device, Faults, Printer, UUID};
+//!
+//! let device = Device::office();
+//! assert_eq!(device.uuid(), UUID);
+//! let printer = Printer::start(device, Faults::default())?;
+//! let port = printer.address().expect("a port of the loopback").port();
+//! assert_eq!(printer.uri(), format!("ipp://localhost:{port}/ipp/print"));
+//! assert!(printer.certificate().is_empty(), "plain HTTP presents no certificate");
+//! assert!(printer.fingerprint().is_none());
+//! assert!(printer.jobs().is_empty(), "no job before one is sent");
+//! # Ok::<(), Box<dyn std::error::Error>>(())
+//! ```
 
 #![forbid(unsafe_code)]
 

@@ -7,6 +7,8 @@
 //! its cases (`atomos-suite-report`, decision 0277 §5): any text read or
 //! refused, never a panic; a report read holds at most its bound of cases,
 //! each named, and a run whose report says no plan is incomplete.
+//!
+//! Checksums: none.
 
 use atomos_suite_report::{Format, MOST_CASES};
 
@@ -27,22 +29,7 @@ fn exercise(data: &[u8]) {
     }
 }
 
-/// Under AFL -- `cargo afl build` sets this -- the loop is AFL's.
-#[cfg(fuzzing)]
+/// Each input on the fuzz workspace's one fixed stack (C-FUZZ-1).
 fn main() {
-    afl::fuzz!(|data: &[u8]| {
-        exercise(data);
-    });
-}
-
-/// Without it, one input from stdin: how a crash gets reproduced.
-#[cfg(not(fuzzing))]
-fn main() {
-    use std::io::Read as _;
-    let mut data = Vec::new();
-    if std::io::stdin().read_to_end(&mut data).is_err() {
-        eprintln!("read_tap_report: could not read the input from stdin");
-        std::process::exit(3);
-    }
-    exercise(&data);
+    atomos_fuzz::run(exercise);
 }

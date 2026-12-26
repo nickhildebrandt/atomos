@@ -25,6 +25,25 @@
 //!   and the locked core's mark.
 //!
 //! Pure: no file is read here, no program run.
+//!
+//! ```
+//! use atomos_objects::{Namespace, Object, SocketKey};
+//!
+//! let ssh = Object::read("listen:inet:host:tcp/22:[::]")?;
+//! assert_eq!(ssh.namespace(), Namespace::Listen);
+//! assert_eq!(ssh.to_string(), "listen:inet:host:tcp/22:[::]");
+//! // `::` without v6only takes IPv4's traffic too: the kernel refuses the
+//! // later of the two binds.
+//! let every = SocketKey::read("inet:host:tcp/22:[::]")?;
+//! let ipv4 = SocketKey::read("inet:host:tcp/22:0.0.0.0")?;
+//! assert!(every.overlaps(&ipv4));
+//!
+//! // A subtree's claim is a claim on every path below it, `/lib` held
+//! // below `/usr` as Debian's merged `/usr` has it.
+//! let modules = Object::read("path:/usr/lib/modules/")?;
+//! assert!(modules.includes(&Object::read("path:/lib/modules/6.12")?));
+//! # Ok::<(), atomos_objects::Invalid>(())
+//! ```
 
 #![forbid(unsafe_code)]
 

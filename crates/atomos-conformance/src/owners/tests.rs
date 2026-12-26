@@ -14,9 +14,9 @@ use super::{
     ALPHA_MANIFEST, BEGIN, CLIPPY, DENY, END, EVASIONS, FUZZ_MANIFEST, Fixed, GRANTED, GROUP_LIFTS,
     HARNESSED, Kind, LAUNCHER, LAUNCHER_SHELL, LAUNCHER_STARTS, LEDGER, LEDGER_CLIPPY,
     LEDGER_TABLE, MACHINE, MACHINE_SHELL, MACHINE_SPAWNED, MACHINE_STARTS, PASSING_CLIPPY,
-    PASSING_DENY, PASSING_TABLE, PAUSES, ROOT_MANIFEST, RULE, STARTING_CLIPPY, STARTING_TABLE,
-    SUPERVISOR, SUPERVISOR_SHELL, SUPERVISOR_STARTS, TABLE, UNHARNESSED, WAITING, clippy_entries,
-    deny_entries, fixed, products, read, written,
+    PASSING_DENY, PASSING_TABLE, PAUSES, REDIRECTING_BUILD, ROOT_MANIFEST, RULE, STARTING_CLIPPY,
+    STARTING_TABLE, SUPERVISOR, SUPERVISOR_SHELL, SUPERVISOR_STARTS, TABLE, UNHARNESSED, WAITING,
+    clippy_entries, deny_entries, fixed, products, read, written,
 };
 use crate::Tree;
 
@@ -565,10 +565,7 @@ fn each_way_around_the_refusals_is_found_where_it_is_written() {
         ]
     );
     assert_eq!(
-        around(
-            "crates/atomos-beta/build.rs",
-            "fn main() {\n    println!(\"cargo::rustc-env=CLIPPY_CONF_DIR=/tmp\");\n}\n"
-        ),
+        around("crates/atomos-beta/build.rs", REDIRECTING_BUILD),
         ["crates/atomos-beta/build.rs:2"]
     );
     let lifted = said(&[

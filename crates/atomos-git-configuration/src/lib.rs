@@ -41,6 +41,24 @@
 //!
 //! **Bounds.** A text holds at most [`MOST_BYTES`]: what reading costs is
 //! bounded by the text's length, and the reader keeps no stack.
+//!
+//! ```
+//! use atomos_git_configuration::{Configuration, appended, quoted, truth};
+//!
+//! let text = "[commit]\n\tgpgSign = false\n[Commit]\n\tgpgsign\n";
+//! let configuration = Configuration::read(text)?;
+//! // Git takes the last assignment: the variable alone, which reads as true.
+//! let sign = configuration.last("commit.gpgSign").expect("commit.gpgSign is assigned");
+//! assert_eq!((sign.line, sign.value.as_deref()), (4, None));
+//! assert_eq!(truth(sign.value.as_deref()), Some(true));
+//!
+//! // A value written in quotes reads back as it was meant, `#` and all.
+//! let more = format!("[user]\n\tsigningKey = {}\n", quoted("key #1 \"admin\"")?);
+//! let written = Configuration::read(&appended(text, &more))?;
+//! let key = written.last("user.signingKey").and_then(|assignment| assignment.value.as_deref());
+//! assert_eq!(key, Some("key #1 \"admin\""));
+//! # Ok::<(), Box<dyn std::error::Error>>(())
+//! ```
 
 #![forbid(unsafe_code)]
 

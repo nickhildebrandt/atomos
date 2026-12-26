@@ -19,14 +19,13 @@ use std::net::IpAddr;
 use std::os::fd::OwnedFd;
 
 use atomos_error::said;
-use atomos_netlink::{Heard, Interrupted, Requests};
+use atomos_netlink::{
+    AddressFamily, AddressMessage, AddressScope, Heard, Interrupted, LinkAttribute, LinkFlags,
+    LinkLayerType, LinkMessage, LinkXdp, NLM_F_ACK, NLM_F_DUMP, Requests, RouteAddress,
+    RouteAttribute, RouteMessage, RouteNetlinkMessage,
+};
 use atomos_syscall::net::netlink::SocketAddrNetlink;
 use atomos_syscall::net::{RecvFlags, Waiting};
-use netlink_packet_core::{NLM_F_ACK, NLM_F_DUMP};
-use netlink_packet_route::address::{AddressMessage, AddressScope};
-use netlink_packet_route::link::{LinkAttribute, LinkFlags, LinkLayerType, LinkMessage, LinkXdp};
-use netlink_packet_route::route::{RouteAddress, RouteAttribute, RouteMessage};
-use netlink_packet_route::{AddressFamily, RouteNetlinkMessage};
 
 use crate::answer::Answer;
 
@@ -783,9 +782,11 @@ mod tests {
     /// `RTA_GATEWAY`, `IFLA_IFNAME`, `IFF_LOWER_UP` and `ARPHRD_PPP`.
     #[test]
     fn a_route_s_way_and_a_link_are_read_from_the_kernel_s_messages() {
-        use netlink_packet_route::RouteNetlinkMessage;
-        use netlink_packet_route::link::{LinkAttribute, LinkFlags, LinkLayerType, LinkMessage};
-        use netlink_packet_route::route::{RouteAddress, RouteAttribute, RouteMessage};
+        use atomos_netlink::{
+            AddressAttribute, AddressFamily, AddressMessage, AddressScope, LinkAttribute,
+            LinkFlags, LinkLayerType, LinkMessage, RouteAddress, RouteAttribute, RouteMessage,
+            RouteNetlinkMessage,
+        };
         let mut route = RouteMessage::default();
         route.attributes = vec![
             RouteAttribute::Table(254),
@@ -823,14 +824,14 @@ mod tests {
             })
         );
         // An address is its link's alone, and only an address message's.
-        let mut message = netlink_packet_route::address::AddressMessage::default();
-        message.header.family = netlink_packet_route::AddressFamily::Inet;
+        let mut message = AddressMessage::default();
+        message.header.family = AddressFamily::Inet;
         message.header.prefix_len = 24;
         message.header.index = 9;
-        message.header.scope = netlink_packet_route::address::AddressScope::Host;
-        message.attributes = vec![netlink_packet_route::address::AddressAttribute::Local(
-            IpAddr::V4(Ipv4Addr::new(192, 0, 2, 7)),
-        )];
+        message.header.scope = AddressScope::Host;
+        message.attributes = vec![AddressAttribute::Local(IpAddr::V4(Ipv4Addr::new(
+            192, 0, 2, 7,
+        )))];
         assert_eq!(
             super::address_of(RouteNetlinkMessage::NewAddress(message.clone()), 9),
             Some(address("192.0.2.7/24", false))
@@ -860,7 +861,7 @@ mod tests {
     /// (`XDP_ATTACHED_MULTI`).
     #[test]
     fn the_program_a_link_runs_natively_or_generically_is_read_by_its_id() {
-        use netlink_packet_route::link::{LinkAttribute, LinkMessage, LinkXdp, XdpAttached};
+        use atomos_netlink::{LinkAttribute, LinkMessage, LinkXdp, XdpAttached};
         let with = |xdp: Vec<LinkXdp>| {
             let mut link = LinkMessage::default();
             link.attributes = vec![

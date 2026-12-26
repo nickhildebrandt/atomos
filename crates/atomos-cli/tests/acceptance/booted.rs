@@ -361,7 +361,7 @@ pub(crate) fn every_failure_read(said: &Answered) {
 
 #[test]
 fn every_failure_the_summary_counts_is_read() {
-    every_failure_read(&answered(FAILED_ONCE));
+    every_failure_read(&answered_by_daemon(FAILED_ONCE));
 }
 
 #[test]
@@ -377,12 +377,12 @@ fn a_failed_line_the_console_lost_is_a_failure() {
         .filter(|line| !line.contains("TESTD failed "))
         .collect::<Vec<_>>()
         .join("\n");
-    every_failure_read(&answered(&lost));
+    every_failure_read(&answered_by_daemon(&lost));
 }
 
 #[test]
 fn an_attack_answered_was_made() {
-    every_attack_made(&answered(
+    every_attack_made(&answered_by_daemon(
         "TESTD ok exhaustion:fork_bomb [exhaustion:-]\t\ttook=20\n",
     ));
 }
@@ -390,7 +390,7 @@ fn an_attack_answered_was_made() {
 #[test]
 #[should_panic(expected = "the start was asked the attack round and did not make it")]
 fn an_attack_said_to_be_the_round_s_was_not_made() {
-    every_attack_made(&answered(
+    every_attack_made(&answered_by_daemon(
         "TESTD elsewhere exhaustion:fork_bomb [exhaustion:-]\tthe attack round's, which this \
          start does not ask (decision 0152)\ttook=0\n",
     ));
@@ -404,7 +404,7 @@ const FAILED_ONCE: &str = "TESTD ok nss:installed [nss:-]\t\ttook=2\n\
 
 /// What the daemon said on its own line, `lines` each a record of it, as
 /// it writes them (`atomos_test_world::record::encoded`).
-fn answered(lines: &str) -> Answered {
+fn answered_by_daemon(lines: &str) -> Answered {
     let records: Vec<u8> = lines
         .lines()
         .flat_map(|line| atomos_test_world::record::encoded(line).expect("a record"))

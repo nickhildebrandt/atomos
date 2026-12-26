@@ -118,7 +118,7 @@ fn a_bare_image_builds() -> ExitCode {
 }
 
 /// The packages dpkg says are in `status`, by name.
-fn installed(status: &str) -> Vec<&str> {
+fn packages_in(status: &str) -> Vec<&str> {
     status
         .split("\n\n")
         .filter_map(|stanza| {
@@ -133,7 +133,7 @@ fn installed(status: &str) -> Vec<&str> {
 fn what_the_bare_image_carries(image: &atomos_modulekit::rootfs::Rootfs) -> Vec<(String, bool)> {
     let status = String::from_utf8_lossy(image.read("/var/lib/dpkg/status").unwrap_or_default())
         .into_owned();
-    let packages = installed(&status);
+    let packages = packages_in(&status);
     let present: Vec<&str> = DEPENDENTS
         .into_iter()
         .filter(|dependent| packages.contains(dependent))

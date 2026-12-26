@@ -21,6 +21,24 @@
 //! - [`profile`]: the profiles and [`profile::issue`];
 //! - [`verification`]: a chain held to its anchors, its handshake and its
 //!   names.
+//!
+//! ```
+//! use atomos_pki::domain::ProjectDomain;
+//! use atomos_pki::spiffe::SpiffeId;
+//!
+//! let domain = ProjectDomain::read("Office.Example.com.")?;
+//! assert_eq!(domain.as_str(), "office.example.com");
+//! assert!(domain.permits("gw.lan.office.example.com"));
+//! // Label by label, never by a text's suffix.
+//! assert!(!domain.permits("xoffice.example.com"));
+//!
+//! let workload = SpiffeId::in_domain(&domain, "workload/vault")?;
+//! assert_eq!(workload.as_str(), "spiffe://office.example.com/workload/vault");
+//! assert_eq!(workload.path(), "/workload/vault");
+//! let foreign = SpiffeId::read("spiffe://example.net/workload/vault")?;
+//! assert!(foreign.of_workload(&domain).is_err(), "another trust domain's");
+//! # Ok::<(), Box<dyn std::error::Error>>(())
+//! ```
 
 #![forbid(unsafe_code)]
 

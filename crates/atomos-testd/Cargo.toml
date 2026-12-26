@@ -177,10 +177,6 @@ atomos-version = { workspace = true }
 # Bytes written as hexadecimal -- a digest, a key, an id: the `hex` crate
 # (decision 0053).
 hex = { workspace = true }
-# The route netlink messages atomos-netlink frames and reads: a link's,
-# an address's and a route's, as the kernel writes them.
-netlink-packet-core = { workspace = true }
-netlink-packet-route = { workspace = true }
 # A page's answer read as JSON for a test's query, and the journal's
 # entries as `journalctl --output=json` writes them, a line each; and the
 # lines `serve-scanners`, `ask-scanner`, `serve-printers` and `print` say,

@@ -257,7 +257,7 @@ pub(crate) fn about_in(claim: &Claim, accounts: &Database) -> Answer {
     if let Some(answer) = crate::names::about(kind, &fields) {
         return answer;
     }
-    if let Some(answer) = crate::sshd::about(kind, &fields) {
+    if let Some(answer) = crate::sshd_configuration::about(kind, &fields) {
         return answer;
     }
     if let Some(answer) = crate::time_source::about(kind, &fields) {

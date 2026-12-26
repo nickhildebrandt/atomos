@@ -29,6 +29,22 @@
 //! a match takes time in proportion to the string's length times the
 //! program's, and no pattern can make it take more (no backtracking). Each
 //! place the machine reaches is a step the caller's [`Steps`] grant.
+//!
+//! ```
+//! use atomos_ecmascript_pattern::{Pattern, Places};
+//!
+//! let pattern = Pattern::read("^[a-z][a-z0-9-]*$")?;
+//! let mut places = Places::new();
+//! let mut budget: u64 = 10_000;
+//! assert_eq!(pattern.finds("atomos-pki", &mut budget, &mut places), Some(true));
+//! assert_eq!(pattern.finds("9-lives", &mut budget, &mut places), Some(false));
+//! // `\d` is ECMA-262's: the ASCII digits alone, no Arabic-Indic three.
+//! let digit = Pattern::read("^\\d$")?;
+//! assert_eq!(digit.finds("\u{663}", &mut budget, &mut places), Some(false));
+//! // A back-reference is refused by name, never read as something else.
+//! assert!(Pattern::read("(a)\\1").is_err());
+//! # Ok::<(), atomos_ecmascript_pattern::Error>(())
+//! ```
 
 #![forbid(unsafe_code)]
 

@@ -1526,10 +1526,7 @@ pub(crate) const RULE: Rule = Rule {
                 (CLIPPY, PASSING_CLIPPY),
                 (DENY, PASSING_DENY),
                 ("crates/atomos-alpha/src/run.rs", GRANTED),
-                (
-                    "crates/atomos-beta/build.rs",
-                    "fn main() {\n    println!(\"cargo::rustc-env=CLIPPY_CONF_DIR=/tmp\");\n}\n",
-                ),
+                ("crates/atomos-beta/build.rs", REDIRECTING_BUILD),
             ],
             links: &[],
         },
@@ -1730,6 +1727,11 @@ pub(crate) const RULE: Rule = Rule {
 
 /// A file that lifts the group of the table's lints three ways.
 const GROUP_LIFTS: &str = "#![expect(clippy::style, reason = \"x\")]\n#[cfg_attr(test, expect(warnings, reason = \"y\"))]\nfn f() {}\n#[allow(clippy::all, reason = \"z\")]\nfn g() {}\n";
+
+/// A build script that points Clippy at another configuration than
+/// clippy.toml, for the crate it builds.
+const REDIRECTING_BUILD: &str =
+    "fn main() {\n    println!(\"cargo::rustc-env=CLIPPY_CONF_DIR=/tmp\");\n}\n";
 
 /// A file that goes around the refusals by a lowering, by lints a macro's
 /// variable names, and by raw identifiers.

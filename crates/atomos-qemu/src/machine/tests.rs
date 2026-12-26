@@ -106,6 +106,9 @@ fn address(written: &str) -> HardwareAddress {
     written.parse().expect("a hardware address")
 }
 
+/// A network card at the hardware address `written`, in `slot` where one
+/// is given, on QEMU's user network with nothing forwarded: the card
+/// `started`'s tests start a machine with as well.
 pub(super) fn card(written: &str, slot: Option<u8>) -> Card {
     Card {
         address: address(written),

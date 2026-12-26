@@ -932,7 +932,7 @@ pub fn command(program: impl AsRef<OsStr>) -> Command {
 /// [`crate::oracle::words`] says, started as [`command`] starts every
 /// program.
 ///
-/// [decision 0077]: ../../../docs/decisions/0077-oracles-from-pinned-debian-packages.md
+/// [decision 0077]: ../../../../docs/decisions/0077-oracles-from-pinned-debian-packages.md
 ///
 /// # Panics
 ///
