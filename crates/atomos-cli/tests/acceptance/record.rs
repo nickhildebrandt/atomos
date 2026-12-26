@@ -708,6 +708,74 @@ fn every_package_checksummed_or_said(packages: &[serde_json::Value], said: &str)
     }
 }
 
+/// The record keeps how long each step took (roadmap M15.49): every line
+/// the build `said` before the record's own, in order, by its name and with
+/// the time its line said -- the plan's `steps` among them by their module,
+/// each run.
+fn each_step_took_what_its_line_said(
+    manifest: &serde_json::Value,
+    steps: &[serde_json::Value],
+    said: &str,
+) {
+    let durations = manifest["durations"].as_array().expect("a list of times");
+    // Each line of a step that ended: its name, and its time last.
+    let lines: Vec<(String, String)> = said
+        .lines()
+        .filter_map(|line| line.trim_start().strip_prefix("\u{2713} ["))
+        .filter_map(|line| line.split_once("] "))
+        .map(|(_, line)| {
+            // `cached`, `4.8 s` or `3 min 07 s`, as atomos_output::duration
+            // writes it.
+            let words: Vec<&str> = line.split_whitespace().collect();
+            let length = match words.as_slice() {
+                [.., "cached"] => 1,
+                [.., "min", _, "s"] => 4,
+                _ => 2,
+            };
+            let time = words[words.len() - length..].join(" ");
+            let name = words[..words.len() - length].join(" ");
+            (name, time)
+        })
+        .take_while(|(name, _)| !name.starts_with("Write build record"))
+        .collect();
+    assert_eq!(
+        durations.len(),
+        lines.len(),
+        "a time for every line before the record's:\n{durations:#?}\n{said}"
+    );
+    for (timing, (name, time)) in durations.iter().zip(&lines) {
+        assert_eq!(timing["step"], *name, "in the route's order");
+        let microseconds = timing["microseconds"].as_u64().expect("a time");
+        if time == "cached" {
+            assert_eq!(timing["outcome"], "cached", "{name}");
+            continue;
+        }
+        assert_eq!(timing["outcome"], "ran", "{name}");
+        // The line said the same duration, measured once; the record holds
+        // it to the microsecond, which may round its tenth up.
+        assert!(
+            [microseconds, microseconds + 1]
+                .map(|micros| atomos_output::duration(std::time::Duration::from_micros(micros)))
+                .contains(time),
+            "{name}: {microseconds} microseconds, its line said {time}"
+        );
+    }
+    let planned: Vec<_> = durations
+        .iter()
+        .filter(|timing| timing["phase"] == "step")
+        .map(|timing| (&timing["step"], &timing["module"], &timing["outcome"]))
+        .collect();
+    let ran = serde_json::json!("ran");
+    assert_eq!(
+        planned,
+        steps
+            .iter()
+            .map(|step| (&step["summary"], &step["module"], &ran))
+            .collect::<Vec<_>>(),
+        "each step of the plan, by its module, run"
+    );
+}
+
 /// The record a build writes beside the image (§13) is about that image and
 /// what is in it, rather than about some build.
 pub(crate) fn the_record_is_of_this_build(record: &str, said: &str) {
@@ -741,6 +809,7 @@ pub(crate) fn the_record_is_of_this_build(record: &str, said: &str) {
         steps.iter().all(|step| step["from_cache"] == false),
         "nothing was kept, so nothing came from the cache"
     );
+    each_step_took_what_its_line_said(&manifest, steps, said);
     let packages = manifest["packages"].as_array().expect("a list of packages");
     for package in ["base-files", "systemd", "linux-image-amd64"] {
         assert!(

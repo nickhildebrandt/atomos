@@ -3943,7 +3943,9 @@ run, `measured` (its services stopped and their coverage read). It is what
 [`cargo xtask bench`](ci.md#the-performance-gate-bench) measures phases by;
 nothing is written without it, and a file that cannot be made stops the command
 before its first step. The output on the terminal is the same with and without
-it.
+it. A build keeps its steps' times in [its record](build/manifest.md) all the
+same, `durations`: the times its lines said, so that a step grown slower is
+seen by name in any two records, a timeline asked for or not.
 
 ```
 $ ATOMOS_TIMINGS=gw.trace.json atomos build gw.atomos.yaml
