@@ -36,10 +36,12 @@
 //!
 //! **What an image carries is the closure of its roots** (decision 0264,
 //! proposed), by need edges alone: a module instance names the program it
-//! runs (CONTRIBUTING §5's architecture rule 2), and the atomos Desktop takes
-//! its session's own programs and the applications its block chooses
-//! ([`desktop_of`]; every one, [`desktop`]), each with the programs it
-//! needs. A program no root reaches yet says so ([`Program::carried`]):
+//! runs (CONTRIBUTING §5's architecture rule 2), the base of every image
+//! takes what every machine runs ([`every_image`]), and the atomos Desktop
+//! takes its session's own programs and the applications its block chooses
+//! ([`desktop_of`]; every one, [`desktop`]), each with the programs it needs
+//! that the base does not carry already. A program no root reaches yet says
+//! so ([`Program::carried`]):
 //! built, not yet carried, its absence stated rather than implied; one of
 //! them a machine's test runs says that too
 //! ([`Program::tested_on_machines`]), and the effect stage builds it as it
@@ -454,14 +456,24 @@ pub fn applications() -> Vec<&'static Program> {
 /// each needs -- the closure of those roots along the need edges, in the
 /// table's order. A program no root reaches is not taken: an application
 /// not chosen leaves nothing behind.
+///
+/// But what every image carries ([`every_image`]): a need of the
+/// desktop's that the base of every image meets already -- the power
+/// service the Settings and the settings daemon ask (roadmap M12.104) --
+/// is the base's, shipped beside the command line ([`beside`]), never a
+/// second time with the desktop.
 #[must_use]
 pub fn desktop_of<'a>(chosen: impl IntoIterator<Item = &'a Program>) -> Vec<&'static Program> {
+    let base = every_image();
     closure(
         PROGRAMS
             .iter()
             .filter(|program| program.carried && program.desktop)
             .chain(chosen),
     )
+    .into_iter()
+    .filter(|program| !base.contains(program))
+    .collect()
 }
 
 /// What the atomos Desktop root takes at its fullest, every application
@@ -474,8 +486,9 @@ pub fn desktop() -> Vec<&'static Program> {
 
 /// The programs a release ships beside the command line, in
 /// `/usr/lib/atomos` (decision 0069): every program an image carries that
-/// the Desktop root does not reach -- those the machine's modules run, the
-/// init, and the test daemon a test lays.
+/// the Desktop root does not take ([`desktop`]) -- those the machine's
+/// modules run, every image's base among them, the init, and the test
+/// daemon a test lays.
 #[must_use]
 pub fn beside() -> Vec<&'static Program> {
     let desktop = desktop();
@@ -488,18 +501,21 @@ pub fn beside() -> Vec<&'static Program> {
 /// The programs of atomos's own every image carries, whatever its
 /// configuration: the init, which the engine lays into every initramfs,
 /// the time service, whose module runs on every machine (decision 0207),
-/// and atomos Setup's install program, which the setup module lays into
-/// every image (roadmap M8.29).
+/// atomos Setup's install program, which the setup module lays into every
+/// image (roadmap M8.29), and the power service, whose module runs on every
+/// machine too: power managed by what the hardware has, never by a
+/// machine's role (Q-631, decision 0202, roadmap M12.104).
 #[must_use]
-pub fn every_image() -> [&'static Program; 3] {
-    [&INIT, &TIME, &SETUP]
+pub fn every_image() -> [&'static Program; 4] {
+    [&INIT, &TIME, &SETUP, &POWER]
 }
 
 #[cfg(test)]
 mod tests {
     use super::{
-        CLOCKS, Datum, HomeBase, Program, Role, SHELL_HOME_PLACES, SYSTEM_SETTINGS, TEXT_EDITOR,
-        applications, beside, closure, desktop, desktop_of, program,
+        CLOCKS, Datum, HomeBase, POWER, Program, Role, SETTINGSD, SHELL_HOME_PLACES,
+        SYSTEM_SETTINGS, TEXT_EDITOR, applications, beside, closure, desktop, desktop_of,
+        every_image, program,
     };
 
     /// A program of the test's own: an internal service of the session with
@@ -623,6 +639,28 @@ mod tests {
         assert_eq!(program(CLOCKS.name), Some(&CLOCKS));
     }
 
+    /// Requirement: a need of the desktop's that every image's base meets
+    /// already is the base's, shipped beside the command line once and
+    /// never with the desktop (Q-631, roadmap M12.104): the power service,
+    /// which the Settings and the settings daemon need. Technique: the
+    /// Settings' closure against the Desktop root's and the base's.
+    /// Oracle: the Settings' and the settings daemon's manifests, which
+    /// name the power service among their needs.
+    #[test]
+    fn a_need_every_image_meets_is_the_base_s_and_never_the_desktop_s() {
+        assert!(SYSTEM_SETTINGS.needs.contains(&&POWER));
+        assert!(SETTINGSD.needs.contains(&&POWER));
+        assert!(closure([&SYSTEM_SETTINGS]).contains(&&POWER));
+        let desktop = desktop();
+        assert!(desktop.contains(&&SYSTEM_SETTINGS));
+        let base = every_image();
+        assert!(base.contains(&&POWER));
+        for carried in base {
+            assert!(!desktop.contains(&carried), "{}", carried.name);
+            assert!(beside().contains(&carried), "{}", carried.name);
+        }
+    }
+
     /// Requirement: the effect stage builds for machines' tests every
     /// program an image carries and those not carried that declare
     /// themselves tested on machines, and no other. Technique: decision
@@ -676,7 +714,6 @@ mod tests {
                 "atomos-greeter",
                 "atomos-login",
                 "atomos-picture-loader",
-                "atomos-power",
                 "atomos-realtime",
                 "atomos-search",
                 "atomos-search-feed",
@@ -695,7 +732,6 @@ mod tests {
                 "atomos-greeter",
                 "atomos-login",
                 "atomos-picture-loader",
-                "atomos-power",
                 "atomos-realtime",
                 "atomos-search",
                 "atomos-search-feed",

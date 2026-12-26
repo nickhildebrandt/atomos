@@ -32,6 +32,7 @@ mod mounts;
 mod networks;
 mod operator_tests;
 mod packages;
+mod power;
 mod reflect;
 mod services;
 mod ssh;
