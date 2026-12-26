@@ -74,12 +74,12 @@ watched (from the first setting, below); never in what the time service
 runs on or how the machine is loaded.
 
 The test is
-`clocked::the_time_service_of_a_router_on_the_virtual_clock_is_measured_beside_chrony_s_figures`
-in `crates/atomos-cli/tests/qemu/clocked.rs`, ignored but by hand:
+`clock_measured::the_time_service_of_a_router_on_the_virtual_clock_is_measured_beside_chrony_s_figures`
+in `crates/atomos-cli/tests/qemu/clock_measured.rs`, ignored but by hand:
 
 ```
 vm-qemu.sh <worktree> -- -p atomos-cli --features qemu --test qemu -- \
-  clocked::the_time_service_of_a_router_on_the_virtual_clock_is_measured_beside_chrony_s_figures \
+  clock_measured::the_time_service_of_a_router_on_the_virtual_clock_is_measured_beside_chrony_s_figures \
   --exact --ignored --nocapture
 ```
 
