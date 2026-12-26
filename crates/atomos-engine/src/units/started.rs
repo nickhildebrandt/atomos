@@ -10,7 +10,8 @@
 //! directory is of -- and where a link of another name stands for it, an
 //! alias: `default.target`, the name a bus starts a service by. What it
 //! names in `Wants=`, `Requires=`, `BindsTo=`, `Upholds=`, `OnFailure=` or
-//! `OnSuccess=` is started with it; a socket starts its service, a timer
+//! `OnSuccess=` is started with it, a drop-in's over a device as the
+//! device appears; a socket starts its service, a timer
 //! and a path unit theirs; a command of it that asks `systemctl` to start
 //! a unit starts that one; and a bus starts the service a file of its
 //! system services names, or runs that file's program itself. Beside them,
@@ -110,6 +111,9 @@ const SHELL_SEPARATORS: [&str; 5] = [";", "&&", "||", "|", "&"];
 
 /// What a started unit runs.
 pub(crate) struct Runs {
+    /// Its name as it is started: an instance's own, or its template's
+    /// where only the machine names the instance ([`normal`]).
+    pub(crate) name: String,
     /// Its file as systemd loads it, an instance's its template's.
     pub(crate) file: Loaded,
     /// Each command its `Exec*` settings run ([`commands`]).
@@ -218,8 +222,9 @@ pub(crate) fn started(image: &Rootfs, starting: &[String]) -> Vec<Runs> {
                     .map(|asked| of_its_own(asked, instance)),
             );
             out.insert(
-                name,
+                name.clone(),
                 Runs {
+                    name,
                     file: unit.clone(),
                     commands,
                 },
@@ -276,6 +281,45 @@ fn roots(image: &Rootfs) -> Vec<String> {
             .into_iter()
             .filter_map(|(_, started, _)| started),
     );
+    out.extend(by_devices(image));
+    out
+}
+
+/// The units a device starts as it appears: what a drop-in over a
+/// device's unit -- which has no file of its own -- names in its
+/// [`STARTING`] settings, `Upholds=` the update receiver's socket on its
+/// card among them. Every device read as one that may appear.
+fn by_devices(image: &Rootfs) -> Vec<String> {
+    let mut out = Vec::new();
+    for directory in [WRITTEN, SHIPPED] {
+        for (path, _) in image.under(directory) {
+            let rest = path.get(directory.len()..).unwrap_or_default();
+            let Some((device, file)) = rest.split_once('/') else {
+                continue;
+            };
+            if !device.ends_with(".device.d")
+                || file.contains('/')
+                || std::path::Path::new(file)
+                    .extension()
+                    .is_none_or(|extension| extension != "conf")
+            {
+                continue;
+            }
+            // A drop-in that is a link is read where it leads; one masked
+            // (to `/dev/null`) starts nothing.
+            let Some(contents) = followed(image, path) else {
+                continue;
+            };
+            let contents = String::from_utf8_lossy(contents);
+            out.extend(
+                super::assignments(&contents, "Unit")
+                    .into_iter()
+                    .filter(|(key, _)| STARTING.contains(&key.as_str()))
+                    .flat_map(|(_, value)| super::unit_names(&value))
+                    .map(|word| normal(&word)),
+            );
+        }
+    }
     out
 }
 
@@ -561,4 +605,69 @@ fn asked_of_systemctl(arguments: &[String]) -> Vec<String> {
         return Vec::new();
     }
     operands.map(|unit| normal(unit)).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use atomos_modulekit::rootfs::{Entry, Rootfs};
+
+    use super::{by_devices, simple_commands};
+
+    /// Verifies: REQ-FIREWALL-216, a script read as sh(1) reads it.
+    /// Technique: partition over a backslash -- before a line's end, inside
+    /// double quotes before a character it does not escape there and one it
+    /// does, and at the script's end. Oracle: POSIX's Shell Command
+    /// Language, 2.2.1 and 2.2.3.
+    #[test]
+    fn a_backslash_in_a_script_is_read_as_sh_reads_it() {
+        let words =
+            |list: &[&str]| -> Vec<String> { list.iter().map(|word| (*word).to_owned()).collect() };
+        assert_eq!(
+            simple_commands("ip li\\\nnk set wlan0 up"),
+            [words(&["ip", "link", "set", "wlan0", "up"])]
+        );
+        assert_eq!(
+            simple_commands("ip link set wlan0 \"u\\p\" \"\\$x\""),
+            [words(&["ip", "link", "set", "wlan0", "u\\p", "$x"])]
+        );
+        assert_eq!(
+            simple_commands("ip link set wlan0 up \\"),
+            [words(&["ip", "link", "set", "wlan0", "up", "\\"])]
+        );
+    }
+
+    /// Verifies: decision 0086, what a device starts as it appears.
+    /// Technique: a drop-in over a device's unit as a file, as a link to
+    /// one, masked by a link to `/dev/null`, and a file beside it that is
+    /// no drop-in. Oracle: systemd.unit(5), drop-ins and masking.
+    #[test]
+    fn a_device_starts_what_its_drop_ins_name_as_it_appears() {
+        let device = "etc/systemd/system/sys-subsystem-net-devices-lan.device.d";
+        let mut image = Rootfs::new();
+        image
+            .put(
+                &format!("/{device}/10-a.conf"),
+                Entry::file("[Unit]\nUpholds=a.socket\nAfter=b.service\n", 0o644),
+            )
+            .expect("written");
+        image
+            .put(
+                "/usr/lib/atomos/b.conf",
+                Entry::file("[Unit]\nWants=b\n", 0o644),
+            )
+            .expect("written");
+        image
+            .link(&format!("/{device}/20-b.conf"), "/usr/lib/atomos/b.conf")
+            .expect("linked");
+        image
+            .link(&format!("/{device}/30-c.conf"), "/dev/null")
+            .expect("linked");
+        image
+            .put(
+                &format!("/{device}/40-d.txt"),
+                Entry::file("[Unit]\nWants=d.service\n", 0o644),
+            )
+            .expect("written");
+        assert_eq!(by_devices(&image), ["a.socket", "b.service"]);
+    }
 }
