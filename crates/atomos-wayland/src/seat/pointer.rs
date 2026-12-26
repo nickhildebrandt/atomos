@@ -231,14 +231,17 @@ impl SeatState {
     }
 
     /// A frame of scrolling at `time`, told to the client with the focus.
-    pub fn pointer_axis(&self, time: u32, axes: &AxisFrame) {
+    /// Returns that client, where a frame that says something was told it
+    /// through a `wl_pointer` of its own: a client with none is told
+    /// nothing.
+    #[must_use = "the client told is the one a compositor may ask whether it answers"]
+    pub fn pointer_axis(&self, time: u32, axes: &AxisFrame) -> Option<ClientId> {
         let inner = locked(&self.inner);
-        let Some(client) = pointer_client(&inner) else {
-            return;
-        };
+        let client = pointer_client(&inner)?;
         if !axes.vertical.is_said() && !axes.horizontal.is_said() {
-            return;
+            return None;
         }
+        let mut told = false;
         for pointer in of_client(&inner.pointers, &client) {
             if let Some(source) = axes.source
                 && pointer.version() >= wl_pointer::EVENT_AXIS_SOURCE_SINCE
@@ -248,7 +251,9 @@ impl SeatState {
             scroll(pointer, time, Axis::VerticalScroll, &axes.vertical);
             scroll(pointer, time, Axis::HorizontalScroll, &axes.horizontal);
             frame(pointer);
+            told = true;
         }
+        told.then_some(client)
     }
 }
 
