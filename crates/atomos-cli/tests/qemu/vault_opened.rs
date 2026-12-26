@@ -19,7 +19,7 @@ use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::atomos_test::{declined_for, provider_saw};
 use crate::acceptance::booted::{
-    claim_held, every_claim_it_makes_about_itself, it_handed_over, reported, tail,
+    claim_held, every_claim_it_makes_about_itself, it_handed_over, left_out_of, reported, tail,
 };
 use crate::acceptance::building::{
     enrolled_firmware, its_raw_disk, on_what_it_needs, output, started_from,
@@ -274,9 +274,13 @@ fn without_its_vault(at: &Path, opened: &[String]) {
                     },
                     vaulted_office(),
                 ],
-                credentials: std::iter::once(credential("atomos.vault", "not the passphrase"))
-                    .chain(qemu::failing(&named(&without)))
-                    .collect(),
+                credentials: [
+                    credential("atomos.vault", "not the passphrase"),
+                    unclocked(at, &shut),
+                ]
+                .into_iter()
+                .chain(qemu::failing(&named(&without)))
+                .collect(),
                 ..described(&shut)
             },
         ),
@@ -761,15 +765,42 @@ fn stays_down_against(refusal: Refusal) {
     );
 }
 
+/// The vaulted machine's claims its world cannot hold for want of a clock,
+/// each with why, left out of what its daemon asks ([`left_out_of`]) as the
+/// gateway built without its settings leaves them out (`UNBOUND`): past its
+/// provider there is no world, so no server sets its clock, and the raise
+/// of the minimum waits five minutes for one before it is skipped -- both
+/// halves of the minimum then the epoch's day, and their claims waiting
+/// those five minutes before they fail. They are asked and broken where a
+/// server sets the clock:
+/// `floor::an_update_of_a_day_before_the_minimum_is_refused_though_newer_than_the_version_that_runs`.
+const UNCLOCKED: &[(&str, &str)] = &[
+    ("updates:floor", super::NO_CLOCK),
+    ("updates:recorded", super::NO_CLOCK),
+];
+
+/// [`UNCLOCKED`] of the image built in `at`, written into `into` as the
+/// credential its daemon reads what it leaves out from.
+fn unclocked(at: &Path, into: &Path) -> Credential {
+    let file = into.join("left-out.credential");
+    left_out_of(
+        &std::fs::read(output(at, "efi")).expect("the image"),
+        UNCLOCKED,
+        &file,
+    );
+    Credential::File(file)
+}
+
 /// The vaulted machine on its floor, on its provider's wire -- captured
 /// as `capture` says, where it says -- and on `office`, the office's card,
 /// handed `credentials`: the one machine every test here starts first.
 fn behind(
     at: &Path,
     (provider, office): (&Concentrator, Card),
-    credentials: Vec<Credential>,
+    mut credentials: Vec<Credential>,
     capture: Option<Capture>,
 ) -> machine::Machine {
+    credentials.push(unclocked(at, at));
     on_what_it_needs(
         at,
         machine::Machine {
