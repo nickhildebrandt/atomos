@@ -129,8 +129,8 @@ const UNSTARTED: [(&str, &str); 7] = [
     ),
     (
         "updates:writer_clock",
-        "the writer refuses to date an update by a clock nobody has confirmed, and \
-         atomos-time, which confirms it, is not started: held to its refusal's own words \
+        "the writer is not started where the kernel does not say that the clock is set, and \
+         atomos-time, which sets it, is not started: held to the claim's own words \
          ([`REFUSED`])",
     ),
     (
@@ -145,12 +145,19 @@ const UNSTARTED: [(&str, &str); 7] = [
     ),
 ];
 
-/// The writer's refusal of the clock nobody confirmed, in its own words:
-/// `atomos-time wait` ended with the clock not synchronised (its status 3,
-/// `atomos_time::waiting::NOT_YET`) -- what `updates:writer_clock` fails
-/// with where atomos-time is not started, and with nothing else.
-const REFUSED: &str = "the writer asked the kernel whether the clock is set and heard status 3, \
-                       where the clock is set (0)";
+/// What `updates:writer_clock` fails with where atomos-time is not
+/// started, and with nothing else: the kernel asked first whether the clock
+/// is set, by `atomos-time wait`, and the writer, which would hear the same,
+/// not started to be asked (raiseunsaid, roadmap M9.95) -- in the claim's
+/// own words, as the daemon says them after how its command ended, not as
+/// its command line holds them.
+const REFUSED: (&str, &str) = (
+    "TESTD failed updates:writer_clock ",
+    " exited with exit status: 1: ",
+);
+
+/// The words [`REFUSED`] holds after how the claim's command ended.
+const REFUSED_WORDS: &str = "the kernel does not say that the clock is set, so the writer";
 
 /// What PID 1 says on the console once a run of the scrub has ended: on the
 /// second start, the run made up as its timer starts, the first.
@@ -294,9 +301,14 @@ fn started_at_its_clock(
     let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration() * 4));
     eprintln!("the claims answered slowly, at {clock}:\n{}", slow(&said));
     every_claim_it_makes_about_itself(&said, &UNSTARTED, 20);
+    let (failed, ended) = REFUSED;
+    let refused = said
+        .lines()
+        .filter(|line| line.contains(failed))
+        .find_map(|line| line.split_once(ended).map(|(_, why)| why));
     assert!(
-        said.contains(REFUSED),
-        "the writer did not refuse the clock nobody confirmed in its own words, {REFUSED:?}"
+        refused.is_some_and(|why| why.contains(REFUSED_WORDS)),
+        "the writer's clock claim did not fail in its own words, {REFUSED_WORDS:?}: {refused:?}"
     );
     let root = at.join("keys/ssh-root");
     root_logs_in(&machine, port, &root);

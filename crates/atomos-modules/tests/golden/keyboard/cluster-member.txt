@@ -86,6 +86,7 @@ enable systemd-pstore.service
 
 # The units the time module runs:
 enable atomos-time-steer.socket
+enable atomos-time-synchronised.path
 enable atomos-time-wait.service
 enable atomos-time.service
 

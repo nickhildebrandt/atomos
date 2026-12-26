@@ -241,6 +241,104 @@ pub fn watch(rootfs: &mut Rootfs, module: ModuleId, watch: &Watch<'_>) -> Result
     )
 }
 
+/// A target of atomos's own reached once a file marks a state of the
+/// machine -- `/run/atomos-time/synchronised`, the clock synchronised --
+/// whatever the moment: what is to run then is wanted by it
+/// ([`Service::wanted_by`]), and started once the target is, unless it
+/// runs already or ran in a job that is still queued. A path unit starts
+/// it as the file is there (`PathExists=`); a target stays active once
+/// reached, so systemd's path unit, which checks its file again only as
+/// what it started becomes inactive, starts it once a start of the machine
+/// -- the file taken away and made again starts nothing more (measurement
+/// 0415). Unlike [`Watch`], whose service
+/// takes its request away: the mark is the state's, never consumed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Marked<'a> {
+    /// The target's unit name, `atomos-time-synchronised.target`; its path
+    /// unit has its name with `.path`.
+    pub target: &'a str,
+    /// What it is, one line, for whoever reads `systemctl`.
+    pub description: &'a str,
+    /// The file whose being there reaches it, an absolute path.
+    pub file: &'a str,
+}
+
+/// Write a [`Marked`] target and its path unit, the path unit enabled for
+/// `paths.target`.
+///
+/// # Errors
+///
+/// [`Error::Unsupported`] for a target's name that is no unit's, a
+/// description that is not one line, or a file that is no absolute path a
+/// unit says as it is; [`Error::Tree`], naming the unit.
+pub fn marked(rootfs: &mut Rootfs, module: ModuleId, marked: &Marked<'_>) -> Result<(), Error> {
+    let stem = marked
+        .target
+        .strip_suffix(".target")
+        .filter(|stem| super::sayable::is_unit_name(stem));
+    let unsaid = |part: &str| Error::Unsupported {
+        module: ID,
+        problem: format!(
+            "the marked target {}: {part:?} is not one line a unit says as it is",
+            marked.target
+        ),
+    };
+    let Some(stem) = stem else {
+        return Err(unsaid(marked.target));
+    };
+    if !super::sayable::sayable_value(marked.description) || marked.description.contains('%') {
+        return Err(unsaid(marked.description));
+    }
+    if !marked.file.starts_with('/')
+        || !super::sayable::sayable_value(marked.file)
+        || marked.file.contains([' ', '%'])
+    {
+        return Err(unsaid(marked.file));
+    }
+    super::write_unit(
+        rootfs,
+        &SystemFile {
+            path: format!("{DIRECTORY}/{}", marked.target),
+            contents: format!(
+                "[Unit]
+Description={}
+",
+                marked.description
+            ),
+            because: format!("what is reached once {} is there", marked.file),
+        },
+    )?;
+    let name = format!("{stem}.path");
+    super::write_unit(
+        rootfs,
+        &SystemFile {
+            path: format!("{DIRECTORY}/{name}"),
+            contents: format!(
+                "[Unit]\n\
+                 Description={}, as {} is there\n\
+                 \n\
+                 [Path]\n\
+                 PathExists={}\n\
+                 Unit={}\n\
+                 \n\
+                 [Install]\n\
+                 WantedBy=paths.target\n",
+                marked.description, marked.file, marked.file, marked.target
+            ),
+            because: format!("what reaches {}", marked.target),
+        },
+    )?;
+    super::enable_own(
+        rootfs,
+        module,
+        (
+            &format!("{DIRECTORY}/paths.target.wants/{name}"),
+            &format!("../{name}"),
+        ),
+        format!("enabling {name}"),
+    )
+}
+
 /// A timer that starts a service of atomos's own once, a span after the
 /// timer itself started -- with the machine's default target, after what it
 /// waits for -- rather than at a date: a deadline a boot has to meet.
@@ -358,7 +456,7 @@ mod tests {
     use atomos_modulekit::effects::Place;
     use atomos_modulekit::rootfs::{Content, Rootfs};
 
-    use super::{Deadline, deadline, written_by_deadline};
+    use super::{Deadline, Marked, deadline, marked, written_by_deadline};
 
     /// The deadline of `atomos-thing`, counted from the keyring as well.
     fn after_the_keyring() -> Deadline<'static> {
@@ -542,6 +640,131 @@ mod tests {
                 .to_string();
             assert!(
                 said.contains("the deadline of ") && said.contains(named),
+                "{named}: {said}"
+            );
+            assert!(rootfs.changes().is_empty(), "{said}");
+        }
+    }
+
+    /// The clock synchronised, as a test names it.
+    fn synchronised() -> Marked<'static> {
+        Marked {
+            target: "atomos-x-synchronised.target",
+            description: "The clock synchronised",
+            file: "/run/atomos-x/synchronised",
+        }
+    }
+
+    /// The text of the unit `name` in `rootfs`, below its header's two
+    /// lines.
+    fn below_the_header(rootfs: &Rootfs, name: &str) -> String {
+        let text = String::from_utf8(
+            rootfs
+                .read(&format!("/etc/systemd/system/{name}"))
+                .expect("the unit")
+                .to_vec(),
+        )
+        .expect("text");
+        text.splitn(3, '\n')
+            .nth(2)
+            .expect("below its two lines")
+            .to_owned()
+    }
+
+    /// Requirement: a target reached once a file marks a state of the
+    /// machine, whatever the moment, by a path unit enabled for
+    /// `paths.target` -- once a start, as a target stays active. Technique:
+    /// one representative, the whole text of each unit compared. Oracle:
+    /// systemd.path(5) -- `PathExists=`, `Unit=` -- and systemd.target(5),
+    /// a target's default dependencies; measurement 0415, on systemd 257:
+    /// the mark made again starts nothing more.
+    #[test]
+    fn a_marked_target_is_reached_by_its_path_unit_as_its_file_is_there() {
+        let mut rootfs = Rootfs::new();
+        marked(&mut rootfs, super::ID, &synchronised()).expect("written");
+        assert_eq!(
+            below_the_header(&rootfs, "atomos-x-synchronised.target"),
+            "[Unit]\nDescription=The clock synchronised\n"
+        );
+        assert_eq!(
+            below_the_header(&rootfs, "atomos-x-synchronised.path"),
+            "[Unit]\nDescription=The clock synchronised, as /run/atomos-x/synchronised is \
+             there\n\n[Path]\nPathExists=/run/atomos-x/synchronised\n\
+             Unit=atomos-x-synchronised.target\n\n[Install]\nWantedBy=paths.target\n"
+        );
+        assert_eq!(
+            rootfs
+                .entry("/etc/systemd/system/paths.target.wants/atomos-x-synchronised.path")
+                .map(|entry| entry.content.clone()),
+            Some(Content::Symlink("../atomos-x-synchronised.path".to_owned()))
+        );
+    }
+
+    /// Requirement: what a unit cannot say as it is given is refused, and
+    /// nothing written. Technique: equivalence partitioning over each part
+    /// -- a name that is no target's or no unit's, a description of two
+    /// lines or with a specifier, a file that is relative, has a space or a
+    /// specifier. Oracle: systemd.unit(5)'s names and specifiers.
+    #[test]
+    fn a_marked_target_a_unit_cannot_say_is_refused_and_nothing_written() {
+        let base = synchronised();
+        for (refused, named) in [
+            (
+                Marked {
+                    target: "atomos-x-synchronised.service",
+                    ..base
+                },
+                "\"atomos-x-synchronised.service\"",
+            ),
+            (
+                Marked {
+                    target: "../x.target",
+                    ..base
+                },
+                "\"../x.target\"",
+            ),
+            (
+                Marked {
+                    description: "two\nlines",
+                    ..base
+                },
+                "\"two\\nlines\"",
+            ),
+            (
+                Marked {
+                    description: "100%",
+                    ..base
+                },
+                "\"100%\"",
+            ),
+            (
+                Marked {
+                    file: "run/x",
+                    ..base
+                },
+                "\"run/x\"",
+            ),
+            (
+                Marked {
+                    file: "/run/a b",
+                    ..base
+                },
+                "\"/run/a b\"",
+            ),
+            (
+                Marked {
+                    file: "/run/%H",
+                    ..base
+                },
+                "\"/run/%H\"",
+            ),
+        ] {
+            let mut rootfs = Rootfs::new();
+            let said = marked(&mut rootfs, super::ID, &refused)
+                .expect_err("refused")
+                .to_string();
+            assert!(
+                said.contains("the marked target ") && said.contains(named),
                 "{named}: {said}"
             );
             assert!(rootfs.changes().is_empty(), "{said}");
