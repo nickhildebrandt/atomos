@@ -40,7 +40,10 @@
 //! a claim that needs the clock not set, as `mark-unsynchronised`
 //! ([`unsynchronised`]). And, run by an operator's test of a measurement's, it
 //! times what reading the system from its slot costs, as `read-cost`
-//! ([`read_cost`]).
+//! ([`read_cost`]). A breaker that sets a zone in a network's view of the
+//! resolver, and takes it away again, runs it as `view-local-zone` and
+//! `view-local-zone-remove`, over Unbound's control socket by atomos's own
+//! client ([`resolver`], decision 0313).
 //!
 //! The format it reads and the report it writes are one document,
 //! [`docs/boot/testd.md`](../../../docs/boot/testd.md), because the other half
@@ -80,6 +83,7 @@ mod quorum;
 mod radios;
 mod read_cost;
 mod reloaded;
+mod resolver;
 mod scanners;
 mod service_manager;
 mod settling;
@@ -388,6 +392,19 @@ fn subcommand(arguments: &[String]) -> Option<ExitCode> {
         // What reading the system from its slot costs, for a measurement
         // (measurement 0196).
         Some("read-cost") => read_cost::read_cost(rest),
+        // A zone of a view of the machine's resolver set and taken away, as
+        // a breaker of a name a network's view answers asks (decision 0313).
+        Some("view-local-zone") => exited(
+            "view-local-zone",
+            resolver::view_local_zone(rest, std::path::Path::new(atomos_unbound_control::SOCKET)),
+        ),
+        Some("view-local-zone-remove") => exited(
+            "view-local-zone-remove",
+            resolver::view_local_zone_remove(
+                rest,
+                std::path::Path::new(atomos_unbound_control::SOCKET),
+            ),
+        ),
         // The kernel's PPP driven as a PPPoE client drives it, every
         // refusal on the way, in a QEMU test's guest (roadmap M21.7).
         Some("attach-ppp") => probe::ppp::attach_ppp(rest),
@@ -1000,6 +1017,8 @@ mod tests {
             "serve-scanners",
             "ask-scanner",
             "weighed",
+            "view-local-zone",
+            "view-local-zone-remove",
         ] {
             assert_eq!(
                 super::subcommand(&arguments(&["atomos-testd", command])).map(exit),
