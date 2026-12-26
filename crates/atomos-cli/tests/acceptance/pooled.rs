@@ -59,21 +59,28 @@ pub(crate) fn started_on_its_pool(
     pooled_booted(at, at, &own, ORDINARY, (clock, &[]))
 }
 
-/// [`booted_on_its_pool`], its start asking the attack round as well
-/// (decision 0152): the server's effect test of the attacks, a pool's
-/// filling among them.
-pub(crate) fn booted_on_its_pool_attacked(at: &Path) -> (Machine, u16, PathBuf, String) {
+/// The pooled machine built in `at`, its start asking the attack round as
+/// well (decision 0152, amended 2026-12-25): the server's effect test of the
+/// attacks, a pool's filling among them -- every claim it makes about itself
+/// held, each attack of the round made and held. On a start of its own, so
+/// that no reading of the machine's memory meets what the round leaves
+/// (measurement 0240, amended 2026-12-26).
+///
+/// # Panics
+///
+/// Where the machine does not boot, root does not log in, a claim or an
+/// attack fails, or the round was not made.
+pub(crate) fn withstands_the_attack_round(at: &Path) {
     let own = pooled_built(at);
-    let booted = pooled_booted(
+    let (_machine, _, _, said) = pooled_booted(
         at,
         at,
         &own,
         ORDINARY,
         (None, &[atomos_testkit::qemu::attacked()]),
     );
-    every_claim_it_makes_about_itself(&booted.3, &[], 20);
-    every_attack_made(&booted.3);
-    booted
+    every_claim_it_makes_about_itself(&said, &[], 20);
+    every_attack_made(&said);
 }
 
 /// The pooled machine built in `at` ([`pooled_built`]) started as
@@ -262,7 +269,9 @@ pub(crate) fn kept_as_its_own_after_a_reboot_asked_while_it_is_created(at: &Path
 ///
 /// Where any of that is not so, naming what was found.
 pub(crate) fn loads_the_openzfs_its_build_signed(at: &Path) {
-    let (mut machine, port, root, said) = booted_on_its_pool_attacked(at);
+    // An ordinary start: the attack round is its own test's
+    // ([`withstands_the_attack_round`], measurement 0240).
+    let (mut machine, port, root, said) = booted_on_its_pool(at);
     assert!(
         said.contains("Secure boot enabled"),
         "the kernel did not find Secure Boot on:\n{}",

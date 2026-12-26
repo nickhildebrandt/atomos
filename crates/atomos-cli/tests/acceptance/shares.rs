@@ -18,7 +18,7 @@ use atomos_config::requirements::{Counted, MEASURED, Measured, Peaks, THE_REST};
 use atomos_testkit::qemu::{self, Machine, plain};
 use atomos_testkit::timeout::Timeout;
 
-use super::booted::tail;
+use super::booted::{every_attack_left_to_its_round, tail};
 
 /// What starts every line of the readout this module prints.
 pub(crate) const READ: &str = "READ shares";
@@ -40,19 +40,21 @@ impl MemoryHeld {
 }
 
 /// What `machine` -- called `name` in what is printed -- held at most,
-/// asked on its daemon's line ([`held_by_its_parts`]), each part of
+/// asked on its daemon's line ([`held_by_its_parts`]) on a start that asked
+/// no attack round ([`every_attack_left_to_its_round`]), each part of
 /// `carried` and every other it showed held to its share beside a UKI of
 /// `uki` bytes ([`every_part_within_its_share`]).
 ///
 /// # Panics
 ///
-/// As both do.
+/// As all three do.
 pub(crate) fn every_part_held_within_its_share(
     machine: &mut Machine,
     name: &str,
     carried: &[Measured],
     uki: u64,
 ) -> MemoryHeld {
+    every_attack_left_to_its_round(&plain(&machine.said()));
     let held = held_by_its_parts(machine, name);
     every_part_within_its_share(&held, name, carried, uki);
     held

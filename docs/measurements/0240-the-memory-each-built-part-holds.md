@@ -1,7 +1,8 @@
 # 0240 -- The memory each built part of a machine holds
 
 **Date:** 2026-12-24; amended 2026-12-25 (the rest of a machine by its
-memory, below)
+memory, below) and 2026-12-26 (a template's instances; the pooled machine
+read on a start without the attack round, below)
 **Question:** Until 2026-12-23 four parts atomos builds and ships counted
 nothing in an image's hardware requirements, each waiting for "a
 measurement" (decision 0099): the services of the networks a machine
@@ -32,8 +33,8 @@ else is small: the XDP ingress program 22.7 MiB and 2.4 MiB for each
 network it is attached to, Unbound 21.3 MiB, Kea 8.4 MiB for each network
 it hands addresses out on, the updater 11.9 MiB, journald 11.4 MiB, the
 threat feeds 8.5 MiB, nftables 6.0 MiB, a push 5.3 MiB, ZFS's event
-daemon 4.3 MiB and each pool's creation and import 12.2 MiB, beside the
-ARC's floor, which OpenZFS keeps of the whole: a 32nd, read back as
+daemon 5.4 MiB (amended 2026-12-26, below) and each pool's creation and
+import 12.2 MiB, beside the ARC's floor, which OpenZFS keeps of the whole: a 32nd, read back as
 `c_min` exactly what the requirements derive.
 
 ---
@@ -168,7 +169,7 @@ to spare, in whole mebibytes.
 | the ingress program's attachments | `system-atomos\x2dingress.slice` | 2,465,792 | 3 for each | for each of 1 network it is attached to | vaulted |
 | the ingress program's clients | `atomos-ingress-clients.service` | 2,572,288 | 4 | where it limits DHCP | gateway |
 | the threat feeds | `atomos-feeds.service`, `atomos-feeds-load.service`, `atomos-feeds-sets.service` | 8,904,704 | 11 | where a feed is fetched | gateway |
-| ZFS's event daemon | `zfs-zed.service` | 4,558,848 | 6 | on a machine with a pool | pooled |
+| ZFS's event daemon | `zfs-zed.service` | 5,640,192 | 7 | on a machine with a pool | pooled (amended 2026-12-26, below) |
 | a pool's creation and import | `atomos-pool-create-data.service`, `atomos-pool-import-data.service` | 12,763,136 | 16 for each | for each of 1 pool | pooled |
 | the journal | `systemd-journald.service` | 11,972,608 | 15 | on every machine | pooled |
 | the keyring | `atomos-keyring.service` | 137,048,884 | 132 | where a vault opens, at the start; 134,217,728 of it exact; never beside a push, which waits for the start to end: the larger of the two phases counts, not both | pushed, from its console |
@@ -411,3 +412,67 @@ where its receivers say one. Its share stays the one measured above,
 from the slices of 2026-12-24. Block pushpeak closes this, by reading a
 push's units wherever they run rather than from what systemd chooses to
 say on the console.
+
+## Amended 2026-12-26: the pooled machine read on a start without the attack round
+
+From 2026-12-25 on, the pooled run read journald at 21.0 to 21.3 MB, where
+it had read 11.9 to 12.0, and ZFS's event daemon at up to 6.7 MB. The
+journal had not grown. Since `138a60913f` every start of a test machine had
+asked the exhaustion attacks, and since the round's amendment of decision
+0152 (2026-12-25) this test is the server's effect test of them. Both trees
+of the passes above, develop at `d338ac3132` among them, are older than
+either. The readout came after the round. On `fe56331966` the test also read
+journald's group and journal (two runs, `atomos-build2`):
+
+- the group's `memory.peak`, 21,045,248 and 21,049,344 bytes. Of it,
+  `file` was 18,788,352 (the active file cache; 2,367,488 of it mapped and
+  1,519,616 dirty), `anon` 1,454,080 and `kernel` 520,192;
+- the journal held 56,838 entries, 55,000 of them `atomos-flood` at
+  priority 7, 27,500 from each unit of `exhaustion:log_flood`. That is as
+  many as journald's limit for a unit let through: 10,000 lines in 30
+  seconds by default, which journald raises by the free space it sees, and
+  atomos sets neither;
+- the system journal's first file filled its 16 MiB with them and was
+  archived. Its pages stay in the cache charged to journald's group:
+  journald writes through `mmap`, and the kernel charges a page to the group
+  that first touched it.
+
+This measurement counts a part's file cache with its processes' memory
+(Method, above), but on a start that carries no load a test made: what the
+round's flood leaves is a workload's logging, which the round makes on
+purpose. A machine whose workload logs at that rate reads journald above
+its share by such a cache. The kernel takes that cache back when memory is
+short; journald's unit has no bound of its own for it to meet (atomos sets
+no `MemoryMax=` or `MemoryHigh=` for it). Under the flood the group was
+never pressed (`memory.events` all 0, `pgscan` 0), the base stalled for
+memory 0 microseconds, and the base's twenty lines arrived within 2 seconds.
+
+The attack round is now asked, in full, in a test of its own:
+`pools::a_machine_with_a_pool_keeps_its_base_serving_through_the_attack_round`.
+The pooled machine is read in
+`pools::a_machine_with_a_pool_loads_the_openzfs_its_build_signed` on an
+ordinary start, as every machine here is read: once it answered every claim.
+Every readout now holds its start to that: each attack said to be the
+round's, none made (`every_attack_left_to_its_round`). With that change:
+
+| Tree | VM | the journal, bytes | ZFS's event daemon, bytes |
+| --- | --- | --- | --- |
+| `fe56331966` | `atomos-build2` | 11,599,872 | 5,640,192 |
+| `eb4ab69122` | `atomos-build8` | 11,603,968 | 5,132,288 |
+| `eb4ab69122` | `atomos-build15` | 11,698,176 | 5,197,824 |
+
+The journal stays counted by the 11,972,608 bytes of the passes above, 15
+MiB, still the most a run without the round read. ZFS's event daemon read
+0.6 to 1.1 MB more than in those passes (4,558,848 to 4,993,024 bytes),
+without the round as well. What it holds more is not measured here. It is
+counted by the most of these three, 5,640,192 bytes, 7 MiB with the quarter
+to spare. Whether the round raised its 6.7 MB reading is not measured
+either.
+
+What the split costs and gains in time: the round took 23.8 s of the pooled
+start (97.4 s to 121.2 s of the boot on `fe56331966`). The measured test
+ran in 206 and 219 s without it (`atomos-build15`, `-build8`) and in 296 s
+with it (`atomos-build2`). The two tests together ran in 392 s on
+`atomos-build2`, one after the other. The suite spends about 95 s more
+machine time for a second build and boot, and the longer of the two tests
+ends about 80 s sooner where they run beside each other.

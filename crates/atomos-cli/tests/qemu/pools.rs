@@ -9,7 +9,8 @@
 //! places, its leases and its threat zones, through a reboot; and each
 //! kind of call the backup's programs make of `zfs` answered by its OpenZFS
 //! as recorded (Q-454). And block cloning off, blocks cloned before still
-//! read and freed (Q-510, as amended on 2026-12-24). And, measured on
+//! read and freed (Q-510, as amended on 2026-12-24). And the server's
+//! attack round, on a start of its own (decision 0152). And, measured on
 //! demand, OpenZFS's open defects met by the loads that reproduce them
 //! (measurement 0250), and what a copy costs with cloning off (0348).
 
@@ -34,6 +35,7 @@ use crate::acceptance::pooled::{
     keeps_its_journal_through_a_flood_on_a_full_pool,
     kept_as_its_own_after_a_reboot_asked_while_it_is_created, loads_the_openzfs_its_build_signed,
     openzfs_defects_measured, reads_and_frees_what_was_cloned_before_cloning_was_off,
+    withstands_the_attack_round,
 };
 use crate::acceptance::threats::kept_through_a_reboot;
 use crate::acceptance::vaulted::PASSPHRASE;
@@ -146,6 +148,15 @@ fn a_machine_with_a_pool_loads_the_openzfs_its_build_signed() {
     // A machine of a project whose vault its hypervisor opens: its build
     // makes the machine's own passphrase, which the hypervisor is handed.
     loads_the_openzfs_its_build_signed(&workspace());
+}
+
+#[test]
+fn a_machine_with_a_pool_keeps_its_base_serving_through_the_attack_round() {
+    // Decision 0152 as amended 2026-12-25: the server's effect test of the
+    // attack round -- each attack of the catalogue made after every other
+    // claim, the pool filled among them, and each held -- on a start of its
+    // own (measurement 0240, amended 2026-12-26).
+    withstands_the_attack_round(&workspace());
 }
 
 #[test]
