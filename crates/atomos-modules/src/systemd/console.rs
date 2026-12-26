@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 
 //! The holder of a compositor's session's console (decision 0293, rule 2):
 //! the unit of root's beside the session's unit that holds the console as
