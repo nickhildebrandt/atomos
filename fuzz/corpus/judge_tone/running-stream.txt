@@ -1,0 +1,3 @@
+state: RUNNING
+owner_pid   : 1234
+trigger_time: 120.5

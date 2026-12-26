@@ -33,7 +33,23 @@ const NEW: &str = "22222222-2222-4222-8222-222222222222";
 /// taken away); `record.<claim>`, where there is one, is what that claim
 /// wrote; `journal`, the session unit's lines of the boot asked for, none
 /// where there is no such file, and `journal.status` the status that look
-/// ends with.
+/// ends with. The person's session: `person`, what `systemctl show` says
+/// of the session's unit (none running where there is no such file);
+/// `player.state`, what `systemctl show` says of the tone's player (active
+/// where there is no such file), the connection lost at the n-th stop of
+/// it where `silence.lost` holds n; `sink`, what `wpctl inspect` says of
+/// the default sink (the connection lost at its n-th asking where
+/// `sink.lost` holds n, another host key where `sink.key` does),
+/// `monitor` the samples its recording says, `monitor.status` its status,
+/// `monitor.hang` set where it hangs; `kill`, the status the word to a
+/// held wake ends with; `tones`, the
+/// verdicts the harness's `tone` judges in turn, the last repeated, each
+/// listening's samples kept as `heard.<n>` -- `tone --unheard` judges
+/// nothing and fails; `tone.status`, where it is there, the status the
+/// harness's `tone` ends with in place of its record's, and `tone.said`
+/// what it says in place of its record, ending with `tone.said.status`;
+/// `kill.key` set where the word to a held wake meets another host key. A claim's unit may
+/// be `awake<n>` at a look: running, its status line holding wake n held.
 const SSH: &str = r#"#!/bin/sh
 for command; do :; done
 printf '%s\n' "ssh $*" >> "$FAKE_DIR/log"
@@ -67,16 +83,50 @@ case "$command" in
     echo "client_loop: send disconnect: Broken pipe" >&2; exit "$(status copy)" ;;
   "/run/atomos-hardware-harness/atomos-hardware-harness --version")
     echo "atomos-hardware-harness 0.1.0 (test)" ;;
+  "systemctl stop atomos-hardware-harness-tone.service")
+    n=$(cat "$FAKE_DIR/silence.count" 2>/dev/null || echo 0); n=$((n + 1)); echo "$n" > "$FAKE_DIR/silence.count"
+    [ "$n" = "$(cat "$FAKE_DIR/silence.lost" 2>/dev/null)" ] && unreached
+    true ;;
   "systemctl stop atomos-hardware-harness-"*|"systemctl reset-failed atomos-hardware-harness-"*)
     echo "Unit not loaded." >&2; exit "$(status stop)" ;;
   "rm -f -- /run/atomos-hardware-harness/"*.tar)
     [ "$(status remove)" = 0 ] || unreached ;;
   "rm -f -- /run/atomos-hardware-harness/"*) ;;
+  "systemctl show --property=User,UID atomos-desktop.service")
+    if [ -f "$FAKE_DIR/person" ]; then cat "$FAKE_DIR/person"; else printf 'User=\nUID=[not set]\n'; fi ;;
+  "systemd-run --quiet --collect --unit=atomos-hardware-harness-tone "*)
+    exit "$(status player)" ;;
+  "systemctl show --property=ActiveState,SubState atomos-hardware-harness-tone.service")
+    if [ -f "$FAKE_DIR/player.state" ]; then cat "$FAKE_DIR/player.state"; else printf 'ActiveState=active\nSubState=running\n'; fi ;;
+  "systemd-run --quiet --pipe --wait --collect "*" wpctl inspect @DEFAULT_AUDIO_SINK@")
+    n=$(cat "$FAKE_DIR/inspect.count" 2>/dev/null || echo 0); n=$((n + 1)); echo "$n" > "$FAKE_DIR/inspect.count"
+    [ "$n" = "$(cat "$FAKE_DIR/sink.lost" 2>/dev/null)" ] && unreached
+    [ "$n" = "$(cat "$FAKE_DIR/sink.key" 2>/dev/null)" ] && refused
+    cat "$FAKE_DIR/sink" 2>/dev/null; true ;;
+  "systemd-run --quiet --pipe --wait --collect "*" pw-record "*)
+    [ -f "$FAKE_DIR/monitor.hang" ] && sleep 60
+    cat "$FAKE_DIR/monitor" 2>/dev/null
+    echo "pw-record said this" >&2; exit "$(status monitor.status)" ;;
+  "systemd-run --quiet --pipe --wait --collect "*" wpctl get-volume @DEFAULT_AUDIO_SINK@")
+    echo "Volume: 0.40" ;;
+  "/run/atomos-hardware-harness/atomos-hardware-harness tone "*)
+    n=$(cat "$FAKE_DIR/heard.count" 2>/dev/null || echo 0); n=$((n + 1)); echo "$n" > "$FAKE_DIR/heard.count"
+    cat > "$FAKE_DIR/heard.$n"
+    [ -f "$FAKE_DIR/tone.status" ] && { echo "the listening was not handed over" >&2; exit "$(status tone.status)"; }
+    [ -f "$FAKE_DIR/tone.said" ] && { cat "$FAKE_DIR/tone.said"; exit "$(status tone.said.status)"; }
+    case "$command" in *" --unheard "*) verdict=failed ;; *) verdict=$(next tones) ;; esac
+    printf '{"claim":"tone","requirements":["M22.400","D-20261224-0540","0263"],"verdict":"%s","measures":[{"name":"tone-level","value":%s,"unit":"per-mille"},{"name":"tone-deviation","value":0,"unit":"per-mille"}],"evidence":["listening %s %s"]}\n' "$verdict" "$((350 - n))" "$n" "$verdict"
+    [ "$verdict" = held ] ;;
+  "systemctl kill --kill-whom=main --signal=SIGUSR1 atomos-hardware-harness-suspend")
+    [ -f "$FAKE_DIR/kill.key" ] && refused
+    echo "Failed to kill unit: No main process to kill" >&2; exit "$(status kill)" ;;
   "systemd-run "*)
     echo "systemd-run said this" >&2; exit "$(status start)" ;;
-  "systemctl show --property=ActiveState,SubState,ExecMainStatus atomos-hardware-harness-"*)
-    case "$(next states)" in
-      running) printf 'ActiveState=active\nSubState=running\nExecMainStatus=0\n' ;;
+  "systemctl show --property=ActiveState,SubState,ExecMainStatus,StatusText atomos-hardware-harness-"*)
+    state=$(next states)
+    case "$state" in
+      running) printf 'ActiveState=active\nSubState=running\nExecMainStatus=0\nStatusText=\n' ;;
+      awake*) printf 'ActiveState=active\nSubState=running\nExecMainStatus=0\nStatusText=held for the tone at wake %s of 2\n' "${state#awake}" ;;
       hang) sleep 60 ;;
       exited) printf 'ActiveState=active\nSubState=exited\nExecMainStatus=%s\n' "$(status exit)" ;;
       failed) printf 'ActiveState=failed\nSubState=failed\nExecMainStatus=%s\n' "$(status exit)" ;;
@@ -254,6 +304,7 @@ fn a_claim_is_asked_as_a_unit_of_the_machine_and_its_record_kept_in_the_trend() 
             "root@192.0.2.7 install -m 0700 /dev/stdin \
              /run/atomos-hardware-harness/atomos-hardware-harness",
             "root@192.0.2.7 /run/atomos-hardware-harness/atomos-hardware-harness --version",
+            "root@192.0.2.7 systemctl show --property=User,UID atomos-desktop.service",
             "root@192.0.2.7 systemctl stop atomos-hardware-harness-suspend",
             "root@192.0.2.7 systemctl reset-failed atomos-hardware-harness-suspend",
             "root@192.0.2.7 rm -f -- /run/atomos-hardware-harness/suspend.out \
@@ -263,7 +314,8 @@ fn a_claim_is_asked_as_a_unit_of_the_machine_and_its_record_kept_in_the_trend() 
              --property=StandardOutput=file:/run/atomos-hardware-harness/suspend.out \
              --property=StandardError=file:/run/atomos-hardware-harness/suspend.err \
              /run/atomos-hardware-harness/atomos-hardware-harness suspend --cycles 2 --seconds 15",
-            "root@192.0.2.7 systemctl show --property=ActiveState,SubState,ExecMainStatus \
+            "root@192.0.2.7 systemctl show \
+             --property=ActiveState,SubState,ExecMainStatus,StatusText \
              atomos-hardware-harness-suspend",
             "root@192.0.2.7 cat -- /run/atomos-hardware-harness/suspend.out",
             "root@192.0.2.7 cat -- /run/atomos-hardware-harness/suspend.err",
@@ -292,6 +344,13 @@ fn a_claim_is_asked_as_a_unit_of_the_machine_and_its_record_kept_in_the_trend() 
     assert_eq!(rows[0]["status"], 0);
     // The session's journal names no renderer: said so, never guessed.
     assert_eq!(rows[0]["renderer"], "unknown");
+    // No person's session runs: the cycles run without the tone, and the
+    // record is the harness's own -- the harness says the check was not
+    // made, the driver adds nothing.
+    assert_eq!(
+        rows[0]["record"]["evidence"],
+        serde_json::json!(["uvcvideo drives HP HD Camera"])
+    );
     assert_eq!(
         std::fs::read_to_string(case.path("copied")).expect("copied"),
         "the harness"
@@ -1318,5 +1377,505 @@ fn a_capture_the_harness_refused_pulls_nothing_and_a_wrong_topic_asks_nothing() 
         errors.contains("could not be reached: ssh: connect to host"),
         "{errors}"
     );
+    assert_eq!(case.rows(), Vec::<serde_json::Value>::new());
+}
+
+/// What `systemctl show` says of the session's unit where ada's runs.
+const ADA: &str = "User=ada\nUID=1000\n";
+
+/// What `wpctl inspect` says of the default sink: the laptop's speaker.
+const SPEAKER: &str = "id 52, type PipeWire:Interface:Node\n  * node.name = \"speaker\"\n";
+
+/// A case whose machine runs ada's session, the speaker its default sink.
+fn toned() -> Case {
+    let case = Case::new("old");
+    case.set("person", ADA);
+    case.set("sink", SPEAKER);
+    case.set("monitor", "the monitor's samples");
+    case.set("tones", "held");
+    case
+}
+
+/// `run` of `claim` with the case's program and `more`.
+fn claimed(case: &Case, claim: &str, more: &[&str]) -> (Option<i32>, String, String) {
+    let program = case.path("program");
+    let mut arguments = vec![
+        "run",
+        "--machine",
+        "root@192.0.2.7",
+        "--program",
+        program.to_str().expect("text"),
+        claim,
+    ];
+    arguments.extend(more);
+    case.run(&arguments)
+}
+
+/// What the case's machine was asked, each line without ssh's options.
+fn asked(case: &Case) -> Vec<String> {
+    case.log()
+        .lines()
+        .map(|line| {
+            line.split_once(" -- ")
+                .map_or(line, |(_, asked)| asked)
+                .to_owned()
+        })
+        .collect()
+}
+
+/// The person's program `words` as the driver runs it, as the machine is
+/// asked it.
+fn as_ada(words: &str) -> String {
+    format!(
+        "root@192.0.2.7 systemd-run --quiet --pipe --wait --collect --uid=1000 \
+         --slice=user-1000.slice --setenv=XDG_RUNTIME_DIR=/run/user/1000 -- {words}"
+    )
+}
+
+/// The words that hand the harness's `tone` what a listening at `wake`
+/// found, `listening`, as the machine is asked them.
+fn handed(wake: Option<u32>, listening: &str) -> String {
+    let wake = wake.map_or_else(String::new, |wake| format!(" --wake {wake}"));
+    format!(
+        "root@192.0.2.7 /run/atomos-hardware-harness/atomos-hardware-harness tone{wake} \
+         {listening}"
+    )
+}
+
+/// One listening's steps at `wake`, as the machine is asked them.
+fn listening(wake: Option<u32>) -> [String; 5] {
+    [
+        "root@192.0.2.7 systemctl show --property=ActiveState,SubState \
+         atomos-hardware-harness-tone.service"
+            .to_owned(),
+        as_ada("wpctl inspect @DEFAULT_AUDIO_SINK@"),
+        as_ada(
+            "timeout --kill-after=1 --signal=INT --preserve-status 1 pw-record --target speaker \
+             --properties '{ stream.capture.sink = true }' --rate 48000 --channels 1 --format \
+             s16 --raw -",
+        ),
+        as_ada("wpctl get-volume @DEFAULT_AUDIO_SINK@"),
+        handed(wake, "--sink speaker --volume 'Volume: 0.40'"),
+    ]
+}
+
+/// The tone's player stopped and forgotten, as the machine is asked it.
+fn silenced() -> [&'static str; 2] {
+    [
+        "root@192.0.2.7 systemctl stop atomos-hardware-harness-tone.service",
+        "root@192.0.2.7 systemctl reset-failed atomos-hardware-harness-tone.service",
+    ]
+}
+
+/// The look at the session's journal a run ends with, as the machine is
+/// asked it.
+const JOURNAL: &str = "root@192.0.2.7 journalctl --quiet \
+                       --boot=11111111-1111-4111-8111-111111111111 \
+                       --unit=atomos-desktop.service --output=cat";
+
+/// The one line of the machine's log that `words` begin.
+fn the_line<'a>(asked: &'a [String], words: &str) -> &'a str {
+    let lines: Vec<&String> = asked
+        .iter()
+        .filter(|line| line.starts_with(words))
+        .collect();
+    assert_eq!(lines.len(), 1, "{words}: {asked:?}");
+    lines[0]
+}
+
+#[test]
+fn the_tone_is_played_in_the_person_s_session_its_monitor_judged_by_the_harness_and_stopped() {
+    let case = toned();
+    let (status, _, errors) = claimed(&case, "tone", &[]);
+    assert_eq!(status, Some(0), "{errors}");
+    let mut expected: Vec<String> = [
+        "root@192.0.2.7 cat /proc/sys/kernel/random/boot_id /proc/cmdline",
+        "root@192.0.2.7 install -d -m 0700 /run/atomos-hardware-harness",
+        "root@192.0.2.7 install -m 0700 /dev/stdin \
+         /run/atomos-hardware-harness/atomos-hardware-harness",
+        "root@192.0.2.7 /run/atomos-hardware-harness/atomos-hardware-harness --version",
+        "root@192.0.2.7 systemctl show --property=User,UID atomos-desktop.service",
+    ]
+    .map(str::to_owned)
+    .to_vec();
+    expected.extend(silenced().map(str::to_owned));
+    expected.push(
+        "root@192.0.2.7 systemd-run --quiet --collect --unit=atomos-hardware-harness-tone \
+         --property=Type=exec --property=RuntimeMaxSec=220 --uid=1000 --slice=user-1000.slice \
+         --setenv=XDG_RUNTIME_DIR=/run/user/1000 -- speaker-test --device=pipewire --channels=1 \
+         --rate=48000 --format=S16_LE --test=sine --frequency=1000 --scale=50 --nloops=0"
+            .to_owned(),
+    );
+    expected.extend(listening(None));
+    expected.extend(silenced().map(str::to_owned));
+    expected.push(JOURNAL.to_owned());
+    assert_eq!(asked(&case), expected);
+    // The monitor's samples went to the harness on the connection, and
+    // nowhere else.
+    assert_eq!(
+        std::fs::read_to_string(case.path("heard.1")).expect("heard"),
+        "the monitor's samples"
+    );
+    let rows = case.rows();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0]["record"]["claim"], "tone");
+    assert_eq!(rows[0]["record"]["verdict"], "held");
+    assert_eq!(rows[0]["status"], 0);
+    // The record is the harness's, as the machine's journal holds it.
+    assert_eq!(
+        rows[0]["record"]["evidence"],
+        serde_json::json!(["listening 1 held"])
+    );
+    assert!(errors.contains("tone held: tone-level 349"), "{errors}");
+}
+
+#[test]
+fn a_tone_that_did_not_play_or_could_not_be_listened_to_fails_and_without_a_session_is_unmet() {
+    // The harness heard no tone: failed, as it judged.
+    let case = toned();
+    case.set("tones", "failed");
+    let (status, _, errors) = claimed(&case, "tone", &[]);
+    assert_eq!(status, Some(1), "{errors}");
+    assert_eq!(case.rows()[0]["record"]["verdict"], "failed");
+    assert_eq!(case.rows()[0]["status"], 1);
+    // The session has no default sink: nothing recorded, and the harness
+    // told why -- its record fails with it.
+    let case = toned();
+    case.set("sink", "Translate ID error: '@DEFAULT_AUDIO_SINK@'\n");
+    let (status, _, errors) = claimed(&case, "tone", &[]);
+    assert_eq!(status, Some(1), "{errors}");
+    assert_eq!(case.rows()[0]["record"]["verdict"], "failed");
+    assert_eq!(case.rows()[0]["status"], 1);
+    the_line(
+        &asked(&case),
+        &handed(
+            None,
+            "--unheard 'the session has no default sink: wpctl said \"Translate ID error: \
+             '\\''@DEFAULT_AUDIO_SINK@'\\''\"'",
+        ),
+    );
+    assert!(!case.log().contains("pw-record"), "{}", case.log());
+    // The recorder refused: the harness told its words, the player
+    // stopped.
+    let case = toned();
+    case.set("monitor.status", "1");
+    let (status, _, errors) = claimed(&case, "tone", &[]);
+    assert_eq!(status, Some(1), "{errors}");
+    let asked_of = asked(&case);
+    let unheard = the_line(&asked_of, &handed(None, "--unheard "));
+    assert!(unheard.contains("pw-record said this"), "{unheard}");
+    assert!(
+        asked_of.ends_with(&[
+            silenced()[0].to_owned(),
+            silenced()[1].to_owned(),
+            JOURNAL.to_owned()
+        ]),
+        "{}",
+        case.log()
+    );
+    // The player did not start: the fault, said.
+    let case = toned();
+    case.set("player", "1");
+    let (status, _, errors) = claimed(&case, "tone", &[]);
+    assert_eq!(status, Some(1), "{errors}");
+    assert!(errors.contains("atomos-hardware-harness-tone"), "{errors}");
+    assert_eq!(case.rows(), Vec::<serde_json::Value>::new());
+    // No person's session: unmet, nothing played.
+    let case = toned();
+    std::fs::remove_file(case.path("person")).expect("removed");
+    let (status, _, errors) = claimed(&case, "tone", &[]);
+    assert_eq!(status, Some(2), "{errors}");
+    assert_eq!(case.rows()[0]["record"]["verdict"], "unmet");
+    assert!(!case.log().contains("speaker-test"), "{}", case.log());
+    // No harness judged it: the row says no status of one.
+    assert_eq!(case.rows()[0]["status"], serde_json::Value::Null);
+}
+
+#[test]
+fn a_player_that_ended_or_a_step_that_hangs_is_said_by_name_and_the_tone_is_stopped() {
+    // The player ended: the harness told so by name, not only as silence;
+    // nothing recorded.
+    let case = toned();
+    case.set("player.state", "ActiveState=inactive\nSubState=dead\n");
+    let (status, _, errors) = claimed(&case, "tone", &[]);
+    assert_eq!(status, Some(1), "{errors}");
+    the_line(
+        &asked(&case),
+        &handed(
+            None,
+            "--unheard 'the tone'\\''s player is not running: ActiveState=inactive, \
+             SubState=dead'",
+        ),
+    );
+    assert!(!case.log().contains("pw-record"), "{}", case.log());
+    // The recorder hangs, as a sound stack that hangs does: the listening
+    // fails past its step's time, the harness told, and is not asked
+    // again.
+    let case = toned();
+    case.set("monitor.hang", "");
+    let (status, _, errors) = claimed(&case, "tone", &[]);
+    assert_eq!(status, Some(1), "{errors}");
+    let asked_of = asked(&case);
+    let unheard = the_line(&asked_of, &handed(None, "--unheard "));
+    assert!(
+        unheard.contains("ran past its deadline of 20 s"),
+        "{unheard}"
+    );
+    // Recorded once: the one other line naming it is the reason the
+    // harness was told.
+    assert_eq!(
+        asked_of
+            .iter()
+            .filter(|line| line.contains("pw-record") && !line.contains(" --unheard "))
+            .count(),
+        1
+    );
+    assert!(
+        asked_of.ends_with(&[
+            silenced()[0].to_owned(),
+            silenced()[1].to_owned(),
+            JOURNAL.to_owned()
+        ]),
+        "{}",
+        case.log()
+    );
+    // The harness's `tone` ended with another status than its record's --
+    // it could not hand its listening over: the run's fault, no row.
+    let case = toned();
+    case.set("tone.status", "74");
+    let (status, _, errors) = claimed(&case, "tone", &[]);
+    assert_eq!(status, Some(1), "{errors}");
+    assert!(
+        errors.contains("the listening was not handed over"),
+        "{errors}"
+    );
+    assert_eq!(case.rows(), Vec::<serde_json::Value>::new());
+    // The machine lost as the tone is stopped: the run's fault, no row.
+    let case = toned();
+    case.set("silence.lost", "2");
+    let (status, _, errors) = claimed(&case, "tone", &[]);
+    assert_eq!(status, Some(75), "{errors}");
+    assert!(errors.contains("could not be reached"), "{errors}");
+    assert_eq!(case.rows(), Vec::<serde_json::Value>::new());
+}
+
+/// The suspend claim's record of `cycles` cycles, `verdict`, as the
+/// harness writes it after each wake's listening was folded in.
+fn suspend_record(verdict: &str, cycles: u32) -> String {
+    format!(
+        "{{\"claim\":\"suspend\",\"requirements\":[\"R22.55\",\"0263\",\"M22.400\",\
+         \"D-20261224-0540\"],\"verdict\":\"{verdict}\",\"measures\":[{{\"name\":\"cycles\",\
+         \"value\":{cycles},\"unit\":\"count\"}},{{\"name\":\"tone-played\",\"value\":1,\
+         \"unit\":\"count\"}}],\"evidence\":[\"cycle 1: asleep 10000 ms\",\"cycle 1: the tone: \
+         listening 2 held\"]}}\n"
+    )
+}
+
+/// The word that lets a held wake go on, as the machine is asked it.
+const LET_GO: &str = "root@192.0.2.7 systemctl kill --kill-whom=main --signal=SIGUSR1 atomos-hardware-harness-suspend";
+
+#[test]
+fn each_wake_the_harness_holds_is_listened_to_handed_over_and_let_go_once() {
+    let case = toned();
+    case.set("record", &suspend_record("held", 2));
+    // The wake after the first cycle is seen held twice: listened to and
+    // let go once.
+    case.set("states", "awake0 awake1 awake1 awake2 exited");
+    let (status, _, errors) = claimed(&case, "suspend", &["--cycles", "2"]);
+    assert_eq!(status, Some(0), "{errors}");
+    let asked = asked(&case);
+    the_line(
+        &asked,
+        "root@192.0.2.7 systemd-run --quiet --unit=atomos-hardware-harness-suspend \
+         --property=RemainAfterExit=yes \
+         --property=StandardOutput=file:/run/atomos-hardware-harness/suspend.out \
+         --property=StandardError=file:/run/atomos-hardware-harness/suspend.err \
+         --property=NotifyAccess=main /run/atomos-hardware-harness/atomos-hardware-harness \
+         suspend --tone --cycles 2",
+    );
+    assert_eq!(asked.iter().filter(|line| *line == LET_GO).count(), 3);
+    // Before the first sleep and after each wake: three listenings, each
+    // handed over to its wake before that wake is let go.
+    let let_go: Vec<usize> = asked
+        .iter()
+        .enumerate()
+        .filter(|(_, line)| *line == LET_GO)
+        .map(|(at, _)| at)
+        .collect();
+    for wake in 0..3_u32 {
+        let words = &listening(Some(wake))[4];
+        let at = asked.iter().position(|line| line == words);
+        assert!(at.is_some(), "{words}: {asked:?}");
+        assert_eq!(asked.iter().filter(|line| *line == words).count(), 1);
+        let previous = wake.checked_sub(1).map(|wake| let_go[wake as usize]);
+        assert!(
+            at > previous && at < Some(let_go[wake as usize]),
+            "{wake}: {asked:?}"
+        );
+    }
+    // The tone stopped once the claim's unit ended.
+    assert!(
+        asked.ends_with(&[
+            silenced()[0].to_owned(),
+            silenced()[1].to_owned(),
+            JOURNAL.to_owned()
+        ]),
+        "{asked:?}"
+    );
+    // The record is the harness's, the listenings folded in by it: the
+    // driver adds nothing, so the machine's journal and the trend hold
+    // the same.
+    let rows = case.rows();
+    let written: serde_json::Value =
+        serde_json::from_str(suspend_record("held", 2).trim_end()).expect("a record");
+    assert_eq!(rows[0]["record"], written);
+    assert_eq!(rows[0]["status"], 0);
+}
+
+/// The breakers: a suspend the harness failed is the run's failure; a wake
+/// with nothing to record is told to the harness; a wake not let go
+/// because the harness went on by itself, lost or another host key are
+/// each the run's as the driver's own runs have them.
+#[test]
+fn a_wake_with_nothing_heard_is_handed_over_as_such_and_the_harness_s_failure_kept() {
+    let case = toned();
+    case.set("record", &suspend_record("failed", 2));
+    case.set("states", "awake0 awake1 awake2 exited");
+    case.set("exit", "1");
+    let (status, _, errors) = claimed(&case, "suspend", &["--cycles", "2"]);
+    assert_eq!(status, Some(1), "{errors}");
+    let row = &case.rows()[0];
+    assert_eq!(row["record"]["verdict"], "failed");
+    assert_eq!(row["status"], 1);
+    // No default sink: each wake's harness told why, at that wake, and
+    // let go.
+    let case = toned();
+    case.set("record", &suspend_record("held", 1));
+    case.set("states", "awake0 awake1 exited");
+    case.set("sink", "Translate ID error\n");
+    let (status, _, errors) = claimed(&case, "suspend", &["--cycles", "1"]);
+    assert_eq!(status, Some(0), "{errors}");
+    let asked_of = asked(&case);
+    for wake in [0, 1] {
+        the_line(
+            &asked_of,
+            &handed(
+                Some(wake),
+                "--unheard 'the session has no default sink: wpctl said \"Translate ID \
+                 error\"'",
+            ),
+        );
+    }
+    assert_eq!(asked_of.iter().filter(|line| *line == LET_GO).count(), 2);
+    // A word refused -- the harness went on by itself and ended -- is no
+    // fault.
+    let case = toned();
+    case.set("record", &suspend_record("held", 1));
+    case.set("states", "awake0 awake1 exited");
+    case.set("kill", "1");
+    let (status, _, errors) = claimed(&case, "suspend", &["--cycles", "1"]);
+    assert_eq!(status, Some(0), "{errors}");
+    assert_eq!(case.rows()[0]["record"]["verdict"], "held");
+    // Another host key as a wake is listened to: not the machine; the tone
+    // is stopped all the same, and nothing is kept.
+    let case = toned();
+    case.set("record", &suspend_record("held", 1));
+    case.set("states", "awake0 exited");
+    case.set("sink.key", "1");
+    let (status, _, errors) = claimed(&case, "suspend", &["--cycles", "1"]);
+    assert_eq!(status, Some(1), "{errors}");
+    assert!(
+        errors.contains("answered with a host key other than"),
+        "{errors}"
+    );
+    assert!(
+        asked(&case).contains(&silenced()[1].to_owned()),
+        "{}",
+        case.log()
+    );
+    assert_eq!(case.rows(), Vec::<serde_json::Value>::new());
+    // The machine lost as the tone is stopped after the run: its fault.
+    let case = toned();
+    case.set("record", &suspend_record("held", 1));
+    case.set("states", "awake0 exited");
+    case.set("silence.lost", "2");
+    let (status, _, errors) = claimed(&case, "suspend", &["--cycles", "1"]);
+    assert_eq!(status, Some(75), "{errors}");
+    assert_eq!(case.rows(), Vec::<serde_json::Value>::new());
+    // A machine lost as a wake is listened to: listened to, handed over
+    // and let go at the next look.
+    let case = toned();
+    case.set("record", &suspend_record("held", 1));
+    case.set("states", "awake0 awake0 exited");
+    case.set("sink.lost", "1");
+    let (status, _, errors) = claimed(&case, "suspend", &["--cycles", "1"]);
+    assert_eq!(status, Some(0), "{errors}");
+    let asked_of = asked(&case);
+    assert_eq!(asked_of.iter().filter(|line| *line == LET_GO).count(), 1);
+    the_line(&asked_of, &listening(Some(0))[4]);
+    // The harness could not hand a listening over: the run's fault, its
+    // unit stopped, the tone stopped, nothing kept.
+    let case = toned();
+    case.set("record", &suspend_record("held", 1));
+    case.set("states", "awake0 exited");
+    case.set("tone.status", "74");
+    let (status, _, errors) = claimed(&case, "suspend", &["--cycles", "1"]);
+    assert_eq!(status, Some(1), "{errors}");
+    assert!(
+        errors.contains("the listening was not handed over"),
+        "{errors}"
+    );
+    assert!(
+        asked(&case).contains(&silenced()[1].to_owned()),
+        "{}",
+        case.log()
+    );
+    assert_eq!(case.rows(), Vec::<serde_json::Value>::new());
+}
+
+/// The let-go word lost is sent again at the next look, a look that holds
+/// no wake is passed over, and a word that meets another host key is the
+/// run's fault; the harness's `tone` that answers no record, or another
+/// status than its record's, is refused, nothing kept.
+#[test]
+fn a_lost_let_go_is_sent_again_and_the_harness_s_answer_is_held_to_its_record() {
+    let case = toned();
+    case.set("record", &suspend_record("held", 1));
+    case.set("states", "running awake0 awake0 exited");
+    case.set("kill", "255");
+    let (status, _, errors) = claimed(&case, "suspend", &["--cycles", "1"]);
+    assert_eq!(status, Some(0), "{errors}");
+    let asked_of = asked(&case);
+    assert_eq!(asked_of.iter().filter(|line| *line == LET_GO).count(), 2);
+    the_line(&asked_of, &listening(Some(0))[4]);
+    let case = toned();
+    case.set("record", &suspend_record("held", 1));
+    case.set("states", "awake0 exited");
+    case.set("kill.key", "");
+    let (status, _, errors) = claimed(&case, "suspend", &["--cycles", "1"]);
+    assert_eq!(status, Some(1), "{errors}");
+    assert!(
+        errors.contains("answered with a host key other than"),
+        "{errors}"
+    );
+    assert_eq!(case.rows(), Vec::<serde_json::Value>::new());
+    // No record: said with what the harness said.
+    let case = toned();
+    case.set("tone.said", "nonsense\n");
+    let (status, _, errors) = claimed(&case, "tone", &[]);
+    assert_eq!(status, Some(1), "{errors}");
+    assert!(errors.contains("tone said no record (status 0"), "{errors}");
+    assert_eq!(case.rows(), Vec::<serde_json::Value>::new());
+    // A held record that ended 1: the harness's status is held to it.
+    let case = toned();
+    case.set(
+        "tone.said",
+        "{\"claim\":\"tone\",\"requirements\":[\"M22.400\"],\"verdict\":\"held\",\
+         \"measures\":[],\"evidence\":[\"heard\"]}\n",
+    );
+    case.set("tone.said.status", "1");
+    let (status, _, errors) = claimed(&case, "tone", &[]);
+    assert_eq!(status, Some(1), "{errors}");
+    assert!(errors.contains("with status 1"), "{errors}");
     assert_eq!(case.rows(), Vec::<serde_json::Value>::new());
 }

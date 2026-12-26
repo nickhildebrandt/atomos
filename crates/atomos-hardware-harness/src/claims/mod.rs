@@ -20,6 +20,7 @@ pub mod sound;
 pub mod surface;
 pub mod suspend;
 pub mod thermal;
+pub mod tone;
 pub mod wifi;
 
 use crate::command::{Claim, Settings};
@@ -148,6 +149,7 @@ mod tests {
             cycles: Some(1),
             seconds: Some(1),
             samples: Some(1),
+            tone: false,
         };
         for claim in Claim::ALL {
             let record = run(claim, &machine, &settings);

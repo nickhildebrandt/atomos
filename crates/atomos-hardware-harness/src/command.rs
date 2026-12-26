@@ -4,10 +4,16 @@
 //! takes (decision 0263).
 //!
 //! `atomos-hardware-harness <claim> [--cycles <n>] [--seconds <n>]
-//! [--samples <n>] [--root <directory>]`, or `capture <topic>` in place of
+//! [--samples <n>] [--root <directory>]`, `suspend` with `--tone` besides,
+//! or `capture <topic>` in place of
 //! the claim (decision 0263's capture, [`crate::capture`]) -- `capture
 //! frames` alone with `--samples` and `--cycles`, the numbers of the claims
-//! it runs: the claim's record is said to the journal and written to
+//! it runs -- or `tone --sink <name> --volume <words>`, the tone the
+//! controller listened to judged ([`crate::claims::tone`]), its monitor's
+//! samples on standard input, or `tone --unheard <why>` where the controller
+//! had nothing to listen to; `tone --wake <n>` besides hands the record over
+//! to the `suspend --tone` that holds wake `n`
+//! ([`crate::claims::tone::handed`]): the claim's record is said to the journal and written to
 //! standard output as one JSON line, and the program ends with the
 //! record's status ([`crate::record::status`]), or 2 where the command
 //! line does not read. `--root` asks the machine whose files are under the
@@ -191,6 +197,10 @@ pub struct Settings {
     pub seconds: Option<u32>,
     /// How many samples to take: injected inputs, or an animation's runs.
     pub samples: Option<u32>,
+    /// `suspend`'s `--tone`: each wake held until the controller has
+    /// checked the tone in the person's session
+    /// ([`crate::hold::Hold`]).
+    pub tone: bool,
 }
 
 /// What the command line asks.
@@ -216,8 +226,36 @@ pub enum Asked {
         /// The root the machine's files are under, where one was given.
         root: Option<PathBuf>,
     },
+    /// The tone the controller listened to, judged on the machine under
+    /// `root` -- `/` where none is given ([`crate::claims::tone`]).
+    Tone {
+        /// What the controller found to judge.
+        listening: Listening,
+        /// The wake of a `suspend --tone` the record is handed over to --
+        /// 0 before the first sleep -- where it is one's
+        /// ([`crate::claims::tone::handed`]).
+        wake: Option<u32>,
+        /// The root the machine's files are under, where one was given.
+        root: Option<PathBuf>,
+    },
     /// The claims and the captures, a line each.
     List,
+}
+
+/// What the controller found to judge of the tone.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Listening {
+    /// The default sink's monitor was recorded: the sink's name and what
+    /// `wpctl get-volume` said of it; the samples come on standard input.
+    Recorded {
+        /// The default sink, by its name.
+        sink: String,
+        /// What `wpctl get-volume` said of it.
+        volume: String,
+    },
+    /// Nothing was there to record, and why: the player did not run, the
+    /// session has no default sink, the recording overran its bound.
+    Unheard(String),
 }
 
 /// Why a command line does not read.
@@ -248,8 +286,37 @@ pub enum Error {
         option: &'static str,
     },
     /// An option is not one the program takes.
-    #[error("{0} is no option of the program (--cycles, --seconds, --samples, --root)")]
+    #[error(
+        "{0} is no option of the program (--cycles, --seconds, --samples, --root; --tone of suspend; --sink, --volume, --unheard and --wake of tone)"
+    )]
     Option(String),
+    /// `--tone` given to what is not `suspend`: only its wakes are held.
+    #[error("{0} takes no --tone: suspend's wakes alone are held for the tone")]
+    Unheld(&'static str),
+    /// A text option given no text.
+    #[error("{0} takes a text")]
+    Text(&'static str),
+    /// `tone` without what the controller listened to.
+    #[error(
+        "tone takes --sink and --volume, what the controller found of the default sink, or --unheard and why it found nothing"
+    )]
+    Unlistened,
+    /// `tone` given both what was recorded and why nothing was.
+    #[error("tone takes --unheard or --sink and --volume, never both")]
+    Both,
+    /// `--sink`, `--volume`, `--unheard` or `--wake` given to what is not
+    /// `tone`.
+    #[error("{0} is tone's alone")]
+    Untoned(&'static str),
+    /// A claim's option given to `tone`: a number, or `--tone`.
+    #[error("tone takes no {0}: only --sink, --volume, --unheard, --wake and --root")]
+    Toned(&'static str),
+    /// `--wake` given no wake's number: 0, before the first sleep, up to
+    /// the most cycles a run takes.
+    #[error(
+        "--wake takes a wake's number, 0 before the first sleep up to {MOST_CYCLES}, and was given {0:?}"
+    )]
+    Wake(Option<String>),
     /// An option was given no value, or one that is no positive integer up
     /// to its most.
     #[error("{option} takes a positive integer up to {most}, and was given {given:?}")]
@@ -292,6 +359,8 @@ pub enum Error {
 pub fn read(words: &[String]) -> Result<Asked, Error> {
     let mut claim: Option<Claim> = None;
     let mut topic: Option<Topic> = None;
+    let mut toned = false;
+    let mut tone = Toning::default();
     let mut settings = Settings::default();
     let mut root: Option<PathBuf> = None;
     let mut words = words.iter();
@@ -304,16 +373,30 @@ pub fn read(words: &[String]) -> Result<Asked, Error> {
                 }
                 continue;
             }
+            "--tone" => {
+                if std::mem::replace(&mut settings.tone, true) {
+                    return Err(Error::Twice(word.clone()));
+                }
+                continue;
+            }
+            option @ ("--sink" | "--volume" | "--unheard" | "--wake") => {
+                tone.take(option, words.next())?;
+                continue;
+            }
             "--cycles" => (&mut settings.cycles, MOST_CYCLES),
             "--seconds" => (&mut settings.seconds, MOST_SECONDS),
             "--samples" => (&mut settings.samples, MOST_SAMPLES),
-            "list" if claim.is_none() && topic.is_none() => return Ok(Asked::List),
+            "list" if claim.is_none() && topic.is_none() && !toned => return Ok(Asked::List),
             option if option.starts_with('-') => return Err(Error::Option(option.to_owned())),
-            other if claim.is_some() || topic.is_some() => {
+            other if claim.is_some() || topic.is_some() || toned => {
                 return Err(Error::Second(other.to_owned()));
             }
             "capture" => {
                 topic = Some(words.next().ok_or(Error::NoTopic)?.parse()?);
+                continue;
+            }
+            "tone" => {
+                toned = true;
                 continue;
             }
             other => {
@@ -334,27 +417,50 @@ pub fn read(words: &[String]) -> Result<Asked, Error> {
             return Err(Error::Twice(word.clone()));
         }
     }
-    if let Some(topic) = topic {
-        let frames = topic == Topic::Frames;
-        for (option, given, taken) in [
-            ("--cycles", settings.cycles, frames),
-            ("--seconds", settings.seconds, false),
-            ("--samples", settings.samples, frames),
-        ] {
-            if given.is_some() && !taken {
-                return Err(Error::Untaken {
-                    topic: topic.word(),
-                    option,
-                });
-            }
-        }
-        return Ok(Asked::Capture {
-            topic,
-            settings,
-            root,
-        });
+    if toned {
+        return toned_by(settings, tone, root);
     }
-    let claim = claim.ok_or(Error::Nothing)?;
+    if let Some(option) = tone.first() {
+        return Err(Error::Untoned(option));
+    }
+    match topic {
+        Some(topic) => captured(topic, settings, root),
+        None => claimed(claim.ok_or(Error::Nothing)?, settings, root),
+    }
+}
+
+/// A capture of `topic`'s command line read: no `--tone`, and only the
+/// numbers its claims take.
+fn captured(topic: Topic, settings: Settings, root: Option<PathBuf>) -> Result<Asked, Error> {
+    if settings.tone {
+        return Err(Error::Unheld("capture"));
+    }
+    let frames = topic == Topic::Frames;
+    for (option, given, taken) in [
+        ("--cycles", settings.cycles, frames),
+        ("--seconds", settings.seconds, false),
+        ("--samples", settings.samples, frames),
+    ] {
+        if given.is_some() && !taken {
+            return Err(Error::Untaken {
+                topic: topic.word(),
+                option,
+            });
+        }
+    }
+    Ok(Asked::Capture {
+        topic,
+        settings,
+        root,
+    })
+}
+
+/// `claim`'s command line read: `--tone` of `suspend` alone, and a sleep
+/// its alarm can be trusted to wake.
+fn claimed(claim: Claim, settings: Settings, root: Option<PathBuf>) -> Result<Asked, Error> {
+    if settings.tone && claim != Claim::Suspend {
+        return Err(Error::Unheld(claim.word()));
+    }
     match (claim, settings.seconds) {
         (Claim::Suspend, Some(given)) if given < LEAST_SLEEP => Err(Error::Short {
             claim: claim.word(),
@@ -369,8 +475,86 @@ pub fn read(words: &[String]) -> Result<Asked, Error> {
     }
 }
 
+/// `tone`'s options as the command line gives them.
+#[derive(Debug, Default)]
+struct Toning {
+    /// `--sink`.
+    sink: Option<String>,
+    /// `--volume`.
+    volume: Option<String>,
+    /// `--unheard`.
+    unheard: Option<String>,
+    /// `--wake`.
+    wake: Option<u32>,
+}
+
+impl Toning {
+    /// `option`, one of `tone`'s, taken with what followed it.
+    fn take(&mut self, option: &str, given: Option<&String>) -> Result<(), Error> {
+        let (slot, name) = match option {
+            "--wake" => {
+                let wake = given
+                    .and_then(|text| text.parse::<u32>().ok())
+                    .filter(|wake| *wake <= MOST_CYCLES)
+                    .ok_or_else(|| Error::Wake(given.cloned()))?;
+                return match self.wake.replace(wake) {
+                    Some(_) => Err(Error::Twice(option.to_owned())),
+                    None => Ok(()),
+                };
+            }
+            "--sink" => (&mut self.sink, "--sink"),
+            "--volume" => (&mut self.volume, "--volume"),
+            _ => (&mut self.unheard, "--unheard"),
+        };
+        let text = given.ok_or(Error::Text(name))?;
+        match slot.replace(text.clone()) {
+            Some(_) => Err(Error::Twice(name.to_owned())),
+            None => Ok(()),
+        }
+    }
+
+    /// The first of `tone`'s options given, where any was.
+    fn first(&self) -> Option<&'static str> {
+        [
+            ("--sink", self.sink.is_some()),
+            ("--volume", self.volume.is_some()),
+            ("--unheard", self.unheard.is_some()),
+            ("--wake", self.wake.is_some()),
+        ]
+        .into_iter()
+        .find_map(|(option, given)| given.then_some(option))
+    }
+}
+
+/// `tone`'s command line read: the sink and its volume both given, or why
+/// nothing was heard, never both, and nothing of a claim's -- no number,
+/// no `--tone`.
+fn toned_by(settings: Settings, tone: Toning, root: Option<PathBuf>) -> Result<Asked, Error> {
+    for (option, given) in [
+        ("--cycles", settings.cycles.is_some()),
+        ("--seconds", settings.seconds.is_some()),
+        ("--samples", settings.samples.is_some()),
+        ("--tone", settings.tone),
+    ] {
+        if given {
+            return Err(Error::Toned(option));
+        }
+    }
+    let listening = match (tone.sink, tone.volume, tone.unheard) {
+        (Some(sink), Some(volume), None) => Listening::Recorded { sink, volume },
+        (None, None, Some(why)) => Listening::Unheard(why),
+        (_, _, Some(_)) => return Err(Error::Both),
+        _ => return Err(Error::Unlistened),
+    };
+    Ok(Asked::Tone {
+        listening,
+        wake: tone.wake,
+        root,
+    })
+}
+
 /// Every claim's word, one a line, then every capture's, `capture` and its
-/// topic, written to `output`, as `list` asks.
+/// topic, then `tone`, written to `output`, as `list` asks.
 /// The status the program ends with: 0, or 74 (`EX_IOERR`) where the list
 /// could not be written, said to `errors`.
 pub fn listed(output: &mut impl Write, errors: &mut impl Write) -> u8 {
@@ -382,6 +566,7 @@ pub fn listed(output: &mut impl Write, errors: &mut impl Write) -> u8 {
                 .iter()
                 .try_for_each(|topic| writeln!(output, "capture {}", topic.word()))
         })
+        .and_then(|()| writeln!(output, "{}", crate::claims::tone::CLAIM))
         .and_then(|()| output.flush());
     match written {
         Ok(()) => 0,
@@ -437,7 +622,7 @@ mod tests {
 
     use proptest::prelude::*;
 
-    use super::{Asked, Claim, Error, Settings, answered, listed, read};
+    use super::{Asked, Claim, Error, Listening, Settings, answered, listed, read};
     use crate::record::{Record, Verdict};
 
     fn words(line: &str) -> Vec<String> {
@@ -480,7 +665,8 @@ mod tests {
                 settings: Settings {
                     cycles: Some(10),
                     seconds: None,
-                    samples: Some(300)
+                    samples: Some(300),
+                    tone: false
                 },
                 root: Some(PathBuf::from("/mnt/laptop"))
             })
@@ -538,7 +724,8 @@ mod tests {
                 settings: Settings {
                     cycles: Some(5),
                     seconds: Some(20),
-                    samples: None
+                    samples: None,
+                    tone: false
                 },
                 root: Some(PathBuf::from("/mnt/laptop"))
             })
@@ -553,6 +740,204 @@ mod tests {
                 },
                 root: None
             })
+        );
+    }
+
+    #[test]
+    fn suspend_alone_takes_the_tone_and_tone_takes_what_was_listened_to() {
+        assert_eq!(
+            read(&words("suspend --tone --cycles 2")),
+            Ok(Asked::Claim {
+                claim: Claim::Suspend,
+                settings: Settings {
+                    cycles: Some(2),
+                    tone: true,
+                    ..Settings::default()
+                },
+                root: None
+            })
+        );
+        assert_eq!(
+            read(&words("suspend --tone --tone")),
+            Err(Error::Twice("--tone".to_owned()))
+        );
+        assert_eq!(read(&words("lid --tone")), Err(Error::Unheld("lid")));
+        assert_eq!(
+            read(&words("capture power --tone")),
+            Err(Error::Unheld("capture"))
+        );
+        assert_eq!(
+            Error::Unheld("lid").to_string(),
+            "lid takes no --tone: suspend's wakes alone are held for the tone"
+        );
+        let toned =
+            |line: &[&str]| read(&line.iter().map(|&word| word.to_owned()).collect::<Vec<_>>());
+        assert_eq!(
+            toned(&[
+                "tone",
+                "--sink",
+                "alsa_output.pci-0000_00_1f.3.analog-stereo",
+                "--volume",
+                "Volume: 0.40 [MUTED]",
+                "--root",
+                "/mnt/laptop"
+            ]),
+            Ok(Asked::Tone {
+                listening: Listening::Recorded {
+                    sink: "alsa_output.pci-0000_00_1f.3.analog-stereo".to_owned(),
+                    volume: "Volume: 0.40 [MUTED]".to_owned(),
+                },
+                wake: None,
+                root: Some(PathBuf::from("/mnt/laptop"))
+            })
+        );
+        assert_eq!(
+            toned(&["tone", "--sink", "speaker"]),
+            Err(Error::Unlistened)
+        );
+        assert_eq!(toned(&["tone", "--wake", "1"]), Err(Error::Unlistened));
+        assert_eq!(toned(&["tone", "--sink"]), Err(Error::Text("--sink")));
+        assert_eq!(
+            toned(&["tone", "--volume", "a", "--volume", "b"]),
+            Err(Error::Twice("--volume".to_owned()))
+        );
+        for (line, option) in [
+            (
+                &["tone", "--sink", "s", "--volume", "v", "--cycles", "2"][..],
+                "--cycles",
+            ),
+            (
+                &["--seconds", "20", "tone", "--sink", "s", "--volume", "v"][..],
+                "--seconds",
+            ),
+            (
+                &["tone", "--samples", "3", "--sink", "s", "--volume", "v"][..],
+                "--samples",
+            ),
+            (
+                &["tone", "--tone", "--sink", "s", "--volume", "v"][..],
+                "--tone",
+            ),
+        ] {
+            assert_eq!(toned(line), Err(Error::Toned(option)), "{line:?}");
+        }
+    }
+
+    /// `tone`'s options are its alone, and it asks no second claim.
+    #[test]
+    fn tone_s_options_are_tone_s_alone() {
+        let toned =
+            |line: &[&str]| read(&line.iter().map(|&word| word.to_owned()).collect::<Vec<_>>());
+        for (line, option) in [
+            (&["suspend", "--sink", "s"][..], "--sink"),
+            (&["capture", "power", "--volume", "v"][..], "--volume"),
+            (&["suspend", "--tone", "--wake", "0"][..], "--wake"),
+            (&["lid", "--unheard", "no sink"][..], "--unheard"),
+        ] {
+            assert_eq!(toned(line), Err(Error::Untoned(option)), "{line:?}");
+        }
+        assert_eq!(
+            toned(&["tone", "suspend"]),
+            Err(Error::Second("suspend".to_owned()))
+        );
+        assert_eq!(
+            toned(&["tone", "list"]),
+            Err(Error::Second("list".to_owned()))
+        );
+        assert_eq!(
+            Error::Unlistened.to_string(),
+            "tone takes --sink and --volume, what the controller found of the default sink, or \
+             --unheard and why it found nothing"
+        );
+        assert_eq!(
+            Error::Toned("--cycles").to_string(),
+            "tone takes no --cycles: only --sink, --volume, --unheard, --wake and --root"
+        );
+        assert_eq!(
+            Error::Untoned("--sink").to_string(),
+            "--sink is tone's alone"
+        );
+    }
+
+    /// The controller hands a held wake its listening, or why it had none
+    /// to make: `tone --wake <n>` with `--sink` and `--volume`, or with
+    /// `--unheard <why>`; wake 0 is the one before the first sleep.
+    #[test]
+    fn tone_hands_a_held_wake_its_listening_or_why_there_was_none() {
+        let toned =
+            |line: &[&str]| read(&line.iter().map(|&word| word.to_owned()).collect::<Vec<_>>());
+        assert_eq!(
+            toned(&["tone", "--wake", "0", "--sink", "s", "--volume", "v"]),
+            Ok(Asked::Tone {
+                listening: Listening::Recorded {
+                    sink: "s".to_owned(),
+                    volume: "v".to_owned(),
+                },
+                wake: Some(0),
+                root: None
+            })
+        );
+        assert_eq!(
+            toned(&[
+                "tone",
+                "--unheard",
+                "the player was not running: failed",
+                "--wake",
+                "10000"
+            ]),
+            Ok(Asked::Tone {
+                listening: Listening::Unheard("the player was not running: failed".to_owned()),
+                wake: Some(10_000),
+                root: None
+            })
+        );
+        assert_eq!(
+            toned(&["tone", "--unheard", "no sink"]),
+            Ok(Asked::Tone {
+                listening: Listening::Unheard("no sink".to_owned()),
+                wake: None,
+                root: None
+            })
+        );
+        assert_eq!(
+            toned(&["tone", "--unheard", "x", "--sink", "s", "--volume", "v"]),
+            Err(Error::Both)
+        );
+        assert_eq!(
+            toned(&["tone", "--unheard", "x", "--sink", "s"]),
+            Err(Error::Both)
+        );
+        assert_eq!(toned(&["tone", "--unheard"]), Err(Error::Text("--unheard")));
+        assert_eq!(
+            toned(&["tone", "--unheard", "x", "--unheard", "y"]),
+            Err(Error::Twice("--unheard".to_owned()))
+        );
+        assert_eq!(
+            toned(&["tone", "--unheard", "x", "--wake", "1", "--wake", "2"]),
+            Err(Error::Twice("--wake".to_owned()))
+        );
+        for (given, said) in [
+            (None, None),
+            (Some("10001"), Some("10001")),
+            (Some("-1"), Some("-1")),
+            (Some("one"), Some("one")),
+        ] {
+            let mut line = vec!["tone", "--unheard", "x", "--wake"];
+            line.extend(given);
+            assert_eq!(
+                toned(&line),
+                Err(Error::Wake(said.map(str::to_owned))),
+                "{line:?}"
+            );
+        }
+        assert_eq!(
+            Error::Wake(Some("one".to_owned())).to_string(),
+            "--wake takes a wake's number, 0 before the first sleep up to 10000, and was given \
+             Some(\"one\")"
+        );
+        assert_eq!(
+            Error::Both.to_string(),
+            "tone takes --unheard or --sink and --volume, never both"
         );
     }
 
@@ -719,7 +1104,7 @@ mod tests {
     }
 
     #[test]
-    fn the_list_is_every_claim_s_word_a_line_then_every_capture() {
+    fn the_list_is_every_claim_s_word_a_line_then_every_capture_then_tone() {
         let mut output = Vec::new();
         let mut errors = Vec::new();
         assert_eq!(listed(&mut output, &mut errors), 0);
@@ -732,6 +1117,7 @@ mod tests {
             expected.push_str(topic.word());
             expected.push('\n');
         }
+        expected.push_str("tone\n");
         assert_eq!(String::from_utf8_lossy(&output), expected);
         assert!(errors.is_empty(), "{}", String::from_utf8_lossy(&errors));
     }

@@ -221,7 +221,10 @@ fn a_playing_stream_plays_on_after_each_of_a_hundred_wakes() {
     // a hundred times the machine sleeps, as logind puts it to sleep, and
     // is woken over QMP: each time the card's stream runs again -- never
     // left suspended -- its sink runs and carries the tone, and its source
-    // runs again as it is recorded from, at a volume a person hears.
+    // runs again as it is recorded from, at a volume a person hears. First,
+    // the laptop's own words for the tone (roadmap M22.400's laptop part,
+    // the harness's data/tone) are run as `cargo xtask hardware` runs them,
+    // and what they record is judged as the harness judges a wake.
     use crate::acceptance::media::a_desktop_with_a_sound_card;
     use crate::acceptance::sound_continuity::the_tone_plays_on_after_every_wake;
 

@@ -54,6 +54,7 @@ pub mod capture;
 pub mod claims;
 pub mod command;
 pub mod energy;
+pub mod hold;
 pub mod injection;
 pub mod input;
 pub mod interrupts;

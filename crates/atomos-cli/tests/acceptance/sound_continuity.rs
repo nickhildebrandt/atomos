@@ -18,7 +18,7 @@
 //! at its frequency. Every measurement is printed on a line of its own that
 //! starts with [`MEASURED`].
 //!
-//! The tone is one second of [`TONE`] Hz played again and again into
+//! The tone is one second of the harness's 1000 Hz played again and again into
 //! `pw-cat` by a unit of `ada`'s ([`PLAYER`]), a stream with no target of
 //! its own: where it plays is WirePlumber's choice, the default sink.
 
@@ -30,13 +30,14 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
+use atomos_hardware_harness::claims::tone::{self, Heard, LEVEL_LEAST, Stream, Volume};
 use atomos_qemu::machine;
 use atomos_testkit::timeout::Timeout;
 
 use super::alarms::{CALL, Desktop, a_desktop_with};
 use super::desktop::its_hardware;
 use super::media::{
-    CAPTURE, PLAYBACK, RATE, RECORDED, Reading, TONE, heard, samples, the_card_is_the_default,
+    CAPTURE, PLAYBACK, RATE, RECORDED, Reading, heard, samples, the_card_is_the_default,
     the_sound_services_journal, tone_samples, wave_of,
 };
 
@@ -558,10 +559,12 @@ fn a_card_played_through(card: &Uptake) -> Result<(), String> {
 /// What the default sink writes to its card, its monitor, recorded for a
 /// second: the tone at its frequency, `when` said with the measurement.
 fn the_default_sink_carries_the_tone(desktop: &Desktop, when: &str) {
-    let (frequency, level) = the_default_sink_recorded(desktop, when);
+    let carried = the_default_sink_recorded(desktop, when);
     assert!(
-        (frequency - TONE).abs() < TONE / 100.0 && level > 0.05,
-        "{when}, the default sink does not carry the tone: {frequency} Hz at {level}"
+        carried.is_the_tone(),
+        "{when}, the default sink does not carry the tone: {} Hz at {} per mille",
+        carried.hertz(),
+        carried.level
     );
 }
 
@@ -570,7 +573,7 @@ fn the_default_sink_carries_the_tone(desktop: &Desktop, when: &str) {
 /// -- and heard: its frequency and level. A monitor carries what is
 /// written before the sink's volume, so the volume is asked as well: a
 /// sink muted or at none plays nothing a person hears ([`audible`]).
-fn the_default_sink_recorded(desktop: &Desktop, when: &str) -> (f64, f64) {
+fn the_default_sink_recorded(desktop: &Desktop, when: &str) -> Heard {
     let bound = Timeout::Answer.duration().as_secs();
     let said = desktop.as_ada(&format!(
         "sink=$(wpctl inspect @DEFAULT_AUDIO_SINK@ | sed -n 's/.*node.name = \"\\(.*\\)\"/\\1/p')\n\
@@ -580,29 +583,25 @@ fn the_default_sink_recorded(desktop: &Desktop, when: &str) -> (f64, f64) {
          sleep 1; kill -INT $recording; wait $recording || true\n\
          echo \"$sink\"; wpctl get-volume @DEFAULT_AUDIO_SINK@"
     ));
-    let (frequency, level) = heard(&samples(&desktop.read_as_ada("continuity.wav")));
+    let carried = heard(&samples(&desktop.read_as_ada("continuity.wav")));
     let said = said.trim().replace('\n', ", ");
     println!(
-        "{MEASURED} {when}: the default sink {said} carries {frequency:.2} Hz at an RMS of {level:.4}"
+        "{MEASURED} {when}: the default sink {said} carries {} Hz at {} per mille",
+        carried.hertz(),
+        carried.level
     );
     assert!(
         audible(&said),
         "{when}, the default sink plays nothing a person hears: {said}"
     );
-    (frequency, level)
+    carried
 }
 
 /// Whether `wpctl get-volume` said, among `said`, a volume above none and
-/// not muted.
+/// not muted: the harness's judgement of a volume ([`Volume::audible`]),
+/// the laptop's too.
 fn audible(said: &str) -> bool {
-    said.split("Volume: ").nth(1).is_some_and(|volume| {
-        !volume.contains("[MUTED]")
-            && volume
-                .split_whitespace()
-                .next()
-                .and_then(|level| level.trim_end_matches(',').parse::<f64>().ok())
-                .is_some_and(|level| level > 0.0)
-    })
+    Volume::of(said).is_some_and(Volume::audible)
 }
 
 /// The tone plays on through [`WAKES`] sleeps: each time the machine is put
@@ -613,8 +612,11 @@ fn audible(said: &str) -> bool {
 /// the tone, and the card's source, recorded from, runs again -- not left
 /// `SUSPENDED` ([`a_wake_played_on`]). The time from the first look after
 /// the wake -- once the machine answers on SSH -- to the stream running is
-/// said for each, and their spread at the end.
+/// said for each, and their spread at the end. The laptop's own words for
+/// the tone are run first ([`the_laptop_s_words_play_and_are_heard`]), so
+/// that none reaches the laptop untried.
 pub(crate) fn the_tone_plays_on_after_every_wake(desktop: &Desktop) {
+    the_laptop_s_words_play_and_are_heard(desktop);
     the_tone_plays_on(desktop);
     let bound = Timeout::Answer.duration();
     let mut after = Vec::new();
@@ -681,6 +683,90 @@ pub(crate) fn the_tone_plays_on_after_every_wake(desktop: &Desktop) {
     );
 }
 
+/// The words `cargo xtask hardware` runs on the laptop for the tone
+/// (roadmap M22.400's laptop part, decision 0263), exactly as the
+/// harness's `data/tone` holds them ([`tone::words`]), run by root over SSH
+/// as the controller runs them: the player started as `ada`'s transient
+/// unit of the system's service manager, the card's stream waited for, the
+/// default sink inspected, a second of its monitor recorded onto the
+/// connection, its volume asked -- each as `ada` through `systemd-run
+/// --pipe` -- and the player stopped and forgotten. What was recorded is
+/// judged as the harness judges a wake on the laptop ([`tone::judged`]),
+/// against the kernel's state of every card's playback stream: the tone
+/// played, or the test fails with each fault.
+fn the_laptop_s_words_play_and_are_heard(desktop: &Desktop) {
+    the_card_is_the_default(desktop);
+    let uid = desktop.as_root("id -u ada").trim().to_owned();
+    let line = |step: &str, filled: &[(&str, &str)]| {
+        let words = tone::words(step, filled)
+            .unwrap_or_else(|| panic!("{step} is no step of the harness's data/tone"));
+        words
+            .iter()
+            .map(|word| format!("'{}'", word.replace('\'', "'\\''")))
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
+    let person = line("person", &[("uid", &uid)]);
+    let seconds = (Timeout::Answer.duration().as_secs() * 10).to_string();
+    let bound = Timeout::Answer.duration().as_secs();
+    let started = desktop.as_root(&format!(
+        "{}\n\
+         for _ in $(seq {}); do grep -q 'state: RUNNING' {PLAYBACK} && break; sleep 0.1; done\n\
+         {}\n\
+         cat {PLAYBACK}",
+        line("player", &[("uid", &uid), ("seconds", &seconds)]),
+        bound * 10,
+        line("playing", &[]),
+    ));
+    let inspected = desktop.as_root(&format!("{person} {}", line("inspect", &[])));
+    let sink = inspected
+        .lines()
+        .find_map(|said| {
+            let (_, name) = said.split_once("node.name = \"")?;
+            name.strip_suffix('"')
+        })
+        .unwrap_or_else(|| panic!("wpctl names no default sink:\n{inspected}"))
+        .to_owned();
+    let recorded =
+        desktop.bytes_as_root(&format!("{person} {}", line("record", &[("sink", &sink)])));
+    let volume = desktop.as_root(&format!("{person} {}", line("volume", &[])));
+    let statuses = desktop.as_root(
+        "for status in /proc/asound/card*/pcm*p/sub*/status; do echo \"== $status\"; \
+         cat \"$status\"; done",
+    );
+    desktop.as_root(&format!(
+        "{} && {{ {} || true; }}",
+        line("silenced", &[]),
+        line("forgotten", &[])
+    ));
+    let streams: Vec<Stream> = statuses
+        .split("== ")
+        .filter_map(|said| {
+            let (path, status) = said.split_once('\n')?;
+            Some(Stream {
+                path: path.to_owned(),
+                state: tone::state(status).unwrap_or("unread").to_owned(),
+            })
+        })
+        .collect();
+    let judged = tone::judged(
+        &tone::Listened {
+            sink,
+            volume: volume.trim().to_owned(),
+            samples: tone::little_endian(&recorded),
+        },
+        &streams,
+    );
+    println!("{MEASURED} the laptop's words: {}\n{started}", judged.said);
+    assert!(
+        judged.faults.is_empty(),
+        "the laptop's words for the tone did not play it: {}\n{}\n{started}\n{}",
+        judged.faults.join("; "),
+        judged.said,
+        the_sound_services_journal(desktop)
+    );
+}
+
 /// What one wake left: the kernel's state of the card's playback stream
 /// and the sink's node's, the seconds from the first look to the stream
 /// running, the frequency and level of what the sink wrote, and the
@@ -697,8 +783,8 @@ pub(crate) struct Wake {
     /// Whether its pointer moved from that reading to one a reading's
     /// interval later, in the same run.
     moved: bool,
-    /// The frequency the sink's monitor carried, and its level.
-    heard: (f64, f64),
+    /// What the sink's monitor carried.
+    heard: Heard,
     /// The kernel's state of the card's capture stream, recorded from.
     capture: String,
     /// PipeWire's state of the default source's node then.
@@ -711,7 +797,7 @@ pub(crate) struct Wake {
 
 impl Wake {
     /// What the check after a wake said, `said`, and its recording heard.
-    fn of(said: &str, heard: (f64, f64)) -> Self {
+    fn of(said: &str, heard: Heard) -> Self {
         let word = |prefix: &str| {
             said.lines()
                 .find_map(|line| line.strip_prefix(prefix))
@@ -772,8 +858,8 @@ impl std::fmt::Display for Wake {
     fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(
             out,
-            "the card's stream {} ({}, its pointer {}), its sink's node {}, {:.2} Hz at an RMS \
-             of {:.4} ({}); its capture stream {}, its source's node {}",
+            "the card's stream {} ({}, its pointer {}), its sink's node {}, {} Hz at {} per \
+             mille ({}); its capture stream {}, its source's node {}",
             self.kernel,
             self.running_after.map_or_else(
                 || "not read".to_owned(),
@@ -781,8 +867,8 @@ impl std::fmt::Display for Wake {
             ),
             if self.moved { "moving" } else { "standing" },
             self.node,
-            self.heard.0,
-            self.heard.1,
+            self.heard.hertz(),
+            self.heard.level,
             self.volume,
             self.capture,
             self.source
@@ -794,15 +880,16 @@ impl std::fmt::Display for Wake {
 /// `SUSPENDED`, as the kernel leaves a stream nobody resumed, and its
 /// pointer moving, as one that runs and plays nothing does not -- its sink's
 /// node running, what the sink wrote the tone at its frequency, its
-/// volume above none and not muted ([`audible`]); and
-/// the card's source runs as it is recorded from, its capture stream and
-/// its node alike; or why not.
+/// volume above none and not muted -- the harness's judgement of a wake
+/// ([`tone::faults`]), the laptop's too -- and the card's source runs as it
+/// is recorded from, its capture stream and its node alike; or why not.
 fn a_wake_played_on(wake: &Wake) -> Result<(), String> {
-    if wake.kernel != "RUNNING" {
-        return Err(format!(
-            "the card's stream is {} after the wake: {wake}",
-            wake.kernel
-        ));
+    let card = [Stream {
+        path: "the card's stream".to_owned(),
+        state: wake.kernel.clone(),
+    }];
+    if let Some(fault) = tone::faults(wake.heard, "the card's sink", &wake.volume, &card).first() {
+        return Err(format!("{fault} after the wake: {wake}"));
     }
     if !wake.moved {
         return Err(format!(
@@ -813,17 +900,6 @@ fn a_wake_played_on(wake: &Wake) -> Result<(), String> {
         return Err(format!(
             "the card's sink is {} after the wake: {wake}",
             wake.node
-        ));
-    }
-    let (frequency, level) = wake.heard;
-    if (frequency - TONE).abs() >= TONE / 100.0 || level <= 0.05 {
-        return Err(format!(
-            "the card's sink does not carry the tone after the wake: {wake}"
-        ));
-    }
-    if !audible(&wake.volume) {
-        return Err(format!(
-            "the card's sink plays nothing a person hears after the wake: {wake}"
         ));
     }
     if wake.capture != "RUNNING" || wake.source != "running" {
@@ -997,10 +1073,11 @@ pub(crate) fn the_sound_services_restarted_under_playing_programs_come_back(desk
                 the_sound_services_journal(desktop)
             )
         });
-        let (_, level) = the_default_sink_recorded(desktop, &format!("after {unit} restarted"));
+        let heard = the_default_sink_recorded(desktop, &format!("after {unit} restarted"));
         assert!(
-            level > 0.05,
-            "after {unit} restarted, the default sink writes silence: an RMS of {level}"
+            heard.level > LEVEL_LEAST,
+            "after {unit} restarted, the default sink writes silence: an RMS of {} per mille",
+            heard.level
         );
         if unit == PULSE {
             the_page_reopened(desktop);
@@ -1527,8 +1604,14 @@ mod tests {
     use std::fmt::Write as _;
 
     use super::{
-        Graph, Presence, Restart, Uptake, Wake, a_card_played_through,
+        Graph, Heard, Presence, Restart, Uptake, Wake, a_card_played_through,
         a_card_pulled_out_is_followed, a_wake_played_on, audible, the_tone_plays_on_the_default,
+    };
+
+    /// The tone as a wake's monitor carries it: 1000 Hz at 350 per mille.
+    const TONED: Heard = Heard {
+        millihertz: 1_000_000,
+        level: 350,
     };
 
     /// A `pw-dump` of a graph whose `pw-cat` stream, node 60, is linked to
@@ -1838,7 +1921,13 @@ mod tests {
 
     #[test]
     fn a_wake_played_on_where_the_stream_runs_and_the_sink_carries_the_tone() {
-        let wake = Wake::of(&checked("RUNNING", "running"), (1000.2, 0.35));
+        let wake = Wake::of(
+            &checked("RUNNING", "running"),
+            Heard {
+                millihertz: 1_000_200,
+                level: 350,
+            },
+        );
         assert_eq!(wake.kernel, "RUNNING");
         assert_eq!(wake.node, "running");
         assert!((wake.running_after.expect("read") - 0.2).abs() < 1e-9);
@@ -1846,47 +1935,54 @@ mod tests {
         assert_eq!(
             wake.to_string(),
             "the card's stream RUNNING (0.200 s after the first look, its pointer moving), its \
-             sink's node running, 1000.20 Hz at an RMS of 0.3500 (Volume: 0.40); its capture \
+             sink's node running, 1000.200 Hz at 350 per mille (Volume: 0.40); its capture \
              stream RUNNING, its source's node running"
         );
         // A sink left muted, or at none, with the tone on its monitor:
         // nothing a person hears.
-        for volume in ["Volume: 0.40 [MUTED]", "Volume: 0.00"] {
+        for (volume, why) in [
+            (
+                "Volume: 0.40 [MUTED]",
+                "the card's sink is muted after the wake",
+            ),
+            (
+                "Volume: 0.00",
+                "the card's sink is at volume 0 after the wake",
+            ),
+        ] {
             let unheard = Wake::of(
                 &checked("RUNNING", "running").replace("Volume: 0.40", volume),
-                (1000.0, 0.35),
+                TONED,
             );
-            assert!(
-                a_wake_played_on(&unheard)
-                    .expect_err("unheard")
-                    .contains("plays nothing a person hears"),
-                "{unheard}"
+            assert_eq!(
+                a_wake_played_on(&unheard).expect_err("unheard"),
+                format!("{why}: {unheard}")
             );
         }
         // The breakers: a stream the kernel left suspended, a closed one, a
         // sink suspended, and silence.
-        let suspended = Wake::of(&checked("SUSPENDED", "running"), (1000.0, 0.35));
+        let suspended = Wake::of(&checked("SUSPENDED", "running"), TONED);
         assert_eq!(
             a_wake_played_on(&suspended).expect_err("suspended"),
-            format!("the card's stream is SUSPENDED after the wake: {suspended}")
+            format!("the card's stream is left SUSPENDED after the wake: {suspended}")
         );
         let closed = Wake::of(
             "running 1 woke 0\nstatus  closed\nnode suspended\n",
-            (0.0, 0.0),
+            Heard::NOTHING,
         );
         assert_eq!(closed.kernel, "closed");
         assert!(a_wake_played_on(&closed).is_err());
-        let idle = Wake::of(&checked("RUNNING", "suspended"), (1000.0, 0.35));
+        let idle = Wake::of(&checked("RUNNING", "suspended"), TONED);
         assert!(
             a_wake_played_on(&idle)
                 .expect_err("idle")
                 .contains("sink is suspended")
         );
-        let silent = Wake::of(&checked("RUNNING", "running"), (0.0, 0.0));
+        let silent = Wake::of(&checked("RUNNING", "running"), Heard::NOTHING);
         assert!(
             a_wake_played_on(&silent)
                 .expect_err("silent")
-                .contains("does not carry the tone")
+                .starts_with("the card's sink's monitor does not carry the tone: 0.000 Hz")
         );
         // A stream that runs and plays nothing: its pointer stands, or a
         // new run began between the two readings.
@@ -1894,10 +1990,7 @@ mod tests {
             ("hw_ptr=6496", "hw_ptr=4096"),
             ("512.2 hw_ptr=6496", "512.3 hw_ptr=6496"),
         ] {
-            let standing = Wake::of(
-                &checked("RUNNING", "running").replace(left, from),
-                (1000.0, 0.35),
-            );
+            let standing = Wake::of(&checked("RUNNING", "running").replace(left, from), TONED);
             assert!(!standing.moved);
             assert!(
                 a_wake_played_on(&standing)
@@ -1911,10 +2004,7 @@ mod tests {
             ("capture  state=RUNNING", "capture  state=SUSPENDED"),
             ("source running", "source suspended"),
         ] {
-            let unheard = Wake::of(
-                &checked("RUNNING", "running").replace(left, from),
-                (1000.0, 0.35),
-            );
+            let unheard = Wake::of(&checked("RUNNING", "running").replace(left, from), TONED);
             assert!(
                 a_wake_played_on(&unheard)
                     .expect_err("source suspended")
@@ -1922,7 +2012,7 @@ mod tests {
             );
         }
         // Nothing read is no wake that played on.
-        let unread = Wake::of("", (1000.0, 0.35));
+        let unread = Wake::of("", TONED);
         assert_eq!(
             (unread.kernel.as_str(), unread.running_after),
             ("unread", None)

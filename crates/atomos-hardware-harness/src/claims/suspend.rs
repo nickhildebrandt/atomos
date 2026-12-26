@@ -22,12 +22,27 @@
 //! of it ([`crate::resume`]), read after the cycle's pause to settle, so
 //! that a resume over its bound says which phase grew against the run's
 //! resumes within it; the slowest resume's phases are measured.
+//!
+//! With `--tone` (roadmap M22.400's laptop part, measurement 0363), the
+//! machine is held before its first sleep and after each cycle's pause
+//! until the controller has checked the tone it plays in the person's
+//! session ([`crate::hold`]): the harness says the wake on the service
+//! manager's status line and goes on at the controller's signal, within
+//! [`crate::hold::HELD_MOST`]. The controller hands each listening over,
+//! judged by the harness's own `tone` ([`crate::claims::tone`]), and this
+//! claim folds it into its record ([`crate::claims::tone::folded`]), so
+//! that the machine's journal and the controller's trend say the same; a
+//! wake not held or not handed over fails it, with its reason. Without
+//! `--tone` the record says that M22.400's check was not made, and
+//! `tone-played` keeps the two kinds of run apart.
 
 use std::time::Duration;
 
 use atomos_frametrace::statistics::quantile;
 
+use crate::claims::tone;
 use crate::command::Settings;
+use crate::hold::{self, Controller, Free, Hold, Unholdable};
 use crate::machine::{self, Machine};
 use crate::pace::{Pace, Wall, microseconds};
 use crate::record::{Measure, Record, Unit, Verdict};
@@ -91,9 +106,48 @@ pub fn chosen(offered: &str) -> Option<&str> {
 /// The claim asked of the machine.
 #[must_use]
 pub fn run(machine: &Machine, settings: &Settings) -> Record {
-    resume::recording(machine, |recorder| {
-        measured(machine, settings, &mut Wall, &mut Kernel, recorder)
-    })
+    notified(machine, settings, std::env::var("NOTIFY_SOCKET").ok())
+}
+
+/// The claim asked of the machine, a held wake said on `socket`, the
+/// service manager's notification socket, where it gave one.
+fn notified(machine: &Machine, settings: &Settings, socket: Option<String>) -> Record {
+    if !settings.tone {
+        return resume::recording(machine, |recorder| {
+            measured(
+                machine,
+                settings,
+                &mut Wall,
+                &mut Kernel,
+                &mut Free,
+                recorder,
+            )
+        });
+    }
+    // Asked for before anything starts a thread: the controller's signal
+    // is blocked in every thread from here.
+    match Controller::new(socket, hold::HELD_MOST) {
+        Ok(mut controller) => resume::recording(machine, |recorder| {
+            measured(
+                machine,
+                settings,
+                &mut Wall,
+                &mut Kernel,
+                &mut controller,
+                recorder,
+            )
+        }),
+        Err(why) => resume::recording(machine, |recorder| {
+            measured(
+                machine,
+                settings,
+                &mut Wall,
+                &mut Kernel,
+                &mut Unholdable(atomos_error::said(&why)),
+                recorder,
+            )
+        }),
+    }
 }
 
 /// One cycle measured: its number, its sleep and its resume's phases,
@@ -109,13 +163,15 @@ struct Cycle {
 }
 
 /// The claim asked of `machine`, its time read and its waits made by
-/// `pace`, its sleeps by `sleep` and each resume recorded by `recorder`,
-/// where there is one.
+/// `pace`, its sleeps by `sleep`, the machine held before its first sleep
+/// and each wake after its pause by `hold`, for the tone's listening it
+/// folds in, and each resume recorded by `recorder`, where there is one.
 pub fn measured<R: Recorder>(
     machine: &Machine,
     settings: &Settings,
     pace: &mut impl Pace,
     sleep: &mut impl Sleep,
+    hold: &mut impl Hold,
     mut recorder: Option<&mut R>,
 ) -> Record {
     let cycles = settings.cycles.unwrap_or(CYCLES);
@@ -147,6 +203,9 @@ pub fn measured<R: Recorder>(
         return unmet(record, &atomos_error::said(&error));
     }
     let sessions = session::compositors(machine);
+    // Each wake's listening, where the wakes are held for the tone.
+    let mut heard: Option<Heard> = None;
+    listened(hold, machine, (0, cycles), &mut heard);
     let mut measured = Vec::new();
     // Each failed cycle's faults, and the cycles that failed: a cycle with
     // several faults is one failed cycle.
@@ -195,6 +254,7 @@ pub fn measured<R: Recorder>(
                 .into_iter()
                 .map(|fault| format!("cycle {number}: {fault}")),
         );
+        listened(hold, machine, (number, cycles), &mut heard);
     }
     if let Some(chosen) = before.filter(|chosen| chosen != "s2idle")
         && let Err(error) = machine.write(MEM_SLEEP, &chosen)
@@ -211,7 +271,29 @@ pub fn measured<R: Recorder>(
             "the compositor's processes were {sessions:?} and are {woke:?}"
         ));
     }
-    judged(record, &measured, (cycles, failed), faults)
+    tone::folded(
+        judged(record, &measured, (cycles, failed), faults),
+        heard.as_deref(),
+    )
+}
+
+/// Each held wake's listening, by its wake, or why there was none, said
+/// whole.
+type Heard = Vec<(u32, Result<Record, String>)>;
+
+/// Wake `wake` of `wakes` held by `hold` on `machine`, its listening noted
+/// in `heard`, where the wakes are held for the tone.
+fn listened(
+    hold: &mut impl Hold,
+    machine: &Machine,
+    (wake, wakes): (u32, u32),
+    heard: &mut Option<Heard>,
+) {
+    if let Some(listening) = hold.listened(machine, wake, wakes) {
+        heard
+            .get_or_insert_with(Vec::new)
+            .push((wake, listening.map_err(|why| atomos_error::said(&why))));
+    }
 }
 
 /// Why one cycle was not measured.
@@ -367,8 +449,9 @@ mod tests {
 
     use super::{Kernel, MEM_SLEEP, STATE, Sleep, chosen, measured};
     use crate::command::Settings;
+    use crate::hold::{Free, Hold, Released, Unheard, Unholdable};
     use crate::machine::{self, Machine};
-    use crate::record::{Unit, Verdict};
+    use crate::record::{Measure, Record, Unit, Verdict};
     use crate::resume::recorder::{Instance, Recorder};
     use crate::resume::tests::Tracing;
     use crate::sleep::tests::{Ticking, laid_out};
@@ -471,17 +554,22 @@ mod tests {
             counted,
             refused,
         };
-        asked_with(machine, going, &RefCell::new(Vec::new()), UNRECORDED)
+        asked_with(
+            machine,
+            going,
+            &RefCell::new(Vec::new()),
+            (&mut Free, UNRECORDED),
+        )
     }
 
     /// Two cycles of ten seconds asked of `machine` as `going` says, each
-    /// sleep's alarm and end logged in `sleeps`, each resume recorded by
-    /// `recorder`.
+    /// sleep's alarm and end logged in `sleeps`, each wake held by `hold`
+    /// and each resume recorded by `recorder`.
     fn asked_with<R: Recorder>(
         machine: &Machine,
         going: Going,
         sleeps: &RefCell<Vec<(i64, i64)>>,
-        recorder: Option<&mut R>,
+        (hold, recorder): (&mut impl Hold, Option<&mut R>),
     ) -> crate::record::Record {
         let clock = std::cell::RefCell::new(1_000_700_000_000);
         let mut pace = Shared {
@@ -506,10 +594,11 @@ mod tests {
             &Settings {
                 cycles: Some(2),
                 seconds: Some(10),
-                samples: None,
+                ..Settings::default()
             },
             &mut pace,
             &mut sleep,
+            hold,
             recorder,
         )
     }
@@ -530,7 +619,7 @@ mod tests {
             &machine,
             going,
             &sleeps,
-            Some(&mut Tracing::of(&sleeps, (false, false))),
+            (&mut Free, Some(&mut Tracing::of(&sleeps, (false, false)))),
         );
         assert_eq!(record.verdict, Verdict::Failed);
         let said = record.evidence.join("\n");
@@ -577,7 +666,7 @@ mod tests {
                 &machine,
                 going,
                 &sleeps,
-                Some(&mut Tracing::of(&sleeps, failing)),
+                (&mut Free, Some(&mut Tracing::of(&sleeps, failing))),
             );
             assert_eq!(record.verdict, Verdict::Held, "{record:?}");
             assert!(
@@ -712,6 +801,7 @@ mod tests {
             },
             &mut pace,
             &mut Locking,
+            &mut Free,
             UNRECORDED,
         );
         assert_eq!(record.verdict, Verdict::Failed);
@@ -776,6 +866,7 @@ mod tests {
             },
             &mut pace,
             &mut Unclearing,
+            &mut Free,
             UNRECORDED,
         );
         assert!(
@@ -814,6 +905,7 @@ mod tests {
             },
             &mut pace,
             &mut Crashing,
+            &mut Free,
             UNRECORDED,
         );
         assert_eq!(record.verdict, Verdict::Failed);
@@ -855,6 +947,7 @@ mod tests {
             &Settings::default(),
             &mut crate::pace::Wall,
             &mut Kernel,
+            &mut Free,
             UNRECORDED,
         );
         assert_eq!(record.verdict, Verdict::Unmet);
@@ -891,6 +984,7 @@ mod tests {
             },
             &mut pace,
             &mut Replacing,
+            &mut Free,
             UNRECORDED,
         );
         assert_eq!(record.verdict, Verdict::Failed);
@@ -902,6 +996,204 @@ mod tests {
             "{:?}",
             record.evidence
         );
+    }
+
+    /// A hold of the test's own: each wake it was asked to hold, the wake
+    /// it lets go without the word, and the tone's level at every other.
+    struct Holding {
+        held: Vec<(u32, u32)>,
+        unanswered: Option<u32>,
+        level: i64,
+    }
+
+    impl Hold for Holding {
+        fn listened(
+            &mut self,
+            _machine: &Machine,
+            wake: u32,
+            wakes: u32,
+        ) -> Option<Result<Record, Unheard>> {
+            self.held.push((wake, wakes));
+            if self.unanswered == Some(wake) {
+                return Some(Err(Unheard::Unheld(Released::Unanswered(
+                    crate::hold::HELD_MOST,
+                ))));
+            }
+            let mut tone = crate::claims::tone::unheard(&format!("wake {wake} heard"));
+            tone.verdict = if self.level > 50 {
+                Verdict::Held
+            } else {
+                Verdict::Failed
+            };
+            tone.measures = vec![
+                Measure::new("tone-level", self.level - i64::from(wake), Unit::PerMille),
+                Measure::new("tone-deviation", i64::from(wake), Unit::PerMille),
+            ];
+            Some(Ok(tone))
+        }
+    }
+
+    fn holding(unanswered: Option<u32>, level: i64) -> Holding {
+        Holding {
+            held: Vec::new(),
+            unanswered,
+            level,
+        }
+    }
+
+    fn going() -> Going {
+        Going {
+            resume_ms: 420,
+            first_resume_ms: None,
+            hardware_per_mille: 980,
+            counted: true,
+            refused: false,
+        }
+    }
+
+    fn measure(record: &Record, name: &str) -> Option<i64> {
+        record
+            .measures
+            .iter()
+            .find(|measure| measure.name == name)
+            .map(|measure| measure.value)
+    }
+
+    /// The machine is held before its first sleep and after each cycle --
+    /// the sleep's own judgement made first -- and each listening handed
+    /// over is folded into the record, which holds where the tone played on
+    /// at every wake.
+    #[test]
+    fn each_wake_is_held_and_its_listening_folded_into_the_record() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let machine = machine(directory.path(), "[s2idle]\n");
+        let mut hold = holding(None, 353);
+        let record = asked_with(
+            &machine,
+            going(),
+            &RefCell::new(Vec::new()),
+            (&mut hold, UNRECORDED),
+        );
+        assert_eq!(hold.held, [(0, 2), (1, 2), (2, 2)]);
+        assert_eq!(record.verdict, Verdict::Held, "{record:?}");
+        assert_eq!(measure(&record, "tone-played"), Some(1));
+        assert_eq!(measure(&record, "tone-level-least"), Some(351));
+        assert_eq!(measure(&record, "tone-deviation-most"), Some(2));
+        assert_eq!(measure(&record, "tone-listenings-failed"), Some(0));
+        assert!(record.requirements.iter().any(|id| id == "M22.400"));
+        let at = |line: &str| record.evidence.iter().position(|said| said == line);
+        let cycle = |number: u32| {
+            record
+                .evidence
+                .iter()
+                .position(|line| line.starts_with(&format!("cycle {number}: asleep")))
+        };
+        assert!(at("before the first sleep: the tone: wake 0 heard").is_some());
+        assert!(
+            at("cycle 2: the tone: wake 2 heard") > cycle(2),
+            "{:?}",
+            record.evidence
+        );
+    }
+
+    /// The breakers: a wake whose tone did not play on, one the bound let go
+    /// without the word, and wakes that could not be held at all each fail
+    /// a record whose sleeps held, with the reason.
+    #[test]
+    fn a_wake_that_did_not_play_on_or_was_not_held_fails_the_record_with_its_reason() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let machine = machine(directory.path(), "[s2idle]\n");
+        let mut silent = holding(None, 0);
+        let record = asked_with(
+            &machine,
+            going(),
+            &RefCell::new(Vec::new()),
+            (&mut silent, UNRECORDED),
+        );
+        assert_eq!(record.verdict, Verdict::Failed);
+        assert_eq!(measure(&record, "tone-listenings-failed"), Some(3));
+        let mut unanswered = holding(Some(2), 353);
+        let record = asked_with(
+            &machine,
+            going(),
+            &RefCell::new(Vec::new()),
+            (&mut unanswered, UNRECORDED),
+        );
+        assert_eq!(record.verdict, Verdict::Failed);
+        assert!(
+            record.evidence.iter().any(|line| line
+                == "cycle 2: the tone was not listened to: the wake was not held for it: no word \
+                    of the controller came within 300 s"),
+            "{:?}",
+            record.evidence
+        );
+        let record = asked_with(
+            &machine,
+            going(),
+            &RefCell::new(Vec::new()),
+            (&mut Unholdable("no socket".to_owned()), UNRECORDED),
+        );
+        assert_eq!(record.verdict, Verdict::Failed);
+        assert_eq!(measure(&record, "tone-listenings-failed"), Some(3));
+        assert!(record.evidence.iter().any(|line| line
+            == "before the first sleep: the tone was not listened to: the wakes could not be \
+                held: no socket"));
+        // A refused sleep's wake is held as well: the tone is checked
+        // after every cycle the claim ran.
+        let mut hold = holding(None, 353);
+        let refused = asked_with(
+            &machine,
+            Going {
+                refused: true,
+                ..going()
+            },
+            &RefCell::new(Vec::new()),
+            (&mut hold, UNRECORDED),
+        );
+        assert_eq!(refused.verdict, Verdict::Failed);
+        assert_eq!(hold.held, [(0, 2), (1, 2), (2, 2)]);
+    }
+
+    /// A run whose wakes are not held for the tone says so, and its kind:
+    /// it never reads as if M22.400's check had passed.
+    #[test]
+    fn a_run_without_the_tone_says_the_check_was_not_made() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let machine = machine(directory.path(), "[s2idle]\n");
+        let record = asked_with(
+            &machine,
+            going(),
+            &RefCell::new(Vec::new()),
+            (&mut Free, UNRECORDED),
+        );
+        assert_eq!(record.verdict, Verdict::Held);
+        assert_eq!(measure(&record, "tone-played"), Some(0));
+        assert_eq!(measure(&record, "tone-listenings-failed"), None);
+        assert!(!record.requirements.iter().any(|id| id == "M22.400"));
+        assert_eq!(
+            record.evidence.last().map(String::as_str),
+            Some(
+                "M22.400's check of the tone after each wake was not made: the wakes were not \
+                 held for it (suspend --tone)"
+            )
+        );
+    }
+
+    /// Asked for the tone where the service manager gave no notification
+    /// socket, the wakes cannot be held; a machine without its files is
+    /// unmet before any is.
+    #[test]
+    fn the_tone_asked_without_the_service_manager_s_socket_holds_no_wake() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let record = super::notified(
+            &Machine::under(directory.path()),
+            &Settings {
+                tone: true,
+                ..Settings::default()
+            },
+            None,
+        );
+        assert_eq!(record.verdict, Verdict::Unmet);
     }
 
     #[test]

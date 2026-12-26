@@ -240,7 +240,8 @@ are installed beside, so the trial is made of what it runs.
   and the battery discharging (the laptop is on mains power; its firmware
   offers no forced discharge).
 - **The acoustic loop** (a tone played and recorded) needs the person's
-  PipeWire; **the camera's frames** go through the portal and PipeWire
+  PipeWire -- built for the wakes on 2026-12-26 (below), the controller
+  playing and recording in the person's session; **the camera's frames** go through the portal and PipeWire
   (06-camerapath, M22.91 to M22.93); **the lock before sleep** is M22.11's.
 - **GPU reset triggers, the dock and Thunderbolt, 200 suspend cycles in
   one run**: the program takes `--cycles`; the reset and the dock wait for
@@ -514,3 +515,130 @@ late it began -- the touch's settling, a blanked run's longest wait for
 blanking, its rest and a minute -- then once a minute, for ten minutes
 more; the harness's `data/bounds` holds the idle claims' times the
 controller sizes this by, as it holds the command line's bounds.
+
+## Amended 2026-12-26: the tone after each wake, played and listened to by the controller
+
+Roadmap [M22.400](../planning/roadmap.md)'s laptop part (D-20261224-0540,
+[measurement 0363](../measurements/0363-sound-through-a-plug-a-wake-and-a-restart.md);
+block soundlaptop): each of `suspend`'s cycles gets the tone check the
+QEMU claim `the_tone_plays_on_after_every_wake` makes, with one judgement
+for both.
+
+**Who does what.** The harness starts no program, and the person's
+PipeWire is reached through the person's own programs, so the controller
+plays and listens and the harness judges:
+
+- **The person** is who the session's unit runs as (`systemctl show
+  --property=User,UID atomos-desktop.service`); without one -- a machine
+  at the greeter -- `suspend` runs its cycles alone, and its record says
+  that M22.400's check of the tone after each wake was not made; it never
+  reads as if it had passed. `run tone` is then `unmet`.
+- **The tone** is ALSA's `speaker-test`, a sine of 1000 Hz at half the
+  full scale without end into PipeWire's ALSA device -- a stream with no
+  target of its own, so that the session's default sink plays it -- as a
+  transient unit of the system's service manager with the person as its
+  `User=`, in `user-<uid>.slice` with the person's runtime directory, as
+  the person's programs run since D-20261223-0802 (amending decision 0238,
+  roadmap M22.238), never through a service manager of the person's own.
+  It plays through the whole run and is stopped after it, however the run
+  went; its unit starts only where its program does (`Type=exec`) and
+  ends by itself past the run's time (`RuntimeMaxSec=`), so that a
+  controller that is gone leaves no tone playing.
+- **The words** the controller runs for the tone, a step a line, are the
+  harness's `data/tone`: the player, its look, the person's prefix, the
+  inspection, the recording, the volume, the stop. The QEMU claim
+  `the_tone_plays_on_after_every_wake` runs exactly these words on its
+  desktop first, on the machine that already has a session and a card,
+  and judges what they record as the harness judges a wake: none of them
+  reaches the laptop untried.
+- **A listening** first asks whether the player still runs -- a player
+  that ended is said as such, not only as silence -- then asks the
+  session, as the person and through `systemd-run --pipe`, which sink is
+  the default (`wpctl inspect`),
+  records one second of that sink's monitor -- never a microphone -- with
+  `pw-record` onto the connection itself, ended by an interrupt as
+  `pw-record` ends cleanly (it takes no count of samples), and asks the
+  sink's volume (`wpctl get-volume`). The samples go on standard input to
+  the harness's `tone --sink <name> --volume <what wpctl said>`, which
+  judges them with the kernel's state of every card's playback stream: the
+  sink not muted and above 0, 1000 Hz on its monitor within 10 per mille
+  above 50 per mille of the full scale, no card's stream left `SUSPENDED`
+  and one running. Where there was nothing to record -- the player not
+  running, no default sink, a step refused, or one that hung past its
+  20 s as a sound stack that hangs after a wake does -- the harness is
+  told why (`tone --unheard <why>`), and its record fails with it; a
+  machine that does not answer is asked again at the next look. No
+  recording is written to a file on either machine; nothing is kept but
+  the record, and the harness's status is held to it.
+- **One judgement.** `claims::tone` is the harness's, and the QEMU claims
+  (`media`, `sound_continuity`) hear their recordings by it too -- the
+  tone's frequency and level, in integers, the frequency in millihertz --
+  and `the_tone_plays_on_after_every_wake` judges each wake by its
+  `faults`, the laptop's judgement: the volume, the tone on the monitor,
+  the card's stream. QEMU adds what only it reads: the stream's pointer,
+  PipeWire's nodes, the source recorded from.
+
+**The wake's boundary is the harness's word.** `suspend --tone` holds
+each wake -- wake 0 before the first sleep, then each after a cycle's own
+checks: it says `held for the tone at wake <n> of <m>` on its unit's
+status line (`sd_notify`'s `STATUS=`; the controller starts the harness's
+unit with `NotifyAccess=main`) and waits for `SIGUSR1`, through a
+`signalfd`, at most 300 s (`data/bounds`' `tone-hold`). The controller
+reads the status line in the look it already makes at the unit
+(`StatusText`), listens once for that wake, has the harness hand the
+record over to it (`tone --wake <n>`), and lets the wake go on with
+`systemctl kill --kill-whom=main --signal=SIGUSR1` once; a word refused
+because the harness already went on is no fault. A machine whose link is
+still coming back is listened to at the next look. No timer guesses the
+wake.
+
+Why the hold, and not what the harness already writes (the review's
+question, answered by the coordinator on 2026-12-26: the hold stays):
+the harness's record is written once, at the run's end, and nothing of a
+cycle is said while the run goes on that a listening could start from;
+its settling after a wake is 3 s, the next sleep follows it, and a
+listening over SSH takes five steps of up to 20 s each. A listening
+started from a journal line would race the next sleep, and one started
+from a file the harness leaves would be a mark between two programs. The
+service manager's status line and a signal to the unit's main process
+are the manager's own ways for a service to say where it is and to be
+told to go on. The 300 s bound stays: a hold its bound ended, or a status
+line that could not be said, is that wake's failure, said with its
+reason in the record, never a quiet go-on; a word that came late is
+dropped before the next hold.
+
+**The record is the harness's, one for the journal and the trend.**
+`tone --wake <n>` writes its record into the run's own directory
+(`/run/atomos-hardware-harness/tone-<n>.json`, a memory file system the
+next boot empties) before it answers; the held `suspend` takes it there
+after the wake is let go -- any one an earlier run left is taken away
+before the hold -- and folds it into its own record: each listening's
+sentences in the evidence after its wake (`before the first sleep`,
+`cycle <n>`), the least level, the largest deviation and the listenings
+that failed in its measures (`tone-level-least`, `tone-deviation-most`,
+`tone-listenings-failed`). A held record fails where a wake did not play
+on, was handed nothing, or was not held. The controller adds nothing, so
+that the record said to the machine's journal and the one the trend keeps
+are the same. `run tone` is one listening, its record of its own.
+
+**Two kinds of `suspend` run.** A wake held for the tone is a longer wake
+with a sound stream running, so its resumes are not a plain run's. Every
+`suspend` record says its kind in the measure `tone-played`: 1 where its
+wakes were held for the tone, 0 where they were not. The trend keeps the
+measure with each record, and `cargo xtask hardware compare` takes
+`suspend with the tone` as a kind of its own: `resume-max` and every
+other figure are held against runs of the same kind alone, never pooled.
+
+**Not built:**
+
+- **The UCM's EQ/DRC controls set after the profile** (alsa-ucm-conf
+  #961): no tool of the image reads the evaluated sequences. `alsaucm`
+  opens, resets, reloads, lists and dumps a configuration and gets or sets
+  one value; it prints no sequence as the profile's evaluation set it.
+  `amixer` reads a control's value, not what the sequence was to set it
+  to, and `wpctl` neither. Reading them would take ALSA's control
+  ioctls in `atomos-syscall` or a UCM evaluator of atomos's own, which
+  this block may not build. It stays open in M22.400 by name.
+- **The headphones' jack**: plugged and pulled, it needs a person's hand.
+
+The tone is heard from the laptop's speaker while the claims run.

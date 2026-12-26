@@ -24,6 +24,13 @@
 //! drawn in software, and a figure of one is invalid where nothing named
 //! the renderer ([`record::judged`]).
 //!
+//! `run tone`, and `run suspend` before its first sleep and after each
+//! wake, plays a tone in the person's session and has the harness judge a
+//! second of the default sink's monitor ([`tone`]): the harness starts no
+//! program, so the driver plays and records, and the harness holds each
+//! wake until the driver has listened and folds each listening into its
+//! own record, the one the machine's journal and the trend keep alike.
+//!
 //! `reboot` is the claim the driver asks itself, because the harness does
 //! not outlive it: the machine restarted -- the reason written to its
 //! journal first -- comes back within its time, answers with the same host
@@ -64,6 +71,7 @@ pub mod capture;
 pub mod compare;
 pub mod record;
 pub mod remote;
+pub mod tone;
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -113,8 +121,11 @@ commands:
 
 claims: suspend, power, thermal, gpu, renderer, pointer-latency, touchpad-latency,
         overview, window-switcher, lid, camera, sound, wifi, idle-lit, idle-blanked,
-        attack-surface, and rollback, which judges a trial reboot --rollback left on
-        the machine and takes it away
+        attack-surface, tone, and rollback, which judges a trial reboot --rollback
+        left on the machine and takes it away
+the tone: a sine of 1000 Hz played in the person's session, a second of the default
+        sink's monitor recorded -- never a microphone -- and judged by the harness;
+        tone asks it once, suspend before the first sleep and after each wake
 topics: firmware, display, frames (--samples: each latency claim's motions,
         --cycles: each animation's runs), input, power
 the trend: --trend, or $XDG_STATE_HOME/atomos/hardware/<host>/trend.jsonl
@@ -134,7 +145,7 @@ pub const USAGE_STATUS: u8 = crate::task::USAGE;
 pub const AGAIN: u8 = 75;
 
 /// The claims the harness asks, by the words it takes them by.
-pub const CLAIMS: [&str; 17] = [
+pub const CLAIMS: [&str; 18] = [
     "suspend",
     "power",
     "thermal",
@@ -152,6 +163,7 @@ pub const CLAIMS: [&str; 17] = [
     "idle-lit",
     "idle-blanked",
     "attack-surface",
+    tone::CLAIM,
 ];
 
 /// The claim whose sleep is held to [`LEAST_SLEEP`].
@@ -391,7 +403,7 @@ pub enum Error {
     },
     /// A claim the harness does not ask.
     #[error(
-        "no claim is called {0:?} (suspend, power, thermal, gpu, renderer, pointer-latency, touchpad-latency, overview, window-switcher, lid, camera, sound, wifi, rollback, idle-lit, idle-blanked or attack-surface)"
+        "no claim is called {0:?} (suspend, power, thermal, gpu, renderer, pointer-latency, touchpad-latency, overview, window-switcher, lid, camera, sound, wifi, rollback, idle-lit, idle-blanked, attack-surface or tone)"
     )]
     Claim(String),
     /// A topic the harness does not capture.
@@ -408,6 +420,9 @@ pub enum Error {
         /// The option.
         option: &'static str,
     },
+    /// A number given to `run tone`: one listening, sized by nothing.
+    #[error("run tone takes no {0}: it listens once, sized by nothing")]
+    Toned(&'static str),
     /// A machine SSH could take for an option, or one no file can be
     /// named by.
     #[error("{0:?} is no machine: a user@host or a host, not beginning with -, without / or space")]
@@ -576,6 +591,18 @@ fn read_run(rest: &[String]) -> Result<Run, Error> {
         && given < LEAST_SLEEP
     {
         return Err(Error::Short(given));
+    }
+    if claim == tone::CLAIM
+        && let Some((option, _)) = [
+            ("--cycles", numbers.cycles),
+            ("--seconds", numbers.seconds),
+            ("--samples", numbers.samples),
+            ("--within", within),
+        ]
+        .into_iter()
+        .find(|(_, given)| given.is_some())
+    {
+        return Err(Error::Toned(option));
     }
     Ok(Run {
         remote: Remote {
@@ -782,23 +809,32 @@ fn text(bytes: &[u8]) -> String {
 /// What `said` of `remote`'s `command` means: its output where it ended
 /// well, or why not.
 fn answered(remote: &Remote, command: &str, said: Said) -> Result<Vec<u8>, Fault> {
+    if said.exit.status() == 0 {
+        return Ok(said.output);
+    }
+    Err(refusal(remote, command, &said))
+}
+
+/// Why `remote`'s `command`, which ended as `said` and not with 0, did not
+/// answer: the connection lost, the host key another, or the command
+/// refused.
+fn refusal(remote: &Remote, command: &str, said: &Said) -> Fault {
     let errors = text(&said.errors);
     match said.exit.status() {
-        0 => Ok(said.output),
-        UNREACHED if errors.contains(HOST_KEY_REFUSED) => Err(Fault::HostKey {
+        UNREACHED if errors.contains(HOST_KEY_REFUSED) => Fault::HostKey {
             machine: remote.destination.clone(),
             said: errors,
-        }),
-        UNREACHED => Err(Fault::Unreachable {
+        },
+        UNREACHED => Fault::Unreachable {
             machine: remote.destination.clone(),
             said: errors,
-        }),
-        status => Err(Fault::Refused {
+        },
+        status => Fault::Refused {
             machine: remote.destination.clone(),
             command: command.to_owned(),
             status,
             said: errors,
-        }),
+        },
     }
 }
 
@@ -941,8 +977,16 @@ fn looks(label: &str, numbers: &Numbers, within: Option<Duration>) -> Looks {
 /// The unit of `remote` looked at with fresh connections as `looks` say
 /// until it ended: the program's own status. A machine that does not
 /// answer -- asleep, its link coming back -- is looked at again; one that
-/// answers with another host key is not the machine.
-fn waited(remote: &Remote, unit: &str, started: Instant, looks: Looks) -> Result<i32, Fault> {
+/// answers with another host key is not the machine. Each look the
+/// machine answered while the unit runs is handed to `toning`, where the
+/// tone is listened to after each wake.
+fn waited(
+    remote: &Remote,
+    unit: &str,
+    started: Instant,
+    looks: Looks,
+    mut toning: Option<&mut Toning<'_>>,
+) -> Result<i32, Fault> {
     // A resting claim's machine is first looked at once its rest has
     // passed, since a look over ssh would wake what the claim measures at
     // rest; every other's at once.
@@ -956,13 +1000,17 @@ fn waited(remote: &Remote, unit: &str, started: Instant, looks: Looks) -> Result
         let show = [
             "systemctl",
             "show",
-            "--property=ActiveState,SubState,ExecMainStatus",
+            "--property=ActiveState,SubState,ExecMainStatus,StatusText",
             unit,
         ];
         match step(remote, LOOK, &show, None, LOOK_WITHIN) {
             Ok(said) => {
-                if let Some(status) = remote::ended(&text(&said)) {
+                let said = text(&said);
+                if let Some(status) = remote::ended(&said) {
                     return Ok(status);
+                }
+                if let Some(toning) = toning.as_deref_mut() {
+                    toning.looked(remote, unit, tone::status_text(&said))?;
                 }
             }
             Err(fault) if lost(&fault) => {}
@@ -978,16 +1026,142 @@ fn waited(remote: &Remote, unit: &str, started: Instant, looks: Looks) -> Result
     }
 }
 
-/// `run`'s claim asked of the machine: the trend's row.
+/// `run`'s claim asked of the machine: the trend's row. The tone is the
+/// driver's own to play and listen to ([`tone`]), alone or at each of
+/// `suspend`'s held wakes.
 fn asked(run: &Run) -> Result<Row, Fault> {
-    asked_of(
-        &run.remote,
-        &run.program,
-        &[run.claim],
-        run.claim,
+    match run.claim {
+        tone::CLAIM => toned(run),
+        SUSPEND => suspended(run),
+        _ => asked_of(
+            &run.remote,
+            &run.program,
+            &[run.claim],
+            run.claim,
+            &run.numbers,
+            run.within,
+        ),
+    }
+}
+
+/// What a run of `suspend` with the tone needs while its unit runs: the
+/// person whose session plays it, the wakes whose listening was handed
+/// over, and the wakes let go.
+struct Toning<'a> {
+    /// The person.
+    person: &'a tone::Person,
+    /// The wakes whose listening the harness handed over.
+    handed: Vec<u32>,
+    /// The wakes let go.
+    let_go: Vec<u32>,
+}
+
+impl Toning<'_> {
+    /// A look at `remote`'s `unit` that said `status`: where it says a wake
+    /// is held, the tone listened to once for that wake and handed over to
+    /// it ([`tone::listened`]), and the wake let go once. A listening or a
+    /// word the machine did not answer -- its link still coming back -- is
+    /// made at the next look; the held `suspend` folds what it was handed,
+    /// and says where it was handed nothing.
+    fn looked(&mut self, remote: &Remote, unit: &str, status: &str) -> Result<(), Fault> {
+        let Some(wake) = tone::awake(status) else {
+            return Ok(());
+        };
+        if !self.handed.contains(&wake) {
+            match tone::listened(remote, self.person, Some(wake)) {
+                Ok(_) => self.handed.push(wake),
+                Err(fault) if lost(&fault) => return Ok(()),
+                Err(fault) => return Err(fault),
+            }
+        }
+        if !self.let_go.contains(&wake) {
+            // A word refused -- the harness went on by itself as its hold
+            // ran out, and ended -- is no fault: the look after says so.
+            let signal = format!("--signal={}", tone::LET_GO);
+            let words = ["systemctl", "kill", "--kill-whom=main", &signal, unit];
+            match tolerated(remote, &words) {
+                Ok(()) => self.let_go.push(wake),
+                Err(fault) if lost(&fault) => {}
+                Err(fault) => return Err(fault),
+            }
+        }
+        Ok(())
+    }
+}
+
+/// The longest the tone plays for a run that takes `within`: that, a
+/// listening's five steps and a step to stop it after.
+fn played_for(within: Duration) -> Duration {
+    within
+        .saturating_add(tone::LISTENED_WITHIN.saturating_mul(5))
+        .saturating_add(STEP)
+}
+
+/// `run tone`: the tone played in the person's session, listened to once
+/// and judged by the harness, and stopped. Unmet where no person's session
+/// runs.
+fn toned(run: &Run) -> Result<Row, Fault> {
+    let remote = &run.remote;
+    let (before, version) = copied(remote, &run.program)?;
+    let (status, record) = match tone::person(remote)? {
+        Err(why) => (None, tone::unasked(atomos_error::said(&why))),
+        Ok(person) => {
+            tone::played(remote, &person, played_for(Duration::ZERO))?;
+            let heard = tone::listened(remote, &person, None);
+            // The tone stops however the listening went.
+            let silenced = tone::silenced(remote);
+            let (status, record) = heard?;
+            silenced?;
+            (Some(status), record)
+        }
+    };
+    Ok(row_of(remote, before, version, status, record))
+}
+
+/// `run suspend`: the harness's cycles, the tone played in the person's
+/// session throughout and listened to at each wake the harness holds for
+/// it -- before the first sleep and after each -- its record the
+/// harness's, each listening folded in ([`tone`]). Without a person's
+/// session the cycles run alone, and the harness's record says that
+/// M22.400's check was not made.
+fn suspended(run: &Run) -> Result<Row, Fault> {
+    let remote = &run.remote;
+    let (before, version) = copied(remote, &run.program)?;
+    let Ok(person) = tone::person(remote)? else {
+        let (status, record) =
+            unit_ran(remote, &[SUSPEND], SUSPEND, &run.numbers, run.within, None)?;
+        return Ok(row_of(remote, before, version, Some(status), record));
+    };
+    let within = toned_within(run);
+    tone::played(remote, &person, played_for(within))?;
+    let mut toning = Toning {
+        person: &person,
+        handed: Vec::new(),
+        let_go: Vec::new(),
+    };
+    let measured = unit_ran(
+        remote,
+        &[SUSPEND, "--tone"],
+        SUSPEND,
         &run.numbers,
-        run.within,
-    )
+        Some(within),
+        Some(&mut toning),
+    );
+    // The tone stops however the run went.
+    let silenced = tone::silenced(remote);
+    let (status, record) = measured?;
+    silenced?;
+    Ok(row_of(remote, before, version, Some(status), record))
+}
+
+/// How long `run suspend` with the tone may run: as asked, or what its
+/// numbers size and each wake -- the one before the first sleep among
+/// them -- held for as long as the harness holds one.
+fn toned_within(run: &Run) -> Duration {
+    let wakes = run.numbers.cycles.unwrap_or(3).saturating_add(1);
+    let held = Duration::from_secs(u64::from(tone::HOLD)).saturating_mul(wakes);
+    run.within
+        .unwrap_or_else(|| run.numbers.within().saturating_add(held))
 }
 
 /// The harness's program asked `asked` -- a claim, or `capture` and its
@@ -1008,6 +1182,14 @@ fn asked_of(
     numbers: &Numbers,
     within: Option<Duration>,
 ) -> Result<Row, Fault> {
+    let (before, version) = copied(remote, program)?;
+    let (status, record) = unit_ran(remote, asked, label, numbers, within, None)?;
+    Ok(row_of(remote, before, version, Some(status), record))
+}
+
+/// The harness's program copied to `remote`: the machine's boot and image
+/// before anything is asked, and the program's version.
+fn copied(remote: &Remote, program: &Path) -> Result<(Identity, String), Fault> {
     let before = identity(remote, CONNECT, STEP)?;
     step(
         remote,
@@ -1028,6 +1210,23 @@ fn asked_of(
         COPY,
     )?;
     let version = text(&step(remote, CONNECT, &[PROGRAM, "--version"], None, STEP)?);
+    Ok((before, version))
+}
+
+/// The harness asked `asked` on `remote` with `numbers` as a transient
+/// unit of root's, its unit and files named for `label`, looked at until it
+/// ended within `within` -- or what `numbers` size -- each look handed to
+/// `toning` where the tone is listened to after each wake, whose unit may
+/// then tell the service manager where it is (`NotifyAccess=main`): its
+/// status and its record, the unit and its files taken away.
+fn unit_ran(
+    remote: &Remote,
+    asked: &[&str],
+    label: &str,
+    numbers: &Numbers,
+    within: Option<Duration>,
+    toning: Option<&mut Toning<'_>>,
+) -> Result<(i32, Record), Fault> {
     let unit = format!("atomos-hardware-harness-{label}");
     let standard_output = format!("{DIRECTORY}/{label}.out");
     let standard_error = format!("{DIRECTORY}/{label}.err");
@@ -1043,13 +1242,22 @@ fn asked_of(
         "--property=RemainAfterExit=yes",
         output.as_str(),
         errors.as_str(),
-        PROGRAM,
     ];
+    if toning.is_some() {
+        words.push("--property=NotifyAccess=main");
+    }
+    words.push(PROGRAM);
     words.extend(asked);
     words.extend(options.iter().map(String::as_str));
     let started = Instant::now();
     step(remote, CONNECT, &words, None, STEP)?;
-    let status = match waited(remote, &unit, started, looks(label, numbers, within)) {
+    let status = match waited(
+        remote,
+        &unit,
+        started,
+        looks(label, numbers, within),
+        toning,
+    ) {
         Ok(status) => status,
         Err(fault) => {
             // A unit overdue is stopped where the machine still answers;
@@ -1074,17 +1282,31 @@ fn asked_of(
             errors: text(&errors),
             source,
         })?;
+    Ok((status, record))
+}
+
+/// The trend's row of `record`, which the harness of `version` ended with
+/// `status` -- none where no harness judged it -- on `remote` in the boot
+/// and image `before`: what drew the machine's frames in that boot read
+/// now.
+fn row_of(
+    remote: &Remote,
+    before: Identity,
+    version: String,
+    status: Option<i32>,
+    record: Record,
+) -> Row {
     let renderer = renderer_of(remote, &before.boot);
-    Ok(Row {
+    Row {
         time: now(),
         machine: remote.destination.clone(),
         boot: before.boot,
         image: before.image,
         harness: Some(version),
-        status: Some(status),
+        status,
         renderer,
         record,
-    })
+    }
 }
 
 /// `row` kept in the trend and said, its record judged by what drew the
@@ -1668,6 +1890,20 @@ mod tests {
             refused("run --machine laptop camera --samples x").to_string(),
             "--samples takes a whole number from 1 to 100000, not x"
         );
+        // The tone listens once: no number sizes it.
+        for option in ["--cycles", "--seconds", "--samples", "--within"] {
+            assert_eq!(
+                refused(&format!(
+                    "run --machine laptop --program h tone {option} 20"
+                )),
+                Error::Toned(option)
+            );
+        }
+        assert_eq!(
+            Error::Toned("--within").to_string(),
+            "run tone takes no --within: it listens once, sized by nothing"
+        );
+        assert!(read(&words("run --machine laptop --program h tone")).is_ok());
     }
 
     /// The harness's own bounds and the suspend claim's least sleep,

@@ -5,8 +5,10 @@
 //! measurement 0337) -- figure by figure, by the rule measurement 0337
 //! fixed before the first run.
 //!
-//! Each figure of [`FIGURES`] that both trends hold for a claim is compared
-//! by the bench's statistic, never a second one ([`crate::bench::
+//! Each figure of [`FIGURES`] that both trends hold for a claim -- for a
+//! kind of run, where a claim has two: `suspend` with its wakes held for
+//! the tone apart from `suspend` without ([`kind`]) -- is compared by the
+//! bench's statistic, never a second one ([`crate::bench::
 //! statistics`]): the Hodges-Lehmann estimate of the candidate over the
 //! reference, bounded by the exact Mann-Whitney interval at [`CONFIDENCE`],
 //! in the logarithm for every figure but the frames dropped, which are
@@ -130,7 +132,7 @@ impl Judgement {
 /// One figure of one claim, compared.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Compared {
-    /// The claim.
+    /// The claim, by its kind of run ([`kind`]).
     pub claim: String,
     /// The figure.
     pub figure: String,
@@ -173,7 +175,7 @@ pub enum Drift {
 /// A figure of a claim that could not be compared, and why.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Apart {
-    /// The claim.
+    /// The claim, by its kind of run ([`kind`]).
     pub claim: String,
     /// The figure.
     pub figure: String,
@@ -275,11 +277,29 @@ fn judged(low: f64, high: f64, (below, above): (f64, f64), attained: f64) -> Jud
     }
 }
 
-/// The values of `figure` in `rows`' records of `claim`: the records the
-/// harness measured, as numbers.
-fn values(rows: &[Row], claim: &str, figure: &str) -> Vec<f64> {
+/// The kind of run `row` is, which no figure is compared across: its
+/// claim, or `suspend with the tone` where its wakes were held for the tone
+/// (`tone-played` 1, [`super::tone::PLAYED`]) -- a held wake is a longer
+/// wake with a sound stream running, so its resumes are not a plain run's.
+#[must_use]
+pub fn kind(row: &Row) -> String {
+    let toned = row
+        .record
+        .measures
+        .iter()
+        .any(|measure| measure.name == super::tone::PLAYED && measure.value == 1);
+    if toned {
+        format!("{} with the tone", row.record.claim)
+    } else {
+        row.record.claim.clone()
+    }
+}
+
+/// The values of `figure` in `rows`' records of the kind `kind`: the
+/// records the harness measured, as numbers.
+fn values(rows: &[Row], kind_of: &str, figure: &str) -> Vec<f64> {
     rows.iter()
-        .filter(|row| row.record.claim == claim && measured(row))
+        .filter(|row| kind(row) == kind_of && measured(row))
         .filter_map(|row| {
             row.record
                 .measures
@@ -324,20 +344,18 @@ fn drift(scale: Scale, first: &[f64], second: &[f64]) -> Drift {
     }
 }
 
-/// Every figure either `reference` or `candidate` holds for a claim both or
-/// either ran, compared where both hold it and said apart otherwise; with
+/// Every figure either `reference` or `candidate` holds for a kind of run
+/// ([`kind`]) both or either ran, compared where both hold it and said
+/// apart otherwise; with
 /// `again`, a second trend of the candidate's image, the two compared
 /// together, and how far apart they are raising a figure's least change
 /// where it is above the floor.
 #[must_use]
 pub fn compared(reference: &[Row], candidate: &[Row], again: Option<&[Row]>) -> Comparisons {
-    let claims: std::collections::BTreeSet<&str> = reference
-        .iter()
-        .chain(candidate)
-        .map(|row| row.record.claim.as_str())
-        .collect();
+    let kinds: std::collections::BTreeSet<String> =
+        reference.iter().chain(candidate).map(kind).collect();
     let mut found = Comparisons::default();
-    for claim in claims {
+    for claim in &kinds {
         for Figure {
             name: figure,
             scale,
@@ -805,6 +823,61 @@ mod tests {
         // The claims in order: gpu, then idle-lit.
         assert_eq!(found.apart.len(), 2);
         assert_eq!(found.apart[1].why, "a value of nought has no factor");
+    }
+
+    /// A `suspend` whose wakes were held for the tone is another kind of
+    /// run than one whose were not: its resumes are held against runs of
+    /// its own kind alone, never pooled with a plain run's.
+    #[test]
+    fn suspend_with_the_tone_is_compared_with_its_own_kind_alone() {
+        let plain = |values: &[i64]| -> Vec<Row> {
+            values
+                .iter()
+                .map(|&value| {
+                    row(
+                        "suspend",
+                        Verdict::Held,
+                        &[("resume-max", value), ("tone-played", 0)],
+                    )
+                })
+                .collect()
+        };
+        let toned = |values: &[i64]| -> Vec<Row> {
+            values
+                .iter()
+                .map(|&value| {
+                    row(
+                        "suspend",
+                        Verdict::Held,
+                        &[("resume-max", value), ("tone-played", 1)],
+                    )
+                })
+                .collect()
+        };
+        assert_eq!(super::kind(&plain(&[1])[0]), "suspend");
+        assert_eq!(super::kind(&toned(&[1])[0]), "suspend with the tone");
+        // A record from before the measure was kept is a plain run.
+        assert_eq!(
+            super::kind(&row("suspend", Verdict::Held, &[("resume-max", 1)])),
+            "suspend"
+        );
+        let reference = plain(&[400, 402, 398, 401, 399]);
+        let mut candidate = plain(&[401, 399, 400, 402, 398]);
+        candidate.extend(toned(&[800, 802, 798, 801, 799]));
+        let found = compared(&reference, &candidate, None);
+        assert_eq!(found.compared.len(), 1, "{:?}", found.compared);
+        assert_eq!(found.compared[0].claim, "suspend");
+        assert_eq!(found.compared[0].runs, (5, 5));
+        assert_eq!(found.compared[0].judgement, Judgement::Equal);
+        assert!(
+            found.apart.contains(&Apart {
+                claim: "suspend with the tone".to_owned(),
+                figure: "resume-max".to_owned(),
+                why: "only the candidate measured it",
+            }),
+            "{:?}",
+            found.apart
+        );
     }
 
     #[test]

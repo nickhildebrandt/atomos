@@ -36,14 +36,14 @@ use atomos_testkit::timeout::Timeout;
 
 use super::alarms::{Desktop, a_desktop_to_log_in_to};
 
+// The rate everything is played and recorded at, and the tone's frequency
+// in hertz: the harness's, whose judgement of what a monitor carried
+// (`heard`) is the one the QEMU claims and the laptop's share (roadmap
+// M22.400).
+pub(crate) use atomos_hardware_harness::claims::tone::{RATE, TONE, heard};
+
 /// What starts every line of a measurement.
 pub(crate) const MEASURED: &str = "MEASURED 0157";
-
-/// The rate everything is played and recorded at.
-pub(crate) const RATE: u32 = 48_000;
-
-/// The tone's frequency, in hertz.
-pub(crate) const TONE: f64 = 1_000.0;
 
 /// How long the tone lasts, in seconds, and how long the card records: the
 /// window over which the kernel's stream is read, long enough for the
@@ -226,11 +226,17 @@ pub(crate) fn a_tone_plays_through_the_card(desktop: &Desktop) {
     a_stream_ran("the card's playback stream", "alsa_output.", &said, || {
         the_sound_stack_s_account(desktop, "monitor.log")
     });
-    let (frequency, level) = heard(&samples(&desktop.read_as_ada("monitor.wav")));
-    println!("{MEASURED} at the sink's monitor: {frequency:.2} Hz at an RMS of {level:.4}");
+    let carried = heard(&samples(&desktop.read_as_ada("monitor.wav")));
+    println!(
+        "{MEASURED} at the sink's monitor: {} Hz at {} per mille",
+        carried.hertz(),
+        carried.level
+    );
     assert!(
-        (frequency - TONE).abs() < TONE / 100.0 && level > 0.05,
-        "the monitor did not carry the tone: {frequency} Hz at {level}\n{}",
+        carried.is_the_tone(),
+        "the monitor did not carry the tone: {} Hz at {} per mille\n{}",
+        carried.hertz(),
+        carried.level,
         the_sound_stack_s_account(desktop, "monitor.log")
     );
 }
@@ -983,20 +989,15 @@ fn tone() -> Vec<u8> {
 }
 
 /// `seconds` of the tone, one channel of 16-bit samples at [`RATE`], at
-/// half the full scale, little-endian: a whole number of its periods in
-/// every second, so that the samples played again and again are one tone
-/// without a seam.
+/// half the full scale, little-endian: the harness's tone
+/// (`atomos_hardware_harness::claims::tone::samples`), a whole number of
+/// its periods in every second, so that the samples played again and
+/// again are one tone without a seam.
 pub(crate) fn tone_samples(seconds: u32) -> Vec<u8> {
-    let frames = RATE * seconds;
-    let mut data = Vec::with_capacity(usize::try_from(frames * 2).unwrap_or_default());
-    for frame in 0..frames {
-        let phase = std::f64::consts::TAU * TONE * f64::from(frame) / f64::from(RATE);
-        // Within i16 by construction: half the full scale.
-        #[expect(clippy::cast_possible_truncation, reason = "half of i16's range")]
-        let sample = (phase.sin() * f64::from(i16::MAX) / 2.0).round() as i16;
-        data.extend_from_slice(&sample.to_le_bytes());
-    }
-    data
+    atomos_hardware_harness::claims::tone::samples(TONE, seconds)
+        .iter()
+        .flat_map(|sample| sample.to_le_bytes())
+        .collect()
 }
 
 /// `data`, one channel of 16-bit samples at [`RATE`], as a WAVE file.
@@ -1019,10 +1020,9 @@ pub(crate) fn wave_of(data: &[u8]) -> Vec<u8> {
     wave
 }
 
-/// The samples of a WAVE file of one channel of 16-bit samples, each as a
-/// share of the full scale: the `data` chunk's, to its end where the
-/// recorder left its length unsaid.
-pub(crate) fn samples(wave: &[u8]) -> Vec<f64> {
+/// The samples of a WAVE file of one channel of 16-bit samples: the `data`
+/// chunk's, to its end where the recorder left its length unsaid.
+pub(crate) fn samples(wave: &[u8]) -> Vec<i16> {
     assert!(
         wave.len() > 12 && &wave[..4] == b"RIFF" && &wave[8..12] == b"WAVE",
         "no WAVE file: {} bytes",
@@ -1050,12 +1050,7 @@ pub(crate) fn samples(wave: &[u8]) -> Vec<f64> {
                 .and_then(|size| start.checked_add(size))
                 .filter(|end| *end <= wave.len() && size != 0)
                 .unwrap_or(wave.len());
-            return wave[start..end]
-                .as_chunks::<2>()
-                .0
-                .iter()
-                .map(|pair| f64::from(i16::from_le_bytes(*pair)) / f64::from(i16::MAX))
-                .collect();
+            return atomos_hardware_harness::claims::tone::little_endian(&wave[start..end]);
         }
         at = start
             + usize::try_from(size).unwrap_or(usize::MAX - start)
@@ -1064,41 +1059,10 @@ pub(crate) fn samples(wave: &[u8]) -> Vec<f64> {
     panic!("no data in the WAVE file")
 }
 
-/// The frequency of what `samples` carry where they are not silent -- by
-/// the median time between two rising crossings of zero, so that a gap an
-/// underrun leaves, silence or a cut, bends one interval and not the
-/// frequency -- and its level, the root mean square between the first
-/// crossing and the last.
-pub(crate) fn heard(samples: &[f64]) -> (f64, f64) {
-    let loud: Vec<usize> = (1..samples.len())
-        .filter(|&at| samples[at - 1] < 0.0 && samples[at] >= 0.0)
-        .filter(|&at| {
-            samples[at.saturating_sub(24)..at]
-                .iter()
-                .any(|s| s.abs() > 0.01)
-        })
-        .collect();
-    let (Some(&first), Some(&last)) = (loud.first(), loud.last()) else {
-        return (0.0, 0.0);
-    };
-    if last == first {
-        return (0.0, 0.0);
-    }
-    let mut intervals: Vec<usize> = loud.windows(2).map(|pair| pair[1] - pair[0]).collect();
-    intervals.sort_unstable();
-    let median = f64::from(u32::try_from(intervals[intervals.len() / 2]).unwrap_or(u32::MAX));
-    let between = &samples[first..last];
-    let level = (between.iter().map(|s| s * s).sum::<f64>()
-        / f64::from(u32::try_from(between.len()).unwrap_or(u32::MAX)))
-    .sqrt();
-    (f64::from(RATE) / median, level)
-}
-
 #[cfg(test)]
 mod tests {
     use super::{
-        Account, Pressure, RATE, Reading, Run, TONE, counted_by_pipewire, heard, judged, samples,
-        tone,
+        Account, Pressure, RATE, Reading, Run, counted_by_pipewire, heard, judged, samples, tone,
     };
 
     /// The account of the readings in `said`, each of which can be counted.
@@ -1153,19 +1117,21 @@ mod tests {
 
     #[test]
     fn the_tone_reads_back_at_its_frequency_and_level() {
-        let (frequency, level) = heard(&samples(&tone()));
-        assert!((frequency - TONE).abs() < 0.5, "{frequency}");
+        let carried = heard(&samples(&tone()));
+        assert_eq!(carried.millihertz, 1_000_000);
         // Half the full scale: an RMS of a half over the square root of two.
-        assert!((level - 0.5 / 2_f64.sqrt()).abs() < 0.001, "{level}");
+        assert_eq!(carried.level, 353);
         // Silence is no tone.
-        assert_eq!(heard(&vec![0.0; RATE as usize]), (0.0, 0.0));
+        assert_eq!(
+            heard(&vec![0; RATE as usize]),
+            atomos_hardware_harness::claims::tone::Heard::NOTHING
+        );
         // A tenth of a second of silence an underrun left in the middle --
         // which read 967 Hz counted over the whole span -- is still the tone.
         let mut gapped = samples(&tone());
         let middle = gapped.len() / 2;
-        gapped.splice(middle..middle, vec![0.0; RATE as usize / 10]);
-        let (frequency, _) = heard(&gapped);
-        assert!((frequency - TONE).abs() < 0.5, "{frequency}");
+        gapped.splice(middle..middle, vec![0; RATE as usize / 10]);
+        assert_eq!(heard(&gapped).millihertz, 1_000_000);
     }
 
     #[test]

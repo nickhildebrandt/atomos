@@ -330,7 +330,8 @@ atomos-frametrace = { path = "../crates/atomos-frametrace" }
 # What the hardware test harness reads of a machine under test (decision
 # 0263): a DRM descriptor's fdinfo (`read_drm_fdinfo`), the kernel's
 # interrupt counts (`read_hardware_interrupts`), ALSA's list of sound cards
-# (`read_sound_cards`), a process's files as its accounting reads them
+# (`read_sound_cards`), a tone's samples, volume and streams as its `tone`
+# judges them (`judge_tone`), a process's files as its accounting reads them
 # (`account_processes`), the sockets' tables and the DRM core's atomic
 # state (`survey_kernel_tables`); and what its captures read: a display's EDID,
 # scrubbed of its serial (`scrub_edid`), and a TPM's public area
@@ -1892,6 +1893,10 @@ path = "targets/survey_kernel_tables.rs"
 [[bin]]
 name = "read_sound_cards"
 path = "targets/read_sound_cards.rs"
+
+[[bin]]
+name = "judge_tone"
+path = "targets/judge_tone.rs"
 
 [[bin]]
 name = "read_resume_trace"

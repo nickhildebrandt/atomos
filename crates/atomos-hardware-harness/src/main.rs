@@ -7,9 +7,10 @@
 
 #![forbid(unsafe_code)]
 
+use std::io::Read as _;
 use std::process::ExitCode;
 
-use atomos_hardware_harness::command::{self, Asked, WRONG};
+use atomos_hardware_harness::command::{self, Asked, Listening, WRONG};
 use atomos_hardware_harness::machine::Machine;
 use atomos_hardware_harness::{capture, claims};
 
@@ -58,6 +59,45 @@ fn main() -> ExitCode {
         }) => {
             let machine = root.map_or_else(Machine::this, Machine::under);
             answer(&capture::run(topic, &machine, &settings), &machine)
+        }
+        Ok(Asked::Tone {
+            listening,
+            wake,
+            root,
+        }) => {
+            let machine = root.map_or_else(Machine::this, Machine::under);
+            let record = match listening {
+                Listening::Unheard(why) => claims::tone::unheard(&why),
+                Listening::Recorded { sink, volume } => {
+                    let mut heard = Vec::new();
+                    if let Err(error) = std::io::stdin().lock().read_to_end(&mut heard) {
+                        eprintln!(
+                            "atomos-hardware-harness: the monitor's samples were not read: {}",
+                            atomos_error::said(&error)
+                        );
+                        return ExitCode::from(74);
+                    }
+                    let listened = claims::tone::Listened {
+                        sink,
+                        volume,
+                        samples: claims::tone::little_endian(&heard),
+                    };
+                    claims::tone::run(&machine, &listened)
+                }
+            };
+            // The held `suspend` takes the record over after it is let go,
+            // so that the machine's journal and the trend say the same.
+            if let Some(wake) = wake
+                && let Err(error) =
+                    machine.write(&claims::tone::handed(wake), &format!("{}\n", record.line()))
+            {
+                eprintln!(
+                    "atomos-hardware-harness: the listening was not handed over: {}",
+                    atomos_error::said(&error)
+                );
+                return ExitCode::from(74);
+            }
+            answer(&record, &machine)
         }
         Err(error) => {
             eprintln!("atomos-hardware-harness: {}", atomos_error::said(&error));

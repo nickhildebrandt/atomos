@@ -1,0 +1,16 @@
+# The words `cargo xtask hardware` runs on a machine under test for the
+# tone after each wake (roadmap M22.400, decision 0263): the controller
+# runs them over SSH, and the QEMU claim `the_tone_plays_on_after_every_wake`
+# runs the same words on its desktop first, so that none reaches the
+# laptop untried. The program's tests and the controller's each read this
+# file (C-DATA-1). A step's name, then each of its words after a tab; in
+# a word, `{uid}` stands for the person's user ID, `{seconds}` for the
+# longest the tone plays and `{sink}` for the default sink's node name.
+person	systemd-run	--quiet	--pipe	--wait	--collect	--uid={uid}	--slice=user-{uid}.slice	--setenv=XDG_RUNTIME_DIR=/run/user/{uid}	--
+player	systemd-run	--quiet	--collect	--unit=atomos-hardware-harness-tone	--property=Type=exec	--property=RuntimeMaxSec={seconds}	--uid={uid}	--slice=user-{uid}.slice	--setenv=XDG_RUNTIME_DIR=/run/user/{uid}	--	speaker-test	--device=pipewire	--channels=1	--rate=48000	--format=S16_LE	--test=sine	--frequency=1000	--scale=50	--nloops=0
+playing	systemctl	show	--property=ActiveState,SubState	atomos-hardware-harness-tone.service
+silenced	systemctl	stop	atomos-hardware-harness-tone.service
+forgotten	systemctl	reset-failed	atomos-hardware-harness-tone.service
+inspect	wpctl	inspect	@DEFAULT_AUDIO_SINK@
+record	timeout	--kill-after=1	--signal=INT	--preserve-status	1	pw-record	--target	{sink}	--properties	{ stream.capture.sink = true }	--rate	48000	--channels	1	--format	s16	--raw	-
+volume	wpctl	get-volume	@DEFAULT_AUDIO_SINK@

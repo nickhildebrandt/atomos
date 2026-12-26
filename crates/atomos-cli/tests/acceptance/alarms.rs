@@ -136,6 +136,22 @@ impl Desktop {
         out.stdout
     }
 
+    /// The bytes `script`, run by root, writes on its output, as they are:
+    /// a recording piped onto the connection, say.
+    pub(crate) fn bytes_as_root(&self, script: &str) -> Vec<u8> {
+        let out = self
+            .ssh_as("root", script)
+            .stdin(Stdio::null())
+            .output()
+            .expect("ssh runs");
+        assert!(
+            out.status.success(),
+            "root: {script}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        out.stdout
+    }
+
     /// `bytes` written to `ada`'s file at `path`.
     pub(crate) fn write_as_ada(&self, path: &str, bytes: &[u8]) {
         written_as("ada", self.port, &self.key, path, bytes);

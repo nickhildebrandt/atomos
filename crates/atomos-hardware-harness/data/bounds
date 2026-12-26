@@ -2,7 +2,9 @@
 # refuses past and `cargo xtask hardware` refuses before it asks a machine,
 # and the idle claims' times in seconds -- their rest where none is given,
 # the longest wait for a desktop's blanking, the settling after the touch --
-# which the controller sizes its looks at a resting machine by: the
+# which the controller sizes its looks at a resting machine by -- and the
+# longest `suspend --tone` holds a wake for the controller's check of the
+# tone, which it sizes a run with the tone by: the
 # program's constants and the controller's are each held to this file by a
 # test of their own (decision 0263). A name, a tab, a whole number.
 most-cycles	10000
@@ -12,3 +14,4 @@ least-sleep	10
 idle-seconds	600
 idle-blanking	600
 idle-settling	10
+tone-hold	300

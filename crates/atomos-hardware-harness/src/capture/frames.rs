@@ -299,6 +299,7 @@ mod tests {
             cycles: Some(2),
             seconds: None,
             samples: Some(3),
+            tone: false,
         };
         let captured = measured(&mut drive, &settings, |bytes| {
             bytes.fill(0);
