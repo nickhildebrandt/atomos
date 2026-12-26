@@ -380,6 +380,11 @@ and `destroy` besides, which the kernel then honours);
 by taking it away); `backup:pulled/<machine>`, a run of the pull that brings
 the machine's datasets up to date, as its own lines say -- a machine that
 lists no snapshot yet is not pulled (broken by a pull that never runs);
+a test asks it back to back, so the claim resets the unit's count of
+starts before each ask (`systemctl reset-failed`), having read the unit's
+state and last result, which it says where the pull then fails -- and a unit
+that hit its start limit before the claim's first ask of a start of the
+machine is the product's own failure, refused and never reset;
 `backup:current/<machine>`, the newest backup the hub received of each of its
 datasets no older than the interval and a day, by the hub's clock -- the age
 monitoring asks (broken by setting the time each was received to the epoch's
