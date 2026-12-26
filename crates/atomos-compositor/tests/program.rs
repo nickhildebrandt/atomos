@@ -32,7 +32,7 @@ use atomos_wayland::{clients, quota};
 
 use common::logind::{Keeping, LogindStandIn, system_bus};
 use common::manager::{manager, stop_as_the_test};
-use common::program::{Killed, PROGRAM, Started, line_waits, next_line, started_on};
+use common::program::{Killed, PROGRAM, Started, line_waits, next_line, started_by, started_on};
 
 /// A bus nobody serves, system or session, the testkit's closed address:
 /// no test reaches the machine's own.
@@ -122,9 +122,9 @@ fn an_unknown_argument_is_refused_with_the_known_ones() {
     assert_eq!(code, Some(1));
     assert_eq!(
         said,
-        "<3>unknown argument \"--fullscreen\"; known: --headless, --device PATH, --bus ADDRESS, \
-         --session-target UNIT, --administrator-key CHORD, --blank-after SECONDS, --kiosk, \
-         --greeter, --drawing PATH\n"
+        "<3>unknown argument \"--fullscreen\"; known: --check-every-frame, --frame-records, \
+         --headless, --device PATH, --bus ADDRESS, --session-target UNIT, \
+         --administrator-key CHORD, --blank-after SECONDS, --kiosk, --greeter, --drawing PATH\n"
     );
 }
 
@@ -503,40 +503,68 @@ fn it_binds_in_the_runtime_directory_systemd_names_not_in_the_session_s() {
     assert!(made.is_empty(), "{made:?}");
 }
 
+/// Verifies: the coordinator's ruling of 2026-12-27 (D-20261224-1421: no
+/// signal turns work on while a program runs). Technique: decision table
+/// -- each test ask by its word at the start, then every signal that once
+/// switched something sent. Oracle: the ruling: the ask holds, no signal
+/// switches it, and the program runs on until SIGTERM stops it.
 #[test]
-fn sigusr1_switches_the_check_of_every_frame_on_and_off_again() {
-    let mut program = started();
-    let pid = Pid::from_raw(i32::try_from(program.child.0.id()).expect("a pid")).expect("a pid");
-    for now in ["on", "off"] {
-        kill_process(pid, Signal::USR1).expect("SIGUSR1 sent");
-        let wanted = format!("<5>the check of every frame against it drawn whole is {now}");
-        assert_eq!(line_after(&mut program.lines, &wanted), wanted);
+fn a_test_asks_the_check_and_the_records_at_the_start_and_no_signal_switches_them() {
+    for (ask, said) in [
+        (
+            "--check-every-frame",
+            "<5>the check of every frame against it drawn whole is on",
+        ),
+        (
+            "--frame-records",
+            "<5>each frame's record and each client's end are said at debug priority",
+        ),
+    ] {
+        let mut command = atomos_testkit::run::command(PROGRAM);
+        command.arg(ask);
+        let mut program = started_by(command, &[], &[]);
+        assert_eq!(line_after(&mut program.lines, said), said);
+        let pid =
+            Pid::from_raw(i32::try_from(program.child.0.id()).expect("a pid")).expect("a pid");
+        // Every signal but the three that stop it is blocked: the kernel's
+        // mask of the program's blocked signals (proc_pid_status(5),
+        // `SigBlk`, bit n-1 for signal n) holds both of the user's and
+        // every real-time one.
+        let status = std::fs::read_to_string(format!("/proc/{}/status", program.child.0.id()))
+            .expect("the program's status");
+        let blocked = status
+            .lines()
+            .find_map(|line| line.strip_prefix("SigBlk:"))
+            .and_then(|mask| u64::from_str_radix(mask.trim(), 16).ok())
+            .unwrap_or_else(|| panic!("no mask of blocked signals in {status}"));
+        for signal in [Signal::USR1, Signal::USR2]
+            .into_iter()
+            .chain(Signal::every_realtime())
+        {
+            let bit = u32::try_from(signal.as_raw() - 1).expect("a signal's number");
+            assert!(
+                (blocked >> bit) & 1 == 1,
+                "{signal} is not blocked: {blocked:x}"
+            );
+        }
+        for signal in [
+            Signal::USR1,
+            Signal::USR2,
+            Signal::realtime(22),
+            Signal::realtime(23),
+        ] {
+            kill_process(pid, signal).expect("the signal sent");
+        }
+        let (succeeded, said, _runtime) = stopped(program);
+        assert!(succeeded, "{said}");
+        // Nothing switched, and nothing ended it before SIGTERM: its first
+        // word after the ask is its stop.
+        assert_eq!(
+            said.lines().next(),
+            Some("<5>stopping, as SIGTERM asked"),
+            "{said}"
+        );
     }
-    let (succeeded, said, _runtime) = stopped(program);
-    assert!(succeeded, "{said}");
-    assert_eq!(
-        said.lines().next(),
-        Some("<5>stopping, as SIGTERM asked"),
-        "{said}"
-    );
-}
-
-#[test]
-fn sigusr2_switches_the_diagnosis_of_ends_and_frames_on_and_off_again() {
-    let mut program = started();
-    let pid = Pid::from_raw(i32::try_from(program.child.0.id()).expect("a pid")).expect("a pid");
-    for now in ["on", "off"] {
-        kill_process(pid, Signal::USR2).expect("SIGUSR2 sent");
-        let wanted = format!("<5>the diagnosis of clients' ends and of each frame is {now}");
-        assert_eq!(line_after(&mut program.lines, &wanted), wanted);
-    }
-    let (succeeded, said, _runtime) = stopped(program);
-    assert!(succeeded, "{said}");
-    assert_eq!(
-        said.lines().next(),
-        Some("<5>stopping, as SIGTERM asked"),
-        "{said}"
-    );
 }
 
 #[test]
