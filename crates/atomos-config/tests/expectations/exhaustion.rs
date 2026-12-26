@@ -15,7 +15,7 @@ fn attack_script(id: &str) -> String {
         .iter()
         .find(|claim| claim.id == id)
         .unwrap_or_else(|| panic!("{id} claimed"));
-    let Check::Attack { argv } = &claim.check else {
+    let Check::Attack { argv, .. } = &claim.check else {
         panic!("{:?}", claim.check);
     };
     argv.last().expect("a script").clone()
@@ -567,7 +567,7 @@ fn an_attack_s_claim_outlasts_its_units_and_the_daemon_outlasts_the_claim() {
         "exhaustion:memory_files",
     ] {
         let claims = derive(&built(""));
-        let Some(Check::Attack { argv }) = claims
+        let Some(Check::Attack { argv, .. }) = claims
             .iter()
             .find(|claim| claim.id == id)
             .map(|claim| &claim.check)

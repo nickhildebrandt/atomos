@@ -1180,6 +1180,49 @@ fn the_breakers_are_a_line_for_each_claim_its_module_breaks_as_the_document_show
 }
 
 #[test]
+fn an_attack_and_a_breaker_say_the_voter_they_take_as_the_document_writes_it() {
+    // Requirement: decision 0148, amended 2026-12-26 -- what an attack
+    // takes is its first field, and a breaker that takes the voter says so
+    // after its scripts. Technique: equivalence partitioning over what is
+    // taken (the workload alone, the voter) and over the breakers that
+    // take it and that do not. Oracle: docs/boot/testd.md's table and its
+    // breakers file.
+    use atomos_test_world::answer::Takes;
+    for (takes, word) in [(Takes::Workload, "workload"), (Takes::Voter, "voter")] {
+        assert!(
+            write(&[claim(Check::Attack {
+                takes,
+                argv: vec!["timeout".to_owned(), "420".to_owned()],
+            })])
+            .ends_with(&format!("\tattack\t{word}\ttimeout\t420\n"))
+        );
+    }
+    let breaking = |breaker: Breaker| {
+        super::breakers(&[Expectation {
+            breaker,
+            ..claim(Check::CommandSucceeds {
+                argv: vec!["true".to_owned()],
+            })
+        }])
+    };
+    let (breaks, mends) = (
+        "systemctl stop k3s.service".to_owned(),
+        "systemctl start k3s.service".to_owned(),
+    );
+    assert!(
+        breaking(Breaker::TakesAVoter {
+            breaks: breaks.clone(),
+            mends: mends.clone(),
+        })
+        .ends_with("\tcommands\tsystemctl stop k3s.service\tsystemctl start k3s.service\tvoter\n")
+    );
+    assert!(
+        breaking(Breaker::Commands { breaks, mends })
+            .ends_with("\tcommands\tsystemctl stop k3s.service\tsystemctl start k3s.service\n")
+    );
+}
+
+#[test]
 fn the_hardware_seen_is_its_reader_s_unit_and_record() {
     assert!(
         write(&[claim(Check::HardwareSeen {
@@ -1617,7 +1660,10 @@ fn asked_of_a_command() -> Vec<Check> {
             needle: String::new(),
         },
         Check::CommandSucceeds { argv: Vec::new() },
-        Check::Attack { argv: Vec::new() },
+        Check::Attack {
+            takes: atomos_test_world::answer::Takes::Workload,
+            argv: Vec::new(),
+        },
         Check::CommandRefused {
             argv: Vec::new(),
             needle: String::new(),

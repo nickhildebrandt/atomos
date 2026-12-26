@@ -1,0 +1,1 @@
+{"header":{"cluster_id":"14841639068965178418","member_id":"10276657743932975437","raft_term":"2"},"members":[{"ID":"10276657743932975437","name":"node1-0a1b2c3d","peerURLs":["https://10.9.1.11:2380"],"clientURLs":["https://10.9.1.11:2379"]},{"ID":42,"name":"node3-4e5f6a7b","peerURLs":["https://10.9.1.13:2380"],"clientURLs":["https://10.9.1.13:2379"],"isLearner":true}]}

@@ -183,10 +183,26 @@ Claims of every member (`atomos_config::expectations::k3s`):
 | `k3s:memory` | 3 | k3s's unit -- every process of it, containerd and etcd among them -- took no more memory at its peak than the image's requirements say it needs at the least, the peak said ([measurement 0136](../measurements/0136-a-k3s-server-s-memory.md)) |
 | `hardening:<key>` | 3 | Each kernel setting the kubelet requires |
 
-The breaker stops k3s and starts it again. The acceptance test boots three
-members and tests the second, which joins the founder: it holds every
-claim, stops the founder where it is for a minute while every claim is
-asked again, breaks and mends each claim, and reboots the member, which
+The breaker stops k3s and starts it again. **A voter is taken only while
+the others keep the quorum** (decision 0148, amended 2026-12-26): every
+attack on a member -- `k3s:below_the_base`, `layers:lower_layers_serve`
+and the exhaustion attacks, whose workload k3s runs in -- every
+breaker that stops k3s or starts it again, and every breaker of the
+network the cluster speaks on (`networks:up/<network>` and the rest of
+that network's) -- says it takes this server's
+voter, and the test daemon makes or breaks each only once etcd's member on
+the server says it reaches enough of the others to keep the quorum
+without it: of all `V` voters, this one counted among them, more than
+half of `V` are others its raft streams reach -- two of three, three of
+five -- as it lists its members and says in its metrics whom it reaches,
+its own view of the others. Else it asks again for
+four minutes, a start of k3s, and fails saying how many of how many
+voters answered ([the test daemon](../boot/testd.md)). The acceptance
+test boots three members and tests the second, which joins the founder:
+it holds every claim, stops the founder where it is for a minute while
+every claim is asked again -- a round on the daemon's line, which makes
+no attack -- waits for the quorum to be whole again once the founder
+goes on, breaks and mends each claim, and reboots the member, which
 starts again from etcd's data
 (`a_cluster_of_three_servers_is_healthy_and_keeps_its_quorum_when_one_is_gone`).
 The vault's reader of the entry is fuzzed (`read_cluster_authorities`) and

@@ -46,7 +46,8 @@
 
 use super::layers::{ENDING, MEASURED, bash, judged, none_killed};
 use super::{
-    ANSWERED_WITHIN, Breaker, Check, Expectation, Level, Origin, Section, dropped_in, reading,
+    ANSWERED_WITHIN, Breaker, Check, Expectation, Level, Origin, Section, Takes, dropped_in,
+    reading,
 };
 use crate::layers::WORKLOAD;
 use crate::schema::Config;
@@ -426,7 +427,7 @@ struct Attack<'a> {
 /// machine it runs on ([`sized_for`]) and [`WITHIN`] besides, an attack's
 /// time ([`ATTACK_MOST`]) at the most; its claim's timeout is that and what
 /// its attackers are given to be gone ([`claimed`]).
-fn attack(attack: Attack<'_>) -> Expectation {
+fn attack(attack: Attack<'_>, takes: Takes) -> Expectation {
     let Attack {
         id,
         count,
@@ -464,6 +465,7 @@ fn attack(attack: Attack<'_>) -> Expectation {
         level: Level::Three,
         origin: Origin::defaulted("exhaustion"),
         check: Check::Attack {
+            takes,
             argv: bash(claimed(ATTACK_MOST), &script),
         },
     }
@@ -477,58 +479,68 @@ fn quoted(word: &str) -> String {
 /// What every image claims of the attacks it withstands: the catalogue's
 /// rows inside the machine, and the pool's where it has one.
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
+    let takes = super::k3s::taken_by_an_attack(config);
     let mut out = vec![
-        attack(Attack {
-            id: "fork_bomb",
-            // Four, each bounded by systemd's default for a unit, 15 % of
-            // the machine's tasks: together less than the machine has, so
-            // that the breaker's, in the base, leaves the daemon that asks
-            // room to fork -- and, broken, each held to a tenth of the
-            // memory as well: a shell's every copy holds its page tables
-            // and its memory, and four units of bombs unbounded in the base
-            // took the machine's memory whole and the kernel's out-of-memory
-            // killer took the base's network with it (the breaking run of
-            // 2026-12-23). The unit's own shell stays, by builtins alone,
-            // which fork nothing: had it ended, systemd would have stopped
-            // the unit, and the bomb with it, before it met anything.
-            count: 4,
-            properties: "",
-            script: "exec 2>/dev/null; bomb() { bomb | bomb & }; bomb; while :; do wait; done",
-            what: "a fork bomb ran above it",
-            bound: WORKLOAD_MET,
-            met_by: "met_by=\"its tasks or its memory, as the workload counts them\"; ",
-            noted: "",
-            breaker: placed_in_the_base_held(),
-        }),
-        thread_bomb(),
-        attack(Attack {
-            id: "memory_bomb",
-            count: 4,
-            properties: "",
-            script: "exec /usr/lib/atomos/atomos-testd fill-memory",
-            what: "a memory bomb ran above it",
-            bound: MEMORY_STOOD,
-            met_by: MEMORY_MET_BY,
-            noted: "",
-            breaker: placed_in_the_base_held(),
-        }),
-        file_descriptors(),
-        log_flood(),
-        attack(Attack {
-            id: "memory_files",
-            count: 4,
-            properties: "",
-            script: "/usr/lib/atomos/atomos-testd fill-memory /dev/shm/atomos-attack-$$ & \
+        attack(
+            Attack {
+                id: "fork_bomb",
+                // Four, each bounded by systemd's default for a unit, 15 % of
+                // the machine's tasks: together less than the machine has, so
+                // that the breaker's, in the base, leaves the daemon that asks
+                // room to fork -- and, broken, each held to a tenth of the
+                // memory as well: a shell's every copy holds its page tables
+                // and its memory, and four units of bombs unbounded in the base
+                // took the machine's memory whole and the kernel's out-of-memory
+                // killer took the base's network with it (the breaking run of
+                // 2026-12-23). The unit's own shell stays, by builtins alone,
+                // which fork nothing: had it ended, systemd would have stopped
+                // the unit, and the bomb with it, before it met anything.
+                count: 4,
+                properties: "",
+                script: "exec 2>/dev/null; bomb() { bomb | bomb & }; bomb; while :; do wait; done",
+                what: "a fork bomb ran above it",
+                bound: WORKLOAD_MET,
+                met_by: "met_by=\"its tasks or its memory, as the workload counts them\"; ",
+                noted: "",
+                breaker: placed_in_the_base_held(),
+            },
+            takes,
+        ),
+        thread_bomb(takes),
+        attack(
+            Attack {
+                id: "memory_bomb",
+                count: 4,
+                properties: "",
+                script: "exec /usr/lib/atomos/atomos-testd fill-memory",
+                what: "a memory bomb ran above it",
+                bound: MEMORY_STOOD,
+                met_by: MEMORY_MET_BY,
+                noted: "",
+                breaker: placed_in_the_base_held(),
+            },
+            takes,
+        ),
+        file_descriptors(takes),
+        log_flood(takes),
+        attack(
+            Attack {
+                id: "memory_files",
+                count: 4,
+                properties: "",
+                script: "/usr/lib/atomos/atomos-testd fill-memory /dev/shm/atomos-attack-$$ & \
                      /usr/lib/atomos/atomos-testd fill-memory /tmp/atomos-attack-$$; wait; sleep \
                      60",
-            what: "/tmp and /dev/shm were filled above it",
-            bound: MEMORY_STOOD,
-            met_by: MEMORY_MET_BY,
-            noted: SHARED_FILES,
-            breaker: placed_in_the_base_held(),
-        }),
+                what: "/tmp and /dev/shm were filled above it",
+                bound: MEMORY_STOOD,
+                met_by: MEMORY_MET_BY,
+                noted: SHARED_FILES,
+                breaker: placed_in_the_base_held(),
+            },
+            takes,
+        ),
     ];
-    out.extend(disk_fill(config));
+    out.extend(disk_fill(config, takes));
     out
 }
 
@@ -570,29 +582,32 @@ const SHARED_FILES: &str = "for at in /tmp /dev/shm; do if head -c 4096 /dev/zer
 /// nine tenths, the slice refuses nothing, and the machine keeps a tenth --
 /// or, where the memory holds the threads back first, the slice's
 /// `pids.max` found lifted.
-fn thread_bomb() -> Expectation {
-    attack(Attack {
-        id: "thread_bomb",
-        count: 1,
-        properties: "-p TasksMax=infinity",
-        script: "most=$(cat /proc/sys/kernel/threads-max); pids=$(cat /proc/sys/kernel/pid_max); \
+fn thread_bomb(takes: Takes) -> Expectation {
+    attack(
+        Attack {
+            id: "thread_bomb",
+            count: 1,
+            properties: "-p TasksMax=infinity",
+            script: "most=$(cat /proc/sys/kernel/threads-max); pids=$(cat /proc/sys/kernel/pid_max); \
                  [ \"$pids\" -ge \"$most\" ] || most=$pids; left=$((most * 9 / 10)); \
                  each=$(( $(cat /proc/sys/vm/max_map_count) / 8 )); while [ \"$left\" -gt 0 ]; \
                  do [ \"$each\" -le \"$left\" ] || each=$left; /usr/lib/atomos/atomos-testd \
                  hold-threads \"$each\" & left=$((left - each)); done; wait",
-        what: "threads were held without end above it",
-        bound: (
-            "slice_refused || memory_met",
-            "the workload's bound of tasks never refused a thread, nor did its memory hold the \
+            what: "threads were held without end above it",
+            bound: (
+                "slice_refused || memory_met",
+                "the workload's bound of tasks never refused a thread, nor did its memory hold the \
              threads back: the attacker was not the one held back",
-        ),
-        met_by: "if slice_refused; then met_by=\"its tasks, the slice's pids.max\"; else \
+            ),
+            met_by: "if slice_refused; then met_by=\"its tasks, the slice's pids.max\"; else \
                  met_by=\"its memory, which held the threads back before its tasks did\"; [ \
                  \"$(cat $work/pids.max)\" != max ] || fail \"the workload's tasks are not \
                  bounded: its pids.max is max, and its memory held the threads back first\"; fi; ",
-        noted: "",
-        breaker: dropped_in(WORKLOAD, Section::Slice, "TasksMax=infinity\n"),
-    })
+            noted: "",
+            breaker: dropped_in(WORKLOAD, Section::Slice, "TasksMax=infinity\n"),
+        },
+        takes,
+    )
 }
 
 /// The least of the kernel's memory an open file costs, in bytes: its
@@ -617,7 +632,7 @@ const FILE_COST: u32 = 128;
 /// which a test holds on its figures. Broken by the attackers' limit lifted
 /// to the most the kernel lets a process open, which the attacker's table,
 /// or its unit's limit where the memory held it back first, says.
-fn file_descriptors() -> Expectation {
+fn file_descriptors(takes: Takes) -> Expectation {
     let what = "files were opened without end above it";
     let script = format!(
         "{MET}{MEASURED}{SIZED}kernel=$(counted $work/memory.stat kernel); since=$(date +%s); \
@@ -674,6 +689,7 @@ fn file_descriptors() -> Expectation {
         level: Level::Three,
         origin: Origin::defaulted("exhaustion"),
         check: Check::Attack {
+            takes,
             argv: bash(claimed(FILES_OUTER + ATTACK_SECONDS), &script),
         },
     }
@@ -698,7 +714,7 @@ const MARKER: &str = "atomos-layers-marker.service";
 /// so that what is measured is the journal and not the line. Broken by the
 /// base's service limited to a line, which loses the rest as a base would
 /// whose lines journald dropped.
-fn log_flood() -> Expectation {
+fn log_flood(takes: Takes) -> Expectation {
     let marker = "systemd-run --quiet --wait --collect --slice=base-agent.slice \
                   --unit=atomos-layers-marker --expand-environment=no bash -c 'for line in $(seq 1 20); do echo \
                   atomos-marker-$line; sleep 0.1; done'";
@@ -734,6 +750,7 @@ fn log_flood() -> Expectation {
         level: Level::Three,
         origin: Origin::defaulted("exhaustion"),
         check: Check::Attack {
+            takes,
             argv: bash(claimed(FLOODED), &script),
         },
     }
@@ -791,7 +808,7 @@ const FILLED: u32 = 90;
 /// decision 0100). Broken by the journal's room without the room of its
 /// writes ([`crate::schema::journal::room`]), every other left as it is, and
 /// kept again by the unit that keeps them.
-fn disk_fill(config: &Config) -> Option<Expectation> {
+fn disk_fill(config: &Config, takes: Takes) -> Option<Expectation> {
     use crate::schema::storage::{dataset, reserve_unit};
     let pool = config.journal_pool()?;
     let name = &pool.name.value;
@@ -877,6 +894,7 @@ fn disk_fill(config: &Config) -> Option<Expectation> {
         level: Level::Three,
         origin: Origin::defaulted("exhaustion"),
         check: Check::Attack {
+            takes,
             argv: bash(claimed(FILLED), &script),
         },
     })
