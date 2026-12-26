@@ -475,12 +475,36 @@ mod tests {
 
     #[test]
     fn a_refusal_counted_while_one_waits_for_it_ends_the_wait() {
-        let (certificate, key, roots) = world();
-        let received = Received::start(certificate.as_bytes(), key.as_bytes(), roots.as_bytes());
+        // The connection is the test's alone, from a listener of its own:
+        // one to a receiver's port -- of a test that looked whether a
+        // server of its own still listened -- was counted refused while the
+        // waiter waited, which ended its wait before the test counted
+        // (2026-12-25).
+        let serving = serving(&[]);
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
         let answer = told_while_waiting(
-            || received.refused_within(1, Timeout::Start.duration()),
-            // A client that shows nothing, refused on the receiver's thread.
-            || drop(std::net::TcpStream::connect(received.address()).expect("it listens")),
+            || {
+                serving.record_when(
+                    |record| record.refused >= 1,
+                    Timeout::Start.duration(),
+                    |record| record.refused,
+                )
+            },
+            // A client that shows nothing, gone before its handshake,
+            // refused on a thread the serving starts.
+            || {
+                let client = std::net::TcpStream::connect(listener.local_addr().expect("its port"))
+                    .expect("it listens");
+                let ours = client.local_addr().expect("the client's port");
+                drop(client);
+                let connection = loop {
+                    let (connection, peer) = listener.accept().expect("a connection");
+                    if peer == ours {
+                        break connection;
+                    }
+                };
+                serving.accepting([Ok(connection)], &AtomicBool::new(false), |_| {});
+            },
         );
         assert_eq!(answer, 1);
     }
