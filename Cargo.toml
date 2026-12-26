@@ -222,6 +222,7 @@ members = [
     "crates/atomos-attestation",
     "crates/atomos-program-manifest",
     "crates/atomos-recovery",
+    "crates/atomos-quic",
 ]
 # The fuzz targets build with AFL's instrumentation, which the rest of the tree
 # must not inherit. They are a project of their own, built plain by the replay
@@ -266,6 +267,9 @@ brotli-decompressor = { version = "6.4.2", default-features = false, features = 
 # against Debian's libbz2 through bzip2-sys, which pkg-config finds
 # (decision 0039); not the Rust port the crate takes by default.
 bzip2 = { version = "0.6.1", default-features = false, features = ["bzip2-sys"] }
+# The buffers QUIC's datagrams and streams are shared in without a copy
+# (atomos-quic, quinn-proto adopted).
+bytes = "1.12.1"
 # CBOR read by another implementation than atomos-cbor, the differential
 # test's reference (decision 0322): a development dependency alone.
 ciborium = "0.2.2"
@@ -387,12 +391,18 @@ serde = "1.0.228"
 # At least 1.0.157, which fixed the three advisories of 2026-12-06; the
 # requirement, not only the lock, keeps a build from an older one.
 serde_json = "1.0.157"
+# The table of a QUIC endpoint's connections, each by a handle that stays
+# its own (atomos-quic, quinn-proto adopted).
+slab = "0.4.12"
 # GtkSourceView, the Calculator's display (decision 0104): Debian 13's
 # 5.16.
 sourceview5 = { version = "0.11.3", features = ["v5_16"] }
 syn = { version = "3.0.6", default-features = false }
 tempfile = "3.27.0"
 thiserror = "2.0.21"
+# The ranges an acknowledgement names, the first two held inline
+# (atomos-quic, quinn-proto adopted).
+tinyvec = { version = "1.13.3", default-features = false, features = ["alloc"] }
 # Cargo's own manifests, locks and cargo-deny's configuration read as TOML,
 # every spelling the format allows, by the repository's rules and the CI's
 # driver (decision 0200, slice CI-4), in place of tomllib, awk and grep:

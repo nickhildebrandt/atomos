@@ -1,0 +1,57 @@
+[package]
+name = "atomos-quic"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "QUIC's transport without input or output, adopted from quinn-proto (decision 0382): packets, frames, streams, loss recovery and congestion control, address validation and the amplification limit, connection IDs that carry their HMAC, the Retry token sealed; its packet protection and handshake the QUIC provider of `atomos-cryptography`; and the link attestation's pre-filter in front of an endpoint, silent to everyone without the project's contact key"
+
+[package.metadata.atomos]
+domain = "foundation"
+
+[[test]]
+# Its tests run in a network of their own (atomos_testkit::network_namespace),
+# which a process enters only while it has one thread.
+harness = false
+name = "network"
+
+[dependencies]
+# The QUIC provider -- RFC 9001's packet protection, the TLS 1.3 handshake
+# by OpenSSL, the keyed version's Initial keys and Retry tag -- and the
+# randomness, MAC and seal connection IDs, reset tokens and Retry tokens
+# are made with (decisions 0074 and 0261): the one cryptography the crate
+# has.
+atomos-cryptography = { workspace = true }
+# The keys of the Retry tokens' seal and of the reset tokens' MAC, wiped
+# when they go (decision 0156).
+atomos-secret = { workspace = true }
+# The buffers a datagram and a stream's data are shared in without a copy,
+# as quinn-proto hands them (the adoption's record).
+bytes = { workspace = true }
+# A connection ID shown as a person reads it, in hexadecimal (decision
+# 0053); the tests' expected packets written the same way.
+hex = { workspace = true }
+# The table of an endpoint's connections, each by a handle that stays its
+# own while it lives (the adoption's record).
+slab = { workspace = true }
+thiserror = { workspace = true }
+# The ranges of packet numbers an acknowledgement names, the first two
+# held inline (the adoption's record).
+tinyvec = { workspace = true }
+
+[dev-dependencies]
+# An error said with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
+# The network test target's wait for its sockets or its next timer, poll(2).
+atomos-syscall = { workspace = true }
+atomos-syscall-process = { workspace = true }
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51), and the network of the network target.
+atomos-testkit = { workspace = true }
+# The readers held to any input and the connection held to its model (§7).
+proptest = { workspace = true }
+
+[lints]
+workspace = true

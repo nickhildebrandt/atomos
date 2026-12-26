@@ -231,6 +231,7 @@ entered by the block that adds it.
 | [0318](../decisions/0318-one-build-for-every-image.md) | - | in force | REQ-BUILD-1, REQ-BUILD-2, REQ-BUILD-3, REQ-BUILD-4, REQ-BUILD-5 |
 | [0319](../decisions/0319-every-name-atomos-coins-is-built-from-one-namespace.md) | - | in force | REQ-NAMESPACE-1, REQ-NAMESPACE-2, REQ-NAMESPACE-3, REQ-NAMESPACE-4, REQ-NAMESPACE-5, REQ-NAMESPACE-6 |
 | [0322](../decisions/0322-cbor-read-and-written-once.md) | - | in force | REQ-CBOR-1, REQ-CBOR-2, REQ-CBOR-3, REQ-CBOR-4, REQ-CBOR-5, REQ-CBOR-6, REQ-CBOR-7, REQ-CBOR-8, REQ-CBOR-9, REQ-CBOR-10 |
+| [0382](../decisions/0382-quinn-proto-adopted-as-atomos-quic.md) | - | in force | REQ-QUIC-1, REQ-QUIC-2, REQ-QUIC-3, REQ-QUIC-4, REQ-QUIC-5, REQ-QUIC-6, REQ-QUIC-7, REQ-QUIC-8, REQ-QUIC-9, REQ-QUIC-10, REQ-QUIC-11, REQ-QUIC-12, REQ-QUIC-13, REQ-QUIC-14, REQ-QUIC-15 |
 
 ## Settled questions
 

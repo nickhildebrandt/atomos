@@ -6,7 +6,7 @@
 # again and fails a commit where it differs. The roots: the workspace, the
 # workspace with its tests' dependencies, and each program whose build
 # works out a cache epoch.
-inputs	4271db41a4609f2e
+inputs	0afd26119372ae36
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -166,6 +166,7 @@ workspace	atomos-publicsuffix 0.1.0	-
 workspace	atomos-pulseaudio 0.1.0	-
 workspace	atomos-qemu 0.1.0	-
 workspace	atomos-qr 0.1.0	-
+workspace	atomos-quic 0.1.0	-
 workspace	atomos-realtime 0.1.0	-
 workspace	atomos-recipe 0.1.0	-
 workspace	atomos-recovery 0.1.0	-
@@ -453,7 +454,7 @@ workspace	sharded-slab 0.1.7	-
 workspace	shlex 2.0.1	default,std
 workspace	simd-adler32 0.3.10	const-generics,default,std
 workspace	siphasher 1.0.5	default,std
-workspace	slab 0.4.12	std
+workspace	slab 0.4.12	default,std
 workspace	smallvec 1.16.1	-
 workspace	smallvec 1.16.1	const_generics,const_new,union,write
 workspace	sourceview5 0.11.3	default,gtk_v4_6,v5_10,v5_12,v5_16,v5_2,v5_4,v5_6
@@ -687,6 +688,7 @@ workspace-tests	atomos-publicsuffix 0.1.0	-
 workspace-tests	atomos-pulseaudio 0.1.0	-
 workspace-tests	atomos-qemu 0.1.0	-
 workspace-tests	atomos-qr 0.1.0	-
+workspace-tests	atomos-quic 0.1.0	-
 workspace-tests	atomos-realtime 0.1.0	-
 workspace-tests	atomos-recipe 0.1.0	-
 workspace-tests	atomos-recovery 0.1.0	-
@@ -978,7 +980,7 @@ workspace-tests	sharded-slab 0.1.7	-
 workspace-tests	shlex 2.0.1	default,std
 workspace-tests	simd-adler32 0.3.10	const-generics,default,std
 workspace-tests	siphasher 1.0.5	default,std
-workspace-tests	slab 0.4.12	std
+workspace-tests	slab 0.4.12	default,std
 workspace-tests	smallvec 1.16.1	-
 workspace-tests	smallvec 1.16.1	const_generics,const_new,union,write
 workspace-tests	sourceview5 0.11.3	default,gtk_v4_6,v5_10,v5_12,v5_16,v5_2,v5_4,v5_6

@@ -521,6 +521,14 @@ atomos-varlink = { path = "../crates/atomos-varlink" }
 # settings and the offset it keeps (`read_location_call`,
 # `read_location_answer`, `read_location_settings`, `read_location_offset`).
 atomos-location = { path = "../crates/atomos-location" }
+# QUIC's transport (decision 0382): a datagram's header as its one parser
+# reads it (`decode_quic_header`), a peer's transport parameters
+# (`read_quic_transport_parameters`), a packet's payload as frames
+# (`read_quic_frames`), and a datagram at the link
+# attestation's contact listener through the pre-filter
+# (`admit_quic_datagram`); `bytes` is the buffer its readers take.
+atomos-quic = { path = "../crates/atomos-quic" }
+bytes = "1.12.1"
 # The vault's readers: its files, the administrators' keys and signatures,
 # the recovery key, and a machine's SSH host certificate and host key
 # (`read_vault`, `read_project_vault`, `read_ssh_host_certificate`, ...).
@@ -2286,3 +2294,19 @@ path = "targets/read_event_log.rs"
 [[bin]]
 name = "read_sysroot_pin"
 path = "targets/read_sysroot_pin.rs"
+
+[[bin]]
+name = "decode_quic_header"
+path = "targets/decode_quic_header.rs"
+
+[[bin]]
+name = "read_quic_transport_parameters"
+path = "targets/read_quic_transport_parameters.rs"
+
+[[bin]]
+name = "read_quic_frames"
+path = "targets/read_quic_frames.rs"
+
+[[bin]]
+name = "admit_quic_datagram"
+path = "targets/admit_quic_datagram.rs"

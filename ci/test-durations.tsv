@@ -136,6 +136,13 @@ crates/atomos-output/src/look.rs	Duration::from_millis(4_250)	a value the code u
 crates/atomos-output/src/look.rs	Duration::from_millis(59_940)	a value the code under test writes
 crates/atomos-output/src/look.rs	Duration::from_secs(187)	a value the code under test writes
 crates/atomos-provider-simulator/tests/concentrator.rs	Duration::from_millis(300)	until: 2027-01-31	row: M0.162	a window: nothing is to come back within it
+crates/atomos-quic/tests/common/mod.rs	Duration::from_millis(10)	the path's one-way delay in the world's own clock, handed to the code under test
+crates/atomos-quic/tests/link.rs	Duration::from_millis(12)	a step of the world's own clock, past the path's 10 ms delay: what has arrived by then is the test's subject
+crates/atomos-quic/tests/link.rs	Duration::from_secs(10)	a window of the world's own clock whose end is what the test expects: the stranger never connects
+crates/atomos-quic/tests/link.rs	Duration::from_secs(120)	the world's own clock a mebibyte across lossy paths is given, handed to the code under test; no wall clock is waited on
+crates/atomos-quic/tests/link.rs	Duration::from_secs(5)	the world's own clock a handshake is given, handed to the code under test; no wall clock is waited on
+crates/atomos-quic/tests/state_machine.rs	Duration::from_secs(2)	the world's own clock a handshake is given before the model's steps; no wall clock is waited on
+crates/atomos-quic/tests/state_machine.rs	Duration::from_secs(45)	the world's own clock past every idle timeout and drain, after which the model's outcome is read
 crates/atomos-syscall/src/time.rs	Duration::from_millis(1)	the processor time a worker spins for until another thread sees its clock run; the test's subject
 crates/atomos-testd/src/answer/mod.rs	Duration::from_millis(7)	how long asking a claim took, which its line says
 crates/atomos-testd/src/answer/mod.rs	Duration::from_secs(1)	a limit handed to the code under test
