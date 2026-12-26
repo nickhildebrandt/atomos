@@ -8,6 +8,12 @@ repository.workspace = true
 rust-version.workspace = true
 description = "A moment of the backup's, written one way (Q-454): the name every snapshot and bookmark of the backup's has, `atomos-` and `YYYYMMDDTHHMMSSZ` in UTC, read and written once for both sides -- the configuration's restore orders and lists, Files's earlier versions -- and the second of the Unix clock it is"
 
+[package.metadata.atomos]
+domain = "foundation"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 thiserror = { workspace = true }
 

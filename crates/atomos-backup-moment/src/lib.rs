@@ -15,6 +15,18 @@
 //! snapshots are the backup's. So the grammar is here, once, and depends on
 //! nothing of this project.
 //!
+//! ```
+//! use atomos_backup_moment::Moment;
+//!
+//! let moment: Moment = "20261215T020000Z".parse()?;
+//! assert_eq!(moment.snapshot(), "atomos-20261215T020000Z");
+//! assert_eq!(Moment::of_snapshot("atomos-20261215T020000Z"), Some(moment.clone()));
+//! assert_eq!(moment.seconds(), 1_797_300_000);
+//! // The 30th of February is no moment of the calendar.
+//! assert!("20260230T020000Z".parse::<Moment>().is_err());
+//! # Ok::<(), atomos_backup_moment::Malformed>(())
+//! ```
+//!
 //! [Q-454]: ../../../docs/QUESTIONS.md
 
 #![forbid(unsafe_code)]
