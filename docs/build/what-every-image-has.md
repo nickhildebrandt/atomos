@@ -120,6 +120,7 @@ directories of units, among others ([the tree](../../crates/atomos-modulekit/src
 | `smartmontools.service` | enabled, under a hardening drop-in; skipped by its own condition on a virtual machine | [`health`](../modules/health.md) |
 | `atomos-sensors.service` | enabled: the temperatures and fans watched against their limits | [`health`](../modules/health.md) |
 | `atomos-memory-errors.timer` | enabled: the memory controllers' error counters checked every day | [`health`](../modules/health.md) |
+| `atomos-power.socket`, `atomos-power.service` | enabled, on every machine whatever its image: the power service, `/usr/lib/atomos/atomos-power`, at boot and on its socket -- the power profiles, the low battery's hold of power-saver and the empty battery's power-off, each where the hardware has it; elsewhere it writes nothing and says `defaults` (Q-631) | [`sleep`](../modules/sleep.md) |
 | `systemd-zram-setup@zram0.service`, `dev-zram0.swap` | made at boot by the generator from its file | [`memory`](../modules/memory.md) |
 | `fstrim.timer` | enabled, as Debian enables it: the root's own line in the preset | [`apt`](../modules/apt.md) |
 | `apt-daily.timer`, `apt-daily-upgrade.timer`, `dpkg-db-backup.timer` | disabled by the preset: an image updates by being replaced | [`apt`](../modules/apt.md) |
@@ -164,6 +165,10 @@ directories of units, among others ([the tree](../../crates/atomos-modulekit/src
   started from onto the disks its settings name, run by
   `atomos-setup.service` once `atomos-setup.target` is reached
   ([setup](../modules/setup.md), roadmap M8.29).
+- **`atomos-power`**, as `/usr/lib/atomos/atomos-power`, on every machine:
+  the power service, which keeps the power profiles and powers the machine
+  off on an empty battery, whatever the image ([sleep](../modules/sleep.md),
+  [decision 0202](../decisions/0202-atomos-s-own-power-service.md)).
 - **`atomos-pools`**, as `/usr/lib/atomos/atomos-pools`, where the machine
   has a pool: the check of its members that the unit creating the pool at
   the first start asks ([atomos-pools](../boot/atomos-pools.md)).

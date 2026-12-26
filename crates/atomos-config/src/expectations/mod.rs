@@ -45,6 +45,7 @@ mod networks;
 mod nss;
 mod operator_tests;
 mod packages;
+mod power;
 pub mod reading;
 mod reflect;
 mod services;
@@ -71,7 +72,7 @@ use self::unit_files::{AddedUnit, DropIn, Section};
 use crate::schema::Config;
 use crate::schema::firewall::Port;
 
-pub use desktop::{POWER_SOCKET, SCREEN_COMMAND_LINE};
+pub use desktop::SCREEN_COMMAND_LINE;
 pub use engines::{ENGINE_UNIT, engines};
 pub use hardening::{
     AS_SHIPPED, AbsentImporter, BACKEND_EXPOSURE, BASELINE_AS_SYSTEMD_SHOWS, BLUETOOTH_EXPOSURE,
@@ -87,6 +88,7 @@ pub use networks::{
     DISPATCHER_NOT_UNPACKED, HELD, KEA_SUBNETS, LEASE_NAMES, NEVER_GIVEN, PUBLISHED,
     kea_configuration, kea_interfaces, kea_subnet_file, kea_unit, lease_names_file,
 };
+pub use power::POWER_SOCKET;
 pub use services::SERVICE_EXPOSURE;
 pub use ssh::{
     PCR_BARRIER, SSH_AUTHORISED_KEYS, SSH_AUTHORITY_SIGNATURES, SSH_CIPHERS,
@@ -2028,6 +2030,7 @@ pub fn derive(config: &Config) -> Vec<Expectation> {
     out.extend(hardening::derive(config));
     out.extend(manuals::derive());
     out.extend(health::derive());
+    out.extend(power::derive());
     out.extend(bus::derive());
     out.extend(memory::derive(config));
     out.extend(nss::derive());
