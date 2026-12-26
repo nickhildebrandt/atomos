@@ -94,6 +94,10 @@ pub struct Manifest {
     /// its place and the SHA-256 of the bytes the image holds there, in name
     /// order (roadmap M4.102).
     pub laid: Vec<Laid>,
+    /// Every account and group the image defines, by name: what atomos
+    /// Identity holds its persons' and groups' names to, so that none is
+    /// one an image uses (decision 0388).
+    pub accounts: Accounts,
     /// What a person had to be told about this build — the same warnings the
     /// build said, each by its identifier (§6a, decision 0042).
     pub warnings: Vec<Warning>,
@@ -108,6 +112,63 @@ pub struct Manifest {
     /// the record and no configuration, holds a machine to as the installer
     /// does (decisions 0099, 0154).
     pub hardware_warnings: atomos_config::requirements::Acknowledged,
+}
+
+/// The names of the accounts and groups an image defines: as its own
+/// databases list them, each in the order of its lines, and the users of the
+/// moment its services run as, which no database lists (REQ-BUILD-716).
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize)]
+pub struct Accounts {
+    /// Every account `/etc/passwd` defines.
+    pub passwd: Vec<String>,
+    /// Every group `/etc/group` defines.
+    pub group: Vec<String>,
+    /// Every user of the moment a service unit runs as (`DynamicUser=yes`):
+    /// its `User=`, or the unit's name without instance and type -- `runner`
+    /// for `runner@.service` -- which systemd names the user by and takes an
+    /// account of that name for where one exists (systemd.exec(5)), in name
+    /// order.
+    pub dynamic: Vec<String>,
+}
+
+impl Accounts {
+    /// The accounts and groups of the finished tree, read by the one reader
+    /// of their databases (decision 0290): a line that is no entry names
+    /// none.
+    #[must_use]
+    pub fn of(image: &Rootfs) -> Self {
+        let names = |database: atomos_accounts::Database| {
+            let text = image
+                .read(database.path())
+                .map_or_default(String::from_utf8_lossy);
+            database
+                .identities(&text)
+                .map(|identity| identity.name.to_owned())
+                .collect()
+        };
+        let dynamic: std::collections::BTreeSet<String> = crate::units::services(image)
+            .iter()
+            .filter(|unit| unit.of_the_moment())
+            .map(|unit| match unit.service.last("User") {
+                Some(user) if !user.is_empty() => user.to_owned(),
+                // The unit's prefix, as systemd names the user: a template's
+                // and its instances' the name before the `@`.
+                _ => std::path::Path::new(&unit.path)
+                    .file_stem()
+                    .map_or_default(|stem| {
+                        let stem = stem.to_string_lossy();
+                        stem.split_once('@')
+                            .map_or(&*stem, |(prefix, _)| prefix)
+                            .to_owned()
+                    }),
+            })
+            .collect();
+        Self {
+            passwd: names(atomos_accounts::Database::Passwd),
+            group: names(atomos_accounts::Database::Group),
+            dynamic: dynamic.into_iter().collect(),
+        }
+    }
 }
 
 /// A warning the build raised.
@@ -505,6 +566,7 @@ impl Manifest {
             tooling: Tooling::default(),
             initramfs: Vec::new(),
             laid: Vec::new(),
+            accounts: Accounts::default(),
             warnings: Vec::new(),
             requirements: needed(config, uki),
             hardware_warnings: atomos_config::requirements::acknowledged(config),
@@ -1005,6 +1067,89 @@ pub(crate) mod tests {
                 {"module": "files", "summary": "Write files", "key": "1", "from_cache": false},
                 {"module": "files", "summary": "Write files", "key": "1", "from_cache": false},
             ])
+        );
+    }
+
+    /// Verifies: REQ-BUILD-716. Technique: partition. Oracle: specification.
+    #[test]
+    fn the_record_names_every_account_and_group_the_image_defines_in_the_order_of_its_lines() {
+        use atomos_modulekit::rootfs::{Entry, Rootfs};
+
+        // A line that is no entry -- a `compat` line, one cut short -- names
+        // no account here as it names none to the C library.
+        let passwd = "root:x:0:0:root:/root:/bin/bash\n+::::::\n\
+                      messagebus:x:100:101::/nonexistent:/usr/sbin/nologin\n\
+                      cut:x:7\nDebian-exim:x:101:102::/var/spool/exim4:/usr/sbin/nologin\n";
+        let group = "root:x:0:\naudio:x:29:\nmessagebus:x:101:\n";
+        // Users of the moment: by the unit's name, a template's without its
+        // `@`, by its `User=`, one a drop-in makes so; a unit that runs as an
+        // account of the image, and one whose drop-in takes the user of the
+        // moment back, are none.
+        let unit = |lines: &str| Entry::file(format!("[Service]\n{lines}"), 0o644);
+        let image = Rootfs::seeded(
+            [
+                ("etc/passwd".to_owned(), Entry::file(passwd, 0o644)),
+                ("etc/group".to_owned(), Entry::file(group, 0o644)),
+                (
+                    "usr/lib/systemd/system/atomos-printd.service".to_owned(),
+                    unit("DynamicUser=yes\n"),
+                ),
+                (
+                    "usr/lib/systemd/system/forecasts.service".to_owned(),
+                    unit("DynamicUser=yes\nUser=atomos-forecasts\n"),
+                ),
+                (
+                    "usr/lib/systemd/system/later.service".to_owned(),
+                    unit("ExecStart=/usr/bin/later\n"),
+                ),
+                (
+                    "usr/lib/systemd/system/runner@.service".to_owned(),
+                    unit("DynamicUser=yes\n"),
+                ),
+                (
+                    "etc/systemd/system/later.service.d/moment.conf".to_owned(),
+                    unit("DynamicUser=yes\n"),
+                ),
+                (
+                    "usr/lib/systemd/system/messagebus.service".to_owned(),
+                    unit("User=messagebus\n"),
+                ),
+                (
+                    "usr/lib/systemd/system/settled.service".to_owned(),
+                    unit("DynamicUser=yes\n"),
+                ),
+                (
+                    "etc/systemd/system/settled.service.d/own.conf".to_owned(),
+                    unit("DynamicUser=no\nUser=messagebus\n"),
+                ),
+            ]
+            .into(),
+        )
+        .expect("a tree");
+        let accounts = super::Accounts::of(&image);
+        assert_eq!(accounts.passwd, ["root", "messagebus", "Debian-exim"]);
+        assert_eq!(accounts.group, ["root", "audio", "messagebus"]);
+        assert_eq!(
+            accounts.dynamic,
+            ["atomos-forecasts", "atomos-printd", "later", "runner"]
+        );
+        // An image without the databases defines none.
+        assert_eq!(
+            super::Accounts::of(&Rootfs::new()),
+            super::Accounts::default()
+        );
+        let record = super::Manifest {
+            accounts,
+            ..a_record()
+        };
+        let written: serde_json::Value = serde_json::from_str(&record.json()).expect("JSON");
+        assert_eq!(
+            written["accounts"],
+            serde_json::json!({
+                "passwd": ["root", "messagebus", "Debian-exim"],
+                "group": ["root", "audio", "messagebus"],
+                "dynamic": ["atomos-forecasts", "atomos-printd", "later", "runner"],
+            })
         );
     }
 
