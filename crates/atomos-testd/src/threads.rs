@@ -192,8 +192,13 @@ fn hold<E>(
 
 #[cfg(test)]
 mod tests {
-    use atomos_syscall::signal::{SignalSet, SignalfdFlags, signalfd};
+    use std::os::fd::BorrowedFd;
+
+    use atomos_syscall::process::{PidfdFlags, pidfd_open, pidfd_send_signal};
+    use atomos_syscall::signal::{Masking, SignalSet, SignalfdFlags, pthread_sigmask, signalfd};
+    use atomos_syscall::thread::gettid;
     use atomos_syscall_process::Errno;
+    use atomos_syscall_process::process::Signal;
 
     use super::{Stop, held_until_stopped, hold, read, readable, stopped_by};
 
@@ -238,6 +243,43 @@ mod tests {
             ),
             (4, 0)
         );
+    }
+
+    /// The stop's wait of a test: `SIGTERM` sent to the waiting thread
+    /// alone (`PIDFD_THREAD`) -- the stop come after the holder's first
+    /// look found none -- then waited for as the program waits for it.
+    fn stopped_while_it_waits(descriptor: BorrowedFd<'_>) -> Result<(), Errno> {
+        let thread = pidfd_open(gettid()?, PidfdFlags::THREAD)?;
+        pidfd_send_signal(&thread, Signal::TERM)?;
+        readable(descriptor)
+    }
+
+    #[test]
+    fn a_stop_that_comes_while_it_waits_is_read_once_the_wait_answers() {
+        // State transition: the holder holds its most with no stop to read,
+        // looks, finds none, and waits; the stop comes in that wait and is
+        // read once the wait answers. The order is forced, not raced: the
+        // wait sends the stop itself, to its own thread, whose `SIGTERM`
+        // the program's stop blocked there -- no other thread of the test
+        // is sent it. Oracle: the holding ends well, its most asked for.
+        let late = Stop {
+            made: super::stopping,
+            waited: stopped_while_it_waits,
+        };
+        let mut asked = 0;
+        let held = held_until_stopped(
+            ("threads", 2),
+            || {
+                asked += 1;
+                Ok::<(), ()>(())
+            },
+            &late,
+        );
+        // The thread's `SIGTERM` as it was before, for the tests after.
+        let term = SignalSet::empty().with(Signal::TERM).expect("a set");
+        pthread_sigmask(Masking::Unblock, term).expect("unblocked");
+        assert_eq!(held, Ok(()));
+        assert_eq!(asked, 2);
     }
 
     #[test]
