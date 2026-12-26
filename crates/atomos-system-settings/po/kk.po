@@ -295,8 +295,38 @@ msgstr "Шығыс"
 msgid "_Output Device"
 msgstr "Ш_ығыс құрылғысы"
 
+msgid "_Configuration"
+msgstr "_Баптаулар"
+
 msgid "O_utput Volume"
 msgstr "Ш_ығыс дыбысы"
+
+msgid "_Balance"
+msgstr "_Теңгерім"
+
+msgid "Fad_e"
+msgstr "Бас_ылу"
+
+msgid "_Subwoofer"
+msgstr "_Сабвуфер"
+
+msgid "Balance"
+msgstr "Теңгерім"
+
+msgid "Fade"
+msgstr "Сөндіру"
+
+msgid "Subwoofer"
+msgstr "Сабвуфер"
+
+msgid "_Test"
+msgstr "_Сынау"
+
+msgid "Test Speakers"
+msgstr "Динамиктерді тексеру"
+
+msgid "Select a Speaker"
+msgstr "Динамикті таңдау"
 
 msgid "Output Device"
 msgstr "Шығыс құрылғысы"
@@ -309,6 +339,9 @@ msgstr "Кіріс"
 
 msgid "_Input Device"
 msgstr "Е_нгізу құрылғысы"
+
+msgid "Con_figuration"
+msgstr "Бапта_улар"
 
 msgid "I_nput Volume"
 msgstr "Кірі_с дыбысы"
@@ -327,6 +360,51 @@ msgstr "Дыбысты іске қосу"
 
 msgid "Volume"
 msgstr "Том"
+
+msgid "Volume Levels"
+msgstr "Дыбыс деңгейлері"
+
+msgid "No Sound Playing"
+msgstr "Ойнатылып тұрған дыбыс жоқ"
+
+msgid "The level meter could not start"
+msgstr ""
+
+msgid "The speaker test could not start"
+msgstr ""
+
+msgid "Front Left"
+msgstr ""
+
+msgid "Front Left-of-center"
+msgstr ""
+
+msgid "Front Center"
+msgstr ""
+
+msgid "Mono"
+msgstr ""
+
+msgid "Front Right-of-center"
+msgstr ""
+
+msgid "Front Right"
+msgstr ""
+
+msgid "Side Left"
+msgstr ""
+
+msgid "Side Right"
+msgstr ""
+
+msgid "Rear Left"
+msgstr ""
+
+msgid "Rear Center"
+msgstr ""
+
+msgid "Rear Right"
+msgstr ""
 
 msgid "_Name"
 msgstr "_Аты"
