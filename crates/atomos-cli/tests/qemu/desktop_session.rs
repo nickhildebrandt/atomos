@@ -71,7 +71,7 @@ fn a_desktop_machine_keeps_the_firmware_s_logo_until_its_session_fades_in_throug
     // handover frame, and reveals the session through it; no picture
     // between is black but at the mode set, which this card clears, until
     // the flip of the compositor's first frame since, within the bound by
-    // its own clock and the kernel's stamp of that flip. The
+    // QEMU's trace of its card's registers, from the clear to that flip. The
     // screen is read as fast as QEMU answers, and the times and the
     // compositor's cost are said for measurement 0187. Then its compositor
     // is killed once, and comes back as its lock's record kept by systemd

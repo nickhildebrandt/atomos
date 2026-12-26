@@ -14,6 +14,17 @@
 //! which put the burst written after it a window later (M0.404). The
 //! deadline of one dispatch counts processor time, not this clock, and so
 //! needs none of its own.
+//!
+//! Beside the compositor's own `atomos_compositor::time::Clock` on
+//! purpose, not a second way to the same answer: that one says
+//! `CLOCK_MONOTONIC` in microseconds, the unit of the kernel's stamp of a
+//! page flip, which its frames are compared with, and fails where the
+//! kernel would not say it (`Errno`); this one says an [`Instant`], the
+//! unit the clients' windows ([`crate::quota`]) are kept and compared in
+//! below the compositor, and cannot fail. One derived from the other would
+//! convert on every dispatch of every client and carry an error no window
+//! can act on; and this crate, which the compositor depends on, cannot
+//! take the compositor's.
 
 use std::fmt::Debug;
 use std::time::Instant;
