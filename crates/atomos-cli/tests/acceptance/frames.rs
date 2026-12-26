@@ -5,9 +5,10 @@
 //! changed nothing not at all -- checked against the same frames drawn
 //! whole, and measured (measurement 0155).
 //!
-//! The machine is the desktop machine of [`super::desktop`]. The session's
-//! apps draw by themselves as the session starts them, and the test types a
-//! sentence on the machine's keyboard; the compositor's frame statistics
+//! The machine is the desktop machine of [`super::desktop`]. Every app of
+//! the kit is opened by its name on the session bus, as a launcher opens it,
+//! and draws, and the test types a sentence on the machine's keyboard; the
+//! compositor's frame statistics
 //! and each output's frame record, which it says as it stops, are read
 //! from the machine's console and printed on lines that start with
 //! [`MEASURED`]. The console, not the
@@ -31,7 +32,8 @@ use std::time::{Duration, Instant};
 use atomos_testkit::qemu::Machine;
 use atomos_testkit::timeout::Timeout;
 
-use super::desktop::{as_ada, console_end, console_past, served};
+use super::desktop::{app_identifiers, as_ada, console_end, console_past, served, until_logged_in};
+use super::desktop_apps::opened;
 
 /// What starts every line of the measurement.
 pub(crate) const MEASURED: &str = "MEASURED 0155";
@@ -107,10 +109,12 @@ fn signalled(port: u16, key: &Path, signal: &str) {
     );
 }
 
-/// The session's frames on `machine` while its apps draw and a sentence is
-/// typed, the check switched on where `checked`: the compositor's
+/// The session's frames on `machine` while every app of the kit, opened by
+/// its name on the session bus, draws and a sentence is typed, the check
+/// switched on before them where `checked`: the compositor's
 /// statistics line, printed, once it stopped. Where checked, no frame may
-/// differ from it drawn whole. What the compositor says is read from what
+/// differ from it drawn whole. `ada` is logged in first
+/// ([`until_logged_in`]), and what the compositor says is read from what
 /// the console said after this began: a compositor before the one that
 /// serves now -- stopped as a claim at boot stopped the workload -- said
 /// its own statistics.
@@ -121,6 +125,7 @@ pub(crate) fn frames_of_a_session(
     checked: bool,
 ) -> String {
     served(machine.watched());
+    until_logged_in(machine, port, key);
     let from = console_end(machine);
     if checked {
         signalled(port, key, CHECK_SIGNAL);
@@ -131,10 +136,13 @@ pub(crate) fn frames_of_a_session(
             |said| said.contains("the check of every frame against it drawn whole is on"),
         );
     }
-    // The apps the session started, drawn and still.
+    // Every app of the kit opened by its name on the session bus, as a
+    // launcher opens it -- the session starts none at login -- each window
+    // drawn under the check, and still.
+    opened(port, key, &app_identifiers());
     #[expect(
         clippy::disallowed_methods,
-        reason = "debt (ci/pauses.tsv): the apps the session started given ten seconds to draw and hold still; the event it should wait on instead: the compositor's line of each app's first frame, watched on the serial console as said_times waits"
+        reason = "debt (ci/pauses.tsv): the apps opened given ten seconds to draw and hold still; the event it should wait on instead: the compositor's line of each app's first frame, watched on the serial console as said_times waits"
     )]
     std::thread::sleep(Duration::from_secs(10));
     let started = Instant::now();
