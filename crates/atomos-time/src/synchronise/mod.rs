@@ -48,11 +48,12 @@ use atomos_error::said;
 use atomos_journal::entry::{Entry, FieldName};
 use atomos_journal::message::Message;
 use atomos_journal::message::time::{
-    NTS_KEYS_AGREED, NTS_KEYS_AGREED_AGAIN, NTS_KEYS_NOT_AGREED, SERVER_CERTIFICATE_LAPSED,
-    SERVER_CERTIFICATE_PROVISIONAL, SERVER_SILENT, TIME_ANSWER_MEASURED, TIME_ANSWER_NOT_TAKEN,
-    TIME_ANSWER_UNMEASURED, TIME_CONFIGURATION_UNREADABLE, TIME_REQUEST_FAILED, TIME_REQUEST_SENT,
-    TIME_ROUTES_UNHEARD, TIME_SERVER_LOOP, TIME_SERVER_REFUSED_CLIENT, TIME_SERVERS_ASKED_AGAIN,
-    TIME_SOCKETS_UNPOLLED, TIME_SYNCHRONISATION_STARTED,
+    CLOCK_FREQUENCY_FOUND, CLOCK_FREQUENCY_MADE, NTS_KEYS_AGREED, NTS_KEYS_AGREED_AGAIN,
+    NTS_KEYS_NOT_AGREED, SERVER_CERTIFICATE_LAPSED, SERVER_CERTIFICATE_PROVISIONAL, SERVER_SILENT,
+    TIME_ANSWER_MEASURED, TIME_ANSWER_NOT_TAKEN, TIME_ANSWER_RECORDED, TIME_ANSWER_UNMEASURED,
+    TIME_CONFIGURATION_UNREADABLE, TIME_REQUEST_FAILED, TIME_REQUEST_SENT, TIME_ROUTES_UNHEARD,
+    TIME_SERVER_LOOP, TIME_SERVER_REFUSED_CLIENT, TIME_SERVERS_ASKED_AGAIN, TIME_SOCKETS_UNPOLLED,
+    TIME_SYNCHRONISATION_STARTED,
 };
 use atomos_journal::{Journal, Priority};
 use atomos_ntp::algorithm::kalman::{AlgorithmConfiguration, ControllerMessage};
@@ -788,6 +789,23 @@ impl Synchroniser {
                     if measured.is_some() {
                         self.taken(index);
                     }
+                    if let Some(measured) = update.measured {
+                        // Every answer's measurement, for a fault's
+                        // diagnosis and a replay of the filter (M5.239).
+                        let name = &self.servers[index].name;
+                        said_of_server(
+                            journal,
+                            (Priority::Debug, &TIME_ANSWER_RECORDED),
+                            name,
+                            format_args!(
+                                "{name} measured: offset {} ns, round trip {} ns, at {} ns since \
+                                 1970",
+                                measured.offset.nanoseconds(),
+                                measured.delay.nanoseconds(),
+                                measured.localtime.unix_nanoseconds()
+                            ),
+                        );
+                    }
                     self.followed(index, update.snapshot.looped, journal);
                     let actions = self.system.handle_source_update(id, update, wall_clock());
                     if let Some(measured) = measured {
@@ -940,7 +958,17 @@ impl Synchroniser {
                 | SystemAction::UpdateSources(ControllerMessage::Step { .. })
                     if halted.is_some() => {}
                 SystemAction::Clock(action) => {
-                    let outcome = self.steer(steered::request(action), journal);
+                    let request = steered::request(action);
+                    let outcome = self.steer(request, journal);
+                    if let (Request::Frequency(_), Outcome::Made) = (request, outcome) {
+                        // The steering's every change, for a replay of
+                        // the filter (M5.239).
+                        journal.say(
+                            Priority::Debug,
+                            &CLOCK_FREQUENCY_MADE,
+                            format_args!("{request} made"),
+                        );
+                    }
                     if outcome.sets_the_clock(action) {
                         self.clock_set(journal);
                     }
@@ -1369,6 +1397,19 @@ pub fn frequency() -> f64 {
     })
 }
 
+/// The kernel's frequency correction the steering starts from
+/// ([`frequency`]), said in `journal` for a replay of the filter (roadmap
+/// M5.239).
+fn found_at_the_start(journal: &mut dyn Journal) -> f64 {
+    let found = frequency();
+    journal.say(
+        Priority::Debug,
+        &CLOCK_FREQUENCY_FOUND,
+        format_args!("{} found at the start", Request::Frequency(found)),
+    );
+    found
+}
+
 /// `atomos-time synchronise`: the clock kept, a round after another until
 /// `stop` is readable -- on the machine the signalfd of `SIGTERM`
 /// ([`stop_signal`]), systemd's word to stop -- over `client`, the key
@@ -1416,7 +1457,7 @@ pub fn synchronise(
         client,
         Resolvers::of(context.resolvers.clone()),
         context,
-        frequency(),
+        found_at_the_start(journal),
     );
     synchroniser.serve_on(interface);
     synchroniser.started(
