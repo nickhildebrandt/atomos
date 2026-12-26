@@ -69,6 +69,7 @@ use atomos_netlink::route::{KernelKind, Observed};
 use atomos_network_plan::{Addressing, InterfaceName, OrderedPlan, Plan, Prefix};
 
 use crate::control::{ElementRequest, Fact};
+use crate::hosting::reply::Neighbour;
 use crate::intended::{Card, Facts, intended};
 use crate::kernel::Kernel;
 use crate::model::{Cause, CauseKind, Delta, Enforced, Enforcement, Kind, Model, objects};
@@ -344,6 +345,13 @@ fn key(fact: &Fact) -> FactKey {
             network, address, ..
         }
         | Fact::ServedLeaseGone { network, address } => served_lease_key(network, *address),
+        Fact::Neighbour {
+            link,
+            neighbour: Neighbour { key, .. },
+        }
+        | Fact::NeighbourGone { link, key } => {
+            (Kind::Neighbour, crate::model::neighbour_key(link, key))
+        }
     }
 }
 
@@ -377,6 +385,14 @@ fn applied(facts: &mut Facts, fact: &Fact) {
         }
         Fact::ServedLeaseGone { network, address } => {
             facts.served.remove(&(network.clone(), *address));
+        }
+        Fact::Neighbour { link, neighbour } => {
+            facts
+                .neighbours
+                .insert((link.clone(), neighbour.key.clone()), neighbour.clone());
+        }
+        Fact::NeighbourGone { link, key } => {
+            facts.neighbours.remove(&(link.clone(), key.clone()));
         }
     }
 }
@@ -767,7 +783,10 @@ impl Transactions {
                 held.insert(lease);
                 None
             }
-            Fact::LeaseGone { .. } | Fact::ServedLeaseGone { .. } => None,
+            Fact::LeaseGone { .. }
+            | Fact::ServedLeaseGone { .. }
+            | Fact::Neighbour { .. }
+            | Fact::NeighbourGone { .. } => None,
         }
     }
 
@@ -1399,6 +1418,27 @@ impl Transactions {
         let pass = self.reconciler.pass(kernel, &intended)?;
         self.observed = pass.observed.clone();
         Ok(pass)
+    }
+
+    /// What the links' engines told (`crate::hosting`), made to wait for
+    /// its transaction as an agent's facts do -- coalesced, one value per
+    /// object --, each cause the engine of the fact's link. Nothing of it
+    /// is refused at T0: the reconciler's own reader of the engines held
+    /// each fact to its bounds, and a neighbour is of the link its engine
+    /// was served for.
+    pub fn told(&mut self, facts: Vec<Fact>) {
+        for fact in facts {
+            self.pending
+                .causes
+                .insert((CauseKind::Fact, format!("the engine of {}", fact.subject())));
+            self.pending.facts.insert(key(&fact), fact);
+        }
+    }
+
+    /// What the kernel had at the last pass's last look.
+    #[must_use]
+    pub fn observed(&self) -> &Observed {
+        &self.observed
     }
 
     /// The links the kernel announced administratively down, told to the

@@ -2,7 +2,9 @@
 
 //! A socket systemd accepts connections on for a service, an instance of
 //! the service started for each (`Accept=yes`): the connection its standard
-//! input, and its answer, where it answers over it, its standard output.
+//! input, and its answer, where it answers over it, its standard output --
+//! or, for a service that knows its connection by number, the connection
+//! the one descriptor systemd hands it and none of its standard streams.
 
 use std::fmt::Write as _;
 
@@ -66,6 +68,12 @@ pub enum Answers {
     /// Both to the journal: a service that speaks over the connection
     /// itself.
     InTheJournal,
+    /// Both to the journal, and the connection no standard stream at all:
+    /// the first descriptor systemd hands a service (3, `LISTEN_FDS=1`)
+    /// alone -- for a service whose own seccomp filter lets it speak over
+    /// that number and no other, a link's engine of the atomos Network
+    /// Manager.
+    ByItsDescriptor,
 }
 
 /// What is wrong with `path` as the path a socket unit listens on, if
@@ -126,14 +134,17 @@ impl Accepting {
         })
     }
 
-    /// The streams of the instance's `[Service]`: the connection in, and
-    /// what it says where [`Answers`] puts it -- its errors to the journal
-    /// unless `to_console` already said where.
+    /// The streams of the instance's `[Service]`: the connection in, unless
+    /// it is known by its descriptor alone, and what it says where
+    /// [`Answers`] puts it -- its errors to the journal unless `to_console`
+    /// already said where.
     pub(super) fn streams(&self, out: &mut String, to_console: bool) {
-        let _ = writeln!(out, "StandardInput=socket");
+        if self.answers != Answers::ByItsDescriptor {
+            let _ = writeln!(out, "StandardInput=socket");
+        }
         let output = match self.answers {
             Answers::OverTheConnection => "socket",
-            Answers::InTheJournal => "journal",
+            Answers::InTheJournal | Answers::ByItsDescriptor => "journal",
         };
         let _ = writeln!(out, "StandardOutput={output}");
         if !to_console {
@@ -247,6 +258,14 @@ mod tests {
         }
     }
 
+    /// The path's socket, its connection known by its descriptor alone.
+    fn by_its_descriptor() -> Accepting {
+        Accepting {
+            answers: Answers::ByItsDescriptor,
+            ..at_a_path()
+        }
+    }
+
     /// A service its socket starts an instance of for each connection.
     fn accepting(accepting: Accepting) -> Service {
         Service {
@@ -349,8 +368,10 @@ mod tests {
     /// where the service was described to. Technique: equivalence
     /// partitioning over where it answers and whether its errors go to the
     /// console already. Oracle: systemd.exec(5) -- `StandardInput=socket`
-    /// for an instance of an `Accept=yes` socket, `StandardOutput=` and
-    /// `StandardError=` `socket` or `journal`, one `StandardError=` alone.
+    /// for an instance of an `Accept=yes` socket, none (the default,
+    /// `null`) for one that knows its connection as descriptor 3 alone,
+    /// `StandardOutput=` and `StandardError=` `socket` or `journal`, one
+    /// `StandardError=` alone.
     #[test]
     fn an_instance_reads_its_connection_and_answers_where_it_was_described_to() {
         let mut out = String::new();
@@ -362,6 +383,9 @@ mod tests {
         let mut out = String::new();
         at_a_path().streams(&mut out, true);
         assert_eq!(out, "StandardInput=socket\nStandardOutput=journal\n");
+        let mut out = String::new();
+        by_its_descriptor().streams(&mut out, false);
+        assert_eq!(out, "StandardOutput=journal\nStandardError=journal\n");
     }
 
     /// Requirement: a socket that accepts connections is a socket unit of
@@ -406,16 +430,25 @@ mod tests {
     /// and systemd.unit(5)'s `.wants/` links.
     #[test]
     fn a_service_that_accepts_connections_is_a_template_beside_its_enabled_socket() {
-        for (service, answers) in [
-            (accepting(at_a_port()), "StandardOutput=socket\n"),
-            (accepting(at_a_path()), "StandardOutput=journal\n"),
-            (accepting(at_a_shared_path()), "StandardOutput=journal\n"),
+        for (service, answers, input) in [
+            (accepting(at_a_port()), "StandardOutput=socket\n", true),
+            (accepting(at_a_path()), "StandardOutput=journal\n", true),
+            (
+                accepting(at_a_shared_path()),
+                "StandardOutput=journal\n",
+                true,
+            ),
+            (
+                accepting(by_its_descriptor()),
+                "StandardOutput=journal\n",
+                false,
+            ),
         ] {
             let mut rootfs = Rootfs::new();
             install(&mut rootfs, crate::systemd::ID, &service).expect("installed");
             assert!(!rootfs.exists("/etc/systemd/system/thing.service"));
             let unit = body(&rootfs, "/etc/systemd/system/thing@.service");
-            assert!(unit.contains("\nStandardInput=socket\n"), "{unit}");
+            assert_eq!(unit.contains("\nStandardInput=socket\n"), input, "{unit}");
             assert!(unit.contains(answers), "{unit}");
             // Its socket's own, not a socket it requires: an instance is
             // started by a connection.

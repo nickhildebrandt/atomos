@@ -7,7 +7,7 @@
 interface de.ts13.atomos.NetworkManager
 
 # A kind of the model's objects.
-type Kind (network, link, lease, servedLease, enforcement, learntRoute)
+type Kind (network, link, lease, servedLease, enforcement, learntRoute, neighbour)
 
 # A network of the plan, and whether it is configured: its link held as
 # declared, the addresses the plan or its lease gives it on that link.
@@ -92,6 +92,27 @@ type Enforcement (
   requester: string
 )
 
+# A neighbour a link's engine heard of by LLDP (IEEE 802.1AB): its key --
+# its chassis's and its port's identifier, each by its subtype and its
+# octets in hexadecimal --, the two as they are shown, how many seconds what
+# it last said holds, and what it says of itself. Told by the link's engine
+# alone, and gone when its engine ends: no restart keeps it.
+type Neighbour (
+  link: string,
+  chassisSubtype: string,
+  chassisIdentifier: string,
+  portSubtype: string,
+  portIdentifier: string,
+  chassis: string,
+  port: string,
+  timeToLive: int,
+  portDescription: ?string,
+  systemName: ?string,
+  systemDescription: ?string,
+  capabilities: ?[]string,
+  managementAddresses: []string
+)
+
 # One object, in the field of its kind; without one, the object of that
 # key taken away.
 type Object (
@@ -103,7 +124,8 @@ type Object (
   lease: ?Lease,
   servedLease: ?ServedLease,
   enforcement: ?Enforcement,
-  learntRoute: ?LearntRoute
+  learntRoute: ?LearntRoute,
+  neighbour: ?Neighbour
 )
 
 # What a transaction was made for, and by whom.

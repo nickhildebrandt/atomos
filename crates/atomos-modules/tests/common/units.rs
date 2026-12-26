@@ -17,6 +17,14 @@ pub(crate) fn directives(unit: &str) -> std::collections::BTreeMap<String, Strin
         .collect()
 }
 
+/// The lines of `unit` that set `directive`, each value as written.
+pub(crate) fn values_of<'a>(unit: &'a str, directive: &str) -> Vec<&'a str> {
+    let prefix = format!("{directive}=");
+    unit.lines()
+        .filter_map(|line| line.strip_prefix(prefix.as_str()))
+        .collect()
+}
+
 /// The unit `install` writes for a service.
 pub(crate) fn unit_of(service: &Service) -> String {
     let mut rootfs = Rootfs::new();

@@ -23,6 +23,7 @@ mod delivery;
 mod desktop;
 mod dns;
 pub(crate) mod dyndns;
+mod engines;
 mod exhaustion;
 mod files;
 mod firewall;
@@ -71,26 +72,28 @@ use crate::schema::Config;
 use crate::schema::firewall::Port;
 
 pub use desktop::{POWER_SOCKET, SCREEN_COMMAND_LINE};
+pub use engines::{ENGINE_UNIT, engines};
 pub use hardening::{
     AS_SHIPPED, AbsentImporter, BACKEND_EXPOSURE, BASELINE_AS_SYSTEMD_SHOWS, BLUETOOTH_EXPOSURE,
     CONSOLE_HOLDER_RUNS, CONSOLE_SESSIONS, CONSOLES, CONSOLES_LOGIND, CONSOLES_LOGIND_SAYS,
     CREDENTIAL_IMPORTS, CREDENTIAL_IMPORTS_NOT_SHIPPED, CREDENTIALS_DROP_IN, Console,
     CredentialImport, DHCP_EXPOSURE, DRAWING_EXPOSURE, DRAWING_UNIT, DYNDNS_EXPOSURE, Debt,
-    Excepted, GENERATORS, GRAPHICS_DEVICE_RULES, HARDENING_DROP_IN, INGRESS_ATTACH_EXPOSURE,
-    INGRESS_CARDS_EXPOSURE, INGRESS_CLIENTS_EXPOSURE, INGRESS_EXPOSURE, K3S_AUTHORITIES_EXPOSURE,
-    KERNEL_COMMAND_LINE, KEYRING_EXPOSURE, MASKED_GENERATORS, MASKED_UNITS, NAMING,
-    NAMING_EXPOSURE, NOTHING_DENIED, PERSON_UNITS, POLKIT_PACKAGE, POWER_EXPOSURE, POWER_UNIT,
-    REALTIME_EXPOSURE, REALTIME_UNIT, REFLECT_MDNS_EXPOSURE, REFLECT_SSDP_EXPOSURE, RESEARCHED,
-    RESOLVER_EXPOSURE, RESOLVER_NOT_UNPACKED, RESOLVER_UNIT, Researched, SCAN_EXPOSURE,
-    SERIAL_PASSWORD_AGENT, SERIAL_PASSWORD_AGENT_RUNS, SESSION_MANAGER_EXPOSURE,
-    SESSION_MANAGER_UNIT, SIZING_EXPOSURE, SMART_EXPOSURE, SUPPLICANT_EXPOSURE, SYSTEMD_READ_AT,
-    TELEMETRY_EXPOSURE, TELEMETRY_METRICS_EXPOSURE, TELEMETRY_PROVIDER_EXPOSURE, THREATS_EXPOSURE,
-    THREATS_LOADER_EXPOSURE, THREATS_SETS_EXPOSURE, TIME_RETENTION_EXPOSURE, TIME_SERVER_EXPOSURE,
-    TIME_STEERER_EXPOSURE, TIME_SYNCHRONISER_EXPOSURE, TIME_WAITER_EXPOSURE, UDF_SIGNATURES,
-    UDISKS_BESIDE_POLKIT, UDISKS_MOUNT_OPTIONS, UDISKS_PACKAGE, UNHELD, UNPROFILED,
-    UNPROFILED_SERVICES, UnitHolding, VARLINK_DROP_IN, VARLINK_FOR_ROOT, VarlinkSocket,
-    ZED_EXPOSURE, ceilings, graphics_device_rules, holding, pattern_matches, researched,
-    udisks_declared, udisks_mount_options, unprofiled_on,
+    ENGINE_EXPOSURE, Excepted, GENERATORS, GRAPHICS_DEVICE_RULES, HARDENING_DROP_IN,
+    INGRESS_ATTACH_EXPOSURE, INGRESS_CARDS_EXPOSURE, INGRESS_CLIENTS_EXPOSURE, INGRESS_EXPOSURE,
+    K3S_AUTHORITIES_EXPOSURE, KERNEL_COMMAND_LINE, KEYRING_EXPOSURE, MASKED_GENERATORS,
+    MASKED_UNITS, NAMING, NAMING_EXPOSURE, NOTHING_DENIED, PERSON_UNITS, POLKIT_PACKAGE,
+    POWER_EXPOSURE, POWER_UNIT, REALTIME_EXPOSURE, REALTIME_UNIT, REFLECT_MDNS_EXPOSURE,
+    REFLECT_SSDP_EXPOSURE, RESEARCHED, RESOLVER_EXPOSURE, RESOLVER_NOT_UNPACKED, RESOLVER_UNIT,
+    Researched, SCAN_EXPOSURE, SERIAL_PASSWORD_AGENT, SERIAL_PASSWORD_AGENT_RUNS,
+    SESSION_MANAGER_EXPOSURE, SESSION_MANAGER_UNIT, SIZING_EXPOSURE, SMART_EXPOSURE,
+    SUPPLICANT_EXPOSURE, SYSTEMD_READ_AT, TELEMETRY_EXPOSURE, TELEMETRY_METRICS_EXPOSURE,
+    TELEMETRY_PROVIDER_EXPOSURE, THREATS_EXPOSURE, THREATS_LOADER_EXPOSURE, THREATS_SETS_EXPOSURE,
+    TIME_RETENTION_EXPOSURE, TIME_SERVER_EXPOSURE, TIME_STEERER_EXPOSURE,
+    TIME_SYNCHRONISER_EXPOSURE, TIME_WAITER_EXPOSURE, UDF_SIGNATURES, UDISKS_BESIDE_POLKIT,
+    UDISKS_MOUNT_OPTIONS, UDISKS_PACKAGE, UNHELD, UNPROFILED, UNPROFILED_SERVICES, UnitHolding,
+    VARLINK_DROP_IN, VARLINK_FOR_ROOT, VarlinkSocket, ZED_EXPOSURE, ceilings,
+    graphics_device_rules, holding, pattern_matches, researched, udisks_declared,
+    udisks_mount_options, unprofiled_on,
 };
 pub use health::CRASH_STORE;
 pub use k3s::CLUSTER_COMMAND_LINE;
@@ -812,6 +815,21 @@ pub enum Check {
     Apart {
         /// The network the two are on.
         network: String,
+    },
+    /// What the atomos Network Manager's model holds of the link `link`'s
+    /// neighbours (REQ-NET-809): whether a neighbour that describes itself
+    /// as the prober on `network` -- the test world's LLDP agent on that
+    /// network's wire (docs/boot/testd.md) -- is among them, as the model's
+    /// `Subscribe` answers root. Told: the link's engine heard it on its
+    /// card, and the reconciler took what the engine told; not told: what
+    /// another card hears never reaches this link.
+    NeighbourTold {
+        /// The link whose neighbours are asked.
+        link: String,
+        /// The network whose prober the neighbour describes itself as.
+        network: String,
+        /// Whether it is to be among them.
+        told: bool,
     },
     /// A client on `network` asking DHCP for the name `name` -- its first
     /// label, which the network qualifies -- is not given it: the

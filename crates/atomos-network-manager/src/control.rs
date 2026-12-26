@@ -30,6 +30,7 @@ use atomos_varlink::message::{self, Call, Message};
 use atomos_varlink::service::{self, Failure, Interface};
 use serde_json::{Map, Value};
 
+use crate::hosting::reply::{Neighbour, NeighbourKey};
 use crate::intended::{Hardware, Lease, LeaseRoute, Served};
 use crate::model::{Key, Kind};
 
@@ -103,6 +104,24 @@ pub enum Fact {
         /// The address it gave.
         address: Ipv4Addr,
     },
+    /// A neighbour a link heard of by LLDP, or told otherwise than before:
+    /// told by the link's engine alone, of the link the reconciler served
+    /// it for ([`crate::hosting`]). [`read`] takes no such fact: no agent
+    /// tells a link's neighbours.
+    Neighbour {
+        /// The link.
+        link: InterfaceName,
+        /// The neighbour.
+        neighbour: Neighbour,
+    },
+    /// A neighbour of a link gone: it left, its time to live passed, or
+    /// the engine that heard it ended.
+    NeighbourGone {
+        /// The link.
+        link: InterfaceName,
+        /// Its key.
+        key: NeighbourKey,
+    },
 }
 
 impl Fact {
@@ -112,17 +131,20 @@ impl Fact {
         match self {
             Self::Lease { .. } | Self::LeaseGone { .. } => Kind::Lease,
             Self::ServedLease { .. } | Self::ServedLeaseGone { .. } => Kind::ServedLease,
+            Self::Neighbour { .. } | Self::NeighbourGone { .. } => Kind::Neighbour,
         }
     }
 
-    /// The network it is about.
+    /// What it is about: a lease's network, or the link a neighbour was
+    /// heard on.
     #[must_use]
-    pub fn network(&self) -> &InterfaceName {
+    pub fn subject(&self) -> &InterfaceName {
         match self {
             Self::Lease { network, .. }
             | Self::LeaseGone { network }
             | Self::ServedLease { network, .. }
             | Self::ServedLeaseGone { network, .. } => network,
+            Self::Neighbour { link, .. } | Self::NeighbourGone { link, .. } => link,
         }
     }
 }

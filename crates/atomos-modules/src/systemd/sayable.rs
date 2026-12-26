@@ -107,7 +107,7 @@ pub(super) fn unsayable(service: &Service) -> Option<String> {
     }
     if let Some(problem) = unsayable_conditions(&service.conditions)
         .or_else(|| unsayable_time(service.program.limits.time.as_deref()))
-        .or_else(|| unraised_files(service.program.limits.files))
+        .or_else(|| too_few_files(service.program.limits.files))
     {
         return Some(problem);
     }
@@ -777,19 +777,21 @@ fn unsayable_time(time: Option<&str>) -> Option<String> {
     })
 }
 
-/// What is wrong with a ceiling on open files, if anything: one that raises
-/// nothing above systemd's own, which is what it is for.
-fn unraised_files(files: Option<u32>) -> Option<String> {
-    files.filter(|files| *files <= SYSTEMD_FILES).map(|files| {
+/// What is wrong with a ceiling on open files, if anything: one that
+/// leaves a service fewer than its three standard streams and one file
+/// more, which no program runs with.
+fn too_few_files(files: Option<u32>) -> Option<String> {
+    files.filter(|files| *files < FEWEST_FILES).map(|files| {
         format!(
-            "a ceiling of {files} open files raises nothing: systemd's own is {SYSTEMD_FILES}, \
-             and a ceiling is set only above it"
+            "a ceiling of {files} open files leaves a service fewer than its standard streams \
+             and one file more: {FEWEST_FILES} at least"
         )
     })
 }
 
-/// systemd's own ceiling on a service's open files, soft (`LimitNOFILE=`).
-const SYSTEMD_FILES: u32 = 1024;
+/// The fewest open files a ceiling leaves a service: its three standard
+/// streams, and one file more.
+const FEWEST_FILES: u32 = 4;
 
 /// Whether `time` is a span systemd reads as it is written: a number, not
 /// nought, and one unit of time.

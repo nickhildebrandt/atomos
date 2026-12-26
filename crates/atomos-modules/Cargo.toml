@@ -273,6 +273,10 @@ atomos-keyring = { workspace = true }
 # BlueZ's name the bus policy's test asks the bus for, a standard's
 # atomos does not coin (decision 0319).
 atomos-namespace = { workspace = true }
+# Where a link's engine's socket is and the limits the engine sets itself,
+# which the engines' units name by constants of their own, held here to
+# the program's (roadmap M21.6).
+atomos-network-manager = { workspace = true }
 # The network test fetches what a build gives its package steps (§15.5) the
 # way a build does: through the archive client.
 atomos-oci = { workspace = true }

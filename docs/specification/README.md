@@ -1552,6 +1552,7 @@ at the rates that measurement assumes.
 | crates/atomos-modules/src/manuals.rs | major | CONTRIBUTING §8a | the manual pages kept in the image |
 | crates/atomos-modules/src/media.rs | major | [0220](../decisions/0220-the-media-stack-is-a-module-of-its-own.md); M22.21 | the sound and media stack |
 | crates/atomos-modules/src/memory.rs | major | Q-229; REQ-LOGIN-132 | zRAM and the bound on what a login may hold |
+| crates/atomos-modules/src/network_engines.rs | critical | M21.6; REQ-PERM-267 | the units a link's engine runs under: its socket, the reconciler's alone, and its template's second wall; an error hands a parser of a link's traffic a capability, the network or a call its own filter never needed |
 | crates/atomos-modules/src/networkmanager.rs | major | [0032](../decisions/0032-networkmanager-asks-the-keyring.md); [0121](../decisions/0121-the-network-manager-speaks-route-netlink-itself.md) | the network backend's package, service and settings |
 | crates/atomos-modules/src/networks.rs | major | CONTRIBUTING §5b | what the machine serves on each network |
 | crates/atomos-modules/src/nss.rs | major | Q-232 | systemd's made-up accounts found by name |
@@ -1614,6 +1615,8 @@ at the rates that measurement assumes.
 | crates/atomos-network-manager/src/engine/ | critical | M21.6; [0139](../decisions/0139-the-desktop-s-helpers-confine-themselves.md), amended 2026-12-24; REQ-NET-10 | a link's engine: its slots, its confinement and its loop; an error lets a parser of a link's traffic send by another card or read unconfined |
 | crates/atomos-network-manager/src/engine/lldp.rs | major | M21.6; REQ-NET-11 | reads a neighbour's LLDP frames, input from anyone on the link, in the confined engine; an error misreports a neighbour, visibly |
 | crates/atomos-network-manager/src/engine/neighbours.rs | major | M21.6; REQ-NET-11 | the neighbours heard of and their times to live; an error misreports a neighbour, visibly |
+| crates/atomos-network-manager/src/hosting/ | critical | M21.6; REQ-NET-809, REQ-NET-810 | hosts each link's engine: the socket it hands, the descriptors it never takes, the restart's wait; an error hands an engine another link's socket or a descriptor of the reconciler's |
+| crates/atomos-network-manager/src/hosting/reply.rs | major | M21.6; REQ-NET-810 | reads an engine's replies, input from a parser of anyone's traffic; an error misreports a neighbour, visibly, and a reply it cannot read ends the engine |
 | crates/atomos-network-manager/src/intended.rs | critical | [0121](../decisions/0121-the-network-manager-speaks-route-netlink-itself.md); M21.1 | computes which link is in which bond or bridge, so an error joins networks the plan keeps apart |
 | crates/atomos-network-manager/src/kernel.rs | major | [0121](../decisions/0121-the-network-manager-speaks-route-netlink-itself.md) | the interface between the reconciler and the kernel's state, read back whole on every round |
 | crates/atomos-network-manager/src/lib.rs | major | [0121](../decisions/0121-the-network-manager-speaks-route-netlink-itself.md) | declares the modules the program, its tests and its fuzz targets link |

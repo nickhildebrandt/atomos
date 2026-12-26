@@ -1033,10 +1033,9 @@ fn refused_as_unsayable(service: &Service, named: &str) {
 }
 
 #[test]
-fn a_ceiling_on_open_files_that_raises_nothing_is_refused() {
-    // At or below systemd's own, it would raise nothing -- or leave the
-    // service none at all.
-    for files in [0, 1024] {
+fn a_ceiling_on_open_files_below_a_program_s_fewest_is_refused() {
+    // Below its three standard streams and one file more, no program runs.
+    for files in [0, 3] {
         let service = Service::declared(ProgramManifest {
             limits: Limits {
                 files: Some(files),
@@ -1046,26 +1045,31 @@ fn a_ceiling_on_open_files_that_raises_nothing_is_refused() {
         });
         let mut rootfs = Rootfs::new();
         let said = systemd::install(&mut rootfs, BUILDER, &service)
-            .expect_err("it raises nothing")
+            .expect_err("it leaves too few")
             .to_string();
         assert!(
             said.contains("thing")
-                && said.contains(&format!("a ceiling of {files} open files raises nothing")),
+                && said.contains(&format!(
+                    "a ceiling of {files} open files leaves a service fewer than its standard \
+                     streams"
+                )),
             "{said}"
         );
         assert!(!rootfs.exists("/etc/systemd/system/thing.service"));
     }
-    // Just above it, it is written.
-    let mut rootfs = Rootfs::new();
-    let service = Service::declared(ProgramManifest {
-        limits: Limits {
-            files: Some(1025),
-            ..Limits::default()
-        },
-        ..plain()
-    });
-    systemd::install(&mut rootfs, BUILDER, &service).expect("it raises the ceiling");
-    assert!(unit_of(&service).contains("\nLimitNOFILE=1025\n"));
+    // At the fewest it lowers both ceilings, above systemd's own it raises
+    // them: each is written.
+    for files in [4, 32, 1025] {
+        let service = Service::declared(ProgramManifest {
+            limits: Limits {
+                files: Some(files),
+                ..Limits::default()
+            },
+            ..plain()
+        });
+        systemd::install(&mut Rootfs::new(), BUILDER, &service).expect("it is said");
+        assert!(unit_of(&service).contains(&format!("\nLimitNOFILE={files}\n")));
+    }
 }
 
 /// Ask the image's systemd what it makes of units, without starting

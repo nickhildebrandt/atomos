@@ -14,9 +14,11 @@ domain = "test"
 # programs (crates/atomos-programs): who starts it, the data it carries,
 # what it needs, whether an image carries it yet.
 role = "service"
-# The scan service a claim asks, which no image carries until the roadmap
-# row that holds its reach lets M22.96 lay it.
-waits = { atomos-scand = "M22.130" }
+# The services a claim asks, which no image carries yet, each with the
+# roadmap row that lays it: the atomos Network Manager, whose model a
+# neighbour claim asks, until the switch lays it; and the scan service,
+# until the roadmap row that holds its reach lets M22.96 lay it.
+waits = { atomos-network-manager = "M21.27", atomos-scand = "M22.130" }
 
 [package.metadata.atomos.origin]
 kind = "own"

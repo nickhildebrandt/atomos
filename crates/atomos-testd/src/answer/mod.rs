@@ -220,6 +220,9 @@ pub(crate) fn about(claim: &Claim) -> Answer {
     if let Some(answer) = crate::disc::about(kind, &fields) {
         return answer;
     }
+    if let Some(answer) = crate::neighbours::about(kind, &fields) {
+        return answer;
+    }
     if let Some(answer) = not_from_here(kind) {
         return answer;
     }
@@ -2702,6 +2705,23 @@ mod tests {
             };
             assert!(!who.is_empty(), "and it says whose question it is");
         }
+    }
+
+    #[test]
+    fn a_claim_about_a_link_s_neighbours_is_asked_of_the_machine_s_model() {
+        // Oracle: docs/boot/testd.md -- the machine answers it; on a host
+        // with no atomos Network Manager, its model is not there to ask.
+        let answer = about(&claim("neighbour-untold", &["lan", "fibre"]));
+        assert_eq!(
+            answer.word(),
+            "failed",
+            "asked of a model that is not there"
+        );
+        assert!(
+            answer.detail().contains("de.ts13.atomos.NetworkManager"),
+            "{}",
+            answer.detail()
+        );
     }
 
     #[test]

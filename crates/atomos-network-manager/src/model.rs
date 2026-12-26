@@ -23,10 +23,11 @@ use std::fmt;
 use std::net::Ipv4Addr;
 
 use atomos_netlink::route::{KernelKind, Observed};
-use atomos_network_plan::{Addressing, LinkKind, Plan, Prefix};
+use atomos_network_plan::{Addressing, InterfaceName, LinkKind, Plan, Prefix};
 use serde::{Deserialize, Serialize};
 
 use crate::departure::Planned;
+use crate::hosting::reply::NeighbourKey;
 use crate::intended::{Facts, Intended, learnt_tables};
 use crate::reconciler::{Holding, Reconciler, compare};
 
@@ -52,17 +53,20 @@ pub enum Kind {
     Enforcement,
     /// A route of a learnt network's own table, as the kernel holds it.
     LearntRoute,
+    /// A neighbour a link's engine heard of by LLDP.
+    Neighbour,
 }
 
 impl Kind {
     /// Every kind.
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::Network,
         Self::Link,
         Self::Lease,
         Self::ServedLease,
         Self::Enforcement,
         Self::LearntRoute,
+        Self::Neighbour,
     ];
 
     /// The word the interface names it by.
@@ -75,6 +79,7 @@ impl Kind {
             Self::ServedLease => "servedLease",
             Self::Enforcement => "enforcement",
             Self::LearntRoute => "learntRoute",
+            Self::Neighbour => "neighbour",
         }
     }
 }
@@ -268,6 +273,41 @@ pub struct EnforcementObject {
     pub requester: String,
 }
 
+/// A neighbour a link's engine heard of by LLDP (IEEE 802.1AB): its key --
+/// its chassis's and its port's identifier, each by its subtype and its
+/// octets in hexadecimal --, the two as they are shown, and what it says of
+/// itself, as the engine told it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct NeighbourObject {
+    /// The link it was heard on.
+    pub link: String,
+    /// Its chassis's identifier's subtype.
+    pub chassis_subtype: String,
+    /// Its chassis's identifier's octets.
+    pub chassis_identifier: String,
+    /// Its port's identifier's subtype.
+    pub port_subtype: String,
+    /// Its port's identifier's octets.
+    pub port_identifier: String,
+    /// Its chassis, as it is shown.
+    pub chassis: String,
+    /// Its port, as it is shown.
+    pub port: String,
+    /// How many seconds what it last said holds.
+    pub time_to_live: u16,
+    /// Its port's description.
+    pub port_description: Option<String>,
+    /// Its system's name.
+    pub system_name: Option<String>,
+    /// Its system's description.
+    pub system_description: Option<String>,
+    /// The capabilities it has enabled, where it said them.
+    pub capabilities: Option<Vec<String>>,
+    /// The addresses it is managed at.
+    pub management_addresses: Vec<String>,
+}
+
 /// An object of the model, in the field of its kind.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -284,6 +324,8 @@ pub enum Object {
     Enforcement(EnforcementObject),
     /// A route of a learnt network's own table.
     LearntRoute(LearntRouteObject),
+    /// A neighbour of a link.
+    Neighbour(NeighbourObject),
 }
 
 impl Object {
@@ -297,6 +339,7 @@ impl Object {
             Self::ServedLease(_) => Kind::ServedLease,
             Self::Enforcement(_) => Kind::Enforcement,
             Self::LearntRoute(_) => Kind::LearntRoute,
+            Self::Neighbour(_) => Kind::Neighbour,
         }
     }
 }
@@ -318,6 +361,17 @@ pub fn served_key(network: &str, address: Ipv4Addr) -> String {
 #[must_use]
 pub fn learnt_route_key(network: &str, destination: Prefix, metric: u32) -> String {
     format!("{network}/{destination}/{metric}")
+}
+
+/// The key of the neighbour of `link` keyed by `key`: the link, and each
+/// identifier's subtype and octets, as the standard tells neighbours apart
+/// (IEEE 802.1AB-2016 clause 6.5).
+#[must_use]
+pub fn neighbour_key(link: &InterfaceName, key: &NeighbourKey) -> String {
+    format!(
+        "{link}/{}/{}/{}/{}",
+        key.chassis_subtype, key.chassis_identifier, key.port_subtype, key.port_identifier
+    )
 }
 
 /// The key of an enforcement element.
@@ -841,7 +895,8 @@ fn networks(
     }
 }
 
-/// The layers' objects: the leases, the served leases, the enforcement.
+/// The layers' objects: the leases, the served leases, the links'
+/// neighbours, the enforcement.
 fn layered(facts: &Facts, enforcement: &Enforcement, objects: &mut BTreeMap<Key, Object>) {
     for (network, lease) in &facts.leases {
         objects.insert(
@@ -870,6 +925,26 @@ fn layered(facts: &Facts, enforcement: &Enforcement, objects: &mut BTreeMap<Key,
                 hardware: served.hardware.to_string(),
                 hostname: served.hostname.clone(),
                 expires: served.expires,
+            }),
+        );
+    }
+    for ((link, key), neighbour) in &facts.neighbours {
+        objects.insert(
+            (Kind::Neighbour, neighbour_key(link, key)),
+            Object::Neighbour(NeighbourObject {
+                link: link.to_string(),
+                chassis_subtype: key.chassis_subtype.clone(),
+                chassis_identifier: key.chassis_identifier.clone(),
+                port_subtype: key.port_subtype.clone(),
+                port_identifier: key.port_identifier.clone(),
+                chassis: neighbour.chassis.clone(),
+                port: neighbour.port.clone(),
+                time_to_live: neighbour.time_to_live,
+                port_description: neighbour.port_description.clone(),
+                system_name: neighbour.system_name.clone(),
+                system_description: neighbour.system_description.clone(),
+                capabilities: neighbour.capabilities.clone(),
+                management_addresses: neighbour.management_addresses.clone(),
             }),
         );
     }

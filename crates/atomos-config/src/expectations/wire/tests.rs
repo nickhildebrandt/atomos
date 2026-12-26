@@ -164,6 +164,23 @@ fn a_claim_about_room_is_written_with_its_bytes_and_its_bound() {
 }
 
 #[test]
+fn a_claim_about_a_link_s_neighbour_is_written_with_the_link_and_the_network() {
+    // Technique: partition -- told and not told. Oracle:
+    // docs/boot/testd.md's kinds, as the daemon reads them.
+    for (told, line) in [
+        (true, "\tneighbour-told\tlan\tlan\n"),
+        (false, "\tneighbour-untold\tlan\tfibre\n"),
+    ] {
+        let written = write(&[claim(Check::NeighbourTold {
+            link: "lan".to_owned(),
+            network: if told { "lan" } else { "fibre" }.to_owned(),
+            told,
+        })]);
+        assert!(written.ends_with(line), "{written}");
+    }
+}
+
+#[test]
 fn a_claim_about_the_arc_is_written_with_its_share() {
     // Oracle: docs/boot/testd.md's kinds, as the daemon reads them.
     let written = write(&[claim(Check::ArcLimits { share: 50 })]);

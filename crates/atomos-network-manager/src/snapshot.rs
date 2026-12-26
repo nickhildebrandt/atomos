@@ -222,8 +222,11 @@ pub fn layers(model: &Model) -> Result<Layers, Error> {
                     },
                 );
             }
-            // What the kernel and the plan say, read again at the start.
+            // What the kernel and the plan say, read again at the start;
+            // and the links' neighbours, which their engines, started
+            // again, tell anew.
             (Object::Network(_), Kind::Network)
+            | (Object::Neighbour(_), Kind::Neighbour)
             | (Object::Link(_), Kind::Link)
             | (Object::LearntRoute(_), Kind::LearntRoute) => {}
             _ => return Err(refused()),
