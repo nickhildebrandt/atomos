@@ -26,7 +26,17 @@
 //!   never asked of the internet -- which is both faster and one fewer place our names are seen.
 //! - **These resolvers and nothing else.** Forwarded, never resolved from the
 //!   root by itself (`forward-first: no`): a resolver the operator named
-//!   answers, or nobody does.
+//!   answers, or nobody does. That holds beneath the zones of a policy's
+//!   too, which Unbound would otherwise resolve from the root's servers by
+//!   itself, in the clear -- it punches a hole in the forwarding at every
+//!   authority's zone (`make_auth_holes` in its `iter_fwd.c`), and so it
+//!   asked the root's servers for a feed's canary while its resolvers were
+//!   out of reach (rootleak, 2026-12-26): each such zone is written beside a
+//!   zone forwarded at its very name ([`protect`]).
+//! - **Its own names answered here.** Beneath its zones of a policy's, a
+//!   name none of them holds -- a feed's canary before the feed is fetched
+//!   -- is answered as absent by the last of them, [`ABSENT`], and logged
+//!   so: asked of nobody, not even its resolvers.
 //! - **Every answer checked** against the root's keys as Debian's
 //!   `dns-root-data` ships them, unless the configuration says otherwise in so
 //!   many words (Q-151).
@@ -187,6 +197,7 @@ pub fn unit(upstream: &Upstream) -> systemd::Service {
             ..Directories::default()
         },
         environment: upstream
+            .resolvers
             .tls
             .iter()
             .map(|_| ("OPENSSL_CONF".to_owned(), TLS_POLICY.to_owned()))
@@ -215,12 +226,9 @@ pub fn unit(upstream: &Upstream) -> systemd::Service {
 /// by one Unbound do not get to disagree about it (§11c).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Upstream {
-    /// The resolvers, which Unbound asks by their measured round trip.
-    pub resolvers: Vec<String>,
-    /// The name each resolver proves over TLS, where it is asked over TLS
-    /// (`dns.tls_name`, or following from resolvers atomos knows): port 853,
-    /// TLS 1.3 alone. None only where `tls_name: none` asks in the clear.
-    pub tls: Option<String>,
+    /// The resolvers, and how they are asked: none on a machine with no
+    /// way out.
+    pub resolvers: Resolvers,
     /// Whether an answer naming an address of a private network is refused:
     /// where every resolver is on the internet, which never answers with one
     /// honestly (`atomos_config::schema::dns::Dns::asks_only_the_internet`).
@@ -235,6 +243,66 @@ pub struct Upstream {
     /// The zones of the project's names, asked of the project's resolvers
     /// rather than upstream (`atomos_config::schema::Config::project_zones`).
     pub project: Vec<Zone>,
+}
+
+/// The resolvers every name this machine does not answer itself is asked
+/// of: the operator's, in the `dns` block. Said in the step of each module
+/// that writes a zone Unbound forwards -- the networks', for the root's,
+/// and the threats', for each zone of a policy's -- by [`Resolvers::told`],
+/// and read back by [`Resolvers::of_step`]: one spelling in both steps.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Resolvers {
+    /// Their addresses, which Unbound asks by their measured round trip.
+    pub addresses: Vec<String>,
+    /// The name each resolver proves over TLS, where it is asked over TLS
+    /// (`dns.tls_name`, or following from resolvers atomos knows): port 853,
+    /// TLS 1.3 alone. None only where `tls_name: none` asks in the clear.
+    pub tls: Option<String>,
+}
+
+/// The input of a step that names the resolvers, apart by spaces.
+const RESOLVERS: &str = "upstream";
+
+/// The input of a step that names the name they prove over TLS.
+const PROVEN: &str = "tls";
+
+impl Resolvers {
+    /// As `dns` names them.
+    #[must_use]
+    pub fn of(dns: &atomos_config::schema::dns::Dns) -> Self {
+        Self {
+            addresses: dns
+                .upstream
+                .iter()
+                .map(|resolver| resolver.value.clone())
+                .collect(),
+            tls: dns.proven_name().map(|name| name.value),
+        }
+    }
+
+    /// `step`, told them.
+    #[must_use]
+    pub fn told(&self, step: Step) -> Step {
+        let step = step.with(RESOLVERS, self.addresses.join(" "));
+        match &self.tls {
+            Some(name) => step.with(PROVEN, name),
+            None => step,
+        }
+    }
+
+    /// As [`Resolvers::told`] told `step` them; none where it was not.
+    #[must_use]
+    pub fn of_step(step: &Step) -> Option<Self> {
+        let addresses = step.inputs.get(RESOLVERS)?;
+        Some(Self {
+            addresses: addresses
+                .split(' ')
+                .filter(|address| !address.is_empty())
+                .map(str::to_owned)
+                .collect(),
+            tls: step.inputs.get(PROVEN).cloned(),
+        })
+    }
 }
 
 /// A zone asked of resolvers of its own, rather than upstream.
@@ -313,7 +381,7 @@ pub fn resolve(
     systemd::install(build.image, crate::networks::ID, &unit(upstream))?;
     // Every name the machine and its networks resolve (Q-383).
     systemd::boot_critical(build.image, crate::networks::ID, UNIT, failed)?;
-    if let Some(name) = &upstream.tls {
+    if let Some(name) = &upstream.resolvers.tls {
         tls(build, name)?;
     }
     systemfile::install(
@@ -321,7 +389,7 @@ pub fn resolve(
         &SystemFile {
             path: CONFIGURATION.to_owned(),
             contents: configuration(upstream),
-            because: if upstream.resolvers.is_empty() {
+            because: if upstream.resolvers.addresses.is_empty() {
                 "a machine with no way out asks nobody (Q-268)".to_owned()
             } else {
                 "dns.upstream, which is the operator's decision".to_owned()
@@ -331,7 +399,8 @@ pub fn resolve(
 }
 
 /// What every Unbound atomos runs is, whatever it forwards to: its sockets,
-/// its user, what it says of itself, and what it refuses of an answer.
+/// its user, what it says of itself, what it refuses of an answer, and to
+/// whom it says why it answered so -- the client that asked, and nobody else.
 const SERVER: &str = "server:\n\
      \x20   # The machine asks its own resolver, on the loopback; every network it runs\n\
      \x20   # is answered on its own address, which that network's file binds.\n\
@@ -366,7 +435,13 @@ const SERVER: &str = "server:\n\
      \x20   unwanted-reply-threshold: 10000000\n\
      \x20   # A name proven not to exist proves every name under it absent, and a\n\
      \x20   # signed denial answers for the names between the two it names (RFC 8198).\n\
-     \x20   aggressive-nsec: yes\n";
+     \x20   aggressive-nsec: yes\n\
+     \x20   # Why an answer is what it is, said to the client that asked, in the answer\n\
+     \x20   # itself (Extended DNS Errors, RFC 8914), and to nobody else: a report of\n\
+     \x20   # it (RFC 9567) would tell the agent a zone names what was asked here, so\n\
+     \x20   # it is said no, so that no default moves it.\n\
+     \x20   ede: yes\n\
+     \x20   dns-error-reporting: no\n";
 
 /// Unbound's configuration: the machine's half, the networks' in
 /// [`FRAGMENTS`]. Said here, rather than only written, for the tests that run
@@ -402,7 +477,7 @@ pub fn configuration(upstream: &Upstream) -> String {
              \x20   module-config: \"iterator\"\n",
         );
     }
-    if upstream.resolvers.is_empty() {
+    if upstream.resolvers.addresses.is_empty() {
         out.push_str(
             "    # No way out, and so no resolver to ask (Q-268): a name this machine does\n\
              \x20   # not serve is refused at once rather than waited for.\n\
@@ -424,7 +499,7 @@ pub fn configuration(upstream: &Upstream) -> String {
         );
     }
     project_held(&mut out, upstream);
-    if upstream.tls.is_some() {
+    if upstream.resolvers.tls.is_some() {
         let _ = writeln!(
             out,
             "    # The resolvers are asked over TLS 1.3 alone, each proving its name against\n\
@@ -443,27 +518,14 @@ pub fn configuration(upstream: &Upstream) -> String {
          \x20   control-interface: {}",
         atomos_unbound_control::SOCKET
     );
-    if !upstream.resolvers.is_empty() {
-        out.push_str(
-            "\nforward-zone:\n\
-             \x20   name: \".\"\n\
-             \x20   # These resolvers and nothing else: never the root's servers, when they\n\
-             \x20   # do not answer.\n\
-             \x20   forward-first: no\n",
+    if !upstream.resolvers.addresses.is_empty() {
+        forwarded(
+            &mut out,
+            ".",
+            "These resolvers and nothing else: never the root's servers, when they\n\
+             do not answer.",
+            &upstream.resolvers,
         );
-        if upstream.tls.is_some() {
-            out.push_str("    forward-tls-upstream: yes\n");
-        }
-        for resolver in &upstream.resolvers {
-            match &upstream.tls {
-                Some(name) => {
-                    let _ = writeln!(out, "    forward-addr: {resolver}@853#{name}");
-                }
-                None => {
-                    let _ = writeln!(out, "    forward-addr: {resolver}");
-                }
-            }
-        }
     }
     project_asked(&mut out, upstream);
     // Nothing anybody but root writes: the names of DHCP's leases are told
@@ -498,6 +560,30 @@ fn project_held(out: &mut String, upstream: &Upstream) {
         );
         if upstream.refuse_rebinding {
             let _ = writeln!(out, "    private-domain: \"{name}.\"");
+        }
+    }
+}
+
+/// A zone forwarded to `resolvers` and nothing else, `name` with its final
+/// dot, and why, a comment line for each of `why`'s: the root's, and each
+/// zone of a policy's ([`Policies::zone`]).
+fn forwarded(out: &mut String, name: &str, why: &str, resolvers: &Resolvers) {
+    let _ = writeln!(out, "\nforward-zone:\n    name: \"{name}\"");
+    for line in why.lines() {
+        let _ = writeln!(out, "    # {line}");
+    }
+    out.push_str("    forward-first: no\n");
+    if resolvers.tls.is_some() {
+        out.push_str("    forward-tls-upstream: yes\n");
+    }
+    for address in &resolvers.addresses {
+        match &resolvers.tls {
+            Some(name) => {
+                let _ = writeln!(out, "    forward-addr: {address}@853#{name}");
+            }
+            None => {
+                let _ = writeln!(out, "    forward-addr: {address}");
+            }
         }
     }
 }
@@ -760,6 +846,10 @@ pub struct Protected {
     /// The clients the zones let through for are told apart by: each
     /// network, and the tags it carries.
     pub tagged: Vec<Tagged>,
+    /// The resolvers the machine asks: what a name beneath a zone of a
+    /// policy's that no zone holds would be asked of, were it not answered
+    /// here ([`protect`]).
+    pub resolvers: Resolvers,
 }
 
 /// A name let through, for whom, and why.
@@ -796,33 +886,42 @@ pub struct Tagged {
 /// The zone of the names never refused.
 const PASSED: &str = "passthru.atomos.ts13.de";
 
+/// The zone that answers every name beneath a zone of a policy's that none
+/// of them holds -- this one's among them -- as absent, here: the
+/// machine's own names, asked of nobody ([`protect`]).
+pub const ABSENT: &str = "absent.atomos.ts13.de";
+
+/// The word the resolver's log names the answers of [`ABSENT`] by.
+const ABSENT_WORD: &str = "absent";
+
+/// What every file of a zone the image carries says first.
+const WRITTEN_BY: &str = "Written by atomos; changes here are replaced on the next build: change \
+                          the configuration instead.";
+
+/// A trigger for `name` and every name below it, `name` being `what`.
+fn below(name: &str, what: &str) -> Result<atomos_feeds::zone::Trigger, Error> {
+    atomos_feeds::name::read(name)
+        .map(atomos_feeds::zone::Trigger::Below)
+        .map_err(|error| Error::Unsupported {
+            module: ID,
+            problem: format!("{what}: {}", atomos_error::said(&error)),
+        })
+}
+
 /// The zones the image carries itself, each with its file's text and the
 /// tags of the clients it is for: the names never refused, then a zone for
 /// each name let through.
 fn zones_of(protected: &Protected) -> Result<Vec<(String, String, Vec<String>)>, Error> {
-    use atomos_feeds::zone::{Action, Trigger, written};
-    let below = |name: &str| {
-        atomos_feeds::name::read(name)
-            .map(Trigger::Below)
-            .map_err(|error| Error::Unsupported {
-                module: ID,
-                problem: format!(
-                    "a name the check step lets through: {}",
-                    atomos_error::said(&error)
-                ),
-            })
-    };
+    use atomos_feeds::zone::{Action, written};
+    const LET_THROUGH: &str = "a name the check step lets through";
     let mut zones: Vec<(String, String, Vec<String>)> = Vec::new();
     let mut triggers = Vec::new();
-    let written_by = "Written by atomos; changes here are replaced on the next build: change the \
-                      configuration instead."
-        .to_owned();
     let mut about = vec![
-        written_by.clone(),
+        WRITTEN_BY.to_owned(),
         "The names never refused, which the build derives (decision 0089):".to_owned(),
     ];
     for (name, why) in &protected.passed {
-        triggers.push(below(name)?);
+        triggers.push(below(name, LET_THROUGH)?);
         about.push(format!("{name}: {why}"));
     }
     zones.push((
@@ -837,14 +936,14 @@ fn zones_of(protected: &Protected) -> Result<Vec<(String, String, Vec<String>)>,
             written(
                 &origin,
                 &[
-                    written_by.clone(),
+                    WRITTEN_BY.to_owned(),
                     format!(
                         "Let through by dns.allowances: {}: {}",
                         allowed.name, allowed.because
                     ),
                 ],
                 Action::Passed,
-                &[below(&allowed.name)?],
+                &[below(&allowed.name, LET_THROUGH)?],
             ),
             allowed.tags.clone(),
         ));
@@ -852,16 +951,99 @@ fn zones_of(protected: &Protected) -> Result<Vec<(String, String, Vec<String>)>,
     Ok(zones)
 }
 
+/// The fragment's zones of a policy's, written as they are asked: the one
+/// way a zone of a policy's is written ([`Policies::zone`]), which writes
+/// its cover beside it and keeps its origin for [`ABSENT`].
+struct Policies<'a> {
+    /// The fragment so far.
+    out: String,
+    /// The origin of each zone written, in order.
+    origins: Vec<String>,
+    /// What each zone's cover forwards to.
+    resolvers: &'a Resolvers,
+}
+
+impl Policies<'_> {
+    /// The zone `origin`, `clause` its lines after its name, each ending
+    /// in a new line -- and its cover: Unbound resolves a name beneath an
+    /// authority's zone, a policy's among them, from the root's servers by
+    /// itself, in the clear, unless a zone forwarded stands at its very
+    /// name (`make_auth_holes` in its `iter_fwd.c`; rootleak, 2026-12-26).
+    fn zone(&mut self, origin: &str, clause: &str) {
+        let _ = write!(self.out, "\nrpz:\n    name: \"{origin}.\"\n{clause}");
+        forwarded(
+            &mut self.out,
+            &format!("{origin}."),
+            "Beneath the zone above, what reaches a resolution is asked of the\n\
+             machine's resolvers, as every name: never the root's servers.",
+            self.resolvers,
+        );
+        self.origins.push(origin.to_owned());
+    }
+
+    /// Last, what none of the zones holds beneath them -- a feed's canary
+    /// before the feed is first fetched, a name nobody lists -- answered
+    /// here as absent and logged as such: the machine's own names, which
+    /// nobody else answers and nobody is asked for.
+    fn absent(&mut self, build: &mut Build<'_>) -> Result<(), Error> {
+        use atomos_feeds::zone::{Action, written};
+        let mut triggers = Vec::new();
+        for origin in self.origins.iter().map(String::as_str).chain([ABSENT]) {
+            triggers.push(below(origin, "a zone of a policy's")?);
+        }
+        let file = format!("{POLICIES}/{ABSENT}.rpz");
+        self.zone(
+            ABSENT,
+            &format!(
+                "    zonefile: \"{file}\"\n\
+                 \x20   rpz-log: yes\n\
+                 \x20   rpz-log-name: \"{ABSENT_WORD}\"\n"
+            ),
+        );
+        systemfile::install_value(
+            build.image,
+            &SystemFile {
+                contents: written(
+                    ABSENT,
+                    &[
+                        WRITTEN_BY.to_owned(),
+                        "Every name beneath the machine's own zones of a policy's that none \
+                         of them holds: absent, answered here."
+                            .to_owned(),
+                    ],
+                    Action::Blocked,
+                    &triggers,
+                ),
+                path: file,
+                because: "the names beneath the zones of the machine's policy, its own".to_owned(),
+            },
+        )?;
+        Ok(())
+    }
+}
+
 /// Hold every answer to response policy zones: the names never refused and
-/// those let through, written here as zones of the image's, and the feeds'
-/// zones, which their fetcher keeps (decision 0089).
+/// those let through, written here as zones of the image's, the feeds'
+/// zones, which their fetcher keeps (decision 0089), and last [`ABSENT`],
+/// which answers what none of them holds beneath them. Each beside its
+/// cover, a zone forwarded to the machine's resolvers at its very name.
 ///
 /// The interface the module that derives them calls (§5a).
 ///
 /// # Errors
 ///
-/// [`Error::Tree`] naming the file.
+/// [`Error::Unsupported`] where the machine asks no resolver -- a cover
+/// forwarded to nobody would be a zone Unbound resolves from the root --
+/// and [`Error::Tree`] naming the file.
 pub fn protect(build: &mut Build<'_>, protected: &Protected) -> Result<(), Error> {
+    if protected.resolvers.addresses.is_empty() {
+        return Err(Error::Unsupported {
+            module: ID,
+            problem: "zones of a policy's on a machine that asks no resolver: a name beneath \
+                      them would be resolved from the root's servers, in the clear"
+                .to_owned(),
+        });
+    }
     let zones = zones_of(protected)?;
     let mut out = String::from("server:\n");
     let mut tags: Vec<&str> = protected
@@ -887,15 +1069,18 @@ pub fn protect(build: &mut Build<'_>, protected: &Protected) -> Result<(), Error
             tagged.tags.join(" ")
         );
     }
+    let mut policies = Policies {
+        out,
+        origins: Vec::new(),
+        resolvers: &protected.resolvers,
+    };
     for (origin, text, tags) in &zones {
         let file = format!("{POLICIES}/{origin}.rpz");
-        let _ = writeln!(
-            out,
-            "\nrpz:\n    name: \"{origin}.\"\n    zonefile: \"{file}\""
-        );
+        let mut clause = format!("    zonefile: \"{file}\"\n");
         if !tags.is_empty() {
-            let _ = writeln!(out, "    tags: \"{}\"", tags.join(" "));
+            let _ = writeln!(clause, "    tags: \"{}\"", tags.join(" "));
         }
+        policies.zone(origin, &clause);
         // A zone file's comments begin with `;`: the header `install` writes
         // would be a record the resolver cannot read, so the zone says it.
         systemfile::install_value(
@@ -912,36 +1097,34 @@ pub fn protect(build: &mut Build<'_>, protected: &Protected) -> Result<(), Error
     // logged, and asked of nobody. A protected machine fetches one feed at
     // the least -- Feodo Tracker, free for any use -- so there is always a
     // version to say.
-    let (zone, directory, file) = (
+    policies.zone(
         atomos_feeds::zone::VERSIONS,
-        atomos_feeds::program::DIRECTORY,
-        atomos_feeds::kept::VERSIONS,
-    );
-    let _ = writeln!(
-        out,
-        "\nrpz:\n\
-         \x20   name: \"{zone}.\"\n\
-         \x20   zonefile: \"{directory}/{file}\""
+        &format!(
+            "    zonefile: \"{}/{}\"\n",
+            atomos_feeds::program::DIRECTORY,
+            atomos_feeds::kept::VERSIONS
+        ),
     );
     for fed in &protected.feeds {
-        let _ = writeln!(
-            out,
-            "\nrpz:\n\
-             \x20   name: \"{zone}.\"\n\
-             \x20   zonefile: \"{file}\"\n\
-             \x20   # Whatever a zone says, a refusal: NXDOMAIN, logged.\n\
-             \x20   rpz-action-override: nxdomain\n\
-             \x20   # A refusal by the name asked says recursion is unavailable, which\n\
-             \x20   # tells it from a name that does not exist; one by an address in\n\
-             \x20   # the answer cannot (Unbound keeps RA there), and its log line does.\n\
-             \x20   rpz-signal-nxdomain-ra: yes\n\
-             \x20   rpz-log: yes\n\
-             \x20   rpz-log-name: \"{word}\"",
-            zone = fed.zone,
-            file = fed.file,
-            word = fed.word
+        policies.zone(
+            &fed.zone,
+            &format!(
+                "    zonefile: \"{file}\"\n\
+                 \x20   # Whatever a zone says, a refusal: NXDOMAIN, logged.\n\
+                 \x20   rpz-action-override: nxdomain\n\
+                 \x20   # A refusal by the name asked says recursion is unavailable, which\n\
+                 \x20   # tells it from a name that does not exist; one by an address in\n\
+                 \x20   # the answer cannot (Unbound keeps RA there), and its log line does.\n\
+                 \x20   rpz-signal-nxdomain-ra: yes\n\
+                 \x20   rpz-log: yes\n\
+                 \x20   rpz-log-name: \"{word}\"\n",
+                file = fed.file,
+                word = fed.word
+            ),
         );
     }
+    policies.absent(build)?;
+    let out = policies.out;
     systemfile::install(
         build.image,
         &SystemFile {

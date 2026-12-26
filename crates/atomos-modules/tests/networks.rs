@@ -910,6 +910,11 @@ fn the_resolver_is_cut_to_atomos_with_answers_that_cross_any_network() {
         "\n    harden-short-bufsize: yes\n",
         "\n    unwanted-reply-threshold: 10000000\n",
         "\n    aggressive-nsec: yes\n",
+        // Why it answered so, said to the client that asked (RFC 8914) and
+        // reported to nobody else (RFC 9567): the module's page, roadmap
+        // M5.199.
+        "\n    ede: yes\n",
+        "\n    dns-error-reporting: no\n",
     ] {
         assert!(upstream.contains(line), "{line:?} in:\n{upstream}");
     }
@@ -1008,8 +1013,10 @@ fn every_answer_is_checked_unless_the_configuration_says_not() {
     assert!(!off.contains("trust-anchor"), "{off}");
     // A resolver that asks nobody upstream holds nothing to a policy's zone.
     let alone = atomos_modules::unbound::configuration(&atomos_modules::unbound::Upstream {
-        resolvers: Vec::new(),
-        tls: None,
+        resolvers: atomos_modules::unbound::Resolvers {
+            addresses: Vec::new(),
+            tls: None,
+        },
         refuse_rebinding: false,
         validate: false,
         protected: false,
@@ -1150,8 +1157,10 @@ fn a_resolver_that_cannot_be_installed_is_not_a_resolver() {
     let Err(error) = atomos_modules::unbound::resolve(
         &mut build,
         &atomos_modules::unbound::Upstream {
-            resolvers: vec!["9.9.9.9".to_owned(), "149.112.112.112".to_owned()],
-            tls: None,
+            resolvers: atomos_modules::unbound::Resolvers {
+                addresses: vec!["9.9.9.9".to_owned(), "149.112.112.112".to_owned()],
+                tls: None,
+            },
             refuse_rebinding: true,
             validate: true,
             protected: true,
@@ -1191,8 +1200,10 @@ fn a_tree_that_will_not_take_what_the_resolver_reads_says_which_file() {
         let Err(error) = atomos_modules::unbound::resolve(
             &mut build,
             &atomos_modules::unbound::Upstream {
-                resolvers: vec!["9.9.9.9".to_owned()],
-                tls: Some("dns.quad9.net".to_owned()),
+                resolvers: atomos_modules::unbound::Resolvers {
+                    addresses: vec!["9.9.9.9".to_owned()],
+                    tls: Some("dns.quad9.net".to_owned()),
+                },
                 refuse_rebinding: true,
                 validate: true,
                 protected: true,
