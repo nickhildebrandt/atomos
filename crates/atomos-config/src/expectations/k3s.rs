@@ -17,18 +17,14 @@
 
 use atomos_feeds::sets::TABLE;
 
-use super::{Breaker, Check, Expectation, Level, Origin, Why};
+use super::{Breaker, Check, Expectation, Level, Origin, Takes, Why};
 use crate::project::{
     API_PORT, AUTHORITIES_UNIT, CLUSTER_DATA, Cluster, ETCD_CLIENT_PORT, ETCD_PEER_PORT,
-    K3S_PROGRAM, K3S_SHA256, K3S_UNIT, KUBELET_PORT, PODS_FILE, PODS_SET, PODS_SLICE,
+    K3S_PROGRAM, K3S_SHA256, K3S_TLS, K3S_UNIT, KUBELET_PORT, PODS_FILE, PODS_SET, PODS_SLICE,
     POLICY_MANIFEST,
 };
 use crate::requirements::K3S;
 use crate::schema::Config;
-
-/// Where a member's k3s keeps its certificates: the cluster's authorities
-/// the vault laid down, and what k3s issued with them.
-const TLS_DIRECTORY: &str = "/var/lib/rancher/k3s/server/tls";
 
 /// A listener of a member's k3s, as a claim asks it.
 struct Listener {
@@ -36,10 +32,10 @@ struct Listener {
     id: &'static str,
     /// Its port.
     port: u16,
-    /// The authority that issued its certificate, under [`TLS_DIRECTORY`].
+    /// The authority that issued its certificate, under [`K3S_TLS`].
     authority: &'static str,
     /// The certificate and key a client of it shows, under
-    /// [`TLS_DIRECTORY`]: none where it asks for none.
+    /// [`K3S_TLS`]: none where it asks for none.
     shown: Option<(&'static str, &'static str)>,
 }
 
@@ -75,11 +71,26 @@ const LISTENERS: [Listener; 4] = [
 
 /// The breaker of every claim of the running cluster: k3s stopped, and
 /// started again. The containers it started run on (`KillMode=process`);
-/// the API server, etcd and the kubelet do not.
+/// the API server, etcd and the kubelet do not -- this server's voter goes
+/// with them, so that it is broken only while the other voters keep the
+/// quorum without it.
 fn stopped() -> Breaker {
-    Breaker::Commands {
+    Breaker::TakesAVoter {
         breaks: format!("systemctl stop {K3S_UNIT}"),
         mends: format!("systemctl start {K3S_UNIT}"),
+    }
+}
+
+/// What an attack on the machine `config` describes takes besides the
+/// workload (decision 0148, amended 2026-12-26): on a member of a site's
+/// cluster, its voter of the cluster's etcd -- k3s runs in the workload
+/// (decision 0152), which every attack freezes, kills or starves, and k3s
+/// with it; on any other machine, the workload alone.
+pub(super) fn taken_by_an_attack(config: &Config) -> Takes {
+    if config.cluster.is_some() {
+        Takes::Voter
+    } else {
+        Takes::Workload
     }
 }
 
@@ -342,6 +353,7 @@ const POD_SECURITY_WITHIN: &str = "200";
 /// -- the mend of the claim asked before -- would put it back meanwhile
 /// (the QEMU test, 2026-12-21). Each binding waits for the API server, and
 /// for the admission plugin, which reads its policies again every second.
+/// The start again takes this server's voter for its while.
 fn pod_security(origin: Origin) -> Expectation {
     let bound = |action: &str| {
         format!(
@@ -355,7 +367,7 @@ fn pod_security(origin: Origin) -> Expectation {
     };
     let skip = format!("{CLUSTER_DATA}/{POLICY_MANIFEST}.skip");
     Expectation {
-        breaker: Breaker::Commands {
+        breaker: Breaker::TakesAVoter {
             breaks: format!(
                 "touch {skip} && systemctl restart {K3S_UNIT} && {}",
                 bound("Warn")
@@ -412,7 +424,7 @@ fn pod_sources(name: &str, origin: Origin) -> Expectation {
 
 /// The claim that `listener` speaks TLS 1.3 alone, on `cluster`'s network.
 fn tls(cluster: &Cluster, listener: &Listener, origin: Origin) -> Expectation {
-    let under = |file: &str| format!("{TLS_DIRECTORY}/{file}");
+    let under = |file: &str| format!("{K3S_TLS}/{file}");
     let (certificate, key) = listener
         .shown
         .map_or((String::new(), String::new()), |(certificate, key)| {
@@ -472,6 +484,7 @@ fn started_below_the_base(origin: Origin) -> [Expectation; 2] {
             level: Level::Three,
             origin,
             check: Check::Attack {
+                takes: Takes::Voter,
                 argv: ["timeout".to_owned(), BELOW_THE_BASE_WITHIN.to_owned()]
                     .into_iter()
                     .chain(shell(
@@ -522,9 +535,9 @@ mod tests {
         assert_eq!(derive(&config).len(), 0);
     }
 
-    /// The claims of the one member of a cluster of one.
-    fn one_member() -> Vec<crate::expectations::Expectation> {
-        let machines = crate::recommended::every(
+    /// The one member of a cluster of one.
+    fn member() -> crate::schema::Config {
+        let mut machines = crate::recommended::every(
             "name: lab\nsites:\n  - name: lab\n    timezone: UTC\n    cluster:\n      \
              machines: [node1]\nnetworks:\n  - name: lab\n    range: 10.9.1.0/24\n    \
              internet: none\nmachines:\n  - name: node1\n    instances: one\n",
@@ -536,7 +549,12 @@ mod tests {
             ],
         )
         .expect("one server assembles");
-        derive(&machines[0])
+        machines.remove(0)
+    }
+
+    /// The claims of the one member of a cluster of one.
+    fn one_member() -> Vec<crate::expectations::Expectation> {
+        derive(&member())
     }
 
     /// The command of the claim `id` among `claims`.
@@ -547,7 +565,7 @@ mod tests {
             .expect("claimed")
             .check
         {
-            Check::CommandSucceeds { argv } | Check::Attack { argv } => argv.clone(),
+            Check::CommandSucceeds { argv } | Check::Attack { argv, .. } => argv.clone(),
             other => panic!("{id}: {other:?}"),
         }
     }
@@ -640,6 +658,108 @@ mod tests {
     }
 
     #[test]
+    fn every_claim_and_breaker_that_takes_k3s_away_says_it_takes_the_voter() {
+        // Requirement: decision 0148, amended 2026-12-26 -- a claim or a
+        // breaker that stops, starts again or kills k3s says it takes this
+        // server's voter, and nothing else says so. Technique: partition of
+        // a member's claims by what their check and breaker do to k3s:
+        // killed (the layer's attack), stopped (the running cluster's
+        // breaker), started again (the labels' breaker), untouched (the
+        // pods' set, the release, the memory, the start's lines). Oracle:
+        // the scripts themselves, read above, and systemctl(1).
+        let claims = one_member();
+        let taking: Vec<&str> = claims
+            .iter()
+            .filter(|claim| {
+                matches!(claim.breaker, Breaker::TakesAVoter { .. })
+                    || matches!(
+                        claim.check,
+                        Check::Attack {
+                            takes: super::Takes::Voter,
+                            ..
+                        }
+                    )
+            })
+            .map(|claim| claim.id.as_str())
+            .collect();
+        assert_eq!(
+            taking,
+            [
+                "k3s:running",
+                "k3s:ready",
+                "k3s:node",
+                "k3s:voters",
+                "k3s:below_the_base",
+                "k3s:tls/api",
+                "k3s:tls/kubelet",
+                "k3s:tls/etcd",
+                "k3s:tls/etcd_peers",
+                "k3s:pod_security_labels",
+            ]
+        );
+        let layer = claims
+            .iter()
+            .find(|claim| claim.id == "k3s:below_the_base")
+            .expect("claimed");
+        assert!(matches!(
+            layer.check,
+            Check::Attack {
+                takes: super::Takes::Voter,
+                ..
+            }
+        ));
+        // The pods' set emptied leaves k3s running: its breaker takes
+        // nothing.
+        assert!(matches!(
+            claims
+                .iter()
+                .find(|claim| claim.id == "k3s:pod_sources")
+                .map(|claim| &claim.breaker),
+            Some(Breaker::Commands { .. })
+        ));
+    }
+
+    #[test]
+    fn an_attack_takes_the_voter_on_a_member_of_a_cluster_and_the_workload_elsewhere() {
+        // Requirement: decision 0148, amended 2026-12-26, and decision
+        // 0152 -- k3s runs in the workload every attack freezes, kills or
+        // starves. Technique: equivalence partitioning over the machine: a
+        // member of a cluster, a machine of none. Oracle: the decisions.
+        assert_eq!(super::taken_by_an_attack(&member()), super::Takes::Voter);
+        let alone = crate::recommended::on("", "").expect("it assembles");
+        assert_eq!(super::taken_by_an_attack(&alone), super::Takes::Workload);
+        // And so every attack the whole derivation makes says it: k3s's,
+        // the layers' and each exhaustion attack.
+        for (config, expected) in [
+            (member(), super::Takes::Voter),
+            (alone, super::Takes::Workload),
+        ] {
+            let attacks: Vec<(String, super::Takes)> = crate::expectations::derive(&config)
+                .into_iter()
+                .filter_map(|claim| match claim.check {
+                    Check::Attack { takes, .. } => Some((claim.id, takes)),
+                    _ => None,
+                })
+                .collect();
+            for prefix in ["layers:", "exhaustion:"] {
+                assert!(
+                    attacks.iter().any(|(id, _)| id.starts_with(prefix)),
+                    "{prefix} {attacks:?}"
+                );
+            }
+            assert!(
+                attacks.iter().all(|(_, takes)| *takes == expected),
+                "{expected:?}: {attacks:?}"
+            );
+        }
+        assert!(
+            crate::expectations::derive(&member())
+                .iter()
+                .any(|claim| claim.id == "k3s:below_the_base")
+        );
+    }
+
+    #[test]
     fn the_pod_security_labels_are_asked_of_the_api_server_and_broken_by_a_warning() {
         // The policy of the Pod Security labels: asked of the API server
         // without making anything, broken by binding it to warn alone.
@@ -659,7 +779,7 @@ mod tests {
         ] {
             assert!(labels[4].contains(step), "{step}");
         }
-        let Some(Breaker::Commands { breaks, mends }) = claims
+        let Some(Breaker::TakesAVoter { breaks, mends }) = claims
             .iter()
             .find(|claim| claim.id == "k3s:pod_security_labels")
             .map(|claim| &claim.breaker)
@@ -719,7 +839,7 @@ mod tests {
         let mut asked = 0;
         for claim in &claims {
             let (Check::CommandSucceeds { argv }
-            | Check::Attack { argv }
+            | Check::Attack { argv, .. }
             | Check::CommandOutputContains { argv, .. }) = &claim.check
             else {
                 continue;
@@ -765,7 +885,7 @@ mod tests {
         assert_eq!(argv[3..], ["node1", "node2", "node3"], "{argv:?}");
         assert!(matches!(
             super::stopped(),
-            Breaker::Commands { breaks, mends }
+            Breaker::TakesAVoter { breaks, mends }
                 if breaks == "systemctl stop k3s.service" && mends == "systemctl start k3s.service"
         ));
     }

@@ -61,6 +61,12 @@ atomos-hardware = { workspace = true }
 # answer of a server the TLS checker asks, which may send anything, and the
 # requests the world's page and provider answer.
 atomos-http = { workspace = true }
+# The one HTTPS client (Q-237), presenting etcd's client certificate and
+# taking its members by the cluster's own authority alone: whether a
+# claim or a breaker may take this server's voter is asked of etcd
+# (`quorum`, decision 0148 amended 2026-12-26). Its tests (the provider's
+# among them) ask with it too.
+atomos-https = { workspace = true }
 # The breaking run's parameter, written once for the test fitting that
 # puts it on the line and the daemon that reads it there: a leaf.
 atomos-image-names = { workspace = true }
@@ -153,6 +159,11 @@ serde_json = { workspace = true }
 # The daemon's refusals -- of an HTTP head, a segment, a key file, a page
 # of the manual, a confinement -- each a type of its own (§5d).
 thiserror = { workspace = true }
+# The agent atomos-https makes is ureq's, configured -- the time the member
+# of etcd on the server is given -- and asked through it: its member list
+# and its metrics (`quorum`). The provider's tests ask atomos-dyndns's
+# client with it too.
+ureq = { workspace = true }
 
 [dev-dependencies]
 # What a kept domain is, as the configuration says it: the provider's tests
@@ -165,9 +176,6 @@ atomos-dyndns = { workspace = true }
 # The world the prober is handed, signed as `atomos test` signs it, for the
 # tests of what it serves.
 atomos-engine = { workspace = true }
-# The agent the provider's tests ask its HTTPS answers with, trusting the
-# world's own root alone.
-atomos-https = { workspace = true }
 # The configuration the unbound module writes, which the validator the world
 # is asked through runs on (src/dns.rs).
 atomos-modules = { workspace = true }
@@ -189,13 +197,14 @@ atomos-testkit = { workspace = true }
 # without being a service manager. A development dependency alone: the
 # daemon links nothing of it.
 atomos-time = { workspace = true }
+# A cluster's authorities, issuing the certificates of the stand-ins for
+# etcd's members and of their client (`quorum`'s tests), as the vault
+# issues a cluster's.
+atomos-vault = { workspace = true }
 proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052).
 tempfile = { workspace = true }
-# The HTTP client atomos-dyndns asks with, given the world's authority to
-# trust (tests/provider.rs).
-ureq = { workspace = true }
 
 [lints]
 workspace = true

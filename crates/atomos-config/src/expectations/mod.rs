@@ -64,6 +64,8 @@ pub mod wire;
 mod wireguard;
 pub mod world;
 
+use atomos_test_world::answer::Takes;
+
 use self::unit_files::{AddedUnit, DropIn, Section};
 use crate::schema::Config;
 use crate::schema::firewall::Port;
@@ -327,6 +329,9 @@ pub enum Check {
     /// every other claim of a start that asks for it, each attack once the
     /// machine is back as it was before the last.
     Attack {
+        /// What it takes besides: on a member of a site's cluster, this
+        /// server's voter, as k3s is the workload's (decision 0148).
+        takes: Takes,
         /// Argument vector, without a shell.
         argv: Vec<String>,
     },
@@ -1492,6 +1497,17 @@ pub enum Breaker {
         /// What makes it true again.
         mends: String,
     },
+    /// As [`Breaker::Commands`], for a breaker whose breaking takes this
+    /// server's voter of its cluster's etcd -- k3s stopped, or started
+    /// again (decision 0148, amended 2026-12-26): the daemon breaks it only
+    /// while the other voters keep the quorum without it, as it asks a
+    /// claim that does ([`Takes::Voter`]).
+    TakesAVoter {
+        /// What makes it untrue.
+        breaks: String,
+        /// What makes it true again.
+        mends: String,
+    },
     /// None: a property nothing on a running machine changes without harm,
     /// of one of the kinds [`Why`] lists, and said of this claim in a
     /// sentence a reviewer reads.
@@ -1842,7 +1858,7 @@ pub fn derive(config: &Config) -> Vec<Expectation> {
     out.extend(nss::derive());
     out.extend(base::derive(config));
     // Last: each sets upon the machine, and leaves it as it found it.
-    out.extend(layers::derive());
+    out.extend(layers::derive(k3s::taken_by_an_attack(config)));
     out.extend(exhaustion::derive(config));
     on_the_project_s_networks(config, in_the_project(config, out))
 }

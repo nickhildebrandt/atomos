@@ -21,7 +21,7 @@
 use atomos_feeds::sets::TABLE;
 
 use super::delivery::the_command_line_saying;
-use super::{Check, Expectation, Level, Origin, Section, dropped_in};
+use super::{Check, Expectation, Level, Origin, Section, Takes, dropped_in};
 use crate::layers::{
     BASE, BASE_CPU, FLOOR_LEAST, FLOOR_MOST, FLOOR_PARTS, HEADROOM_LEAST, HEADROOM_PARTS, PID_MAX,
     PID_MAX_CONF, PROCESS_COST, SWAP_PARTS, TASKS_OF_THE_THROTTLE, THROTTLE_PARTS, UNITS, WORKLOAD,
@@ -436,8 +436,9 @@ fn worked_out() -> String {
     )
 }
 
-/// What every image claims about its layers.
-pub(super) fn derive() -> Vec<Expectation> {
+/// What every image claims about its layers: the kill claim taking what an
+/// attack on the machine takes, `takes` -- a member's voter with k3s.
+pub(super) fn derive(takes: Takes) -> Vec<Expectation> {
     let origin = || Origin::defaulted("layers");
     vec![
         Expectation {
@@ -494,7 +495,7 @@ pub(super) fn derive() -> Vec<Expectation> {
             },
         },
         tasks_from_the_start(),
-        lower_layers_serve(),
+        lower_layers_serve(takes),
     ]
 }
 
@@ -640,7 +641,9 @@ fn network() -> String {
 /// (`program::tests::a_program_the_table_does_not_have_is_refused_naming_it`)
 /// and lists it in no image
 /// (`build::tests::every_program_an_image_takes_is_recorded_with_the_list_beside_it`).
-fn lower_layers_serve() -> Expectation {
+/// It takes what `takes` says besides: on a member of a site's cluster, its
+/// voter with k3s, which is stopped with the workload (decision 0148).
+fn lower_layers_serve(takes: Takes) -> Expectation {
     let script = format!(
         "{network}\
          {MEASURED}\
@@ -677,6 +680,7 @@ fn lower_layers_serve() -> Expectation {
         level: Level::Three,
         origin: Origin::defaulted("layers"),
         check: Check::Attack {
+            takes,
             argv: bash(120, &script),
         },
     }
