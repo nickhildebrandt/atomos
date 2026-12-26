@@ -120,6 +120,8 @@ struct Whole {
     _tooling: IgnoredAny,
     #[serde(rename = "laid")]
     _laid: IgnoredAny,
+    #[serde(rename = "accounts")]
+    _accounts: IgnoredAny,
     #[serde(rename = "warnings")]
     _warnings: IgnoredAny,
     #[serde(rename = "requirements")]
