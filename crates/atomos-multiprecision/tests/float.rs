@@ -118,7 +118,7 @@ fn the_primitive_numbers_convert_exactly_at_their_own_precision() {
 fn an_integer_and_a_fraction_are_rounded_to_the_nearest() {
     let third = Float::with_rational(DOUBLE, &Rational::fraction(1, 3));
     assert!(same(third.to_f64(), 1.0 / 3.0));
-    let huge = Integer::from(1).shifted_left(200).unwrap_or_default();
+    let huge = Integer::power_of_two(200);
     let rounded = Float::with_integer(8, &(&huge + &Integer::from(1)));
     assert_eq!(rounded.to_integer(), Some(huge));
 }
@@ -370,4 +370,360 @@ fn a_text_beyond_the_exponent_range_is_refused_and_one_within_it_read() {
             .is_ok_and(|zero| zero.is_zero() && zero.is_sign_negative())
     );
     assert!(Float::read("@inf@", 8).is_ok_and(|infinity| !infinity.is_finite()));
+}
+
+/// One row of [`Float::decides_rounding`]'s table: an approximation `b`,
+/// written in hexadecimal and read at its own precision, its error's
+/// bound `err`, the precision asked, the answer and why the definition
+/// gives it.
+struct RoundingDecision {
+    approximation: &'static str,
+    own_precision: u32,
+    error: i64,
+    precision: u32,
+    decides: bool,
+    because: &'static str,
+}
+
+/// The rows, each derived from the definition of `mpfr_can_round` with
+/// both directions `MPFR_RNDN` (MPFR 4.2.2's manual, section 5.15,
+/// "Rounding-Related Functions"): an unknown `x` lies in `[L, U]`, `L = b -
+/// c` and `U = b + c` with `c = 2^(EXP(b) - err)` and `EXP(b)` the exponent
+/// of `b = m * 2^EXP(b)`, `m` in `[1/2, 1)`; `b` decides `x`'s rounding to
+/// `p` bits exactly when `L` and `U` round to the same float of `p` bits,
+/// to the nearest and ties to even; never for zero, an infinity or NaN. A
+/// float `y` of `p` bits is even where the last of its `p` bits is zero.
+const ROUNDING_DECISIONS: [RoundingDecision; 35] = [
+    // 1.5 = 1.10b, even at 3 bits; its neighbours 1.25 and 1.75 lie a unit
+    // of 2^-2 away, the midpoints 1.375 and 1.625 half of that.
+    RoundingDecision {
+        approximation: "1.8@0",
+        own_precision: 53,
+        error: 3,
+        precision: 3,
+        decides: false,
+        because: "err = p: c = 2^-2 reaches the neighbours, L = 1.25 and U = 1.75",
+    },
+    RoundingDecision {
+        approximation: "1.8@0",
+        own_precision: 53,
+        error: 4,
+        precision: 3,
+        decides: true,
+        because: "err = p + 1: L and U are the midpoints, and both ties go to the even 1.5",
+    },
+    RoundingDecision {
+        approximation: "1.8@0",
+        own_precision: 53,
+        error: 5,
+        precision: 3,
+        decides: true,
+        because: "err = p + 2: [1.4375, 1.5625] holds no midpoint",
+    },
+    // 1.75 = 1.11b, odd at 3 bits.
+    RoundingDecision {
+        approximation: "1.c@0",
+        own_precision: 53,
+        error: 4,
+        precision: 3,
+        decides: false,
+        because: "err = p + 1: L = 1.625 ties to the even 1.5, U = 1.875 to the even 2",
+    },
+    RoundingDecision {
+        approximation: "1.c@0",
+        own_precision: 53,
+        error: 5,
+        precision: 3,
+        decides: true,
+        because: "err = p + 2: [1.6875, 1.8125] all rounds to 1.75",
+    },
+    RoundingDecision {
+        approximation: "-1.c@0",
+        own_precision: 53,
+        error: 4,
+        precision: 3,
+        decides: false,
+        because: "the negative of 1.75: rounding to the nearest is symmetric",
+    },
+    RoundingDecision {
+        approximation: "-1.c@0",
+        own_precision: 53,
+        error: 5,
+        precision: 3,
+        decides: true,
+        because: "the negative of 1.75 at err = p + 2",
+    },
+    // 1 = 2^0: above it floats of 3 bits lie 2^-2 apart, below it 2^-3.
+    RoundingDecision {
+        approximation: "1@0",
+        own_precision: 53,
+        error: 4,
+        precision: 3,
+        decides: false,
+        because: "a power of two at err = p + 1: L = 0.875 is a float of 3 bits below the binade",
+    },
+    RoundingDecision {
+        approximation: "1@0",
+        own_precision: 53,
+        error: 5,
+        precision: 3,
+        decides: true,
+        because: "a power of two at err = p + 2: L = 0.9375 ties to the even 1, U = 1.0625 rounds to 1",
+    },
+    // 1.125 = 1.001b at 4 bits: the midpoint of 1 and 1.25 at 3 bits.
+    RoundingDecision {
+        approximation: "1.2@0",
+        own_precision: 4,
+        error: 1000,
+        precision: 3,
+        decides: false,
+        because: "a midpoint: however small c, L rounds to 1 and U to 1.25",
+    },
+    // At 2 bits the floats near are 1, 1.5 and 2, the midpoints 1.25 and
+    // 1.75.
+    RoundingDecision {
+        approximation: "1.2@0",
+        own_precision: 4,
+        error: 3,
+        precision: 2,
+        decides: false,
+        because: "1.125 at err = 3: L = 0.875 ties to the even 1, U = 1.375 rounds to 1.5",
+    },
+    RoundingDecision {
+        approximation: "1.2@0",
+        own_precision: 4,
+        error: 4,
+        precision: 2,
+        decides: true,
+        because: "1.125 at err = 4: U = 1.25 is a midpoint, its tie goes to the even 1 as L does",
+    },
+    RoundingDecision {
+        approximation: "1.6@0",
+        own_precision: 4,
+        error: 4,
+        precision: 2,
+        decides: false,
+        because: "1.375 at err = 4: L = 1.25 ties to the even 1, U = 1.5 is 1.5",
+    },
+    RoundingDecision {
+        approximation: "1.6@0",
+        own_precision: 4,
+        error: 5,
+        precision: 2,
+        decides: true,
+        because: "1.375 at err = 5: [1.3125, 1.4375] all rounds to 1.5",
+    },
+    // A float exact at the precision asked, of any error but the largest.
+    RoundingDecision {
+        approximation: "3@0",
+        own_precision: 2,
+        error: i64::MAX,
+        precision: 2,
+        decides: true,
+        because: "exact at p bits with no error to speak of",
+    },
+    // More than one limb: 1 + 2^-100 needs 101 bits, its last bit odd.
+    RoundingDecision {
+        approximation: "1.0000000000000000000000001@0",
+        own_precision: 200,
+        error: 1000,
+        precision: 100,
+        decides: false,
+        because: "1 + 2^-100 is the midpoint of 1 and 1 + 2^-99 at 100 bits",
+    },
+    RoundingDecision {
+        approximation: "1.0000000000000000000000001@0",
+        own_precision: 200,
+        error: 102,
+        precision: 101,
+        decides: false,
+        because: "odd at 101 bits, err = p + 1: L ties down to 1, U up to 1 + 2^-99",
+    },
+    RoundingDecision {
+        approximation: "1.0000000000000000000000001@0",
+        own_precision: 200,
+        error: 103,
+        precision: 101,
+        decides: true,
+        because: "err = p + 2 at 101 bits",
+    },
+    RoundingDecision {
+        approximation: "1.0000000000000000000000001@0",
+        own_precision: 200,
+        error: 151,
+        precision: 150,
+        decides: true,
+        because: "even at 150 bits, err = p + 1: both ties go to it",
+    },
+    // A precision asked beyond the approximation's own.
+    RoundingDecision {
+        approximation: "1.8@0",
+        own_precision: 2,
+        error: 101,
+        precision: 100,
+        decides: true,
+        because: "1.5 is even at 100 bits, err = p + 1: both ties go to it",
+    },
+    RoundingDecision {
+        approximation: "1@0",
+        own_precision: 1,
+        error: 101,
+        precision: 100,
+        decides: false,
+        because: "a power of two at err = p + 1: L = 1 - 2^-100 is a float of 100 bits below the binade",
+    },
+    // One bit, where the only floats are the powers of two and a tie lies
+    // at three times a power of two; no row here ends on a tie.
+    RoundingDecision {
+        approximation: "1.8@0",
+        own_precision: 53,
+        error: 2,
+        precision: 1,
+        decides: false,
+        because: "1.5 at one bit, err = p + 1: c = 2^-1, L = 1 and U = 2 are two floats of one bit",
+    },
+    RoundingDecision {
+        approximation: "1.57ff@0",
+        own_precision: 53,
+        error: 2,
+        precision: 1,
+        decides: false,
+        because: "c = 2^-1: L = 0.84.. rounds to 1, above the midpoint 0.75, and U = 1.84.. to 2, above the midpoint 1.5 (MPFR 4.2.2's own test says yes)",
+    },
+    RoundingDecision {
+        approximation: "1.4@0",
+        own_precision: 53,
+        error: 1,
+        precision: 1,
+        decides: false,
+        because: "err = p: c = 1, L = 0.25 and U = 2.25",
+    },
+    RoundingDecision {
+        approximation: "1.4@0",
+        own_precision: 53,
+        error: 4,
+        precision: 1,
+        decides: true,
+        because: "c = 2^-3: L = 1.125 and U = 1.375 lie between 1 and the midpoint 1.5, and round to 1",
+    },
+    RoundingDecision {
+        approximation: "1@0",
+        own_precision: 53,
+        error: 4,
+        precision: 1,
+        decides: true,
+        because: "a power of two at one bit: c = 2^-3, L = 0.875 above the midpoint 0.75 and U = 1.125 below 1.5 both round to 1 (MPFR 4.2.2's own test says no)",
+    },
+    RoundingDecision {
+        approximation: "2@0",
+        own_precision: 53,
+        error: 4,
+        precision: 1,
+        decides: true,
+        because: "2 = 2^-1 * 2^2: c = 2^-2, L = 1.75 above the midpoint 1.5 and U = 2.25 below 3 both round to 2 (MPFR 4.2.2's own test says no)",
+    },
+    RoundingDecision {
+        approximation: "1@0",
+        own_precision: 53,
+        error: 66,
+        precision: 1,
+        decides: true,
+        because: "an error far below the last bit: L = 1 - 2^-65 and U = 1 + 2^-65 round to 1",
+    },
+    // The exponent range's ends: the test assumes an unbounded range, as
+    // MPFR's does, so the ends of an interval beyond it count as numbers.
+    RoundingDecision {
+        approximation: "1@-268435456",
+        own_precision: 53,
+        error: 65,
+        precision: 1,
+        decides: true,
+        because: "the least float, 2^(emin - 1): c = 2^(emin - 65) lies below the range, but L and U both round to it",
+    },
+    RoundingDecision {
+        approximation: "4@268435455",
+        own_precision: 53,
+        error: 65,
+        precision: 1,
+        decides: true,
+        because: "the greatest power of two, 2^(emax - 1): U lies above it, and L and U both round to it",
+    },
+    // Zero, the infinities and NaN say nothing of a value beside them.
+    RoundingDecision {
+        approximation: "0",
+        own_precision: 53,
+        error: i64::MAX,
+        precision: 53,
+        decides: false,
+        because: "zero",
+    },
+    RoundingDecision {
+        approximation: "-@Inf@",
+        own_precision: 53,
+        error: i64::MAX,
+        precision: 53,
+        decides: false,
+        because: "an infinity",
+    },
+    RoundingDecision {
+        approximation: "@NaN@",
+        own_precision: 53,
+        error: i64::MAX,
+        precision: 53,
+        decides: false,
+        because: "NaN",
+    },
+    // And to one bit, which the crate answers by the definition itself.
+    RoundingDecision {
+        approximation: "0",
+        own_precision: 53,
+        error: i64::MAX,
+        precision: 1,
+        decides: false,
+        because: "zero, to one bit",
+    },
+    RoundingDecision {
+        approximation: "@NaN@",
+        own_precision: 53,
+        error: i64::MAX,
+        precision: 1,
+        decides: false,
+        because: "NaN, to one bit",
+    },
+];
+
+/// Verifies: REQ-NUM-1. Technique: boundary, decision table. Oracle: specification.
+///
+/// Ziv's test, [`Float::decides_rounding`], on which the Calculator's
+/// logarithm loop and the generic rounding property end, answers each row
+/// of [`ROUNDING_DECISIONS`] as `mpfr_can_round`'s definition gives it --
+/// both answers, about `err = p + 1`, where ties to even decide at the
+/// interval's ends; at a power of two, where the binade changes below; at
+/// a midpoint, which no error decides; beyond one limb; at one bit, where
+/// MPFR 4.2.2's own test answers otherwise both ways and the crate answers
+/// by the definition; and for the singular values, which decide nothing.
+#[test]
+fn ziv_s_test_decides_a_rounding_exactly_where_its_definition_does() {
+    let wrong: Vec<String> = ROUNDING_DECISIONS
+        .iter()
+        .filter_map(|row| {
+            let approximation =
+                Float::read(row.approximation, row.own_precision).unwrap_or_else(|error| {
+                    panic!("{}: {}", row.approximation, atomos_error::said(&error))
+                });
+            let decides = approximation.decides_rounding(row.error, row.precision);
+            (decides != row.decides).then(|| {
+                format!(
+                    "{} at {} bits, err = {}, p = {}: {decides} where {} ({})",
+                    row.approximation,
+                    row.own_precision,
+                    row.error,
+                    row.precision,
+                    row.decides,
+                    row.because
+                )
+            })
+        })
+        .collect();
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }

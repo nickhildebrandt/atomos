@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""The table of correctly rounded values tests/rounding.rs holds the crate to.
+"""The table of correctly rounded and of exact values tests/rounding.rs holds
+the crate to.
 
 Run from anywhere: `python3 -I make-fixtures.py [<path>]` writes the table to
 the path, or to the standard output; `values.tsv` beside this file is what it
@@ -35,6 +36,49 @@ sources, and each row from exactly one of them:
 
 The random rows are drawn from one seed, `SEED`, by `random.Random`'s
 `getrandbits` alone, whose sequence every Python 3 keeps.
+
+The exact rows follow, after a header of their own: every function of
+`Integer` and `Rational` and the value it must return, exactly (REQ-NUM-2),
+the texts it reads and refuses (REQ-NUM-3), and the sized operations' `None`
+beyond their bound (REQ-NUM-5). Their oracle is Python's own `int` and
+`fractions.Fraction`, which share no code with GMP:
+
+- A value is Python's: `+`, `-`, `*`, `math.gcd`, `math.lcm`, `math.comb`,
+  `math.factorial`, `<<` and three-argument `pow`, whose negative exponent
+  is a power of the inverse and which refuses where there is none. The
+  crate's meaning of each is restated here from its documentation: a
+  quotient truncated toward zero and a remainder of the dividend's sign; a
+  binomial coefficient of a negative n, as GMP extends it, (-1)^k times
+  that of -n + k - 1 over k; a residue in [0, |modulus|), and none for a
+  zero modulus; a factor divided out of a value other than zero, the
+  factor of a magnitude of at least two.
+- A text is read by the grammar the crate's documentation gives, written
+  here character by character, never by Python's `int()`, which takes white
+  space, underscores and prefixes: for `Integer::read` an optional `+` or
+  `-` and one or more digits of the radix in either case, and nothing else;
+  for `Rational::read` such an integer in decimal, then optionally `/` and
+  a decimal integer other than zero with no sign. Anything else is refused.
+- A sized operation's `None` is decided by its bound alone, as REQ-NUM-5 and
+  the crate's documentation state it, and such a value is never computed:
+  `None` where `bits(base) * exponent` exceeds `Integer::MOST_BITS`, 2^32,
+  for `power`, `natural_power` and each part of `Rational::power`; where
+  `bits(n) * n` does for `factorial(n)`; and for `binomial(n, k)`, zero for
+  0 <= n < k however large k, where `bits(|n| + k) * k` does. A result
+  just within a bound would take up to half a gibibyte, so the rows hold
+  the first value beyond it and values well within it; every value the
+  generator computes is asserted to take at most `LARGEST_EXACT` bits.
+
+An exact row writes `-` in both precision columns, as nothing is rounded;
+an integer, a natural (a `u32`: an exponent, a count chosen, bits, a radix)
+and a count in decimal; a fraction operand as `<numerator>/<denominator>`,
+a fraction result as `Rational`'s `Display` writes it, the numerator alone
+where the denominator is one; a text as it is, white space included (never
+a tab, a line's end or other than ASCII); `none` where the crate answers
+`None`, and `refused` where it refuses a text with its kind's error. Each
+function's rows come in blocks, each after a comment line naming the test
+program of GMP 6.3.0's `tests/mpz` or `tests/mpq` whose function they
+check, which the test skips as it skips every `#` line. The exact rows'
+random ones are drawn from `EXACT_SEED` as the others are from `SEED`.
 """
 
 import math
@@ -1261,6 +1305,572 @@ def special_rows():
     return rows
 
 
+# ---------------------------------------------------------------------------
+# Integers and fractions: exact values from Python's int and Fraction.
+# ---------------------------------------------------------------------------
+
+EXACT_SEED = SEED + 2
+"""The seed of every random exact row."""
+
+EXACT_ROWS = 20
+"""Random rows per exact function, beside its hand ones."""
+
+RADIX_ROWS = 35
+"""Random rows of the functions of a radix: one in each from 2 to 36."""
+
+BY_RADIX = ("Integer::to_string_radix", "Integer::read")
+"""The functions of a radix."""
+
+MOST_BITS = 2**32
+"""Integer::MOST_BITS: the most bits a sized operation's result may take."""
+
+LARGEST_EXACT = 2**15
+"""The most bits a sized value the generator computes may take by its
+bound's estimate, checked before it is computed, and any value it writes:
+a few thousand digits, so that the table stays small and no value near a
+bound is ever computed."""
+
+U32_MAX = 2**32 - 1
+U64_MAX = 2**64 - 1
+U128_MAX = 2**128 - 1
+
+NATURAL, TEXT = "natural", "text"
+
+NONE = "none"
+"""The result of a row where the crate answers None."""
+
+REFUSED = "refused"
+"""The result of a row whose text the crate refuses with its kind's error."""
+
+DIGITS = "0123456789abcdefghijklmnopqrstuvwxyz"
+"""The digits of the radices 2 to 36, by value."""
+
+SIZES = (1, 8, 63, 64, 65, 128, 1000, 3000)
+"""The bits of a random integer operand."""
+
+FRACTION_SIZES = (1, 8, 64, 128, 1000)
+"""The bits of a random fraction's numerator and denominator."""
+
+
+def bits(value):
+    """The bits of an integer's magnitude, none for zero."""
+    return abs(value).bit_length()
+
+
+def within(estimate, base=2):
+    """Whether a sized value may be computed: its bound's estimate of its
+    bits is within LARGEST_EXACT, or its base is zero or one in magnitude,
+    whose every power is."""
+    assert abs(base) <= 1 or estimate <= LARGEST_EXACT, f"an estimate of {estimate} bits"
+
+
+def computed(value):
+    """An integer the generator computed, held to LARGEST_EXACT."""
+    assert bits(value) <= LARGEST_EXACT, f"a value of {bits(value)} bits"
+    return value
+
+
+def written(value):
+    """An integer, or a fraction as Rational's Display writes it."""
+    if isinstance(value, Fraction):
+        computed(value.numerator)
+        computed(value.denominator)
+        if value.denominator == 1:
+            return str(value.numerator)
+        return f"{value.numerator}/{value.denominator}"
+    return str(computed(value))
+
+
+def truncated_quotient(x, y):
+    """x / y rounded toward zero, as the primitive integers' `/`."""
+    magnitude = abs(x) // abs(y)
+    return magnitude if (x < 0) == (y < 0) else -magnitude
+
+
+def truncated_remainder(x, y):
+    """The remainder of the truncated quotient: of the dividend's sign."""
+    return x - y * truncated_quotient(x, y)
+
+
+def power(base, exponent):
+    """Integer::power: none where bits(base) * exponent exceeds MOST_BITS."""
+    if bits(base) * exponent > MOST_BITS:
+        return [NONE]
+    within(bits(base) * exponent, base)
+    return [written(base**exponent)]
+
+
+def binomial(n, k):
+    """Integer::binomial: zero for 0 <= n < k; none where bits(|n| + k) * k
+    exceeds MOST_BITS; for a negative n, (-1)^k times C(-n + k - 1, k)."""
+    if 0 <= n < k:
+        return ["0"]
+    if bits(abs(n) + k) * k > MOST_BITS:
+        return [NONE]
+    within(bits(abs(n) + k) * k)
+    if n >= 0:
+        return [written(math.comb(n, k))]
+    return [written((-1) ** k * math.comb(-n + k - 1, k))]
+
+
+def factorial(n):
+    """Integer::factorial: none where bits(n) * n exceeds MOST_BITS."""
+    if bits(n) * n > MOST_BITS:
+        return [NONE]
+    within(bits(n) * n)
+    return [written(math.factorial(n))]
+
+
+def power_modulo(x, exponent, modulus):
+    """Integer::power_modulo: in [0, |modulus|); a negative exponent a power
+    of the inverse; none for a zero modulus, or a negative exponent of a
+    value with no inverse."""
+    if modulus == 0:
+        return [NONE]
+    try:
+        return [written(pow(x, exponent, abs(modulus)))]
+    except ValueError:
+        return [NONE]
+
+
+def remove_factor(x, factor):
+    """Integer::remove_factor of a value other than zero and a factor of a
+    magnitude of at least two: the quotient and how often it divided."""
+    assert x != 0 and abs(factor) >= 2, (x, factor)
+    count = 0
+    while x % factor == 0:
+        x //= factor
+        count += 1
+    return [written(x), str(count)]
+
+
+def integer_text(value, radix):
+    """Integer::to_string_radix: the digits, lowercase, after a `-` where the
+    value is negative."""
+    magnitude, digits = abs(value), ""
+    while True:
+        digits = DIGITS[magnitude % radix] + digits
+        magnitude //= radix
+        if magnitude == 0:
+            break
+    return ("-" if value < 0 else "") + digits
+
+
+def integer_of_text(text, radix):
+    """Integer::read's grammar: an optional `+` or `-`, then one or more
+    digits of the radix in either case, and nothing else; None where the
+    text is not of it."""
+    sign, digits = 1, text
+    if digits[:1] in ("+", "-"):
+        sign = -1 if digits[0] == "-" else 1
+        digits = digits[1:]
+    allowed = DIGITS[:radix]
+    if not digits or not all(c.isascii() and c.lower() in allowed for c in digits):
+        return None
+    value = 0
+    for c in digits:
+        value = value * radix + allowed.index(c.lower())
+    return sign * value
+
+
+def read_integer(text, radix):
+    value = integer_of_text(text, radix)
+    return [REFUSED if value is None else written(value)]
+
+
+def read_fraction(text):
+    """Rational::read's grammar: an integer in decimal, then optionally `/`
+    and a decimal integer other than zero whose first character is a digit;
+    the fraction in its lowest terms."""
+    numerator, slash, denominator = text.partition("/")
+    if not slash:
+        denominator = "1"
+    n = integer_of_text(numerator, 10)
+    d = integer_of_text(denominator, 10) if denominator[:1] in tuple(DIGITS[:10]) else None
+    if n is None or d is None or d == 0:
+        return [REFUSED]
+    return [written(Fraction(n, d))]
+
+
+def fraction_power(q, exponent):
+    """Rational::power: none where either part's power is past the bound."""
+    estimate = max(bits(q.numerator), bits(q.denominator)) * exponent
+    if estimate > MOST_BITS:
+        return [NONE]
+    within(estimate, q.numerator if q.denominator == 1 else 2)
+    return [written(q**exponent)]
+
+
+class Exact:
+    """An exact function of the crate: its operands' kinds, what it answers
+    for the header, and its result's columns, written."""
+
+    def __init__(self, name, kinds, answers, value):
+        self.name, self.kinds, self.answers, self.value = name, kinds, answers, value
+
+
+EXACT_FUNCTIONS = [
+    Exact("Integer::sum", [INTEGER, INTEGER], "an integer", lambda x, y: [written(x + y)]),
+    Exact("Integer::difference", [INTEGER, INTEGER], "an integer",
+          lambda x, y: [written(x - y)]),
+    Exact("Integer::product", [INTEGER, INTEGER], "an integer", lambda x, y: [written(x * y)]),
+    Exact("Integer::quotient", [INTEGER, INTEGER], "an integer",
+          lambda x, y: [written(truncated_quotient(x, y))]),
+    Exact("Integer::remainder", [INTEGER, INTEGER], "an integer",
+          lambda x, y: [written(truncated_remainder(x, y))]),
+    Exact("Integer::greatest_common_divisor", [INTEGER, INTEGER], "an integer",
+          lambda x, y: [written(math.gcd(x, y))]),
+    Exact("Integer::least_common_multiple", [INTEGER, INTEGER], "an integer",
+          lambda x, y: [written(math.lcm(x, y))]),
+    Exact("Integer::power", [INTEGER, NATURAL], "an integer or none", power),
+    Exact("Integer::natural_power", [NATURAL, NATURAL], "an integer or none", power),
+    Exact("Integer::binomial", [INTEGER, NATURAL], "an integer or none", binomial),
+    Exact("Integer::factorial", [NATURAL], "an integer or none", factorial),
+    Exact("Integer::power_of_two", [NATURAL], "an integer", lambda n: [written(1 << n)]),
+    Exact("Integer::power_modulo", [INTEGER, INTEGER, INTEGER], "an integer or none",
+          power_modulo),
+    Exact("Integer::remove_factor", [INTEGER, INTEGER], "an integer and a count",
+          remove_factor),
+    Exact("Integer::to_string_radix", [INTEGER, NATURAL], "a text",
+          lambda x, radix: [integer_text(x, radix)]),
+    Exact("Integer::read", [TEXT, NATURAL], "an integer or refused", read_integer),
+    Exact("Rational::sum", [FRACTION, FRACTION], "a fraction", lambda x, y: [written(x + y)]),
+    Exact("Rational::difference", [FRACTION, FRACTION], "a fraction",
+          lambda x, y: [written(x - y)]),
+    Exact("Rational::product", [FRACTION, FRACTION], "a fraction",
+          lambda x, y: [written(x * y)]),
+    Exact("Rational::quotient", [FRACTION, FRACTION], "a fraction",
+          lambda x, y: [written(x / y)]),
+    Exact("Rational::power", [FRACTION, NATURAL], "a fraction or none", fraction_power),
+    Exact("Rational::reciprocal", [FRACTION], "a fraction", lambda x: [written(1 / x)]),
+    Exact("Rational::read", [TEXT], "a fraction or refused", read_fraction),
+]
+
+EXACT_BY_NAME = {function.name: function for function in EXACT_FUNCTIONS}
+
+
+def draw_integer(d, sizes=SIZES):
+    """An integer of a size drawn from `sizes`, its top bit set, of either
+    sign."""
+    size = sizes[d.below(len(sizes))]
+    value = d.random.getrandbits(size) | (1 << (size - 1))
+    return -value if d.coin() else value
+
+
+def draw_fraction(d):
+    numerator = draw_integer(d, FRACTION_SIZES)
+    denominator = abs(draw_integer(d, FRACTION_SIZES))
+    return Fraction(numerator, denominator)
+
+
+def draw_two_integers(d, i):
+    return [draw_integer(d), draw_integer(d)]
+
+
+def draw_common_factor(d, i):
+    """Two integers with a common factor drawn too, so that their greatest
+    common divisor is more than one; in every fourth row a zero."""
+    common = abs(draw_integer(d, SIZES[:6]))
+    x, y = draw_integer(d, SIZES[:7]) * common, draw_integer(d, SIZES[:7]) * common
+    if i % 4 == 3:
+        return [x, 0] if d.coin() else [0, y]
+    return [x, y]
+
+
+def draw_power(d, i):
+    base = draw_integer(d, SIZES[:6])
+    return [base, d.between(0, 4000 // bits(base))]
+
+
+def draw_natural_power(d, i):
+    base = d.random.getrandbits(32)
+    return [base, d.between(0, 4000 // max(bits(base), 1))]
+
+
+def draw_binomial(d, i):
+    if i % 2 == 0:
+        return [d.between(-3000, 3000), d.between(0, 300)]
+    return [draw_integer(d, (8, 63, 64, 65, 128)), d.between(0, 20)]
+
+
+def draw_factorial(d, i):
+    return [d.between(0, 500)]
+
+
+def draw_power_of_two(d, i):
+    return [d.between(0, 4000)]
+
+
+def draw_power_modulo(d, i):
+    """A base, an exponent of up to 200 bits, negative in every second row,
+    and a modulus of either sign."""
+    exponent = d.random.getrandbits(d.between(0, 200))
+    exponent = -exponent if i % 2 == 1 else exponent
+    return [draw_integer(d), exponent, draw_integer(d, (8, 63, 64, 65, 128, 1000))]
+
+
+def draw_remove_factor(d, i):
+    """A value with a factor's power in it: a small factor, or one of 64 bits."""
+    factors = (2, 3, 5, 7, 10, 12, -2, -3)
+    if i % 4 == 3:
+        factor = draw_integer(d, (64,))
+    else:
+        factor = factors[d.below(len(factors))]
+    return [draw_integer(d, SIZES[:7]) * factor ** d.between(0, 40), factor]
+
+
+def draw_radix_text(d, i):
+    """An integer and a radix, every radix from 2 to 36 in turn."""
+    return [draw_integer(d), 2 + i % 35]
+
+
+def draw_integer_text(d, i):
+    """The digits of an integer in every radix from 2 to 36 in turn, each
+    letter in either case, after a `-`, or for a value above zero a `+` in
+    every fourth row."""
+    radix = 2 + i % 35
+    value = draw_integer(d)
+    digits = "".join(c.upper() if d.coin() else c for c in integer_text(abs(value), radix))
+    sign = "-" if value < 0 else ("+" if i % 4 == 0 else "")
+    return [sign + digits, radix]
+
+
+def draw_two_fractions(d, i):
+    return [draw_fraction(d), draw_fraction(d)]
+
+
+def draw_fraction_power(d, i):
+    q = draw_fraction(d)
+    return [q, d.between(0, 4000 // max(bits(q.numerator), bits(q.denominator)))]
+
+
+def draw_one_fraction(d, i):
+    return [draw_fraction(d)]
+
+
+def draw_fraction_text(d, i):
+    """A fraction's text: in its lowest terms or not, with a `+` or not,
+    or an integer alone."""
+    q = draw_fraction(d)
+    factor = d.between(1, 1000) if d.coin() else 1
+    sign = "-" if q < 0 else ("+" if d.coin() else "")
+    numerator, denominator = abs(q.numerator) * factor, q.denominator * factor
+    if i % 4 == 3:
+        return [f"{sign}{numerator}"]
+    return [f"{sign}{numerator}/{denominator}"]
+
+
+H2 = Fraction(1, 2)
+
+SIGNED_PAIRS = [
+    (0, 0), (0, 1), (1, 0), (1, -1), (-1, 1), (-1, -1), (I64_MAX, 1), (I64_MIN, -1),
+    (I64_MIN, I64_MIN), (I64_MAX, I64_MIN), (U64_MAX, 1), (-U64_MAX, -1), (U128_MAX, 1),
+    (-(2**128), 1), (U128_MAX, U128_MAX),
+]
+"""Pairs at the edges of i64, u64 and u128, and of zero and one."""
+
+DIVISIONS = [
+    (7, 2), (-7, 2), (7, -2), (-7, -2), (6, 3), (-6, 3), (6, -3), (-6, -3), (1, 2), (-1, 2),
+    (0, 5), (0, -5), (5, 7), (-5, 7), (I64_MIN, -1), (I64_MIN, I64_MAX), (U128_MAX, U64_MAX),
+    (-U128_MAX, 2**64), (2**128, -(2**64 + 1)),
+]
+"""Divisions of every sign of dividend and divisor, exact and not."""
+
+FRACTION_PAIRS = [
+    (Fraction(0), Fraction(0)), (H2, H2), (H2, -H2), (Fraction(-1, 3), Fraction(1, 6)),
+    (Fraction(1, I64_MAX), Fraction(1, I64_MIN)), (Fraction(U64_MAX, 2**64), Fraction(1, 2**64)),
+    (Fraction(2, 3), Fraction(-4, 9)), (Fraction(U128_MAX, 2), Fraction(-1, U128_MAX)),
+]
+"""Pairs of fractions whose sum, difference or product is zero, one or an
+integer, and at the edges of i64, u64 and u128."""
+
+# Each block: the GMP 6.3.0 test program it mirrors, the function, the hand
+# operands, and the draw of its random rows (or None). A function may have
+# more than one block where more than one program checks it.
+EXACT_BLOCKS = [
+    ("tests/mpz/t-addsub.c", "Integer::sum", SIGNED_PAIRS, draw_two_integers),
+    ("tests/mpz/t-addsub.c", "Integer::difference", SIGNED_PAIRS, draw_two_integers),
+    # A product by a power of two is a shift.
+    ("tests/mpz/t-mul.c", "Integer::product", SIGNED_PAIRS + [
+        (1, 1), (-1, 2**63), (3, 2**64), (-U64_MAX, 2**1000), (I64_MIN, 2**64), (0, 2**1000),
+    ], draw_two_integers),
+    ("tests/mpz/t-tdiv.c", "Integer::quotient", DIVISIONS, draw_two_integers),
+    ("tests/mpz/t-tdiv.c", "Integer::remainder", DIVISIONS, draw_two_integers),
+    ("tests/mpz/t-gcd.c", "Integer::greatest_common_divisor", [
+        (0, 0), (0, 5), (0, -5), (-5, 0), (-4, -6), (4, -6), (12, 18), (17, 19), (1, U128_MAX),
+        (I64_MIN, I64_MIN), (I64_MIN, 2**64), (U64_MAX, U128_MAX),
+    ], draw_common_factor),
+    ("tests/mpz/t-lcm.c", "Integer::least_common_multiple", [
+        (0, 0), (0, 5), (-5, 0), (-4, 6), (4, -6), (-4, -6), (6, 6), (1, -1), (I64_MIN, 3),
+        (U64_MAX, 2**64 + 1),
+    ], draw_common_factor),
+    ("tests/mpz/t-pow.c", "Integer::power", [
+        (0, 0), (0, 1), (0, U32_MAX), (1, U32_MAX), (-1, U32_MAX), (-1, U32_MAX - 1), (2, 0),
+        (2, 63), (2, 64), (-2, 63), (-3, 3), (10, 40), (I64_MIN, 2), (U64_MAX, 3),
+        (2**1000, 3),
+        # Beyond the bound: bits(2) * (2^31 + 1) = 2^32 + 2.
+        (2, 2**31 + 1), (3, 2**31 + 1), (-2, U32_MAX), (U128_MAX, 2**25 + 1),
+        (2**1000, 2**23),
+    ], draw_power),
+    ("tests/mpz/t-pow.c", "Integer::natural_power", [
+        (0, 0), (0, U32_MAX), (1, U32_MAX), (2, 64), (10, 40), (U32_MAX, 2), (U32_MAX, 100),
+        # Beyond the bound: 32 * (2^27 + 1) = 2^32 + 32.
+        (2, 2**31 + 1), (U32_MAX, 2**27 + 1), (3, U32_MAX),
+    ], draw_natural_power),
+    ("tests/mpz/t-bin.c", "Integer::binomial", [
+        (0, 0), (0, 1), (5, 0), (5, 5), (5, 6), (5, U32_MAX), (100, 2**31), (-1, 0), (-1, 1),
+        (-1, 2), (-1, 7), (-4, 2), (-5, 3), (52, 5), (1000, 500), (3000, 1500), (2**64, 3),
+        (-(2**64), 3), (U128_MAX, 2),
+        # Beyond the bound: bits(|n| + k) * k past 2^32, though C(-1, k) is
+        # one in magnitude.
+        (-1, U32_MAX), (I64_MAX, U32_MAX), (2**40, 2**31), (2**28, 2**28),
+    ], draw_binomial),
+    ("tests/mpz/t-fac_ui.c", "Integer::factorial", [
+        (0,), (1,), (2,), (3,), (10,), (20,), (21,), (25,), (34,), (35,), (100,), (300,),
+        (400,),
+        # Beyond the bound: 28 * 153,391,690 = 2^32 + 24, where 28 *
+        # 153,391,689 = 2^32 - 4 is the last within it.
+        (153391690,), (2**28,), (U32_MAX,),
+    ], draw_factorial),
+    # 2^n is mpz_setbit's bit n, which t-bit.c holds to mpz_mul_2exp's.
+    ("tests/mpz/t-bit.c", "Integer::power_of_two", [
+        (0,), (1,), (63,), (64,), (65,), (127,), (128,), (1000,), (3000,),
+    ], draw_power_of_two),
+    ("tests/mpz/t-powm.c", "Integer::power_modulo", [
+        (3, 5, 11), (2, 10, 1000), (-2, 3, 7), (-2, 3, -7), (5, 0, 1), (5, 0, 7), (0, 0, 7),
+        (0, 5, 7), (7, 3, 1), (7, 3, -1), (3, 2, 0), (I64_MIN, U64_MAX, 2**64 + 13),
+        (2, 2**100, U128_MAX), (-1, U128_MAX, 10**30),
+    ], draw_power_modulo),
+    # A negative exponent is a power of the inverse, mpz_invert's.
+    ("tests/mpz/t-invert.c", "Integer::power_modulo", [
+        (3, -1, 11), (3, -2, -11), (-3, -1, 7), (-3, -5, 7), (4, -1, 8), (6, -1, 9), (0, -1, 5),
+        (0, -1, 1), (5, -1, -1), (3, -1, 0), (2, -1, 2**64 + 13), (I64_MIN, -1, U64_MAX),
+        (10, -3, U128_MAX),
+    ], None),
+    ("tests/mpz/t-remove.c", "Integer::remove_factor", [
+        (360, 2), (360, 3), (360, 5), (360, 7), (360, -2), (360, -3), (-360, -2), (-360, 10),
+        (2**1000, 2), (2**64, -2), (-(2**63), 2), (3**500 * 7, 3), (12, 12),
+        (U128_MAX, U64_MAX),
+    ], draw_remove_factor),
+    ("tests/mpz/convert.c", "Integer::to_string_radix", [
+        (0, 2), (0, 36), (-1, 2), (35, 36), (-35, 36), (36, 36), (255, 16), (I64_MIN, 16),
+        (I64_MAX, 2), (U64_MAX, 36), (U128_MAX, 2), (-U128_MAX, 36), (2**1000, 3),
+        (10**100, 10),
+    ], draw_radix_text),
+    ("tests/mpz/t-set_str.c", "Integer::read", [
+        ("0", 10), ("-0", 10), ("+0", 10), ("+5", 10), ("-5", 10), ("007", 10), ("-007", 8),
+        ("--5", 10), ("+-5", 10), ("-+5", 10), ("++5", 10), ("", 10), ("+", 10), ("-", 10),
+        (" ", 10), (" 5", 10), ("5 ", 10), ("+ 5", 10), ("5-", 10), ("5_0", 10),
+        ("1_000", 10), ("1.5", 10), ("1e3", 10), ("8", 8), ("z", 36), ("Z", 36), ("z", 35),
+        ("A", 10), ("a", 11), ("A", 11), ("10", 2), ("12", 2), ("2", 2), ("ff", 16),
+        ("FF", 16), ("fF", 16), ("0x10", 16), ("0" * 50 + "1", 10), ("9" * 400, 10),
+        ("-" + "f" * 300, 16), ("1" * 3000, 2), ("+" + "Zz" * 300, 36),
+    ], draw_integer_text),
+    ("tests/mpq/t-aors.c", "Rational::sum", FRACTION_PAIRS, draw_two_fractions),
+    ("tests/mpq/t-aors.c", "Rational::difference", FRACTION_PAIRS, draw_two_fractions),
+    # reuse.c is GMP's one test of mpq_mul and mpq_div.
+    ("tests/mpq/reuse.c", "Rational::product", FRACTION_PAIRS, draw_two_fractions),
+    ("tests/mpq/reuse.c", "Rational::quotient", [
+        (H2, -H2), (Fraction(0), Fraction(5, 7)), (Fraction(-3, 4), Fraction(-3, 8)),
+        (Fraction(1), Fraction(U128_MAX)), (Fraction(U64_MAX, 7), Fraction(U64_MAX, 14)),
+        (Fraction(I64_MIN), Fraction(-1)), (Fraction(2, 3), Fraction(2, 3)),
+    ], draw_two_fractions),
+    # Each part's power is mpz_pow_ui's.
+    ("tests/mpz/t-pow.c", "Rational::power", [
+        (Fraction(0), 0), (Fraction(0), 5), (Fraction(0), U32_MAX), (Fraction(1), U32_MAX),
+        (Fraction(-1), U32_MAX), (-H2, 3), (Fraction(2, 3), 0), (H2, 64),
+        (Fraction(U64_MAX, 2), 10),
+        # Beyond the bound, by the numerator or by the denominator.
+        (Fraction(-3, 2), 2**31 + 1), (H2, 2**31 + 1), (Fraction(2), 2**31 + 1),
+        (Fraction(2, U64_MAX), 2**26 + 1),
+    ], draw_fraction_power),
+    ("tests/mpq/t-inv.c", "Rational::reciprocal", [
+        (H2,), (-H2,), (Fraction(5),), (Fraction(-5),), (Fraction(1),), (Fraction(-1),),
+        (Fraction(U128_MAX, 2),), (Fraction(-(2**64), 3),),
+    ], draw_one_fraction),
+    ("tests/mpq/t-set_str.c", "Rational::read", [
+        ("0",), ("-0",), ("+0",), ("5",), ("1/2",), ("-1/2",), ("+1/2",), ("0/5",), ("4/6",),
+        ("-4/6",), ("-6/3",), ("1/00",), ("10/05",), ("007/014",), ("1/" + "9" * 100,),
+        ("1/0",), ("0/0",), ("1/-2",), ("1/+2",), ("-6/-3",), ("1/",), ("/2",), ("/",),
+        ("",), ("+",), ("-",), (" 1/2",), ("1/2 ",), ("6/ 3",), ("6 /3",), ("1/2/3",),
+        ("1.5",), ("1e3",), ("0x1/2",),
+    ], None),
+]
+
+
+def text_of(kind, value):
+    """An operand's column."""
+    if kind == FRACTION:
+        value = Fraction(value)
+        return f"{value.numerator}/{value.denominator}"
+    if kind == TEXT:
+        assert value.isascii() and "\t" not in value and "\n" not in value, value
+        return value
+    if kind == NATURAL:
+        assert 0 <= value <= U32_MAX, value
+    return str(value)
+
+
+def exact_rows():
+    """The exact rows, block by block, each after its citation; the hand
+    and the random rows' counts."""
+    draw = Draw(EXACT_SEED)
+    lines, counts = [], {"hand": 0, "random": 0}
+    for program, name, hand, draw_operands in EXACT_BLOCKS:
+        function = EXACT_BY_NAME[name]
+        lines.append(f"# {name}, as GMP 6.3.0 {program} checks it:")
+        calls = [list(operands) for operands in hand]
+        counts["hand"] += len(calls)
+        if draw_operands is not None:
+            wanted = RADIX_ROWS if name in BY_RADIX else EXACT_ROWS
+            calls += [draw_operands(draw, index) for index in range(wanted)]
+            counts["random"] += wanted
+        for arguments in calls:
+            assert len(arguments) == len(function.kinds), (name, arguments)
+            columns = [name, "-", "-"]
+            columns += [text_of(kind, value) for kind, value in zip(function.kinds, arguments)]
+            columns += function.value(*arguments)
+            lines.append("\t".join(columns))
+    return lines, counts
+
+
+def exact_grammar():
+    """The operands and results of each exact function, for the header."""
+    return [
+        f"#   {function.name}: {', '.join(function.kinds)}; {function.answers}"
+        for function in EXACT_FUNCTIONS
+    ]
+
+
+def exact_header(counts):
+    rows = counts["hand"] + counts["random"]
+    return [
+        "#",
+        "# The exact rows: the values every function of Integer and Rational must",
+        "# return, exactly (REQ-NUM-2), the texts it reads and refuses",
+        "# (REQ-NUM-3), and the sized operations' None beyond their bound",
+        "# (REQ-NUM-5), from Python's int and fractions.Fraction, which share no",
+        "# code with GMP; the texts read by the grammar the crate's documentation",
+        "# gives, written out character by character in make-fixtures.py, and",
+        "# each None by its bound alone, never by a value computed.",
+        "#",
+        "# A row: tab-separated, one call --",
+        "#   <function> - - <operand>... <result>...",
+        "# both precisions -, as nothing is rounded. An integer, a natural (a",
+        "# u32) and a count are in decimal; a fraction operand is",
+        "# <numerator>/<denominator>, a fraction result as Rational's Display",
+        "# writes it, the numerator alone over one; a text is as it is, white",
+        "# space included; none is the crate's None, and refused a text refused",
+        "# with its kind's error. Each block of rows follows a line naming the",
+        "# test program of GMP 6.3.0 whose function it checks.",
+        "# The operands and the result of each function:",
+        *exact_grammar(),
+        "#",
+        f"# {rows} exact rows: {counts['hand']} by hand, {counts['random']} random ones from",
+        f"# seed {EXACT_SEED}.",
+    ]
+
+
 def grammar():
     """The operands and results of each function, for the header."""
     lines = []
@@ -1313,7 +1923,8 @@ def main():
         "# drawn again: undecided after the 1024-bit guard, or of a zero result,",
         "# whose sign only the special rows say.",
     ]
-    text = "\n".join(header + rows) + "\n"
+    exact, exact_counts = exact_rows()
+    text = "\n".join(header + rows + exact_header(exact_counts) + exact) + "\n"
     if len(sys.argv) > 1:
         with open(sys.argv[1], "w", encoding="ascii") as output:
             output.write(text)

@@ -1,36 +1,45 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Correct rounding: every function of `Float` and `Complex` returns the
-//! exact value of its operands rounded once to the precision asked, to the
-//! nearest, ties to even -- each part of a complex number on its own, as MPC
-//! rounds (REQ-NUM-1).
+//! Correct rounding and exactness: every function of `Float` and `Complex`
+//! returns the exact value of its operands rounded once to the precision
+//! asked, to the nearest, ties to even -- each part of a complex number on
+//! its own, as MPC rounds (REQ-NUM-1); every function of `Integer` and
+//! `Rational` returns the exact value (REQ-NUM-2), reads a text as its
+//! documentation says and refuses every other (REQ-NUM-3), and a sized
+//! operation answers `None` beyond its bound (REQ-NUM-5).
 //!
-//! Two oracles hold it, and neither is MPFR's or MPC's own value. The table
-//! `fixtures/rounding/values.tsv` is written by `make-fixtures.py` beside it
-//! from sources independent of the libraries the crate links: exact
-//! arithmetic with Python's fractions where a value is rational, mpmath by
-//! Ziv's rule elsewhere, and the special values and the exponent range's
-//! ends by hand from IEEE 754-2019, ISO C99's Annexes F and G and MPFR's
-//! manual. [`every_row_of_the_independent_oracle_holds`] holds the crate to
-//! every row to the bit, and
-//! [`the_independent_oracle_still_answers_as_recorded`] holds the table to
-//! what mpmath answers today. The relation of MPFR's own generic test,
-//! `tests/tgeneric.c`, reaches the inputs no table holds: a value correctly
-//! rounded to twenty more bits, where it decides the rounding, rounds to the
-//! value at the precision asked
+//! Two oracles hold it, and neither is GMP's, MPFR's or MPC's own value. The
+//! table `fixtures/rounding/values.tsv` is written by `make-fixtures.py`
+//! beside it from sources independent of the libraries the crate links:
+//! exact arithmetic with Python's fractions where a value is rational,
+//! mpmath by Ziv's rule elsewhere, and the special values and the exponent
+//! range's ends by hand from IEEE 754-2019, ISO C99's Annexes F and G and
+//! MPFR's manual; and for integers and fractions Python's own `int` and
+//! `Fraction`, each block of their rows citing the test program of GMP's
+//! whose function it checks. [`every_row_of_the_independent_oracle_holds`]
+//! holds the crate to every rounded row to the bit,
+//! [`every_exact_row_of_the_independent_oracle_holds`] to every exact row
+//! to the digit, and [`the_independent_oracle_still_answers_as_recorded`]
+//! holds the table to what mpmath and Python answer today. The relation of
+//! MPFR's own generic test, `tests/tgeneric.c`, reaches the inputs no table
+//! holds: a value correctly rounded to twenty more bits, where it decides
+//! the rounding, rounds to the value at the precision asked
 //! ([`every_function_rounds_as_its_value_at_twenty_more_bits_rounds`]).
 //!
-//! Both read one table of the functions, [`FUNCTIONS`]: a function the crate
-//! gains is added there, and both tests take it.
+//! The rounded tests read one table of the functions, [`FUNCTIONS`], and
+//! the exact test another, [`EXACT_FUNCTIONS`]: a function the crate gains
+//! is added to its table, and its tests take it.
 
 use std::cell::RefCell;
+use std::fmt;
 
-use atomos_multiprecision::{Complex, Float, Integer, Rational};
+use atomos_multiprecision::{Complex, Error, Float, Integer, Rational};
 use proptest::array::uniform4;
 use proptest::prelude::{any, prop_assert_eq};
 use proptest::test_runner::{Config, TestCaseError, TestRunner};
 
-/// The table of correctly rounded values, mpmath's and the standards'.
+/// The table of correctly rounded values, mpmath's and the standards', and
+/// of exact values, Python's.
 const VALUES: &str = include_str!("fixtures/rounding/values.tsv");
 
 /// The program that writes [`VALUES`].
@@ -510,22 +519,338 @@ fn disagreement(line: &str) -> Option<String> {
     })
 }
 
-/// Verifies: REQ-NUM-1. Technique: differential, boundary. Oracle: reference.
-///
-/// Every row of the table: each part of the crate's value is the row's text
-/// to the last digit, its sign of zero included, at the precision asked.
-/// The table's rows are the oracle's; every disagreement is reported, with
-/// its row.
-#[test]
-fn every_row_of_the_independent_oracle_holds() {
+/// The result of an exact row where the crate answers `None`.
+const NONE: &str = "none";
+
+/// The result of an exact row whose text the crate refuses with its kind's
+/// error.
+const REFUSED: &str = "refused";
+
+/// An exact function of the crate, by what it takes and answers: how a row
+/// gives its operands, and how the answer is written to compare with the
+/// row's result columns.
+#[derive(Clone, Copy)]
+enum Exact {
+    /// Of two integers, to an integer.
+    Integers(fn(&Integer, &Integer) -> Integer),
+    /// Of an integer and a natural, to an integer or none.
+    IntegerNatural(fn(&Integer, u32) -> Option<Integer>),
+    /// Of a natural, to an integer or none.
+    Natural(fn(u32) -> Option<Integer>),
+    /// Of a natural, to an integer.
+    Bits(fn(u32) -> Integer),
+    /// Of two naturals, to an integer or none.
+    Naturals(fn(u32, u32) -> Option<Integer>),
+    /// Of three integers, to an integer or none.
+    Residue(fn(&Integer, &Integer, &Integer) -> Option<Integer>),
+    /// Of an integer a factor is divided out of in place, and the factor:
+    /// to the quotient and the count, two columns.
+    Removal(fn(&mut Integer, &Integer) -> u64),
+    /// Of an integer and a radix, to a text.
+    Writing(fn(&Integer, u32) -> String),
+    /// Of a text and a radix, to an integer or a refusal.
+    IntegerReading(fn(&str, u32) -> Result<Integer, Error>),
+    /// Of two fractions, to a fraction.
+    Fractions(fn(&Rational, &Rational) -> Rational),
+    /// Of a fraction and a natural, to a fraction or none.
+    FractionNatural(fn(&Rational, u32) -> Option<Rational>),
+    /// Of a fraction, to a fraction.
+    Fraction(fn(Rational) -> Rational),
+    /// Of a text, to a fraction or a refusal.
+    FractionReading(fn(&str) -> Result<Rational, Error>),
+}
+
+/// Every exact function of the crate, by the name the table gives it.
+const EXACT_FUNCTIONS: &[(&str, Exact)] = &[
+    ("Integer::sum", Exact::Integers(|left, right| left + right)),
+    (
+        "Integer::difference",
+        Exact::Integers(|left, right| left - right),
+    ),
+    (
+        "Integer::product",
+        Exact::Integers(|left, right| left * right),
+    ),
+    (
+        "Integer::quotient",
+        Exact::Integers(|left, right| left / right),
+    ),
+    (
+        "Integer::remainder",
+        Exact::Integers(|left, right| left % right),
+    ),
+    (
+        "Integer::greatest_common_divisor",
+        Exact::Integers(Integer::greatest_common_divisor),
+    ),
+    (
+        "Integer::least_common_multiple",
+        Exact::Integers(Integer::least_common_multiple),
+    ),
+    ("Integer::power", Exact::IntegerNatural(Integer::power)),
+    (
+        "Integer::natural_power",
+        Exact::Naturals(Integer::natural_power),
+    ),
+    (
+        "Integer::binomial",
+        Exact::IntegerNatural(Integer::binomial),
+    ),
+    ("Integer::factorial", Exact::Natural(Integer::factorial)),
+    ("Integer::power_of_two", Exact::Bits(Integer::power_of_two)),
+    (
+        "Integer::power_modulo",
+        Exact::Residue(Integer::power_modulo),
+    ),
+    (
+        "Integer::remove_factor",
+        Exact::Removal(Integer::remove_factor),
+    ),
+    (
+        "Integer::to_string_radix",
+        Exact::Writing(Integer::to_string_radix),
+    ),
+    ("Integer::read", Exact::IntegerReading(Integer::read)),
+    (
+        "Rational::sum",
+        Exact::Fractions(|left, right| left + right),
+    ),
+    (
+        "Rational::difference",
+        Exact::Fractions(|left, right| left - right),
+    ),
+    (
+        "Rational::product",
+        Exact::Fractions(|left, right| left * right),
+    ),
+    (
+        "Rational::quotient",
+        Exact::Fractions(|left, right| left / right),
+    ),
+    ("Rational::power", Exact::FractionNatural(Rational::power)),
+    (
+        "Rational::reciprocal",
+        Exact::Fraction(Rational::reciprocal),
+    ),
+    ("Rational::read", Exact::FractionReading(Rational::read)),
+];
+
+/// The kind of an operand an exact row gives, each one column.
+#[derive(Debug, Clone, Copy)]
+enum ExactKind {
+    /// An integer of any size, in decimal.
+    Integer,
+    /// A `u32`, in decimal: an exponent, a count chosen, bits, a radix.
+    Natural,
+    /// A fraction, `n/d` in decimal.
+    Fraction,
+    /// A text, as it is.
+    Text,
+}
+
+/// An operand of an exact row, read.
+enum ExactOperand<'a> {
+    Integer(Integer),
+    Natural(u32),
+    Fraction(Rational),
+    Text(&'a str),
+}
+
+/// A value as an exact row writes it: `none` for no value.
+fn tabulated(value: Option<impl fmt::Display>) -> String {
+    value.map_or_else(|| NONE.to_owned(), |value| value.to_string())
+}
+
+/// A text read as an exact row writes it: `refused` for the refusal the
+/// kind's documentation names, the error itself for any other.
+fn read_as(value: Result<impl fmt::Display, Error>, refusal: Error) -> String {
+    match value {
+        Ok(value) => value.to_string(),
+        Err(error) if error == refusal => REFUSED.to_owned(),
+        Err(error) => format!("{error:?}"),
+    }
+}
+
+impl Exact {
+    /// The kinds of its operands, in the method's order.
+    const fn kinds(self) -> &'static [ExactKind] {
+        match self {
+            Self::Integers(_) | Self::Removal(_) => &[ExactKind::Integer, ExactKind::Integer],
+            Self::IntegerNatural(_) | Self::Writing(_) => &[ExactKind::Integer, ExactKind::Natural],
+            Self::Natural(_) | Self::Bits(_) => &[ExactKind::Natural],
+            Self::Naturals(_) => &[ExactKind::Natural, ExactKind::Natural],
+            Self::Residue(_) => &[ExactKind::Integer, ExactKind::Integer, ExactKind::Integer],
+            Self::IntegerReading(_) => &[ExactKind::Text, ExactKind::Natural],
+            Self::Fractions(_) => &[ExactKind::Fraction, ExactKind::Fraction],
+            Self::FractionNatural(_) => &[ExactKind::Fraction, ExactKind::Natural],
+            Self::Fraction(_) => &[ExactKind::Fraction],
+            Self::FractionReading(_) => &[ExactKind::Text],
+        }
+    }
+
+    /// The columns of its result: the quotient and the count of a factor
+    /// divided out, one of every other.
+    const fn columns(self) -> usize {
+        match self {
+            Self::Removal(_) => 2,
+            _ => 1,
+        }
+    }
+
+    /// Its answer to the operands, column by column, as the table writes
+    /// it; none where the operands are not of its kinds.
+    fn answer(self, operands: &[ExactOperand<'_>]) -> Option<Vec<String>> {
+        Some(match (self, operands) {
+            (Self::Integers(function), [ExactOperand::Integer(x), ExactOperand::Integer(y)]) => {
+                vec![function(x, y).to_string()]
+            }
+            (
+                Self::IntegerNatural(function),
+                [ExactOperand::Integer(x), ExactOperand::Natural(n)],
+            ) => vec![tabulated(function(x, *n))],
+            (Self::Natural(function), [ExactOperand::Natural(n)]) => vec![tabulated(function(*n))],
+            (Self::Bits(function), [ExactOperand::Natural(n)]) => vec![function(*n).to_string()],
+            (Self::Naturals(function), [ExactOperand::Natural(m), ExactOperand::Natural(n)]) => {
+                vec![tabulated(function(*m, *n))]
+            }
+            (
+                Self::Residue(function),
+                [
+                    ExactOperand::Integer(x),
+                    ExactOperand::Integer(exponent),
+                    ExactOperand::Integer(modulus),
+                ],
+            ) => vec![tabulated(function(x, exponent, modulus))],
+            (
+                Self::Removal(function),
+                [ExactOperand::Integer(x), ExactOperand::Integer(factor)],
+            ) => {
+                let mut quotient = x.clone();
+                let count = function(&mut quotient, factor);
+                vec![quotient.to_string(), count.to_string()]
+            }
+            (Self::Writing(function), [ExactOperand::Integer(x), ExactOperand::Natural(radix)]) => {
+                vec![function(x, *radix)]
+            }
+            (
+                Self::IntegerReading(function),
+                [ExactOperand::Text(text), ExactOperand::Natural(radix)],
+            ) => vec![read_as(
+                function(text, *radix),
+                Error::Integer { radix: *radix },
+            )],
+            (Self::Fractions(function), [ExactOperand::Fraction(x), ExactOperand::Fraction(y)]) => {
+                vec![function(x, y).to_string()]
+            }
+            (
+                Self::FractionNatural(function),
+                [ExactOperand::Fraction(x), ExactOperand::Natural(n)],
+            ) => vec![tabulated(function(x, *n))],
+            (Self::Fraction(function), [ExactOperand::Fraction(x)]) => {
+                vec![function(x.clone()).to_string()]
+            }
+            (Self::FractionReading(function), [ExactOperand::Text(text)]) => {
+                vec![read_as(function(text), Error::Rational)]
+            }
+            _ => return None,
+        })
+    }
+}
+
+/// Whether a row's function is one of [`EXACT_FUNCTIONS`].
+fn is_exact(name: &str) -> bool {
+    EXACT_FUNCTIONS.iter().any(|(known, _)| *known == name)
+}
+
+/// Reads an exact row's operands of the kinds asked, from its columns.
+fn exact_operands<'a>(
+    kinds: &[ExactKind],
+    columns: &mut impl Iterator<Item = &'a str>,
+) -> Result<Vec<ExactOperand<'a>>, String> {
+    let mut read = Vec::new();
+    for kind in kinds {
+        let text = columns.next().ok_or("too few columns")?;
+        let said = |error: Error| format!("{}: {}", shortened(text), atomos_error::said(&error));
+        read.push(match kind {
+            ExactKind::Integer => ExactOperand::Integer(Integer::read(text, 10).map_err(said)?),
+            ExactKind::Natural => ExactOperand::Natural(
+                text.parse()
+                    .map_err(|_| format!("no natural: {}", shortened(text)))?,
+            ),
+            ExactKind::Fraction => ExactOperand::Fraction(Rational::read(text).map_err(said)?),
+            ExactKind::Text => ExactOperand::Text(text),
+        });
+    }
+    Ok(read)
+}
+
+/// What one exact row asks and what the crate answers otherwise; nothing
+/// where they agree, column by column, to the digit.
+fn exact_disagreement(line: &str) -> Option<String> {
+    let mut columns = line.split('\t');
+    let name = columns.next().unwrap_or_default();
+    let Some(&(_, function)) = EXACT_FUNCTIONS.iter().find(|(known, _)| *known == name) else {
+        return Some(format!("no function {name} in EXACT_FUNCTIONS"));
+    };
+    let precisions = (columns.next(), columns.next());
+    if precisions != (Some("-"), Some("-")) {
+        return Some(format!(
+            "precisions {precisions:?} where an exact row has none"
+        ));
+    }
+    let operands = match exact_operands(function.kinds(), &mut columns) {
+        Ok(operands) => operands,
+        Err(error) => return Some(error),
+    };
+    let expected: Vec<&str> = columns.collect();
+    if expected.len() != function.columns() {
+        return Some(format!(
+            "{} result columns where {name} has {}",
+            expected.len(),
+            function.columns()
+        ));
+    }
+    let Some(found) = function.answer(&operands) else {
+        return Some(format!("operands not of {name}'s kinds"));
+    };
+    (found != expected).then(|| {
+        let listed = |texts: Vec<&str>| -> String {
+            texts
+                .into_iter()
+                .map(shortened)
+                .collect::<Vec<_>>()
+                .join(", ")
+        };
+        format!(
+            "expected {}, found {}",
+            listed(expected),
+            listed(found.iter().map(String::as_str).collect()),
+        )
+    })
+}
+
+/// The rows of the table, each with its line's number: every line but the
+/// comments and the empty ones.
+fn rows() -> impl Iterator<Item = (usize, &'static str)> {
+    VALUES
+        .lines()
+        .enumerate()
+        .filter(|(_, line)| !line.starts_with('#') && !line.is_empty())
+        .map(|(index, line)| (index + 1, line))
+}
+
+/// Holds the crate to every row of the table whose function `taken` takes,
+/// by `disagreement`: every one of `names` has a row, and no row
+/// disagrees; every disagreement is reported, with its row.
+fn hold_rows(names: &[&str], taken: fn(&str) -> bool, disagreement: fn(&str) -> Option<String>) {
     let mut failures = Vec::new();
-    let mut held = vec![0usize; FUNCTIONS.len()];
-    for (index, line) in VALUES.lines().enumerate() {
-        if line.starts_with('#') || line.is_empty() {
+    let mut held = vec![0usize; names.len()];
+    for (number, line) in rows() {
+        let name = line.split('\t').next().unwrap_or_default();
+        if !taken(name) {
             continue;
         }
-        let name = line.split('\t').next().unwrap_or_default();
-        if let Some(position) = FUNCTIONS.iter().position(|(known, _)| *known == name)
+        if let Some(position) = names.iter().position(|known| *known == name)
             && let Some(count) = held.get_mut(position)
         {
             *count += 1;
@@ -533,17 +858,16 @@ fn every_row_of_the_independent_oracle_holds() {
         if let Some(disagreement) = disagreement(line) {
             let shown: Vec<String> = line.split('\t').map(shortened).collect();
             failures.push(format!(
-                "row {} ({}): {disagreement}",
-                index + 1,
+                "row {number} ({}): {disagreement}",
                 shown.join(" ")
             ));
         }
     }
-    let untested: Vec<&str> = FUNCTIONS
+    let untested: Vec<&str> = names
         .iter()
         .zip(&held)
         .filter(|(_, count)| **count == 0)
-        .map(|((name, _), _)| *name)
+        .map(|(name, _)| *name)
         .collect();
     assert!(
         untested.is_empty(),
@@ -557,11 +881,41 @@ fn every_row_of_the_independent_oracle_holds() {
     );
 }
 
-/// Verifies: REQ-NUM-1. Technique: differential. Oracle: reference.
+/// Verifies: REQ-NUM-1. Technique: differential, boundary. Oracle: reference.
+///
+/// Every rounded row of the table, every row but those of
+/// [`EXACT_FUNCTIONS`]: each part of the crate's value is the row's text to
+/// the last digit, its sign of zero included, at the precision asked. The
+/// table's rows are the oracle's; every disagreement is reported, with its
+/// row, and a row of a function of neither table is one.
+#[test]
+fn every_row_of_the_independent_oracle_holds() {
+    let names: Vec<&str> = FUNCTIONS.iter().map(|(name, _)| *name).collect();
+    hold_rows(&names, |name| !is_exact(name), disagreement);
+}
+
+/// Verifies: REQ-NUM-2, REQ-NUM-3, REQ-NUM-5. Technique: differential, boundary, syntax. Oracle: reference.
+///
+/// Every exact row of the table, those of [`EXACT_FUNCTIONS`]: the crate's
+/// answer is the row's to the digit -- an integer's and a fraction's
+/// decimal text, the fraction in its lowest terms; a text written in a
+/// radix; `None` beyond a sized operation's bound, which the table decides
+/// by the bound alone; and a text read, or refused with its kind's error.
+/// The rows are Python's `int` and `Fraction`'s, each block citing the test
+/// program of GMP 6.3.0 whose function it checks; every disagreement is
+/// reported, with its row.
+#[test]
+fn every_exact_row_of_the_independent_oracle_holds() {
+    let names: Vec<&str> = EXACT_FUNCTIONS.iter().map(|(name, _)| *name).collect();
+    hold_rows(&names, is_exact, exact_disagreement);
+}
+
+/// Verifies: REQ-NUM-1, REQ-NUM-2, REQ-NUM-3, REQ-NUM-5. Technique: differential. Oracle: reference.
 ///
 /// The table is still what its generator writes from mpmath, exact
-/// arithmetic and the standards: run again, it writes the table byte for
-/// byte. A row edited by hand, or written from MPFR's answers, fails here.
+/// arithmetic, the standards and Python's `int` and `Fraction`: run again,
+/// it writes the table byte for byte. A row edited by hand, or written from
+/// MPFR's or GMP's answers, fails here.
 #[test]
 #[ignore = "an oracle: needs python3 with mpmath, and the mechanism stage runs it"]
 fn the_independent_oracle_still_answers_as_recorded() {

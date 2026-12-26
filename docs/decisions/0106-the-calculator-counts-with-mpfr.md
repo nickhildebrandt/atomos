@@ -117,3 +117,42 @@ takes up to 9.6 s at 2^16 bits. Whether to bound the precision of these
 inexact paths -- at 2^13 bits, where `gamma` took at most 0.25 s, as
 proposed to the owner on 2026-12-23 -- is the owner's to decide; until
 then both break item 4's moment, and `budget.rs` says so.
+
+## Amendment of 2026-12-25: the complex quotient bounded
+
+A third call broke item 4's moment and stood in neither this decision nor
+measurement 0233 (archreview-r43 R43-10, archreview-r53 R53-11): MPC's
+complex quotient. Where both parts of the divisor are numbers other than
+zero, `mpc_div` widens its working precision until `mpfr_can_round`
+decides each part's rounding, and the exact quotient of parts that lie far
+apart lies about as close to a float as they lie apart; so one call works
+with about as many bits as the spread of the parts, and
+`(1 + i) / (2^(10^9) + i)` -- whose power `Limits::interactive` admits --
+took 111 s at 2,000 bits on MPC 1.3.1 (archreview-r53). Item 4's bounds
+gain one, measured (measurement 0233, its amendment of the day): the
+binades between the dividend's parts plus twice those between the
+divisor's (`number::quotient_spread`) are bounded at 2^23
+(`budget::QUOTIENT_SPREAD`), where one call took at most 0.71 s at every
+precision from 2 to 2^16 bits; beyond it `/`, a reciprocal, a root of a
+negative degree, a negative power and a complex logarithm to a base are
+refused as an operand too large before MPC is asked. A divisor with a
+part of zero, which MPC divides part by part at once, and a dividend of
+zero are never refused. The bound is measured on MPC 1.3.1. MPC 1.4.1 is
+slow at the far end too -- archreview-r43 timed a spread of about
+2 * 10^9 binades past a minute -- but was not timed near 2^23, so the
+bound is measured again whenever the MPC the Calculator links changes, as
+the tangent's is. A quotient of our own, rounded by Ziv's test without
+MPC's ternary value, would answer such quotients in milliseconds, but
+would be a second complex division beside MPC's, which item 1 chose; it
+is not built.
+
+The quotient is not the only such call. MPC's other complex functions of
+an argument whose parts lie far apart -- the square root, the logarithm,
+a complex power, the inverse circular and hyperbolic functions, and the
+exponential, sine and cosine of a number with a tiny imaginary part --
+took a second and more in one call from spreads of 2^14 to 2^23 binades
+on (measurement 0233, its amendment of the day). They are bounded by
+nothing yet, and REQ-NUM-8 is not met for them. Roadmap M12.108 carries
+one bound for them all: the spread of an argument's parts, set at the
+smallest threshold measured, about 2^13 binades, and checked once before
+MPC is asked, as `check_angle` is.

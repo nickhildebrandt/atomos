@@ -124,7 +124,7 @@ entered by the block that adds it.
 | [0103](../decisions/0103-the-desktop-s-licence-boundary.md) | - | in force | REQ-CI-531, REQ-DEP-3; owed: DEP, DESKTOP |
 | [0104](../decisions/0104-gtk-4-and-libadwaita-through-gtk-rs.md) | amended 2026-12-21 | in force | owed: DESKTOP, DEP |
 | [0105](../decisions/0105-the-message-catalogues-are-ours.md) | - | in force | owed: FORMAT, DESKTOP |
-| [0106](../decisions/0106-the-calculator-counts-with-mpfr.md) | amended by [0131](../decisions/0131-multiprecision-adopted-from-rug.md) | in force | REQ-NUM-7, REQ-NUM-8, REQ-NUM-9, REQ-NUM-10; owed: DESKTOP, DEP |
+| [0106](../decisions/0106-the-calculator-counts-with-mpfr.md) | amended by [0131](../decisions/0131-multiprecision-adopted-from-rug.md) | in force | REQ-NUM-7, REQ-NUM-8, REQ-NUM-9, REQ-NUM-10, REQ-NUM-12; owed: DESKTOP, DEP |
 | [0107](../decisions/0107-the-clocks-count-time-with-jiff.md) | - | in force | owed: DESKTOP |
 | [0108](../decisions/0108-the-clocks-places-are-libgweather-s.md) | amended by [0206](../decisions/0206-the-weather-app-and-its-forecast-service.md) | in force | owed: DESKTOP |
 | [0109](../decisions/0109-an-app-s-own-icons-and-sounds-are-a-compiled-gresource.md) | - | in force | owed: DESKTOP, BUILD |

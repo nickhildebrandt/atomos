@@ -14,17 +14,23 @@
 //!
 //! A limit of zero is no limit, as upstream's are -- but for the bounds this
 //! port adds against the stack and the memory (`nesting`, `call_depth`,
-//! `depth`), which every preset sets and nothing switches off; within them
-//! an evaluation needs a stack of [`STACK_BYTES`]. Upstream evaluated
-//! interactively without any limit; [`Limits::interactive`] bounds every
-//! size whose work one call into GMP, MPFR or MPC could not be cancelled
-//! in, so that no expression keeps the program busy beyond a moment the
-//! person can end -- but for two calls that break that aim and are open
-//! (decision 0106's amendment of 2026-12-23, measurement 0233): MPFR's
-//! `gamma` of a real number that is no integer, and its `lgamma` beyond
-//! [`EXACT_LOG_FACTORIAL`], both at high precisions, as
-//! [`EXACT_LOG_FACTORIAL`] says. What a long loop of quick steps does is
-//! left to the person's cancelling, as is the number of steps.
+//! `depth`), which every preset sets and nothing switches off; within them an
+//! evaluation needs a stack of [`STACK_BYTES`]. Upstream evaluated
+//! interactively without any limit; [`Limits::interactive`] bounds every size
+//! whose work one call into GMP, MPFR or MPC could not be cancelled in, so
+//! that no expression keeps the program busy beyond a moment the person can
+//! end -- the operands MPC's complex tangents and quotient are slow on among
+//! them ([`TANGENT_PART`], [`QUOTIENT_SPREAD`]) -- but for calls that break
+//! that aim and are open (decision 0106's amendments, measurement 0233):
+//! MPFR's `gamma` of a real number that is no integer, and its `lgamma`
+//! beyond [`EXACT_LOG_FACTORIAL`], both at high precisions, as
+//! [`EXACT_LOG_FACTORIAL`] says; and MPC's other complex functions -- the
+//! square root, the logarithm, a power, the inverse functions, and the
+//! exponential, sine and cosine of a tiny imaginary part -- of an argument
+//! whose parts lie 2^14 to 2^23 binades apart, as measurement 0233's
+//! amendment of 2026-12-25 found them, bounded by nothing yet (roadmap
+//! M12.108). What a long loop of quick steps does is left to the person's
+//! cancelling, as is the number of steps.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -60,6 +66,27 @@ pub const STACK_BYTES: usize = 16 << 20;
 /// other part below `2^-188000`; the person is told the operand is too
 /// large rather than kept waiting.
 pub const TANGENT_PART: u64 = 1 << 16;
+
+/// The largest spread of a complex quotient's operands' parts MPC is asked
+/// to divide, in binades, as [`crate::number::quotient_spread`] measures
+/// it: the binades between the dividend's parts and twice those between
+/// the divisor's. Where both parts of the divisor are numbers other than
+/// zero, MPC divides in a loop that widens its working precision until it
+/// decides each part's rounding, and the exact quotient of parts that lie
+/// far apart lies about as close to a float as they lie apart, the
+/// divisor's spread counting twice in its norm: the loop then works with
+/// as many bits as the spread, in one call no cancel flag reaches
+/// (mpc-1.3.1 src/div.c). On MPC 1.3.1 one call takes at most 0.71 s at
+/// this spread and up to 1.8 s at twice it, at every precision from 2 to
+/// 2^16 bits (measurement 0233), and
+/// `(1 + i) / (2^(10^9) + i)` -- `Limits::interactive` lets a part reach
+/// `2^(10^9)` -- took 111 s at 2,000 bits.
+/// Beyond it the quotient -- `/`, a reciprocal, a root of a negative
+/// degree, a negative power, a complex logarithm to a base -- is refused
+/// as an operand too large rather than kept waiting. A quotient whose
+/// divisor is real or imaginary is divided part by part, at once, and
+/// never refused; nor is one of zero, which MPC answers at once.
+pub const QUOTIENT_SPREAD: u64 = 1 << 23;
 
 /// The largest `k` whose `ln(k!)` -- which `ncr` and `npr` take on their
 /// float path -- is the logarithm of the exact factorial rather than MPFR's

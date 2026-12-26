@@ -41,7 +41,7 @@ use std::hash::{BuildHasher, Hasher};
 use atomos_gettext::Message;
 use atomos_multiprecision::{Complex, Float, Integer, Rational};
 
-use crate::budget::{Budget, exhausted};
+use crate::budget::{Budget, QUOTIENT_SPREAD, exhausted};
 use crate::error::Error;
 use crate::text;
 
@@ -89,6 +89,58 @@ pub(crate) fn check_angle(part: &Float) -> Result<(), Error> {
         return Err(exhausted(text::OPERAND_TOO_LARGE));
     }
     Ok(())
+}
+
+/// The spread of a complex quotient's operands' parts that MPC's division
+/// works through, in binades: those between the dividend's two parts and
+/// twice those between the divisor's, a part of zero spreading nothing;
+/// none where MPC divides part by part or answers at once -- a divisor
+/// with a part of zero, a dividend of zero, or a part of either operand
+/// an infinity or NaN (mpc-1.3.1 `src/div.c`). It bounds how close the
+/// exact quotient's parts may lie to a float, and so the bits MPC's loop
+/// works with ([`QUOTIENT_SPREAD`]).
+#[must_use]
+pub fn quotient_spread(dividend: &Complex, divisor: &Complex) -> Option<u64> {
+    let (Some(divisor_real), Some(divisor_imaginary)) =
+        (divisor.real().exponent(), divisor.imaginary().exponent())
+    else {
+        return None;
+    };
+    if !dividend.real().is_finite() || !dividend.imaginary().is_finite() {
+        return None;
+    }
+    if dividend.real().is_zero() && dividend.imaginary().is_zero() {
+        return None;
+    }
+    let dividend_spread = match (dividend.real().exponent(), dividend.imaginary().exponent()) {
+        (Some(real), Some(imaginary)) => real.abs_diff(imaginary),
+        _ => 0,
+    };
+    let divisor_spread = divisor_real.abs_diff(divisor_imaginary);
+    Some(dividend_spread.saturating_add(divisor_spread.saturating_mul(2)))
+}
+
+/// Whether MPC may be asked a complex quotient within the budget's moment:
+/// its operands' spread within [`QUOTIENT_SPREAD`].
+///
+/// # Errors
+///
+/// "Operand is too large", a resource limit.
+pub(crate) fn check_quotient(dividend: &Complex, divisor: &Complex) -> Result<(), Error> {
+    if quotient_spread(dividend, divisor).is_some_and(|spread| spread > QUOTIENT_SPREAD) {
+        return Err(exhausted(text::OPERAND_TOO_LARGE));
+    }
+    Ok(())
+}
+
+/// Whether MPC may be asked a complex number's reciprocal, a quotient of
+/// one by it: as [`check_quotient`].
+///
+/// # Errors
+///
+/// "Operand is too large", a resource limit.
+fn check_reciprocal(divisor: &Complex) -> Result<(), Error> {
+    check_quotient(&Complex::from_real(Float::from(1u32)), divisor)
 }
 
 /// The unit angles are written in.
@@ -642,9 +694,22 @@ impl Number {
     /// `1 \u{f7} x`, through MPC (`mpc_fr_div`); no check for zero.
     /// Accuracy: correctly rounded (nearest, ties to even), each part by MPC's quotient; no
     /// exact rational is kept.
-    #[must_use]
-    pub fn reciprocal(&self) -> Self {
-        Self::of_complex(self.value.reciprocal(self.precision()))
+    ///
+    /// # Errors
+    ///
+    /// The spread of a complex number's parts is beyond the budget's
+    /// moment ([`QUOTIENT_SPREAD`]); a real one is never refused.
+    pub fn reciprocal(&self) -> Result<Self, Error> {
+        check_reciprocal(&self.value)?;
+        Ok(Self::of_complex(self.value.reciprocal(self.precision())))
+    }
+
+    /// `1 \u{f7} x` of the real part of a number known to be real: MPFR's
+    /// reciprocal, which no spread bounds and which cannot fail; no check
+    /// for zero, and no exact rational is kept.
+    /// Accuracy: correctly rounded (nearest, ties to even).
+    pub(crate) fn real_reciprocal(&self) -> Self {
+        Self::of_real(self.value.real().reciprocal(self.precision()))
     }
 
     /// `x^y`.
@@ -675,7 +740,7 @@ impl Number {
             return Err(Error::mathematical(text::ZERO_POWER_ZERO));
         }
         if !self.is_complex() && !exponent.is_complex() && !exponent.is_integer() {
-            let reciprocal = exponent.reciprocal();
+            let reciprocal = exponent.real_reciprocal();
             // A root only of a degree that fits and is within the budget's
             // bound; a power of any other reciprocal is MPFR's.
             if reciprocal.is_integer()
@@ -745,7 +810,10 @@ impl Number {
     /// # Errors
     ///
     /// Zero to a negative power or to zero; an exponent beyond the budget; a
-    /// result too small for the exponent range; the budget spent.
+    /// result too small for the exponent range; the budget spent; a
+    /// negative power of a complex number whose parts spread beyond
+    /// [`QUOTIENT_SPREAD`], which MPC takes as the reciprocal of the
+    /// positive power (mpc-1.3.1 `src/pow_si.c`).
     pub fn power_integer(&self, exponent: i64, budget: &mut Budget) -> Result<Self, Error> {
         budget.charge(1)?;
         let limit = budget.limits().power_exponent;
@@ -763,6 +831,9 @@ impl Number {
         {
             return Ok(self.exact_result(exact));
         }
+        if exponent < 0 {
+            check_reciprocal(&self.value)?;
+        }
         let result = Self::of_complex(self.value.power_by_integer(exponent, self.precision()));
         underflow_unless(result, self.is_zero())
     }
@@ -778,7 +849,8 @@ impl Number {
     /// # Errors
     ///
     /// The zeroth root is undefined; a degree beyond the budget; the budget
-    /// spent.
+    /// spent; for a negative degree, the reciprocal of a complex number
+    /// whose parts spread beyond [`QUOTIENT_SPREAD`].
     pub fn root(&self, degree: i64, budget: &mut Budget) -> Result<Self, Error> {
         budget.charge(1)?;
         let limit = budget.limits().power_exponent;
@@ -790,6 +862,7 @@ impl Number {
         }
         let precision = self.precision();
         let radicand = if degree < 0 {
+            check_reciprocal(&self.value)?;
             self.value.reciprocal(precision)
         } else {
             self.value.clone()
@@ -938,26 +1011,45 @@ impl Number {
     ///
     /// # Errors
     ///
-    /// A division by zero is undefined; the result is too small for the
-    /// exponent range.
+    /// A division by zero is undefined; the operands' parts spread beyond
+    /// the budget's moment ([`QUOTIENT_SPREAD`]); the result is too small
+    /// for the exponent range.
     pub fn divide(&self, other: &Self) -> Result<Self, Error> {
         if other.is_zero() {
             return Err(Error::mathematical(text::DIVISION_BY_ZERO));
         }
-        underflow_unless(self.quotient(other), self.is_zero())
+        underflow_unless(self.quotient(other)?, self.is_zero())
     }
 
     /// `x \u{f7} y` for a `y` known not to be zero.
-    pub(crate) fn quotient(&self, other: &Self) -> Self {
+    ///
+    /// # Errors
+    ///
+    /// The operands' parts spread beyond [`QUOTIENT_SPREAD`].
+    pub(crate) fn quotient(&self, other: &Self) -> Result<Self, Error> {
         if let (Some(left), Some(right)) = (&self.exact, &other.exact) {
+            return Ok(self.exact_result(left / right));
+        }
+        check_quotient(&self.value, &other.value)?;
+        Ok(Self::of_complex(
+            self.value.quotient(&other.value, self.precision()),
+        ))
+    }
+
+    /// `x \u{f7} y` for the real part `y` of a number known not to be zero:
+    /// its imaginary part is not read, so MPC divides part by part, at
+    /// once, and no spread bounds it.
+    pub(crate) fn quotient_by_real(&self, divisor: &Self) -> Self {
+        if let (Some(left), Some(right)) = (&self.exact, &divisor.exact) {
             return self.exact_result(left / right);
         }
-        Self::of_complex(self.value.quotient(&other.value, self.precision()))
+        let real = Complex::from_real(divisor.real().clone());
+        Self::of_complex(self.value.quotient(&real, self.precision()))
     }
 
     /// `x \u{f7} n` for an `n` known not to be zero.
     pub(crate) fn quotient_integer(&self, divisor: i64) -> Self {
-        self.quotient(&Self::integer(self.precision(), divisor))
+        self.quotient_by_real(&Self::integer(self.precision(), divisor))
     }
 
     /// The floor of the real part, which every real has.
@@ -993,7 +1085,7 @@ impl Number {
         if other.is_zero() {
             return Err(Error::mathematical(text::DIVISION_BY_ZERO));
         }
-        let quotient = self.quotient(other).floor_real();
+        let quotient = self.quotient_by_real(other).floor_real();
         let mut remainder = self.subtract(&quotient.multiply(other));
         let zero = Self::integer(self.precision(), 0);
         let other_sign = other.compare(&zero);
