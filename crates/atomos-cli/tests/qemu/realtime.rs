@@ -4,7 +4,8 @@
 //! R22.47, M22.150): granted by `atomos-realtime` to the sound server of
 //! the person at the screen, and to nobody else.
 
-use atomos_testkit::qemu::{plain, workspace};
+use atomos_qemu::serial::plain;
+use atomos_testkit::qemu::workspace;
 
 use crate::acceptance::realtime::{
     a_person_at_no_screen_is_granted_nothing, a_seated_desktop, the_grant_holds_one_capability,

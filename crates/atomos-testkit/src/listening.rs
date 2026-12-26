@@ -526,16 +526,6 @@ pub(crate) fn sockets(own: &Path) -> Result<BTreeSet<u64>, std::io::Error> {
     Ok(inodes)
 }
 
-/// Whether the process `pid` has ended, as the kernel says: a zombie its
-/// parent has not reaped, or gone. A process whose state cannot be read for
-/// another reason is taken to run.
-pub(crate) fn ended(pid: u32) -> bool {
-    std::fs::read_to_string(Path::new("/proc").join(pid.to_string()).join("stat")).map_or_else(
-        |error| error.kind() == ErrorKind::NotFound,
-        |stat| zombie_or_dead(&stat),
-    )
-}
-
 /// Whether a process's `stat` says it has ended: its state, the field after
 /// the parenthesised name -- which may hold anything, a parenthesis too --
 /// `Z`, a zombie its parent has not reaped, or `X`, dead.
@@ -572,8 +562,8 @@ mod tests {
 
     use super::{
         DISCARD, Holding, KERNEL_RANGE, NotListening, Transport, UNPRIVILEGED, candidate, drawn,
-        drawn_by, ended, exit_status, holding, refusing, refusing_datagrams, started, started_by,
-        stop, zombie_or_dead,
+        drawn_by, exit_status, holding, refusing, refusing_datagrams, started, started_by, stop,
+        zombie_or_dead,
     };
     use crate::sockets::{Socket, bound};
     use crate::timeout::Timeout;
@@ -763,12 +753,6 @@ mod tests {
         assert_eq!(exit_status("4711 (openssl) Z 1"), None);
         assert_eq!(exit_status(&stat("x")), None);
         assert_eq!(exit_status("no parenthesis"), None);
-    }
-
-    #[test]
-    fn this_process_runs_and_one_that_is_gone_has_ended() {
-        assert!(!ended(std::process::id()));
-        assert!(ended(NO_PROCESS));
     }
 
     #[test]

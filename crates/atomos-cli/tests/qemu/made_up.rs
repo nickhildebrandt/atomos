@@ -44,7 +44,8 @@ use std::fmt::Write as _;
 use std::path::Path;
 
 use atomos_qemu::machine::{Credential, Moment};
-use atomos_testkit::qemu::{self, Machine, plain, workspace};
+use atomos_qemu::serial::plain;
+use atomos_testkit::qemu::{self, Machine, workspace};
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::booted::{every_claim_it_makes_about_itself, reported_at, tail};
@@ -283,7 +284,7 @@ fn restarted(
 ) -> (Machine, u16, std::path::PathBuf) {
     let clock: Moment = clock.parse().expect("a moment");
     let (machine, port) = pooled_started_as(at, at, own, (Some(&clock), set_aside));
-    let said = plain(&machine.until(&[waited_for], Timeout::Boot.duration()));
+    let said = plain(&machine.until(&[waited_for], Timeout::Boot));
     assert!(
         said.contains(waited_for),
         "{waited_for:?} is missing at {clock}:\n{}",
@@ -296,14 +297,12 @@ fn restarted(
 
 /// The machine powered off, as its power button does, and gone.
 fn powered_off(machine: &mut Machine) {
-    machine
-        .power_off(Timeout::Boot.duration())
-        .unwrap_or_else(|why| {
-            panic!(
-                "the machine did not power off: {why}\n{}",
-                tail(&plain(&machine.said()))
-            )
-        });
+    machine.power_off(Timeout::Boot).unwrap_or_else(|why| {
+        panic!(
+            "the machine did not power off: {why}\n{}",
+            tail(&plain(&machine.said()))
+        )
+    });
 }
 
 /// The daemon's answers in `said` that came ten seconds or more after the

@@ -8,7 +8,8 @@ use std::path::Path;
 
 use atomos_provider_simulator::{Concentrator, Proof};
 use atomos_qemu::machine::{self, Card, Credential};
-use atomos_testkit::qemu::{self, Machine, booted_from, credential, described, plain, workspace};
+use atomos_qemu::serial::plain;
+use atomos_testkit::qemu::{self, Machine, booted_from, credential, described, workspace};
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::atomos_test::{declined_for, provider_saw};
@@ -57,10 +58,7 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
         ),
     );
     let answered = reported_at(&machine, 0, Timeout::Boot.duration());
-    let said = plain(&machine.until(
-        &["Reached target multi-user.target"],
-        Timeout::Boot.duration(),
-    ));
+    let said = plain(&machine.until(&["Reached target multi-user.target"], Timeout::Boot));
     it_handed_over(&said);
     for claim in VAULTED_CLAIMS {
         assert!(
@@ -97,7 +95,7 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
     );
     built_without_an_ordering_cycle(&said);
     machine
-        .power_off(Timeout::Boot.duration())
+        .power_off(Timeout::Boot)
         .unwrap_or_else(|why| panic!("{why}"));
     runs_on_without_its_secrets(&at);
 
@@ -140,7 +138,7 @@ fn runs_on_without_its_secrets(at: &Path) {
             "(reason 'no-secrets'",
             "Reached target multi-user.target",
         ],
-        Timeout::Boot.duration(),
+        Timeout::Boot,
     ));
     assert!(
         !said.contains("reboot: System halted"),
@@ -195,7 +193,7 @@ pub(crate) const ASKED: &str = "atomos: the passphrase of this machine's vault";
 /// QEMU writes the serial line, within the boot's bound: then a line typed
 /// is the agent's to read.
 pub(crate) fn asked_on_the_line(machine: &Machine, asked: &str, times: usize) {
-    if let Err(unheard) = machine.try_until_said(asked, times, Timeout::Boot.duration()) {
+    if let Err(unheard) = machine.try_until_said(asked, times, Timeout::Boot) {
         panic!(
             "no password agent asked: {}",
             unheard.told(&format!("{asked:?} {times} time(s)"))
@@ -245,10 +243,10 @@ fn a_machine_asks_for_its_vault_s_passphrase_until_it_is_the_one() {
     // The agent says it starts, and only then writes its prompt: the
     // question is waited for as the prompt says it, never looked for in
     // what was said by the agent's start.
-    let _ = machine.until_said(asking, 1, Timeout::Boot.duration());
+    let _ = machine.until_said(asking, 1, Timeout::Boot);
     asked_on_the_line(&machine, ASKED, 1);
     machine.type_line("not the passphrase");
-    let _ = machine.until_said(asking, 2, Timeout::Boot.duration());
+    let _ = machine.until_said(asking, 2, Timeout::Boot);
     asked_on_the_line(&machine, ASKED, 2);
     let said = plain(&machine.said());
     assert!(
@@ -259,10 +257,7 @@ fn a_machine_asks_for_its_vault_s_passphrase_until_it_is_the_one() {
     );
     machine.type_line(&own);
     let answered = reported_at(&machine, 0, Timeout::Boot.duration());
-    let _ = machine.until(
-        &["Reached target multi-user.target"],
-        Timeout::Boot.duration(),
-    );
+    let _ = machine.until(&["Reached target multi-user.target"], Timeout::Boot);
     for claim in [
         "vault:held_open/passphrase",
         "vault:opened_by/passphrase",
@@ -346,10 +341,7 @@ fn a_line_without_the_acknowledgement_stays_down_against_a_concentrator_that_tak
         "the console was not flooded and hung up within the round:\n{}",
         tail(&answered)
     );
-    let _ = machine.until(
-        &["Reached target multi-user.target"],
-        Timeout::Boot.duration(),
-    );
+    let _ = machine.until(&["Reached target multi-user.target"], Timeout::Boot);
     let seen = provider.seen();
     assert!(
         seen.iter().any(|saw| saw == "LCP asked for PAP again"),

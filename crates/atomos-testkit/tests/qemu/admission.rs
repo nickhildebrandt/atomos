@@ -9,7 +9,8 @@ use std::path::Path;
 
 use atomos_image::initramfs::Content as Entry;
 use atomos_qemu::machine::{self, Bus};
-use atomos_testkit::qemu::{Machine, beside, booted_from, described, plain, workspace};
+use atomos_qemu::serial::plain;
+use atomos_testkit::qemu::{Machine, beside, booted_from, described, workspace};
 use atomos_testkit::timeout::Timeout;
 
 use super::{
@@ -237,7 +238,7 @@ fn atomos_install_admits_every_disk_before_it_writes_any_and_a_refusal_writes_no
             ..described(&at)
         },
     );
-    let said = plain(&machine.finished(Timeout::Scenario.duration()));
+    let said = plain(&machine.finished(Timeout::Scenario));
     // Stopped before the disks are read: the bytes are the ones a machine
     // that is no longer there left.
     drop(machine);

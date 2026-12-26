@@ -130,9 +130,10 @@ use atomos_image::uki::{self, Payload, Section};
 use atomos_oci::digest::{Digest, verified};
 use atomos_oci::fetch::Fetcher;
 use atomos_qemu::machine::{self};
+use atomos_qemu::serial::plain;
 use atomos_syscall_process::replacement::{Existing, Name, moved};
 use atomos_testkit::evidence::{Phase, phase};
-use atomos_testkit::qemu::{Firmware, Machine, booted_from, described, esp, plain, workspace};
+use atomos_testkit::qemu::{Firmware, Machine, booted_from, described, esp, workspace};
 use atomos_testkit::timeout::Timeout;
 
 use devices::{cards_in, disks_in, handed_in, in_qemu_s_words, in_slots, placed};
@@ -949,7 +950,7 @@ fn boot(at: &Path, disk: &Path) -> String {
     );
     // This guest powers itself off when its script is done, so what is waited
     // for is the machine stopping rather than a line in the log.
-    let said = plain(&machine.finished(Timeout::Boot.duration()));
+    let said = plain(&machine.finished(Timeout::Boot));
     assert!(
         said.contains("PROBE done"),
         "the guest did not reach the end of its script:\n{said}"
@@ -1333,7 +1334,7 @@ fn the_rescue_shell_appears_only_when_it_was_asked_for() {
     let said = plain(&machine.until_asked(
         SHELL_PROMPT,
         &["no shell to start", "Kernel panic"],
-        Timeout::Boot.duration(),
+        Timeout::Boot,
     ));
     assert!(
         said.contains("A rescue shell was asked for"),
@@ -1463,7 +1464,7 @@ fn a_firmware_s_load_options_end_at_systemd_boot_and_the_image_s_line_holds() {
             ..described(&at)
         },
     );
-    let said = plain(&machine.finished(Timeout::Boot.duration()));
+    let said = plain(&machine.finished(Timeout::Boot));
     handed_over_with(&said, &line);
 }
 
@@ -1497,7 +1498,7 @@ fn a_uki_started_with_a_firmware_s_load_options_stops_and_says_why() {
     );
     let said = plain(&machine.until_any(
         &["reboot: System halted", "PROBE done", "Kernel panic"],
-        Timeout::Boot.duration(),
+        Timeout::Boot,
     ));
     for needle in [
         "while: holding the kernel's command line to the image's own",
@@ -1534,7 +1535,7 @@ fn under_secure_boot_the_image_s_line_holds_whatever_an_entry_hands_the_uki() {
             ..described(&at)
         },
     );
-    let said = plain(&machine.finished(Timeout::Boot.duration()));
+    let said = plain(&machine.finished(Timeout::Boot));
     handed_over_with(&said, &line);
 }
 
@@ -1601,7 +1602,7 @@ fn boot_expecting_failure(at: &Path, until: &[&str]) -> String {
     );
     // Long enough for firmware, kernel and a failing init; short enough that a
     // hang is a failed test rather than a stopped pipeline.
-    plain(&machine.until_any(until, Timeout::Boot.duration()))
+    plain(&machine.until_any(until, Timeout::Boot))
 }
 
 // --- the vm target -------------------------------------------------------
@@ -1658,7 +1659,7 @@ fn a_vm_disk_boots_through_its_own_partition_table() {
             ..described(&at)
         },
     );
-    let said = plain(&machine.finished(Timeout::Boot.duration()));
+    let said = plain(&machine.finished(Timeout::Boot));
     let probe = reported(&said);
 
     assert!(

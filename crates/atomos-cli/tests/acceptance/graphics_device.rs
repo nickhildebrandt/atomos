@@ -21,7 +21,8 @@
 
 use std::path::Path;
 
-use atomos_testkit::qemu::{Machine, plain};
+use atomos_qemu::serial::plain;
+use atomos_testkit::qemu::Machine;
 use atomos_testkit::screen::Picture;
 use atomos_testkit::timeout::Timeout;
 
@@ -207,7 +208,7 @@ fn the_refused_chord_leaves_the_screen_alone(machine: &Machine, port: u16, root:
     // until there is one.
     let said = plain(&machine.waiting_for(
         &format!("{NO_SWITCH:?} again"),
-        Timeout::Answer.duration(),
+        Timeout::Answer,
         |said| plain(said).matches(NO_SWITCH).count() > refused_before,
     ));
     let answered = said

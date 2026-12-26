@@ -16,7 +16,8 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use atomos_palette::{BACKDROP, BACKGROUND};
-use atomos_testkit::qemu::{Machine, plain};
+use atomos_qemu::serial::plain;
+use atomos_testkit::qemu::Machine;
 use atomos_testkit::screen::Picture;
 
 use super::booted::tail;

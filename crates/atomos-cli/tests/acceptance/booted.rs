@@ -740,7 +740,7 @@ pub(crate) fn reported_at(
     patience: std::time::Duration,
 ) -> String {
     let summarised = |said: &str| said.lines().any(|line| line.starts_with("TESTD summary "));
-    let answered = machine.waiting_for_answers(patience, |answered| {
+    let answered = machine.waiting_for_answers(atomos_qemu::launch::Wall(patience), |answered| {
         atomos_test_world::answer::boots(answered)
             .get(start)
             .is_some_and(|said| summarised(said))

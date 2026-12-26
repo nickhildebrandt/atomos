@@ -13,7 +13,8 @@
 use std::path::{Path, PathBuf};
 
 use atomos_qemu::machine::{self, Disk};
-use atomos_testkit::qemu::{Machine, asked, booted_from, described, failing, plain};
+use atomos_qemu::serial::plain;
+use atomos_testkit::qemu::{Machine, asked, booted_from, described, failing};
 use atomos_testkit::timeout::Timeout;
 
 use super::atomos_test::broke_as_it_should_on;
@@ -297,7 +298,7 @@ pub(crate) fn broken_again(
     // broken.
     reported_at(&machine, 0, Timeout::Boot.duration());
     let said = plain(&machine.said());
-    let _ = machine.broken(Timeout::Scenario.duration());
+    let _ = machine.broken(Timeout::Scenario);
     broke_as_it_should_on(&said, &machine.answered(), untrue, unbreakable);
 }
 
@@ -498,15 +499,12 @@ pub(crate) fn written_raw_and_booted(at: &Path, sector: atomos_image::sector::Si
     // Its one start's, every answer its summary counts read; systemd reached
     // its target before the daemon, which starts after it, answered.
     let answered = reported_at(&machine, 0, Timeout::Boot.duration());
-    let said = plain(&machine.until(
-        &["Reached target multi-user.target"],
-        Timeout::Boot.duration(),
-    ));
+    let said = plain(&machine.until(&["Reached target multi-user.target"], Timeout::Boot));
     it_handed_over(&said);
     created_on_its_member(&said, "data", &disk, "/dev/vda");
     every_claim_it_makes_about_itself(&answered, &[], 30);
     machine
-        .power_off(Timeout::Boot.duration())
+        .power_off(Timeout::Boot)
         .unwrap_or_else(|why| panic!("{}: {why}", disk.display()));
 }
 

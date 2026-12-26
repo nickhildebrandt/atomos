@@ -11,7 +11,8 @@
 //! it and the next push closes the alert, as no count blocks an owner (the
 //! owner, 2026-12-24 14:52). Each boots a machine of `acceptance::slots`.
 
-use atomos_testkit::qemu::{Machine, plain, workspace};
+use atomos_qemu::serial::plain;
+use atomos_testkit::qemu::{Machine, workspace};
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::booted::{reported_at, tail};
@@ -60,10 +61,7 @@ fn pushed_and_blocked(update: &Updated, (machine, port): (&Machine, u16), versio
             && publication.contains("the velocity brake holds it"),
         "{publication}"
     );
-    let blocked = plain(&machine.until(
-        &["the velocity brake holds its acts"],
-        Timeout::Answer.duration(),
-    ));
+    let blocked = plain(&machine.until(&["the velocity brake holds its acts"], Timeout::Answer));
     assert!(
         blocked.contains(&format!("{version}, signed by tester, is not written")),
         "{}",
@@ -116,7 +114,7 @@ fn a_burst_of_administrators_is_blocked_until_four_eyes_release_it() {
     );
     let mut machine = machine;
     machine
-        .power_off(Timeout::Boot.duration())
+        .power_off(Timeout::Boot)
         .unwrap_or_else(|unstopped| panic!("{unstopped:?}"));
     // The signer's approval alone: shown its acts, and short of four eyes.
     let first = update.approved(&at, ADMINISTRATOR_KEY.as_ref());
@@ -132,7 +130,7 @@ fn a_burst_of_administrators_is_blocked_until_four_eyes_release_it() {
         "{}",
         tail(&again)
     );
-    let unreleased = plain(&machine.until(&["does not release it"], Timeout::Answer.duration()));
+    let unreleased = plain(&machine.until(&["does not release it"], Timeout::Answer));
     assert!(
         unreleased.contains(&format!(
             "the approval offered for {} does not release it",
@@ -255,7 +253,7 @@ fn a_restart_with_the_wall_clock_set_forward_keeps_the_count_and_an_owner_past_i
     assert!(published, "{publication}");
     let mut machine = machine;
     machine
-        .power_off(Timeout::Boot.duration())
+        .power_off(Timeout::Boot)
         .unwrap_or_else(|unstopped| panic!("{unstopped:?}"));
     let (newest, image) = update.published_again(SystemBuilt::First);
     let ahead = std::time::SystemTime::now() + std::time::Duration::from_hours(48);
@@ -274,10 +272,7 @@ fn a_restart_with_the_wall_clock_set_forward_keeps_the_count_and_an_owner_past_i
     let Started { machine, port } = update.started_clocked(&at, &base);
     first_reported(&machine);
     let publishing = update.publishing_of(&image, port);
-    let past = plain(&machine.until(
-        &["passes the velocity brake past a limit"],
-        Timeout::Answer.duration(),
-    ));
+    let past = plain(&machine.until(&["passes the velocity brake past a limit"], Timeout::Answer));
     assert!(
         past.contains(&format!(
             "{newest} passes the velocity brake past a limit -- 1 publications by tester \
@@ -348,7 +343,7 @@ fn acknowledged_by_a_second_person(
         SystemBuilt::Second,
     );
     let publishing = update.publishing_of(&later, port);
-    let closed = plain(&machine.until(&["its alert is closed"], Timeout::Answer.duration()));
+    let closed = plain(&machine.until(&["its alert is closed"], Timeout::Answer));
     assert!(
         closed.contains(&format!(
             "acknowledged {past_it}, which passed the velocity brake past a limit: its alert \

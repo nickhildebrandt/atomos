@@ -34,7 +34,9 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use atomos_hardware_harness::claims::gpu;
-use atomos_testkit::qemu::{Machine, plain};
+use atomos_qemu::launch::Look;
+use atomos_qemu::serial::plain;
+use atomos_testkit::qemu::{Machine, Unheard};
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::tail;
@@ -407,46 +409,45 @@ fn the_session_s_processes(port: u16, key: &Path, root: &Path, units: &[String])
 /// How long the kernel says no more kills out of memory before what it
 /// killed is taken as all: its account of a kill says no end of a burst of
 /// them (`mm/oom_kill.c`), so the end is a silence of its kill lines, the
-/// console's growth watched for it; a bound on the wait for its next
+/// machine's lines watched for it; a bound on the wait for its next
 /// line, never a pause.
 const NO_MORE_KILLS: Duration = Duration::from_secs(3);
 
 /// The kernel's lines of what it killed, out of memory, after the first
 /// `before` lines of what the machine said: once there is one, and no more
-/// came for [`NO_MORE_KILLS`] -- read again each time the machine says
-/// more ([`Machine::watched`]), within a start's patience. The serial
+/// came for [`NO_MORE_KILLS`] -- looked at again each time a line of it
+/// ends ([`Machine::watch`]), within a start's patience. The serial
 /// console is slower than the login the kill ended -- the kernel writes its
 /// account of the memory first, line by line, and the kill's own line last
 /// -- so what the machine said when the login came back may not hold it
 /// yet.
 fn kills_since(machine: &Machine, before: usize) -> Vec<String> {
-    let read = || -> Vec<String> {
-        plain(&machine.said())
+    let kills = |words: &str| -> Vec<String> {
+        words
             .lines()
             .skip(before)
             .filter(|line| line.contains("oom-kill:"))
             .map(str::to_owned)
             .collect()
     };
-    let mut growth = machine.watched();
-    let until = Instant::now() + Timeout::Start.duration();
-    let mut kills = read();
-    let mut last_seen = Instant::now();
-    loop {
-        let quiet_by = if kills.is_empty() {
-            until
+    let (mut seen, mut last_seen) = (0, Instant::now());
+    // Its end, whichever: quiet after a kill, no kill within a start's
+    // patience, or the machine's end -- what it said by then is all.
+    let _quiet_or_unheard: Result<(), Unheard> = machine.watch(Timeout::Start, |log| {
+        let now = kills(log.words()).len();
+        if now != seen {
+            (seen, last_seen) = (now, Instant::now());
+        }
+        let quiet_by = last_seen + NO_MORE_KILLS;
+        if seen == 0 {
+            Look::Continue(None)
+        } else if Instant::now() >= quiet_by {
+            Look::Break(())
         } else {
-            (last_seen + NO_MORE_KILLS).min(until)
-        };
-        if Instant::now() >= quiet_by || !growth.awaited(quiet_by) {
-            return read();
+            Look::Continue(Some(quiet_by))
         }
-        let now = read();
-        if now.len() != kills.len() {
-            kills = now;
-            last_seen = Instant::now();
-        }
-    }
+    });
+    kills(&plain(&machine.said()))
 }
 
 /// The memory of a desktop machine after its session's work -- hostile

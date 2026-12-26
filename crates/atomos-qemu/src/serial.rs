@@ -23,6 +23,19 @@
 //! Its lines are made as each line ends ([`Log::lines`]): a line reaches
 //! the log in more than one write -- a UART's, a byte at a time -- and one
 //! read before its end is no line yet.
+//!
+//! ## Its words, made as each line ends
+//!
+//! A boot is coloured: systemd writes `Welcome to \e[1m<name>\e[0m!`, and a
+//! reader looking for the sentence it *reads* would look for a string with
+//! escape sequences in the middle of it. Its whole lines are kept a second
+//! time as words ([`plain`], [`Log::words`]), made once as each line ends --
+//! a console's escape sequence ends on the line it starts on, so one cut by
+//! a read is whole once its line has ended -- so that a look at every write
+//! costs what the write brought, never the whole log again. Whether the
+//! machine halted ([`HALTED`], [`Log::halted`]) is read in them as they are
+//! made: its kernel's last line, after which it says nothing more while
+//! QEMU goes on running it.
 
 use std::borrow::Cow;
 use std::fs::File;
@@ -51,6 +64,42 @@ pub enum Ending {
     Deadline,
 }
 
+/// What Linux says last when the machine halts rather than powers off --
+/// `systemctl halt`, or a unit's `FailureAction=halt` -- after which nothing
+/// more is said and QEMU, not asked to end, goes on running it.
+pub const HALTED: &str = "reboot: System halted";
+
+/// How much of the end of what a machine said is looked at for a prompt it
+/// left open, at the least: a line of a console and the escape sequences
+/// around it many times over.
+pub const OPEN_END: usize = 4096;
+
+/// Why a wait on a serial log ([`Log::until`]) could not go on.
+#[derive(Debug, thiserror::Error)]
+pub enum Unwatched {
+    /// The log, or the kernel's watch of it, cannot be read, or the wait
+    /// itself was refused (`poll(2)`).
+    #[error("the log cannot be read as it is written")]
+    Log(#[source] std::io::Error),
+    /// One of the descriptors the wait was told to listen to cannot be read.
+    #[error("descriptor {which} of those the wait listens to cannot be read")]
+    Told {
+        /// Which of them, counted from 0 in the order they were given.
+        which: usize,
+        /// What the kernel answered.
+        #[source]
+        source: std::io::Error,
+    },
+}
+
+/// What the kernel answered the wait itself or a read of the log's watch:
+/// the log's, not a descriptor the caller gave.
+impl From<Errno> for Unwatched {
+    fn from(error: Errno) -> Self {
+        Self::Log(error.into())
+    }
+}
+
 /// A machine's serial line's log, followed as QEMU writes it.
 #[derive(Debug)]
 pub struct Log {
@@ -65,6 +114,10 @@ pub struct Log {
     /// How many of [`Self::bytes`] are whole lines: up to the end of the
     /// last line ended.
     lines: usize,
+    /// Its whole lines as words ([`plain`]), made as each line ends.
+    words: String,
+    /// Whether its words hold [`HALTED`].
+    halted: bool,
 }
 
 impl Log {
@@ -84,6 +137,8 @@ impl Log {
             written,
             bytes: Vec::new(),
             lines: 0,
+            words: String::new(),
+            halted: false,
         };
         log.read()?;
         Ok(log)
@@ -111,7 +166,18 @@ impl Log {
         else {
             return Ok(false);
         };
-        self.lines = before + end + 1;
+        let end = before + end + 1;
+        // Looked for from where the words ended, less what of the marker
+        // could lie before it: each word is looked at about once.
+        let from = self.words.len().saturating_sub(HALTED.len());
+        self.words.push_str(&plain(&String::from_utf8_lossy(
+            &self.bytes[self.lines..end],
+        )));
+        self.halted = self.halted
+            || self.words.as_bytes()[from..]
+                .windows(HALTED.len())
+                .any(|window| window == HALTED.as_bytes());
+        self.lines = end;
         Ok(true)
     }
 
@@ -126,14 +192,16 @@ impl Log {
     ///
     /// # Errors
     ///
-    /// What the kernel answered to `poll(2)`, to a read of the watch or of
-    /// one of `told`, or the log cannot be read.
+    /// [`Unwatched::Told`]: one of `told` cannot be read, which of them and
+    /// what the kernel answered; [`Unwatched::Log`]: what the kernel
+    /// answered to `poll(2)` or to a read of the watch, or the log cannot be
+    /// read.
     pub fn until(
         &mut self,
         qemu: impl AsFd,
         told: &[BorrowedFd<'_>],
         deadline: Instant,
-    ) -> Result<Ending, std::io::Error> {
+    ) -> Result<Ending, Unwatched> {
         loop {
             let mut asked: Vec<PollFd<'_>> = [
                 PollFd::new(&self.written, PollFlags::IN),
@@ -150,14 +218,20 @@ impl Log {
             let said = asked[2..]
                 .iter()
                 .zip(told)
-                .filter(|(asked, _)| !asked.revents().is_empty())
-                .map(|(_, other)| read_away(*other))
-                .collect::<Result<Vec<()>, Errno>>()?;
+                .enumerate()
+                .filter(|(_, (asked, _))| !asked.revents().is_empty())
+                .map(|(which, (_, other))| {
+                    read_away(*other).map_err(|error| Unwatched::Told {
+                        which,
+                        source: error.into(),
+                    })
+                })
+                .collect::<Result<Vec<()>, Unwatched>>()?;
             if written {
                 read_away(self.written.as_fd())?;
             }
             let before = self.bytes.len();
-            self.read()?;
+            self.read().map_err(Unwatched::Log)?;
             if ended {
                 return Ok(Ending::Ended);
             }
@@ -221,6 +295,114 @@ impl Log {
     pub fn lines(&self) -> Cow<'_, str> {
         String::from_utf8_lossy(&self.bytes[..self.lines])
     }
+
+    /// Its whole lines as words, escape sequences and carriage returns
+    /// taken out ([`plain`]): what a wait for whole lines looks at.
+    #[must_use]
+    pub fn words(&self) -> &str {
+        &self.words
+    }
+
+    /// Whether the machine halted: [`HALTED`] in its words.
+    #[must_use]
+    pub fn halted(&self) -> bool {
+        self.halted
+    }
+
+    /// The line it leaves open, after the last line ended, as text.
+    #[must_use]
+    pub fn open_line(&self) -> Cow<'_, str> {
+        self.since(self.lines)
+    }
+
+    /// Its end, where a prompt of `length` bytes is left open: the last
+    /// [`OPEN_END`] bytes, or four times the prompt where that is more --
+    /// so that a look at every write costs no more than they do.
+    #[must_use]
+    pub fn open_end(&self, length: usize) -> Cow<'_, str> {
+        self.since(
+            self.bytes
+                .len()
+                .saturating_sub(OPEN_END.max(length.saturating_mul(4))),
+        )
+    }
+}
+
+/// What a machine said, without the terminal's own half of it: escape
+/// sequences gone, carriage returns gone, so a line is a line.
+///
+/// Two shapes are recognised, because those are the two a Linux console
+/// writes: a control sequence, which ends at the first character between `@`
+/// and `~`, and an operating-system command, which ends at a bell or at the
+/// string terminator `ESC \` -- the one systemd writes after a hyperlink.
+/// Every sequence ends where its line ends, the line's end kept: a console's
+/// sequence ends on the line it starts on, so the words of what was said
+/// are the words of each of its lines one after the other, however a read
+/// cut it ([`Log::words`]) -- and a guest that leaves a sequence open
+/// takes no line after it with it.
+#[must_use]
+pub fn plain(said: &str) -> String {
+    const ESCAPE: char = '\u{1b}';
+    const BELL: char = '\u{7}';
+
+    let mut out = String::with_capacity(said.len());
+    let mut characters = said.chars().peekable();
+    // An escape read inside a command that it ended, whose own sequence is
+    // still to come. A loop rather than a call, because a log is not trusted
+    // to be short.
+    let mut escaped = false;
+    loop {
+        let character = if escaped {
+            escaped = false;
+            ESCAPE
+        } else {
+            match characters.next() {
+                Some(character) => character,
+                None => break,
+            }
+        };
+        if character != ESCAPE {
+            if character != '\r' {
+                out.push(character);
+            }
+            continue;
+        }
+        match characters.next() {
+            Some('\n') => out.push('\n'),
+            Some('[') => {
+                for inside in characters.by_ref() {
+                    if inside == '\n' {
+                        out.push('\n');
+                        break;
+                    }
+                    if ('@'..='~').contains(&inside) {
+                        break;
+                    }
+                }
+            }
+            Some(']') => {
+                while let Some(inside) = characters.next() {
+                    if inside == '\n' {
+                        out.push('\n');
+                        break;
+                    }
+                    if inside == BELL {
+                        break;
+                    }
+                    if inside == ESCAPE {
+                        // `ESC \` ends the command; any other escape ends it
+                        // too, and starts a sequence of its own.
+                        escaped = characters.next_if_eq(&'\\').is_none();
+                        break;
+                    }
+                }
+            }
+            // A two-character sequence, or a stray escape at the end: both are
+            // one character and it has already been taken.
+            _ => {}
+        }
+    }
+    out
 }
 
 /// What `descriptor` -- inotify's watch, a counter or a socket of
@@ -404,7 +586,8 @@ mod tests {
 
     /// Fault injection, oracle `poll(2)` and `read(2)`: another the wait is
     /// told to listen to that cannot be read -- a directory, ready to
-    /// `poll(2)` but refused to `read(2)` -- is said, not waited past.
+    /// `poll(2)` but refused to `read(2)` -- is said, not waited past, as
+    /// that one of them and not as the log.
     #[test]
     fn another_told_that_cannot_be_read_is_said() {
         use std::os::fd::AsFd as _;
@@ -412,11 +595,27 @@ mod tests {
         let (directory, _path, mut log) = made();
         let mut qemu = qemu();
         let unreadable = std::fs::File::open(directory.path()).expect("the directory");
+        // A first, readable and quiet, beside it: the one refused is named.
+        let (quiet, _saying) = std::os::unix::net::UnixDatagram::pair().expect("a pair");
+        quiet.set_nonblocking(true).expect("not blocking");
+        let refused = log
+            .until(
+                &qemu,
+                &[quiet.as_fd(), unreadable.as_fd()],
+                Instant::now() + bound(),
+            )
+            .expect_err("refused");
+        assert!(
+            matches!(
+                &refused,
+                super::Unwatched::Told { which: 1, source }
+                    if source.kind() == std::io::ErrorKind::IsADirectory
+            ),
+            "{refused:?}"
+        );
         assert_eq!(
-            log.until(&qemu, &[unreadable.as_fd()], Instant::now() + bound())
-                .expect_err("refused")
-                .kind(),
-            std::io::ErrorKind::IsADirectory
+            refused.to_string(),
+            "descriptor 1 of those the wait listens to cannot be read"
         );
         qemu.stopped();
     }
@@ -446,6 +645,153 @@ mod tests {
         assert_eq!(log.since(usize::MAX), "");
         assert_eq!(log.path(), path);
         qemu.stopped();
+    }
+
+    /// Equivalence partitioning of the whole lines as words: an escape
+    /// sequence cut by a read is taken out once its line has ended, a
+    /// marker coloured across the cut found whole; the open line is not
+    /// among them until it ends, and is the open line meanwhile.
+    /// Verifies: STD-TEST-12
+    #[test]
+    fn a_line_s_words_are_whole_however_its_escape_sequences_were_cut() {
+        let (_directory, path, mut log) = made();
+        let said = "\u{1b}[0;1;39mWelcome to \u{1b}[0m\u{1b}[1mgw\u{1b}[0m!\r\nlog";
+        let mut file = std::fs::OpenOptions::new()
+            .append(true)
+            .open(&path)
+            .expect("the log");
+        for piece in said.as_bytes().chunks(3) {
+            file.write_all(piece).expect("said");
+            log.read().expect("read");
+            assert!(!log.words().contains('\u{1b}'), "{:?}", log.words());
+        }
+        assert_eq!(log.words(), "Welcome to gw!\n");
+        assert_eq!(log.open_line(), "log");
+        file.write_all(b"in: \n").expect("said");
+        assert!(log.read().expect("read"));
+        assert_eq!(log.words(), "Welcome to gw!\nlogin: \n");
+        assert_eq!(log.open_line(), "");
+    }
+
+    /// State transition of the halt: not while its line is open, once its
+    /// line has ended -- across the read that cut it -- and for good.
+    /// Verifies: STD-TEST-12
+    #[test]
+    fn a_machine_halted_once_its_kernel_s_last_line_has_ended() {
+        let (_directory, path, mut log) = made();
+        let mut file = std::fs::OpenOptions::new()
+            .append(true)
+            .open(&path)
+            .expect("the log");
+        file.write_all(b"[    8.7] reboot: Power down\n[    8.7] reboot: System ")
+            .expect("said");
+        log.read().expect("read");
+        assert!(!log.halted(), "another end, and half the halt");
+        file.write_all(b"halted").expect("said");
+        log.read().expect("read");
+        assert!(!log.halted(), "its line still open");
+        file.write_all(b"\r\nafter\n").expect("said");
+        log.read().expect("read");
+        assert!(log.halted(), "{:?}", log.words());
+    }
+
+    /// Boundary values of the open end: a short log is all of it; a long
+    /// one its last bytes, more of them for a long prompt.
+    /// Verifies: STD-TEST-12
+    #[test]
+    fn the_open_end_is_the_log_s_last_bytes() {
+        let (_directory, path, _log) = made();
+        std::fs::write(&path, "login: ").expect("said");
+        let log = Log::followed(&path).expect("followed");
+        assert_eq!(log.open_end(7), "login: ");
+        let said = format!("{}login: ", "x".repeat(2 * super::OPEN_END));
+        std::fs::write(&path, &said).expect("said");
+        let log = Log::followed(&path).expect("followed");
+        assert_eq!(log.open_end(7).len(), super::OPEN_END);
+        assert!(log.open_end(7).ends_with("login: "));
+        // A prompt of half the open end is looked for in twice the open end.
+        assert_eq!(log.open_end(super::OPEN_END / 2).len(), 2 * super::OPEN_END);
+    }
+
+    /// Specification of the words, from systemd 257's console: a colour, a
+    /// hyperlink and a context marker ended by the string terminator as
+    /// well as by a bell, an escape inside a command that starts its own,
+    /// a two-character sequence, and an escape cut off at the very end.
+    #[test]
+    fn what_is_left_is_the_words() {
+        use super::plain;
+
+        assert_eq!(
+            plain("\u{1b}[0;1;39mWelcome to \u{1b}[0m\u{1b}[1mgw\u{1b}[0m!\r\n"),
+            "Welcome to gw!\n"
+        );
+        assert_eq!(
+            plain("start\n\u{1b}]3008;start=x\u{1b}\\login: \u{1b}]8;;file:///\u{1b}\\PROBE done"),
+            "start\nlogin: PROBE done"
+        );
+        assert_eq!(plain("a\u{1b}]0;title\u{1b}[1mb"), "ab");
+        assert_eq!(plain("a\u{1b}]0;never ended\u{1b}"), "a");
+        assert_eq!(plain("a\u{1b}[6nb"), "ab");
+        assert_eq!(plain("a\u{1b}]0;title\u{7}b"), "ab");
+        assert_eq!(plain("a\u{1b}=b"), "ab", "a two-character sequence");
+        assert_eq!(plain("done\u{1b}"), "done");
+        assert_eq!(plain("done\u{1b}["), "done");
+        // A sequence left open ends with its line, which stays a line.
+        assert_eq!(plain("a\u{1b}[1\nb\n"), "a\nb\n");
+        assert_eq!(plain("a\u{1b}]0;title\nb\n"), "a\nb\n");
+        assert_eq!(plain("a\u{1b}\nb\n"), "a\nb\n");
+        assert_eq!(plain("a\u{1b}]0;t\u{1b}\nb"), "a\nb");
+        assert_eq!(
+            plain("[    0.000000] Linux version 6.12\n"),
+            "[    0.000000] Linux version 6.12\n"
+        );
+    }
+
+    /// Equivalence partitioning of where reads cut a log: whole, at every
+    /// byte, and after each line -- sequences open at a line's end among
+    /// what it says. Oracle: [`super::plain`] of all its whole lines at once;
+    /// the words do not depend on the reads.
+    #[test]
+    fn the_words_are_the_same_however_the_log_was_read() {
+        let said: &[u8] = b"Welcome \x1b[1mgw\x1b[0m\r\nopen \x1b[1\nafter\n\x1b]0;t\nreboot: \
+                            System halted\n\x1b\nlast";
+        let whole = super::plain(&String::from_utf8_lossy(&said[..said.len() - 4]));
+        assert_eq!(
+            whole,
+            "Welcome gw\nopen \nafter\n\nreboot: System halted\n\n"
+        );
+        for cut in [said.len(), 1, 7] {
+            let directory = tempfile::tempdir().expect("a directory of the test's own");
+            let path = directory.path().join("serial.log");
+            std::fs::write(&path, b"").expect("made");
+            let mut log = Log::followed(&path).expect("followed");
+            let mut file = std::fs::OpenOptions::new()
+                .append(true)
+                .open(&path)
+                .expect("the log");
+            for part in said.chunks(cut) {
+                file.write_all(part).expect("written");
+                log.read().expect("read");
+            }
+            assert_eq!(log.words(), whole, "read in parts of {cut}");
+            assert!(log.halted(), "read in parts of {cut}");
+            assert_eq!(log.open_line(), "last");
+        }
+    }
+
+    /// Partition: what the kernel answers the wait or the read of the log's
+    /// watch is the log's -- never one of the descriptors the caller gave.
+    #[test]
+    fn what_the_kernel_answers_the_wait_itself_is_the_log_s() {
+        let unwatched = super::Unwatched::from(atomos_syscall_process::Errno::NOMEM);
+        assert!(
+            matches!(&unwatched, super::Unwatched::Log(source) if source.raw_os_error() == Some(12)),
+            "{unwatched:?}"
+        );
+        assert_eq!(
+            unwatched.to_string(),
+            "the log cannot be read as it is written"
+        );
     }
 
     /// Fault injection: a log that is not there is not followed, saying so.

@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The provider a machine under test dials, simulated (Q-157, CONTRIBUTING
-//! §7): test code, run on the host by `atomos test` and the acceptance
-//! tests, never shipped. Its access concentrator speaks the protocol of
+//! §7), run on the host by `atomos test` and the acceptance tests: product
+//! code, as `atomos test` ships it in `atomos`, held to the product's rules,
+//! though no image carries it. Its access concentrator speaks the protocol of
 //! `atomos-pppoe`, the one codec the product's client reads too, so that
 //! neither drifts from the other: as much of PPPoE (RFC 2516) and PPP --
 //! LCP (RFC 1661), PAP (RFC 1334) or CHAP (RFC 1994), IPCP (RFC 1332) --

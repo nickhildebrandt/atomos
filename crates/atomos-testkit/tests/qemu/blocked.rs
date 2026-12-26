@@ -19,7 +19,8 @@
 use atomos_config::expectations::{KERNEL_COMMAND_LINE, blocklist};
 use atomos_image::initramfs::Content as Entry;
 use atomos_qemu::machine;
-use atomos_testkit::qemu::{Machine, booted_from, described, plain, workspace};
+use atomos_qemu::serial::plain;
+use atomos_testkit::qemu::{Machine, booted_from, described, workspace};
 use atomos_testkit::timeout::Timeout;
 
 use super::{Parts, disk_guest, firmware, reported, uki_of, vm_disk};
@@ -82,7 +83,7 @@ fn booted_with(parts: &Parts, at: &std::path::Path, words: &[&str]) -> String {
             ..described(at)
         },
     );
-    let said = plain(&machine.finished(Timeout::Boot.duration()));
+    let said = plain(&machine.finished(Timeout::Boot));
     // The whole console, kept in the run's log as its evidence.
     eprintln!("the guest booted with {line}:\n{said}");
     assert!(

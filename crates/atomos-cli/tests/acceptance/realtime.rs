@@ -20,7 +20,8 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Stdio};
 use std::time::Instant;
 
-use atomos_testkit::qemu::{Machine, plain};
+use atomos_qemu::serial::plain;
+use atomos_testkit::qemu::Machine;
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::{every_claim_it_makes_about_itself, it_handed_over, reported_at, tail};
@@ -98,7 +99,7 @@ impl Seated {
         };
         let said = self
             .machine
-            .try_waiting_for(Timeout::Answer.duration(), |said| found(said).is_some())
+            .try_waiting_for(Timeout::Answer, |said| found(said).is_some())
             .unwrap_or_else(|unheard| unheard.said);
         found(&said).unwrap_or_else(|| {
             panic!(

@@ -28,7 +28,8 @@ use std::path::Path;
 use std::time::Duration;
 
 use atomos_palette::BACKGROUND;
-use atomos_testkit::qemu::{Machine, plain};
+use atomos_qemu::serial::plain;
+use atomos_testkit::qemu::Machine;
 use atomos_testkit::screen::Picture;
 use atomos_testkit::timeout::Timeout;
 

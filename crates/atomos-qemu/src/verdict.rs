@@ -129,9 +129,8 @@ pub enum Breach<'a> {
 /// a store that refuses the image -- holds nothing to it.
 #[must_use]
 pub fn breach(expected: Verdict, serial: &str) -> Option<Breach<'_>> {
-    let whole = &serial[..serial.rfind('\n').map_or(0, |end| end + 1)];
     let mut verdict_said = false;
-    for line in whole.lines() {
+    for line in crate::launch::whole_lines(serial).lines() {
         let line = line.trim_end();
         if bannered(line) {
             verdict_said = false;

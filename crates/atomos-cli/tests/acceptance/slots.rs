@@ -38,12 +38,12 @@ use std::time::Duration;
 use atomos_config::schema::update::RECEIVE_PORT;
 use atomos_image::gpt::{self, Guid, Kind, Partition, Table};
 use atomos_image::sector::Size;
+use atomos_qemu::launch::Wall;
 use atomos_qemu::machine::{self, Forward, Network};
+use atomos_qemu::serial::plain;
 use atomos_syscall_process::replacement::{Existing, Name, moved};
 use atomos_testkit::listening::{self, Transport};
-use atomos_testkit::qemu::{
-    self, Machine, booted_from, card, credential, described, plain, user_network,
-};
+use atomos_testkit::qemu::{self, Machine, booted_from, card, credential, described, user_network};
 use atomos_testkit::timeout::Timeout;
 
 use super::atomos_test::shared_with_every_test;
@@ -256,10 +256,7 @@ impl Updated {
                 && publication.contains("built before"),
             "{publication}"
         );
-        let refused = plain(&machine.until(
-            &["the day of the minimum version"],
-            Timeout::Answer.duration(),
-        ));
+        let refused = plain(&machine.until(&["the day of the minimum version"], Timeout::Answer));
         assert!(
             refused.contains(&format!("the manifest brings {}, built before", self.after)),
             "{}",
@@ -273,7 +270,7 @@ impl Updated {
         let before = said.matches(REBOOT_SKIPPED).count();
         let stayed = plain(&machine.waiting_for(
             &format!("{REBOOT_SKIPPED:?} again"),
-            Timeout::Answer.duration(),
+            Timeout::Answer,
             |now| plain(now).matches(REBOOT_SKIPPED).count() > before,
         ));
         assert!(
@@ -384,7 +381,7 @@ impl Drop for Publishing {
 /// the line left open too.
 pub(crate) fn said_whole(machine: &Machine, marker: &str, patience: Duration) -> String {
     plain(
-        &machine.waiting_for(&format!("{marker:?}"), patience, |said| {
+        &machine.waiting_for(&format!("{marker:?}"), Wall(patience), |said| {
             plain(said).contains(marker)
         }),
     )
@@ -942,7 +939,7 @@ pub(crate) fn fell_back_after_three_tries(update: &Updated, machine: &Machine) {
     for tries in 1..=3 {
         let said = plain(&machine.waiting_for(
             &format!("{stopped:?} {tries} times, then a restart"),
-            Timeout::Scenario.duration(),
+            Timeout::Scenario,
             |said| {
                 let said = plain(said);
                 said.matches(stopped).count() >= tries
@@ -1207,16 +1204,17 @@ pub(crate) fn below_the_last_proven(
 /// which may be marked good -- is never read as the trial's.
 fn started_again(machine: &Machine, started: &str, patience: Duration) -> (String, String) {
     let trial_starts = std::cell::Cell::new(None);
-    let said =
-        plain(
-            &machine.waiting_for(&format!("{started:?} a second time"), patience, |said| {
-                let again = plain(said).matches(started).count() >= 2;
-                if again && trial_starts.get().is_none() {
-                    trial_starts.set(Some(starts_answered(machine)));
-                }
-                again
-            }),
-        );
+    let said = plain(&machine.waiting_for(
+        &format!("{started:?} a second time"),
+        Wall(patience),
+        |said| {
+            let again = plain(said).matches(started).count() >= 2;
+            if again && trial_starts.get().is_none() {
+                trial_starts.set(Some(starts_answered(machine)));
+            }
+            again
+        },
+    ));
     let on_trial = atomos_test_world::answer::boots(&machine.answered())
         .into_iter()
         .take(trial_starts.get().unwrap_or_default())
@@ -1308,7 +1306,7 @@ pub(crate) fn said_below_the_last_proven(mut machine: Machine, at: &Path, lowere
         tail(booted)
     );
     machine
-        .power_off(Timeout::Boot.duration())
+        .power_off(Timeout::Boot)
         .expect("the machine shut down");
     let day = atomos_update::floor::day_of(&today).expect("a day");
     assert_eq!(
@@ -1791,7 +1789,7 @@ pub(crate) fn stayed_once_both_versions_failed(at: &Path) {
     let stays = "no version on the ESP has a try left";
     let said = plain(&machine.waiting_for(
         &format!("{stays:?} twice after {as_before:?}"),
-        Timeout::Scenario.duration(),
+        Timeout::Scenario,
         |said| {
             let said = plain(said);
             after_the_last(&said, &as_before).matches(stays).count() >= 2
@@ -1829,7 +1827,7 @@ pub(crate) fn stayed_once_both_versions_failed(at: &Path) {
     let starts = |said: &str| said.matches(&started).count() + said.matches(&as_before).count();
     let after = plain(
         &machine
-            .try_waiting_for(Timeout::Start.duration(), |said| starts(&plain(said)) > 4)
+            .try_waiting_for(Timeout::Start, |said| starts(&plain(said)) > 4)
             .unwrap_or_else(|unheard| unheard.said),
     );
     let restarted = after_the_last(&after, stays);
@@ -1874,11 +1872,11 @@ pub(crate) fn said_the_owner_is_elsewhere(update: &Updated, started: &Started) -
             || publication.contains(&format!("flipped could not write {}", update.after)),
         "{publication}"
     );
-    let said = plain(&machine.waiting_for(
-        &format!("{cause:?} twice"),
-        Timeout::Answer.duration(),
-        |said| plain(said).matches(cause).count() >= 2,
-    ));
+    let said = plain(
+        &machine.waiting_for(&format!("{cause:?} twice"), Timeout::Answer, |said| {
+            plain(said).matches(cause).count() >= 2
+        }),
+    );
     // The counter's definition refused: the record beside it is never
     // made by that unit (decision 0094).
     assert!(
@@ -2063,14 +2061,14 @@ fn recorded_by_a_start(at: &Path, version: &str) {
     let recorded = format!(
         "{version} is recorded as the last version proven and marked good in this machine's TPM"
     );
-    let said = plain(&machine.waiting_for(
-        &format!("{recorded:?}"),
-        Timeout::Scenario.duration(),
-        |said| plain(said).contains(&recorded),
-    ));
+    let said = plain(
+        &machine.waiting_for(&format!("{recorded:?}"), Timeout::Scenario, |said| {
+            plain(said).contains(&recorded)
+        }),
+    );
     assert!(said.contains(&recorded), "{}", tail(&said));
     machine
-        .power_off(Timeout::Boot.duration())
+        .power_off(Timeout::Boot)
         .expect("the recording machine shut down");
     std::fs::remove_file(&disk).expect("the recording disk removed");
     let day = atomos_update::floor::day_of(version).expect("a day");
@@ -2215,7 +2213,7 @@ pub(crate) fn recorded_again_by_an_update(update: &Updated, started: Started, at
         tail(&booted)
     );
     machine
-        .power_off(Timeout::Boot.duration())
+        .power_off(Timeout::Boot)
         .expect("the machine shut down");
     let day = atomos_update::floor::day_of(&update.after).expect("a day");
     assert_eq!(
@@ -2709,7 +2707,7 @@ pub(crate) fn pushed_started_and_marked_good(at: &Path, laid: (Size, Laying)) {
     let publishing = update.publishing(port);
     let said = plain(&machine.waiting_for(
         &format!("{started:?}, or {before:?} again"),
-        Timeout::Scenario.duration(),
+        Timeout::Scenario,
         |said| {
             let said = plain(said);
             said.contains(&started) || said.matches(&before).count() > 1

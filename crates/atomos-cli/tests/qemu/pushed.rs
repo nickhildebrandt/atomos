@@ -20,8 +20,9 @@ use std::net::TcpStream;
 
 use atomos_cryptography::tls::admission::Asked;
 use atomos_cryptography::tls::{Pin, Pinned, Uninterrupted};
+use atomos_qemu::serial::plain;
 use atomos_syscall::fs::inotify::WatchFlags;
-use atomos_testkit::qemu::{Machine, plain, workspace};
+use atomos_testkit::qemu::{Machine, workspace};
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::atomos_test::broke_as_it_should;
@@ -39,7 +40,7 @@ use crate::acceptance::slots::{
 fn broken_at(machine: &mut Machine, start: usize) -> (String, String) {
     reported_at(machine, start, Timeout::Scenario.duration());
     let said = plain(&machine.said());
-    machine.broken(Timeout::Scenario.duration());
+    machine.broken(Timeout::Scenario);
     let answered = machine.answered();
     let at_start = atomos_test_world::answer::boots(&answered)
         .get(start)
@@ -59,13 +60,17 @@ fn broken_at(machine: &mut Machine, start: usize) -> (String, String) {
 /// count is theirs whatever either daemon said when.
 fn starting_at(machine: &Machine, started: &str, patience: std::time::Duration) -> usize {
     let start = std::cell::Cell::new(None);
-    let said = machine.waiting_for(&format!("{started:?}"), patience, |said| {
-        let begun = plain(said).contains(started);
-        if begun && start.get().is_none() {
-            start.set(Some(starts_answered(machine)));
-        }
-        begun
-    });
+    let said = machine.waiting_for(
+        &format!("{started:?}"),
+        atomos_qemu::launch::Wall(patience),
+        |said| {
+            let begun = plain(said).contains(started);
+            if begun && start.get().is_none() {
+                start.set(Some(starts_answered(machine)));
+            }
+            begun
+        },
+    );
     start
         .get()
         .unwrap_or_else(|| panic!("never said {started:?}:\n{}", tail(&plain(&said))))
@@ -214,7 +219,7 @@ fn a_publication_for_another_machine_is_refused_by_its_key_and_by_the_machine_s_
     let again = starting(&update.before);
     let later = plain(
         &machine
-            .try_waiting_for(Timeout::Answer.duration(), |said| {
+            .try_waiting_for(Timeout::Answer, |said| {
                 let said = plain(said);
                 writes_said(&said) > 0 || said.matches(&again).count() > 1
             })
@@ -309,7 +314,7 @@ fn a_client_without_an_administrator_s_certificate_is_refused_before_any_byte_is
     // Both refusals in the journal, and nothing after them.
     let later = plain(&machine.waiting_for(
         "\"atomos-update: refused \" twice",
-        Timeout::Answer.duration(),
+        Timeout::Answer,
         |said| plain(said).matches("atomos-update: refused ").count() >= 2,
     ));
     assert_eq!(

@@ -25,30 +25,30 @@ mod answers;
 
 mod workspaces;
 
-mod heard;
 mod unheard;
 
+use std::convert::Infallible;
 use std::num::{NonZeroU32, NonZeroU64};
+use std::os::fd::BorrowedFd;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use atomos_qemu::directory::Directory;
+use atomos_qemu::launch::{self, Launched, Life, Look, Patience, Unsaid};
 use atomos_qemu::machine::{
     self, Accelerator, BLOCK, Bus, Card, Credential, Disk, Display, Format, HardwareAddress,
-    Hypervisor, Identity, Network, Port, Processor, Reboot, Serial, SerialNumber, Sound, Start,
-    TESTD_PORT, Written,
+    Identity, Network, Port, Processor, Reboot, Serial, SerialNumber, Sound, Start, TESTD_PORT,
+    Written,
 };
-use atomos_qemu::tpm::{MANUFACTURING_ENVIRONMENT, SWTPM, SWTPM_SETUP, Tpm};
+use atomos_qemu::serial::{Ending, Log, plain};
+use atomos_qemu::tpm::{SWTPM, Tpm};
 use atomos_qemu::verdict::{self, Verdict};
 use atomos_qemu::{SECURE_FIRMWARE, VARIABLES, monitor};
 
-use self::heard::Heard;
-use self::unheard::{HALTED, cut};
+use crate::timeout::Timeout;
 use workspaces::{WORKSPACES, workspace_in};
 
-pub use self::heard::plain;
 pub use self::unheard::{Cut, Unheard};
 pub use workspaces::{TAKEN_AWAY_BY, Workspace};
 
@@ -58,11 +58,12 @@ pub enum Unstopped {
     /// QEMU could not be asked to press it.
     #[error(transparent)]
     Unasked(#[from] monitor::Error),
-    /// The machine still ran when its time was up.
-    #[error("the machine did not stop within {patience:?} of its power button{qemu}")]
+    /// The machine did not stop: it still ran when its patience was spent,
+    /// or halted instead.
+    #[error("after its power button, the machine did not stop {}{qemu}", .cut.said())]
     Running {
-        /// How long it had.
-        patience: Duration,
+        /// How the wait for its end ended.
+        cut: Cut,
         /// What QEMU said last on its standard error (`said_last`).
         qemu: String,
     },
@@ -415,28 +416,17 @@ pub const TESTD_LOG: &str = "testd.log";
 /// A running machine: a PC under Secure Boot, on [`Firmware`] that enrols a
 /// db certificate, with a TPM, `swtpm`, its state in its workspace (decision
 /// 0063) -- its kernel held to that at every reading of what it says
-/// ([`Self::said`]). Stopping it is [`Drop`]'s business.
+/// ([`Self::said`]). Launched as `atomos test` launches its machines
+/// ([`launch::launch`]), and waited on by the one watch of a machine
+/// ([`launch::Launched::watch`]): the kit has no wait of its own on what a
+/// machine says. Stopping it is [`Drop`]'s business, its launch's.
 #[derive(Debug)]
 pub struct Machine {
-    guest: Hypervisor,
-    serial: PathBuf,
+    /// The machine launched: QEMU, its TPM, its serial line and its lines.
+    launched: Launched,
     /// What its kernel is to say of Secure Boot, and the store that says
     /// so: its firmware's.
     secure_boot: (Verdict, PathBuf),
-    /// QEMU's standard error, `qemu.log` in the workspace: quoted where
-    /// the machine fails a test ([`said_last`]).
-    errors: PathBuf,
-    /// Its serial line, connected for its life: what a test types goes down
-    /// it. None where QEMU ended before it opened it -- a port it was told
-    /// to forward taken, say -- which [`Self::pid`] then shows ended.
-    line: Option<std::os::unix::net::UnixStream>,
-    /// Its QMP socket's address, which what is on its screen is asked
-    /// through, and what is done to its hardware.
-    qmp: PathBuf,
-    /// The line to its daemon, where it is asked again, connected for its
-    /// life and read for it: the daemon waits to say a line while nobody
-    /// is connected to it.
-    asked: Option<std::os::unix::net::UnixStream>,
     /// Where QEMU logs what the daemon says on its line, a record a line
     /// ([`TESTD_LOG`]): what [`Self::answered`] reads. None where it was
     /// started without that line ([`asked`]).
@@ -447,97 +437,77 @@ pub struct Machine {
     resets: Mutex<Vec<usize>>,
     /// Where a picture of its screen is written.
     picture: PathBuf,
-    /// The emulator its TPM is: stopped with it.
-    tpm: Option<Child>,
-    /// The directory QEMU was started in, held open: its sockets are
-    /// reached through it, and their addresses are its while it is held.
-    _directory: Directory,
 }
 
 impl Machine {
     /// The machine `described` started on `firmware`, its files in
-    /// `workspace`: its firmware's variables a copy of `firmware`'s, a
-    /// bench's BIOS table written, its TPM manufactured the first time and
-    /// started, and QEMU started as `atomos test` starts it,
-    /// [`machine::Machine::started`]: told what
-    /// [`machine::Machine::arguments`] says, by its absolute path -- never
-    /// along `PATH` -- in the description's directory, which its sockets
-    /// are named in and reached through, handed the sockets it serves, with
-    /// an environment written whole ([`crate::run::cleared_environment`]),
-    /// as its TPM's emulator's is: nothing of the test's own --
+    /// `workspace`: its firmware's variables a copy of `firmware`'s, and the
+    /// machine launched as `atomos test` launches its own
+    /// ([`launch::launch`]) -- a bench's BIOS table written, its TPM living
+    /// as its disk does, and QEMU started by [`machine::Machine::started`]
+    /// in the description's directory, with an environment written whole
+    /// ([`crate::run::cleared_environment`]): nothing of the test's own --
     /// `ATOMOS_BLESS` among it -- reaches the machine or what it draws; and
-    /// what it says on its standard error in `qemu.log` in `workspace`,
-    /// which a failed run's evidence keeps. A machine described as held
-    /// ([`Start::Held`]) has every device made and nothing run. In a
-    /// measured run ([`crate::measured`]), a machine described without a
-    /// share is given one of its own.
+    /// what QEMU says on its standard error in `qemu.log` in `workspace`,
+    /// which a failed run's evidence keeps. Its TPM's manufacture is given
+    /// an answer's patience of its own time. Its serial line, where a test
+    /// types at it, and the line to its daemon are connected for its life.
+    /// A machine described as held ([`Start::Held`]) has every device made
+    /// and nothing run. In a measured run ([`crate::measured`]), a machine
+    /// described without a share is given one of its own.
     ///
     /// # Panics
     ///
-    /// If the firmware variables cannot be copied, the description cannot
-    /// be told, its directory not opened, QEMU is not installed, or `swtpm`
-    /// -- every machine's TPM (decision 0063) -- does not start: all of
-    /// which the `effect` stage checks for before it runs anything.
+    /// If the firmware variables cannot be copied, or the machine cannot be
+    /// launched: its description cannot be told, its directory not opened,
+    /// QEMU is not installed, or `swtpm` -- every machine's TPM (decision
+    /// 0063) -- does not start: all of which the `effect` stage checks for
+    /// before it runs anything.
     #[must_use]
     pub fn start(firmware: &Firmware, workspace: &Path, described: &machine::Machine) -> Self {
         std::fs::copy(&firmware.variables, &described.variables)
             .expect("the firmware variables are readable");
-        if let Identity::Bench { table } = &described.identity {
-            std::fs::write(table, machine::bench_table()).expect("a writable workspace");
-        }
         let shared = crate::measured::shared(described);
-        let prepared = prepared(&shared);
-
-        // What a machine says goes to a file rather than to a pipe: it is read
-        // while the machine still runs, and a pipe would have to be drained by
-        // somebody. The line itself is a socket a test can type on; with
-        // nobody connected, QEMU takes what the machine says as written, and
-        // the file has it all either way.
-        let tpm = described.tpm.as_ref().map(emulated);
+        let serial = match &shared.serial {
+            Serial::Socket { log, .. } | Serial::Logged { log } => log.clone(),
+        };
+        // Its start, a phase of the test's record for as long as the kit's
+        // own work of starting it lasts.
+        let _starting = crate::evidence::started(&serial, &shared.directory);
         let said = workspace.join("qemu.log");
-        let errors = std::fs::File::create(&said).expect("a writable workspace");
-        // QEMU started by its machine, as atomos test starts it: atomos-qemu
-        // alone names it and what it is told (roadmap M0.265).
-        let guest = shared
-            .started(crate::run::cleared_environment(), &errors)
-            .unwrap_or_else(|error| {
-                panic!(
-                    "QEMU starts, the effect stage checking that it is installed: {}{}",
-                    atomos_error::said(&error),
-                    said_last(&said)
-                )
-            });
-
-        // Connected once, for the machine's life, and read for it: a client
-        // that came and went to type a line left the line refusing what the
-        // machine said after it, file and all. Read and let go ([`drained`]),
-        // so that the machine never waits for room on it; the file is what
-        // is read.
-        let line = prepared.typed.as_ref().and_then(connected);
-        line.iter().for_each(drained);
-
-        // Connected for its life as well, where it is asked again, and read
-        // for it: the daemon reads nothing from a port with nobody on the
-        // other end, and waits to say a line while nobody reads it (Linux's
-        // virtio_console). What it says QEMU logs as it hands it on; the log
-        // is what is read ([`Self::answered`]).
-        let asked = prepared.testd.as_ref().and_then(connected);
-        asked.iter().for_each(drained);
-
+        let launched = launch::launch(
+            &shared,
+            crate::run::cleared_environment(),
+            &said,
+            &Timeout::Answer,
+        )
+        .unwrap_or_else(|error| {
+            panic!(
+                "the machine is launched, the effect stage checking that QEMU and swtpm are \
+                 installed: {}{}",
+                atomos_error::said(&error),
+                said_last(&said)
+            )
+        });
+        // Connected for its life where it has them, each read and let go: a
+        // client that came and went to type a line left the line refusing
+        // what the machine said after it, and the daemon reads nothing from
+        // a port with nobody on the other end. Where QEMU ended before --
+        // a port it was told to forward taken, say -- the first use says so.
+        let _ = launched.typed();
+        let _ = launched.asked();
         Self {
-            guest,
-            serial: prepared.serial,
+            launched,
             secure_boot: (firmware.verdict, firmware.variables.clone()),
-            errors: said,
-            line,
-            qmp: prepared.qmp,
-            asked,
-            answers: prepared.answers,
+            answers: shared.port(TESTD_PORT).and_then(|port| port.log.clone()),
             resets: Mutex::default(),
             picture: workspace.join("screen.ppm"),
-            tpm,
-            _directory: prepared.directory,
         }
+    }
+
+    /// Its serial line's log.
+    fn serial(&self) -> &Path {
+        self.launched.serial()
     }
 
     /// Pull the cable of its card `index` -- in the order its cards were
@@ -547,7 +517,7 @@ impl Machine {
     ///
     /// When QEMU cannot be asked, or the machine has no such card.
     pub fn cable(&self, index: usize, plugged: bool) -> Result<(), monitor::Error> {
-        monitor::cable(&self.qmp, &format!("card{index}"), plugged)
+        monitor::cable(self.launched.monitor(), &format!("card{index}"), plugged)
     }
 
     /// Plug `device` into a free port of its xHCI controller as `id`, as a
@@ -559,7 +529,7 @@ impl Machine {
     /// When QEMU cannot be asked, or refuses: a machine without the
     /// controller, none of its ports free, an `id` it has already.
     pub fn plug(&self, id: &str, device: monitor::UsbDevice<'_>) -> Result<(), monitor::Error> {
-        monitor::plug(&self.qmp, id, device)
+        monitor::plug(self.launched.monitor(), id, device)
     }
 
     /// A connection of the test's own to the machine's QMP, for the events
@@ -570,7 +540,7 @@ impl Machine {
     ///
     /// When QEMU cannot be asked.
     pub fn monitor(&self) -> Result<monitor::Qmp, monitor::Error> {
-        monitor::Qmp::connect(&self.qmp)
+        monitor::Qmp::connect(self.launched.monitor())
     }
 
     /// Press its reset button: started again at once, nothing shut down --
@@ -582,8 +552,8 @@ impl Machine {
     /// When QEMU cannot be asked.
     pub fn reset(&self) -> Result<(), monitor::Error> {
         self.declare_reset();
-        monitor::reset(&self.qmp)?;
-        crate::evidence::reset(&self.serial);
+        monitor::reset(self.launched.monitor())?;
+        crate::evidence::reset(self.serial());
         Ok(())
     }
 
@@ -593,7 +563,7 @@ impl Machine {
     ///
     /// When QEMU cannot be asked, or the machine has no screen.
     pub fn screen(&self) -> Result<crate::screen::Picture, crate::screen::Error> {
-        crate::screen::shown(&self.qmp, &self.picture)
+        crate::screen::shown(self.launched.monitor(), &self.picture)
     }
 
     /// `picture` kept among its files as `name`, beside the picture of its
@@ -621,7 +591,7 @@ impl Machine {
     ///
     /// When QEMU cannot be asked, or does not know a key.
     pub fn press(&self, keys: &[&str]) -> Result<(), crate::screen::Error> {
-        crate::screen::press(&self.qmp, keys)
+        crate::screen::press(self.launched.monitor(), keys)
     }
 
     /// Press the keys together and let them go, by where they are on the
@@ -631,28 +601,28 @@ impl Machine {
     ///
     /// When QEMU cannot be asked, or does not know a key.
     pub fn press_together(&self, keys: &[&str]) -> Result<(), crate::screen::Error> {
-        crate::screen::press_together(&self.qmp, keys)
+        crate::screen::press_together(self.launched.monitor(), keys)
     }
 
     /// Shut the machine down as its power button does, and wait until it has
-    /// stopped: what a test that looks at its disk afterwards needs, the
-    /// guest's filesystems committed and unmounted rather than cut off.
-    /// Declared first ([`Self::declare_reset`]): the daemon stopped on the
-    /// way down may be stopped within a record's write.
+    /// stopped, at the most `patience` of QEMU's own time: what a test that
+    /// looks at its disk afterwards needs, the guest's filesystems committed
+    /// and unmounted rather than cut off. Declared first
+    /// ([`Self::declare_reset`]): the daemon stopped on the way down may be
+    /// stopped within a record's write.
     ///
     /// # Errors
     ///
     /// When QEMU cannot be asked, or the machine has not stopped in time.
-    pub fn power_off(&mut self, patience: Duration) -> Result<String, Unstopped> {
+    pub fn power_off(&mut self, patience: impl Patience + Copy) -> Result<String, Unstopped> {
         self.declare_reset();
-        let _shutting_down = crate::evidence::shutting_down(&self.serial);
-        monitor::power_button(&self.qmp)?;
-        let said = self.ended_within(patience);
-        match self.guest.ended() {
-            Ok(Some(_)) => Ok(said),
-            _ => Err(Unstopped::Running {
-                patience,
-                qemu: said_last(&self.errors),
+        let _shutting_down = crate::evidence::shutting_down(self.serial());
+        monitor::power_button(self.launched.monitor())?;
+        match self.ended_within(&patience) {
+            Unsaid::Ended(_) => Ok(self.said()),
+            unsaid => Err(Unstopped::Running {
+                cut: unsaid.into(),
+                qemu: said_last(self.launched.log()),
             }),
         }
     }
@@ -665,23 +635,20 @@ impl Machine {
     /// If the serial line cannot be reached: the machine is not running, or
     /// QEMU ended before it opened it.
     pub fn type_line(&self, line: &str) {
-        use std::io::Write as _;
-        let Some(mut serial) = self.line.as_ref() else {
+        if let Err(error) = self.launched.type_at(&format!("{line}\r")) {
             panic!(
-                "QEMU ended before it opened the serial line{}",
-                said_last(&self.errors)
+                "the line is typed: {}{}",
+                atomos_error::said(&error),
+                said_last(self.launched.log())
             );
-        };
-        serial
-            .write_all(format!("{line}\r").as_bytes())
-            .expect("the line is typed");
+        }
     }
 
     /// QEMU's process: whose sockets the ports it forwards to the guest
     /// are, which `listening::started` proves its own.
     #[must_use]
     pub fn pid(&self) -> u32 {
-        self.guest.pid()
+        self.launched.pid()
     }
 
     /// Everything the machine has said on its serial line so far: its
@@ -702,15 +669,13 @@ impl Machine {
     /// decisions it breaks.
     #[must_use]
     pub fn said(&self) -> String {
-        let said = heard(&self.serial);
-        let (expected, variables) = &self.secure_boot;
-        if let Some(breach) = verdict::breach(*expected, &said) {
-            panic!("{}", verdict::refusal(*expected, breach, variables));
-        }
+        let said = self.launched.said();
+        self.held_to_its_verdict(&said);
         said
     }
 
-    /// Wait until the machine has stopped itself, and return what it said.
+    /// Wait until the machine has stopped itself -- QEMU ended -- or halted,
+    /// at the most `patience`, and return what it said.
     ///
     /// For a guest that powers off when it is done. One that does not — a
     /// machine sitting at a login prompt, or at a rescue shell — never will,
@@ -719,34 +684,19 @@ impl Machine {
     /// Returns what was said either way, because a machine that did not stop
     /// is something the caller has to be able to show.
     #[must_use]
-    pub fn finished(&mut self, patience: Duration) -> String {
-        let _waiting = crate::evidence::waiting(&self.serial);
-        self.ended_within(patience)
+    pub fn finished(&mut self, patience: impl Patience + Copy) -> String {
+        let _waiting = crate::evidence::waiting(self.serial());
+        let _ended = self.ended_within(&patience);
+        self.said()
     }
 
-    /// [`Self::finished`], heard by the test's record as it ends.
-    fn ended_within(&mut self, patience: Duration) -> String {
-        // QEMU's end waited for on its pidfd a slice at a time, until the
-        // patience is spent; between the slices what it said is heard by
-        // the test's record, so that a phase it says it reached -- a
-        // restart, the test daemon's first line -- is dated near when it
-        // said so, not at the wait's end.
-        let deadline = Instant::now() + patience;
-        loop {
-            let left = deadline.saturating_duration_since(Instant::now());
-            let ended = crate::processes::ended_within(self.guest.pid(), left.min(HEARD_EVERY))
-                .unwrap_or(true);
-            crate::evidence::heard(&self.serial);
-            if ended || left.is_zero() {
-                break;
-            }
-        }
-        if matches!(self.guest.ended(), Ok(Some(_)) | Err(_)) {
-            // Its TPM with it, so that the next machine of the same
-            // workspace finds the TPM's state unlocked.
-            self.tpm.iter_mut().for_each(stopped);
-        }
-        self.said()
+    /// The wait under [`Self::finished`] and [`Self::power_off`], heard by
+    /// the test's record as it ends: how it ended, QEMU's end or not.
+    fn ended_within(&self, patience: &dyn Patience) -> Unsaid {
+        let (Err(unsaid), _) = self.watched(patience, &[], Looked::AtLines, |_, _| {
+            Look::<Infallible>::Continue(None)
+        });
+        unsaid
     }
 
     /// Wait until the machine has said any one of these, and return what it
@@ -762,12 +712,12 @@ impl Machine {
     /// Where it said none of them by the end of the wait ([`Unheard`]).
     #[must_use]
     #[track_caller]
-    pub fn until_any(&self, markers: &[&str], patience: Duration) -> String {
-        match self.heard_until(patience, |heard| {
+    pub fn until_any(&self, markers: &[&str], patience: impl Patience + Copy) -> String {
+        match self.heard_until(&patience, |log| {
             markers
                 .iter()
-                .any(|marker| heard.lines().contains(marker))
-                .then(|| whole_lines(&heard.text()).to_owned())
+                .any(|marker| log.words().contains(marker))
+                .then(|| log.lines().into_owned())
         }) {
             Ok(said) => said,
             Err(unheard) => panic!("{}", unheard.told(&format!("any of {markers:?}"))),
@@ -786,29 +736,32 @@ impl Machine {
     /// halted.
     #[must_use]
     #[track_caller]
-    pub fn until_asked(&self, prompt: &str, or_any: &[&str], patience: Duration) -> String {
-        let _waiting = crate::evidence::waiting(&self.serial);
-        // Watched before it is read, as every wait here is. The open end,
-        // where the prompt is, is looked at at every write; the whole lines
-        // only once one has ended; and all of it once more after the last
-        // wake, QEMU's end or the patience's.
-        let mut growth = self.watched();
-        let mut heard = Heard::of(&self.serial);
-        let deadline = Instant::now() + patience;
-        let (mut ended, mut last) = (true, false);
-        loop {
-            crate::evidence::heard(&self.serial);
-            self.held_to_its_verdict(&heard);
-            let asked = plain(&heard.open_end(prompt.len())).ends_with(prompt);
-            if asked || (ended && or_any.iter().any(|marker| heard.lines().contains(marker))) {
-                return heard.text().into_owned();
+    pub fn until_asked(
+        &self,
+        prompt: &str,
+        or_any: &[&str],
+        patience: impl Patience + Copy,
+    ) -> String {
+        let _waiting = crate::evidence::waiting(self.serial());
+        // The open end, where the prompt is, is looked at at every write;
+        // the whole lines only once one has ended.
+        let mut looked = None;
+        let (watched, log) = self.watched(&patience, &[], Looked::AtWrites, |log, _| {
+            let asked = plain(&log.open_end(prompt.len())).ends_with(prompt);
+            let ended = looked != Some(log.whole());
+            looked = Some(log.whole());
+            if asked || (ended && or_any.iter().any(|marker| log.words().contains(marker))) {
+                Look::Break(())
+            } else {
+                Look::Continue(None)
             }
-            if last || (ended && heard.lines().contains(HALTED)) {
+        });
+        match watched {
+            Ok(()) => log.text().into_owned(),
+            Err(unsaid) => {
                 let awaited = format!("the prompt {prompt:?}, or any of {or_any:?}");
-                panic!("{}", self.unheard(&heard, patience).told(&awaited));
+                panic!("{}", unheard(unsaid, &log).told(&awaited))
             }
-            last = !growth.awaited(deadline);
-            ended = heard.read() || last;
         }
     }
 
@@ -828,18 +781,18 @@ impl Machine {
     /// its end, and could pass on it.
     #[must_use]
     #[track_caller]
-    pub fn until(&self, markers: &[&str], patience: Duration) -> String {
+    pub fn until(&self, markers: &[&str], patience: impl Patience + Copy) -> String {
         // The panic in the body, not in a closure, which would say the
         // kit's line rather than the caller's.
-        match self.heard_until(patience, |heard| {
+        match self.heard_until(&patience, |log| {
             markers
                 .iter()
-                .all(|marker| heard.lines().contains(marker))
-                .then(|| whole_lines(&heard.text()).to_owned())
+                .all(|marker| log.words().contains(marker))
+                .then(|| log.lines().into_owned())
         }) {
             Ok(said) => said,
             Err(unheard) => {
-                let words = plain(whole_lines(&unheard.said));
+                let words = plain(launch::whole_lines(&unheard.said));
                 let unsaid: Vec<&str> = markers
                     .iter()
                     .copied()
@@ -864,7 +817,7 @@ impl Machine {
     pub fn waiting_for(
         &self,
         awaited: &str,
-        patience: Duration,
+        patience: impl Patience + Copy,
         enough: impl Fn(&str) -> bool,
     ) -> String {
         match self.try_waiting_for(patience, enough) {
@@ -889,59 +842,30 @@ impl Machine {
     /// hangs stopped.
     pub fn try_waiting_for(
         &self,
-        patience: Duration,
+        patience: impl Patience + Copy,
         enough: impl Fn(&str) -> bool,
     ) -> Result<String, Unheard> {
-        self.heard_until(patience, |heard| {
-            let said = heard.text();
-            let whole = whole_lines(&said);
-            enough(whole).then(|| whole.to_owned())
+        self.heard_until(&patience, |log| {
+            let whole = log.lines();
+            enough(&whole).then(|| whole.into_owned())
         })
     }
 
     /// The wait under [`Self::until`] and [`Self::try_waiting_for`]: `found`
-    /// asked of what the machine said each time a line ended -- its whole
-    /// lines as said, or as words ([`Heard::lines`]) -- until it answers, or
-    /// the wait ends without it.
-    ///
-    /// Watched before it is read: a write between a look and the wait wakes
-    /// it all the same, and QEMU's end wakes it for a last look at all it
-    /// said before it ended, after which nothing more is coming. Each look
-    /// reads only what QEMU appended since the last, and only a line ended
-    /// changes the whole lines looked at: a wake that brought part of a line
-    /// is read and waited past.
+    /// asked of what the machine said at the first look and each time a
+    /// line ended -- its whole lines as said, or as words
+    /// ([`atomos_qemu::serial::Log::words`]) -- until it answers, or the
+    /// wait ends without it.
     fn heard_until(
         &self,
-        patience: Duration,
-        found: impl Fn(&Heard) -> Option<String>,
+        patience: &dyn Patience,
+        mut found: impl FnMut(&Log) -> Option<String>,
     ) -> Result<String, Unheard> {
-        let _waiting = crate::evidence::waiting(&self.serial);
-        let mut growth = self.watched();
-        let mut heard = Heard::of(&self.serial);
-        let deadline = Instant::now() + patience;
-        let mut last = false;
-        loop {
-            crate::evidence::heard(&self.serial);
-            self.held_to_its_verdict(&heard);
-            if let Some(found) = found(&heard) {
-                return Ok(found);
-            }
-            if last || heard.lines().contains(HALTED) {
-                return Err(self.unheard(&heard, patience));
-            }
-            last = !heard.line_ended(|deadline| growth.awaited(deadline), deadline);
-        }
-    }
-
-    /// How a wait that `heard` the machine, of `patience`, ended without what
-    /// it waited for, and all it said: asked after its last look, made after
-    /// QEMU's end, the machine's halt or the patience's.
-    fn unheard(&self, heard: &Heard, patience: Duration) -> Unheard {
-        let ended = crate::processes::ended_within(self.pid(), Duration::ZERO) == Ok(true);
-        Unheard {
-            cut: cut(ended, heard.lines(), patience),
-            said: heard.text().into_owned(),
-        }
+        let _waiting = crate::evidence::waiting(self.serial());
+        let (watched, log) = self.watched(patience, &[], Looked::AtLines, |log, _| {
+            found(log).map_or(Look::Continue(None), Look::Break)
+        });
+        watched.map_err(|unsaid| unheard(unsaid, &log))
     }
 
     /// Wait until the machine has said `text` `times` times, escape
@@ -955,7 +879,7 @@ impl Machine {
     /// QEMU ended, or the machine halted.
     #[must_use]
     #[track_caller]
-    pub fn until_said(&self, text: &str, times: usize, patience: Duration) -> String {
+    pub fn until_said(&self, text: &str, times: usize, patience: impl Patience + Copy) -> String {
         match self.try_until_said(text, times, patience) {
             Ok(said) => said,
             Err(unheard) => panic!("{}", unheard.told(&format!("{text:?} {times} times"))),
@@ -978,100 +902,157 @@ impl Machine {
         &self,
         text: &str,
         times: usize,
-        patience: Duration,
+        patience: impl Patience + Copy,
     ) -> Result<String, Unheard> {
-        let _waiting = crate::evidence::waiting(&self.serial);
-        let mut growth = self.watched();
-        let mut heard = Heard::of(&self.serial);
-        let deadline = Instant::now() + patience;
+        let _waiting = crate::evidence::waiting(self.serial());
         let wanted = text.as_bytes().last().copied();
-        let mut last = false;
-        loop {
-            crate::evidence::heard(&self.serial);
-            self.held_to_its_verdict(&heard);
-            let counted = heard.lines().matches(text).count()
-                + plain(&heard.open_line()).matches(text).count();
-            if counted >= times {
-                return Ok(plain(&heard.text()));
+        let mut read = None;
+        let (watched, log) = self.watched(&patience, &[], Looked::AtWrites, |log, woken| {
+            let brought = read.is_none_or(|read| {
+                woken != Some(Ending::Grew)
+                    || wanted.is_none_or(|wanted| log.appended(read).contains(&wanted))
+            });
+            read = Some(log.len());
+            let counted = || {
+                log.words().matches(text).count() + plain(&log.open_line()).matches(text).count()
+            };
+            if brought && counted() >= times {
+                Look::Break(())
+            } else {
+                Look::Continue(None)
             }
-            if last || heard.lines().contains(HALTED) {
-                return Err(self.unheard(&heard, patience));
-            }
-            loop {
-                if !growth.awaited(deadline) {
-                    heard.read();
-                    last = true;
-                    break;
-                }
-                let before = heard.len();
-                heard.read();
-                if wanted.is_none_or(|wanted| heard.appended(before).contains(&wanted)) {
-                    break;
-                }
-            }
-        }
+        });
+        watched
+            .map(|()| plain(&log.text()))
+            .map_err(|unsaid| unheard(unsaid, &log))
     }
 
-    /// Its serial line's log, watched from now: each wait for more ends as
-    /// QEMU writes to it, or as QEMU ends ([`crate::watched::Growth`]) --
-    /// for a wait of a test's own on what the machine says, made before its
-    /// first look.
-    #[must_use]
-    pub fn watched(&self) -> crate::watched::Growth {
-        crate::watched::Growth::watched(&self.serial, Some(self.pid()))
+    /// Watch what the machine says for what no other wait here asks
+    /// ([`launch::Launched::watch`]): `look` asked of its serial line at
+    /// the first look, each time a line of it has ended and by the moment
+    /// it last said it is to look again by, until it finds what it looks
+    /// for, QEMU ends, the machine halts or `patience` is spent. The test's
+    /// record hears the machine meanwhile, and every look holds what it
+    /// said to its Secure Boot ([`Self::said`]).
+    ///
+    /// # Errors
+    ///
+    /// [`Unheard`] where the wait ends without it.
+    ///
+    /// # Panics
+    ///
+    /// As [`Self::said`]; or its serial line cannot be read.
+    pub fn watch<B>(
+        &self,
+        patience: impl Patience + Copy,
+        mut look: impl FnMut(&Log) -> Look<B>,
+    ) -> Result<B, Unheard> {
+        let _waiting = crate::evidence::waiting(self.serial());
+        let (watched, log) = self.watched(&patience, &[], Looked::AtLines, |log, _| look(log));
+        watched.map_err(|unsaid| unheard(unsaid, &log))
+    }
+
+    /// The one watch of the machine ([`launch::Launched::watch`]), its
+    /// serial line followed from now: `look` asked as `looked` says, and
+    /// at every wake that was no write -- QEMU's end, a word of one of
+    /// `told`, the moment `look` asked for -- the test's record hearing the
+    /// machine and what it said held to its Secure Boot each time a line
+    /// of it has ended. How it ended, and the log, which holds all it said.
+    ///
+    /// # Panics
+    ///
+    /// As [`Self::said`]; or its serial line cannot be read.
+    fn watched<B>(
+        &self,
+        patience: &dyn Patience,
+        told: &[BorrowedFd<'_>],
+        looked: Looked,
+        mut look: impl FnMut(&Log, Option<Ending>) -> Look<B>,
+    ) -> (Result<B, Unsaid>, Log) {
+        fn refused(error: &launch::Error) -> ! {
+            panic!(
+                "the machine's serial line watched: {}",
+                atomos_error::said(error)
+            )
+        }
+        let mut log = self
+            .launched
+            .followed()
+            .unwrap_or_else(|error| refused(&error));
+        let (mut whole, mut due) = (None, None);
+        let watched = self
+            .launched
+            .watch(&mut log, patience, told, |log, woken| {
+                let ended = whole != Some(log.whole());
+                if ended {
+                    whole = Some(log.whole());
+                    crate::evidence::heard(self.serial());
+                    self.held_to_its_verdict(&log.text());
+                }
+                let passed = due.is_some_and(|due| Instant::now() >= due);
+                if ended || passed || looked == Looked::AtWrites || woken != Some(Ending::Grew) {
+                    let looked = look(log, woken);
+                    if let Look::Continue(next) = looked {
+                        due = next;
+                    }
+                    return Ok::<_, launch::Error>(looked);
+                }
+                // A line still being written: looked past, the moment the
+                // look last asked for kept.
+                Ok(Look::Continue(due))
+            })
+            .unwrap_or_else(|error| refused(&error));
+        (watched, log)
     }
 
     /// Holds what the machine said so far to the Secure Boot its firmware's
     /// store gives, as [`Self::said`] does at every reading of it: a wait
-    /// that reads the serial line itself asks it at every look.
+    /// asks it each time a line has ended.
     ///
     /// # Panics
     ///
     /// As [`Self::said`].
-    fn held_to_its_verdict(&self, heard: &Heard) {
+    fn held_to_its_verdict(&self, said: &str) {
         let (expected, variables) = &self.secure_boot;
-        if let Some(breach) = verdict::breach(*expected, &heard.text()) {
+        if let Some(breach) = verdict::breach(*expected, said) {
             panic!("{}", verdict::refusal(*expected, breach, variables));
         }
     }
 }
 
-/// How often a wait for a machine's end hears what it said, for the
-/// test's record: the grain its phases are dated by.
-const HEARD_EVERY: Duration = Duration::from_millis(200);
+/// When a wait of the machine's asks what it said: each time a line has
+/// ended, or at every write -- for what is on the line it leaves open.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Looked {
+    /// At the first look and each time a line has ended.
+    AtLines,
+    /// At every write.
+    AtWrites,
+}
 
-/// How many of QEMU's last lines a failure quotes.
-const QUOTED: usize = 20;
+/// How a wait that read the machine by `log` ended without what it waited
+/// for, `unsaid`, and all it said.
+fn unheard(unsaid: Unsaid, log: &Log) -> Unheard {
+    Unheard {
+        cut: unsaid.into(),
+        said: log.text().into_owned(),
+    }
+}
 
 /// What QEMU said last on its standard error, at `errors`, as a failure
-/// quotes it after its own words: its last [`QUOTED`] lines, or that it
-/// said nothing.
+/// quotes it after its own words ([`launch::said_last`]) -- or that it said
+/// nothing there.
 fn said_last(errors: &Path) -> String {
-    let said = std::fs::read_to_string(errors).unwrap_or_default();
-    let lines: Vec<&str> = said.lines().collect();
-    if lines.is_empty() {
-        return format!("\nQEMU said nothing in {}", errors.display());
+    let said = std::fs::read(errors).unwrap_or_default();
+    let last = launch::said_last(
+        &String::from_utf8_lossy(&said),
+        &format!("QEMU said last, in {}", errors.display()),
+    );
+    if last.is_empty() {
+        format!("\nQEMU said nothing in {}", errors.display())
+    } else {
+        last
     }
-    format!(
-        "\nQEMU said last, in {}:\n{}",
-        errors.display(),
-        lines[lines.len().saturating_sub(QUOTED)..].join("\n")
-    )
-}
-
-impl Drop for Machine {
-    fn drop(&mut self) {
-        // Including through a panic in an assertion: a guest left running
-        // holds a gigabyte of somebody's memory until they notice.
-        self.guest.stopped();
-        self.tpm.iter_mut().for_each(stopped);
-    }
-}
-
-/// `child` killed, and waited for: gone, whatever it was doing.
-fn stopped(child: &mut Child) {
-    let _ = child.kill();
-    let _ = child.wait();
 }
 
 /// Wait for `program` to listen on its socket at `socket`, for at most
@@ -1098,57 +1079,21 @@ fn socket_opened(program: &str, socket: &Path, patience: Duration) {
 
 /// The TPM of the machine of `workspace`, manufactured as a PC's is
 /// ([`atomos_qemu::tpm`]) the first time and kept there, as the machine's
-/// disk is, for its next start: told as `atomos test` tells its machines'
-/// ([`Tpm`]), by the workspace's own manufacturer. What its manufacture
-/// says goes to its log.
+/// disk is, for its next start: manufactured by the one launch's
+/// manufacture ([`launch::manufactured`], [`Life::Kept`]), by the
+/// workspace's own manufacturer, within an answer's patience of its own
+/// time. What its manufacture says goes to its log.
 ///
 /// # Panics
 ///
 /// Where the workspace is not writable, or `swtpm_setup` does not start, or
-/// does not manufacture it within an answer's patience.
+/// does not manufacture it within its patience: with what it said.
 #[must_use]
 pub fn manufactured(workspace: &Path) -> Tpm {
     let tpm = Tpm::named(workspace, "tpm").expect("a name of the TPM's own");
-    manufacture(&tpm);
+    launch::manufactured(&tpm, Life::Kept, &Timeout::Answer)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     tpm
-}
-
-/// `tpm` manufactured, as [`manufactured`] says.
-fn manufacture(tpm: &Tpm) {
-    tpm.readied().expect("a writable workspace");
-    let setup = crate::run::cleared(SWTPM_SETUP)
-        .args(tpm.manufacture())
-        .current_dir(tpm.directory())
-        .envs(MANUFACTURING_ENVIRONMENT)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(logged(tpm))
-        .spawn()
-        .expect(
-            "swtpm_setup, which manufactures every machine's TPM, starts: ci/host-setup.sh \
-             installs swtpm-tools",
-        );
-    let status = waited(setup, crate::timeout::Timeout::Answer.duration());
-    assert!(
-        status.is_some_and(|status| status.success()),
-        "swtpm_setup did not manufacture {} ({status:?}, none where it did not end in time):\n{}",
-        tpm.state().display(),
-        std::fs::read_to_string(tpm.log()).unwrap_or_default()
-    );
-}
-
-/// How `program` ended, waited for at most `patience` of its own time
-/// ([`crate::run::ended`]): nothing where it did not end by then, and it is
-/// stopped.
-fn waited(mut program: Child, patience: Duration) -> Option<std::process::ExitStatus> {
-    let ended = crate::run::ended_within(&program, patience);
-    if !matches!(ended, Ok(Ok(()))) {
-        // Reaped before a wait that failed is said.
-        stopped(&mut program);
-        let _overrun = ended.expect("waited for");
-        return None;
-    }
-    Some(program.wait().expect("its status"))
 }
 
 /// The log of `tpm`, open to be added to.
@@ -1158,27 +1103,6 @@ fn logged(tpm: &Tpm) -> std::fs::File {
         .append(true)
         .open(tpm.log())
         .expect("a writable workspace")
-}
-
-/// `tpm`, a machine's own: manufactured the first time ([`manufactured`])
-/// and kept there, as the machine's disk is, for its next start, and
-/// `swtpm` started on it, on the socket bound for it. What it says goes to
-/// its log, not to the test's output. It ends with the connection, and is
-/// killed with the machine where it did not.
-fn emulated(tpm: &Tpm) -> Child {
-    manufacture(tpm);
-    let listening = tpm.listening().expect("a writable workspace");
-    crate::run::cleared(SWTPM)
-        .args(tpm.emulator())
-        .current_dir(tpm.directory())
-        .stdin(Stdio::from(std::os::fd::OwnedFd::from(listening)))
-        .stdout(Stdio::null())
-        .stderr(logged(tpm))
-        .spawn()
-        .expect(
-            "swtpm, every machine's TPM (decision 0063), starts: ci/host-setup.sh installs it, \
-             and the mechanism, coverage and effect stages run what starts it",
-        )
 }
 
 /// A TPM served to tools rather than to a machine ([`Tpm::served`]):
@@ -1234,23 +1158,6 @@ impl Drop for Served {
         let _ = self.process.kill();
         let _ = self.process.wait();
     }
-}
-
-/// What the serial line has carried so far, as text.
-///
-/// Lossy rather than strict: a boot writes whatever a driver or a program
-/// sends to the console, and one byte that is not UTF-8 would otherwise turn
-/// the whole log into nothing -- a wait that times out holding an empty log.
-fn heard(serial: &Path) -> String {
-    String::from_utf8_lossy(&std::fs::read(serial).unwrap_or_default()).into_owned()
-}
-
-/// What was said up to the end of its last whole line. A line reaches the
-/// serial log in more than one write, and a marker found in the first is a
-/// line read before its end: the summary of 72 claims answered was once read
-/// as `TESTD summary 72`, and as no claim answered at all.
-fn whole_lines(said: &str) -> &str {
-    &said[..said.rfind('\n').map_or(0, |end| end + 1)]
 }
 
 /// The directory of the test that calls it, emptied first.
@@ -1309,100 +1216,6 @@ pub fn workspace() -> Workspace {
     let said = |unkept| panic!("{}", atomos_error::said(&unkept));
     crate::evidence::begin(test.name().unwrap_or_default(), &workspace).unwrap_or_else(said);
     workspace
-}
-
-/// What a machine is started with: its serial line's log, and the sockets
-/// this process reaches -- the serial line typed at and the line to its
-/// daemon, where it has them, and QMP -- each with its address through the
-/// description's directory, held open; each socket an earlier machine left
-/// taken away. Found before anything is started, so that a description QEMU
-/// cannot be told, or a socket with no address, fails the test with no QEMU
-/// or swtpm left running.
-#[derive(Debug)]
-struct Prepared {
-    serial: PathBuf,
-    typed: Option<(PathBuf, PathBuf)>,
-    testd: Option<(PathBuf, PathBuf)>,
-    /// The log QEMU keeps of what the daemon says on its line.
-    answers: Option<PathBuf>,
-    qmp: PathBuf,
-    directory: Directory,
-    /// Its start, a phase of the test's record ([`crate::evidence`]) for
-    /// as long as the harness's own work of starting it lasts: what is
-    /// left of this when the rest is taken into the machine.
-    _starting: crate::evidence::Marked,
-}
-
-/// [`Prepared`], of `described`.
-///
-/// # Panics
-///
-/// Where it cannot be told to QEMU, its directory cannot be opened, or a
-/// socket has no address.
-fn prepared(described: &machine::Machine) -> Prepared {
-    described.arguments().unwrap_or_else(|error| {
-        panic!(
-            "the machine cannot be told to QEMU: {}",
-            atomos_error::said(&error)
-        )
-    });
-    let directory = Directory::open(&described.directory).unwrap_or_else(|error| {
-        panic!(
-            "{}, the machine's directory: {}",
-            described.directory.display(),
-            atomos_error::said(&error)
-        )
-    });
-    let addressed = |socket: &PathBuf| {
-        let _ = std::fs::remove_file(socket);
-        let address = directory
-            .address(socket)
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        (socket.clone(), address)
-    };
-    let (serial, typed) = match &described.serial {
-        Serial::Socket {
-            socket,
-            log,
-            listens: true,
-        } => (log.clone(), Some(addressed(socket))),
-        Serial::Socket { log, .. } | Serial::Logged { log } => (log.clone(), None),
-    };
-    let testd = described
-        .port(TESTD_PORT)
-        .map(|port| addressed(&port.socket));
-    let answers = described.port(TESTD_PORT).and_then(|port| port.log.clone());
-    let (_, qmp) = addressed(&described.monitor);
-    let starting = crate::evidence::started(&serial, &described.directory);
-    Prepared {
-        serial,
-        typed,
-        testd,
-        answers,
-        qmp,
-        directory,
-        _starting: starting,
-    }
-}
-
-/// The serial line's socket, connected at its address: QEMU was handed it
-/// listening ([`atomos_qemu::machine::Machine::started`]), so it is
-/// connected at once while QEMU holds it. None where it is refused: QEMU
-/// let it go, as it does when it ends.
-fn connected((_, address): &(PathBuf, PathBuf)) -> Option<std::os::unix::net::UnixStream> {
-    std::os::unix::net::UnixStream::connect(address).ok()
-}
-
-/// `line` read on a thread of its own for as long as it carries anything,
-/// and what it carries let go: the machine's end of it never waits for room
-/// on it, and QEMU logs what it hands on, which is what is read.
-fn drained(line: &std::os::unix::net::UnixStream) {
-    let mut reading = line
-        .try_clone()
-        .expect("a machine's line can be read and written at once");
-    std::thread::spawn(move || {
-        let _ = std::io::copy(&mut reading, &mut std::io::sink());
-    });
 }
 
 #[cfg(test)]

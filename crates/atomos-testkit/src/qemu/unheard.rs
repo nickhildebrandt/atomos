@@ -1,32 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! How a wait for what a machine says ends without it: QEMU ended, the
-//! machine halted, or the wait's patience was spent -- and what a test
-//! that waited fails saying.
+//! machine halted, or the wait's patience was spent
+//! ([`atomos_qemu::launch::Unsaid`]) -- and what a test that waited fails
+//! saying.
 
-use std::time::Duration;
-
-use super::plain;
-
-/// What Linux says last when the machine halts rather than powers off --
-/// `systemctl halt`, or a unit's `FailureAction=halt` -- after which nothing
-/// more is said.
-pub(super) const HALTED: &str = "reboot: System halted";
-
-/// How a wait for the serial line ended without what it waited for, asked
-/// once it has: QEMU `ended`, after which nothing more is said; the machine
-/// halted -- `whole`, its whole lines, hold [`HALTED`] -- which says
-/// nothing more while QEMU goes on running it, its kernel's last line an
-/// end as QEMU's own is; and otherwise its `patience` was spent.
-pub(super) fn cut(ended: bool, whole: &str, patience: Duration) -> Cut {
-    if ended {
-        Cut::Ended
-    } else if whole.contains(HALTED) {
-        Cut::Halted
-    } else {
-        Cut::Patience(patience)
-    }
-}
+use atomos_qemu::serial::plain;
 
 /// How many of a machine's last lines a wait that ended without its own
 /// shows: where the boot stood when it was given up on, enough to see
@@ -34,15 +13,39 @@ pub(super) fn cut(ended: bool, whole: &str, patience: Duration) -> Cut {
 const LAST_LINES: usize = 40;
 
 /// How a wait for a machine's serial line ended without what it waited for.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Cut {
-    /// Its patience was spent.
-    Patience(Duration),
+    /// Its patience was spent: how, in the measure it was given in
+    /// ([`atomos_qemu::launch::Spent`]).
+    Patience(String),
     /// QEMU ended, and nothing more was coming.
     Ended,
     /// The machine halted, `reboot: System halted`, and nothing more was
     /// coming.
     Halted,
+}
+
+impl Cut {
+    /// How the wait ended, as a failure says it after what it waited for.
+    #[must_use]
+    pub fn said(&self) -> String {
+        match self {
+            Self::Patience(spent) => format!("within its patience ({spent})"),
+            Self::Ended => "before QEMU ended".to_owned(),
+            Self::Halted => "before it halted".to_owned(),
+        }
+    }
+}
+
+impl From<atomos_qemu::launch::Unsaid> for Cut {
+    /// How a watch of the machine ended without what it looked for.
+    fn from(unsaid: atomos_qemu::launch::Unsaid) -> Self {
+        match unsaid {
+            atomos_qemu::launch::Unsaid::Ended(_) => Self::Ended,
+            atomos_qemu::launch::Unsaid::Halted => Self::Halted,
+            atomos_qemu::launch::Unsaid::Spent(spent) => Self::Patience(spent.to_string()),
+        }
+    }
 }
 
 /// A wait for a machine's serial line that ended without what it waited
@@ -63,11 +66,7 @@ impl Unheard {
     /// where its boot stood.
     #[must_use]
     pub fn told(&self, awaited: &str) -> String {
-        let ended = match self.cut {
-            Cut::Patience(patience) => format!("within {patience:?}"),
-            Cut::Ended => "before QEMU ended".to_owned(),
-            Cut::Halted => "before it halted".to_owned(),
-        };
+        let ended = self.cut.said();
         let plain = plain(&self.said);
         let lines: Vec<&str> = plain.lines().collect();
         let last = &lines[lines.len().saturating_sub(LAST_LINES)..];

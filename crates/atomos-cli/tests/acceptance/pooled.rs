@@ -10,11 +10,11 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use atomos_qemu::launch::Wall;
 use atomos_qemu::machine;
+use atomos_qemu::serial::plain;
 use atomos_testkit::followed::Followed;
-use atomos_testkit::qemu::{
-    Machine, asked, booted_from, card, credential, described, enclosing, plain,
-};
+use atomos_testkit::qemu::{Machine, asked, booted_from, card, credential, described, enclosing};
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::{
@@ -206,7 +206,7 @@ const RESTARTING: &str = "reboot: Restarting system";
 pub(crate) fn kept_as_its_own_after_a_reboot_asked_while_it_is_created(at: &Path) {
     let own = pooled_built(at);
     let (machine, _) = pooled_started(at, at, &own, ORDINARY, None);
-    let creating = plain(&machine.until(&[CREATING], Timeout::Boot.duration()));
+    let creating = plain(&machine.until(&[CREATING], Timeout::Boot));
     assert!(
         creating.contains(CREATING),
         "the first start did not create its pool:\n{}",
@@ -215,7 +215,7 @@ pub(crate) fn kept_as_its_own_after_a_reboot_asked_while_it_is_created(at: &Path
     machine
         .press_together(&["ctrl", "alt", "delete"])
         .unwrap_or_else(|why| panic!("Ctrl-Alt-Del: {why}"));
-    let said = plain(&machine.until(&[RESTARTING], Timeout::Boot.duration() * 2));
+    let said = plain(&machine.until(&[RESTARTING], Wall(Timeout::Boot.duration() * 2)));
     assert!(
         said.contains(RESTARTING),
         "the reboot asked was not done:\n{}",
@@ -781,7 +781,7 @@ pub(crate) fn openzfs_defects_measured(at: &Path) {
         };
         let console = machine.waiting_for(
             &format!("the load {label}'s end or a defect's line"),
-            patience,
+            Wall(patience),
             ended_by,
         );
         let own = console.get(since..).unwrap_or_default();
@@ -902,7 +902,7 @@ pub(crate) fn reads_and_frees_what_was_cloned_before_cloning_was_off(at: &Path) 
     machine
         .press_together(&["ctrl", "alt", "delete"])
         .unwrap_or_else(|why| panic!("Ctrl-Alt-Del: {why}"));
-    let again = machine.waiting_for("a restart", Timeout::Boot.duration() * 2, |said| {
+    let again = machine.waiting_for("a restart", Wall(Timeout::Boot.duration() * 2), |said| {
         said.get(since..)
             .is_some_and(|own| own.contains(RESTARTING))
     });

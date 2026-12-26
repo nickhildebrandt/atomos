@@ -23,7 +23,8 @@
 use std::path::{Path, PathBuf};
 
 use atomos_qemu::machine::{self, Display};
-use atomos_testkit::qemu::{Machine, NETWORK_CARD, asked, booted_from, card, described, plain};
+use atomos_qemu::serial::plain;
+use atomos_testkit::qemu::{Machine, NETWORK_CARD, asked, booted_from, card, described};
 use atomos_testkit::served::Served;
 use atomos_testkit::timeout::Timeout;
 
@@ -119,10 +120,7 @@ pub(crate) fn a_kiosk_to_log_in_to(at: &Path) -> Kiosk {
         )
     });
     reported_at(&machine, 0, Timeout::Boot.duration());
-    let said = plain(&machine.until(
-        &["Reached target multi-user.target"],
-        Timeout::Boot.duration(),
-    ));
+    let said = plain(&machine.until(&["Reached target multi-user.target"], Timeout::Boot));
     it_handed_over(&said);
 
     let kiosk = Kiosk {

@@ -6,7 +6,8 @@
 //! guest carries for it, and the boot that finds the slot on it.
 
 use atomos_qemu::machine::{self, Bus};
-use atomos_testkit::qemu::{Machine, booted_from, described, plain, workspace};
+use atomos_qemu::serial::plain;
+use atomos_testkit::qemu::{Machine, booted_from, described, workspace};
 use atomos_testkit::timeout::Timeout;
 
 use super::drivers::initramfs_modules;
@@ -93,7 +94,7 @@ fn atomos_init_finds_its_slot_on_a_usb_stick_as_soon_as_the_kernel_announces_its
             ..described(&at)
         },
     );
-    let said = plain(&machine.finished(Timeout::Boot.duration()));
+    let said = plain(&machine.finished(Timeout::Boot));
     assert!(
         reported(&said).get("handover").copied() == Some("1"),
         "the system on the stick was not started:\n{said}"

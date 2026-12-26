@@ -1277,7 +1277,7 @@ pub(super) mod tests {
             super::member_back(Disturbance::Member, Some(&member)),
         ] {
             let said = atomos_error::said(refused.expect_err("not asked").as_ref());
-            assert!(said.starts_with("gw's hypervisor: "), "{said}");
+            assert!(said.starts_with("gw's hypervisor at "), "{said}");
         }
         // Its wire's checks keep the test's own clock, and a pause of none
         // goes on at once.

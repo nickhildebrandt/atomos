@@ -109,10 +109,11 @@
 //! hands QEMU its monitor. A client connects the moment QEMU is started,
 //! and nobody waits for a socket to appear ([`Machine::started`]).
 //!
-//! It writes nothing a machine starts from: the side that starts QEMU
-//! writes the variable store, the bench's firmware table ([`bench_table`])
-//! and the TPM's state where the record says they are, and starts its TPM,
-//! first. QEMU itself is started here, by [`Machine::started`], for both
+//! It writes nothing a machine starts from: the side that asks for the
+//! machine writes the variable store, and its launch ([`crate::launch`])
+//! the bench's firmware table ([`bench_table`]) and the TPM's state where
+//! the record says they are, and starts its TPM, first. QEMU itself is
+//! started here, by [`Machine::started`], which the launch asks, for both
 //! sides: its serial line's log made empty, the sockets it serves made,
 //! and QEMU started on them.
 

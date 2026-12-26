@@ -917,6 +917,10 @@ name = "read_variables"
 path = "targets/read_variables.rs"
 
 [[bin]]
+name = "plain_serial_console"
+path = "targets/plain_serial_console.rs"
+
+[[bin]]
 name = "read_load_option"
 path = "targets/read_load_option.rs"
 

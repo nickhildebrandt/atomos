@@ -5,18 +5,14 @@
 //! what it is told there: every answer whole, never from the serial line
 //! other writers share.
 
-use std::os::fd::OwnedFd;
+use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::path::Path;
-use std::time::{Duration, Instant};
 
-use atomos_syscall::event::{PollFd, PollFlags, poll};
+use atomos_qemu::launch::{Look, Patience, Unsaid};
 use atomos_syscall::fs::inotify::{self, CreateFlags, WatchFlags};
-use atomos_syscall::process::{PidfdFlags, pidfd_open};
 use atomos_syscall_process::Errno;
-use atomos_syscall_process::process::Pid;
 
-use super::unheard::HALTED;
-use super::{Machine, whole_lines};
+use super::{Looked, Machine};
 
 /// How a wait for the daemon's answers is in the test's record.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -36,8 +32,8 @@ impl Machine {
     ///
     /// Where it was not started to be asked again ([`asked`](super::asked)), or no
     /// round ended within `patience`.
-    pub fn ask_again(&mut self, patience: Duration) -> String {
-        self.told("ask", round_in, patience)
+    pub fn ask_again(&mut self, patience: impl Patience + Copy) -> String {
+        self.told("ask", round_in, &patience)
     }
 
     /// Each place it writes to filled until a write is refused, held full
@@ -50,8 +46,8 @@ impl Machine {
     ///
     /// Where it was not started to be asked again ([`asked`](super::asked)), or the
     /// daemon did not say it was done within `patience`.
-    pub fn filled(&mut self, patience: Duration) -> String {
-        self.told("full", filled_in, patience)
+    pub fn filled(&mut self, patience: impl Patience + Copy) -> String {
+        self.told("full", filled_in, &patience)
     }
 
     /// The breaking run of a machine booted to break what it claims
@@ -64,33 +60,36 @@ impl Machine {
     ///
     /// Where it was not started to be asked again ([`asked`](super::asked)), or the
     /// daemon did not end the run within `patience`.
-    pub fn broken(&mut self, patience: Duration) -> String {
-        self.told("break", broken_in, patience)
+    pub fn broken(&mut self, patience: impl Patience + Copy) -> String {
+        self.told("break", broken_in, &patience)
     }
 
     /// `line` told the daemon on its line, and what the daemon said from
     /// then ([`Self::answered`]) that `answer` finds the whole answer in --
     /// once it does, within `patience`.
-    fn told(&mut self, line: &str, answer: fn(&str) -> Option<&str>, patience: Duration) -> String {
-        let _told = crate::evidence::told(&self.serial, line);
+    fn told(
+        &mut self,
+        line: &str,
+        answer: fn(&str) -> Option<&str>,
+        patience: &dyn Patience,
+    ) -> String {
+        let _told = crate::evidence::told(self.serial(), line);
         let from = self.answered().len();
-        std::io::Write::write_all(
-            self.asked
-                .as_mut()
-                .expect("a machine started to be asked again: its ports hold qemu::asked"),
-            format!("{line}\n").as_bytes(),
-        )
-        .expect("the line to the daemon");
+        if let Err(error) = self.launched.tell(line) {
+            panic!(
+                "a machine started to be asked again, its ports holding qemu::asked: {}",
+                atomos_error::said(&error)
+            );
+        }
         // The wait is the told line's phase of the record, which the
         // machine's own phases do not take over while it lasts.
-        let answered = self.answers_waited(patience, CONSOLE_LOOK, Recorded::Told, |answered| {
-            answered.get(from..).and_then(answer).is_some()
+        let (answered, waited) = self.answers_waited(patience, Recorded::Told, |answered| {
+            answered.get(from..).and_then(answer).map(str::to_owned)
         });
-        let since = answered.get(from..).unwrap_or_default();
-        answer(since).map_or_else(
-            || panic!("{}", crate::timed::unanswered(line, patience, since)),
-            str::to_owned,
-        )
+        waited.unwrap_or_else(|unsaid| {
+            let since = answered.get(from..).unwrap_or_default();
+            panic!("{}", crate::timed::unanswered(line, &unsaid.into(), since))
+        })
     }
 
     /// Everything the daemon has said on its line so far (docs/boot/testd.md,
@@ -123,7 +122,7 @@ impl Machine {
         let log = self.answers_log();
         // Asked before it is read: what QEMU logged before it ended is all
         // in the file, and a record not whole there never will be.
-        let ended = crate::listening::ended(self.pid());
+        let ended = matches!(self.launched.ended(), Ok(Some(_)));
         let bytes = match std::fs::read(log) {
             Ok(bytes) => bytes,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Vec::new(),
@@ -188,7 +187,7 @@ impl Machine {
     /// Returns what was said either way: a caller that waited for something
     /// that never came has to be able to show that.
     #[must_use]
-    pub fn until_answered(&self, markers: &[&str], patience: Duration) -> String {
+    pub fn until_answered(&self, markers: &[&str], patience: impl Patience + Copy) -> String {
         self.waiting_for_answers(patience, |answered| {
             markers.iter().all(|marker| answered.contains(marker))
         })
@@ -198,10 +197,10 @@ impl Machine {
     /// something is true of it, or the patience runs out -- and then all of
     /// it: for what no list of markers says, such as a summary said again by
     /// a machine started more than once. `enough` is asked each time QEMU
-    /// writes the daemon's log and each time the serial line changes, so it
-    /// may ask [`Self::said`] too. A machine whose QEMU has ended says no
-    /// more, and is not waited for; nor is one that halted, `reboot: System
-    /// halted` on its serial line.
+    /// writes the daemon's log and each time a line of the serial line
+    /// ends, so it may ask [`Self::said`] too. A machine whose QEMU has
+    /// ended says no more, and is not waited for; nor is one that halted,
+    /// `reboot: System halted` on its serial line.
     ///
     /// # Panics
     ///
@@ -210,87 +209,39 @@ impl Machine {
     #[must_use]
     pub fn waiting_for_answers(
         &self,
-        patience: Duration,
-        enough: impl FnMut(&str) -> bool,
-    ) -> String {
-        self.answers_waited(patience, CONSOLE_LOOK, Recorded::AsWaited, enough)
-    }
-
-    /// [`Self::waiting_for_answers`], the serial line looked at for its end
-    /// no more often than once a `console_look`.
-    ///
-    /// Each look is woken by the kernel, never after a pause: the daemon's
-    /// log as QEMU writes it (`inotify(7)`), QEMU's end by its pidfd
-    /// (`pidfd_open(2)`), and the serial line as it changes -- but no sooner
-    /// than `console_look` after the last look at it, as a console's log is
-    /// written a character at a time, and a look at each would spend a
-    /// processor on looking. The wait is the test's record's as `recorded`
-    /// says.
-    fn answers_waited(
-        &self,
-        patience: Duration,
-        console_look: Duration,
-        recorded: Recorded,
+        patience: impl Patience + Copy,
         mut enough: impl FnMut(&str) -> bool,
     ) -> String {
+        self.answers_waited(&patience, Recorded::AsWaited, |answered| {
+            enough(answered).then_some(())
+        })
+        .0
+    }
+
+    /// [`Self::waiting_for_answers`], on the one watch of the machine
+    /// ([`super::Machine::watched`]), told also by the daemon's log as QEMU
+    /// writes it (`inotify(7)`): `enough` asked at the first look, at each
+    /// write of the daemon's log, each line of the serial line ended and at
+    /// QEMU's end -- the kernel's word each time, never a look after a
+    /// pause. The wait is the test's record's as `recorded` says.
+    fn answers_waited<B>(
+        &self,
+        patience: &dyn Patience,
+        recorded: Recorded,
+        mut found: impl FnMut(&str) -> Option<B>,
+    ) -> (String, Result<B, Unsaid>) {
         let _waiting =
-            (recorded == Recorded::AsWaited).then(|| crate::evidence::waiting(&self.serial));
-        let deadline = Instant::now() + patience;
+            (recorded == Recorded::AsWaited).then(|| crate::evidence::waiting(self.serial()));
         // Watched before the first look, so that what is written between a
-        // look and the wait wakes it all the same.
-        let Some(answers) = watching(self.answers_log()) else {
-            // No log: QEMU never began it, and nothing will be said on it.
-            return self.answered();
-        };
-        let console = watching(&self.serial);
-        // QEMU's end, told by its pidfd as it turns readable: none where it
-        // is gone already, which the first look finds.
-        let pid = i32::try_from(self.pid())
-            .ok()
-            .and_then(Pid::from_raw)
-            .expect("QEMU's process ID");
-        let guest = match pidfd_open(pid, PidfdFlags::empty()) {
-            Err(Errno::SRCH) => None,
-            opened => Some(opened.expect("QEMU's pidfd")),
-        };
-        let mut console_from = Instant::now();
-        loop {
-            // Asked before it is read: what QEMU logged before it ended is
-            // all in the file, and nothing more is coming.
-            let ended = crate::listening::ended(self.pid());
-            let answered = self.answered();
-            if recorded == Recorded::AsWaited {
-                crate::evidence::heard(&self.serial);
-            }
-            if enough(&answered)
-                || ended
-                || whole_lines(&self.said()).contains(HALTED)
-                || Instant::now() >= deadline
-            {
-                return answered;
-            }
-            let console_due = console.is_some() && Instant::now() >= console_from;
-            // The serial line's watch last, where it is waited for.
-            let mut watched: Vec<PollFd<'_>> = std::iter::once(&answers)
-                .chain(guest.iter())
-                .chain(console.iter().filter(|_| console_due))
-                .map(|watch| PollFd::new(watch, PollFlags::IN))
-                .collect();
-            let until = if console_due {
-                deadline
-            } else {
-                deadline.min(console_from)
-            };
-            crate::polled::within(until, |left| poll(&mut watched, Some(left)))
-                .expect("the logs' changes and QEMU's end waited for");
-            drained_of_events(&answers);
-            if let (true, Some(console), Some(woken)) = (console_due, &console, watched.last())
-                && woken.revents().contains(PollFlags::IN)
-            {
-                drained_of_events(console);
-                console_from = Instant::now() + console_look;
-            }
-        }
+        // look and the wait wakes it all the same -- where QEMU began it:
+        // a log it never began is never written, and the wait ends as the
+        // machine does.
+        let answers = watching(self.answers_log());
+        let told: Vec<BorrowedFd<'_>> = answers.iter().map(AsFd::as_fd).collect();
+        let (waited, _log) = self.watched(patience, &told, Looked::AtLines, |_, _| {
+            found(&self.answered()).map_or(Look::Continue(None), Look::Break)
+        });
+        (self.answered(), waited)
     }
 
     /// Where QEMU logs what the daemon says on its line.
@@ -305,10 +256,6 @@ impl Machine {
         )
     }
 }
-
-/// How often, at most, a wait for the daemon's answers looks at the serial
-/// line for its end ([`HALTED`]): as it changes, and no more often than this.
-const CONSOLE_LOOK: Duration = Duration::from_millis(200);
 
 /// The log at `path` watched for what is written to it (`inotify(7)`): none
 /// where it is not there, as nothing writes it.
@@ -334,13 +281,6 @@ fn watching(path: &Path) -> Option<OwnedFd> {
             Some(watch)
         }
     }
-}
-
-/// Everything `watch` was told read and set aside: the next look is what
-/// tells what changed.
-fn drained_of_events(watch: &OwnedFd) {
-    let mut events = [0_u8; 4096];
-    while atomos_syscall::io::read(watch, &mut events).is_ok_and(|read| read > 0) {}
 }
 
 /// What the daemon said of the places it filled in `said`, its answers
@@ -394,12 +334,13 @@ mod tests {
     mod read {
         use std::time::{Duration, Instant};
 
+        use atomos_qemu::launch::Wall;
+        use atomos_qemu::serial::HALTED;
         use atomos_syscall_process::process::{Pid, Signal, kill_process};
         use atomos_test_world::lost::UNENDED;
 
-        use crate::qemu::answers::{CONSOLE_LOOK, Recorded, watching};
+        use crate::qemu::answers::{Recorded, watching};
         use crate::qemu::tests::{appended, ended_before_its_line, records, running};
-        use crate::qemu::unheard::HALTED;
         use crate::qemu::{Machine, TESTD_LOG};
         use crate::timeout::Timeout;
 
@@ -630,7 +571,7 @@ mod tests {
                 .expect("a monitor");
             std::thread::spawn(move || monitor.incoming().take(2).for_each(drop));
             assert!(machine.reset().is_err(), "the monitor hung up");
-            assert!(machine.power_off(Duration::ZERO).is_err());
+            assert!(machine.power_off(Wall(Duration::ZERO)).is_err());
             let length = length(&temporary.path().join(TESTD_LOG));
             assert_eq!(
                 *machine.resets.lock().expect("its resets"),
@@ -652,9 +593,12 @@ mod tests {
             // The kernel's verdict on Secure Boot first, as every boot says
             // it before anything shows the boot started.
             let machine = running(temporary.path(), ENFORCED, b"");
-            let (serial, log) = (machine.serial.clone(), temporary.path().join(TESTD_LOG));
+            let (serial, log) = (
+                machine.serial().to_owned(),
+                temporary.path().join(TESTD_LOG),
+            );
             let mut writers = Vec::new();
-            let answered = machine.waiting_for_answers(Timeout::Answer.duration(), |answered| {
+            let answered = machine.waiting_for_answers(Timeout::Answer, |answered| {
                 if writers.is_empty() {
                     let serial = serial.clone();
                     writers.push(std::thread::spawn(move || {
@@ -700,11 +644,14 @@ mod tests {
             let machine = running(temporary.path(), &console, b"");
             assert_eq!(machine.answered(), "");
             assert_eq!(
-                machine.until_answered(&["TESTD summary"], Duration::ZERO),
+                machine.until_answered(&["TESTD summary"], Wall(Duration::ZERO)),
                 "",
                 "waited for its whole patience, none"
             );
-            assert_eq!(machine.until(&["TESTD summary"], Duration::ZERO), console);
+            assert_eq!(
+                machine.until(&["TESTD summary"], Wall(Duration::ZERO)),
+                console
+            );
         }
 
         /// Verifies: REQ-TEST-3. Technique: partition. Oracle: specification (a machine that says no more is not waited for).
@@ -725,13 +672,13 @@ mod tests {
             );
             // And one whose QEMU was reaped already: gone, no pidfd to open.
             let gone = tempfile::tempdir().expect("a directory of the test's own");
-            let mut reaped = ended_before_its_line(gone.path(), "");
+            let reaped = ended_before_its_line(gone.path(), "");
             std::fs::write(gone.path().join(TESTD_LOG), records(&ROUND[..1])).expect("its log");
-            reaped.guest.stopped();
+            reaped.launched.stopped();
             for machine in [ended, halted, reaped] {
                 let started = Instant::now();
                 assert_eq!(
-                    machine.until_answered(&["TESTD summary"], Timeout::Boot.duration()),
+                    machine.until_answered(&["TESTD summary"], Timeout::Boot),
                     format!("{}\n", ROUND[0])
                 );
                 assert!(started.elapsed() < Timeout::Answer.duration());
@@ -752,7 +699,7 @@ mod tests {
                 .expect("its process ID");
             let started = Instant::now();
             let mut looks = 0;
-            let answered = machine.waiting_for_answers(Timeout::Boot.duration(), |_| {
+            let answered = machine.waiting_for_answers(Timeout::Boot, |_| {
                 looks += 1;
                 if looks == 1 {
                     kill_process(pid, Signal::KILL).expect("killed");
@@ -764,25 +711,19 @@ mod tests {
             assert!(started.elapsed() < Timeout::Answer.duration());
         }
 
-        /// Verifies: REQ-TEST-3. Technique: scenario. Oracle: observation (the looks counted against the pace).
-        /// State transitions of the wait, oracle `inotify(7)`: a change of
-        /// the serial line wakes it, the next one no sooner than its look's
-        /// pace after -- so that a console written a character at a time is
-        /// not looked at for each -- and the halt said meanwhile ends it.
+        /// Verifies: REQ-TEST-3. Technique: scenario. Oracle: observation (the looks counted, one a line).
+        /// State transitions of the wait, oracle `inotify(7)`: each line of
+        /// the serial line ended wakes it for a look, and the halt said
+        /// meanwhile ends it, long before its patience.
         #[test]
-        fn the_serial_line_is_looked_at_as_it_changes_and_no_sooner_than_its_pace() {
+        fn each_line_of_the_serial_line_wakes_the_wait_and_its_halt_ends_it() {
             let temporary = tempfile::tempdir().expect("a directory of the test's own");
             let machine = running(temporary.path(), "", b"");
-            let serial = machine.serial.clone();
-            // The pace every wait looks at its serial line by.
-            let pace = CONSOLE_LOOK;
+            let serial = machine.serial().to_owned();
             let started = Instant::now();
             let mut looks = 0;
-            let answered = machine.answers_waited(
-                Timeout::Answer.duration(),
-                pace,
-                Recorded::AsWaited,
-                |_| {
+            let (answered, ended) =
+                machine.answers_waited(&Timeout::Answer, Recorded::AsWaited, |_| {
                     looks += 1;
                     let said = match looks {
                         1 => "[   1.0] a\n".to_owned(),
@@ -790,12 +731,15 @@ mod tests {
                         _ => format!("[   3.0] {HALTED}\n"),
                     };
                     appended(&serial, said.as_bytes());
-                    false
-                },
-            );
+                    None::<()>
+                });
             assert_eq!(answered, "");
-            assert_eq!(looks, 3, "woken by the first change, then by the pace");
-            assert!(started.elapsed() >= pace, "{:?}", started.elapsed());
+            assert!(
+                matches!(ended, Err(atomos_qemu::launch::Unsaid::Halted)),
+                "{ended:?}"
+            );
+            assert_eq!(looks, 4, "the first look, and one for each line ended");
+            assert!(started.elapsed() < Timeout::Answer.duration());
         }
 
         /// Verifies: REQ-TEST-3. Technique: fault-injection. Oracle: specification (no daemon's line, no answers: a failure).
@@ -827,15 +771,35 @@ mod tests {
             std::fs::write(&file, b"").expect("a file");
             let _ = watching(&file.join(TESTD_LOG));
         }
+
+        /// Verifies: REQ-TEST-3. Technique: boundary. Oracle: specification (a log QEMU never began is never written, and not watched).
+        #[test]
+        fn a_log_that_is_not_there_is_not_watched() {
+            let temporary = tempfile::tempdir().expect("a directory of the test's own");
+            assert!(watching(&temporary.path().join(TESTD_LOG)).is_none());
+        }
+
+        /// Verifies: REQ-TEST-3. Technique: fault-injection. Oracle: specification (a line the daemon cannot be told on fails the test, saying why).
+        #[test]
+        #[should_panic(
+            expected = "a machine started to be asked again, its ports holding qemu::asked: "
+        )]
+        fn a_line_that_cannot_be_told_fails_the_test() {
+            let temporary = tempfile::tempdir().expect("a directory of the test's own");
+            let mut machine = ended_before_its_line(temporary.path(), "");
+            let _ = machine.ask_again(Wall(Duration::ZERO));
+        }
     }
 
     mod told {
         use std::io::{BufRead as _, Write as _};
         use std::time::Duration;
 
+        use atomos_qemu::launch::Wall;
+
         use crate::qemu::TESTD_LOG;
         use crate::qemu::answers::filled_in;
-        use crate::qemu::tests::{ended_before_its_line, records, running};
+        use crate::qemu::tests::{records, running};
 
         /// Verifies: REQ-TEST-3. Technique: boundary. Oracle: specification (from the first `TESTD full ` line to the end of `TESTD full done`).
         #[test]
@@ -859,6 +823,10 @@ mod tests {
         #[test]
         fn a_line_told_the_daemon_is_on_its_line_and_its_answer_read_from_after_it() {
             let temporary = tempfile::tempdir().expect("a directory of the test's own");
+            // QEMU's end of the daemon's line, listening as it does.
+            let listening =
+                std::os::unix::net::UnixListener::bind(temporary.path().join("asked.sock"))
+                    .expect("a line");
             // What it said before: on its line, and on the console, which
             // is no answer either way.
             let mut machine = running(
@@ -866,12 +834,11 @@ mod tests {
                 "[    0.000000] Secure boot enabled\nTESTD full upper 1\nTESTD full done\n",
                 &records(&["TESTD full old 1", "TESTD full done"]),
             );
-            let (ours, daemon) = std::os::unix::net::UnixStream::pair().expect("a line");
-            machine.asked = Some(ours);
             let log = temporary.path().join(TESTD_LOG);
             // The daemon: reads what it is told, then says its answer on its
             // line after what it said before.
             let answering = std::thread::spawn(move || {
+                let (daemon, _) = listening.accept().expect("connected");
                 let mut heard = String::new();
                 std::io::BufReader::new(daemon)
                     .read_line(&mut heard)
@@ -884,7 +851,7 @@ mod tests {
                     .expect("said");
                 heard
             });
-            let answer = machine.filled(crate::timeout::Timeout::Answer.duration());
+            let answer = machine.filled(crate::timeout::Timeout::Answer);
             assert_eq!(answering.join().expect("it answered"), "full\n");
             // What was said before the line is no answer to it.
             assert_eq!(answer, "TESTD full upper 7\nTESTD full done\n");
@@ -895,10 +862,11 @@ mod tests {
         #[should_panic(expected = "no answer to \"ask\" within")]
         fn a_line_the_daemon_never_answers_ends_in_a_panic_that_says_which() {
             let temporary = tempfile::tempdir().expect("a directory of the test's own");
-            let mut machine = ended_before_its_line(temporary.path(), "");
-            let (ours, _daemon) = std::os::unix::net::UnixStream::pair().expect("a line");
-            machine.asked = Some(ours);
-            let _ = machine.ask_again(Duration::ZERO);
+            let _listening =
+                std::os::unix::net::UnixListener::bind(temporary.path().join("asked.sock"))
+                    .expect("a line");
+            let mut machine = running(temporary.path(), "", b"");
+            let _ = machine.ask_again(Wall(Duration::ZERO));
         }
 
         /// Verifies: REQ-TEST-3. Technique: fault-injection. Oracle: specification (no end of the run within the patience, a failure saying which).
@@ -906,10 +874,11 @@ mod tests {
         #[should_panic(expected = "no answer to \"break\" within")]
         fn a_breaking_run_the_daemon_never_ends_ends_in_a_panic_that_says_which() {
             let temporary = tempfile::tempdir().expect("a directory of the test's own");
-            let mut machine = ended_before_its_line(temporary.path(), "");
-            let (ours, _daemon) = std::os::unix::net::UnixStream::pair().expect("a line");
-            machine.asked = Some(ours);
-            let _ = machine.broken(Duration::ZERO);
+            let _listening =
+                std::os::unix::net::UnixListener::bind(temporary.path().join("asked.sock"))
+                    .expect("a line");
+            let mut machine = running(temporary.path(), "", b"");
+            let _ = machine.broken(Wall(Duration::ZERO));
         }
     }
 

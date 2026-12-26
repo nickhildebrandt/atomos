@@ -27,7 +27,8 @@ use std::path::Path;
 use std::time::Duration;
 
 use atomos_qemu::machine::{Display, Network};
-use atomos_testkit::qemu::{Machine, plain, workspace};
+use atomos_qemu::serial::plain;
+use atomos_testkit::qemu::{Machine, workspace};
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance;
@@ -83,7 +84,7 @@ fn a_desktop_machine_keeps_the_firmware_s_logo_until_its_session_fades_in_throug
         &at.join("keys/ssh-root"),
     );
     machine
-        .power_off(Timeout::Boot.duration())
+        .power_off(Timeout::Boot)
         .unwrap_or_else(|why| panic!("{why}"));
 }
 
@@ -111,7 +112,7 @@ fn on_a_gpu_that_keeps_its_buffer_the_handover_shows_no_black_picture_at_all() {
         &at.join("keys/ssh-root"),
     );
     machine
-        .power_off(Timeout::Boot.duration())
+        .power_off(Timeout::Boot)
         .unwrap_or_else(|why| panic!("{why}"));
 }
 
@@ -467,7 +468,7 @@ fn a_desktop_machine_keeps_its_person_s_session_when_logins_fill_its_memory() {
     a_login_that_fills_memory_leaves_the_session(&machine, port, (&key, &root));
     a_second_account_meets_its_own_bound(&machine, port, (&key, &root));
     a_program_of_the_session_meets_the_logins_bound(&machine, port, (&key, &root));
-    let again = plain(&machine.ask_again(Timeout::Scenario.duration()));
+    let again = plain(&machine.ask_again(Timeout::Scenario));
     every_answer_the_summary_counts(&again);
     every_claim_it_makes_about_itself(&again, &[], 30);
 }
@@ -630,7 +631,7 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
         (&key, &root),
     );
     machine
-        .power_off(Timeout::Boot.duration())
+        .power_off(Timeout::Boot)
         .unwrap_or_else(|why| panic!("{why}"));
 
     // Booted once more, made to break what it claims (Q-230).
@@ -700,7 +701,7 @@ fn on_a_gpu_with_a_cursor_plane_the_pointer_moves_without_a_frame() {
     let (mut machine, port, key) = a_desktop_machine_showing(&at, Display::VirtioVga);
     acceptance::pointer::the_pointer_moves_on_its_plane(&machine, port, &key);
     machine
-        .power_off(Timeout::Boot.duration())
+        .power_off(Timeout::Boot)
         .unwrap_or_else(|why| panic!("{why}"));
 }
 
@@ -751,7 +752,7 @@ fn the_desktop_s_time_from_the_kernel_s_start_to_the_compositor_serving() {
             );
             boots.push((took, met));
             machine
-                .power_off(Timeout::Boot.duration())
+                .power_off(Timeout::Boot)
                 .unwrap_or_else(|why| panic!("{why}"));
         }
         std::fs::remove_dir_all(&one).expect("the machine's directory, removed");

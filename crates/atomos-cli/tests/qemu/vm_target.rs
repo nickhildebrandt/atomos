@@ -6,7 +6,8 @@
 //! machine from it.
 
 use atomos_qemu::machine::{self, Bus};
-use atomos_testkit::qemu::{self, Machine, bench, booted_from, described, plain, workspace};
+use atomos_qemu::serial::plain;
+use atomos_testkit::qemu::{self, Machine, bench, booted_from, described, workspace};
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::booted::{
@@ -120,10 +121,7 @@ fn a_virtual_machine_boots_from_the_disk_the_installer_wrote() {
         },
     );
     let answered = reported_at(&machine, 0, Timeout::Boot.duration());
-    let said = plain(&machine.until(
-        &["Reached target multi-user.target"],
-        Timeout::Boot.duration(),
-    ));
+    let said = plain(&machine.until(&["Reached target multi-user.target"], Timeout::Boot));
 
     it_handed_over(&said);
     smartd_watches_both(&said);
@@ -150,7 +148,7 @@ fn a_virtual_machine_boots_from_the_disk_the_installer_wrote() {
     nothing_failed_to_start(&said);
     every_claim_it_makes_about_itself(&answered, &UNSET_ON_A_BENCH, 30);
     machine
-        .power_off(Timeout::Boot.duration())
+        .power_off(Timeout::Boot)
         .unwrap_or_else(|why| panic!("{why}"));
 
     // Booted once more, made to break what it claims (Q-230): the

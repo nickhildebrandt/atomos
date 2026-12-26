@@ -78,7 +78,7 @@ fn the_serial_line_s_agent_answers_a_question_under_its_confinement() {
     // Typed once the console's agent reads, as the asking machine's is: its
     // prompt on the line.
     let asking = "Starting password query on /dev/ttyS0";
-    let _ = machine.until_said(asking, 1, Timeout::Boot.duration());
+    let _ = machine.until_said(asking, 1, Timeout::Boot);
     asked_on_the_line(&machine, ASKED, 1);
     machine.type_line(&own);
     let answered = reported_at(&machine, 0, Timeout::Boot.duration());
@@ -125,7 +125,7 @@ fn the_serial_line_s_agent_answers_a_question_under_its_confinement() {
     // console -- whether it ended well or not: then the answer is read once.
     let _ = machine.waiting_for(
         &format!("any of {QUESTION_ENDED:?}: the question's unit ended"),
-        Timeout::Boot.duration(),
+        Timeout::Boot,
         |said| {
             said.get(said.floor_char_boundary(from)..)
                 .is_some_and(|since| QUESTION_ENDED.iter().any(|ended| since.contains(ended)))

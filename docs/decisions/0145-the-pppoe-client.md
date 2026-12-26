@@ -7,7 +7,8 @@ always refused), own Rust for PPPoE and no cryptography of our own (MD5
 from OpenSSL as a named row of the policy), and the owner's split by role
 (voice, 2026-12-20, through the coordinator), and IPv4 inside and outside
 (F06, the owner, 2026-12-15; Q-570 keeps a router's uplink there) ·
-**Amended** 2026-12-21 by the independent review's fixes (below) ·
+**Amended** 2026-12-21 by the independent review's fixes (below), and
+2026-12-24 by the coordinator: the simulator is product code (below) ·
 **Built on** `feat/pppoe-client` (roadmap M21.9, the protocol half) ·
 **Measured:**
 [measurement 0134](../measurements/0134-the-pppoe-client-s-reconnection.md) ·
@@ -37,7 +38,17 @@ A client written beside it would have held a second codec.
 | --- | --- | --- |
 | `atomos-pppoe` | The protocol, both sides: the codec of Ethernet, discovery, session and PPP frames (`ethernet`, `discovery`, `session`, `ppp`) and RFC 1661's option negotiation automaton (`negotiation`). Sans-IO: no socket, no clock, no thread. | `thiserror` |
 | `atomos-network-pppoe` | The client, product: discovery, LCP, the method A-7 admits, IPCP for IPv4 alone, the watch of the line and the dialling again, driven by events and answering with actions. One of the Network Manager's engines. | `atomos-pppoe`, `atomos-cryptography`, `zeroize` |
-| `atomos-provider-simulator` | Test code, never shipped: the concentrator `atomos test` and the client's end-to-end tests dial, on a QEMU guest's network or a Unix datagram pair. | `atomos-pppoe`, `atomos-cryptography`, `atomos-qemu` |
+| `atomos-provider-simulator` | Product code, shipped in `atomos`, which links it (amended 2026-12-24, below): the concentrator `atomos test` and the client's end-to-end tests dial, on a QEMU guest's network or a Unix datagram pair. | `atomos-pppoe`, `atomos-cryptography`, `atomos-qemu` |
+
+*Amended 2026-12-24* (the coordinator, decision 1 (a) of the independent
+review of machinelaunch, under the owner's ask of 2026-12-20 to sort
+product from test code): `atomos-provider-simulator` is **product code**,
+not test code. `atomos test` stands it in front of an image (Q-157), so the
+shipped `atomos` links it (`crates/atomos-cli/Cargo.toml`), and a program
+that links a crate makes it the product's: it is held to the product's
+rules, though no image carries it. Its role in the table above is
+otherwise unchanged, and no grant is widened by it -- CONTRIBUTING §15.9
+stays as the owner gave it.
 
 The names follow CONTRIBUTING §5's rule that a crate is named for what it
 is, in the vocabulary of its field: `pppoe` is the protocol's own name;

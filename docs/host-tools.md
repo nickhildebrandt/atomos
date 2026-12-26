@@ -108,7 +108,7 @@ The stages are named as `cargo xtask ci --list` names them, or by a group: `all`
 | `mandoc` | Debian 13's | tests | reads the manual pages atomos writes (decision 0071) |
 | `groff` | Debian 13's | tests | reads the manual pages atomos writes (decision 0071) |
 | `acl` | Debian 13's | tests, effect, measurements, bench | setfacl, which gives the person vhost-net and udmabuf in ci/host-setup.sh |
-| `qemu-system-x86` | Debian 13's | effect, measurements, readme, bench | the hypervisor every acceptance test starts its machines on (section 15.9) |
+| `qemu-system-x86` | Debian 13's | tests, effect, measurements, readme, bench | the hypervisor every acceptance test starts its machines on (section 15.9), which atomos-qemu's tests of the one launch start too |
 | `dbus-user-session` | Debian 13's | effect, measurements | the person's own bus, over which a run of acceptance tests asks the person's service manager for the scope its control groups are laid in (atomos_ci::control_groups) |
 | `clang-19` | Debian 13's | deps | clang -E, which says which header defines each macro of atomos-openssl's binding when it is generated again (decision 0261) |
 | `clang-tools-19` | Debian 13's | deps | c-index-test, which says which header declares each item of atomos-openssl's binding when it is generated again (decision 0261) |

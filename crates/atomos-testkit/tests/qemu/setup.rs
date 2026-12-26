@@ -20,7 +20,8 @@ use std::path::Path;
 use atomos_image::initramfs::Initramfs;
 use atomos_image::squashfs::{Content, Node, Tree, Zstd as SquashfsZstd, write as write_squashfs};
 use atomos_image::uki::{self, Payload, Section};
-use atomos_testkit::qemu::{Machine, booted_from, described, plain, workspace};
+use atomos_qemu::serial::plain;
+use atomos_testkit::qemu::{Machine, booted_from, described, workspace};
 use atomos_testkit::timeout::Timeout;
 
 use super::{
@@ -117,7 +118,7 @@ fn probed_the_tpm(at: &Path, disk: &Path, chosen: Option<&str>) -> String {
             ..described(at)
         },
     );
-    let said = plain(&machine.finished(Timeout::Boot.duration()));
+    let said = plain(&machine.finished(Timeout::Boot));
     assert!(
         said.contains("PROBE done"),
         "the guest did not reach the end of its probe:\n{said}"

@@ -13,7 +13,8 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use atomos_node::otlp::{self, Record, Request, Value};
 use atomos_node::records::{UID, uid};
 use atomos_qemu::machine::{Card, Network};
-use atomos_testkit::qemu::{Machine, card, plain};
+use atomos_qemu::serial::plain;
+use atomos_testkit::qemu::{Machine, card};
 use atomos_testkit::received::Received;
 use atomos_testkit::timeout::Timeout;
 
@@ -408,7 +409,7 @@ pub(crate) fn refused_within(
 /// `patience`, and fails saying `what` was waited for, and what it said
 /// since.
 fn awaited_after(machine: &Machine, from: usize, (what, text): (&str, &str), patience: Timeout) {
-    let _ = machine.waiting_for(what, patience.duration(), |said| {
+    let _ = machine.waiting_for(what, patience, |said| {
         said.get(said.floor_char_boundary(from)..)
             .is_some_and(|since| plain(since).contains(text))
     });

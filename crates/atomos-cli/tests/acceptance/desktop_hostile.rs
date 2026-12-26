@@ -15,7 +15,8 @@ use std::path::Path;
 use std::time::Instant;
 
 use atomos_palette::BACKGROUND;
-use atomos_testkit::qemu::{Machine, plain};
+use atomos_qemu::serial::plain;
+use atomos_testkit::qemu::Machine;
 use atomos_testkit::timeout::Timeout;
 use atomos_testkit::wire;
 use atomos_wayland::{clients, quota};

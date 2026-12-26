@@ -27,7 +27,8 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use atomos_palette::BACKGROUND;
-use atomos_testkit::qemu::{Machine, plain};
+use atomos_qemu::serial::plain;
+use atomos_testkit::qemu::Machine;
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::tail;
@@ -199,7 +200,7 @@ pub(crate) fn the_person_logs_out_and_back_in(
     // started last, redraws its graphs each second.
     let said = plain(&machine.waiting_for(
         &format!("{PASSAGE:?} more than {revealed} times"),
-        Timeout::Boot.duration(),
+        Timeout::Boot,
         |said| plain(said).matches(PASSAGE).count() > revealed,
     ));
     assert!(
@@ -260,7 +261,7 @@ pub(crate) fn the_compositor_killed_comes_back_with_every_app(
     );
     let said = plain(&machine.waiting_for(
         &format!("{SERVING:?} more than {served} times"),
-        Timeout::Boot.duration(),
+        Timeout::Boot,
         |said| plain(said).matches(SERVING).count() > served,
     ));
     assert!(
@@ -408,7 +409,7 @@ fn the_camera_warned_once_a_login(machine: &Machine, port: u16, root: &Path) {
     let earlier = before.warned.iter().filter(|at| **at < last).count();
     let said = plain(&machine.waiting_for(
         &format!("{UNSERVED:?} {} times", earlier + 1),
-        Timeout::Boot.duration(),
+        Timeout::Boot,
         |said| plain(said).matches(UNSERVED).count() > earlier,
     ));
     let (record, lines) = Warnings::read(port, root);

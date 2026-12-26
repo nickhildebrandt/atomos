@@ -6,7 +6,8 @@
 //!
 //! What is here says where a TPM's state and socket are and what `swtpm`
 //! and `swtpm_setup` are told of them -- QEMU is told of its socket by
-//! [`crate::machine`] -- and binds the socket; it starts nothing. Each is started by the side that starts QEMU, from
+//! [`crate::machine`] -- and binds the socket; it starts nothing. Each is
+//! started by the one launch of a machine ([`crate::launch`]), from
 //! [`Tpm::directory`] -- every option is a name in that directory, never a
 //! path: `swtpm` 0.7 splits an option's value at every comma and has no
 //! escape for one, so a directory with a comma in its path would be
@@ -34,9 +35,9 @@
 //! the authority, which is what costs: about 0.35 s, against about 50 ms a
 //! machine (measured on Debian 13's `swtpm` 0.7.1, 2026-12-17).
 //!
-//! ## Its socket, bound by the side that starts it
+//! ## Its socket, bound by the launch that starts it
 //!
-//! The socket QEMU connects to is bound and listened on by the side that
+//! The socket QEMU connects to is bound and listened on by the launch that
 //! starts `swtpm` ([`Tpm::listening`]), which hands `swtpm` the listening
 //! socket as its standard input: QEMU can connect the moment `swtpm` is
 //! started -- there is no wait for it to listen, and no moment between its

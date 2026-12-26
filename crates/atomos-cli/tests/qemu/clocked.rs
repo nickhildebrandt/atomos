@@ -53,8 +53,9 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use atomos_config::expectations::{derive, wire as wired};
 use atomos_config::schema::journal::RETENTION;
 use atomos_qemu::machine::{self, Handed, Moment};
+use atomos_qemu::serial::plain;
 use atomos_testkit::qemu::{
-    Machine, asked, bench, booted_from, card, credential, described, enclosing, plain, workspace,
+    Machine, asked, bench, booted_from, card, credential, described, enclosing, workspace,
 };
 use atomos_testkit::timeout::Timeout;
 
@@ -1272,7 +1273,7 @@ fn started_as_the_world(prober_at: &Path, configuration: &Path, ahead: Duration)
             ..described(prober_at)
         },
     );
-    let standing = prober.until_answered(&["TESTD probing"], Timeout::Boot.duration());
+    let standing = prober.until_answered(&["TESTD probing"], Timeout::Boot);
     assert!(
         standing.contains("TESTD probing"),
         "the prober did not stand on its wire:\n{}",
@@ -1362,7 +1363,7 @@ fn saved_and_moved(
          {epoch} ns: the world was dated too early"
     );
     machine
-        .power_off(Timeout::Boot.duration())
+        .power_off(Timeout::Boot)
         .unwrap_or_else(|why| panic!("{why}"));
     (moved_to, moved, epoch)
 }
@@ -1664,7 +1665,7 @@ fn kept_by_the_world(
             ..described(&prober_at)
         },
     );
-    let standing = prober.until_answered(&["TESTD probing"], Timeout::Boot.duration());
+    let standing = prober.until_answered(&["TESTD probing"], Timeout::Boot);
     assert!(
         standing.contains("TESTD probing"),
         "the prober did not stand on its wire:\n{}",

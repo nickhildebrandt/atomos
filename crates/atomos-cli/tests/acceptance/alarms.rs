@@ -25,9 +25,11 @@ use std::process::{Child, Command, Stdio};
 use std::time::Duration;
 
 use atomos_config::schema::desktop::{ALARMS_BUS_NAME, ALARMS_UNIT};
+use atomos_qemu::launch::Wall;
 use atomos_qemu::machine;
+use atomos_qemu::serial::plain;
 use atomos_testkit::followed::Followed;
-use atomos_testkit::qemu::{Machine, asked, booted_from, plain};
+use atomos_testkit::qemu::{Machine, asked, booted_from};
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::{every_claim_it_makes_about_itself, it_handed_over, reported_at, tail};
@@ -80,11 +82,11 @@ impl Desktop {
     /// on the console after its first `since` bytes ([`RESUMED`]), within
     /// `patience`; then `ada` logs in once.
     pub(crate) fn reachable(&self, since: usize, patience: Duration) {
-        let _ = self
-            .machine
-            .waiting_for("that it is back from its sleep", patience, |said| {
-                after(said, since).contains(RESUMED)
-            });
+        let _ =
+            self.machine
+                .waiting_for("that it is back from its sleep", Wall(patience), |said| {
+                    after(said, since).contains(RESUMED)
+                });
         let (ran, said) = logged_in_as("ada", self.port, &self.key, "true");
         assert!(
             ran,

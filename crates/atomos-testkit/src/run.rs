@@ -960,10 +960,29 @@ impl Bound {
     }
 }
 
+/// A machine's launch and its waits given a category of the waited
+/// program's own time ([`atomos_qemu::launch::Patience`]): `swtpm_setup`
+/// manufacturing a TPM, a machine's end or what it says, each bounded by
+/// its [`Bound`] -- the launch says how each is heard.
+impl atomos_qemu::launch::Patience for Timeout {
+    fn begun(&self, process: u32) -> Box<dyn atomos_qemu::launch::Waiting> {
+        Box::new(Bound::new(process, *self))
+    }
+}
+
+/// A [`Bound`] as a machine's launch asks it: the rest of its wait, or how
+/// the program overran it.
+impl atomos_qemu::launch::Waiting for Bound {
+    fn rest(&self) -> Result<Duration, atomos_qemu::launch::Spent> {
+        Self::rest(self).map_err(|overrun| atomos_qemu::launch::Spent(Box::new(overrun)))
+    }
+}
+
 /// How the time went of a program that overran its bound: what it took by
 /// the clock, how much of that it waited for a processor, and what else it
 /// waited for as the kernel accounts it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error("{wall:?} by the clock, {queued:?} of it waiting for a processor, {accounting}")]
 pub struct Overrun {
     /// How long it was waited for by the clock.
     pub wall: Duration,
@@ -971,16 +990,6 @@ pub struct Overrun {
     pub queued: Duration,
     /// What else it waited for.
     pub accounting: Accounting,
-}
-
-impl std::fmt::Display for Overrun {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(
-            formatter,
-            "{:?} by the clock, {:?} of it waiting for a processor, {}",
-            self.wall, self.queued, self.accounting
-        )
-    }
 }
 
 /// What a program waited for besides a processor, as the kernel accounts it
@@ -1108,8 +1117,9 @@ mod tests {
     use std::time::{Duration, Instant};
 
     use super::{
-        Accounting, Error, Heard, Kept, NO_STATE, Overrun, Run, STATE_HOME, ceiling, cleared,
-        command, ended, ended_within, orphanless, stat_field, test_started, waited_for_a_processor,
+        Accounting, Error, GROUP, Heard, Kept, NO_STATE, Overrun, Run, STATE_HOME, ceiling,
+        cleared, command, ended, ended_within, orphanless, stat_field, test_started,
+        waited_for_a_processor,
     };
     use crate::bus;
     use crate::timeout::Timeout;
@@ -1690,6 +1700,31 @@ mod tests {
         );
         let started = std::fs::read_to_string(&written).expect("written before it waited");
         assert_ended(started.trim_end());
+    }
+
+    #[test]
+    fn a_program_past_its_bound_in_the_test_s_own_group_is_killed_and_the_group_is_not() {
+        // `sleep` leads no group: it is in the test's, which is never
+        // signalled -- the test lives on to take its status.
+        let mut child = command("sleep").arg("3600").spawn().expect("sleep runs");
+        let group = |pid: &str| {
+            let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).expect("its stat");
+            stat_field(&stat, GROUP)
+        };
+        assert_eq!(
+            group(&child.id().to_string()),
+            group("self"),
+            "the test's group"
+        );
+        assert!(matches!(
+            ended_within(&child, Duration::ZERO),
+            Ok(Err(Overrun { .. }))
+        ));
+        let status = child.wait().expect("its status");
+        assert_eq!(
+            std::os::unix::process::ExitStatusExt::signal(&status),
+            Some(9)
+        );
     }
 
     #[test]

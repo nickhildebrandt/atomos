@@ -71,7 +71,7 @@ impl fmt::Display for Stretch {
 }
 
 /// The slowest stretch of what a machine `said` -- its plain console,
-/// escape sequences taken out ([`crate::qemu::plain`]) -- up to `until` by
+/// escape sequences taken out ([`atomos_qemu::serial::plain`]) -- up to `until` by
 /// the kernel's clock: the longest gap between two stamped lines in the
 /// order they were said, the first of the longest where two are as long.
 /// None where fewer than two lines are stamped by then.
@@ -154,8 +154,8 @@ pub fn reached(
     patience: Timeout,
 ) -> Result<Duration, Box<Unreached>> {
     let said = machine
-        .try_waiting_for(patience.duration(), |said| {
-            stamped(&crate::qemu::plain(said), marker).is_some()
+        .try_waiting_for(patience, |said| {
+            stamped(&atomos_qemu::serial::plain(said), marker).is_some()
         })
         .unwrap_or_else(|unheard| unheard.said);
     judged(&said, marker, patience.duration())
@@ -177,7 +177,7 @@ fn stamped(plain: &str, marker: &str) -> Option<Duration> {
 ///
 /// [`Unreached`] where no stamped line of it holds `marker`.
 fn judged(said: &str, marker: &str, patience: Duration) -> Result<Duration, Box<Unreached>> {
-    let plain = crate::qemu::plain(said);
+    let plain = atomos_qemu::serial::plain(said);
     stamped(&plain, marker).ok_or_else(|| {
         Box::new(Unreached {
             marker: marker.to_owned(),
@@ -189,13 +189,14 @@ fn judged(said: &str, marker: &str, patience: Duration) -> Result<Duration, Box<
 }
 
 /// What a machine told `line` on its daemon's line -- `ask`, a round, or
-/// `full`, the places filled -- which answered it not within `patience`,
-/// says: the line, the bound, the load it met, and what the machine `said`
-/// since it was told.
+/// `full`, the places filled -- which did not answer it, the wait ended as
+/// `cut` says, says: the line, how the wait ended, the load it met, and
+/// what the machine `said` since it was told.
 #[must_use]
-pub fn unanswered(line: &str, patience: Duration, said: &str) -> String {
+pub fn unanswered(line: &str, cut: &crate::qemu::Cut, said: &str) -> String {
     format!(
-        "no answer to {line:?} within {patience:?} of asking; the load it met: {}\n{said}",
+        "no answer to {line:?} {} of asking; the load it met: {}\n{said}",
+        cut.said(),
         Contention::now()
     )
 }
@@ -268,7 +269,7 @@ mod tests {
 
     #[test]
     fn the_slowest_stretch_is_the_longest_silence_up_to_the_point_reached() {
-        let said = super::super::qemu::plain(&said());
+        let said = atomos_qemu::serial::plain(&said());
         let stretch = slowest(&said, at(SERVED)).expect("a stretch");
         assert_eq!(
             stretch,
@@ -346,7 +347,7 @@ mod tests {
         let unreached = judged(&hung(), SERVING, patience).expect_err("it never serves");
         assert_eq!(unreached.marker, SERVING);
         assert_eq!(unreached.patience, patience);
-        assert_eq!(unreached.said, super::super::qemu::plain(&hung()));
+        assert_eq!(unreached.said, atomos_qemu::serial::plain(&hung()));
         assert!(unreached.said.starts_with("BdsDxe: starting Boot0001\n"));
         assert!(unreached.said.ends_with(&format!("{GRAPHICAL}\n")));
         assert_eq!(
@@ -371,15 +372,21 @@ mod tests {
     }
 
     #[test]
-    fn a_line_unanswered_names_itself_its_patience_the_load_and_what_was_said() {
-        let patience = Timeout::Scenario.duration();
-        let said = unanswered("ask", patience, "TESTD round 2\n");
+    fn a_line_unanswered_names_itself_how_its_wait_ended_the_load_and_what_was_said() {
+        let spent = crate::qemu::Cut::Patience("900.0 s passed by the clock".to_owned());
+        let said = unanswered("ask", &spent, "TESTD round 2\n");
         assert!(
-            said.starts_with(&format!(
-                "no answer to \"ask\" within {patience:?} of asking; the load it met: the host's tasks "
-            )),
+            said.starts_with(
+                "no answer to \"ask\" within its patience (900.0 s passed by the clock) of \
+                 asking; the load it met: the host's tasks "
+            ),
             "{said}"
         );
         assert!(said.ends_with("\nTESTD round 2\n"), "{said}");
+        let ended = unanswered("full", &crate::qemu::Cut::Ended, "");
+        assert!(
+            ended.starts_with("no answer to \"full\" before QEMU ended of asking;"),
+            "{ended}"
+        );
     }
 }

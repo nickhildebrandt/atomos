@@ -7,7 +7,8 @@
 
 use atomos_provider_simulator::Proof;
 use atomos_qemu::machine::{self, Card};
-use atomos_testkit::qemu::{self, Machine, booted_from, credential, described, plain, workspace};
+use atomos_qemu::serial::plain;
+use atomos_testkit::qemu::{self, Machine, booted_from, credential, described, workspace};
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::booted::{claim_held, it_handed_over, reported, reported_at, tail};
@@ -68,13 +69,10 @@ fn the_vaulted_machine_booted(
         &described,
     );
     let answered = reported_at(&started, 0, Timeout::Boot.duration());
-    let said = plain(&started.until(
-        &["Reached target multi-user.target"],
-        Timeout::Boot.duration(),
-    ));
+    let said = plain(&started.until(&["Reached target multi-user.target"], Timeout::Boot));
     it_handed_over(&said);
     started
-        .power_off(Timeout::Boot.duration())
+        .power_off(Timeout::Boot)
         .unwrap_or_else(|why| panic!("{why}"));
     answered
 }

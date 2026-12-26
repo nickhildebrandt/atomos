@@ -192,9 +192,10 @@ use std::path::Path;
 
 use atomos_hardware::level::BASELINE;
 use atomos_qemu::machine::{self, Card, Display, Handed, Processor};
+use atomos_qemu::serial::plain;
 use atomos_testkit::qemu::{
-    self, Machine, NETWORK_CARD, booted_from, card, credential, described, enclosing, plain,
-    user_network, workspace,
+    self, Machine, NETWORK_CARD, booted_from, card, credential, described, enclosing, user_network,
+    workspace,
 };
 use atomos_testkit::served::Served;
 use atomos_testkit::timeout::Timeout;
@@ -428,11 +429,9 @@ fn starts_holding_every_claim_it_can_unbound(at: &Path, processor: Processor) {
         Timeout::Boot.duration(),
     );
     let answered = &reported_at(&machine, 0, Timeout::Boot.duration() * 2);
-    let _ = machine.waiting_for(
-        "the start after the staging",
-        Timeout::Boot.duration(),
-        |said| after_staging(&plain(said)).contains("Reached target multi-user.target"),
-    );
+    let _ = machine.waiting_for("the start after the staging", Timeout::Boot, |said| {
+        after_staging(&plain(said)).contains("Reached target multi-user.target")
+    });
     let every_answer = machine.answered();
     let started = plain(&machine.said());
     let said = after_staging(&started);
@@ -606,10 +605,7 @@ fn a_kiosk_starts_from_its_disk_into_the_page_it_shows() {
     // Its one start's, every answer its summary counts read; systemd reached
     // its target before the daemon, which starts after it, answered.
     let answered = reported_at(&machine, 0, Timeout::Boot.duration());
-    let said = plain(&machine.until(
-        &["Reached target multi-user.target"],
-        Timeout::Boot.duration(),
-    ));
+    let said = plain(&machine.until(&["Reached target multi-user.target"], Timeout::Boot));
 
     it_handed_over(&said);
     // systemd greets with the system's name, atomos's (M24.56); the
@@ -1005,7 +1001,7 @@ fn a_login_that_fills_memory_takes_itself_down_and_nothing_else() {
         after.split_whitespace().all(|used| used == "0"),
         "what the login that was killed wrote is still there: {after}"
     );
-    let again = plain(&machine.ask_again(Timeout::Scenario.duration()));
+    let again = plain(&machine.ask_again(Timeout::Scenario));
     every_answer_the_summary_counts(&again);
     every_claim_it_makes_about_itself(&again, &[], 20);
     drop(machine);
@@ -1183,7 +1179,7 @@ fn let_in_past_the_refusals(
     };
     let said = machine.waiting_for(
         &format!("{opened:?} after the refusals"),
-        Timeout::Start.duration(),
+        Timeout::Start,
         anew,
     );
     assert!(
@@ -1289,7 +1285,7 @@ fn a_prober_asks_a_gateway_what_only_its_networks_can_answer() {
             ..described(&prober_at)
         },
     );
-    let standing = prober.until_answered(&["TESTD probing"], Timeout::Boot.duration());
+    let standing = prober.until_answered(&["TESTD probing"], Timeout::Boot);
     assert!(
         standing.contains("TESTD probing"),
         "the prober did not stand on its wires:\n{}",
@@ -1321,8 +1317,7 @@ fn a_prober_asks_a_gateway_what_only_its_networks_can_answer() {
         ),
     );
     let gateway_said = reported_at(&gateway, 0, Timeout::Boot.duration());
-    let prober_said =
-        prober.until_answered(&["TESTD probed summary"], Timeout::Scenario.duration());
+    let prober_said = prober.until_answered(&["TESTD probed summary"], Timeout::Scenario);
 
     every_claim_it_makes_about_itself(&gateway_said, &[], 40);
     every_claim_it_makes_about_itself(&prober_said, &[], 10);
@@ -1362,10 +1357,7 @@ fn a_signed_image_boots_under_secure_boot_and_one_changed_byte_does_not() {
             ..described(&shipped_at)
         },
     );
-    let said = plain(&machine.until(
-        &["Reached target multi-user.target"],
-        Timeout::Boot.duration(),
-    ));
+    let said = plain(&machine.until(&["Reached target multi-user.target"], Timeout::Boot));
     assert!(
         said.contains("Secure boot enabled") && said.contains("Reached target multi-user.target"),
         "the signed image did not come up with Secure Boot on:\n{}",
@@ -1440,10 +1432,7 @@ fn a_signed_image_boots_under_secure_boot_and_one_changed_byte_does_not() {
             ..described(&changed_at)
         },
     );
-    let said = plain(&machine.until_any(
-        &["Linux version", "Access Denied"],
-        Timeout::Boot.duration(),
-    ));
+    let said = plain(&machine.until_any(&["Linux version", "Access Denied"], Timeout::Boot));
     assert!(
         said.contains("Access Denied") && !said.contains("Linux version"),
         "a changed UKI was not refused:\n{}",

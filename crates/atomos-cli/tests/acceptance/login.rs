@@ -8,7 +8,8 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, ExitStatus, Stdio};
 
 use atomos_qemu::machine;
-use atomos_testkit::qemu::{Machine, asked, booted_from, card, described, plain};
+use atomos_qemu::serial::plain;
+use atomos_testkit::qemu::{Machine, asked, booted_from, card, described};
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::{

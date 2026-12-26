@@ -250,7 +250,7 @@ fn booted_with_the_signer() -> String {
     acceptance::booted::reported_at(&machine, 0, Timeout::Boot.duration());
     let said = plain(&machine.said());
     machine
-        .power_off(Timeout::Boot.duration())
+        .power_off(Timeout::Boot)
         .unwrap_or_else(|why| panic!("{why}"));
     // What the run shows of the signer and its callers.
     for line in said.lines().filter(|line| {

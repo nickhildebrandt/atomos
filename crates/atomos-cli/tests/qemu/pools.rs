@@ -14,9 +14,8 @@
 //! (measurement 0250), and what a copy costs with cloning off (0348).
 
 use atomos_qemu::machine;
-use atomos_testkit::qemu::{
-    Machine, asked, booted_from, card, credential, described, plain, workspace,
-};
+use atomos_qemu::serial::plain;
+use atomos_testkit::qemu::{Machine, asked, booted_from, card, credential, described, workspace};
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::booted::{
@@ -124,7 +123,7 @@ fn an_encrypted_pool_opens_its_early_datasets_before_its_vault_and_the_rest_afte
         );
         assert!(read, "{sealed}");
         machine
-            .power_off(Timeout::Boot.duration())
+            .power_off(Timeout::Boot)
             .unwrap_or_else(|why| panic!("{why}"));
         (said, sealed.trim().to_owned())
     };

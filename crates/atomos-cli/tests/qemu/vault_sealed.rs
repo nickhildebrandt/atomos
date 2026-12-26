@@ -12,7 +12,9 @@
 //! another PCR 7 -- opens nothing, and the machine stops, said, asking for
 //! nothing (Q-484).
 
-use atomos_testkit::qemu::{plain, workspace};
+use atomos_qemu::launch::Wall;
+use atomos_qemu::serial::plain;
+use atomos_testkit::qemu::workspace;
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::booted::{reported_at, tail};
@@ -125,7 +127,7 @@ fn a_vault_its_tpm_opens_is_sealed_at_the_first_start_and_opens_each_version_aft
     let publishing = Sealed::publishing(&sealed.third, port);
     let tried = plain(&machine.waiting_for(
         &format!("a third {ON_TRIAL:?}, then a restart"),
-        Timeout::Scenario.duration() * 3,
+        Wall(Timeout::Scenario.duration() * 3),
         |said| {
             let said = plain(said);
             said.matches(ON_TRIAL).count() >= 3
@@ -147,7 +149,7 @@ fn a_vault_its_tpm_opens_is_sealed_at_the_first_start_and_opens_each_version_aft
         "{publication}"
     );
     machine
-        .power_off(Timeout::Boot.duration())
+        .power_off(Timeout::Boot)
         .expect("the machine shut down");
     drop(machine);
     opened_by_nothing_under_another_secure_boot_state(&sealed, &at);
@@ -159,11 +161,11 @@ fn a_vault_its_tpm_opens_is_sealed_at_the_first_start_and_opens_each_version_aft
 /// the machine stops before its daemon starts.
 fn opened_by_nothing_under_another_secure_boot_state(sealed: &Sealed, at: &std::path::Path) {
     let Started { machine, .. } = sealed.started(at, &the_firmware(at, true));
-    let refused = plain(&machine.waiting_for(
-        "reboot: System halted",
-        Timeout::Boot.duration(),
-        |said| plain(said).contains("reboot: System halted"),
-    ));
+    let refused = plain(
+        &machine.waiting_for("reboot: System halted", Timeout::Boot, |said| {
+            plain(said).contains("reboot: System halted")
+        }),
+    );
     for line in [
         HANDED_IN_FULL,
         "Failed to start atomos-vault-open.service",

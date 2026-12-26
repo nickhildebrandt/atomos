@@ -17,7 +17,8 @@ use std::time::{Duration, Instant};
 
 use atomos_palette::BACKGROUND;
 use atomos_qemu::machine;
-use atomos_testkit::qemu::{Machine, asked, booted_from, card, described, plain};
+use atomos_qemu::serial::plain;
+use atomos_testkit::qemu::{Machine, asked, booted_from, card, described};
 use atomos_testkit::screen::{Picture, Recent};
 use atomos_testkit::timeout::Timeout;
 
@@ -1055,7 +1056,7 @@ pub(crate) fn a_stopped_session_leaves_its_handover_frame(
     );
     let said = plain(&machine.waiting_for(
         "whether the handover frame was left",
-        Timeout::Boot.duration(),
+        Timeout::Boot,
         |said| {
             let said = plain(said);
             said.contains(LEFT) || said.contains(NOT_LEFT)
@@ -1134,11 +1135,11 @@ pub(crate) fn a_killed_compositor_takes_its_lock_s_record_back(
         "kill -KILL \"$(systemctl show -p MainPID --value atomos-desktop.service)\"",
         "the compositor killed",
     );
-    let said = plain(&machine.waiting_for(
-        &format!("{UNLOCKED_AGAIN:?}"),
-        Timeout::Boot.duration(),
-        |said| plain(said).contains(UNLOCKED_AGAIN),
-    ));
+    let said = plain(
+        &machine.waiting_for(&format!("{UNLOCKED_AGAIN:?}"), Timeout::Boot, |said| {
+            plain(said).contains(UNLOCKED_AGAIN)
+        }),
+    );
     let lines = the_session_s_lines(&said);
     assert!(said.contains(UNLOCKED_AGAIN), "{lines}");
     let again = as_ada(port, key, THE_UNIT_S_STORE, "the unit's store read again");
@@ -1354,7 +1355,9 @@ pub(crate) fn line_said_after(
             .map(str::to_owned)
     };
     let said = machine
-        .try_waiting_for(patience, |said| found(said).is_some())
+        .try_waiting_for(atomos_qemu::launch::Wall(patience), |said| {
+            found(said).is_some()
+        })
         .unwrap_or_else(|unheard| unheard.said);
     found(&said).ok_or_else(|| plain(&said))
 }
@@ -1400,7 +1403,7 @@ const LOGINS_OPEN: [&str; 2] = [
 pub(crate) fn logins_open(machine: &Machine) {
     let _ = machine.waiting_for(
         &format!("{LOGINS_OPEN:?}: nobody may log in"),
-        Timeout::Boot.duration(),
+        Timeout::Boot,
         |said| {
             let said = plain(said);
             LOGINS_OPEN.iter().all(|marker| said.contains(marker))
@@ -1793,7 +1796,7 @@ fn until_answered(machine: &Machine, (name, since): (&str, usize), lines: &[&str
     };
     let said = machine.waiting_for(
         &format!("{name}'s answer, any of {lines:?}"),
-        Timeout::Start.duration(),
+        Timeout::Start,
         |said| answered(said).is_some(),
     );
     let line = answered(&said)
@@ -2488,7 +2491,7 @@ pub(crate) fn a_frozen_app_is_shown_as_not_responding(
     // Waited for on the console as the line comes.
     let said = machine.waiting_for(
         "the frozen app said not to respond",
-        Timeout::Answer.duration(),
+        Timeout::Answer,
         |said| counted_saying(said, NOT_RESPONDING) > said_before,
     );
     assert!(
@@ -2509,7 +2512,7 @@ pub(crate) fn a_frozen_app_is_shown_as_not_responding(
     freeze_apps(port, root, false);
     let said = machine.waiting_for(
         "the thawed app said to answer again",
-        Timeout::Answer.duration(),
+        Timeout::Answer,
         |said| counted_saying(said, ANSWERS_AGAIN) > answered_before,
     );
     assert!(
@@ -2602,7 +2605,7 @@ fn bounds(indices: &[usize], width: usize) -> Option<(usize, usize, usize, usize
 /// The lines of `said`, the console's words, that are ended, as
 /// [`plain`] text: a line not ended yet left out.
 pub(crate) fn whole_lines(said: &str) -> String {
-    plain(&said[..said.rfind('\n').map_or(0, |end| end + 1)])
+    plain(atomos_qemu::launch::whole_lines(said))
 }
 
 /// How many whole lines the machine's console said that hold `what`.

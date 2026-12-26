@@ -211,7 +211,7 @@ impl<'a, F: Fn(&str) -> Option<Told>> Telling<'a, F> {
 
     /// Tell what is new in `said`, all the daemon has said so far.
     pub(super) fn heard(&mut self, said: &str) {
-        let whole = said.rfind('\n').map_or(0, |end| end + 1);
+        let whole = atomos_qemu::launch::whole_lines(said).len();
         for line in said.get(self.read..whole).unwrap_or_default().lines() {
             let Some(told) = (self.told_by)(line) else {
                 continue;

@@ -8,7 +8,8 @@
 use std::path::{Path, PathBuf};
 
 use atomos_qemu::machine;
-use atomos_testkit::qemu::{Machine, booted_from, described, plain, workspace};
+use atomos_qemu::serial::plain;
+use atomos_testkit::qemu::{Machine, booted_from, described, workspace};
 use atomos_testkit::timeout::Timeout;
 
 use super::drivers::initramfs_modules;
@@ -108,7 +109,7 @@ fn a_module_a_driver_needs_that_fails_stops_the_boot_naming_its_file() {
             ..described(&at)
         },
     );
-    let said = plain(&machine.until_any(&["reboot: System halted"], Timeout::Boot.duration()));
+    let said = plain(&machine.until_any(&["reboot: System halted"], Timeout::Boot));
     assert!(
         said.contains("cannot start this system")
             && said.contains("loading the dm-mod driver")

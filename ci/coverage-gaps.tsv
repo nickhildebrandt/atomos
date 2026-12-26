@@ -22,7 +22,7 @@ crates/atomos-cli/src/testing/disturbing.rs	191
 crates/atomos-cli/src/testing/handing.rs	90
 crates/atomos-cli/src/testing/mod.rs	102
 crates/atomos-cli/src/testing/plan.rs	3
-crates/atomos-cli/src/testing/qemu/mod.rs	38
+crates/atomos-cli/src/testing/qemu/mod.rs	32
 crates/atomos-cli/src/testing/report.rs	2
 crates/atomos-cli/src/testing/running.rs	133
 crates/atomos-cli/src/testing/switch.rs	8
@@ -98,7 +98,7 @@ crates/atomos-testd/src/radios.rs	129
 crates/atomos-testd/src/tls.rs	12
 crates/atomos-testd/src/tunnels.rs	22
 crates/atomos-testkit/src/pairwise.rs	1
-crates/atomos-testkit/src/qemu/mod.rs	53
+crates/atomos-testkit/src/qemu/mod.rs	46
 crates/atomos-testkit/src/screen.rs	1
 crates/atomos-testkit/src/served.rs	3
 crates/atomos-tui/src/lib.rs	3	open: M0.383, until 2027-01-31: a terminal that refuses its echo being turned off, which only a background process group of its own session meets

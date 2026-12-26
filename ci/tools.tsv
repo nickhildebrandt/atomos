@@ -118,7 +118,7 @@ package	publicsuffix	-	tests	the Public Suffix List, whose suffixes atomos-dhcp 
 package	mandoc	-	tests	reads the manual pages atomos writes (decision 0071)
 package	groff	-	tests	reads the manual pages atomos writes (decision 0071)
 package	acl	-	tests,effect,measurements,bench	setfacl, which gives the person vhost-net and udmabuf in ci/host-setup.sh
-package	qemu-system-x86	-	effect,measurements,readme,bench	the hypervisor every acceptance test starts its machines on (section 15.9)
+package	qemu-system-x86	-	tests,effect,measurements,readme,bench	the hypervisor every acceptance test starts its machines on (section 15.9), which atomos-qemu's tests of the one launch start too
 package	dbus-user-session	-	effect,measurements	the person's own bus, over which a run of acceptance tests asks the person's service manager for the scope its control groups are laid in (atomos_ci::control_groups)
 # What a stage of its own needs.
 package	clang-19	-	deps	clang -E, which says which header defines each macro of atomos-openssl's binding when it is generated again (decision 0261)

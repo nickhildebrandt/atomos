@@ -37,7 +37,8 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use atomos_qemu::machine::{self, Display};
-use atomos_testkit::qemu::{Machine, NETWORK_CARD, asked, booted_from, card, described, plain};
+use atomos_qemu::serial::plain;
+use atomos_testkit::qemu::{Machine, NETWORK_CARD, asked, booted_from, card, described};
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::{every_claim_it_makes_about_itself, it_handed_over, reported_at, tail};
@@ -477,7 +478,7 @@ pub(crate) fn the_administrator_s_refused_key_leaves_the_screen_alone(
     // until there is one.
     let said = plain(&kiosk.machine.waiting_for(
         &format!("{NO_SWITCH:?} again"),
-        Timeout::Answer.duration(),
+        Timeout::Answer,
         |said| plain(said).matches(NO_SWITCH).count() > refused_before,
     ));
     let refused = said

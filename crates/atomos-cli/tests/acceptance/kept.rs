@@ -6,9 +6,11 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use atomos_qemu::launch::Wall;
 use atomos_qemu::machine::{Forward, Network};
+use atomos_qemu::serial::plain;
 use atomos_testkit::listening::{self, Transport};
-use atomos_testkit::qemu::{Machine, plain};
+use atomos_testkit::qemu::Machine;
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::tail;
@@ -127,7 +129,7 @@ pub(crate) fn said_when(
     patience: Duration,
     holds: impl Fn(&str) -> bool,
 ) -> String {
-    plain(&machine.waiting_for(what, patience, |said| holds(&plain(said))))
+    plain(&machine.waiting_for(what, Wall(patience), |said| holds(&plain(said))))
 }
 
 /// Waits until `machine` has said every one of `lines` on its console
@@ -154,7 +156,7 @@ pub(crate) fn said_again(
     patience: Duration,
     what: &str,
 ) {
-    if let Err(unheard) = machine.try_until_said(line, before + 1, patience) {
+    if let Err(unheard) = machine.try_until_said(line, before + 1, Wall(patience)) {
         panic!("{what}: {}", unheard.told(&format!("{line:?} again")));
     }
 }

@@ -20,8 +20,9 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use atomos_qemu::machine;
+use atomos_qemu::serial::plain;
 use atomos_qemu::variables::{SECURE_BOOT_ENABLE_DISABLE, SETTING};
-use atomos_testkit::qemu::{Firmware, Machine, asked, booted_from, described, plain, workspace};
+use atomos_testkit::qemu::{Firmware, Machine, asked, booted_from, described, workspace};
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::booted::{reported_at, tail};
@@ -91,7 +92,7 @@ fn a_counted_entry_that_cannot_start_falls_back_to_the_version_before_by_itself(
     // daemon never started: it answered nothing.
     let said = plain(&machine.waiting_for(
         &format!("{ON_TRIAL:?}, then a restart"),
-        Timeout::Boot.duration(),
+        Timeout::Boot,
         |said| {
             let said = plain(said);
             said.contains(ON_TRIAL) && after_the_last(&said, ON_TRIAL).contains("Restarting system")
@@ -148,7 +149,7 @@ fn a_counted_entry_that_cannot_start_falls_back_to_the_version_before_by_itself(
         .monitor()
         .and_then(|mut qmp| qmp.execute(r#"{"execute":"quit"}"#))
         .unwrap_or_else(|why| panic!("QEMU told to quit: {why}"));
-    let _ = machine.finished(Timeout::Start.duration());
+    let _ = machine.finished(Timeout::Start);
     drop(machine);
     counted_off_on(&disk, &entry);
 }

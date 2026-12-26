@@ -10,7 +10,8 @@
 
 use atomos_node::records::UID;
 use atomos_qemu::machine;
-use atomos_testkit::qemu::{Machine, asked, booted_from, credential, described, plain, workspace};
+use atomos_qemu::serial::plain;
+use atomos_testkit::qemu::{Machine, asked, booted_from, credential, described, workspace};
 use atomos_testkit::received::Received;
 use atomos_testkit::timeout::Timeout;
 
@@ -106,10 +107,7 @@ fn a_machine_ships_its_journal_and_loses_no_line_while_its_receiver_is_away() {
     let admitted_at = std::time::SystemTime::now();
 
     let answered = reported_at(&machine, 0, Timeout::Boot.duration());
-    let said = plain(&machine.until(
-        &["Reached target multi-user.target"],
-        Timeout::Boot.duration(),
-    ));
+    let said = plain(&machine.until(&["Reached target multi-user.target"], Timeout::Boot));
     let booted_after = booting.elapsed();
     it_handed_over(&said);
     nothing_failed_to_start(&said);
@@ -210,7 +208,7 @@ fn a_machine_sends_its_security_receiver_a_logon_classed_by_ocsf_and_nothing_els
     });
     let said = plain(&machine.until(
         &["TESTD summary", "Reached target multi-user.target"],
-        Timeout::Boot.duration(),
+        Timeout::Boot,
     ));
     it_handed_over(&said);
     nothing_failed_to_start(&said);

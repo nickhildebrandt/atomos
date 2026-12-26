@@ -12,7 +12,8 @@
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use atomos_testkit::qemu::{Machine, plain};
+use atomos_qemu::serial::plain;
+use atomos_testkit::qemu::Machine;
 use atomos_testkit::screen::{Button, click, drag, hold_button, point};
 use atomos_testkit::timeout::Timeout;
 
@@ -165,7 +166,7 @@ fn dragged(machine: &Machine) {
     // The compositor's line of the drag begun, as the journal carries it to
     // the console: waited for as QEMU writes the serial line.
     let said = machine
-        .try_waiting_for(Timeout::Start.duration(), |said| {
+        .try_waiting_for(Timeout::Start, |said| {
             plain(said).matches(DRAG_BEGAN).count() > began
         })
         .unwrap_or_else(|unheard| unheard.said);

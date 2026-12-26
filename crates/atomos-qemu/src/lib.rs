@@ -5,8 +5,10 @@
 //! started on it, the [`variables`] its firmware starts with, the [`tpm`]
 //! every machine has, the [`monitor`] it is asked over, QMP, its
 //! [`serial`] line followed as QEMU writes it, the [`directory`] it is
-//! started in, which its sockets are named in, and the [`verdict`] its
-//! kernel says of Secure Boot, held to what its variables say.
+//! started in, which its sockets are named in, the [`verdict`] its kernel
+//! says of Secure Boot, held to what its variables say, and its
+//! [`launch`]: the machine started with its TPM, and the one wait for what
+//! it says.
 //!
 //! ## Why it is a crate of its own
 //!
@@ -21,18 +23,21 @@
 //! serial line's log as QEMU writes it; and on `atomos-namespace`, which
 //! names its ports and the firmware's files (decision 0319).
 //!
-//! It starts QEMU, and nothing else: [`machine::Machine::started`] is the
-//! one start of a machine's hypervisor, which `atomos test`'s one file that
-//! starts its programs (§15.9) and the harness's driver both ask for -- by
-//! QEMU's absolute path, a name no other module has, never along `PATH`,
+//! It starts a machine's programs, and nothing else: [`launch::launch`] is
+//! the one launch of a machine, which `atomos test` (§15.9) and the
+//! harness's driver both ask for -- its TPM manufactured and emulated by
+//! the absolute paths and the words [`tpm`] says, then QEMU started by
+//! [`machine::Machine::started`], the one start of a machine's hypervisor:
+//! by QEMU's absolute path, a name no other module has, never along `PATH`,
 //! told what a machine is by [`machine::Machine::arguments`] alone, the one
 //! place in the project QEMU's options are written, and handed the sockets
-//! it serves (roadmap M0.265). Its TPM those sides start themselves, by the
-//! absolute paths and the words [`tpm`] says.
+//! it serves (roadmap M0.265). What the machine says both sides wait for by
+//! [`launch::Launched::watch`] alone.
 
 #![forbid(unsafe_code)]
 
 pub mod directory;
+pub mod launch;
 pub mod machine;
 pub mod monitor;
 pub mod serial;

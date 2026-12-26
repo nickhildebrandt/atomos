@@ -21,7 +21,8 @@
 use std::path::Path;
 
 use atomos_config::expectations::reading::TESTD;
-use atomos_testkit::qemu::{Machine, plain, workspace};
+use atomos_qemu::serial::plain;
+use atomos_testkit::qemu::{Machine, workspace};
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::booted::{every_claim_it_makes_about_itself, reported_at, tail};
@@ -315,9 +316,8 @@ fn panicked(machine: &Machine, port: u16, root: &Path, boots: usize) -> String {
         ),
     );
     // Its `boots`th start reported, counted from 1 as its daemon began each.
-    let answered = machine.waiting_for_answers(Timeout::Boot.duration(), |answered| {
-        reported_in(answered, boots)
-    });
+    let answered =
+        machine.waiting_for_answers(Timeout::Boot, |answered| reported_in(answered, boots));
     let said = machine.said();
     // A panic for each start after the first: the machine started again
     // because it panicked, not for another reason.

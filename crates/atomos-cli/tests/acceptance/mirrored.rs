@@ -39,7 +39,8 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use atomos_qemu::machine;
-use atomos_testkit::qemu::{Machine, asked, card, failing, plain};
+use atomos_qemu::serial::plain;
+use atomos_testkit::qemu::{Machine, asked, card, failing};
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::{
@@ -162,7 +163,7 @@ fn started(
     // Typed once the console's password agent reads: it lets go of what
     // was typed before it began.
     let asking = "Starting password query on /dev/ttyS0";
-    if let Err(unheard) = machine.try_until_said(asking, 1, Timeout::Boot.duration()) {
+    if let Err(unheard) = machine.try_until_said(asking, 1, Timeout::Boot) {
         panic!(
             "{name}: it did not ask for its passphrase: {}",
             unheard.told(&format!("{asking:?}"))
@@ -246,12 +247,12 @@ pub(crate) fn a_mirror_absent_a_member_and_back(at: &Path) {
 
     let mut back = started(machine, &members, "back", &[]);
     recorded.push(("zpool-status-x-healthy.txt", healed(&back)));
-    let healthy = plain(&back.machine.ask_again(Timeout::Scenario.duration()));
+    let healthy = plain(&back.machine.ask_again(Timeout::Scenario));
     back.kept("every claim asked again once it was resilvered", &healthy);
     every_answer_the_summary_counts(&healthy);
     every_claim_it_makes_about_itself(&healthy, &[], 20);
     filled_by_hand(&back);
-    let filled = back.machine.filled(Timeout::Scenario.duration());
+    let filled = back.machine.filled(Timeout::Scenario);
     back.kept("the places filled", &filled);
     back.evidence("filled and emptied");
     for place in ["upper", &format!("pool {POOL} at /srv")] {
@@ -263,7 +264,7 @@ pub(crate) fn a_mirror_absent_a_member_and_back(at: &Path) {
         );
     }
     filled_through_its_own(&mut back);
-    let again = plain(&back.machine.ask_again(Timeout::Scenario.duration()));
+    let again = plain(&back.machine.ask_again(Timeout::Scenario));
     back.kept("every claim asked again after it was emptied", &again);
     every_answer_the_summary_counts(&again);
     every_claim_it_makes_about_itself(&again, &[], 20);
@@ -283,7 +284,7 @@ fn filled_through_its_own(start: &mut Start) {
         "umount /srv && echo UNMOUNTED",
     );
     assert!(unmounted.contains("UNMOUNTED"), "{unmounted}");
-    let filled = start.machine.filled(Timeout::Scenario.duration());
+    let filled = start.machine.filled(Timeout::Scenario);
     start.kept("the pool filled through the daemon's own dataset", &filled);
     let made = format!("TESTD full pool {POOL} through {POOL}/atomos-full ");
     assert!(
@@ -348,7 +349,7 @@ fn filled_by_hand(start: &Start) {
 fn off(start: &mut Start) {
     start
         .machine
-        .power_off(Timeout::Boot.duration())
+        .power_off(Timeout::Boot)
         .unwrap_or_else(|why| panic!("{why}"));
 }
 
