@@ -464,16 +464,11 @@ impl Units for Machine {
             "_SYSTEMD_UNIT={}",
             atomos_ingress_definition::units::ASSESSMENT
         );
-        Ok(printed(&[
-            "journalctl",
-            "--no-pager",
-            "--boot",
-            "-o",
-            "cat",
-            "-p",
-            "crit",
-            &field,
-        ])?
+        Ok(crate::journal::read_synchronised(
+            crate::journal::JOURNALCTL,
+            &["--no-pager", "--boot", "-o", "cat", "-p", "crit", &field],
+            MANAGED,
+        )?
         .lines()
         .map(str::to_owned)
         .collect())
