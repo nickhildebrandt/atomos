@@ -481,19 +481,25 @@ marker or not, or, once all four places carry their markers, a marker before
 whatever the noughts made of the rest; the next start reads each as the
 creation cut short and clears again. A marker vouches only for what it was
 written on: where fewer than four places carry one, each must be noughts or
-the creation's label beneath it, so that whatever is written over a
-clearing cut short -- a file system made on the partition -- takes it out of
-the clearing's hands wherever it writes over a place, and the signatures
-are looked for as independently as before. A pool's committed labels stay a
-pool's, marker or not
+the creation's label beneath it; where all four do, a label torn beneath
+it, as a lost power leaves the clearing's noughts or the creation's labels
+-- but never anything in the rest of the label's first 8 KiB, the pad ZFS
+never writes and the clearing writes noughts over (`vdev_label_init()`,
+OpenZFS 2.4.5). So whatever is written over a member while it is marked --
+a file system made on the partition, from its byte 512 on, the marker's
+sector kept -- takes it out of the clearing's hands: the formats the
+signatures know write in the pad or are found by their magic further in,
+and the signatures are looked for as independently as before. A pool's
+committed labels stay a pool's, marker or not
 (`a_clearing_cut_at_any_sector_is_cleared_again_at_the_next_start`,
 `only_atomos_s_own_marker_at_its_place_makes_a_place_one_it_clears`,
 `a_file_system_made_over_a_clearing_cut_short_is_refused_by_name`,
-`any_place_of_a_clearing_cut_anywhere_written_over_is_never_cleared`). What
-remains is data of no format the signatures know written on a partition of
-atomos's member type after a clearing was cut in its second step, leaving
-all four places untouched: it would be cleared, as the places of labels
-are, and nothing else of it. What
+`any_place_of_a_clearing_cut_anywhere_written_over_is_never_cleared`,
+`a_format_written_from_byte_512_on_beneath_every_marker_is_never_cleared`).
+What remains is data of no format the signatures know, written beyond the
+pad of every place after a clearing was cut in its second step, the pads
+untouched: it would be cleared, as the places of labels are, and nothing
+else of it. What
 it rests on is that a device writes a sector whole or not at all. One that
 tears the marker's own sector leaves a place that is something else, and the
 member is refused by name at every start: a person who knows the partition
@@ -910,7 +916,7 @@ What was decided:
 | For | Decision | Why |
 | --- | --- | --- |
 | Security | A pool created at the first start, by the machine, on partitions of atomos's own type named for it, only where every member is there and empty; never `-f`, never degraded (Q-370) | A build never writes a pool, and a creation never writes over what somebody put on a disk; a missing disk is refused rather than a pool made without its redundancy |
-| Stability | Safe against a crash by checking at the next start: labels that never committed are cleared, what is missing is made at every start; a marker of atomos's own at each label place, written before the creation and before a clearing and flushed, makes a label torn by a lost power read as the writing's own | What ZFS itself commits, its checksum holding, says whether a pool is there; the marker says only that atomos was writing, and vouches for a torn place only where all four places carry it, so that whatever is written over a member takes it out of atomos's hands |
+| Stability | Safe against a crash by checking at the next start: labels that never committed are cleared, what is missing is made at every start; a marker of atomos's own at each label place, written before the creation and before a clearing and flushed, makes a label torn by a lost power read as the writing's own | What ZFS itself commits, its checksum holding, says whether a pool is there; the marker says only that atomos was writing, and vouches for a torn place only where all four places carry it and its pad, which ZFS never writes, is noughts, so that whatever is written over a member takes it out of atomos's hands |
 | Security | Never `zpool import -f` | A pool another machine imported last is another machine's until somebody says otherwise; forcing it is how two machines write one pool |
 | Security | An encrypted pool's key derived from the vault, given as a credential, written nowhere, `keylocation=prompt` | A key on a disk beside the pool it opens protects nothing; claimed (`storage:key_not_on_disk`) |
 | Security | The device vault's and the journal's datasets encrypted with an early key of the machine's own, derived from the vault's unlock key by HKDF at every start and kept nowhere (Q-399, decision 0258 as amended 2026-12-23) | Nothing of an encrypted pool lies on it in clear, and the keyring and journald need theirs before the vault is open; claimed (`storage:early_encrypted`, `storage:early_key_prompted`, `storage:early_order`) |

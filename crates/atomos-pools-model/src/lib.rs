@@ -163,7 +163,7 @@ use tables::{Shown, shown};
 
 pub use creating::{
     AskedAgain, Creation, LEAST_ASHIFT, Uncommitted, Waiting, ashift, committed, creation, kept,
-    layout, uncommitted, unmarked, waits_for,
+    layout, readied, uncommitted, unmarked, waits_for,
 };
 pub use labels::{Content, LABEL, content, label_places};
 pub use tables::{Entry, entry};
@@ -799,7 +799,11 @@ pub fn cleared(machine: &Machine, seen: &mut [Seen]) -> Result<(), Unread> {
         .filter(|one| one.content == Content::Unfinished)
     {
         let places = label_places(one.bytes).unwrap_or_default();
-        labels::written(&machine.dev.join(&one.device), &labels::clearing(places))?;
+        labels::written(
+            &machine.dev.join(&one.device),
+            labels::Holding::Unfinished,
+            &labels::clearing(places),
+        )?;
         one.content = Content::Empty;
     }
     Ok(())
@@ -906,11 +910,15 @@ pub fn decided(
             Verdict::Waiting(_) => std::thread::sleep(AGAIN),
             Verdict::Create(layout) => {
                 cleared(machine, &mut seen)?;
-                labels::each(machine, &seen, labels::marking)?;
+                labels::each(machine, &seen, (labels::Holding::Nothing, labels::marking))?;
                 return Ok(Decided::Create(layout));
             }
             Verdict::Made(guid) => {
-                labels::each(machine, &seen, labels::unmarking)?;
+                labels::each(
+                    machine,
+                    &seen,
+                    (labels::Holding::Markers, labels::unmarking),
+                )?;
                 return Ok(Decided::Made(guid));
             }
             Verdict::Refused(why) => return Ok(Decided::Refused(why)),

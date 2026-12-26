@@ -200,7 +200,33 @@ pub fn unmarked(machine: &Machine, tree: &Tree) -> Result<(), Unread> {
             .and_then(|mut file| file.seek(std::io::SeekFrom::End(0)))
             .map_err(crate::at(&device))?;
         let places = crate::label_places(bytes).unwrap_or_default();
-        crate::labels::written(&device, &[crate::labels::unmarking(places)])?;
+        crate::labels::written(
+            &device,
+            crate::labels::Holding::Markers,
+            &[crate::labels::unmarking(places)],
+        )?;
+    }
+    Ok(())
+}
+
+/// Each member of `tree` on `machine` looked at once more right before the
+/// pool is created on it (decision 0054: nothing is written over without a
+/// look; `zpool_create()` looks at nothing a device holds): opened for this
+/// program alone, as `zpool create` opens a disk it looks at -- refused
+/// where it is mounted or held -- and found as the marking left it, its
+/// own marker and noughts at each of its four places, and no format's
+/// signature anywhere the signatures look. Whole disks and partitions
+/// alike, every member of a mirror or a RAIDZ.
+///
+/// # Errors
+///
+/// [`Unread`]: a member that could not be read, is held, or holds anything
+/// written on it since it was marked.
+pub fn readied(machine: &Machine, tree: &Tree) -> Result<(), Unread> {
+    for path in tree.devices() {
+        let device = machine.dev.join(path.trim_start_matches("/dev/"));
+        let mut file = crate::labels::alone(&device, atomos_syscall::fs::OFlags::RDONLY)?;
+        crate::labels::looked(&mut file, &device, crate::labels::Holding::Readied)?;
     }
     Ok(())
 }
