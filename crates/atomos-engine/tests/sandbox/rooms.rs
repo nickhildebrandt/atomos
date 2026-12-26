@@ -94,6 +94,10 @@ pub(super) fn held_to_its_files(work: &Path) {
 /// need are checked: a grant lent no room -- as one no step lends -- is
 /// refused before a program runs, and so is a room larger than what this
 /// machine has free, before anything is written out.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test runs the dpkg step through a sandbox lent no room (§7a rule 17)"
+)]
 pub(super) fn nothing_runs_without_a_room(work: &Path) {
     let sandbox = sandbox_in(work);
     let mut tree = with_a_shell();
@@ -102,8 +106,11 @@ pub(super) fn nothing_runs_without_a_room(work: &Path) {
         supplies: None,
         room: None,
     };
-    let door: &dyn atomos_modulekit::facility::Facility = &unlent;
-    let Err(refused) = door.run(&mut tree, &shell("echo ran > /ran"), &path_only()) else {
+    // The dpkg step, the module kit's door to a run of the image's
+    // programs, through a sandbox lent no room.
+    let Err(refused) =
+        atomos_modulekit::packages::Installation::default().installed(&unlent, &mut tree)
+    else {
         panic!("a grant without a room ran");
     };
     assert!(

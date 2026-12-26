@@ -327,21 +327,19 @@ fn whole_by_dpkg(environment: &mut Environment, at: &Path) {
         SENTINEL,
     )
     .expect("a sandbox");
-    // Asked as a recipe asks its environment: through the build facility's
-    // door, under its grant (§15.11).
-    let facility = atomos_engine::run::Supplied {
-        sandbox: &sandbox,
-        supplies: None,
-        room: Some(ROOM),
-    };
-    let facility: &dyn atomos_modulekit::facility::Facility = &facility;
-    let said = facility
+    // Asked in the engine's sandbox itself: the build facility's door is the
+    // module kit's alone, for the questions of its closed list (§15.11), and
+    // this is a test's question of the environment, no recipe's.
+    let said = sandbox
         .ask(
             &mut environment.root,
             &["/usr/bin/dpkg".to_owned(), "--verify".to_owned()],
-            &[("PATH".to_owned(), "/usr/sbin:/usr/bin".to_owned())].into(),
+            (
+                &[("PATH".to_owned(), "/usr/sbin:/usr/bin".to_owned())].into(),
+                ROOM,
+            ),
         )
-        .unwrap_or_else(|refusal| panic!("dpkg --verify: {}", refusal.0));
+        .unwrap_or_else(|error| panic!("dpkg --verify: {}", atomos_error::said(&error)));
     // Each line is a file dpkg's filters left out, which dpkg's database
     // lists all the same, and nothing else: no file whose bytes, mode or
     // owner differ.

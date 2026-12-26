@@ -20,6 +20,7 @@ use atomos_engine::sandbox::{self, Sandbox};
 use atomos_modulekit::facility::{Declared, Recipe, Source};
 use atomos_modulekit::room::Room;
 use atomos_modulekit::rootfs::{Entry, Owner, Rootfs};
+use atomos_modulekit::sandbox::Cache;
 use atomos_syscall_process::replacement::{Existing, Name, moved};
 
 use kept::{outside, untouched};
@@ -215,6 +216,11 @@ const TESTS: &[(&str, Test)] = &[
     (
         "a plan handed two releases of one name is refused before anything runs",
         realise::two_releases_of_one_name_are_refused,
+    ),
+    (
+        "a recipe of the closed list builds by its own commands, its output back and a failing \
+         program refused by name",
+        recipe::a_shipped_recipe_builds_by_its_own_commands,
     ),
     ("a program asked a question answers it", answers),
     (
@@ -852,7 +858,7 @@ fn before_and_after(work: &Path) {
     }
 }
 
-/// `ldconfig` as the cache builders' door runs it, standing in: what times
+/// `ldconfig` as the cache builders' step runs it, standing in: what times
 /// it sees of a directory, a file and a link the run leaves alone, and the
 /// moment it was given -- into the linker's cache, the one path `ldconfig`
 /// declares.
@@ -866,6 +872,10 @@ echo \"$SOURCE_DATE_EPOCH\" >> /etc/ld.so.cache
 /// packer stamps them -- dated with the moment they are given; a grant
 /// that is not theirs sees the files as they were laid out (CONTRIBUTING
 /// §15.18).
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test runs the cache builders' step through the sandbox behind the trait (§7a rule 17)"
+)]
 fn at_the_times_it_ships_with(work: &Path) {
     let sandbox = sandbox_in(work);
     let mut image = with_a_shell();
@@ -880,11 +890,9 @@ fn at_the_times_it_ships_with(work: &Path) {
             .directory(mounted, 0o755, Owner::ROOT)
             .expect("a directory");
     }
-    let door: &dyn atomos_modulekit::sandbox::Sandbox = &sandbox;
-    let ran = door
-        .caches(&mut image, Some(1_796_774_400))
+    let ran = Cache::made(&sandbox, &mut image, Some(1_796_774_400))
         .unwrap_or_else(|refusal| panic!("{}", atomos_error::said(&refusal)));
-    assert_eq!(ran, [atomos_modulekit::sandbox::Cache::Libraries]);
+    assert_eq!(ran, [Cache::Libraries]);
     let seen =
         String::from_utf8_lossy(image.read("/etc/ld.so.cache").unwrap_or_default()).into_owned();
     assert_eq!(seen, "0 /usr/bin\n0 /etc/hostname\n0 /bin/sh\n1796774400\n");
@@ -1971,15 +1979,14 @@ fn handed_over_from_the_pool(work: &Path) {
             .fetch(std::slice::from_ref(&wanted))
             .expect("handed over");
         let mut tree = with_a_shell();
-        let facility: &dyn atomos_modulekit::facility::Facility = &given;
-        facility
+        sandbox
             .run(
                 &mut tree,
                 &shell(
                     "cat /var/cache/atomos/packages/one_1_all.deb > /seen \
                      && echo written over > /var/cache/atomos/packages/one_1_all.deb",
                 ),
-                &path_only(),
+                (&path_only(), ROOM),
             )
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert_eq!(tree.read("/seen"), Some(DEB), "{build}");

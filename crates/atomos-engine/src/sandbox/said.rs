@@ -36,6 +36,41 @@ pub(super) fn logged(output: Option<impl std::io::Read>) -> std::collections::Ve
     last
 }
 
+/// What the log says of a recipe built in the sandbox, once it has
+/// ended: each command under `holder` -- the grant it ran under, by its
+/// name -- then how the build ended in `took`: the output handed back, its
+/// paths counted, or the refusal with every cause under it, what the
+/// programs said last among them. What the programs said as they ran was
+/// logged line by line then ([`logged`]); this says the outcome.
+pub(super) fn recipe_said(
+    holder: &dyn std::fmt::Display,
+    commands: &[Vec<String>],
+    built: &Result<atomos_modulekit::rootfs::Rootfs, super::Error>,
+    took: std::time::Duration,
+) -> Vec<String> {
+    let mut lines: Vec<String> = commands
+        .iter()
+        .map(|command| {
+            format!(
+                "in the recipe's sandbox, under {holder}: {}",
+                command.join(" ")
+            )
+        })
+        .collect();
+    lines.push(match built {
+        Ok(output) => format!(
+            "the recipe's sandbox handed back its output, {} {}, in {took:.1?}",
+            output.len(),
+            if output.len() == 1 { "path" } else { "paths" }
+        ),
+        Err(error) => format!(
+            "the recipe's sandbox refused in {took:.1?}: {}",
+            atomos_error::said(error)
+        ),
+    });
+    lines
+}
+
 #[cfg(test)]
 mod tests {
     use std::sync::{Arc, Mutex, PoisonError};

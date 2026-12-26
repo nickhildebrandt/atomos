@@ -118,6 +118,7 @@ use atomos_syscall_process::process::{WaitId, WaitIdOptions};
 use self::handoff::{Handed, Ids, Shape, decoded, encoded, framed, handed, handed_on};
 use self::locks::{in_use, lock_file};
 use self::probe::Machine;
+use self::said::recipe_said;
 use self::security_modules::confine_the_programs;
 use self::steps::{
     InStep as _, attributes_kept, denied, located, memory_keeps_attributes, refusing_namespaces,
@@ -201,7 +202,10 @@ const LOCK: &str = "lock";
 ///
 /// Bound over the tree for as long as the programs run and taken away before
 /// the tree is read back, so nothing of it is in any image (Q-103).
-const HANDED: (&str, &str) = ("archives", "var/cache/atomos/packages");
+/// Where in the tree is the module kit's one place for it,
+/// [`atomos_modulekit::sandbox::HANDED`], which the dpkg step gives dpkg the
+/// packages by.
+const HANDED: (&str, &str) = ("archives", atomos_modulekit::sandbox::HANDED.split_at(1).1);
 
 /// What a program asked through [`Sandbox::ask`] said, beside the tree.
 const ANSWER: &str = "answer";
@@ -2881,24 +2885,11 @@ impl atomos_modulekit::sandbox::Sandbox for Sandbox {
         grant: &atomos_modulekit::sandbox::Grant,
     ) -> Result<Rootfs, atomos_modulekit::sandbox::Refusal> {
         let started = std::time::Instant::now();
-        for command in grant.commands() {
-            tracing::debug!(
-                "in the recipe's sandbox, under {grant}: {}",
-                command.join(" ")
-            );
+        let built = Self::build(self, recipe, grant.commands(), grant.variables());
+        for line in recipe_said(grant, grant.commands(), &built, started.elapsed()) {
+            tracing::debug!("{line}");
         }
-        let built = Self::build(self, recipe, grant.commands(), grant.variables())
-            .map_err(|error| atomos_modulekit::sandbox::Refusal(said(&error)));
-        tracing::debug!(
-            "the recipe's sandbox {} in {:.1?}",
-            if built.is_ok() {
-                "handed back its output"
-            } else {
-                "refused"
-            },
-            started.elapsed()
-        );
-        built
+        built.map_err(|error| atomos_modulekit::sandbox::Refusal(said(&error)))
     }
 
     /// The package cache every build shares: what stays there from one run
