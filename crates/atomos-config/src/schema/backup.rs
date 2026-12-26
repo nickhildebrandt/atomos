@@ -217,9 +217,13 @@ pub const RECEIVED_AT: &str = "atomos:backup-received";
 /// holds is of.
 pub const MOMENT: &str = "atomos:restore-moment";
 
-/// The user property of a pool's [`STAGING`] that says which restore order
-/// what it holds was fetched and checked for; of its [`REPLACED`], which
-/// restore moved what it holds there.
+/// The user property of a pool's own dataset that says which restore order
+/// what its [`STAGING`] holds was fetched and checked for -- the order, the
+/// moment and the GUID of each dataset read whole, set by root alone, never
+/// below the staging, where the account that fetched may set one -- taken
+/// away once the order is recorded carried out ([`RESTORED`]), or left,
+/// naming an order carried out, where a stop came between; and of its
+/// [`REPLACED`], which restore moved what it holds there.
 pub const ORDERED: &str = "atomos:restore-order";
 
 /// The user property of a pool that says the restore order it carried out
