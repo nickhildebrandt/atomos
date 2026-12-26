@@ -94,7 +94,7 @@ table again from the code.
 | `pdf-predictor-broken` | ignored | a predictor's parameters are out of range; it was not applied |
 | `pdf-predictor-row-short` | repaired | the data end inside a predictor's row; the row was undone as far as it goes |
 | `pdf-predictor-row-type-unknown` | ignored | a PNG predictor's row names no filter type; the row was left as stored |
-| `pdf-image-codec-not-built` | unsupported | an image stream's codec is not built yet; the stream was handed on undecoded |
+| `pdf-image-left-encoded` | unsupported | an image stream was handed on encoded, as no codec was given |
 | `pdf-external-stream` | unsupported | a stream's data lives in an external file, which is not read |
 | `pdf-stream-file-ignored` | ignored | a stream's /F names no file; it was left out and the stream's own data read |
 | `pdf-budget-exhausted` | exhausted | the document's budget stopped a decode, a table, a walk or a read |
