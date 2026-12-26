@@ -284,6 +284,7 @@ mod tests {
             usage,
             names: if role == Role::Leaf { &names } else { &[] },
             permitted: None,
+            cross: None,
         };
         let certificate = issue(
             &request,
@@ -312,14 +313,18 @@ mod tests {
     fn project() -> Project {
         let root = made(
             "Project root",
-            Role::Authority { path_length: 1 },
+            Role::Authority {
+                path_length: Some(1),
+            },
             None,
             None,
         );
         let authority = |name, usage| {
             made(
                 name,
-                Role::Authority { path_length: 0 },
+                Role::Authority {
+                    path_length: Some(0),
+                },
                 Some(usage),
                 Some(&root),
             )
