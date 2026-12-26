@@ -132,6 +132,10 @@ pub(super) fn shell_tests() -> Vec<Test> {
         ),
         Test::new("a_standalone_process_keeps_no_session", standalone),
         Test::new(
+            "the_program_started_by_the_bus_shows_the_one_window_asked",
+            started_by_the_bus,
+        ),
+        Test::new(
             "a_process_is_called_only_once_its_connection_has_started",
             called_once_started,
         ),
@@ -2297,6 +2301,64 @@ fn served() {
     for name in ["primary", "second", "third"] {
         quiet(name, &read(&errors(name)));
     }
+}
+
+/// Verifies: R22.63. Technique: partition. Oracle: observation, the
+/// windows GTK exports on the bus and the session file.
+///
+/// The program started by the bus as its unit starts it, a `GApplication`
+/// service (decision 0239), for each request a launcher makes: asked to
+/// `Open` a file, it shows exactly one window, the file's, whose one page
+/// its session then keeps -- no page of a draft the program would have
+/// made had it activated itself first, as a program started without the
+/// service's option does; asked to `Activate`, exactly one window; either
+/// ends once asked to quit, saying nothing. Asked nothing, it shows no
+/// window and ends by itself once unused, saying nothing -- where a program
+/// started without the service's option activates itself and runs on.
+fn started_by_the_bus() {
+    let scratch = scratch();
+    let file = scratch.path().join("opened.txt");
+    std::fs::write(&file, "opened\n").unwrap_or_else(|error| panic!("{}", said(&error)));
+    let uri = gio::File::for_path(&file).uri().to_string();
+    for (request, home) in [
+        (Request::Open(std::slice::from_ref(&uri)), "opened"),
+        (Request::Activate, "activated"),
+    ] {
+        let home = scratch.path().join(home);
+        std::fs::create_dir(&home).unwrap_or_else(|error| panic!("{}", said(&error)));
+        let served =
+            activation::started_by_the_bus(Path::new(PROGRAM), SCHEMA.word(), request, |command| {
+                command.env("XDG_DATA_HOME", &home);
+            });
+        assert_eq!(served.windows, ["1"], "{request:?}: {}", served.errors);
+        assert_eq!(served.exit, Some(0), "{request:?}: {}", served.errors);
+        quiet("started by the bus", &served.errors);
+        if let Request::Open(_) = request {
+            let kept = read(&home.join(SCHEMA.word()).join(model::FILE_NAME));
+            let state = model::read(kept.as_bytes())
+                .unwrap_or_else(|error| panic!("{}: {kept}", said(&error)));
+            let pages: Vec<Vec<Option<&str>>> = state
+                .windows
+                .iter()
+                .map(|window| {
+                    window
+                        .pages
+                        .iter()
+                        .map(|page| page.uri.as_ref().map(model::Uri::as_str))
+                        .collect()
+                })
+                .collect();
+            assert_eq!(pages, [[Some(uri.as_str())]], "{kept}");
+        }
+    }
+    let home = scratch.path().join("unasked");
+    std::fs::create_dir(&home).unwrap_or_else(|error| panic!("{}", said(&error)));
+    let unasked =
+        activation::started_by_the_bus_unasked(Path::new(PROGRAM), SCHEMA.word(), |command| {
+            command.env("XDG_DATA_HOME", &home);
+        });
+    assert_eq!(unasked.exit, Some(0), "asked nothing: {}", unasked.errors);
+    quiet("started by the bus, asked nothing", &unasked.errors);
 }
 
 /// A standalone process starts beside any other, owns no name, and, quit,
