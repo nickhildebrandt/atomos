@@ -381,13 +381,20 @@ fn ready(
     wanted: Wanted<'_>,
     (route, output, asking): (&Route, &Output, &crate::vault::Asking),
 ) -> Result<Ready, Error> {
-    let Inputs { fresh, record, .. } = inputs;
-    let (recorded, taking) = taken_before(place, inputs)?;
+    let Inputs {
+        fresh,
+        record,
+        lock,
+    } = inputs;
+    // A record is read before the project is ([`recorded_from`]), and every
+    // file of it is resolved as the record names its variables
+    // ([`reading::located_from`]); its lock list is not taken.
+    let taking = crate::lock::taken(place, lock, record.is_some())?;
     let reading = Reading::on(route);
     let (display, mut read) = reading::checked(place, route, &reading)?;
     // What the project's machines need of each other (Q-464), before
     // anything is built: a need no machine meets is never built past.
-    crate::module::needs_met(std::slice::from_ref(place))??;
+    crate::module::needs_met_in(read.resolution.as_deref())??;
     let registry = atomos_modules::registry().context("building the module registry")?;
     // The programs of atomos's own the configuration's modules run, read
     // before anybody is asked for a passphrase: one that is not there is
@@ -479,7 +486,7 @@ fn ready(
             .with_context(|| format!("{display}: working out what to build"))
     })?;
     // The invocation's one fetch scheduler, which every build of it shares.
-    let prepared = as_recorded(prepared, recorded.zip(record), (&display, &read), route)?
+    let prepared = as_recorded(prepared, record, (&display, &read), route)?
         .fetching(crate::fetching::shared()?);
     Ok(Ready {
         display,
@@ -520,11 +527,11 @@ pub(crate) enum Afterwards {
 /// fetched.
 fn as_recorded(
     prepared: atomos_engine::build::Prepared,
-    recorded: Option<(atomos_engine::recorded::Recorded, &PathBuf)>,
+    recorded: Option<crate::program::Record<'_>>,
     (display, read): (&str, &Read),
     route: &Route,
 ) -> Result<atomos_engine::build::Prepared, Error> {
-    let Some((recorded, path)) = recorded else {
+    let Some(crate::program::Record { path, recorded }) = recorded else {
         return Ok(prepared);
     };
     route.step(
@@ -532,40 +539,40 @@ fn as_recorded(
         || {
             prepared
                 .from_record(
-                    recorded,
+                    recorded.clone(),
                     &read.config.name.value.to_string(),
-                    &read.variables,
+                    &read.recorded,
                 )
                 .with_context(|| format!("{display}: building from {}", path.display()))
         },
     )
 }
 
-/// What a build takes besides its configuration, read before anything else
-/// is: a record that is none, or another atomos's, and the project's lock
-/// list that does not read -- or none, for a build held to one -- are said
-/// before the configuration is even read.
-fn taken_before(
-    place: &Place,
-    Inputs { record, lock, .. }: Inputs<'_>,
-) -> Result<
-    (
-        Option<atomos_engine::recorded::Recorded>,
-        Option<crate::lock::Taking>,
-    ),
-    Error,
-> {
-    let recorded = record.map(|path| recorded_from(path)).transpose()?;
-    Ok((recorded, crate::lock::taken(place, lock, record.is_some())?))
-}
-
 /// The record of an earlier build, read, for a build that takes its inputs
-/// (Q-328).
-fn recorded_from(path: &Path) -> Result<atomos_engine::recorded::Recorded, Error> {
+/// (Q-328): before anything else is, so that a record that is none, or
+/// another atomos's, is said before the configuration is even read.
+pub(crate) fn recorded_from(path: &Path) -> Result<atomos_engine::recorded::Recorded, Error> {
     let text = std::fs::read_to_string(path)
         .with_context(|| format!("reading the record {}", path.display()))?;
-    atomos_engine::recorded::Recorded::read(&text, atomos_version::COMMIT)
+    atomos_engine::recorded::Recorded::read(&text, &BUILDER)
         .with_context(|| format!("building from the record {}", path.display()))
+}
+
+/// This atomos, as it says itself: what the record of every build it makes
+/// names it by, and what a build from a record holds it to -- its commit
+/// (decision 0068) and its compiler, each as its tooling stated it (Q-328).
+static BUILDER: std::sync::LazyLock<atomos_engine::manifest::Builder> =
+    std::sync::LazyLock::new(|| atomos_engine::manifest::Builder {
+        commit: atomos_version::COMMIT.map(str::to_owned),
+        toolchain: atomos_version::TOOLCHAIN.map(toolchain),
+    });
+
+/// A compiler as `atomos-version` states it, as a record names it.
+fn toolchain(stated: atomos_version::Toolchain) -> atomos_engine::manifest::Toolchain {
+    atomos_engine::manifest::Toolchain {
+        release: stated.release.to_owned(),
+        commit: stated.commit.to_owned(),
+    }
 }
 
 /// What a build placed, for what comes after it.
@@ -706,9 +713,9 @@ fn delivery<'a>(
         desktop: booted.desktop.as_ref(),
         crates,
         vault: vaulted.map(|carried| carried.vault.as_str()),
-        variables: &read.variables,
+        variables: &read.recorded,
         file: display,
-        commit: atomos_version::COMMIT,
+        builder: &BUILDER,
         version,
         progress: leg,
         signer: &keys.db,
@@ -1323,8 +1330,26 @@ mod tests {
 
     use super::{
         Made, archive_said, beside_the_images, files_said, packages_said, placing, ran_because,
-        sized, testable, version_asked, why_ran,
+        sized, testable, toolchain, version_asked, why_ran,
     };
+
+    /// Verifies: REQ-BUILD-707. Technique: equivalence partitioning over a
+    /// compiler stated. Oracle: Q-328 -- a record names the compiler
+    /// `atomos-version` states, its release as its release and its commit
+    /// as its commit.
+    #[test]
+    fn a_stated_compiler_is_named_whole_in_a_record() {
+        assert_eq!(
+            toolchain(atomos_version::Toolchain {
+                release: "1.101.0",
+                commit: "fedcba9876543210fedcba9876543210fedcba98",
+            }),
+            manifest::Toolchain {
+                release: "1.101.0".to_owned(),
+                commit: "fedcba9876543210fedcba9876543210fedcba98".to_owned(),
+            }
+        );
+    }
 
     /// The rows of the table titled `title` in a transcript of the page
     /// `text`, the first after the line `after` -- each its label and its
