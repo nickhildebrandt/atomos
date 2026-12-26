@@ -29,6 +29,11 @@ atomos-error = { workspace = true }
 atomos-journal = { workspace = true }
 # GNOME's name the service owns, built as every owner's is (decision 0319).
 atomos-namespace = { workspace = true }
+# The unit a caller of the machine's actions runs in, by its pidfd
+# (decision 0216): the shell's top bar alone may ask them.
+atomos-peer = { workspace = true }
+# The shell's name, of which the top bar's unit is named.
+atomos-programs = { workspace = true }
 # The process's user, and the poll of its loop.
 atomos-syscall = { workspace = true }
 # The error number a call fails with (decision 0200).
@@ -44,6 +49,9 @@ thiserror = { workspace = true }
 atomos-testkit = { workspace = true }
 # The held inhibitions held to any sequence of asks (§7).
 proptest = { workspace = true }
+# The test's directory of processes, which places the caller in a unit,
+# removed when the test ends (§5d rule 31, decision 0052).
+tempfile = { workspace = true }
 
 [lints]
 workspace = true

@@ -18,11 +18,14 @@ Window GtkWindow
             Presentation GtkImage
             Label GtkLabel "Ausschalten" [named]
           Button GtkButton
-            Label GtkLabel "Bereitschaft" [named]
+            Generic GtkBox
+              Label GtkLabel "Bereitschaft" [named]
           Button GtkButton
-            Label GtkLabel "Neustart\u{a0}\u{2026}" [named]
+            Generic GtkBox
+              Label GtkLabel "Neustart\u{a0}\u{2026}" [named]
           Button GtkButton
-            Label GtkLabel "Ausschalten\u{a0}\u{2026}" [named]
+            Generic GtkBox
+              Label GtkLabel "Ausschalten\u{a0}\u{2026}" [named]
           Separator GtkSeparator
           Button GtkButton
             Label GtkLabel "Abmelden\u{a0}\u{2026}" [named]
