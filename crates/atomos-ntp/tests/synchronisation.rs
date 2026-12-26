@@ -15,50 +15,20 @@
 //! held back on its way, set the clock no further than the honest ones and
 //! half that round trip say, and one operator alone sets nothing.
 
-use std::net::{IpAddr, SocketAddr};
+mod common;
 
-use atomos_cryptography::nts::{Algorithm, Key};
-use atomos_cryptography::tls::Validity;
+use atomos_cryptography::nts::Key;
 use atomos_ntp::algorithm::ClockAction;
 use atomos_ntp::algorithm::kalman::AlgorithmConfiguration;
-use atomos_ntp::configuration::{Operator, SourceConfiguration, SourceId, Synchronisation};
-use atomos_ntp::identifiers::ReferenceId;
-use atomos_ntp::key_exchange::{self, Direction};
-use atomos_ntp::packet::{Answer, LeapIndicator, read};
-use atomos_ntp::source::{NtsSession, Source, SourceAction, Unmeasured};
+use atomos_ntp::configuration::{SourceId, Synchronisation};
+use atomos_ntp::packet::{Answer, read};
+use atomos_ntp::source::{Source, SourceAction, Unmeasured};
 use atomos_ntp::system::{System, SystemAction};
 use atomos_ntp::time::{MonotonicInstant, SignedDuration, Timestamp};
 use atomos_testkit::floats;
 use proptest::prelude::{prop_assert, prop_assert_eq, prop_oneof, proptest};
 
-/// The answer of a key exchange server: NTP version 4, SIV-CMAC-256,
-/// eight cookies.
-fn key_exchange_answer() -> Vec<u8> {
-    let mut bytes = vec![0x80, 1, 0, 2, 0, 0, 0x80, 4, 0, 2, 0, 15];
-    for cookie in 0..8u8 {
-        bytes.extend_from_slice(&[0, 5, 0, 64]);
-        bytes.extend_from_slice(&[cookie; 64]);
-    }
-    bytes.extend_from_slice(&[0x80, 0, 0, 0]);
-    bytes
-}
-
-/// The keys a TLS exporter would give both ends, client to server and
-/// back, here made of each direction's context.
-fn keys(algorithm: Algorithm) -> (Key, Key) {
-    let derived = |direction: Direction| {
-        let context = key_exchange::context(algorithm, direction);
-        let mut material = vec![0; algorithm.key_length()];
-        for (index, byte) in material.iter_mut().enumerate() {
-            *byte = context[index % context.len()] ^ u8::try_from(index % 251).expect("small");
-        }
-        Key::new(algorithm, atomos_secret::bytes(&material)).expect("a key")
-    };
-    (
-        derived(Direction::ClientToServer),
-        derived(Direction::ServerToClient),
-    )
-}
+use common::exchange;
 
 /// How a server's answer travels: `ahead`, how far its clock is ahead of
 /// the client's, in seconds; `there` and `back`, how long the request and
@@ -92,17 +62,7 @@ impl Travel {
 /// travelling as `travel` says.
 fn said(sent: Timestamp, travel: Travel) -> Answer {
     let arrival = sent + SignedDuration::from_seconds(travel.ahead + travel.there);
-    Answer {
-        leap: LeapIndicator::NoWarning,
-        stratum: 1,
-        precision: -20,
-        root_delay: SignedDuration::from_seconds(0.001),
-        root_dispersion: SignedDuration::from_seconds(0.001),
-        reference_id: ReferenceId::from_bytes(*b"PTB\0"),
-        reference_timestamp: arrival,
-        receive: arrival,
-        transmit: arrival,
-    }
+    exchange::said(arrival, arrival)
 }
 
 /// One poll of `source` at `now` on the monotonic clock, answered by its
@@ -116,19 +76,16 @@ fn poll(
     (read_at, now): (Timestamp, MonotonicInstant),
     travel: Travel,
 ) -> Vec<SourceAction> {
-    let actions = source.handle_timer(now).expect("a request");
-    let Some(SourceAction::Send(request)) = actions.first() else {
-        panic!("a request first: {actions:?}");
-    };
     let half = SignedDuration::from_seconds(travel.round_trip() / 2.0);
     let sent = read_at - half;
-    // The server: the request read under the client-to-server key, the
-    // answer sealed under the other, with a fresh cookie.
-    let request = read(request, &keys.0).expect("a request the server reads");
-    let back = request
-        .answer(&said(sent, travel), &[vec![0xC0; 64]], &keys.1)
-        .expect("an answer");
-    source.handle_incoming(&back, now, sent, read_at + half)
+    exchange::answered(
+        source,
+        keys,
+        now,
+        (sent, read_at + half),
+        &said(sent, travel),
+    )
+    .1
 }
 
 /// A system that sets the clock where two operators agree, and a source of
@@ -136,32 +93,17 @@ fn poll(
 /// told the clock, each server's answer travelling as its `Travel` says,
 /// and the system.
 fn first_answers(servers: &[(u32, Travel)]) -> (Vec<ClockAction>, System) {
-    let response = key_exchange::read(&key_exchange_answer()).expect("an answer");
-    assert_eq!(response.cookies.len(), 8);
     let mut system = System::new(
         Synchronisation::default(),
         AlgorithmConfiguration::default(),
         0.0,
     );
-    // The server's keys: the same exporter's, at the other end.
-    let server = keys(response.algorithm);
     let read_at = Timestamp::from_seconds_nanoseconds(4_000_000_000, 0);
     let mut clock = Vec::new();
     for (index, &(operator, travel)) in servers.iter().enumerate() {
         let id = SourceId(u32::try_from(index + 1).expect("small"));
-        let (mut source, actions) = system.create_ntp_source(
-            id,
-            (Some(Operator(operator)), Validity::Current),
-            SourceConfiguration::default(),
-            (
-                IpAddr::from([192, 0, 2, 100]),
-                SocketAddr::from(([192, 0, 2, 1], key_exchange::NTP_PORT)),
-            ),
-            {
-                let (client_to_server, server_to_client) = keys(response.algorithm);
-                NtsSession::new(client_to_server, server_to_client, response.cookies.clone())
-            },
-        );
+        // The server's keys: the same exporter's, at the other end.
+        let (mut source, server, actions) = exchange::mobilised(&mut system, id, operator);
         assert!(matches!(actions.as_slice(), [SourceAction::SetTimer(_)]));
         let actions = poll(
             &mut source,
@@ -332,36 +274,21 @@ fn an_answer_measured_before_the_one_handed_over_first_counts_at_once() {
     // round steps, however the answers fall, at 16 s and in a burst's 2 s.
     for interval in [16_u64, 2] {
         for earlier in [0.000_02, 0.005, 0.020] {
-            let response = key_exchange::read(&key_exchange_answer()).expect("an answer");
             let mut system = System::new(
                 Synchronisation::default(),
                 AlgorithmConfiguration::default(),
                 0.0,
             );
-            let server = keys(response.algorithm);
             let base = Timestamp::from_seconds_nanoseconds(4_000_000_000, 0);
             let start = MonotonicInstant::now();
-            let mut sources: Vec<(SourceId, Source)> = (1..=2)
+            let (mut sources, servers): (Vec<_>, Vec<_>) = (1..=2)
                 .map(|index| {
                     let id = SourceId(index);
-                    let (client_to_server, server_to_client) = keys(response.algorithm);
-                    let (source, _) = system.create_ntp_source(
-                        id,
-                        (Some(Operator(index)), Validity::Current),
-                        SourceConfiguration::default(),
-                        (
-                            IpAddr::from([192, 0, 2, 100]),
-                            SocketAddr::from(([192, 0, 2, 1], key_exchange::NTP_PORT)),
-                        ),
-                        NtsSession::new(
-                            client_to_server,
-                            server_to_client,
-                            response.cookies.clone(),
-                        ),
-                    );
-                    (id, source)
+                    let (source, server, _) = exchange::mobilised(&mut system, id, index);
+                    ((id, source), server)
                 })
-                .collect();
+                .unzip();
+            let server = &servers[0];
             let mut stepped_in = None;
             // Until the first step, which the sources are never told of.
             'rounds: for round in 0..9_u64 {
@@ -377,7 +304,7 @@ fn an_answer_measured_before_the_one_handed_over_first_counts_at_once() {
                     } else {
                         read_at - SignedDuration::from_seconds(earlier)
                     };
-                    let actions = poll(source, &server, (at, now), Travel::even(2.0, 0.001));
+                    let actions = poll(source, server, (at, now), Travel::even(2.0, 0.001));
                     let [SourceAction::UpdateSystem(update)] = actions.as_slice() else {
                         panic!("an update: {actions:?}");
                     };
@@ -418,39 +345,28 @@ struct Asked {
 /// clock where two operators agree in the order `order` names them: the
 /// steps it told, the sources it used and whether it is synchronised.
 fn handed(servers: &[Asked], order: &[usize]) -> (Vec<f64>, Vec<SourceId>, bool) {
-    let response = key_exchange::read(&key_exchange_answer()).expect("an answer");
     let mut system = System::new(
         Synchronisation::default(),
         AlgorithmConfiguration::default(),
         0.0,
     );
-    let server = keys(response.algorithm);
     let base = Timestamp::from_seconds_nanoseconds(4_000_000_000, 0);
     let now = MonotonicInstant::now();
-    let mut sources: Vec<Source> = servers
+    let (mut sources, keys): (Vec<Source>, Vec<(Key, Key)>) = servers
         .iter()
         .enumerate()
         .map(|(index, asked)| {
-            let (client_to_server, server_to_client) = keys(response.algorithm);
-            system
-                .create_ntp_source(
-                    SourceId(u32::try_from(index + 1).expect("small")),
-                    (Some(Operator(asked.operator)), Validity::Current),
-                    SourceConfiguration::default(),
-                    (
-                        IpAddr::from([192, 0, 2, 100]),
-                        SocketAddr::from(([192, 0, 2, 1], key_exchange::NTP_PORT)),
-                    ),
-                    NtsSession::new(client_to_server, server_to_client, response.cookies.clone()),
-                )
-                .0
+            let id = SourceId(u32::try_from(index + 1).expect("small"));
+            let (source, server, _) = exchange::mobilised(&mut system, id, asked.operator);
+            (source, server)
         })
-        .collect();
+        .unzip();
+    let server = &keys[0];
     let mut steps = Vec::new();
     for &index in order {
         let asked = servers[index];
         let at = base + SignedDuration::from_seconds(asked.moment);
-        let actions = poll(&mut sources[index], &server, (at, now), asked.travel);
+        let actions = poll(&mut sources[index], server, (at, now), asked.travel);
         let [SourceAction::UpdateSystem(update)] = actions.as_slice() else {
             panic!("an update: {actions:?}");
         };
@@ -538,24 +454,12 @@ fn an_answer_handed_over_again_is_refused_by_its_source() {
     // A replayed answer -- the same bytes once more -- is refused by the
     // source before the system sees it, apart from the moment the system
     // takes its estimates at: only the first reaches it.
-    let response = key_exchange::read(&key_exchange_answer()).expect("an answer");
     let mut system = System::new(
         Synchronisation::default(),
         AlgorithmConfiguration::default(),
         0.0,
     );
-    let server = keys(response.algorithm);
-    let (client_to_server, server_to_client) = keys(response.algorithm);
-    let (mut source, _) = system.create_ntp_source(
-        SourceId(1),
-        (Some(Operator(1)), Validity::Current),
-        SourceConfiguration::default(),
-        (
-            IpAddr::from([192, 0, 2, 100]),
-            SocketAddr::from(([192, 0, 2, 1], key_exchange::NTP_PORT)),
-        ),
-        NtsSession::new(client_to_server, server_to_client, response.cookies.clone()),
-    );
+    let (mut source, server, _) = exchange::mobilised(&mut system, SourceId(1), 1);
     let now = MonotonicInstant::now();
     let actions = source.handle_timer(now).expect("a request");
     let Some(SourceAction::Send(request)) = actions.first() else {
