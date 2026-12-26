@@ -432,6 +432,9 @@ fn each_way_of_stopping_says_what_its_program_needs_and_nothing_else() {
         (Stopped::AsAnything, &[][..]),
         // ssh-agent ends a stop with status 2, which is no failure.
         (Stopped::AsAnSshAgent, &[("SuccessExitStatus", "2")][..]),
+        // A stop held off is SIGTERM's, waited for as long as systemd's
+        // stop timeout of the unit allows.
+        (Stopped::HeldOff, &[][..]),
     ] {
         let rendered = directives(&unit_of(&Service::declared(ProgramManifest {
             stopped,

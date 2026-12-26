@@ -76,11 +76,11 @@
 //! - a `pool` line for each pool, in the order the configuration declares
 //!   them: its `<name>`, by the one grammar of the configuration's names --
 //!   lower-case letters, digits and hyphens, a letter first and no hyphen
-//!   last -- and at most [`atomos_pools::LONGEST_POOL`] long; `<disks>`, how
+//!   last -- and at most [`atomos_pools_model::LONGEST_POOL`] long; `<disks>`, how
 //!   many disks the machine creates it on, from one, in decimal without a
 //!   leading nought; `<least>`, the fewest bytes a member's partition may
 //!   have, in decimal -- on the state pool, room for what it reserves
-//!   (Q-287) -- never under [`atomos_pools::SMALLEST`]; and `internal` where
+//!   (Q-287) -- never under [`atomos_pools_model::SMALLEST`]; and `internal` where
 //!   every member is on a disk fixed in the machine, `external` where the
 //!   pool's configuration says `external: true`.
 //!
@@ -422,7 +422,7 @@ fn pools(lines: &mut Lines<'_>) -> Result<Vec<Pool>, Unread> {
             .filter(|disks| *disks > 0)
             .ok_or_else(|| lines.refused("the disks are a count from one, in decimal"))?;
         let least = decimal(least)
-            .filter(|least| *least >= atomos_pools::SMALLEST)
+            .filter(|least| *least >= atomos_pools_model::SMALLEST)
             .ok_or_else(|| {
                 lines.refused("the least is a member's bytes, in decimal, never under 64 MiB")
             })?;
@@ -453,7 +453,7 @@ fn machine_named(name: &str) -> bool {
 
 /// Whether `name` is a pool's, by the one grammar of names.
 fn named(name: &str) -> bool {
-    name.len() <= atomos_pools::LONGEST_POOL && by_the_grammar(name)
+    name.len() <= atomos_pools_model::LONGEST_POOL && by_the_grammar(name)
 }
 
 /// Whether `name` is a network's, by the one grammar of names, which its
@@ -868,7 +868,7 @@ pub(crate) mod tests {
             microcode in any::<bool>(),
             pools in prop::collection::btree_map(
                 a_name(),
-                (1..=u32::MAX, atomos_pools::SMALLEST..=u64::MAX, any::<bool>()),
+                (1..=u32::MAX, atomos_pools_model::SMALLEST..=u64::MAX, any::<bool>()),
                 0..6,
             ),
         ) {
