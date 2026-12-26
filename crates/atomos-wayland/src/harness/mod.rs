@@ -33,6 +33,7 @@ use wayland_server::{DisplayHandle, Resource};
 
 use crate::activation::{ActivationHandler, ActivationState, TokenData};
 use crate::compositor::{CompositorHandler, CompositorState};
+use crate::data_control::DataControlState;
 use crate::data_device::{DataDeviceHandler, DataDeviceState};
 use crate::descriptors::{DescriptorHandler, Descriptors};
 use crate::geometry::{Point, Size, Transform};
@@ -73,11 +74,15 @@ pub enum Act {
     /// The drag going on, if one does, is cancelled: the session leaves
     /// the front of its seat.
     CancelDrag,
+    /// The field with the focus turns sensitive, or plain again: a
+    /// selection set while it is sensitive is marked, as one copied from a
+    /// password's field is (decision 0303, item 7).
+    Sensitive,
 }
 
 impl Act {
     /// Every act, in the order the input's byte picks them by.
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::Configure,
         Self::Present,
         Self::Dismiss,
@@ -86,6 +91,7 @@ impl Act {
         Self::DragOver,
         Self::Drop,
         Self::CancelDrag,
+        Self::Sensitive,
     ];
 }
 
@@ -105,6 +111,8 @@ pub struct Harness {
     pub data_device: DataDeviceState,
     /// `zwp_primary_selection_device_manager_v1`.
     pub primary_selection: PrimarySelectionState,
+    /// `ext_data_control_manager_v1`, the clipboard history's.
+    pub data_control: DataControlState,
     /// The one output.
     pub output: Output,
     /// `seat0`.
@@ -132,6 +140,9 @@ pub struct Harness {
     /// How often a drag was moved over a surface: where the next
     /// [`Act::DragOver`] puts it.
     pub drag_moves: u32,
+    /// Whether the field with the focus is sensitive: what
+    /// [`Act::Sensitive`] turns.
+    pub sensitive_field: bool,
 }
 
 /// The keymap of the harness's seat: a text no client compiles.
@@ -197,6 +208,9 @@ impl Harness {
             activation: ActivationState::new::<Self>(handle),
             now_us: 0,
             drag_moves: 0,
+            sensitive_field: false,
+            // Made last, so that the names of the globals before it stay.
+            data_control: DataControlState::new::<Self>(handle),
         })
     }
 
@@ -241,6 +255,7 @@ impl Harness {
                 let _dropped = self.seat.drop_drag();
             }
             Act::CancelDrag => self.seat.cancel_drag(),
+            Act::Sensitive => self.sensitive_field = !self.sensitive_field,
         }
     }
 
@@ -366,6 +381,18 @@ impl SelectionHandler for Harness {
     fn grants_selection(&self, _client: &ClientId, serial: Serial) -> bool {
         serial == self.serials.latest()
     }
+
+    /// Whether the field with the focus is sensitive, as the input's
+    /// [`Act::Sensitive`] last turned it: the harness has one client.
+    fn copies_from_sensitive_field(&self, _client: &ClientId) -> bool {
+        self.sensitive_field
+    }
+
+    /// Granted while the session is not locked, as the compositor grants
+    /// it.
+    fn grants_control(&self) -> bool {
+        !self.session_lock.is_locked()
+    }
 }
 
 /// A drag granted for the latest serial alone, as for a press; it goes on
@@ -394,6 +421,7 @@ crate::delegate_output!(Harness);
 crate::delegate_xdg_shell!(Harness);
 crate::delegate_data_device!(Harness);
 crate::delegate_primary_selection!(Harness);
+crate::delegate_data_control!(Harness);
 crate::delegate_seat!(Harness);
 crate::delegate_activation!(Harness);
 crate::delegate_presentation!(Harness);

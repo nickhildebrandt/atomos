@@ -1221,6 +1221,10 @@ name = "drive_selections"
 path = "targets/drive_selections.rs"
 
 [[bin]]
+name = "drive_data_control"
+path = "targets/drive_data_control.rs"
+
+[[bin]]
 name = "drive_security_context"
 path = "targets/drive_security_context.rs"
 

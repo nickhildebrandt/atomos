@@ -15,6 +15,7 @@ use std::sync::Arc;
 
 use atomos_wayland::access::{self, Access, ClientAccess, Privilege, SandboxIdentity};
 use atomos_wayland_protocols::atomos_shell::client::atomos_shell_v1::AtomosShellV1;
+use atomos_wayland_protocols::ext_data_control::client::ext_data_control_manager_v1::ExtDataControlManagerV1;
 use atomos_wayland_protocols::ext_session_lock::client::ext_session_lock_manager_v1::ExtSessionLockManagerV1;
 use atomos_wayland_protocols::input_method::client::zwp_input_method_manager_v2::ZwpInputMethodManagerV2;
 use atomos_wayland_protocols::role::ShellRole;
@@ -30,7 +31,7 @@ use common::client::Heard;
 const INVALID_OBJECT: u32 = 0;
 
 /// Each privileged global this crate serves, by its privilege.
-const SERVED: [(Privilege, &str); 5] = [
+const SERVED: [(Privilege, &str); 6] = [
     (Privilege::SessionLock, "ext_session_lock_manager_v1"),
     (Privilege::SecurityContext, "wp_security_context_manager_v1"),
     (Privilege::InputMethod, "zwp_input_method_manager_v2"),
@@ -39,6 +40,7 @@ const SERVED: [(Privilege, &str); 5] = [
         "zwp_virtual_keyboard_manager_v1",
     ),
     (Privilege::Shell, "atomos_shell_v1"),
+    (Privilege::DataControl, "ext_data_control_manager_v1"),
 ];
 
 /// Every access a client can have; `None` is a client inserted without a
@@ -90,6 +92,7 @@ fn names() -> Vec<(&'static str, u32)> {
         ShellRole::Lock,
         ShellRole::Launcher,
         ShellRole::InputMethod,
+        ShellRole::ClipboardHistory,
     ]
     .into_iter()
     .flat_map(|role| {
@@ -154,6 +157,14 @@ fn a_privileged_global_bound_by_a_guessed_name_ends_every_client_not_given_it() 
                         .registry
                         .bind::<AtomosShellV1, (), Heard>(*name, 1, &queue, ());
                 }
+                "ext_data_control_manager_v1" => {
+                    let _ = world.registry.bind::<ExtDataControlManagerV1, (), Heard>(
+                        *name,
+                        1,
+                        &queue,
+                        (),
+                    );
+                }
                 "zwp_input_method_manager_v2" => {
                     let _ = world.registry.bind::<ZwpInputMethodManagerV2, (), Heard>(
                         *name,
@@ -187,6 +198,7 @@ const fn global_of(privilege: Privilege) -> &'static str {
         Privilege::InputMethod => "zwp_input_method_manager_v2",
         Privilege::VirtualKeyboard => "zwp_virtual_keyboard_manager_v1",
         Privilege::Shell => "atomos_shell_v1",
+        Privilege::DataControl => "ext_data_control_manager_v1",
     }
 }
 
@@ -204,6 +216,26 @@ fn every_privilege_a_role_holds_shows_it_a_served_global() {
         }
         assert_eq!(shown.len(), held.len(), "{role:?}");
     }
+}
+
+/// Verifies: decision 0303, item 6 (data-control a privilege of the
+/// history's role alone, never the lock's); SE-17. Technique: partition
+/// over every role. Oracle: specification.
+///
+/// Security invariant, class S (decision 0303, item 6; SE-17): no role
+/// but the history's holds data-control, since its holder reads every
+/// copy of every program whatever has the focus; an absence here is the
+/// property itself.
+#[test]
+fn data_control_is_the_clipboard_history_s_alone() {
+    for role in ShellRole::ALL {
+        let holds = access::privileges(role).contains(&Privilege::DataControl);
+        assert_eq!(holds, role == ShellRole::ClipboardHistory, "{role:?}");
+    }
+    assert_eq!(
+        access::privileges(ShellRole::ClipboardHistory),
+        [Privilege::DataControl]
+    );
 }
 
 #[test]

@@ -91,6 +91,7 @@ use atomos_wayland::compositor::{
     Attached, BufferAssignment, CompositorHandler, CompositorState, Damage, Operation, Role,
     buffer_size, layers, role, surface_tree, with_state,
 };
+use atomos_wayland::data_control::DataControlState;
 use atomos_wayland::data_device::DataDeviceState;
 use atomos_wayland::descriptors::{DescriptorHandler, Descriptors};
 use atomos_wayland::fractional_scale::{self, FractionalScaleState};
@@ -113,11 +114,11 @@ use atomos_wayland::xdg::{
     PopupSurface, ToplevelSurface, WindowRequest, XdgShellHandler, XdgShellState,
 };
 use atomos_wayland::{
-    delegate_activation, delegate_compositor, delegate_data_device, delegate_fractional_scale,
-    delegate_input_method, delegate_linux_dmabuf, delegate_output, delegate_presentation,
-    delegate_primary_selection, delegate_seat, delegate_security_context, delegate_session_lock,
-    delegate_shm, delegate_text_input, delegate_viewporter, delegate_virtual_keyboard,
-    delegate_xdg_shell,
+    delegate_activation, delegate_compositor, delegate_data_control, delegate_data_device,
+    delegate_fractional_scale, delegate_input_method, delegate_linux_dmabuf, delegate_output,
+    delegate_presentation, delegate_primary_selection, delegate_seat, delegate_security_context,
+    delegate_session_lock, delegate_shm, delegate_text_input, delegate_viewporter,
+    delegate_virtual_keyboard, delegate_xdg_shell,
 };
 use atomos_wayland_protocols::WireString;
 use atomos_wayland_protocols::presentation_time::server::wp_presentation_feedback::WpPresentationFeedback;
@@ -683,6 +684,10 @@ impl Desktop {
         // (`transfer`, D-10). Made last, so that every global before it is
         // announced at the place it had.
         let _primary_selection = PrimarySelectionState::new::<Self>(display).global();
+        // Data-control, seen by the clipboard history's role alone
+        // (`Privilege::DataControl`, decision 0303, items 6 and 7); made
+        // after the primary selection for the same reason.
+        let _data_control = DataControlState::new::<Self>(display).global();
         desktop
     }
 
@@ -2440,6 +2445,7 @@ delegate_output!(Desktop);
 delegate_xdg_shell!(Desktop);
 delegate_data_device!(Desktop);
 delegate_primary_selection!(Desktop);
+delegate_data_control!(Desktop);
 delegate_seat!(Desktop);
 delegate_text_input!(Desktop);
 delegate_input_method!(Desktop);

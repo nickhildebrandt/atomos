@@ -10,6 +10,7 @@ use std::sync::{Arc, Mutex};
 use atomos_wayland::access::{self, Privilege};
 use atomos_wayland::activation::{ActivationHandler, ActivationState, TokenData};
 use atomos_wayland::compositor::{self, CompositorHandler, CompositorState};
+use atomos_wayland::data_control::DataControlState;
 use atomos_wayland::data_device::{DataDeviceHandler, DataDeviceState};
 use atomos_wayland::descriptors::{DescriptorHandler, Descriptors};
 use atomos_wayland::fractional_scale::FractionalScaleState;
@@ -50,7 +51,7 @@ pub(crate) const REPEAT: Repeat = Repeat {
 };
 
 /// The tests' seat, `seat0`.
-fn seat<D>(handle: &DisplayHandle, serials: Arc<SerialCounter>) -> SeatState
+pub(crate) fn seat<D>(handle: &DisplayHandle, serials: Arc<SerialCounter>) -> SeatState
 where
     D: GlobalDispatch<WlSeat, SeatData> + 'static,
 {
@@ -142,6 +143,16 @@ pub(crate) fn screen() -> Output {
     )
 }
 
+/// The kind of field a client copies from, as the compositor reads it of
+/// the client's enabled text input.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Field {
+    /// A field of any text but a secret, or none.
+    Plain,
+    /// A field `TextState::is_sensitive` names: a password's.
+    Sensitive,
+}
+
 /// What the test's compositor answers a selection or a drag asked for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Grants {
@@ -187,6 +198,14 @@ pub(crate) struct Server {
     pub(crate) acting: fn(&WindowRequest) -> bool,
     /// `zwp_primary_selection_device_manager_v1`.
     pub(crate) primary_selection: PrimarySelectionState,
+    /// `ext_data_control_manager_v1`, made last.
+    pub(crate) data_control: Option<DataControlState>,
+    /// The field the client setting a selection does so from: the
+    /// compositor's answer, set by a test.
+    pub(crate) field: Field,
+    /// Whether the clipboard history may set a selection: refused
+    /// ([`Grants::Nothing`]) as while the session is locked.
+    pub(crate) grants_control: Grants,
     /// Whether a selection or a drag asked for is granted: the
     /// compositor's answer to whether the serial names the client's input.
     pub(crate) grants: Grants,
@@ -324,7 +343,20 @@ impl Served for Server {
             refusing: None,
             importing: true,
             shell: ShellState::new::<Self>(handle),
+            data_control: None,
+            field: Field::Plain,
+            grants_control: Grants::Input,
         }
+        .with_data_control(handle)
+    }
+}
+
+impl Server {
+    /// Data-control's global made, after every other, so that the names of
+    /// those before it stay where they were.
+    fn with_data_control(mut self, handle: &DisplayHandle) -> Self {
+        self.data_control = Some(DataControlState::new::<Self>(handle));
+        self
     }
 }
 
@@ -397,6 +429,14 @@ impl SelectionHandler for Server {
             .borrow_mut()
             .push((client.clone(), serial));
         self.grants == Grants::Input
+    }
+
+    fn copies_from_sensitive_field(&self, _client: &ClientId) -> bool {
+        self.field == Field::Sensitive
+    }
+
+    fn grants_control(&self) -> bool {
+        self.grants_control == Grants::Input
     }
 }
 
@@ -504,6 +544,14 @@ impl SelectionHandler for Quiet {
     fn grants_selection(&self, _client: &ClientId, _serial: Serial) -> bool {
         false
     }
+
+    fn copies_from_sensitive_field(&self, _client: &ClientId) -> bool {
+        false
+    }
+
+    fn grants_control(&self) -> bool {
+        false
+    }
 }
 
 impl DataDeviceHandler for Quiet {
@@ -561,6 +609,7 @@ macro_rules! served {
 served!(Server);
 served!(Quiet);
 atomos_wayland::delegate_input_method!(Server);
+atomos_wayland::delegate_data_control!(Server);
 atomos_wayland::delegate_virtual_keyboard!(Server);
 
 // The input method's globals are only shown and bound here: nothing is
@@ -655,5 +704,35 @@ impl ClientData for Kept {
     // tests read only why it ended.
     fn disconnected(&self, _client: ClientId, reason: DisconnectReason) {
         *self.reason.lock().expect("the reason's lock") = Some(reason);
+    }
+}
+
+/// What a `wl_seat` of no seat of the crate's carries: a seat another
+/// implementation serves on the display, which this compositor never does.
+pub(crate) struct ForeignSeat;
+
+impl wayland_server::GlobalDispatch<WlSeat, ForeignSeat> for Server {
+    fn bind(
+        _state: &mut Self,
+        _handle: &wayland_server::DisplayHandle,
+        _client: &wayland_server::Client,
+        resource: wayland_server::New<WlSeat>,
+        _global_data: &ForeignSeat,
+        data_init: &mut wayland_server::DataInit<'_, Self>,
+    ) {
+        data_init.init(resource, ForeignSeat);
+    }
+}
+
+impl wayland_server::Dispatch<WlSeat, ForeignSeat> for Server {
+    fn request(
+        _state: &mut Self,
+        _client: &wayland_server::Client,
+        _seat: &WlSeat,
+        _request: atomos_wayland_protocols::wayland::server::wl_seat::Request,
+        _data: &ForeignSeat,
+        _handle: &wayland_server::DisplayHandle,
+        _data_init: &mut wayland_server::DataInit<'_, Self>,
+    ) {
     }
 }

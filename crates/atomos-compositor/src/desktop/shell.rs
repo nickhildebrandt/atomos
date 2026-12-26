@@ -66,11 +66,12 @@ pub enum ShellSurface {
 impl ShellSurface {
     /// The part the windows of a connection of `role` play: the shell's
     /// top bar, overview, switcher, close dialog and banners each their
-    /// own; none for a
-    /// role whose windows are placed as any program's -- the greeter's one
-    /// window, and whatever window the lock screen, the launcher or the
-    /// input method shows. One match over every role, so that a role added
-    /// is given its place here or none, by decision.
+    /// own; none for a role whose windows are placed as any program's --
+    /// the greeter's one window, and whatever window the lock screen, the
+    /// launcher, the input method or the clipboard history shows (the
+    /// history's list gets its place with the history's window, roadmap
+    /// M22.161). One match over every role, so that a role added is given
+    /// its place here or none, by decision.
     #[must_use]
     pub const fn of(role: ShellRole) -> Option<Self> {
         match role {
@@ -79,9 +80,11 @@ impl ShellSurface {
             ShellRole::Switcher => Some(Self::Switcher),
             ShellRole::CloseDialog => Some(Self::CloseDialog),
             ShellRole::Notifications => Some(Self::Notifications),
-            ShellRole::Lock | ShellRole::Greeter | ShellRole::Launcher | ShellRole::InputMethod => {
-                None
-            }
+            ShellRole::ClipboardHistory
+            | ShellRole::Lock
+            | ShellRole::Greeter
+            | ShellRole::Launcher
+            | ShellRole::InputMethod => None,
         }
     }
 }
@@ -812,7 +815,8 @@ mod tests {
                 ShellRole::Switcher => Some(ShellSurface::Switcher),
                 ShellRole::CloseDialog => Some(ShellSurface::CloseDialog),
                 ShellRole::Notifications => Some(ShellSurface::Notifications),
-                ShellRole::Lock
+                ShellRole::ClipboardHistory
+                | ShellRole::Lock
                 | ShellRole::Greeter
                 | ShellRole::Launcher
                 | ShellRole::InputMethod => None,

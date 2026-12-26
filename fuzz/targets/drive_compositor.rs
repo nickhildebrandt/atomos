@@ -411,7 +411,11 @@ impl Driven {
             Some(ShellRole::Notifications) => Some(ShellSurface::Notifications),
             Some(ShellRole::CloseDialog) => Some(ShellSurface::CloseDialog),
             Some(
-                ShellRole::Lock | ShellRole::Greeter | ShellRole::Launcher | ShellRole::InputMethod,
+                ShellRole::Lock
+                | ShellRole::Greeter
+                | ShellRole::Launcher
+                | ShellRole::InputMethod
+                | ShellRole::ClipboardHistory,
             )
             | None => None,
         };

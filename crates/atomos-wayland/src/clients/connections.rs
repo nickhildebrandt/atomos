@@ -714,7 +714,7 @@ mod tests {
         assert_eq!(
             Refusal::Shared(instance("org.example.App", 3)).to_string(),
             "a connection of the sandboxed app org.example.App's instance 3 was refused: the \
-             compositor serves 220 connections besides the shell's, the most it serves"
+             compositor serves 216 connections besides the shell's, the most it serves"
         );
         assert_eq!(
             Refusal::Full(Holder::Role(ShellRole::Lock)).to_string(),

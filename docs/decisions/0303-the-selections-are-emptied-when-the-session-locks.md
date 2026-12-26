@@ -203,3 +203,43 @@ with no second selection code:
   drops logind's `Lock`. It is handed to M22.109 (the block
   `lockclient1`), whose QEMU run locks and unlocks a desktop. The
   coordinator wrote the claim into that block's brief on 2026-12-24.
+
+## Amendment (2026-12-25, block clipboardhistory): data-control, items 3, 6 and 7 in the compositor
+
+The compositor serves `ext_data_control_manager_v1` (wayland-protocols
+1.50's `ext-data-control-v1`; the wlroots protocol it replaced,
+`zwlr_data_control_v1`, is not served), on the one offer core of the
+block `selections`, with no second selection code (`atomos_wayland`'s
+`data_control`):
+
+- **Item 3, data-control's half.** The history's `set_selection` and
+  `set_primary_selection` name no serial; the compositor grants them
+  while the session is not locked (`SelectionHandler::grants_control`),
+  and a request refused is answered with `cancelled` to its source, as
+  item 3 says. At the engagement both selections are unset in the same
+  step for every client (item 1); a history's device that was told a
+  selection hears it unset as any client's device does.
+- **Item 6, the compositor's half.** Data-control is a privilege of one
+  role, `ShellRole::ClipboardHistory` (`Privilege::DataControl` in
+  `access::ROLES`), and of no other: never the lock's. Its devices are told
+  both selections whatever client has the focus. The history's own
+  windows are offered no selection and no drag, as the lock's are not
+  (item 4): what it reads, it reads through data-control alone, where
+  the mark of item 7 holds. Still to come with the
+  history's program (roadmap M22.161): the history told the engagement
+  over `atomos_shell_v1`, which has no lock event today, and Super+V not
+  passed by the lock.
+- **Item 7.** The mark is the core's: a selection set while its client's
+  field that takes text is sensitive (`SelectionHandler::copies_from_sensitive_field`,
+  answered by the compositor from `TextState::is_sensitive`), or whose
+  source offers `x-kde-passwordManagerHint` (`selection::SECRET_MARK`),
+  its presence the mark. A mark a source offers after its copy was told
+  is told to the history anew, as none, and the offer it already holds
+  asks nothing of the source from then on; a source set again keeps the
+  mark it had. The focused client is offered a marked selection as any
+  other.
+- **The history may set a selection** with a data-control source, which
+  the client with the focus is offered as any other source; it is set at
+  a new serial, as wlroots sets it at the display's next, so that no
+  client's request naming an input handed out before it -- the copy it
+  replaced, sent again or late -- is applied after it.
