@@ -1792,6 +1792,7 @@ dependencies = [
  "gtk4",
  "libadwaita",
  "tempfile",
+ "thiserror",
 ]
 
 [[package]]
@@ -2252,6 +2253,7 @@ dependencies = [
  "atomos-pam",
  "atomos-password-policy",
  "atomos-peer",
+ "atomos-programs",
  "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -2275,7 +2277,6 @@ dependencies = [
  "atomos-greeter-model",
  "atomos-json",
  "atomos-secret",
- "atomos-syscall",
  "atomos-varlink",
  "glib",
  "glib-unix",

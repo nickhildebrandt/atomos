@@ -117,6 +117,7 @@ const ASSIGNED: &[(&str, bool, Layer)] = &[
     ("ssh.service", true, Layer::Agent),
     ("atomos-desktop-console.service", true, Layer::Agent),
     ("atomos-kiosk-console.service", true, Layer::Agent),
+    ("atomos-greeter-session-console.service", true, Layer::Agent),
     ("sshd-keygen.service", true, Layer::Agent),
     ("atomos-time-retain-journal.service", true, Layer::Agent),
     ("atomos-node-journal.service", true, Layer::Agent),
@@ -135,10 +136,13 @@ const ASSIGNED: &[(&str, bool, Layer)] = &[
 /// session's programs run there (2026-12-23, 07:20 and 08:22; decision
 /// 0209), which decision 0152's table does not place: her session manager
 /// and the four parts of her shell, each a unit of the system run as her;
-/// and a kiosk's program, which its seat session runs as the kiosk's
+/// a kiosk's program, which its seat session runs as the kiosk's
 /// account, counted and bounded as a person's programs are
-/// (D-20261223-0720-3).
-const PERSONAL: [&str; 6] = [
+/// (D-20261223-0720-3); and the login screen, in its account's session
+/// slice, where its compositor and the login daemon know it by its unit
+/// (Q-652, answered 2026-12-25).
+const PERSONAL: [&str; 7] = [
+    "atomos-greeter.service",
     "atomos-session-manager.service",
     "atomos-shell-panel.service",
     "atomos-shell-overview.service",
