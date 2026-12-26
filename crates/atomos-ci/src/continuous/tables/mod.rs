@@ -33,8 +33,11 @@ pub mod jobs;
 pub mod regressions;
 pub mod survivors;
 
+use std::fmt;
+
 use jiff::Timestamp;
-use jiff::civil::Date;
+use jiff::civil::{Date, DateTime};
+use jiff::tz::Offset;
 
 /// A row out of its table's form.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -110,32 +113,74 @@ pub fn field(text: &str, most: usize) -> String {
     }
 }
 
-/// A day as the tables write it, `YYYY-MM-DD`.
+/// A day as the tables write it, `YYYY-MM-DD`, and in no other spelling.
 fn day(text: &str, line: usize) -> Result<Date, Misread> {
-    (text.len() == 10)
-        .then(|| text.parse::<Date>().ok())
-        .flatten()
+    text.parse::<Date>()
+        .ok()
+        .filter(|day| day.to_string() == text)
         .ok_or_else(|| Misread {
             line,
             why: format!("{text:?} is no day written YYYY-MM-DD"),
         })
 }
 
-/// A time as the tables write it, `YYYY-MM-DDTHH:MM:SSZ`.
-fn time(text: &str, line: usize) -> Result<Timestamp, Misread> {
-    (text.len() == 20 && text.ends_with('Z'))
-        .then(|| text.parse::<Timestamp>().ok())
-        .flatten()
-        .ok_or_else(|| Misread {
-            line,
-            why: format!("{text:?} is no time written YYYY-MM-DDTHH:MM:SSZ"),
-        })
+/// A time as the tables write it, a [`Second`].
+fn time(text: &str, line: usize) -> Result<Second, Misread> {
+    Second::read(text).ok_or_else(|| Misread {
+        line,
+        why: format!("{text:?} is no time written YYYY-MM-DDTHH:MM:SSZ, a whole second of UTC"),
+    })
 }
 
-/// `time` as the tables write it.
-#[must_use]
-pub fn written(time: Timestamp) -> String {
-    time.strftime("%Y-%m-%dT%H:%M:%SZ").to_string()
+/// How a [`Second`] is written and read: `YYYY-MM-DDTHH:MM:SSZ`.
+const SECOND: &str = "%Y-%m-%dT%H:%M:%SZ";
+
+/// A second of UTC: an instant to the whole second, the one precision a
+/// time of the tables and of the campaigns' record holds
+/// ([`super::campaigns`]), written `YYYY-MM-DDTHH:MM:SSZ` and read only as
+/// it is written -- a fraction, an offset or another of ISO 8601's forms is
+/// refused, never rounded. A time that comes finer, cargo-mutants' end of a
+/// run or the clock's, becomes a second where it enters
+/// ([`Second::containing`]), so that a row holds what its line says and
+/// reads back as itself. Its years are jiff's, -9999 to 9999; one before
+/// 0000, which no table holds, is written and read with its sign
+/// (`-001-06-01T00:00:00Z`), the one exception REQ-CI-6082 and docs/ci.md
+/// name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Second(Timestamp);
+
+impl Second {
+    /// The second `instant` falls in: its fraction dropped, toward the
+    /// past.
+    #[must_use]
+    pub fn containing(instant: Timestamp) -> Self {
+        let whole = instant.as_second() - i64::from(instant.subsec_nanosecond() < 0);
+        // jiff's earliest instant begins a second, so that the second of
+        // every instant it holds is one it holds too: the earliest, itself
+        // a whole second, is never taken.
+        Self(Timestamp::from_second(whole).unwrap_or(Timestamp::MIN))
+    }
+
+    /// The second `text` is, where it is written as a second is written
+    /// and in no other spelling; or none.
+    #[must_use]
+    pub fn read(text: &str) -> Option<Self> {
+        let civil = DateTime::strptime(SECOND, text).ok()?;
+        let second = Self::containing(Offset::UTC.to_timestamp(civil).ok()?);
+        (second.to_string() == text).then_some(second)
+    }
+
+    /// The instant it begins at.
+    #[must_use]
+    pub fn instant(self) -> Timestamp {
+        self.0
+    }
+}
+
+impl fmt::Display for Second {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        fmt::Display::fmt(&self.0.strftime(SECOND), formatter)
+    }
 }
 
 /// A revision: seven to forty hexadecimal digits, as Git abbreviates a
@@ -153,7 +198,14 @@ fn revision(text: &str, line: usize) -> Result<String, Misread> {
 
 #[cfg(test)]
 mod tests {
-    use super::{day, field, revision, rows, time, written};
+    use jiff::Timestamp;
+    use proptest::prelude::*;
+
+    use super::{Second, day, field, revision, rows, time};
+
+    fn at(text: &str) -> Timestamp {
+        text.parse().expect("a time")
+    }
 
     /// Partition of a table's lines: comments and empty lines none, a row
     /// of its columns, a row of more or fewer or with an empty one refused.
@@ -189,7 +241,9 @@ mod tests {
         assert_eq!(field("\u{fc}", 3), "\\u{");
     }
 
-    /// Specification of the days, times and revisions the tables write.
+    /// Verifies: REQ-CI-6082. Technique: partition. Oracle: specification.
+    /// The days, times and revisions the tables write read as written; a
+    /// day, a time or a revision out of its form is refused.
     #[test]
     fn days_times_and_revisions_are_read_as_written() {
         assert_eq!(
@@ -199,7 +253,8 @@ mod tests {
         assert!(day("2026-12-2", 1).is_err());
         assert!(day("2026-13-22", 1).is_err());
         let when = time("2026-12-22T11:03:59Z", 1).expect("a time");
-        assert_eq!(written(when), "2026-12-22T11:03:59Z");
+        assert_eq!(when.to_string(), "2026-12-22T11:03:59Z");
+        assert_eq!(when.instant(), at("2026-12-22T11:03:59Z"));
         assert!(time("2026-12-22T11:03:59+00:00", 1).is_err());
         assert!(time("2026-12-22T25:03:59Z", 1).is_err());
         assert_eq!(revision("73472ece", 1).expect("a revision"), "73472ece");
@@ -210,5 +265,204 @@ mod tests {
                 .why
                 .contains("73472ecX")
         );
+    }
+
+    /// Verifies: REQ-CI-6082. Technique: partition. Oracle: specification.
+    /// Each class of a time spelt otherwise than the tables write it is
+    /// refused at its line, its text named: a fraction of a second in ISO
+    /// 8601's basic form, as long as the tables' own spelling, with a comma
+    /// or a point (the finds of `read_continuous_tables`, roadmap M0.439), and
+    /// in the extended form; the basic form whole; a lower-case designator,
+    /// a space; an expanded year; a leap second; no seconds; an annotation;
+    /// a civil time beyond jiff's last or before its first instant. A day
+    /// in another spelling likewise.
+    #[test]
+    fn a_time_with_a_fraction_or_in_another_spelling_is_refused_at_its_line() {
+        for refused in [
+            "2156-12-22T023142,1Z",
+            "2046-12-25T055027.1Z",
+            "9046-02-22T074024,1Z",
+            "2026-12-22T11:03:59.1Z",
+            "2026-12-22T11:03:59,000Z",
+            "2026-12-22T11:03:59.139611141Z",
+            "20261222T110359Z",
+            "2026-12-22t11:03:59Z",
+            "2026-12-22T11:03:59z",
+            "2026-12-22 11:03:59Z",
+            "+002026-12-22T11:03:59Z",
+            "2026-12-22T11:03:60Z",
+            "2026-12-22T11:03Z",
+            "2026-12-22T11:03:59Z[UTC]",
+            "9999-12-31T00:00:00Z",
+            "-9999-01-01T00:00:00Z",
+        ] {
+            let misread = time(refused, 7).expect_err(refused);
+            assert_eq!(misread.line, 7, "{refused}");
+            assert_eq!(
+                misread.why,
+                format!(
+                    "{refused:?} is no time written YYYY-MM-DDTHH:MM:SSZ, \
+                     a whole second of UTC"
+                )
+            );
+        }
+        for refused in ["20261222", "+002026-12-22", "2026-12-22T00", "2026-12-22Z"] {
+            let misread = day(refused, 3).expect_err(refused);
+            assert_eq!(
+                (misread.line, misread.why),
+                (3, format!("{refused:?} is no day written YYYY-MM-DD"))
+            );
+        }
+    }
+
+    /// Verifies: REQ-CI-6082. Technique: boundary. Oracle: specification.
+    /// A time finer than a second becomes the second it falls in: at a
+    /// second's start and its last nanosecond, toward the past on both sides
+    /// of 1970, and at the first and the last instant jiff holds -- each
+    /// second written as it reads, the first with its year's sign.
+    #[test]
+    fn an_instant_is_taken_to_the_second_it_falls_in() {
+        let second = |text: &str| Second::containing(at(text)).to_string();
+        assert_eq!(
+            second("2026-12-09T06:06:29.139611141Z"),
+            "2026-12-09T06:06:29Z"
+        );
+        assert_eq!(
+            second("2026-12-09T06:06:29.999999999Z"),
+            "2026-12-09T06:06:29Z"
+        );
+        assert_eq!(second("2026-12-09T06:06:29Z"), "2026-12-09T06:06:29Z");
+        assert_eq!(second("1969-12-31T23:59:59.5Z"), "1969-12-31T23:59:59Z");
+        let first = Second::containing(Timestamp::MIN);
+        assert_eq!(first.instant(), Timestamp::MIN);
+        assert_eq!(first.to_string(), "-9999-01-02T01:59:59Z");
+        assert_eq!(Second::read(&first.to_string()), Some(first));
+        let last = Second::containing(Timestamp::MAX);
+        assert_eq!(last.to_string(), "9999-12-30T22:00:00Z");
+        assert_eq!(last.instant().as_second(), Timestamp::MAX.as_second());
+        assert_eq!(Second::read(&last.to_string()), Some(last));
+    }
+
+    /// Verifies: REQ-CI-6082. Technique: boundary. Oracle: specification.
+    /// A year before 0000, the one exception the requirement names, is
+    /// written and read with its sign as jiff writes it -- a time and a day
+    /// in the year 1 BCE, the time's year four characters wide with its
+    /// sign -- and nothing else of it reads: neither four digits after the
+    /// sign nor the time in the day's expanded spelling.
+    #[test]
+    fn a_year_before_0000_is_written_and_read_with_its_sign() {
+        let second = time("-001-06-01T00:00:00Z", 1).expect("a signed year");
+        assert_eq!(second.to_string(), "-001-06-01T00:00:00Z");
+        assert_eq!(second.instant(), at("-000001-06-01T00:00:00Z"));
+        assert!(time("-0001-06-01T00:00:00Z", 1).is_err());
+        assert!(time("-000001-06-01T00:00:00Z", 1).is_err());
+        assert_eq!(
+            day("-000001-06-01", 1).expect("a signed year").to_string(),
+            "-000001-06-01"
+        );
+        assert!(day("-0001-06-01", 1).is_err());
+    }
+
+    proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+
+        /// Verifies: REQ-CI-6082. Technique: property. Oracle: relation
+        /// (round trip). Any instant jiff holds becomes a second no later
+        /// than it and less than a second before it, whose text reads as
+        /// that second.
+        #[test]
+        fn every_instant_s_second_reads_as_written(
+            nanosecond in Timestamp::MIN.as_nanosecond()..=Timestamp::MAX.as_nanosecond(),
+        ) {
+            let instant = Timestamp::from_nanosecond(nanosecond).expect("in range");
+            let second = Second::containing(instant);
+            prop_assert_eq!(second.instant().subsec_nanosecond(), 0);
+            prop_assert!(second.instant() <= instant);
+            prop_assert!(
+                instant.as_nanosecond() - second.instant().as_nanosecond() < 1_000_000_000
+            );
+            prop_assert_eq!(Second::read(&second.to_string()), Some(second));
+        }
+
+        /// Verifies: REQ-CI-6082. Technique: differential. Oracle: reference
+        /// (jiff's reader of RFC 3339, which the tables' spelling is a form
+        /// of). The second of any instant of RFC 3339's years, 0000 to 9999,
+        /// is written as text that RFC 3339's reader reads as that very
+        /// second.
+        #[test]
+        fn a_second_s_spelling_is_rfc_3339_of_the_same_instant(
+            nanosecond in at("0000-01-01T00:00:00Z").as_nanosecond()
+                ..=Timestamp::MAX.as_nanosecond(),
+        ) {
+            let second =
+                Second::containing(Timestamp::from_nanosecond(nanosecond).expect("in range"));
+            prop_assert_eq!(second.to_string().parse::<Timestamp>().ok(), Some(second.instant()));
+        }
+
+        /// Verifies: REQ-CI-6082. Technique: property. Oracle: specification.
+        /// A second spelt every way ISO 8601 and RFC 3339 allow and a few
+        /// they do not -- the basic form, a lower-case designator or a
+        /// space, a fraction with a point or a comma, an offset or none, an
+        /// expanded year, a leap second -- reads only where it is spelt as
+        /// the tables write it, and then as that very text.
+        #[test]
+        fn a_second_reads_only_in_its_one_spelling(
+            year in 0i16..=9999,
+            month in 1u8..=12,
+            day_of_month in 1u8..=28,
+            hour in 0u8..=23,
+            minute in 0u8..=59,
+            second in 0u8..=60,
+            extended_date: bool,
+            extended_time: bool,
+            designator in prop::sample::select(vec!["T", "t", " "]),
+            fraction in prop::option::of("[.,][0-9]{1,9}"),
+            zone in prop::sample::select(vec!["Z", "z", "+00:00", "+0000", "-00:00", "+01:00", ""]),
+            sign in prop::sample::select(vec!["", "+00"]),
+        ) {
+            let date_separator = if extended_date { "-" } else { "" };
+            let time_separator = if extended_time { ":" } else { "" };
+            let fraction = fraction.unwrap_or_default();
+            let text = format!(
+                "{sign}{year:04}{date_separator}{month:02}{date_separator}{day_of_month:02}\
+                 {designator}{hour:02}{time_separator}{minute:02}{time_separator}{second:02}\
+                 {fraction}{zone}"
+            );
+            let spelt_as_written = extended_date
+                && extended_time
+                && designator == "T"
+                && fraction.is_empty()
+                && zone == "Z"
+                && sign.is_empty()
+                && second < 60;
+            prop_assert_eq!(
+                time(&text, 1).map(|read| read.to_string()).ok(),
+                spelt_as_written.then(|| text.clone())
+            );
+        }
+
+        /// Verifies: REQ-CI-6082. Technique: property. Oracle: specification.
+        /// A day reads only where it is spelt `YYYY-MM-DD`, and then as that
+        /// very text: not in the basic form, with an expanded year, or with a
+        /// time or a zone after it.
+        #[test]
+        fn a_day_reads_only_in_its_one_spelling(
+            year in 0i16..=9999,
+            month in 1u8..=12,
+            day_of_month in 1u8..=28,
+            extended: bool,
+            sign in prop::sample::select(vec!["", "+00"]),
+            after in prop::sample::select(vec!["", "T00", "T00:00:00", "Z"]),
+        ) {
+            let separator = if extended { "-" } else { "" };
+            let text = format!(
+                "{sign}{year:04}{separator}{month:02}{separator}{day_of_month:02}{after}"
+            );
+            let spelt_as_written = extended && sign.is_empty() && after.is_empty();
+            prop_assert_eq!(
+                day(&text, 1).map(|read| read.to_string()).ok(),
+                spelt_as_written.then(|| text.clone())
+            );
+        }
     }
 }
