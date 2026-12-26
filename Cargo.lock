@@ -1513,6 +1513,7 @@ dependencies = [
  "atomos-testkit",
  "atomos-varlink",
  "atomos-version",
+ "atomos-wayland-protocols",
  "gio",
  "glib",
  "glib-unix",
@@ -1520,6 +1521,7 @@ dependencies = [
  "libadwaita",
  "serde_json",
  "tempfile",
+ "thiserror",
 ]
 
 [[package]]
@@ -1879,6 +1881,7 @@ dependencies = [
  "atomos-pam",
  "atomos-password-policy",
  "atomos-peer",
+ "atomos-programs",
  "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -1902,7 +1905,6 @@ dependencies = [
  "atomos-error",
  "atomos-greeter-model",
  "atomos-secret",
- "atomos-syscall",
  "atomos-varlink",
  "glib",
  "glib-unix",
