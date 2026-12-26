@@ -270,6 +270,111 @@ output development link /usr/lib/libjemalloc.so -> libjemalloc.so.2
 output development file /usr/lib/pkgconfig/jemalloc.pc 0644
 effective /effective/switches read from /source/config.log, autoconf's config.log
 check: run in /source: make check
+== kbd 2.10.0 (v2.10.0, autotools build, check: make check)
+switch --disable-vlock -- configure.ac:242-268@v2.10.0 src/vlock/Makefile.am:5-11@v2.10.0 -- row M24.19 -- held: conditional VLOCK false
+switch --disable-compress -- configure.ac:228-240@v2.10.0 data/Makefile.am:13-46@v2.10.0 src/libkbdfile/kbdfile.c:24-29@v2.10.0 -- row M24.19 -- held: conditional ENABLE_COMPRESS false
+switch --without-zlib -- configure.ac:270-283@v2.10.0 -- row M24.19 -- held: conditional USE_ZLIB false
+switch --without-bzip2 -- configure.ac:285-305@v2.10.0 -- row M24.19 -- held: conditional USE_BZIP2 false
+switch --without-lzma -- configure.ac:307-320@v2.10.0 -- row M24.19 -- held: conditional USE_LZMA false
+switch --without-zstd -- configure.ac:322-335@v2.10.0 -- row M24.19 -- held: conditional USE_ZSTD false
+switch --disable-xkb -- configure.ac:362-369@v2.10.0 src/Makefile.am:82-86@v2.10.0 -- row M24.19 -- held: conditional USE_XKB false
+switch --disable-memcheck -- configure.ac:345-357@v2.10.0 -- row M24.19 -- held: conditional TESTS_MEMCHECK false
+switch --enable-tests -- configure.ac:337-343@v2.10.0 Makefile.am:36-39@v2.10.0 -- row M24.19 -- held: conditional BUILD_TESTS true
+switch --disable-optional-progs -- configure.ac:198-204@v2.10.0 src/Makefile.am:19-23@v2.10.0 -- row M24.19 -- held: conditional OPTIONAL_PROGS false
+switch --disable-libkeymap -- configure.ac:206-212@v2.10.0 src/libkeymap/Makefile.am:61-70@v2.10.0 -- row M24.19 -- held: conditional BUILD_LIBKEYMAP false
+switch --disable-libkfont -- configure.ac:214-220@v2.10.0 src/libkfont/Makefile.am:42-50@v2.10.0 -- row M24.19 -- held: conditional BUILD_LIBKFONT false
+switch --enable-nls -- configure.ac:52-53@v2.10.0 m4/nls.m4:23-31@v2.10.0 m4/gettext.m4:303-310@v2.10.0 -- decision D-20261220-2110 -- held: define ENABLE_NLS 1
+environment SOURCE_DATE_EPOCH=1779694828
+environment CC=clang
+environment CXX=clang++
+environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
+environment PKG_CONFIG_LIBDIR=
+run in /source: ./configure --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --runstatedir=/run --enable-option-checking=fatal --disable-vlock --disable-compress --without-zlib --without-bzip2 --without-lzma --without-zstd --disable-xkb --disable-memcheck --enable-tests --disable-optional-progs --disable-libkeymap --disable-libkfont --enable-nls
+hold /source/config.log, autoconf's config.log, to the switches asked, and /source/config.log, autoconf's config.log, to every run-check having run its program, and keep what it took as /effective/switches:
+    conditional VLOCK false
+    conditional ENABLE_COMPRESS false
+    conditional USE_ZLIB false
+    conditional USE_BZIP2 false
+    conditional USE_LZMA false
+    conditional USE_ZSTD false
+    conditional USE_XKB false
+    conditional TESTS_MEMCHECK false
+    conditional BUILD_TESTS true
+    conditional OPTIONAL_PROGS false
+    conditional BUILD_LIBKEYMAP false
+    conditional BUILD_LIBKFONT false
+    define ENABLE_NLS 1
+run in /source: make
+run in /source: make install DESTDIR=/destination
+separate the debug information of every ELF file under /destination
+output runtime file /usr/bin/loadkeys 0755
+output runtime file /usr/bin/setfont 0755
+output runtime directory /usr/share/keymaps/i386
+output runtime directory /usr/share/keymaps/include
+output runtime file /usr/share/locale/ar/LC_MESSAGES/kbd.mo 0644
+output runtime file /usr/share/locale/cs/LC_MESSAGES/kbd.mo 0644
+output runtime file /usr/share/locale/da/LC_MESSAGES/kbd.mo 0644
+output runtime file /usr/share/locale/de/LC_MESSAGES/kbd.mo 0644
+output runtime file /usr/share/locale/el/LC_MESSAGES/kbd.mo 0644
+output runtime file /usr/share/locale/eo/LC_MESSAGES/kbd.mo 0644
+output runtime file /usr/share/locale/es/LC_MESSAGES/kbd.mo 0644
+output runtime file /usr/share/locale/fr/LC_MESSAGES/kbd.mo 0644
+output runtime file /usr/share/locale/hu/LC_MESSAGES/kbd.mo 0644
+output runtime file /usr/share/locale/id/LC_MESSAGES/kbd.mo 0644
+output runtime file /usr/share/locale/it/LC_MESSAGES/kbd.mo 0644
+output runtime file /usr/share/locale/ka/LC_MESSAGES/kbd.mo 0644
+output runtime file /usr/share/locale/kk/LC_MESSAGES/kbd.mo 0644
+output runtime file /usr/share/locale/nl/LC_MESSAGES/kbd.mo 0644
+output runtime file /usr/share/locale/pl/LC_MESSAGES/kbd.mo 0644
+output runtime file /usr/share/locale/pt/LC_MESSAGES/kbd.mo 0644
+output runtime file /usr/share/locale/pt_BR/LC_MESSAGES/kbd.mo 0644
+output runtime file /usr/share/locale/ro/LC_MESSAGES/kbd.mo 0644
+output runtime file /usr/share/locale/ru/LC_MESSAGES/kbd.mo 0644
+output runtime file /usr/share/locale/sq/LC_MESSAGES/kbd.mo 0644
+output runtime file /usr/share/locale/sr/LC_MESSAGES/kbd.mo 0644
+output runtime file /usr/share/locale/sv/LC_MESSAGES/kbd.mo 0644
+output runtime file /usr/share/locale/tr/LC_MESSAGES/kbd.mo 0644
+output runtime file /usr/share/locale/uk/LC_MESSAGES/kbd.mo 0644
+output runtime file /usr/share/locale/vi/LC_MESSAGES/kbd.mo 0644
+output runtime file /usr/share/locale/zh_CN/LC_MESSAGES/kbd.mo 0644
+output left out /usr/bin/chvt
+output left out /usr/bin/deallocvt
+output left out /usr/bin/dumpkeys
+output left out /usr/bin/fgconsole
+output left out /usr/bin/getkeycodes
+output left out /usr/bin/kbd_mode
+output left out /usr/bin/kbdinfo
+output left out /usr/bin/kbdrate
+output left out /usr/bin/loadunimap
+output left out /usr/bin/mapscrn
+output left out /usr/bin/openvt
+output left out /usr/bin/psfaddtable
+output left out /usr/bin/psfgettable
+output left out /usr/bin/psfstriptable
+output left out /usr/bin/psfxtable
+output left out /usr/bin/resizecons
+output left out /usr/bin/setkeycodes
+output left out /usr/bin/setleds
+output left out /usr/bin/setmetamode
+output left out /usr/bin/setvtrgb
+output left out /usr/bin/showconsolefont
+output left out /usr/bin/showkey
+output left out /usr/bin/unicode_start
+output left out /usr/bin/unicode_stop
+output left out /usr/share/keymaps/amiga
+output left out /usr/share/keymaps/atari
+output left out /usr/share/keymaps/mac
+output left out /usr/share/keymaps/ppc
+output left out /usr/share/keymaps/pine
+output left out /usr/share/keymaps/sun
+output left out /usr/share/consolefonts
+output left out /usr/share/consoletrans
+output left out /usr/share/unimaps
+output left out /usr/share/man
+effective /effective/switches read from /source/config.log, autoconf's config.log
+check: run in /source: make check
 == libbz2-rs 0.2.8 (v0.2.8, cargo build, check: none: the release's suite, test-libbz2-rs-sys, compares against C bzip2 built through crates.io's bzip2-sys; it runs once those crates are pinned sources of this recipe (corelibs, M24.18))
 environment SOURCE_DATE_EPOCH=1797362862
 environment CC=clang
