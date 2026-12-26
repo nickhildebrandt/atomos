@@ -545,7 +545,9 @@ pub(crate) fn its_raw_disk(at: &Path) -> PathBuf {
 /// The raw disk at `image` copied to `copy` as sparse as it is -- its data
 /// stretches copied where they lie, its holes left holes -- with the first
 /// `from` in its data made `to`, of the same length: a disk of gibibytes
-/// read and written for the few hundred megabytes it holds.
+/// read and written for the few hundred megabytes it holds. The build's
+/// record beside it copied too, as `atomos test` holds a disk image to what
+/// its record says it keeps: a claim's line changed changes no package.
 pub(crate) fn tampered_copy(image: &Path, copy: &Path, (from, to): (&[u8], &[u8])) {
     use std::os::unix::fs::FileExt as _;
 
@@ -581,6 +583,11 @@ pub(crate) fn tampered_copy(image: &Path, copy: &Path, (from, to): (&[u8], &[u8]
     let found = found.expect("the claim is in the image, as the UKI carries it");
     target.write_all_at(to, found).expect("written");
     target.sync_all().expect("synced");
+    std::fs::copy(
+        image.with_extension("manifest.json"),
+        copy.with_extension("manifest.json"),
+    )
+    .expect("the record beside the copy");
 }
 
 /// The name of the machine of the configuration at `source`, where it is a

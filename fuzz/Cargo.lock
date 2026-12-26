@@ -2173,6 +2173,7 @@ version = "0.1.0"
 name = "atomos-test-world"
 version = "0.1.0"
 dependencies = [
+ "atomos-archive-decoder",
  "thiserror",
 ]
 

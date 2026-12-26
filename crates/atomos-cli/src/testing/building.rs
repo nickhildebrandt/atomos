@@ -630,6 +630,43 @@ fn disk_of(run: &Path, machine: &str) -> PathBuf {
     run.join(format!("{machine}.disk.qcow2"))
 }
 
+/// Refused where the build's record beside `image` says the image keeps no
+/// package of a library `testd` is linked against
+/// ([`atomos_test_image::lacking`], REQ-TESTIMAGE-11): a test image made of
+/// it would boot a daemon that does not start, and the run would wait for
+/// its answers until its patience ran out. Refused as well where no record
+/// is beside it, or one that does not read: what it keeps is not known, and
+/// a check that passes where it cannot look is none.
+pub(super) fn keeps_what_testd_links(image: &Path) -> Result<(), Error> {
+    let at = image.with_extension("manifest.json");
+    if !at.exists() {
+        bail!(
+            "no record beside {}, so what it keeps is not known: a test lays atomos-testd over \
+             it only where {} says the image keeps every library it is linked against",
+            image.display(),
+            at.display()
+        );
+    }
+    let record =
+        std::fs::read_to_string(&at).with_context(|| format!("reading {}", at.display()))?;
+    let kept = atomos_engine::manifest::kept(&record)
+        .with_context(|| format!("{} names no packages the image keeps", at.display()))?;
+    let lacking: Vec<String> = atomos_test_image::lacking(&kept)
+        .into_iter()
+        .map(|(library, package)| format!("{library} of {package}"))
+        .collect();
+    if lacking.is_empty() {
+        return Ok(());
+    }
+    bail!(
+        "{}: atomos-testd, which a test lays over it, is linked against {}, which the image \
+         does not keep, as {} says: no test can be asked of it",
+        image.display(),
+        lacking.join(", "),
+        at.display()
+    )
+}
+
 /// The image a test boots, made from the UKI that ships
 /// ([`atomos_test_image::tested`]) and kept in the cache, sealed, under
 /// the name [`atomos_test_image::kept_as`] gives it -- by the UKI
@@ -655,6 +692,7 @@ pub(super) fn fitted_for_a_test(
     testd: Daemon<'_>,
     setup: bool,
 ) -> Result<Vec<u8>, Error> {
+    keeps_what_testd_links(image)?;
     let made = || {
         atomos_test_image::tested(
             shipped,
@@ -1901,6 +1939,7 @@ mod tests {
         std::fs::create_dir_all(root.join("tests")).expect("a cache");
         let image = root.join("gw.efi");
         std::fs::write(&image, b"an image").expect("an image");
+        recorded_keeping(&image, &KEEPING, &[]);
         let roots = || {
             atomos_cache::roots::Roots::of(root)
                 .all()
@@ -1987,12 +2026,89 @@ mod tests {
         );
     }
 
+    /// The record a build writes beside `image`, begun as `atomos build`
+    /// begins every record, whose image keeps the packages `kept` -- and
+    /// besides them those the removal of its tooling took out, `removed`,
+    /// which its packages still name.
+    pub(super) fn recorded_keeping(image: &Path, kept: &[&str], removed: &[&str]) {
+        let package = |name: &&str| atomos_engine::manifest::Package {
+            name: (*name).to_owned(),
+            version: "1".to_owned(),
+            architecture: "amd64".to_owned(),
+            sha256: None,
+            url: None,
+            built_from: None,
+            source: None,
+            built_using: Vec::new(),
+            static_built_using: Vec::new(),
+        };
+        let record = atomos_engine::manifest::Manifest {
+            packages: kept.iter().chain(removed).map(package).collect(),
+            tooling: atomos_engine::manifest::Tooling {
+                removed: removed.iter().map(|name| (*name).to_owned()).collect(),
+                kept: Vec::new(),
+            },
+            ..crate::slot::tests::a_record_of("gw")
+        };
+        std::fs::write(image.with_extension("manifest.json"), record.json()).expect("a record");
+    }
+
+    /// What every image keeps of what `testd` is linked against.
+    pub(super) const KEEPING: [&str; 4] = ["libc6", "libgcc-s1", "libssl3t64", "libzstd1"];
+
+    /// Verifies: REQ-TESTIMAGE-11. Technique: partition. Oracle: specification.
+    #[test]
+    fn an_image_that_keeps_no_package_of_what_testd_links_is_not_fitted() {
+        // No record beside the image, one that keeps every package, one
+        // whose tooling's removal took out one of them, one that names no
+        // packages, and one that does not read.
+        let directory = tempfile::tempdir().expect("a cache");
+        let image = directory.path().join("gw.efi");
+        let record = directory.path().join("gw.manifest.json");
+        let unknown = super::keeps_what_testd_links(&image).expect_err("no record");
+        assert!(
+            atomos_error::said(unknown.as_ref()).starts_with(&format!(
+                "no record beside {}, so what it keeps is not known",
+                image.display()
+            )),
+            "{unknown:?}"
+        );
+        recorded_keeping(&image, &KEEPING, &["dpkg"]);
+        super::keeps_what_testd_links(&image).expect("every package kept");
+        recorded_keeping(&image, &KEEPING[..3], &["libzstd1"]);
+        let lacking = super::keeps_what_testd_links(&image).expect_err("libzstd1 taken out");
+        assert_eq!(
+            atomos_error::said(lacking.as_ref()),
+            format!(
+                "{}: atomos-testd, which a test lays over it, is linked against libzstd.so.1 of \
+                 libzstd1, which the image does not keep, as {} says: no test can be asked of it",
+                image.display(),
+                record.display()
+            )
+        );
+        std::fs::write(&record, "{}").expect("a record");
+        let unnamed = super::keeps_what_testd_links(&image).expect_err("no packages");
+        assert!(
+            atomos_error::said(unnamed.as_ref()).ends_with("names no packages the image keeps"),
+            "{unnamed:?}"
+        );
+        std::fs::remove_file(&record).expect("removed");
+        std::fs::create_dir(&record).expect("a directory in its place");
+        let unread = super::keeps_what_testd_links(&image).expect_err("unread");
+        assert!(
+            atomos_error::said(unread.as_ref())
+                .starts_with(&format!("reading {}", record.display())),
+            "{unread:?}"
+        );
+    }
+
     #[test]
     fn a_test_image_kept_already_is_booted_as_it_is_kept() {
         let directory = tempfile::tempdir().expect("a cache");
         let root = directory.path();
         let image = root.join("gw.efi");
         std::fs::write(&image, b"an image").expect("an image");
+        recorded_keeping(&image, &KEEPING, &[]);
         let (shipped, testd) = (&b"the UKI that ships"[..], &b"the daemon"[..]);
         // Named as the engine names a test image, sealed as it seals one.
         let name = atomos_test_image::kept_as(shipped, testd, false);
@@ -2089,6 +2205,7 @@ mod tests {
         let root = directory.path();
         let image = root.join("gw.efi");
         std::fs::write(&image, b"an image").expect("an image");
+        recorded_keeping(&image, &KEEPING, &[]);
         let shipped = a_uki_to_fit();
         let testd = super::Daemon::of(b"the daemon", &[]);
         let made = super::fitted_for_a_test(root, (&image, &shipped), testd, false).expect("made");
@@ -2147,6 +2264,7 @@ mod tests {
         let root = directory.path();
         let image = root.join("gw.efi");
         std::fs::write(&image, b"an image").expect("an image");
+        recorded_keeping(&image, &KEEPING, &[]);
         let laid = [super::super::fixtures::Laid {
             claim: "tests:imported".to_owned(),
             to: "/srv/import/token".to_owned(),

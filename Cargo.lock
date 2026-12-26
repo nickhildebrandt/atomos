@@ -3466,6 +3466,7 @@ dependencies = [
  "atomos-testkit",
  "hex",
  "proptest",
+ "tempfile",
  "thiserror",
 ]
 
@@ -3473,6 +3474,8 @@ dependencies = [
 name = "atomos-test-world"
 version = "0.1.0"
 dependencies = [
+ "atomos-archive-decoder",
+ "atomos-archive-encoder",
  "atomos-testkit",
  "proptest",
  "thiserror",

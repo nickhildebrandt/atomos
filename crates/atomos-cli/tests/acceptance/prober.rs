@@ -169,10 +169,10 @@ pub(crate) fn handed_to_the_prober(
         "the gateway fetches no DNS threat feed, and this round asks for one"
     );
     let files = [
-        handed(at, "claims", wire::write(&claims) + &untrue.concat()),
-        handed(at, "networks", wire::networks(&config)),
+        handed(at, "claims", &(wire::write(&claims) + &untrue.concat())),
+        handed(at, "networks", &wire::networks(&config)),
         world,
-        handed(at, "wires", wires.concat()),
+        handed(at, "wires", &wires.concat()),
         zone,
         clock,
     ];
@@ -232,19 +232,18 @@ pub(crate) fn the_world_handed(
         .collect();
     (
         [
-            handed(at, "world", expected + &feeds),
-            handed(at, "zone", signed.zone),
-            handed(at, "clock", signed.clock),
+            handed(at, "world", &(expected + &feeds)),
+            handed(at, "zone", &signed.zone),
+            handed(at, "clock", &signed.clock),
         ],
         read,
     )
 }
 
-/// `text` written into `at` as the file `name` the prober is handed.
-pub(crate) fn handed(at: &Path, name: &str, text: String) -> PathBuf {
-    let file = at.join(name);
-    std::fs::write(&file, text).expect("written");
-    file
+/// `text` written into `at` as the file `name` the prober is handed,
+/// packed as `atomos test` hands it: the packed file.
+pub(crate) fn handed(at: &Path, name: &str, text: &str) -> PathBuf {
+    atomos_test_image::handed::written(at, name, text).expect("handed")
 }
 
 /// Every claim of the gateway's that is asked from a network was asked by the

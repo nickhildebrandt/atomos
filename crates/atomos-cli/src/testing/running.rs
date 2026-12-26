@@ -100,7 +100,7 @@ fn asked_and_recorded(
     let testd = crate::program::shipped_program(asked.testd, atomos_programs::TESTD.name)?;
     let every = Disturbance::chosen(asked.left_out, carried.world_beside(asked.neighbours));
     let (disturbing, restarting) = Disturbance::measurable(every, asked.measured.is_some());
-    let ((left, left_ids), (unbroken, unbroken_ids)) = chosen(asked, carried, &display)?;
+    let ((left, left_ids), unbroken) = chosen(asked, carried, &display)?;
     let capture = capturing(carried, &left);
     // The copy of its vault the image opens instead of the operator's, made
     // before anything that takes minutes: its passphrase is asked for.
@@ -126,8 +126,8 @@ fn asked_and_recorded(
         enrolled: &enrolled,
         capture,
     };
-    // The claims left out and left unbroken, each by its id.
-    let ids = ((left_ids.as_str(), unbroken_ids.as_str()), &unbroken);
+    // The claims left out, each by its id, and those left unbroken.
+    let ids = (left_ids.as_str(), &unbroken);
     let boot = boot((path, &display, carried), (asked, recorder), &made, ids);
 
     let mut windows = Windows::of(run, carried.wires.len(), capture);
@@ -210,12 +210,13 @@ struct Made<'a> {
 
 /// The boot of the image at `path`, called `display`, with what it
 /// `carried`: what was `made` for it handed on as made, and the claims left
-/// out and left unbroken handed to both machines only where there are any.
+/// out handed to both machines only where there are any, and the claims
+/// left unbroken kept for the run's own breaking.
 fn boot<'a>(
     (path, display, carried): (&'a Path, &'a str, &'a Carried),
     (asked, recorder): (&Asked<'a>, &'a Recorder<'a>),
     made: &Made<'a>,
-    ((left_ids, unbroken_ids), unbroken): ((&'a str, &'a str), &'a BTreeMap<String, String>),
+    (left_ids, unbroken): (&'a str, &'a BTreeMap<String, String>),
 ) -> Boot<'a> {
     let (authority, devices, logins) = made.keys;
     Boot {
@@ -232,7 +233,6 @@ fn boot<'a>(
             logins,
             stood: Some(made.stood),
             left_out: (!left_ids.is_empty()).then_some(left_ids),
-            unbroken: (!unbroken_ids.is_empty()).then_some(unbroken_ids),
             ..Beside::default()
         },
         unbroken,
@@ -349,17 +349,21 @@ fn machine_on<'a>(wire: &'a plan::Wire, radios: &'a [plan::Aerial]) -> &'a str {
         .map_or(wire.card.as_str(), |aerial| aerial.port.as_str())
 }
 
-/// The claims the run leaves out and the ones it does not break, each as
-/// [`left_out`] answers.
+/// The claims the run leaves out, as [`left_out`] answers.
 type Chosen = (BTreeMap<String, String>, String);
 
-/// What `asked` leaves out of what `carried` claims, and what it leaves
-/// unbroken (measurement 0073), each as [`left_out`] answers.
-fn chosen(asked: &Asked<'_>, carried: &Carried, display: &str) -> Result<(Chosen, Chosen), Error> {
+/// What `asked` leaves out of what `carried` claims, as [`left_out`]
+/// answers, and what it leaves unbroken (measurement 0073), each by its id
+/// with the `--unbroken` that said it -- which the run's own breaking reads,
+/// and no machine.
+fn chosen(
+    asked: &Asked<'_>,
+    carried: &Carried,
+    display: &str,
+) -> Result<(Chosen, BTreeMap<String, String>), Error> {
     let unbroken = leaving::unbroken_claims(asked.unbroken, &carried.claims)
         .map_err(|why| anyhow!("{display}: {why}"))?;
-    let ids = lines_of(unbroken.keys());
-    Ok((left_out(asked.left_out, carried, display)?, (unbroken, ids)))
+    Ok((left_out(asked.left_out, carried, display)?, unbroken))
 }
 
 /// The claims `left_out` leaves out of what `carried` claims (Q-187), and
@@ -555,7 +559,7 @@ mod tests {
             (&path, "files.efi", &carried),
             (&asked, &recorder),
             &made(Some(&shadow), true),
-            (("wire:a\n", "wire:b\n"), &unbroken),
+            ("wire:a\n", &unbroken),
         );
         assert!(
             kept.shadow
@@ -563,19 +567,16 @@ mod tests {
         );
         assert_eq!(kept.keys.authority, Some("authority"));
         assert!(kept.keys.stood.is_some());
-        assert_eq!(
-            (kept.keys.left_out, kept.keys.unbroken),
-            (Some("wire:a\n"), Some("wire:b\n"))
-        );
+        assert_eq!(kept.keys.left_out, Some("wire:a\n"));
         assert!(kept.capture);
         let plain = super::boot(
             (&path, "files.efi", &carried),
             (&asked, &recorder),
             &made(None, false),
-            (("", ""), &unbroken),
+            ("", &unbroken),
         );
         assert!(plain.shadow.is_none());
-        assert_eq!((plain.keys.left_out, plain.keys.unbroken), (None, None));
+        assert_eq!(plain.keys.left_out, None);
         assert_eq!(plain.display, "files.efi");
     }
 
@@ -961,7 +962,8 @@ mod tests {
     #[test]
     fn what_a_run_leaves_out_and_leaves_unbroken_is_each_claim_by_its_id() {
         // Q-187 and measurement 0073: an id leaves out the one claim, a
-        // family every claim it begins; both handed on as a line each.
+        // family every claim it begins; what is left out handed on as a line
+        // each, what is left unbroken kept by the run alone.
         use crate::command_line::arguments::{LeftOut, Unbroken};
         let asking = crate::vault::Asking::new(true);
         let left_out = [LeftOut::Claims("base:hostname".to_owned())];
@@ -976,7 +978,7 @@ mod tests {
             "base:hostname\tgw\ntime:nts\tptb\ntime:sync\tptb\n",
             Vec::new(),
         );
-        let ((left, left_ids), (kept, kept_ids)) =
+        let ((left, left_ids), kept) =
             super::chosen(&asked, &carried, "gw.efi").expect("both found");
         assert_eq!(
             left.into_iter().collect::<Vec<_>>(),
@@ -993,7 +995,6 @@ mod tests {
                 ("time:sync".to_owned(), "time:".to_owned())
             ]
         );
-        assert_eq!(kept_ids, "time:nts\ntime:sync\n");
     }
 
     #[test]

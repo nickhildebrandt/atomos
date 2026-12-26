@@ -883,9 +883,9 @@ fn asked_until(
     }
 }
 
-/// The breaking run over `claims`, each beside whether it held -- but the
-/// ones `unbroken` names, an id a line, answered and not broken here: a line
-/// each, and a summary, `manager` asking systemd's manager -- each
+/// The breaking run over `claims`, each beside whether it held, by the
+/// breakers `breakers` declares: a line each, and a summary, `manager`
+/// asking systemd's manager -- each
 /// operator's test asked with the files it places placed just before each
 /// ask and removed after it (roadmap M3.151). True when no claim held while
 /// broken and every breaker mended what it broke.
@@ -896,26 +896,19 @@ fn asked_until(
 pub(crate) fn run_over(
     claims: &[Claim],
     held: &[bool],
-    (breakers, unbroken): (&str, &str),
+    breakers: &str,
     machine: systemd::Machine<'_>,
 ) -> bool {
     let declared = declared(breakers);
-    // Answered, and not broken in this run, where it is told so: another
-    // run shows they can fail.
-    let unbroken: std::collections::BTreeSet<&str> = unbroken.lines().collect();
     let (mut failed, mut wrong, mut none) = (0usize, 0usize, 0usize);
     for (claim, _) in claims.iter().zip(held).filter(|(_, held)| **held) {
-        let came = if unbroken.contains(claim.id.as_str()) {
-            Broken::None("answered, and not broken in this run: --unbroken".to_owned())
-        } else {
-            broken(
-                claim,
-                declared.get(&claim.id),
-                PATIENCE,
-                machine,
-                &crate::fixtures::ask,
-            )
-        };
+        let came = broken(
+            claim,
+            declared.get(&claim.id),
+            PATIENCE,
+            machine,
+            &crate::fixtures::ask,
+        );
         let detail = match &came {
             Broken::Failed(why) => {
                 failed += 1;
@@ -1132,11 +1125,10 @@ mod tests {
     }
 
     #[test]
-    fn a_claim_left_unbroken_is_not_broken_and_said_so() {
+    fn a_breaker_that_breaks_nothing_fails_the_run_and_its_kind_s_passes_it() {
         // A breaker that breaks nothing and leaves a mark: run, the claim
-        // would hold while broken and the run fail. Told to leave it, the
-        // run does not run it.
-        let temporary = scratch("unbroken");
+        // holds while broken and the run fails.
+        let temporary = scratch("broken-nothing");
         let at = temporary.path();
         let path = at.join("hostname");
         std::fs::write(&path, "gw\n").expect("written");
@@ -1145,24 +1137,16 @@ mod tests {
         let breakers = format!("{}\tcommands\ttouch {}\ttrue\n", held.id, marked.display());
         let claims = std::slice::from_ref(&held);
         let manager = Manager::forgetting();
-        assert!(run_over(
-            claims,
-            &[true],
-            (&breakers, &format!("{}\n", held.id)),
-            manager.machine()
-        ));
-        assert!(!marked.exists(), "its breaker was not run");
-        assert_eq!(manager.times_asked(), 0, "nor systemd asked");
         assert!(
-            !run_over(claims, &[true], (&breakers, ""), manager.machine()),
-            "and run, it would be"
+            !run_over(claims, &[true], &breakers, manager.machine()),
+            "it held while broken"
         );
         assert!(marked.exists());
         // Asked before it was broken and before it was mended.
         assert_eq!(manager.times_asked(), 2);
         // Broken as its kind is, it fails while broken, as it should: the
         // run passes, and the file is as it was.
-        assert!(run_over(claims, &[true], ("", ""), manager.machine()));
+        assert!(run_over(claims, &[true], "", manager.machine()));
         assert_eq!(std::fs::read_to_string(&path).expect("there"), "gw\n");
         assert_eq!(manager.times_asked(), 4);
     }

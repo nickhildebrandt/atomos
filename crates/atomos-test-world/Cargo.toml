@@ -15,9 +15,18 @@ domain = "foundation"
 kind = "own"
 
 [dependencies]
+# What a test hands a machine through QEMU's firmware configuration,
+# unpacked within its bounds by the workspace's one decoder of Zstandard,
+# Debian's libzstd (decision 0039), as the prober reads a page of it at a
+# cost that grows with every page before it (`handed`); its bzip2 not
+# asked for.
+atomos-archive-decoder = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# What a handed file is packed with on the host, the workspace's one
+# encoder: the tests' round trips.
+atomos-archive-encoder = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }
