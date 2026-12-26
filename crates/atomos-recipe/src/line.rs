@@ -36,12 +36,13 @@ pub const BASE: Line = Line {
 };
 
 /// Every image recipe's file, by its name.
-const RECIPES: [(&str, &str); 24] = [
+const RECIPES: [(&str, &str); 25] = [
     ("brotli", include_str!("../data/recipes/brotli.yaml")),
     ("curl", include_str!("../data/recipes/curl.yaml")),
     ("expat", include_str!("../data/recipes/expat.yaml")),
     ("gmp", include_str!("../data/recipes/gmp.yaml")),
     ("jemalloc", include_str!("../data/recipes/jemalloc.yaml")),
+    ("kbd", include_str!("../data/recipes/kbd.yaml")),
     ("libbz2-rs", include_str!("../data/recipes/libbz2-rs.yaml")),
     ("libcap-ng", include_str!("../data/recipes/libcap-ng.yaml")),
     ("libcap", include_str!("../data/recipes/libcap.yaml")),
@@ -85,7 +86,7 @@ const TOOLCHAIN_RECIPES: [(&str, &str); 4] = [
 const TOOLCHAIN: &str = include_str!("../data/toolchain.yaml");
 
 /// Every key the recipes name, by its file's name.
-const KEYS: [(&str, &[u8]); 20] = [
+const KEYS: [(&str, &[u8]); 21] = [
     ("binutils.asc", include_bytes!("../data/keys/binutils.asc")),
     ("curl.asc", include_bytes!("../data/keys/curl.asc")),
     ("expat.asc", include_bytes!("../data/keys/expat.asc")),
@@ -95,6 +96,7 @@ const KEYS: [(&str, &[u8]); 20] = [
         "gnupg-dist-2020.asc",
         include_bytes!("../data/keys/gnupg-dist-2020.asc"),
     ),
+    ("kbd.asc", include_bytes!("../data/keys/kbd.asc")),
     ("libcap.asc", include_bytes!("../data/keys/libcap.asc")),
     ("libpsl.asc", include_bytes!("../data/keys/libpsl.asc")),
     (
