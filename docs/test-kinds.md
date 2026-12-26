@@ -91,6 +91,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-confinement | yes | yes | yes | yes |
 | atomos-dyndns | yes | yes | yes | yes |
 | atomos-node | yes | yes | yes | yes |
+| atomos-device-plugin | yes | no -- its whole surface is public and held by its unit, property and doc tests as a caller uses it; the program that drives it, and the integration tests of its socket, come with its transport (decision 0386) | yes | no -- the one input of another's it reads yet, the identifiers the kubelet names, is read by `FromStr` and held by a property test over every text; the kubelet's messages and their reader, fuzzed as `read_device_plugin_request`, come with its transport (decision 0386, roadmap M9.54) |
 | atomos-ntp | yes | yes | yes | yes |
 | atomos-time | yes | yes | yes | yes |
 | atomos-time-record | yes | no -- one record, its reader and its writer, held by its unit tests on files of a directory of the test's own; the time service's and atomos-testd's tests hold it as each writes and reads it | yes | yes |
