@@ -4028,6 +4028,7 @@ dependencies = [
  "atomos-frametrace",
  "atomos-syscall-process",
  "atomos-testkit",
+ "jobserver",
  "serde_json",
  "tempfile",
 ]
