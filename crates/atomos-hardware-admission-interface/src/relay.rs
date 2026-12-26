@@ -6,8 +6,9 @@
 //! and the socket it tells the service on (C-DEPS-3: a socket's place is
 //! the interface crate's, never a program's library).
 
-/// The relay's account: a system account of its own, which the service
-/// names before the relay starts and judges each connection by.
+/// The relay's account: a system account of its own, whose group -- made
+/// with it, holding nobody else (CONTRIBUTING §12b) -- the service runs in
+/// and judges each connection by.
 pub const ACCOUNT: &str = "atomos-hotplug-relay";
 
 /// The directory of the service's runtime directory the socket is in,
