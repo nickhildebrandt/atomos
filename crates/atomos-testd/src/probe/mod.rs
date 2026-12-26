@@ -49,6 +49,9 @@ use std::net::Ipv4Addr;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
+use atomos_test_world::answer::{Speaker, Verdict};
+use atomos_test_world::summary::{self, Summary};
+
 use self::audits::audited;
 use self::crossing::answering;
 use self::forged::source_port;
@@ -1138,10 +1141,13 @@ fn flooded_on(claim: &Claim) -> Option<&str> {
 /// operator's own tests, which this round would ask again while the machine
 /// settles: each is asked once, on the line, when whoever runs both machines
 /// has heard the machine answer for itself -- asked before, a test asked once
-/// would be asked of a machine still coming up. Each claim asked `afresh`
-/// in a round after the first: the machine may have been broken since the
-/// prober took its lease, and what it hands out is asked of it again.
-fn asked_round(prober: &Prober, claims: &[Claim], clock: &impl settling::Clock, afresh: bool) {
+/// would be asked of a machine still coming up. Begun by the line of round
+/// `number`; each claim asked afresh in a round after the first: the
+/// machine may have been broken since the prober took its lease, and what
+/// it hands out is asked of it again.
+fn asked_round(prober: &Prober, claims: &[Claim], clock: &impl settling::Clock, number: u32) {
+    crate::said::line(&summary::begun(Speaker::Prober, number));
+    let afresh = number > 1;
     // The machine as it is now, asked once for this pass.
     prober.unsettled();
     let asked: Vec<&Claim> = claims.iter().filter(|claim| !claim.operators()).collect();
@@ -1185,11 +1191,25 @@ fn asked_round(prober: &Prober, claims: &[Claim], clock: &impl settling::Clock, 
         },
     );
 
-    let failed = answers.iter().filter(|(_, answer)| answer.fails()).count();
-    crate::said::line(&format!(
-        "TESTD probed summary {} answered, {failed} failed",
-        answers.len() - failed
-    ));
+    crate::said::line(
+        &Summary::of(
+            Speaker::Prober,
+            answers
+                .iter()
+                .filter_map(|(_, answer)| Verdict::named(answer.word())),
+            0,
+        )
+        .written(),
+    );
+}
+
+/// The first round of a prober handed nothing to ask: begun, and summed up
+/// as none.
+fn unasked_round() -> [String; 2] {
+    [
+        summary::begun(Speaker::Prober, 1),
+        Summary::of(Speaker::Prober, [], 0).written(),
+    ]
 }
 
 /// The prober's answer to `claim`, asking it having taken `took`, said on
@@ -1254,9 +1274,9 @@ pub(crate) fn run_handed(handed: &Handed, line: Option<&std::fs::File>) -> bool 
     };
 
     if handed.unasked {
-        crate::said::line("TESTD probed summary 0 answered, 0 failed");
+        crate::said::lines(unasked_round().iter().map(String::as_str));
     } else {
-        asked_round(&prober, &claims, &settling::Monotonic, false);
+        asked_round(&prober, &claims, &settling::Monotonic, 1);
     }
     // Asked on its line, where it has one: a round of its own -- the machine
     // after something was done to it -- and one claim at a time, once each
@@ -1268,8 +1288,7 @@ pub(crate) fn run_handed(handed: &Handed, line: Option<&std::fs::File>) -> bool 
         let (id, when) = match command {
             crate::asked::Command::Round => {
                 rounds += 1;
-                crate::said::line(&format!("TESTD probed round {rounds}"));
-                asked_round(&prober, &claims, &settling::Monotonic, true);
+                asked_round(&prober, &claims, &settling::Monotonic, rounds);
                 return;
             }
             crate::asked::Command::At(network, address) => {
@@ -1359,10 +1378,28 @@ mod tests {
     use std::net::Ipv4Addr;
 
     use super::layout::{networks, plan};
-    use super::{Internet, Prober, Wire, asked_round, carried, dhcp, port, read_handed};
+    use super::{
+        Internet, Prober, Wire, asked_round, carried, dhcp, port, read_handed, unasked_round,
+    };
     use crate::answer::Answer;
     use crate::settling::tests::Moved;
     use crate::settling::{Clock, SETTLING};
+
+    /// Verifies: REQ-TEST-844. Technique: partition. Oracle: specification (a round begun and summed up, of none).
+    #[test]
+    fn a_prober_handed_nothing_to_ask_begins_its_round_and_sums_up_none() {
+        assert_eq!(
+            unasked_round(),
+            [
+                "TESTD probed round 1",
+                "TESTD probed summary 0 answered, 0 failed"
+            ]
+        );
+        assert_eq!(
+            atomos_test_world::summary::differences(&(unasked_round().join("\n") + "\n")),
+            []
+        );
+    }
 
     #[test]
     fn a_device_is_never_printed_with_its_private_half() {
@@ -1419,7 +1456,7 @@ mod tests {
         );
         let clock = Moved::new();
         let started = clock.now();
-        asked_round(&standing_nowhere(), &claims, &clock, false);
+        asked_round(&standing_nowhere(), &claims, &clock, 1);
         assert_eq!(clock.now() - started, SETTLING);
     }
 
@@ -1485,11 +1522,11 @@ mod tests {
         let (claims, _) = crate::claim::read(
             "firewall:dhcp\t4\tfirewall:-\tport-open\tprivate\tudp/67\tprivate\n",
         );
-        for (afresh, waited) in [(false, std::time::Duration::ZERO), (true, SETTLING)] {
+        for (number, waited) in [(1, std::time::Duration::ZERO), (2, SETTLING)] {
             let clock = Moved::new();
             let started = clock.now();
-            asked_round(&prober, &claims, &clock, afresh);
-            assert_eq!(clock.now() - started, waited, "afresh: {afresh}");
+            asked_round(&prober, &claims, &clock, number);
+            assert_eq!(clock.now() - started, waited, "round {number}");
         }
     }
 
@@ -1503,7 +1540,7 @@ mod tests {
         );
         let clock = Moved::new();
         let started = clock.now();
-        asked_round(&standing_nowhere(), &claims, &clock, true);
+        asked_round(&standing_nowhere(), &claims, &clock, 2);
         assert_eq!(clock.now(), started);
     }
 

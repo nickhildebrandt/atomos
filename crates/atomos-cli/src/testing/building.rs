@@ -419,10 +419,12 @@ pub(super) fn workspace(root: &Path, subject: &Path) -> Result<PathBuf, Error> {
 pub(super) const CONSOLES: &str = "ATOMOS_TEST_CONSOLES";
 
 /// The machines' consoles of the run in `run` -- every `*.serial.log` in
-/// it, its neighbours' in `beside/` with them -- copied into `<into>/<run>`
-/// at their paths in the run, where the caller named a directory `into`;
-/// passed or failed, before a pass takes the run away. A link is not
-/// followed, and a directory that cannot be read is passed over.
+/// it, its neighbours' in `beside/` with them -- and what each breaker of
+/// its breaking run did (`broken/breakers.log`,
+/// [`atomos_test_world::broken::kept`]) copied into `<into>/<run>` at their
+/// paths in the run, where the caller named a directory `into`; passed or
+/// failed, before a pass takes the run away. A link is not followed, and a
+/// directory that cannot be read is passed over.
 ///
 /// # Errors
 ///
@@ -460,7 +462,8 @@ fn consoles_copied(from: &Path, to: &Path) -> Result<(), Error> {
         if kind.is_some_and(|kind| kind.is_dir()) {
             consoles_copied(&path, &to.join(&name))?;
         } else if kind.is_some_and(|kind| kind.is_file())
-            && name.as_encoded_bytes().ends_with(b".serial.log")
+            && (name.as_encoded_bytes().ends_with(b".serial.log")
+                || name == atomos_test_world::broken::BREAKERS)
         {
             let copy = to.join(&name);
             #[expect(
@@ -774,6 +777,13 @@ mod tests {
         std::fs::write(run.join("gw01.serial.log"), b"TESTD a\n\xff").expect("written");
         std::fs::write(run.join("beside/prober.serial.log"), "prober\n").expect("written");
         std::fs::write(run.join("gw01.efi"), "an image").expect("written");
+        std::fs::create_dir_all(run.join("broken")).expect("made");
+        std::fs::write(
+            run.join("broken/breakers.log"),
+            "TESTD broken failed a:b [c:1]\twhy\n",
+        )
+        .expect("written");
+        std::fs::write(run.join("broken/image.testd.log"), "a daemon's line").expect("written");
         std::os::unix::fs::symlink(run.join("gw01.serial.log"), run.join("link.serial.log"))
             .expect("linked");
         let into = directory.path().join("kept");
@@ -789,12 +799,20 @@ mod tests {
             std::fs::read_to_string(kept.join("beside/prober.serial.log")).expect("copied"),
             "prober\n"
         );
-        let mut names: Vec<_> = std::fs::read_dir(&kept)
-            .expect("read")
-            .map(|entry| entry.expect("an entry").file_name())
-            .collect();
-        names.sort();
-        assert_eq!(names, ["beside", "gw01.serial.log"]);
+        let names = |at: &Path| {
+            let mut names: Vec<_> = std::fs::read_dir(at)
+                .expect("read")
+                .map(|entry| entry.expect("an entry").file_name())
+                .collect();
+            names.sort();
+            names
+        };
+        assert_eq!(names(&kept), ["beside", "broken", "gw01.serial.log"]);
+        assert_eq!(names(&kept.join("broken")), ["breakers.log"]);
+        assert_eq!(
+            std::fs::read_to_string(kept.join("broken/breakers.log")).expect("copied"),
+            "TESTD broken failed a:b [c:1]\twhy\n"
+        );
         consoles_kept(&directory.path().join("gone"), Some(&into)).expect("no run, no console");
         assert!(!into.join("gone").exists());
         let blocked = directory.path().join("blocked");

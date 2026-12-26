@@ -27,13 +27,15 @@ use std::path::Path;
 use std::time::Duration;
 
 use atomos_qemu::machine::{Display, Network};
+use atomos_test_world::answer::Speaker;
+use atomos_test_world::summary::Summary;
 use atomos_testkit::qemu::{Machine, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance;
 use crate::acceptance::booted::{
-    every_answer_the_summary_counts, every_claim_it_makes_about_itself, it_handed_over,
-    nothing_failed_to_start, reported, reported_at, tail,
+    every_claim_it_makes_about_itself, it_handed_over, nothing_failed_to_start, reported,
+    reported_at, tail,
 };
 use crate::acceptance::building::{its_raw_disk, started_from};
 use crate::acceptance::desktop::{
@@ -116,7 +118,8 @@ fn on_a_gpu_that_keeps_its_buffer_the_handover_shows_no_black_picture_at_all() {
 }
 
 /// What `machine`'s console said, once every answer its summary counts was
-/// read whole from the daemon's line, `answered` -- the run that lost six
+/// read whole from the daemon's line, `answered` -- each round held to its
+/// summary as it is read (`Machine::answered`) -- the run that lost six
 /// on the serial console (00-testgpu, 2026-12-24) -- and, beside it,
 /// printed: what the console carried of them, and whether a getty reset
 /// the console meanwhile.
@@ -128,7 +131,14 @@ fn the_console_beside_the_daemon_s_line(
     machine: &Machine,
     answered: &atomos_testkit::qemu::Answered,
 ) -> String {
-    let counted = every_answer_the_summary_counts(answered);
+    let counted: usize = answered
+        .lines()
+        .filter_map(Summary::read)
+        .find(|summary| summary.speaker() == Speaker::Machine)
+        .map_or_else(
+            || panic!("no summary was said:\n{}", tail(answered)),
+            |summary| summary.total(),
+        );
     let console = machine.said();
     println!(
         "the summary counts {counted} answers, all read from the daemon's line; the console \
@@ -471,7 +481,6 @@ fn a_desktop_machine_keeps_its_person_s_session_when_logins_fill_its_memory() {
     a_second_account_meets_its_own_bound(&machine, port, (&key, &root));
     a_program_of_the_session_meets_the_logins_bound(&machine, port, (&key, &root));
     let again = machine.ask_again(Timeout::Scenario);
-    every_answer_the_summary_counts(&again);
     every_claim_it_makes_about_itself(&again, &[], 30);
 }
 
