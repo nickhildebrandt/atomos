@@ -679,6 +679,9 @@ impl tracing::Subscriber for Listening {
 /// order the timeline's events and the log's lines must come in.
 #[test]
 fn a_recipe_is_timed_whole_once_its_key_is_held_and_a_wait_for_another_build_is_not() {
+    // Its subscriber hears the facility's lines whichever test of the
+    // process reached them first (`atomos_testkit::heard::unheard_known`).
+    atomos_testkit::heard::unheard_known();
     let directory = tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
     let cache = Cache::at(directory.path()).expect("a store");
     let heard = std::sync::Arc::new(Heard::default());
