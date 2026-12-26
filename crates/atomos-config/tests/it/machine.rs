@@ -41,6 +41,24 @@ fn wiring(hostname: &str) -> Machine {
     }
 }
 
+/// Requirement: M8.46 (Q-466: what a configuration uses is derived from
+/// what it contains) -- a machine that joins a wireless network, which
+/// names the `wifi` category it needs, uses Wi-Fi; one on a wire alone does
+/// not. Technique: partition by the network's medium. Oracle: the study
+/// hardwarefitness §4.2 ("Wireless: a joined wireless network").
+#[test]
+fn a_machine_that_joins_a_wireless_network_uses_wi_fi() {
+    let blocks = "networks:\n  - name: shop\n    internet: none\n    wifi:\n      ssid: Shop \
+                  Floor\n      passphrase: vault:shop-wifi\nsites:\n  - name: shop\n    \
+                  timezone: Europe/Vienna\n";
+    let source = "networks:\n  - network: shop\n    socket: 3c:22:fb:5a:10:01\nhardware: \
+                  [wifi]\nvault:\n  unlock: passphrase\n";
+    let joined = atomos_config::requirements::uses(&wired_on(blocks, source));
+    assert!(joined.wireless, "{joined:?}");
+    let wired = atomos_config::requirements::uses(&kiosk_of("kiosk01", "one"));
+    assert!(!wired.wireless, "{wired:?}");
+}
+
 #[test]
 fn a_configuration_bound_to_its_machine_carries_its_profiles_and_its_name() {
     let mut config = kiosk_of("kiosk01", "one");
