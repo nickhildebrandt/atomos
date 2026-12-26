@@ -272,13 +272,13 @@ pub struct Settings {
 
 /// How long a host may send nothing before a transfer is given up as
 /// standing still: as long as a host is given to begin its answer
-/// ([`crate::client::ANSWER`]), one figure for one silence. Measured on a
+/// (`client::ANSWER`), one figure for one silence. Measured on a
 /// build machine, idle and beside twice its cores in load (2026-12-26, 60
 /// bodies of db-ip, GitHub and deb.debian.org): the longest gap between
 /// two reads was 60.7 ms, none reached 100 ms; thirty seconds outlast seven
 /// losses of one segment in a row at TCP's least retransmission timeout.
 /// A body that comes steadily, however slowly, never stands still this
-/// long: at [`crate::client::SLOWEST`] a TLS record of 16 KiB arrives every
+/// long: at `client::SLOWEST` a TLS record of 16 KiB arrives every
 /// eighth of a second.
 pub const STILL: Duration = crate::client::ANSWER;
 
