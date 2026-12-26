@@ -60,9 +60,8 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
     // the hypervisor hands the machine its passphrase as the credential
     // `atomos.vault`, and the keyring opens the vault and holds it, and
     // NetworkManager asks it the network's secrets. With a credential that
-    // does not open it, the machine runs without its secrets and says why
-    // (Q-499; decision 0152 §7 as amended 2026-12-26) -- never a way around
-    // it.
+    // does not open it, the machine runs without its secrets and says why:
+    // [`a_vault_that_stays_shut_leaves_the_machine_serving_its_networks`].
     let at = workspace();
     // With the operator's own tests, which `atomos test` asks below: one
     // project and one build for both, so that the test's build is the
@@ -137,15 +136,88 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
     // within what the requirements count it by (measurement 0240).
     let uki = its_uki(&output(&at, "manifest.json"));
     every_part_held_within_its_share(&mut machine, "vaulted", VAULTED, uki);
-    let opened = held_claims(&said);
     // Read once the keyring gave NetworkManager the password the provider
     // took.
     let journal = its_journal_and_powered_off(&at, &mut machine, port);
     every_secret_reaches_only_its_consumer(&at, &own, (&said, &journal));
 
-    without_its_vault(&at, &opened);
-
     the_vaulted_machine_as_atomos_test_tests_it(&at, &configuration);
+}
+
+/// Requirement: Q-499, roadmap M7.34 -- a machine whose vault does not open
+/// keeps running without its secrets: its LAN served by DHCP, its resolver
+/// and firewall up, and exactly what needs a secret of the vault down.
+/// Technique: scenario -- the vaulted machine, its office served by DHCP,
+/// started once with the passphrase its hypervisor hands it and once more,
+/// the same disk, with a credential that does not open its vault. Oracle:
+/// the start that opened the vault, whose claims that held each hold again
+/// but those [`without_its_vault`] names; and each claim the DHCP server
+/// brings ([`SERVED_BY_DHCP`]) broken and mended on the daemon's line, the
+/// vault still shut. The machine's other claims are broken and mended by
+/// `atomos test` in [`a_virtual_machine_opens_its_vault_from_its_hypervisor`],
+/// on the office as it is without a DHCP server.
+#[test]
+fn a_vault_that_stays_shut_leaves_the_machine_serving_its_networks() {
+    let at = workspace();
+    // Root logs in from the office, as on the hypervisor's machine: its
+    // host key, sealed to the first machine's TPM, opens on no other.
+    let configuration = vaulted(&at, |fixture| {
+        with_root_over_ssh(&edited(&fixture, IN_MEMORY, IN_MEMORY_SERVING))
+    });
+    acknowledging(&at, "vaulted.atomos.yaml", ROOT_READS_THE_JOURNAL);
+    serving_its_office(&at);
+    let own = vaulted_built(&at, &configuration);
+    its_raw_disk(&at);
+    let provider = its_provider(&at, Proof::Pap);
+    let behind_the_provider = named(BEHIND_THE_PROVIDER);
+    let mut machine = Machine::start(
+        &enrolled_firmware(&at.join("keys"), &at),
+        &at,
+        &behind(
+            &at,
+            (&provider, vaulted_office()),
+            std::iter::once(credential("atomos.vault", &own))
+                .chain(qemu::failing(&behind_the_provider))
+                .collect(),
+            None,
+        ),
+    );
+    let said = plain(&machine.until(
+        &["TESTD summary", "Reached target multi-user.target"],
+        Timeout::Boot.duration(),
+    ));
+    it_handed_over(&said);
+    let opened = held_claims(&said);
+    machine
+        .power_off(Timeout::Boot.duration())
+        .unwrap_or_else(|why| panic!("{why}"));
+    drop(machine);
+    without_its_vault(&at, &opened);
+}
+
+/// The digest the vaulted machine acknowledges its services' state in
+/// memory by, its office served by no DHCP server.
+const IN_MEMORY: &str = "74b471efd8e062b130bc0a18010dfe5a12905669271c2f355bda35a2c0642aa6";
+
+/// [`IN_MEMORY`], the office served by the machine's DHCP server, whose
+/// leases are kept in memory too.
+const IN_MEMORY_SERVING: &str = "51d43e018ac773eceb891e124234cb772570679b7dba58315b712078309a3ca7";
+
+/// The vaulted project in `at`, its office's devices given their addresses
+/// by the machine's DHCP server, which serves whether the vault opens or
+/// not (Q-499).
+fn serving_its_office(at: &Path) {
+    let project = at.join(atomos_config::project::FILE);
+    let written = std::fs::read_to_string(&project).expect("the project");
+    std::fs::write(
+        &project,
+        edited(
+            &written,
+            "    vlan: 10\n",
+            "    vlan: 10\n    dhcp: 192.168.10.100-192.168.10.200\n",
+        ),
+    )
+    .expect("the office served by DHCP");
 }
 
 /// What the vaulted machine `said` as it booted holds no ordering cycle:
@@ -184,12 +256,15 @@ fn without_its_vault(at: &Path, opened: &[String]) {
     let provider = its_provider(&shut, Proof::Pap);
     let without: Vec<(&str, &str)> = [WITHOUT_ITS_VAULT, BEHIND_THE_PROVIDER, ANOTHER_TPM].concat();
     // On the floor of its image, a plane's, as every machine of it.
-    let machine = Machine::start(
+    let mut machine = Machine::start(
         &enrolled_firmware(&at.join("keys"), &shut),
         &shut,
         &on_what_it_needs(
             at,
             machine::Machine {
+                // Asked on its line to break and mend what it serves by
+                // DHCP, its vault still shut.
+                ports: vec![qemu::asked(&shut)],
                 memory: atomos_qemu::machine::mebibytes(2048),
                 disks: vec![booted_from(&started_from(at))],
                 cards: vec![
@@ -255,6 +330,96 @@ fn without_its_vault(at: &Path, opened: &[String]) {
         .filter(|claim| !without.iter().any(|(listed, _)| claim.starts_with(listed)))
         .collect();
     assert_eq!(lost, Vec::<&String>::new(), "{}", tail(&said));
+    for claim in SERVED_BY_DHCP {
+        assert!(claim_held(&said, claim), "{claim}:\n{}", tail(&said));
+        broken_and_mended_on_its_line(&mut machine, claim);
+    }
+}
+
+/// The claims the office's DHCP server brings onto the vaulted machine
+/// (Q-499): Kea and what serves beside it -- the lease names, the ingress
+/// limits and their clients -- the range, the port, the leases in memory
+/// and the subdomain a network that hands addresses out has. Each is broken
+/// and mended once, in the state it speaks about: the vault shut.
+const SERVED_BY_DHCP: &[&str] = &[
+    DEGRADED_DHCP,
+    "hardening:confined/atomos-kea@office.service",
+    "hardening:running/atomos-lease-names.service",
+    "hardening:confined/atomos-lease-names.service",
+    "hardening:running/atomos-ingress-clients.service",
+    "hardening:confined/atomos-ingress-clients.service",
+    "ingress:served/office",
+    "ingress:dhcp_held_back/office",
+    "ingress:late_port/office",
+    "networks:dhcp_range/office",
+    "networks:subdomain/office",
+    "firewall:limit/office/udp/67",
+    "state:in_memory/var/lib/kea",
+];
+
+/// `claim` broken by the daemon of `machine` on its line (docs/boot/testd.md,
+/// "Asked on its line"), asked until it fails, mended, and asked until it
+/// holds again -- each within an answer's patience, which holds the
+/// daemon's own (a breaker whose effect takes a moment, a service that
+/// takes a moment to come back).
+fn broken_and_mended_on_its_line(machine: &mut Machine, claim: &str) {
+    let broke = machine.told(
+        &format!("break {claim}"),
+        told_broken,
+        Timeout::Scenario.duration(),
+    );
+    assert!(!broke.contains('\t'), "{claim} was not broken: {broke}");
+    asked_until(machine, claim, "failed");
+    let mended = machine.told(
+        &format!("mend {claim}"),
+        told_mended,
+        Timeout::Scenario.duration(),
+    );
+    assert!(!mended.contains('\t'), "{claim} was not mended: {mended}");
+    asked_until(machine, claim, "ok");
+}
+
+/// `claim` asked of `machine` on its line until its answer is `word` --
+/// `ok` or `failed` -- asked once more after an answer's patience at the
+/// latest.
+fn asked_until(machine: &mut Machine, claim: &str, word: &str) {
+    let until = std::time::Instant::now() + Timeout::Answer.duration();
+    loop {
+        let answer = machine.told(
+            &format!("ask {claim}"),
+            told_answer,
+            Timeout::Scenario.duration(),
+        );
+        if answer.contains(&format!("TESTD {word} {claim} ")) {
+            return;
+        }
+        assert!(
+            std::time::Instant::now() < until,
+            "{claim} was not {word} within an answer's patience: {answer}"
+        );
+    }
+}
+
+/// The line the daemon said a claim broken by.
+fn told_broken(said: &str) -> Option<&str> {
+    whole_line_from(said, "TESTD broke ")
+}
+
+/// The line the daemon said a claim mended by.
+fn told_mended(said: &str) -> Option<&str> {
+    whole_line_from(said, "TESTD mended ")
+}
+
+/// The line the daemon answered a claim asked once by.
+fn told_answer(said: &str) -> Option<&str> {
+    whole_line_from(said, "TESTD ok ").or_else(|| whole_line_from(said, "TESTD failed "))
+}
+
+/// The first whole line of `said` from `start`.
+fn whole_line_from<'a>(said: &'a str, start: &str) -> Option<&'a str> {
+    let from = said.find(start)?;
+    let to = from + said[from..].find('\n')?;
+    Some(&said[from..to])
 }
 
 /// What the same disk does not do started beside a TPM of its own, the
