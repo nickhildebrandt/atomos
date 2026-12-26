@@ -528,19 +528,36 @@ fn stepped_by_what_it_was_off(
     }
 }
 
-/// The machine behind `port`, its clock set, paused for [`PAUSED`] and let
-/// run on, as a hypervisor pauses a guest: that the time service sees its
-/// clock that far behind the hypervisor's, that `atomos-time wait` -- the
-/// claims' -- reads it as unsynchronised, that it is slewed towards the
-/// hypervisor's over [`SLEWING`], and that no step was asked for (decision
-/// 0207: a clock set is never stepped again).
-fn slewed_after_a_pause(machine: &Machine, port: u16, root: &Path) {
-    // What the wall clock gains on the log's while the clock is kept, set:
-    // the drift it is corrected by, which the slew is added to -- and again
-    // over a second window, the control: no slew runs between the two, and
-    // the judgement must see none.
-    let kept = watched_beside_the_log(port, root, 0);
-    let control = watched_beside_the_log(port, root, 2);
+/// What the wall clock of the machine behind `port`, its clock set, gains
+/// on its log's clock over [`SLEWING`], read as root by `key`: the drift it
+/// is corrected by, which a slew is added to. Read only once the time
+/// service says it has slewed away what the claims before left
+/// ([`slewed_away`]): read while a slew still ran, it holds the slew, and a
+/// slew judged against it is taken off as drift (atomos-build22,
+/// 2026-12-26: the 15 ms `updates:clock_wait_unprivileged` left were slewed
+/// through the window, and the slew after the pause, some 100 parts per
+/// million, judged as 2). Read again over a second window, the control: no
+/// slew runs in either, and the two agree, either way, within what the
+/// readings tell apart and the least a slew is taken for.
+fn drift_while_kept(port: u16, key: &Path) -> Watched {
+    let waited = Instant::now();
+    let status = slewed_away(
+        || as_root(port, key, THE_TIME_SERVICE_S_STATUS),
+        LEFT_BY_A_CLAIM / CONTROLLER_SLEW,
+        || {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "no event reaches the host when the time service's offset falls: its status is asked over ssh every second until it shows it, as often as the controller's slew needs seconds"
+            )]
+            std::thread::sleep(Duration::from_secs(1));
+        },
+    );
+    eprintln!(
+        "the time service, settled after {:?} before the drift is read:\n{status}",
+        waited.elapsed()
+    );
+    let kept = watched_beside_the_log(port, key, 0);
+    let control = watched_beside_the_log(port, key, 2);
     let (unslewed, unslewed_within) = slewed_over(&kept, &control);
     eprintln!(
         "set, the wall clock ran {:e} faster than the log's clock, within {:e}; over a second \
@@ -549,10 +566,24 @@ fn slewed_after_a_pause(machine: &Machine, port: u16, root: &Path) {
         kept.within_rate()
     );
     assert!(
-        !slewed(unslewed, unslewed_within, &control),
-        "a slew judged where none ran: {unslewed} ns within {unslewed_within} ns over {} ns",
-        control.logged
+        drift_held(unslewed, unslewed_within, &control),
+        "the drift moved by {unslewed} ns within {unslewed_within} ns between two windows of \
+         {} ns: a slew ran while it was read:\n{}",
+        control.logged,
+        as_root(port, key, THE_TIME_SERVICE_S_STATUS)
     );
+    kept
+}
+
+/// The machine behind `port`, its clock set, paused for [`PAUSED`] and let
+/// run on, as a hypervisor pauses a guest: that the time service sees its
+/// clock that far behind the hypervisor's, that `atomos-time wait` -- the
+/// claims' -- reads it as unsynchronised, that it is slewed towards the
+/// hypervisor's over [`SLEWING`], and that no step was asked for (decision
+/// 0207: a clock set is never stepped again), judged against the drift
+/// read before the pause ([`drift_while_kept`]).
+fn slewed_after_a_pause(machine: &Machine, port: u16, root: &Path) {
+    let kept = drift_while_kept(port, root);
     let mut monitor = machine.monitor().expect("the machine's monitor");
     monitor
         .execute(r#"{"execute":"stop"}"#)
@@ -673,6 +704,61 @@ fn the_hypervisor_s_offset(status: &str) -> Option<i64> {
         let mut words = line.strip_prefix("source hypervisor ")?.split_whitespace();
         words.nth(2)?.parse().ok()
     })
+}
+
+/// What the time service says of the clock: its status.
+const THE_TIME_SERVICE_S_STATUS: &str = "/usr/lib/atomos/atomos-time status";
+
+/// The most the time service may still have to slew away when the drift is
+/// read, in nanoseconds: a slew of it within a window of [`SLEWING`] moves
+/// the wall clock by 1.7 parts per million at most, a sixth of
+/// [`SLEWED_AT_LEAST`].
+const SETTLED: i64 = 100_000;
+
+/// The most a claim answered before the test leaves the clock off the
+/// hypervisor's, in nanoseconds: `updates:clock_wait_unprivileged` steps the clock to the
+/// time a `date` read before the process that steps it started, so behind
+/// by that start, and the time service, started again on a set clock,
+/// slews it away -- on atomos-build22 under a gate's load 17.7 ms at most
+/// as it was marked synchronised again and 15.2 ms in its status ten
+/// seconds later (2026-12-26), 16.8 ms in its status on 2026-12-24. A tenth
+/// of a second: some six times the most measured.
+const LEFT_BY_A_CLAIM: i64 = 100_000_000;
+
+/// How fast the controller slews an offset of 1.6 ms or more, in
+/// nanoseconds a second: 200 parts per million (`atomos_ntp`'s
+/// `slew_maximum_frequency_offset`; an offset of less is slewed in 8 s, its
+/// `slew_minimum_duration`). On 2026-12-26 the 15.2 ms a claim left (its
+/// status at 80.8 s of the boot) were slewed away before 187 s, where the
+/// control found the drift alone: 143 parts per million at the least.
+const CONTROLLER_SLEW: i64 = 200_000;
+
+/// What `ask` -- the time service's status -- says once the hypervisor's
+/// offset in it is within [`SETTLED`], asked `times` at most, with a `pause`
+/// after each answer that is not: the service's own word that what a claim
+/// left is slewed away. A status that names no such offset, or one never
+/// within it, fails after the last, with what was said.
+fn slewed_away(mut ask: impl FnMut() -> String, times: i64, mut pause: impl FnMut()) -> String {
+    let mut said = String::new();
+    for _ in 0..times {
+        said = ask();
+        if the_hypervisor_s_offset(&said).is_some_and(|offset| offset.abs() <= SETTLED) {
+            return said;
+        }
+        pause();
+    }
+    panic!(
+        "the time service had not slewed the clock to within {SETTLED} ns of the hypervisor's, \
+         asked {times} times:\n{said}"
+    );
+}
+
+/// Whether a share `moved` within `within` over `window` is no slew, either
+/// way: within what the readings can tell apart and [`SLEWED_AT_LEAST`]
+/// of the time -- the control's judgement, that the drift read before it
+/// held.
+fn drift_held(moved: i128, within: i128, window: &Watched) -> bool {
+    !slewed(moved.abs(), within, window)
 }
 
 /// The one step the steerer said in `told`, in nanoseconds, and the
@@ -1807,4 +1893,116 @@ fn a_clock_a_year_before_its_servers_certificates_began_is_set_forward_by_them()
         &said,
         &["time:kept", "time:synchronised", "time:sync_target"],
     );
+}
+
+#[cfg(test)]
+mod tests {
+    //! The drift's control and the wait for the time service, judged on
+    //! the figures of the capture they were made for (atomos-build22,
+    //! 2026-12-26, setupinstall2's effect stage) and on statuses that never
+    //! settle -- the samples held back.
+
+    use std::cell::Cell;
+
+    use super::{SETTLED, Watched, drift_held, slewed, slewed_away, slewed_over};
+
+    /// The first window, read while the 15 ms a claim left were slewed
+    /// away: 89.3 parts per million, within 0.23.
+    const KEPT: Watched = Watched {
+        moved: 5_395_556,
+        logged: 60_400_000_000,
+        within: 13_999,
+    };
+
+    /// The second window, the control, after that slew ended: -7.5 parts
+    /// per million, the drift.
+    const CONTROL: Watched = Watched {
+        moved: -452_290,
+        logged: 60_400_000_000,
+        within: 16_998,
+    };
+
+    /// The window after the pause: 91.6 parts per million.
+    const AFTER_THE_PAUSE: Watched = Watched {
+        moved: 5_534_000,
+        logged: 60_438_031_000,
+        within: 13_500,
+    };
+
+    /// A status of the time service's, the hypervisor `offset` from the
+    /// machine's clock, in nanoseconds.
+    fn status(offset: i64) -> String {
+        format!("synchronised yes\noffset {offset}\nsource hypervisor kvm agreeing {offset} 261\n")
+    }
+
+    #[test]
+    fn a_drift_read_while_a_slew_ran_fails_its_control_either_way() {
+        // The capture's own figures: the control moved -5.85 ms past the
+        // drift, within 31 us.
+        let (moved, within) = slewed_over(&KEPT, &CONTROL);
+        assert_eq!((moved, within), (-5_847_846, 30_997));
+        assert!(!drift_held(moved, within, &CONTROL));
+        // The same share the other way fails it as well.
+        assert!(!drift_held(-moved, within, &CONTROL));
+        // A control 9.9 parts per million off the drift, either way, within
+        // its readings and the least a slew is taken for, holds.
+        for off in [600_000, -600_000] {
+            let near = Watched {
+                moved: KEPT.moved + off,
+                ..KEPT
+            };
+            let (moved, within) = slewed_over(&KEPT, &near);
+            assert_eq!(moved, off);
+            assert!(
+                drift_held(moved, within, &near),
+                "{moved} ns within {within}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_slew_after_the_pause_is_judged_against_the_drift_read_where_none_ran() {
+        // Against the drift the control read, the slew after the pause
+        // moved the clock some 6 ms in the minute, 99 parts per million.
+        let (fell, within) = slewed_over(&CONTROL, &AFTER_THE_PAUSE);
+        assert!(
+            slewed(fell, within, &AFTER_THE_PAUSE),
+            "{fell} ns within {within}"
+        );
+        assert!((5_900_000..6_100_000).contains(&fell), "{fell}");
+        // Against the first window's, which held a slew, it is the
+        // capture's verdict: 135 us, no slew.
+        let (fell, within) = slewed_over(&KEPT, &AFTER_THE_PAUSE);
+        assert_eq!((fell, within), (135_047, 27_507));
+        assert!(!slewed(fell, within, &AFTER_THE_PAUSE));
+    }
+
+    #[test]
+    fn the_wait_ends_at_the_first_status_within_its_bound() {
+        let statuses = [15_212_129, 6_000_000, -SETTLED - 1, SETTLED, 4_211];
+        let asked = Cell::new(0);
+        let paused = Cell::new(0);
+        let said = slewed_away(
+            || {
+                let said = status(statuses[asked.get()]);
+                asked.set(asked.get() + 1);
+                said
+            },
+            5,
+            || paused.set(paused.get() + 1),
+        );
+        assert_eq!((asked.get(), paused.get(), said), (4, 3, status(SETTLED)));
+    }
+
+    #[test]
+    #[should_panic(expected = "the time service had not slewed the clock to within 100000 ns")]
+    fn the_wait_fails_at_its_bound_where_the_offset_is_never_slewed_away() {
+        slewed_away(|| status(15_212_129), 3, || ());
+    }
+
+    #[test]
+    #[should_panic(expected = "the time service had not slewed the clock to within 100000 ns")]
+    fn the_wait_fails_at_its_bound_where_the_status_names_no_hypervisor() {
+        slewed_away(|| "synchronised no\n".to_owned(), 3, || ());
+    }
 }
