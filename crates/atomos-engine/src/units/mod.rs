@@ -97,16 +97,17 @@ impl Manager {
     }
 }
 
-/// A service unit as systemd loads it: the file that takes precedence, then
-/// every drop-in over it in the order systemd reads them, the `[Unit]` and
-/// the `[Service]` sections' assignments of each, a line continued with a
-/// backslash joined.
+/// A unit as systemd loads it -- a service, or a socket ([`sockets`]): the
+/// file that takes precedence, then every drop-in over it in the order
+/// systemd reads them, the `[Unit]` section's assignments of each and its
+/// type's own, a line continued with a backslash joined.
 pub(crate) struct Loaded {
     /// The unit's file, as the image keys it.
     pub(crate) path: String,
     /// Each assignment of its `[Unit]` sections, in order.
     pub(crate) unit: Section,
-    /// Each assignment of its `[Service]` sections, in order.
+    /// Each assignment of its type's own sections, in order: a service's
+    /// `[Service]`, a socket's `[Socket]`.
     pub(crate) service: Section,
 }
 
@@ -847,6 +848,12 @@ pub(crate) fn sections(image: &Rootfs, kind: &str, section: &str) -> BTreeMap<St
         .into_iter()
         .map(|unit| (unit.name().to_owned(), unit.service))
         .collect()
+}
+
+/// Every socket unit of the image as systemd loads it, read as
+/// [`services`] reads a service, its `[Socket]` sections its own.
+pub(crate) fn sockets(image: &Rootfs) -> Vec<Loaded> {
+    loaded(image, "socket", "Socket")
 }
 
 /// Every unit of the type `kind` of the machine's manager in the image, as
