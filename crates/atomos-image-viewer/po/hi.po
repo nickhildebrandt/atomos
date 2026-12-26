@@ -1,0 +1,341 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: loupe main\n"
+"Report-Msgid-Bugs-To: https://gitlab.gnome.org/GNOME/loupe/-/issues\n"
+"POT-Creation-Date: 2024-07-31 00:10+0000\n"
+"PO-Revision-Date: 2024-08-03 22:54+0530\n"
+"Last-Translator: Scrambled777 <weblate.scrambled777@simplelogin.com>\n"
+"Language-Team: Hindi <indlinux-hindi@lists.sourceforge.net>\n"
+"Language: hi\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"X-Generator: Gtranslator 46.1\n"
+
+msgid "_Open"
+msgstr "खोलें (_O)"
+
+msgid "Rotate _Left"
+msgstr ""
+
+msgid "Rotate _Right"
+msgstr ""
+
+msgid "Image Viewer"
+msgstr "Image Viewer"
+
+msgid "Main Menu"
+msgstr "मुख्य मेनू"
+
+msgid "Toggle Fullscreen"
+msgstr "पूर्णस्क्रीन टॉगल करें"
+
+msgid "View Images"
+msgstr "छवियां देखें"
+
+msgid "Drag and drop images here"
+msgstr "छवियों को यहां खींचें और छोड़ें"
+
+msgid "_Open Files"
+msgstr "फाइल खोलें (_O)"
+
+msgid "Previous Image"
+msgstr "पिछली छवि"
+
+msgid "Next Image"
+msgstr "अगली छवि"
+
+msgid "Zoom Out"
+msgstr "छोटा करें"
+
+msgid "Toggle Zoom"
+msgstr ""
+
+msgid "Zoom In"
+msgstr "बड़ा करें"
+
+msgid "Could not Load Image"
+msgstr "छवि लोड नहीं हो सकी"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr "Scrambled777 <weblate.scrambled777@simplelogin.com>"
+
+msgid "Print version information and exit"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "विंडो बंद करें"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "बंद करें"
+
+msgid "_Preferences"
+msgstr ""
+
+msgid "_Keyboard Shortcuts"
+msgstr "कीबोर्ड शॉर्टकट (_K)"
+
+msgid "_Help"
+msgstr "सहायता (_H)"
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr "रद्द करें"
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr ""
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Operation Still Running"
+msgid_plural "Operations Still Running"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "It can keep running after the window closes, and a notification tells when it has ended."
+msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "_Keep Running"
+msgstr ""
+
+msgid "_Cancel Operation"
+msgid_plural "_Cancel Operations"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "_Back"
+msgstr "पीछे (_B)"
+
+msgid "Search"
+msgstr ""
+
+msgid "Location"
+msgstr "स्थान"
+
+msgid "View Options"
+msgstr ""
+
+msgid "View images"
+msgstr "छवियां देखें"
+
+msgid "_About Image Viewer"
+msgstr "Image Viewer के बारे में (_A)"
+
+msgid "Open Image"
+msgstr "छवि खोलें"
+
+msgid "Supported image formats"
+msgstr "समर्थित छवि प्रारूप"
+
+msgid "All files"
+msgstr "सभी फाइलें"
+
+msgid "Image copied to clipboard"
+msgstr "छवि क्लिपबोर्ड पर कॉपी की गई"
+
+#. Translators: The zoom level of the image shown; %d is the percent, %% the percent sign. Write it as your language writes a percentage, for example "%d %%".
+msgid "%d %%"
+msgstr ""
+
+msgid "The image format is not supported."
+msgstr ""
+
+msgid "The image is damaged."
+msgstr ""
+
+msgid "The image is too large to be shown."
+msgstr ""
+
+msgid "The image could not be read."
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Navigate Images"
+msgstr "छवियां नेविगेट करें"
+
+msgctxt "shortcut window"
+msgid "Rotate Image"
+msgstr "छवि घुमाएं"
+
+msgctxt "shortcut window"
+msgid "Zoom Image"
+msgstr "छवि जूम करें"
+
+msgctxt "shortcut window"
+msgid "View"
+msgstr "दृश्य"
+
+msgctxt "shortcut window"
+msgid "Open Files"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Copy Image to Clipboard"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Next Image"
+msgstr "अगली छवि"
+
+msgctxt "shortcut window"
+msgid "Previous Image"
+msgstr "पिछली छवि"
+
+msgctxt "shortcut window"
+msgid "First Image"
+msgstr "पहली छवि"
+
+msgctxt "shortcut window"
+msgid "Last Image"
+msgstr "अंतिम छवि"
+
+msgctxt "shortcut window"
+msgid "Rotate Clockwise"
+msgstr "दक्षिणावर्त घुमाएं"
+
+msgctxt "shortcut window"
+msgid "Rotate Counterclockwise"
+msgstr "वामावर्त घुमाएं"
+
+msgctxt "shortcut window"
+msgid "Zoom In"
+msgstr "बड़ा करें"
+
+msgctxt "shortcut window"
+msgid "Zoom Out"
+msgstr "छोटा करें"
+
+msgctxt "shortcut window"
+msgid "Best Fit"
+msgstr "सर्वोत्तम अनुरूप"
+
+msgctxt "shortcut window"
+msgid "Original Scale"
+msgstr "मूल पैमाना"
+
+msgctxt "shortcut window"
+msgid "200% Scale"
+msgstr "200% पैमाना"
+
+msgctxt "shortcut window"
+msgid "Toggle Fullscreen"
+msgstr "पूर्णस्क्रीन टॉगल करें"
+
+msgctxt "shortcut window"
+msgid "Leave Fullscreen"
+msgstr "पूर्णस्क्रीन छोड़ें"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "Picture;Graphics;Loupe;"
+msgstr "चित्र;चित्रोपमा;Loupe;"
+
+msgid "Browse through your images and inspect their metadata with:"
+msgstr "अपनी छवियों को ब्राउज़ करें और उनके मेटाडेटा का निरीक्षण करें:"
+
+msgid "Extendable and sandboxed image decoding"
+msgstr "विस्तार योग्य और सैंडबॉक्स वाली छवि डिकोडिंग"
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width the main window had when it was last closed, not maximized; -1 leaves the window its own."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height the main window had when it was last closed, not maximized; -1 leaves the window its own."
+msgstr ""
+
+msgid "Window maximized"
+msgstr ""
+
+msgid "Whether the main window was maximized when it was last closed."
+msgstr ""

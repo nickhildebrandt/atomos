@@ -1198,6 +1198,7 @@ at the rates that measurement assumes.
 | crates/atomos-identity/src/refusal.rs | major | REQ-IDENTITY-319 | each refusal's rule |
 | crates/atomos-identity/src/store.rs | major | REQ-IDENTITY-314; REQ-IDENTITY-319 | what a store reads and makes for a decision |
 | crates/atomos-image-names/ | major | M3.259; archreview-r9 A-5 | the test-image paths and names the build, PID 1, the test fitting and the daemon read alike; a name typed twice lays a layer nothing lays over the root |
+| crates/atomos-image-viewer/ | major | M22.27; [0247](../decisions/0247-the-decode-helper.md); [0104](../decisions/0104-gtk-4-and-libadwaita-through-gtk-rs.md) | the Image Viewer's window, its view and its folder; a fault shows a picture wrongly or not at all, and no picture is decoded in its process |
 | crates/atomos-image-viewer-model/ | major | M22.27; [0233](../decisions/0233-one-metadata-reader.md) | the Image Viewer's photo editor without a screen; renders and corrections fail visibly |
 | crates/atomos-image-viewer-model/src/auto.rs | major | M22.27 | part of the editor's model and render; a fault is a visibly wrong picture |
 | crates/atomos-image-viewer-model/src/colour.rs | major | M22.27 | part of the editor's model and render; a fault is a visibly wrong picture |
@@ -1213,6 +1214,7 @@ at the rates that measurement assumes.
 | crates/atomos-image-viewer-model/src/pipeline/ | major | M22.27 | part of the editor's model and render; a fault is a visibly wrong picture |
 | crates/atomos-image-viewer-model/src/saving.rs | critical | M22.27; CONTRIBUTING §7a rule 10 | Save replaces the photo and moves the original to the Trash, Save a Copy writes beside it; a fault loses the original |
 | crates/atomos-image-viewer-model/src/style.rs | major | M22.27 | part of the editor's model and render; a fault is a visibly wrong picture |
+| crates/atomos-image-viewer-model/src/view/ | major | M22.27; [0247](../decisions/0247-the-decode-helper.md) | the view mode's zoom, placement, turns and folder order; a fault shows a picture at the wrong size, place or way up, or steps to the wrong picture |
 | crates/atomos-image/ | major | [0061](../decisions/0061-the-system-on-partitions-of-its-own.md); [0133](../decisions/0133-the-installer-lays-out-the-disk-s-own-sectors.md) | the encoders an image and its disks are made of |
 | crates/atomos-image/src/authenticode.rs | critical | Q-137; [0037](../decisions/0037-authenticode.md); REQ-SIGN-52; REQ-SIGN-53 | what of a PE image an Authenticode signature covers and where it goes; a wrong cover signs bytes other than the ones booted |
 | crates/atomos-image/src/boot_order.rs | critical | [0102](../decisions/0102-the-image-s-own-command-line.md); [0061](../decisions/0061-the-system-on-partitions-of-its-own.md); REQ-BOOT-41, x41 | the firmware's BootOrder and the entries it names; a wrong order leaves the machine starting nothing |
@@ -1499,6 +1501,7 @@ at the rates that measurement assumes.
 | crates/atomos-multiprecision/src/lib.rs | major | [0131](../decisions/0131-multiprecision-adopted-from-rug.md) | declares the modules |
 | crates/atomos-multiprecision/src/rational.rs | major | [0131](../decisions/0131-multiprecision-adopted-from-rug.md); REQ-NUM-2 | exact fractions, GMP's, in their lowest terms |
 | crates/atomos-multiprecision/src/raw.rs | critical | [0131](../decisions/0131-multiprecision-adopted-from-rug.md); CONTRIBUTING §3; REQ-NUM-6 | the foreign calls into GMP, MPFR and MPC, the crate's one unsafe module; a precondition missed is undefined behaviour in the Calculator |
+| crates/atomos-name-order/ | major | M22.23; M22.27 | the order a person reads file names in, for Files's views and the Image Viewer's folder; a fault shows files in the wrong order, visibly |
 | crates/atomos-namespace/ | major | [0319](../decisions/0319-every-name-atomos-coins-is-built-from-one-namespace.md); REQ-NAMESPACE-1; REQ-NAMESPACE-2; REQ-NAMESPACE-3; REQ-NAMESPACE-6 | the one namespace every name atomos coins is built from; a name outside it is a defect of interoperability, found at compile time |
 | crates/atomos-netlink/ | major | [0312](../decisions/0312-one-netlink-framing-atomos-netlink.md); REQ-NETLINK-1; REQ-NETLINK-4 | netlink framed and read once; a reader that takes less than the kernel said fails a look, which the Network Manager sees and asks again |
 | crates/atomos-network-manager/ | major | [0121](../decisions/0121-the-network-manager-speaks-route-netlink-itself.md); [0136](../decisions/0136-varlink-synchronous-for-the-network-manager-s-model.md); M21.1 | the one writer of a machine's links, addresses and routes: a failure takes networks down visibly, and the service restarts |
