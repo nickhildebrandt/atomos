@@ -438,12 +438,13 @@ async fn metas(
 
 /// Opens the result `identifier`: a folder in a window of Files, a file
 /// in its type's app by D-Bus activation; what could not be opened, the
-/// journal says.
+/// journal says -- never which result, whose name is a document's
+/// (D-20261225-0413, roadmap M22.439).
 async fn activated(application: &adw::Application, home: PathBuf, identifier: &str) {
     let Some(path) = path_of(&home, identifier) else {
         journal::say(
             Priority::Warning,
-            &format!("the search's result {identifier:?} names no file of the home folder"),
+            "a result the shell handed back names no file of the home folder",
         );
         return;
     };
@@ -470,21 +471,34 @@ async fn activated(application: &adw::Application, home: PathBuf, identifier: &s
                     );
                 }
             }
-            None => journal::say(
-                Priority::Warning,
-                &format!("no app opens the search's result {identifier:?} ({content_type})"),
-            ),
+            None => journal::say(Priority::Warning, &unopened(&content_type)),
         },
-        Ok(None) | Err(_) => journal::say(
-            Priority::Warning,
-            &format!("the search's result {identifier:?} is gone"),
-        ),
+        Ok(None) | Err(_) => journal::say(Priority::Warning, "a result of the search is gone"),
     }
+}
+
+/// What the journal says of a result of the search of the type
+/// `content_type` that no app opens: its type, never which result -- a
+/// result's identifier is its file's URI, a person's document's name
+/// (D-20261225-0413, roadmap M22.439).
+fn unopened(content_type: &str) -> String {
+    format!("no app opens a result of the search, of the type {content_type}")
 }
 
 #[cfg(test)]
 mod tests {
-    use super::walked;
+    use super::{unopened, walked};
+
+    /// Verifies: REQ-SEC-238. Technique: example, a type no app opens.
+    /// Oracle: specification (D-20261225-0413: the type, never which
+    /// result).
+    #[test]
+    fn a_result_no_app_opens_is_said_by_its_type_alone() {
+        assert_eq!(
+            unopened("application/x-tex"),
+            "no app opens a result of the search, of the type application/x-tex"
+        );
+    }
 
     /// A walk's value is the answer; its error and its panic are D-Bus's
     /// `Failed`, the error said whole (R12.2).

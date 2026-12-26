@@ -201,7 +201,7 @@ fn a_program_that_crashes_is_said_once_without_what_it_held_and_leaves_no_copy_o
 /// shell once it runs, never the copy of the test's shell before its
 /// `execve`.
 fn crashed(port: u16, root: &Path, as_whom: &str) -> (String, String) {
-    let mark = mark();
+    let mark = mark("crash");
     let said = as_root(
         port,
         root,

@@ -244,6 +244,14 @@ finds the place.
   the app's own entries do. The crash tests leave the crashed process's
   own entries out of their look for the mark for that reason, and print
   them.
+  *(Amended 2026-12-26, documentnames, roadmap M22.439: the desktop test
+  started the Text Editor by its path with the document as its argument,
+  which no launcher of atomos does; every launcher hands an app its
+  documents by `Open`, and no app's entry takes them on its command line.
+  The crash tests now hand the editor its document that way and look for
+  the mark in every entry, the crashed process's own among them, and find
+  none; [measurement 0416](0416-a-document-s-name-and-the-command-line.md)
+  says what stays.)*
 
 ## How to repeat it
 

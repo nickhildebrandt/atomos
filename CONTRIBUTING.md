@@ -2621,7 +2621,11 @@ inherited from the workspace, each by the crate it is:
   app's tests make its conformance check, which the `lint` stage's rule of
   the desktop's rulebook §23 enforces. The check holds each app to D-Bus activation, the one way the
   desktop launches an app (decisions 0238 and 0239): its entry says
-  `DBusActivatable=true`, it registers under its identifier and answers
+  `DBusActivatable=true`, its `Exec` names the program and its options and
+  no field code a launcher fills with documents (`%f`, `%F`, `%u`, `%U`,
+  and the deprecated `%d`, `%D`, `%n`, `%N`: journald writes a process's
+  command line into every entry it says, roadmap M22.439, REQ-SEC-239,
+  decision 0239's amendment of 2026-12-26), it registers under its identifier and answers
   there, and every launcher -- Files, the dock, the shell's search, the
   alarm service, a test -- reaches it by `atomos-activation`, never by a
   copy of its own; a launch whose command line asks work of its own runs

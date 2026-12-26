@@ -10,8 +10,9 @@
 //! launcher reaches -- at the object path the identifier makes, and
 //! [`answered`] there: `Activate` shows a window, and an app that opens no
 //! files refuses `Open`; each action the entry names one of the app's own,
-//! which `ActivateAction` runs; and, where the entry names types of files,
-//! the application opening files, which `Open` asks. GIO serves
+//! which `ActivateAction` runs; where the entry names types of files, the
+//! application opening files, which `Open` asks; and its `Exec` handing it
+//! no file on its command line. GIO serves
 //! `org.freedesktop.Application` for such an application; [`ask`] calls it
 //! on the test's private bus as Files, the dock and the shell call it, by
 //! the one launcher (`atomos_activation`).
@@ -276,6 +277,35 @@ const SETTLING: Duration = Duration::from_secs(1);
 /// The group of a desktop entry's own keys.
 const ENTRY_GROUP: &str = "[Desktop Entry]";
 
+/// The letters of the field codes of an `Exec` key a launcher replaces by
+/// the files or URLs it opens -- `%f`, `%F`, `%u`, `%U`, and the deprecated
+/// `%d`, `%D`, `%n`, `%N`, which some launchers still fill with files'
+/// folders and names (the Desktop Entry Specification, "The Exec key"): a
+/// launcher that starts the app by its command line puts each document's
+/// name there, and journald writes the command line into every entry the
+/// process says (`_CMDLINE`, `systemd.journal-fields(7)`), which the owner's
+/// rule forbids (D-20261225-0413, roadmap M22.439). An activatable app is
+/// handed its documents by `Open`, and its `Exec` names the program and its
+/// options alone.
+const DOCUMENT_CODES: [char; 8] = ['f', 'F', 'u', 'U', 'd', 'D', 'n', 'N'];
+
+/// Whether the argument `word` of an `Exec` key holds one of the
+/// [`DOCUMENT_CODES`]: a `%` and the code's letter, where `%%` is a `%`
+/// itself and no field code.
+fn hands_documents(word: &str) -> bool {
+    let mut characters = word.chars();
+    while let Some(character) = characters.next() {
+        if character == '%'
+            && characters
+                .next()
+                .is_some_and(|code| DOCUMENT_CODES.contains(&code))
+        {
+            return true;
+        }
+    }
+    false
+}
+
 /// What keeps the app `program` describes, made as `application`, from
 /// being launched by D-Bus activation; its desktop entry's template is
 /// `data/<identifier>.desktop.in` under `crate_directory`. One sentence
@@ -339,6 +369,18 @@ pub fn violations(
     if value(ACTIVATABLE) != Some("true") {
         found.push(format!(
             "its desktop entry does not say {ACTIVATABLE}=true: no launcher starts it"
+        ));
+    }
+    let handed: Vec<&str> = value("Exec")
+        .unwrap_or_default()
+        .split_whitespace()
+        .filter(|word| hands_documents(word))
+        .collect();
+    if !handed.is_empty() {
+        found.push(format!(
+            "its desktop entry's Exec hands the app documents on its command line ({}), which \
+             journald writes into every entry the app says: Open hands them",
+            handed.join(" ")
         ));
     }
     for action in list(value("Actions")) {

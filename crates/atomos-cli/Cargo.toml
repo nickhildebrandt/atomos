@@ -255,6 +255,9 @@ ureq = { workspace = true }
 # The object path an app's name makes, which the QEMU desktop test asks
 # Files at as a launcher does (decision 0239).
 atomos-activation = { workspace = true }
+# The parcel the QEMU desktop test hands the Archive Manager, a tar
+# archive written by atomos's own writer (roadmap M22.439).
+atomos-archive = { workspace = true }
 # The client a machine's Bluetooth is driven by in its acceptance test, over
 # the machine's own system bus (decision 0226).
 atomos-bluetooth = { workspace = true }

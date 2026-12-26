@@ -372,13 +372,19 @@ carries journald's own stamp of its command line (`_CMDLINE`,
 `systemd.journal-fields(7)`), which holds a document's name where the
 program was given one to open: journald adds it to every entry of every
 process, crash or not, and no setting of `journald.conf(5)` leaves it out.
-The desktop test below saw it: the Text Editor, started with a document,
-had its name in its own entries' `_CMDLINE`, none in the crash's. That is
-a matter of how a person's programs are handed documents, not of crashes,
-and is roadmap M22.439's ([measurement
-0410](../measurements/0410-what-a-crash-says-in-the-journal.md)): until it
-is built, the owner's rule of no document's name in a log is not met on a
-desktop.
+The desktop test below saw it once, with the Text Editor started by its
+path and a document's name as its argument: the name was in its own
+entries' `_CMDLINE`, none in the crash's. That is a matter of how a
+person's programs are handed documents, not of crashes, and is roadmap
+M22.439's ([measurement
+0416](../measurements/0416-a-document-s-name-and-the-command-line.md)): every
+launcher hands an app of atomos its documents over the session's bus, by
+`org.freedesktop.Application.Open`, and no app's desktop entry takes them
+on its command line, so the crash test hands the Text Editor its document
+that way and finds the mark in no entry at all, the editor's own among
+them. What stays -- a foreign program such as Chromium, which GIO starts
+with the document's path as its argument, and a name a person types on a
+command line -- is said in that measurement.
 
 The other ways the owner left open: no handler at all -- an empty
 `core_pattern`, which the kernel takes as a file it cannot open -- keeps
@@ -395,9 +401,9 @@ it; the handler's instruction address finds the place.
 
 Measured by a real crash: the QEMU test below crashes a marked program of
 root's, one of an account's, and, on the desktop, a person's program
-started with a document's name, and each is said once, by its program,
-unit and signal, with its mark in no entry but those the program said
-itself while it ran (above).
+handed a marked document by `Open`, and each is said once, by its
+program, unit and signal, with its mark in no entry since the crash, the
+program's own among them (above).
 
 ### The ssh generator binds nothing
 
