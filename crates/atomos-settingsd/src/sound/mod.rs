@@ -27,20 +27,12 @@ pub mod connection;
 pub mod object;
 pub mod session;
 
-use atomos_pulseaudio::{self as pulse, Defaults, Device, Direction, Recording, Request};
+use atomos_pulseaudio::streams::Stream;
+use atomos_pulseaudio::{self as pulse, Defaults, Device, Direction, Request};
 
 /// The level a silent device is raised to as it is unmuted by its icon:
 /// gnome-shell's `UNMUTE_DEFAULT_VOLUME`, a quarter of the norm.
 pub const RAISED: u8 = 25;
-
-/// The applications whose recording is not a person's: the sound settings
-/// that show an input's level (gnome-shell's `skippedApps`, its
-/// `org.gnome.VolumeControl` being GNOME Settings' sound panel, here the
-/// atomos Settings), and `pavucontrol`.
-pub const NOT_RECORDING: [&str; 2] = [
-    "de.ts13.atomos.SystemSettings",
-    "org.PulseAudio.pavucontrol",
-];
 
 /// What the server said last, whole.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -52,7 +44,7 @@ pub struct Snapshot {
     /// Its sources, the monitors among them.
     pub inputs: Vec<Device>,
     /// What records from a source.
-    pub recordings: Vec<Recording>,
+    pub recordings: Vec<Stream>,
 }
 
 impl Snapshot {
@@ -90,16 +82,14 @@ impl Snapshot {
         listed.iter_mut().find(|device| device.name == name)
     }
 
-    /// Whether an application records: a recording by any but those
-    /// [`NOT_RECORDING`] names (gnome-shell's `_maybeShowInput`).
+    /// Whether anything records: any recording at all, the Settings'
+    /// level meter among them, which keeps the microphone open while it
+    /// runs. gnome-shell's `_maybeShowInput` passes over the volume
+    /// controls by the `application.id` each gives itself, which any
+    /// program may take to record unseen; here none is passed over.
     #[must_use]
     pub fn recording(&self) -> bool {
-        self.recordings.iter().any(|recording| {
-            recording
-                .application
-                .as_deref()
-                .is_none_or(|application| !NOT_RECORDING.contains(&application))
-        })
+        !self.recordings.is_empty()
     }
 
     /// `request` taken as the server will take it: what the next reading
@@ -128,7 +118,17 @@ impl Snapshot {
             | Request::Subscribe(_)
             | Request::Server
             | Request::Devices(_)
-            | Request::Recordings => {}
+            | Request::Recordings
+            | Request::Playbacks
+            | Request::Cards
+            | Request::Port(..)
+            | Request::Profile(..)
+            | Request::StreamVolume(..)
+            | Request::StreamMute(..)
+            | Request::Peaks { .. }
+            | Request::Playback { .. }
+            | Request::Drain(_)
+            | Request::Close(..) => {}
         }
     }
 }

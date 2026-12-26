@@ -297,8 +297,38 @@ msgstr "Išvestis"
 msgid "_Output Device"
 msgstr "_Išvesties įrenginys"
 
+msgid "_Configuration"
+msgstr "_Konfigūracija"
+
 msgid "O_utput Volume"
 msgstr "Iš_vesties garsumas"
+
+msgid "_Balance"
+msgstr "_Balansas"
+
+msgid "Fad_e"
+msgstr "Iš_nykimas"
+
+msgid "_Subwoofer"
+msgstr "Žemų garsų _stiprintuvas"
+
+msgid "Balance"
+msgstr "Balansas"
+
+msgid "Fade"
+msgstr "Išnykti"
+
+msgid "Subwoofer"
+msgstr "Žemų garsų stiprintuvas"
+
+msgid "_Test"
+msgstr "_Testas"
+
+msgid "Test Speakers"
+msgstr "Tikrinti garsiakalbius"
+
+msgid "Select a Speaker"
+msgstr "Pasirinkite garsiakalbį"
 
 msgid "Output Device"
 msgstr "Išvesties įrenginys"
@@ -311,6 +341,9 @@ msgstr "Įvestis"
 
 msgid "_Input Device"
 msgstr "Į_vesties įrenginys"
+
+msgid "Con_figuration"
+msgstr "Kon_figūracija"
 
 msgid "I_nput Volume"
 msgstr "Į_vesties garsumas"
@@ -329,6 +362,51 @@ msgstr "Garsas"
 
 msgid "Volume"
 msgstr "Garsumas"
+
+msgid "Volume Levels"
+msgstr "Garso lygiai"
+
+msgid "No Sound Playing"
+msgstr "Negrojamas joks garsas"
+
+msgid "The level meter could not start"
+msgstr ""
+
+msgid "The speaker test could not start"
+msgstr ""
+
+msgid "Front Left"
+msgstr ""
+
+msgid "Front Left-of-center"
+msgstr ""
+
+msgid "Front Center"
+msgstr ""
+
+msgid "Mono"
+msgstr ""
+
+msgid "Front Right-of-center"
+msgstr ""
+
+msgid "Front Right"
+msgstr ""
+
+msgid "Side Left"
+msgstr ""
+
+msgid "Side Right"
+msgstr ""
+
+msgid "Rear Left"
+msgstr ""
+
+msgid "Rear Center"
+msgstr ""
+
+msgid "Rear Right"
+msgstr ""
 
 msgid "_Name"
 msgstr "_Pavadinimas"

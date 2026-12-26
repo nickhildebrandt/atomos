@@ -295,8 +295,38 @@ msgstr "Tāputa"
 msgid "_Output Device"
 msgstr "_Pūrere Tāputa"
 
+msgid "_Configuration"
+msgstr "_Whirihoranga"
+
 msgid "O_utput Volume"
 msgstr "_Kahaoro Tāputa"
+
+msgid "_Balance"
+msgstr "_Taurite"
+
+msgid "Fad_e"
+msgstr "_Muhani"
+
+msgid "_Subwoofer"
+msgstr "_Subwoofer"
+
+msgid "Balance"
+msgstr "Taurite"
+
+msgid "Fade"
+msgstr "Muhani"
+
+msgid "Subwoofer"
+msgstr "Subwoofer"
+
+msgid "_Test"
+msgstr "Whakamā_tau"
+
+msgid "Test Speakers"
+msgstr "Whakamātau Tukuoro"
+
+msgid "Select a Speaker"
+msgstr "Tīpako Tukuoro"
 
 msgid "Output Device"
 msgstr "Pūrere Tāputa"
@@ -309,6 +339,9 @@ msgstr "Tāuru"
 
 msgid "_Input Device"
 msgstr "_Pūrere tāuru"
+
+msgid "Con_figuration"
+msgstr "Whi_rihoranga"
 
 msgid "I_nput Volume"
 msgstr "Kahaoro Tā_uru"
@@ -327,6 +360,51 @@ msgstr "Whakaoro"
 
 msgid "Volume"
 msgstr "Kahaoro"
+
+msgid "Volume Levels"
+msgstr "Ngā Taumata Kahaoro"
+
+msgid "No Sound Playing"
+msgstr "Kāore he Oro e Purei ana"
+
+msgid "The level meter could not start"
+msgstr ""
+
+msgid "The speaker test could not start"
+msgstr ""
+
+msgid "Front Left"
+msgstr ""
+
+msgid "Front Left-of-center"
+msgstr ""
+
+msgid "Front Center"
+msgstr ""
+
+msgid "Mono"
+msgstr ""
+
+msgid "Front Right-of-center"
+msgstr ""
+
+msgid "Front Right"
+msgstr ""
+
+msgid "Side Left"
+msgstr ""
+
+msgid "Side Right"
+msgstr ""
+
+msgid "Rear Left"
+msgstr ""
+
+msgid "Rear Center"
+msgstr ""
+
+msgid "Rear Right"
+msgstr ""
 
 msgid "_Name"
 msgstr "_Ingoa"
