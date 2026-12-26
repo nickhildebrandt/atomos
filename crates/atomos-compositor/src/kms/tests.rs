@@ -1,0 +1,1032 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The screen's own tests: the renderer named, the heads' refusals, a
+//! head's mode set timed and the frames held, on the tests' card.
+
+use std::path::Path;
+
+use atomos_journal::Priority;
+use atomos_journal::message::compositor::{
+    COMPOSITOR_DRAWS_IN_SOFTWARE, COMPOSITOR_DRAWS_ON_THE_GPU,
+};
+use atomos_syscall_process::Errno;
+
+use super::{all_or_none, drawn_with, refusal, still_there};
+use crate::session;
+
+#[test]
+fn the_renderer_is_named_with_its_node_and_whether_it_draws_in_software() {
+    // The two messages the hardware harness's driver reads: a GPU's
+    // driver as information, a software rasteriser as a warning, each
+    // naming the renderer and the node the frames are drawn on.
+    let (priority, message, line) = drawn_with(
+        "Mesa Intel(R) Graphics (ADL GT2)",
+        false,
+        Path::new("/dev/dri/renderD128"),
+    );
+    assert_eq!(
+        (priority, message.name),
+        (Priority::Info, COMPOSITOR_DRAWS_ON_THE_GPU.name)
+    );
+    assert_eq!(
+        line,
+        "draws with Mesa Intel(R) Graphics (ADL GT2) on /dev/dri/renderD128, on the GPU"
+    );
+    let (priority, message, line) = drawn_with("softpipe", true, Path::new("/dev/dri/card1"));
+    assert_eq!(
+        (priority, message.name),
+        (Priority::Warning, COMPOSITOR_DRAWS_IN_SOFTWARE.name)
+    );
+    assert_eq!(
+        line,
+        "draws with softpipe on /dev/dri/card1, in software: every frame costs the processor"
+    );
+}
+
+#[test]
+fn what_is_made_for_every_head_is_made_for_all_or_undone() {
+    // Made of 1, 2 and 3, failing at `fails_at`: what was made, and
+    // what was undone.
+    let made = |fails_at: Option<i32>| {
+        let mut undone = Vec::new();
+        let made = all_or_none(
+            [1, 2, 3],
+            |item| {
+                if Some(item) == fails_at {
+                    Err(Errno::NOMEM)
+                } else {
+                    Ok(item * 10)
+                }
+            },
+            |one| undone.push(one),
+        );
+        (made, undone)
+    };
+    assert_eq!(made(None), (Ok(vec![10, 20, 30]), vec![]));
+    assert_eq!(made(Some(3)), (Err(Errno::NOMEM), vec![10, 20]));
+    assert_eq!(made(Some(1)), (Err(Errno::NOMEM), vec![]));
+}
+
+#[test]
+fn a_connector_gone_since_the_list_was_read_is_passed_over() {
+    assert_eq!(
+        still_there(Ok(7), "describe a connector").ok(),
+        Some(Some(7))
+    );
+    assert_eq!(
+        still_there::<u8>(Err(Errno::NOENT), "describe a connector").ok(),
+        Some(None)
+    );
+    let refused =
+        still_there::<u8>(Err(Errno::ACCESS), "describe a connector").expect_err("another refusal");
+    assert_eq!(
+        refused.to_string(),
+        "the DRM device refused to describe a connector"
+    );
+}
+
+#[test]
+fn a_refusal_for_want_of_drm_s_master_is_the_session_s_being_away() {
+    for errno in [Errno::ACCESS, Errno::PERM] {
+        assert!(matches!(
+            refusal("flip a page", errno),
+            session::Error::Away
+        ));
+    }
+    let failed = refusal("flip a page", Errno::BUSY);
+    assert_eq!(failed.to_string(), "the DRM device refused to flip a page");
+    assert!(matches!(
+        failed,
+        session::Error::Kms(super::Error::Device { .. })
+    ));
+}
+
+/// Oracle: the line the desktop's QEMU test reads, to the letter: the
+/// flip counted from the commit's return, not its beginning, and the
+/// commit's own time, each rounded up to the millisecond, so that a
+/// time over a bound by less than one is never said within it.
+#[test]
+fn a_head_says_how_long_after_its_mode_set_its_first_frame_was_shown() {
+    assert_eq!(
+        super::shown_after_the_mode_set("Virtual-1", 10_000_000, 10_189_600, 10_789_601),
+        "Virtual-1 flipped to its first frame since its mode set 601 ms after the mode \
+         set's commit returned, which took 190 ms"
+    );
+    assert_eq!(
+        super::shown_after_the_mode_set("Virtual-1", 5_000, 5_000, 405_000),
+        "Virtual-1 flipped to its first frame since its mode set 400 ms after the mode \
+         set's commit returned, which took 0 ms"
+    );
+}
+
+/// A card of the tests' own and two heads it shows, which the screen's
+/// tests and its cursor planes' share: the card answers each request as
+/// its [`Script`] tells it -- each refusal by its errno -- and keeps
+/// what it was asked; it is the GBM device of the pointer's buffers
+/// too, whose pixels it keeps. Each head is drawn on a framebuffer of
+/// its own ([`Surface`]), whose pixels a test reads back.
+pub(crate) mod card {
+    use std::cell::{Cell, RefCell};
+    use std::collections::VecDeque;
+    use std::fs::File;
+    use std::io;
+    use std::os::fd::OwnedFd;
+    use std::rc::Rc;
+
+    use atomos_display_scale::Scale;
+    use atomos_graphics::{
+        CursorBuffer, CursorDevice, Display, Error, Frame, Granted, Offscreen, Rect, Renderer, Size,
+    };
+    use atomos_monitor::Identity;
+    use atomos_syscall::drm::{
+        AtomicRequest, Blank, BlobId, Buffer, Capability, Commit, CrtcId, Flip, FramebufferId,
+        Mode, PlaneId, PropertyId,
+    };
+    use atomos_syscall_process::Errno;
+    use atomos_wayland::geometry::{Physical, Point, Size as Extent, Transform};
+    use atomos_wayland::output::{self, Output};
+    use atomos_wayland::seat::KeymapFile;
+    use atomos_wayland_protocols::WireString;
+    use wayland_server::Display as Wayland;
+
+    use crate::compose::{self, Composer};
+    use crate::desktop::Desktop;
+    use crate::kms::plan::{self, Inventory, Object};
+    use crate::kms::{Card, Kms, Objects, Running, Standing, cursor};
+    use crate::logind::DeviceNumber;
+    use crate::paint::View;
+    use crate::session::Head;
+
+    /// What the card is told to answer, and what it was asked: shared
+    /// by the card, its second opens and the buffers made on it.
+    #[derive(Debug, Default)]
+    pub(crate) struct Script {
+        /// The answers to the next atomic commits, in order; a commit
+        /// past them is taken.
+        pub(crate) answers: VecDeque<Result<(), Errno>>,
+        /// Every commit asked, taken or refused, and how it was asked.
+        pub(crate) commits: Vec<(Commit, AtomicRequest)>,
+        /// Every framebuffer refused, by errno, once this many were
+        /// made.
+        pub(crate) no_framebuffer: Option<(usize, Errno)>,
+        /// The buffers framebuffers were made of, in order: the first
+        /// is framebuffer 101.
+        pub(crate) framebuffers: Vec<Buffer>,
+        /// The framebuffers removed.
+        pub(crate) removed: Vec<FramebufferId>,
+        /// A DMA-BUF's import refused, by errno.
+        pub(crate) no_import: Option<Errno>,
+        /// The DMA-BUFs imported, by the handle each was given: 501 on.
+        pub(crate) imported: Vec<u32>,
+        /// The handles given back.
+        pub(crate) closed: Vec<u32>,
+        /// Every CRTC's last blank; none refuses the asking.
+        pub(crate) blank: Option<Blank>,
+        /// How often a CRTC's last blank was asked.
+        pub(crate) blanks_asked: Cell<usize>,
+        /// The size the card names its cursor planes' buffers, across
+        /// and down; none where it names none.
+        pub(crate) cursor_size: Option<(u64, u64)>,
+        /// A second open refused.
+        pub(crate) no_second_open: bool,
+        /// GBM's refusal of a buffer, by errno.
+        pub(crate) no_buffer: Option<Errno>,
+        /// GBM's refusal of a mapping, by errno.
+        pub(crate) no_mapping: Option<Errno>,
+        /// Whether the pointer's buffers are on a render node.
+        pub(crate) render_node: bool,
+        /// The buffers made on it: the first is handle 1.
+        pub(crate) buffers: u32,
+        /// The pixels last written into each buffer, by its handle.
+        pub(crate) written: Vec<(u32, Vec<u8>)>,
+        /// How many times a buffer was written, all of them together.
+        pub(crate) writes: usize,
+        /// The page flips the next read of the card's events says.
+        pub(crate) flips: Vec<Flip>,
+    }
+
+    /// The tests' card, and the GBM device of its cursor buffers.
+    #[derive(Debug, Clone, Default)]
+    pub(crate) struct Scripted(pub(crate) Rc<RefCell<Script>>);
+
+    /// A buffer object of [`Scripted`]'s: its handle and size.
+    #[derive(Debug)]
+    pub(crate) struct Kept {
+        handle: u32,
+        size: Size,
+        script: Rc<RefCell<Script>>,
+    }
+
+    impl Card for Scripted {
+        type Cursors = Self;
+
+        fn try_clone(&self) -> Result<Self, io::Error> {
+            if self.0.borrow().no_second_open {
+                return Err(Errno::MFILE.into());
+            }
+            Ok(self.clone())
+        }
+
+        fn get_capability(&self, capability: Capability) -> Result<u64, Errno> {
+            let (across, down) = self.0.borrow().cursor_size.ok_or(Errno::INVAL)?;
+            Ok(match capability {
+                Capability::CursorWidth => across,
+                Capability::CursorHeight => down,
+            })
+        }
+
+        fn create_mode_blob(&self, _mode: &Mode) -> Result<BlobId, Errno> {
+            BlobId::of(1).ok_or(Errno::INVAL)
+        }
+
+        fn destroy_blob(&self, _blob: BlobId) -> Result<(), Errno> {
+            Ok(())
+        }
+
+        /// Refuses a flip that names no object, as the kernel does: an
+        /// event asked of a commit with no CRTC in it would never come
+        /// (`drm_atomic_uapi.c`, `prepare_signaling`).
+        fn atomic_commit(&self, request: &AtomicRequest, commit: Commit) -> Result<(), Errno> {
+            let mut script = self.0.borrow_mut();
+            script.commits.push((commit, request.clone()));
+            if matches!(commit, Commit::Flip(_)) && *request == AtomicRequest::new() {
+                return Err(Errno::INVAL);
+            }
+            script.answers.pop_front().unwrap_or(Ok(()))
+        }
+
+        fn add_framebuffer(&self, buffer: &Buffer) -> Result<FramebufferId, Errno> {
+            let mut script = self.0.borrow_mut();
+            if let Some((made, errno)) = script.no_framebuffer
+                && script.framebuffers.len() >= made
+            {
+                return Err(errno);
+            }
+            script.framebuffers.push(*buffer);
+            let made = u32::try_from(script.framebuffers.len()).map_err(|_| Errno::NOSPC)?;
+            Ok(FramebufferId::new(100 + made))
+        }
+
+        fn remove_framebuffer(&self, framebuffer: FramebufferId) -> Result<(), Errno> {
+            self.0.borrow_mut().removed.push(framebuffer);
+            Ok(())
+        }
+
+        fn close_framebuffer(&self, _framebuffer: FramebufferId) -> Result<(), Errno> {
+            Ok(())
+        }
+
+        fn import_buffer(&self, _buffer: &OwnedFd) -> Result<u32, Errno> {
+            let mut script = self.0.borrow_mut();
+            if let Some(errno) = script.no_import {
+                return Err(errno);
+            }
+            let handle = 501 + u32::try_from(script.imported.len()).map_err(|_| Errno::NOSPC)?;
+            script.imported.push(handle);
+            Ok(handle)
+        }
+
+        fn close_buffer(&self, handle: u32) -> Result<(), Errno> {
+            self.0.borrow_mut().closed.push(handle);
+            Ok(())
+        }
+
+        fn crtc_sequence(&self, _crtc: CrtcId) -> Result<Blank, Errno> {
+            let script = self.0.borrow();
+            script.blanks_asked.set(script.blanks_asked.get() + 1);
+            script.blank.ok_or(Errno::INVAL)
+        }
+
+        fn read_flips(&self) -> Result<Vec<Flip>, Errno> {
+            Ok(std::mem::take(&mut self.0.borrow_mut().flips))
+        }
+
+        fn cursor_buffer(
+            &self,
+            _renderer: &Renderer,
+            size: Size,
+        ) -> Result<CursorBuffer<Self>, Error> {
+            CursorBuffer::new(self, size)
+        }
+    }
+
+    impl CursorDevice for Scripted {
+        type Object = Kept;
+
+        fn create(&self, size: Size, _granted: &Granted) -> Option<Result<Kept, io::Error>> {
+            let mut script = self.0.borrow_mut();
+            if let Some(errno) = script.no_buffer {
+                return Some(Err(errno.into()));
+            }
+            script.buffers += 1;
+            Some(Ok(Kept {
+                handle: script.buffers,
+                size,
+                script: Rc::clone(&self.0),
+            }))
+        }
+
+        fn is_on_render_node(&self) -> bool {
+            self.0.borrow().render_node
+        }
+
+        fn write_mapped(
+            object: &mut Kept,
+            write: impl FnOnce(&mut [u8], usize),
+        ) -> Result<(), io::Error> {
+            if let Some(errno) = object.script.borrow().no_mapping {
+                return Err(errno.into());
+            }
+            let row = usize::try_from(object.size.width).unwrap_or_default() * 4;
+            let rows = usize::try_from(object.size.height).unwrap_or_default();
+            let mut pixels = vec![0xEE; row * rows];
+            write(&mut pixels, row);
+            let mut script = object.script.borrow_mut();
+            script.writes += 1;
+            script
+                .written
+                .retain(|(handle, _)| *handle != object.handle);
+            script.written.push((object.handle, pixels));
+            Ok(())
+        }
+
+        fn stride(object: &Kept) -> u32 {
+            object.size.width * 4
+        }
+
+        fn handle(object: &Kept) -> u32 {
+            object.handle
+        }
+
+        fn share(_object: &Kept) -> Result<OwnedFd, Error> {
+            File::open("/dev/null")
+                .map(OwnedFd::from)
+                .map_err(|_| Error::Share)
+        }
+    }
+
+    /// A head's framebuffer, which keeps what the last frame drew:
+    /// of age 0 until a frame was begun on it, then 1, as a GBM
+    /// surface's back buffer that held the frame before. Each is
+    /// numbered as it is made, from one, the screen's heads' together.
+    #[derive(Debug)]
+    pub(crate) struct Surface {
+        framebuffer: Offscreen,
+        drawn: bool,
+        /// Its number among the surfaces made.
+        pub(crate) number: u32,
+        /// How many surfaces were made.
+        pub(crate) made: Rc<Cell<u32>>,
+    }
+
+    impl Surface {
+        /// A new surface of `size` on `renderer`, the next of `made`.
+        fn made(renderer: &mut Renderer, size: Size, made: &Rc<Cell<u32>>) -> Self {
+            made.set(made.get() + 1);
+            Self {
+                framebuffer: renderer.offscreen(size).expect("a framebuffer"),
+                drawn: false,
+                number: made.get(),
+                made: Rc::clone(made),
+            }
+        }
+    }
+
+    impl crate::kms::Surface for Surface {
+        type Buffer = ();
+
+        fn renewed(&self, renderer: &mut Renderer) -> Result<Self, Error> {
+            Ok(Self::made(renderer, self.framebuffer.size(), &self.made))
+        }
+    }
+
+    impl compose::Target for Surface {
+        fn age(&mut self, _renderer: &mut Renderer) -> Result<u32, Error> {
+            Ok(u32::from(self.drawn))
+        }
+
+        fn begin<'r>(&mut self, renderer: &'r mut Renderer) -> Result<Frame<'r>, Error> {
+            self.drawn = true;
+            renderer.frame(&mut self.framebuffer)
+        }
+    }
+
+    /// The screen of the tests' card.
+    pub(crate) type Screen = Kms<Scripted, Surface>;
+
+    /// Each head's size: QEMU's smallest.
+    pub(crate) const HEAD: Size = Size {
+        width: 64,
+        height: 48,
+    };
+
+    /// The views of the two heads, side by side at scale 1.
+    pub(crate) fn views() -> [View; 2] {
+        views_at(Scale::ONE)
+    }
+
+    /// The views of the two heads, side by side, each at `scale`: the
+    /// second's corner where the first's logical width ends.
+    pub(crate) fn views_at(scale: Scale) -> [View; 2] {
+        let width = Extent::<Physical>::new(64, 48).to_logical(scale).width;
+        [0, width].map(|x| View {
+            origin: Point::new(x, 0),
+            scale,
+            size: HEAD,
+        })
+    }
+
+    /// Every plane property a commit of the screen sets, by the ID the
+    /// card gives it: its place here, from one.
+    const PROPERTIES: [&str; 12] = [
+        "FB_ID",
+        "CRTC_ID",
+        "SRC_X",
+        "SRC_Y",
+        "SRC_W",
+        "SRC_H",
+        "CRTC_X",
+        "CRTC_Y",
+        "CRTC_W",
+        "CRTC_H",
+        "HOTSPOT_X",
+        "HOTSPOT_Y",
+    ];
+
+    /// The ID the card gives the plane property `name`.
+    pub(crate) fn property(name: &str) -> PropertyId {
+        let place = PROPERTIES
+            .iter()
+            .position(|each| *each == name)
+            .unwrap_or(99);
+        PropertyId::new(u32::try_from(place).unwrap_or(99) + 1)
+    }
+
+    /// The plane at `index` of the card's list: 30 on.
+    pub(crate) fn plane_id(index: usize) -> PlaneId {
+        PlaneId::new(30 + u32::try_from(index).unwrap_or(99))
+    }
+
+    /// A screen of two heads on the tests' card, nothing set on it yet:
+    /// head `n` on CRTC `n`, its primary plane at `2n` of the card's
+    /// list and its cursor plane, of a virtual GPU's -- one that takes
+    /// a hotspot --, at `2n + 1`, where `planes[n]`. The pointer's
+    /// buffers are 64x64.
+    pub(crate) fn screen(planes: [bool; 2]) -> (Screen, Rc<RefCell<Script>>) {
+        let display = Display::surfaceless().expect("the surfaceless display");
+        let mut renderer = Renderer::new(&display).expect("a renderer");
+        let names: std::collections::HashMap<String, PropertyId> = PROPERTIES
+            .iter()
+            .map(|name| ((*name).to_owned(), property(name)))
+            .collect();
+        let made = Rc::new(Cell::new(0));
+        let mut objects = Objects::default();
+        for (head, &plane) in planes.iter().enumerate() {
+            objects
+                .crtcs
+                .push(CrtcId::new(40 + u32::try_from(head).unwrap_or(99)));
+            objects
+                .planes
+                .extend([plane_id(2 * head), plane_id(2 * head + 1)]);
+            objects.argb.extend([false, plane]);
+            for index in [2 * head, 2 * head + 1] {
+                objects
+                    .properties
+                    .insert(Object::Plane(index), names.clone());
+            }
+        }
+        let heads = planes
+            .iter()
+            .enumerate()
+            .map(|(index, &plane)| {
+                let name = format!("Virtual-{}", index + 1);
+                let planned = plan::Head {
+                    connector: index,
+                    crtc: index,
+                    primary: 2 * index,
+                    cursor: plane.then_some(2 * index + 1),
+                    mode: 0,
+                    scale: Scale::ONE,
+                    identity: Identity {
+                        connector: name.clone(),
+                        manufacturer: None,
+                        product: None,
+                        serial: None,
+                    },
+                };
+                Running {
+                    shown: None,
+                    flipping: None,
+                    held: None,
+                    last_blank_us: None,
+                    mode_set: false,
+                    target: Surface::made(&mut renderer, HEAD, &made),
+                    cursor: objects.cursor_plane(planned.cursor),
+                    composer: Composer::new(HEAD),
+                    plan: planned,
+                    mode: Mode::default(),
+                    head: Head {
+                        name,
+                        description: String::from("Virtual display"),
+                        make: String::from("Unknown"),
+                        model: String::from("Unknown"),
+                        size_millimetres: (0, 0),
+                        size: HEAD,
+                        refresh_millihertz: 60_000,
+                        vblank_duration_us: 500,
+                        scale: Scale::ONE,
+                        serial: u64::try_from(index).unwrap_or_default() + 1,
+                    },
+                    renewing: false,
+                    mode_set_us: None,
+                }
+            })
+            .collect();
+        let script = Rc::new(RefCell::new(Script::default()));
+        let kms = Kms {
+            heads,
+            retired: Vec::new(),
+            renderer,
+            inventory: Inventory::default(),
+            objects,
+            standing: Standing::Unset,
+            blanked: false,
+            checking: false,
+            heads_changed: false,
+            numbered: 2,
+            said: Vec::new(),
+            pointer: cursor::Pointer::new(64, 64),
+            number: DeviceNumber {
+                major: 226,
+                minor: 0,
+            },
+            uevents: File::open("/dev/null").expect("the null device").into(),
+            card: Scripted(Rc::clone(&script)),
+        };
+        (kms, script)
+    }
+
+    /// `kms`'s heads set on the card, as a configuration's commit sets
+    /// them: their cursor planes prepared.
+    pub(crate) fn set(kms: &mut Screen) {
+        kms.standing = Standing::Set;
+        kms.prepare_cursors();
+    }
+
+    /// A desktop of one output across both heads' areas, whose pointer
+    /// shows a theme's image of `size` pixels, opaque red, its hotspot
+    /// at (1, 2) -- none where `size` is none --, and the display it
+    /// serves.
+    pub(crate) fn desktop(size: Option<u32>) -> (Wayland<Desktop>, Desktop) {
+        let display = Wayland::<Desktop>::new().expect("a display");
+        let output = Output::new(
+            output::Identity {
+                name: WireString::literal("Virtual-1"),
+                description: WireString::literal("both heads"),
+                make: WireString::literal("atomos"),
+                model: WireString::literal("test"),
+                size_millimetres: Extent::default(),
+            },
+            output::State {
+                mode: output::Mode {
+                    size: Extent::new(128, 48),
+                    refresh: 60_000,
+                },
+                transform: Transform::Normal,
+                scale: Scale::ONE,
+                location: Point::default(),
+            },
+        );
+        let keymap = KeymapFile::new("xkb_keymap {};").expect("a keymap");
+        // An image of `size` pixels made for the cursor's own size: drawn
+        // at its pixels at scale 1 ([`crate::cursor::scaled`]).
+        let image = size.map_or(Err(crate::cursor::Error::Missing), |side| {
+            let pixels = usize::try_from(side * side).unwrap_or_default();
+            Ok(crate::cursor::Theme {
+                images: vec![crate::cursor::Image {
+                    nominal: crate::cursor::SIZE,
+                    width: side,
+                    height: side,
+                    hotspot: (1, 2),
+                    pixels: [0, 0, 0xff, 0xff].repeat(pixels),
+                }],
+            })
+        });
+        let desktop = Desktop::new(&display.handle(), vec![output], keymap, image);
+        (display, desktop)
+    }
+
+    /// The frame of the head at `head` drawn by the screen as its
+    /// [`crate::session::Screen::render`] draws it ([`Kms::draw`]) --
+    /// the pointer in it unless the planes show it -- and its pixel at
+    /// `x`, `y`, RGBA; none where nothing changed since its last frame,
+    /// which is then not drawn.
+    pub(crate) fn frame_pixel(
+        kms: &mut Screen,
+        desktop: &mut Desktop,
+        head: usize,
+        (x, y): (i32, i32),
+    ) -> Option<[u8; 4]> {
+        let drawn = kms.draw(head, desktop, &views()[head]).expect("a frame");
+        let running = &kms.heads[head];
+        let rect = Rect {
+            x,
+            y,
+            width: 1,
+            height: 1,
+        };
+        let pixel = kms
+            .renderer
+            .read(&running.target.framebuffer, rect)
+            .expect("its pixels");
+        drawn.then(|| [pixel[0], pixel[1], pixel[2], pixel[3]])
+    }
+}
+
+/// The line a head says at its first frame since a mode set, on two
+/// heads of the tests' card.
+mod mode_set {
+    use atomos_journal::Priority;
+    use atomos_journal::message::compositor::COMPOSITOR_FIRST_FRAME_AFTER_MODE_SET;
+    use atomos_syscall::drm::Flip;
+
+    use super::card::{screen, set};
+
+    /// A page flip event of the commit numbered `number`, shown at
+    /// `seconds` and `microseconds`, as a read of the device returns
+    /// it: a `struct drm_event_vblank`.
+    fn flip(number: u64, seconds: u32, microseconds: u32) -> Flip {
+        let mut event = Vec::new();
+        event.extend(2_u32.to_ne_bytes());
+        event.extend(32_u32.to_ne_bytes());
+        event.extend(number.to_ne_bytes());
+        event.extend(seconds.to_ne_bytes());
+        event.extend(microseconds.to_ne_bytes());
+        event.extend(7_u32.to_ne_bytes());
+        event.extend(40_u32.to_ne_bytes());
+        Flip::read(&event).expect("a flip").pop().expect("one flip")
+    }
+
+    /// Technique: state transition of a head from its mode set through
+    /// flips -- a cursor plane's through the device's events, the
+    /// head's page flips at the step every page flip of the device's
+    /// takes (`Kms::flipped`), as the test card's surfaceless display
+    /// makes no buffer a frame's flip could hold. Oracle: a flip of a
+    /// commit no head waits for -- a cursor plane's alone -- says
+    /// nothing and leaves the mode set's time for the head's own first
+    /// flip; that first page flip says the line once, counted from the
+    /// commit's return, and every page flip after it says none; a head
+    /// never set says none.
+    #[test]
+    fn a_head_says_its_mode_set_s_time_once_at_its_first_frame_since() {
+        let (mut kms, script) = screen([true, false]);
+        set(&mut kms);
+        let before = kms.said.clone();
+        kms.heads[0].mode_set_us = Some((10_000_000, 10_189_600));
+        script.borrow_mut().flips.push(flip(99, 10, 300_000));
+        assert!(kms.flipped().expect("read").is_empty(), "a cursor's flip");
+        assert_eq!(kms.said, before, "nothing said of a cursor's flip");
+        let shown = kms.page_flipped(0, &flip(3, 10, 789_601));
+        assert_eq!(shown.time_us, 10_789_601, "the first frame's flip");
+        let line = (
+            Priority::Info,
+            &COMPOSITOR_FIRST_FRAME_AFTER_MODE_SET,
+            String::from(
+                "Virtual-1 flipped to its first frame since its mode set 601 ms after the \
+                 mode set's commit returned, which took 190 ms",
+            ),
+        );
+        assert_eq!(
+            &kms.said[before.len()..],
+            std::slice::from_ref(&line),
+            "said once"
+        );
+        let _later = kms.page_flipped(0, &flip(4, 10, 806_268));
+        let _other = kms.page_flipped(1, &flip(5, 10, 806_268));
+        assert_eq!(
+            kms.said[before.len()..],
+            [line],
+            "a later flip, and a head whose mode set was not timed"
+        );
+    }
+}
+
+/// The lock's renewal of what holds the session's picture (decision
+/// 0293, rule 4), on two heads of the tests' card.
+mod renewal {
+    use atomos_syscall::drm::{Commit, FramebufferId};
+
+    use super::card::{HEAD, Screen, desktop, frame_pixel, screen, set};
+    use crate::kms::Standing;
+
+    /// The number of the surface each head draws on.
+    fn surfaces(kms: &Screen) -> Vec<u32> {
+        kms.heads
+            .iter()
+            .map(|running| running.target.number)
+            .collect()
+    }
+
+    /// Technique: state-based testing of the two heads before and after.
+    /// Oracle: a head not renewing keeps its surface frame after frame;
+    /// after the lock each head's next frame is drawn whole into a new
+    /// surface of its own, made with that frame, which it keeps from
+    /// then on; each cursor plane lets go of its two buffers -- their
+    /// framebuffers removed -- and is given two new ones at once, its
+    /// showing tested again.
+    #[test]
+    fn after_a_lock_each_head_s_next_frame_is_drawn_whole_into_a_new_surface() {
+        let (mut kms, script) = screen([true, true]);
+        set(&mut kms);
+        let (_display, mut desktop) = desktop(Some(8));
+        for head in 0..2 {
+            assert!(frame_pixel(&mut kms, &mut desktop, head, (0, 0)).is_some());
+            assert_eq!(
+                frame_pixel(&mut kms, &mut desktop, head, (0, 0)),
+                None,
+                "nothing changed: no frame"
+            );
+        }
+        assert_eq!(surfaces(&kms), [1, 2], "each head kept its surface");
+        kms.renew();
+        assert!(kms.heads.iter().all(|running| running.renewing));
+        assert_eq!(surfaces(&kms), [1, 2], "made with the next frame");
+        let whole = u64::from(HEAD.width * HEAD.height);
+        assert!(frame_pixel(&mut kms, &mut desktop, 0, (0, 0)).is_some());
+        assert_eq!(
+            surfaces(&kms),
+            [3, 2],
+            "the first head's frame on a new one"
+        );
+        assert!(frame_pixel(&mut kms, &mut desktop, 1, (0, 0)).is_some());
+        assert_eq!(surfaces(&kms), [3, 4]);
+        for head in 0..2 {
+            assert!(!kms.heads[head].renewing, "head {head} renewed");
+            assert_eq!(kms.heads[head].composer.painted().damaged, whole);
+            assert_eq!(frame_pixel(&mut kms, &mut desktop, head, (0, 0)), None);
+        }
+        assert_eq!(surfaces(&kms), [3, 4], "kept once renewed");
+        assert_eq!(kms.heads[0].target.made.get(), 4, "two made, one a head");
+        let script = script.borrow();
+        let removed: Vec<u64> = script.removed.iter().map(|id| id.value()).collect();
+        assert_eq!(
+            removed,
+            [101, 102, 103, 104],
+            "the old buffers' framebuffers"
+        );
+        assert_eq!(script.framebuffers.len(), 8, "two new buffers a plane");
+        let kinds: Vec<Commit> = script.commits.iter().map(|(commit, _)| *commit).collect();
+        assert_eq!(kinds, [Commit::Test; 4], "each plane tested again");
+    }
+
+    /// Oracle: off the device -- the session away, or a configuration
+    /// to set --, the cursor planes let go of their buffers and are
+    /// given none until the heads are set again.
+    #[test]
+    fn renewal_off_the_device_lets_the_cursor_buffers_go_until_the_next_mode_set() {
+        let (mut kms, script) = screen([true, true]);
+        set(&mut kms);
+        kms.standing = Standing::Unset;
+        kms.renew();
+        assert!(kms.heads.iter().all(|running| running.renewing));
+        assert_eq!(script.borrow().removed.len(), 4);
+        assert_eq!(script.borrow().framebuffers.len(), 4, "none made");
+        set(&mut kms);
+        assert_eq!(script.borrow().framebuffers.len(), 8);
+        drop(kms);
+        let removed = script.borrow().removed.clone();
+        assert_eq!(
+            removed[4..],
+            [105, 106, 107, 108].map(FramebufferId::new),
+            "the planes' framebuffers removed as the screen goes"
+        );
+    }
+}
+
+/// A frame held for its blank (roadmap M22.358), on the tests' card:
+/// its point put on the CRTC's own grid, its commit there and not
+/// before, and its framebuffer let go with the session's.
+mod hold {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
+    use atomos_syscall::drm::{Blank, Commit, FramebufferId};
+    use atomos_syscall_process::Errno;
+
+    use super::card::{HEAD, Screen, Script, desktop, frame_pixel, screen};
+    use crate::frame_clock::interval_of;
+    use crate::kms::{Scanout, plan};
+
+    /// The refresh of the tests' heads, in microseconds.
+    fn interval() -> i64 {
+        interval_of(60_000)
+    }
+
+    /// A frame drawn into framebuffer `framebuffer`.
+    const fn frame(framebuffer: u32) -> Scanout<()> {
+        Scanout {
+            _buffer: (),
+            framebuffer: FramebufferId::new(framebuffer),
+            fences: None,
+        }
+    }
+
+    /// Where the first head of `kms` holds the frame drawn at `now` for
+    /// the blank at `foretold`, the frame let go of again; none where
+    /// it is committed at once.
+    fn held_at(kms: &mut Screen, foretold: i64, now: i64) -> Option<i64> {
+        kms.hold_or_commit(0, frame(900), Some(foretold), interval(), now)
+            .expect("held");
+        kms.heads[0].held.take().map(|held| held.at_us)
+    }
+
+    /// How each commit the card was asked was made.
+    fn commits(script: &Rc<RefCell<Script>>) -> Vec<Commit> {
+        script
+            .borrow()
+            .commits
+            .iter()
+            .map(|(commit, _)| *commit)
+            .collect()
+    }
+
+    /// Technique: the CRTC's last blank said, unsaid, and of a CRTC
+    /// that drives no monitor. Oracle: the frame is held to the point
+    /// of the blank of the CRTC's grid nearest the time its frame clock
+    /// foretold; to the point foretold where the CRTC says none.
+    #[test]
+    fn a_frame_is_held_to_the_point_of_the_crtc_s_own_blank() {
+        let (mut kms, script) = screen([false, false]);
+        let foretold = 50_000_000;
+        let now = foretold - 3 * interval();
+        let vblank = kms.heads[0].head.vblank_duration_us;
+        let at_foretold = plan::commit_point(foretold, interval(), vblank);
+        assert_eq!(
+            held_at(&mut kms, foretold, now),
+            Some(at_foretold),
+            "none said"
+        );
+        // The display's grid 3 ms after the one foretold: an idle
+        // while's drift.
+        let blank_us = foretold - 40 * interval() + 3_000;
+        script.borrow_mut().blank = Some(Blank {
+            sequence: 9,
+            time_ns: blank_us * 1_000,
+            active: true,
+        });
+        assert_eq!(
+            held_at(&mut kms, foretold, now),
+            Some(plan::commit_point(foretold + 3_000, interval(), vblank))
+        );
+        script.borrow_mut().blank = Some(Blank {
+            sequence: 9,
+            time_ns: blank_us * 1_000,
+            active: false,
+        });
+        assert_eq!(
+            held_at(&mut kms, foretold, now),
+            Some(at_foretold),
+            "a CRTC that drives no monitor"
+        );
+        assert_eq!(commits(&script), [], "none committed");
+    }
+
+    /// Technique: the head's last flip a refresh old and older, the
+    /// CRTC's last blank on a grid drifted from it. Oracle: a flip a
+    /// refresh old at most puts the frame's blank on its own grid and
+    /// the CRTC is not asked; an older one asks it, once a frame; a
+    /// frame drawn for no blank asks nothing.
+    #[test]
+    fn the_crtc_is_asked_its_blank_only_where_the_head_s_own_is_older_than_a_refresh() {
+        let (mut kms, script) = screen([false, false]);
+        let foretold = 50_000_000;
+        let now = foretold - 3 * interval();
+        let vblank = kms.heads[0].head.vblank_duration_us;
+        script.borrow_mut().blank = Some(Blank {
+            sequence: 9,
+            time_ns: (foretold - 40 * interval() + 3_000) * 1_000,
+            active: true,
+        });
+        let asked = |script: &Rc<RefCell<Script>>| script.borrow().blanks_asked.get();
+        // Shown a millisecond early on the grid foretold, a moment ago.
+        kms.heads[0].last_blank_us = Some(now - 1_000);
+        assert_eq!(
+            held_at(&mut kms, foretold, now),
+            Some(plan::commit_point(foretold - 1_000, interval(), vblank))
+        );
+        assert_eq!(asked(&script), 0, "its own blank is fresh");
+        kms.heads[0].last_blank_us = Some(now - interval() - 1);
+        assert_eq!(
+            held_at(&mut kms, foretold, now),
+            Some(plan::commit_point(foretold + 3_000, interval(), vblank))
+        );
+        assert_eq!(asked(&script), 1, "older than a refresh");
+        kms.hold_or_commit(0, frame(901), None, interval(), now)
+            .expect("committed");
+        assert_eq!(asked(&script), 1, "no blank to put on a grid");
+    }
+
+    /// Technique: boundary values of the latch before the frame's blank.
+    /// Oracle: a frame drawn by that latch is held; one drawn after it,
+    /// or naming no blank, is committed at once, as the head's flip.
+    #[test]
+    fn a_frame_drawn_after_the_latch_before_its_blank_is_committed_at_once() {
+        let (mut kms, script) = screen([false, false]);
+        let foretold = 50_000_000;
+        let vblank = kms.heads[0].head.vblank_duration_us;
+        let latch_before = foretold - vblank - interval();
+        assert!(held_at(&mut kms, foretold, latch_before - 1).is_some());
+        assert_eq!(held_at(&mut kms, foretold, latch_before), None);
+        kms.hold_or_commit(1, frame(901), None, interval(), latch_before)
+            .expect("committed");
+        assert_eq!(commits(&script), [Commit::Flip(3), Commit::Flip(4)]);
+        let flipping: Vec<_> = kms
+            .heads
+            .iter()
+            .map(|running| {
+                running
+                    .flipping
+                    .as_ref()
+                    .map(|(number, scanout)| (*number, scanout.framebuffer.value()))
+            })
+            .collect();
+        assert_eq!(flipping, [Some((3, 900)), Some((4, 901))]);
+        assert_eq!(script.borrow().removed, [], "both on their way");
+    }
+
+    /// Technique: a state transition by the clock. Oracle: a frame held
+    /// is the screen's deadline and keeps its head busy; asked before
+    /// its point it waits, at its point it is committed as the head's
+    /// flip; a head that is none is passed over.
+    #[test]
+    fn a_frame_held_is_committed_at_its_point_and_not_before() {
+        let (mut kms, script) = screen([false, false]);
+        let foretold = 50_000_000;
+        let now = foretold - 3 * interval();
+        kms.hold_or_commit(0, frame(900), Some(foretold), interval(), now)
+            .expect("held");
+        let at = kms.heads[0].held.as_ref().map(|held| held.at_us);
+        let at = at.expect("held");
+        assert_eq!(kms.held_deadline(), Some(at));
+        assert!(kms.is_busy(0), "its frame is on its way");
+        assert!(!kms.is_busy(1));
+        kms.commit_held(0, at - 1).expect("waiting");
+        kms.commit_held(7, at).expect("no such head");
+        assert_eq!(commits(&script), [], "before its point");
+        kms.commit_held(0, at).expect("committed");
+        assert_eq!(commits(&script), [Commit::Flip(3)]);
+        assert!(kms.heads[0].held.is_none());
+        assert_eq!(kms.held_deadline(), None);
+        assert!(kms.is_busy(0), "now its flip");
+        kms.commit_held(0, at + interval()).expect("nothing held");
+        assert_eq!(commits(&script).len(), 1);
+    }
+
+    /// Technique: a fault injected at the held frame's commit. Oracle:
+    /// the device's refusal is the commit's error, the frame's
+    /// framebuffer removed and the head's next frame drawn whole; a
+    /// device that is another session's is said as such.
+    #[test]
+    fn a_frame_held_the_device_refuses_is_let_go_and_the_next_drawn_whole() {
+        for (errno, away) in [(Errno::INVAL, false), (Errno::ACCESS, true)] {
+            let (mut kms, script) = screen([false, false]);
+            let (_display, mut desktop) = desktop(None);
+            assert!(frame_pixel(&mut kms, &mut desktop, 0, (0, 0)).is_some());
+            assert_eq!(frame_pixel(&mut kms, &mut desktop, 0, (0, 0)), None);
+            let foretold = 50_000_000;
+            kms.hold_or_commit(0, frame(900), Some(foretold), interval(), 0)
+                .expect("held");
+            script.borrow_mut().answers.push_back(Err(errno));
+            let refused = kms.commit_held(0, foretold).expect_err("refused");
+            assert_eq!(matches!(refused, crate::session::Error::Away), away);
+            assert!(kms.heads[0].held.is_none() && kms.heads[0].flipping.is_none());
+            assert_eq!(script.borrow().removed, [FramebufferId::new(900)]);
+            assert!(frame_pixel(&mut kms, &mut desktop, 0, (0, 0)).is_some());
+            assert_eq!(
+                kms.heads[0].composer.painted().damaged,
+                u64::from(HEAD.width * HEAD.height),
+                "drawn whole next"
+            );
+        }
+    }
+
+    /// Technique: state-based testing of the session's end of its
+    /// picture. Oracle: concealed, a head's held frame's framebuffer is
+    /// removed with the rest, and nothing is held; a head retired with
+    /// a frame held has it removed as the head goes.
+    #[test]
+    fn a_frame_held_goes_with_the_picture_and_with_its_head() {
+        let (mut kms, script) = screen([false, false]);
+        kms.hold_or_commit(0, frame(900), Some(50_000_000), interval(), 0)
+            .expect("held");
+        kms.conceal();
+        assert!(kms.heads[0].held.is_none());
+        assert_eq!(kms.held_deadline(), None);
+        assert_eq!(script.borrow().removed, [FramebufferId::new(900)]);
+        kms.hold_or_commit(1, frame(901), Some(50_000_000), interval(), 0)
+            .expect("held");
+        let running = kms.heads.remove(1);
+        kms.drop_head(running);
+        assert_eq!(script.borrow().removed, [900, 901].map(FramebufferId::new));
+    }
+}

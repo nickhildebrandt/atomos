@@ -16,6 +16,18 @@ use atomos_dbus::matching::MatchRule;
 use atomos_dbus::message::Kind;
 use atomos_dbus::specified::{BUS, PROPERTIES};
 use atomos_dbus::value::Value;
+use atomos_journal::Priority;
+use atomos_journal::message::settingsd::{
+    SETTINGSD_BACKLIGHT_PASSED_OVER, SETTINGSD_CALL_REFUSED, SETTINGSD_DELAYS_CHANGED,
+    SETTINGSD_DOCKED_UNKNOWN, SETTINGSD_IDLE_PHASE_REACHED, SETTINGSD_IDLENESS_UNWATCHED,
+    SETTINGSD_INHIBITORS_CHANGED, SETTINGSD_INHIBITORS_UNKNOWN, SETTINGSD_LID_MOVED,
+    SETTINGSD_LOGIND_MOVED, SETTINGSD_LOGIND_READ_AGAIN, SETTINGSD_LOGIND_UNREAD,
+    SETTINGSD_MACHINE_SUSPENDING, SETTINGSD_MACHINE_WOKE, SETTINGSD_NO_PANEL_BACKLIGHT,
+    SETTINGSD_PANEL_BACKLIGHT_CHOSEN, SETTINGSD_PANEL_LEVEL_NOT_SET,
+    SETTINGSD_POWER_SERVICE_ABSENT, SETTINGSD_POWER_SERVICE_LOST,
+    SETTINGSD_POWER_STATE_PASSED_OVER, SETTINGSD_POWER_SUBSCRIBED_AGAIN, SETTINGSD_SERVING,
+    SETTINGSD_SESSION_LOCKING, SETTINGSD_VIRTUALISATION_UNKNOWN,
+};
 use atomos_settingsd::interface::{INTERFACE, PATH};
 use atomos_settingsd::program::{Error, Places};
 use atomos_syscall_process::Errno;
@@ -89,12 +101,14 @@ fn laptop_serving() -> Machine {
 #[test]
 fn the_panel_s_brightness_is_published_stepped_and_set_through_logind() {
     let mut machine = laptop_serving();
-    assert!(
-        machine.journal.text().contains(
-            "the panel's backlight is intel_backlight (firmware, 990 levels above a floor of 10, scale unknown), at level 505"
+    assert_eq!(
+        machine.journal.count(
+            &SETTINGSD_PANEL_BACKLIGHT_CHOSEN,
+            "intel_backlight (firmware, 990 levels above a floor of 10, scale unknown), at level 505"
         ),
-        "{}",
-        machine.journal.text()
+        1,
+        "{:?}",
+        machine.journal.said()
     );
     assert_eq!(brightness(&mut machine), 50);
     assert_eq!(display(&mut machine), "on");
@@ -190,13 +204,19 @@ fn an_absence_dims_locks_darkens_warns_and_suspends_and_the_return_undoes_it() {
         [Value::from(false)]
     );
     assert_eq!(display(&mut machine), "on");
-    let said = machine.journal.text();
-    for line in [
-        "<6>atomos-settingsd: idle: dim\n",
-        "<6>atomos-settingsd: locking the session\n",
-        "<5>atomos-settingsd: suspending the machine: nobody used it\n",
+    let said = machine.journal.said();
+    for (message, priority, data) in [
+        (&SETTINGSD_IDLE_PHASE_REACHED, Priority::Info, "idle: dim"),
+        (&SETTINGSD_SESSION_LOCKING, Priority::Info, ""),
+        (&SETTINGSD_MACHINE_SUSPENDING, Priority::Notice, ""),
     ] {
-        assert!(said.contains(line), "{line} in {said}");
+        assert!(
+            said.of(message)
+                .iter()
+                .any(|entry| entry.priority == priority && entry.text.ends_with(data)),
+            "{} in {said:?}",
+            message.name
+        );
     }
 }
 
@@ -208,23 +228,24 @@ fn the_person_s_inhibitors_the_lock_the_session_and_the_lid_move_the_phases() {
     machine.inhibit(&[("idle:sleep", UID + 1)]);
     machine
         .journal
-        .awaited("held back by inhibitors: idle false, sleep true");
+        .awaited(&SETTINGSD_INHIBITORS_CHANGED, "idle false, sleep true");
     awaited("the dim, lock and blank alone", || {
         machine.compositor.asked() == [DIM, LOCK, BLANK]
     });
     machine.inhibit(&[("idle:sleep", UID)]);
     machine
         .journal
-        .awaited("held back by inhibitors: idle true, sleep true");
-    machine
-        .journal
-        .awaited("after never, never, never, never, never");
+        .awaited(&SETTINGSD_INHIBITORS_CHANGED, "idle true, sleep true");
+    machine.journal.awaited(
+        &SETTINGSD_DELAYS_CHANGED,
+        "after never, never, never, never, never",
+    );
     awaited("nothing asked", || machine.compositor.asked().is_empty());
     // The lid closed, the machine not docked: the session locked.
     machine
         .logind
         .send(manager_changed("LidClosed", true.into()));
-    machine.journal.awaited("the lid closed");
+    machine.journal.awaited(&SETTINGSD_LID_MOVED, "closed");
     awaited("the lock", || machine.logind.bodies("Lock").len() == 1);
     // Locked, the blank comes thirty seconds on; inhibited, no suspend.
     machine
@@ -238,7 +259,7 @@ fn the_person_s_inhibitors_the_lock_the_session_and_the_lid_move_the_phases() {
     machine
         .logind
         .send(manager_changed("LidClosed", false.into()));
-    machine.journal.awaited("the lid opened");
+    machine.journal.awaited(&SETTINGSD_LID_MOVED, "opened");
     // Unlocked and docked, the lid closing is no absence: nothing locks.
     machine
         .logind
@@ -251,7 +272,7 @@ fn the_person_s_inhibitors_the_lock_the_session_and_the_lid_move_the_phases() {
     // active again asks for what an unlocked, inhibited one has: nothing.
     machine.logind.send(manager_changed("Docked", true.into()));
     machine.logind.send(session_changed("Active", true.into()));
-    machine.journal.heard("the lid closed", 2);
+    machine.journal.heard(&SETTINGSD_LID_MOVED, "closed", 2);
     machine.inhibit(&[]);
     awaited("everything asked again", || {
         machine.compositor.asked().len() == 5
@@ -291,9 +312,7 @@ fn waking_reads_the_panel_s_level_anew() {
     // A wake that finds the panel as it was leaves it as it was.
     machine.logind.send(prepare_for_sleep(true));
     machine.logind.send(prepare_for_sleep(false));
-    machine
-        .journal
-        .awaited("the machine woke: the count starts again");
+    machine.journal.awaited(&SETTINGSD_MACHINE_WOKE, "");
     assert_eq!(brightness(&mut machine), 50);
     machine.logind.send(prepare_for_sleep(true));
     // Firmware set the panel anew while the machine slept.
@@ -491,6 +510,7 @@ fn a_subscription_ended_after_a_state_is_made_again_at_once() {
     let power = machine.power.as_ref().expect("the power service");
     power.order(Power::End);
     machine.journal.awaited(
+        &SETTINGSD_POWER_SUBSCRIBED_AGAIN,
         "the power service's subscription ended (it ended the connection): subscribed again at once, the battery as it last said until it says its state",
     );
     // Meanwhile the battery as it last said: the warning stays shown.
@@ -514,20 +534,25 @@ fn a_subscription_ended_after_a_state_is_made_again_at_once() {
     std::fs::remove_file(machine.directory.path().join("power")).expect("the socket removed");
     let power = machine.power.as_ref().expect("the power service");
     power.order(Power::End);
-    machine.journal.awaited(&format!(
-        "the power service at {} is not there (No such file or directory (os error 2)): the battery is not known, asked no more",
-        machine.directory.path().join("power").display()
-    ));
+    machine.journal.awaited(
+        &SETTINGSD_POWER_SERVICE_ABSENT,
+        &format!(
+            "the power service at {} is not there (No such file or directory (os error 2)): the battery is not known, asked no more",
+            machine.directory.path().join("power").display()
+        ),
+    );
     assert_eq!(battery(&mut machine), not_known());
-    let text = machine.journal.text();
     assert_eq!(
         [
-            text.matches("the power service's subscription ended (")
-                .count(),
-            text.matches("is not there (").count(),
+            machine.journal.count(
+                &SETTINGSD_POWER_SUBSCRIBED_AGAIN,
+                "subscribed again at once"
+            ),
+            machine.journal.count(&SETTINGSD_POWER_SERVICE_ABSENT, ""),
         ],
         [2, 1],
-        "{text}"
+        "{}",
+        machine.journal.text()
     );
     assert_eq!(connections(&machine), 2);
 }
@@ -551,27 +576,28 @@ fn a_connection_ended_before_a_state_is_made_once_more_and_a_second_asks_no_more
     ));
     machine
         .journal
-        .awaited("the power service's state is passed over");
+        .awaited(&SETTINGSD_POWER_STATE_PASSED_OVER, "");
     power.order(Power::End);
     machine.journal.awaited(
+        &SETTINGSD_POWER_SUBSCRIBED_AGAIN,
         "the power service's subscription ended (it ended the connection) before it said its state: subscribed once more",
     );
     assert_eq!(connections(&machine), 2);
     let power = machine.power.as_ref().expect("the power service");
     power.order(Power::End);
     machine.journal.awaited(
+        &SETTINGSD_POWER_SERVICE_LOST,
         "the power service is gone (it ended the connection) before it said its state: the battery is not known, asked no more",
     );
     assert_eq!(battery(&mut machine), not_known());
-    let text = machine.journal.text();
     assert_eq!(
         [
-            text.matches("before it said its state: subscribed once more")
-                .count(),
-            text.matches("the power service is gone (").count(),
+            machine.journal.count(&SETTINGSD_POWER_SUBSCRIBED_AGAIN, ""),
+            machine.journal.count(&SETTINGSD_POWER_SERVICE_LOST, ""),
         ],
         [1, 1],
-        "{text}"
+        "{}",
+        machine.journal.text()
     );
     assert_eq!(connections(&machine), 2);
 }
@@ -593,9 +619,10 @@ fn a_new_subscription_that_ends_before_its_own_state_is_asked_no_more() {
     awaited("the low battery", || summaries(&machine) == ["Low Battery"]);
     let power = machine.power.as_ref().expect("the power service");
     power.order(Power::End);
-    machine
-        .journal
-        .awaited("the power service's subscription ended (it ended the connection)");
+    machine.journal.awaited(
+        &SETTINGSD_POWER_SUBSCRIBED_AGAIN,
+        "the power service's subscription ended (it ended the connection)",
+    );
     // Answered in a round after the one that subscribed again.
     assert_eq!(
         battery(&mut machine),
@@ -604,9 +631,10 @@ fn a_new_subscription_that_ends_before_its_own_state_is_asked_no_more() {
     assert_eq!(connections(&machine), 2);
     let power = machine.power.as_ref().expect("the power service");
     power.order(Power::Raw(b"not a message\0".to_vec()));
-    machine
-        .journal
-        .awaited(") before it said its state: the battery is not known, asked no more");
+    machine.journal.awaited(
+        &SETTINGSD_POWER_SERVICE_LOST,
+        ") before it said its state: the battery is not known, asked no more",
+    );
     awaited("the warning withdrawn", || {
         machine.notified("CloseNotification") == [vec![Value::from(1_u32)]]
     });
@@ -632,8 +660,14 @@ fn a_power_service_without_its_socket_is_said_once_and_asked_no_more() {
         "the power service at {} is not there (No such file or directory (os error 2)): the battery is not known, asked no more",
         place.display()
     );
-    let text = machine.journal.text();
-    assert_eq!(text.matches(&said).count(), 1, "{text}");
+    assert_eq!(
+        machine
+            .journal
+            .count(&SETTINGSD_POWER_SERVICE_ABSENT, &said),
+        1,
+        "{}",
+        machine.journal.text()
+    );
     assert_eq!(battery(&mut machine), not_known());
     machine.power = Some(common::power::Power::start(&place));
     // A round of the daemon's after the socket came, answered.
@@ -668,18 +702,20 @@ fn a_virtual_machine_never_suspends_and_an_unsaid_one_is_taken_as_none() {
     let mut virtual_machine = Setup::laptop();
     virtual_machine.said.virtualisation = Some("kvm");
     let machine = Machine::serving(virtual_machine);
-    machine
-        .journal
-        .awaited("after 150 s, 300 s, 330 s, never, never\n");
+    machine.journal.awaited(
+        &SETTINGSD_SERVING,
+        "after 150 s, 300 s, 330 s, never, never",
+    );
     let mut unsaid = Setup::laptop();
     unsaid.said.virtualisation = None;
     let machine = Machine::serving(unsaid);
     machine
         .journal
-        .awaited("systemd did not say whether the machine is virtual, taken as not");
-    machine
-        .journal
-        .awaited("after 150 s, 300 s, 330 s, 450 s, 900 s\n");
+        .awaited(&SETTINGSD_VIRTUALISATION_UNKNOWN, "taken as not");
+    machine.journal.awaited(
+        &SETTINGSD_SERVING,
+        "after 150 s, 300 s, 330 s, 450 s, 900 s",
+    );
 }
 
 #[test]
@@ -693,18 +729,17 @@ fn a_compositor_without_the_notifier_leaves_the_brightness_served() {
     });
     machine
         .journal
-        .awaited("the compositor offers no ext_idle_notifier_v1");
+        .awaited(&SETTINGSD_IDLENESS_UNWATCHED, "ext_idle_notifier_v1");
     assert_eq!(percent(machine.call(INTERFACE, "StepUp", Vec::new())), 55);
     machine.inhibit(&[("sleep", 0)]);
-    machine
-        .journal
-        .awaited("dim, lock, blank, warning and suspend after 150 s, 300 s, 330 s, never, never");
+    machine.journal.awaited(
+        &SETTINGSD_DELAYS_CHANGED,
+        "after 150 s, 300 s, 330 s, never, never",
+    );
     // A wake has no count to start again, and brings the level back all
     // the same.
     machine.logind.send(prepare_for_sleep(false));
-    machine
-        .journal
-        .awaited("the machine woke: the count starts again");
+    machine.journal.awaited(&SETTINGSD_MACHINE_WOKE, "");
     assert_eq!(brightness(&mut machine), 55);
 }
 
@@ -729,10 +764,8 @@ fn a_machine_without_a_backlight_refuses_the_steps() {
     });
     machine
         .journal
-        .awaited("the backlight odd_backlight is passed over");
-    machine
-        .journal
-        .awaited("the machine has no backlight it can set");
+        .awaited(&SETTINGSD_BACKLIGHT_PASSED_OVER, "odd_backlight");
+    machine.journal.awaited(&SETTINGSD_NO_PANEL_BACKLIGHT, "");
     assert_eq!(brightness(&mut machine), -1);
     assert_eq!(
         refused(machine.call(INTERFACE, "StepUp", Vec::new())),
@@ -755,7 +788,7 @@ fn logind_s_and_the_notification_server_s_refusals_are_said() {
     let mut machine = Machine::serving(setup);
     machine
         .journal
-        .awaited("logind did not list its inhibitors, none taken as held");
+        .awaited(&SETTINGSD_INHIBITORS_UNKNOWN, "none taken as held");
     awaited("five notifications", || {
         machine.compositor.asked().len() == 5
     });
@@ -765,28 +798,28 @@ fn logind_s_and_the_notification_server_s_refusals_are_said() {
     );
     machine
         .journal
-        .awaited("logind did not set the panel's level to 555");
-    let refusals = |machine: &Machine| {
-        machine
-            .journal
-            .text()
-            .matches("logind did not set the panel's level to")
-            .count()
-    };
+        .awaited(&SETTINGSD_PANEL_LEVEL_NOT_SET, "level to 555");
+    let refusals = |machine: &Machine| machine.journal.count(&SETTINGSD_PANEL_LEVEL_NOT_SET, "");
     machine.compositor.order(Compositor::Idle(DIM));
     awaited("the dim refused", || refusals(&machine) == 2);
     machine.compositor.order(Compositor::Idle(LOCK));
-    machine.journal.awaited("Lock was refused");
+    machine
+        .journal
+        .awaited(&SETTINGSD_CALL_REFUSED, "Lock was refused");
     machine.compositor.order(Compositor::Idle(WARNING));
-    machine.journal.awaited("Notify was refused");
+    machine
+        .journal
+        .awaited(&SETTINGSD_CALL_REFUSED, "Notify was refused");
     // Whether docked not said: taken as not, and the lid's lock asked.
     machine
         .logind
         .send(manager_changed("LidClosed", true.into()));
     machine
         .journal
-        .awaited("logind did not say whether the machine is docked, taken as not");
-    machine.journal.heard("Lock was refused", 2);
+        .awaited(&SETTINGSD_DOCKED_UNKNOWN, "taken as not");
+    machine
+        .journal
+        .heard(&SETTINGSD_CALL_REFUSED, "Lock was refused", 2);
     machine.compositor.order(Compositor::Resume);
     // The undim refused too; nothing was shown, so nothing is withdrawn.
     awaited("the undim refused", || refusals(&machine) == 3);
@@ -815,9 +848,10 @@ fn a_signal_sent_to_the_daemon_alone_is_no_word_of_logind_s() {
     peer.call(&ping, Timeout::Answer.duration())
         .expect("answered");
     machine.inhibit(&[("sleep", 0)]);
-    machine
-        .journal
-        .awaited("dim, lock, blank, warning and suspend after 150 s, 300 s, 330 s, never, never");
+    machine.journal.awaited(
+        &SETTINGSD_DELAYS_CHANGED,
+        "after 150 s, 300 s, 330 s, never, never",
+    );
     assert_eq!(display(&mut machine), "on");
 }
 
@@ -855,6 +889,7 @@ fn a_call_from_the_power_service_is_passed_over_and_a_message_cut_short_ends_it(
     // Ended in the middle of a message: a failure, not the end between
     // two; after the state, subscribed to again.
     machine.journal.awaited(
+        &SETTINGSD_POWER_SUBSCRIBED_AGAIN,
         "the power service's subscription ended (the peer ended the connection in the middle of a message): subscribed again at once",
     );
     awaited("the second subscription", || {
@@ -973,6 +1008,7 @@ fn an_error_or_a_last_reply_after_a_state_is_subscribed_to_again_the_battery_kep
     let power = machine.power.as_ref().expect("the power service");
     power.order(Power::Raw(answered_an_error()));
     machine.journal.awaited(
+        &SETTINGSD_POWER_SUBSCRIBED_AGAIN,
         "the power service's subscription ended (it answered the error de.ts13.atomos.Power.ProfileNotOffered): subscribed again at once",
     );
     // Kept as last said: the warning stays.
@@ -991,6 +1027,7 @@ fn an_error_or_a_last_reply_after_a_state_is_subscribed_to_again_the_battery_kep
     power.order(Power::State(laptop(false, 15, false)));
     power.order(Power::Raw(replied(laptop(false, 4, false), false)));
     machine.journal.awaited(
+        &SETTINGSD_POWER_SUBSCRIBED_AGAIN,
         "the power service's subscription ended (it ended the subscription): subscribed again at once",
     );
     // Its last state was taken all the same.
@@ -1013,14 +1050,15 @@ fn logind_s_state_is_read_again_where_its_signals_were_let_go_during_a_call() {
     machine.inhibit(&[("idle", UID)]);
     machine
         .journal
-        .awaited("held back by inhibitors: idle true, sleep false");
+        .awaited(&SETTINGSD_INHIBITORS_CHANGED, "idle true, sleep false");
     awaited("nothing asked", || machine.compositor.asked().is_empty());
     // logind answers the step behind a flood past what the daemon keeps,
     // and its announcement that the inhibitor is gone is lost in it.
     machine.lose(Lost::Inhibitors);
     assert_eq!(percent(machine.call(INTERFACE, "StepUp", Vec::new())), 55);
     machine.journal.awaited(
-        "messages on the system bus were let go while a call waited: logind's state read again, and the count starts again",
+        &SETTINGSD_LOGIND_READ_AGAIN,
+        "messages on the system bus were let go while a call waited",
     );
     // Read again, the inhibitors are none: every phase asked anew.
     awaited("everything asked again", || {
@@ -1039,11 +1077,12 @@ fn a_lid_closed_while_its_announcement_was_let_go_locks_the_session_and_counts_a
     // The lid's announcement never reached the daemon; logind's state read
     // again, the lid closed locks the session all the same.
     awaited("the lock", || machine.logind.bodies("Lock").len() == 1);
-    machine.journal.awaited("locking the session");
-    assert!(
-        !machine.journal.text().contains("the lid closed"),
-        "{}",
-        machine.journal.text()
+    machine.journal.awaited(&SETTINGSD_SESSION_LOCKING, "");
+    assert_eq!(
+        machine.journal.count(&SETTINGSD_LID_MOVED, ""),
+        0,
+        "{:?}",
+        machine.journal.said()
     );
     // A wake may have gone unheard too: the count starts again, and the
     // compositor's next absence dims the panel anew.
@@ -1057,9 +1096,7 @@ fn logind_unreadable_after_a_loss_locks_the_session() {
     let mut machine = laptop_serving();
     machine.lose(Lost::Unreadable);
     assert_eq!(percent(machine.call(INTERFACE, "StepUp", Vec::new())), 55);
-    machine
-        .journal
-        .awaited("logind's state could not be read, so the session is locked: ");
+    machine.journal.awaited(&SETTINGSD_LOGIND_UNREAD, "");
     awaited("the lock", || machine.logind.bodies("Lock").len() == 1);
     // The daemon serves on.
     assert_eq!(percent(machine.call(INTERFACE, "StepDown", Vec::new())), 50);
@@ -1112,16 +1149,17 @@ fn a_stranger_saying_what_logind_would_is_not_heard() {
         .call(&ping, Timeout::Answer.duration())
         .expect("answered");
     machine.inhibit(&[("sleep", 0)]);
-    machine
-        .journal
-        .awaited("dim, lock, blank, warning and suspend after 150 s, 300 s, 330 s, never, never");
-    let said = machine.journal.text();
+    machine.journal.awaited(
+        &SETTINGSD_DELAYS_CHANGED,
+        "after 150 s, 300 s, 330 s, never, never",
+    );
+    let said = machine.journal.said();
     for unheard in [
-        "logind's name is held by",
-        "the lid closed",
-        "the machine woke",
+        &SETTINGSD_LOGIND_MOVED,
+        &SETTINGSD_LID_MOVED,
+        &SETTINGSD_MACHINE_WOKE,
     ] {
-        assert!(!said.contains(unheard), "{unheard} in {said}");
+        assert_eq!(said.of(unheard).len(), 0, "{} in {said:?}", unheard.name);
     }
     assert_eq!(machine.logind.bodies("Lock").len(), 0);
     assert_eq!(display(&mut machine), "on");
@@ -1155,9 +1193,13 @@ fn logind_saying_its_name_changed_hands_is_not_heard() {
     machine
         .logind
         .send(manager_changed("LidClosed", true.into()));
-    machine.journal.awaited("the lid closed");
-    let said = machine.journal.text();
-    assert!(!said.contains("logind's name is held by"), "{said}");
+    machine.journal.awaited(&SETTINGSD_LID_MOVED, "closed");
+    assert_eq!(
+        machine.journal.count(&SETTINGSD_LOGIND_MOVED, ""),
+        0,
+        "{}",
+        machine.journal.text()
+    );
 }
 
 #[test]
@@ -1215,9 +1257,9 @@ fn a_lid_said_as_no_boolean_locks_the_session() {
         },
         ..Setup::laptop()
     });
-    machine.journal.awaited(
-        "logind's state could not be read, so the session is locked: logind's LidClosed is no boolean",
-    );
+    machine
+        .journal
+        .awaited(&SETTINGSD_LOGIND_UNREAD, "logind's LidClosed is no boolean");
     assert_eq!(machine.logind.bodies("Lock").len(), 1);
 }
 
@@ -1225,7 +1267,9 @@ fn a_lid_said_as_no_boolean_locks_the_session() {
 fn a_restarted_logind_is_followed_and_read_again() {
     let mut machine = laptop_serving();
     machine.logind.stop();
-    machine.journal.awaited("logind's name is held by nobody");
+    machine
+        .journal
+        .awaited(&SETTINGSD_LOGIND_MOVED, "held by nobody");
     let said = Said {
         logind: machine.logind.state(),
         ..Said::laptop()
@@ -1233,12 +1277,12 @@ fn a_restarted_logind_is_followed_and_read_again() {
     machine.logind = common::logind::logind(&machine.system, &said, &machine.losses);
     machine
         .journal
-        .awaited("logind came back: logind's state read again, and the count starts again");
+        .awaited(&SETTINGSD_LOGIND_READ_AGAIN, "logind came back");
     // What the new logind says is heard: its lid closed locks the session.
     machine
         .logind
         .send(manager_changed("LidClosed", true.into()));
-    machine.journal.awaited("the lid closed");
+    machine.journal.awaited(&SETTINGSD_LID_MOVED, "closed");
     awaited("the lock", || machine.logind.bodies("Lock").len() == 1);
 }
 

@@ -19,7 +19,7 @@ use atomos_dbus::connection::Connection;
 use atomos_dbus::message::Message;
 use atomos_dbus::specified::{BUS, BUS_PATH, INVALID_ARGS, PROPERTIES};
 use atomos_dbus::value::Value;
-use atomos_journal::Priority;
+use atomos_journal::Said;
 use atomos_namespace::ReverseDomainName;
 use atomos_testkit::bus::{Call, Record};
 use atomos_testkit::logind::{
@@ -556,7 +556,7 @@ pub(crate) fn libinput_seat(bus: &Bus) -> Seat {
 }
 
 /// What `session` said once it read what logind said.
-pub(crate) fn said_by_logind<S: Screen>(session: &mut Session<S>) -> Vec<(Priority, String)> {
+pub(crate) fn said_by_logind<S: Screen>(session: &mut Session<S>) -> Vec<Said> {
     let started = Instant::now();
     loop {
         session

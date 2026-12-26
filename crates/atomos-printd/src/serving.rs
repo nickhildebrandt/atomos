@@ -37,7 +37,6 @@ use atomos_cryptography::tls::Uninterrupted;
 use atomos_ipp::message::{self, Message};
 use atomos_journal::Priority;
 use atomos_journal::accepting::Backoff;
-use atomos_journal::message::journal::{ACCEPTING_AGAIN, CONNECTION_NOT_ACCEPTED};
 use atomos_journal::message::printd::{
     PRINT_CONNECTION_TURNED_AWAY, PRINT_REQUEST_FAILED, PRINT_SOCKET_LOST,
 };
@@ -237,17 +236,15 @@ pub fn serve(
         }
         let stream = match listener.accept() {
             Ok((stream, _)) => {
-                if let Some((priority, line)) = backoff.accepted(socket) {
-                    service.journal(|journal| journal.say(priority, &ACCEPTING_AGAIN, line));
+                if let Some((priority, message, line)) = backoff.accepted(socket) {
+                    service.journal(|journal| journal.say(priority, message, line));
                 }
                 stream
             }
             Err(error) => {
                 let (pause, line) = backoff.failed(socket, &error);
-                if let Some((priority, line)) = line {
-                    service.journal(|journal| {
-                        journal.say(priority, &CONNECTION_NOT_ACCEPTED, line);
-                    });
+                if let Some((priority, message, line)) = line {
+                    service.journal(|journal| journal.say(priority, message, line));
                 }
                 #[expect(
                     clippy::disallowed_methods,

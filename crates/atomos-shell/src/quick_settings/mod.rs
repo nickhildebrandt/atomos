@@ -68,9 +68,11 @@ mod imp;
 use std::cell::{Cell, RefCell};
 
 use atomos_desktop_kit::inhibit::{Inhibitor, Reason};
-use atomos_desktop_kit::journal;
 use atomos_gettext::filled;
 use atomos_journal::Priority;
+use atomos_journal::message::shell::{
+    SHELL_KEEP_AWAKE_NOT_HELD, SHELL_NAME_NOT_OWNED, SHELL_QUICK_SETTING_NOT_ANSWERED,
+};
 use atomos_shell_model::quick_settings::{
     self, Action, Availability, Device, Direction, PowerMenu,
 };
@@ -177,14 +179,18 @@ pub fn own_shell_name(bus: &gio::DBusConnection) {
         // another.
         match answer.map(|reply| reply.get::<(u32,)>()) {
             Ok(Some((1 | 4,))) => {}
-            Ok(reply) => journal::say(
+            Ok(reply) => atomos_journal::say(
                 Priority::Warning,
-                &format!("{SHELL} is another's, the shell waits for it ({reply:?})"),
+                &SHELL_NAME_NOT_OWNED,
+                format_args!("{SHELL} is another's, the shell waits for it ({reply:?})"),
             ),
-            Err(error) => journal::failed(
+            Err(error) => atomos_journal::say(
                 Priority::Warning,
-                "the shell's name could not be asked for",
-                &error,
+                &SHELL_NAME_NOT_OWNED,
+                format_args!(
+                    "{SHELL} could not be asked for: {}",
+                    atomos_error::said(&error)
+                ),
             ),
         }
     });
@@ -313,9 +319,10 @@ impl QuickSettings {
         };
         signals.push(named("NameAcquired", Self::ask_state));
         signals.push(named("NameLost", |model, _| {
-            journal::say(
+            atomos_journal::say(
                 Priority::Warning,
-                &format!("the shell lost {SHELL}: Do Not Disturb is not known"),
+                &SHELL_NAME_NOT_OWNED,
+                format_args!("the shell lost {SHELL}: Do Not Disturb is not known"),
             );
             model.forget_do_not_disturb();
         }));
@@ -467,10 +474,13 @@ impl QuickSettings {
                 )
                 .await;
             if let Err(error) = &answer {
-                journal::failed(
+                atomos_journal::say(
                     Priority::Warning,
-                    "the settings daemon did not take the brightness",
-                    error,
+                    &SHELL_QUICK_SETTING_NOT_ANSWERED,
+                    format_args!(
+                        "the settings daemon did not take the brightness: {}",
+                        atomos_error::said(error)
+                    ),
                 );
             }
             let imp = model.imp();
@@ -603,7 +613,11 @@ impl QuickSettings {
                 )
                 .await;
             if let Err(error) = &answer {
-                journal::failed(Priority::Warning, failed, error);
+                atomos_journal::say(
+                    Priority::Warning,
+                    &SHELL_QUICK_SETTING_NOT_ANSWERED,
+                    format_args!("{failed}: {}", atomos_error::said(error)),
+                );
             }
             answered(&model);
             model.shown_again();
@@ -663,10 +677,13 @@ impl QuickSettings {
                 )
                 .await;
             if let Err(error) = &answer {
-                journal::failed(
+                atomos_journal::say(
                     Priority::Warning,
-                    "the notification daemon did not take Do Not Disturb",
-                    error,
+                    &SHELL_QUICK_SETTING_NOT_ANSWERED,
+                    format_args!(
+                        "the notification daemon did not take Do Not Disturb: {}",
+                        atomos_error::said(error)
+                    ),
                 );
             }
             model.answered_do_not_disturb(ticket, on, answer.is_ok());
@@ -705,8 +722,9 @@ impl QuickSettings {
                 .upgrade()
                 .filter(gio::prelude::ApplicationExt::is_registered);
             let Some(application) = registered else {
-                journal::say(
+                atomos_journal::say(
                     Priority::Warning,
+                    &SHELL_KEEP_AWAKE_NOT_HELD,
                     "keeping awake was asked with no registered application to hold it in: \
                      nothing is held",
                 );
@@ -761,8 +779,9 @@ impl QuickSettings {
 
     /// Calls `call` -- name, object, interface, method -- on `bus` with
     /// `arguments`, starting nothing: `answered` takes the reply; a failure
-    /// is said to the journal as `failed`. The answer is a function, not a
-    /// closure holding anything: one function asks every call.
+    /// is said to the journal as `failed`, with its cause. The answer is a
+    /// function, not a closure holding anything: one function asks every
+    /// call.
     fn asked(
         &self,
         bus: &gio::DBusConnection,
@@ -790,7 +809,11 @@ impl QuickSettings {
                 .await;
             match answer {
                 Ok(reply) => answered(&model, &reply),
-                Err(error) => journal::failed(Priority::Warning, failed, &error),
+                Err(error) => atomos_journal::say(
+                    Priority::Warning,
+                    &SHELL_QUICK_SETTING_NOT_ANSWERED,
+                    format_args!("{failed}: {}", atomos_error::said(&error)),
+                ),
             }
         });
     }

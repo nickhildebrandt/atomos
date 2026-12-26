@@ -29,6 +29,7 @@ use atomos_compositor::session::{Screen, Seat, Session};
 use atomos_compositor::shell::HandedRole;
 use atomos_display_scale::Scale;
 use atomos_journal::Priority;
+use atomos_journal::message::Message;
 use atomos_testkit::timeout::Timeout;
 use atomos_wayland::compositor::COMPOSITOR_VERSION;
 use atomos_wayland::geometry::{Logical, Point, Rectangle, Size};
@@ -539,24 +540,29 @@ impl<S: Screen> World<S> {
         self.pumped_until(|world| done(&world.told), what);
     }
 
-    /// The lines the session said, pumping and resting until one of them
-    /// is `wanted`; panics after the harness's patience, naming `what`.
+    /// The entries the session said, as [`super::named`] gives them,
+    /// pumping and resting until one of them is an instance of `wanted`
+    /// whose text starts with `opening`; panics after the harness's
+    /// patience, naming them.
     pub(crate) fn said_until(
         &mut self,
-        wanted: impl Fn(&str) -> bool,
-        what: &str,
-    ) -> Vec<(Priority, String)> {
+        wanted: &Message,
+        opening: &str,
+    ) -> Vec<(Priority, &'static str, String)> {
         let mut said = Vec::new();
         let started = Instant::now();
         while !said
             .iter()
-            .any(|(_, line): &(Priority, String)| wanted(line))
+            .any(|(_, message, line): &(Priority, &str, String)| {
+                *message == wanted.name && line.starts_with(opening)
+            })
         {
             self.pump();
-            said.extend(self.session.take_said());
+            said.extend(super::named(self.session.take_said()));
             assert!(
                 started.elapsed() < Timeout::Answer.duration(),
-                "never said {what}: {said:?}"
+                "never said {} as {opening:?}: {said:?}",
+                wanted.name
             );
             self.rest();
         }

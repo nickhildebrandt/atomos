@@ -15,6 +15,9 @@ use std::time::{Duration, Instant};
 use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::specified::{INTROSPECTABLE, PEER, PROPERTIES};
 use atomos_dbus::value::Value;
+use atomos_journal::message::settingsd::{
+    SETTINGSD_SOUND_SERVER_REACHED, SETTINGSD_SOUND_SERVER_UNREACHED, SETTINGSD_SOUND_SESSION_ENDED,
+};
 use atomos_namespace::ReverseDomainName;
 use atomos_pulseaudio::{Defaults, Device, Direction, NORM, Recording, Request};
 use atomos_settingsd::interface::NAME;
@@ -1161,7 +1164,9 @@ fn without_a_server_nothing_is_known_and_a_change_is_refused_until_it_comes() {
         sound: Sounding::Absent,
         ..Setup::laptop()
     });
-    machine.journal.awaited("the sound server at ");
+    machine
+        .journal
+        .awaited(&SETTINGSD_SOUND_SERVER_UNREACHED, "the sound server at ");
     assert_eq!(volume(&mut machine, "OutputVolume"), -1);
     assert_eq!(
         property(&mut machine, "Outputs")
@@ -1194,7 +1199,7 @@ fn a_server_that_ends_the_session_is_reached_again_at_once() {
     // count of clients.
     let mut machine = sounding(Graph::laptop());
     server(&machine).end();
-    machine.journal.awaited("the sound server's session ended");
+    machine.journal.awaited(&SETTINGSD_SOUND_SESSION_ENDED, "");
     awaited("a second client", || {
         *server(&machine).clients.lock().expect("clients") == 2
     });
@@ -1240,7 +1245,10 @@ fn a_server_that_never_stops_sending_holds_back_none_of_the_daemon_s_work() {
         sound: Sounding::Played(flooding),
         ..Setup::laptop()
     });
-    machine.journal.awaited("speaking to the sound server");
+    machine.journal.awaited(
+        &SETTINGSD_SOUND_SERVER_REACHED,
+        "speaking to the sound server",
+    );
     for _ in 0..3 {
         assert!(
             (-1..=100).contains(&volume(&mut machine, "OutputVolume")),
@@ -1337,7 +1345,10 @@ fn a_socket_full_closed_or_reset_ends_the_session() {
     // sent (review finding 4 of the volume's fix round).
     let refused = loop {
         assert!(
-            !journal.text().contains("bytes waited for the sound server"),
+            journal.count(
+                &SETTINGSD_SOUND_SESSION_ENDED,
+                "bytes waited for the sound server"
+            ) == 0,
             "a change taken as sent, though sending it ended the session"
         );
         if let Err(refusal) = ask(&mut connection, &mut journal) {
@@ -1346,7 +1357,10 @@ fn a_socket_full_closed_or_reset_ends_the_session() {
     };
     assert_eq!(refused, Refusal::NoServer);
     assert!(
-        journal.text().contains("bytes waited for the sound server"),
+        journal.count(
+            &SETTINGSD_SOUND_SESSION_ENDED,
+            "bytes waited for the sound server"
+        ) > 0,
         "{}",
         journal.text()
     );
@@ -1357,7 +1371,11 @@ fn a_socket_full_closed_or_reset_ends_the_session() {
     played.end();
     awaited("the server gone", || hung_up(&connection));
     connection.serve(Instant::now(), &mut journal);
-    assert!(journal.text().contains("Broken pipe"), "{}", journal.text());
+    assert!(
+        journal.count(&SETTINGSD_SOUND_SESSION_ENDED, "Broken pipe") > 0,
+        "{}",
+        journal.text()
+    );
     // The next, written to and gone without reading it: reset.
     served_until_it(
         &mut connection,
@@ -1377,7 +1395,7 @@ fn a_socket_full_closed_or_reset_ends_the_session() {
     awaited("the server gone", || hung_up(&connection));
     connection.serve(Instant::now(), &mut journal);
     assert!(
-        journal.text().contains("Connection reset by peer"),
+        journal.count(&SETTINGSD_SOUND_SESSION_ENDED, "Connection reset by peer") > 0,
         "{}",
         journal.text()
     );
@@ -1438,7 +1456,10 @@ fn a_server_that_hangs_garbles_or_refuses_is_left_and_tried_again() {
         sound: Sounding::Played(denied),
         ..Setup::laptop()
     });
-    machine.journal.awaited("the sound server answered error 1");
+    machine.journal.awaited(
+        &SETTINGSD_SOUND_SESSION_ENDED,
+        "the sound server answered error 1",
+    );
     awaited("tried again", || {
         *server(&machine).clients.lock().expect("clients") >= 2
     });
@@ -1456,7 +1477,10 @@ fn the_daemon_idle_with_the_sound_followed_wakes_for_its_watchdog_alone() {
         watchdog: Some(beat * 2),
         ..Setup::laptop()
     });
-    machine.journal.awaited("speaking to the sound server");
+    machine.journal.awaited(
+        &SETTINGSD_SOUND_SERVER_REACHED,
+        "speaking to the sound server",
+    );
     let told = || machine.told.lock().expect("told").len();
     // Settled: the reading done, a beat past it.
     let first = told();

@@ -29,6 +29,10 @@ use std::rc::Rc;
 use std::task::{Poll, Waker};
 
 use atomos_journal::Priority;
+use atomos_journal::message::Message;
+use atomos_journal::message::polkit_agent::{
+    POLKIT_AGENT_CONVERSATION_ENDED, POLKIT_AGENT_HELPER_UNREACHED,
+};
 use atomos_polkit_agent_model::accounts::Identity;
 use atomos_polkit_agent_model::conversation::{Conversation, Effect, Event, Outcome};
 use atomos_polkit_agent_model::request::Request;
@@ -39,23 +43,11 @@ use crate::dialog::{Dialog, Handlers};
 use crate::helper;
 use crate::messages::{line, translated};
 
-/// Where the agent says what happened: the process's journal on a machine
-/// ([`atomos_journal::Process`]), a test's own in a test; one, shared by the
-/// agent and each of its authentications.
+/// Where the agent says what happened, each entry an instance of a message
+/// of the journal's catalogue (§5d rule 27, decision 0256): the process's
+/// journal on a machine ([`atomos_journal::Process`]), a test's own in a
+/// test; one, shared by the agent and each of its authentications.
 pub type Journal = Rc<RefCell<dyn atomos_journal::Journal>>;
-
-/// Says `text` at `priority` in `journal`, from the line that calls it
-/// (§5d rule 27, decision 0256).
-#[track_caller]
-#[expect(
-    clippy::disallowed_methods,
-    reason = "free text of a program not yet converted to the journal's catalogue: a debt of ci/journal-unidentified.tsv (CONTRIBUTING.md §5d rule 27)"
-)]
-pub fn say(journal: &Journal, priority: Priority, text: &str) {
-    journal
-        .borrow_mut()
-        .record(&atomos_journal::entry::Entry::unidentified(priority, text));
-}
 
 /// One authentication.
 #[derive(Clone)]
@@ -215,6 +207,7 @@ impl Inner {
                 Err(error) => {
                     inner.said(
                         Priority::Warning,
+                        &POLKIT_AGENT_HELPER_UNREACHED,
                         "the authentication helper could not be asked",
                         &error,
                     );
@@ -230,6 +223,7 @@ impl Inner {
             |lost| {
                 self.said(
                     Priority::Notice,
+                    &POLKIT_AGENT_CONVERSATION_ENDED,
                     "the authentication helper's conversation ended",
                     &lost,
                 );
@@ -253,13 +247,20 @@ impl Inner {
         }
     }
 
-    /// Says to the journal what failed, and why.
+    /// Says to the journal, as an instance of `message`, what failed for
+    /// the request's action, and why.
     #[track_caller]
-    fn said(&self, priority: Priority, what: &str, error: &dyn std::error::Error) {
-        say(
-            &self.journal,
+    fn said(
+        &self,
+        priority: Priority,
+        message: &'static Message,
+        what: &str,
+        error: &dyn std::error::Error,
+    ) {
+        self.journal.borrow_mut().say(
             priority,
-            &format!(
+            message,
+            format_args!(
                 "{what} ({}): {}",
                 self.request.action,
                 atomos_error::said(error)
@@ -329,6 +330,7 @@ impl Inner {
             if let (Err(error), Some(inner)) = (written, weak.upgrade()) {
                 inner.said(
                     Priority::Warning,
+                    &POLKIT_AGENT_HELPER_UNREACHED,
                     "the answer could not be given to the authentication helper",
                     &error,
                 );

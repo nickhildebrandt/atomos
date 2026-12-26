@@ -37,7 +37,7 @@
 //!   state a lock client's death leaves, which a new lock client's lock may
 //!   unlock.
 
-use atomos_journal::Priority;
+use atomos_journal::Said;
 use atomos_wayland::session_lock::{
     LockSurface, SessionLockHandler, SessionLockState, SessionLocker,
 };
@@ -75,7 +75,7 @@ impl Lock {
     }
 
     /// The lines said since the last call, taken.
-    pub(super) fn take_said(&mut self) -> Vec<(Priority, String)> {
+    pub(super) fn take_said(&mut self) -> Vec<Said> {
         self.record.take_said()
     }
 }

@@ -15,6 +15,7 @@ use std::os::unix::net::UnixStream;
 
 use atomos_compositor::questions::{INTERFACE, LIMIT};
 use atomos_journal::Priority;
+use atomos_journal::message::compositor::COMPOSITOR_QUESTION_REFUSED;
 use atomos_syscall::process::{Resource, Rlimit, getrlimit, setrlimit};
 use atomos_varlink::connection::{Connection, Descriptors, Filled};
 use atomos_varlink::message::{Message, Reply};
@@ -93,6 +94,7 @@ fn a_question_whose_end_cannot_be_received_is_refused_alone() {
         world.session.take_said(),
         [(
             Priority::Warning,
+            &COMPOSITOR_QUESTION_REFUSED,
             "refused a connection of the question q1: its end could not be received, the \
              compositor can open no more descriptors"
                 .to_owned()

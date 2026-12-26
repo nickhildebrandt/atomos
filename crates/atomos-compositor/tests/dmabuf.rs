@@ -21,6 +21,7 @@ use std::os::unix::fs::FileExt as _;
 
 use atomos_compositor::session::Session;
 use atomos_journal::Priority;
+use atomos_journal::message::compositor::{COMPOSITOR_BUFFER_REFUSED, COMPOSITOR_DMABUF_SERVED};
 use atomos_syscall::fs::{MemfdFlags, SealFlags};
 use atomos_wayland_protocols::linux_dmabuf::client::zwp_linux_buffer_params_v1::{
     self, Flags, ZwpLinuxBufferParamsV1,
@@ -156,8 +157,12 @@ fn paint(pages: &File, pixel: u32) {
 fn served() -> (World, EventQueue<Shared>, Shared, ZwpLinuxDmabufV1) {
     let (screen, clock) = stepped_headless(WIDTH, HEIGHT, 60_000);
     let mut session = Session::new(screen, us(), None).expect("a session");
-    let (priority, line) = session.serve_dmabuf();
-    assert_eq!(priority, Priority::Info, "{line}");
+    let (priority, message, line) = session.serve_dmabuf();
+    assert_eq!(
+        (priority, message.name),
+        (Priority::Info, COMPOSITOR_DMABUF_SERVED.name),
+        "{line}"
+    );
     assert!(
         line.starts_with("DMA-BUF buffers are served (zwp_linux_dmabuf_v1 version 3): ")
             && line
@@ -300,10 +305,11 @@ fn a_refused_buffer_fails_and_is_said_once_of_each_client() {
         }
         world.pump();
     });
-    let said = world.session.take_said();
+    let said = common::named(world.session.take_said());
     let refused = |row: &str| {
         (
             Priority::Warning,
+            COMPOSITOR_BUFFER_REFUSED.name,
             format!(
                 "a client's DMA-BUF buffer was refused: plane 0's stride of {row} bytes is shorter than its row of 128"
             ),
@@ -496,11 +502,12 @@ fn a_buffer_destroyed_before_a_frame_showed_it_is_said_and_the_window_stays() {
     // Nothing of it shown, nobody sees it: its callback waits.
     assert_eq!(world.session.desktop().unexposed_callbacks(), 1);
     pump(&mut world, &mut queue, &mut shared);
-    let said = world.session.take_said();
+    let said = common::named(world.session.take_said());
     assert_eq!(
         said,
         [(
             Priority::Warning,
+            COMPOSITOR_BUFFER_REFUSED.name,
             String::from(
                 "a surface's buffer was not shown: its client destroyed it before it was shown"
             )

@@ -35,7 +35,12 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use atomos_clocks_interface::interface::{self, Call};
-use atomos_journal::Priority;
+use atomos_error::said;
+use atomos_journal::message::clocks_alarms::{
+    ALARMS_ACTION_NOT_CARRIED_OUT, ALARMS_BUS_NOT_TOLD, ALARMS_CLOCKS_NOT_OPENED,
+    ALARMS_CLOCKS_OPENED, ALARMS_SERVICE_NOT_STARTED,
+};
+use atomos_journal::{Journal, Priority};
 use atomos_shell_interface::interface::Interface;
 use atomos_shell_interface::serving::Served;
 use gio::prelude::*;
@@ -44,8 +49,8 @@ use glib::subclass::prelude::*;
 use crate::bell::{Bell, Sink};
 use crate::clocks::Clocks;
 use crate::engine::{self, Engine, Outside};
+use crate::live;
 use crate::wake::Waker;
-use crate::{journal, live};
 
 /// The name a notification server owns on the session bus (the freedesktop
 /// Desktop Notifications Specification).
@@ -123,7 +128,11 @@ impl Service {
         ) {
             Ok(engine) => engine,
             Err(error) => {
-                journal::failed(Priority::Error, "the service could not start", &error);
+                atomos_journal::say(
+                    Priority::Error,
+                    &ALARMS_SERVICE_NOT_STARTED,
+                    format_args!("the service could not start: {}", said(&error)),
+                );
                 imp.failed.set(true);
                 self.quit();
                 return;
@@ -147,11 +156,12 @@ impl Service {
                     return;
                 };
                 if let Err((_, why)) = service.called(call(id.to_owned())) {
-                    journal::say(
+                    atomos_journal::say(
                         Priority::Warning,
-                        &format!(
-                            "a button of a notification or a live item could not be carried \
-                             out: {why}"
+                        &ALARMS_ACTION_NOT_CARRIED_OUT,
+                        format_args!(
+                            "a button of a notification or a live item, {name} for {id}, \
+                             could not be carried out: {why}"
                         ),
                     );
                 }
@@ -203,9 +213,9 @@ impl Service {
     /// engine has started and the items are served.
     fn lived(&self) {
         if let (Some(engine), Some(served)) = (self.engine(), self.imp().live.borrow().as_ref()) {
-            journal::failed_if(
-                served.set(live::items(&engine.schedule())).map(drop),
-                Priority::Warning,
+            told(
+                &mut atomos_journal::Process,
+                served.set(live::items(&engine.schedule())),
                 "the live items could not be said",
             );
         }
@@ -299,7 +309,8 @@ impl Outside for Reached {
             return;
         };
         let parameters = glib::Variant::tuple_from_iter([alarms.clone(), timers.clone()]);
-        journal::failed_if(
+        told(
+            &mut atomos_journal::Process,
             connection.emit_signal(
                 None,
                 interface::PATH,
@@ -307,7 +318,6 @@ impl Outside for Reached {
                 interface::CHANGED,
                 Some(&parameters),
             ),
-            Priority::Warning,
             "the change could not be said",
         );
     }
@@ -324,11 +334,12 @@ impl Outside for Reached {
 /// do not run -- for the ringing alarm, which their window shows on its
 /// ringing page; said to the journal either way.
 fn clocks_opened(connection: &gio::DBusConnection) {
-    journal::say(
+    atomos_journal::say(
         Priority::Info,
-        &format!(
-            "no notification server answers for {NOTIFICATIONS}: the Clocks are opened for \
-             the ringing alarm"
+        &ALARMS_CLOCKS_OPENED,
+        format_args!(
+            "no notification server answers for {NOTIFICATIONS}: the Clocks are opened for the \
+             ringing alarm"
         ),
     );
     // As every launcher asks an app (decision 0239), with no token: no
@@ -342,10 +353,77 @@ fn clocks_opened(connection: &gio::DBusConnection) {
             None,
         )
         .await;
-        journal::failed_if(
-            answer,
-            Priority::Warning,
-            "the Clocks could not be opened for the ringing alarm",
-        );
+        unopened(&mut atomos_journal::Process, answer);
     });
+}
+
+/// Says in `journal` that the session bus was not told a change, after
+/// `what`, where `result` is a failure: one the service only reports,
+/// which no test makes on a working bus.
+#[track_caller]
+fn told<T, E: std::error::Error>(journal: &mut dyn Journal, result: Result<T, E>, what: &str) {
+    if let Err(error) = result {
+        journal.say(
+            Priority::Warning,
+            &ALARMS_BUS_NOT_TOLD,
+            format_args!("{what}: {}", said(&error)),
+        );
+    }
+}
+
+/// Says in `journal` that the Clocks could not be opened for the ringing
+/// alarm, where `answer` is a failure.
+fn unopened(journal: &mut dyn Journal, answer: Result<(), glib::Error>) {
+    if let Err(error) = answer {
+        journal.say(
+            Priority::Warning,
+            &ALARMS_CLOCKS_NOT_OPENED,
+            format_args!(
+                "the Clocks could not be opened for the ringing alarm: {}",
+                said(&error)
+            ),
+        );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use atomos_journal::Recording;
+    use atomos_journal::message::clocks_alarms::{ALARMS_BUS_NOT_TOLD, ALARMS_CLOCKS_NOT_OPENED};
+
+    use super::{told, unopened};
+
+    /// Equivalence: what the bus was told says nothing; what it was not
+    /// told is said with what it was and why, as an instance of its
+    /// message.
+    #[test]
+    fn what_the_bus_was_not_told_is_said() {
+        let mut journal = Recording::default();
+        told(
+            &mut journal,
+            Ok::<bool, glib::Error>(true),
+            "the live items",
+        );
+        assert_eq!(journal.said(), Vec::<&str>::new());
+        let closed = glib::Error::new(gio::IOErrorEnum::Closed, "The connection is closed");
+        told(&mut journal, Err::<(), _>(closed), "the live items");
+        assert_eq!(journal.said(), [ALARMS_BUS_NOT_TOLD.name]);
+        let text = &journal.entries[0].text;
+        assert!(text.starts_with("the live items"), "{text}");
+        assert!(text.ends_with("The connection is closed"), "{text}");
+    }
+
+    /// Equivalence: the Clocks opened say nothing more; the Clocks not
+    /// opened are said with why.
+    #[test]
+    fn clocks_not_opened_for_the_ringing_alarm_are_said() {
+        let mut journal = Recording::default();
+        unopened(&mut journal, Ok(()));
+        assert_eq!(journal.said(), Vec::<&str>::new());
+        let unknown = glib::Error::new(gio::DBusError::ServiceUnknown, "no Clocks");
+        unopened(&mut journal, Err(unknown));
+        assert_eq!(journal.said(), [ALARMS_CLOCKS_NOT_OPENED.name]);
+        let text = &journal.entries[0].text;
+        assert!(text.ends_with("no Clocks"), "{text}");
+    }
 }

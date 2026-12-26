@@ -15,6 +15,13 @@
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use atomos_journal::message::Message;
+use atomos_journal::message::camera::CAMERA_WINDOW_STATE;
+use atomos_journal::message::compositor::{
+    COMPOSITOR_CLIENT_NOT_RESPONDING, COMPOSITOR_CLIENT_RESPONDING, COMPOSITOR_CONTENT_CONCEALED,
+    COMPOSITOR_HANDOVER_FRAME_LEFT, COMPOSITOR_HANDOVER_FRAME_NOT_LEFT, COMPOSITOR_SERVING,
+    COMPOSITOR_STARTS_LOCKED, COMPOSITOR_STARTS_UNLOCKED,
+};
 use atomos_palette::BACKGROUND;
 use atomos_qemu::machine;
 use atomos_testkit::qemu::{
@@ -28,11 +35,13 @@ use super::booted::tail;
 use super::building::{
     built_with_its_desktop, enrolled_firmware, its_raw_disk, signing_keys, started_from,
 };
+use super::compositor::{self, CompositorEntry};
 use super::desktop_memory::{KernelFiles, readout};
 use super::desktop_mode_set::{
     VBE_WRITES, black_allowed, black_at_the_mode_set, shown_after_the_mode_set,
 };
 use super::desktop_overview::{course, watched};
+use super::desktop_served::{SERVING, serves_the_screen};
 use super::kept::with_ssh_forwarded;
 use super::login::{BOUNDED_CONFIGURATION, EXAMPLE_KEY, SLEEPS, logged_in, logged_in_as};
 use super::memory_budgets;
@@ -468,73 +477,6 @@ pub(crate) fn first_screen_that(
 /// where its two rows are with the bar's room taken.
 const MEASURED: &[(&str, [usize; 4])] = &[("atomos-system-monitor", [750, 130, 1040, 176])];
 
-/// What the compositor says once it serves, on the machine's screen.
-pub(crate) const SERVING: &str = "serving wayland-1 on Virtual-1, 1280x800";
-
-/// What the compositor says of DMA-BUF buffers before it serves.
-const DMABUF_SERVED: &str = "DMA-BUF buffers are";
-
-/// The compositor's line of DMA-BUF buffers, as the console shows it: what
-/// it serves clients' buffers of, and on which device.
-pub(crate) fn dmabuf_line(said: &str) -> String {
-    let line = said
-        .lines()
-        .find_map(|line| line.split_once(DMABUF_SERVED))
-        .map_or_else(
-            || {
-                panic!(
-                    "the compositor said nothing of DMA-BUF buffers\n{}",
-                    tail(said)
-                )
-            },
-            |(_, rest)| format!("{DMABUF_SERVED}{rest}"),
-        );
-    println!("the compositor said: {line}");
-    line
-}
-
-/// What the compositor says at the first frame shown on the machine's
-/// screen where it reads the fences of the frames' buffers (roadmap
-/// M22.241): the time a frame's drawing ended, which its frame clock counts.
-const TIMED_BY_FENCES: &str = "the frames of Virtual-1 are timed by the fences of their buffers";
-
-/// Holds that the compositor said its frames on the machine's screen are
-/// timed by the fences of their buffers, as the console `said` shows: each
-/// frame's buffer handed over its writers' fences at its commit, and its
-/// flip read when they signalled -- on bochs-drm, whose buffers the
-/// processor draws, the kernel's stub fence, signalled before the commit.
-pub(crate) fn timed_by_fences(said: &str) {
-    let line = said
-        .lines()
-        .find(|line| line.contains(TIMED_BY_FENCES))
-        .unwrap_or_else(|| {
-            panic!(
-                "the compositor did not say its frames are timed by their buffers' fences\n{}",
-                tail(said)
-            )
-        });
-    println!("{line}");
-}
-
-/// Waits until the compositor says it serves on the machine's screen, and
-/// answers when it said so, by the kernel's clock: the time from the
-/// kernel's start to the desktop's, as the journal stamps the line on the
-/// console. That time is what a person waits, measured on a quiet machine
-/// reserved for it (measurement 0208), never held to a bound on a machine
-/// the test shares (CONTRIBUTING.md §5d rule 45): the wait ends only a boot
-/// that hangs, at its liveness bound, `Timeout::Boot`, saying the guest's
-/// whole journal as its console carried it.
-pub(crate) fn served(machine: Watched<'_>) -> Duration {
-    atomos_testkit::timed::reached(|| machine.said(), SERVING, Timeout::Boot).unwrap_or_else(
-        |unreached| {
-            panic!(
-                "the compositor never served on the screen: {}",
-                atomos_error::said(&*unreached)
-            )
-        },
-    )
-}
-
 /// What a measurement's `times` say, in the statistics every measure is
 /// said in (`atomos_statistics`, decision 0343): how many `counted` --
 /// boots, runs --, the least, the median and the 90th percentile -- each
@@ -579,62 +521,6 @@ pub(crate) fn spread(times: &[Duration], counted: &str) -> String {
     )
 }
 
-/// Waits, once the compositor serves -- `served`, by the kernel's clock
-/// ([`served`]) -- until the first app's window is on the screen, and
-/// answers how long after power-on, `powered_on`, that was: the
-/// compositor's background shown -- so the compositor draws, and the
-/// firmware's and the kernel's consoles are gone -- and something other
-/// than it over a twentieth of the screen at least, an app's window, as the
-/// session starts every app of the kit once the compositor serves. Read
-/// from the screen every quarter of a second, and only from then, so that
-/// no picture taken slows the start the time it served by measures; as the
-/// kiosk's program's first frame is read from its journal line. The
-/// comparison of the two images' power-on times in the kiosk module's page.
-///
-/// The wait is a liveness bound, a boot's category of patience (§5d rule
-/// 35) and never a bound on how long the boot took, which is measured
-/// apart (rule 45): the kernel's time at the compositor's line and the
-/// host's since, past which a boot that hangs fails with its slowest
-/// stretch and the load it met.
-pub(crate) fn first_app_frame(
-    machine: Watched<'_>,
-    powered_on: Instant,
-    served: Duration,
-) -> Duration {
-    let since = Instant::now();
-    loop {
-        let picture = machine
-            .screen()
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        let background = picture.share_of(BACKGROUND, 2);
-        if (0.05..0.95).contains(&background) {
-            return powered_on.elapsed();
-        }
-        let waited = served.saturating_add(since.elapsed());
-        let patience = Timeout::Boot.duration();
-        if waited >= patience {
-            let stretch = atomos_testkit::timed::slowest(&plain(&machine.said()), waited)
-                .map_or_else(
-                    || "no two lines of its console stamped by then".to_owned(),
-                    |stretch| stretch.to_string(),
-                );
-            panic!(
-                "no app's window was shown {waited:?} after the kernel started, past a \
-                 boot's patience of {patience:?}, the screen mostly {:?}\n\
-                 its slowest stretch by then: {stretch}\n\
-                 the load it met: {}",
-                picture.commonest(),
-                atomos_testkit::contention::Contention::now()
-            );
-        }
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the screen read every 250 ms until the app's first frame; the event it should wait on instead: the compositor's line of the app's first frame, watched on the serial console as said_times waits"
-        )]
-        std::thread::sleep(Duration::from_millis(250));
-    }
-}
-
 /// What the compositor says when it reads the firmware's logo for its
 /// handover frame (decision 0269), before the place it was drawn at.
 const LOGO_READ: &str = "the firmware's logo, ";
@@ -657,6 +543,12 @@ const REVEALED_AT_THE_DEADLINE: &str = "no client drew within 3000 ms of the fir
 /// What the compositor says once the reveal ended, before how long it
 /// took and in how many frames: "... over 200 ms in 13 frames".
 pub(crate) const PASSAGE: &str = "the content was revealed over ";
+
+/// How the compositor's entry of a passage that ended
+/// ([`COMPOSITOR_CONTENT_REVEALED`](atomos_journal::message::compositor::COMPOSITOR_CONTENT_REVEALED),
+/// [`COMPOSITOR_CONTENT_CONCEALED`]) names its time and frames, after it:
+/// "... over 200 ms in 13 frames".
+pub(crate) const OVER: &str = " over ";
 
 /// Whether `said` holds the compositor's word that it reveals the session:
 /// its client drew, or it awaits none -- or its client never drew, which
@@ -1157,18 +1049,18 @@ const USER_HZ: f64 = 100.0;
 
 /// What the compositor that serves now costs on the reference VM, from
 /// what the machine says of it (decision 0269, measurement 0187): the time
-/// from its process's start to its first frame -- its serving line, said
-/// once its first frame was drawn and flipped, by the kernel's clock, found
-/// on `machine`'s console by the process's own ID, as a compositor before
-/// it, stopped as a claim at boot stopped the workload, said its own --,
-/// which holds its EGL display's and context's creation, its renderer's
-/// shaders and the logo's read, not told apart; and its proportional set
-/// size once the session is revealed, read from `/proc` by root, whose key
-/// the build made (`root`): the compositor is undumpable, so its
-/// `/proc/<pid>` is closed to `ada`'s other processes
-/// (`atomos_compositor::lock_record`). Said for the record, and held to be
-/// there.
-pub(crate) fn the_compositor_s_cost(machine: &Machine, port: u16, root: &Path) {
+/// from its process's start to its first frame -- its entry that it serves
+/// on the screen ([`serves_the_screen`]), said once its first frame was
+/// drawn and flipped, stamped by the clock since the boot, picked by the
+/// process's own ID, as a compositor before it, stopped as a claim at boot
+/// stopped the workload, said its own --, which holds its EGL display's and
+/// context's creation, its renderer's shaders and the logo's read, not told
+/// apart; and its proportional set size once the session is revealed, read
+/// from `/proc` by root through `port`, whose key the build made (`root`):
+/// the compositor is undumpable, so its `/proc/<pid>` is closed to `ada`'s
+/// other processes (`atomos_compositor::lock_record`). Said for the record,
+/// and held to be there.
+pub(crate) fn the_compositor_s_cost(port: u16, root: &Path) {
     let (ran, read) = logged_in_as(
         "root",
         port,
@@ -1198,17 +1090,26 @@ pub(crate) fn the_compositor_s_cost(machine: &Machine, port: u16, root: &Path) {
         })
         .unwrap_or_else(|| panic!("no Pss in {read:?}"));
     // `/proc/<pid>/stat` begins with the process's ID.
-    let process = read.split_whitespace().next().map_or_else(
-        || panic!("no process ID in {read:?}"),
-        |pid| format!("atomos-compositor[{pid}]: "),
-    );
-    let said = plain(&machine.said());
-    let serving = said
-        .lines()
-        .find(|line| line.contains(&process) && line.contains(SERVING))
-        .unwrap_or_else(|| panic!("{process}never said {SERVING:?}\n{}", tail(&said)));
-    let served = atomos_testkit::timed::kernel_time(serving)
-        .unwrap_or_else(|| panic!("no kernel's time on {serving:?}"));
+    let process = read
+        .split_whitespace()
+        .next()
+        .unwrap_or_else(|| panic!("no process ID in {read:?}"));
+    let serving: Vec<CompositorEntry> =
+        compositor::read_by_root(port, root, &[&COMPOSITOR_SERVING])
+            .unwrap_or_else(|| panic!("the compositor's journal could not be read"))
+            .into_iter()
+            .filter(serves_the_screen)
+            .collect();
+    let this = serving
+        .iter()
+        .find(|entry| entry.pid == process)
+        .unwrap_or_else(|| {
+            panic!(
+                "the compositor of process {process} never said it serves on the screen\n{}",
+                compositor::Listing(&serving)
+            )
+        });
+    let served = this.at().unwrap_or_else(|| panic!("no time of {this:?}"));
     assert!(
         served > started,
         "served at {served:?}, started at {started:?}"
@@ -1217,18 +1118,18 @@ pub(crate) fn the_compositor_s_cost(machine: &Machine, port: u16, root: &Path) {
         "the compositor ({}): started {started:?} after the kernel, its first frame {:?} later \
          (EGL's display and context within it), {pss} KiB proportional set size once the \
          session is revealed",
-        which_start(&said, serving),
+        which_start(&serving, this),
         served.saturating_sub(started)
     );
 }
 
-/// Which start of the session's compositor `serving`, its serving line in
-/// what the machine `said`, is: the boot's first, cold, as measurement 0187
-/// records it, or one started again as a claim at boot stopped the
-/// workload, whose libraries and caches the first left warm -- a smaller
-/// figure, not the same quantity.
-fn which_start(said: &str, serving: &str) -> &'static str {
-    if said.lines().find(|line| line.contains(SERVING)) == Some(serving) {
+/// Which start of the session's compositor `this`, its entry that it
+/// serves on the screen among the boot's `serving`, is: the boot's first,
+/// cold, as measurement 0187 records it, or one started again as a claim
+/// at boot stopped the workload, whose libraries and caches the first left
+/// warm -- a smaller figure, not the same quantity.
+fn which_start(serving: &[CompositorEntry], this: &CompositorEntry) -> &'static str {
+    if serving.first() == Some(this) {
         "the boot's first, cold, as measurement 0187 records it"
     } else {
         "started again as a claim at boot stopped the workload: warm, not measurement 0187's \
@@ -1236,16 +1137,20 @@ fn which_start(said: &str, serving: &str) -> &'static str {
     }
 }
 
-/// What the compositor says once its content was concealed, before how
-/// long it took and in how many frames.
-const CONCEALED: &str = "the content was concealed over ";
+/// The compositor's messages of how it gave the screen up as it stopped
+/// (decision 0269): its content concealed, before how long it took and in
+/// how many frames; the handover frame left on the screen; or the kernel's
+/// refusal to leave it there.
+const GIVEN_UP: [&Message; 3] = [
+    &COMPOSITOR_CONTENT_CONCEALED,
+    &COMPOSITOR_HANDOVER_FRAME_LEFT,
+    &COMPOSITOR_HANDOVER_FRAME_NOT_LEFT,
+];
 
-/// What the compositor says once it left the handover frame on the screen
-/// as it stopped (decision 0269).
-const LEFT: &str = "the handover frame is left on the screen for its next holder";
-
-/// What it says where the kernel refused to leave it there.
-const NOT_LEFT: &str = "cannot leave the handover frame on the screen";
+/// How many of `entries` are instances of `message`.
+fn instances_of(entries: &[CompositorEntry], message: &Message) -> usize {
+    compositor::of(entries, message).len()
+}
 
 /// A session's compositor stopped while its session is in front -- `ada`,
 /// whose process it is, sends it `SIGTERM` -- gives the screen up through
@@ -1258,62 +1163,49 @@ const NOT_LEFT: &str = "cannot leave the handover frame on the screen";
 pub(crate) fn a_stopped_session_leaves_its_handover_frame(
     machine: &Machine,
     port: u16,
-    key: &Path,
+    (key, root): (&Path, &Path),
 ) {
-    let from = console_end(machine);
+    let before = compositor::read_by_root(port, root, &GIVEN_UP)
+        .unwrap_or_else(|| panic!("the compositor's journal could not be read"));
+    let ended = |entries: &[CompositorEntry]| {
+        instances_of(entries, &COMPOSITOR_HANDOVER_FRAME_LEFT)
+            + instances_of(entries, &COMPOSITOR_HANDOVER_FRAME_NOT_LEFT)
+    };
     as_ada(
         port,
         key,
         "kill -TERM \"$(systemctl show -p MainPID --value atomos-desktop.service)\"",
         "the compositor asked to stop",
     );
-    let said = console_past(
+    let after = compositor::awaited(
         machine,
-        from,
-        (
-            "whether the handover frame was left",
-            Timeout::Boot.duration(),
-        ),
-        |said| said.contains(LEFT) || said.contains(NOT_LEFT),
+        (port, root),
+        &GIVEN_UP,
+        Timeout::Boot.duration(),
+        |entries| ended(entries) > ended(&before),
     );
-    let lines = the_session_s_lines(&said);
-    for (line, what) in [(CONCEALED, "concealed"), (LEFT, "left the handover frame")] {
+    let lines = compositor::Listing(&after);
+    for (message, what) in [
+        (&COMPOSITOR_CONTENT_CONCEALED, "concealed"),
+        (&COMPOSITOR_HANDOVER_FRAME_LEFT, "left the handover frame"),
+    ] {
         assert!(
-            said.contains(line),
-            "the session never {what} as it stopped:\n{lines}\n{}",
-            tail(&said)
+            instances_of(&after, message) > instances_of(&before, message),
+            "the session never {what} as it stopped:\n{lines}"
         );
     }
-    assert!(!said.contains(NOT_LEFT), "{lines}");
+    assert_eq!(
+        instances_of(&after, &COMPOSITOR_HANDOVER_FRAME_NOT_LEFT),
+        instances_of(&before, &COMPOSITOR_HANDOVER_FRAME_NOT_LEFT),
+        "{lines}"
+    );
     println!(
         "stopped: {}",
-        said.lines()
-            .find_map(|line| Some(line.split_once(CONCEALED)?.1.trim()))
+        compositor::of(&after, &COMPOSITOR_CONTENT_CONCEALED)
+            .last()
+            .and_then(|entry| Some(entry.text.split_once(OVER)?.1.trim()))
             .unwrap_or_default()
     );
-}
-
-/// Where `machine`'s console stands now: the end of its last whole line,
-/// past which what its programs say from now on is read
-/// ([`console_past`]) -- a byte offset of what it said as it was said,
-/// which always falls between two characters.
-pub(crate) fn console_end(machine: &Machine) -> usize {
-    machine.said().rfind('\n').map_or(0, |at| at + 1)
-}
-
-/// What `machine`'s console said past `from` ([`console_end`]), escape
-/// sequences gone, once that is `enough`, waited for within `patience`,
-/// `awaited` saying what: a program's lines read of the run a step started,
-/// stopped or killed, never of one before it -- a compositor stopped as a
-/// claim at boot stopped the workload said the same lines.
-pub(crate) fn console_past(
-    machine: &Machine,
-    from: usize,
-    (awaited, patience): (&str, Duration),
-    enough: impl Fn(&str) -> bool,
-) -> String {
-    let since = |said: &str| plain(said.get(from..).unwrap_or_default());
-    since(&machine.waiting_for(awaited, patience, |said| enough(&since(said))))
 }
 
 /// What `ada` reads of the session's unit: what systemd keeps for its
@@ -1321,24 +1213,20 @@ pub(crate) fn console_past(
 const THE_UNIT_S_STORE: &str = "systemctl show -p FileDescriptorStoreMax -p NFileDescriptorStore \
      -p NRestarts -p ActiveState atomos-desktop.service";
 
-/// What the compositor says once it took back the record of a session left
-/// unlocked (`atomos_compositor::lock_record`).
-const UNLOCKED_AGAIN: &str =
-    "the session starts unlocked, as its compositor before this one left it";
-
 /// A crash is no way past the lock (the security review's S3), and none
 /// into it either, held on the machine: systemd keeps the compositor's
 /// record of its lock -- one descriptor, in the session unit's store of
 /// one -- and the compositor killed by `SIGKILL`, by `ada` whose process it is,
 /// is started again, takes the record back, says that it starts unlocked
-/// as the session was, and keeps the record; the screen shows the session
+/// as the session was -- an entry of [`COMPOSITOR_STARTS_UNLOCKED`] more,
+/// none of [`COMPOSITOR_STARTS_LOCKED`] --, and keeps the record; the screen shows the session
 /// again, not a lock's solid colour. The case of a session killed while
 /// locked needs a lock client on the machine (roadmap M22.109); the
 /// compositor's own tests hold it (`tests/lock.rs`).
 pub(crate) fn a_killed_compositor_takes_its_lock_s_record_back(
     machine: &Machine,
     port: u16,
-    key: &Path,
+    (key, root): (&Path, &Path),
 ) {
     // The session's own picture before the kill, waited for and not
     // waited to settle: the session starts every app of the kit, each
@@ -1366,21 +1254,29 @@ pub(crate) fn a_killed_compositor_takes_its_lock_s_record_back(
             .unwrap_or_else(|| panic!("no restarts said: {said}"))
     };
     let first = restarts(&kept);
-    let from = console_end(machine);
+    let starts = [&COMPOSITOR_STARTS_UNLOCKED, &COMPOSITOR_STARTS_LOCKED];
+    let started = compositor::read_by_root(port, root, &starts)
+        .unwrap_or_else(|| panic!("the compositor's journal could not be read"));
+    let unlocked = instances_of(&started, &COMPOSITOR_STARTS_UNLOCKED);
     as_ada(
         port,
         key,
         "kill -KILL \"$(systemctl show -p MainPID --value atomos-desktop.service)\"",
         "the compositor killed",
     );
-    let said = console_past(
+    let again_started = compositor::awaited(
         machine,
-        from,
-        (&format!("{UNLOCKED_AGAIN:?}"), Timeout::Boot.duration()),
-        |said| said.contains(UNLOCKED_AGAIN),
+        (port, root),
+        &starts,
+        Timeout::Boot.duration(),
+        |entries| instances_of(entries, &COMPOSITOR_STARTS_UNLOCKED) > unlocked,
     );
-    let lines = the_session_s_lines(&said);
-    assert!(said.contains(UNLOCKED_AGAIN), "{lines}");
+    assert_eq!(
+        instances_of(&again_started, &COMPOSITOR_STARTS_LOCKED),
+        instances_of(&started, &COMPOSITOR_STARTS_LOCKED),
+        "{}",
+        compositor::Listing(&again_started)
+    );
     let again = as_ada(port, key, THE_UNIT_S_STORE, "the unit's store read again");
     assert_eq!(restarts(&again), first + 1, "{again}");
     for line in ["NFileDescriptorStore=1", "ActiveState=active"] {
@@ -1898,8 +1794,8 @@ pub(crate) fn every_app_draws(
             &format!("systemctl --user start '{unit}'"),
             &format!("{} could not be started", app.name),
         );
-        if let Some((_, lines)) = ANSWERED.iter().find(|(name, _)| *name == app.name) {
-            until_answered(machine, (app.name, since), lines);
+        if let Some((_, message, words)) = ANSWERED.iter().find(|(name, ..)| *name == app.name) {
+            until_answered(machine, (app.name, since), (*message, *words), &as_root);
         }
         // Drawn: the screen is the background no more, and still.
         let deadline = Instant::now() + Timeout::Boot.duration();
@@ -1954,44 +1850,71 @@ pub(crate) fn every_app_draws(
 }
 
 /// The apps whose first screen waits on an answer from elsewhere, each with
-/// the lines its journal says once that screen is defined: the Camera's on
-/// its portal's and the cameras' answer, or the bus's lack of a portal --
-/// its window's state unserved, refused, absent, viewing or failed
-/// (`atomos_camera::window::said_state`), the
-/// spinner of its asking before them. The test waits for one of them, an
-/// event of the app's own, never a time, before it looks at the screen.
-const ANSWERED: &[(&str, &[&str])] = &[(
+/// the message its journal says once that screen is defined and the words
+/// that end the entries of it that define it: the Camera's on its portal's
+/// and the cameras' answer, or the bus's lack of a portal --
+/// `camera-window-state`, the window's state unserved, refused, absent,
+/// viewing or failed (`atomos_camera::window::said_state`), the spinner of
+/// its asking before them. The test waits for one of them, an event of
+/// the app's own, never a time, before it looks at the screen.
+static ANSWERED: &[(&str, &Message, &[&str])] = &[(
     "atomos-camera",
-    &[
-        "the window's state: unserved",
-        "the window's state: refused",
-        "the window's state: absent",
-        "the window's state: viewing",
-        "the window's state: failed",
-    ],
+    &CAMERA_WINDOW_STATE,
+    &["unserved", "refused", "absent", "viewing", "failed"],
 )];
 
 /// Waits until the program `name`, started once the machine had said
-/// `since` lines, says one of `lines` -- read where the test image's journal
-/// is forwarded, the machine's console (`atomos-camera[<pid>]: <line>`),
-/// which a person's own login cannot read of the journal -- within
-/// [`Timeout::Start`]; the line is printed.
-fn until_answered(machine: &Machine, (name, since): (&str, usize), lines: &[&str]) {
+/// `since` lines, says an entry of `message` that ends in one of `words`:
+/// the wait on the line where the test image's journal is forwarded, the
+/// machine's console (`atomos-camera[<pid>]: <text>`), which a person's
+/// own login cannot read of the journal and which shows no entry's
+/// identity, within [`Timeout::Start`]; the entry then found by its
+/// `MESSAGE_ID` in the journal, read by root through `as_root` (decision
+/// 0256: an entry is matched by its identity, never by its prose). The
+/// console's line and the entry are printed.
+fn until_answered(
+    machine: &Machine,
+    (name, since): (&str, usize),
+    (message, words): (&Message, &[&str]),
+    as_root: &dyn Fn(&str) -> String,
+) {
     let tag = format!("{name}[");
+    let ends = |text: &str| {
+        words
+            .iter()
+            .any(|word| text.trim_end().ends_with(&format!(": {word}")))
+    };
     let answered = |said: &str| {
         said.lines()
             .skip(since)
-            .find(|line| line.contains(&tag) && lines.iter().any(|wanted| line.contains(wanted)))
+            .find(|line| line.contains(&tag) && ends(line))
             .map(str::to_owned)
     };
     let said = machine.waiting_for(
-        &format!("{name}'s answer, any of {lines:?}"),
+        &format!(
+            "{name}'s answer, {} ending in any of {words:?}",
+            message.name
+        ),
         Timeout::Start.duration(),
         |said| answered(said).is_some(),
     );
-    let line = answered(&said)
-        .unwrap_or_else(|| panic!("{name} said none of {lines:?}:\n{}", tail(&plain(&said))));
+    let line = answered(&said).unwrap_or_else(|| {
+        panic!(
+            "{name} said no {} ending in any of {words:?}:\n{}",
+            message.name,
+            tail(&plain(&said))
+        )
+    });
     println!("{line}");
+    let entries = as_root(&format!(
+        "journalctl -b -q --no-pager -o cat SYSLOG_IDENTIFIER={name} MESSAGE_ID={}",
+        message.id()
+    ));
+    assert!(
+        entries.lines().any(ends),
+        "{name}'s answer on the console is no entry of {}:\n{entries}",
+        message.name
+    );
 }
 
 /// Keeps `drawn`, the screen `name` was held to its reference by, and that
@@ -2551,7 +2474,7 @@ pub(crate) fn look_at(kept: &Path) -> String {
     )
 }
 
-/// The screen's size, as the compositor serves it ([`SERVING`]).
+/// The screen's size, as the compositor serves it ([`serves_the_screen`]).
 pub(crate) const SCREEN: (u32, u32) = (1280, 800);
 
 /// How long a launcher waits for an app the bus starts to answer its
@@ -2562,11 +2485,24 @@ pub(crate) const LAUNCHER_WAITS: Duration = Duration::from_secs(25);
 /// off every window a step draws and compares.
 pub(crate) const PARKED: (u32, u32) = (1220, 760);
 
-/// What the compositor says of an app that did not answer its ping.
-const NOT_RESPONDING: &str = "did not answer a ping within 5000 ms: shown as not responding";
+/// How the compositor's entry of an app that did not answer its ping
+/// ([`COMPOSITOR_CLIENT_NOT_RESPONDING`]) names the bound and what it does.
+const NOT_RESPONDING: &str = "within 5000 ms: shown as not responding";
 
-/// What the compositor says of one that answers again after the bound.
-const ANSWERS_AGAIN: &str = "answers again, ";
+/// The compositor's messages of an app that does not respond, and of one
+/// that answers again after the bound.
+const RESPONDING: [&Message; 2] = [
+    &COMPOSITOR_CLIENT_NOT_RESPONDING,
+    &COMPOSITOR_CLIENT_RESPONDING,
+];
+
+/// How many of `entries` say an app is shown as not responding.
+fn not_responding(entries: &[CompositorEntry]) -> usize {
+    compositor::of(entries, &COMPOSITOR_CLIENT_NOT_RESPONDING)
+        .iter()
+        .filter(|entry| entry.text.contains(NOT_RESPONDING))
+        .count()
+}
 
 /// The Calculator alone on the screen, its window with the focus, frozen
 /// -- its control group's freezer holding every process of the person's
@@ -2613,23 +2549,24 @@ pub(crate) fn a_frozen_app_is_shown_as_not_responding(
             tail(&plain(&machine.said()))
         );
     };
-    let said_before = lines_saying(machine, NOT_RESPONDING);
-    let answered_before = lines_saying(machine, ANSWERS_AGAIN);
+    let said = |entries: &[CompositorEntry]| not_responding(entries);
+    let answered =
+        |entries: &[CompositorEntry]| instances_of(entries, &COMPOSITOR_CLIENT_RESPONDING);
+    let before_frozen = compositor::read_by_root(port, root, &RESPONDING)
+        .unwrap_or_else(|| panic!("the compositor's journal could not be read"));
+    let (said_before, answered_before) = (said(&before_frozen), answered(&before_frozen));
     freeze_apps(port, root, true);
     let pressed = Instant::now();
     machine
         .press(&["shift"])
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    // Waited for on the console as the line comes.
-    let said = machine.waiting_for(
-        "the frozen app said not to respond",
+    // Waited for as the console grows by the compositor's line.
+    let frozen = compositor::awaited(
+        machine,
+        (port, root),
+        &RESPONDING,
         Timeout::Answer.duration(),
-        |said| counted_saying(said, NOT_RESPONDING) > said_before,
-    );
-    assert!(
-        counted_saying(&said, NOT_RESPONDING) > said_before,
-        "the frozen app was not said to be not responding\n{}",
-        tail(&plain(&said))
+        |entries| said(entries) > said_before,
     );
     let noticed = pressed.elapsed();
     println!("the frozen app noticed {noticed:?} after the key");
@@ -2638,19 +2575,21 @@ pub(crate) fn a_frozen_app_is_shown_as_not_responding(
         "noticed after {noticed:?}"
     );
     assert!(apps_frozen(port, root), "the apps were not frozen");
-    assert_eq!(lines_saying(machine, NOT_RESPONDING), said_before + 1);
+    assert_eq!(
+        said(&frozen),
+        said_before + 1,
+        "{}",
+        compositor::Listing(&frozen)
+    );
     let darkened = settled(machine, "the frozen app darkened");
     darkened_with_the_close_dialog(&timeless(&before), &timeless(&darkened));
     freeze_apps(port, root, false);
-    let said = machine.waiting_for(
-        "the thawed app said to answer again",
+    let _thawed = compositor::awaited(
+        machine,
+        (port, root),
+        &RESPONDING,
         Timeout::Answer.duration(),
-        |said| counted_saying(said, ANSWERS_AGAIN) > answered_before,
-    );
-    assert!(
-        counted_saying(&said, ANSWERS_AGAIN) > answered_before,
-        "the thawed app was not said to answer again\n{}",
-        tail(&plain(&said))
+        |entries| answered(entries) > answered_before,
     );
     assert!(!apps_frozen(port, root), "the apps were not thawed");
     let thawed = settled(machine, "the thawed app");
@@ -2732,26 +2671,6 @@ fn bounds(indices: &[usize], width: usize) -> Option<(usize, usize, usize, usize
             (left.min(x), top.min(y), right.max(x), bottom.max(y))
         }))
     })
-}
-
-/// The lines of `said`, the console's words, that are ended, as
-/// [`plain`] text: a line not ended yet left out.
-pub(crate) fn whole_lines(said: &str) -> String {
-    plain(&said[..said.rfind('\n').map_or(0, |end| end + 1)])
-}
-
-/// How many whole lines the machine's console said that hold `what`.
-fn lines_saying(machine: &Machine, what: &str) -> usize {
-    counted_saying(&machine.said(), what)
-}
-
-/// How many whole lines of `said`, the console's words, say `what`: a line
-/// not ended yet is counted once it is.
-fn counted_saying(said: &str, what: &str) -> usize {
-    whole_lines(said)
-        .lines()
-        .filter(|line| line.contains(what))
-        .count()
 }
 
 /// The person's apps' control group: `app.slice` of her service manager.

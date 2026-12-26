@@ -13,6 +13,7 @@ use std::os::unix::net::UnixDatagram;
 use std::process::{Child, ExitStatus, Stdio};
 use std::sync::mpsc;
 
+use atomos_journal::message::session_manager::{SESSION_MANAGER_ENDED, SESSION_MANAGER_SERVING};
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::time::Timespec;
 use atomos_testkit::bus::{Bus, Configuration};
@@ -51,10 +52,15 @@ fn the_program_without_its_session_bus_says_so_and_ends() {
         .output()
         .expect("the program runs");
     assert_eq!(out.status.code(), Some(1), "{out:?}");
-    assert_eq!(
-        String::from_utf8_lossy(&out.stderr),
-        "<3>atomos-session-manager: the service could not start: DBUS_SESSION_BUS_ADDRESS names no session bus\n"
+    // One entry, the service's end at error priority, on the stream as a
+    // stream shows an entry of the catalogue: its message's name first.
+    let said = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(said.lines().count(), 1, "{said}");
+    assert!(
+        said.starts_with(&format!("<3>[{}] ", SESSION_MANAGER_ENDED.name)),
+        "{said}"
     );
+    assert!(said.contains("DBUS_SESSION_BUS_ADDRESS"), "{said}");
 }
 
 /// The program started for the test to drive while it runs: its end waited
@@ -130,10 +136,7 @@ fn the_program_serves_tells_systemd_it_is_ready_and_ends_with_its_bus() {
             }
         }
     });
-    seen(
-        &said,
-        "<6>atomos-session-manager: serving org.gnome.SessionManager for the person ",
-    );
+    seen(&said, &format!("<6>[{}] ", SESSION_MANAGER_SERVING.name));
     // Waited for as the datagram comes, within one deadline: read once the
     // kernel says the socket has one, and not waited for after.
     let mut watched = [PollFd::new(&systemd, PollFlags::IN)];
@@ -152,10 +155,8 @@ fn the_program_serves_tells_systemd_it_is_ready_and_ends_with_its_bus() {
     });
     assert_eq!(&heard[..length], b"READY=1");
     system.stop();
-    seen(
-        &said,
-        "<3>atomos-session-manager: the service ends: the system bus failed",
-    );
+    let ended = seen(&said, &format!("<3>[{}] ", SESSION_MANAGER_ENDED.name));
+    assert!(ended.contains("the system bus"), "{ended}");
     assert_eq!(
         child
             .ended(Timeout::Answer)

@@ -301,7 +301,10 @@ impl ResourcesPage {
             }
             chosen[index] = written;
             let list: Vec<&str> = chosen.iter().map(String::as_str).collect();
-            settings::kept(settings.set_strv(keys::CPU_COLOURS, list.as_slice()));
+            settings::kept(
+                settings.set_strv(keys::CPU_COLOURS, list.as_slice()),
+                &mut atomos_journal::Process,
+            );
         }
         self.redrawn();
     }

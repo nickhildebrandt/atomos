@@ -39,10 +39,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use atomos_journal::Priority;
+use atomos_journal::message::desktop::APP_WORK_PANICKED;
 use futures_channel::mpsc;
 use glib::prelude::*;
-
-use crate::journal;
 
 /// A worker's panic, as GIO's pool hands it back (`gio::JoinHandle`): R12.2
 /// makes it an error where the result is matched.
@@ -110,10 +109,7 @@ where
         }
         let ended = ended.await;
         if let Err(panic) = &ended {
-            journal::say(
-                Priority::Error,
-                &format!("work on a worker thread panicked: {}", panic_text(panic)),
-            );
+            atomos_journal::say(Priority::Error, &APP_WORK_PANICKED, panic_text(panic));
         }
         ended
     }
