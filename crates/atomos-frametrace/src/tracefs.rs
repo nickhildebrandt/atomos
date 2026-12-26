@@ -147,6 +147,24 @@ impl Tracefs {
         self.write("trace_marker", &marker.line())
     }
 
+    /// The trace as far as it is recorded, read while the recording goes
+    /// on -- where a claim finds the display's latest blank before it
+    /// times its input by the blanks: tracefs's `trace` read without
+    /// consuming it, so that the trace [`Tracefs::stop`] reads still
+    /// holds every event. Its stop mark is not in it.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Io`] where `trace` could not be read.
+    pub fn so_far(&self) -> Result<String, Error> {
+        let path = self.root.join("trace");
+        std::fs::read_to_string(&path).map_err(|source| Error::Io {
+            path,
+            writing: false,
+            source,
+        })
+    }
+
     /// Stop the recording, read the trace and take away what the
     /// recording set: every step, whichever failed.
     #[must_use]
