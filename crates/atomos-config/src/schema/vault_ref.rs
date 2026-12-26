@@ -123,7 +123,7 @@ impl FromStr for VaultRef {
     fn from_str(written: &str) -> Result<Self, Refused> {
         let entry = written.strip_prefix(PREFIX).ok_or(Refused::NotAReference)?;
         // A name as every name is written. The vault holds underscores too,
-        // for the entries atomos keeps itself -- `ca_root`,
+        // for the entries atomos keeps itself -- `ca_issuing_<machine>`,
         // `wireguard_<network>` -- which no reference can then name by
         // mistake.
         if atomos_brake::kept::is_name(entry, LONGEST) {
