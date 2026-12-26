@@ -15,11 +15,13 @@
 //! unit's journal: the session's PAM login moves the compositor into the
 //! person's session scope, so its lines are not the unit's.
 //!
-//! **The check.** The compositor's [`CHECK_SIGNAL`] switches on its check
-//! of every frame: each, drawn by its damage, is read back before it is
+//! **The check.** The compositor asked [`CHECK_EVERY_FRAME`](super::desktop::CHECK_EVERY_FRAME) at its start,
+//! by a drop-in of the test image ([`super::desktop::a_desktop_machine_asking`]),
+//! checks every frame: each, drawn by its damage, is read back before it is
 //! shown and held to the same frame drawn whole over it, and a pixel they
 //! differ in is said at error priority, with where it lies. A checked
-//! session must say none, and count none differing.
+//! session must say none, and count none differing. No signal switches it
+//! (the coordinator's ruling of 2026-12-27, D-20261224-1421).
 
 #![expect(
     clippy::print_stdout,
@@ -32,19 +34,16 @@ use std::time::{Duration, Instant};
 use atomos_testkit::qemu::Machine;
 use atomos_testkit::timeout::Timeout;
 
-use super::desktop::{app_identifiers, as_ada, console_end, console_past, served, until_logged_in};
+use super::desktop::{app_identifiers, console_end, console_past, served, until_logged_in};
 use super::desktop_apps::opened;
+use super::pointer::stopped;
+use super::pooled::as_root;
 
 /// What starts every line of the measurement.
 pub(crate) const MEASURED: &str = "MEASURED 0155";
 
 /// The compositor's process name, as the kernel cuts it to 15 bytes.
 pub(crate) const COMMAND: &str = "atomos-composit";
-
-/// The compositor's signal that switches its check on
-/// (`atomos_compositor::session::CHECK_SIGNAL`, written again here: this
-/// crate depends on none of the desktop's).
-const CHECK_SIGNAL: &str = "USR1";
 
 /// The sentence typed, word by word, a key every [`KEY_GAP`].
 const TYPED: [&str; 9] = [
@@ -94,24 +93,10 @@ pub(crate) fn statistics_line(line: &str) -> bool {
     line.contains("frames: ") && line.contains(" differing;")
 }
 
-/// `signal` sent to the compositor by `ada`, whose session it is, logged in
-/// over SSH at `port` with `key`.
-fn signalled(port: u16, key: &Path, signal: &str) {
-    as_ada(
-        port,
-        key,
-        &format!(
-            "for process in /proc/[0-9]*; do \
-               if [ \"$(cat $process/comm 2>/dev/null)\" = {COMMAND} ]; then \
-                 kill -{signal} ${{process#/proc/}}; fi; done"
-        ),
-        &format!("the compositor could not be sent SIG{signal}"),
-    );
-}
-
 /// The session's frames on `machine` while every app of the kit, opened by
-/// its name on the session bus, draws and a sentence is typed, the check
-/// switched on before them where `checked`: the compositor's
+/// its name on the session bus, draws and a sentence is typed, its
+/// compositor asked [`CHECK_EVERY_FRAME`](super::desktop::CHECK_EVERY_FRAME) at its start where `checked`
+/// ([`super::desktop::a_desktop_machine_asking`]): the compositor's
 /// statistics line, printed, once it stopped. Where checked, no frame may
 /// differ from it drawn whole. `ada` is logged in first
 /// ([`until_logged_in`]), and what the compositor says is read from what
@@ -127,15 +112,6 @@ pub(crate) fn frames_of_a_session(
     served(machine.watched());
     until_logged_in(machine, port, key);
     let from = console_end(machine);
-    if checked {
-        signalled(port, key, CHECK_SIGNAL);
-        let _ = console_past(
-            machine,
-            from,
-            ("the check switched on", Timeout::Answer.duration()),
-            |said| said.contains("the check of every frame against it drawn whole is on"),
-        );
-    }
     // Every app of the kit opened by its name on the session bus, as a
     // launcher opens it -- the session starts none at login -- each window
     // drawn under the check, and still. Each start is the app's own, and the
@@ -178,7 +154,7 @@ pub(crate) fn frames_of_a_session(
     std::thread::sleep(Duration::from_secs(3));
     // The screen as the session left it, kept in the workspace.
     let _ = machine.screen();
-    signalled(port, key, "TERM");
+    stopped(port, key);
     let console = console_past(
         machine,
         from,
@@ -212,4 +188,73 @@ pub(crate) fn frames_of_a_session(
         );
     }
     statistics
+}
+
+/// Where the journal's cursor is kept between the two reads of
+/// [`each_frame_s_record_while`], on the machine.
+const CURSOR: &str = "/root/each-frame-s-record.cursor";
+
+/// Each frame's record the session's compositor said while `shown` ran
+/// (desktop-quality FL-15, roadmap M22.401), as the laptop's prepared run
+/// takes them: its compositor asked [`FRAME_RECORDS`](super::desktop::FRAME_RECORDS) at its start
+/// ([`super::desktop::a_desktop_machine_asking`]), never switched while it
+/// runs; the records read from this boot's journal past the cursor of its
+/// last entry before `shown` began (journalctl(1), `--cursor-file`) -- the
+/// span `shown` ran, read by time -- at debug priority by root (`root` its
+/// key, at `port`), by the compositor's program and its name (the
+/// compositor's `frame_record` module says why), and read by the fluidity
+/// harness's own reader of them. Liveness alone, since QEMU draws in
+/// software and its speed is no measure: records were said, each frame
+/// committed with its profile, and some shown at the blank their page flip
+/// named.
+pub(crate) fn each_frame_s_record_while(
+    port: u16,
+    root: &Path,
+    shown: impl FnOnce(),
+) -> Vec<atomos_frametrace::compositor::Record> {
+    let _ = as_root(
+        port,
+        root,
+        &format!("journalctl -b -q --no-pager -n 1 -o cat --cursor-file={CURSOR}"),
+    );
+    shown();
+    let lines = as_root(
+        port,
+        root,
+        &format!(
+            "journalctl -b -q --no-pager -o cat --priority=debug..debug \
+             --cursor-file={CURSOR} _EXE=/usr/lib/atomos/atomos-compositor \
+             --identifier=atomos-compositor"
+        ),
+    );
+    let records = atomos_frametrace::compositor::read(&lines)
+        .unwrap_or_else(|error| panic!("{}:\n{lines}", atomos_error::said(&error)));
+    let committed: Vec<_> = records
+        .iter()
+        .filter(|record| record.submit_us.is_some())
+        .collect();
+    let shown = records
+        .iter()
+        .filter(|record| record.presented.is_some())
+        .count();
+    let missed = records
+        .iter()
+        .filter(|record| record.missed == Some(true))
+        .count();
+    println!(
+        "{MEASURED}: each frame's record: {} said, {} committed, {shown} shown at their \
+         flip's blank, {missed} past the blank they aimed at",
+        records.len(),
+        committed.len(),
+    );
+    assert!(
+        !committed.is_empty(),
+        "no frame committed was said:\n{lines}"
+    );
+    assert!(
+        committed.iter().all(|record| record.profile.is_some()),
+        "a frame committed without its profile:\n{lines}"
+    );
+    assert!(shown > 0, "no frame was said shown:\n{lines}");
+    records
 }
