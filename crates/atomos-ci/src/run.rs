@@ -1590,6 +1590,7 @@ mod tests {
                 within: Duration::ZERO,
                 basis: Basis::Floor,
             },
+            opening: None,
         };
         let job = Job {
             stage: Stage::Flakes,

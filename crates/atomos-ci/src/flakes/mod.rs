@@ -112,6 +112,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Duration;
 
+use atomos_conformance::lists::identity::{Target, TestIdentity};
 use atomos_conformance::quarantine::Entry;
 use atomos_syscall_process::locked::{Locked, opened};
 use atomos_syscall_process::replacement::{Attributes, Existing, replace};
@@ -611,9 +612,9 @@ pub fn said(units: &[Unit], failures: &[Failure], rounds: u32) -> Vec<String> {
 /// other failure: a test failed in fewer of the runs of its program than
 /// it ran in -- flaky, not broken; the runs of a network of its own that
 /// left it out, where the machine-bound list names it, not counted -- each
-/// time of its row's cause alone, its program the row's as cargo builds it
-/// ([`crate::verdict::log::target_of`]), by the verdict's one rule of which
-/// test a row holds ([`crate::verdict::holds`]). A program's own failure is
+/// time of its row's cause alone, the test the row's by the lists' one
+/// identity, its target as cargo names it, by the verdict's one rule of
+/// which test a row holds ([`crate::verdict::holds`]). A program's own failure is
 /// never held.
 #[must_use]
 pub fn held(
@@ -635,7 +636,11 @@ pub fn held(
     let mut holding: BTreeSet<(usize, &str)> = BTreeSet::new();
     for ((unit, test), failed) in &each {
         let of = &units[*unit];
-        let target = crate::verdict::log::target_of(&of.program.to_string_lossy());
+        let identity = Target::of(&of.target).map(|target| TestIdentity {
+            crate_name: of.krate.clone(),
+            target,
+            test: (*test).to_owned(),
+        });
         let left_out = match setting.bound.get(&(of.krate.clone(), of.target.clone())) {
             Some(Bound::Tests(tests)) if tests.iter().any(|named| named == test) => {
                 ran.without_bound.get(*unit).copied().unwrap_or(0)
@@ -650,7 +655,9 @@ pub fn held(
             .saturating_sub(left_out);
         let flaky = u32::try_from(failed.len()).is_ok_and(|count| count < runs);
         let entry = entries.iter().find(|entry| {
-            crate::verdict::holds(entry, (&of.krate, &target, test), today)
+            identity
+                .as_ref()
+                .is_some_and(|identity| crate::verdict::holds(entry, identity, today))
                 && failed.iter().all(|failure| {
                     failure
                         .cause
@@ -665,8 +672,8 @@ pub fn held(
                 of.krate,
                 of.target,
                 failed.len(),
-                entry.until,
-                entry.row,
+                entry.debt.until,
+                entry.debt.row,
                 entry.owner
             ));
         }
@@ -1287,6 +1294,8 @@ mod tests {
     use std::time::Duration;
 
     use atomos_conformance::Day;
+    use atomos_conformance::lists::debt::Debt;
+    use atomos_conformance::lists::identity::TestIdentity;
     use atomos_conformance::quarantine::{Entry, signature};
 
     use super::bound::{Bound, Listed};
@@ -1629,9 +1638,7 @@ mod tests {
     fn entry(test: &str, cause: &str) -> Entry {
         Entry {
             line: 3,
-            krate: "atomos-a".to_owned(),
-            target: "window".to_owned(),
-            test: test.to_owned(),
+            test: TestIdentity::of(&format!("atomos-a/test/window/{test}")).expect("an identity"),
             signature: cause.to_owned(),
             failed: 3,
             runs: 42,
@@ -1639,9 +1646,11 @@ mod tests {
             captured: vec!["a.log".to_owned(), "b.log".to_owned()],
             owner: "00-windowflakes".to_owned(),
             entered: Day::written("2026-12-23").expect("a day"),
-            until: Day::written("2026-12-30").expect("a day"),
-            row: "M0.180".to_owned(),
-            granted: None,
+            debt: Debt {
+                until: Day::written("2026-12-30").expect("a day"),
+                row: "M0.180".to_owned(),
+                granted: None,
+            },
         }
     }
 

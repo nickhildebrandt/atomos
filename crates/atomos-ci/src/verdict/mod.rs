@@ -33,7 +33,7 @@ use std::sync::atomic::AtomicBool;
 use std::time::{Duration, Instant};
 
 use atomos_conformance::Day;
-use atomos_conformance::lists::identity::Target;
+use atomos_conformance::lists::identity::{Target, TestIdentity};
 use atomos_conformance::quarantine::{self, Entry, Standing};
 
 use self::log::{Came, Read};
@@ -506,16 +506,13 @@ struct Asking<'a> {
     listed: &'a dyn Fn(&Recorded) -> Option<BTreeSet<String>>,
 }
 
-/// Whether the quarantine's row `entry` holds test `test` of the program
-/// `target` of crate `krate` on `today`: it names the test, and it is in
+/// Whether the quarantine's row `entry` holds the test `identity` on
+/// `today`: it names the test by the lists' one identity, and it is in
 /// force. The one rule of which test a row holds, the flakes stage's
 /// ([`crate::flakes::held`]) as every gate's.
 #[must_use]
-pub fn holds(entry: &Entry, (krate, target, test): (&str, &str, &str), today: Day) -> bool {
-    entry.krate == krate
-        && entry.target == target
-        && entry.test == test
-        && quarantine::standing(entry, today, 0) == Standing::Quarantined
+pub fn holds(entry: &Entry, identity: &TestIdentity, today: Day) -> bool {
+    entry.test == *identity && quarantine::standing(entry, today, 0) == Standing::Quarantined
 }
 
 /// Whether a failure's `cause`, its signature, is the cause the

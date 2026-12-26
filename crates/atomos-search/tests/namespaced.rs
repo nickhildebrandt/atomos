@@ -69,9 +69,9 @@ use atomos_search_feed::service::{Scope, serve};
 use atomos_syscall::mount::{MountFlags, MountPropagationFlags, UnmountFlags};
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::replacement::{Existing, Name, moved};
+use atomos_syscall_process::thread::UnshareFlags;
 use atomos_testkit::bus::{Bus, Configuration};
 use atomos_testkit::timeout::Timeout;
-use atomos_syscall_process::thread::UnshareFlags;
 use libtest_mimic::{Arguments, Failed, Trial};
 
 /// The tmpfs the test mounts over `/tmp` in its own mount namespace: what
@@ -289,7 +289,8 @@ fn a_home_s_dataset_is_granted_marked_walked_and_followed() {
     // The service in a mount namespace of its own, as its unit runs it:
     // its table's copies of the session's mounts are numbered anew, so the
     // home's mount is found by its file system, not its identifier.
-    atomos_syscall::thread::unshare(UnshareFlags::NEWNS).expect("a mount namespace of its own");
+    atomos_syscall_process::thread::unshare(UnshareFlags::NEWNS)
+        .expect("a mount namespace of its own");
     let copies = table().expect("the service's table");
     assert!(
         copies.iter().all(|mount| mount.id != home_mount),
@@ -458,7 +459,7 @@ fn a_scratch_dataset_s_changes_are_found_through_the_provider_within_the_bound()
     fs::write(format!("{SCRATCH}/data/first.txt"), b"").expect("a file in it");
     let listener = UnixListener::bind(SCRATCH_SOCKET).expect("listening");
     let service = std::thread::spawn(move || {
-        atomos_syscall::thread::unshare(UnshareFlags::NEWNS).expect("a mount namespace");
+        atomos_syscall_process::thread::unshare(UnshareFlags::NEWNS).expect("a mount namespace");
         let (connection, _) = listener.accept().expect("the session's connection");
         serve(connection, table, Scope::Directory)
     });
