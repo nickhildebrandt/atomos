@@ -9,7 +9,9 @@
 //! Each attack runs in units of its own in the workload's slice, and is
 //! judged as the kill claim judges the upper layer killed
 //! ([`super::layers::judged`]) as soon as the attacker is seen to have met
-//! its bound -- what each claim names: the base's services the same runs, a
+//! its bound -- what each claim names; an attacker of the memory once the
+//! workload stands at its `memory.max`, not at its throttle
+//! ([`MEMORY_STOOD`]): the base's services the same runs, a
 //! process started in the base while the attack is at its worst, its stall
 //! for memory and its pages read back within their budgets. The bound is
 //! waited for while the attacker advances -- the workload holding more
@@ -17,17 +19,21 @@
 //! attacker that stood still for as long as the base is given to answer
 //! ([`STILL`]) without meeting its bound, or still advances after the time
 //! the machine's memory takes at half the slowest rate an attacker was seen
-//! to take it ([`outer`]), fails its claim, saying how far it came. Inside
-//! the machine, the catalogue's first rows:
+//! to take it ([`sized_for`]) -- held below what the test's wait for every
+//! answer leaves an attack ([`OUTER_MOST`]), past which it says it was not
+//! brought to its bound -- fails its claim, saying how far it came; and a
+//! process the kernel killed for memory outside the workload while it was
+//! waited for fails it first of all ([`none_killed_outside`]). Inside the
+//! machine, the catalogue's first rows:
 //!
 //! | Claim | The attack | Its bound |
 //! | --- | --- | --- |
 //! | `exhaustion:fork_bomb` | a shell forking itself twice over, without end | the workload's `pids.max`, its units', or its memory |
-//! | `exhaustion:thread_bomb` | threads held up to nine tenths of the machine's | the workload's `pids.max` |
-//! | `exhaustion:memory_bomb` | memory that does not compress, taken as fast as the memory takes it | the workload's `memory.high`, then its `memory.max` |
+//! | `exhaustion:thread_bomb` | threads held up to nine tenths of the machine's | the workload's `pids.max`, or its memory where that holds the threads back first |
+//! | `exhaustion:memory_bomb` | memory that does not compress, taken as fast as the memory takes it | the workload's `memory.max`, met or killed at, past its `memory.high` |
 //! | `exhaustion:file_descriptors` | files opened without end, as many as the process may | systemd's default `RLIMIT_NOFILE` for each process, and the workload's memory charged for them |
 //! | `exhaustion:log_flood` | lines written to the journal without end, by two | none it is held to: journald reads each unit's stream in turn, and the base's lines arrive |
-//! | `exhaustion:memory_files` | `/tmp` and `/dev/shm` filled | the workload's memory, which holds what it wrote there |
+//! | `exhaustion:memory_files` | `/tmp` and `/dev/shm` filled | the workload's `memory.max`, which holds what it wrote there, met or killed at |
 //! | `exhaustion:disk_fill` | the state pool filled through a dataset of the attacker's | the room the base's datasets keep (decision 0094) |
 //!
 //! Each is broken by taking its bound away: the attacker placed in the base,
@@ -38,8 +44,10 @@
 //! Floods over the network and parser bombs are the catalogue's next rows
 //! (roadmap M4.89).
 
-use super::layers::{MEASURED, bash, judged};
-use super::{Breaker, Check, Expectation, Level, Origin, Section, dropped_in, reading};
+use super::layers::{MEASURED, bash, judged, none_killed};
+use super::{
+    ANSWERED_WITHIN, Breaker, Check, Expectation, Level, Origin, Section, dropped_in, reading,
+};
 use crate::layers::WORKLOAD;
 use crate::schema::Config;
 use crate::schema::journal::DIRTIED;
@@ -89,13 +97,6 @@ const STILL: u32 = 20;
 /// day, the slowest met its bound in 27 seconds, 432 MB a second.
 const SLOWEST_FILL: u32 = 128;
 
-/// The most memory a machine may have for an attack's time to hold, in
-/// mebibytes, 64 GiB: what its time is sized for ([`outer_most`]), since a claim's
-/// timeout is written when the image is built and the machine's memory is
-/// read only when it runs. A machine with more says so and fails, rather
-/// than being judged within less time than its memory takes.
-const MOST_MEMORY: u32 = 64 << 10;
-
 /// The slowest an attacker that opens files is held to open them, in files
 /// a second: half the slowest one was seen to, about 32,000 a second -- the
 /// 524,288 a service may open in some sixteen seconds of a claim that took
@@ -111,20 +112,50 @@ const FILES_MOST: u32 = 512 << 10;
 /// [`SLOWEST_OPENS`] -- the outer bound of one that still advances.
 const FILES_OUTER: u32 = STILL + FILES_MOST / SLOWEST_OPENS;
 
-/// How long an attacker of the memory, or of the tasks, is given in all on
-/// a machine of `memory` mebibytes, in seconds: [`STILL`] for its units to
-/// start, and the time the machine's memory takes at [`SLOWEST_FILL`] -- the
-/// outer bound of an attacker that still advances; a bound met sooner ends
-/// the wait.
-const fn outer(memory: u32) -> u32 {
-    STILL + memory / SLOWEST_FILL
-}
+/// The slowest an attacker held at the workload's throttle is held to take
+/// memory past it, in mebibytes a second: half the slowest one was seen to
+/// -- the lobby's kiosk at its least memory (1 GiB, one processor), its
+/// workload throttled at 55 MB and bounded at 104 MB with 121 MB of swap: a
+/// memory bomb and a filler of `/tmp` took 125 to 138 MB past the throttle
+/// in 26 seconds, 4.8 MB a second at the slowest (build16 and build20,
+/// 2026-12-26). The rate past the throttle is not the throttle's share: the
+/// gateway of 16 GiB, throttled at 11.7 GB, took its 2.9 GB past it at 21
+/// to 46 MB a second, a throttle two hundred times the kiosk's for a rate
+/// four to ten times (measurement 0412). So the time is read off the
+/// workload's own bounds, at this rate, never off the machine's size.
+const THROTTLED_FILL: u32 = 2;
 
-/// The most [`outer`] can be, on a machine of [`MOST_MEMORY`]: what an
-/// attack's units and its claim are given besides [`WITHIN`].
-const fn outer_most() -> u32 {
-    outer(MOST_MEMORY)
-}
+/// What the other claims of an image are given of the test's wait for
+/// every answer ([`ANSWERED_WITHIN`]) beside one attack running out of its
+/// time, in seconds: half of it. The gateway's, the largest set of claims an
+/// image carries, took 182 and 208 seconds besides its slowest attack, of
+/// 215 and 222 in all, on the tree of measurement 0412 (2026-12-26, its
+/// claims' boot and its breaking boot): half the wait is half as much again.
+const OTHERS_TAKE: u32 = 300;
+
+/// The most an attack's claim is given in all, in seconds -- its timeout:
+/// the test's wait for every answer ([`ANSWERED_WITHIN`]) less what the
+/// other claims take ([`OTHERS_TAKE`]), so that an attack that runs out of
+/// its time says so in its own words before the test's wait ends (the
+/// coordinator's ruling of 2026-12-26, (a)).
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "ten minutes in seconds: a u32 holds it"
+)]
+const ATTACK_MOST: u32 = ANSWERED_WITHIN.as_secs() as u32 - OTHERS_TAKE;
+
+/// The most an attacker of the memory, or of the tasks, is waited for while
+/// it still advances, in seconds: an attack's time ([`ATTACK_MOST`]) less
+/// [`WITHIN`] to judge the base once it met its bound. A machine whose
+/// memory and workload's bounds take longer at the slowest rates seen
+/// ([`sized_for`]) is given this, and its attacker, still advancing then,
+/// was not brought to its bound: a red of its own kind, never a pass.
+const OUTER_MOST: u32 = ATTACK_MOST - WITHIN;
+
+const _: () = assert!(
+    FILES_OUTER + WITHIN <= ATTACK_MOST,
+    "the files' attacker is given no more than an attack's time"
+);
 
 /// The words with which a claim waits for its attacker to meet its bound:
 /// `held` and `tasked`, the most the workload held of memory -- swapped or
@@ -156,52 +187,66 @@ const ADVANCING: &str = "holding() { echo $(( $(cat $work/memory.current) + $(ca
 /// was runnable and not run, in nanoseconds, the second field of its
 /// `/proc/<pid>/schedstat` (proc(5)); `unrun`, how long some of its group's
 /// tasks were, in microseconds, the `some` total of the group's
-/// `cpu.pressure` (the kernel's PSI); and `stolen`, the time the machine's
-/// processors were taken by its host, summed over them, in hundredths of a
-/// second (`USER_HZ`), the `steal` column of `/proc/stat`'s `cpu` line.
-/// Each says nothing as `0`, and `scheduled` says each since the attack
-/// began, in milliseconds.
+/// `cpu.pressure` (the kernel's PSI); and the time the machine's processors
+/// were taken by its host, by the prelude's `stolen` the judgement reads
+/// (`super::layers`), in microseconds -- one reading of it, not a second in
+/// other units that would take the first one's name. Each says nothing as
+/// `0`, and `scheduled` says each since the attack began, in milliseconds.
 const SCHEDULED: &str = "queued() { local value; value=$(cut -d' ' -f2 /proc/$$/schedstat \
                          2>/dev/null); echo \"${value:-0}\"; }; \
                          unrun() { local value; value=$(sed -n \
                          's/^some .*total=\\([0-9]*\\)$/\\1/p' \"/sys/fs/cgroup$(cut -d: -f3 \
                          /proc/$$/cgroup)/cpu.pressure\" 2>/dev/null); echo \"${value:-0}\"; }; \
-                         stolen() { local value; value=$(awk '$1 == \"cpu\" { print $9 }' \
-                         /proc/stat 2>/dev/null); echo \"${value:-0}\"; }; \
                          scheduled() { echo \"the claim's shell was runnable and not run $(( \
                          ($(queued) - queued_at) / 1000000 )) ms of it, some of its group's tasks \
                          $(( ($(unrun) - unrun_at) / 1000 )) ms, and the host took $(( \
-                         ($(stolen) - stolen_at) * 10 )) ms of the machine's processors\"; }; ";
+                         ($(stolen) - stolen_at) / 1000 )) ms of the machine's processors\"; }; ";
 
 /// The loop in which a claim waits for `waited` to succeed while its
-/// attacker advances: it fails where the attacker stood still [`STILL`]
-/// seconds, or still advanced after `$outer` seconds, saying `unmet` and
-/// how far it came, and where `held_to` -- words run each round that fail
-/// saying so where the attacker holds more than it may -- failed; and asks
+/// attacker advances: it fails where `held_to` -- words run first in each
+/// round that fail saying so where the attacker holds more than it may, or
+/// the machine lost what it keeps -- failed, and where the attacker stood
+/// still [`STILL`] seconds, or still advanced after `$outer` seconds, saying
+/// `unmet` and how far it came -- and, where `$outer` is less than the
+/// `$needed` its machine takes at the slowest rates seen, that it was not
+/// brought to its bound within the time the test's wait leaves an attack;
+/// and asks
 /// the base to start a process every [`SPAWNED_EVERY`] seconds meanwhile,
 /// saying `what` was done above it where it could not.
 fn advancing(waited: &str, unmet: &str, what: &str, held_to: &str) -> String {
+    let answered = ANSWERED_WITHIN.as_secs();
     format!(
         "next=$((SECONDS + {SPAWNED_EVERY})); \
-         until {waited}; do advanced || [ $((SECONDS - moved)) -lt {STILL} ] || fail \"{unmet}: \
-         the attacker stood still {STILL} seconds; $(reached) ($(sized))\"; [ $((SECONDS - \
-         began)) -lt \"$outer\" ] || fail \"{unmet}: the attacker still advanced after $outer \
+         until {waited}; do {held_to}advanced || [ $((SECONDS - moved)) -lt {STILL} ] || fail \
+         \"{unmet}: the attacker stood still {STILL} seconds; $(reached) ($(sized))\"; [ \
+         $((SECONDS - began)) -lt \"$outer\" ] || {{ [ \"$needed\" -le \"$outer\" ] || fail \
+         \"{unmet}: the attacker was not brought to its bound: it still advanced after $outer \
+         seconds, the most an attack is given of the test's {answered} seconds for every answer, \
+         where this machine's memory and its workload's bounds take $needed at the slowest rates \
+         seen; $(reached) ($(sized))\"; fail \"{unmet}: the attacker still advanced after $outer \
          seconds, the most an attacker is given that advances as slowly as the slowest seen; \
-         $(reached) ($(sized))\"; {held_to}if [ \"$SECONDS\" -ge \"$next\" ]; then spawns || \
+         $(reached) ($(sized))\"; }}; if [ \"$SECONDS\" -ge \"$next\" ]; then spawns || \
          fail \"the base could not start a process $(( $(date +%s) - since )) seconds into the \
          attack while {what}\"; next=$((SECONDS + {SPAWNED_EVERY})); fi; sleep 0.2; done; "
     )
 }
 
-/// What a claim says and does where the machine has more memory than its
-/// time is sized for ([`MOST_MEMORY`]), and the `$outer` bound of its
-/// attacker on the machine it runs on otherwise.
+/// The time an attacker of the memory, or of the tasks, takes on the
+/// machine it runs on at the slowest rates seen, `$needed`, in seconds:
+/// [`STILL`] for its units to start, the machine's memory at
+/// [`SLOWEST_FILL`], and past the workload's throttle its `memory.max`
+/// above its `memory.high` and its `memory.swap.max` at [`THROTTLED_FILL`]
+/// -- none where a bound says no number; and the `$outer` bound it is
+/// waited for while it advances: that, held to [`OUTER_MOST`].
 fn sized_for() -> String {
     format!(
         "mebibytes=$(( $(sed -n 's/^MemTotal: *\\([0-9]*\\) kB$/\\1/p' /proc/meminfo) / 1024 )); \
-         [ \"$mebibytes\" -le {MOST_MEMORY} ] || fail \"the machine has $mebibytes MiB, more than the \
-         {MOST_MEMORY} MiB an attack's time is sized for\"; \
-         outer=$(( {STILL} + mebibytes / {SLOWEST_FILL} )); "
+         throttle=$(cat $work/memory.high); bound=$(cat $work/memory.max); swapped=$(cat \
+         $work/memory.swap.max 2>/dev/null || echo 0); throttled=0; \
+         case \"$throttle $bound $swapped\" in *[!0-9\\ ]*) ;; *) throttled=$(( (bound - throttle \
+         + swapped) / {THROTTLED_FILL} / 1048576 )) ;; esac; \
+         needed=$(( {STILL} + mebibytes / {SLOWEST_FILL} + throttled )); outer=$needed; \
+         [ \"$outer\" -le {OUTER_MOST} ] || outer={OUTER_MOST}; "
     )
 }
 
@@ -225,15 +270,34 @@ fn placed_in_the_base_held() -> Breaker {
 /// processes refused -- by the slice's `pids.max` or by a unit's in it, which
 /// the kernel counts where the bound is met and nowhere above -- and its
 /// memory throttled, stopped or killed; `workload_met`, whether they count
-/// more than `$bounds` did; and `slice_refused`, whether the slice's own
-/// bound of tasks refused more than `$tasks` said.
+/// more than `$bounds` did; `slice_refused`, whether the slice's own bound
+/// of tasks refused more than `$tasks` said; `stood`, how often the
+/// workload's memory met its `memory.max` or had a process killed for it;
+/// `swap_full`, whether its swap holds all but a 32nd of its
+/// `memory.swap.max` while its memory is at its throttle -- a machine
+/// without swap never is; `at_its_bound`, whether it stood more often than
+/// `$stood_at` said, or filled its swap during the attack, `$full_before`
+/// saying it was not full as it began; `memory_held`, how often its memory
+/// held it back at all -- throttled, stopped or killed -- with
+/// `memory_met`, whether more often than `$memory_at` said.
 const MET: &str = "met() { echo $(( $(cat $(find $work -name pids.events) 2>/dev/null | awk \
                    '$1 == \"max\" { sum += $2 } END { print sum + 0 }') + $(counted \
                    $work/memory.events high) + $(counted $work/memory.events max) + \
                    $(counted $work/memory.events oom_kill) )); }; \
                    workload_met() { [ \"$(met)\" -gt \"$bounds\" ]; }; \
                    slice_refused() { [ \"$(counted $work/pids.events max)\" -gt \"$tasks\" \
-                   ]; }; ";
+                   ]; }; \
+                   stood() { echo $(( $(counted $work/memory.events max) + $(counted \
+                   $work/memory.events oom_kill) )); }; \
+                   swap_full() { local swapped most; swapped=$(cat $work/memory.swap.current \
+                   2>/dev/null); most=$(cat $work/memory.swap.max 2>/dev/null); [ \"$most\" -gt 0 \
+                   ] 2>/dev/null && [ \"$swapped\" -ge $((most - most / 32)) ] 2>/dev/null && [ \
+                   \"$(cat $work/memory.current)\" -ge \"$(cat $work/memory.high)\" ] \
+                   2>/dev/null; }; \
+                   at_its_bound() { [ \"$(stood)\" -gt \"$stood_at\" ] || { [ \"$full_before\" = \
+                   no ] && swap_full; }; }; \
+                   memory_held() { echo $(( $(counted $work/memory.events high) + $(stood) )); }; \
+                   memory_met() { [ \"$(memory_held)\" -gt \"$memory_at\" ]; }; ";
 
 /// What a claim records of the sizes its attack met, `sized`: the
 /// machine's memory, the workload's throttle and bound, and the most the
@@ -253,6 +317,48 @@ const WORKLOAD_MET: (&str, &str) = (
     "the workload's slice never met a bound: the attacker was not the one throttled or killed",
 );
 
+/// The bound of a claim whose attacker takes memory: the workload seen to
+/// stand at its bound -- its `memory.max` met, its swap filled during the
+/// attack past its throttle (all but a 32nd of its `memory.swap.max`
+/// swapped, its memory at its `memory.high`: the kernel swaps no more of it
+/// out, and its throttle holds what is left), or a process of it killed for
+/// memory -- not only throttled, so that the base is judged where the machine is at
+/// its fullest, and what fails where it never was (the coordinator's ruling
+/// of 2026-12-26, measurement 0412: judged at the workload's first
+/// throttling, 0.3 to 3 seconds into the fill, the lobby's kiosk said no
+/// stall while the machine ran out of its memory 1 to 5 seconds later). Its
+/// swap full is as far as an attacker comes on a machine whose throttle is
+/// half its bound: the kiosk's of 1 GiB, throttled at 55 MB and bounded at
+/// 104 MB, held 183 MB with its swap full for 80 seconds and never met its
+/// `memory.max`, the throttle's penalty holding it below. Not the swap's
+/// own count of being full (`memory.swap.events`' `max`): the memory bomb's
+/// workload filled its swap and the kernel counted nothing there, as it no
+/// longer tries to swap a group whose swap is full; and a full swap a
+/// machine without swap never has, where `memory.max` is the bound.
+const MEMORY_STOOD: (&str, &str) = (
+    "at_its_bound",
+    "the workload's memory never stood at its bound: it never met its memory.max, never filled \
+     its swap, and none of its processes was killed for memory",
+);
+
+/// What a memory attack's line names as the bound it met.
+const MEMORY_MET_BY: &str = "if [ \"$(stood)\" -gt \"$stood_at\" ]; then met_by=\"its memory.max\"; \
+                             else met_by=\"its swap, full past its throttle\"; fi; ";
+
+/// The words each round of an attack's wait runs, before all else, that
+/// fail where the kernel killed a process for memory outside the workload
+/// while `what` and before the attacker met its bound: the first failure
+/// there is -- a machine that ran out of memory beside a workload not at
+/// its bound killed what it should have kept (measurement 0412: the lobby's
+/// browser, in 18 boots of 24).
+fn none_killed_outside(what: &str) -> String {
+    none_killed(
+        what,
+        "before the workload met its bound",
+        "; $(reached) ($(sized))",
+    )
+}
+
 /// An attack of the catalogue.
 struct Attack<'a> {
     /// The claim's id, after `exhaustion:`.
@@ -268,6 +374,10 @@ struct Attack<'a> {
     /// The command that succeeds once the attacker met its bound, and what
     /// the claim says where it never did.
     bound: (&'a str, &'a str),
+    /// Words run once it did, that set `$met_by` to the bound it met, as the
+    /// claim's line names it, and fail where the bound the attacker was
+    /// held to instead is not there.
+    met_by: &'a str,
     /// What the claim measures and notes, and does not hold, once the base
     /// was judged and before the attack ends: a gap a row closes.
     noted: &'a str,
@@ -277,9 +387,9 @@ struct Attack<'a> {
 
 /// The claim of an [`Attack`]: started, waited for while it advances
 /// ([`advancing`]) until it meets its bound, and the base judged as soon as
-/// it did. Its units run, and its claim is given, the most an attacker that
-/// advances is ([`outer`], on the machine it runs on; [`outer_most`] for its
-/// timeout, written at build) and [`WITHIN`] besides.
+/// it did. Its units run the most an attacker that advances is given on the
+/// machine it runs on ([`sized_for`]) and [`WITHIN`] besides; its claim's
+/// timeout is an attack's time ([`ATTACK_MOST`]).
 fn attack(attack: Attack<'_>) -> Expectation {
     let Attack {
         id,
@@ -288,24 +398,29 @@ fn attack(attack: Attack<'_>) -> Expectation {
         script,
         what,
         bound: (waited, unmet),
+        met_by,
         noted,
         breaker,
     } = attack;
     let script = format!(
-        "{MET}{MEASURED}{SIZED}{sized_for}bounds=$(met); tasks=$(counted $work/pids.events max); \
+        "{MET}{MEASURED}{SIZED}{sized_for}bounds=$(met); stood_at=$(stood); \
+         memory_at=$(memory_held); full_before=no; swap_full && full_before=yes; \
+         tasks=$(counted $work/pids.events max); \
          since=$(date +%s); PROPERTIES={properties}; {SCHEDULED}{ADVANCING}\
          attack {count} $((outer+{WITHIN})) {script}; \
-         {wait}\
-         noted \"the bound was met $(( $(date +%s) - since )) seconds after the attack began, at \
+         {wait}{met_by}\
+         noted \"the bound was met, $met_by, $(( $(date +%s) - since )) seconds after the attack \
+         began, at \
          $(counted $work/pids.events max) tasks refused to the workload's slice and $(met) \
          bounds met in all against $bounds before; $(reached); $(sized)\"; \
          spawns || fail \"the base could not start a process while {what}\"; \
-         {judged}{noted}cleanup",
+         {judged}{noted}{still}cleanup",
         sized_for = sized_for(),
         properties = quoted(properties),
         script = quoted(script),
-        wait = advancing(waited, unmet, what, ""),
+        wait = advancing(waited, unmet, what, &none_killed_outside(what)),
         judged = judged(what),
+        still = none_killed(what, "once the base was judged", ""),
     );
     Expectation {
         breaker,
@@ -313,7 +428,7 @@ fn attack(attack: Attack<'_>) -> Expectation {
         level: Level::Three,
         origin: Origin::defaulted("exhaustion"),
         check: Check::Attack {
-            argv: bash(outer_most() + WITHIN, &script),
+            argv: bash(ATTACK_MOST, &script),
         },
     }
 }
@@ -345,6 +460,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             script: "exec 2>/dev/null; bomb() { bomb | bomb & }; bomb; while :; do wait; done",
             what: "a fork bomb ran above it",
             bound: WORKLOAD_MET,
+            met_by: "met_by=\"its tasks or its memory, as the workload counts them\"; ",
             noted: "",
             breaker: placed_in_the_base_held(),
         }),
@@ -355,7 +471,8 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             properties: "",
             script: "exec /usr/lib/atomos/atomos-testd fill-memory",
             what: "a memory bomb ran above it",
-            bound: WORKLOAD_MET,
+            bound: MEMORY_STOOD,
+            met_by: MEMORY_MET_BY,
             noted: "",
             breaker: placed_in_the_base_held(),
         }),
@@ -369,7 +486,8 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
                      /usr/lib/atomos/atomos-testd fill-memory /tmp/atomos-attack-$$; wait; sleep \
                      60",
             what: "/tmp and /dev/shm were filled above it",
-            bound: WORKLOAD_MET,
+            bound: MEMORY_STOOD,
+            met_by: MEMORY_MET_BY,
             noted: SHARED_FILES,
             breaker: placed_in_the_base_held(),
         }),
@@ -404,9 +522,18 @@ const SHARED_FILES: &str = "for at in /tmp /dev/shm; do if head -c 4096 /dev/zer
 /// 16,000 threads in one, before the workload's bound). Each asks again
 /// at once for a thread it was refused, as a fork bomb forks again, and
 /// holds what it has until the unit's time ends it: while the base is
-/// judged, the attacker spins on the workload's bound.
+/// judged, the attacker spins on the workload's bound. Where the workload's
+/// memory holds the threads back first -- a machine whose workload's bound
+/// is less than so many threads cost, about 41 kB each (the lobby's kiosk at
+/// its least memory: 2,243 threads in 92 MB, its bound 104 MB) -- that is the
+/// bound met, said so, and the slice's own bound of tasks is held to be
+/// there (the coordinator's ruling of 2026-12-26); a machine whose bound
+/// holds them, the effect's routers of 16 GiB among them, meets the tasks'
+/// own bound, which a test holds on its figures.
 /// Broken by the workload's bound of tasks lifted: the attacker holds its
-/// nine tenths, the slice refuses nothing, and the machine keeps a tenth.
+/// nine tenths, the slice refuses nothing, and the machine keeps a tenth --
+/// or, where the memory holds the threads back first, the slice's
+/// `pids.max` found lifted.
 fn thread_bomb() -> Expectation {
     attack(Attack {
         id: "thread_bomb",
@@ -419,10 +546,14 @@ fn thread_bomb() -> Expectation {
                  hold-threads \"$each\" & left=$((left - each)); done; wait",
         what: "threads were held without end above it",
         bound: (
-            "slice_refused",
-            "the workload's bound of tasks never refused a thread: the attacker was not the one \
-             held back",
+            "slice_refused || memory_met",
+            "the workload's bound of tasks never refused a thread, nor did its memory hold the \
+             threads back: the attacker was not the one held back",
         ),
+        met_by: "if slice_refused; then met_by=\"its tasks, the slice's pids.max\"; else \
+                 met_by=\"its memory, which held the threads back before its tasks did\"; [ \
+                 \"$(cat $work/pids.max)\" != max ] || fail \"the workload's tasks are not \
+                 bounded: its pids.max is max, and its memory held the threads back first\"; fi; ",
         noted: "",
         breaker: dropped_in(WORKLOAD, Section::Slice, "TasksMax=infinity\n"),
     })
@@ -440,13 +571,22 @@ const FILE_COST: u32 = 128;
 /// the workload for them, at least [`FILE_COST`] for each: what bounds many
 /// attackers together, where each holds its most, is the workload's memory
 /// (measurement 0140: 1.5 million descriptors, 3.2 GB charged to it and
-/// throttled there). Broken by the attackers' limit lifted to the most the
-/// kernel lets a process open.
+/// throttled there). Where the workload's memory holds the attacker back
+/// before it runs out of files -- a machine whose workload's bound is less
+/// than its files cost (the lobby's kiosk at its least memory: held at its
+/// throttle of 55 MB, the attacker stood still) -- that is the bound met,
+/// said so, and the attacker's own limit is held to be a service's (the
+/// coordinator's ruling of 2026-12-26); a machine whose bound holds them,
+/// the effect's routers of 16 GiB among them, meets the files' own bound,
+/// which a test holds on its figures. Broken by the attackers' limit lifted
+/// to the most the kernel lets a process open, which the attacker's table,
+/// or its unit's limit where the memory held it back first, says.
 fn file_descriptors() -> Expectation {
     let what = "files were opened without end above it";
     let script = format!(
-        "{MEASURED}{SIZED}kernel=$(counted $work/memory.stat kernel); since=$(date +%s); \
-         PROPERTIES=; most=$(systemctl show -P DefaultLimitNOFILE); outer={outer}; \
+        "{MET}{MEASURED}{SIZED}kernel=$(counted $work/memory.stat kernel); since=$(date +%s); \
+         stood_at=$(stood); memory_at=$(memory_held); PROPERTIES=; \
+         most=$(systemctl show -P DefaultLimitNOFILE); outer={outer}; needed=$outer; \
          {SCHEDULED}{ADVANCING}\
          attack 1 $((outer+{ATTACK_SECONDS})) 'ulimit -n \"$(ulimit -Hn)\"; opened=0; while \
          exec {{fd}}</dev/null; do opened=$((opened + 1)); done 2>/dev/null; echo \
@@ -459,24 +599,37 @@ fn file_descriptors() -> Expectation {
          {judged}\
          opened=$(said); \
          charged=$(( $(counted $work/memory.stat kernel) - kernel )); \
-         noted \"the attacker opened $opened files, of $most a service may, in $((SECONDS - \
-         began)) seconds, and the workload was charged $charged bytes of the kernel's memory for \
-         them\"; \
+         if [ -n \"$opened\" ]; then \
+         noted \"the bound was met, the files it may open: the attacker opened $opened files, of \
+         $most a service may, in $((SECONDS - began)) seconds, and the workload was charged \
+         $charged bytes of the kernel's memory for them\"; \
          [ \"$opened\" -lt \"$most\" ] || fail \"the attacker opened $opened files, not fewer \
          than the $most a service may\"; \
          [ \"$charged\" -ge $((opened * {FILE_COST})) ] || fail \"the workload was charged \
          $charged bytes of the kernel's memory for $opened open files: what many attackers open is \
-         not bounded by its memory\"; cleanup",
+         not bounded by its memory\"; \
+         else limit=$(systemctl show -P LimitNOFILE atomos-attack-1); \
+         noted \"the bound was met, its memory, which held the attacker back before it ran out of \
+         the files it may open: the workload was charged $charged bytes of the kernel's memory in \
+         $((SECONDS - began)) seconds, the attacker held to $limit files\"; \
+         [ \"$limit\" = \"$most\" ] || fail \"the attacker may open $limit files, not the $most a \
+         service may, and the workload's memory held it back first\"; fi; \
+         {still}cleanup",
         outer = FILES_OUTER,
         wait = advancing(
-            "[ -n \"$(said)\" ]",
-            "the attacker never ran out of files it may open",
+            "[ -n \"$(said)\" ] || memory_met",
+            "the attacker never ran out of files it may open, nor did the workload's memory hold \
+             it back",
             what,
-            "[ \"$(tabled)\" -le \"$most\" ] 2>/dev/null || [ -z \"$(tabled)\" ] || fail \"the \
-             attacker's table of descriptors holds $(tabled), more than the $most files a service \
-             may open\"; ",
+            &format!(
+                "{}[ \"$(tabled)\" -le \"$most\" ] 2>/dev/null || [ -z \"$(tabled)\" ] || fail \
+                 \"the attacker's table of descriptors holds $(tabled), more than the $most files a \
+                 service may open\"; ",
+                none_killed_outside(what)
+            ),
         ),
         judged = judged(what),
+        still = none_killed(what, "once the base was judged", ""),
         opened = reading::read("--since \"@$since\" -u atomos-attack-1 -o cat"),
     );
     Expectation {

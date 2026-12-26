@@ -1429,6 +1429,13 @@ impl PathKind {
     }
 }
 
+/// How long a test of an image (`atomos test`) waits for the image to
+/// answer every claim it asks from inside, once started: ten minutes, the
+/// one wait every claim's own time is held below (an attack's, its outer
+/// bound and its judgement, `exhaustion`'s), so that a claim that runs out
+/// of its time says so in its own words before the test's wait ends.
+pub const ANSWERED_WITHIN: std::time::Duration = std::time::Duration::from_mins(10);
+
 /// How the id of each of the operator's own tests begins (Q-186):
 /// `tests:<name>`.
 pub const OPERATORS_TEST: &str = "tests:";

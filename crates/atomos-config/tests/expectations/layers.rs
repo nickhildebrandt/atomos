@@ -4,6 +4,8 @@
 //! 0152): on every image, the attack on the pool where there is one, and
 //! each one's script bash reads as a script.
 
+use std::fmt::Write as _;
+
 use atomos_config::expectations::{Breaker, Check, Expectation, derive};
 use indoc::{formatdoc, indoc};
 
@@ -599,14 +601,15 @@ fn every_claim_s_script_is_one_line_bash_reads_and_a_timeout_ends() {
             "{}",
             claim.id
         );
-        // At most what an attack's claim is given: its attacker's outer
-        // bound on a machine of the most memory its time is sized for, 64
-        // GiB at 128 MiB a second and twenty seconds to start, 532, and
-        // fifty besides to judge the base.
+        // At most what an attack's claim is given: the test's wait for
+        // every answer, 600 seconds, less the 300 the other claims are
+        // given beside it (the coordinator's ruling of 2026-12-26 on the
+        // review's finding 1, (a)), so that a claim that runs out of its time
+        // says so before the test's wait ends.
         assert!(
             seconds
                 .parse::<u32>()
-                .is_ok_and(|seconds| (30..=582).contains(&seconds)),
+                .is_ok_and(|seconds| (30..=300).contains(&seconds)),
             "{} is given {seconds} seconds",
             claim.id
         );
@@ -1530,4 +1533,249 @@ fn the_memory_attacks_broken_in_the_base_are_held_to_their_own_share() {
             claim.id
         );
     }
+}
+
+#[test]
+fn the_base_is_judged_by_its_own_stall_beside_the_steal_time_and_fails_for_a_kill_outside_the_workload()
+ {
+    // The lobby's kiosk of 2026-12-26 (memorystall): the base stalled 263 ms
+    // while /tmp and /dev/shm were filled, and the red said its sum alone;
+    // traced again, the machine ran out of memory, a base service's
+    // allocation reclaimed directly (15,168 microseconds, atomos-time), and the kernel
+    // killed the kiosk's Chromium in user.slice while the stall stayed in its
+    // budget. Requirement (the coordinator's rulings of that day): the claim
+    // names each group of the base that stalled and how long, says the
+    // hypervisor's steal time and the machine's own reclaim beside the stall
+    // without excusing it -- PSI counts the time a stalled task was not run,
+    // and the base stalled all the same -- and fails for every process the
+    // kernel killed out of memory outside the workload, by group, whatever
+    // the stall. Technique: the claim's own measuring and judging words run
+    // over a cgroup tree, `/proc/stat` and `/proc/vmstat` stood in for,
+    // changed between the two as an attack changes them; one case for each
+    // way the judgement goes. Oracle: the kernel's cgroup-v2.rst
+    // (`memory.pressure`'s `some total` in microseconds, `memory.events`'s
+    // `oom_kill`, hierarchical) and proc(5) (`/proc/stat`'s eighth value,
+    // steal, in USER_HZ).
+    let quiet = judged_over(&[]);
+    assert_eq!(quiet.code, Some(0), "{quiet:?}");
+    assert!(
+        quiet.noted.contains(
+            "the base stalled for memory 0 microseconds (in none of its groups) and read 0 \
+             pages back; the kernel's kills out of memory outside the workload, by group: \
+             none; the hypervisor took 0 microseconds of steal time meanwhile, and the \
+             machine's allocations reclaimed memory directly 0 times and compacted it 0 times"
+        ),
+        "{quiet:?}"
+    );
+    // The workload's own kills are its bound met, never a failure.
+    let workload = judged_over(&[("workload.slice/memory.events", "oom_kill 5\n")]);
+    assert_eq!(workload.code, Some(0), "{workload:?}");
+    let stalled = judged_over(&[
+        ("base.slice/memory.pressure", &pressure(300_000)),
+        (
+            "base.slice/base-network.slice/memory.pressure",
+            &pressure(300_000),
+        ),
+        (
+            "base.slice/base-network.slice/atomos-time.service/memory.pressure",
+            &pressure(300_000),
+        ),
+        ("stat", "cpu  2246 0 3435 128 36 0 154 300 0 0\n"),
+        (
+            "vmstat",
+            "allocstall_normal 2261\nallocstall_movable 639\ncompact_stall 2\n",
+        ),
+    ]);
+    assert_eq!(stalled.code, Some(1), "{stalled:?}");
+    assert_eq!(
+        stalled.said,
+        "the base stalled for memory 300000 microseconds while /tmp and /dev/shm were filled \
+         above it, more than 200000: base.slice 300000, base.slice/base-network.slice 300000, \
+         base.slice/base-network.slice/atomos-time.service 300000; the hypervisor took 2470000 \
+         microseconds of steal time meanwhile, and the machine's allocations reclaimed memory \
+         directly 2890 times and compacted it 2 times\n"
+    );
+    // A kill outside the workload fails within the stall's budget, each
+    // group named -- one that appeared during the attack too -- and before
+    // the base service the killer took is said lost.
+    let killed = judged_over(&[
+        ("base.slice/memory.pressure", &pressure(15_168)),
+        ("user.slice/memory.events", "oom_kill 2\n"),
+        ("base.slice/memory.events", "oom_kill 1\n"),
+        ("machine.slice/memory.events", "oom_kill 1\n"),
+        ("workload.slice/memory.events", "oom_kill 1\n"),
+        ("invocation", "run-2\n"),
+    ]);
+    assert_eq!(killed.code, Some(1), "{killed:?}");
+    assert_eq!(
+        killed.said,
+        "the kernel killed processes out of memory outside the workload while /tmp and /dev/shm \
+         were filled above it, by group: base.slice 1, machine.slice 1, user.slice 2; the \
+         hypervisor took 0 microseconds of steal time meanwhile, and the machine's allocations \
+         reclaimed memory directly 0 times and compacted it 0 times\n"
+    );
+    // Without a kill, the same service's new run is said lost.
+    let lost = judged_over(&[("invocation", "run-2\n")]);
+    assert_eq!(lost.code, Some(1), "{lost:?}");
+    assert_eq!(
+        lost.said,
+        "the base did not keep serving while /tmp and /dev/shm were filled above it: \
+         atomos-time.service (run run-1, now run-2, success)\n"
+    );
+}
+
+/// What [`the_base_is_judged_by_its_own_stall_beside_the_steal_time_and_fails_for_a_kill_outside_the_workload`]
+/// read of one run of the judgement: its exit code, what it printed, and what
+/// it noted to the journal.
+#[derive(Debug)]
+struct Judged {
+    code: Option<i32>,
+    said: String,
+    noted: String,
+}
+
+/// A `memory.pressure` whose `some` total is `total` microseconds.
+fn pressure(total: u64) -> String {
+    format!(
+        "some avg10=0.00 avg60=0.00 avg300=0.00 total={total}\nfull avg10=0.00 avg60=0.00 \
+         avg300=0.00 total=0\n"
+    )
+}
+
+/// `exhaustion:memory_files`'s words that measure the base before an attack
+/// and judge it after, run over a machine stood in for at rest
+/// ([`at_rest`]) with each of `after_the_attack`, a file of the machine and
+/// what it holds after the attack, written in between.
+fn judged_over(after_the_attack: &[(&str, &str)]) -> Judged {
+    let claims = layered("");
+    let script = script_in(&claims, "exhaustion:memory_files");
+    let directory = tempfile::tempdir().expect("a directory");
+    let at = directory.path();
+    let (cgroups, proc) = (at.join("cgroup"), at.join("proc"));
+    let (path, log) = at_rest(at, &cgroups, &proc);
+    let prelude = &script[..script.find(PRELUDE_ENDS).expect("the prelude") + PRELUDE_ENDS.len()];
+    let measured = script
+        .find("cleanup; sentinel ||")
+        .and_then(|from| {
+            let end = "no pressure stall information\"; ";
+            script[from..]
+                .find(end)
+                .map(|to| &script[from..from + to + end.len()])
+        })
+        .expect("what the claim measures");
+    let judged = script
+        .find("stall=$(( $(stalled) - stall ))")
+        .and_then(|from| {
+            script[from..]
+                .find("for at in /tmp")
+                .map(|to| &script[from..from + to])
+        })
+        .expect("what the claim judges");
+    let changes = after_the_attack
+        .iter()
+        .fold(String::new(), |mut changes, (file, holds)| {
+            let file = match *file {
+                "stat" | "vmstat" => proc.join(file),
+                "invocation" => at.join(file),
+                _ => cgroups.join(file),
+            };
+            let group = file.parent().expect("a directory");
+            write!(
+                changes,
+                "mkdir -p '{}'; printf '%s' '{holds}' > '{}'; ",
+                group.display(),
+                file.display()
+            )
+            .expect("written");
+            changes
+        });
+    // The claim's own words read the machine stood in for; the changes name
+    // its files already.
+    let stood = |words: &str| {
+        words
+            .replace("/sys/fs/cgroup", &cgroups.display().to_string())
+            .replace("/proc/stat", &proc.join("stat").display().to_string())
+            .replace("/proc/vmstat", &proc.join("vmstat").display().to_string())
+            .replace(
+                "/usr/lib/atomos/atomos-testd ",
+                &format!("{} ", at.join("atomos-testd").display()),
+            )
+    };
+    let text = format!(
+        "{}{changes}{}",
+        stood(&format!("{prelude}{measured}")),
+        stood(judged)
+    );
+    let ran = atomos_testkit::run::command("bash")
+        .args(["-c", &text])
+        .env("PATH", path)
+        .env("LOG", &log)
+        .output()
+        .expect("bash runs");
+    Judged {
+        code: ran.status.code(),
+        said: String::from_utf8_lossy(&ran.stdout).into_owned(),
+        noted: std::fs::read_to_string(at.join("noted")).unwrap_or_default(),
+    }
+}
+
+/// A machine at rest stood in for under `at`: its cgroup tree at `cgroups`
+/// -- the base, one of its slices and a service in it, `user.slice` and the
+/// workload, each with no stall and no kill -- and at `proc` its
+/// `/proc/stat`, the steal at 53 ticks, and `/proc/vmstat`, at ten direct
+/// reclaims; systemd standing in as a service the same run that ended
+/// nothing badly -- its run named by the file `invocation` -- and a sentinel
+/// still running, the journal as a file
+/// `noted`, and `getconf` saying 100 ticks a second. The `PATH` the stand-ins
+/// are first on, and [`stood_in`]'s log.
+fn at_rest(
+    at: &std::path::Path,
+    cgroups: &std::path::Path,
+    proc: &std::path::Path,
+) -> (String, std::path::PathBuf) {
+    for group in [
+        "base.slice",
+        "base.slice/base-network.slice",
+        "base.slice/base-network.slice/atomos-time.service",
+        "user.slice",
+        "workload.slice",
+    ] {
+        std::fs::create_dir_all(cgroups.join(group)).expect("a group");
+        std::fs::write(cgroups.join(group).join("memory.pressure"), pressure(0)).expect("written");
+        std::fs::write(cgroups.join(group).join("memory.events"), "oom_kill 0\n").expect("written");
+    }
+    std::fs::write(
+        cgroups.join("base.slice/memory.stat"),
+        "workingset_refault_anon 0\nworkingset_refault_file 0\n",
+    )
+    .expect("written");
+    std::fs::write(at.join("invocation"), "run-1\n").expect("written");
+    std::fs::create_dir_all(proc).expect("a directory");
+    std::fs::write(proc.join("stat"), "cpu  2246 0 3435 128 36 0 154 53 0 0\n").expect("written");
+    std::fs::write(
+        proc.join("vmstat"),
+        "allocstall_normal 4\nallocstall_movable 6\ncompact_stall 0\n",
+    )
+    .expect("written");
+    let stood = stood_in(at);
+    atomos_testkit::executable::write(
+        at.join("systemctl"),
+        indoc! {r#"
+            #!/bin/sh
+            case "$3" in
+            InvocationID) cat "$(dirname "$0")/invocation" ;;
+            Result) echo success ;;
+            ActiveState) echo active ;;
+            esac
+        "#},
+        0o755,
+    );
+    atomos_testkit::executable::write(
+        at.join("systemd-cat"),
+        format!("#!/bin/sh\ncat >> \"{}\"\n", at.join("noted").display()),
+        0o755,
+    );
+    atomos_testkit::executable::write(at.join("getconf"), "#!/bin/sh\necho 100\n", 0o755);
+    atomos_testkit::executable::write(at.join("atomos-testd"), "#!/bin/sh\necho s=claim\n", 0o755);
+    stood
 }

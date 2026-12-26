@@ -155,6 +155,47 @@ pub const BASE_MEMORY_TEXT: &str = "/usr/lib/atomos/layers/base-memory.conf";
 /// left for `atomos-init` (`atomos_init::layers::WORKLOAD_MEMORY_TEXT`).
 pub const WORKLOAD_MEMORY_TEXT: &str = "/usr/lib/atomos/layers/workload-memory.conf";
 
+/// Where the image declares its units and the drop-ins over them, whose
+/// top-level slices' floors and protections the workload's bound leaves
+/// room for (`atomos_init::layers::UNITS` and `atomos_init::layers::kept`).
+pub const UNITS: &str = "/etc/systemd/system";
+
+/// Whether what `unit` keeps of the memory is one of what the workload's
+/// bound leaves room for: a top-level slice beside the base and the
+/// workload -- a slice whose name holds no dash, which would put it a step
+/// down the tree (systemd.slice(5)), nor names the base's or the
+/// workload's -- as `atomos_init::layers::kept` reads the image's drop-ins.
+/// What such a slice keeps is a share of the memory, which grows with the
+/// machine as the bound does; a size there `atomos-init` refuses at every
+/// start, so a build refuses to write one (the review of 2026-12-26).
+#[must_use]
+pub fn kept_beside(unit: &str) -> bool {
+    unit.strip_suffix(".slice")
+        .is_some_and(|name| !name.contains('-') && unit != BASE && unit != WORKLOAD)
+}
+
+/// The workload's bound on a machine of `total` bytes whose image's slices
+/// beside the base and the workload keep `kept` percent of it: decision
+/// 0152's rule as `atomos_init::layers::of` works it out at every start --
+/// the memory less the base's floor, the room kept with the workload's swap,
+/// and what those slices keep -- for what a build reckons before any machine
+/// is known (`crate::requirements`). A test of the modules holds the two to
+/// the same byte.
+#[must_use]
+pub fn workload_most(total: u64, kept: u8) -> u64 {
+    let quarter = total / 4;
+    let floor = (total / FLOOR_PARTS)
+        .clamp(FLOOR_LEAST, FLOOR_MOST)
+        .min(quarter);
+    let swap = total / SWAP_PARTS;
+    let room = (total / HEADROOM_PARTS).max(HEADROOM_LEAST.min(quarter)) + swap;
+    let kept = total / 100 * u64::from(kept) + total % 100 * u64::from(kept) / 100;
+    total
+        .saturating_sub(floor)
+        .saturating_sub(room)
+        .saturating_sub(kept)
+}
+
 #[cfg(test)]
 mod tests {
     use super::{BASE, Layer, WORKLOAD};
@@ -179,5 +220,31 @@ mod tests {
             words,
             ["clock", "storage", "network", "trust", "agent", "workload"]
         );
+    }
+
+    /// Requirement: decision 0152 as amended 2026-12-26 -- what the
+    /// workload's bound leaves room for is what the top-level slices beside
+    /// the base and the workload keep. Technique: equivalence partitioning
+    /// of unit names -- top-level slices, the base's and the workload's,
+    /// slices a step down, the root slice, other kinds of unit. Oracle:
+    /// systemd.slice(5), a dash a step down the tree.
+    #[test]
+    fn what_is_kept_beside_is_a_top_level_slice_other_than_the_base_and_the_workload() {
+        for unit in ["user.slice", "system.slice", "machine.slice", "kiosk.slice"] {
+            assert!(super::kept_beside(unit), "{unit}");
+        }
+        for unit in [
+            BASE,
+            WORKLOAD,
+            "base-agent.slice",
+            "user-.slice",
+            "user-1000.slice",
+            "-.slice",
+            "getty@.service",
+            "session-.scope",
+            "user.slice.d",
+        ] {
+            assert!(!super::kept_beside(unit), "{unit}");
+        }
     }
 }

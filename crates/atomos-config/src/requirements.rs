@@ -26,7 +26,13 @@
 //! 16 GiB are the machine's, its system's among them. A floor holds from
 //! the day it is written: it is what the owner holds a machine to, not what
 //! a built part was measured to need, so nothing it waits for (decision
-//! 0099).
+//! 0099). One floor is derived instead, and holds from the day its rule is
+//! written as well: a workload that declares what it needs -- k3s on a
+//! member of a site's cluster, as measured -- holds the machine to the least
+//! memory whose workload's bound holds it, by the rule `atomos-init` bounds the workload by, the
+//! image's other slices keeping what they keep (decision 0152 as amended
+//! 2026-12-26): the sum of the base's floor, the room, the workload's need
+//! and every share an image's slices keep, checked when the image is built.
 //!
 //! A machine below the recommended level raises a held finding of the
 //! catalogue's `below-recommended-*` (decision 0154): the installer writes
@@ -217,15 +223,75 @@ pub const PLANE_MEMORY: u64 = 16 << 30;
 pub const PLANE_NVME: u64 = 256_000_000_000;
 
 /// Every floor, in the order the documentation lists them.
-pub static FLOORS: &[Floor] = &[Floor {
-    name: "the Management Plane",
-    basis: "The machine the project's plane runs on (`plane`): 16 GiB of memory and a \
-            local NVMe disk, on PCI Express, of 256 GB or more, the owner's floor of 2026-12-17 (Q-513) -- a router \
-            that runs the plane held to it as any machine (Q-622) -- from the estimate of the \
-            plane, k3s, its build and Suricata on three networks, until roadmap M9.57 measures \
-            it; below it, the plane runs on another machine",
-    holds: plane,
-}];
+pub static FLOORS: &[Floor] = &[
+    Floor {
+        name: "the Management Plane",
+        basis: "The machine the project's plane runs on (`plane`): 16 GiB of memory and a \
+                local NVMe disk, on PCI Express, of 256 GB or more, the owner's floor of 2026-12-17 (Q-513) -- a router \
+                that runs the plane held to it as any machine (Q-622) -- from the estimate of the \
+                plane, k3s, its build and Suricata on three networks, until roadmap M9.57 measures \
+                it; below it, the plane runs on another machine",
+        holds: plane,
+    },
+    Floor {
+        name: "the workload's declared need",
+        basis: "Memory: on a machine whose workload declares what it needs -- k3s on a \
+                member of a site's cluster, as measured (measurement 0136) -- the least \
+                memory whose workload's bound holds it, by the rule `atomos-init` bounds the \
+                workload by at every start: the memory less the base's floor, the room kept \
+                with the workload's swap, and the floors and protections the image's other \
+                slices keep -- a seat session's logins' and services' among them (decision \
+                0152 as amended 2026-12-26, measurement 0412); nothing where the workload \
+                declares nothing, as a kiosk's and a desktop's do not",
+        holds: declared_need,
+    },
+];
+
+/// The step [`least_memory_holding`] searches the memory in: the step memory is asked
+/// for in.
+const SEARCH_STEP: u64 = MEMORY_STEP;
+
+/// The most memory [`least_memory_holding`] searches, 1 PiB: a workload no machine of
+/// it holds is said to need all there is.
+const SEARCH_MOST: u64 = 1 << 50;
+
+/// What the workload of the machine `config` describes declares it needs:
+/// k3s on a member of a site's cluster, nothing elsewhere.
+fn declared_workload(config: &Config) -> u64 {
+    if config.cluster.is_some() {
+        K3S.share(1)
+    } else {
+        0
+    }
+}
+
+/// What the workload of the machine `config` describes holds the machine
+/// to: the least memory whose workload's bound holds what it declares
+/// ([`least_memory_holding`]), the image's slices keeping what its shares keep
+/// ([`crate::memory::Shares::kept`]); nothing where it declares nothing.
+fn declared_need(config: &Config) -> Level {
+    Level {
+        memory: least_memory_holding(
+            declared_workload(config),
+            crate::memory::Shares::of(config).kept(),
+        ),
+        ..Level::default()
+    }
+}
+
+/// The least memory, in quarters of a gibibyte, whose workload's bound
+/// ([`crate::layers::workload_most`]) holds `needs` bytes where the image's
+/// other slices keep `kept` percent of it: nothing for nothing, and the most
+/// there is where no machine up to [`SEARCH_MOST`] does.
+fn least_memory_holding(needs: u64, kept: u8) -> u64 {
+    if needs == 0 {
+        return 0;
+    }
+    (1..=SEARCH_MOST / SEARCH_STEP)
+        .map(|steps| steps * SEARCH_STEP)
+        .find(|memory| crate::layers::workload_most(*memory, kept) >= needs)
+        .unwrap_or(u64::MAX)
+}
 
 /// What the machine `config` describes is held to at least: every floor
 /// that applies to it, each dimension the highest of them.
@@ -1900,6 +1966,38 @@ mod tests {
         assert_eq!(held.minimum.nvme, 256_000_000_000);
         assert_eq!(held.recommended.nvme, 256_000_000_000);
         assert_eq!(own.minimum.nvme, 0);
+    }
+
+    /// Requirement: decision 0152 as amended 2026-12-26 (measurement 0412)
+    /// -- a workload that declares what it needs holds the machine to the
+    /// least memory whose workload's bound holds it, the image's other
+    /// slices keeping what its shares keep; a workload that declares
+    /// nothing, a kiosk's, raises nothing. Technique: boundary value, a
+    /// quarter of a gibibyte below the least. Oracle: the rule worked out
+    /// apart for k3s, 836 MiB with its quarter, at 1.75 GiB: a floor of
+    /// 224 MiB, a room of 448 MiB with 224 MiB of swap, 896 MiB left.
+    #[test]
+    fn the_workload_s_declared_need_is_held_beside_what_the_slices_keep() {
+        use crate::memory::Shares;
+        const MIB: u64 = 1 << 20;
+        let k3s = super::K3S.share(1);
+        assert_eq!(k3s, 836 * MIB);
+        assert_eq!(
+            super::least_memory_holding(0, Shares::WITH_SEAT_SESSION.kept()),
+            0
+        );
+        for (kept, least) in [(0, 1792 * MIB), (Shares::WITH_SEAT_SESSION.kept(), 5 << 30)] {
+            let least_held = super::least_memory_holding(k3s, kept);
+            assert_eq!(least_held, least, "{kept}%");
+            assert!(crate::layers::workload_most(least_held, kept) >= k3s);
+            assert!(crate::layers::workload_most(least_held - 256 * MIB, kept) < k3s);
+        }
+        assert_eq!(super::least_memory_holding(u64::MAX, 100), u64::MAX);
+        let bare = config("");
+        assert_eq!(
+            super::declared_need(&bare),
+            atomos_hardware::requirements::Level::default()
+        );
     }
 
     /// Verifies: REQ-PLANE-14, REQ-PLANE-15. Technique: boundary-value. Oracle: specification.

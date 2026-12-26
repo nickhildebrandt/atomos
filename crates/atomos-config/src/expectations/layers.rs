@@ -10,7 +10,8 @@
 //! [`PRELUDE`]'s words: every service running in the base before is the
 //! same run after -- its invocation unchanged, and nothing it did failed --
 //! the base started a process within twenty seconds while the upper layer
-//! was at its worst, it stalled for memory no longer than a budget, and it
+//! was at its worst, the kernel killed nothing outside the workload for
+//! want of memory, it stalled for memory no longer than a budget, and it
 //! read back from disk no more pages than a budget, which a base whose
 //! floor did not hold reads in thousands. A sentinel the claim starts in
 //! the base stands for its services, so that a machine whose base runs
@@ -22,7 +23,7 @@ use atomos_feeds::sets::TABLE;
 use super::{Check, Expectation, Level, Origin, Section, dropped_in};
 use crate::layers::{
     BASE, BASE_CPU, FLOOR_LEAST, FLOOR_MOST, FLOOR_PARTS, HEADROOM_LEAST, HEADROOM_PARTS,
-    SWAP_PARTS, THROTTLE_PARTS, WORKLOAD, WORKLOAD_CPU,
+    SWAP_PARTS, THROTTLE_PARTS, UNITS, WORKLOAD, WORKLOAD_CPU,
 };
 
 /// The unit the claims start in the base to stand for its services.
@@ -98,6 +99,26 @@ pub(super) const REFAULT_BUDGET: u64 = 256;
 ///   stopped, is lost, whatever its result;
 /// - `stalled` and `refaulted` say the base's stall for memory and its pages
 ///   read back;
+/// - `stalls` says the stall of the base and of each of its groups, `kills`
+///   the processes the kernel killed out of memory in each group beside the
+///   workload -- counted where the process was, whoever's allocation found
+///   the memory gone (`memory.events`'s `oom_kill`, of a top-level group,
+///   which counts its own and its children's) -- each a line `<group>
+///   <total>`, each file read by `grep`, which reads on past a group gone
+///   since it was listed where awk would stop at it; and `grown` names, of
+///   such lines on its input, each group that counts more than in the list
+///   `$1` and by how much, as `<group> <more>`
+///   in a row: which group stalled, and who was killed. So a red says where
+///   (the lobby's kiosk of 2026-12-26, which said only the base's sum, and
+///   whose Chromium the kernel killed in the next run while the base's
+///   stall stayed within its budget: memorystall);
+/// - `stolen` says the steal time the hypervisor took from the machine's
+///   processors, in microseconds, and `reclaims` how often the machine's
+///   allocations reclaimed memory and compacted it themselves (`/proc/vmstat`'s
+///   `allocstall_*` and `compact_stall`): said beside the stall, which
+///   counts the time the hypervisor did not run the machine as well, so that
+///   a stall the host's load lengthened reads as such -- and judged as
+///   measured, since the base stalled all the same;
 /// - `spawns` starts a process in the base, `sentinel` the unit that stands
 ///   for its services, and `stand_in` the one that stands for the
 ///   workload's;
@@ -141,6 +162,20 @@ pub(super) const PRELUDE: &str = "set -u; \
     \"$unit\"); { [ \"$now\" = \"$id\" ] && [ \"$result\" = success ]; } || ended_itself \
     \"$unit\" \"$id\" || echo \"$unit (run $id, now ${now:-none}, $result)\"; done; }; \
     stalled() { sed -n 's/^some .*total=\\([0-9]*\\)$/\\1/p' \"$base/memory.pressure\"; }; \
+    stalls() { find \"$base\" -name memory.pressure -exec grep -H '^some ' {} + 2>/dev/null | awk \
+    -v at=\"${base%/*}/\" '{ group = substr($0, length(at) + 1, match($0, /:some /) - length(at) - \
+    1); sub(/\\/memory.pressure$/, \"\", group); sub(/.*total=/, \"\"); print group, $0 }'; }; \
+    kills() { grep -H '^oom_kill ' \"${base%/*}\"/*/memory.events 2>/dev/null | awk -v \
+    at=\"${base%/*}/\" -v work=\"${work##*/}\" '{ group = substr($0, length(at) + 1, match($0, \
+    /:oom_kill /) - length(at) - 1); sub(/\\/memory.events$/, \"\", group); if (group != work) \
+    print group, $NF }'; }; \
+    grown() { was=\"$1\" awk 'BEGIN { n = split(ENVIRON[\"was\"], line, \"\\n\"); for (i = 1; i <= \
+    n; i++) { split(line[i], word, \" \"); before[word[1]] = word[2] } } $2 > before[$1] { print \
+    $1, $2 - before[$1] }' | sort | paste -sd ',' | sed 's/,/, /g'; }; \
+    stolen() { awk -v hz=\"$(getconf CLK_TCK)\" '$1 == \"cpu\" { printf \"%.0f\\n\", $9 * 1000000 / \
+    hz }' /proc/stat; }; \
+    reclaims() { awk '$1 ~ /^allocstall_/ { direct += $2 } $1 == \"compact_stall\" { compacted += \
+    $2 } END { print direct + 0, compacted + 0 }' /proc/vmstat; }; \
     refaulted() { awk '$1 == \"workingset_refault_file\" || $1 == \"workingset_refault_anon\" { \
     sum += $2 } END { print sum + 0 }' \"$base/memory.stat\"; }; \
     counted() { awk -v key=\"$2\" '$1 == key { print $2 }' \"$1\"; }; \
@@ -158,23 +193,58 @@ pub(super) const PRELUDE: &str = "set -u; \
     noted() { echo \"$*\" | systemd-cat -t atomos-layers; }; ";
 
 /// What [`PRELUDE`]'s words judge once the upper layer was at its worst:
-/// the base's services the same runs, its stall and its pages read back
-/// within their budgets, measured from `$held`, `$stall` and `$refaults`,
-/// and the sentinel still there.
+/// no process outside the workload killed out of memory, the base's
+/// services the same runs, its stall and its pages read back within their
+/// budgets, and the sentinel still there -- measured from `$kills_were`,
+/// `$held`, `$stall` and `$refaults`, all of it taken and noted before
+/// anything is judged, the stall said with each group of the base that
+/// stalled (`$stalls_were`), and the steal time and the machine's own
+/// reclaim beside it (`$stolen_was`, `$direct_was`, `$compacted_was`). A
+/// kill outside the workload fails first, whatever the base's stall: the
+/// workload's bound held its attacker no more than the machine's memory,
+/// and the kernel's killer, which picks by size and not by layer, took what
+/// is not the attacker's -- a base service among them, which the kill names
+/// before its lost run does (the lobby's kiosk of 2026-12-26: its Chromium,
+/// in `user.slice`, measurement 0412).
 pub(super) fn judged(while_what: &str) -> String {
     format!(
-        "lost=$(kept \"$held\"); [ -z \"$lost\" ] || fail \"the base did not keep serving \
+        "stall=$(( $(stalled) - stall )); refaults=$(( $(refaulted) - refaults )); \
+         where=$(stalls | grown \"$stalls_were\"); killed=$(kills | grown \"$kills_were\"); \
+         stolen=$(( $(stolen) - stolen_was )); read -r direct compacted <<< \"$(reclaims)\"; \
+         direct=$((direct - direct_was)); compacted=$((compacted - compacted_was)); \
+         beside=\"the hypervisor took $stolen microseconds of steal time meanwhile, and the \
+         machine's allocations reclaimed memory directly $direct times and compacted it \
+         $compacted times\"; \
+         noted \"while {while_what}, the base stalled for memory $stall microseconds \
+         (${{where:-in none of its groups}}) and read $refaults pages back; the kernel's \
+         kills out of memory outside the workload, by group: ${{killed:-none}}; $beside\"; \
+         [ -z \"$killed\" ] || fail \"the kernel killed processes out of memory outside the \
+         workload while {while_what}, by group: $killed; $beside\"; \
+         lost=$(kept \"$held\"); [ -z \"$lost\" ] || fail \"the base did not keep serving \
          while {while_what}: $lost\"; \
-         stall=$(( $(stalled) - stall )); refaults=$(( $(refaulted) - refaults )); \
-         noted \"while {while_what}, the base stalled for memory $stall microseconds and read \
-         $refaults pages back\"; \
          [ \"$stall\" -le {STALL_BUDGET} ] || fail \"the base \
-         stalled for memory $stall microseconds while {while_what}, more than {STALL_BUDGET}\"; \
+         stalled for memory $stall microseconds while {while_what}, more than {STALL_BUDGET}: \
+         ${{where:-in none of its groups}}; $beside\"; \
          [ \"$refaults\" -le {REFAULT_BUDGET} ] || fail \
          \"the base read $refaults pages back while {while_what}, more than {REFAULT_BUDGET}: \
          its floor did not hold\"; \
          [ \"$(systemctl show -P ActiveState {SENTINEL})\" = active ] || fail \"the base's \
          sentinel did not keep running while {while_what}\"; "
+    )
+}
+
+/// What fails a claim where the kernel killed a process out of memory
+/// outside the workload since the claim measured, while `while_what`, and
+/// `when` -- said as the failure says it, with `then`, words that say more
+/// -- by group: asked in every round of an attack's wait, and again once
+/// the base was judged, before the claim cleans up, as the judgement had not
+/// seen what came after it (measurement 0412: of eighteen kills of the
+/// kiosk's Chromium, eleven came after the judgement).
+pub(super) fn none_killed(while_what: &str, when: &str, then: &str) -> String {
+    format!(
+        "killed=$(kills | grown \"$kills_were\"); [ -z \"$killed\" ] || fail \"the kernel killed \
+         processes out of memory outside the workload while {while_what}, {when}, by group: \
+         $killed{then}\"; "
     )
 }
 
@@ -184,11 +254,16 @@ pub(super) fn judged(while_what: &str) -> String {
 /// slice's group only while something runs in it, and an image with nothing
 /// above its base has none to read until then -- the base's running services, its stall -- which a
 /// kernel without pressure stall information cannot say, and the claim
-/// fails rather than reading none -- and its pages read back.
+/// fails rather than reading none -- its pages read back, each of its
+/// groups' stall, the kills outside the workload, the steal time and the
+/// machine's own reclaim.
 pub(super) const MEASURED: &str = "cleanup; sentinel || fail \"the base's sentinel did not start\"; \
                                    stand_in || fail \"the workload's stand-in did not start\"; \
                                    cursor=$(/usr/lib/atomos/atomos-testd journal-cursor); \
                                    held=$(held); stall=$(stalled); refaults=$(refaulted); \
+                                   stalls_were=$(stalls); kills_were=$(kills); \
+                                   stolen_was=$(stolen); \
+                                   read -r direct_was compacted_was <<< \"$(reclaims)\"; \
                                    [ -n \"$stall\" ] || fail \"the base's stall for memory \
                                    could not be read: no pressure stall information\"; ";
 
@@ -216,12 +291,28 @@ pub(super) fn bash(seconds: u32, script: &str) -> Vec<String> {
 }
 
 /// The base's floor and the workload's bounds as the machine works them
-/// out -- `floor`, `most`, `high` and `swap` of the memory as `total`, and
-/// `page` rounding a number of bytes down to a page as the kernel keeps it:
-/// what `atomos_init::layers` laid over the slices.
+/// out -- `floor`, `most`, `high` and `swap` of the memory as `total`, the
+/// image's slices beside the base and the workload keeping `kept` percent
+/// of it as their drop-ins under `units` say, and `page` rounding a number
+/// of bytes down to a page as the kernel keeps it: what `atomos_init::layers`
+/// laid over the slices. A floor or a protection said other than as a share
+/// of the memory fails: `atomos-init` laid nothing then.
 fn worked_out() -> String {
     format!(
-        "total=$(awk '/^MemTotal:/ {{ print $2 * 1024 }}' /proc/meminfo); \
+        "total=$(awk '/^MemTotal:/ {{ print $2 * 1024 }}' /proc/meminfo) units={UNITS}; \
+         LC_COLLATE=C; kept=0; for slice in \"$units\"/*.slice.d; do name=${{slice##*/}}; \
+         case ${{name%.slice.d}} in *-*|base|workload|'*') continue ;; esac; \
+         least=0; protected=0; for conf in \"$slice\"/*.conf; do [ -f \"$conf\" ] || continue; \
+         while IFS= read -r line || [ -n \"$line\" ]; do line=${{line//[[:space:]]/}}; \
+         case $line in MemoryMin=*|MemoryLow=*) ;; *) continue ;; esac; \
+         directive=${{line%%=*}}; value=${{line#*=}}; \
+         case $value in 0|[0-9]%|[1-9][0-9]%|100%) ;; *) fail \"$conf says \
+         $directive=$value, which is no share of the memory\" ;; esac; \
+         [ \"$directive\" = MemoryMin ] && least=${{value%\\%}} || protected=${{value%\\%}}; \
+         done < \"$conf\"; done; \
+         [ \"$least\" -ge \"$protected\" ] || least=$protected; kept=$((kept + least)); done; \
+         [ \"$kept\" -le 100 ] || fail \"the slices beside the base and the workload keep \
+         $kept% of the memory\"; \
          quarter=$((total / 4)); floor=$((total / {FLOOR_PARTS})); \
          [ \"$floor\" -ge {FLOOR_LEAST} ] || floor={FLOOR_LEAST}; \
          [ \"$floor\" -le {FLOOR_MOST} ] || floor={FLOOR_MOST}; \
@@ -230,7 +321,8 @@ fn worked_out() -> String {
          [ \"$least\" -le \"$quarter\" ] || least=$quarter; \
          [ \"$room\" -ge \"$least\" ] || room=$least; \
          swap=$((total / {SWAP_PARTS})); room=$((room + swap)); \
-         most=$((total - floor - room)); [ \"$most\" -ge 0 ] || most=0; \
+         keep=$((total / 100 * kept + total % 100 * kept / 100)); \
+         most=$((total - floor - room - keep)); [ \"$most\" -ge 0 ] || most=0; \
          high=$((most - total / {THROTTLE_PARTS})); [ \"$high\" -ge 0 ] || high=0; \
          page() {{ size=$(getconf PAGESIZE); echo $(( $1 / size * size )); }}; "
     )

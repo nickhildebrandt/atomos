@@ -40,9 +40,17 @@ fn between<'a>(script: &'a str, from: &str, to: &str) -> &'a str {
 /// `SECONDS`, so that time is the test's: an attacker of `outer` seconds at
 /// most.
 fn waited_for(step: &str, outer: u32) -> (bool, String) {
+    waited_after("", step, outer)
+}
+
+/// What [`waited_for`] says where `before` -- bash's words -- ran on the
+/// stand-in cgroup before the claim measured it, as the machine stood
+/// before the attack began; `before` may set `needed`, the time the
+/// machine takes at the slowest rates seen, which is `outer` otherwise.
+fn waited_after(before: &str, step: &str, outer: u32) -> (bool, String) {
     let directory = tempfile::tempdir().expect("a directory");
     let ran = atomos_testkit::run::command("bash")
-        .args(["-c", &waiting(directory.path(), step, outer)])
+        .args(["-c", &waiting(directory.path(), before, step, outer)])
         .output()
         .expect("bash runs");
     (
@@ -57,11 +65,17 @@ fn waited_for(step: &str, outer: u32) -> (bool, String) {
 
 /// The script [`waited_for`] runs, its stand-in cgroup's files written in
 /// `work`, and what the claim notes printed.
-fn waiting(work: &std::path::Path, step: &str, outer: u32) -> String {
+fn waiting(work: &std::path::Path, before: &str, step: &str, outer: u32) -> String {
     let script = attack_script("exhaustion:memory_bomb");
     let met = between(&script, "met() { echo", "cleanup; sentinel");
     let sized = between(&script, "sized() {", "mebibytes=$((");
     let advancing = between(&script, "queued() {", "attack 4 ");
+    // The steal time the claim's note reads, the prelude's one reading of it,
+    // and what its kills outside the workload grew by since it began: the
+    // kills themselves read from a file of the stand-in's, `kills`, which
+    // a step writes as the kernel's `memory.events` would say them.
+    let stolen = between(&script, "stolen() {", "reclaims() {");
+    let grown = between(&script, "grown() {", "stolen() {");
     let wait = between(&script, "next=$((SECONDS", "noted \"the bound was met");
     for (file, text) in [
         ("memory.current", "1000\n"),
@@ -69,6 +83,7 @@ fn waiting(work: &std::path::Path, step: &str, outer: u32) -> String {
         ("pids.current", "10\n"),
         ("pids.events", "max 0\n"),
         ("memory.events", "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\n"),
+        ("memory.swap.max", "4096000\n"),
         ("memory.high", "1000000\n"),
         ("memory.max", "2000000\n"),
         ("memory.peak", "1000\n"),
@@ -83,7 +98,10 @@ fn waiting(work: &std::path::Path, step: &str, outer: u32) -> String {
          put() {{ echo \"$2\" > \"$work/$1\"; }}; \
          grow() {{ put \"$1\" $(( $(cat \"$work/$1\") + $2 )); }}; \
          sleep() {{ tick=$((tick + 1)); SECONDS=$((SECONDS + 1)); {step}; }}; \
-         {met}{sized}bounds=$(met); outer={outer}; {advancing}{wait}echo met",
+         kills() {{ cat \"$work/kills\"; }}; : > \"$work/kills\"; kills_were=; \
+         {stolen}{grown}{met}{sized}{before}bounds=$(met); stood_at=$(stood); full_before=no; \
+         swap_full && full_before=yes; outer={outer}; needed=${{needed:-$outer}}; \
+         {advancing}{wait}echo met",
         work = work.display(),
     )
 }
@@ -102,7 +120,7 @@ fn an_attacker_is_waited_for_while_it_advances_and_fails_where_it_stands_still_o
     // run on a stand-in cgroup whose files each tick of a stood-in clock
     // writes, one partition each. Oracle: the kernel's cgroup v2 files
     // (memory.current, memory.swap.current, pids.current, memory.events).
-    let high = "printf 'high 1\\nmax 0\\noom_kill 0\\n' > \"$work/memory.events\"";
+    let high = "printf 'high 1\\nmax 1\\noom_kill 0\\n' > \"$work/memory.events\"";
     for (partition, step, outer, held, said) in [
         (
             "advances and meets its bound",
@@ -137,9 +155,9 @@ fn an_attacker_is_waited_for_while_it_advances_and_fails_where_it_stands_still_o
             "[ $tick -gt 10 ] || grow memory.current 100".to_owned(),
             148,
             false,
-            "the workload's slice never met a bound: the attacker was not the one throttled or \
-             killed: the attacker stood still 20 seconds; the workload held 2000 bytes and 10 \
-             tasks at its most",
+            "the workload's memory never stood at its bound: it never met its memory.max, never \
+             filled its swap, and none of its processes was killed for memory: the attacker stood \
+             still 20 seconds; the workload held 2000 bytes and 10 tasks at its most",
         ),
         (
             "falls back and grows again below its most",
@@ -155,13 +173,177 @@ fn an_attacker_is_waited_for_while_it_advances_and_fails_where_it_stands_still_o
             "grow memory.current 100".to_owned(),
             60,
             false,
-            "the attacker still advanced after 60 seconds",
+            "the attacker still advanced after 60 seconds, the most an attacker is given that \
+             advances as slowly as the slowest seen",
         ),
     ] {
         let (ended, printed) = waited_for(&step, outer);
         assert_eq!(ended, held, "{partition}: {printed}");
         assert!(printed.contains(said), "{partition}: {printed}");
     }
+}
+
+#[test]
+fn an_attacker_its_machine_cannot_bring_to_its_bound_within_the_answer_wait_says_so() {
+    // The coordinator's ruling of 2026-12-26 on the review's finding 1,
+    // (a): an attack's outer bound lies below the test's wait for every
+    // answer, less what the other claims take, and fails in the claim's own
+    // words; on a machine whose memory is too large to fill within that, the
+    // claim says it was not brought to its bound -- a red of its own kind,
+    // never a pass. Technique: the claim's own wait, a machine that needs
+    // 1,540 seconds at the slowest rates (the gateway of 16 GiB) held to 60,
+    // against one that needs no more than it is given. Oracle: the ruling's
+    // words, and the outer bound worked out apart.
+    let (ended, printed) = waited_after("needed=1540; ", "grow memory.current 100", 60);
+    assert!(!ended, "{printed}");
+    assert!(
+        printed.contains(
+            "the attacker was not brought to its bound: it still advanced after 60 seconds, the \
+             most an attack is given of the test's 600 seconds for every answer, where this \
+             machine's memory and its workload's bounds take 1540 at the slowest rates seen"
+        ),
+        "{printed}"
+    );
+    let (ended, printed) = waited_after("needed=60; ", "grow memory.current 100", 60);
+    assert!(!ended, "{printed}");
+    assert!(
+        printed.contains("the most an attacker is given that advances as slowly as the slowest"),
+        "{printed}"
+    );
+    assert!(
+        !printed.contains("was not brought to its bound"),
+        "{printed}"
+    );
+    // And the outer bound the claim works out: what the machine takes, held
+    // to the most an attack is given -- 300 seconds of the 600, less 50 to
+    // judge the base.
+    let script = attack_script("exhaustion:memory_bomb");
+    assert!(
+        script.contains("outer=$needed; [ \"$outer\" -le 250 ] || outer=250; "),
+        "{script}"
+    );
+}
+
+#[test]
+fn a_memory_attacker_is_judged_at_its_bound_and_a_kill_outside_it_fails_first() {
+    // The coordinator's rulings of 2026-12-26 (measurement 0412): a memory
+    // attack is judged once the workload stands at its bound -- its
+    // memory.max met, its swap filled past its throttle during the attack,
+    // or a process of it killed -- not at its throttle (a machine without
+    // swap, memory.max alone: the test after this); and a process killed for memory outside
+    // the workload fails the claim first, in every round of the wait.
+    // Technique: the claim's own wait on a stand-in cgroup, one partition
+    // each. Oracle: cgroup v2's memory.events and memory.swap.events.
+    let high = "printf 'high 1\\nmax 1\\noom_kill 0\\n' > \"$work/memory.events\"";
+    for (partition, step, outer, held, said) in [
+        (
+            "throttled, never at its bound, and stands still",
+            "[ $tick -gt 10 ] || grow memory.current 100; [ $tick -lt 3 ] || printf 'high \
+             7\\nmax 0\\noom_kill 0\\n' > \"$work/memory.events\""
+                .to_owned(),
+            148,
+            false,
+            "the workload's memory never stood at its bound: it never met its memory.max",
+        ),
+        (
+            "at its bound by its swap full past its throttle",
+            "grow memory.current 1000000; [ $tick -lt 4 ] || put memory.swap.current 4000000"
+                .to_owned(),
+            148,
+            true,
+            "met",
+        ),
+        (
+            "its swap full below its throttle: not yet",
+            "[ $tick -gt 10 ] || grow memory.current 10; [ $tick -lt 4 ] || put \
+             memory.swap.current 4000000"
+                .to_owned(),
+            148,
+            false,
+            "the workload's memory never stood at its bound",
+        ),
+        (
+            "at its bound by a process of it killed",
+            "grow memory.current 100; [ $tick -lt 4 ] || printf 'high 9\\nmax 0\\noom_kill \
+             1\\n' > \"$work/memory.events\""
+                .to_owned(),
+            148,
+            true,
+            "met",
+        ),
+        (
+            "a process killed outside the workload while it advances, first of all",
+            "grow memory.current 100; [ $tick -lt 3 ] || echo 'user.slice 1' > \"$work/kills\"; \
+             [ $tick -lt 6 ] || {high}"
+                .replace("{high}", high),
+            148,
+            false,
+            "the kernel killed processes out of memory outside the workload while a memory bomb \
+             ran above it, before the workload met its bound, by group: user.slice 1; the \
+             workload held ",
+        ),
+    ] {
+        let (ended, printed) = waited_for(&step, outer);
+        assert_eq!(ended, held, "{partition}: {printed}");
+        assert!(printed.contains(said), "{partition}: {printed}");
+    }
+}
+
+#[test]
+fn a_machine_without_swap_has_its_memory_max_alone_as_its_bound() {
+    // The coordinator's condition of 2026-12-26: a machine without swap
+    // keeps memory.max as its bound -- its swap, of none, is never full,
+    // though nothing is swapped of nothing. Technique: the claim's own wait,
+    // the stand-in's memory.swap.max and memory.swap.current 0 before the
+    // claim measures, the workload's memory then above its throttle and
+    // below its memory.max; the review's finding 4: with swap.max 4096000
+    // these partitions tested nothing of a machine without swap. Oracle:
+    // cgroup v2's memory.swap.max of 0, swapping nothing (cgroup-v2.rst).
+    let swapless = "put memory.swap.max 0; put memory.swap.current 0; ";
+    let throttled = "[ $tick -lt 2 ] || put memory.current 1500000; [ $tick -gt 10 ] || grow \
+                     pids.current 1";
+    let (ended, printed) = waited_after(swapless, throttled, 148);
+    assert!(
+        !ended,
+        "throttled, never at its memory.max: no bound; {printed}"
+    );
+    assert!(
+        printed.contains("the workload's memory never stood at its bound"),
+        "{printed}"
+    );
+    let (ended, printed) = waited_after(
+        swapless,
+        &format!(
+            "{throttled}; [ $tick -lt 4 ] || printf 'high 7\\nmax 9\\noom_kill 0\\n' > \
+             \"$work/memory.events\""
+        ),
+        148,
+    );
+    assert!(ended, "at its memory.max: its bound; {printed}");
+}
+
+#[test]
+fn a_swap_full_before_the_attack_is_not_its_bound() {
+    // The coordinator's condition of 2026-12-26: the swap fills during the
+    // attack, not before it -- a swap an earlier attack left full says
+    // nothing of this one, which then stands at its bound by its memory.max
+    // alone. Technique: the claim's own wait, the stand-in's swap full and
+    // its memory at its throttle before the claim measures. Oracle: cgroup
+    // v2's memory.swap.current against memory.swap.max.
+    let full = "put memory.current 2000000; put memory.swap.current 4000000; ";
+    let (ended, printed) = waited_after(full, "[ $tick -gt 10 ] || grow memory.current 1", 148);
+    assert!(!ended, "{printed}");
+    assert!(
+        printed.contains("the workload's memory never stood at its bound"),
+        "{printed}"
+    );
+    let (ended, printed) = waited_after(
+        full,
+        "grow memory.current 1; [ $tick -lt 4 ] || printf 'high 3\\nmax 1\\noom_kill 0\\n' > \
+         \"$work/memory.events\"",
+        148,
+    );
+    assert!(ended, "{printed}");
 }
 
 #[test]
@@ -208,6 +390,7 @@ fn an_attack_says_how_its_claim_was_run_however_it_ends() {
             "-c",
             &waiting(
                 directory.path(),
+                "",
                 "grow memory.current 1; command sleep 0.1",
                 148,
             ),
@@ -237,6 +420,8 @@ fn an_attacker_of_the_files_that_holds_more_than_a_service_may_fails_at_once() {
     // as it opens.
     let script = attack_script("exhaustion:file_descriptors");
     let advancing = between(&script, "queued() {", "attack 1 ");
+    let stolen = between(&script, "stolen() {", "reclaims() {");
+    let grown = between(&script, "grown() {", "stolen() {");
     let tabled = between(&script, "tabled() {", "next=$((SECONDS");
     let wait = between(
         &script,
@@ -260,7 +445,8 @@ fn an_attacker_of_the_files_that_holds_more_than_a_service_may_fails_at_once() {
         "set -u; work='{at}'; PATH='{at}':\"$PATH\"; \
          fail() {{ echo \"$*\"; exit 1; }}; spawns() {{ :; }}; sized() {{ echo sized; }}; \
          said() {{ :; }}; since=$(date +%s); most=524288; outer=52; \
-         sleep() {{ SECONDS=$((SECONDS + 1)); }}; {advancing}{tabled}{wait}echo said",
+         kills() {{ :; }}; kills_were=; memory_met() {{ false; }}; {grown}\
+         sleep() {{ SECONDS=$((SECONDS + 1)); }}; {stolen}{advancing}{tabled}{wait}echo said",
         at = at.display(),
         tabled = tabled.replace("\"/proc/", &format!("\"{}/proc/", at.display())),
     );
@@ -278,4 +464,110 @@ fn an_attacker_of_the_files_that_holds_more_than_a_service_may_fails_at_once() {
         "{printed}{}",
         String::from_utf8_lossy(&ran.stderr)
     );
+}
+
+/// What a thread of the thread bomb costs the workload, in bytes: its
+/// stacks and the kernel's account of it, as measured -- 2,243 threads in
+/// 92,360,704 bytes and 2,291 in 94,294,016 on the lobby's kiosk at its
+/// least memory (build20 and build16, 2026-12-26; measurement 0412).
+const THREAD_COST: u64 = 41_200;
+
+/// What an open file costs the workload of the kernel's memory, in bytes:
+/// 1.5 million descriptors charged 3.2 GB (measurement 0140).
+const OPEN_FILE_COST: u64 = 2_200;
+
+/// The most files a service may open, systemd's `HIGH_RLIMIT_NOFILE`.
+const SERVICE_FILES: u64 = 512 << 10;
+
+/// The tasks a workload is bounded at on a machine of `total` bytes: four
+/// fifths (`TasksMax=80%`) of the kernel's `threads-max`, one thread to
+/// every 128 KiB of the memory, so that threads' stacks of 16 KiB take an
+/// eighth of it at most (`kernel/fork.c`, `set_max_threads`).
+fn workload_tasks(total: u64) -> u64 {
+    total / (128 << 10) * 4 / 5
+}
+
+/// The workload's throttle on a machine of `total` bytes whose slices keep
+/// `kept` percent of it, as decision 0152's rule lays it.
+fn workload_throttle(total: u64, kept: u8) -> u64 {
+    atomos_config::layers::workload_most(total, kept).saturating_sub(total / 20)
+}
+
+/// Verifies: the coordinator's ruling of 2026-12-26 on the thread bomb and
+/// the files' attacker. Technique: worked figures. Oracle: below.
+#[test]
+fn the_effect_s_router_meets_the_tasks_and_the_files_own_bounds_before_its_memory() {
+    // The coordinator's ruling of 2026-12-26: where the workload's memory
+    // holds the thread bomb or the files' attacker back first, that is the
+    // bound met; so that a pids.max or a LimitNOFILE gone missing is still
+    // noticed, at least one machine of the effect meets each attacker's own
+    // bound first, and the breaker of each turns red there. Requirement:
+    // the effect's router, a machine of 16 GiB without a seat session
+    // (QA's effect of 2026-12-25), meets them; the lobby's kiosk at its
+    // least memory, 1 GiB with one, meets its memory first. Technique:
+    // worked on each machine's figures, its `MemTotal` taken a gibibyte
+    // short of what it is given for what the firmware and the kernel keep.
+    // Oracle: the kernel's `threads-max`, decision 0152's rule
+    // (`workload_most`), the costs measured.
+    use atomos_config::memory::Shares;
+    let router = (16_u64 << 30) - (1 << 30);
+    let throttle = workload_throttle(router, Shares::WITHOUT_SEAT_SESSION.kept());
+    assert!(
+        workload_tasks(router) * THREAD_COST < throttle,
+        "{} tasks of {THREAD_COST} bytes past the router's throttle of {throttle}",
+        workload_tasks(router)
+    );
+    assert!(
+        SERVICE_FILES * OPEN_FILE_COST < throttle,
+        "{SERVICE_FILES} files past the router's throttle of {throttle}"
+    );
+    let kiosk = 972_488_704;
+    let throttle = workload_throttle(kiosk, Shares::WITH_SEAT_SESSION.kept());
+    assert!(workload_tasks(kiosk) * THREAD_COST > throttle);
+    assert!(SERVICE_FILES * OPEN_FILE_COST > throttle);
+}
+
+#[test]
+fn the_thread_bomb_held_back_by_memory_first_still_holds_its_slice_to_a_bound_of_tasks() {
+    // The coordinator's ruling of 2026-12-26: the claim's line names which
+    // bound was met, and its breaker, the slice's bound of tasks lifted,
+    // still turns it red on a machine whose memory holds the threads back
+    // first. Technique: the claim's own words after its wait, on a stood-in
+    // cgroup. Oracle: cgroup v2's `pids.max`, `max` where unbounded.
+    let script = attack_script("exhaustion:thread_bomb");
+    let met_by = between(
+        &script,
+        "if slice_refused; then",
+        "noted \"the bound was met",
+    );
+    for (refused, pids_max, said) in [
+        ("1", "6000", "met: its tasks, the slice's pids.max"),
+        (
+            "0",
+            "6000",
+            "met: its memory, which held the threads back before its tasks did",
+        ),
+        (
+            "0",
+            "max",
+            "the workload's tasks are not bounded: its pids.max is max",
+        ),
+    ] {
+        let directory = tempfile::tempdir().expect("a directory");
+        std::fs::write(directory.path().join("pids.max"), format!("{pids_max}\n"))
+            .expect("a file of the stand-in");
+        let ran = atomos_testkit::run::command("bash")
+            .args([
+                "-c",
+                &format!(
+                    "set -u; work='{}'; fail() {{ echo \"$*\"; exit 1; }}; \
+                     slice_refused() {{ [ {refused} = 1 ]; }}; {met_by}echo \"met: $met_by\"",
+                    directory.path().display()
+                ),
+            ])
+            .output()
+            .expect("bash runs");
+        let printed = String::from_utf8_lossy(&ran.stdout);
+        assert!(printed.contains(said), "{refused} {pids_max}: {printed}");
+    }
 }
