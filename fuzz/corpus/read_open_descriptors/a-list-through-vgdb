@@ -1,0 +1,12 @@
+==7== FILE DESCRIPTORS: 6 open (3 std) .
+Open file descriptor 5: /memfd:atomos-compositor-retained (deleted)
+==7==    at 0x49A3E8B: recvmsg (recvmsg.c:28)
+==7==    by 0x2FF491: atomos_wayland::socket::received (socket.rs:80)
+==7== 
+Open AF_UNIX socket 4: /run/user/1000/wayland-1
+==7==    at 0x49B0AF7: accept4 (accept4.c:31)
+==7== 
+Open file descriptor 3: /dev/null
+==7==    <inherited from parent>
+==7== 
+==7== 
