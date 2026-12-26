@@ -112,7 +112,13 @@ use atomos_event_loop::{Generic, LoopHandle, PostAction, TimeoutAction, Timer};
 use atomos_graphics::{
     CursorBuffer, CursorDevice, Display, Frame, GbmTarget, Renderer, ScanoutBuffer, Size,
 };
-use atomos_journal::Priority;
+use atomos_journal::entry::Entry;
+use atomos_journal::message::compositor::{
+    COMPOSITOR_DRAWS_IN_SOFTWARE, COMPOSITOR_DRAWS_ON_THE_GPU, COMPOSITOR_EDID_NOT_READ,
+    COMPOSITOR_FIRST_FRAME_AFTER_MODE_SET, COMPOSITOR_MONITOR_NOT_SHOWN, COMPOSITOR_MONITOR_SHOWN,
+    COMPOSITOR_NO_MONITOR_SHOWN, NODE, RENDERER,
+};
+use atomos_journal::{Priority, Said};
 use atomos_monitor::{Candidate, edid};
 use atomos_syscall::drm::{
     self, AtomicRequest, Blank, BlobId, Buffer, Capability, ClientCapability, Commit, ConnectorId,
@@ -804,7 +810,7 @@ pub struct Kms<C: Card = File, S: Surface = GbmTarget> {
     /// new, so a flip's event names its own commit and a head's serial
     /// says it was kept.
     numbered: u64,
-    said: Vec<(Priority, String)>,
+    said: Vec<Said>,
     /// The pointer's image for the cursor planes, and its moves measured.
     pointer: cursor::Pointer,
     number: DeviceNumber,
@@ -844,7 +850,8 @@ impl Kms {
         // and lists its cursor planes without it.
         let _virtual = drm::set_client_capability(&card, ClientCapability::CursorPlaneHotspot);
         let uevents = udev::open(udev::DRM).map_err(refused("be watched for hot plugs"))?;
-        let mut said = Vec::new();
+        // Said at once, why first: what draws the frames is the
+        // compositor's start's, before any monitor is read.
         let (renderer, drawn_on) = match drawing {
             Drawing::Gpu { node, renderer } => (renderer, node),
             // Mesa's software rasteriser puts its frames into dumb buffers,
@@ -852,15 +859,17 @@ impl Kms {
             // virtual one without 3D, virtio-gpu's -- is drawn for on the
             // card's own open.
             Drawing::Software(why) => {
-                said.extend(why.said());
+                if let Some((priority, message, line)) = why.said() {
+                    atomos_journal::say(priority, message, line);
+                }
                 (on_the_card(&card)?, path.to_owned())
             }
         };
-        said.push(drawn_with(
-            renderer.name(),
-            renderer.is_software(),
-            &drawn_on,
-        ));
+        let (priority, message, line) =
+            drawn_with(renderer.name(), renderer.is_software(), &drawn_on);
+        let node = drawn_on.display().to_string();
+        let fields = [(RENDERER, renderer.name()), (NODE, node.as_str())];
+        atomos_journal::record(&Entry::new(priority, message, &line).with(&fields));
         let (cursor_width, cursor_height) = cursor::plane_size(&card);
         let mut kms = Self {
             heads: Vec::new(),
@@ -873,7 +882,7 @@ impl Kms {
             checking: false,
             heads_changed: false,
             numbered: 0,
-            said,
+            said: Vec::new(),
             pointer: cursor::Pointer::new(cursor_width, cursor_height),
             number,
             name: path
@@ -894,16 +903,18 @@ impl Kms {
     /// monitor can be shown, which keeps the heads as they are.
     fn read_and_plan(&mut self) -> Result<bool, Error> {
         let (inventory, objects, notes) = self.read()?;
+        let (edid, not_shown) = (&COMPOSITOR_EDID_NOT_READ, &COMPOSITOR_MONITOR_NOT_SHOWN);
         for note in notes {
-            self.said.push((Priority::Warning, note));
+            self.said.push((Priority::Warning, edid, note));
         }
         let (heads, unshown) = plan::plan(&inventory);
-        for why in unshown {
-            self.said.push((Priority::Warning, why.to_string()));
+        for why in unshown.iter().map(ToString::to_string) {
+            self.said.push((Priority::Warning, not_shown, why));
         }
         if heads.is_empty() {
             self.said.push((
                 Priority::Warning,
+                &COMPOSITOR_NO_MONITOR_SHOWN,
                 String::from("no monitor can be shown; the last ones are kept"),
             ));
             return Ok(false);
@@ -968,6 +979,7 @@ impl Kms {
                     let head = described(serial);
                     self.said.push((
                         Priority::Info,
+                        &COMPOSITOR_MONITOR_SHOWN,
                         plan::introduction(&head, connector.built_in),
                     ));
                     let cursor = objects.cursor_plane(planned.cursor);
@@ -1087,6 +1099,7 @@ impl Kms {
         for (index, error) in given_up {
             self.said.push((
                 Priority::Warning,
+                &COMPOSITOR_MONITOR_NOT_SHOWN,
                 format!(
                     "{} is not shown: {}",
                     self.heads[index].head.name,
@@ -1280,7 +1293,8 @@ impl<C: Card, S: Surface> Kms<C, S> {
     /// ([`Running::shown_since_its_mode_set`]).
     fn page_flipped(&mut self, index: usize, flip: &Flip) -> session::Flip {
         if let Some(line) = self.heads[index].shown_since_its_mode_set(flip.time_us()) {
-            self.said.push((Priority::Info, line));
+            let message = &COMPOSITOR_FIRST_FRAME_AFTER_MODE_SET;
+            self.said.push((Priority::Info, message, line));
         }
         let mut done = self.heads[index]
             .flipping
@@ -1739,7 +1753,7 @@ impl Screen for Kms {
         Ok(self.read_and_plan()?)
     }
 
-    fn take_said(&mut self) -> Vec<(Priority, String)> {
+    fn take_said(&mut self) -> Vec<Said> {
         std::mem::take(&mut self.said)
     }
 
@@ -1923,9 +1937,11 @@ fn on_the_card(card: &File) -> Result<Renderer, Error> {
 
 /// What every line naming the renderer the frames are drawn with begins
 /// with: said once as the screen is opened, whichever node the renderer is
-/// on. The hardware harness's driver (`cargo xtask hardware`) reads the last
-/// such line of the session's unit into every trend row, so that a figure
-/// measured on a machine says what drew its frames.
+/// on, as [`COMPOSITOR_DRAWS_ON_THE_GPU`] or [`COMPOSITOR_DRAWS_IN_SOFTWARE`]
+/// with the renderer and the node in fields of their own, [`RENDERER`] and
+/// [`NODE`]. The hardware harness's driver (`cargo xtask hardware`) reads
+/// the last such entry of the session's unit into every trend row, so that
+/// a figure measured on a machine says what drew its frames.
 const DRAWS_WITH: &str = "draws with ";
 
 /// How a GPU's own driver's line ends: after the renderer's name and node.
@@ -1934,13 +1950,14 @@ const ON_THE_GPU: &str = ", on the GPU";
 /// How a software rasteriser's line ends, before why that is a warning.
 const IN_SOFTWARE: &str = ", in software";
 
-/// The line that names the renderer `name` drawing on the DRM node
+/// The entry that names the renderer `name` drawing on the DRM node
 /// `node`, a software rasteriser where `software`: a warning then, as every
 /// frame costs the processor.
-fn drawn_with(name: &str, software: bool, node: &Path) -> (Priority, String) {
+fn drawn_with(name: &str, software: bool, node: &Path) -> Said {
     if software {
         (
             Priority::Warning,
+            &COMPOSITOR_DRAWS_IN_SOFTWARE,
             format!(
                 "{DRAWS_WITH}{name} on {}{IN_SOFTWARE}: every frame costs the processor",
                 node.display()
@@ -1949,6 +1966,7 @@ fn drawn_with(name: &str, software: bool, node: &Path) -> (Priority, String) {
     } else {
         (
             Priority::Info,
+            &COMPOSITOR_DRAWS_ON_THE_GPU,
             format!("{DRAWS_WITH}{name} on {}{ON_THE_GPU}", node.display()),
         )
     }
