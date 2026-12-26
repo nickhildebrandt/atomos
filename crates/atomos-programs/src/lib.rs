@@ -40,7 +40,11 @@
 //! built, not yet carried, its absence stated rather than implied; one of
 //! them a machine's test runs says that too
 //! ([`Program::tested_on_machines`]), and the effect stage builds it as it
-//! would ship ([`Program::built_for_machines`]).
+//! would ship ([`Program::built_for_machines`]). A tool of the build host's
+//! has no role and no image carries it; one a machine's test runs declares
+//! `tested_on_machines` beside `host = "tool"`, and the table holds it apart
+//! from the programs ([`Tool`], [`TESTED_TOOLS`]), built by the effect stage
+//! as they are.
 //!
 //! The crate depends on nothing, so that every program may link it -- the
 //! atomos Desktop's GPL crates too (CONTRIBUTING §11: an Apache crate may be
@@ -187,6 +191,23 @@ pub struct Program {
     pub tested_on_machines: bool,
     /// The cargo profile the release builds it with: `release`, or one its
     /// panic strategy needs (a profile's, never a package's).
+    pub profile: &'static str,
+}
+
+/// A tool of the build host's that a machine's test runs: the binary target
+/// of a crate that declares `host = "tool"` and `tested_on_machines = true`.
+/// No image carries it and no role starts it, so it has no place in an
+/// image: the test that runs it puts it on its machine for the run, and the
+/// effect stage builds it as it builds every program a machine's test runs,
+/// with the release's flags. A tool no machine's test runs is the host's
+/// alone and in no table.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Tool {
+    /// Its name: the binary target's.
+    pub name: &'static str,
+    /// The package that builds it, under `crates/`.
+    pub package: &'static str,
+    /// The cargo profile the effect stage builds it with: `release`.
     pub profile: &'static str,
 }
 
@@ -351,6 +372,13 @@ impl Program {
 #[must_use]
 pub fn program(name: &str) -> Option<&'static Program> {
     PROGRAMS.iter().find(|program| program.name == name)
+}
+
+/// The tool of the build host's named `name` that a machine's test runs,
+/// where atomos has one.
+#[must_use]
+pub fn tested_tool(name: &str) -> Option<&'static Tool> {
+    TESTED_TOOLS.iter().find(|tool| tool.name == name)
 }
 
 /// The closure of `roots` along the programs' need edges, in the table's
