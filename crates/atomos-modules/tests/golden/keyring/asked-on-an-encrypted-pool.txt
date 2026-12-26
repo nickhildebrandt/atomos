@@ -65,6 +65,8 @@ Before=atomos-early-key.service shutdown.target
 Type=notify
 Slice=base-storage.slice
 StandardError=journal+console
+# By its stream (decision 0256): what it says reaches the console as well, which only the stream reaches.
+UnsetEnvironment=JOURNAL_STREAM
 ExecStartPre=/bin/sh -c "/usr/sbin/zfs get -H -o value atomos:early-key data > /run/atomos-early/sealed"
 ExecStart=/usr/lib/atomos/atomos-keyring early passphrase /run/atomos-early/sealed
 Restart=no
@@ -125,6 +127,8 @@ Before=systemd-ask-password-wall.service
 Type=notify
 Slice=base-trust.slice
 StandardError=journal+console
+# By its stream (decision 0256): what it says reaches the console as well, which only the stream reaches.
+UnsetEnvironment=JOURNAL_STREAM
 ExecStart=/usr/lib/atomos/atomos-keyring passphrase /var/lib/atomos-keyring/vault
 Restart=no
 TimeoutStartSec=infinity

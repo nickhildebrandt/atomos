@@ -116,6 +116,8 @@ After=unbound.service
 [Service]
 Type=oneshot
 Slice=base-network.slice
+# By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
+UnsetEnvironment=JOURNAL_STREAM
 ExecStartPre=/usr/lib/atomos/atomos-feeds take changed
 ExecStart=/usr/lib/atomos/atomos-feeds reload feodo.threats.atomos.ts13.de versions.threats.atomos.ts13.de
 Restart=on-failure
@@ -175,6 +177,8 @@ After=nftables.service
 [Service]
 Type=oneshot
 Slice=base-network.slice
+# By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
+UnsetEnvironment=JOURNAL_STREAM
 ExecStartPre=/usr/lib/atomos/atomos-feeds take listed
 ExecStartPre=/usr/lib/atomos/atomos-feeds load
 ExecStart=/usr/sbin/nft -f /run/atomos-feeds-sets/sets.nft
@@ -233,6 +237,8 @@ After=network-online.target nss-lookup.target unbound.service
 [Service]
 Type=exec
 Slice=base-agent.slice
+# By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
+UnsetEnvironment=JOURNAL_STREAM
 ExecStart=/usr/lib/atomos/atomos-feeds fetch
 Restart=no
 RestartForceExitStatus=75
@@ -301,6 +307,8 @@ WantedBy=timers.target
 # ordered after this one, whose reload would wait for it in turn.
 [Service]
 ExecReload=/usr/bin/systemctl --no-block restart atomos-feeds-sets.service
+# By its stream (decision 0256): a command beside its program ends by itself, perhaps before journald has read its last lines.
+UnsetEnvironment=JOURNAL_STREAM
 == /etc/systemd/system/nftables.service.wants/atomos-feeds-sets.service  link to ../atomos-feeds-sets.service, 0777, 0:0
 == /etc/systemd/system/paths.target.wants/atomos-feeds-load.path  link to ../atomos-feeds-load.path, 0777, 0:0
 == /etc/systemd/system/paths.target.wants/atomos-feeds-sets.path  link to ../atomos-feeds-sets.path, 0777, 0:0

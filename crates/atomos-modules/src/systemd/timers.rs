@@ -7,7 +7,7 @@ use atomos_modulekit::effects::Place;
 use atomos_modulekit::module::{Error, ModuleId};
 use atomos_modulekit::rootfs::Rootfs;
 
-use super::{DIRECTORY, ID, Service};
+use super::{DIRECTORY, ID, Kind, Service};
 use crate::systemfile::SystemFile;
 
 /// A timer that starts a service of atomos's own now and then: a `.timer`
@@ -69,8 +69,10 @@ const TIMERS: &str = "timers.target";
 ///
 /// # Errors
 ///
-/// [`Error::Unsupported`] for a part that is not one line, or nothing, and
-/// for a service a target wants or that is ordered before a target
+/// [`Error::Unsupported`] for a part that is not one line, or nothing, for
+/// a service whose kind stays active until it is stopped -- any but
+/// [`Kind::Oneshot`] and [`Kind::Batch`] --,
+/// and for a service a target wants or that is ordered before a target
 /// ([`Timer::service`]); what [`super::install`] refuses of the service;
 /// [`Error::Tree`], naming the unit.
 pub fn timer(rootfs: &mut Rootfs, module: ModuleId, timer: &Timer<'_>) -> Result<(), Error> {
@@ -88,6 +90,20 @@ pub fn timer(rootfs: &mut Rootfs, module: ModuleId, timer: &Timer<'_>) -> Result
             module: ID,
             problem: format!(
                 "the timer of {}: {part:?} is not one line a unit says as it is",
+                service.program.name
+            ),
+        });
+    }
+    // A timer starts a run that ends by itself and is over, which its kind
+    // says: one that served until it was stopped, or stayed active after its
+    // run, would be started once, and its timer find it active ever after.
+    if !matches!(service.program.kind, Kind::Oneshot | Kind::Batch) {
+        return Err(Error::Unsupported {
+            module: ID,
+            problem: format!(
+                "the {} service, which its timer starts, is of a kind that stays active until it \
+                 is stopped: a timer starts a run that ends by itself and is over -- a oneshot, \
+                 or a batch run whose start does not wait for its end (Kind::Batch)",
                 service.program.name
             ),
         });

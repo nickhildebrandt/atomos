@@ -77,6 +77,8 @@ RequiresMountsFor=/run/atomos-ingress/bpf
 [Service]
 Type=oneshot
 Slice=base-network.slice
+# By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
+UnsetEnvironment=JOURNAL_STREAM
 RemainAfterExit=yes
 ExecStart=/usr/lib/atomos/atomos-ingress assess 1:private/10=early,dhcp,storm@192.168.10.0 2:admin/11=early,storm
 Restart=no
@@ -201,6 +203,8 @@ RequiresMountsFor=/run/atomos-ingress/bpf
 [Service]
 Type=oneshot
 Slice=base-network.slice
+# By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
+UnsetEnvironment=JOURNAL_STREAM
 RemainAfterExit=yes
 ExecStart=/usr/lib/atomos/atomos-ingress load
 ExecStopPost=/usr/lib/atomos/atomos-ingress unload
@@ -273,6 +277,8 @@ RequiresMountsFor=/run/atomos-ingress/bpf
 [Service]
 Type=oneshot
 Slice=base-network.slice
+# By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
+UnsetEnvironment=JOURNAL_STREAM
 RemainAfterExit=yes
 ExecStart=/usr/lib/atomos/atomos-ingress attach 2:admin/11=early,storm
 ExecStopPost=/usr/lib/atomos/atomos-ingress detach 2:admin/11=early,storm
@@ -330,6 +336,8 @@ RequiresMountsFor=/run/atomos-ingress/bpf
 [Service]
 Type=oneshot
 Slice=base-network.slice
+# By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
+UnsetEnvironment=JOURNAL_STREAM
 RemainAfterExit=yes
 ExecStart=/usr/lib/atomos/atomos-ingress attach 1:private/10=early,dhcp,storm@192.168.10.0
 ExecStopPost=/usr/lib/atomos/atomos-ingress detach 1:private/10=early,dhcp,storm@192.168.10.0

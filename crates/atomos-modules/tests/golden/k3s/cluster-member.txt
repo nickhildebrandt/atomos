@@ -238,6 +238,8 @@ RequiresMountsFor=/var/lib/rancher/k3s
 [Service]
 Type=oneshot
 Slice=workload.slice
+# By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
+UnsetEnvironment=JOURNAL_STREAM
 RemainAfterExit=yes
 ExecStart=/usr/lib/atomos/atomos-node cluster-authorities
 Restart=on-failure
@@ -295,6 +297,8 @@ RequiresMountsFor=/var/lib/rancher/k3s
 [Service]
 Type=notify
 Slice=workload.slice
+# By its stream (decision 0256): a command beside its program ends by itself, perhaps before journald has read its last lines.
+UnsetEnvironment=JOURNAL_STREAM
 ExecStartPre=/usr/lib/atomos/atomos-node cluster-join founder 10.9.1.12 10.9.1.13
 ExecStart=/usr/bin/k3s server
 ExecStartPost=/usr/lib/atomos/atomos-node cluster-pods 10.42.0.0/16 120
