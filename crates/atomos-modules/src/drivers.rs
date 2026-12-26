@@ -3,9 +3,12 @@
 //! `drivers` — the hardware a machine has, in six coarse categories.
 //!
 //! §12c in one module: **take the minimal standard and only add.** Nothing here
-//! removes anything, nothing here is on by default, and a configuration that
-//! names no category gets a machine with exactly what Debian ships. An image
-//! that names no category has no Mesa stack in it, because nobody asked for one.
+//! is on by default, and a configuration that names no category gets a
+//! machine with exactly what Debian ships. An image that names no category
+//! has no Mesa stack in it, because nobody asked for one. What a category's
+//! packages bring stays, but for the one rule and two units of alsa-utils
+//! whose work `audio`'s own rule does, which dpkg leaves out
+//! ([`crate::apt`], §12a).
 //!
 //! What a category is for is in [the schema](atomos_config::schema::hardware).
 //!
@@ -71,8 +74,11 @@
 //! which runs here as a user of its own, `atomos-wpa-supplicant`, keeping of
 //! root's power the two capabilities it drives the radio with, and called on
 //! the system bus by what drives the radio alone, by atomos's policy in
-//! place of Debian's (decision 0243, point 9); and for `bluetooth`: BlueZ's pairing policy and the
-//! confinement of its daemon. The
+//! place of Debian's (decision 0243, point 9); for `bluetooth`: BlueZ's pairing policy and the
+//! confinement of its daemon; and for `audio`: the udev rule that sets each
+//! sound card to its initial state as it appears ([`ALSA_INIT_TEXT`]), in
+//! place of alsa-utils' own, which ran a shell line and restored a state no
+//! atomos machine keeps. The
 //! kernel's own device matching loads the right driver when the hardware is
 //! there, and module loading is open (§12) — so there is no list of modules
 //! to load early. There used to be
@@ -407,6 +413,56 @@ const BLUEZ_INPUT_CONTENTS: &str = "\
 ClassicBondedOnly = true
 ";
 
+/// Where udev is told to set each sound card to its initial state as it
+/// appears (roadmap M4.165).
+pub const ALSA_INIT: &str = "/etc/udev/rules.d/90-atomos-alsa-init.rules";
+
+/// The rule, in place of alsa-utils' `90-alsa-restore.rules`, which dpkg
+/// leaves out ([`crate::apt`]'s filters) with the package's two units of
+/// stored state (measurement 0405).
+///
+/// - **Each card, as udev adds its control device, `alsactl init`**: the
+///   card's UCM profile's boot sequences where it has one -- the levels and
+///   switches, and on a SOF card the DSP's equaliser and dynamic range
+///   blobs, which nothing else sets: PipeWire runs no boot sequence -- and
+///   otherwise ALSA's own initialisation database. alsa-utils' rule ran
+///   `alsactl restore`, which on an atomos machine finds no stored state
+///   (the writable layer is memory, decision 0094) and so does the same
+///   after an error; the person's levels are WirePlumber's, which PipeWire
+///   sets as it opens the card (decision 0220).
+/// - **An AMD ACP digital microphone's card: every card.** The HD-audio
+///   card's UCM profile takes the microphone into its own once the
+///   microphone's card exists (alsa-ucm-conf's `HDA-Intel.conf`), so the
+///   HD-audio card is initialised again. alsa-utils' rule found it by a
+///   note a shell wrote as the HD-audio card appeared, and initialised that
+///   card alone; a rule cannot name another device, so every card present
+///   as the microphone's control device is added is initialised again --
+///   an HDMI or a USB card among them, and possibly while the person's
+///   sound server holds them, where the microphone's driver probes late or
+///   is loaded again. A departure from the brief of M4.165, which dropped
+///   the branch: without it the HD-audio card's profile would never run
+///   its boot sequence with the microphone in it.
+///
+/// `alsactl` runs as alsa-utils' rule ran it, with the home and runtime
+/// directory of a program no person runs, so that alsa-lib reads no
+/// person's configuration. No match beyond the control device's addition:
+/// `KERNELS!="card*"` in alsa-utils' first line holds for every control
+/// device, itself among the devices udev matches a parent's key on.
+pub const ALSA_INIT_TEXT: &str = concat!(
+    "ACTION!=\"add\", GOTO=\"atomos_alsa_init_end\"\n",
+    "SUBSYSTEM!=\"sound\", GOTO=\"atomos_alsa_init_end\"\n",
+    "KERNEL!=\"controlC*\", GOTO=\"atomos_alsa_init_end\"\n",
+    "TEST==\"device/device/acp3x-dmic-capture\", GOTO=\"atomos_alsa_init_every_card\"\n",
+    "TEST==\"device/device/acp6x-dmic-capture\", GOTO=\"atomos_alsa_init_every_card\"\n",
+    "TEST==\"device/device/acp63-dmic-capture\", GOTO=\"atomos_alsa_init_every_card\"\n",
+    "TEST==\"device/device/acp-dmic-codec\", GOTO=\"atomos_alsa_init_every_card\"\n",
+    "RUN+=\"/usr/sbin/alsactl -E HOME=/run/alsa -E XDG_RUNTIME_DIR=/run/alsa/runtime init $attr{device/number}\"\n",
+    "GOTO=\"atomos_alsa_init_end\"\n",
+    "LABEL=\"atomos_alsa_init_every_card\"\n",
+    "RUN+=\"/usr/sbin/alsactl -E HOME=/run/alsa -E XDG_RUNTIME_DIR=/run/alsa/runtime init\"\n",
+    "LABEL=\"atomos_alsa_init_end\"\n",
+);
+
 /// The units of the packages this module installs that start, as it runs
 /// them (Q-398): the supplicant, where a radio is named, and BlueZ, where
 /// Bluetooth is. BlueZ's script also enables `mpris-proxy`, a user unit
@@ -464,7 +520,7 @@ const INTEL_VIDEO: &[&str] = &[
 ///
 /// # Errors
 ///
-/// Whatever the package step said.
+/// Whatever the package step, or writing a file of this module's, said.
 pub fn support(
     build: &mut Build<'_>,
     hardware: &[Hardware],
@@ -475,12 +531,30 @@ pub fn support(
         return Ok(());
     }
     apt::install(build, &Request::of(packages(hardware, taken))?)?;
+    if hardware.contains(&Hardware::Audio) {
+        audio(build)?;
+    }
     if hardware.contains(&Hardware::Wifi) {
         wireless(build, country)?;
     }
     if hardware.contains(&Hardware::Bluetooth) {
         bluetooth(build)?;
     }
+    Ok(())
+}
+
+/// Each sound card set to its initial state as it appears.
+fn audio(build: &mut Build<'_>) -> Result<(), Error> {
+    systemfile::install(
+        build.image,
+        &SystemFile {
+            path: ALSA_INIT.to_owned(),
+            contents: ALSA_INIT_TEXT.to_owned(),
+            because: "each sound card set to its initial state as it appears, by alsactl \
+                      init, in place of alsa-utils' rule (M4.165)"
+                .to_owned(),
+        },
+    )?;
     Ok(())
 }
 
