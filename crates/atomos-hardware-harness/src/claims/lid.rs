@@ -41,20 +41,47 @@
 //! `suspend`'s: the pause between two looks that the sleep froze runs on to
 //! its end after the thaw.
 //!
+//! **The closing is split too** ([`crate::closing`]), from the same trace:
+//! the recorder records it from before the lid closes
+//! ([`Span::Closing`]), so that a slow closing says where its time went --
+//! logind's answer and systemd-sleep's start, its call to PID 1, the
+//! person's slice's freeze with the last control group to freeze and who
+//! slept uninterruptibly in it, and the sleep's entry -- the first time it
+//! happens: one closing of fourteen on the test laptop took 943 ms, and
+//! nothing recorded could say why (the lidfreeze study, 2026-12-26). The
+//! phases are measured (`closing-<phase>`), and so is the sleep from its
+//! entry to the machine's suspend (`closing-suspend`), whether or not the
+//! phases are split, with the kernel's sync of the file systems in it
+//! (`closing-sync`) and what the kernel had not yet written when the lid
+//! closed (`dirty-before-closing`, `writeback-before-closing`): the test
+//! laptop's slow closings were that sync's (2026-12-26). A closing longer than
+//! [`KEPT_ABOVE`] by the looks keeps its whole trace in the harness's own
+//! directory ([`crate::machine::DIRECTORY`]), which only root reads and the
+//! machine's next boot empties, for a person to read it whole.
+//!
+//! **No bound judges a closing yet.** Its own part, from the lid to the
+//! person's slice frozen (`closed-to-frozen`), is measured and said: its
+//! bound comes with a measurement record of QA's rounds on the laptop, as
+//! every bound of decision 0263 does (roadmap M22.466). The sync gets none:
+//! it is the disk's and the person's own writes'. The closing's recording
+//! ends as soon as the harness runs again, so that nothing after it -- the
+//! resume's trace runs on for [`resume::FOLLOWED`] -- can overwrite it.
+//!
 //! The lock is not asked: the lock before sleep and the lock screen as the
 //! first frame after it are roadmap M22.11, not built; until then the claim
 //! is the sleep's alone.
 
 use std::time::Duration;
 
+use crate::closing;
 use crate::command::Settings;
 use crate::injection;
 use crate::input::{self, Lid, Maker, Uinput};
-use crate::machine::{self, Machine};
+use crate::machine::{self, DIRECTORY, Machine};
 use crate::pace::{Pace, Wall, microseconds};
 use crate::record::{Measure, Record, Unit, Verdict};
 use crate::resume;
-use crate::resume::recorder::{self, Recorder};
+use crate::resume::recorder::{self, Recorder, Span};
 use crate::session;
 use crate::sleep::{self, Slept, Statistics};
 
@@ -79,6 +106,11 @@ pub const LEAD: Duration = Duration::from_secs(10);
 /// The login manager's program, whose descriptors say it holds the lid.
 pub const LOGIND: &str = "/usr/lib/systemd/systemd-logind";
 
+/// A closing longer than this by the looks keeps its trace: the test
+/// laptop's closings took 51 to 82 ms, ten of them to within 10 ms
+/// (2026-12-26), and the one slow one 943 ms.
+pub const KEPT_ABOVE: Duration = Duration::from_millis(200);
+
 /// How long logind is given to open the lid, and to sleep the machine
 /// after the alarm was due.
 const PATIENCE: Duration = Duration::from_secs(30);
@@ -89,7 +121,7 @@ const LOOK: Duration = Duration::from_millis(10);
 /// The claim asked of the machine.
 #[must_use]
 pub fn run(machine: &Machine, settings: &Settings) -> Record {
-    resume::recording(machine, |recorder| {
+    resume::recording(machine, Span::Closing, |recorder| {
         measured(machine, settings, &mut Wall, &Uinput::of(machine), recorder)
     })
 }
@@ -163,7 +195,8 @@ pub fn measured<M: Maker, R: Recorder>(
     let sessions = session::compositors(machine);
     let began = recorder
         .as_deref_mut()
-        .map(|recorder| recorder.begin(pace.now()));
+        .map(|recorder| recorder.begin(&mut || pace.now()));
+    unwritten(&mut record, machine);
     let slept = match closed(machine, pace, &lid, seconds, patience) {
         Ok(slept) => slept,
         Err(error) => {
@@ -174,7 +207,7 @@ pub fn measured<M: Maker, R: Recorder>(
     record.measures.extend([
         Measure::new(
             "closed-to-sleep",
-            microseconds(slept.closed),
+            microseconds(slept.to_sleep),
             Unit::Microseconds,
         ),
         Measure::new(
@@ -190,7 +223,7 @@ pub fn measured<M: Maker, R: Recorder>(
     ]);
     record.evidence.push(format!(
         "logind slept the machine {} ms after the lid closed (to within {} ms); asleep {} ms, resumed {} ms after the alarm (to within {} ms), the deepest state {} per mille",
-        slept.closed / 1_000_000,
+        slept.to_sleep / 1_000_000,
         LOOK.as_millis(),
         slept.sleep.asleep / 1_000_000,
         slept.sleep.resume / 1_000_000,
@@ -199,7 +232,7 @@ pub fn measured<M: Maker, R: Recorder>(
     ));
     let mut faults = slept.sleep.faults();
     if let Some((recorder, began)) = recorder.zip(began) {
-        faults.extend(split(&mut record, pace, recorder, began, &slept.sleep));
+        faults.extend(split(&mut record, machine, pace, recorder, began, &slept));
     }
     let woke = session::compositors(machine);
     if woke != sessions {
@@ -214,25 +247,109 @@ pub fn measured<M: Maker, R: Recorder>(
     record
 }
 
-/// The resume of `slept` split from what `recorder` recorded since it
-/// `began`, once the trace has run on for [`resume::FOLLOWED`]: said in
-/// `record` and its phases measured; where the resume was over its bound,
-/// the fault that names its longest phase.
+/// What the kernel had not yet written to the disks just before the lid
+/// closed, measured and said in `record`, or why it could not be read.
+fn unwritten(record: &mut Record, machine: &Machine) {
+    match closing::unwritten(machine) {
+        Ok([dirty, writeback]) => {
+            record.measures.extend([
+                Measure::new(
+                    "dirty-before-closing",
+                    i64::try_from(dirty).unwrap_or(i64::MAX),
+                    Unit::Bytes,
+                ),
+                Measure::new(
+                    "writeback-before-closing",
+                    i64::try_from(writeback).unwrap_or(i64::MAX),
+                    Unit::Bytes,
+                ),
+            ]);
+            record.evidence.push(format!(
+                "before the lid closed the kernel held {} KiB not yet written to the disks and \
+                 {} KiB being written",
+                dirty / 1_024,
+                writeback / 1_024
+            ));
+        }
+        Err(error) => record.evidence.push(format!(
+            "what the kernel had not yet written before the lid closed was not read: {}",
+            atomos_error::said(&error)
+        )),
+    }
+}
+
+/// The closing and the resume of `slept` split from what `recorder`
+/// recorded since it `began` -- the closing's recording ended at once, the
+/// resume's once the trace has run on for [`resume::FOLLOWED`] -- said in
+/// `record`, their phases measured and a closing longer than [`KEPT_ABOVE`]
+/// kept on `machine`; where the resume was over its bound, the fault that
+/// names its longest phase.
 fn split(
     record: &mut Record,
+    machine: &Machine,
     pace: &mut impl Pace,
     recorder: &mut impl Recorder,
     began: Result<(), recorder::Error>,
-    slept: &Slept,
+    slept: &Closed,
 ) -> Option<String> {
+    let text = match &began {
+        Err(error) => Err(atomos_error::said(error)),
+        Ok(()) => recorder
+            .closing(pace.now())
+            .map_err(|error| atomos_error::said(&error)),
+    };
+    if slept.to_sleep > i64::try_from(KEPT_ABOVE.as_nanos()).unwrap_or(i64::MAX) {
+        record
+            .evidence
+            .push(kept(machine, slept, text.as_deref().ok()));
+    }
+    let closing = text.and_then(|text| {
+        closing::recorded(&text, slept.lid).map_err(|unsplit| atomos_error::said(&unsplit))
+    });
+    match closing {
+        Ok(closing) => {
+            record
+                .evidence
+                .push(format!("the closing's phases: {}", closing.said(machine)));
+            record.measures.extend(closing.phases.iter().map(|split| {
+                Measure::new(
+                    "closed-to-frozen",
+                    microseconds(split.own()),
+                    Unit::Microseconds,
+                )
+            }));
+            record.measures.extend(closing.measures("closing"));
+        }
+        Err(why) => record
+            .evidence
+            .push(format!("the closing was not split: {why}")),
+    }
     pace.pause(resume::FOLLOWED);
-    let split = resume::noted(
-        resume::recorded(recorder, began, pace.now(), slept),
-        "the resume",
-        &mut record.evidence,
-    )?;
+    let resume = resume::recorded(recorder, began, pace.now(), &slept.sleep);
+    let split = resume::noted(resume, "the resume", &mut record.evidence)?;
     record.measures.extend(split.measures("resume"));
-    slept.over().then(|| split.grown(&[]).to_string())
+    slept.sleep.over().then(|| split.grown(&[]).to_string())
+}
+
+/// The trace `text` of the closing `slept`, longer than [`KEPT_ABOVE`],
+/// kept in the harness's own directory on `machine`: where, or why not.
+fn kept(machine: &Machine, slept: &Closed, text: Option<&str>) -> String {
+    let took = format!(
+        "the closing took {} ms by the looks, more than {} ms",
+        slept.to_sleep / 1_000_000,
+        KEPT_ABOVE.as_millis()
+    );
+    let Some(text) = text else {
+        return format!("{took}, and no trace was recorded to keep");
+    };
+    let path = format!("{DIRECTORY}/{CLAIM}-{}.trace", slept.lid);
+    match machine.kept(&path, text.as_bytes()) {
+        Ok(()) => format!("{took}: its trace is kept in {path} until the machine's next boot"),
+        Err(error) => format!(
+            "{took}, and its trace was not kept: {}",
+            atomos_error::said(&error)
+        ),
+    }
 }
 
 /// Why a closing of the lid was not measured as a sleep.
@@ -267,9 +384,11 @@ enum Unslept {
 /// A sleep the lid's closing began.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Closed {
+    /// When the lid closed, on the wall clock: read just before it did.
+    lid: i64,
     /// Nanoseconds from the closing to the sleep: the look before the
     /// widest gap between two looks.
-    closed: i64,
+    to_sleep: i64,
     /// The sleep, from that look to the alarm and on to the look after the
     /// gap, the harness running again.
     sleep: Slept,
@@ -334,7 +453,8 @@ fn closed<E: crate::input::Emitter>(
     cleared.map_err(Unslept::Disarmed)?;
     let after = Statistics::of(machine).map_err(Unslept::Statistics)?;
     Ok(Closed {
-        closed: awake - start,
+        lid: start,
+        to_sleep: awake - start,
         sleep: Slept::measured(&alarm, awake, back, &before, &after),
     })
 }
@@ -342,6 +462,7 @@ fn closed<E: crate::input::Emitter>(
 #[cfg(test)]
 mod tests {
     use std::cell::RefCell;
+    use std::os::unix::fs::PermissionsExt as _;
     use std::rc::Rc;
     use std::time::Duration;
 
@@ -351,7 +472,7 @@ mod tests {
     use super::{LOGIND, measured};
     use crate::command::Settings;
     use crate::input::{Emitter, Error, Maker};
-    use crate::machine::Machine;
+    use crate::machine::{DIRECTORY, Machine};
     use crate::pace::Pace;
     use crate::record::{Record, Unit, Verdict};
     use crate::resume::recorder::{Instance, Recorder};
@@ -387,6 +508,8 @@ mod tests {
         count: Count,
         /// Each sleep's alarm and the moment it ended, on the wall clock.
         sleeps: Rc<RefCell<Vec<(i64, i64)>>>,
+        /// When the lid closed each time, on the wall clock.
+        closings: Rc<RefCell<Vec<i64>>>,
     }
 
     /// When the test's kernel counts a sleep.
@@ -416,6 +539,7 @@ mod tests {
                 stall: 0,
                 count: Count::AtOnce,
                 sleeps: Rc::new(RefCell::new(Vec::new())),
+                closings: Rc::new(RefCell::new(Vec::new())),
             }
         }
 
@@ -510,6 +634,10 @@ mod tests {
             }
             let mut world = self.world.borrow_mut();
             world.closed_at = closing.then_some(world.ticking.now);
+            if closing {
+                let now = world.ticking.now;
+                world.closings.borrow_mut().push(now);
+            }
             Ok(())
         }
 
@@ -646,7 +774,7 @@ mod tests {
         );
         assert!(record.evidence[0].starts_with("the lock is not asked"));
         assert!(
-            record.evidence[2].contains("after the alarm (to within 1 ms)"),
+            record.evidence[3].contains("after the alarm (to within 1 ms)"),
             "{:?}",
             record.evidence
         );
@@ -738,6 +866,249 @@ mod tests {
             "{:?}",
             record.evidence
         );
+        // The closing was not begun either: its instance is not read.
+        assert!(
+            record.evidence.contains(
+                &"the closing was not split: \
+                  /sys/kernel/tracing/instances/atomos-hardware-harness/trace could not be \
+                  written: permission denied"
+                    .to_owned()
+            ),
+            "{:?}",
+            record.evidence
+        );
+    }
+
+    /// The claim asked with logind sleeping `after_s` after the lid closed,
+    /// its cycle recorded by `tracing`.
+    fn asked_tracing(
+        machine: &Machine,
+        after_s: i64,
+        tracing: impl FnOnce(&World) -> Tracing,
+    ) -> Record {
+        let world = World::new(
+            machine,
+            Logind::Sleeps {
+                after_s,
+                resume_ms: 450,
+            },
+        );
+        let mut tracing = tracing(&world);
+        asked_recording(
+            machine,
+            world,
+            (false, false),
+            Some("input42"),
+            Some(&mut tracing),
+        )
+    }
+
+    fn said<'a>(record: &'a Record, start: &str) -> &'a str {
+        record
+            .evidence
+            .iter()
+            .find(|line| line.starts_with(start))
+            .unwrap_or_else(|| panic!("nothing begins {start:?}: {:?}", record.evidence))
+    }
+
+    #[test]
+    fn the_closing_is_split_into_its_phases_beside_the_resume() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let machine = holding(directory.path(), "/dev/input/event23");
+        // The image's own slice of the people's sessions.
+        std::fs::create_dir_all(machine.path("/usr/lib/systemd/system")).expect("laid out");
+        machine
+            .write("/usr/lib/systemd/system/user.slice", "[Unit]\n")
+            .expect("written");
+        // 200 MiB not yet written when the lid closed.
+        std::fs::create_dir_all(machine.path("/proc")).expect("laid out");
+        machine
+            .write(
+                "/proc/meminfo",
+                "Dirty:            204800 kB\nWriteback:           512 kB\n",
+            )
+            .expect("written");
+        let record = asked_tracing(&machine, 0, |world| {
+            let mut tracing = Tracing::of(&world.sleeps, (false, false));
+            tracing.closings = Some(Rc::clone(&world.closings));
+            tracing
+        });
+        assert_eq!(record.verdict, Verdict::Held, "{record:?}");
+        assert_eq!(
+            said(&record, "the closing's phases: "),
+            "the closing's phases: exec 4.0 ms, request 2.0 ms, freeze 1.0 ms, entry 1.0 ms, \
+             8.0 ms from the lid to suspend_enter, 7.0 ms of it the closing's own to the slice \
+             frozen; suspend 3.0 ms from suspend_enter to machine_suspend, the kernel's sync of \
+             the file systems 0.3 ms in it; 11.0 ms from the lid to machine_suspend; PID 1 wrote \
+             the slice's own freeze 0.0 ms after its first; the last control group to freeze was \
+             /user.slice/user-40907.slice/session-c1.scope, 0.5 ms after the first write, its \
+             last task pid 2101, ended before it could be named; in it no task went into an \
+             uninterruptible sleep from the lid to the slice frozen"
+        );
+        assert!(
+            record.evidence.contains(
+                &"before the lid closed the kernel held 204800 KiB not yet written to the disks \
+              and 512 KiB being written"
+                    .to_owned()
+            )
+        );
+        assert_eq!(
+            value(&record, "dirty-before-closing"),
+            Some((209_715_200, Unit::Bytes))
+        );
+        assert_eq!(
+            value(&record, "writeback-before-closing"),
+            Some((524_288, Unit::Bytes))
+        );
+        for (name, micros) in [
+            ("closed-to-frozen", 7_000),
+            ("closing-exec", 4_000),
+            ("closing-request", 2_000),
+            ("closing-freeze", 1_000),
+            ("closing-entry", 1_000),
+            ("closing-suspend", 3_000),
+            ("closing-sync", 300),
+        ] {
+            assert_eq!(
+                value(&record, name),
+                Some((micros, Unit::Microseconds)),
+                "{name}"
+            );
+        }
+        assert!(said(&record, "the resume's phases: ").contains("noirq 329.0 ms"));
+        // Fast: nothing kept.
+        assert!(!machine.path(DIRECTORY).exists());
+    }
+
+    #[test]
+    fn a_slow_closing_s_own_part_is_measured_and_said_and_judged_by_no_bound_yet() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let machine = holding(directory.path(), "/dev/input/event23");
+        let record = asked_tracing(&machine, 0, |world| {
+            let mut tracing = Tracing::of(&world.sleeps, (false, false));
+            tracing.closings = Some(Rc::clone(&world.closings));
+            tracing.frozen_after = 206_000;
+            tracing
+        });
+        // No bound has been measured on it yet (decision 0263): it holds.
+        assert_eq!(record.verdict, Verdict::Held, "{record:?}");
+        assert_eq!(
+            value(&record, "closed-to-frozen"),
+            Some((206_000, Unit::Microseconds))
+        );
+        assert!(
+            said(&record, "the closing's phases: ").contains(
+                "freeze 200.0 ms, entry 1.0 ms, 207.0 ms from the lid to suspend_enter, 206.0 ms \
+                 of it the closing's own to the slice frozen;"
+            ),
+            "{:?}",
+            record.evidence
+        );
+        // What the kernel had not yet written could not be read: said.
+        said(
+            &record,
+            "what the kernel had not yet written before the lid closed was not read: \
+             /proc/meminfo could not be read",
+        );
+    }
+
+    #[test]
+    fn a_closing_the_kernel_or_the_recorder_did_not_record_is_said_unsplit() {
+        // A machine for each ask: the kernel's count of sleeps stays where
+        // a sleep left it.
+        let directory = tempfile::tempdir().expect("a directory");
+        let machine = |name: &str| holding(&directory.path().join(name), "/dev/input/event23");
+        let record = asked_tracing(&machine("1"), 0, |world| {
+            let mut tracing = Tracing::of(&world.sleeps, (false, false));
+            tracing.unoffered = Some("cgroup:cgroup_notify_frozen");
+            tracing
+        });
+        assert_eq!(record.verdict, Verdict::Held, "{record:?}");
+        assert_eq!(
+            said(&record, "the closing was not split: "),
+            "the closing was not split: the kernel offers no cgroup:cgroup_notify_frozen, so \
+             the closing was not recorded"
+        );
+        assert!(value(&record, "closing-exec").is_none());
+        let record = asked_tracing(&machine("2"), 0, |world| {
+            Tracing::of(&world.sleeps, (false, false))
+        });
+        assert_eq!(
+            said(&record, "the closing was not split: "),
+            "the closing was not split: the claim records no closing"
+        );
+        // The resume is split all the same.
+        said(&record, "the resume's phases: ");
+        let record = asked_tracing(&machine("3"), 0, |world| {
+            Tracing::of(&world.sleeps, (false, true))
+        });
+        assert_eq!(
+            said(&record, "the closing was not split: "),
+            "the closing was not split: \
+             /sys/kernel/tracing/instances/atomos-hardware-harness-closing/trace could not be \
+             read: entity not found"
+        );
+        assert!(said(&record, "the resume was not split: ").ends_with("entity not found"));
+    }
+
+    #[test]
+    fn a_slow_closing_keeps_its_trace_for_root_alone_or_says_why_it_could_not() {
+        // A machine for each ask: the kernel's count of sleeps stays where
+        // a sleep left it.
+        let directory = tempfile::tempdir().expect("a directory");
+        let machine = |name: &str| holding(&directory.path().join(name), "/dev/input/event23");
+        // No directory of the harness's own: the trace cannot be kept.
+        let record = asked_tracing(&machine("4"), 1, |world| {
+            let mut tracing = Tracing::of(&world.sleeps, (false, false));
+            tracing.closings = Some(Rc::clone(&world.closings));
+            tracing
+        });
+        let closed = value(&record, "closed-to-sleep").expect("measured").0 / 1_000;
+        let kept = said(&record, "the closing took ");
+        assert!(
+            kept.starts_with(&format!(
+                "the closing took {closed} ms by the looks, more than 200 ms, and its trace was not kept: {DIRECTORY}/lid-"
+            )),
+            "{kept}"
+        );
+        let keeping = machine("5");
+        std::fs::create_dir_all(keeping.path(DIRECTORY)).expect("laid out");
+        let record = asked_tracing(&keeping, 1, |world| {
+            let mut tracing = Tracing::of(&world.sleeps, (false, false));
+            tracing.closings = Some(Rc::clone(&world.closings));
+            tracing
+        });
+        assert_eq!(record.verdict, Verdict::Held, "{record:?}");
+        let kept = said(&record, "the closing took ");
+        let path = kept
+            .split_once(": its trace is kept in ")
+            .and_then(|(_, rest)| rest.strip_suffix(" until the machine's next boot"))
+            .unwrap_or_else(|| panic!("{kept}"));
+        assert!(path.starts_with(&format!("{DIRECTORY}/lid-")), "{path}");
+        assert_eq!(
+            std::path::Path::new(path).extension(),
+            Some(std::ffi::OsStr::new("trace"))
+        );
+        let trace = std::fs::read_to_string(keeping.path(path)).expect("kept");
+        assert!(trace.contains("sched_process_exec: filename=/usr/lib/systemd/systemd-sleep"));
+        assert_eq!(
+            std::fs::metadata(keeping.path(path))
+                .expect("kept")
+                .permissions()
+                .mode()
+                & 0o777,
+            0o600
+        );
+        // A trace that was never recorded has nothing to keep.
+        let record = asked_tracing(&machine("6"), 1, |world| {
+            Tracing::of(&world.sleeps, (false, true))
+        });
+        assert_eq!(
+            said(&record, "the closing took "),
+            format!(
+                "the closing took {closed} ms by the looks, more than 200 ms, and no trace was recorded to keep"
+            )
+        );
     }
 
     #[test]
@@ -787,8 +1158,8 @@ mod tests {
         assert!((29_990_000..=30_000_000).contains(&closed), "{closed}");
         // Asleep from the holdoff's end to the alarm: 10 s and the lead.
         assert!(
-            record.evidence[2].contains("asleep 1999")
-                || record.evidence[2].contains("asleep 2000"),
+            record.evidence[3].contains("asleep 1999")
+                || record.evidence[3].contains("asleep 2000"),
             "{:?}",
             record.evidence
         );

@@ -1,0 +1,74 @@
+€	ÄÞpÏc€ŽJápÏc# tracer: nop
+#
+# entries-in-buffer/entries-written: 40/40   #P:12
+#
+#                                _-----=> irqs-off/BH-disabled
+#                               / _----=> need-resched
+#                              | / _---=> hardirq/softirq
+#                              || / _--=> preempt-depth
+#                              ||| / _-=> migrate-disable
+#                              |||| /     delay
+#           TASK-PID     CPU#  |||||  TIMESTAMP  FUNCTION
+#              | |         |   |||||     |         |
+            bash-4040    [010] .....   324.998012: tracing_mark_write: hardware-harness wall-clock 1798022808000000000
+   systemd-sleep-4130    [005] .....   325.041312: sched_process_exec: filename=/usr/lib/systemd/systemd-sleep pid=4130 old_pid=4130
+         systemd-1       [002] .....   325.055021: cgroup_freeze: root=0 id=5121 level=3 path=/user.slice/user-0.slice/user@0.service
+         systemd-1       [002] .....   325.055022: cgroup_freeze: root=0 id=5140 level=4 path=/user.slice/user-0.slice/user@0.service/init.scope
+         systemd-1       [002] .....   325.055023: cgroup_freeze: root=0 id=5000 level=2 path=/user.slice/user-0.slice
+         systemd-1       [002] .....   325.055061: cgroup_freeze: root=0 id=4211 level=3 path=/user.slice/user-40907.slice/session-c1.scope
+         systemd-1       [002] .....   325.055092: cgroup_freeze: root=0 id=4301 level=3 path=/user.slice/user-40907.slice/atomos-session-manager.service
+         systemd-1       [002] .....   325.055130: cgroup_freeze: root=0 id=4100 level=3 path=/user.slice/user-40907.slice/user@40907.service
+         systemd-1       [002] .....   325.055131: cgroup_freeze: root=0 id=4110 level=4 path=/user.slice/user-40907.slice/user@40907.service/app.slice
+         systemd-1       [002] .....   325.055133: cgroup_freeze: root=0 id=4161 level=5 path=/user.slice/user-40907.slice/user@40907.service/app.slice/app-atomos-files.service
+         systemd-1       [002] .....   325.055134: cgroup_freeze: root=0 id=4120 level=4 path=/user.slice/user-40907.slice/user@40907.service/session.slice
+         systemd-1       [002] .....   325.055136: cgroup_freeze: root=0 id=4131 level=5 path=/user.slice/user-40907.slice/user@40907.service/session.slice/pipewire.service
+         systemd-1       [002] .....   325.055138: cgroup_freeze: root=0 id=4105 level=4 path=/user.slice/user-40907.slice/user@40907.service/init.scope
+         systemd-1       [002] .....   325.055170: cgroup_freeze: root=0 id=4000 level=2 path=/user.slice/user-40907.slice
+         systemd-1       [002] .....   325.055181: cgroup_freeze: root=0 id=4 level=1 path=/user.slice
+         systemd-3990    [001] d..1.   325.055190: cgroup_notify_frozen: root=0 id=5140 level=4 path=/user.slice/user-0.slice/user@0.service/init.scope val=1
+         systemd-3990    [001] d..1.   325.055190: cgroup_notify_frozen: root=0 id=5121 level=3 path=/user.slice/user-0.slice/user@0.service val=1
+         systemd-3990    [001] d..1.   325.055191: cgroup_notify_frozen: root=0 id=5000 level=2 path=/user.slice/user-0.slice val=1
+  atomos-session-2140    [006] d..1.   325.055204: cgroup_notify_frozen: root=0 id=4301 level=3 path=/user.slice/user-40907.slice/atomos-session-manager.service val=1
+    atomos-files-2290    [009] d..2.   325.055230: sched_switch: prev_comm=atomos-files prev_pid=2290 prev_prio=120 prev_state=D ==> next_comm=swapper/9 next_pid=0 next_prio=120
+    atomos-files-2290    [009] d..2.   325.055233: <stack trace>
+ => __schedule
+ => schedule
+ => io_schedule
+ => folio_wait_bit_common
+ => folio_wait_writeback
+ => __filemap_fdatawait_range
+ => file_write_and_wait_range
+ => ext4_sync_file
+ => __x64_sys_fsync
+ => do_syscall_64
+ => entry_SYSCALL_64_after_hwframe
+ atomos-composit-2101    [004] d..1.   325.055242: cgroup_notify_frozen: root=0 id=4211 level=3 path=/user.slice/user-40907.slice/session-c1.scope val=1
+         systemd-2990    [003] d..1.   325.055251: cgroup_notify_frozen: root=0 id=4105 level=4 path=/user.slice/user-40907.slice/user@40907.service/init.scope val=1
+        pipewire-3012    [007] d..1.   325.055266: cgroup_notify_frozen: root=0 id=4131 level=5 path=/user.slice/user-40907.slice/user@40907.service/session.slice/pipewire.service val=1
+        pipewire-3012    [007] d..1.   325.055266: cgroup_notify_frozen: root=0 id=4120 level=4 path=/user.slice/user-40907.slice/user@40907.service/session.slice val=1
+    atomos-files-2290    [009] d..2.   325.055911: sched_switch: prev_comm=atomos-files prev_pid=2290 prev_prio=120 prev_state=D ==> next_comm=swapper/9 next_pid=0 next_prio=120
+    atomos-files-2290    [009] d..2.   325.055913: <stack trace>
+ => __schedule
+ => schedule
+ => io_schedule
+ => folio_wait_bit_common
+ => folio_wait_writeback
+ => __filemap_fdatawait_range
+ => file_write_and_wait_range
+ => ext4_sync_file
+ => __x64_sys_fsync
+ => do_syscall_64
+ => entry_SYSCALL_64_after_hwframe
+    atomos-files-2290    [009] d..1.   325.056421: cgroup_notify_frozen: root=0 id=4161 level=5 path=/user.slice/user-40907.slice/user@40907.service/app.slice/app-atomos-files.service val=1
+    atomos-files-2290    [009] d..1.   325.056421: cgroup_notify_frozen: root=0 id=4110 level=4 path=/user.slice/user-40907.slice/user@40907.service/app.slice val=1
+    atomos-files-2290    [009] d..1.   325.056422: cgroup_notify_frozen: root=0 id=4100 level=3 path=/user.slice/user-40907.slice/user@40907.service val=1
+    atomos-files-2290    [009] d..1.   325.056422: cgroup_notify_frozen: root=0 id=4000 level=2 path=/user.slice/user-40907.slice val=1
+    atomos-files-2290    [009] d..1.   325.056423: cgroup_notify_frozen: root=0 id=4 level=1 path=/user.slice val=1
+   systemd-sleep-4130    [005] .....   325.057934: suspend_resume: suspend_enter[1] begin
+   systemd-sleep-4130    [005] .....   325.057936: suspend_resume: sync_filesystems[0] begin
+   systemd-sleep-4130    [005] .....   325.058001: suspend_resume: sync_filesystems[0] end
+   systemd-sleep-4130    [005] .....   325.060368: suspend_resume: freeze_processes[0] begin
+   systemd-sleep-4130    [005] .....   325.063185: suspend_resume: freeze_processes[0] end
+   systemd-sleep-4130    [005] .....   325.063186: suspend_resume: suspend_enter[1] end
+   systemd-sleep-4130    [005] .....   325.143200: suspend_resume: machine_suspend[1] begin
+            bash-4247    [008] .....   328.063257: tracing_mark_write: hardware-harness wall-clock 1798022811065245000
