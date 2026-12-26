@@ -173,7 +173,12 @@ impl Qmp {
     ///
     /// As [`Self::execute`].
     pub fn asked(&mut self, command: &str) -> Result<String, Error> {
-        writeln!(self.writer, "{command}").map_err(|why| Error::Unusable { why })?;
+        // The line in one write: QEMU acts on a command at its last brace,
+        // so a line's end written apart could meet a QEMU already ended by
+        // it -- a `quit` said, and its write refused.
+        self.writer
+            .write_all(format!("{command}\n").as_bytes())
+            .map_err(|why| Error::Unusable { why })?;
         loop {
             let mut line = String::new();
             let read = self
@@ -197,6 +202,38 @@ impl Qmp {
                     answer: line.trim().to_owned(),
                 });
             }
+        }
+    }
+
+    /// Tell QEMU to end, as `quit` does: what it wrote to its disks flushed
+    /// and the process ended, rather than killed.
+    ///
+    /// QEMU answers, then ends the connection, and its end comes as a reset:
+    /// it reads its monitor a byte at a time and acts on the command at its
+    /// last brace, so it ends with the line's end still unread (measurement
+    /// 0417, QEMU 10.0: 600 quits of 600 answered, then reset). So, to `quit`
+    /// alone, the end of the connection is as good an answer as QEMU's own,
+    /// whether it comes as an end or as a reset, and before the answer or
+    /// after it; to any other command it is an error ([`Error::Closed`],
+    /// [`Error::Unanswered`]). An end cannot tell a QEMU that took its leave
+    /// from one that failed as it read the line: whether the process ended,
+    /// and ended well, is its exit status's to say, which the owner of the
+    /// process reads (atomos-testkit's `Machine::quit`).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unusable`] when the command cannot be said -- QEMU ended
+    /// before it was asked -- and [`Error::Refused`], or a read that fails
+    /// otherwise, as [`Self::execute`].
+    pub fn quit(mut self) -> Result<(), Error> {
+        match self.asked(r#"{"execute":"quit"}"#) {
+            Ok(_) | Err(Error::Closed { .. }) => Ok(()),
+            Err(Error::Unanswered { why, .. })
+                if why.kind() == std::io::ErrorKind::ConnectionReset =>
+            {
+                Ok(())
+            }
+            Err(error) => Err(error),
         }
     }
 }
@@ -354,7 +391,8 @@ fn behind_in(answer: &str) -> Option<i64> {
 
 #[cfg(test)]
 mod tests {
-    use std::io::{BufRead as _, BufReader, Write as _};
+    use std::io::{BufRead as _, BufReader, Read as _, Write as _};
+    use std::net::Shutdown;
     use std::os::unix::net::UnixListener;
     use std::time::Duration;
 
@@ -405,10 +443,14 @@ mod tests {
         );
     }
 
+    /// Verifies: a command answered past the events before its answer,
+    /// refused, or never said to a QEMU that has ended (the TEST area's rows
+    /// are owed, roadmap M0.129; measurement 0417). Technique: scenario,
+    /// fault-injection. Oracle: specification.
     #[test]
-    fn a_command_is_answered_past_the_events_between_or_refused_or_left_unanswered() {
+    fn a_command_is_answered_past_the_events_between_or_refused_or_never_said_to_an_ended_qemu() {
         // QEMU's side, played: its greeting, the negotiation answered, then
-        // an event before an answer, a refusal, and the connection closed.
+        // an event before an answer, a refusal, and the connection ended.
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let socket = directory.path().join("qmp.sock");
         let listener = UnixListener::bind(&socket).expect("bound");
@@ -430,7 +472,15 @@ mod tests {
                 heard.push(line);
                 writer.write_all(answer.as_bytes()).expect("said");
             }
-            heard
+            // Its end said by shutting the connection down, which ends it
+            // at once: a close ends it only when the socket's last holder
+            // lets go, and another may hold it a moment longer -- a process
+            // reading this one's `/proc/<pid>/fd`, which holds each file it
+            // reads there for the read -- so that a line said meanwhile is
+            // taken, and then reset unread (measurement 0417).
+            let held = writer.try_clone().expect("held elsewhere");
+            writer.shutdown(Shutdown::Both).expect("ended");
+            (heard, held)
         });
         let mut qmp = Qmp::connect(&socket).expect("greeted and negotiated");
         assert_eq!(
@@ -445,7 +495,7 @@ mod tests {
             refused.to_string(),
             r#"QMP refused {"execute":"nothing"}: {"error": {"class": "CommandNotFound"}}"#
         );
-        let heard = qemu.join().expect("QEMU's side");
+        let (heard, held) = qemu.join().expect("QEMU's side");
         assert_eq!(
             heard,
             [
@@ -454,13 +504,168 @@ mod tests {
                 "{\"execute\":\"nothing\"}\n",
             ]
         );
-        // Its side gone: what is asked now is said unanswered.
-        let closed = qmp.execute(r#"{"execute":"quit"}"#).expect_err("closed");
-        assert!(
-            matches!(closed, Error::Closed { .. } | Error::Unusable { .. }),
-            "{}",
-            atomos_error::said(&closed)
+        // Its socket still held: what is asked now is never said, and
+        // nothing came to it.
+        let gone = qmp
+            .execute(r#"{"execute":"query-status"}"#)
+            .expect_err("gone");
+        assert!(matches!(gone, Error::Unusable { .. }), "{gone:?}");
+        assert_eq!(atomos_error::said(&gone), "QMP: Broken pipe (os error 32)");
+        assert_eq!((&held).read(&mut [0; 1]).expect("read"), 0);
+    }
+
+    /// How QEMU's side, played, ends once it has answered the negotiation:
+    /// by shutting the connection down, which ends it at once whoever else
+    /// holds its socket, or by its close where the close is the point.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    enum Ending {
+        /// At once, before anything more is said to it.
+        Before,
+        /// Once it has said these lines unasked -- events -- at once.
+        Saying(&'static str),
+        /// Not at all: it says these lines unasked and waits until the test's
+        /// side has gone.
+        Waiting(&'static str),
+        /// Once it has read the next line and answered it.
+        Answered,
+        /// Once it has read the next line and refused it.
+        Refused,
+        /// Once it has read the next line, which it leaves unanswered.
+        Unanswered,
+        /// Once it has read the next line and answered with bytes that are
+        /// no UTF-8, which no line of QMP is read from.
+        Undecodable,
+        /// Once the next line has come, of which it read the first byte: its
+        /// socket closed on the rest, which resets the connection, as QEMU's
+        /// own does after `quit`.
+        Unread,
+    }
+
+    /// QEMU's side, played: its greeting, the negotiation answered, and its
+    /// end as `ending` says: what it read of the next line, joined. The one
+    /// played QEMU of these tests.
+    fn qemu_ending(
+        ending: Ending,
+    ) -> (
+        tempfile::TempDir,
+        std::path::PathBuf,
+        std::thread::JoinHandle<String>,
+    ) {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let socket = directory.path().join("qmp.sock");
+        let listener = UnixListener::bind(&socket).expect("bound");
+        let qemu = std::thread::spawn(move || {
+            let (stream, _) = listener.accept().expect("connected");
+            let mut writer = stream.try_clone().expect("cloned");
+            let mut reader = BufReader::new(stream);
+            writer
+                .write_all(b"{\"QMP\": {\"version\": {}}}\n")
+                .expect("greeted");
+            let mut heard = String::new();
+            reader.read_line(&mut heard).expect("negotiated");
+            writer.write_all(b"{\"return\": {}}\n").expect("answered");
+            heard.clear();
+            let answer = match ending {
+                Ending::Before => None,
+                Ending::Saying(said) => Some(said.as_bytes()),
+                Ending::Waiting(said) => {
+                    writer.write_all(said.as_bytes()).expect("said");
+                    // Until the test's side has gone.
+                    let _ = reader.read_line(&mut heard);
+                    return heard;
+                }
+                Ending::Unread => {
+                    // Read past the buffer, which holds nothing: one byte.
+                    let mut first = [0; 1];
+                    let read = reader.get_mut().read(&mut first).expect("its first byte");
+                    heard.push_str(std::str::from_utf8(&first[..read]).expect("ASCII"));
+                    return heard;
+                }
+                Ending::Answered => Some(&b"{\"return\": {}}\n"[..]),
+                Ending::Refused => Some(&b"{\"error\": {\"class\": \"GenericError\"}}\n"[..]),
+                Ending::Unanswered => Some(&b""[..]),
+                Ending::Undecodable => Some(&b"{\"return\": \"\xff\"}\n"[..]),
+            };
+            if !matches!(ending, Ending::Before | Ending::Saying(_)) {
+                reader.read_line(&mut heard).expect("heard");
+            }
+            writer.write_all(answer.unwrap_or_default()).expect("said");
+            writer.shutdown(Shutdown::Both).expect("ended");
+            heard
+        });
+        (directory, socket, qemu)
+    }
+
+    /// Verifies: QEMU's leave after `quit` is its answer or its end, read as
+    /// an end or a reset, and no other command's (the TEST area's rows are
+    /// owed, roadmap M0.129; measurement 0417, QEMU 10.0's own end after
+    /// `quit`: answered, then reset). Technique: partition, fault-injection.
+    /// Oracle: specification.
+    #[test]
+    fn qemu_s_end_answers_a_quit_and_no_other_command() {
+        let quit = "{\"execute\":\"quit\"}\n";
+        // Answered, ended unanswered, and ended with the line half read: each
+        // is QEMU's leave taken.
+        for (ending, heard) in [
+            (Ending::Answered, quit),
+            (Ending::Unanswered, quit),
+            (Ending::Unread, "{"),
+        ] {
+            let (_directory, socket, qemu) = qemu_ending(ending);
+            let qmp = Qmp::connect(&socket).expect("greeted and negotiated");
+            qmp.quit()
+                .unwrap_or_else(|why| panic!("{ending:?}: {}", atomos_error::said(&why)));
+            assert_eq!(qemu.join().expect("QEMU's side"), heard, "{ending:?}");
+        }
+        // Refused, it stays refused; and QEMU gone before it is said, it is
+        // never said.
+        let (_directory, socket, qemu) = qemu_ending(Ending::Refused);
+        let refused = Qmp::connect(&socket)
+            .expect("greeted and negotiated")
+            .quit()
+            .expect_err("refused");
+        assert_eq!(
+            atomos_error::said(&refused),
+            r#"QMP refused {"execute":"quit"}: {"error": {"class": "GenericError"}}"#
         );
+        assert_eq!(qemu.join().expect("QEMU's side"), quit);
+        let (_directory, socket, qemu) = qemu_ending(Ending::Before);
+        let qmp = Qmp::connect(&socket).expect("greeted and negotiated");
+        assert_eq!(qemu.join().expect("QEMU's side"), "");
+        let unsaid = qmp.quit().expect_err("never said");
+        assert_eq!(
+            atomos_error::said(&unsaid),
+            "QMP: Broken pipe (os error 32)"
+        );
+        // Its answer unreadable: no leave taken.
+        let (_directory, socket, qemu) = qemu_ending(Ending::Undecodable);
+        let unread = Qmp::connect(&socket)
+            .expect("greeted and negotiated")
+            .quit()
+            .expect_err("unreadable");
+        assert_eq!(
+            atomos_error::said(&unread),
+            r#"QMP, answering {"execute":"quit"}: stream did not contain valid UTF-8"#
+        );
+        assert_eq!(qemu.join().expect("QEMU's side"), quit);
+        // Any other command: the same two ends are errors, each said.
+        let status = r#"{"execute":"query-status"}"#;
+        for (ending, said) in [
+            (
+                Ending::Unanswered,
+                format!("QMP closed before answering {status}"),
+            ),
+            (
+                Ending::Unread,
+                format!("QMP, answering {status}: Connection reset by peer (os error 104)"),
+            ),
+        ] {
+            let (_directory, socket, qemu) = qemu_ending(ending);
+            let mut qmp = Qmp::connect(&socket).expect("greeted and negotiated");
+            let lost = qmp.execute(status).expect_err("lost");
+            assert_eq!(atomos_error::said(&lost), said, "{ending:?}");
+            qemu.join().expect("QEMU's side");
+        }
     }
 
     #[test]
@@ -483,47 +688,13 @@ mod tests {
         }
     }
 
-    /// QEMU's side, played: its greeting, the negotiation answered, and
-    /// then `said`, after which it closes the connection where `closes`, or
-    /// keeps it open until the test's side ends.
-    fn qemu_saying(
-        said: &'static str,
-        closes: bool,
-    ) -> (
-        tempfile::TempDir,
-        std::path::PathBuf,
-        std::thread::JoinHandle<()>,
-    ) {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
-        let socket = directory.path().join("qmp.sock");
-        let listener = UnixListener::bind(&socket).expect("bound");
-        let qemu = std::thread::spawn(move || {
-            let (stream, _) = listener.accept().expect("connected");
-            let mut writer = stream.try_clone().expect("cloned");
-            let mut reader = BufReader::new(stream);
-            writer
-                .write_all(b"{\"QMP\": {\"version\": {}}}\n")
-                .expect("greeted");
-            let mut line = String::new();
-            reader.read_line(&mut line).expect("negotiated");
-            writer.write_all(b"{\"return\": {}}\n").expect("answered");
-            writer.write_all(said.as_bytes()).expect("said");
-            if !closes {
-                // Until the test's side closes.
-                let _ = reader.read_line(&mut line);
-            }
-        });
-        (directory, socket, qemu)
-    }
-
     #[test]
     fn a_suspend_and_a_wakeup_are_heard_in_turn_past_the_other_events() {
-        let (_directory, socket, qemu) = qemu_saying(
+        let (_directory, socket, qemu) = qemu_ending(Ending::Saying(
             "{\"event\": \"RESUME\"}\n\
              {\"timestamp\": {}, \"event\": \"SUSPEND\"}\n\
              {\"timestamp\": {}, \"event\": \"WAKEUP\"}\n",
-            true,
-        );
+        ));
         let mut qmp = Qmp::connect(&socket).expect("greeted and negotiated");
         let within = Duration::from_secs(30);
         assert_eq!(
@@ -539,7 +710,7 @@ mod tests {
 
     #[test]
     fn an_event_that_does_not_come_in_time_is_said_unheard() {
-        let (_directory, socket, qemu) = qemu_saying("{\"event\": \"RESUME\"}\n", false);
+        let (_directory, socket, qemu) = qemu_ending(Ending::Waiting("{\"event\": \"RESUME\"}\n"));
         let mut qmp = Qmp::connect(&socket).expect("greeted and negotiated");
         let unheard = qmp
             .awaited("WAKEUP", Duration::from_millis(200))

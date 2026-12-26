@@ -123,13 +123,11 @@ fn a_counted_entry_that_cannot_start_falls_back_to_the_version_before_by_itself(
          {came_up:?} from the start"
     );
 
-    // QEMU told to quit rather than killed: what it wrote of the disk is
-    // flushed before the ESP is read.
+    // QEMU told to quit rather than killed, and ended with its status 0:
+    // what it wrote of the disk is flushed before the ESP is read.
     machine
-        .monitor()
-        .and_then(|mut qmp| qmp.execute(r#"{"execute":"quit"}"#))
+        .quit(Timeout::Start.duration())
         .unwrap_or_else(|why| panic!("QEMU told to quit: {why}"));
-    let _ = machine.finished(Timeout::Start.duration());
     drop(machine);
     counted_off_on(&disk, &entry);
 }
