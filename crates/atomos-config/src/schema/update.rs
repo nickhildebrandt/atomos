@@ -145,6 +145,25 @@ pub const RECEIVER_SOCKET: &str = "atomos-update-receive.socket";
 /// slot's [`push_socket`] or to [`REPORT_SOCKET`], each its alone to reach.
 pub const RECEIVER: &str = "atomos-update-receive@.service";
 
+/// How many connections [`RECEIVER_SOCKET`] takes at once, and how many
+/// from one address: a push and the reports an administrator's `atomos
+/// publish` asks while it waits are one connection each, one after the
+/// other, so four from one address leave room for a second administrator,
+/// a client whose last connection is still closing, and nothing an address
+/// alone can hold the rest of (§12, a limit counted per source). Of them,
+/// one at a time carries a publication ([`RECEIVING`]); the rest are what
+/// comes before a handshake is made, which a stranger may hold.
+pub const RECEIVER_CONNECTIONS: (u32, u32) = (16, 4);
+
+/// The runtime directory of [`RECEIVER`], kept past each instance's run
+/// (decision 0098, amended 2026-12-26): its one file, `publication`, the
+/// lock a receiver holds while it carries a publication -- a push, or a
+/// report asked -- and in it the name of the administrator who began it,
+/// so that a second administrator's connection, once admitted, is refused
+/// at once with who began the one under way
+/// (`atomos_update::machine::PUBLICATION`).
+pub const RECEIVING: &str = "/run/atomos-update-receiving";
+
 /// The TCP port the receiver answers on. Not 22, which is SSH's, nor 443,
 /// which is the Web's: a port of its own, so that the firewall opens it
 /// for this alone.

@@ -24,6 +24,21 @@
 //! - **a report**, to the report's socket, whose service says what the
 //!   machine is ([`crate::report`]), carried back whole.
 //!
+//! **One publication at a time** (decision 0098, amended 2026-12-26). A
+//! connection admitted -- a push or a report asked -- is carried only by
+//! the receiver that holds the machine's one lock of a publication
+//! ([`crate::machine::PUBLICATION`]), taken at once or not at all: a
+//! second administrator's, admitted while one is under way, is refused at
+//! once, told who began the one under way and that they may ask again --
+//! the verdict `refused <why>`, the one line a refusal is said in to the
+//! administrator's command ([`push::Verdict`]). A connection that is not
+//! admitted never reaches the lock: what comes before a handshake, which a
+//! stranger may hold, is bounded by the socket's connections alone, and
+//! never keeps an administrator out. So the machine carries one
+//! publication's receiver, writer and report at a time, which is what a
+//! push's share of the memory counts (measurement 0240, amended
+//! 2026-12-26).
+//!
 //! Every connection ends in success, said, however it ends for its client:
 //! a stranger refused, a connection cut, a version the writer refused --
 //! none of them is a fault of the machine's, and a failed unit is one the
@@ -31,6 +46,7 @@
 //! its settings, its administrators or its key unread, its writer
 //! unreached -- fails the run.
 
+use std::fs::File;
 use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::os::unix::net::UnixStream;
@@ -40,6 +56,7 @@ use std::time::Duration;
 use atomos_cryptography::tls::admission::{Admission, Admitted};
 use atomos_cryptography::tls::{Receiver, Uninterrupted};
 use atomos_journal::Priority;
+use atomos_syscall_process::locked::{Locked, Untaken};
 
 use crate::machine::Machine;
 use crate::program::RECEIVER_KEY;
@@ -74,6 +91,17 @@ pub enum Error {
     /// The receiver could not be made of it.
     #[error("the receiver")]
     Unmade(#[source] atomos_cryptography::tls::Error),
+    /// The machine's one lock of a publication could not be taken or asked
+    /// after: its directory missing, which its unit makes, or the kernel's
+    /// refusal.
+    #[error("the lock of a publication, {path}")]
+    Unlocked {
+        /// The lock's file.
+        path: PathBuf,
+        /// What the system said.
+        #[source]
+        source: std::io::Error,
+    },
     /// The free slot's writer, or the report, could not be reached.
     #[error("reaching {socket}")]
     Unreached {
@@ -235,6 +263,26 @@ fn serving<S: Read + Write + Bounded>(
         administrator,
         principal,
     } = admission;
+    // Carried only under the machine's one lock of a publication, held
+    // until this ends; refused at once where another holds it.
+    let _alone = match alone(machine, &administrator)? {
+        Ok(alone) => alone,
+        Err(began) => {
+            let said = under_way(&name, began.as_deref());
+            say(
+                Priority::Notice,
+                format_args!("refused {administrator} at {peer}: {said}"),
+            );
+            // One record, closed as TLS closes a connection: a client that
+            // went before it was written meets neither, and is told nothing
+            // it could take for more than the refusal.
+            let _ = tls
+                .write_all(push::Verdict::Refused { said }.line().as_bytes())
+                .and_then(|()| tls.flush());
+            tls.close();
+            return Ok(());
+        }
+    };
     if principal == push::report_principal(&name) {
         let socket = machine.path(crate::program::REPORTED_AT);
         let report = reported(&socket)?;
@@ -290,6 +338,81 @@ fn serving<S: Read + Write + Bounded>(
         ),
     }
     Ok(())
+}
+
+/// The longest name of an administrator read back from the lock: a name the
+/// image lists is a few dozen bytes.
+const LONGEST_NAME: u64 = 256;
+
+/// The machine's one publication, carried by this receiver until this is
+/// dropped: the lock on [`crate::machine::PUBLICATION`] and the name of the
+/// administrator who began it written in its file, emptied as it is let
+/// go, so that a name read there is always the holder's or none.
+#[derive(Debug)]
+pub struct Alone(Locked);
+
+impl Drop for Alone {
+    fn drop(&mut self) {
+        // Emptied before the lock is let go; where it cannot be, the next
+        // holder writes its own over it, and a refusal meanwhile names
+        // the one before.
+        let _ = self.0.file().set_len(0);
+    }
+}
+
+/// The machine's one publication taken for `administrator` at once, or,
+/// where another receiver holds it, who began the one under way: the name
+/// its file holds, `None` where it holds none yet.
+///
+/// # Errors
+///
+/// [`Error::Unlocked`] where the lock's file cannot be opened, locked,
+/// written or read: its directory is missing, which the receiver's unit
+/// makes and keeps.
+pub fn alone(
+    machine: &Machine,
+    administrator: &str,
+) -> Result<Result<Alone, Option<String>>, Error> {
+    let path = machine.path(crate::machine::PUBLICATION);
+    let unlocked = |source| Error::Unlocked {
+        path: path.clone(),
+        source,
+    };
+    let file = atomos_syscall_process::locked::opened(&path, true).map_err(unlocked)?;
+    let locked = match Locked::try_exclusive(file) {
+        Err(Untaken::Held(file)) => return Ok(Err(began(file).map_err(unlocked)?)),
+        tried => tried.map_err(std::io::Error::from).map_err(unlocked)?,
+    };
+    let mut written: &File = locked.file();
+    written
+        .set_len(0)
+        .and_then(|()| written.write_all(format!("{administrator}\n").as_bytes()))
+        .map_err(unlocked)?;
+    Ok(Ok(Alone(locked)))
+}
+
+/// Who began the publication whose lock's file is `file`, held by another:
+/// its first line, `None` where it holds none yet.
+fn began(file: File) -> Result<Option<String>, std::io::Error> {
+    let mut said = String::new();
+    file.take(LONGEST_NAME).read_to_string(&mut said)?;
+    Ok(said
+        .lines()
+        .next()
+        .filter(|name| !name.is_empty())
+        .map(str::to_owned))
+}
+
+/// What a second administrator is told where a publication `began` began
+/// is under way on `machine`: who began it -- another administrator, where
+/// its holder has not written its name yet -- and that they may ask again.
+#[must_use]
+pub fn under_way(machine: &str, began: Option<&str>) -> String {
+    format!(
+        "a publication {} began is under way on {machine}, which takes one at a time: ask \
+         again once it has ended",
+        began.unwrap_or("another administrator")
+    )
 }
 
 /// What the report's service says on `socket`, at most
