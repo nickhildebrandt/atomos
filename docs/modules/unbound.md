@@ -86,13 +86,14 @@ is refused when the project is read, naming both lines.
 ### Over TLS
 
 Every resolver is asked over TLS on port 853, each proving its name against
-the machine's trust store: the name atomos knows for Quad9's, Cloudflare's
+atomos's own store, `/etc/atomos/roots.pem`, which never holds an
+organisation's authority (Q-568): the name atomos knows for Quad9's, Cloudflare's
 and Google's addresses (`atomos_config::schema::dns::KNOWN`), said
 among the decisions and refused written; `dns.tls_name: <name>` for any other,
 required there. Only `tls_name: none` asks in the clear, on port 53, a
 weakening that holds the build until the project acknowledges it
-(`dns-in-the-clear`). Over TLS, each proving `<name>` against the machine's
-trust store (`tls-cert-bundle`,
+(`dns-in-the-clear`). Over TLS, each proving `<name>` against atomos's own
+store (`tls-cert-bundle`,
 [`trust`](trust.md)): `forward-tls-upstream: yes`, `forward-addr:
 <address>@853#<name>`. The cryptography standard's outbound default (O10)
 applies as to every client of atomos's -- TLS 1.3 alone and the two 256-bit

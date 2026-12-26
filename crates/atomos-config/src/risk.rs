@@ -512,11 +512,54 @@ pub fn ending_root(ends: i64, now: i64) -> Option<Warning> {
     Some(Warning::new(&crate::warnings::CA_ROOT_ENDING, said))
 }
 
+/// The organisation's authorities `authorities` that end within
+/// [`crate::project::Trust::WARNED_DAYS`] of `now`, seconds since 1970, a
+/// finding each, saying the day and how long it holds: the same warning,
+/// its day said as [`ending_root`] says one, before the end as the
+/// instance's root is given, on the build host
+/// rather than on a machine, which never renews an authority it did not
+/// make. (One that has ended is refused where the project is read.)
+#[must_use]
+pub fn ending_authorities(
+    authorities: &[crate::project::authorities::Authority],
+    now: i64,
+) -> Vec<Warning> {
+    const DAY: i64 = 24 * 60 * 60;
+    authorities
+        .iter()
+        .filter(|authority| {
+            authority.ends.saturating_sub(now) <= crate::project::Trust::WARNED_DAYS * DAY
+        })
+        .map(|authority| {
+            let day = atomos_vault::administrator::Day::of(
+                std::time::UNIX_EPOCH
+                    + std::time::Duration::from_secs(authority.ends.max(0).unsigned_abs()),
+            );
+            let when = match authority.ends.saturating_sub(now) / DAY {
+                0 => "within a day".to_owned(),
+                1 => "in a day".to_owned(),
+                days => format!("in {days} days"),
+            };
+            Warning::new(
+                &crate::warnings::AUTHORITY_ENDING,
+                format!(
+                    "{} (SHA-256 {}), the organisation's authority the project trusts for {}, \
+                     ends on {day} -- {when}: name the authority that follows it in \
+                     `authorities`, and build the machines again before then; on that day every \
+                     certificate it signed is refused on them, the organisation's sites among \
+                     them",
+                    authority.name, authority.fingerprint, authority.domain
+                ),
+            )
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use atomos_catalogue::Severity;
 
-    use super::{assess, ending_root, lagging_host_certificates};
+    use super::{assess, ending_authorities, ending_root, lagging_host_certificates};
     use crate::warnings::Warning;
 
     #[test]
@@ -619,6 +662,57 @@ mod tests {
                  what they issue -- `atomos key rotate ca-root` makes another, then every \
                  machine is built again"
             )
+        );
+    }
+
+    /// Verifies: an organisation's authority within two months of its end
+    /// is a finding, saying its day and how long it holds; one further off
+    /// is none. Technique: boundary values of the sixty days and of the
+    /// last day. Oracle: `Trust::WARNED_DAYS`, the instance's root's own
+    /// warning.
+    #[test]
+    fn an_authority_within_two_months_of_its_end_is_a_finding_and_one_further_off_is_not() {
+        const DAY: i64 = 86_400;
+        // 2026-12-22, noon.
+        let now = 1_797_940_800;
+        let authority = |name: &str, ends: i64| crate::project::authorities::Authority {
+            certificate: String::new(),
+            name: name.to_owned(),
+            fingerprint: "AB:CD".to_owned(),
+            ends,
+            domain: "office.example.com".to_owned(),
+            names: vec!["office.example.com".to_owned()],
+            entered: crate::error::Location { line: 3, column: 5 },
+            constrained: None,
+        };
+        let said: Vec<String> = ending_authorities(
+            &[
+                authority("Far Root", now + 61 * DAY),
+                authority("Near Root", now + 60 * DAY),
+                authority("Next Root", now + DAY + 1),
+                authority("Last Root", now + 1),
+            ],
+            now,
+        )
+        .iter()
+        .map(|warning| format!("{}: {}", warning.id(), warning.text))
+        .collect();
+        let finding = |name: &str, day: &str, when: &str| {
+            format!(
+                "authority-ending: {name} (SHA-256 AB:CD), the organisation's authority the \
+                 project trusts for office.example.com, ends on {day} -- {when}: name the \
+                 authority that follows it in `authorities`, and build the machines again before \
+                 then; on that day every certificate it signed is refused on them, the \
+                 organisation's sites among them"
+            )
+        };
+        assert_eq!(
+            said,
+            [
+                finding("Near Root", "2027-02-20", "in 60 days"),
+                finding("Next Root", "2026-12-23", "in a day"),
+                finding("Last Root", "2026-12-22", "within a day"),
+            ]
         );
     }
 

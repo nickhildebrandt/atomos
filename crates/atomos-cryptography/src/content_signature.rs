@@ -660,6 +660,7 @@ mod tests {
             usage: None,
             names: &[],
             permitted: None,
+            cross: None,
         }
     }
 
@@ -697,7 +698,12 @@ mod tests {
         let root_key =
             PrivateKey::made(crate::policy::keys::KeyKind::probe(Kind::EcdsaP384)).expect("a key");
         let root = issue(
-            &request("a test root", Role::Authority { path_length: 1 }),
+            &request(
+                "a test root",
+                Role::Authority {
+                    path_length: Some(1),
+                },
+            ),
             &root_key.public().expect("public"),
             Issuer::Itself(&root_key),
         )
@@ -853,7 +859,12 @@ mod tests {
         let root_key =
             PrivateKey::made(crate::policy::keys::KeyKind::probe(Kind::EcdsaP384)).expect("a key");
         let root = issue(
-            &request("a test root", Role::Authority { path_length: 1 }),
+            &request(
+                "a test root",
+                Role::Authority {
+                    path_length: Some(1),
+                },
+            ),
             &root_key.public().expect("public"),
             Issuer::Itself(&root_key),
         )

@@ -529,7 +529,8 @@ mod tests {
         (
             "EVP_PKEY_RSA_PSS",
             Offered::Verified,
-            "an RSA key restricted to PSS (RFC 4055) that someone else signed with",
+            "an RSA key restricted to PSS (RFC 4055) that someone else signed with, and an \
+             organisation's authority's key, weighed for its strength",
         ),
         ("EVP_PKEY_X25519", Offered::Standard, "X25519"),
         (
@@ -578,6 +579,11 @@ mod tests {
             "NID_md5",
             Offered::Recognised,
             "a signature's digest, named and refused",
+        ),
+        (
+            "NID_name_constraints",
+            Offered::Standard,
+            "an X.509 extension",
         ),
         ("NID_secp384r1", Offered::Standard, "P-384"),
         (

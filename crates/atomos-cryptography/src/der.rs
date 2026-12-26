@@ -7,7 +7,9 @@
 //! constraints ([`crate::certificate`]), an ECDSA signature given as its
 //! two integers and an RSA public key as PKCS #1 writes it, the
 //! fingerprint a signed PCR policy names it by ([`crate::public_key`]).
-//! The crate's one writer of DER.
+//! The workspace's one writer of DER: [`tagged`] is public, and
+//! `atomos-pki` writes the name constraints an organisation's authority is
+//! held to by it.
 //!
 //! A structure, not cryptography: what is signed and how is OpenSSL's
 //! (decision 0040), and its binding has no general writer or reader for
@@ -25,7 +27,10 @@
 //! length. What it refuses it names with the byte it stands at.
 
 /// A value: its tag, its length in DER's definite form, and its contents.
-pub(crate) fn tagged(tag: u8, contents: &[u8]) -> Vec<u8> {
+/// The workspace's one writer of a value: `atomos-pki` writes the name
+/// constraints an organisation's authority is held to by it.
+#[must_use]
+pub fn tagged(tag: u8, contents: &[u8]) -> Vec<u8> {
     const {
         assert!(
             size_of::<usize>() < 0x80,
@@ -186,25 +191,25 @@ const LONGEST_LENGTH: usize = 4;
 /// read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 #[error("byte {at}: {why}")]
-pub(crate) struct Malformed {
+pub struct Malformed {
     /// The byte, counted from the start of what was read.
-    pub(crate) at: usize,
+    pub at: usize,
     /// What is wrong there.
-    pub(crate) why: &'static str,
+    pub why: &'static str,
 }
 
 /// A value read: its tag, where it stands, its contents and its whole
 /// encoding.
 #[derive(Debug, Clone, Copy)]
-pub(crate) struct Value<'a> {
+pub struct Value<'a> {
     /// Its tag.
-    pub(crate) tag: u8,
+    pub tag: u8,
     /// Where its tag stands, from the start of what was read.
-    pub(crate) at: usize,
+    pub at: usize,
     /// Its contents.
-    pub(crate) contents: &'a [u8],
+    pub contents: &'a [u8],
     /// Its tag, its length and its contents, as they were written.
-    pub(crate) whole: &'a [u8],
+    pub whole: &'a [u8],
 }
 
 impl<'a> Value<'a> {
@@ -240,26 +245,34 @@ impl<'a> Value<'a> {
     }
 }
 
-/// What reads values, one after another.
+/// What reads values, one after another: the workspace's one reader of
+/// DER, which `atomos-pki` reads an organisation's authority's name
+/// constraints by too.
 #[derive(Debug, Clone)]
-pub(crate) struct Reader<'a> {
+pub struct Reader<'a> {
     rest: &'a [u8],
     at: usize,
 }
 
 impl<'a> Reader<'a> {
     /// A reader of `input`, from its first byte.
-    pub(crate) fn new(input: &'a [u8]) -> Self {
+    #[must_use]
+    pub fn new(input: &'a [u8]) -> Self {
         Self { rest: input, at: 0 }
     }
 
     /// Whether nothing is left to read.
-    pub(crate) fn is_empty(&self) -> bool {
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
         self.rest.is_empty()
     }
 
     /// The next value, whatever its tag.
-    pub(crate) fn any(&mut self) -> Result<Value<'a>, Malformed> {
+    ///
+    /// # Errors
+    ///
+    /// [`Malformed`] where what follows is no value DER writes.
+    pub fn any(&mut self) -> Result<Value<'a>, Malformed> {
         let at = self.at;
         let refused = |offset: usize, why| Malformed {
             at: at + offset,
@@ -338,7 +351,11 @@ impl<'a> Reader<'a> {
 
     /// The next value where it has `tag`; nothing read where it has
     /// another or nothing is left.
-    pub(crate) fn optional(&mut self, tag: u8) -> Result<Option<Value<'a>>, Malformed> {
+    ///
+    /// # Errors
+    ///
+    /// [`Malformed`] where the value of `tag` is no value DER writes.
+    pub fn optional(&mut self, tag: u8) -> Result<Option<Value<'a>>, Malformed> {
         if self.rest.first() == Some(&tag) {
             self.any().map(Some)
         } else {
