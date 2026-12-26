@@ -678,20 +678,28 @@ mod tests {
         // of the clock synchronised -- its waiter waits with no bound and
         // ends well only once the clock is synchronised. Technique: state
         // transitions under the wait -- holdover, unsettable, which ends a
-        // bounded wait at once, unset again -- then synchronised; and no
-        // service at all. Oracle: the interface's states (decision 0207,
-        // *The interface*): a wait that ended short of synchronised would
-        // have answered before the last publish, never with what it says.
+        // bounded wait at once, unset again -- then synchronised. Oracle:
+        // the interface's states (decision 0207, *The interface*): a wait
+        // that ended short of synchronised would have answered before the
+        // last publish, never with what it says; and nothing said of a
+        // socket that was there throughout.
         let directory = tempfile::tempdir().expect("a directory");
         let path = directory.path().join(INTERFACE);
-        // Nothing listens: no service, a failure.
-        assert!(client::synchronised(&path, Timeout::Answer.duration()).is_err());
         let mut serving = server(
             UnixListener::bind(&path).expect("bound"),
             standing(Standing::Holdover),
         );
+        let mut told = Vec::new();
         let waited = std::thread::scope(|scope| {
-            let waiter = scope.spawn(|| client::synchronised(&path, Timeout::Answer.duration()));
+            let waiter = scope.spawn(|| {
+                client::synchronised(
+                    &path,
+                    Timeout::Answer.duration(),
+                    &mut |presence: &client::Presence| {
+                        told.push(format!("{presence:?}"));
+                    },
+                )
+            });
             served_until(&mut serving, watched_and_told);
             for next in [
                 Standing::Unsettable {
@@ -710,6 +718,115 @@ mod tests {
             waited.expect("synchronised"),
             standing(Standing::Synchronised)
         );
+        // Its socket there throughout: nothing said of it.
+        assert_eq!(told, Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_socket_gone_away_is_said_once_waited_for_by_its_directory_and_said_back_once() {
+        // Requirement: the coordinator's follow-up of 2026-12-26 -- a waiter
+        // with no bound whose service's socket is stopped (the breakers of
+        // `time:kept` and `time:nts_served` stop it) does not end, nor say a
+        // line at each turn: it says once that the service is away, waits
+        // for the socket's directory to change, and says once that it is
+        // back. Technique: state transitions as systemd makes them -- the
+        // service stopped with its socket, which leaves the file and refuses
+        // (`RemoveOnStop=` unset, systemd.socket(5)); names made and changed
+        // in the directory meanwhile, none of them the socket; the file taken
+        // away and bound again, as a socket unit started again does. Oracle:
+        // what the waiter told, in order, and its end, synchronised.
+        let directory = tempfile::tempdir().expect("a directory");
+        let path = directory.path().join(INTERFACE);
+        let mut first = server(
+            UnixListener::bind(&path).expect("bound"),
+            standing(Standing::Holdover),
+        );
+        let (said, presences) = std::sync::mpsc::channel();
+        let waited = std::thread::scope(|scope| {
+            let waiter = scope.spawn(move || {
+                client::synchronised(
+                    &path,
+                    Timeout::Answer.duration(),
+                    &mut |presence: &client::Presence| {
+                        said.send(match presence {
+                            client::Presence::Away(_) => "away",
+                            client::Presence::Back => "back",
+                        })
+                        .expect("heard");
+                    },
+                )
+            });
+            served_until(&mut first, watched_and_told);
+            // Stopped with its socket: the connection ended, the file left.
+            drop(first);
+            assert_eq!(
+                presences
+                    .recv_timeout(Timeout::Answer.duration())
+                    .expect("away said"),
+                "away"
+            );
+            // The directory changes, the socket stays away: nothing more is
+            // said.
+            for name in ["steer", "other", "steer"] {
+                std::fs::write(directory.path().join(name), b"").expect("written");
+            }
+            assert!(!waiter.is_finished());
+            // Started again: the file taken away and bound anew.
+            let path = directory.path().join(INTERFACE);
+            std::fs::remove_file(&path).expect("removed");
+            let mut again = server(
+                UnixListener::bind(&path).expect("bound again"),
+                standing(Standing::Holdover),
+            );
+            served_until(&mut again, watched_and_told);
+            again.publish(standing(Standing::Synchronised));
+            served_until(&mut again, |_| waiter.is_finished());
+            waiter.join().expect("waited")
+        });
+        assert_eq!(
+            waited.expect("synchronised"),
+            standing(Standing::Synchronised)
+        );
+        assert_eq!(presences.try_iter().collect::<Vec<_>>(), ["back"]);
+    }
+
+    #[test]
+    fn a_socket_that_is_not_there_at_first_is_said_away_once_and_back_once_it_is_bound() {
+        // The waiter started before its service's socket was ever bound --
+        // the file not there at all: said away once, back once it is.
+        // Technique: state transition, not there to bound. Oracle: what it
+        // told, and its end.
+        let directory = tempfile::tempdir().expect("a directory");
+        let path = directory.path().join(INTERFACE);
+        let (said, presences) = std::sync::mpsc::channel();
+        let waited = std::thread::scope(|scope| {
+            let waiter = scope.spawn(|| {
+                client::synchronised(
+                    &path,
+                    Timeout::Answer.duration(),
+                    &mut |presence: &client::Presence| {
+                        said.send(matches!(presence, client::Presence::Back))
+                            .expect("heard");
+                    },
+                )
+            });
+            assert!(
+                !presences
+                    .recv_timeout(Timeout::Answer.duration())
+                    .expect("away said")
+            );
+            let mut serving = server(
+                UnixListener::bind(&path).expect("bound"),
+                standing(Standing::Synchronised),
+            );
+            served_until(&mut serving, |_| waiter.is_finished());
+            waiter.join().expect("waited")
+        });
+        assert_eq!(
+            waited.expect("synchronised"),
+            standing(Standing::Synchronised)
+        );
+        assert_eq!(presences.try_iter().collect::<Vec<_>>(), [true]);
     }
 
     #[test]

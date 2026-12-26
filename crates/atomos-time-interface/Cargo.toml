@@ -24,10 +24,13 @@ atomos-namespace = { workspace = true }
 # The user at a connection's other end, as the kernel names it (decision
 # 0216): what the server judges every connection by.
 atomos-peer = { workspace = true }
-# The flags the server's owner waits on its descriptors for (poll(2)), and
-# the eventfd that wakes a server on a thread of its own.
+# The flags the server's owner waits on its descriptors for (poll(2)), the
+# eventfd that wakes a server on a thread of its own, and the watch a waiter
+# with no bound keeps on its socket's directory while the socket is away
+# (inotify(7)).
 atomos-syscall = { workspace = true }
-# The error number a wait fails with (decision 0200).
+# The error number a wait fails with (decision 0200), and a socket's that
+# is away.
 atomos-syscall-process = { workspace = true }
 # The protocol the interface is carried by (decision 0136): its messages,
 # a connection that does not wait, a client that waits by its deadline,

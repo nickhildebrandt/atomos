@@ -335,48 +335,99 @@ fn the_wait_gives_up_when_its_time_is_up_or_no_service_answers() {
     assert!(text(journal).contains("not synchronised after 0 s"));
 }
 
+/// A journal whose every write is handed on as it is made, so that a test
+/// hears a waiter's lines while it waits.
+struct Heard(std::sync::mpsc::Sender<Vec<u8>>);
+
+impl std::io::Write for Heard {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.0
+            .send(bytes.to_vec())
+            .map_err(|_| std::io::Error::from(std::io::ErrorKind::BrokenPipe))?;
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
 #[test]
 fn the_wait_with_no_bound_ends_well_only_once_the_service_says_synchronised() {
-    // Requirement: the coordinator's ruling of 2026-12-26 -- `atomos-time
-    // wait` with no bound, what reaches `atomos-time-synchronised.target`,
-    // ends well at synchronised alone, past the word that nothing can set
-    // the clock, which ends the bounded wait at once (above); and fails
-    // where no service answers. Technique: state transition, unsettable to
-    // synchronised. Oracle: the exit status and the journal; the
-    // interface's own test holds the wait through each state in turn.
+    // Requirement: the coordinator's ruling of 2026-12-26 and its
+    // follow-up -- `atomos-time wait` with no bound, what reaches
+    // `atomos-time-synchronised.target`, ends well at synchronised alone,
+    // past the word that nothing can set the clock, which ends the bounded
+    // wait at once (above); waits for a service whose socket is not there
+    // yet, saying so once and once that it is back; and fails where it
+    // cannot even wait for the socket. Technique: state transitions -- no
+    // socket, the socket bound and saying unsettable, then synchronised.
+    // Oracle: the exit status and the journal, whole; the interface's own
+    // tests hold the wait through each state and a socket stopped.
     let directory = shallow();
     let context = context(directory.path());
-    // No service: a failure, said.
+    // Its socket's directory not there, nor that one's parent: nothing to
+    // wait on, a failure, said.
     let mut journal = Vec::new();
     assert_eq!(
-        atomos_time::waiting::until_synchronised(&context.interface, &mut journal),
+        atomos_time::waiting::until_synchronised(
+            &directory.path().join("gone/away/socket"),
+            &mut journal
+        ),
         ExitCode::FAILURE
     );
     assert!(text(journal).contains("would not say how the clock stands"));
-    let serving = interface_served_at(
-        &context,
-        Synchronisation {
-            standing: Standing::Unsettable {
-                reason: "no server to ask, and the hypervisor's clock unread".to_owned(),
-            },
-            ..Synchronisation::default()
-        },
-    );
-    let (waited, journal) = std::thread::scope(|scope| {
+    let (heard, lines) = std::sync::mpsc::channel();
+    let waited = std::thread::scope(|scope| {
         let waiter = scope.spawn(|| {
-            let mut journal = Vec::new();
-            let waited = atomos_time::waiting::until_synchronised(&context.interface, &mut journal);
-            (waited, journal)
+            atomos_time::waiting::until_synchronised(&context.interface, &mut Heard(heard))
         });
+        // Said away once, before the service is there at all.
+        let mut said = Vec::new();
+        while !String::from_utf8_lossy(&said).contains('\n') {
+            said.extend(
+                lines
+                    .recv_timeout(Timeout::Answer.duration())
+                    .expect("away said"),
+            );
+        }
+        let serving = interface_served_at(
+            &context,
+            Synchronisation {
+                standing: Standing::Unsettable {
+                    reason: "no server to ask, and the hypervisor's clock unread".to_owned(),
+                },
+                ..Synchronisation::default()
+            },
+        );
         // The hypervisor's clock read after all: synchronised.
         serving.publish(synchronised());
-        waiter.join().expect("the waiter ends")
+        let waited = waiter.join().expect("the waiter ends");
+        drop(serving);
+        (waited, said)
     });
-    let journal = text(journal);
+    let (waited, mut said) = waited;
+    said.extend(lines.try_iter().flatten());
+    let journal = text(said);
     assert_eq!(waited, ExitCode::SUCCESS, "{journal}");
+    // Three lines for the whole of it: away once, why; back once; and the
+    // clock.
+    let at = context.interface.display();
+    let lines: Vec<&str> = journal.lines().collect();
+    assert_eq!(lines.len(), 3, "{journal}");
+    assert!(
+        lines[0].starts_with(&format!(
+            "<4>atomos-time: the time service at {at} is away, and is waited for: "
+        )),
+        "{journal}"
+    );
     assert_eq!(
-        journal,
-        "<6>atomos-time: the clock is synchronised, within 9 microseconds\n"
+        lines[1..],
+        [
+            format!("<6>atomos-time: the time service at {at} is back"),
+            "<6>atomos-time: the clock is synchronised, within 9 microseconds".to_owned(),
+        ],
+        "{journal}"
     );
 }
 

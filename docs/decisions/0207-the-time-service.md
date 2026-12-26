@@ -376,11 +376,16 @@ of systemd 257 has "activated when this unit enters the inactive state",
 and a target stays active once reached. The waiter is up once executed
 (`Type=exec`), wanted by `multi-user.target`, so that no job of the
 boot waits for it, as a oneshot would stay activating and keep the boot
-unfinished; it is started again where it failed (`Restart=on-failure`,
-after a wait that grows from a second to a minute, never given up),
-never where it was stopped, and orders itself after the interface's
-socket without wanting it, so that a start of its own never starts a
-socket somebody stopped; and it is killed at a stop
+unfinished. A socket away -- stopped, or not there yet -- ends nothing:
+the waiter says once that the time service is away, waits for the
+socket's directory to change (inotify(7)), and says once that it is
+back, so that the journal holds two lines for the whole of it and
+systemd, which writes lines of its own for every start it makes again,
+starts nothing again. It is started again where it failed for real
+(`Restart=on-failure`, after a wait that grows from a second to a
+minute, never given up), never where it was stopped, and orders itself
+after the interface's socket without wanting it, so that a start of its
+own never starts a socket somebody stopped; and it is killed at a stop
 (`KillSignal=SIGKILL`). systemd.service(5) of systemd 257 counts an end
 by `SIGTERM` -- as by `SIGHUP`, `SIGINT` and `SIGPIPE` -- as a clean
 exit, so a stop by it, the machine's or a breaker's, would be a success

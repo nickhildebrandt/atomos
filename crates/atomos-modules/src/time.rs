@@ -642,11 +642,16 @@ fn waiter() -> Service {
 /// Up once executed (`Type=exec`) and wanted by `multi-user.target`, so
 /// that no job of the boot waits for it: a oneshot would stay activating
 /// as long as the clock is not synchronised, and keep the boot unfinished.
-/// Started again where it failed (`Restart=on-failure`) -- the time service
-/// unreached, its socket stopped, or a connection it ended before it
-/// answered -- after a wait that grows from a second to a minute and never
-/// given up ([`WAITER_RECOVERY`]), so that a socket stopped for a while
-/// costs it nothing; and never where it was stopped itself. Killed at a stop (`KillSignal=SIGKILL`): systemd.service(5)
+/// A socket away -- stopped, as the breakers of `time:kept` and
+/// `time:nts_served` stop it, or not there yet -- ends nothing: the program
+/// says once that the service is away, waits for the socket's directory to
+/// change (inotify(7)), and says once that it is back, so that the journal
+/// holds two lines for the whole of it and systemd starts nothing again,
+/// writing no lines of its own for each start. `Restart=on-failure` catches
+/// real failures alone -- a connection the service ended before it
+/// answered, a directory that cannot be watched -- after a wait that grows
+/// from a second to a minute, never given up ([`WAITER_RECOVERY`]); and
+/// never where it was stopped itself. Killed at a stop (`KillSignal=SIGKILL`): systemd.service(5)
 /// of systemd 257 counts an end by `SIGTERM` as a clean one, so a stop --
 /// the machine's, or a breaker's -- would be a success and reach the
 /// target through `OnSuccess=`; the waiter only reads a socket and holds
@@ -674,9 +679,10 @@ fn synchronised_waiter() -> Service {
 }
 
 /// How the waiter that reaches the target of the clock synchronised is
-/// started again after it failed: soon, and never given up, as the time
-/// service it asks may be away for a while -- started again, or its socket
-/// stopped -- and each start is a connection and nothing more.
+/// started again after it failed for real -- a socket away it waits for
+/// itself: soon, and never given up, as a target that is never reached
+/// holds back what waits for the clock, and each start is a connection and
+/// nothing more.
 const WAITER_RECOVERY: Recovery = Recovery {
     first: "1s",
     steps: 6,

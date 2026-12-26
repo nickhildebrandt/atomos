@@ -1029,6 +1029,7 @@ mod tests {
                         .to_owned(),
                 ),
                 mended: Some("TESTD ok updates:receiver [updates.reachable_from:157]".to_owned()),
+                took: Some(212),
             }
             .written();
             let summary =

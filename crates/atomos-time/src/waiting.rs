@@ -35,7 +35,7 @@ use std::time::Duration;
 use atomos_error::said;
 use atomos_journal::Priority;
 use atomos_time_interface::Synchronisation;
-use atomos_time_interface::client::{self, Waited};
+use atomos_time_interface::client::{self, Presence, Waited};
 
 use crate::program::{ANSWERED_WITHIN, say};
 
@@ -90,10 +90,35 @@ pub fn wait(interface: &Path, within: Duration, journal: &mut dyn Write) -> Exit
 /// `atomos-time-synchronised.target` by it (`OnSuccess=`), and by nothing
 /// else. Its question waits on the socket for as long as the service's
 /// start takes, which socket activation may hold behind the network. A
-/// service that cannot be reached, or ends the connection before it
-/// answers, is a failure: 1, which its unit answers by starting it again.
+/// socket away -- not there, or its unit stopped -- is waited for, never
+/// ended on: said once as it goes, and once as it is back
+/// ([`client::Presence`]), so that the journal holds two lines for the
+/// whole of it and systemd starts nothing again. A service that cannot be
+/// reached otherwise, or ends the connection before it answers, is a
+/// failure: 1, which its unit answers by starting it again.
 pub fn until_synchronised(interface: &Path, journal: &mut dyn Write) -> ExitCode {
-    match client::synchronised(interface, ANSWERED_WITHIN) {
+    let waited =
+        client::synchronised(
+            interface,
+            ANSWERED_WITHIN,
+            &mut |presence: &Presence| match presence {
+                Presence::Away(why) => say(
+                    journal,
+                    Priority::Warning,
+                    format_args!(
+                        "the time service at {} is away, and is waited for: {}",
+                        interface.display(),
+                        said(why)
+                    ),
+                ),
+                Presence::Back => say(
+                    journal,
+                    Priority::Info,
+                    format_args!("the time service at {} is back", interface.display()),
+                ),
+            },
+        );
+    match waited {
         Ok(synchronisation) => synchronised(&synchronisation, journal),
         Err(error) => unanswered(interface, &error, journal),
     }
