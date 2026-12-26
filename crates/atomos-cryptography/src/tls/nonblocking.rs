@@ -349,15 +349,6 @@ impl<S> Session<S> {
         self.established
     }
 
-    /// Whether it holds bytes of the peer's it read from the socket and
-    /// has not handed over yet -- the rest of a record a read had no room
-    /// for: a read made now answers them, though the socket may say it
-    /// has nothing.
-    #[must_use]
-    pub fn pending(&self) -> bool {
-        self.stream.ssl().has_pending()
-    }
-
     /// Whether its handshake resumed a session by a ticket the client
     /// offered, rather than made one anew.
     #[must_use]
