@@ -137,6 +137,85 @@ spec:
 # Written by atomos: no registry is asked for an image (decision 0148).
 mirrors: {}
 configs: {}
+== /etc/rancher/k3s/workload-objects.yaml  file, 0644, 0:0
+# Written by atomos: no object written by hand into a workload's namespace (roadmap M5.88, Q-396).
+# Changes here are replaced on the next build; change the configuration instead.
+# A workload's namespace is one labelled app.kubernetes.io/managed-by: atomos.
+# Such a namespace -- its status and finalize too -- and every
+# object of these kinds in one:
+#   Namespace, Deployment, StatefulSet, Service, ConfigMap, Secret,
+#   PersistentVolumeClaim, ServiceAccount, Role, RoleBinding,
+#   NetworkPolicy
+# is created, updated and deleted by these alone:
+#   system:k3s-supervisor: atomos's applier, k3s's deploy controller, applying the manifests atomos-node cluster-join lays.
+#   every member of system:serviceaccounts:kube-system: the controller manager's controllers, each as a service account of kube-system with a credential no pod holds: the namespace controller emptying a namespace the applier withdrew, the root certificate's publisher, the service account controller, the garbage collector, the volume binder and protection and the StatefulSet controller's claims.
+#   system:kube-scheduler: the scheduler, which names the node a claim of a class that waits for its first consumer is to be provisioned on, an update of the claim.
+# Every other subresource (a controller's status and scale, binding,
+# eviction, ephemeralcontainers, exec, log) and every other kind --
+# a Pod, a Job, a ReplicaSet -- are not asked.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: atomos-workload-objects
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["*"]
+        operations: [CREATE, UPDATE, DELETE]
+        resources: [namespaces, namespaces/status, namespaces/finalize, services, configmaps, secrets, persistentvolumeclaims, serviceaccounts]
+      - apiGroups: ["apps"]
+        apiVersions: ["*"]
+        operations: [CREATE, UPDATE, DELETE]
+        resources: [deployments, statefulsets]
+      - apiGroups: ["rbac.authorization.k8s.io"]
+        apiVersions: ["*"]
+        operations: [CREATE, UPDATE, DELETE]
+        resources: [roles, rolebindings]
+      - apiGroups: ["networking.k8s.io"]
+        apiVersions: ["*"]
+        operations: [CREATE, UPDATE, DELETE]
+        resources: [networkpolicies]
+  matchConditions:
+    - name: not-a-named-requester
+      expression: >-
+        request.userInfo.username != 'system:k3s-supervisor' &&
+        !(has(request.userInfo.groups) && 'system:serviceaccounts:kube-system' in request.userInfo.groups &&
+        !(has(request.userInfo.extra) && 'authentication.kubernetes.io/pod-name' in request.userInfo.extra)) &&
+        request.userInfo.username != 'system:kube-scheduler'
+  variables:
+    - name: workloads
+      expression: >-
+        request.resource.resource == 'namespaces' ?
+        (object != null && has(object.metadata.labels) &&
+        'app.kubernetes.io/managed-by' in object.metadata.labels &&
+        object.metadata.labels['app.kubernetes.io/managed-by'] == 'atomos') ||
+        (oldObject != null && has(oldObject.metadata.labels) &&
+        'app.kubernetes.io/managed-by' in oldObject.metadata.labels &&
+        oldObject.metadata.labels['app.kubernetes.io/managed-by'] == 'atomos') :
+        (namespaceObject != null && has(namespaceObject.metadata.labels) &&
+        'app.kubernetes.io/managed-by' in namespaceObject.metadata.labels &&
+        namespaceObject.metadata.labels['app.kubernetes.io/managed-by'] == 'atomos')
+  validations:
+    - expression: '!variables.workloads'
+      messageExpression: >-
+        request.userInfo.username + ' may not ' + request.operation + ' ' +
+        request.resource.resource +
+        (has(request.subResource) && request.subResource != '' ?
+        '/' + request.subResource : '') + ' ' +
+        (request.resource.resource == 'namespaces' || request.namespace == '' ? '' :
+        request.namespace + '/') + request.name +
+        ": a workload's objects are written by atomos alone: change the project and publish it (roadmap M5.88, Q-396)"
+      reason: Forbidden
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: atomos-workload-objects
+spec:
+  policyName: atomos-workload-objects
+  validationActions: [Deny]
 == /etc/rancher/node  link to /var/lib/rancher/k3s/node, 0777, 0:0
 == /etc/systemd/system/atomos-k3s-authorities.service  file, 0644, 0:0
 # Written by atomos: the atomos-k3s-authorities service.

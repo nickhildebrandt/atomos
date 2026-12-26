@@ -115,6 +115,56 @@ fn the_binary_is_the_download_laid_down_and_the_settings_name_the_member() {
     for excepting in ["metadata.name", "kubevirt", "cdi", "matchConditions"] {
         assert!(!policy.contains(excepting), "{excepting}:\n{policy}");
     }
+    // The policy of a workload's objects (roadmap M5.88, Q-396), where the
+    // agent lays it from: every kind the applier writes matched by its
+    // group and resource, and of a namespace the subresources that carry
+    // its labels; every requester of the list let through by name with its
+    // reason said -- the controllers by a credential no pod holds -- the
+    // namespace told by the label the applier gives it, refusing, and
+    // refusing where it cannot evaluate.
+    let confining = text(image, atomos_modules::k3s::WORKLOAD_OBJECTS);
+    for applied in atomos_config::workload::admission::Applied::ALL {
+        let rule = confining
+            .split("      - apiGroups: ")
+            .find(|rule| rule.starts_with(&format!("[\"{}\"]", applied.group())))
+            .unwrap_or_else(|| panic!("no rule of {:?}:\n{confining}", applied.group()));
+        assert!(
+            rule.contains("        operations: [CREATE, UPDATE, DELETE]\n")
+                && rule
+                    .lines()
+                    .find_map(|line| line.strip_prefix("        resources: ["))
+                    .is_some_and(|resources| resources
+                        .trim_end_matches(']')
+                        .split(", ")
+                        .any(|resource| resource == applied.resource())),
+            "{applied:?}:\n{confining}"
+        );
+    }
+    for line in [
+        "kind: ValidatingAdmissionPolicy\n",
+        "  name: atomos-workload-objects\n",
+        "  failurePolicy: Fail\n",
+        "        resources: [namespaces, namespaces/status, namespaces/finalize, services, \
+         configmaps, secrets, persistentvolumeclaims, serviceaccounts]\n",
+        "        request.userInfo.username != 'system:k3s-supervisor' &&\n",
+        "        !(has(request.userInfo.groups) && 'system:serviceaccounts:kube-system' in \
+         request.userInfo.groups &&\n        !(has(request.userInfo.extra) && \
+         'authentication.kubernetes.io/pod-name' in request.userInfo.extra)) &&\n",
+        "        request.userInfo.username != 'system:kube-scheduler'\n",
+        "        'app.kubernetes.io/managed-by' in namespaceObject.metadata.labels &&\n",
+        "        namespaceObject.metadata.labels['app.kubernetes.io/managed-by'] == 'atomos')\n",
+        "    - expression: '!variables.workloads'\n",
+        "        \": a workload's objects are written by atomos alone: change the project and publish \
+         it (roadmap M5.88, Q-396)\"\n",
+        "      reason: Forbidden\n",
+        "kind: ValidatingAdmissionPolicyBinding\n",
+        "  policyName: atomos-workload-objects\n",
+        "  validationActions: [Deny]\n",
+        "#   system:k3s-supervisor: atomos's applier, k3s's deploy controller, applying the \
+         manifests atomos-node cluster-join lays.\n",
+    ] {
+        assert!(confining.contains(line), "{line:?}:\n{confining}");
+    }
 }
 
 #[test]
@@ -336,6 +386,10 @@ fn the_agent_and_the_configuration_name_one_data_directory_and_one_port() {
     assert_eq!(
         atomos_node::cluster::POLICY_MANIFEST,
         atomos_config::project::POLICY_MANIFEST
+    );
+    assert_eq!(
+        atomos_node::cluster::WORKLOAD_OBJECTS_MANIFEST,
+        atomos_config::project::WORKLOAD_OBJECTS_MANIFEST
     );
     // The slice the agent enables the kubelet's controllers in is the
     // one the unit runs k3s in and the kubelet puts the pods' slice in.

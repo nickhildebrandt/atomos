@@ -128,7 +128,26 @@ roadmap M5.157.
   with their operators in M11, bound to their installer's identity): a `ValidatingAdmissionPolicy`
   bound to refuse, shipped at `/etc/rancher/k3s/pod-security-labels.yaml`
   and laid among k3s's manifests by `atomos-node cluster-join` at every
-  start (decision 0148); the kubelet at TLS 1.3; secrets encrypted in etcd
+  start (decision 0148); no object written by hand into a workload's
+  namespace -- one labelled `app.kubernetes.io/managed-by: atomos` -- a
+  second `ValidatingAdmissionPolicy`, `atomos-workload-objects`, bound to
+  refuse, shipped at `/etc/rancher/k3s/workload-objects.yaml` and laid
+  beside the first: a create, an update or a delete of such a namespace
+  (through its `status` and `finalize` too), or of a kind atomos's
+  applier writes inside one, by any requester but the applier (k3s's
+  deploy controller, `system:k3s-supervisor`), the controller manager's
+  controllers (`system:serviceaccounts:kube-system`, with a credential no
+  pod holds) and the scheduler (`system:kube-scheduler`) refused, the
+  requester and the object named; every other subresource (`scale`,
+  a controller's `status`, `eviction`, `ephemeralcontainers`, `exec`,
+  `log`) and every other kind -- what controllers derive, and a Pod or a
+  Job written by hand too -- are never asked; an administrator's
+  `kubectl rollout restart`, `rollout undo`, `set image`, `set env` or
+  `annotate` of a workload's Deployment is refused, saying what to do
+  instead -- change the project and publish it -- while a scale, an
+  eviction, `exec`, `logs` and `debug` stay theirs (roadmap M5.88, Q-396,
+  [measurement 0400](../measurements/0400-workloads-confined-in-k3s.md));
+  the kubelet at TLS 1.3; secrets encrypted in etcd
   with `secretbox`; the admin kubeconfig 0600; no registry asked; etcd at
   TLS 1.3 for its clients and its peers.
 
@@ -177,6 +196,7 @@ Claims of every member (`atomos_config::expectations::k3s`):
 | `k3s:tls/api`, `k3s:tls/kubelet` | 3 | The API server and the kubelet speak TLS 1.3 by `X25519MLKEM768`, verified by the cluster's servers' authority, and refuse TLS 1.2 |
 | `k3s:tls/etcd`, `k3s:tls/etcd_peers` | 3 | etcd's clients' and peers' ports speak TLS 1.3 by `X25519MLKEM768`, verified by etcd's own authorities, and refuse TLS 1.2 to a client that shows its certificate |
 | `k3s:pod_security_labels` | 3 | A namespace labelled `privileged` refused by the policy, one named `kubevirt` labelled so refused too, an unlabelled one admitted, a privileged pod refused in `default` as `restricted:latest`; asked with `--dry-run=server`. Broken by binding the policy to warn alone, k3s kept from applying it again (`.skip`) and started again first |
+| `k3s:workload_objects` | 3 | In a namespace of the member's own the applier makes (as by impersonation) and takes away however the claim ends: refused, each naming `system:admin`, the object and the policy's reason -- an administrator's namespace labelled as a workload's, an administrator's Deployment into one, the applier's Deployment deleted by an administrator, the label taken away by a label and through `status`, the namespace's delete, a workload's own service account's ConfigMap; admitted -- the applier's namespace and Deployment of no copies, the ReplicaSet its controller makes, an administrator's scale of it, a `kube-system` controller's ConfigMap, and an administrator's Deployment into `default`, no workload's. Every request but the applier's asked with `--dry-run=server`. Broken by binding the policy to warn alone, k3s kept from applying it again (`.skip`) and started again first |
 | `k3s:pod_sources` | 3 | The firewall's set `pods_own`, which a frame from a pod's interface is held to, holds this member's subnet alone, as the cluster gave it to its node (`.spec.podCIDR`). Broken by emptying the set, mended by loading the unit's file again |
 | `k3s:below_the_base` | 3 | k3s and its pods in the workload's slice, the pods bounded, and the base serving while k3s is frozen and after it is killed (the journal's and the network's daemons, atomos's own table of the ruleset); k3s ready again, its kubelet listening |
 | `k3s:started` | 3 | How k3s started at this boot, read back from the journal: the authorities laid down, and how it joined |

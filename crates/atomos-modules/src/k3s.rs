@@ -27,7 +27,9 @@
 //!   (`cgroup-root`, decision 0152), every
 //!   pod held to Kubernetes's restricted standard ([`ADMISSION`]) and no
 //!   namespace labelled with less ([`POLICY`], which `atomos-node cluster-join` lays among the manifests
-//!   k3s applies at its start), the
+//!   k3s applies at its start), no object written by hand into a
+//!   workload's namespace ([`WORKLOAD_OBJECTS`], laid beside it; roadmap
+//!   M5.88), the
 //!   kubelet held to the kernel's settings the hardening module writes, and
 //!   none of k3s's bundled components -- Traefik, its load balancer, its
 //!   local storage, its metrics, `CoreDNS`, the Helm controller and the
@@ -57,6 +59,10 @@ use atomos_config::requirements::CLUSTER_MEMORY;
 use atomos_config::schema::telemetry::PROGRAM;
 use atomos_config::schema::vault::{CREDENTIAL_TABLES, GIVE, cluster_entry};
 use atomos_config::schema::{Config, at};
+use atomos_config::workload::admission::{
+    Applied, Identity, MANAGED_BY, MANAGER, NAMESPACE_SUBRESOURCES, POD_BOUND,
+    POLICY as ADMISSION_POLICY, REFUSAL, REQUESTERS,
+};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::download::Wanted;
 use atomos_modulekit::effects::Place;
@@ -131,6 +137,12 @@ pub const ADMISSION: &str = "/etc/rancher/k3s/admission.yaml";
 /// cluster-join` to lay among k3s's manifests
 /// ([`atomos_node::cluster::POLICY`]).
 pub const POLICY: &str = atomos_node::cluster::POLICY;
+
+/// The policy that keeps every object written by hand out of a workload's
+/// namespace (roadmap M5.88, Q-396), as the image ships it for `atomos-node
+/// cluster-join` to lay among k3s's manifests
+/// ([`atomos_node::cluster::WORKLOAD_OBJECTS`]).
+pub const WORKLOAD_OBJECTS: &str = atomos_node::cluster::WORKLOAD_OBJECTS;
 
 /// The unit that lays the cluster's authorities down.
 pub const AUTHORITIES_UNIT: &str = "atomos-k3s-authorities";
@@ -208,6 +220,7 @@ impl Module for K3s {
             AUDIT,
             ADMISSION,
             POLICY,
+            WORKLOAD_OBJECTS,
         ] {
             step = step.writes(Place::path(path));
         }
@@ -267,6 +280,11 @@ impl Module for K3s {
                 POLICY,
                 POLICY_FILE.to_owned(),
                 "no namespace labelled with less than the restricted standard (decision 0148)",
+            ),
+            (
+                WORKLOAD_OBJECTS,
+                workload_objects(),
+                "no object written by hand into a workload's namespace (roadmap M5.88, Q-396)",
             ),
         ] {
             systemfile::install(
@@ -564,6 +582,186 @@ spec:
   policyName: atomos-pod-security-labels
   validationActions: [Deny]
 ";
+
+/// The policy that keeps every object written by hand out of a workload's
+/// namespace (roadmap M5.88; research `platform-services.md` §7.1; Q-396),
+/// built from the kinds atomos's applier writes and the requesters that
+/// may write them ([`atomos_config::workload::admission`]), and bound to
+/// refuse. A workload's namespace is one [`MANAGED_BY`] marks as atomos's:
+/// a create, an update or a delete of such a namespace -- through its
+/// `status` and `finalize` too, which carry its labels -- or of an object of
+/// a kind the applier writes inside one, by any requester not on the list
+/// is refused with the requester and the object named. A rule that names a
+/// resource matches none of its subresources, so a controller's `status`
+/// and `scale`, `eviction`, `ephemeralcontainers`, `exec` and `log` are
+/// never asked; nor is any kind the applier does not write -- the Pods and
+/// `ReplicaSets` controllers derive among them. An expression the API
+/// server cannot evaluate refuses (`failurePolicy: Fail`).
+fn workload_objects() -> String {
+    let mut out = format!(
+        "# A workload's namespace is one labelled {MANAGED_BY}: {MANAGER}.\n\
+         # Such a namespace -- its {} too -- and every\n\
+         # object of these kinds in one:\n",
+        NAMESPACE_SUBRESOURCES.join(" and ")
+    );
+    kinds_said(&mut out);
+    out.push_str("# is created, updated and deleted by these alone:\n");
+    requesters_said(&mut out);
+    out.push_str(
+        "# Every other subresource (a controller's status and scale, binding,\n\
+         # eviction, ephemeralcontainers, exec, log) and every other kind --\n\
+         # a Pod, a Job, a ReplicaSet -- are not asked.\n\
+         apiVersion: admissionregistration.k8s.io/v1\n\
+         kind: ValidatingAdmissionPolicy\n\
+         metadata:\n",
+    );
+    let _ = writeln!(out, "  name: {ADMISSION_POLICY}");
+    out.push_str(
+        "spec:\n\
+         \x20 failurePolicy: Fail\n\
+         \x20 matchConstraints:\n\
+         \x20   resourceRules:\n",
+    );
+    resource_rules(&mut out);
+    requesters_excepted(&mut out);
+    let marks = |object: &str| {
+        format!(
+            "({object} != null && has({object}.metadata.labels) &&\n        \
+             '{MANAGED_BY}' in {object}.metadata.labels &&\n        \
+             {object}.metadata.labels['{MANAGED_BY}'] == '{MANAGER}')"
+        )
+    };
+    let _ = write!(
+        out,
+        "  variables:\n\
+         \x20   - name: workloads\n\
+         \x20     expression: >-\n\
+         \x20       request.resource.resource == 'namespaces' ?\n\
+         \x20       {} ||\n\
+         \x20       {} :\n\
+         \x20       {}\n",
+        marks("object"),
+        marks("oldObject"),
+        marks("namespaceObject")
+    );
+    let _ = write!(
+        out,
+        "  validations:\n\
+         \x20   - expression: '!variables.workloads'\n\
+         \x20     messageExpression: >-\n\
+         \x20       request.userInfo.username + ' may not ' + request.operation + ' ' +\n\
+         \x20       request.resource.resource +\n\
+         \x20       (has(request.subResource) && request.subResource != '' ?\n\
+         \x20       '/' + request.subResource : '') + ' ' +\n\
+         \x20       (request.resource.resource == 'namespaces' || request.namespace == '' ? '' :\n\
+         \x20       request.namespace + '/') + request.name +\n\
+         \x20       \": {REFUSAL}\"\n\
+         \x20     reason: Forbidden\n\
+         ---\n\
+         apiVersion: admissionregistration.k8s.io/v1\n\
+         kind: ValidatingAdmissionPolicyBinding\n\
+         metadata:\n",
+    );
+    let _ = write!(
+        out,
+        "  name: {ADMISSION_POLICY}\n\
+         spec:\n\
+         \x20 policyName: {ADMISSION_POLICY}\n\
+         \x20 validationActions: [Deny]\n"
+    );
+    out
+}
+
+/// Each kind the applier writes said in the policy's comment, by its
+/// name.
+fn kinds_said(out: &mut String) {
+    let kinds: Vec<&str> = Applied::ALL.iter().map(|applied| applied.kind()).collect();
+    let mut line = String::from("#  ");
+    for kind in kinds {
+        if line.len() + kind.len() + 2 > 72 {
+            out.push_str(line.trim_end_matches(','));
+            out.push_str(",\n");
+            line = String::from("#  ");
+        }
+        let _ = write!(line, " {kind},");
+    }
+    out.push_str(line.trim_end_matches(','));
+    out.push('\n');
+}
+
+/// Each requester of the list said in the policy's comment, with its
+/// reason.
+fn requesters_said(out: &mut String) {
+    for requester in REQUESTERS {
+        let who = match requester.identity {
+            Identity::User(name) => name.to_owned(),
+            Identity::Group(name) => format!("every member of {name}"),
+        };
+        let _ = writeln!(out, "#   {who}: {}.", requester.because);
+    }
+}
+
+/// A rule of the policy for each API group the applier writes in, naming
+/// its resources -- and of a namespace the subresources that carry its
+/// labels, which a rule names apart.
+fn resource_rules(out: &mut String) {
+    let mut groups: Vec<&str> = Vec::new();
+    for applied in Applied::ALL {
+        if !groups.contains(&applied.group()) {
+            groups.push(applied.group());
+        }
+    }
+    for group in groups {
+        let resources: Vec<String> = Applied::ALL
+            .iter()
+            .filter(|applied| applied.group() == group)
+            .flat_map(|applied| {
+                let subresources: &[&str] = if *applied == Applied::Namespace {
+                    &NAMESPACE_SUBRESOURCES
+                } else {
+                    &[]
+                };
+                std::iter::once(applied.resource().to_owned()).chain(
+                    subresources
+                        .iter()
+                        .map(|subresource| format!("{}/{subresource}", applied.resource())),
+                )
+            })
+            .collect();
+        let _ = write!(
+            out,
+            "      - apiGroups: [\"{group}\"]\n\
+             \x20       apiVersions: [\"*\"]\n\
+             \x20       operations: [CREATE, UPDATE, DELETE]\n\
+             \x20       resources: [{}]\n",
+            resources.join(", ")
+        );
+    }
+}
+
+/// The condition that leaves every requester of the list out of the
+/// policy's match: a user by its name, a group by its membership with a
+/// credential no pod holds.
+fn requesters_excepted(out: &mut String) {
+    let named: Vec<String> = REQUESTERS
+        .iter()
+        .map(|requester| match requester.identity {
+            Identity::User(name) => format!("request.userInfo.username != '{name}'"),
+            Identity::Group(name) => format!(
+                "!(has(request.userInfo.groups) && '{name}' in request.userInfo.groups &&\n        \
+                 !(has(request.userInfo.extra) && '{POD_BOUND}' in request.userInfo.extra))"
+            ),
+        })
+        .collect();
+    let _ = write!(
+        out,
+        "  matchConditions:\n\
+         \x20   - name: not-a-named-requester\n\
+         \x20     expression: >-\n\
+         \x20       {}\n",
+        named.join(" &&\n        ")
+    );
+}
 
 #[cfg(test)]
 mod tests {

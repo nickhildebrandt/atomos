@@ -31,12 +31,15 @@
 //! - [`findings`]: what a workload's lines raise, `local-state` among them;
 //! - [`choices`]: the choices of the entries and the workloads, each where
 //!   it applies (D7);
-//! - [`shown`]: what `atomos validate` prints of them.
+//! - [`shown`]: what `atomos validate` prints of them;
+//! - [`admission`]: what a workload's namespace admits -- no object
+//!   written by hand (roadmap M5.88).
 //!
 //! What runs them on a cluster -- the objects k3s is given, the plane's own
 //! state, an entry's removal counted by the velocity brake -- is part 2's
 //! (roadmap M5.87, workloadcore).
 
+pub mod admission;
 pub mod choices;
 pub mod derivation;
 pub mod entry;

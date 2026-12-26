@@ -140,6 +140,12 @@ pub const CLUSTER_DATA: &str = "/var/lib/rancher/k3s";
 /// 0148): among the manifests its deploy controller applies.
 pub const POLICY_MANIFEST: &str = "server/manifests/atomos-pod-security-labels.yaml";
 
+/// Below [`CLUSTER_DATA`], where `atomos-node cluster-join` lays the policy
+/// that keeps every object written by hand out of a workload's namespace
+/// for k3s to apply at its start (roadmap M5.88): among the manifests its
+/// deploy controller applies.
+pub const WORKLOAD_OBJECTS_MANIFEST: &str = "server/manifests/atomos-workload-objects.yaml";
+
 /// The set of atomos's table that a frame from a pod's interface is held
 /// to: the member's own subnet of [`POD_RANGE`], as flannel gives it at
 /// k3s's start (decision 0148).
