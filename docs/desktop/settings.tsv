@@ -12,6 +12,9 @@
 #   an app keeps rather than a person chooses -- or the record that allows
 #   the key: an accepted decision (0143), a roadmap row (M12.22) or a
 #   settled question (Q-544).
+#   Since 2026-12-26 no key serves an accessibility feature (the owner,
+#   D-20261226-1638): a key on accessibility is the text size of the look,
+#   a font, its scale or a line's height (R1.8).
 # - The GNOME setting: GNOME's schema and key, a space between them, as
 #   docs/desktop/gnome-keys.tsv pins them; or "none: " and the record that
 #   allows a key GNOME does not have -- a record as above, or, for a state
@@ -67,8 +70,8 @@ de.ts13.atomos.Console	custom-font	accessibility	org.gnome.Console custom-font
 de.ts13.atomos.Console	use-system-font	accessibility	org.gnome.Console use-system-font
 de.ts13.atomos.Console	ignore-scrollback-limit	work	org.gnome.Console ignore-scrollback-limit
 de.ts13.atomos.Console	scrollback-lines	work	org.gnome.Console scrollback-lines
-de.ts13.atomos.Console	audible-bell	accessibility	org.gnome.Console audible-bell
-de.ts13.atomos.Console	visual-bell	accessibility	org.gnome.Console visual-bell
+de.ts13.atomos.Console	audible-bell	work	org.gnome.Console audible-bell
+de.ts13.atomos.Console	visual-bell	work	org.gnome.Console visual-bell
 de.ts13.atomos.Console	software-flow-control	hardware	org.gnome.Console software-flow-control
 de.ts13.atomos.Console	window-width	state	org.gnome.Console last-window-size
 de.ts13.atomos.Console	window-height	state	org.gnome.Console last-window-size

@@ -198,7 +198,7 @@ fn the_vocabulary_is_contributing_s_own_tables() {
         "performance.resource-utilisation",
         "functional",
         "reliability.fault-tolerance",
-        "interaction.inclusivity",
+        "interaction.operability",
         "maintainability.analysability",
         "reproducibility",
     ] {
@@ -208,6 +208,28 @@ fn the_vocabulary_is_contributing_s_own_tables() {
         !vocabulary
             .qualities
             .contains("performance.time-behaviour.time-behaviour")
+    );
+    // The interaction capability's keys are the `interaction` row's list
+    // and nothing else: inclusivity has no row of its own (decision 0393
+    // point 2), and the keyboard and the names tests find a control by
+    // are that row's, for a window.
+    assert_eq!(
+        vocabulary
+            .qualities
+            .iter()
+            .filter(|key| key.starts_with("interaction"))
+            .map(String::as_str)
+            .collect::<Vec<_>>(),
+        [
+            "interaction",
+            "interaction.appropriateness-recognisability",
+            "interaction.learnability",
+            "interaction.operability",
+            "interaction.self-descriptiveness",
+            "interaction.user-assistance",
+            "interaction.user-engagement",
+            "interaction.user-error-protection",
+        ]
     );
     assert_eq!(vocabulary.techniques.len(), 12);
     assert!(vocabulary.techniques.contains("fault-injection"));

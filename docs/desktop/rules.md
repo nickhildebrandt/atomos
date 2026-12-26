@@ -4,7 +4,47 @@ This is the rulebook every crate of the atomos Desktop is written by: its
 shell, compositor, services and apps. A new agent should be able to port
 one GNOME app from this page and the [porting playbook](porting.md) alone,
 with the kit (`atomos-desktop-kit`) and the harness
-(`atomos-desktop-testkit`).
+(`atomos-desktop-testkit`) for an app on GTK, and with the library's
+crates and its test world for an app on the library (below).
+
+**Two kinds of app, until the last port** ([decision
+0393](../decisions/0393-atomos-s-own-user-interface-library-replaces-gtk-libadwaita-and-glib.md);
+the owner's order of 2026-12-26 12:11, D-20261226-1736). atomos's own user
+interface library, in Rust, replaces GTK 4, libadwaita and GLib in
+atomos's programs; the look and the way of working stay libadwaita's and
+GNOME's. Each app moves onto it in one train that deletes its GTK code, so
+an app is at any time of one kind, never of both. The library is the
+desktop's own toolkit as much as the applications' (the owner, 2026-12-26):
+"app" in the parts below means every program of the desktop the library
+draws -- the applications, the shell's parts and their popups, the
+greeter, the lock view, the prompt, notifications and on-screen displays
+-- and the compositor's own elements that follow the look are held to
+the same look and motion, as the compositor draws them (0393 point 8):
+
+- **An app on the library** keeps every rule of this page, and where a
+  rule has a part headed *For apps on the library (decision 0393)*, that
+  part is its rule in place of the GTK text beside it. Where a rule names
+  a mechanism of GTK, libadwaita, GLib or the kit -- a template, a
+  stylesheet, a GResource, a GType's name, an action named by a string,
+  GApplication's command line -- and has no such part yet, that mechanism
+  is not the library app's: what the rule asks of the app's behaviour
+  stands, the library's component or service meets it, and the block that
+  builds that component writes its part into the rule (0393 keeps 0104's
+  obligations for the library: every control named, golden trees,
+  reference pictures, a language other than English in the tests).
+- **An app on GTK** keeps the GTK text of each rule until its port lands.
+  No new GTK view, widget, dialog or page is built (the coordinator,
+  2026-12-26 12:25), and GTK's own defects are not worked around
+  meanwhile (0393, "Until the ports land").
+
+The rules that asked for accessibility itself -- R1.5, R11.3's
+announcement and R11.6 -- are withdrawn for every app: nothing for blind,
+deaf or otherwise disabled people is built, planned or tested (the owner,
+2026-12-26, D-20261226-1638; 0393 point 2). What stays is no accessibility
+feature: every view operable by keyboard (R11.4), right-to-left text and
+every language (§9), reduced motion as its key says (R20.10), and the
+name, role and state of every control (R11.1, R11.5), by which tests find
+it.
 
 **It extends [CONTRIBUTING.md](../../CONTRIBUTING.md) and never contradicts
 it.** Every rule of CONTRIBUTING holds for desktop crates as for any other:
@@ -18,7 +58,9 @@ The [table at the end](#what-this-page-adds-to-contributing) lists every
 extension, and is the list the reviewer holds a change to. The reasons behind the rules are in decisions
 [0103](../decisions/0103-the-desktop-s-licence-boundary.md) (licence),
 [0104](../decisions/0104-gtk-4-and-libadwaita-through-gtk-rs.md) (toolkit
-and tests), [0105](../decisions/0105-the-message-catalogues-are-ours.md)
+and tests, for apps on GTK),
+[0393](../decisions/0393-atomos-s-own-user-interface-library-replaces-gtk-libadwaita-and-glib.md)
+(the library, for apps on it), [0105](../decisions/0105-the-message-catalogues-are-ours.md)
 (catalogues) and [0106](../decisions/0106-the-calculator-counts-with-mpfr.md)
 (the Calculator's numbers).
 
@@ -41,7 +83,11 @@ The owner decided this on 2026-12-18:
   dock holds every app. How the overview and Alt+Tab behave in detail is
   the owner's of 2026-12-23 (R21.7).
 - **GTK 4 and libadwaita only**: no GTK 2 or 3, nothing deprecated, no
-  plugins or extensions.
+  plugins or extensions. *Amended 2026-12-26* (the owner's order of
+  12:11, D-20261226-1736; decision 0393): atomos's own user interface
+  library replaces GTK, libadwaita and GLib in atomos's programs, each app
+  at its port; the look and the way of working stay libadwaita's and
+  GNOME's, and there are still no plugins or extensions (decision 0311).
 
 The method:
 
@@ -79,11 +125,25 @@ says so (§19).
   An app therefore reaches the system through D-Bus interfaces and portals
   that a confinement can mediate (§14), never through files of another
   program's. There is **no location service**.
-- **R1.5 Accessibility, a middle ground** (the owner, 2026-12-18): what
-  GTK 4 and libadwaita provide (accessible roles, names and states,
-  keyboard navigation and focus, the high-contrast style, large text)
-  is used, tested (§11) and follows the GNOME HIG. No screen reader
-  integration or assistive feature of atomos's own is built for now.
+- **R1.5 Accessibility** -- *withdrawn 2026-12-26 for every app* (the
+  owner, D-20261226-1638, which replaces D-20261224-1434-4; decision 0393
+  point 2): nothing for blind, deaf or otherwise disabled people is
+  built, planned or tested -- no screen reader, no accessibility bus, no
+  high-contrast style, no text-size setting, no conformance test of
+  contrast or of enlarged text. It read: "Accessibility, a middle ground (the owner,
+  2026-12-18): what GTK 4 and libadwaita provide (accessible roles, names
+  and states, keyboard navigation and focus, the high-contrast style,
+  large text) is used, tested (§11) and follows the GNOME HIG. No screen
+  reader integration or assistive feature of atomos's own is built for
+  now." Its reason was that GTK gave these for nothing; on the library
+  they would be built, and the owner wants none. Of its list, keyboard
+  navigation and focus stay (R11.4), and roles, names and states stay as
+  what tests find a control by (R11.1, R11.5). Legibility is the look's,
+  not accessibility (the coordinator's ruling of 2026-12-26 on this
+  amendment): a colour drawn on its background keeps the contrast a
+  person reads it by, as R23.16's ratios hold the label colours, and the
+  text size an app offers -- a font, its size, a line's height -- is the
+  look's choice of a person, as R1.8 says.
 - **R1.6 Out everywhere** (the owner, 2026-12-18): digital wellbeing and
   screen time, parental controls and night light. No crate,
   setting, Settings page, D-Bus name or schema key exists for them; a port
@@ -111,6 +171,16 @@ says so (§19).
     column sorted by, the places a person added -- which is no setting.
     The list in full: `language`, `keyboard`, `accessibility`,
     `hardware`, `privacy`, `work`, `state`.
+  - *Amended 2026-12-26* (the owner, D-20261226-1638; decision 0393
+    point 2; the coordinator's ruling of the same day): no key serves an
+    accessibility feature. A key that rests on `accessibility` is the
+    text size of the look -- a font, whether the system's is used, its
+    scale, a line's height -- which a person chooses to read by, no
+    accessibility feature: the Console's `font-scale`, `custom-font` and
+    `use-system-font`, and the Text Editor's `use-system-font`,
+    `custom-font` and `line-height`, each read by its app. The Console's
+    `audible-bell` and `visual-bell`, how a terminal signals its bell,
+    rest on `work`.
   - Every key of an app's schema has its row in
     [`settings.tsv`](settings.tsv): what it serves, a word of the list or
     the record that allows it, and the GNOME key it matches, as
@@ -220,12 +290,25 @@ Debian 13 is what every image is made of, and its versions are the ceiling:
   helper as their own binary linked under its name.
   The direction table in `ci/legacy.sh` and CONTRIBUTING §5 say it, and
   the `contract` stage holds it.
+  - *For apps on the library (decision 0393):* the model crate is the
+    same, and stays whole (R4.1). Where the program depends on
+    `atomos-desktop-kit`, it depends instead on each crate of the library
+    whose items it uses -- `atomos-application`, `atomos-components`,
+    `atomos-view` and those below them -- as there is no facade crate
+    (CONTRIBUTING §5d rule 11); each enters the direction table with the
+    block that builds it.
 - **R3.2** A model crate is a library tested like every atomos library:
   unit, property, oracle and fuzz tests, every line covered (§15). Its
   user-visible text is message identifiers, not translations (§9).
 - **R3.3** *(CONTRIBUTING §5d rule 4.)* The program is `src/main.rs`. A
   `src/lib.rs` beside it exists only for what its `harness = false` tests
   or a fuzz target must link, and its `//!` says which.
+  - *For apps on the library (decision 0393):* the program's whole run is
+    its `src/lib.rs`'s one `run`, which its window tests link (R15.2), and
+    `src/main.rs` calls it in one line -- rule 4's form for a program
+    whose tests link its run. The link shape (one program for every app,
+    or one each) is measured at the third port and changes no app's
+    source.
 - **R3.4** *(§5d rule 7.)* What a crate compiles in is in its `data/`, never
   under `src/`:
 
@@ -256,12 +339,25 @@ Debian 13 is what every image is made of, and its versions are the ceiling:
   public wrapper (`glib::wrapper!`) and its methods, and
   `src/<widget>/imp.rs` the private subclass. Its template is
   `data/ui/<widget>.ui`.
+  - *For apps on the library (decision 0393):* a component of an app is
+    a function of the state it shows, or a struct with a `view` method,
+    in one file, `src/<component>.rs` (a module with submodules
+    `src/<component>/mod.rs`, CONTRIBUTING §5d rule 9). There is no
+    `imp.rs`, no template and no `data/ui/`: the view is Rust (§5).
 
 ## 4. Model, ViewModel and View
 
 *(extends §5 and §14. The coordinator decided on 2026-12-18, after the
 owner asked for the most modern architecture, that every app is built
-Model-View-ViewModel.)*
+Model-View-ViewModel. Amended by the coordinator on 2026-12-26 for apps on
+the library, with the design the owner approved for now (D-20261226-1638;
+decision 0393 point 6): the Model stays whole, the ViewModel layer
+dissolves, and a view is a plain function of the model's state. The
+declarative form is what the most modern architecture is in 2026 --
+SwiftUI with Observation, Jetpack Compose -- and atomos already wrote it
+by hand over GTK for Settings' pages (decision 0217). R4.1 and R4.6 hold
+for both kinds of app; R4.2 to R4.5 are GTK's, each with the library's
+part; R4.7 is withdrawn.)*
 
 - **R4.1 Model**: the GTK-free model crate (R3.1). Every decision that
   needs no widget lives there: parsing, evaluating, formatting, undo and
@@ -281,6 +377,14 @@ Model-View-ViewModel.)*
 
   A ViewModel holds no widget, and is tested without a window wherever it
   needs none.
+  - *For apps on the library (decision 0393):* there is no ViewModel.
+    The state the views show is the model's plain Rust types and the
+    window's own state, owned by the library's runtime (`atomos-view`),
+    beside further model cells where a part changes on its own (a listing
+    a folder monitor updates). What a ViewModel computed -- a row's
+    texts, whether a command is available, a verdict -- is a plain
+    function of the model crate, unit-tested there (R4.1); a list keeps a
+    revision number where it changes in place.
 - **R4.3 View**: GtkBuilder templates (§5), bound declaratively:
   - in the template, `<binding name="...">` with `<lookup>` and, for a
     transform, `<closure>`;
@@ -293,11 +397,77 @@ Model-View-ViewModel.)*
     `gtk::SortListModel` and `gtk::FilterListModel`;
   - settings through `gio::Settings::bind` to a ViewModel's or a widget's
     property.
+  - *For apps on the library (decision 0393):* a view is a plain Rust
+    function of the state, and the runtime keeps its output in a retained
+    tree that owns layout, focus, text editing, scrolling and animation.
+    These hold, by construction wherever a type can carry them:
+    1. **State is plain Rust the runtime owns.** No global with interior
+       mutability holds it: the runtime is a value, and each window and
+       each test world has its own. A check refuses such a global in an
+       app's crates and the library's -- Clippy's `disallowed-macros` for
+       `thread_local!`, and a repository rule over every `static` whose
+       type holds a `Cell`, a `RefCell`, a lock, a `OnceCell` or an
+       atomic -- built with the runtime's core (the block uiview1,
+       roadmap M22.498).
+    2. **A scope reaches state only through the runtime**: its function
+       is a non-capturing `fn`; `cx.select(|state| value)` records a value
+       (`PartialEq`) and the scope runs again only when that value
+       changes, `cx.read(&model)` depends on a whole model, and no read is
+       untracked (a debug build runs every skipped scope again and asserts
+       the same output).
+    3. **A handler gets `&mut` of the state it was declared on**, and the
+       runtime's context for its effects. Writes are batched into one
+       flush a turn of the loop, parents before children.
+    4. **Elements and state are `!Send`**: no worker can hold or drop
+       them (R12.5).
+    5. **Work and timers are handles kept in state; dropping one cancels
+       it** (R12.3).
+    6. **A scope is `scope(props, fn)`**, its props compared by a derived
+       `PartialEq`, a collection by the revision its model keeps; an
+       unchanged scope is skipped with its whole subtree.
+    7. **Identity is positional within a scope and keyed in a list**, and
+       the list's API takes the key in its signature.
+    8. **An element is one concrete type**, its children type-erased, so
+       that a screen compiles as ordinary Rust and an error names one
+       line.
+    9. **The difference writes only changed properties** into the
+       retained tree, each tagged with what it invalidates -- paint,
+       layout or structure.
+    10. **Lists are virtualised and keyed**, over the model's own
+        collection by its length, keys and revisions; a row's selection
+        is a property of the row's container, never a prop of its
+        content.
+    11. **Views never run per frame**: scrolling, a caret, a spinner and
+        the one motion's transitions are properties the runtime or the
+        compositor animates (§20).
+    12. **There is one clock, and it is a parameter**: every timer,
+        animation and frame goes through it, and the test world moves it
+        (§15).
+    13. **What R4.5 calls a call becomes a value**: a dialog is an
+        element the view shows or does not, a popover at a row is anchored
+        to its key, initial focus and selection are properties of the
+        element that has them. Only a one-off act -- move the focus now,
+        scroll to this key -- is a call of the context, from a handler.
+
+    There is no markup, no language of its own, no build script and no
+    procedural macro (CONTRIBUTING §5d rule 46); `row![]` and `column![]`
+    are `macro_rules!` over arrays. No message enum is required. The views
+    are written as scopes over selected values; fine-grained signals are
+    built beside them on the Calculator and taken only if they are 10 % or
+    more better in counted work per input (0393 point 6). Whichever is
+    taken is the one surface every app writes; rules 1, 3 to 5 and 7 to
+    13 hold for either.
 - **R4.4 Commands are actions** *(extends §6b)*. A button or a menu item
   names its `action-name` (and `action-target`) in its template; a key is
   the action's accelerator (§7); whether a command is available is the
   action's enabled state (undo, redo). No `clicked` handler calls the
   model.
+  - *For apps on the library (decision 0393):* a command is a typed
+    action of the app's (`atomos-application`), never a string. The
+    element that offers it declares the action, whether it is available
+    -- a value the view selected (undo, redo) -- and its handler, which
+    gets the state by `&mut` (R4.3's rule 3); a menu item names the
+    action, and a key is the action's (§7).
 - **R4.5** A mirror function, code that copies ViewModel state into a
   widget when a property notifies, exists only where no binding can
   express it, one per widget, and carries a `//` comment saying why. The
@@ -319,22 +489,60 @@ Model-View-ViewModel.)*
 
   A handler that is not a mirror is a line or two that calls a method
   returning `Result` (§13).
+  - *For apps on the library (decision 0393):* there is no mirror
+    function, as there is no ViewModel to copy from. Its cases become:
+    - an editable text with its cursor, selection and marks is the
+      library's editable text (`atomos-editing`), set by the view and
+      observed through its change;
+    - a control's state (pressed, checked, invalid) is a property the
+      view declares;
+    - a call becomes a value (R4.3's rule 13): focus and scrolling to an
+      item are a call of the context from a handler, or a property the
+      state drives; a panel is built when first shown by construction, as
+      a view that is not shown is never run (R16.2); an announcement is
+      withdrawn (R11.3);
+    - one style among several is a typed variant of `atomos-style`;
+    - a write that depends on where a change came from stays in the
+      handler, which knows it;
+    - a value per window from a source that notifies nobody becomes
+      state the window's scope selects.
 - **R4.6** A model's work is bounded: in time, by a cancel flag the
   program pulls when the person moves on, and by a deadline where the
   caller has one (a search, a test, a file read at start); in memory, by
   limits on input, digits and intermediate sizes; and in depth, by a
   recursion limit. A model never spawns a thread; the ViewModel runs it on
   one (§12).
-- **R4.7 Not Relm4.** Relm4's Elm-style message loop is not GNOME's idiom:
-  it puts a layer of its own between GTK and the app, hides properties and
-  templates behind its macros, and makes every port a rewrite rather than
-  a line-by-line reading of upstream's Vala, whose classes are already
-  GObjects with properties, templates and actions. GTK Inspector, GNOME's
-  documentation and upstream's own code all speak MVVM's terms.
+  - *For apps on the library (decision 0393):* there is no ViewModel to
+    run it: a handler hands the model's work to a worker as owned work
+    whose value comes back to the state (`cx.compute`, R12.1).
+- **R4.7 Not Relm4** -- *withdrawn 2026-12-26 by the coordinator, its
+  reasons lapsed with GTK* (decision 0393 point 6). It read: "Relm4's
+  Elm-style message loop is not GNOME's idiom: it puts a layer of its own
+  between GTK and the app, hides properties and templates behind its
+  macros, and makes every port a rewrite rather than a line-by-line
+  reading of upstream's Vala, whose classes are already GObjects with
+  properties, templates and actions. GTK Inspector, GNOME's documentation
+  and upstream's own code all speak MVVM's terms." On the library there
+  are no GObject properties or templates to hide, and a port is a rewrite
+  of its views in any case. Relm4 is still not used: it is built on GTK,
+  and R4.3's model needs neither its message loop nor its macros.
 
 ## 5. Interface definitions
 
 *(extends §3 and §5d rule 7.)*
+
+*For apps on the library (decision 0393):* this section is GTK's. An app
+on the library has no interface definition and no `data/ui/`: its views
+are Rust (R4.3), so a misspelt property or a value of the wrong type is
+the compiler's error, and R5.6's test has nothing to build. There is no
+markup, no view language and no procedural macro (CONTRIBUTING §5d rule
+46): R5.1's reason against Blueprint -- a compiler of its own run on the
+build machine -- holds against any such language. R5.4 holds as it
+stands: a translatable message keeps upstream's exact text, context and
+comments, and is named in code by its typed identifier (§9; the
+catalogues' format is F4, open with the owner, 0393 point 12). R5.5's table is GTK's and libadwaita's; the library keeps
+nothing deprecated, as before 1.0 a changed interface is changed at every
+caller in the same block (decision 0082).
 
 - **R5.1 GtkBuilder XML, not Blueprint** *(extends §3)*. Blueprint's own documentation
   calls it experimental, and every path to it runs its Python compiler on
@@ -391,6 +599,16 @@ Model-View-ViewModel.)*
   names a missing property, signal or child fails a test.
 
 ## 6. GObject types
+
+*For apps on the library (decision 0393):* this section is GTK's. An app
+on the library has no GObject type, and so no subclass, no `imp` struct,
+no `glib::wrapper!`, no `#[weak]` closure and no gtk-rs macro: a component
+is a function or a struct with a `view` method (R3.5), and a handler gets
+the state by `&mut` (R4.3's rule 3), so no reference cycle needs a weak
+end. Media an app plays, records or converts is handled in its confined
+media worker, never in the app (R22.18). R6.3's three replacements by composition hold
+as Rust does them: one final type per role, a trait and an enum over the
+types, a typed field.
 
 - **R6.1** A GObject type is subclassed only where GTK or GStreamer must
   see one: a template's class, a custom widget, an item of a
@@ -526,6 +744,15 @@ Model-View-ViewModel.)*
 
 *(extends §6 and §5d rule 32.)*
 
+*For apps on the library (decision 0393, point 11):* an app's settings
+live in the desktop's settings store (D-20261225-0931), read and written
+by the library (`atomos-application`) without GLib; what R8.1 to R8.4 ask
+of them stands -- the app's own keys, each described, written when the
+person changes it and opened without an abort -- in the store's terms,
+which the block that brings the store to apps writes here. A window's
+size and state is no setting there at all (R23.13's part), so R8.3's
+exception has no subject.
+
 - **R8.1** The schema id is the app id. Its path is the id with slashes:
   `/de/ts13/atomos/<App>/`. It declares `gettext-domain="atomos-<app>"`.
   Every key has a summary and a description. An enumeration is a schema
@@ -642,15 +869,21 @@ Model-View-ViewModel.)*
   and `IconTheme::add_resource_path`, and held to the compiler's output by an
   oracle test, as R8.4's fixture is.
 
-## 11. Accessibility
+## 11. Names, roles and the keyboard
 
 *(extends §7: what a window test asserts.)*
 
-*(R1.5: what GTK 4 and libadwaita give, tested, and the HIG; no screen
-reader integration.)*
+*(Amended 2026-12-26: accessibility is not wanted -- R1.5 is withdrawn,
+and with it R11.3's announcement and R11.6 (the owner, D-20261226-1638;
+decision 0393 point 2). What this section keeps is no accessibility
+feature: every control's name, role and state, by which tests find it
+and read it, and the keyboard. On GTK the name is GTK's accessible name,
+read by the test kit; on the library it is the semantic tree's, which
+never leaves the app's process.)*
 
-- **R11.1** Every control has an accessible name, the one assistive
-  technology would say:
+- **R11.1** Every control has a name -- the words that say what it is:
+  the text on it or beside it, or, for a control without words, words
+  given to it -- by which tests find it:
   - its visible text;
   - the label of the row that holds it, through `LabelledBy`;
   - or, for an icon-only control, an accessible `Label` property, in
@@ -675,12 +908,35 @@ reader integration.)*
     its toggle by the window's primary menu button, whose menu it opens, as
     the window is realized.
   - A key hint goes into the `Description` property, not into the name.
+  - *For apps on the library (decision 0393):* a control cannot be built
+    without its name. Every interactive component's constructor takes
+    its label, or for a control without words the name as an argument of
+    its own (`button(label)`, `icon_button(icon, name)`); a row's control
+    is named by the row it is built in; a composite component names its
+    parts itself. A name is a typed message of the app's (§9) or a value
+    of its model (a file's name), never a literal string in its code, and
+    a tooltip is no name. A key hint is the element's
+    description, not its name.
 - **R11.2** A custom widget sets its role in `class_init`, keeps its states
   current (`Checked`, `Expanded`, `Invalid`), is focusable, is activated by
   Enter and Space, and shows a focus ring.
-- **R11.3** A result that appears where the focus is not is announced with
-  `announce` (GTK 4.14), politely. An error is never shown by colour alone:
-  the text says it, and the widget's `Invalid` state is set.
+  - *For apps on the library (decision 0393):* a component's role is its
+    type's, and its states (checked, expanded, pressed, invalid) and
+    value are properties the view declares, read into the semantic tree
+    (`atomos-semantics`) when a test asks, so they cannot go stale. Every
+    interactive component of `atomos-components` is focusable, activated
+    by Enter and Space, and draws its focus ring; an element an app draws
+    itself and makes interactive -- a graph a person scrubs -- declares
+    its role, name and states as a component does, and keeps the same
+    three.
+- **R11.3** An error is never shown by colour alone: the text says what
+  failed, and the control's invalid state is set (GTK's `Invalid`, the
+  semantic tree's `invalid` on the library), which tests read. *Amended
+  2026-12-26* (the owner, D-20261226-1638; decision 0393 point 2): its
+  first sentence is withdrawn -- "A result that appears where the focus is
+  not is announced with `announce` (GTK 4.14), politely." -- as it served
+  a screen reader alone. No app adds an announcement; those GTK apps make
+  today leave with their port.
 - **R11.4** Everything is reachable by keyboard: rows of lists and popovers,
   completion, panels of toggles.
 - **R11.5** Tests, through `atomos_desktop_testkit::accessibility`:
@@ -689,12 +945,38 @@ reader integration.)*
     does not label;
   - `tree(&window)` is held to a golden for each;
   - the keyboard path is walked with `child_focus`.
-- **R11.6 Contrast.** Text and controls use Adwaita's named colours and
-  classes (§10), which meet the HIG's contrast. Every window has a reference
-  picture in the high-contrast style (`ADW_DEBUG_HIGH_CONTRAST=1`) and one
-  in the dark style (`ADW_DEBUG_COLOR_SCHEME=prefer-dark`), and a window
-  test sets GTK's text scaling to 1.5 and asserts nothing is cut off or
-  overlaps.
+  - *For apps on the library (decision 0393):* through the test world
+    (R15.2):
+    - an element is found by its role and its name, exactly one or the
+      query fails and says what it found (`window.find(Role::Button,
+      &messages::EQUALS)`); a list's row is found by the identity of the
+      model item it shows, never by its position, and there is no test
+      id of its own;
+    - every window's and dialog's semantic tree is held to a text golden,
+      one element a line -- its role, its name, its states and its value,
+      nested by indentation -- which holds no class of the toolkit's, so
+      that the renderer, the faces and the machine change nothing in it;
+    - the keyboard path is walked through the library's focus: Tab
+      reaches every actionable element once, in the window's reading
+      order, and Shift+Tab walks it back.
+
+    A component of the library cannot be built without its name
+    (R11.1), and an element an app draws itself and makes interactive
+    (R11.2) is held by the conformance properties every app's views run
+    in the test world (roadmap M22.521): the semantic tree holds no
+    actionable element without a name.
+- **R11.6 Contrast** -- *withdrawn 2026-12-26 for every app* (the owner,
+  D-20261226-1638; decision 0393 point 2: no high-contrast style, no
+  text-size setting, no test of contrast or of enlarged text). It read:
+  "Text and controls use Adwaita's named colours and classes (§10), which
+  meet the HIG's contrast. Every window has a reference picture in the
+  high-contrast style (`ADW_DEBUG_HIGH_CONTRAST=1`) and one in the dark
+  style (`ADW_DEBUG_COLOR_SCHEME=prefer-dark`), and a window test sets
+  GTK's text scaling to 1.5 and asserts nothing is cut off or overlaps."
+  The dark style is the look, not accessibility: its reference picture is
+  R15.3's now. Colours stay the named ones (§10; `atomos-style` on the
+  library). No app adds a high-contrast picture or a text-scale test;
+  those of GTK apps leave with their port.
 
 ## 12. Async work and threads
 
@@ -707,15 +989,36 @@ reader integration.)*
   - `gio::spawn_blocking` for what computes.
 
   There is no tokio and no executor of our own.
+  - *For apps on the library (decision 0393):* the executor is the
+    library's own, on `atomos-event-loop` (decision 0149), and the app's
+    code runs on nothing else. An app has one thread for its views, and
+    every descriptor it waits on -- Wayland, D-Bus, Varlink, timers -- is
+    in that loop's one epoll. What waits is a task of the library's local
+    executor; what computes leaves as owned work for the library's
+    workers and comes back as a value to the state
+    (`cx.compute(work, on_done)`). There is no GLib, no tokio and no
+    executor of an app's own. The test world drives the same executor,
+    in an order drawn from the test's seed (R15.2).
 - **R12.2** A `gio::spawn_blocking` result is matched three ways: the
   value, the error, and the panic, which becomes an error. It is never
   unwrapped.
+  - *For apps on the library (decision 0393):* the same three hold for
+    the value work hands back: its handler receives the value or the
+    error, and a worker's panic reaches it as an error, said to the
+    journal with its message.
 - **R12.3** Every task is cancelled when what it serves goes away: on a new
   input, on Clear, on the window's close -- but for work that writes, which
   serves the person's files rather than the window and runs to its end as
   an operation of the app (R23.5). It is cancelled through the
   model's cancel flag, a `gio::Cancellable` or `JoinHandle::abort`. A task
   holds widgets by `#[weak]`.
+  - *For apps on the library (decision 0393):* by construction. A task
+    or a timer is a handle kept in the state it serves, and dropping the
+    handle cancels it, through the model's cancel flag where the model
+    computes: a new input replaces the handle, Clear drops it, and a
+    window's close drops the window's state and with it all its work.
+    Work that writes is an operation of the app (R23.5, decision 0140),
+    which outlives the window.
 - **R12.4** No synchronous file, D-Bus or network call is made on the main
   thread. Nothing but the settings is read before the first frame; an
   app's own files are read after it. *Amended 2026-12-25* (roadmap
@@ -749,6 +1052,13 @@ reader integration.)*
   a progress counter a timer polls, as the Archive Manager's `Control` --
   holds no object and stays as it is. A worker's panic is said to the
   journal by `worker` with its message, and answered as an error (R12.2).
+  - *For apps on the library (decision 0393):* by construction. Elements
+    and the state the runtime owns are `!Send`, so the compiler refuses a
+    worker that holds or drops either: work leaves as an owned closure
+    over plain data and returns a value (R12.1), its progress too, as
+    values sent back; a cancel flag shared as `Send` data stays as it is.
+    Clippy's ban of `glib::SendWeakRef` is GTK's and goes with the last
+    GTK program.
 
 ## 13. Errors
 
@@ -803,6 +1113,13 @@ reader integration.)*
   desktop-quality research, §1.3 row 9); the D-Bus broker design put
   atomos's own client in libdbus's place for the rest (its section 7).
 
+  *For apps on the library* ([decision 0393](../decisions/0393-atomos-s-own-user-interface-library-replaces-gtk-libadwaita-and-glib.md),
+  point 11, which amends 0041 and 0150): an app runs no GLib main loop
+  and speaks D-Bus through `atomos-dbus`, dispatched without blocking on
+  the app's one loop (R12.1); the library serves
+  `org.freedesktop.Application` itself. GDBus stays in apps on GTK until
+  their port, and inside foreign GLib programs.
+
 - **R14.3 An app's action on files** ([decision 0329](../decisions/0329-apps-offer-actions-on-files-a-kind-of-0262-s-providers.md)).
   An app offers an action on files by its desktop entry alone:
   `Implements=de.ts13.atomos.FileAction1` and the group of that name with
@@ -855,6 +1172,44 @@ Every test kind that applies is written (CONTRIBUTING §7, the owner's
   - An oracle or a measurement is `Test::ignored(name, reason, body)`, the
     reason in rule 33's words. The `contract` stage reads it from the call
     as it reads `#[ignore = "..."]`.
+  - *For apps on the library (decision 0393, point 10):* window tests are
+    plain `#[test]` functions in the test world (`atomos-view-testkit`):
+    the app's windows run in the test's own process on the library's test
+    platform, with no display server, no Weston, no bus and no re-executed
+    child, and every test makes its own world, so tests run in parallel as
+    any others do.
+    - Time is a virtual clock that moves only when the test moves it:
+      `run_ready()` runs what can run now, `settle()` runs the world until
+      nothing is queued, dirty, asked for, running or due, moving time
+      only through motion already running, and `advance(duration)` moves
+      the clock and delivers what falls due. `settle()` fails, naming the
+      element and its place in the source, where it cannot end -- an
+      animation without an end, a frame asked at every frame. Work that
+      waits on the world outside the test is awaited on its event within
+      its bound (CONTRIBUTING §5d rules 35 and 44), never by a pause.
+    - Work the app spawns runs when the test lets it, in an order drawn
+      from the test's seed; a failing seed is printed and replayed. A
+      piece of work counts as unfinished and a subscription (a directory
+      watched, a setting listened to) does not, so a window that listens
+      for ever still settles.
+    - Input is given as a person gives it -- pointer, touch, keys, the
+      input method's composition -- through the path the session's input
+      takes, and each action first checks that its element can take it:
+      shown, enabled, not covered, not moving.
+    - What an app asks of the session's services is answered by
+      in-process fakes that record it, and read back; nothing of the
+      machine's is reached (CONTRIBUTING §7, "A test never reaches the
+      services of the machine it runs on").
+    - An oracle or a measurement is `#[ignore = "..."]` in rule 33's
+      words, as every other test's.
+    - Counts are budgets, exact in the test world and each a count gate
+      of decision 0279 §4: frames asked and timers armed at rest, elements
+      laid out and runs shaped for an input, the damaged area; wall-clock
+      times stay claims on the test laptop (R20.2, R22.9).
+    - The library against the real compositor, over a real Wayland socket
+      -- popups and grabs, focus, keys and text input, drag and drop, the
+      clipboard, fractional scale, a client that is slow or dies -- is
+      tested in the compositor's tests.
 - **R15.3 What a window test covers**, for every window and dialog:
   - it is constructed;
   - it keeps §23: the test kit's `conformance::violations` on the main
@@ -863,13 +1218,27 @@ Every test kind that applies is written (CONTRIBUTING §7, the owner's
     every main view and mode fits and has a reference picture at 360×294;
   - its actions are activated and the model's state asserted;
   - its keys are pressed;
-  - its reference picture is compared;
-  - its accessibility tree is held to a golden and `unnamed` is empty;
+  - its reference picture is compared, and a window's in the dark style
+    too, by `ADW_DEBUG_COLOR_SCHEME=prefer-dark` (amended 2026-12-26: the
+    dark picture moved here from R11.6, withdrawn);
+  - its tree of names and roles is held to a golden and `unnamed` is empty
+    (R11.5);
   - it is shown in at least one language other than English, with a
     reference picture.
 
   A program's command line is tested through the built binary
   (`env!("CARGO_BIN_EXE_<name>")`).
+  - *For apps on the library (decision 0393):* the same list, in the test
+    world (R15.2): a window's dark picture drawn in the style the world
+    is given; the semantic tree's golden (R11.5) in place of GTK's tree
+    and `unnamed`; §23's checks where the library cannot make the
+    wrong thing at all -- the standard menu, the keys, the path bar, long
+    work's indicator, the manual's link and the motion are its
+    components, which an app cannot leave out or build otherwise -- and
+    on the semantic tree for the rest (breakpoints, the smallest size).
+    A language other than English is given to the world, and an element
+    is found by its message, so one test runs unchanged in every
+    language.
 - **R15.4 Reference pictures.**
   - `picture::presented(&window)` waits until two frames in a row draw the
     same.
@@ -883,6 +1252,32 @@ Every test kind that applies is written (CONTRIBUTING §7, the owner's
   - Pictures are blessed only with `ATOMOS_BLESS=1`. Every blessed picture
     is looked at before it is committed, and the tests are then run three
     times without blessing to prove they are stable.
+  - *For apps on the library (decision 0393, points 7 and 10; design C5):*
+    - a picture is taken once the world is settled (R15.2), not when two
+      frames agree;
+    - it is drawn by the renderer the images ship (`atomos-renderer`), on
+      Mesa's llvmpipe through EGL's surfaceless platform on the build
+      machines -- there is no second renderer for tests, as what is
+      tested is what is shipped (D-20261224-1349). That these pictures
+      are no processor rendering in what atomos ships is F2's reading,
+      open with the owner (0393 point 12; D-20261226-1715-2);
+    - it is drawn with the faces the images ship and their slight
+      hinting, as a person sees them, not a substitute family;
+    - it is compared exactly, byte for byte, with
+      `tests/golden/<id>/<name>.png`; a tolerance is a test's own, with
+      its reason beside it, never a default. A pin of Mesa or of the
+      toolchain that changes the hash of the renderer's fixed corpus of
+      scenes blesses again in the pin's own block, every picture looked
+      at;
+    - a picture is taken where the picture is the point -- every
+      component in each state, light and dark, at scales 1 and 2, left to
+      right and right to left in the gallery; each app's main views and
+      modes, 360×294 among them; motion at named frames -- and a
+      behaviour is asserted on the semantic tree, not on pixels;
+    - blessing, looking at every blessed picture and the three runs
+      without blessing stay as above, and a picture that differs is kept
+      beside its reference and their difference (CONTRIBUTING §5d rule
+      32).
 - **R15.5** Every line of `src/` is covered by tests that assert. A line
   only a branch nobody can reach would cover is removed by restructuring
   the code, not by folding the branch into the line before. Iterating
@@ -1066,6 +1461,13 @@ everywhere. The numbers are desktop-quality FL-3, FL-4, FL-13 and FL-17.)*
     demand, for full-screen video; tearing is honoured only for full-screen
     games; 90 and 165 Hz are supported and recorded, and gated once a
     reference panel exists (DQ-19 (Q-616, the research's recommendation, in the coordinator's disposition of 2026-12-20)).
+  - *For apps on the library (decision 0393, point 7):* an app draws
+    with the library's one renderer (`atomos-renderer`) on OpenGL ES 3
+    through `atomos-graphics`, into its own buffers, repainting only the
+    damage, on the graphics card alone: there is no processor renderer,
+    not as a fallback either (the owner, D-20261226-1714,
+    D-20261226-1715-2), and no variable chooses one. Its window tests'
+    pictures are R15.4's.
 - **R20.2 Frame-time budgets.** At 60 / 120 / 144 Hz a refresh lasts
   16.7 / 8.3 / 6.9 ms. An app's work for a frame (the frame clock's
   update, layout and snapshot on the CPU, measured from GDK's frame
@@ -1093,9 +1495,25 @@ everywhere. The numbers are desktop-quality FL-3, FL-4, FL-13 and FL-17.)*
   `gtk-enable-animations`; never from `timeout_add`. A tick callback does
   no I/O and builds no widget (R22.10). An app that shows nothing changing
   commits no frame (R22.11).
+  - *For apps on the library (decision 0393, which amends decision
+    0257):* by construction. An app moves only by the library's kinds
+    of change (R20.6), each with `atomos-motion`'s duration and curve;
+    the library offers no call that takes a duration or a curve, so none
+    of an app's own can be written. A view never runs per frame (R4.3's
+    rule 11): the runtime animates its retained properties on the one
+    clock, from the predicted presentation time, and the caret's blink
+    and the fades of overlay scroll bars and popovers run in the
+    compositor on the same curves while the app sleeps (0393 point 8). A
+    spinner exists only bound to work that runs, by its type, so it ends
+    with the work (R22.11). Reduced motion is the library's to follow
+    (R20.10). What no construction refuses -- a value an app steps on a
+    timer of its own -- review holds (R20.12).
 - **R20.5** Animations, springs and durations are libadwaita's
   (`adw::TimedAnimation`, `adw::SpringAnimation`) with the HIG's curves;
   an app writes no easing of its own.
+  - *For apps on the library (decision 0393):* they are `atomos-motion`'s
+    alone (R20.7), libadwaita's values and curves carried over; R20.4's
+    part says how.
 
 ### The one motion (decision 0257)
 
@@ -1103,26 +1521,30 @@ everywhere. The numbers are desktop-quality FL-3, FL-4, FL-13 and FL-17.)*
 every change of an app's main content is to move, and all of it as from
 one mould -- unlike GNOME's apps, made by different people in different
 years.)* The kit's `motion` module is the one implementation, and the
-test kit's conformance check holds every app to it.
+test kit's conformance check holds every app to it. *For apps on the
+library (decision 0393, which amends 0257):* the library's transitions
+are the one implementation, by the same kinds, durations and curves; each
+kind is a component or a property of the library, and an app has no other
+way to move.
 
 - **R20.6 Kinds of change.** Every change of what a window shows is one of
   these, and moves only as its row says:
 
-  | Change | Motion | Duration and curve | Made by |
-  |---|---|---|---|
-  | **Content**: a view for its peer (a view switcher's page, a sidebar's item, a mode), or a view's state for another (empty, loading, the content, an error, nothing found) | crossfade | 200 ms, libadwaita's `ease` | `adw::ViewStack` given `motion::content` |
-  | **Hierarchy**: a page and its subpage | slide, the new page from the end | libadwaita's spring (damping ratio 1, mass 1, stiffness 1000) | `adw::NavigationView`'s push and pop |
-  | **Steps** in a popover: a list, then the form that adds to it | slide, the size following | 200 ms, GTK's ease-out cubic | `gtk::Stack` given `motion::steps`, as GTK's popover menus slide to a submenu |
-  | **Disclosure**: a bar or a row's detail shown | slide from its edge, or a crossfade in place | 250 ms, GTK's ease-out cubic | `gtk::Revealer`, its duration never changed |
-  | **Dialog** | libadwaita's | libadwaita's | `adw::Dialog` |
-  | **Tabs**: a tab for another, and the pane that follows the selected tab | at once, as libadwaita has it | none | `adw::TabView`; the following pane's `gtk::Stack` given `motion::instant` |
-  | **Reload**: the same view with new data (another folder), as the data arrives | fade in from nothing | 200 ms, libadwaita's `ease` | `motion::Reload` |
-  | **Fade out**: what goes (a passing label, a flash's white, a capture's flash in the compositor) | fade out from whole | 200 ms, libadwaita's `ease` | `motion::FadeOut`; the compositor by `atomos_motion` |
-  | **Flash**: a surface lit (a console's bell on its header) | lit at once, faded back | 200 ms, CSS's `ease`, which is libadwaita's | the kit's stylesheet, by the class `motion::FLASH` |
-  | **Move**: a thing to another place (a view paged, a marker to the item chosen, the overview's windows to their slots) | move | 200 ms, ease-out cubic | `motion::Move`; the compositor by `atomos_motion` |
-  | **Pulse**: a state that asks to be seen (a paused time) | dimmed to 55 % and back, until it stops | a second each way, libadwaita's `ease` | `motion::Pulse` |
-  | **A control's state** (hovered, pressed, checked) | libadwaita's stylesheet's | libadwaita's | libadwaita; no stylesheet of atomos's sets a transition |
-  | **A control's face** (Start becomes Pause, a status icon), or a size a breakpoint chooses | none | none | `gtk::Stack` given `motion::instant` |
+  | Change | Motion | Duration and curve | Made by | Made by, on the library (decision 0393) |
+  |---|---|---|---|---|
+  | **Content**: a view for its peer (a view switcher's page, a sidebar's item, a mode), or a view's state for another (empty, loading, the content, an error, nothing found) | crossfade | 200 ms, libadwaita's `ease` | `adw::ViewStack` given `motion::content` | the library's view stack, of the kind content |
+  | **Hierarchy**: a page and its subpage | slide, the new page from the end | libadwaita's spring (damping ratio 1, mass 1, stiffness 1000) | `adw::NavigationView`'s push and pop | the library's navigation view's push and pop |
+  | **Steps** in a popover: a list, then the form that adds to it | slide, the size following | 200 ms, GTK's ease-out cubic | `gtk::Stack` given `motion::steps`, as GTK's popover menus slide to a submenu | the library's popover, by its steps |
+  | **Disclosure**: a bar or a row's detail shown | slide from its edge, or a crossfade in place | 250 ms, GTK's ease-out cubic | `gtk::Revealer`, its duration never changed | the library's revealer |
+  | **Dialog** | libadwaita's | libadwaita's | `adw::Dialog` | the library's dialog, in libadwaita's look and motion |
+  | **Tabs**: a tab for another, and the pane that follows the selected tab | at once, as libadwaita has it | none | `adw::TabView`; the following pane's `gtk::Stack` given `motion::instant` | the library's tab view; the following pane at once |
+  | **Reload**: the same view with new data (another folder), as the data arrives | fade in from nothing | 200 ms, libadwaita's `ease` | `motion::Reload` | the library's reload |
+  | **Fade out**: what goes (a passing label, a flash's white, a capture's flash in the compositor) | fade out from whole | 200 ms, libadwaita's `ease` | `motion::FadeOut`; the compositor by `atomos_motion` | the library's fade-out; the compositor by `atomos_motion` |
+  | **Flash**: a surface lit (a console's bell on its header) | lit at once, faded back | 200 ms, CSS's `ease`, which is libadwaita's | the kit's stylesheet, by the class `motion::FLASH` | the library's flash, by `atomos-style`'s value |
+  | **Move**: a thing to another place (a view paged, a marker to the item chosen, the overview's windows to their slots) | move | 200 ms, ease-out cubic | `motion::Move`; the compositor by `atomos_motion` | the library's move; the compositor by `atomos_motion` |
+  | **Pulse**: a state that asks to be seen (a paused time) | dimmed to 55 % and back, until it stops | a second each way, libadwaita's `ease` | `motion::Pulse` | the library's pulse |
+  | **A control's state** (hovered, pressed, checked) | libadwaita's stylesheet's | libadwaita's | libadwaita; no stylesheet of atomos's sets a transition | each component, by `atomos-style`'s values, libadwaita's carried over |
+  | **A control's face** (Start becomes Pause, a status icon), or a size a breakpoint chooses | none | none | `gtk::Stack` given `motion::instant` | none, as a value changes at once |
 
   - Peer views crossfade, never slide: a slide says where the next view
     lies, and peers -- a sidebar's items, a view switcher's pages -- lie
@@ -1153,6 +1575,11 @@ test kit's conformance check holds every app to it.
   `enable-transitions`, as a property, by a breakpoint's setter or by a
   binding, and no app's code calls their setters or makes a stack
   (`atomos_desktop_testkit::motion::templates`, `::coded`).
+  - *For apps on the library (decision 0393):* the values and curves are
+    `atomos-motion`'s alone, and the library's transitions take them
+    from it; the library has no parameter for a transition's type,
+    duration or curve (R20.4's part), so no app can set one, and no test
+    has to look for one.
 - **R20.8 Every stack declares its kind.** Every `GtkStack` and
   `AdwViewStack` of an app is made in a template, with an identifier, and
   given its motion by the kit, by name, in the code of the widget the
@@ -1168,6 +1595,12 @@ test kit's conformance check holds every app to it.
   inside their own widgets are theirs and move as their library has them.
   Whether a stack is a view's content or a control's face is the
   reviewer's to judge; the check cannot.
+  - *For apps on the library (decision 0393):* every element that shows
+    one of several children is made as one of R20.6's kinds, which its
+    type names: a view stack is of the kind content, steps exist only in
+    a popover, and a navigation view always moves. A stack without a
+    kind cannot be built. Whether a change is a view's content or a
+    control's face stays the reviewer's.
 - **R20.9 Input never waits.** A change takes input from its first frame:
   the view coming in is the one shown, and the view fading out takes none
   -- GTK draws and picks among both while they cross, the later child
@@ -1182,6 +1615,15 @@ test kit's conformance check holds every app to it.
   which atomos's portal already serves) needs GTK's
   `gtk-interface-reduced-motion`, which GTK 4.18 does not have; until the
   toolkit has it, "reduce" means "off" (decision 0257).
+  - *For apps on the library (decision 0393):* the library reads both
+    from the desktop's settings through the Settings portal (decision
+    0227) and follows them in every transition, the compositor's fades
+    among them: "off" ends every change on its frame. "Reduce" means "off"
+    here too, as 0257 decides and for its reason: one half of the desktop
+    must not follow the finer preference while the other does not. The
+    block that removes the kits once no app is on GTK (roadmap M22.606)
+    makes the library follow it: crossfades kept, slides turned into
+    them.
 - **R20.11 Frames.** A transition draws every frame of its duration at
   60 Hz on hardware of the test laptop's class within R20.2's budget. The kit's tests record
   each kind's frames and the app's work for each from GDK's frame clock
@@ -1190,12 +1632,19 @@ test kit's conformance check holds every app to it.
   which a headless display under a shared build machine's load cannot
   judge. The budget's gate, judged by the kernel on hardware, is
   M22.103's, through M22.31's harness.
+  - *For apps on the library (decision 0393):* a test of motion steps the
+    test world's clock frame by frame (R15.2) and reads the states, the
+    pictures and the work counted for each frame, which are exact there;
+    the budget's gate stays the kernel's on hardware.
 - **R20.12 Nothing else moves content.** A view's content never changes
   by replacing a widget in place (`set_child`, `set_content` on a shown
   container, or a sibling's visibility) where one of R20.6's kinds
   applies: new data in the same view is a reload. The checks cannot see
   such a change; the review holds it. A new kind of change is a new row
   of R20.6, made in the kit with its test; no app invents one.
+  - *For apps on the library (decision 0393):* a new kind is made in the
+    library with its test, and an app's view that replaces a child in
+    place where a kind applies is still the review's to find.
 
 ## 21. Acceptance criteria for the shell and Settings
 
@@ -1423,7 +1872,10 @@ test laptop, the owner's answer to DQ-8 of 2026-12-18.)*
 - **R22.10** [A] A widget changes its look per frame only from
   `add_tick_callback` or an `adw::Animation` (respecting
   `enable-animations`), never from `timeout_add`; a tick callback does no
-  I/O and builds no widget (FL-17; R20.4).
+  I/O and builds no widget (FL-17; R20.4). *For apps on the library
+  (decision 0393):* by construction, as R20.4's part says -- motion only
+  by `atomos-motion`'s values through the library, no call for a
+  duration or a curve, and no view run per frame.
 - **R22.11** [A] An app that shows nothing changing commits no frames;
   spinners only while work runs (FL-5).
 - **R22.12** [A] Each app's reference interaction (scroll, open, search)
@@ -1457,7 +1909,12 @@ test laptop, the owner's answer to DQ-8 of 2026-12-18.)*
   (a check of class S, decision 0279; added 2026-12-24).
 - **R22.17** [A] Video and camera frames go through `GtkGraphicsOffload`
   with offload enabled (`GtkVideo`'s default is off) and nothing that
-  defeats it (FL-7, ME-7).
+  defeats it (FL-7, ME-7). *For apps on the library (decision 0393,
+  point 11):* video and camera frames come from the confined media
+  helper (R22.18) as DMA-BUFs, and the app shows each in the library's
+  external-buffer surface, a subsurface whose buffer the app forwards to
+  the compositor without touching a pixel, so that the compositor can
+  scan it out.
 - **R22.18** [A] (DQ-2 answered by Q-521, the one consent, 2026-12-18;
   *rewritten 2026-12-26*,
   [decision 0399](../decisions/0399-atomos-media-one-media-engine-on-ffmpeg-s-codecs.md),
@@ -2096,6 +2553,22 @@ own test.
     window's size and maximised state in its session instead, with the
     window it belongs to (the Text Editor): one mechanism per app, never
     both.
+  - *For apps on the library (decision 0393; D-20261224-1439-2, every
+    app's window back where and as it was at every start and after a
+    crash):* what the app keeps of its windows is written when it
+    changes, never only at close, which a crash would lose. Where a window lies -- its monitor,
+    workspace, place and size, maximised, tiled or full-screen -- is the
+    compositor's to keep, as Wayland gives an app no position: through
+    xdg-session-management, under the window's restore name (D-20261224-1434-9).
+    Which windows were open, with what each showed, is the app's session
+    store's (`atomos-application`), its restorable state declared on the
+    state's type and written about a second after the last change. So an
+    app on the library has no `window-width`, `window-height` or
+    `window-maximized` key, and each fact has one keeper. A doubtful
+    restore is never mended silently: a window whose monitor or workspace
+    is gone is placed and said, and a state that may be stale -- a draft
+    older than its file's change elsewhere -- is said, and the person
+    asked.
 - **R23.14 The interaction review** *(extends R19).* Every porting record
   has a section "Interaction review": the app's header layout, primary
   menu, keys, breakpoints, search and long work, held to this section and
@@ -2139,9 +2612,12 @@ own test.
   title 4.5:1 at least on the window, a view, a card in the window and a
   dialog; a swatch 3:1 at least there and on a card in a dialog, where a
   coloured title is not written (libadwaita's red reaches 4.1:1 on it in
-  the dark style). A
-  colour is never the only carrier of a meaning (WCAG 2.2, 1.4.1): the
-  item keeps its name, and a colour adds to it. The palette is one type,
+  the dark style). These ratios are legibility, part of the look, which
+  stays libadwaita's (decision 0393 point 1): they hold a title readable
+  for every person on every surface it is drawn on, and are no
+  accessibility test (R1.5, withdrawn; the coordinator, 2026-12-26). A
+  colour is never the only carrier of a meaning: the item keeps its
+  name, by which a person and a test know it, and a colour adds to it. The palette is one type,
   the leaf crate `atomos-label-colour`'s `Colour`, which the kit draws by
   libadwaita's `--accent-<word>`; an item's live item carries its colour to the shell
   (decision 0262's `colour`), whose top bar marks it with the kit's swatch
@@ -2201,29 +2677,29 @@ own test.
 |---|---|---|
 | R1.2 | §11 | the GPL boundary of the desktop crates (decision 0103) |
 | R1.4 | §8 | later work (isolation, screen capture, audio, displays, power) constrains today's design |
-| R1.5-R1.7 | §7, §8 | accessibility as GTK and libadwaita give it; digital wellbeing, parental controls and night light out; the shell's acceptance criteria and fluidity bind |
+| R1.5-R1.7 | §7, §8 | accessibility withdrawn (decision 0393); digital wellbeing, parental controls and night light out; the shell's acceptance criteria and fluidity bind |
 | R1.8 | §11b | GNOME's customisability the upper bound: a new setting names the way people differ that it serves and the GNOME setting it matches |
-| R3.1-R3.5 | §5, §5d rules 4 and 7 | an app is a model crate and a program crate; a widget is one module, `mod.rs` and `imp.rs` |
-| R4.1-R4.7 | §5, §6b, §14 | MVVM: the model crate, GObject ViewModels with properties, list models and actions, views bound in their templates; a mirror function only with its reason; bounded work; no Relm4 |
-| R5.1-R5.6 | §3, §5d rule 7 | GtkBuilder XML in `data/ui/`, embedded; no Blueprint, no GResource; the kit's templates without a domain or a translatable string, their texts said in the app's; nothing deprecated; every template built by a test |
-| R6.1-R6.6 | §3, §6 | GObject types only where GTK must see one; the three idioms that need `unsafe` replaced by composition; a property told by its own setter, held by the kit's `properties` check |
+| R3.1-R3.5 | §5, §5d rules 4 and 7 | an app is a model crate and a program crate; a widget is one module, `mod.rs` and `imp.rs`; on the library, the program's run in its `lib.rs` and a component one file |
+| R4.1-R4.7 | §5, §6b, §14 | MVVM: the model crate, GObject ViewModels with properties, list models and actions, views bound in their templates; a mirror function only with its reason; bounded work; on the library, no ViewModel and a view a function of the model's state, by the runtime's thirteen rules; R4.7 withdrawn |
+| R5.1-R5.6 | §3, §5d rule 7 | GtkBuilder XML in `data/ui/`, embedded; no Blueprint, no GResource; the kit's templates without a domain or a translatable string, their texts said in the app's; nothing deprecated; every template built by a test; on the library, no interface definition and no view language |
+| R6.1-R6.6 | §3, §6 | GObject types only where GTK must see one; the three idioms that need `unsafe` replaced by composition; a property told by its own setter, held by the kit's `properties` check; on the library, no GObject type |
 | R7.1-R7.4 | §6b | the common actions and keys of the kit, quitting through each window's close request; one key table per app, of the kit's type; the kit's shortcuts dialog |
-| R8.1-R8.4 | §6, §5d rule 32 | the schema's id and path; settings opened without GLib's abort; written at once, a window's state on close; the compiled fixture and its oracle |
+| R8.1-R8.4 | §6, §5d rule 32 | the schema's id and path; settings opened without GLib's abort; written at once, a window's state on close; the compiled fixture and its oracle; on the library, the settings store (decision 0393) |
 | R9.1-R9.6 | §1, §6, §7, §5d rule 32 | the app's domain; `printf` placeholders filled by `atomos_gettext::filled`; the template a golden beside the catalogues; catalogues the one non-English text; LINGUAS complete; the tests' own locale |
 | R10.1-R10.3 | §5d rule 7 | one stylesheet per app; Adwaita's classes first; the Adwaita icon theme |
-| R11.1-R11.6 | §7 | every control named; roles and states; announcements; keyboard reach; the accessibility tree held to a golden; high contrast, dark style and large text |
-| R12.1-R12.5 | §14 | async on GLib's main context in desktop crates; `spawn_blocking` matched three ways; tasks cancelled; nothing blocking on the main thread; no GObject in a worker, its messages sent through the kit's `worker` |
+| R11.1-R11.6 | §7 | every control named, by construction on the library; roles and states; an error said in words; keyboard reach; the tree of names and roles held to a golden; announcements and R11.6 withdrawn (decision 0393) |
+| R12.1-R12.5 | §14 | async on GLib's main context in desktop crates, on the library's executor for apps on it; results matched three ways; tasks cancelled, by dropping their handle on the library; nothing blocking on the main thread; no GObject in a worker, its messages sent through the kit's `worker`, and no UI state in one on the library, as it is `!Send` |
 | R13.1-R13.3 | §6, §6b, §5d rule 39 | errors said once at the window's boundary, through the kit's journal; the command line through GApplication |
-| R14.1 | decision 0041 | a desktop process speaks D-Bus through GDBus on its main loop |
-| R14.2 | decision 0041 | proposed: the amendment that allows it |
-| R15.1-R15.5 | §7, §5d rules 31-33 | upstream's tests as fixture rows; a fuzz target per parser and state machine; window tests in a `harness = false` target; `Test::ignored`; reference pictures looked at, then three unblessed runs; coverage by restructuring |
+| R14.1 | decision 0041 | a desktop process on GTK speaks D-Bus through GDBus on its main loop |
+| R14.2 | decision 0041 | proposed: the amendment that allows it; on the library, `atomos-dbus` without blocking (decision 0393) |
+| R15.1-R15.5 | §7, §5d rules 31-33 | upstream's tests as fixture rows; a fuzz target per parser and state machine; window tests in a `harness = false` target, on the library plain tests in the test world; `Test::ignored`; reference pictures looked at, then three unblessed runs, on the library drawn by the shipped renderer and compared exactly; coverage by restructuring |
 | R16.1-R16.3 | §14 | start-up and memory budgets against upstream and absolute; what makes the first frame fast |
 | R17 | §5d rules 14, 15, 18 | the desktop's names: ids, domain, GType (the kit's `AtomosKit<Type>`), actions, style classes |
 | R18.1-R18.8 | §6, §15 | no root, bounded input, no network unless the app's function is one; the terminal unconfined; which layer confines what; trusted prompts without a secure attention key; PipeWire the one sound stack; an app's network declared |
 | R19.1-R19.3 | §8 | the upstream version recorded; fixes and departures recorded; upstream's releases read |
-| R20.1-R20.5 | §7, §14 | GSK's GPU renderers, no renderer variables; frame-time budgets; zero dropped frames at 60/120/144 Hz; tick callbacks and libadwaita's animations |
-| R20.6-R20.12 | §6b, decision 0257 | the one motion: kinds of change and their motion, one duration and two curves, every stack's kind declared through the kit, input never waiting, reduced motion, frames recorded; the test kit's checks that hold them |
+| R20.1-R20.5 | §7, §14 | GSK's GPU renderers, no renderer variables; frame-time budgets; zero dropped frames at 60/120/144 Hz; tick callbacks and libadwaita's animations, on the library motion by `atomos-motion`'s values alone, by construction |
+| R20.6-R20.12 | §6b, decision 0257 | the one motion: kinds of change and their motion, one duration and two curves, every stack's kind declared through the kit, input never waiting, reduced motion, frames recorded; the test kit's checks that hold them; on the library, each kind made by the library |
 | R21.1-R21.7 | §7 | the shell's and Settings' acceptance criteria: top bar, notifications, Do Not Disturb, power, screenshots and recording, the apps' providers, the overview and the window switcher |
-| R22.1-R22.60 | §3, §6, §7, §14, §15 | desktop-quality §15's rules, those pending an owner question marked with its DQ number |
+| R22.1-R22.60 | §3, §6, §7, §14, §15 | desktop-quality §15's rules, those pending an owner question marked with its DQ number; on the library, media in the confined helper and frames through the external-buffer surface |
 | R22.61 | §12 | the screen lock no key switches off (decision 0340) |
-| R23.1-R23.16 | §6b, §8 | the interaction patterns: header bars, the primary menu and its kit-made standard group, tabs, search in the kit's path bar and the View Options, long work as the kit's operations and its one indicator (decision 0140), the question at closing while work writes, the dock's progress and the one inhibitor through the session (decision 0209), states and the kit's one empty state with the label style (decision 0267), label colours from libadwaita's accent palette, the three widths and 360×294, dialogs, keys, preferences without look settings, help through the local manual, the about dialog, window state, the interaction review; the test kit's checks that hold them |
+| R23.1-R23.16 | §6b, §8 | the interaction patterns: header bars, the primary menu and its kit-made standard group, tabs, search in the kit's path bar and the View Options, long work as the kit's operations and its one indicator (decision 0140), the question at closing while work writes, the dock's progress and the one inhibitor through the session (decision 0209), states and the kit's one empty state with the label style (decision 0267), label colours from libadwaita's accent palette, the three widths and 360×294, dialogs, keys, preferences without look settings, help through the local manual, the about dialog, window state, written on change on the library, the interaction review; the test kit's checks that hold them |
