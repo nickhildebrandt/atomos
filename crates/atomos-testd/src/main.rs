@@ -98,10 +98,6 @@ const CLAIMS: &str = "/usr/lib/atomos/expectations";
 /// systemd keeps here.
 const LEFT_OUT: &str = "/run/credentials/@system/atomos.left-out";
 
-/// The claims the breaking run answers and does not break, an id a line
-/// (measurement 0073).
-const UNBROKEN: &str = "/run/credentials/@system/atomos.unbroken";
-
 /// The claims a test knows fail where it boots the machine -- a world it
 /// does not stand for, a partner it boots later -- each an id, or the
 /// beginning of ids ending in `/` or `:`, apart by spaces or lines, read by
@@ -183,15 +179,14 @@ fn main() -> ExitCode {
     // mended (Q-230) -- at once, or once told to on the daemon's line, where it
     // has one, so that a prober can finish asking first.
     let breakers = std::fs::read_to_string(breaking::BREAKERS).unwrap_or_default();
-    let unbroken = std::fs::read_to_string(UNBROKEN).unwrap_or_default();
     let broke = !breaking::asked()
         || asked::present()
-        || breaking::run_over(&claims, &held, (&breakers, &unbroken), systemd::MACHINE);
+        || breaking::run_over(&claims, &held, &breakers, systemd::MACHINE);
 
     // A machine handed another machine's claims, networks and wires is the
     // prober on the other end of them (Q-144): it asks what that machine
     // could only say was asked elsewhere.
-    let probed = handed.is_none_or(|handed| probe::run_handed(&handed));
+    let probed = probe::probed(handed, probe::run_handed);
 
     // Asked on its line, where whoever runs the machine has one to the
     // daemon: a round of its own each time -- the machine after something was
@@ -208,7 +203,7 @@ fn main() -> ExitCode {
             let _ = round(&claims, (&[], &failing, false), &Monotonic, fixtures::ask);
         }
         asked::Command::Breaking if breaking::asked() => {
-            let _ = breaking::run_over(&claims, &held, (&breakers, &unbroken), systemd::MACHINE);
+            let _ = breaking::run_over(&claims, &held, &breakers, systemd::MACHINE);
         }
         asked::Command::Break(id) => reply(
             "broke",

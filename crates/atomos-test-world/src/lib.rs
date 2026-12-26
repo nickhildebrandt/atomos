@@ -85,6 +85,7 @@
 pub mod answer;
 pub mod clock;
 pub mod coverage;
+pub mod handed;
 pub mod patience;
 pub mod selection;
 

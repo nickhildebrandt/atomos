@@ -1470,10 +1470,19 @@ fn a_prober_asks_a_gateway_what_only_its_networks_can_answer() {
                 ("zone", zone_file.clone()),
                 ("clock", clock_file.clone()),
                 // The instance's root, as `atomos test` hands it from the
-                // keys directory: what the clock's NTS is served by (Q-263).
+                // keys directory: what the clock's NTS is served by (Q-263);
+                // packed, as the prober unpacks every file it is handed.
                 (
                     "authority",
-                    gateway_at.join("atomos.project.keys").join("ca-root.crt"),
+                    atomos_test_image::handed::written(
+                        &prober_at,
+                        "authority",
+                        &std::fs::read_to_string(
+                            gateway_at.join("atomos.project.keys").join("ca-root.crt"),
+                        )
+                        .expect("the instance's root"),
+                    )
+                    .expect("handed"),
                 ),
             ]
             .into_iter()

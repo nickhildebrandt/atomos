@@ -1781,13 +1781,9 @@ fn handed_to_its_prober(at: &Path, configuration: &Path, ahead: Duration) -> Vec
         ("clock", signed.clock),
     ]
     .into_iter()
-    .map(|(name, text)| {
-        let file: PathBuf = at.join(name);
-        std::fs::write(&file, text).expect("written");
-        Handed {
-            name: name.to_owned(),
-            file,
-        }
+    .map(|(name, text)| Handed {
+        name: name.to_owned(),
+        file: atomos_test_image::handed::written(at, name, &text).expect("handed"),
     })
     .collect()
 }

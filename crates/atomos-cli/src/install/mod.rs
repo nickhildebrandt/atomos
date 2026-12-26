@@ -334,6 +334,13 @@ pub(crate) fn install(
         .map(|((target, disk), laid)| written(target, disk, laid, &beside, output))
         .collect::<Result<Vec<_>, Error>>()?;
     read_back(&targets, written, &uki, &machine, output)?;
+    recorded_beside(
+        &built.with_extension("manifest.json"),
+        targets
+            .iter()
+            .filter(|target| !target.device)
+            .map(|target| target.path.as_path()),
+    )?;
     // Last, once every disk holds what it starts (decision 0102).
     let firmware = firmware::Firmware::found(
         Path::new(atomos_init::esp::EFIVARS),
@@ -884,6 +891,31 @@ pub(crate) fn written_beside(cache: Option<&PathBuf>) -> Result<PathBuf, Error> 
     Ok(beside)
 }
 
+/// The build's record at `record` laid beside each disk of `files` that is a
+/// file, as `<disk>.manifest.json`, as the build lays it beside its image:
+/// a disk image `atomos test` boots is held to what the version it holds
+/// keeps by that record, one way for a build's image and an installed disk
+/// (REQ-TESTIMAGE-11). A device carries none; the machine it goes into reads
+/// its own system.
+///
+/// # Errors
+///
+/// The record unread, or a copy of it not written.
+fn recorded_beside<'a>(record: &Path, files: impl Iterator<Item = &'a Path>) -> Result<(), Error> {
+    for file in files {
+        let at = file.with_extension("manifest.json");
+        std::fs::copy(record, &at).with_context(|| {
+            format!(
+                "laying {}, the record of the version written onto {}, beside it as {}",
+                record.display(),
+                file.display(),
+                at.display()
+            )
+        })?;
+    }
+    Ok(())
+}
+
 /// The disks `--disk` names, by their serials.
 fn named_disks(named: &[String]) -> Result<BTreeMap<String, PathBuf>, Error> {
     let mut out = BTreeMap::new();
@@ -1118,7 +1150,40 @@ fn gibibytes(bytes: u64) -> String {
 mod tests {
     use atomos_syscall_process::replacement::{Existing, Name, moved};
 
-    use super::{Machine, Target, fresh_machine_id, laid_out, named_disks, raw_at};
+    use super::{
+        Machine, Target, fresh_machine_id, laid_out, named_disks, raw_at, recorded_beside,
+    };
+
+    #[test]
+    fn a_disk_that_is_a_file_is_given_the_record_of_what_was_written_beside_it() {
+        // Requirement: REQ-TESTIMAGE-11, an installed disk image held to what
+        // its version keeps as a build's image is. Technique: equivalence
+        // partitions -- disks named by any ending, a record that is not
+        // there. Oracle: the files beside them, and the refusal's words.
+        let directory = tempfile::tempdir().expect("a directory");
+        let at = directory.path();
+        let record = at.join("gw.manifest.json");
+        std::fs::write(&record, "{\"packages\": []}").expect("written");
+        let disks = [at.join("disk.raw"), at.join("second.img")];
+        recorded_beside(&record, disks.iter().map(std::path::PathBuf::as_path)).expect("laid");
+        for disk in &disks {
+            assert_eq!(
+                std::fs::read_to_string(disk.with_extension("manifest.json")).expect("beside"),
+                "{\"packages\": []}"
+            );
+        }
+        let gone = at.join("gone.manifest.json");
+        let why = recorded_beside(&gone, std::iter::once(disks[0].as_path())).expect_err("unread");
+        let said = format!("{why:#}");
+        assert!(
+            said.contains("gone.manifest.json, the record of the version written onto")
+                && said.contains("disk.raw, beside it as")
+                && said.ends_with("(os error 2)"),
+            "{said}"
+        );
+        // A disk that is none of these lays nothing.
+        recorded_beside(&gone, std::iter::empty()).expect("nothing to lay");
+    }
 
     #[test]
     fn a_machine_is_held_to_its_image_before_anything_is_written() {

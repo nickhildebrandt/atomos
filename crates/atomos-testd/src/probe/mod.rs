@@ -299,9 +299,10 @@ pub(crate) struct Handed {
     /// the boot that breaks what the machine claims, which the first boot's
     /// round answered already.
     pub(crate) unasked: bool,
-    /// The DHCP client's scripts, written as this was read -- before the
-    /// daemon has a thread that forks (§5d rule 36) -- or why they were not.
-    pub(crate) scripts: Result<(), String>,
+    /// What the prober writes as this was read -- before the daemon has a
+    /// thread that forks (§5d rule 36): the DHCP client's scripts and the
+    /// world's zone ([`written_into`]) -- or why it was not.
+    pub(crate) written: Result<(), String>,
 }
 
 /// Everything but what holds a secret -- the clock's key, the devices'
@@ -320,14 +321,19 @@ impl std::fmt::Debug for Handed {
             .field("left_out", &self.left_out)
             .field("provided", &self.provided)
             .field("unasked", &self.unasked)
-            .field("scripts", &self.scripts)
+            .field("written", &self.written)
             .finish_non_exhaustive()
     }
 }
 
-/// What the prober was handed, if it was handed anything. The world may be
-/// left out, by a machine that expects nothing of it.
-pub(crate) fn handed() -> Option<Handed> {
+/// What the prober was handed, if it was handed anything -- each file
+/// packed, as the test hands it ([`atomos_test_world::handed`]). The world
+/// may be left out, by a machine that expects nothing of it.
+///
+/// # Errors
+///
+/// A file handed that is not the whole of a packed text, said by its name.
+pub(crate) fn handed() -> Result<Option<Handed>, atomos_test_world::handed::Unhanded> {
     // The device's driver is a module the kernel loads when it finds the
     // device; where nothing loaded it yet, asking costs nothing, and on a
     // machine without the device it finds nothing.
@@ -337,25 +343,73 @@ pub(crate) fn handed() -> Option<Handed> {
     read_handed(Path::new(HANDED), Path::new(RUN))
 }
 
+/// Whether the prober asked, by `run`, what it was `handed`: true where it
+/// was handed nothing, which makes no prober; and false, said on its line
+/// as the prober's `probed nothing`, where a file it was handed does not
+/// unpack.
+#[expect(
+    clippy::print_stdout,
+    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
+)]
+pub(crate) fn probed(
+    handed: Result<Option<Handed>, atomos_test_world::handed::Unhanded>,
+    run: impl FnOnce(&Handed) -> bool,
+) -> bool {
+    match handed {
+        Ok(handed) => handed.is_none_or(|handed| run(&handed)),
+        Err(why) => {
+            println!("TESTD probed nothing\t{}", atomos_error::said(&why));
+            false
+        }
+    }
+}
+
 /// What was handed in `from`, an entry a directory with its `raw` file as
-/// QEMU's firmware configuration shows it -- and, where it was handed
-/// anything, the DHCP client's scripts written into `run`.
-fn read_handed(from: &Path, run: &Path) -> Option<Handed> {
-    let read = |name: &str| std::fs::read_to_string(from.join(name).join("raw")).ok();
-    Some(Handed {
-        claims: read("claims")?,
-        networks: read("networks")?,
-        world: read("world").unwrap_or_default(),
-        wires: read("wires")?,
-        clock: read("clock").unwrap_or_default(),
-        authority: read("authority").unwrap_or_default(),
-        devices: read("devices").unwrap_or_default(),
-        provider: read("provider").unwrap_or_default(),
-        logins: read("logins").unwrap_or_default(),
-        left_out: read("left-out").unwrap_or_default(),
-        provided: read("provided").unwrap_or_default(),
-        unasked: read("unasked").is_some(),
-        scripts: dhcp::scripts(run),
+/// QEMU's firmware configuration shows it, each unpacked -- and, where it
+/// was handed anything, what the prober writes into `run` ([`written_into`]).
+/// A file not handed is none; one handed that does not unpack is the error.
+fn read_handed(
+    from: &Path,
+    run: &Path,
+) -> Result<Option<Handed>, atomos_test_world::handed::Unhanded> {
+    let read = |name: &str| {
+        std::fs::read(from.join(name).join("raw"))
+            .ok()
+            .map(|bytes| atomos_test_world::handed::unpacked(name, &bytes))
+            .transpose()
+    };
+    let (Some(claims), Some(networks), Some(wires)) =
+        (read("claims")?, read("networks")?, read("wires")?)
+    else {
+        return Ok(None);
+    };
+    Ok(Some(Handed {
+        claims,
+        networks,
+        world: read("world")?.unwrap_or_default(),
+        wires,
+        clock: read("clock")?.unwrap_or_default(),
+        authority: read("authority")?.unwrap_or_default(),
+        devices: read("devices")?.unwrap_or_default(),
+        provider: read("provider")?.unwrap_or_default(),
+        logins: read("logins")?.unwrap_or_default(),
+        left_out: read("left-out")?.unwrap_or_default(),
+        provided: read("provided")?.unwrap_or_default(),
+        unasked: read("unasked")?.is_some(),
+        written: written_into(run, read("zone")?.as_deref()),
+    }))
+}
+
+/// What the prober writes into `run` as it reads what it was handed: the
+/// DHCP client's scripts, and the world's zone where it was handed one,
+/// unpacked -- the resolvers it starts serve the zone from a file
+/// ([`world::zone`]).
+fn written_into(run: &Path, zone: Option<&str>) -> Result<(), String> {
+    dhcp::scripts(run)?;
+    let path = run.join(world::ZONE);
+    zone.map_or(Ok(()), |zone| {
+        std::fs::write(&path, zone)
+            .map_err(|error| format!("{}: {}", path.display(), atomos_error::said(&error)))
     })
 }
 
@@ -1236,7 +1290,7 @@ pub(crate) fn run_handed(handed: &Handed) -> bool {
     let (mut claims, _) = crate::claim::read(&handed.claims);
     crate::claim::leave_out(&mut claims, &handed.left_out);
     let prober = handed
-        .scripts
+        .written
         .clone()
         .and_then(|()| networks(&handed.networks))
         .and_then(|networks| Ok((networks, wires(&handed.wires)?, world(&handed.world)?)))
@@ -1882,23 +1936,30 @@ mod tests {
             .prefix("atomos-handed-")
             .tempdir()
             .expect("a directory of the test's own");
-        let (from, run) = (
+        let (from, run, packing) = (
             temporary.path().join("handed"),
             temporary.path().join("run"),
+            temporary.path().join("packing"),
         );
+        std::fs::create_dir(&packing).expect("a directory to pack in");
+        // As QEMU shows what `atomos test` hands: the packed file, as the
+        // entry's `raw`.
         let hand = |name: &str, contents: &str| {
+            let packed =
+                atomos_test_image::handed::written(&packing, name, contents).expect("packed");
             std::fs::create_dir_all(from.join(name)).expect("an entry");
-            std::fs::write(from.join(name).join("raw"), contents).expect("handed");
+            std::fs::copy(packed, from.join(name).join("raw")).expect("handed");
         };
         hand("claims", "the claims");
         hand("networks", "the networks");
         // Without its wires nothing was handed, and nothing is written.
-        assert!(read_handed(&from, &run).is_none());
+        assert!(read_handed(&from, &run).expect("read").is_none());
         assert!(!run.exists(), "no scripts for a machine handed nothing");
         hand("wires", "the wires");
         hand("logins", "a login");
         hand("unasked", "");
-        let handed = read_handed(&from, &run).expect("handed");
+        hand("zone", "the zone");
+        let handed = read_handed(&from, &run).expect("read").expect("handed");
         assert_eq!(
             (
                 handed.claims.as_str(),
@@ -1915,8 +1976,122 @@ mod tests {
             printed.contains("\"the claims\"") && !printed.contains("a login"),
             "{printed}"
         );
-        assert_eq!(handed.scripts, Ok(()));
+        assert_eq!(handed.written, Ok(()));
         assert!(run.join("bound").is_file() && run.join("handed.sh").is_file());
+        // The zone unpacked where the resolvers serve it from.
+        assert_eq!(
+            std::fs::read_to_string(run.join(super::world::ZONE)).expect("the zone"),
+            "the zone"
+        );
+        // And where it cannot be written, said by its path.
+        std::fs::remove_file(run.join(super::world::ZONE)).expect("removed");
+        std::fs::create_dir(run.join(super::world::ZONE)).expect("in the way");
+        let handed = read_handed(&from, &run).expect("read").expect("handed");
+        let Err(why) = handed.written else {
+            panic!("a zone written over a directory");
+        };
+        assert!(
+            why.starts_with(&format!("{}: ", run.join("zone").display())),
+            "{why}"
+        );
+    }
+
+    #[test]
+    fn a_prober_asks_what_it_was_handed_and_fails_where_it_does_not_unpack() {
+        // Decision table: handed nothing -- no prober, nothing failed --,
+        // handed what it asks and what that asking came to, and handed what
+        // does not unpack, which fails without asking anything.
+        use super::probed;
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-probed-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let (from, run, packing) = (
+            temporary.path().join("handed"),
+            temporary.path().join("run"),
+            temporary.path().join("packing"),
+        );
+        std::fs::create_dir(&packing).expect("a directory to pack in");
+        for name in ["claims", "networks", "wires"] {
+            let packed = atomos_test_image::handed::written(&packing, name, name).expect("packed");
+            std::fs::create_dir_all(from.join(name)).expect("an entry");
+            std::fs::copy(packed, from.join(name).join("raw")).expect("handed");
+        }
+        let asked = std::cell::Cell::new(0);
+        let asking = |came: bool| {
+            let asked = &asked;
+            move |handed: &super::Handed| {
+                assert_eq!(handed.claims, "claims");
+                asked.set(asked.get() + 1);
+                came
+            }
+        };
+        assert!(probed(Ok(None), asking(false)));
+        for came in [true, false] {
+            let handed = read_handed(&from, &run).expect("read").expect("handed");
+            assert_eq!(probed(Ok(Some(handed)), asking(came)), came);
+        }
+        std::fs::write(from.join("claims").join("raw"), b"claims").expect("unpacked");
+        assert!(!probed(read_handed(&from, &run), asking(true)));
+        assert_eq!(
+            asked.get(),
+            2,
+            "asked only where it was handed what it reads"
+        );
+    }
+
+    #[test]
+    fn a_file_handed_that_does_not_unpack_is_said_by_its_name_and_read_as_nothing() {
+        // Requirement: a handed file cut short or not packed is no fewer
+        // claims, it is the prober's failure, naming the file. Technique:
+        // one fault each, in a required file and in one that may be left
+        // out. Oracle: the error's words.
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-unhanded-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let (from, run, packing) = (
+            temporary.path().join("handed"),
+            temporary.path().join("run"),
+            temporary.path().join("packing"),
+        );
+        std::fs::create_dir(&packing).expect("a directory to pack in");
+        let raw = |name: &str, bytes: &[u8]| {
+            std::fs::create_dir_all(from.join(name)).expect("an entry");
+            std::fs::write(from.join(name).join("raw"), bytes).expect("handed");
+        };
+        let packed = |name: &str, contents: &str| {
+            std::fs::read(
+                atomos_test_image::handed::written(&packing, name, contents).expect("packed"),
+            )
+            .expect("read")
+        };
+        let claims = packed(
+            "claims",
+            &"a:b\t4\ta:-\tfile-equals\t/etc/x\ty\n".repeat(400),
+        );
+        raw("claims", &claims[..claims.len() - 4]);
+        raw("networks", &packed("networks", "the networks"));
+        raw("wires", &packed("wires", "the wires"));
+        let why = read_handed(&from, &run)
+            .map(|handed| handed.is_some())
+            .expect_err("half the claims were read");
+        assert!(
+            why.to_string()
+                .starts_with("claims was handed as no whole Zstandard frame"),
+            "{why}"
+        );
+        raw("claims", &claims);
+        raw("world", b"a world handed unpacked\n");
+        let why = read_handed(&from, &run)
+            .map(|handed| handed.is_some())
+            .expect_err("a world not packed was read");
+        assert!(
+            why.to_string()
+                .starts_with("world was handed as no whole Zstandard frame"),
+            "{why}"
+        );
+        assert!(!run.exists(), "no scripts for what was not read");
     }
 
     /// The line format of docs/boot/testd.md (`http`'s media type and
