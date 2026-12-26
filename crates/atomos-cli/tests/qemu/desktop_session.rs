@@ -43,8 +43,7 @@ use crate::acceptance::booted::{
 use crate::acceptance::building::{its_raw_disk, started_from};
 use crate::acceptance::desktop::{
     a_desktop_built, a_desktop_built_choosing, a_desktop_machine, a_desktop_machine_attacked,
-    a_desktop_machine_showing,
-    a_desktop_started, a_killed_compositor_takes_its_lock_s_record_back,
+    a_desktop_machine_showing, a_desktop_started, a_killed_compositor_takes_its_lock_s_record_back,
     a_session_that_cannot_start_gives_the_screen_to_the_consoles,
     a_stopped_session_leaves_its_handover_frame, an_alarm_opens_the_clocks,
     an_ended_app_leaves_no_picture, as_ada, dmabuf_line, every_app_draws, from_power_on,
@@ -1128,9 +1127,11 @@ fn a_person_s_earlier_versions_are_read_from_her_home_s_snapshots_and_restored_i
     // of the boundaries -- a snapshot is read-only, a file she could not
     // read then she cannot read in it now, another account reads nothing of
     // it, and a snapshot open while it is thinned stays until it is closed.
+    // Her home is hers as the image gives it, the dataset's top root's as
+    // ZFS made it: her session keeps its secrets and alarms there.
     use acceptance::desktop::the_session_s_apps_run;
     use acceptance::versions::{
-        a_desktop_whose_home_is_a_dataset, earlier_versions_of_a_person_s_files,
+        a_desktop_whose_home_is_a_dataset, earlier_versions_of_a_person_s_files, her_home_is_hers,
     };
 
     let at = workspace();
@@ -1139,5 +1140,6 @@ fn a_person_s_earlier_versions_are_read_from_her_home_s_snapshots_and_restored_i
     it_handed_over(&said);
     every_claim_it_makes_about_itself(&said, &[], 30);
     the_session_s_apps_run(&machine, port, &key);
+    her_home_is_hers(&said, port, (&key, &root));
     earlier_versions_of_a_person_s_files(&machine, port, (&key, &root));
 }
