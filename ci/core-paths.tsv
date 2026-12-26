@@ -178,3 +178,11 @@ crates/atomos-cbor/src/map.rs	A map (RFC 8949 section 3.1): pairs of a key and a
 crates/atomos-cbor/src/read.rs	The reader: one data item of definite length (RFC 8949 section 3), held to what its caller admits -- read from outside (M0.17)
 crates/atomos-cbor/src/value.rs	A CBOR data item as a value (RFC 8949 section 2) -- read from outside (M0.17)
 crates/atomos-cbor/src/write.rs	The writer: a value in a form -- the preferred serialisation, definite lengths, a map's keys in the form's order -- read from outside (M0.17)
+
+# A reader of what comes from outside (M0.17): a project's lock, which
+# decides what atomos fetches for the project's command and what it holds
+# each file to (decision 0326 point 21).
+crates/atomos-ecosystem/src/lib.rs	A project's dependencies as its ecosystem pins them: the pins, their hashes and the refusals (decision 0326 point 21) -- read from outside (M0.17)
+crates/atomos-ecosystem/src/address.rs	Where an entry of a lock is fetched from: HTTPS, no credential, the registry or a host the project declares -- read from outside (M0.17)
+crates/atomos-ecosystem/src/npm.rs	npm's package-lock.json, read within its bounds and pinned -- read from outside (M0.17)
+crates/atomos-engine/src/ecosystem.rs	A project's packages fetched through the one cache, held to their hashes and laid where npm reads them offline -- read from outside (M0.17)

@@ -61,3 +61,9 @@ systemd
 # commands, extended features -- which the Network Manager's reading of
 # nl80211 is held to in a QEMU guest of the test's own (decision 0360).
 iw
+# npm and Node.js, Debian's: what installs a project's packages from the
+# cache atomos laid from its lock, and builds it, in a namespace with no
+# network (decision 0326 point 21, roadmap M15.92). Its cache is read; no
+# registry is asked.
+nodejs
+npm

@@ -386,6 +386,7 @@ rather than left to answer nothing:
 | [`no-vault-to-check-against`](no-vault-to-check-against.md) | the run | The secrets' names are checked against no vault | information | -- |
 | [`not-kept`](not-kept.md) | the run | Something built was not kept in the cache | information | -- |
 | [`not-pruned`](not-pruned.md) | the run | A version the publication store no longer keeps could not be taken away | information | -- |
+| [`install-scripts-off`](install-scripts-off.md) | the run | Packages of the project's lock have install scripts, which stay off | information | -- |
 | [`record-of-a-dirty-build`](record-of-a-dirty-build.md) | the run | The record was built by an atomos whose tree was not its commit | operational | -- |
 | [`package-unit-disabled`](package-unit-disabled.md) | the run | A package's unit is left disabled: a service runs only through a module | information | -- |
 | [`write-finished`](write-finished.md) | the run | A write of several files that a crash cut short was finished | information | -- |

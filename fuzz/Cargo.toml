@@ -37,6 +37,10 @@ atomos-kiosk-options = { path = "../crates/atomos-kiosk-options" }
 atomos-bus = { path = "../crates/atomos-bus" }
 # A root of the cache, and a step's references (`read_cache_root`).
 atomos-cache = { path = "../crates/atomos-cache" }
+# A project's lock, npm's package-lock.json, read and pinned before atomos
+# fetches anything for the project's command (`read_npm_lock`, decision
+# 0326 point 21).
+atomos-ecosystem = { path = "../crates/atomos-ecosystem" }
 # CBOR, read once for the project (decision 0322): any item read, written
 # again in either form and read back (`read_cbor`).
 atomos-cbor = { path = "../crates/atomos-cbor" }
@@ -716,6 +720,10 @@ path = "targets/read_ruleset.rs"
 [[bin]]
 name = "read_cbor"
 path = "targets/read_cbor.rs"
+
+[[bin]]
+name = "read_npm_lock"
+path = "targets/read_npm_lock.rs"
 
 [[bin]]
 name = "read_cmdline"

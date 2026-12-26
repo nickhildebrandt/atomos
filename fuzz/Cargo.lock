@@ -517,6 +517,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-ecosystem"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "hex",
+ "serde",
+ "serde_json",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-engine"
 version = "0.1.0"
 dependencies = [
@@ -530,6 +541,7 @@ dependencies = [
  "atomos-cryptography",
  "atomos-debian",
  "atomos-dns",
+ "atomos-ecosystem",
  "atomos-epoch",
  "atomos-error",
  "atomos-graph",
@@ -737,6 +749,7 @@ dependencies = [
  "atomos-dns",
  "atomos-document-scanner-model",
  "atomos-dyndns",
+ "atomos-ecosystem",
  "atomos-engine",
  "atomos-epoch",
  "atomos-error",
