@@ -253,11 +253,35 @@ exit 0
 $ zfs get -H -o value keystatus ROOT/data/home
 > unavailable
 exit 0
+$ zfs list -H -o name,encryptionroot,keystatus -t filesystem -r ROOT
+> ROOT	-	-
+> ROOT/data	ROOT/data	unavailable
+> ROOT/data/home	ROOT/data	unavailable
+> ROOT/hub	-	-
+> ROOT/hub/received	-	-
+> ROOT/hub/received/files	-	-
+> ROOT/hub/received/files/data	-	-
+> ROOT/hub/received/files/data/plain	-	-
+> ROOT/parent	-	-
+> ROOT/parent/child	-	-
+exit 0
 $ zfs load-key -L file://WORK/key ROOT/data
 exit 0
 $ zfs load-key -L file://WORK/key ROOT/data
 ! Key load error: Key already loaded for 'ROOT/data'.
 exit 255
+$ zfs list -H -o name,encryptionroot,keystatus -t filesystem -r ROOT
+> ROOT	-	-
+> ROOT/data	ROOT/data	available
+> ROOT/data/home	ROOT/data	available
+> ROOT/hub	-	-
+> ROOT/hub/received	-	-
+> ROOT/hub/received/files	-	-
+> ROOT/hub/received/files/data	-	-
+> ROOT/hub/received/files/data/plain	-	-
+> ROOT/parent	-	-
+> ROOT/parent/child	-	-
+exit 0
 $ zfs allow -u root snapshot,hold,release ROOT/data
 exit 0
 $ zfs unallow -r -u root ROOT/data
