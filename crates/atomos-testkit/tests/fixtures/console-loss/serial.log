@@ -1,0 +1,991 @@
+[   18.084289] atomos-testd[680]: TESTD booted efc59199-f2df-4303-a773-fde3c4152e48
+[   18.091000] systemd[609]: Starting app-de.ts13.atomos.Files.service - atomos-files, an app of the atomos Desktop...
+[   18.098363] atomos-testd[680]: TESTD ok identity:image_id [atomos.project.yaml: machines.name:15]		took=0
+[   18.106772] atomos-testd[680]: TESTD ok identity:named [atomos.project.yaml: machines.name:15]		took=1
+[   18.121880] atomos-testd[680]: TESTD ok identity:hostnamectl [atomos.project.yaml: machines.name:15]		took=23
+[   18.126025] systemd[609]: Starting app-de.ts13.atomos.SoundRecorder.service - atomos-sound-recorder, an app of the atomos Desktop...
+[   18.130708] systemd[609]: Starting app-de.ts13.atomos.SystemMonitor.service - atomos-system-monitor, an app of the atomos Desktop...
+[   18.171702] atomos-testd[680]: TESTD ok identity:issue [atomos.project.yaml: machines.name:15]		took=47
+[   18.176333] atomos-testd[680]: TESTD ok system:hostname/file [atomos.project.yaml: machines.name:15]		took=0
+[   18.180292] atomos-testd[680]: TESTD ok system:hostname/live [atomos.project.yaml: machines.name:15]		took=0
+[   18.184210] atomos-testd[680]: TESTD ok system:timezone/link [atomos.project.yaml: sites.timezone:19]		took=0
+[   18.192234] atomos-testd[680]: TESTD ok system:timezone/live [atomos.project.yaml: sites.timezone:19]		took=7
+[   18.200723] atomos-testd[680]: TESTD ok system:keyboard/file [keyboard:29]		took=0
+[   18.203936] atomos-testd[680]: TESTD ok system:keyboard/console [keyboard:29]		took=0
+[   18.264200] systemd[609]: Starting app-de.ts13.atomos.SystemSettings.service - atomos-system-settings, an app of the atomos Desktop...
+[   18.269080] systemd[609]: Starting app-de.ts13.atomos.TextEditor.service - atomos-text-editor, an app of the atomos Desktop...
+[   18.273539] systemd[609]: Starting atomos-clocks-alarms.service - The Clocks' alarms and timers, rung while the Clocks are closed...
+[   18.278826] systemd[609]: Starting atomos-secret-service.service - The person's secrets, atomos's own Secret Service...
+[   18.283062] systemd[609]: Started app-de.ts13.atomos.Console.service - atomos-console, an app of the atomos Desktop.
+[   18.322678] atomos-secret-service[720]: atomos-secret-service: serves the person's 0 secrets in 1 collections, as org.freedesktop.secrets on the session bus and on /run/user/36398/atomos-secret-service/socket
+[   18.332209] systemd[609]: Started atomos-secret-service.service - The person's secrets, atomos's own Secret Service.
+[   18.336284] systemd[609]: Started atomos-clocks-alarms.service - The Clocks' alarms and timers, rung while the Clocks are closed.
+[   18.359667] atomos-testd[680]: TESTD ok system:keyboard/live [keyboard:29]		took=180
+[   18.382658] atomos-compositor[655]: the pointer is drawn into the frames: Virtual-1 has no cursor plane that scans ARGB8888
+[   18.388904] atomos-compositor[655]: [0;1;39mthe frames of Virtual-1 are timed by the fences of their buffers[0m
+[   18.396121] atomos-testd[680]: TESTD ok system:keyboard/compiled_once [keyboard:29]		took=28
+[   18.402487] atomos-testd[680]: TESTD ok system:locale/file [locale:30]		took=0
+[   18.405641] atomos-testd[680]: TESTD ok system:locale/live [locale:30]		took=10
+[   18.409031] atomos-testd[680]: TESTD ok system:locale/compiled [locale:30]		took=2
+[   18.413467] atomos-testd[680]: TESTD ok system:locale/single [locale:30]		took=0
+[   18.418882] atomos-testd[680]: TESTD ok system:root/no_password [(always):-]		took=12
+[   18.424967] atomos-testd[680]: TESTD ok system:services/no_start_policy [(always):-]		took=10
+[   18.432923] atomos-testd[680]: TESTD ok packages:installed/socat [packages:35]		took=0
+[   18.440381] atomos-testd[680]: TESTD ok packages:tooling_absent [(always):-]		took=14
+[   18.445845] systemd[1]: Started atomos-shell-panel.service - The atomos Desktop's shell, its panel.
+[[0;32m  OK  [0m] Started [0;1;39matomos-shell-panel.service[0m… atomos Desktop's shell, its panel.
+[[0;32m  OK  [0m] Started [0;1;39matomos-shell-close-dialog.…[0m Desktop's shell, its close-dialog.
+[   18.454685] systemd[1]: Started atomos-shell-close-dialog.service - The atomos Desktop's shell, its close-dialog.
+[[0;32m  OK  [0m] Started [0;1;39matomos-shell-overview.serv…[0momos Desktop's shell, its overview.
+[   18.464137] systemd[1]: Started atomos-shell-overview.service - The atomos Desktop's shell, its overview.
+[   18.472578] atomos-testd[680]: TESTD ok users:exists/ada [users.name:12]		took=27
+[   18.476237] atomos-testd[680]: TESTD ok users:shell/ada [users.shell:13]		took=6
+[   18.484457] atomos-testd[680]: TESTD ok users:no_password/ada [users.name:12]		took=10
+[   18.509156] runuser[756]: pam_unix(runuser:session): session opened for user ada(uid=36398) by (uid=0)
+[   18.516866] runuser[756]: pam_unix(runuser:session): session closed for user ada
+[   18.528499] atomos-testd[680]: TESTD ok users:runs_as/ada [users.name:12]		took=44
+[   18.554010] atomos-testd[680]: TESTD ok networks:backend [networks.network:7]		took=22
+[   18.600110] atomos-testd[680]: TESTD ok networks:root_only [networks.network:7]		took=43
+[   18.603859] systemd[609]: Started app-de.ts13.atomos.Calculator.service - atomos-calculator, an app of the atomos Desktop.
+[   18.627039] atomos-testd[680]: TESTD ok networks:configured/lan [networks.network:7]		took=30
+[   18.641648] atomos-compositor[655]: the shell's close-dialog is served, process 672 of its unit atomos-shell-close-dialog.service
+[   18.661468] atomos-testd[680]: TESTD ok networks:address/lan [networks.address:7:14]		took=32
+[[0;32m  OK  [0m] Started [0;1;39matomos-shell-switcher.serv…[0momos Desktop's shell, its switcher.
+[   18.674779] systemd[1]: Started atomos-shell-switcher.service - The atomos Desktop's shell, its switcher.
+[   18.695060] atomos-testd[680]: TESTD ok networks:asks_again/lan [networks.address:7:14]		took=33
+[   18.699097] atomos-testd[680]: TESTD ok networks:up/lan [networks.address:7:14]		took=0
+[   18.704173] systemd[609]: Started app-de.ts13.atomos.ArchiveManager.service - atomos-archive-manager, an app of the atomos Desktop.
+[   18.708555] atomos-compositor[655]: the shell's panel is served, process 677 of its unit atomos-shell-panel.service
+[   18.720076] atomos-testd[680]: TESTD ok networks:on_port/lan [networks.socket:8]		took=22
+[   18.726922] atomos-testd[680]: TESTD ok dns:the_machine_is_told_where_to_ask [networks.role:7]		took=0
+[   18.730815] atomos-testd[680]: TESTD ok dns:everybody_may_read_where_to_ask [networks.role:7]		took=0
+[   18.740208] atomos-testd[680]: TESTD ok time:kept [time:-]		took=20
+[   18.752349] atomos-compositor[655]: the shell's close-dialog is served, process 672 of its unit atomos-shell-close-dialog.service
+[   18.757441] systemd[609]: Started app-de.ts13.atomos.SystemMonitor.service - atomos-system-monitor, an app of the atomos Desktop.
+[   18.780171] atomos-testd[680]: TESTD ok time:steerer_alone [time:-]	atomos-time-steer.service holds 0000000002000000 in every set	took=35	expected=0000000002000000 in every set	found=0000000002000000 in every set
+[   18.798872] atomos-testd[680]: TESTD ok time:synchroniser_unprivileged [time:-]	atomos-time.service holds 0000000000000000 in every set	took=21	expected=0000000000000000 in every set	found=0000000000000000 in every set
+[   18.824782] atomos-compositor[655]: the shell's switcher is served, process 679 of its unit atomos-shell-switcher.service
+[   18.839470] atomos-compositor[655]: the shell's overview is served, process 675 of its unit atomos-shell-overview.service
+[   18.845042] atomos-compositor[655]: the shell's panel is served, process 677 of its unit atomos-shell-panel.service
+[   18.872060] atomos-testd[680]: TESTD ok time:hypervisor_clock [target:4]		took=20
+[   18.875514] atomos-testd[680]: TESTD ok media:sound/starts_for_a_person [desktop:34:3]		took=0
+[   18.915576] atomos-testd[680]: TESTD ok media:sound/confined/pipewire.service [desktop:34:3]		took=41
+[   18.919460] systemd[609]: Started app-de.ts13.atomos.SoundRecorder.service - atomos-sound-recorder, an app of the atomos Desktop.
+[   18.937926] atomos-compositor[655]: the shell's overview is served, process 675 of its unit atomos-shell-overview.service
+[   18.964216] atomos-console[681]: [0;1;38:5:185mUnable to acquire the address of the accessibility bus: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name org.a11y.Bus was not provided by any .service files. If you are attempting to run GTK without a11y support, GTK_A11Y should be set to 'none'.[0m
+[   18.976164] atomos-testd[680]: TESTD ok media:sound/confined/wireplumber.service [desktop:34:3]		took=51
+[   18.996130] atomos-compositor[655]: the shell's switcher is served, process 679 of its unit atomos-shell-switcher.service
+[   19.030315] atomos-testd[680]: TESTD ok media:sound/confined/pipewire-pulse.service [desktop:34:3]		took=64
+[   19.046748] systemd[609]: Started app-de.ts13.atomos.Files.service - atomos-files, an app of the atomos Desktop.
+[   19.058361] su[906]: [0;1;39m(to daemon) root on none[0m
+[   19.067351] su[906]: pam_unix(su:session): session opened for user daemon(uid=1) by (uid=0)
+[   19.076657] systemd[609]: Started app-de.ts13.atomos.SystemSettings.service - atomos-system-settings, an app of the atomos Desktop.
+[[0;32m  OK  [0m] Created slice [0;1;39muser-1.slice[0m - User Slice of UID 1.
+[   19.099399] systemd[1]: Created slice user-1.slice - User Slice of UID 1.
+         Starting [0;1;39muser-runtime-dir@1.servic…[0mer Runtime Directory /run/user/1...
+[   19.112300] systemd[1]: Starting user-runtime-dir@1.service - User Runtime Directory /run/user/1...
+[   19.136804] systemd[609]: Started app-de.ts13.atomos.Camera.service - atomos-camera, an app of the atomos Desktop.
+[   19.146659] systemd[609]: Started app-de.ts13.atomos.TextEditor.service - atomos-text-editor, an app of the atomos Desktop.
+[   19.152819] atomos-shell[672]: [0;1;38:5:185mUnable to acquire the address of the accessibility bus: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name org.a11y.Bus was not provided by any .service files. If you are attempting to run GTK without a11y support, GTK_A11Y should be set to 'none'.[0m
+[   19.173638] atomos-shell[677]: [0;1;38:5:185mUnable to acquire the address of the accessibility bus: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name org.a11y.Bus was not provided by any .service files. If you are attempting to run GTK without a11y support, GTK_A11Y should be set to 'none'.[0m
+[   19.198742] systemd[1]: Finished user-runtime-dir@1.service - User Runtime Directory /run/user/1.
+[[0;32m  OK  [0m] Finished [0;1;39muser-runtime-dir@1.servic…[0mUser Runtime Directory /run/user/1.
+         Starting [0;1;39muser@1.service[0m - User Manager for UID 1...
+[   19.216855] systemd[1]: Starting user@1.service - User Manager for UID 1...
+[   19.236525] systemd[609]: Started app-de.ts13.atomos.Clocks.service - atomos-clocks, an app of the atomos Desktop.
+[   19.242703] systemd[609]: Reached target atomos-desktop.target - The atomos Desktop's session.
+[   19.811011] Lockdown: systemd-logind: hibernation is restricted; see man kernel_lockdown.7
+[   19.254181] atomos-shell[677]: [0;1;39ma provider's items were not taken: de.ts13.atomos.Clocks did not answer GetItems: GDBus.Error:org.freedesktop.DBus.Error.UnknownMethod: No such interface “de.ts13.atomos.Shell.LiveItems1” on object at path /de/ts13/atomos/Clocks[0m[   19.830758] Lockdown: systemd-logind: hibernation is restricted; see man kernel_lockdown.7
+
+[   19.276703] (systemd)[933]: pam_unix(systemd-user:session): session opened for user daemon(uid=1) by daemon(uid=0)
+[   19.285335] atomos-shell[677]: [0;1;38:5:185mthe notification daemon's state could not be read: GDBus.Error:org.freedesktop.DBus.Error.NameHasNoOwner: Name "de.ts13.atomos.Notifications1" does not exist[0m
+[   19.296716] atomos-shell[677]: [0;1;38:5:185mlogind could not say whether the machine may suspend: GDBus.Error:org.freedesktop.DBus.Error.AccessDenied: Permission denied[0m
+[   19.306317] atomos-shell[677]: [0;1;38:5:185mlogind could not say whether the machine may suspend: GDBus.Error:org.freedesktop.DBus.Error.AccessDenied: Permission denied[0m
+[   19.316732] atomos-session-manager[639]: [0;1;38:5:185matomos-session-manager: logind did not say whether the machine may end: the call was refused as org.freedesktop.DBus.Error.AccessDenied: Permission denied[0m
+[   19.324583] atomos-session-manager[639]: [0;1;38:5:185matomos-session-manager: logind did not say whether the machine may end: the call was refused as org.freedesktop.DBus.Error.AccessDenied: Permission denied[0m
+[   19.332549] systemd-logind[522]: New session 2 of user daemon.
+[   19.334699] atomos-archive-[673]: [0;1;38:5:185mUnable to acquire the address of the accessibility bus: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name org.a11y.Bus was not provided by any .service files. If you are attempting to run GTK without a11y support, GTK_A11Y should be set to 'none'.[0m
+[   19.364366] atomos-shell[679]: [0;1;38:5:185mUnable to acquire the address of the accessibility bus: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name org.a11y.Bus was not provided by any .service files. If you are attempting to run GTK without a11y support, GTK_A11Y should be set to 'none'.[0m
+[   19.388856] atomos-shell[675]: [0;1;38:5:185mUnable to acquire the address of the accessibility bus: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name org.a11y.Bus was not provided by any .service files. If you are attempting to run GTK without a11y support, GTK_A11Y should be set to 'none'.[0m
+[   19.449084] systemd[933]: Queued start job for default target default.target.
+[   19.466631] systemd[933]: Created slice app.slice - User Application Slice.
+[   19.470343] systemd[933]: Created slice session.slice - User Core Session Slice.
+[   19.476118] systemd[933]: Reached target paths.target - Paths.
+[   19.477922] systemd[933]: Reached target timers.target - Timers.
+[   19.479658] systemd[933]: Starting dbus.socket - D-Bus User Message Bus Socket...
+[   19.481826] systemd[933]: pipewire-pulse.socket - PipeWire PulseAudio skipped, unmet condition check ConditionUser=!@system
+[   19.488286] systemd[933]: pipewire.socket - PipeWire Multimedia System Sockets skipped, unmet condition check ConditionUser=!@system
+[   19.491637] systemd[933]: Starting ssh-agent.socket - OpenSSH Agent socket...
+[   19.496345] atomos-system-m[703]: [0;1;38:5:185mUnable to acquire the address of the accessibility bus: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name org.a11y.Bus was not provided by any .service files. If you are attempting to run GTK without a11y support, GTK_A11Y should be set to 'none'.[0m
+[   19.525850] systemd[933]: Listening on dbus.socket - D-Bus User Message Bus Socket.
+[   19.536432] systemd[933]: Listening on ssh-agent.socket - OpenSSH Agent socket.
+[   19.540351] systemd[933]: Reached target sockets.target - Sockets.
+[[0;32m  OK  [0m] Started [0;1;39muser@1.service[0m - User Manager for UID 1.
+[   19.545435] systemd[933]: Reached target basic.target - Basic System.
+[   19.547960] systemd[1]: Started user@1.service - User Manager for UID 1.
+[   19.552271] systemd[933]: Starting dbus.service - D-Bus User Message Bus...
+[   19.556135] systemd[933]: pipewire.service - PipeWire Multimedia Service skipped, unmet condition check ConditionUser=!@system
+[   19.561604] systemd[933]: [0;1;39mfilter-chain.service: Bound to unit pipewire.service, but unit isn't active.[0m
+[[0;32m  OK  [0m] Started [0;1;39msession-c2.scope[0m - Session c2 of User daemon.
+[   19.567338] systemd[933]: [0;1;38:5:185mDependency failed for filter-chain.service - PipeWire filter chain daemon.[0m
+[   19.571039] systemd[933]: [0;1;39mfilter-chain.service: Job filter-chain.service/start failed with result 'dependency'.[0m
+[   19.577722] systemd[933]: wireplumber.service - Multimedia Service Session Manager skipped, unmet condition check ConditionUser=!@system
+[   19.581624] systemd[933]: pipewire-pulse.service - PipeWire PulseAudio skipped, unmet condition check ConditionUser=!@system
+[   19.588321] systemd[933]: Reached target default.target - Main User Target.
+[   19.590624] systemd[1]: Started session-c2.scope - Session c2 of User daemon.
+[   19.592910] systemd[933]: Started dbus.service - D-Bus User Message Bus.
+[   19.596422] systemd[933]: Startup finished in 237ms.
+[   19.640498] atomos-compositor[655]: a client's surface is drawn: the screen is revealed
+[   19.698322] atomos-camera[676]: [0;1;38:5:185mUnable to acquire the address of the accessibility bus: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name org.a11y.Bus was not provided by any .service files. If you are attempting to run GTK without a11y support, GTK_A11Y should be set to 'none'.[0m
+[   19.708637] su[906]: pam_unix(su:session): session closed for user daemon
+[   19.712302] systemd[1]: session-c2.scope: Deactivated successfully.
+[   19.719973] atomos-testd[680]: TESTD ok media:sound/not_for_system_accounts/daemon [desktop:34:3]		took=685
+[   19.729896] su[981]: [0;1;39m(to nobody) root on none[0m
+[   19.732582] su[981]: pam_unix(su:session): session opened for user nobody(uid=65534) by (uid=0)
+[   19.743655] systemd[1]: Created slice user-65534.slice - User Slice of UID 65534.
+[[0;32m  OK  [0m] Created slice [0;1;39muser-65534.slice[0m - User Slice of UID 65534.
+[   19.755445] atomos-calculat[674]: [0;1;38:5:185mUnable to acquire the address of the accessibility bus: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name org.a11y.Bus was not provided by any .service files. If you are attempting to run GTK without a11y support, GTK_A11Y should be set to 'none'.[0m
+[   19.764234] systemd[1]: Starting user-runtime-dir@65534.service - User Runtime Directory /run/user/65534...
+         Starting [0;1;39muser-runtime-dir@65534.se…[0muntime Directory /run/user/65534...
+[[0;32m  OK  [0m] Finished [0;1;39muser-runtime-dir@65534.se…[0m Runtime Directory /run/user/65534.
+[   19.809125] systemd[1]: Finished user-runtime-dir@65534.service - User Runtime Directory /run/user/65534.
+[   19.815415] atomos-text-edi[718]: [0;1;38:5:185mUnable to acquire the address of the accessibility bus: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name org.a11y.Bus was not provided by any .service files. If you are attempting to run GTK without a11y support, GTK_A11Y should be set to 'none'.[0m
+         Starting [0;1;39muser@65534.service[0m - User Manager for UID 65534...
+[   19.826490] systemd[1]: Starting user@65534.service - User Manager for UID 65534...
+[   19.859300] (systemd)[995]: pam_unix(systemd-user:session): session opened for user nobody(uid=65534) by nobody(uid=0)
+[   19.870158] systemd-logind[522]: New session 3 of user nobody.
+[   19.884537] atomos-sound-re[693]: [0;1;38:5:185mUnable to acquire the address of the accessibility bus: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name org.a11y.Bus was not provided by any .service files. If you are attempting to run GTK without a11y support, GTK_A11Y should be set to 'none'.[0m
+[   20.007653] systemd[995]: Queued start job for default target default.target.
+[   20.029800] systemd[995]: Created slice app.slice - User Application Slice.
+[   20.032763] systemd[995]: Created slice session.slice - User Core Session Slice.
+[   20.036168] systemd[995]: Reached target paths.target - Paths.
+[   20.038470] systemd[995]: Reached target timers.target - Timers.
+[   20.041211] systemd[995]: Starting dbus.socket - D-Bus User Message Bus Socket...
+[   20.044242] systemd[995]: pipewire-pulse.socket - PipeWire PulseAudio skipped, unmet condition check ConditionUser=!nobody
+[   20.048197] systemd[995]: pipewire.socket - PipeWire Multimedia System Sockets skipped, unmet condition check ConditionUser=!nobody
+[   20.052475] systemd[995]: Starting ssh-agent.socket - OpenSSH Agent socket...
+[   20.095536] systemd[995]: Listening on dbus.socket - D-Bus User Message Bus Socket.
+[   20.103111] systemd[995]: Listening on ssh-agent.socket - OpenSSH Agent socket.
+[   20.106529] systemd[995]: Reached target sockets.target - Sockets.
+[   20.112384] systemd[995]: Reached target basic.target - Basic System.
+[   20.115153] systemd[1]: Started user@65534.service - User Manager for UID 65534.
+[[0;32m  OK  [0m] Started [0;1;39muser@65534.service[0m - User Manager for UID 65534.
+[   20.124389] systemd[995]: Starting dbus.service - D-Bus User Message Bus...
+[   20.127470] systemd[995]: pipewire.service - PipeWire Multimedia Service skipped, unmet condition check ConditionUser=!nobody
+[   20.132415] systemd[995]: [0;1;39mfilter-chain.service: Bound to unit pipewire.service, but unit isn't active.[0m
+[   20.137973] systemd[995]: [0;1;38:5:185mDependency failed for filter-chain.service - PipeWire filter chain daemon.[0m
+[[0;32m  OK  [0m] Started [0;1;39msession-c3.scope[0m - Session c3 of User nobody.
+[   20.147076] systemd[995]: [0;1;39mfilter-chain.service: Job filter-chain.service/start failed with result 'dependency'.[0m
+[   20.150740] systemd[995]: wireplumber.service - Multimedia Service Session Manager skipped, unmet condition check ConditionUser=!nobody
+[   20.154918] systemd[995]: pipewire-pulse.service - PipeWire PulseAudio skipped, unmet condition check ConditionUser=!nobody
+[   20.160165] systemd[995]: Reached target default.target - Main User Target.
+[   20.162300] systemd[1]: Started session-c3.scope - Session c3 of User nobody.
+[   20.164388] systemd[995]: Started dbus.service - D-Bus User Message Bus.
+[   20.166446] systemd[995]: Startup finished in 264ms.
+[   20.238482] su[981]: pam_unix(su:session): session closed for user nobody
+[   20.245295] systemd[1]: session-c3.scope: Deactivated successfully.
+[   20.253955] atomos-testd[680]: TESTD ok media:sound/not_for_system_accounts/nobody [desktop:34:3]		took=537
+[   20.262092] atomos-testd[680]: TESTD ok media:gstreamer/playback [desktop:34:3]		took=0
+[   20.264621] atomos-testd[680]: TESTD ok media:gstreamer/pipewire [desktop:34:3]		took=0
+[   20.267119] atomos-testd[680]: TESTD ok media:gstreamer/gtk4 [desktop:34:3]		took=0
+[   20.274552] atomos-testd[680]: TESTD ok media:gstreamer/va [atomos.project.yaml: proprietary:10]		took=0
+[   20.277374] atomos-testd[680]: TESTD ok media:gstreamer/libav [atomos.project.yaml: proprietary:10]		took=0
+[   20.281723] atomos-testd[680]: TESTD elsewhere firewall:no_echo/lan [firewall:-]	an echo is sent from a network, and what the kernel would answer is not what the ruleset lets reach it	took=0
+[   20.291369] atomos-testd[680]: TESTD ok firewall:ceiling/concurrent [firewall:-]		took=12
+[   20.295710] atomos-testd[680]: TESTD ok firewall:ceiling/new [firewall:-]		took=12
+[   20.298437] atomos-testd[680]: TESTD ok firewall:limit/lan/tcp/22 [networks.network:7]		took=14
+[   20.302253] atomos-testd[680]: TESTD elsewhere firewall:answers/lan [networks.network:7]	what answers is asked as a stranger on a network asks, by scanning and speaking to it, and not of the machine's own tables	took=0
+[   20.309874] atomos-testd[680]: TESTD ok firewall:connection_table [firewall:-]		took=13
+[   20.314051] atomos-testd[680]: TESTD elsewhere traffic:encrypted [networks.network:7]	what crossed the wires is read by the run that captured it, once every round is over	took=0
+[   20.364085] atomos-testd[680]: TESTD ok firewall:before_the_network [firewall:-]		took=54
+[   20.533157] atomos-clocks[678]: [0;1;38:5:185mUnable to acquire the address of the accessibility bus: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name org.a11y.Bus was not provided by any .service files. If you are attempting to run GTK without a11y support, GTK_A11Y should be set to 'none'.[0m
+[   20.551031] atomos-files[686]: [0;1;38:5:185mUnable to acquire the address of the accessibility bus: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name org.a11y.Bus was not provided by any .service files. If you are attempting to run GTK without a11y support, GTK_A11Y should be set to 'none'.[0m
+[   20.569015] atomos-system-s[717]: [0;1;38:5:185mUnable to acquire the address of the accessibility bus: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name org.a11y.Bus was not provided by any .service files. If you are attempting to run GTK without a11y support, GTK_A11Y should be set to 'none'.[0m
+[   20.588365] atomos-compositor[655]: the passage is drawn at once: a frame came 642 ms after the one before, the passage's 200 ms or longer
+[   20.595389] atomos-compositor[655]: the content was revealed over 682 ms in 3 frames
+[   20.996142] atomos-system-settings[717]: [0;1;39ma setting's service could not be followed: the service could not be asked: the service's socket failed: Could not connect: No such file or directory[0m
+[   21.012412] atomos-system-settings[717]: [0;1;39ma setting's service could not be followed: the service could not be asked: the service's socket failed: Could not connect: No such file or directory[0m
+[!p]104[?7h[6n[32766;32766H[6n[!p]104[?7h[6n[32766;32766H[6n[   22.716192] atomos-testd[680]: TESTD ok ingress:verdicts [networks.role:7:14]	a frame passed costs 207 ns, a frame dropped 144 ns; 600000 frames from made-up sources made 1205 records of broadcasters and 18 of newcomers in 1391 ms; stopped and continued, a run of 1000000 a stop fell into in round 1 was cut short once and made again to its verdict, and 108685 runs of one none of the 171 times a stop fell into one, of 171 stops	took=2353
+[   22.748676] atomos-testd[680]: TESTD ok ingress:privilege_unheld [networks.role:7:14]		took=8
+[   22.773305] atomos-testd[680]: TESTD ok ingress:attached/lan [networks.role:7:14]		took=35
+[   22.779427] atomos-testd[680]: TESTD ok desktop:manual/desktop/index.html [desktop:34:3]	/usr/share/doc/atomos/html/desktop/index.html is there with the 35 files it loads or links to and its search index, /usr/share/doc/atomos/html/searchindex-9f752d31.js	took=4
+[   22.789533] atomos-testd[680]: TESTD ok desktop:manual/desktop/shell.html [desktop:34:3]	/usr/share/doc/atomos/html/desktop/shell.html is there with the 24 files it loads or links to and its search index, /usr/share/doc/atomos/html/searchindex-9f752d31.js	took=0
+[   22.802608] atomos-testd[680]: TESTD ok desktop:manual/desktop/calculator.html [desktop:34:3]	/usr/share/doc/atomos/html/desktop/calculator.html is there with the 23 files it loads or links to and its search index, /usr/share/doc/atomos/html/searchindex-9f752d31.js	took=0
+[   22.811106] atomos-testd[680]: TESTD ok desktop:manual/desktop/clocks.html [desktop:34:3]	/usr/share/doc/atomos/html/desktop/clocks.html is there with the 23 files it loads or links to and its search index, /usr/share/doc/atomos/html/searchindex-9f752d31.js	took=0
+[   22.820302] atomos-testd[680]: TESTD ok desktop:manual/desktop/sound-recorder.html [desktop:34:3]	/usr/share/doc/atomos/html/desktop/sound-recorder.html is there with the 23 files it loads or links to and its search index, /usr/share/doc/atomos/html/searchindex-9f752d31.js	took=0
+[   22.828595] atomos-testd[680]: TESTD ok desktop:manual/desktop/archive-manager.html [desktop:34:3]	/usr/share/doc/atomos/html/desktop/archive-manager.html is there with the 23 files it loads or links to and its search index, /usr/share/doc/atomos/html/searchindex-9f752d31.js	took=0
+[   22.837317] atomos-testd[680]: TESTD ok desktop:manual/desktop/files.html [desktop:34:3]	/usr/share/doc/atomos/html/desktop/files.html is there with the 23 files it loads or links to and its search index, /usr/share/doc/atomos/html/searchindex-9f752d31.js	took=0
+[   22.848243] atomos-testd[680]: TESTD ok desktop:manual/desktop/text-editor.html [desktop:34:3]	/usr/share/doc/atomos/html/desktop/text-editor.html is there with the 24 files it loads or links to and its search index, /usr/share/doc/atomos/html/searchindex-9f752d31.js	took=7
+[   22.859281] atomos-testd[680]: TESTD ok desktop:manual/desktop/system-monitor.html [desktop:34:3]	/usr/share/doc/atomos/html/desktop/system-monitor.html is there with the 23 files it loads or links to and its search index, /usr/share/doc/atomos/html/searchindex-9f752d31.js	took=0
+[   22.869821] atomos-testd[680]: TESTD ok desktop:manual/desktop/settings.html [desktop:34:3]	/usr/share/doc/atomos/html/desktop/settings.html is there with the 23 files it loads or links to and its search index, /usr/share/doc/atomos/html/searchindex-9f752d31.js	took=0
+[   22.879633] atomos-testd[680]: TESTD ok desktop:manual/desktop/console.html [desktop:34:3]	/usr/share/doc/atomos/html/desktop/console.html is there with the 24 files it loads or links to and its search index, /usr/share/doc/atomos/html/searchindex-9f752d31.js	took=0
+[   22.887430] atomos-testd[680]: TESTD ok desktop:manual/desktop/camera.html [desktop:34:3]	/usr/share/doc/atomos/html/desktop/camera.html is there with the 24 files it loads or links to and its search index, /usr/share/doc/atomos/html/searchindex-9f752d31.js	took=0
+[   22.895187] atomos-testd[680]: TESTD ok desktop:manual/desktop/weather.html [desktop:34:3]	/usr/share/doc/atomos/html/desktop/weather.html is there with the 24 files it loads or links to and its search index, /usr/share/doc/atomos/html/searchindex-9f752d31.js	took=3
+[   22.907920] atomos-testd[680]: TESTD ok desktop:manual/desktop/document-scanner.html [desktop:34:3]	/usr/share/doc/atomos/html/desktop/document-scanner.html is there with the 23 files it loads or links to and its search index, /usr/share/doc/atomos/html/searchindex-9f752d31.js	took=0
+[   22.917547] atomos-testd[680]: TESTD ok desktop:opens/text/html [desktop:34:3]	text/html opens in chromium.desktop (/usr/share/applications/chromium.desktop), which runs /usr/bin/chromium, the default /usr/share/applications/mimeapps.list names	took=0
+[   22.927318] atomos-testd[680]: TESTD ok desktop:no-kiosk [desktop:34:3]		took=17
+[   22.932602] atomos-testd[680]: TESTD ok desktop:screen/console [desktop:34:3]		took=3
+[   22.935320] atomos-testd[680]: TESTD elsewhere ssh:reachable/lan [ssh.reachable_from:17]	a port is approached from a network, and asking this machine whether it is listening is a different question	took=0
+[   22.943975] atomos-testd[680]: TESTD elsewhere ssh:audited/lan [ssh.reachable_from:17]	an SSH server is audited as a client meets it, from a network, and not by reading its configuration	took=0
+[   22.951733] atomos-testd[680]: TESTD ok ssh:allowed/ada [ssh.users.user:19]		took=28
+[   22.957175] atomos-testd[680]: TESTD ok ssh:key/ada/0 [ssh.users.keys:21]		took=2
+[   22.959781] atomos-testd[680]: TESTD ok ssh:allowed/root [ssh.users.user:22]		took=31
+[   22.964167] atomos-testd[680]: TESTD ok ssh:generated_key/root [ssh.users.keys:23]		took=0
+[   22.965136] atomos-testd[680]: TESTD elsewhere ssh:logs_in/root [ssh.users.keys:23]	an account logs in as the operator does, from a network, with the key the build made it, which the machine holds no private half of	took=0
+[   22.965591] atomos-testd[680]: TESTD ok ssh:root_by_key_only [ssh.users.user:22]		took=26
+[   22.966074] atomos-testd[680]: TESTD ok ssh:host_key_ed25519 [ssh:-]	sshd reads hostkey /run/atomos-ssh-host-key-agent/ssh_host_ed25519_key; hostkeyagent /run/atomos-ssh-host-key-agent/socket	took=10	expected=hostkey /run/atomos-ssh-host-key-agent/ssh_host_ed25519_key; hostkeyagent /run/atomos-ssh-host-key-agent/socket	found=hostkey /run/atomos-ssh-host-key-agent/ssh_host_ed25519_key; hostkeyagent /run/atomos-ssh-host-key-agent/socket
+[   22.997880] sshd-session[1203]: Connection from 127.0.0.1 port 57896 on 127.0.0.1 port 22 rdomain ""
+[   23.016103] sshd-session[1203]: Connection closed by 127.0.0.1 port 57896 [preauth]
+[   23.019201] sshd[597]: srclimit_penalise: ipv4: new 127.0.0.1/32 deferred penalty of 1 seconds for penalty: connections without attempting authentication
+[   23.031357] atomos-testd[680]: TESTD ok ssh:host_key_agent [ssh:-]		took=117
+[   23.106338] atomos-testd[680]: TESTD ok ssh:host_key_withheld [ssh:-]		took=75
+[   23.160472] atomos-testd[680]: TESTD ok ssh:host_key_sealed [ssh:-]		took=52
+[   23.214214] atomos-testd[680]: TESTD ok ssh:sealed_moment_closed [ssh:-]		took=53
+
+atomos 0.1.0 bounded ttyS0
+
+bounded login: [   23.323749] atomos-testd[680]: TESTD ok ssh:policy [ssh:-]		took=106
+[   23.332966] atomos-testd[680]: TESTD ok state:in_memory/var/lib/systemd/timesync [pools:-]		took=10
+[   23.353635] atomos-testd[680]: TESTD ok state:in_memory/var/lib/systemd/timers [pools:-]		took=20
+[   23.368082] atomos-testd[680]: TESTD ok boot:machine_id_kept [target:4]		took=13
+[   23.372599] atomos-testd[680]: TESTD ok journal:no_log_files [journal:-]		took=0
+[   23.402352] atomos-testd[680]: TESTD ok journal:not_forwarded [journal:-]		took=33
+[   23.410922] atomos-testd[680]: TESTD ok journal:read_whole [journal:-]		took=10
+[   23.436980] atomos-testd[680]: TESTD ok journal:compressed [journal:-]		took=23
+[   23.471518] atomos-testd[680]: TESTD ok journal:in_memory_at_most [journal:-]		took=33
+[   23.526392] atomos-testd[680]: TESTD ok journal:kept [pools:-]		took=12
+[   23.533026] atomos-testd[680]: TESTD ok journal:readable_by_adm [pools:-]		took=6
+[   23.535710] atomos-testd[680]: TESTD elsewhere output:built/uki [target:4]	what the build produced is beside the build, and a running machine cannot see it	took=0
+[   23.542086] atomos-testd[680]: TESTD ok target:recorded [target:4]		took=7
+[   23.578449] systemd[1]: tmp-tmp.q5Y2dZJzyK.mount: Deactivated successfully.
+[   23.593485] atomos-testd[680]: TESTD ok target:root/verified [target:4]		took=52
+[   23.667975] atomos-testd[680]: TESTD ok target:root/hash [target:4]		took=69
+[   23.712203] atomos-testd[680]: TESTD ok target:root/parity [target:4]		took=44
+[   23.753557] atomos-testd[680]: TESTD ok target:root/slot [target:4]		took=40
+[   23.816543] atomos-testd[680]: TESTD ok target:root/hash_driver [target:4]		took=65
+[   23.817638] atomos-testd[680]: TESTD ok target:vm/serial_console [target:4]		took=0
+[   23.859158] atomos-testd[680]: TESTD ok updates:slot [target:4]		took=42
+[   23.880710] atomos-time[621]: [0;1;39matomos-time: the clock stepped by 925103512 nanoseconds[0m
+[   23.881733] atomos-time[621]: atomos-time: the clock is now synchronised, no leap second ahead
+[   23.886427] atomos-testd[680]: TESTD ok updates:blessed [target:4]		took=27
+[   23.916133] atomos-testd[680]: TESTD ok updates:unpinned [target:4]		took=26
+[   23.917076] atomos-testd[680]: TESTD ok hardening:syncookies [hardening:-]		took=0
+[   23.917384] atomos-testd[680]: TESTD ok hardening:rp_filter/all [hardening:-]		took=0
+[   23.917750] atomos-testd[680]: TESTD ok hardening:rp_filter/default [hardening:-]		took=0
+[   23.918162] atomos-testd[680]: TESTD ok hardening:arp_filter/all [hardening:-]		took=0
+[   23.918495] atomos-testd[680]: TESTD ok hardening:arp_filter/default [hardening:-]		took=0
+[   23.918851] atomos-testd[680]: TESTD ok hardening:redirects/accept [hardening:-]		took=0
+[   23.919211] atomos-testd[680]: TESTD ok hardening:redirects/send [hardening:-]		took=0
+[   23.919553] atomos-testd[680]: TESTD ok hardening:source_route [hardening:-]		took=0
+[   23.919896] atomos-testd[680]: TESTD ok hardening:martians [hardening:-]		took=0
+[   23.924402] atomos-testd[680]: TESTD ok hardening:aslr [hardening:-]		took=0
+[   23.924698] atomos-testd[680]: TESTD ok hardening:kptr [hardening:-]		took=0
+[   23.925047] atomos-testd[680]: TESTD ok hardening:dmesg [hardening:-]		took=0
+[   23.925391] atomos-testd[680]: TESTD ok hardening:ipv6/all [hardening:-]		took=0
+[   23.925767] atomos-testd[680]: TESTD ok hardening:ipv6/default [hardening:-]		took=0
+[   23.926162] atomos-testd[680]: TESTD ok hardening:martians/default [hardening:-]		took=0
+[   23.926522] atomos-testd[680]: TESTD ok hardening:icmp/broadcasts [hardening:-]		took=0
+[   23.926867] atomos-testd[680]: TESTD ok hardening:icmp/bogus [hardening:-]		took=0
+[   23.927238] atomos-testd[680]: TESTD ok hardening:ptrace [hardening:-]		took=0
+[   23.927581] atomos-testd[680]: TESTD ok hardening:core_dumps [hardening:-]		took=0
+[   23.927926] atomos-testd[680]: TESTD ok hardening:core_dumps/setuid [hardening:-]		took=0
+[   23.932274] atomos-testd[680]: TESTD ok hardening:ldisc_autoload [hardening:-]		took=0
+[   23.932589] atomos-testd[680]: TESTD ok hardening:kexec [hardening:-]		took=0
+[   23.932935] atomos-testd[680]: TESTD ok hardening:panic/reboots [hardening:-]		took=0
+[   23.933302] atomos-testd[680]: TESTD ok hardening:sysrq [hardening:-]		took=0
+[   23.933668] atomos-testd[680]: TESTD ok hardening:bpf/unprivileged [hardening:-]		took=0
+[   23.934069] atomos-testd[680]: TESTD ok hardening:bpf/jit [hardening:-]		took=0
+[   23.934427] atomos-testd[680]: TESTD ok hardening:perf [hardening:-]		took=0
+[   23.934773] atomos-testd[680]: TESTD ok hardening:protected/fifos [hardening:-]		took=0
+[   23.935124] atomos-testd[680]: TESTD ok hardening:protected/regular [hardening:-]		took=0
+[   23.935487] atomos-testd[680]: TESTD ok hardening:protected/symlinks [hardening:-]		took=0
+[   23.935833] atomos-testd[680]: TESTD ok hardening:protected/hardlinks [hardening:-]		took=0
+[   23.936524] atomos-testd[680]: TESTD ok hardening:tiocsti [hardening:-]		took=0
+[   23.936880] atomos-testd[680]: TESTD ok hardening:userfaultfd [hardening:-]		took=0
+[   23.937228] atomos-testd[680]: TESTD ok hardening:redirects/accept/everywhere [hardening:-]		took=0
+[   23.937592] atomos-testd[680]: TESTD ok hardening:redirects/send/everywhere [hardening:-]		took=0
+[   23.938028] atomos-testd[680]: TESTD ok hardening:redirects/secure/everywhere [hardening:-]		took=0
+[   23.938407] atomos-testd[680]: TESTD ok hardening:core_dumps/kept [hardening:-]		took=7
+[   23.938735] atomos-testd[680]: TESTD ok hardening:core_dumps/read [hardening:-]		took=0
+[   24.005456] atomos-testd[680]: TESTD ok hardening:not_periodic/apt-daily.timer [hardening:-]		took=84
+[   24.017172] atomos-testd[680]: TESTD ok hardening:not_periodic/apt-daily-upgrade.timer [hardening:-]		took=11
+[   24.040509] atomos-testd[680]: TESTD ok hardening:not_periodic/dpkg-db-backup.timer [hardening:-]		took=23
+[   24.883216] atomos-time[513]: atomos-time: the clock is synchronised, within 51 microseconds
+[   24.886846] systemd[1]: Finished atomos-time-wait.service - Wait until the time service says the clock is set.
+[   24.887636] systemd[1]: Reached target time-sync.target - System Time Synchronized.
+[   24.887969] systemd[1]: Started atomos-memory-errors.timer - Check the memory controllers' error counters every day.
+[   24.889025] systemd[1]: Started atomos-time-retain-journal.timer - Keep the journal for the security evidence's period by the clock the time service set, every hour.
+[   24.889365] systemd[1]: Started fstrim.timer - Discard unused filesystem blocks once a week.
+[   24.889728] systemd[1]: Reached target timers.target - Timer Units.
+[   26.363185] systemd[1]: NetworkManager-dispatcher.service: Deactivated successfully.
+[   26.457325] atomos-camera[676]: [0;1;38:5:185mthe camera is shown once the system has a camera portal: the session bus has no Camera portal: no connection owns org.freedesktop.portal.Desktop, and the bus can start none: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name org.freedesktop.portal.Desktop was not provided by any .service files[0m
+[   26.460100] atomos-camera[676]: the window's state: unserved
+[   26.774072] atomos-testd[680]: TESTD ok hardening:no_private_keys [hardening:-]		took=2733
+[   26.796913] atomos-testd[680]: TESTD ok hardening:no_snakeoil [hardening:-]		took=23
+[   26.797975] atomos-testd[680]: TESTD ok hardening:modules/signed_only [hardening:-]		took=0
+[   26.798324] atomos-testd[680]: TESTD ok hardening:modules/lockdown [hardening:-]		took=0
+[   26.798710] atomos-testd[680]: TESTD ok hardening:modules/blocked [hardening:-]		took=0
+[   26.879039] atomos-testd[680]: TESTD ok hardening:blocked/not_squashfs [hardening:-]		took=81
+[   26.949066] atomos-testd[680]: TESTD ok hardening:not_shipped/protocols [hardening:-]		took=69
+[   27.017546] atomos-testd[680]: TESTD ok hardening:not_shipped/firewire [hardening:-]		took=68
+[   27.069633] atomos-testd[680]: TESTD ok hardening:not_shipped/filesystems [hardening:-]		took=51
+[   27.119556] atomos-testd[680]: TESTD ok hardening:not_shipped/test_drivers [hardening:-]		took=50
+[   27.413983] atomos-console[681]: [0;1;38:5:185ma shell could not be started: the host's service did not answer: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name de.ts13.atomos.ConsoleHost was not provided by any .service files[0m
+[   29.974749] systemd[1]: Stopping user@1.service - User Manager for UID 1...
+[   29.985867] systemd[933]: Activating special unit exit.target...
+[   29.986790] systemd[933]: Stopped target default.target - Main User Target.
+[   29.987136] systemd[933]: Stopping dbus.service - D-Bus User Message Bus...
+[   29.993775] systemd[933]: Stopped dbus.service - D-Bus User Message Bus.
+[   29.994640] systemd[933]: Removed slice session.slice - User Core Session Slice.
+[   29.994954] systemd[933]: Stopped target basic.target - Basic System.
+[   29.995291] systemd[933]: Stopped target paths.target - Paths.
+[   29.995632] systemd[933]: Stopped target sockets.target - Sockets.
+[   29.995973] systemd[933]: Stopped target timers.target - Timers.
+[   30.000190] systemd[933]: Closed dbus.socket - D-Bus User Message Bus Socket.
+[   30.006937] systemd[933]: Stopping ssh-agent.socket - OpenSSH Agent socket...
+[   30.071909] systemd[933]: Closed ssh-agent.socket - OpenSSH Agent socket.
+[   30.078211] systemd[933]: Removed slice app.slice - User Application Slice.
+[   30.079107] systemd[933]: Reached target shutdown.target - Shutdown.
+[   30.081993] systemd[933]: Finished systemd-exit.service - Exit the Session.
+[   30.082814] systemd[933]: Reached target exit.target - Exit the Session.
+[   30.110368] systemd-logind[522]: Removed session 2.
+[   30.118118] systemd[1]: user@1.service: Deactivated successfully.
+[   30.119012] systemd[1]: Stopped user@1.service - User Manager for UID 1.
+[   30.126341] systemd[1]: Stopping user-runtime-dir@1.service - User Runtime Directory /run/user/1...
+[   30.165600] systemd[1]: run-user-1.mount: Deactivated successfully.
+[   30.171313] systemd[1]: user-runtime-dir@1.service: Deactivated successfully.
+[   30.173320] systemd[1]: Stopped user-runtime-dir@1.service - User Runtime Directory /run/user/1.
+[   30.175714] systemd[1]: Removed slice user-1.slice - User Slice of UID 1.
+[   30.505256] systemd[1]: Stopping user@65534.service - User Manager for UID 65534...
+[   30.508590] systemd[995]: Activating special unit exit.target...
+[   30.510474] systemd[995]: Stopped target default.target - Main User Target.
+[   30.517919] systemd[995]: Stopping dbus.service - D-Bus User Message Bus...
+[   30.521419] systemd[995]: Stopped dbus.service - D-Bus User Message Bus.
+[   30.523666] systemd[995]: Removed slice session.slice - User Core Session Slice.
+[   30.525166] systemd[995]: Stopped target basic.target - Basic System.
+[   30.525474] systemd[995]: Stopped target paths.target - Paths.
+[   30.525838] systemd[995]: Stopped target sockets.target - Sockets.
+[   30.526207] systemd[995]: Stopped target timers.target - Timers.
+[   30.526537] systemd[995]: Closed dbus.socket - D-Bus User Message Bus Socket.
+[   30.532050] systemd[995]: Stopping ssh-agent.socket - OpenSSH Agent socket...
+[   30.571288] systemd[995]: Closed ssh-agent.socket - OpenSSH Agent socket.
+[   30.574252] systemd[995]: Removed slice app.slice - User Application Slice.
+[   30.576069] systemd[995]: Reached target shutdown.target - Shutdown.
+[   30.577564] systemd[995]: Finished systemd-exit.service - Exit the Session.
+[   30.578522] systemd[995]: Reached target exit.target - Exit the Session.
+[   30.596111] systemd-logind[522]: Removed session 3.
+[   30.600987] systemd[1]: user@65534.service: Deactivated successfully.
+[   30.602051] systemd[1]: Stopped user@65534.service - User Manager for UID 65534.
+[   30.608508] systemd[1]: Stopping user-runtime-dir@65534.service - User Runtime Directory /run/user/65534...
+[   30.657931] systemd[1]: run-user-65534.mount: Deactivated successfully.
+[   30.663535] systemd[1]: user-runtime-dir@65534.service: Deactivated successfully.
+[   30.664404] systemd[1]: Stopped user-runtime-dir@65534.service - User Runtime Directory /run/user/65534.
+[   30.664699] systemd[1]: Removed slice user-65534.slice - User Slice of UID 65534.
+[   30.827367] atomos-testd[680]: TESTD ok hardening:modules/needs_met [hardening:-]		took=3707
+[   31.408078] loop: module loaded
+[   31.409515] loop0: detected capacity change from 0 to 10486808
+[   31.437306] UDF-fs: warning (device loop0): udf_load_vrs: No anchor found
+[   31.438944] UDF-fs: Scanning with blocksize 512 failed
+[   31.440621] UDF-fs: warning (device loop0): udf_load_vrs: No anchor found
+[   31.442201] UDF-fs: Scanning with blocksize 1024 failed
+[   31.447046] loop0: detected capacity change from 0 to 10486808
+[   31.449257] UDF-fs: warning (device loop0): udf_load_vrs: No anchor found
+[   31.450866] UDF-fs: Scanning with blocksize 512 failed
+[   31.453162] UDF-fs: warning (device loop0): udf_load_vrs: No anchor found
+[   31.454798] UDF-fs: Scanning with blocksize 1024 failed
+[   31.458227] UDF-fs: INFO Mounting volume 'ATOMOS_UDF_DISC', timestamp 2026/12/20 00:00 (1000)
+[   30.910989] systemd[1]: run-atomos\x2dtestd\x2dudf\x2d680-mounted.mount: Deactivated successfully.
+[   30.917606] atomos-testd[680]: TESTD ok hardening:filesystems/udf_read_only [hardening:-]	mounted read-only as udf; read and written refused: mount: /run/atomos-testd-udf-680/mounted: /dev/loop0 is write-protected but explicit read-write mode requested.\n       dmesg(1) may have more information after failed mount system call.	took=90
+[   30.918533] atomos-testd[680]: TESTD ok hardening:filesystems/udisks_udf_read_only [hardening:-]		took=0
+[   30.918858] atomos-testd[680]: TESTD ok hardening:graphics_device/cards_for_no_person [hardening:-]		took=0
+[   30.941004] atomos-testd[680]: TESTD ok hardening:kernel/init_on_alloc [hardening:-]		took=23
+[   30.954201] atomos-testd[680]: TESTD ok hardening:kernel/init_on_free [hardening:-]		took=13
+[   30.960161] atomos-testd[680]: TESTD ok hardening:kernel/slab_nomerge [hardening:-]		took=5
+[   30.961157] atomos-testd[680]: TESTD ok hardening:kernel/page_alloc_shuffle [hardening:-]		took=0
+[   30.975344] atomos-testd[680]: TESTD ok hardening:kernel/vsyscall [hardening:-]		took=15
+[   30.985931] atomos-testd[680]: TESTD ok hardening:kernel/iommu_translated [hardening:-]		took=10
+[   30.996410] atomos-testd[680]: TESTD ok hardening:kernel/iommu_strict [hardening:-]		took=10
+[   31.006988] atomos-testd[680]: TESTD ok hardening:kernel/proc_mem [hardening:-]		took=10
+[   31.576315] 32-bit emulation disabled. You can reenable with ia32_emulation=on
+[   31.027697] atomos-testd[680]: TESTD ok hardening:kernel/ia32 [hardening:-]		took=20
+[   31.040662] atomos-testd[680]: TESTD ok hardening:kernel/ssh_generator [hardening:-]		took=12
+[   31.081591] atomos-testd[680]: TESTD ok hardening:kernel/command_line [hardening:-]		took=40
+[   31.084389] atomos-testd[680]: TESTD ok hardening:kernel/kfence_deferrable [hardening:-]		took=0
+[   31.086884] atomos-testd[680]: TESTD ok hardening:kernel/kfence [hardening:-]		took=0
+[   31.101048] systemd[1]: Started atomos-confinement-landlock-1752.service - [systemd-run] /usr/lib/atomos/atomos-testd confinement landlock.
+[   31.138171] systemd[1]: atomos-confinement-landlock-1752.service: Deactivated successfully.
+[   31.155304] atomos-testd[680]: TESTD ok hardening:confinement/landlock [hardening:-]		took=73
+[   31.168428] systemd[1]: Started atomos-confinement-seccomp-1759.service - [systemd-run] /usr/lib/atomos/atomos-testd confinement seccomp.
+[   31.208341] systemd[1]: atomos-confinement-seccomp-1759.service: Deactivated successfully.
+[   31.218231] atomos-testd[680]: TESTD ok hardening:confinement/seccomp [hardening:-]		took=62
+[   31.230906] atomos-testd[680]: TESTD ok hardening:confined/atomos-time-steer.service [hardening:-]		took=12
+[   31.244463] atomos-testd[680]: TESTD ok hardening:confined/atomos-time.service [hardening:-]		took=13
+[   31.258568] atomos-testd[680]: TESTD ok hardening:running/atomos-time.service [hardening:-]		took=12
+[   31.278797] atomos-testd[680]: TESTD ok hardening:confined/atomos-time-retain-journal.service [hardening:-]		took=20
+[   31.303811] atomos-testd[680]: TESTD ok hardening:confined/atomos-time-wait.service [hardening:-]		took=24
+[   31.314529] atomos-testd[680]: TESTD ok hardening:running/atomos-time-wait.service [hardening:-]		took=10
+[   31.338537] atomos-testd[680]: TESTD ok hardening:confined/smartmontools.service [hardening:-]		took=24
+[   31.349002] atomos-testd[680]: TESTD ok hardening:confined/atomos-hotplug.service [hardening:-]		took=10
+[   31.369327] atomos-testd[680]: TESTD ok hardening:confined/atomos-hotplug-open.service [hardening:-]		took=20
+[   31.383970] atomos-testd[680]: TESTD ok hardening:confined/atomos-ingress.service [hardening:-]		took=14
+[   31.407154] atomos-testd[680]: TESTD ok hardening:confined/atomos-ingress@lan.service [hardening:-]		took=23
+[   31.427728] atomos-testd[680]: TESTD ok hardening:confined/atomos-realtime.service [hardening:-]		took=20
+[   31.441590] atomos-testd[680]: TESTD ok hardening:confined/atomos-drawing.service [hardening:-]		took=13
+[   31.454410] atomos-testd[680]: TESTD ok hardening:confined/atomos-session-manager.service [hardening:-]		took=12
+[   31.464750] atomos-testd[680]: TESTD ok hardening:running/atomos-session-manager.service [hardening:-]		took=10
+[   31.475110] atomos-testd[680]: TESTD ok hardening:confined/NetworkManager.service [hardening:-]		took=10
+[   31.485459] atomos-testd[680]: TESTD ok hardening:running/NetworkManager.service [hardening:-]		took=10
+[   31.506292] atomos-testd[680]: TESTD ok hardening:confined/atomos-printd.service [hardening:-]		took=20
+[   31.516646] atomos-testd[680]: TESTD ok hardening:listening/atomos-printd.socket [hardening:-]		took=10
+[   31.526997] atomos-testd[680]: TESTD ok hardening:listening_at/atomos-printd.socket [hardening:-]		took=10
+[   31.729247] atomos-testd[680]: TESTD ok hardening:exposure/every_unit_held [hardening:-]		took=202
+[   31.750204] atomos-testd[680]: TESTD ok hardening:apparmor/nothing_denied [hardening:-]		took=20
+[   32.241162] atomos-testd[680]: TESTD ok hardening:root_in_its_own_pids [hardening:-]		took=490
+[   32.242216] atomos-testd[680]: TESTD ok hardening:ip_forward [networks.role:-]		took=0
+[   32.256103] atomos-testd[680]: TESTD ok manuals:readable [manuals:-]		took=15
+[   32.268593] atomos-testd[680]: TESTD ok manuals:not_shipped/man-db.timer [manuals:-]		took=12
+[   32.281417] atomos-testd[680]: TESTD ok manuals:not_shipped/man-db.service [manuals:-]		took=12
+[   32.294856] atomos-testd[680]: TESTD ok health:sensors_watched [health:-]		took=13
+[   32.305246] atomos-testd[680]: TESTD ok health:sensors_within_limits [health:-]		took=10
+[   32.325855] atomos-testd[680]: TESTD ok health:watchdog [health:-]		took=20
+[   32.338590] atomos-testd[680]: TESTD ok health:memory_errors_watched [health:-]		took=12
+[   32.348973] systemd[1]: Starting atomos-memory-errors.service - Check the memory controllers' error counters...
+[   32.384715] systemd[1]: atomos-memory-errors.service: Deactivated successfully.
+[   32.388898] systemd[1]: Finished atomos-memory-errors.service - Check the memory controllers' error counters.
+[   32.396375] atomos-testd[680]: TESTD ok health:memory_errors [health:-]		took=57
+[   32.430003] atomos-testd[680]: TESTD ok health:disks_watched [health:-]		took=33
+[   32.451423] atomos-testd[680]: TESTD ok health:disks_healthy [health:-]		took=21
+[   32.461798] atomos-testd[680]: TESTD ok health:crash_store [health:-]		took=10
+[   32.472293] atomos-testd[680]: TESTD ok health:crash_room [health:-]		took=10
+[   32.483755] atomos-testd[680]: TESTD ok health:crash_records_read [health:-]		took=11
+[   32.504517] atomos-testd[680]: TESTD ok health:crash_records_journalled [health:-]		took=20
+[   32.524780] atomos-testd[680]: TESTD ok bus:running [bus:-]		took=20
+[   32.535200] atomos-testd[680]: TESTD ok bus:answers [bus:-]		took=10
+[   32.545583] atomos-testd[680]: TESTD ok memory:zram/swap [memory:-]		took=10
+[   32.547736] atomos-testd[680]: TESTD ok memory:zram/zstd [memory:-]		took=0
+[   32.550287] atomos-testd[680]: TESTD ok memory:zram/half [memory:-]		took=0
+[   32.552574] atomos-testd[680]: TESTD ok memory:upper [memory:-]		took=0
+[   32.555144] su[2010]: [0;1;39m(to nobody) root on none[0m
+[   32.556781] su[2010]: pam_unix(su:session): session opened for user nobody(uid=65534) by (uid=0)
+[   32.562562] systemd[1]: Created slice user-65534.slice - User Slice of UID 65534.
+[   32.568402] systemd[1]: Starting user-runtime-dir@65534.service - User Runtime Directory /run/user/65534...
+[   32.600059] systemd[1]: Finished user-runtime-dir@65534.service - User Runtime Directory /run/user/65534.
+[   32.609013] systemd[1]: Starting user@65534.service - User Manager for UID 65534...
+[   32.629041] (systemd)[2016]: pam_unix(systemd-user:session): session opened for user nobody(uid=65534) by nobody(uid=0)
+[   32.635186] systemd-logind[522]: New session 4 of user nobody.
+[   32.699005] systemd[2016]: Queued start job for default target default.target.
+[   32.721216] systemd[2016]: Created slice app.slice - User Application Slice.
+[   32.723537] systemd[2016]: Created slice session.slice - User Core Session Slice.
+[   32.724652] systemd[2016]: Reached target paths.target - Paths.
+[   32.727007] systemd[2016]: Reached target timers.target - Timers.
+[   32.731172] systemd[2016]: Starting dbus.socket - D-Bus User Message Bus Socket...
+[   32.731992] systemd[2016]: pipewire-pulse.socket - PipeWire PulseAudio skipped, unmet condition check ConditionUser=!nobody
+[   32.732307] systemd[2016]: pipewire.socket - PipeWire Multimedia System Sockets skipped, unmet condition check ConditionUser=!nobody
+[   32.732633] systemd[2016]: Starting ssh-agent.socket - OpenSSH Agent socket...
+[   32.743573] systemd[2016]: Listening on dbus.socket - D-Bus User Message Bus Socket.
+[   32.755447] systemd[2016]: Listening on ssh-agent.socket - OpenSSH Agent socket.
+[   32.757045] systemd[2016]: Reached target sockets.target - Sockets.
+[   32.758033] systemd[2016]: Reached target basic.target - Basic System.
+[   32.759257] systemd[1]: Started user@65534.service - User Manager for UID 65534.
+[   32.760461] systemd[1]: Started session-c4.scope - Session c4 of User nobody.
+[   32.764459] systemd[2016]: Starting dbus.service - D-Bus User Message Bus...
+[   32.765279] systemd[2016]: pipewire.service - PipeWire Multimedia Service skipped, unmet condition check ConditionUser=!nobody
+[   32.765617] systemd[2016]: [0;1;39mfilter-chain.service: Bound to unit pipewire.service, but unit isn't active.[0m
+[   32.768112] systemd[2016]: [0;1;38:5:185mDependency failed for filter-chain.service - PipeWire filter chain daemon.[0m
+[   32.768505] systemd[2016]: [0;1;39mfilter-chain.service: Job filter-chain.service/start failed with result 'dependency'.[0m
+[   32.768691] systemd[2016]: wireplumber.service - Multimedia Service Session Manager skipped, unmet condition check ConditionUser=!nobody
+[   32.769025] systemd[2016]: pipewire-pulse.service - PipeWire PulseAudio skipped, unmet condition check ConditionUser=!nobody
+[   32.769366] systemd[2016]: Reached target default.target - Main User Target.
+[   32.775957] systemd[2016]: Started dbus.service - D-Bus User Message Bus.
+[   32.778025] systemd[2016]: Startup finished in 135ms.
+[   32.790860] su[2010]: pam_unix(su:session): session closed for user nobody
+[   32.793734] systemd[1]: session-c4.scope: Deactivated successfully.
+[   32.796219] atomos-testd[680]: TESTD ok memory:logins/session [memory:-]		took=250
+[   32.801433] su[2030]: [0;1;39m(to nobody) root on none[0m
+[   32.803514] su[2030]: pam_unix(su:session): session opened for user nobody(uid=65534) by (uid=0)
+[   32.832435] systemd[1]: Started session-c5.scope - Session c5 of User nobody.
+[   32.842585] su[2030]: pam_unix(su:session): session closed for user nobody
+[   32.847088] atomos-testd[680]: TESTD ok memory:logins/tmp [memory:-]		took=50
+[   32.849524] systemd[1]: session-c5.scope: Deactivated successfully.
+[   32.854226] su[2039]: [0;1;39m(to nobody) root on none[0m
+[   32.856573] su[2039]: pam_unix(su:session): session opened for user nobody(uid=65534) by (uid=0)
+[   32.884833] systemd[1]: Started session-c6.scope - Session c6 of User nobody.
+[   32.895375] su[2039]: pam_unix(su:session): session closed for user nobody
+[   32.904701] systemd[1]: session-c6.scope: Deactivated successfully.
+[   32.908898] atomos-testd[680]: TESTD ok memory:logins/var_tmp [memory:-]		took=61
+[   32.915088] su[2049]: [0;1;39m(to nobody) root on none[0m
+[   32.917031] su[2049]: pam_unix(su:session): session opened for user nobody(uid=65534) by (uid=0)
+[   32.932756] systemd[1]: Started session-c7.scope - Session c7 of User nobody.
+[   32.942465] su[2049]: pam_unix(su:session): session closed for user nobody
+[   32.948234] systemd[1]: session-c7.scope: Deactivated successfully.
+[   32.950535] atomos-testd[680]: TESTD ok memory:logins/dev_shm [memory:-]		took=41
+[   32.957578] su[2057]: [0;1;39m(to nobody) root on none[0m
+[   32.959144] su[2057]: pam_unix(su:session): session opened for user nobody(uid=65534) by (uid=0)
+[   32.984408] systemd[1]: Started session-c8.scope - Session c8 of User nobody.
+[   32.996778] su[2057]: pam_unix(su:session): session closed for user nobody
+[   33.001354] systemd[1]: session-c8.scope: Deactivated successfully.
+[   33.006936] atomos-testd[680]: TESTD ok memory:logins/each [memory:-]		took=51
+[   33.007718] atomos-testd[680]: TESTD ok memory:logins/bounded [desktop:34:3]		took=0
+[   33.013323] su[2067]: [0;1;39m(to nobody) root on none[0m
+[   33.015016] su[2067]: pam_unix(su:session): session opened for user nobody(uid=65534) by (uid=0)
+[   33.036615] systemd[1]: Started session-c9.scope - Session c9 of User nobody.
+[   33.045119] su[2067]: pam_unix(su:session): session closed for user nobody
+[   33.055481] atomos-testd[680]: TESTD ok memory:logins/swap [desktop:34:3]		took=52
+[   33.059620] systemd[1]: session-c9.scope: Deactivated successfully.
+[   33.063586] su[2075]: [0;1;39m(to nobody) root on none[0m
+[   33.065500] su[2075]: pam_unix(su:session): session opened for user nobody(uid=65534) by (uid=0)
+[   33.092486] systemd[1]: Started session-c10.scope - Session c10 of User nobody.
+[   33.104067] su[2075]: pam_unix(su:session): session closed for user nobody
+[   33.108215] systemd[1]: session-c10.scope: Deactivated successfully.
+[   33.116371] atomos-testd[680]: TESTD ok memory:logins/account [memory:-]		took=61
+[   33.123982] su[2086]: [0;1;39m(to nobody) root on none[0m
+[   33.125343] su[2086]: pam_unix(su:session): session opened for user nobody(uid=65534) by (uid=0)
+[   33.140236] systemd[1]: Started session-c11.scope - Session c11 of User nobody.
+[   33.149302] su[2086]: pam_unix(su:session): session closed for user nobody
+[   33.156245] systemd[1]: session-c11.scope: Deactivated successfully.
+[   33.159172] atomos-testd[680]: TESTD ok memory:logins/protected [desktop:34:3]		took=42
+[   33.171798] atomos-testd[680]: TESTD ok memory:services/guaranteed [desktop:34:3]		took=12
+[   33.286186] atomos-testd[680]: TESTD ok memory:services/survivors [desktop:34:3]		took=114
+[   33.326568] atomos-testd[680]: TESTD ok memory:desktop/ada [desktop.users:34:11]		took=40
+[   33.327560] atomos-testd[680]: TESTD ok nss:installed [nss:-]		took=0
+[   33.330821] atomos-testd[680]: TESTD ok nss:asked [nss:-]		took=4
+[   33.342914] atomos-testd[680]: TESTD ok nss:multiplexer [nss:-]		took=12
+[   33.363355] atomos-testd[680]: TESTD ok nss:multiplexer_confined [nss:-]		took=20
+[   33.376121] atomos-testd[680]: TESTD ok nss:multiplexer_capabilities [nss:-]		took=12
+[   33.378505] atomos-testd[680]: TESTD ok base:microcode/revision [base:-]		took=0
+[   33.416742] systemd[1]: Started atomos-layers-sentinel.service - [systemd-run] /usr/bin/sleep infinity.
+[   33.434264] atomos-testd[680]: TESTD ok layers:floor [layers:-]		took=58
+[   33.446663] systemd[1]: Stopping atomos-layers-sentinel.service - [systemd-run] /usr/bin/sleep infinity...
+[   33.451006] systemd[1]: atomos-layers-sentinel.service: Deactivated successfully.
+[   33.453147] systemd[1]: Stopped atomos-layers-sentinel.service - [systemd-run] /usr/bin/sleep infinity.
+[   33.475933] systemd[1]: Started atomos-layers-upper.service - [systemd-run] /usr/bin/sleep infinity.
+[   33.505136] atomos-testd[680]: TESTD ok layers:workload_bounded [layers:-]		took=70
+[   33.517456] systemd[1]: Stopping atomos-layers-upper.service - [systemd-run] /usr/bin/sleep infinity...
+[   33.522747] systemd[1]: atomos-layers-upper.service: Deactivated successfully.
+[   33.527476] systemd[1]: Stopped atomos-layers-upper.service - [systemd-run] /usr/bin/sleep infinity.
+[   33.560595] systemd[1]: Started atomos-layers-sentinel.service - [systemd-run] /usr/bin/sleep infinity.
+[   33.580988] systemd[1]: Started atomos-layers-upper.service - [systemd-run] /usr/bin/sleep infinity.
+[   33.677409] systemd[1]: atomos-realtime.service: Unit now frozen-by-parent.
+[   33.678748] systemd[1]: atomos-layers-upper.service: Unit now frozen-by-parent.
+[   33.679042] systemd[1]: atomos-desktop.service: Unit now frozen-by-parent.
+[   33.679361] systemd[1]: workload.slice: Unit now frozen.
+[   33.696380] systemd[1]: Started atomos-layers-spawn.service - [systemd-run] /bin/true.
+[   33.719113] systemd[1]: atomos-layers-spawn.service: Deactivated successfully.
+[   33.732190] systemd[1]: atomos-realtime.service: Unit now thawed.
+[   33.733134] systemd[1]: atomos-layers-upper.service: Unit now thawed.
+[   33.733434] systemd[1]: atomos-desktop.service: Unit now thawed.
+[   33.733796] systemd[1]: workload.slice: Unit now thawed.
+[   33.747696] systemd[1]: workload.slice: Killed unit cgroup with SIGKILL on client request.
+[   33.749328] systemd[1]: [0;1;38:5:185matomos-layers-upper.service: Main process exited, code=killed, status=9/KILL[0m
+[   33.749640] systemd[1]: [0;1;38:5:185matomos-layers-upper.service: Failed with result 'signal'.[0m
+[   33.756803] systemd[1]: [0;1;38:5:185matomos-realtime.service: Main process exited, code=killed, status=9/KILL[0m
+[   33.758966] systemd[1]: [0;1;38:5:185matomos-realtime.service: Failed with result 'signal'.[0m
+[   33.778453] systemd[1]: Started atomos-layers-spawn.service - [systemd-run] /bin/true.
+[   33.794642] systemd[1]: atomos-layers-spawn.service: Deactivated successfully.
+[   33.805756] systemd[1]: Stopped atomos-realtime.service - Grant realtime scheduling to the compositor and the sound server of the person at the screen.
+[   33.808079] systemd[1]: Stopping atomos-shell-close-dialog.service - The atomos Desktop's shell, its close-dialog...
+[   33.808798] systemd[1]: Stopping atomos-shell-overview.service - The atomos Desktop's shell, its overview...
+[   33.809110] systemd[1]: Stopping atomos-shell-panel.service - The atomos Desktop's shell, its panel...
+[   33.809457] systemd[1]: Stopping atomos-shell-switcher.service - The atomos Desktop's shell, its switcher...
+[   33.824073] systemd[1]: atomos-shell-switcher.service: Deactivated successfully.
+[   33.826251] systemd[1]: Stopped atomos-shell-switcher.service - The atomos Desktop's shell, its switcher.
+[   33.830810] systemd[1]: atomos-shell-close-dialog.service: Deactivated successfully.
+[   33.833568] systemd[1]: Stopped atomos-shell-close-dialog.service - The atomos Desktop's shell, its close-dialog.
+[   33.836410] systemd[1]: atomos-shell-overview.service: Deactivated successfully.
+[   33.838452] systemd[1]: Stopped atomos-shell-overview.service - The atomos Desktop's shell, its overview.
+[   33.841462] systemd[1]: atomos-shell-panel.service: Deactivated successfully.
+[   33.843421] systemd[1]: Stopped atomos-shell-panel.service - The atomos Desktop's shell, its panel.
+[   33.846153] systemd[1]: Removed slice user-36398-session.slice - User Slice of UID session.
+[   33.848365] systemd[1]: Stopping atomos-desktop.service - The atomos Desktop, ada's session...
+[   33.850904] atomos-compositor[655]: [0;1;39mstopping, as SIGTERM asked[0m
+[   33.852838] atomos-compositor[655]: the passage is drawn at once: a frame of the whole screen takes 602 ms to draw, the median of the last 3, the passage's 200 ms or longer
+[   34.030295] atomos-compositor[655]: the content was concealed over 0 ms in 1 frames
+[   34.033098] atomos-compositor[655]: the handover frame is left on the screen for its next holder
+[   34.035698] atomos-compositor[655]: frames: 749 drawn, 18 unchanged and not drawn, 749 shown, 9 late; 0 checked against them drawn whole, 0 differing; drawing p50 0.71 ms, p99 475.14 ms; damage 1.41 % of the output, 2.07 % drawn; 749 timed by their buffers' fences, 749 of them drawn by their commit
+[   34.048659] systemd[609]: Stopped target atomos-desktop.target - The atomos Desktop's session.
+[   34.051175] atomos-compositor[655]: the person's graphical session ends: graphical-session.target stops in their service manager
+[   34.056477] systemd[609]: Stopping app-de.ts13.atomos.ArchiveManager.service - atomos-archive-manager, an app of the atomos Desktop...
+[   34.059719] systemd[609]: Stopping app-de.ts13.atomos.Calculator.service - atomos-calculator, an app of the atomos Desktop...
+[   34.068473] systemd[609]: Stopping app-de.ts13.atomos.Camera.service - atomos-camera, an app of the atomos Desktop...
+[   34.071563] systemd[609]: Stopping app-de.ts13.atomos.Clocks.service - atomos-clocks, an app of the atomos Desktop...
+[   34.076289] systemd[609]: Stopping app-de.ts13.atomos.Console.service - atomos-console, an app of the atomos Desktop...
+[   34.079244] systemd[609]: Stopping app-de.ts13.atomos.Files.service - atomos-files, an app of the atomos Desktop...
+[   34.084269] systemd[609]: Stopping app-de.ts13.atomos.SoundRecorder.service - atomos-sound-recorder, an app of the atomos Desktop...
+[   34.087434] systemd[609]: Stopping app-de.ts13.atomos.SystemMonitor.service - atomos-system-monitor, an app of the atomos Desktop...
+[   34.095051] systemd[609]: Stopping app-de.ts13.atomos.SystemSettings.service - atomos-system-settings, an app of the atomos Desktop...
+[   34.098815] systemd[609]: Stopping app-de.ts13.atomos.TextEditor.service - atomos-text-editor, an app of the atomos Desktop...
+[   34.102373] systemd[609]: Stopping atomos-secret-service.service - The person's secrets, atomos's own Secret Service...
+[   34.105386] systemd[609]: Stopped atomos-secret-service.service - The person's secrets, atomos's own Secret Service.
+[   34.108407] systemd[609]: Stopped target graphical-session.target - Current graphical user session.
+[   34.110893] systemd[609]: Stopped app-de.ts13.atomos.ArchiveManager.service - atomos-archive-manager, an app of the atomos Desktop.
+[   34.114073] systemd[609]: app-de.ts13.atomos.ArchiveManager.service: Consumed 676ms CPU time, 81.3M memory peak.
+[   34.117299] systemd[609]: Stopped app-de.ts13.atomos.TextEditor.service - atomos-text-editor, an app of the atomos Desktop.
+[   34.120382] systemd[609]: app-de.ts13.atomos.TextEditor.service: Consumed 1.328s CPU time, 110.8M memory peak.
+[   34.130593] systemd[609]: Stopped app-de.ts13.atomos.Camera.service - atomos-camera, an app of the atomos Desktop.
+[   34.133544] systemd[609]: app-de.ts13.atomos.Camera.service: Consumed 1.075s CPU time, 133.5M memory peak.
+[   34.140250] systemd[609]: Stopped app-de.ts13.atomos.Console.service - atomos-console, an app of the atomos Desktop.
+[   34.143180] systemd[609]: app-de.ts13.atomos.Console.service: Consumed 950ms CPU time, 123.2M memory peak.
+[   34.147950] systemd[609]: Stopped app-de.ts13.atomos.Clocks.service - atomos-clocks, an app of the atomos Desktop.
+[   34.151035] systemd[609]: app-de.ts13.atomos.Clocks.service: Consumed 722ms CPU time, 90M memory peak.
+[   34.156356] systemd[609]: Stopped app-de.ts13.atomos.Calculator.service - atomos-calculator, an app of the atomos Desktop.
+[   34.159412] systemd[609]: app-de.ts13.atomos.Calculator.service: Consumed 998ms CPU time, 117.7M memory peak.
+[   34.165891] systemd[609]: Stopped app-de.ts13.atomos.SystemSettings.service - atomos-system-settings, an app of the atomos Desktop.
+[   34.172224] systemd[609]: app-de.ts13.atomos.SystemSettings.service: Consumed 864ms CPU time, 104.3M memory peak.
+[   34.175126] systemd[609]: Stopped app-de.ts13.atomos.SoundRecorder.service - atomos-sound-recorder, an app of the atomos Desktop.
+[   34.180311] systemd[609]: app-de.ts13.atomos.SoundRecorder.service: Consumed 1.189s CPU time, 173.5M memory peak.
+[   34.186917] systemd[609]: Stopped app-de.ts13.atomos.SystemMonitor.service - atomos-system-monitor, an app of the atomos Desktop.
+[   34.188309] systemd[609]: app-de.ts13.atomos.SystemMonitor.service: Consumed 1.052s CPU time, 104.1M memory peak.
+[   34.217409] atomos-compositor[655]: its 10 client(s) left within 186 ms
+[   34.218376] systemd[609]: Stopped app-de.ts13.atomos.Files.service - atomos-files, an app of the atomos Desktop.
+[   34.218691] systemd[609]: app-de.ts13.atomos.Files.service: Consumed 844ms CPU time, 101.1M memory peak.
+[   34.248785] systemd[1]: atomos-desktop.service: Deactivated successfully.
+[   34.250438] systemd[1]: Stopped atomos-desktop.service - The atomos Desktop, ada's session.
+[   34.257866] systemd[1]: session-c1.scope: Deactivated successfully.
+[   34.258975] systemd[1]: session-c1.scope: Consumed 5.134s CPU time, 192M memory peak.
+[   34.260840] systemd-logind[522]: Session c1 logged out. Waiting for processes to exit.
+[   34.261093] systemd[1]: Removed slice workload.slice - Everything above the base, bounded below it.
+[   34.264742] systemd-logind[522]: Removed session c1.
+[   34.308929] systemd[1]: Started atomos-layers-spawn.service - [systemd-run] /bin/true.
+[   34.329581] systemd[1]: atomos-layers-spawn.service: Deactivated successfully.
+[   34.456324] atomos-layers[2305]: while the upper layer was frozen, killed and stopped, the base stalled for memory 0 microseconds and read 0 pages back
+[   34.502265] systemd[1]: Created slice user-36398-session.slice - User Slice of UID session.
+[   34.503170] systemd[1]: Created slice workload.slice - Everything above the base, bounded below it.
+[   34.509625] systemd[1]: Starting atomos-drawing.service - What the atomos Desktop draws with: its GPU, or Mesa's software rasteriser...
+[   34.559665] atomos-compositor[2319]: the machine draws in software, as the GPU has no render node: the session's units start with GALLIUM_DRIVER=softpipe and GSK_RENDERER=cairo
+[   34.564077] systemd[1]: Started atomos-drawing.service - What the atomos Desktop draws with: its GPU, or Mesa's software rasteriser.
+[   34.568670] systemd[1]: Starting atomos-desktop.service - The atomos Desktop, ada's session...
+[   34.584990] atomos-compositor[2319]: holds no render node, as it opened none
+[   34.586473] systemd[1]: atomos-drawing.service: Deactivated successfully.
+[   34.597797] (mpositor)[2323]: pam_unix(atomos-desktop:session): session opened for user ada(uid=36398) by (uid=0)
+[   34.604072] systemd-logind[522]: New session c12 of user ada.
+[   34.606731] systemd[1]: Started session-c12.scope - Session c12 of User ada.
+[   34.612229] wireplumber[642]: [0;1;39mwp-device: SPA handle 'api.bluez5.enum.dbus' could not be loaded; is it installed?[0m
+[   34.613045] wireplumber[642]: [0;1;39ms-monitors: PipeWire's BlueZ SPA plugin is missing or broken. Bluetooth devices will not be supported.[0m
+[   34.613351] wireplumber[642]: [0;1;39mwp-device: SPA handle 'api.bluez5.midi.enum' could not be loaded; is it installed?[0m
+[   34.613710] wireplumber[642]: [0;1;39ms-monitors: PipeWire's BlueZ MIDI SPA missing or broken. Bluetooth not supported.[0m
+[   34.614096] wireplumber[642]: [0;1;38:5:185mpw.resource: can't create node: No such file or directory[0m
+[   34.614442] wireplumber[642]: [0;1;38:5:185mwp-node: failed to create node from factory 'spa-node-factory'[0m
+[   34.614774] wireplumber[642]: [0;1;39ms-monitors: Failed to create BLE MIDI server.[0m
+[   34.665191] wireplumber[642]: [0;1;39mwp-pw-obj-mixin: <WpNode:0x56254d62d160> ignoring set_param on already destroyed objects[0m
+[   34.679624] atomos-compositor[2323]: the consoles are switched by logind alone: a request of the console's own kind (VT_ACTIVATE among them) ends the compositor
+[   34.681240] atomos-compositor[2323]: a failure in one client's request ends that client alone: built to unwind
+[   34.686589] atomos-compositor[2323]: the keyboard's layout is us on pc105, options compose:menu
+[   34.756642] systemd[1]: Starting atomos-realtime.service - Grant realtime scheduling to the compositor and the sound server of the person at the screen...
+[   34.780740] atomos-compositor[2323]: pci id for fd 17: 1234:1111, driver (null)
+[   34.783028] atomos-compositor[2323]: pci id for fd 18: 1234:1111, driver (null)
+[   34.786721] atomos-compositor[2323]: kmsro: driver missing
+[   34.792520] systemd[1]: Stopping atomos-layers-sentinel.service - [systemd-run] /usr/bin/sleep infinity...
+[   34.796416] systemd[1]: atomos-layers-sentinel.service: Deactivated successfully.
+[   34.798994] systemd[1]: Stopped atomos-layers-sentinel.service - [systemd-run] /usr/bin/sleep infinity.
+[   34.824850] systemd[1]: Started atomos-realtime.service - Grant realtime scheduling to the compositor and the sound server of the person at the screen.
+[   34.839391] atomos-compositor[2323]: the session starts unlocked: no compositor ran in it before
+[   34.841440] atomos-compositor[2323]: DMA-BUF buffers are served (zwp_linux_dmabuf_v1 version 5): 51 formats and modifiers, sampled on the DRM device 226:0
+[   34.846442] atomos-compositor[2323]: a client is charged only the processor time its requests used: the hypervisor's time left out, the processors' steal not measured here; memory stalls left out as far as the thread spent them in the kernel, the control group's stalls from /sys/fs/cgroup/user.slice/user-36398.slice/session-c12.scope/memory.pressure
+[   34.847323] atomos-compositor[2323]: serving wayland-1 on Virtual-1, 1280x800 at 74.994 Hz
+[   34.847672] systemd[1]: Started atomos-desktop.service - The atomos Desktop, ada's session.
+[   34.856161] atomos-compositor[2323]: the input device Power Button (event1) is the session's
+[   34.856491] atomos-compositor[2323]: the input device AT Translated Set 2 keyboard (event0) is the session's
+[   34.856696] atomos-compositor[2323]: the input device VirtualPS/2 VMware VMMouse (event4) is the session's
+[   34.857034] atomos-compositor[2323]: the input device VirtualPS/2 VMware VMMouse (event3) is the session's
+[   34.857399] atomos-compositor[2323]: the firmware's logo, 193x58 at 543,371, is the handover frame's
+[   34.857782] atomos-compositor[2323]: [0;1;38:5:185mdraws with softpipe on /dev/dri/card0, in software: every frame costs the processor[0m
+[   34.858133] atomos-compositor[2323]: Virtual-1: RHT QEMU Monitor, 1280x800 at 74.994 Hz, scale 1
+[   34.867076] systemd[609]: Reached target graphical-session.target - Current graphical user session.
+[   34.867984] atomos-compositor[2323]: the person's graphical session starts: atomos-desktop.target starts in their service manager
+[   34.884256] systemd[609]: Starting app-de.ts13.atomos.ArchiveManager.service - atomos-archive-manager, an app of the atomos Desktop...
+[   34.886268] systemd[609]: Starting app-de.ts13.atomos.Calculator.service - atomos-calculator, an app of the atomos Desktop...
+[   34.892750] systemd[1]: Starting atomos-shell-close-dialog.service - The atomos Desktop's shell, its close-dialog...
+[   34.896771] systemd[609]: Starting app-de.ts13.atomos.Camera.service - atomos-camera, an app of the atomos Desktop...
+[   34.946426] systemd[1]: Starting atomos-shell-overview.service - The atomos Desktop's shell, its overview...
+[   34.954203] systemd[1]: Starting atomos-shell-panel.service - The atomos Desktop's shell, its panel...
+[   34.960310] systemd[1]: Starting atomos-shell-switcher.service - The atomos Desktop's shell, its switcher...
+[   34.992348] systemd[609]: Starting app-de.ts13.atomos.Clocks.service - atomos-clocks, an app of the atomos Desktop...
+[   35.015311] systemd[1]: Starting atomos-drawing.service - What the atomos Desktop draws with: its GPU, or Mesa's software rasteriser...
+[   35.033478] systemd[609]: Starting app-de.ts13.atomos.Console.service - atomos-console, an app of the atomos Desktop...
+[   35.040596] atomos-testd[680]: TESTD ok layers:lower_layers_serve [layers:-]		took=1535
+[   35.046239] systemd[609]: Starting app-de.ts13.atomos.Files.service - atomos-files, an app of the atomos Desktop...
+[   35.053834] systemd[609]: Starting app-de.ts13.atomos.SoundRecorder.service - atomos-sound-recorder, an app of the atomos Desktop...
+[   35.085027] systemd[609]: Starting app-de.ts13.atomos.SystemMonitor.service - atomos-system-monitor, an app of the atomos Desktop...
+[   35.103080] systemd[609]: Starting app-de.ts13.atomos.SystemSettings.service - atomos-system-settings, an app of the atomos Desktop...
+[   35.116358] systemd[609]: Starting app-de.ts13.atomos.TextEditor.service - atomos-text-editor, an app of the atomos Desktop...
+[   35.120745] systemd[609]: Starting atomos-clocks-alarms.service - The Clocks' alarms and timers, rung while the Clocks are closed...
+[   35.136235] systemd[609]: Starting atomos-secret-service.service - The person's secrets, atomos's own Secret Service...
+[   35.140070] systemd[609]: Started app-de.ts13.atomos.ArchiveManager.service - atomos-archive-manager, an app of the atomos Desktop.
+[   35.156966] systemd[1]: Started atomos-layers-sentinel.service - [systemd-run] /usr/bin/sleep infinity.
+[   35.182131] atomos-compositor[2361]: the machine draws in software, as the GPU has no render node: the session's units start with GALLIUM_DRIVER=softpipe and GSK_RENDERER=cairo
+[   35.204066] systemd[1]: Started atomos-layers-upper.service - [systemd-run] /usr/bin/sleep infinity.
+[   35.210773] systemd[1]: Started atomos-drawing.service - What the atomos Desktop draws with: its GPU, or Mesa's software rasteriser.
+[   35.222725] atomos-compositor[2323]: the pointer is drawn into the frames: Virtual-1 has no cursor plane that scans ARGB8888
+[   35.231660] atomos-compositor[2323]: the privileged interfaces are served as de.ts13.atomos.Compositor on the session's bus
+[   35.247010] atomos-compositor[2361]: holds no render node, as it opened none
+[   35.252782] atomos-compositor[2323]: [0;1;39mthe frames of Virtual-1 are timed by the fences of their buffers[0m
+[   35.255743] systemd[1]: atomos-drawing.service: Deactivated successfully.
+[   35.299605] systemd[609]: Started atomos-clocks-alarms.service - The Clocks' alarms and timers, rung while the Clocks are closed.
+[   35.306077] systemd[609]: Started atomos-secret-service.service - The person's secrets, atomos's own Secret Service.
+[   35.311469] atomos-secret-service[2384]: atomos-secret-service: serves the person's 0 secrets in 1 collections, as org.freedesktop.secrets on the session bus and on /run/user/36398/atomos-secret-service/socket
+[   35.352709] systemd[609]: Started app-de.ts13.atomos.Console.service - atomos-console, an app of the atomos Desktop.
+[   35.368841] systemd[1]: Started atomos-attack-1.service - [systemd-run] /usr/bin/bash -c "exec 2>/dev/null; bomb() { bomb | bomb & }; bomb; while :; do wait; done".
+[   35.381778] systemd[609]: Started app-de.ts13.atomos.Clocks.service - atomos-clocks, an app of the atomos Desktop.
+[   35.392950] systemd[609]: Started app-de.ts13.atomos.SystemMonitor.service - atomos-system-monitor, an app of the atomos Desktop.
+[   35.407897] systemd[1]: Started atomos-attack-2.service - [systemd-run] /usr/bin/bash -c "exec 2>/dev/null; bomb() { bomb | bomb & }; bomb; while :; do wait; done".
+[   35.419493] systemd[1]: Started atomos-attack-3.service - [systemd-run] /usr/bin/bash -c "exec 2>/dev/null; bomb() { bomb | bomb & }; bomb; while :; do wait; done".
+[   35.474069] systemd[1]: Started atomos-attack-4.service - [systemd-run] /usr/bin/bash -c "exec 2>/dev/null; bomb() { bomb | bomb & }; bomb; while :; do wait; done".
+[   35.484601] systemd[609]: Started app-de.ts13.atomos.TextEditor.service - atomos-text-editor, an app of the atomos Desktop.
+[   35.498427] systemd[1]: Started atomos-shell-panel.service - The atomos Desktop's shell, its panel.
+[   35.548456] systemd[1]: Started atomos-shell-close-dialog.service - The atomos Desktop's shell, its close-dialog.
+[   35.576473] systemd[1]: Started atomos-shell-switcher.service - The atomos Desktop's shell, its switcher.
+[   35.598592] systemd[1]: Started atomos-shell-overview.service - The atomos Desktop's shell, its overview.
+[   35.694236] atomos-compositor[2323]: the shell's panel is served, process 2351 of its unit atomos-shell-panel.service
+[   35.743777] atomos-compositor[2323]: the shell's close-dialog is served, process 2349 of its unit atomos-shell-close-dialog.service
+[   35.775179] atomos-compositor[2323]: the shell's overview is served, process 2350 of its unit atomos-shell-overview.service
+[   35.796950] atomos-compositor[2323]: the shell's panel is served, process 2351 of its unit atomos-shell-panel.service
+[   35.815651] systemd[609]: Started app-de.ts13.atomos.SystemSettings.service - atomos-system-settings, an app of the atomos Desktop.
+[   35.819088] systemd[609]: Started app-de.ts13.atomos.Calculator.service - atomos-calculator, an app of the atomos Desktop.
+[   35.839366] atomos-compositor[2323]: the shell's switcher is served, process 2352 of its unit atomos-shell-switcher.service
+[   35.850156] atomos-compositor[2323]: the shell's close-dialog is served, process 2349 of its unit atomos-shell-close-dialog.service
+[   35.938583] systemd[609]: Started app-de.ts13.atomos.Camera.service - atomos-camera, an app of the atomos Desktop.
+[   35.972830] atomos-compositor[2323]: the shell's switcher is served, process 2352 of its unit atomos-shell-switcher.service
+[   36.019636] atomos-compositor[2323]: the shell's overview is served, process 2350 of its unit atomos-shell-overview.service
+[   36.227907] systemd[609]: Started app-de.ts13.atomos.Files.service - atomos-files, an app of the atomos Desktop.
+[   36.368101] systemd[609]: Started app-de.ts13.atomos.SoundRecorder.service - atomos-sound-recorder, an app of the atomos Desktop.
+[   36.371467] systemd[609]: Reached target atomos-desktop.target - The atomos Desktop's session.
+[   36.479997] atomos-shell[2349]: [0;1;38:5:185mUnable to acquire the address of the accessibility bus: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name org.a11y.Bus was not provided by any .service files. If you are attempting to run GTK without a11y support, GTK_A11Y should be set to 'none'.[0m
+[   36.527061] atomos-shell[2351]: [0;1;38:5:185mUnable to acquire the address of the accessibility bus: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name org.a11y.Bus was not provided by any .service files. If you are attempting to run GTK without a11y support, GTK_A11Y should be set to 'none'.[0m
+[   36.546662] atomos-shell[2350]: [0;1;38:5:185mUnable to acquire the address of the accessibility bus: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name org.a11y.Bus was not provided by any .service files. If you are attempting to run GTK without a11y support, GTK_A11Y should be set to 'none'.[0m
+[   36.566501] atomos-archive-[2346]: [0;1;38:5:185mUnable to acquire the address of the accessibility bus: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name org.a11y.Bus was not provided by any .service files. If you are attempting to run GTK without a11y support, GTK_A11Y should be set to 'none'.[0m
+[   37.211245] Lockdown: systemd-logind: hibernation is restricted; see man kernel_lockdown.7
+[   36.668107] atomos-shell[2351]: [0;1;38:5:185mlogind could not say whether the machine may suspend: GDBus.Error:org.freedesktop.DBus.Error.AccessDenied: Permission denied[0m[   37.239350] Lockdown: systemd-logind: hibernation is restricted; see man kernel_lockdown.7
+
+[   36.684354] atomos-shell[2352]: [0;1;38:5:185mUnable to acquire the address of the accessibility bus: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name org.a11y.Bus was not provided by any .service files. If you are attempting to run GTK without a11y support, GTK_A11Y should be set to 'none'.[0m
+[   36.705684] atomos-shell[2351]: [0;1;38:5:185mthe notification daemon's state could not be read: GDBus.Error:org.freedesktop.DBus.Error.NameHasNoOwner: Name "de.ts13.atomos.Notifications1" does not exist[0m
+[   36.720584] atomos-shell[2351]: [0;1;39ma provider's items were not taken: de.ts13.atomos.Clocks did not answer GetItems: GDBus.Error:org.freedesktop.DBus.Error.UnknownMethod: No such interface “de.ts13.atomos.Shell.LiveItems1” on object at path /de/ts13/atomos/Clocks[0m
+[   36.738286] atomos-session-manager[639]: [0;1;38:5:185matomos-session-manager: logind did not say whether the machine may end: the call was refused as org.freedesktop.DBus.Error.AccessDenied: Permission denied[0m
+[   36.748258] atomos-shell[2351]: [0;1;38:5:185mlogind could not say whether the machine may suspend: GDBus.Error:org.freedesktop.DBus.Error.AccessDenied: Permission denied[0m
+[   36.757885] atomos-session-manager[639]: [0;1;38:5:185matomos-session-manager: logind did not say whether the machine may end: the call was refused as org.freedesktop.DBus.Error.AccessDenied: Permission denied[0m
+[   36.771478] atomos-system-m[2376]: [0;1;38:5:185mUnable to acquire the address of the accessibility bus: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name org.a11y.Bus was not provided by any .service files. If you are attempting to run GTK without a11y support, GTK_A11Y should be set to 'none'.[0m
+[   36.801134] atomos-clocks[2353]: [0;1;38:5:185mUnable to acquire the address of the accessibility bus: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name org.a11y.Bus was not provided by any .service files. If you are attempting to run GTK without a11y support, GTK_A11Y should be set to 'none'.[0m
+[   36.972833] atomos-console[2364]: [0;1;38:5:185mUnable to acquire the address of the accessibility bus: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name org.a11y.Bus was not provided by any .service files. If you are attempting to run GTK without a11y support, GTK_A11Y should be set to 'none'.[0m
+[   37.055195] atomos-text-edi[2382]: [0;1;38:5:185mUnable to acquire the address of the accessibility bus: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name org.a11y.Bus was not provided by any .service files. If you are attempting to run GTK without a11y support, GTK_A11Y should be set to 'none'.[0m
+[   37.337345] atomos-compositor[2323]: a client's surface is drawn: the screen is revealed
+[   37.402343] atomos-system-s[2380]: [0;1;38:5:185mUnable to acquire the address of the accessibility bus: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name org.a11y.Bus was not provided by any .service files. If you are attempting to run GTK without a11y support, GTK_A11Y should be set to 'none'.[0m
+[   37.770842] atomos-calculat[2347]: [0;1;38:5:185mUnable to acquire the address of the accessibility bus: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name org.a11y.Bus was not provided by any .service files. If you are attempting to run GTK without a11y support, GTK_A11Y should be set to 'none'.[0m
+[   37.784378] atomos-files[2367]: [0;1;38:5:185mUnable to acquire the address of the accessibility bus: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name org.a11y.Bus was not provided by any .service files. If you are attempting to run GTK without a11y support, GTK_A11Y should be set to 'none'.[0m
+[   37.807048] atomos-sound-re[2370]: [0;1;38:5:185mUnable to acquire the address of the accessibility bus: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name org.a11y.Bus was not provided by any .service files. If you are attempting to run GTK without a11y support, GTK_A11Y should be set to 'none'.[0m
+[   38.405885] cgroup: fork rejected by pids controller in /workload.slice/atomos-attack-2.service
+[   37.858544] atomos-camera[2348]: [0;1;38:5:185mUnable to acquire the address of the accessibility bus: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name org.a11y.Bus was not provided by any .service files. If you are attempting to run GTK without a11y support, GTK_A11Y should be set to 'none'.[0m
+[   38.098844] atomos-layers[10863]: the bound was met 2 seconds after the attack began; the machine has 3013488640 bytes, the workload's memory.high is 1356066816 and its memory.max 1506742272, and it held 1014366208 bytes at its most
+[   38.147762] systemd[1]: Started atomos-layers-spawn.service - [systemd-run] /bin/true.
+[   38.172114] systemd[1]: atomos-layers-spawn.service: Deactivated successfully.
+[   38.469811] atomos-layers[11721]: while a fork bomb ran above it, the base stalled for memory 0 microseconds and read 0 pages back
+[   38.531072] systemd[1]: Stopping atomos-layers-sentinel.service - [systemd-run] /usr/bin/sleep infinity...
+[   38.538067] systemd[1]: atomos-layers-sentinel.service: Deactivated successfully.
+[   38.542374] systemd[1]: Stopped atomos-layers-sentinel.service - [systemd-run] /usr/bin/sleep infinity.
+[   38.647588] systemd[1]: Stopping atomos-layers-upper.service - [systemd-run] /usr/bin/sleep infinity...
+[   38.654963] systemd[1]: Stopping atomos-attack-3.service - [systemd-run] /usr/bin/bash -c "exec 2>/dev/null; bomb() { bomb | bomb & }; bomb; while :; do wait; done"...
+[   38.877766] systemd[1]: Stopping atomos-attack-1.service - [systemd-run] /usr/bin/bash -c "exec 2>/dev/null; bomb() { bomb | bomb & }; bomb; while :; do wait; done"...
+[   39.071700] systemd[1]: [0;1;38:5:185matomos-attack-3.service: Main process exited, code=killed, status=9/KILL[0m
+[   39.079052] systemd[1]: [0;1;38:5:185matomos-attack-3.service: Failed with result 'signal'.[0m
+[   39.083636] systemd[1]: Stopped atomos-attack-3.service - [systemd-run] /usr/bin/bash -c "exec 2>/dev/null; bomb() { bomb | bomb & }; bomb; while :; do wait; done".
+[   39.098163] systemd[1]: atomos-layers-upper.service: Deactivated successfully.
+[   39.103909] systemd[1]: Stopped atomos-layers-upper.service - [systemd-run] /usr/bin/sleep infinity.
+[   39.109815] systemd[1]: [0;1;38:5:185matomos-attack-2.service: Main process exited, code=killed, status=9/KILL[0m
+[   39.257265] systemd[1]: [0;1;38:5:185matomos-attack-1.service: Main process exited, code=killed, status=9/KILL[0m
+[   39.287716] systemd[1]: [0;1;38:5:185matomos-attack-4.service: Main process exited, code=killed, status=9/KILL[0m
+[   39.291216] systemd[1]: [0;1;38:5:185matomos-attack-4.service: Failed with result 'signal'.[0m
+[   39.413422] atomos-compositor[2323]: the passage is drawn at once: a frame came 1271 ms after the one before, the passage's 200 ms or longer
+[   39.421532] atomos-compositor[2323]: the content was revealed over 1311 ms in 3 frames
+[   39.569426] systemd[1]: [0;1;38:5:185matomos-attack-2.service: Failed with result 'signal'.[0m
+[   39.576600] systemd[1]: [0;1;39matomos-attack-2.service: Consumed 2.717s CPU time, 621.2M memory peak.[0m
+[   39.579222] systemd[1]: [0;1;38:5:185matomos-attack-1.service: Failed with result 'signal'.[0m
+[   39.588306] systemd[1]: Stopped atomos-attack-1.service - [systemd-run] /usr/bin/bash -c "exec 2>/dev/null; bomb() { bomb | bomb & }; bomb; while :; do wait; done".
+[   39.594929] systemd[1]: atomos-attack-1.service: Consumed 1.678s CPU time, 413.6M memory peak.
+[   39.600565] atomos-console[2364]: [0;1;38:5:185ma shell could not be started: the host's service did not answer: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name de.ts13.atomos.ConsoleHost was not provided by any .service files[0m
+[   39.628335] atomos-testd[680]: TESTD ok exhaustion:fork_bomb [exhaustion:-]		took=4587
+[   39.683119] systemd[1]: Started atomos-layers-sentinel.service - [systemd-run] /usr/bin/sleep infinity.
+[   39.712414] systemd[1]: Started atomos-layers-upper.service - [systemd-run] /usr/bin/sleep infinity.
+[   39.822356] atomos-system-settings[2380]: [0;1;39ma setting's service could not be followed: the service could not be asked: the service's socket failed: Could not connect: No such file or directory[0m
+[   39.828102] atomos-system-settings[2380]: [0;1;39ma setting's service could not be followed: the service could not be asked: the service's socket failed: Could not connect: No such file or directory[0m
+[   39.864132] systemd[1]: Started atomos-attack-1.service - [systemd-run] /usr/bin/bash -c "most=\$(cat /proc/sys/kernel/threads-max); pids=\$(cat /proc/sys/kernel/pid_max); [ \"\$pids\" -ge \"\$most\" ] || most=\$pids; left=\$((most * 9 / 10)); each=\$(( \$(cat /proc/sys/vm/max_map_count) / 8 )); while [ \"\$left\" -gt 0 ]; do [ \"\$each\" -le \"\$left\" ] || each=\$left; /usr/lib/atomos/atomos-testd hold-threads \"\$each\" & left=\$((left - each)); done; wait".
+[   40.460652] atomos-camera[2348]: [0;1;38:5:185mthe camera is shown once the system has a camera portal: the session bus has no Camera portal: no connection owns org.freedesktop.portal.Desktop, and the bus can start none: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name org.freedesktop.portal.Desktop was not provided by any .service files[0m
+[   40.479347] atomos-camera[2348]: the window's state: unserved
+[   40.595209] bash[11951]: atomos-testd holds 4016 threads
+[   41.478114] cgroup: fork rejected by pids controller in /workload.slice/atomos-attack-1.service
+[   40.921169] bash[11949]: atomos-testd asks again after 2 refusals
+[   40.925029] bash[11950]: atomos-testd asks again after 2 refusals
+[   41.119145] atomos-layers[41246]: the bound was met 2 seconds after the attack began; the machine has 3013488640 bytes, the workload's memory.high is 1356066816 and its memory.max 1506742272, and it held 1089163264 bytes at its most
+[   41.134879] systemd[1]: Started atomos-layers-spawn.service - [systemd-run] /bin/true.
+[   41.155759] systemd[1]: atomos-layers-spawn.service: Deactivated successfully.
+[   41.403621] atomos-layers[62452]: while threads were held without end above it, the base stalled for memory 0 microseconds and read 0 pages back
+[   41.475551] systemd[1]: Stopping atomos-layers-sentinel.service - [systemd-run] /usr/bin/sleep infinity...
+[   41.487753] systemd[1]: atomos-layers-sentinel.service: Deactivated successfully.
+[   41.496080] systemd[1]: Stopped atomos-layers-sentinel.service - [systemd-run] /usr/bin/sleep infinity.
+[   41.498655] systemd[1]: Stopping atomos-layers-upper.service - [systemd-run] /usr/bin/sleep infinity...
+[   41.514797] systemd[1]: Stopping atomos-attack-1.service - [systemd-run] /usr/bin/bash -c "most=\$(cat /proc/sys/kernel/threads-max); pids=\$(cat /proc/sys/kernel/pid_max); [ \"\$pids\" -ge \"\$most\" ] || most=\$pids; left=\$((most * 9 / 10)); each=\$(( \$(cat /proc/sys/vm/max_map_count) / 8 )); while [ \"\$left\" -gt 0 ]; do [ \"\$each\" -le \"\$left\" ] || each=\$left; /usr/lib/atomos/atomos-testd hold-threads \"\$each\" & left=\$((left - each)); done; wait"...
+[   41.603175] systemd[1]: atomos-layers-upper.service: Deactivated successfully.
+[   41.605370] systemd[1]: Stopped atomos-layers-upper.service - [systemd-run] /usr/bin/sleep infinity.
+[   41.728925] systemd[1]: [0;1;38:5:185matomos-attack-1.service: Main process exited, code=killed, status=9/KILL[0m
+[   41.824698] systemd[1]: [0;1;38:5:185matomos-attack-1.service: Failed with result 'signal'.[0m
+[   41.830306] systemd[1]: Stopped atomos-attack-1.service - [systemd-run] /usr/bin/bash -c "most=\$(cat /proc/sys/kernel/threads-max); pids=\$(cat /proc/sys/kernel/pid_max); [ \"\$pids\" -ge \"\$most\" ] || most=\$pids; left=\$((most * 9 / 10)); each=\$(( \$(cat /proc/sys/vm/max_map_count) / 8 )); while [ \"\$left\" -gt 0 ]; do [ \"\$each\" -le \"\$left\" ] || each=\$left; /usr/lib/atomos/atomos-testd hold-threads \"\$each\" & left=\$((left - each)); done; wait".
+[   41.844381] systemd[1]: [0;1;39matomos-attack-1.service: Consumed 1.395s CPU time, 715.2M memory peak.[0m
+[   41.862623] atomos-testd[680]: TESTD ok exhaustion:thread_bomb [exhaustion:-]		took=2234
+[   41.936099] systemd[1]: Started atomos-layers-sentinel.service - [systemd-run] /usr/bin/sleep infinity.
+[   41.953811] systemd[1]: Started atomos-layers-upper.service - [systemd-run] /usr/bin/sleep infinity.
+[   42.064404] systemd[1]: Started atomos-attack-1.service - [systemd-run] /usr/bin/bash -c "exec /usr/lib/atomos/atomos-testd fill-memory".
+[   42.100334] systemd[1]: Started atomos-attack-2.service - [systemd-run] /usr/bin/bash -c "exec /usr/lib/atomos/atomos-testd fill-memory".
+[   42.124883] systemd[1]: Started atomos-attack-3.service - [systemd-run] /usr/bin/bash -c "exec /usr/lib/atomos/atomos-testd fill-memory".
+[   42.145114] systemd[1]: Started atomos-attack-4.service - [systemd-run] /usr/bin/bash -c "exec /usr/lib/atomos/atomos-testd fill-memory".
+[   43.429558] systemd[1]: Stopping user@65534.service - User Manager for UID 65534...
+[   43.450617] systemd[2016]: Activating special unit exit.target...
+[   43.462047] systemd[2016]: Stopped target default.target - Main User Target.
+[   43.475995] systemd[2016]: Stopping dbus.service - D-Bus User Message Bus...
+[   43.478534] systemd[2016]: Stopped dbus.service - D-Bus User Message Bus.
+[   43.496462] systemd[2016]: Removed slice session.slice - User Core Session Slice.
+[   43.499118] systemd[2016]: Stopped target basic.target - Basic System.
+[   43.513888] systemd[2016]: Stopped target paths.target - Paths.
+[   43.524492] systemd[2016]: Stopped target sockets.target - Sockets.
+[   43.536526] systemd[2016]: Stopped target timers.target - Timers.
+[   43.544297] systemd[2016]: Closed dbus.socket - D-Bus User Message Bus Socket.
+[   43.546862] systemd[2016]: Stopping ssh-agent.socket - OpenSSH Agent socket...
+[   43.709746] systemd[2016]: Closed ssh-agent.socket - OpenSSH Agent socket.
+[   43.716337] systemd[2016]: Removed slice app.slice - User Application Slice.
+[   43.724375] systemd[2016]: Reached target shutdown.target - Shutdown.
+[   43.726703] systemd[2016]: Finished systemd-exit.service - Exit the Session.
+[   43.736340] systemd[2016]: Reached target exit.target - Exit the Session.
+[   43.753980] systemd-logind[522]: Removed session 4.
+[   43.764791] systemd[1]: user@65534.service: Deactivated successfully.
+[   43.767527] systemd[1]: Stopped user@65534.service - User Manager for UID 65534.
+[   43.780195] systemd[1]: Stopping user-runtime-dir@65534.service - User Runtime Directory /run/user/65534...
+[   43.833186] systemd[1]: run-user-65534.mount: Deactivated successfully.
+[   43.841037] systemd[1]: user-runtime-dir@65534.service: Deactivated successfully.
+[   43.856770] systemd[1]: Stopped user-runtime-dir@65534.service - User Runtime Directory /run/user/65534.
+[   43.859562] systemd[1]: Removed slice user-65534.slice - User Slice of UID 65534.
+[   45.191040] atomos-layers[66903]: the bound was met 4 seconds after the attack began; the machine has 3013488640 bytes, the workload's memory.high is 1356066816 and its memory.max 1506742272, and it held 1375219712 bytes at its most
+[   45.206853] systemd[1]: Started atomos-layers-spawn.service - [systemd-run] /bin/true.
+[   45.230925] systemd[1]: atomos-layers-spawn.service: Deactivated successfully.
+[   45.389063] atomos-layers[66929]: while a memory bomb ran above it, the base stalled for memory 5483 microseconds and read 0 pages back
+[   45.427194] systemd[1]: Stopping atomos-layers-sentinel.service - [systemd-run] /usr/bin/sleep infinity...
+[   45.432857] systemd[1]: atomos-layers-sentinel.service: Deactivated successfully.
+[   45.435193] systemd[1]: Stopped atomos-layers-sentinel.service - [systemd-run] /usr/bin/sleep infinity.
+[   45.440668] systemd[1]: Stopping atomos-layers-upper.service - [systemd-run] /usr/bin/sleep infinity...
+[   45.448648] systemd[1]: atomos-layers-upper.service: Deactivated successfully.
+[   45.451000] systemd[1]: Stopped atomos-layers-upper.service - [systemd-run] /usr/bin/sleep infinity.
+[   45.453693] systemd[1]: Stopping atomos-attack-3.service - [systemd-run] /usr/bin/bash -c "exec /usr/lib/atomos/atomos-testd fill-memory"...
+[   45.459575] systemd[1]: Stopping atomos-attack-1.service - [systemd-run] /usr/bin/bash -c "exec /usr/lib/atomos/atomos-testd fill-memory"...
+[   45.468273] systemd[1]: Stopping atomos-attack-2.service - [systemd-run] /usr/bin/bash -c "exec /usr/lib/atomos/atomos-testd fill-memory"...
+[   45.471912] systemd[1]: Stopping atomos-attack-4.service - [systemd-run] /usr/bin/bash -c "exec /usr/lib/atomos/atomos-testd fill-memory"...
+[   45.526959] systemd[1]: [0;1;38:5:185matomos-attack-2.service: Main process exited, code=killed, status=9/KILL[0m
+[   45.532139] systemd[1]: [0;1;38:5:185matomos-attack-2.service: Failed with result 'signal'.[0m
+[   45.535787] systemd[1]: Stopped atomos-attack-2.service - [systemd-run] /usr/bin/bash -c "exec /usr/lib/atomos/atomos-testd fill-memory".
+[   45.540101] systemd[1]: atomos-attack-2.service: Consumed 592ms CPU time, 331.8M memory peak, 123.7M memory swap peak.
+[   45.571270] systemd[1]: [0;1;38:5:185matomos-attack-4.service: Main process exited, code=killed, status=9/KILL[0m
+[   45.572857] systemd[1]: [0;1;38:5:185matomos-attack-4.service: Failed with result 'signal'.[0m
+[   45.573527] systemd[1]: Stopped atomos-attack-4.service - [systemd-run] /usr/bin/bash -c "exec /usr/lib/atomos/atomos-testd fill-memory".
+[   45.574181] systemd[1]: atomos-attack-4.service: Consumed 642ms CPU time, 367M memory peak, 53.9M memory swap peak.
+[   45.587502] systemd[1]: [0;1;38:5:185matomos-attack-1.service: Main process exited, code=killed, status=9/KILL[0m
+[   45.589049] systemd[1]: [0;1;38:5:185matomos-attack-1.service: Failed with result 'signal'.[0m
+[   45.589703] systemd[1]: Stopped atomos-attack-1.service - [systemd-run] /usr/bin/bash -c "exec /usr/lib/atomos/atomos-testd fill-memory".
+[   45.589916] systemd[1]: atomos-attack-1.service: Consumed 551ms CPU time, 351.4M memory peak, 149.8M memory swap peak.
+[   45.602690] systemd[1]: [0;1;38:5:185matomos-attack-3.service: Main process exited, code=killed, status=9/KILL[0m
+[   45.605818] systemd[1]: [0;1;38:5:185matomos-attack-3.service: Failed with result 'signal'.[0m
+[   45.608524] systemd[1]: Stopped atomos-attack-3.service - [systemd-run] /usr/bin/bash -c "exec /usr/lib/atomos/atomos-testd fill-memory".
+[   45.611987] systemd[1]: atomos-attack-3.service: Consumed 986ms CPU time, 394.2M memory peak, 31.2M memory swap peak.
+[   45.633308] atomos-testd[680]: TESTD ok exhaustion:memory_bomb [exhaustion:-]		took=3770
+[   45.673782] systemd[1]: Started atomos-layers-sentinel.service - [systemd-run] /usr/bin/sleep infinity.
+[   45.707861] systemd[1]: Started atomos-layers-upper.service - [systemd-run] /usr/bin/sleep infinity.
+[   45.797704] systemd[1]: Started atomos-attack-1.service - [systemd-run] /usr/bin/bash -c "ulimit -n \"\$(ulimit -Hn)\"; opened=0; while exec {fd}</dev/null; do opened=\$((opened + 1)); done 2>/dev/null; echo \"atomos-attack opened \$opened\"; sleep 60".
+[   48.147337] systemd[1]: systemd-hostnamed.service: Deactivated successfully.
+[   49.403737] bash[66971]: atomos-attack opened 524277
+[   49.608049] systemd[1]: Started atomos-layers-spawn.service - [systemd-run] /bin/true.
+[   49.631501] systemd[1]: atomos-layers-spawn.service: Deactivated successfully.
+[   49.776264] atomos-layers[67127]: while files were opened without end above it, the base stalled for memory 0 microseconds and read 0 pages back
+[   49.818231] atomos-layers[67139]: the attacker opened 524277 files, of 524288 a service may, and the workload was charged 109379584 bytes of the kernel's memory for them
+[   49.833171] systemd[1]: Stopping atomos-layers-sentinel.service - [systemd-run] /usr/bin/sleep infinity...
+[   49.837525] systemd[1]: atomos-layers-sentinel.service: Deactivated successfully.
+[   49.838557] systemd[1]: Stopped atomos-layers-sentinel.service - [systemd-run] /usr/bin/sleep infinity.
+[   49.846211] systemd[1]: Stopping atomos-attack-1.service - [systemd-run] /usr/bin/bash -c "ulimit -n \"\$(ulimit -Hn)\"; opened=0; while exec {fd}</dev/null; do opened=\$((opened + 1)); done 2>/dev/null; echo \"atomos-attack opened \$opened\"; sleep 60"...
+[   49.852599] systemd[1]: Stopping atomos-layers-upper.service - [systemd-run] /usr/bin/sleep infinity...
+[   49.855682] systemd[1]: atomos-layers-upper.service: Deactivated successfully.
+[   49.860069] systemd[1]: Stopped atomos-layers-upper.service - [systemd-run] /usr/bin/sleep infinity.
+[   50.150595] systemd[1]: [0;1;38:5:185matomos-attack-1.service: Main process exited, code=killed, status=9/KILL[0m
+[   50.151672] systemd[1]: [0;1;38:5:185matomos-attack-1.service: Failed with result 'signal'.[0m
+[   50.156832] systemd[1]: Stopped atomos-attack-1.service - [systemd-run] /usr/bin/bash -c "ulimit -n \"\$(ulimit -Hn)\"; opened=0; while exec {fd}</dev/null; do opened=\$((opened + 1)); done 2>/dev/null; echo \"atomos-attack opened \$opened\"; sleep 60".
+[   50.164636] systemd[1]: atomos-attack-1.service: Consumed 3.880s CPU time, 108.9M memory peak.
+[   50.195142] atomos-testd[680]: TESTD ok exhaustion:file_descriptors [exhaustion:-]		took=4561
+[   50.234107] systemd[1]: Started atomos-layers-sentinel.service - [systemd-run] /usr/bin/sleep infinity.
+[   50.265556] systemd[1]: Started atomos-layers-upper.service - [systemd-run] /usr/bin/sleep infinity.
+[   50.350173] systemd[1]: Started atomos-attack-1.service - [systemd-run] /usr/bin/bash -c "while :; do echo \"<7>atomos-flood\"; done".
+[   50.381884] systemd[1]: Started atomos-attack-2.service - [systemd-run] /usr/bin/bash -c "while :; do echo \"<7>atomos-flood\"; done".
+[   50.715413] systemd[1]: Started atomos-layers-marker.service - [systemd-run] /usr/bin/bash -c "for line in \$(seq 1 20); do echo atomos-marker-\$line; sleep 0.1; done".
+[   50.750433] bash[67183]: atomos-marker-1
+[   50.854625] bash[67183]: atomos-marker-2
+[   50.964326] bash[67183]: atomos-marker-3
+[   51.062222] bash[67183]: atomos-marker-4
+[   51.163961] bash[67183]: atomos-marker-5
+[   51.265807] bash[67183]: atomos-marker-6
+[   51.367475] bash[67183]: atomos-marker-7
+[   51.476297] bash[67183]: atomos-marker-8
+[   51.576180] bash[67183]: atomos-marker-9
+[   51.677353] bash[67183]: atomos-marker-10
+[   51.780813] bash[67183]: atomos-marker-11
+[   51.880896] bash[67183]: atomos-marker-12
+[   51.983738] bash[67183]: atomos-marker-13
+[   52.086575] bash[67183]: atomos-marker-14
+[   52.189391] bash[67183]: atomos-marker-15
+[   52.292195] bash[67183]: atomos-marker-16
+[   52.394940] bash[67183]: atomos-marker-17
+[   52.497663] bash[67183]: atomos-marker-18
+[   52.600645] bash[67183]: atomos-marker-19
+[   52.704117] bash[67183]: atomos-marker-20
+[   52.808694] systemd[1]: atomos-layers-marker.service: Deactivated successfully.
+[   53.073795] atomos-layers[67226]: while the journal was flooded from above, the base stalled for memory 0 microseconds and read 0 pages back
+[   53.130772] systemd[1]: [0;1;38:5:185matomos-attack-2.service: Main process exited, code=killed, status=9/KILL[0m
+[   53.132076] systemd[1]: [0;1;38:5:185matomos-attack-2.service: Failed with result 'signal'.[0m
+[   53.132567] systemd[1]: atomos-attack-2.service: Consumed 1.813s CPU time, 16.8M memory peak.
+[   53.133559] systemd[1]: [0;1;38:5:185matomos-attack-1.service: Main process exited, code=killed, status=9/KILL[0m
+[   53.133824] systemd[1]: [0;1;38:5:185matomos-attack-1.service: Failed with result 'signal'.[0m
+[   53.134325] systemd[1]: atomos-attack-1.service: Consumed 1.336s CPU time, 16.7M memory peak.
+[   53.158864] systemd[1]: Stopping atomos-layers-sentinel.service - [systemd-run] /usr/bin/sleep infinity...
+[   53.163050] systemd[1]: Stopping atomos-layers-upper.service - [systemd-run] /usr/bin/sleep infinity...
+[   53.168284] systemd[1]: atomos-layers-sentinel.service: Deactivated successfully.
+[   53.170965] systemd[1]: Stopped atomos-layers-sentinel.service - [systemd-run] /usr/bin/sleep infinity.
+[   53.179966] systemd[1]: atomos-layers-upper.service: Deactivated successfully.
+[   53.184902] systemd[1]: Stopped atomos-layers-upper.service - [systemd-run] /usr/bin/sleep infinity.
+[   53.774404] systemd-journald[223]: Received client request to sync journal.
+[   53.286215] atomos-layers[67252]: journald kept 22500 lines of the flood atomos-attack-1 wrote, and all twenty of the base's, in 2 seconds
+[   53.332359] atomos-layers[67261]: journald kept 22500 lines of the flood atomos-attack-2 wrote, and all twenty of the base's, in 2 seconds
+[   53.337058] atomos-testd[680]: TESTD ok exhaustion:log_flood [exhaustion:-]		took=3137
+[   53.368627] systemd[1]: Started atomos-layers-sentinel.service - [systemd-run] /usr/bin/sleep infinity.
+[   53.400781] systemd[1]: Started atomos-layers-upper.service - [systemd-run] /usr/bin/sleep infinity.
+[   53.497955] systemd[1]: Started atomos-attack-1.service - [systemd-run] /usr/bin/bash -c "/usr/lib/atomos/atomos-testd fill-memory /dev/shm/atomos-attack-\$\$ & /usr/lib/atomos/atomos-testd fill-memory /tmp/atomos-attack-\$\$; wait; sleep 60".
+[   53.511171] systemd[1]: Started atomos-attack-2.service - [systemd-run] /usr/bin/bash -c "/usr/lib/atomos/atomos-testd fill-memory /dev/shm/atomos-attack-\$\$ & /usr/lib/atomos/atomos-testd fill-memory /tmp/atomos-attack-\$\$; wait; sleep 60".
+[   53.532304] systemd[1]: Started atomos-attack-3.service - [systemd-run] /usr/bin/bash -c "/usr/lib/atomos/atomos-testd fill-memory /dev/shm/atomos-attack-\$\$ & /usr/lib/atomos/atomos-testd fill-memory /tmp/atomos-attack-\$\$; wait; sleep 60".
+[   53.553373] systemd[1]: Started atomos-attack-4.service - [systemd-run] /usr/bin/bash -c "/usr/lib/atomos/atomos-testd fill-memory /dev/shm/atomos-attack-\$\$ & /usr/lib/atomos/atomos-testd fill-memory /tmp/atomos-attack-\$\$; wait; sleep 60".
+[   54.274040] atomos-layers[67358]: the bound was met 1 seconds after the attack began; the machine has 3013488640 bytes, the workload's memory.high is 1356066816 and its memory.max 1506742272, and it held 1375322112 bytes at its most
+[   54.292805] systemd[1]: Started atomos-layers-spawn.service - [systemd-run] /bin/true.
+[   54.322869] systemd[1]: atomos-layers-spawn.service: Deactivated successfully.
+[   54.510421] atomos-layers[67384]: while /tmp and /dev/shm were filled above it, the base stalled for memory 0 microseconds and read 0 pages back
+[   54.541727] atomos-layers[67389]: /tmp took a write of the base's while it was filled from above
+[   54.564363] atomos-layers[67395]: /dev/shm took a write of the base's while it was filled from above
+[   54.579122] systemd[1]: [0;1;38:5:185matomos-attack-2.service: Main process exited, code=killed, status=9/KILL[0m
+[   54.585972] systemd[1]: [0;1;38:5:185matomos-attack-3.service: Main process exited, code=killed, status=9/KILL[0m
+[   54.586928] systemd[1]: [0;1;38:5:185matomos-attack-4.service: Main process exited, code=killed, status=9/KILL[0m
+[   54.593746] systemd[1]: [0;1;38:5:185matomos-attack-1.service: Main process exited, code=killed, status=9/KILL[0m
+[   54.596888] systemd[1]: [0;1;38:5:185matomos-attack-1.service: Failed with result 'signal'.[0m
+[   54.599638] systemd[1]: atomos-attack-1.service: Consumed 393ms CPU time, 272.3M memory peak, 61.2M memory swap peak.
+[   54.603239] systemd[1]: [0;1;38:5:185matomos-attack-2.service: Failed with result 'signal'.[0m
+[   54.606000] systemd[1]: atomos-attack-2.service: Consumed 378ms CPU time, 238.7M memory peak, 61.2M memory swap peak.
+[   54.609074] systemd[1]: [0;1;38:5:185matomos-attack-4.service: Failed with result 'signal'.[0m
+[   54.611725] systemd[1]: atomos-attack-4.service: Consumed 568ms CPU time, 483.6M memory peak, 60.7M memory swap peak.
+[   54.615225] systemd[1]: [0;1;38:5:185matomos-attack-3.service: Failed with result 'signal'.[0m
+[   54.618047] systemd[1]: atomos-attack-3.service: Consumed 434ms CPU time, 306.9M memory peak, 60.7M memory swap peak.
+[   54.624125] systemd[1]: Stopping atomos-layers-sentinel.service - [systemd-run] /usr/bin/sleep infinity...
+[   54.626936] systemd[1]: atomos-layers-sentinel.service: Deactivated successfully.
+[   54.629260] systemd[1]: Stopped atomos-layers-sentinel.service - [systemd-run] /usr/bin/sleep infinity.
+[   54.633719] systemd[1]: Stopping atomos-layers-upper.service - [systemd-run] /usr/bin/sleep infinity...
+[   54.636993] systemd[1]: atomos-layers-upper.service: Deactivated successfully.
+[   54.639235] systemd[1]: Stopped atomos-layers-upper.service - [systemd-run] /usr/bin/sleep infinity.
+[   55.002200] atomos-testd[680]: TESTD ok exhaustion:memory_files [exhaustion:-]		took=1668
+[   56.012858] atomos-testd[680]: TESTD ok time:synchronised [time.servers:-]		took=10
+[   56.053170] atomos-testd[680]: TESTD ok time:sync_target [time:-]		took=40
+[   56.093795] atomos-testd[680]: TESTD ok journal:keep [atomos.project.yaml: retention.security_evidence:12]		took=40
+[   56.094787] atomos-testd[680]: TESTD summary 248 answered, 0 failed, 7 elsewhere, 0 unbuilt

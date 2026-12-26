@@ -676,7 +676,9 @@ impl Subject {
         let kind = |id: &str| {
             kinds
                 .get(id)
-                .or_else(|| report::suite_of(id).and_then(|suite| kinds.get(suite)))
+                .or_else(|| {
+                    atomos_test_world::answer::suite_of(id).and_then(|suite| kinds.get(suite))
+                })
                 .map(String::as_str)
         };
         if phase == Phase::Breaking {
@@ -1134,17 +1136,31 @@ impl<'a> Recorder<'a> {
     }
 
     /// The breaking run's entries, as [`Subject::broken`] makes them, taken
-    /// into the record.
+    /// into the record; and what each breaker did -- each claim's line, with
+    /// what it was answered while broken and once mended
+    /// ([`atomos_test_world::broken::kept`]) -- kept in the breaking run's
+    /// directory, `broken/breakers.log`, which the run keeps with its
+    /// machines' consoles, passed or failed (docs/cli.md "Its machines'
+    /// consoles").
     ///
     /// # Errors
     ///
-    /// A report that cannot be written.
+    /// What each breaker did cannot be kept, or a report cannot be written.
     pub(crate) fn broken(
         &self,
         broken: &[BrokenClaim],
         unbroken: &BTreeMap<String, String>,
         claims: &str,
     ) -> Result<(), Error> {
+        let lines: String = broken
+            .iter()
+            .map(|claim| report::broken_line(claim) + "\n")
+            .collect();
+        let at = self.subject.run.join("broken");
+        let kept = at.join(atomos_test_world::broken::BREAKERS);
+        std::fs::create_dir_all(&at)
+            .and_then(|()| std::fs::write(&kept, atomos_test_world::broken::kept(&lines)))
+            .with_context(|| format!("keeping what each breaker did in {}", kept.display()))?;
         self.add(self.subject.broken(broken, unbroken, claims))
     }
 
@@ -1302,6 +1318,18 @@ mod tests {
         use super::super::{Asker, Entry, Kept, Outcome, Phase, Whose, kinds};
         use super::{CLAIMS, answered, kept_run, subject};
         use crate::testing::report::{self, Broken, BrokenClaim};
+
+        /// The claim `id` from `origin`, come out as `broken`, its answers
+        /// not said.
+        fn unasked(id: &str, origin: &str, broken: &Broken) -> BrokenClaim {
+            BrokenClaim {
+                id: id.to_owned(),
+                origin: origin.to_owned(),
+                broken: broken.clone(),
+                asked: None,
+                mended: None,
+            }
+        }
 
         /// The outcome, who asked, the reason and the values of the entry
         /// `id` among `entries`.
@@ -1603,7 +1631,7 @@ mod tests {
             // reads its line.
             let said: String = came
                 .iter()
-                .map(|(id, origin, broken)| report::broken_line(id, origin, broken) + "\n")
+                .map(|(id, origin, came)| report::broken_line(&unasked(id, origin, came)) + "\n")
                 .collect();
             let broken: Vec<BrokenClaim> = report::every_broken(&said);
             let unbroken = BTreeMap::from([(
@@ -1852,11 +1880,11 @@ mod tests {
                 assert_eq!(subject.heard(Phase::First, line, &kinds), None, "{line}");
             }
             // The breaking run's lines, heard as it says them.
-            let line = report::broken_line(
+            let line = report::broken_line(&unasked(
                 "system:hostname/live",
                 "hostname:4",
                 &Broken::Held("given back".to_owned()),
-            );
+            ));
             let entry = subject
                 .heard(Phase::Breaking, &line, &kinds)
                 .expect("a breaking line");
@@ -2022,6 +2050,7 @@ mod tests {
         };
         use super::{CLAIMS, IMAGE, answered, kept_run, subject};
         use crate::command_line::arguments::{Report, ReportFormat};
+        use crate::testing::report::{self, Broken, BrokenClaim};
 
         /// Verifies: REQ-FILE-1, REQ-FILE-3 for a report. Technique:
         /// equivalence partitioning -- a report made, replaced by a shorter
@@ -2215,9 +2244,39 @@ mod tests {
             assert!(unasked.listening(Phase::First).is_none());
             let first = unasked.first(&answered()).expect("nothing to write");
             assert_eq!(first, subject(run.path()).first(&answered()));
+            // What each breaker did kept, both its answers with it.
+            let failed = BrokenClaim {
+                id: "system:hostname/live".to_owned(),
+                origin: "hostname:4".to_owned(),
+                broken: Broken::Failed("nothing in /etc/hostname matched \"gw\"".to_owned()),
+                asked: Some(
+                    "TESTD failed system:hostname/live [hostname:4]\tnothing matched".to_owned(),
+                ),
+                mended: Some("TESTD ok system:hostname/live [hostname:4]".to_owned()),
+            };
             unasked
-                .broken(&[], &std::collections::BTreeMap::new(), CLAIMS)
+                .broken(
+                    std::slice::from_ref(&failed),
+                    &std::collections::BTreeMap::new(),
+                    CLAIMS,
+                )
                 .expect("nothing to write");
+            assert_eq!(
+                std::fs::read_to_string(run.path().join("broken").join("breakers.log"))
+                    .expect("kept"),
+                format!("{}\n", report::broken_line(&failed))
+            );
+            assert!(
+                // A run's directory below the file just written.
+                Recorder::new(
+                    None,
+                    subject(&run.path().join("broken").join("breakers.log")),
+                    CLAIMS,
+                )
+                .broken(&[], &std::collections::BTreeMap::new(), CLAIMS)
+                .is_err(),
+                "a breaking run's directory that cannot be made"
+            );
             let said = |ended: anyhow::Result<()>| {
                 ended.map_err(|error| atomos_error::said(error.as_ref()))
             };

@@ -13,8 +13,9 @@
 //! before QEMU starts, made and handed to it
 //! ([`atomos_qemu::machine::Machine::started`]) -- by a thread of its own,
 //! which reads it -- and throws away what it reads, the log holding it --
-//! for as long as QEMU keeps it open: a daemon whose line nobody connected
-//! stops at its first word.
+//! for as long as QEMU keeps it open: a daemon whose line nobody read
+//! would leave out of it what outgrew its writer's bound, and say how many
+//! (`TESTD unsent`, docs/boot/testd.md, "Said on its line").
 //!
 //! What of the log is no record fails the read, said with where it lies and
 //! why: the daemon is the line's only writer, so damage is a reset or a
@@ -24,7 +25,11 @@
 //! excused is the one a reset `atomos test` itself causes may leave, which
 //! it declares as it causes it ([`Line::resetting`]), reckoned as the test
 //! kit reckons it ([`atomos_test_world::lost`]); a reboot the daemon asks
-//! for itself ends its records whole, and declares nothing.
+//! for itself ends its records whole -- it waits for its writer first, a
+//! bounded time -- and declares nothing. Every round the daemon summed up
+//! is held to its summary as it is read ([`atomos_test_world::summary`]):
+//! one whose answers do not add up fails the read too, as does one its
+//! writer left lines out of.
 
 use std::io::Write as _;
 use std::os::fd::OwnedFd;
@@ -36,7 +41,7 @@ use anyhow::{Context as _, Error, bail};
 use atomos_error::said;
 use atomos_qemu::directory::Directory;
 use atomos_syscall::fs::inotify::{self, CreateFlags, WatchFlags};
-use atomos_test_world::{lost, record};
+use atomos_test_world::{lost, record, summary};
 
 /// A machine's line to its test daemon, connected, or being connected, by a
 /// thread of its own.
@@ -178,7 +183,10 @@ impl Line {
     /// Its log cannot be read, or holds what is no record -- or, where QEMU
     /// `ended`, a record not whole at its end -- that no reset `atomos
     /// test` declared ([`Self::resetting`]) explains: each such stretch,
-    /// where it lies and why.
+    /// where it lies and why. Or a round the daemon summed up does not add
+    /// up to its summary ([`summary::differences`]): each count that
+    /// differs, with both numbers and how many are missing, and the lines
+    /// its writer left out (REQ-TEST-846).
     pub(super) fn said(&self, name: &str, ended: bool) -> Result<String, Error> {
         let bytes = match std::fs::read(&self.log) {
             Ok(bytes) => bytes,
@@ -201,7 +209,19 @@ impl Line {
                 refused.join("\n  ")
             );
         }
-        Ok(reading.said())
+        let said = reading.said();
+        let unsummed: Vec<String> = summary::differences(&said)
+            .iter()
+            .map(ToString::to_string)
+            .collect();
+        if !unsummed.is_empty() {
+            bail!(
+                "{name}'s daemon's answers do not add up to what it summed up, in {}:\n  {}",
+                self.log.display(),
+                unsummed.join("\n  ")
+            );
+        }
+        Ok(said)
     }
 
     /// Every whole record's line in its log, whatever else it holds: what
@@ -303,6 +323,46 @@ pub(super) mod tests {
              caused explains:",
             log.display()
         )
+    }
+
+    /// Verifies: REQ-TEST-846. Technique: fault-injection. Oracle: specification (a round short of its summary fails the read, naming the machine, both numbers and how many are missing; a whole one reads).
+    #[test]
+    fn a_round_short_of_what_its_summary_counts_fails_the_read_naming_both_numbers() {
+        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let log = temporary.path().join("testd.log");
+        let whole = [
+            "TESTD booted one",
+            "TESTD round 1",
+            "TESTD ok a:one [a:1]",
+            "TESTD failed a:two [a:2]\tit is not",
+            "TESTD summary 1 answered, 1 failed, 0 elsewhere, 0 unbuilt",
+        ];
+        say(&log, &whole);
+        let line = unconnected(log.clone());
+        assert_eq!(read(&line, false), Ok(format!("{}\n", whole.join("\n"))));
+        // The next round lost its failed answer on the way, and its writer
+        // left two lines out.
+        say(
+            &log,
+            &[
+                "TESTD round 2",
+                "TESTD ok a:one [a:1]",
+                "TESTD unsent 2",
+                "TESTD summary 1 answered, 1 failed, 0 elsewhere, 0 unbuilt",
+            ],
+        );
+        assert_eq!(
+            read(&line, false),
+            Err(format!(
+                "gw's daemon's answers do not add up to what it summed up, in {}:\n  `TESTD \
+                 summary 1 answered, 1 failed, 0 elsewhere, 0 unbuilt` counts 1 failed, and its \
+                 line carried 0: 1 missing\n  the round of `TESTD summary 1 answered, 1 failed, \
+                 0 elsewhere, 0 unbuilt` is 2 line(s) short: the daemon's writer left them out \
+                 of its line, which nobody read until what it still had to write outgrew its \
+                 bound",
+                log.display()
+            ))
+        );
     }
 
     /// Verifies: REQ-TEST-3. Technique: fault-injection. Oracle: specification (damage fails the read, naming each stretch and why; the hidden line never reads as unsaid).

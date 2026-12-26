@@ -3,3 +3,6 @@
 *.squashfs binary
 # Fuzz seeds are bytes as a reader gets them: a carriage return kept.
 fuzz/corpus/** binary
+# A machine's console and its daemon's line are bytes as the serial line
+# and the port gave them: each carriage return kept.
+crates/atomos-testkit/tests/fixtures/console-loss/*.log binary

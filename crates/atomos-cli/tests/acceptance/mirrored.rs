@@ -43,8 +43,7 @@ use atomos_testkit::qemu::{Machine, asked, card, failing, plain};
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::{
-    beside_its_own, every_answer_the_summary_counts, every_claim_it_makes_about_itself, pool_disks,
-    pool_listed, reported_at, tail,
+    beside_its_own, every_claim_it_makes_about_itself, pool_disks, pool_listed, reported_at, tail,
 };
 use super::building::{Starting, around, built_answering, enrolled_firmware, output, signing_keys};
 use super::kept::{vault_secret, with_ssh_forwarded};
@@ -248,7 +247,6 @@ pub(crate) fn a_mirror_absent_a_member_and_back(at: &Path) {
     recorded.push(("zpool-status-x-healthy.txt", healed(&back)));
     let healthy = back.machine.ask_again(Timeout::Scenario);
     back.kept("every claim asked again once it was resilvered", &healthy);
-    every_answer_the_summary_counts(&healthy);
     every_claim_it_makes_about_itself(&healthy, &[], 20);
     filled_by_hand(&back);
     let filled = back.machine.filled(Timeout::Scenario);
@@ -265,7 +263,6 @@ pub(crate) fn a_mirror_absent_a_member_and_back(at: &Path) {
     filled_through_its_own(&mut back);
     let again = back.machine.ask_again(Timeout::Scenario);
     back.kept("every claim asked again after it was emptied", &again);
-    every_answer_the_summary_counts(&again);
     every_claim_it_makes_about_itself(&again, &[], 20);
     off(&mut back);
 

@@ -16,7 +16,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use atomos_config::expectations::OPERATORS_TEST;
-use atomos_test_world::answer::{ATTACK, Answer as Line, Speaker, THE_ATTACK_ROUND, Verdict};
+use atomos_test_world::answer::{
+    ATTACK, Answer as Line, Speaker, THE_ATTACK_ROUND, Verdict, suite_of,
+};
+use atomos_test_world::broken::Came;
 
 /// How a claim came out.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -142,14 +145,6 @@ pub(crate) fn answers(
 /// (`docs/boot/testd.md`, `command-reports`).
 pub(crate) const SUITE: &str = "command-reports";
 
-/// The claim whose suite the case `id` is of, where it is a case of one --
-/// `tests:<name>/<case>` (decision 0277 §5): a test's name holds no `/`.
-pub(crate) fn suite_of(id: &str) -> Option<&str> {
-    let rest = id.strip_prefix(OPERATORS_TEST)?;
-    let (name, _) = rest.split_once('/')?;
-    Some(&id[..OPERATORS_TEST.len() + name.len()])
-}
-
 /// Each case of the suite `suite` ran, as the image said it after the
 /// suite's own last line -- the round its answer is of, not an earlier one
 /// a disturbance asked it again after -- in the order said, of the suite's
@@ -246,16 +241,6 @@ fn one(line: &str, speaker: Speaker) -> Option<Line> {
     Line::read(line).filter(|said| said.speaker == speaker)
 }
 
-/// A line of the breaking run's about one claim: the word after `TESTD
-/// broken `, the claim's id, its origin and why.
-fn parts(line: &str) -> Option<(&str, &str, &str, String)> {
-    let rest = line.strip_prefix("TESTD broken ")?;
-    let (word, rest) = rest.split_once(' ')?;
-    let (claim, why) = rest.split_once('\t').unwrap_or((rest, ""));
-    let (id, origin) = claim.split_once(" [")?;
-    Some((word, id, origin.strip_suffix(']')?, why.to_owned()))
-}
-
 /// How a claim came out of being broken (Q-230): broken, asked, mended and
 /// asked again.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -278,23 +263,29 @@ pub(crate) struct BrokenClaim {
     pub(crate) id: String,
     pub(crate) origin: String,
     pub(crate) broken: Broken,
+    /// The answer's line it was given while broken, where it was asked.
+    pub(crate) asked: Option<String>,
+    /// The answer's line it was given once mended, where it was asked.
+    pub(crate) mended: Option<String>,
 }
 
 /// How one line of the breaking run says a claim came out, where it is
-/// one: `TESTD broken <word> <id> [<origin>]`, and after a tab why.
+/// one ([`atomos_test_world::broken`]): `TESTD broken <word> <id>
+/// [<origin>]`, and after a tab why and its answers.
 pub(crate) fn broken(line: &str) -> Option<BrokenClaim> {
-    let (word, id, origin, why) = parts(line)?;
-    let broken = match word {
-        "failed" => Broken::Failed(why),
-        "held" => Broken::Held(why),
-        "unmended" => Broken::Unmended(why),
-        "none" => Broken::None(why),
-        _ => return None,
+    let said = atomos_test_world::broken::Broken::read(line)?;
+    let broken = match said.came {
+        Came::Failed => Broken::Failed(said.why),
+        Came::Held => Broken::Held(said.why),
+        Came::Unmended => Broken::Unmended(said.why),
+        Came::None => Broken::None(said.why),
     };
     Some(BrokenClaim {
-        id: id.to_owned(),
-        origin: origin.to_owned(),
+        id: said.id,
+        origin: said.origin,
         broken,
+        asked: said.asked,
+        mended: said.mended,
     })
 }
 
@@ -357,16 +348,24 @@ pub(crate) fn held(said: &str, speaker: Speaker) -> BTreeMap<String, String> {
 }
 
 /// A claim, and how it came out of being broken, as the breaking run says
-/// it: the line [`broken`] reads.
-pub(crate) fn broken_line(id: &str, origin: &str, came: &Broken) -> String {
-    let (word, why) = match came {
-        Broken::Failed(why) => ("failed", why.as_str()),
-        Broken::Held(why) => ("held", why.as_str()),
-        Broken::Unmended(why) => ("unmended", why.as_str()),
-        Broken::None(why) => ("none", why.as_str()),
+/// it: the line [`broken`] reads, why and each answer carried as far as
+/// their bound ([`atomos_test_world::broken::Broken::written`]).
+pub(crate) fn broken_line(claim: &BrokenClaim) -> String {
+    let (came, why) = match &claim.broken {
+        Broken::Failed(why) => (Came::Failed, why),
+        Broken::Held(why) => (Came::Held, why),
+        Broken::Unmended(why) => (Came::Unmended, why),
+        Broken::None(why) => (Came::None, why),
     };
-    let separator = if why.is_empty() { "" } else { "\t" };
-    format!("TESTD broken {word} {id} [{origin}]{separator}{why}")
+    atomos_test_world::broken::Broken {
+        came,
+        id: claim.id.clone(),
+        origin: claim.origin.clone(),
+        why: why.clone(),
+        asked: claim.asked.clone(),
+        mended: claim.mended.clone(),
+    }
+    .written()
 }
 
 /// What the daemon's line says it did to the claim `id`, where it is its
@@ -654,9 +653,6 @@ mod tests {
         let health = &answered[2];
         assert_eq!(health.origin, "tests.command:9:7");
         assert_eq!(health.said.as_deref().and_then(|line| line.took), Some(93));
-        assert_eq!(super::suite_of("tests:suite/a/b"), Some("tests:suite"));
-        assert_eq!(super::suite_of("dns:reaches/9.9.9.9"), None);
-        assert_eq!(super::suite_of("tests:suite"), None);
     }
 
     #[test]
@@ -850,6 +846,8 @@ mod tests {
             id: id.to_owned(),
             origin: origin.to_owned(),
             broken,
+            asked: None,
+            mended: None,
         };
         assert_eq!(
             every_broken(&said),
@@ -868,14 +866,22 @@ mod tests {
                     "hardening:-",
                     Broken::Held("it held while it was broken".to_owned())
                 ),
-                claim(
-                    "system:hostname/live",
-                    "hostname:4",
-                    Broken::Failed(
-                        "nothing in the output of hostname matched \"gw01\": broken-by-a-test"
+                BrokenClaim {
+                    asked: Some(
+                        "TESTD failed system:hostname/live [hostname:4]\tnothing in the output \
+                         of hostname matched \"gw01\": broken-by-a-test\ttook=3"
                             .to_owned()
+                    ),
+                    mended: Some("TESTD ok system:hostname/live [hostname:4]\t\ttook=2".to_owned()),
+                    ..claim(
+                        "system:hostname/live",
+                        "hostname:4",
+                        Broken::Failed(
+                            "nothing in the output of hostname matched \"gw01\": broken-by-a-test"
+                                .to_owned()
+                        )
                     )
-                ),
+                },
                 claim(
                     "system:root/no_password",
                     "(always):-",
@@ -932,25 +938,43 @@ mod tests {
             Broken::Unmended("it does not hold again: why".to_owned()),
             Broken::None("why not".to_owned()),
         ] {
-            let line = broken_line("ssh:reachable/private", "ssh.reachable_from:20", &came);
-            assert_eq!(
-                broken(&line),
-                Some(BrokenClaim {
-                    id: "ssh:reachable/private".to_owned(),
-                    origin: "ssh.reachable_from:20".to_owned(),
-                    broken: came,
-                })
-            );
+            let claim = BrokenClaim {
+                id: "ssh:reachable/private".to_owned(),
+                origin: "ssh.reachable_from:20".to_owned(),
+                broken: came,
+                asked: Some("TESTD probed failed ssh:reachable/private [x:1]\tclosed".to_owned()),
+                mended: Some("TESTD probed ok ssh:reachable/private [x:1]".to_owned()),
+            };
+            assert_eq!(broken(&broken_line(&claim)), Some(claim));
         }
         // Why it failed while broken, after a tab as the daemon says it; and
         // none, the line ending at the origin.
+        let unasked = |broken| BrokenClaim {
+            id: "a:b".to_owned(),
+            origin: "a:1".to_owned(),
+            broken,
+            asked: None,
+            mended: None,
+        };
         assert_eq!(
-            broken_line("a:b", "a:1", &Broken::Failed("a:b found x".to_owned())),
+            broken_line(&unasked(Broken::Failed("a:b found x".to_owned()))),
             "TESTD broken failed a:b [a:1]\ta:b found x"
         );
         assert_eq!(
-            broken_line("a:b", "a:1", &Broken::Failed(String::new())),
+            broken_line(&unasked(Broken::Failed(String::new()))),
             "TESTD broken failed a:b [a:1]"
+        );
+        // An answer past its bound is carried cut, saying how much.
+        let long = BrokenClaim {
+            mended: Some("x".repeat(atomos_test_world::broken::ANSWER + 3)),
+            ..unasked(Broken::Failed(String::new()))
+        };
+        assert!(
+            broken(&broken_line(&long))
+                .and_then(|claim| claim.mended)
+                .is_some_and(|mended| mended.ends_with("x [22 octets more]")),
+            "{}",
+            broken_line(&long)
         );
     }
 }

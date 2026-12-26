@@ -38,7 +38,7 @@ impl Machine {
     /// Where it was not started to be asked again ([`asked`](super::asked)), or no
     /// round ended within `patience`.
     pub fn ask_again(&mut self, patience: Timeout) -> Answered {
-        self.told("ask", round_in, patience.duration())
+        self.told("ask", round_in, patience)
     }
 
     /// Each place it writes to filled until a write is refused, held full
@@ -52,7 +52,7 @@ impl Machine {
     /// Where it was not started to be asked again ([`asked`](super::asked)), or the
     /// daemon did not say it was done within `patience`.
     pub fn filled(&mut self, patience: Timeout) -> Answered {
-        self.told("full", filled_in, patience.duration())
+        self.told("full", filled_in, patience)
     }
 
     /// The breaking run of a machine booted to break what it claims
@@ -64,20 +64,54 @@ impl Machine {
     /// # Panics
     ///
     /// Where it was not started to be asked again ([`asked`](super::asked)), or the
-    /// daemon did not end the run within `patience`.
+    /// daemon did not end the run within `patience`; or its lines cannot be
+    /// kept beside the daemon's log.
+    ///
+    /// What each breaker did -- each claim's line, with what it was
+    /// answered while broken and once mended, and the run's summary
+    /// (`atomos_test_world::broken::kept`) -- is kept beside the daemon's
+    /// log, `breakers.log` ([`crate::evidence::BREAKERS`]), which the test's
+    /// record keeps whether it passed or failed.
     pub fn broken(&mut self, patience: Timeout) -> Answered {
-        self.told("break", broken_in, patience.duration())
+        let run = self.told("break", broken_in, patience);
+        let beside = breakers_beside(self.answers_log());
+        std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&beside)
+            .and_then(|mut kept| {
+                std::io::Write::write_all(
+                    &mut kept,
+                    atomos_test_world::broken::kept(&run).as_bytes(),
+                )
+            })
+            .unwrap_or_else(|error| {
+                panic!(
+                    "{}, what each breaker did: {}",
+                    beside.display(),
+                    atomos_error::said(&error)
+                )
+            });
+        run
     }
 
-    /// `line` told the daemon on its line, and what the daemon said from
-    /// then ([`Self::answered`]) that `answer` finds the whole answer in --
-    /// once it does, within `patience`.
-    fn told(
-        &mut self,
-        line: &str,
-        answer: fn(&str) -> Option<&str>,
-        patience: Duration,
-    ) -> Answered {
+    /// `line` told the daemon on its line (docs/boot/testd.md, "Asked on its
+    /// line"), and what the daemon said from then ([`Self::answered`]) that
+    /// `answer` finds the whole answer in -- once it does, within
+    /// `patience`: what each part of the machine held, `memory` told it
+    /// ([`memory`]), among them.
+    ///
+    /// # Panics
+    ///
+    /// Where it was not started to be asked again ([`asked`](super::asked)), or no
+    /// answer ended within `patience`.
+    pub fn told(&mut self, line: &str, answer: Finder, patience: Timeout) -> Answered {
+        self.told_by(line, answer, patience.duration())
+    }
+
+    /// [`Self::told`] with a patience of any length: its tests show a
+    /// patience of none, which no category is.
+    pub(crate) fn told_by(&mut self, line: &str, answer: Finder, patience: Duration) -> Answered {
         let _told = crate::evidence::told(&self.serial, line);
         let from = self.answered().len();
         std::io::Write::write_all(
@@ -123,7 +157,13 @@ impl Machine {
     /// ([`asked`](super::asked)), or the log cannot be read; and where the
     /// log holds a stretch that is no record, or ends in one not whole after
     /// QEMU has ended, which no declared reset accounts for -- naming the
-    /// log, the stretch's octets and why.
+    /// log, the stretch's octets and why. And where a round the daemon
+    /// summed up does not add up to its summary
+    /// ([`atomos_test_world::summary::differences`]): each count that
+    /// differs, with both numbers and how many are missing, and the lines
+    /// its writer left out of its line -- every wait on the daemon's line
+    /// reads through this, so that no test passes on a round short of what
+    /// its daemon counted.
     #[must_use]
     pub fn answered(&self) -> Answered {
         let log = self.answers_log();
@@ -154,7 +194,18 @@ impl Machine {
                 log.display(),
             );
         }
-        Answered::of(&reading)
+        let said = Answered::of(&reading);
+        let unsummed: Vec<String> = atomos_test_world::summary::differences(&said)
+            .iter()
+            .map(ToString::to_string)
+            .collect();
+        assert!(
+            unsummed.is_empty(),
+            "{}, the daemon's line's log: its answers do not add up to what it summed up:\n  {}",
+            log.display(),
+            unsummed.join("\n  ")
+        );
+        said
     }
 
     /// Declare that the test is about to cut the machine short -- reset it,
@@ -323,6 +374,18 @@ impl Machine {
     }
 }
 
+/// Where what each breaker of a machine did is kept, beside its daemon's
+/// log `log`: `breakers.log` beside `testd.log`, `<machine>.breakers.log`
+/// beside `<machine>.testd.log`.
+fn breakers_beside(log: &Path) -> std::path::PathBuf {
+    let name = log
+        .file_name()
+        .and_then(|name| name.to_str())
+        .and_then(|name| name.strip_suffix(super::TESTD_LOG))
+        .unwrap_or_default();
+    log.with_file_name(format!("{name}{}", crate::evidence::BREAKERS))
+}
+
 /// How often, at most, a wait for the daemon's answers looks at the serial
 /// line for its end ([`HALTED`]): as it changes, and no more often than this.
 const CONSOLE_LOOK: Duration = Duration::from_millis(200);
@@ -360,6 +423,11 @@ fn drained_of_events(watch: &OwnedFd) {
     while atomos_syscall::io::read(watch, &mut events).is_ok_and(|read| read > 0) {}
 }
 
+/// What finds the whole answer to a line told a machine's daemon in what the
+/// daemon said after it, its answers ([`Machine::answered`]), once the
+/// answer has ended ([`Machine::told`]).
+pub type Finder = fn(&str) -> Option<&str>;
+
 /// What the daemon said of the places it filled in `said`, its answers
 /// ([`Machine::answered`]): from its first `TESTD full ` line to its `TESTD
 /// full done` line, once that has ended.
@@ -372,6 +440,14 @@ fn filled_in(said: &str) -> Option<&str> {
 /// the end of its summary's.
 fn round_in(said: &str) -> Option<&str> {
     between(said, "TESTD round ", "TESTD summary ")
+}
+
+/// What each part of the machine held, `memory` told the daemon, in `said`,
+/// its answers ([`Machine::answered`]), once it has ended: from its first
+/// `TESTD memory ` line to the end of its `TESTD memory done` line.
+#[must_use]
+pub fn memory(said: &str) -> Option<&str> {
+    between(said, "TESTD memory ", "TESTD memory done")
 }
 
 /// The breaking run in `said`, the daemon's answers
@@ -442,7 +518,8 @@ mod tests {
         const ENFORCED: &str = "[    0.000000] Secure boot enabled\n";
 
         /// The answers of a round, as the daemon says them.
-        const ROUND: [&str; 3] = [
+        const ROUND: [&str; 4] = [
+            "TESTD round 1",
             "TESTD ok desktop:shell.html [desktop:1]\t\ttook=1",
             "TESTD failed desktop:no-kiosk [desktop:2]\tnot held",
             "TESTD summary 1 answered, 1 failed, 0 elsewhere, 0 unbuilt",
@@ -468,7 +545,7 @@ mod tests {
             let log = temporary.path().join(TESTD_LOG);
             std::fs::remove_file(&log).expect("no log begun");
             assert_eq!(machine.answered(), "", "no log begun");
-            let next = records(&["TESTD round 2"]);
+            let next = records(&ROUND[2..3]);
             let mut written = records(&ROUND[..2]);
             written.extend_from_slice(&next[..9]);
             std::fs::write(&log, &written).expect("its log");
@@ -480,8 +557,33 @@ mod tests {
             appended(&log, &next[9..]);
             assert_eq!(
                 machine.answered(),
-                format!("{}\n{}\nTESTD round 2\n", ROUND[0], ROUND[1])
+                format!("{}\n{}\n{}\n", ROUND[0], ROUND[1], ROUND[2])
             );
+        }
+
+        /// Verifies: REQ-TEST-845. Technique: fault-injection. Oracle: specification (a round short of its summary fails the read, both numbers said).
+        /// The breaker of every QEMU test's count of its round: an answer
+        /// the summary counts and the line did not carry fails the read
+        /// rather than pass a test on a round that lost it.
+        #[test]
+        #[should_panic(
+            expected = "its answers do not add up to what it summed up:\n  `TESTD summary 1 \
+                        answered, 1 failed, 0 elsewhere, 0 unbuilt` counts 1 failed, and its \
+                        line carried 0: 1 missing"
+        )]
+        fn a_round_short_of_what_its_summary_counts_fails_the_read() {
+            let temporary = tempfile::tempdir().expect("a directory of the test's own");
+            let written = records(&[ROUND[0], ROUND[1], ROUND[3]]);
+            let _ = running(temporary.path(), "", &written).answered();
+        }
+
+        /// Verifies: REQ-TEST-843, REQ-TEST-845. Technique: fault-injection. Oracle: specification (a round said while the writer left lines out fails the read).
+        #[test]
+        #[should_panic(expected = "is 2 line(s) short: the daemon's writer left them out")]
+        fn a_round_its_writer_left_lines_out_of_fails_the_read() {
+            let temporary = tempfile::tempdir().expect("a directory of the test's own");
+            let written = records(&[ROUND[0], ROUND[1], "TESTD unsent 2", ROUND[2], ROUND[3]]);
+            let _ = running(temporary.path(), "", &written).answered();
         }
 
         /// Verifies: REQ-TEST-3. Technique: fault-injection. Oracle: specification (damage fails the reading).
@@ -854,8 +956,8 @@ mod tests {
         use std::time::Duration;
 
         use crate::qemu::TESTD_LOG;
-        use crate::qemu::answers::filled_in;
-        use crate::qemu::tests::{ended_before_its_line, records, running};
+        use crate::qemu::answers::{breakers_beside, filled_in};
+        use crate::qemu::tests::{appended, ended_before_its_line, records, running};
 
         /// Verifies: REQ-TEST-3. Technique: boundary. Oracle: specification (from the first `TESTD full ` line to the end of `TESTD full done`).
         #[test]
@@ -910,6 +1012,85 @@ mod tests {
             assert_eq!(answer, "TESTD full upper 7\nTESTD full done\n");
         }
 
+        /// Verifies: REQ-TEST-850. Technique: scenario. Oracle: specification (each breaker's line, both its answers among it, kept beside the daemon's log, run after run).
+        #[test]
+        fn what_each_breaker_did_is_kept_beside_the_daemon_s_log() {
+            let temporary = tempfile::tempdir().expect("a directory of the test's own");
+            let mut machine = running(temporary.path(), "", &records(&["TESTD booted one"]));
+            let log = temporary.path().join(TESTD_LOG);
+            let failed = atomos_test_world::broken::Broken {
+                came: atomos_test_world::broken::Came::Failed,
+                id: "updates:receiver".to_owned(),
+                origin: "updates.reachable_from:157".to_owned(),
+                why: "the receiver listens on *:7443".to_owned(),
+                asked: Some(
+                    "TESTD failed updates:receiver [updates.reachable_from:157]\tthe receiver \
+                     listens on *:7443"
+                        .to_owned(),
+                ),
+                mended: Some("TESTD ok updates:receiver [updates.reachable_from:157]".to_owned()),
+            }
+            .written();
+            let summary =
+                "TESTD broken summary 1 failed as they should, 0 did not, 0 without a breaker";
+            for run in 0..2 {
+                let (ours, daemon) = std::os::unix::net::UnixStream::pair().expect("a line");
+                machine.asked = Some(ours);
+                let said = log.clone();
+                let lines = [failed.clone(), summary.to_owned()];
+                let answering = std::thread::spawn(move || {
+                    let mut heard = String::new();
+                    std::io::BufReader::new(daemon)
+                        .read_line(&mut heard)
+                        .expect("a line told");
+                    let lines: Vec<&str> = lines.iter().map(String::as_str).collect();
+                    appended(&said, &records(&lines));
+                    heard
+                });
+                let broken = machine.broken(crate::timeout::Timeout::Answer);
+                assert_eq!(answering.join().expect("it answered"), "break\n");
+                assert_eq!(broken, format!("{failed}\n{summary}\n"));
+                assert_eq!(
+                    std::fs::read_to_string(temporary.path().join("breakers.log")).expect("kept"),
+                    format!("{failed}\n{summary}\n").repeat(run + 1),
+                    "run {run}"
+                );
+            }
+            // Beside a machine's named log, named for it.
+            assert_eq!(
+                breakers_beside(std::path::Path::new("/run/gw.testd.log")),
+                std::path::Path::new("/run/gw.breakers.log")
+            );
+        }
+
+        /// Verifies: REQ-TEST-850. Technique: fault-injection. Oracle: specification (what cannot be kept fails the test, naming where).
+        #[test]
+        #[should_panic(expected = "breakers.log, what each breaker did: ")]
+        fn what_each_breaker_did_that_cannot_be_kept_fails_the_test() {
+            let temporary = tempfile::tempdir().expect("a directory of the test's own");
+            let mut machine = running(temporary.path(), "", &records(&["TESTD booted one"]));
+            // A directory where the file goes.
+            std::fs::create_dir(temporary.path().join("breakers.log")).expect("made");
+            let log = temporary.path().join(TESTD_LOG);
+            let (ours, daemon) = std::os::unix::net::UnixStream::pair().expect("a line");
+            machine.asked = Some(ours);
+            let answering = std::thread::spawn(move || {
+                let mut heard = String::new();
+                std::io::BufReader::new(daemon)
+                    .read_line(&mut heard)
+                    .expect("a line told");
+                appended(
+                    &log,
+                    &records(&[
+                        "TESTD broken summary 0 failed as they should, 0 did not, 0 \
+                                without a breaker",
+                    ]),
+                );
+            });
+            let _ = machine.broken(crate::timeout::Timeout::Answer);
+            drop(answering);
+        }
+
         /// Verifies: REQ-TEST-3. Technique: fault-injection. Oracle: specification (no answer within the patience, a failure saying which).
         #[test]
         #[should_panic(expected = "no answer to \"ask\" within")]
@@ -918,7 +1099,7 @@ mod tests {
             let mut machine = ended_before_its_line(temporary.path(), "");
             let (ours, _daemon) = std::os::unix::net::UnixStream::pair().expect("a line");
             machine.asked = Some(ours);
-            let _ = machine.told("ask", crate::qemu::answers::round_in, Duration::ZERO);
+            let _ = machine.told_by("ask", crate::qemu::answers::round_in, Duration::ZERO);
         }
 
         /// Verifies: REQ-TEST-3. Technique: fault-injection. Oracle: specification (no end of the run within the patience, a failure saying which).
@@ -929,12 +1110,131 @@ mod tests {
             let mut machine = ended_before_its_line(temporary.path(), "");
             let (ours, _daemon) = std::os::unix::net::UnixStream::pair().expect("a line");
             machine.asked = Some(ours);
-            let _ = machine.told("break", crate::qemu::answers::broken_in, Duration::ZERO);
+            let _ = machine.told_by("break", crate::qemu::answers::broken_in, Duration::ZERO);
+        }
+    }
+
+    mod consoles {
+        use atomos_test_world::answer::{Answer, Speaker};
+        use atomos_test_world::summary::{Counted, Summary};
+
+        use crate::qemu::tests::running;
+
+        /// The fixture `name` of the consoles that lost lines
+        /// (`tests/fixtures/console-loss/README.md`).
+        fn fixture(name: &str) -> Vec<u8> {
+            let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("tests/fixtures/console-loss")
+                .join(name);
+            std::fs::read(&path).unwrap_or_else(|error| {
+                panic!("{}: {}", path.display(), atomos_error::said(&error))
+            })
+        }
+
+        /// The daemon's summary and how many of its own answers the console
+        /// `console` carried, as a harness that read the console found
+        /// them: each line's text from its `TESTD `.
+        fn carried(console: &[u8]) -> (Option<Summary>, usize) {
+            let text = String::from_utf8_lossy(console);
+            let said: Vec<&str> = text
+                .lines()
+                .filter_map(|line| {
+                    line.find("TESTD ")
+                        .map(|at| line[at..].trim_end_matches('\r'))
+                })
+                .collect();
+            let answers = said
+                .iter()
+                .filter_map(|line| Answer::read(line))
+                .filter(|answer| answer.speaker == Speaker::Machine)
+                .count();
+            (said.iter().find_map(|line| Summary::read(line)), answers)
+        }
+
+        /// `console` without the lines `lost` picks, by their number from
+        /// 0, as a console loses them.
+        fn losing(console: &[u8], lost: impl Fn(usize, &[u8]) -> bool) -> Vec<u8> {
+            console
+                .split_inclusive(|octet| *octet == b'\n')
+                .enumerate()
+                .filter(|(number, line)| !lost(*number, line))
+                .flat_map(|(_, line)| line.iter().copied())
+                .collect()
+        }
+
+        /// Verifies: REQ-TEST-845. Technique: fault-injection, scenario. Oracle: specification (the judgement is the daemon's line's, whatever its console lost; each console read alone was short of its summary).
+        /// The consoles kept of earlier runs -- one whole, the same with an
+        /// answer, a run of lines and its summary taken out, the audit's
+        /// console that lost an answer (236 of 237) and one whose getty ran
+        /// two answers into a line -- each as the serial log of a machine
+        /// whose daemon's line is the round the whole console carried: what
+        /// the machine answered, held to its summary, is the same for each.
+        /// Read as the harness read a console before the daemon's line, every
+        /// console but the whole one is short of what its summary counts.
+        #[test]
+        fn a_console_that_lost_lines_changes_no_judgement() {
+            let line = fixture("testd.log");
+            let whole = atomos_test_world::record::read(&line).said();
+            assert_eq!(atomos_test_world::summary::differences(&whole), []);
+            let summary = whole
+                .lines()
+                .find_map(Summary::read)
+                .expect("the round's summary");
+            assert_eq!(summary.total(), 255);
+            let serial = fixture("serial.log");
+            assert_eq!(carried(&serial), (Some(summary.clone()), 255), "whole");
+            let answer = |line: &[u8]| line.windows(9).any(|at| at == b"TESTD ok ");
+            let hundredth = serial
+                .split_inclusive(|octet| *octet == b'\n')
+                .enumerate()
+                .filter(|(_, line)| answer(line))
+                .nth(99)
+                .map(|(number, _)| number)
+                .expect("a hundred answers");
+            let consoles = [
+                ("whole", serial.clone()),
+                (
+                    "an answer lost",
+                    losing(&serial, |number, _| number == hundredth),
+                ),
+                (
+                    "a run of lines lost",
+                    losing(&serial, |number, _| (400..430).contains(&number)),
+                ),
+                (
+                    "its summary lost",
+                    losing(&serial, |_, line| {
+                        line.windows(14).any(|at| at == b"TESTD summary ")
+                    }),
+                ),
+                ("the audit's", fixture("audited.serial.log")),
+                ("torn", fixture("torn.serial.log")),
+            ];
+            for (name, console) in &consoles {
+                let temporary = tempfile::tempdir().expect("a directory of the test's own");
+                let machine = running(temporary.path(), &String::from_utf8_lossy(console), &line);
+                assert_eq!(machine.answered(), whole, "{name}: the judgement changed");
+            }
+            // Each console but the whole one, read alone, was short.
+            for (name, console) in &consoles[1..] {
+                let (said, answers) = carried(console);
+                let short = said.as_ref().is_none_or(|said| answers < said.total());
+                assert!(short, "{name}: {answers} answers carried, of {said:?}");
+            }
+            let (audited, answers) = carried(&consoles[4].1);
+            assert_eq!(
+                (
+                    audited.and_then(|summary| summary.count(Counted::Answered)),
+                    answers
+                ),
+                (Some(237), 243),
+                "the audit's: 237 ok and 7 elsewhere counted, 236 ok and 7 elsewhere carried"
+            );
         }
     }
 
     mod rounds {
-        use crate::qemu::answers::{broken_in, filled_in, round_in};
+        use crate::qemu::answers::{broken_in, filled_in, memory, round_in};
 
         /// Verifies: REQ-TEST-3. Technique: boundary. Oracle: specification (whole lines: a marker quoted within a line is none).
         /// A reason that quotes a command's output -- the daemon's own
@@ -1001,6 +1301,22 @@ mod tests {
                 )
             );
             assert_eq!(broken_in("TESTD summary 1 answered\n"), None, "no run");
+        }
+
+        /// Verifies: REQ-TEST-3. Technique: boundary. Oracle: specification (from the readout's first line to the end of `TESTD memory done`).
+        #[test]
+        fn a_memory_readout_is_read_from_its_first_line_to_its_end_once_that_has_ended() {
+            let said = "TESTD round 2\nTESTD memory unit a.service 7\n\
+                        TESTD memory meminfo MemTotal 2048\nTESTD memory do";
+            assert_eq!(memory(said), None, "not ended");
+            assert_eq!(
+                memory(&format!("{said}ne\nTESTD round 3\n")),
+                Some(
+                    "TESTD memory unit a.service 7\nTESTD memory meminfo MemTotal 2048\n\
+                     TESTD memory done\n"
+                )
+            );
+            assert_eq!(memory("TESTD memory done"), None, "no line's end");
         }
     }
 }
