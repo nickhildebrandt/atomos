@@ -43,8 +43,7 @@ use crate::acceptance::booted::{
 use crate::acceptance::building::{its_raw_disk, started_from};
 use crate::acceptance::desktop::{
     a_desktop_built, a_desktop_built_choosing, a_desktop_machine, a_desktop_machine_attacked,
-    a_desktop_machine_showing,
-    a_desktop_started, a_killed_compositor_takes_its_lock_s_record_back,
+    a_desktop_machine_showing, a_desktop_started, a_killed_compositor_takes_its_lock_s_record_back,
     a_session_that_cannot_start_gives_the_screen_to_the_consoles,
     a_stopped_session_leaves_its_handover_frame, an_alarm_opens_the_clocks,
     an_ended_app_leaves_no_picture, as_ada, dmabuf_line, every_app_draws, from_power_on,
