@@ -901,6 +901,13 @@ fn a_flood_of_frames_never_keeps_an_engine_from_answering() {
 /// space, sampled after each round, stays below half its limit. The
 /// sampling misses at most the last round's growth -- one reply, and the
 /// queue's last doubling, below a MiB --, well inside the other half.
+///
+/// The rounds go on until the engine ends, not for a number of them: its
+/// socket holds about two rounds, the kernel drops the frames beyond, and
+/// an engine slower than the test reads what its socket held and tells it
+/// in one reply a turn. So how many rounds it takes to pass `serve::UNSENT`
+/// depends on its pace; that it passes it does not. An engine still
+/// serving after [`Timeout::Answer`] fails the test with what it was sent.
 #[expect(
     clippy::print_stdout,
     reason = "the measured peak is the test's own line, which the harness shows with the test, no tool's output (CONTRIBUTING.md §6b)"
@@ -929,24 +936,35 @@ fn an_engine_holding_its_most_stays_below_half_its_address_space() {
         assert_eq!(told, MOST, "every neighbour told once");
     }
     let mut held = peak(&child).expect("the engine serving");
-    for round in 2..=u8::MAX {
+    let began = Instant::now();
+    let mut round = 2_u8;
+    let mut rounds = 0_u32;
+    let status = loop {
+        if let Some(status) = child.try_wait().expect("asked") {
+            break status;
+        }
+        assert!(
+            began.elapsed() < Timeout::Answer.duration(),
+            "the engine still serves {:?} after its replies were left unread: {rounds} rounds of \
+             {MOST} frames sent, its address space at most {held} bytes",
+            began.elapsed()
+        );
         for index in 0..most {
             net::send(&neighbours, &fullest(index, round, round % 2 == 0).0).expect("sent");
         }
-        let Some(now) = peak(&child) else {
-            break;
-        };
-        held = held.max(now);
-        if child.try_wait().expect("asked").is_some() {
-            break;
+        rounds += 1;
+        // Each round tells every neighbour otherwise than the one before.
+        round = round.wrapping_add(1);
+        if let Some(now) = peak(&child) {
+            held = held.max(now);
         }
-    }
-    let status = child.wait().expect("the engine ended");
+    };
     let said = engine_said(&mut child);
     assert_eq!(status.code(), Some(1), "{status:?}: {said}");
     assert!(said.contains("reads no more"), "{said}");
     println!(
-        "the engine's address space at its peak: {} KiB; its longest reply {longest} bytes",
+        "the engine's address space at its peak: {} KiB; its longest reply {longest} bytes; \
+         {rounds} rounds until it ended",
         held >> 10
     );
     assert!(
