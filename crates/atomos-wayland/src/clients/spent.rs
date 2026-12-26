@@ -40,23 +40,19 @@ impl Spent {
         // The spans since the latest are past, and empty: at most a whole
         // window of them.
         let passed = span.saturating_sub(self.latest).min(SPANS);
-        for step in 1..=passed {
-            if let Some(past) = self.at(self.latest + step) {
-                *past = Duration::ZERO;
+        let first = (self.latest + 1) % SPANS;
+        let current = span % SPANS;
+        for (index, time) in (0..SPANS).zip(self.spans.iter_mut()) {
+            // A span past the latest lies `passed` or fewer spans after it.
+            if (index + SPANS - first) % SPANS < passed {
+                *time = Duration::ZERO;
+            }
+            if index == current {
+                *time = time.saturating_add(used);
             }
         }
         self.latest = self.latest.max(span);
-        if let Some(current) = self.at(span) {
-            *current = current.saturating_add(used);
-        }
         self.spans.iter().sum()
-    }
-
-    /// The span `span`'s time: always one, the remainder being below the
-    /// array's length.
-    fn at(&mut self, span: u64) -> Option<&mut Duration> {
-        let index = usize::try_from(span % SPANS).ok()?;
-        self.spans.get_mut(index)
     }
 }
 
