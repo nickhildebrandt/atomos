@@ -204,10 +204,11 @@ impl Held {
     pub fn released(mut self) -> String {
         self.steps.write_all(b"go\n").expect("the script told");
         drop(self.steps);
-        let ended = self
-            .child
-            .wait()
-            .expect("the script ended, within its timeout");
+        // Within Boot: the script's own bound is Start, and Answer more for
+        // what it says after it.
+        let ended = crate::run::finished(self.child, Timeout::Boot)
+            .expect("the script ended, within its timeout")
+            .status;
         let read = |name: &str| {
             String::from_utf8_lossy(
                 &std::fs::read(self.scratch.path().join(name)).expect("the script's file"),
@@ -317,7 +318,8 @@ mod tests {
             sender.send_to(said, &notified).expect("said");
         }
         held.heard(b"READY=1");
-        let ended = held.child.wait_with_output().expect("true ended");
+        let ended =
+            crate::run::finished(held.child, crate::timeout::Timeout::Answer).expect("true ended");
         assert!(ended.status.success(), "{ended:?}");
     }
 

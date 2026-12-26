@@ -47,11 +47,16 @@ pub(crate) struct Watch(AtomicBool);
 impl Watch {
     /// Notes that the budget stopped a part of the reading.
     pub(crate) fn note(&self) {
+        // Ordering: Relaxed -- a flag that publishes no data: the reading that holds the watch
+        // notes and reads it on its own call path, and what the stop was is kept with the
+        // document's context, not passed through the flag.
         self.0.store(true, Ordering::Relaxed);
     }
 
     /// Whether the budget stopped a part of the reading.
     pub(crate) fn stopped(&self) -> bool {
+        // Ordering: Relaxed -- as in `note`: the flag publishes no data, and on seeing it the
+        // reading reads nothing else through it.
         self.0.load(Ordering::Relaxed)
     }
 

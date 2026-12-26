@@ -722,8 +722,9 @@ mod tests {
         said
     }
 
-    /// Verifies: REQ-CI-30. Technique: equivalence partitioning. Oracle:
-    /// specification. A binding that nothing changed and that names the
+    /// Verifies: REQ-CI-30. Technique: partition. Oracle: specification.
+    ///
+    /// A binding that nothing changed and that names the
     /// headers installed passes without the generator; one whose inputs
     /// changed, or the generator's own code, and that is what the
     /// generator writes passes after it.
@@ -758,8 +759,10 @@ mod tests {
         assert!(generated(&lines), "the list changed: {lines:?}");
     }
 
-    /// Verifies: REQ-CI-30. Technique: error guessing (the legacy check's
-    /// breakers). Oracle: specification. A binding edited by hand on the
+    /// Verifies: REQ-CI-30. Technique: partition (the legacy check's breakers).
+    /// Oracle: specification.
+    ///
+    /// A binding edited by hand on the
     /// branch, committed or not yet tracked, fails, naming where it parts.
     #[test]
     fn a_binding_edited_by_hand_fails() {
@@ -790,8 +793,10 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-CI-30. Technique: error guessing. Oracle:
-    /// specification. A binding nothing changed but that names another
+    /// Verifies: REQ-CI-30. Technique: partition, fault-injection. Oracle:
+    /// specification.
+    ///
+    /// A binding nothing changed but that names another
     /// version than the one installed is generated again, and fails where
     /// the two differ; a generator that fails fails the job with what it
     /// said.
@@ -818,8 +823,9 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-CI-30. Technique: error guessing. Oracle:
-    /// specification. What the job cannot read fails it, each saying what:
+    /// Verifies: REQ-CI-30, REQ-CI-13. Technique: fault-injection. Oracle: specification.
+    ///
+    /// What the job cannot read fails it, each saying what:
     /// a binding gone, a base Git does not know, no package installed, a
     /// scratch path that cannot be made, a generator that writes nothing,
     /// and a dpkg that cannot be run.
@@ -888,8 +894,9 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-CI-30. Technique: equivalence partitioning. Oracle:
-    /// specification. The version is read from the header's one form, dpkg's
+    /// Verifies: REQ-CI-30. Technique: partition. Oracle: specification.
+    ///
+    /// The version is read from the header's one form, dpkg's
     /// answer is taken only where it ended well with one, and where two
     /// files part is said by line, a file shorter than the other's too.
     #[test]
@@ -921,8 +928,9 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-CI-30. Technique: state-transition. Oracle:
-    /// specification. The job writes what it found to its log and comes
+    /// Verifies: REQ-CI-30. Technique: state-transition. Oracle: specification.
+    ///
+    /// The job writes what it found to its log and comes
     /// out as it judged, every binding judged and each failure named; here
     /// a repository without the crates, which holds no binding and passes
     /// saying so for each, and one whose crates lost their bindings, which

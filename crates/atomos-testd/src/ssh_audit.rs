@@ -365,7 +365,9 @@ mod tests {
     /// reach it.
     fn serving(said: Vec<u8>) -> (SocketAddrV4, std::thread::JoinHandle<Vec<u8>>) {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
-        let port = listener.local_addr().expect("its address").port();
+        let port = atomos_testkit::port::Port::of_listener(&listener)
+            .expect("its address")
+            .number();
         let server = std::thread::spawn(move || {
             let (mut client, _) = listener.accept().expect("a client");
             let mut identified = [0_u8; super::IDENTIFICATION.len()];
@@ -483,7 +485,9 @@ mod tests {
     /// a client says `stop` as its line.
     fn serving_each(said: Vec<u8>) -> (SocketAddrV4, std::thread::JoinHandle<usize>) {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
-        let port = listener.local_addr().expect("its address").port();
+        let port = atomos_testkit::port::Port::of_listener(&listener)
+            .expect("its address")
+            .number();
         let server = std::thread::spawn(move || {
             let mut served = 0;
             for client in listener.incoming() {

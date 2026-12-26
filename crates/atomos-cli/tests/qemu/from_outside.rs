@@ -6,11 +6,12 @@
 //! none of them, and the one atomos reads, the keyring's, still reaches it.
 
 use atomos_qemu::machine;
-use atomos_testkit::qemu::{Machine, booted_from, credential, described, plain, workspace};
+use atomos_testkit::qemu::{Machine, asked, booted_from, credential, described, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::booted::{
-    every_claim_it_makes_about_itself, it_handed_over, nothing_failed_to_start, reported, tail,
+    every_claim_it_makes_about_itself, it_handed_over, nothing_failed_to_start, reported,
+    reported_at, tail,
 };
 use crate::acceptance::building::{build_from, enrolled_firmware, signing_keys, started_from};
 use crate::acceptance::vm::{VM_CONFIGURATION, in_its_project};
@@ -220,16 +221,18 @@ fn a_machine_handed_systemd_s_credentials_from_outside_takes_none_of_them() {
                     value: CONFIGURED.1.to_owned(),
                 }])
                 .collect(),
+            // Its daemon's line, which what it answers comes back on.
+            ports: vec![asked(&at)],
             ..described(&at)
         },
     );
-    let said = plain(&machine.until(
-        &["TESTD summary", "Reached target multi-user.target"],
-        Timeout::Boot.duration(),
-    ));
+    // Its claims as its daemon answered them on its own line; the console
+    // for what systemd says of the start.
+    let answered = reported_at(&machine, 0, Timeout::Boot);
+    let said = plain(&machine.until(&["Reached target multi-user.target"], Timeout::Boot));
     it_handed_over(&said);
     // What the machine said of each, kept in the test's output.
-    for line in reported(&said)
+    for line in reported(&answered)
         .iter()
         .filter(|line| line.contains(" tests:") || line.contains(" hardening:"))
     {
@@ -237,11 +240,11 @@ fn a_machine_handed_systemd_s_credentials_from_outside_takes_none_of_them() {
     }
     for test in operator_tests_named() {
         assert!(
-            reported(&said)
+            reported(&answered)
                 .iter()
                 .any(|line| line.starts_with(&format!("TESTD ok tests:{test} "))),
             "tests:{test} did not hold:\n{}",
-            tail(&said)
+            tail(&answered)
         );
     }
     for claim in [
@@ -253,16 +256,16 @@ fn a_machine_handed_systemd_s_credentials_from_outside_takes_none_of_them() {
         "hardening:varlink_for_root/systemd-creds.socket",
     ] {
         assert!(
-            reported(&said)
+            reported(&answered)
                 .iter()
                 .any(|line| line.starts_with(&format!("TESTD ok {claim} "))),
             "{claim} was not answered:\n{}",
-            tail(&said)
+            tail(&answered)
         );
     }
     nothing_failed_to_start(&said);
-    every_claim_it_makes_about_itself(&said, &[], 30);
+    every_claim_it_makes_about_itself(&answered, &[], 30);
     machine
-        .power_off(Timeout::Boot.duration())
+        .power_off(Timeout::Boot)
         .unwrap_or_else(|why| panic!("{why}"));
 }

@@ -737,6 +737,13 @@ fn history_lines(setting: &Setting, programs: &[Planned]) -> String {
 /// Where a program's log could not be written, or its end could not be
 /// asked of the kernel: the programs it started are ended with their
 /// groups and reaped as they are dropped.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "two waits on the event of a program's end, heard from its watcher: each look waits a \
+              TICK at most, after which the room is looked at again and more programs start; once \
+              the programs are asked to end, ENDED_GRACE at most, after which those left are \
+              killed -- the scheduler's own bounds, no test's"
+)]
 fn supervised(
     setting: &Setting,
     programs: &mut [Planned],

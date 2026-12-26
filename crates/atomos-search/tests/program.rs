@@ -18,7 +18,7 @@ use atomos_dbus::message::Message;
 use atomos_search::interface::{NAME, PATH};
 use atomos_syscall_process::process::{Pid, Signal, kill_process};
 use atomos_testkit::bus::{Bus, SESSION_BUS};
-use atomos_testkit::run::{Run, command, ended};
+use atomos_testkit::run::{Run, command, ended, reaped};
 use atomos_testkit::timeout::Timeout;
 
 use common::strings;
@@ -218,7 +218,7 @@ fn it_serves_the_home_s_names_and_keeps_them_at_the_session_s_end() {
         ended(&child, Timeout::Start).expect("waited"),
         "the service ended at SIGTERM"
     );
-    let status = child.wait().expect("reaped");
+    let status = reaped(&mut child, Timeout::Answer).expect("reaped");
     let mut said = String::new();
     child
         .stderr
@@ -282,7 +282,7 @@ fn served_until_the_end(home: &Path, bus: &Bus) -> (Option<i32>, String) {
         ended(&child, Timeout::Start).expect("waited"),
         "the service ended at SIGTERM"
     );
-    let status = child.wait().expect("reaped");
+    let status = reaped(&mut child, Timeout::Answer).expect("reaped");
     let mut said = String::new();
     child
         .stderr

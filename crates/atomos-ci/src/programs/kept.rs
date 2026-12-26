@@ -474,8 +474,6 @@ mod tests {
     /// -- said by its path and what could not be done to it.
     #[test]
     fn a_history_s_lock_and_its_files_refused_are_said_each() {
-        use std::os::unix::fs::PermissionsExt as _;
-
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let failed = |history: &std::path::Path, lines: &str| {
             kept_in(history, lines, 1, 1)
@@ -499,11 +497,9 @@ mod tests {
         let first = "1\tfeature\tc\t1.0\tok\t0.10\tkey\n";
         let second = "2\tfeature\tc\t1.0\tok\t0.10\tkey\n";
         assert_eq!(failed(&compacted, first), None, "one line, kept whole");
-        std::fs::set_permissions(&held, std::fs::Permissions::from_mode(0o500))
-            .expect("no new file");
+        atomos_testkit::mode::set(&held, 0o500).expect("no new file");
         let refused = failed(&compacted, second);
-        std::fs::set_permissions(&held, std::fs::Permissions::from_mode(0o700))
-            .expect("new files again");
+        atomos_testkit::mode::set(&held, 0o700).expect("new files again");
         assert_eq!(refused, Some((compacted.clone(), "written")));
         assert_eq!(
             read(&compacted).expect("read"),
@@ -513,8 +509,7 @@ mod tests {
         // A history this user may write to but not read.
         let unread = directory.path().join("unread");
         std::fs::write(&unread, "").expect("a history");
-        std::fs::set_permissions(&unread, std::fs::Permissions::from_mode(0o200))
-            .expect("made unreadable");
+        atomos_testkit::mode::set(&unread, 0o200).expect("made unreadable");
         assert_eq!(failed(&unread, "x\n"), Some((unread.clone(), "read")));
     }
 }
