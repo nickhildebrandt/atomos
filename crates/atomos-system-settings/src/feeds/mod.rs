@@ -33,14 +33,15 @@
 //! asks a handler that may run on any thread, so a local closure is
 //! connected instead.
 
+mod sound;
+
 use std::cell::{Cell, RefCell};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::path::Path;
 use std::rc::Rc;
 
 use atomos_desktop_kit::{journal, translation};
 use atomos_journal::Priority;
-use atomos_pulseaudio::{self as pulse, Direction, Request};
 use atomos_syscall::fs::{self, FileType, Mode, OFlags};
 use atomos_syscall_process::Errno;
 use atomos_system_settings_model::bluetooth;
@@ -48,7 +49,6 @@ use atomos_system_settings_model::datetime::{self, ClockFormat, Synchronisation}
 use atomos_system_settings_model::keyboard::{self, Registry};
 use atomos_system_settings_model::network::{self, Applied, Networks};
 use atomos_system_settings_model::panel::Panel;
-use atomos_system_settings_model::sound::{self, Devices};
 use atomos_system_settings_model::users::{self, Person};
 use atomos_system_settings_model::view::View;
 use atomos_system_settings_model::{power, system, waiting};
@@ -57,8 +57,7 @@ use gtk::prelude::*;
 
 use crate::messages;
 use crate::page::Page;
-use crate::pulse::Writer;
-use crate::settings::{SCHEMA, keys};
+use crate::settings::keys;
 use crate::sources::Sources;
 use crate::varlink::{self, Flow, PERMISSION_DENIED};
 use crate::window::Window;
@@ -179,7 +178,7 @@ pub fn fed(window: &Window, page: &Page, panel: Panel) {
         Panel::Bluetooth => bluetooth_fed(window, page, &sources),
         Panel::DateTime => datetime_fed(page, &window.interface(), &sources),
         Panel::Keyboard => page.feed(keyboard_fed(page.clone(), sources)),
-        Panel::Sound => page.feed(sound_fed(window.clone(), page.clone(), sources)),
+        Panel::Sound => page.feed(sound::fed(window.clone(), page.clone(), sources)),
         Panel::Users => page.feed(users_fed(page.clone(), sources)),
         Panel::System => page.show(system::view()),
         Panel::About => page.show(system::about(&(sources.release)())),
@@ -200,7 +199,7 @@ fn parameters(reply: &Reply) -> Vec<u8> {
 /// Shows on `page` why `panel`'s service could not be followed -- it
 /// refuses this account, or does not answer -- said in the journal the
 /// first time it is seen so.
-fn gone(page: &Page, panel: Panel, error: &Error) {
+pub(super) fn gone(page: &Page, panel: Panel, error: &Error) {
     let away = if error.denied() {
         waiting::denied(panel)
     } else {
@@ -686,209 +685,6 @@ async fn keyboard_fed(page: Page, sources: Sources) {
     }
 }
 
-/// The Sound page fed by PipeWire's `PulseAudio` server, as a Varlink
-/// service is followed ([`varlink::follow`]): its socket is the person's
-/// socket unit's, which starts the server for a connection, so a
-/// connection that showed the server's state and ended is made again at
-/// once. One that ended or failed under the page before it showed the
-/// state is made once more, and a second such in a row ends the feed; a
-/// connection that could not be made, or an answer that refuses or breaks
-/// the protocol before the state was shown, ends it at once.
-async fn sound_fed(window: Window, page: Page, sources: Sources) {
-    // Whether the connection before this one ended before it showed the
-    // state.
-    let mut unshown = false;
-    loop {
-        let (followed, error) = sound_followed(&window, &page, &sources).await;
-        page.insert_action_group(sound::actions::GROUP, None::<&gio::ActionGroup>);
-        let ended = matches!(
-            error,
-            Error::Sound(crate::pulse::Error::Ended | crate::pulse::Error::Socket(_))
-        );
-        gone(&page, Panel::Sound, &error);
-        match followed {
-            Followed::Shown => unshown = false,
-            Followed::Unshown if ended && !unshown => unshown = true,
-            Followed::Unshown | Followed::Unmade => return,
-        }
-    }
-}
-
-/// How far one connection to the sound server came before it ended.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Followed {
-    /// It could not be made.
-    Unmade,
-    /// It was made, and ended before it showed the server's state.
-    Unshown,
-    /// It showed the server's state.
-    Shown,
-}
-
-/// What a query of the sound server's state asks for.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Asked {
-    /// The defaults.
-    Defaults,
-    /// Every device of a direction.
-    Devices(Direction),
-}
-
-/// The state's three queries sent on `writer`, each tag kept in `asked`.
-fn ask(writer: &Rc<Writer>, asked: &mut BTreeMap<u32, Asked>) {
-    asked.insert(writer.send(&Request::Server), Asked::Defaults);
-    for direction in [Direction::Output, Direction::Input] {
-        asked.insert(
-            writer.send(&Request::Devices(direction)),
-            Asked::Devices(direction),
-        );
-    }
-}
-
-/// The page fed by one connection to the sound server, until it ends:
-/// how far it came ([`Followed`]), and why it ended. Each event the
-/// server says asks the state again -- once more after the queries in
-/// flight, where events come while they are -- and the page shows it
-/// once the three replies are in.
-async fn sound_followed(window: &Window, page: &Page, sources: &Sources) -> (Followed, Error) {
-    let connection = match crate::pulse::Connection::opened(
-        &sources.sound,
-        &messages::translated(messages::SETTINGS),
-        SCHEMA.word(),
-        sources.answer,
-    )
-    .await
-    {
-        Ok(connection) => connection,
-        Err(error) => return (Followed::Unmade, error.into()),
-    };
-    let writer = connection.writer();
-    let devices: Rc<RefCell<Devices>> = Rc::default();
-    let changes: Rc<RefCell<BTreeSet<u32>>> = Rc::default();
-    page.insert_action_group(
-        sound::actions::GROUP,
-        Some(&sound_actions(&writer, &devices, &changes)),
-    );
-    let mut asked = BTreeMap::new();
-    let mut stale = false;
-    let mut followed = Followed::Unshown;
-    ask(&writer, &mut asked);
-    loop {
-        let packet = match connection.receive().await {
-            Ok(packet) => packet,
-            Err(error) => return (followed, error.into()),
-        };
-        match packet {
-            pulse::Packet::Reply { tag, values } => {
-                let Some(what) = asked.remove(&tag) else {
-                    // A change taken; a reply of nothing asked breaks the
-                    // protocol.
-                    if !changes.borrow_mut().remove(&tag) {
-                        return (followed, crate::pulse::Error::Unexpected(tag).into());
-                    }
-                    continue;
-                };
-                let read = match what {
-                    Asked::Defaults => pulse::defaults(&values)
-                        .map(|defaults| devices.borrow_mut().defaults = defaults),
-                    Asked::Devices(direction) => pulse::devices(&values, direction).map(|listed| {
-                        let mut held = devices.borrow_mut();
-                        match direction {
-                            Direction::Output => held.outputs = listed,
-                            Direction::Input => held.inputs = listed,
-                        }
-                    }),
-                };
-                if let Err(error) = read {
-                    return (followed, crate::pulse::Error::from(error).into());
-                }
-                if asked.is_empty() {
-                    page.show(sound::view(&devices.borrow()));
-                    followed = Followed::Shown;
-                    if std::mem::take(&mut stale) {
-                        ask(&writer, &mut asked);
-                    }
-                }
-            }
-            pulse::Packet::Failed { tag, code } => {
-                if !changes.borrow_mut().remove(&tag) {
-                    return (followed, crate::pulse::Error::Failed(code).into());
-                }
-                window.refused(&Error::Sound(crate::pulse::Error::Failed(code)));
-                // The device and volume in force shown again in place of
-                // the ones the server refused.
-                page.show(sound::view(&devices.borrow()));
-            }
-            pulse::Packet::Event => {
-                if asked.is_empty() {
-                    ask(&writer, &mut asked);
-                } else {
-                    stale = true;
-                }
-            }
-            pulse::Packet::Other(_) => {}
-        }
-    }
-}
-
-/// The Sound page's actions ([`sound::actions`]), each sent on `writer`,
-/// its tag kept in `changes` so that the server's refusal is said; a
-/// volume as [`sound::volume`] asks it of `devices`.
-fn sound_actions(
-    writer: &Rc<Writer>,
-    devices: &Rc<RefCell<Devices>>,
-    changes: &Rc<RefCell<BTreeSet<u32>>>,
-) -> gio::SimpleActionGroup {
-    let group = gio::SimpleActionGroup::new();
-    let asking = {
-        let writer = Rc::clone(writer);
-        let changes = Rc::clone(changes);
-        move |request: &Request| {
-            changes.borrow_mut().insert(writer.send(request));
-        }
-    };
-    for (direction, choose, level, mute) in [
-        (Direction::Output, "output", "output-volume", "output-mute"),
-        (Direction::Input, "input", "input-volume", "input-mute"),
-    ] {
-        let chosen = gio::SimpleAction::new(choose, Some(glib::VariantTy::STRING));
-        let send = asking.clone();
-        chosen.connect_activate(move |_, target| {
-            if let Some(name) = target.and_then(glib::Variant::str) {
-                send(&Request::Default(direction, name.to_owned()));
-            }
-        });
-        group.add_action(&chosen);
-        let volume = gio::SimpleAction::new(
-            level,
-            Some(glib::VariantTy::new("(su)").unwrap_or(glib::VariantTy::VARIANT)),
-        );
-        let send = asking.clone();
-        let held = Rc::clone(devices);
-        volume.connect_activate(move |_, target| {
-            if let Some((name, percent)) = target.and_then(glib::Variant::get::<(String, u32)>) {
-                let percent = u8::try_from(percent.min(100)).unwrap_or(100);
-                for request in sound::volume(&held.borrow(), direction, &name, percent) {
-                    send(&request);
-                }
-            }
-        });
-        group.add_action(&volume);
-        let muted = gio::SimpleAction::new(
-            mute,
-            Some(glib::VariantTy::new("(sb)").unwrap_or(glib::VariantTy::VARIANT)),
-        );
-        let send = asking.clone();
-        muted.connect_activate(move |_, target| {
-            if let Some((name, muted)) = target.and_then(glib::Variant::get::<(String, bool)>) {
-                send(&Request::Mute(direction, name, muted));
-            }
-        });
-        group.add_action(&muted);
-    }
-    group
-}
-
 /// The Users page fed by accountsservice's word on the person running the
 /// Settings: their object found by their account's name, its properties
 /// followed as accountsservice says they change -- one at a time, or all
@@ -1016,42 +812,7 @@ async fn person_proxy(sources: &Sources) -> Result<gio::DBusProxy, Error> {
 
 #[cfg(test)]
 mod tests {
-    use std::cell::RefCell;
-    use std::collections::BTreeSet;
-    use std::rc::Rc;
-
-    use gio::prelude::*;
-
-    use super::{Error, sound_actions};
-    use crate::pulse::Writer;
-
-    #[test]
-    fn a_sound_action_without_its_parameter_asks_the_server_nothing() {
-        let context = glib::MainContext::new();
-        let acquired = context
-            .acquire()
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        context
-            .with_thread_default(|| {
-                let output = gio::MemoryOutputStream::new_resizable();
-                let writer = Rc::new(Writer::new(output.upcast()));
-                let changes: Rc<RefCell<BTreeSet<u32>>> = Rc::default();
-                let group = sound_actions(&writer, &Rc::default(), &changes);
-                // GIO hands an action no parameter of another type; the
-                // signal, emitted by hand, hands none at all.
-                for name in group.list_actions() {
-                    group
-                        .lookup_action(&name)
-                        .unwrap_or_else(|| panic!("no action {name}"))
-                        .emit_by_name::<()>("activate", &[&None::<glib::Variant>]);
-                }
-                assert!(changes.borrow().is_empty());
-                group.activate_action("output", Some(&"speakers".to_variant()));
-                assert_eq!(changes.borrow().len(), 1);
-            })
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        drop(acquired);
-    }
+    use super::Error;
 
     #[test]
     fn only_a_service_s_refusal_is_a_refusal_of_the_account() {
