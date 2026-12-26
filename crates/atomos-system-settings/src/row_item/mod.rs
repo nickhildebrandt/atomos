@@ -65,12 +65,18 @@ impl RowItem {
                     target,
                     ..
                 } => ("volume", action, target, mute, Vec::new()),
+                Kind::Slider { action, target, .. } => ("slider", action, target, "", Vec::new()),
             };
+        let lower = match &row.kind {
+            Kind::Slider { lower, .. } => f64::from(*lower) / 1000.0,
+            _ => 0.0,
+        };
         let item: Self = glib::Object::builder()
             .property("kind", kind)
             .property("action", action)
             .property("target", target)
             .property("mute-action", mute)
+            .property("lower", lower)
             .property(
                 "names",
                 entries
@@ -114,6 +120,10 @@ impl RowItem {
                 self.set_muted(*muted);
                 (String::new(), f64::from(*level) / 100.0)
             }
+            Kind::Slider { value, lower, .. } => (
+                String::new(),
+                (f64::from(value - lower) / f64::from((1000 - lower).max(1))).clamp(0.0, 1.0),
+            ),
             Kind::Value(None)
             | Kind::Choice { .. }
             | Kind::Toggles { .. }
@@ -124,7 +134,7 @@ impl RowItem {
         };
         self.set_value(value);
         self.set_level(level);
-        if matches!(row.kind, Kind::Volume { .. }) {
+        if matches!(row.kind, Kind::Volume { .. } | Kind::Slider { .. }) {
             // Told though unchanged, as a list's choice is.
             self.notify_level();
         }

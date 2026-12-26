@@ -65,6 +65,7 @@ every reader a `read` with a fuzz target):
 | `panels/system/datetime/cc-datetime-page.c` (`network_time_switch`) | Automatic Date & Time | `datetime::Synchronisation` | second slice; read only, timedated's `NTPSynchronized` |
 | `panels/keyboard/` through libgnome-desktop's `gnome-xkb-info.c` | the layouts' names in the person's language | `keyboard::DOMAIN`, `keyboard::view` | second slice; xkeyboard-config's catalogues |
 | `panels/sound/cc-sound-panel.c`, `cc-device-combo-row.c`, `cc-volume-slider.c` | the Sound page: output and input, each its device and volume | `sound` | second slice |
+| `panels/sound/cc-profile-combo-row.c`, `cc-balance-slider.c`, `cc-fade-slider.c`, `cc-subwoofer-slider.c`, `cc-level-bar.c`, `cc-output-test-window.c`, `cc-output-test-wheel.c`, `cc-speaker-test-button.c`, `cc-volume-levels-page.c`, `cc-stream-row.c` | the rest of the Sound page (roadmap M22.137): ports as devices, profiles, balance, fade and subwoofer, the level meters, the speaker test, the applications' volumes | `sound`, `atomos_pulseaudio::{cards, channels, streams}`, the program's `feeds::sound` and `speaker_test` | M22.137, 2026-12-25; the alert sounds and volume above 100 percent not built (section 9) |
 | `panels/system/users/cc-user-page.c` | the person's name and picture | `users` | second slice; read only, the person's own account |
 | `panels/bluetooth/cc-bluetooth-panel.c` with gnome-bluetooth's `bluetooth-settings-widget.c` | the radio's switch, the devices and their state, the search while the page is open | `bluetooth` | third slice (roadmap M22.106, decision 0226 as amended 2026-12-23): the settings daemon's `de.ts13.atomos.Bluetooth` in place of gnome-bluetooth's client of BlueZ; a device's row pairs, connects or disconnects; no pairing question here -- the protected dialog takes them |
 | -- | a page that waits, a service that does not answer | `waiting` | new in the port |
@@ -143,6 +144,13 @@ from outside is read by the model and fuzzed (`fuzz/targets/read_settings_answer
   button and a scale from 0 to 100, upstream's volume slider) and a
   picture (libadwaita's avatar, 120 pixels, above the page's groups, as
   upstream's user page shows it).
+  M22.137 adds a slider (a scale from -1 to 1 with a mark at the middle,
+  or from 0 to 1, upstream's balance, fade and subwoofer sliders), a
+  group's header suffix (a level bar of a device's peaks, upstream's level
+  bar, and a button), and the speaker test: a dialog, "Test Speakers",
+  of a circular button per speaker of the output, upstream's icons, on a
+  grid of five columns and three rows in the places upstream's wheel
+  puts them round the listener.
 - **Toasts**: a change the owning service refused.
 - **CSS**: `row levelbar { min-width: 120px; }`, from upstream's
   `shell/style.css`.
@@ -163,7 +171,15 @@ F1, `app.shortcuts` Ctrl+?, Alt+Left back, Escape to leave the search;
 `sound` holds `sound.output(s)` and `sound.input(s)` (a device chosen as
 the default), `sound.output-volume((su))` and `sound.input-volume((su))`
 (a device's volume in percent) and `sound.output-mute((sb))` and
-`sound.input-mute((sb))`.
+`sound.input-mute((sb))`. M22.137 adds `sound.output-profile(s)` and
+`sound.input-profile(s)` (a card's profile), `sound.balance((sd))`,
+`sound.fade((sd))` and `sound.subwoofer((sd))` (an output's slider, its
+name and value), `sound.test(s)` (the speaker test of an output),
+`sound.speaker((sy))` (the test's sound at a channel position), and
+`sound.playback-volume((su))`, `sound.playback-mute((sb))`,
+`sound.recording-volume((su))` and `sound.recording-mute((sb))` (an
+application's stream, by its index); a device entry of `sound.output` and
+`sound.input` may name a port too.
 
 ## 6. Command line
 
@@ -225,6 +241,45 @@ exits 1. Upstream's `--verbose` is the journal's levels here.
   window opened at the first panel, Network answering and Network and
   Power not; two oracle tests (the compiled schema and the compiled icons,
   held to GLib's compilers); the translations test (6).
+- M22.137 (2026-12-25) adds: in the protocol crate, the cards, the
+  streams, the frames of a stream's audio and the channel arithmetic,
+  balance and fade held to a table of libpulse's results, a balance set
+  read back as set and no lean raising a channel above the norm or its
+  level before (property tests), and an opening's channel read where the
+  rest of the reply cannot be; in the model, the Sound page's
+  tests rewritten for ports, profiles, sliders, meters, the volume levels,
+  the speakers a test offers and the test's pink noise; in the program,
+  unit tests of the page's streams -- a meter following the device shown
+  and closing the one it showed, a refused meter not asked again and a
+  killed one asked anew, a refusal or an end of a stream no longer shown
+  leaving the meter shown, the test's sound written as the server asks,
+  drained and closed, an opening that cannot be read dropping its stream
+  alone, and a stream not answered within the page's bound given up and
+  closed once answered late -- of the writer leaving a stream's opening
+  and drain out of the connection's deadline, writing a stream's audio as
+  it comes and ending the connection past its queue, and of a reply
+  found past a stream's audio; against PipeWire's own server, an
+  application's stream read and set, a server without cards, and the
+  page's own streams opened where it asks, known by the index the server
+  gave their client (`tests/pulse.rs`); and six
+  window tests: the header's meter and test button, the sliders, the
+  speaker test's dialog, the page's meters and test opened on the server
+  and, unanswered there, said not to start once the page's bound has
+  passed, an application's stream listed -- though it gives itself the
+  Settings' own `application.id` -- its muting taken and gone, and the
+  page's own streams through a relay before the server that answers them
+  as a server whose session manager linked them would -- a meter's peak
+  shown, a meter refused and said not to start, the test's sound asked
+  for, drained and closed though ended as it drained, and an opening the
+  page cannot read, whose stream alone it closes while it follows the
+  server on -- since the test's daemon has no session manager and never
+  answers them itself. The page's streams against a session manager that
+  links them are held on a machine in stage 3: the Sound step of
+  atomos-cli's desktop machine (`acceptance::settings`, run by
+  `desktop_session::a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws`)
+  follows the output's meter, plays the first speaker of the test by its
+  keys, and reads in the Settings' journal that its sound drained and the
+  meter carried a peak above silence as it played.
 
 ## 8. Translations
 
@@ -235,12 +290,18 @@ desktop entry, the metainfo and the schema. The catalogues are upstream's
 message `po/untranslated.tsv` does not list, and `po/LINGUAS` names them.
 The second slice's upstream messages -- Sound's, "Automatic _Date &amp;
 Time", "Unknown", "_Name" -- took upstream's translations; its four new
-sentences are listed. The list names 49 messages: the kit's own (about dialog, licences, help,
+sentences are listed. The list names 74 messages: the kit's own (about dialog, licences, help,
 operations), the schema's window keys, and the port's new sentences --
 the read-only notes, the pages that wait, a service that does not answer
 or refuses the account, a refused change, an unknown panel, "Configure
 your system", the last panel's description naming Network -- and Displays' description and keywords
 without Night Light, which 23 and 10 older catalogues still translate.
+M22.137's upstream messages -- "_Configuration", the sliders', the speaker
+test's, "Volume Levels" and "No Sound Playing" -- took upstream's
+translations, fuzzy ones left fuzzy; the speakers' eleven names are
+libpulse's words, whose catalogues are not upstream's, and are listed, as
+are the two sentences that say a meter or the speaker test could not
+start.
 
 ## 9. Dropped, and why
 
@@ -263,6 +324,28 @@ without Night Light, which 23 and 10 older catalogues still translate.
   (`cc-level-bar.c`), the speaker test (`cc-output-test-window.c`), the
   alert sounds (`cc-alert-chooser-page.c`) and the applications' volumes
   (`cc-volume-levels-page.c`) -- each a row of its own (decision 0241).
+  M22.137 (2026-12-25) built all of them but two:
+  - Volume above 100 percent (upstream's "Over-Amplification",
+    `org.gnome.desktop.sound` `allow-volume-above-100-percent`), which
+    the owner's ruling D-20261224-0550 (point 3) removes from the desktop.
+  - The alert sounds' chooser: no program of the session plays an alert
+    sound -- the compositor has no system bell (`xdg-system-bell-v1`) --
+    so a chooser would choose a sound nobody hears; until one does, the
+    settings portal says `event-sounds` false to the apps that ask it
+    (`atomos_portal::settings::SILENT`) -- an app outside a sandbox reads
+    `org.gnome.desktop.sound` through GSettings itself and sees the
+    schema's default. The bell, the chooser and the portal's word given
+    back are roadmap M22.437.
+  - Upstream's speaker test says each speaker's name in a recorded voice
+    from the freedesktop sound theme's Ogg Vorbis files, played through
+    GSound and libcanberra; here a second of pink noise is made in the
+    model and played over the page's own connection, so the Settings'
+    process loads no sound library and no Vorbis decoder (decision 0241).
+    Its button is "Test", without upstream's ellipsis: no command's label
+    ends in one (the desktop's rulebook, R23.6).
+  - The applications' volumes are a group of the Sound page, "Volume
+    Levels", as GNOME Settings showed them until 46, not a page of their
+    own (`cc-volume-levels-page.c`).
 - Users (second slice): adding, removing and editing accounts, passwords,
   automatic login, fingerprints and enterprise login -- the
   configuration's and Identity's (decision 0241); the avatar chooser
@@ -484,6 +567,33 @@ comments were not reachable without an account. Line numbers are
   `the_mute_button_unmutes_raises_a_silent_device_or_mutes`).
 - **D11** A sink's monitor is not offered as an input, as upstream's
   device row leaves it out. *Done* (`sound::view`).
+- **F25** (M22.137) Upstream's device row lists each device once and a
+  separate port row is gone; a device with two ports a person switches
+  between -- a laptop's speakers and headphones on one sink -- showed one
+  entry. Here each usable port of a device with more than one is an entry
+  of its own, "Headphones - Built-in Audio", as upstream's `libgvc`
+  makes its "UI devices", and choosing one sets the port, then the
+  default. *Done* (`sound::choices`, `sound::chosen`).
+- **F26** (M22.137) Upstream's level bars opened a record stream per bar
+  through libpulse at every rebuild of the row. Here one record stream per
+  direction is open for the device shown, closed as another is shown or
+  the page goes; an output's meter reads its monitor without keeping the
+  output awake, an input's keeps the microphone open while the page shows
+  it, as upstream's. *Done* (`feeds::sound::Streams`; its unit tests).
+- **F27** (M22.137) Upstream's balance, fade and subwoofer sliders snap to
+  the middle only by their mark; here a value within one percent of it is
+  the middle, and a slider moved quickly sends its last step alone, as a
+  volume does. *Done* (`page::slider`).
+- **F28** (M22.137) The applications' volumes leave out the page's own
+  streams by the index the server gave the page's client as it named
+  itself (`Devices::client`, each stream's `Stream::client`), where
+  upstream left out its own and pavucontrol's by the `application.id`
+  each gives itself (`org.gnome.VolumeControl`,
+  `org.PulseAudio.pavucontrol`) -- a name any program can take to hide
+  its stream; pavucontrol's streams are listed as any application's.
+  Event sounds and streams with no name are left out, and the rest
+  sorted by name, where upstream showed them in the server's order.
+  *Done* (`sound::levels`).
 
 ### 11.7 Users and Date & Time (second slice)
 

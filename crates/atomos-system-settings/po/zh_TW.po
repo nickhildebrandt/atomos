@@ -295,8 +295,38 @@ msgstr "輸出"
 msgid "_Output Device"
 msgstr "輸出裝置(_O)"
 
+msgid "_Configuration"
+msgstr "設定(_C)"
+
 msgid "O_utput Volume"
 msgstr "輸出音量(_U)"
+
+msgid "_Balance"
+msgstr "平衡(_B)"
+
+msgid "Fad_e"
+msgstr "淡化(_E)"
+
+msgid "_Subwoofer"
+msgstr "重低音(_S)"
+
+msgid "Balance"
+msgstr "平衡"
+
+msgid "Fade"
+msgstr "淡化"
+
+msgid "Subwoofer"
+msgstr "重低音"
+
+msgid "_Test"
+msgstr "測試(_T)"
+
+msgid "Test Speakers"
+msgstr "測試喇叭"
+
+msgid "Select a Speaker"
+msgstr "選取喇叭"
 
 msgid "Output Device"
 msgstr "輸出裝置"
@@ -309,6 +339,9 @@ msgstr "輸入"
 
 msgid "_Input Device"
 msgstr "輸入裝置(_I)"
+
+msgid "Con_figuration"
+msgstr "設定(_F)"
 
 msgid "I_nput Volume"
 msgstr "輸入音量(_N)"
@@ -327,6 +360,51 @@ msgstr "取消靜音"
 
 msgid "Volume"
 msgstr "音量"
+
+msgid "Volume Levels"
+msgstr "個別音量"
+
+msgid "No Sound Playing"
+msgstr "沒有聲音播放"
+
+msgid "The level meter could not start"
+msgstr ""
+
+msgid "The speaker test could not start"
+msgstr ""
+
+msgid "Front Left"
+msgstr ""
+
+msgid "Front Left-of-center"
+msgstr ""
+
+msgid "Front Center"
+msgstr ""
+
+msgid "Mono"
+msgstr ""
+
+msgid "Front Right-of-center"
+msgstr ""
+
+msgid "Front Right"
+msgstr ""
+
+msgid "Side Left"
+msgstr ""
+
+msgid "Side Right"
+msgstr ""
+
+msgid "Rear Left"
+msgstr ""
+
+msgid "Rear Center"
+msgstr ""
+
+msgid "Rear Right"
+msgstr ""
 
 msgid "_Name"
 msgstr "名稱(_N)"

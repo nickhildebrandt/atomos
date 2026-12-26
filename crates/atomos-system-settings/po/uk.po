@@ -296,8 +296,38 @@ msgstr "Вивід"
 msgid "_Output Device"
 msgstr "Пристрій в_ідтворення"
 
+msgid "_Configuration"
+msgstr "_Налаштування"
+
 msgid "O_utput Volume"
 msgstr "В_ихідна гучність"
+
+msgid "_Balance"
+msgstr "_Баланс"
+
+msgid "Fad_e"
+msgstr "З_гасання"
+
+msgid "_Subwoofer"
+msgstr "_Низькочастотний динамік"
+
+msgid "Balance"
+msgstr "Баланс"
+
+msgid "Fade"
+msgstr "Згасання"
+
+msgid "Subwoofer"
+msgstr "Низькочастотний динамік"
+
+msgid "_Test"
+msgstr "_Тест"
+
+msgid "Test Speakers"
+msgstr "Перевірити динаміки"
+
+msgid "Select a Speaker"
+msgstr "Виберіть динамік"
 
 msgid "Output Device"
 msgstr "Пристрій відтворення"
@@ -310,6 +340,9 @@ msgstr "Вхід"
 
 msgid "_Input Device"
 msgstr "Пристрій _введення"
+
+msgid "Con_figuration"
+msgstr "_Конфігурація"
 
 msgid "I_nput Volume"
 msgstr "В_хідна гучність"
@@ -328,6 +361,51 @@ msgstr "Увімкнути звук"
 
 msgid "Volume"
 msgstr "Гучність"
+
+msgid "Volume Levels"
+msgstr "Рівні гучності"
+
+msgid "No Sound Playing"
+msgstr "Звук не відтворюється"
+
+msgid "The level meter could not start"
+msgstr ""
+
+msgid "The speaker test could not start"
+msgstr ""
+
+msgid "Front Left"
+msgstr ""
+
+msgid "Front Left-of-center"
+msgstr ""
+
+msgid "Front Center"
+msgstr ""
+
+msgid "Mono"
+msgstr ""
+
+msgid "Front Right-of-center"
+msgstr ""
+
+msgid "Front Right"
+msgstr ""
+
+msgid "Side Left"
+msgstr ""
+
+msgid "Side Right"
+msgstr ""
+
+msgid "Rear Left"
+msgstr ""
+
+msgid "Rear Center"
+msgstr ""
+
+msgid "Rear Right"
+msgstr ""
 
 msgid "_Name"
 msgstr "_Назва"

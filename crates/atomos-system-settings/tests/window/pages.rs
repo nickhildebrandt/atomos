@@ -893,6 +893,7 @@ fn same_shape() {
             key: "other",
             title: None,
             description: None,
+            header: Vec::new(),
             rows: vec![Row::new("one", Text::verbatim("One"), Kind::Notice)],
         }],
         status: None,

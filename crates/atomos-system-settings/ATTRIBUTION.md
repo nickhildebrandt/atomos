@@ -64,7 +64,10 @@ GPL-3.0-or-later with the rest.
   `org.gnome.Settings-symbolic.svg`, renamed for the port's application
   ID, under `data/icons/`; the panels' icons from `panels/*/icons/`, under
   their own names, in `data/resources/icons/`, compiled into
-  `data/resources/settings.gresource`.
+  `data/resources/settings.gresource` -- the Sound panel's speakers
+  (`panels/sound/icons/audio-speaker-*.svg`, `audio-subwoofer.svg`) under
+  the names upstream's `sound.gresource.xml` gives them, with
+  `-symbolic`, among the actions, as upstream's resource places them.
 - **Data**: the settings schema's `last-panel` key (the window's size and
   maximised state are the kit's keys, not upstream's `window-state`), the
   desktop entry and the AppStream metainfo, in `data/`.

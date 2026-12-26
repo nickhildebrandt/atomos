@@ -295,8 +295,38 @@ msgstr "Izvade"
 msgid "_Output Device"
 msgstr "_Izvades ierīce"
 
+msgid "_Configuration"
+msgstr "_Konfigurācija"
+
 msgid "O_utput Volume"
 msgstr "I_zvades skaļums"
+
+msgid "_Balance"
+msgstr "_Līdzsvars"
+
+msgid "Fad_e"
+msgstr "_Izgaišana"
+
+msgid "_Subwoofer"
+msgstr "_Zemfrekvences reproduktors"
+
+msgid "Balance"
+msgstr "Līdzsvars"
+
+msgid "Fade"
+msgstr "Izgaist"
+
+msgid "Subwoofer"
+msgstr "Zemfrekvences reproduktors"
+
+msgid "_Test"
+msgstr "_Testēt"
+
+msgid "Test Speakers"
+msgstr "Testēt skaļruņus"
+
+msgid "Select a Speaker"
+msgstr "Izvēlieties skaļruni"
 
 msgid "Output Device"
 msgstr "Izvades ierīce"
@@ -309,6 +339,9 @@ msgstr "Ievade"
 
 msgid "_Input Device"
 msgstr "_Ievades ierīce"
+
+msgid "Con_figuration"
+msgstr "Kon_figurācija"
 
 msgid "I_nput Volume"
 msgstr "Ie_vades skaļums"
@@ -327,6 +360,51 @@ msgstr "Atjaunot skaņu"
 
 msgid "Volume"
 msgstr "Skaļums"
+
+msgid "Volume Levels"
+msgstr "Skaļuma līmeņi"
+
+msgid "No Sound Playing"
+msgstr "Neatskaņo skaņu"
+
+msgid "The level meter could not start"
+msgstr ""
+
+msgid "The speaker test could not start"
+msgstr ""
+
+msgid "Front Left"
+msgstr ""
+
+msgid "Front Left-of-center"
+msgstr ""
+
+msgid "Front Center"
+msgstr ""
+
+msgid "Mono"
+msgstr ""
+
+msgid "Front Right-of-center"
+msgstr ""
+
+msgid "Front Right"
+msgstr ""
+
+msgid "Side Left"
+msgstr ""
+
+msgid "Side Right"
+msgstr ""
+
+msgid "Rear Left"
+msgstr ""
+
+msgid "Rear Center"
+msgstr ""
+
+msgid "Rear Right"
+msgstr ""
 
 msgid "_Name"
 msgstr "_Nosaukums"

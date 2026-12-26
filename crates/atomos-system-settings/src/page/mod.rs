@@ -21,11 +21,12 @@ use std::time::{Duration, Instant};
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use atomos_desktop_kit::journal;
+use atomos_desktop_kit::label::Label;
 use atomos_desktop_kit::operations::launcher;
 use atomos_journal::Priority;
 use atomos_system_settings_model::panel::Panel;
 use atomos_system_settings_model::sound;
-use atomos_system_settings_model::view::{Kind, View};
+use atomos_system_settings_model::view::{Header, Kind, View};
 
 use crate::messages;
 use crate::portrait;
@@ -126,6 +127,7 @@ impl Page {
         for (group, _) in imp.shown.take() {
             imp.groups.remove(&group);
         }
+        imp.meters.take();
         if let Some(status) = &view.status {
             imp.status.set_icon_name(Some(status.icon));
             imp.status.set_title(&row_item::markup(&status.title));
@@ -138,6 +140,9 @@ impl Page {
         for group in &view.groups {
             let widget = adw::PreferencesGroup::new();
             group_texts(&widget, group);
+            if !group.header.is_empty() {
+                widget.set_header_suffix(Some(&self.header(&group.header)));
+            }
             let items = gio::ListStore::new::<RowItem>();
             let made: Vec<RowItem> = group.rows.iter().map(RowItem::of).collect();
             for item in &made {
@@ -165,6 +170,93 @@ impl Page {
         imp.shown.replace(shown);
         imp.stack.set_visible_child_name("groups");
     }
+}
+
+impl Page {
+    /// What stands at the end of a group's title: each meter a level bar,
+    /// upstream's `CcLevelBar` as its panel's header holds it, kept by its
+    /// key; each button one that activates its action.
+    fn header(&self, header: &[Header]) -> gtk::Box {
+        let suffix = gtk::Box::builder()
+            .spacing(24)
+            .valign(gtk::Align::Center)
+            .build();
+        for part in header {
+            match part {
+                Header::Meter(key) => {
+                    let bar = gtk::LevelBar::builder()
+                        .valign(gtk::Align::Center)
+                        .width_request(METER_WIDTH)
+                        .build();
+                    suffix.append(&bar);
+                    self.imp().meters.borrow_mut().push((key, bar));
+                }
+                Header::Button {
+                    label,
+                    action,
+                    target,
+                } => {
+                    // Its action is found through the page's muxer, made
+                    // as the page is (`imp::Page::constructed`), whenever
+                    // the feed inserts the actions' group.
+                    let button = gtk::Button::builder()
+                        .use_underline(true)
+                        .action_name(*action)
+                        .action_target(&target.to_variant())
+                        .build();
+                    // A header's button is labelled by the kit's one way,
+                    // from a label; every model message a header's button
+                    // takes is one of `messages::LABELS`, made a label in
+                    // a constant, so none ends in an ellipsis (R23.6).
+                    atomos_desktop_kit::label::set_button(
+                        &button,
+                        Label::of(*label),
+                        messages::translated,
+                    );
+                    suffix.append(&button);
+                }
+            }
+        }
+        suffix
+    }
+
+    /// The meter `key` fed `peak`, a level from nought to one: smoothed by
+    /// an exponential moving average, as upstream's `update_level` smooths
+    /// it, so that it moves without jitter. A page without the meter takes
+    /// nothing.
+    pub fn metered(&self, key: &str, peak: f64) {
+        for (shown, bar) in self.imp().meters.borrow().iter() {
+            if *shown == key {
+                bar.set_value(smoothed(bar.value(), peak));
+            }
+        }
+    }
+
+    /// The level the meter `key` shows; none where the page has no such
+    /// meter.
+    #[must_use]
+    pub fn meter(&self, key: &str) -> Option<f64> {
+        self.imp()
+            .meters
+            .borrow()
+            .iter()
+            .find(|(shown, _)| *shown == key)
+            .map(|(_, bar)| bar.value())
+    }
+}
+
+/// The width of a meter, upstream's.
+const METER_WIDTH: i32 = 40;
+
+/// How much of a new peak a meter takes, upstream's `SMOOTHING`.
+pub const SMOOTHING: f64 = 0.3;
+
+/// The level a meter showing `shown` shows after `peak`: their average,
+/// the new peak weighed [`SMOOTHING`], between nought and one.
+#[must_use]
+pub fn smoothed(shown: f64, peak: f64) -> f64 {
+    let peak = if peak.is_nan() { 0.0 } else { peak };
+    (peak * SMOOTHING + shown * (1.0 - SMOOTHING)).clamp(0.0, 1.0)
 }
 
 /// `widget` given `group`'s title and description.
@@ -274,6 +366,7 @@ pub fn row(item: &glib::Object) -> gtk::Widget {
         }
         "choices" => return choices(item),
         "volume" => return volume(item),
+        "slider" => return slider(item),
         _ => row.add_suffix(&value_label(item)),
     }
     row.upcast()
@@ -533,6 +626,104 @@ fn volume(item: &glib::Object) -> gtk::Widget {
         .build();
     line.append(&label);
     line.append(&mute);
+    line.append(&scale);
+    let row = adw::PreferencesRow::builder()
+        .activatable(false)
+        .child(&line)
+        .build();
+    item.bind_property("title", &row, "title")
+        .sync_create()
+        .build();
+    row.upcast()
+}
+
+/// A slider in its row, upstream's balance, fade and subwoofer sliders:
+/// the row's title and a scale from the item's `lower` to one, a mark at
+/// nought where it leans both ways, never flipped for a language written
+/// from the right, as upstream keeps it. Moving it activates the item's
+/// action with `(target, value)`; what the service then says is shown, held
+/// back while the person moves it, as a volume's scale is ([`MOVED`]).
+fn slider(item: &glib::Object) -> gtk::Widget {
+    let target = item.property::<String>("target");
+    let lower = item.property::<f64>("lower");
+    let label = gtk::Label::builder()
+        .use_underline(true)
+        .xalign(0.0)
+        .ellipsize(gtk::pango::EllipsizeMode::End)
+        .build();
+    item.bind_property("title", &label, "label")
+        .sync_create()
+        .build();
+    let adjustment = gtk::Adjustment::new(lower, lower, 1.0, 0.02, 0.2, 0.0);
+    let scale = gtk::Scale::builder()
+        .adjustment(&adjustment)
+        .hexpand(true)
+        .has_origin(lower >= 0.0)
+        .build();
+    if lower < 0.0 {
+        scale.add_mark(0.0, gtk::PositionType::Bottom, None);
+    }
+    scale.set_direction(gtk::TextDirection::Ltr);
+    let action = item.property::<String>("action");
+    scale.update_property(&[gtk::accessible::Property::Label(&messages::translated(
+        sound::slider_name(&action),
+    ))]);
+    label.set_mnemonic_widget(Some(&scale));
+    let moved: Rc<Cell<Option<Instant>>> = Rc::default();
+    let following = Rc::new(Cell::new(false));
+    let follow = glib::clone!(
+        #[weak]
+        adjustment,
+        #[strong]
+        moved,
+        #[strong]
+        following,
+        move |item: &glib::Object| {
+            following.set(true);
+            if moved.get().is_none_or(|at| at.elapsed() >= MOVED) {
+                let lower = item.property::<f64>("lower");
+                adjustment.set_value(lower + item.property::<f64>("level") * (1.0 - lower));
+            }
+            following.set(false);
+        }
+    );
+    follow(item);
+    let followed = follow.clone();
+    item.connect_notify_local(Some("level"), move |item, _| followed(item));
+    adjustment.connect_value_changed(glib::clone!(
+        #[weak]
+        scale,
+        #[weak]
+        item,
+        move |adjustment| {
+            if following.get() {
+                return;
+            }
+            moved.set(Some(Instant::now()));
+            let follow = follow.clone();
+            glib::timeout_add_local_once(
+                MOVED,
+                glib::clone!(
+                    #[weak]
+                    item,
+                    move || follow(&item)
+                ),
+            );
+            // Near the middle, the middle: upstream's snap, so that arrow
+            // keys find it.
+            let value = adjustment.value();
+            let value = if value.abs() < 0.01 { 0.0 } else { value };
+            let _ = scale.activate_action(&action, Some(&(target.clone(), value).to_variant()));
+        }
+    ));
+    let line = gtk::Box::builder()
+        .spacing(12)
+        .margin_top(12)
+        .margin_bottom(12)
+        .margin_start(12)
+        .margin_end(12)
+        .build();
+    line.append(&label);
     line.append(&scale);
     let row = adw::PreferencesRow::builder()
         .activatable(false)

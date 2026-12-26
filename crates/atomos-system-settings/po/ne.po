@@ -297,7 +297,37 @@ msgstr "निर्गत"
 msgid "_Output Device"
 msgstr "निर्गत यन्त्र"
 
+msgid "_Configuration"
+msgstr "कन्फिगरेसन"
+
 msgid "O_utput Volume"
+msgstr ""
+
+msgid "_Balance"
+msgstr "सन्तुलन"
+
+msgid "Fad_e"
+msgstr ""
+
+msgid "_Subwoofer"
+msgstr "सबउफर"
+
+msgid "Balance"
+msgstr "सन्तुलन"
+
+msgid "Fade"
+msgstr "फेड"
+
+msgid "Subwoofer"
+msgstr "सबउफर"
+
+msgid "_Test"
+msgstr "परिक्षण गर्नुहोस्"
+
+msgid "Test Speakers"
+msgstr ""
+
+msgid "Select a Speaker"
 msgstr ""
 
 msgid "Output Device"
@@ -311,6 +341,9 @@ msgstr "आगत"
 
 msgid "_Input Device"
 msgstr "आगत उपकरण"
+
+msgid "Con_figuration"
+msgstr ""
 
 msgid "I_nput Volume"
 msgstr ""
@@ -329,6 +362,51 @@ msgstr "मौन हटाउनुहोस्"
 
 msgid "Volume"
 msgstr "भोल्युम"
+
+msgid "Volume Levels"
+msgstr "भोल्युम तहहरू"
+
+msgid "No Sound Playing"
+msgstr ""
+
+msgid "The level meter could not start"
+msgstr ""
+
+msgid "The speaker test could not start"
+msgstr ""
+
+msgid "Front Left"
+msgstr ""
+
+msgid "Front Left-of-center"
+msgstr ""
+
+msgid "Front Center"
+msgstr ""
+
+msgid "Mono"
+msgstr ""
+
+msgid "Front Right-of-center"
+msgstr ""
+
+msgid "Front Right"
+msgstr ""
+
+msgid "Side Left"
+msgstr ""
+
+msgid "Side Right"
+msgstr ""
+
+msgid "Rear Left"
+msgstr ""
+
+msgid "Rear Center"
+msgstr ""
+
+msgid "Rear Right"
+msgstr ""
 
 msgid "_Name"
 msgstr "नाम"

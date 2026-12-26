@@ -296,8 +296,38 @@ msgstr "Izhod"
 msgid "_Output Device"
 msgstr "_Odvodna naprava"
 
+msgid "_Configuration"
+msgstr "_Nastavitve"
+
 msgid "O_utput Volume"
 msgstr "Izhodna glasnost"
+
+msgid "_Balance"
+msgstr "_Uravnoteženost"
+
+msgid "Fad_e"
+msgstr "_Utišanje"
+
+msgid "_Subwoofer"
+msgstr "_Nizkotonski zvočnik"
+
+msgid "Balance"
+msgstr "Uravnoteženost"
+
+msgid "Fade"
+msgstr "Pojemanje"
+
+msgid "Subwoofer"
+msgstr "Nizkotonski zvočnik"
+
+msgid "_Test"
+msgstr "_Preizkus"
+
+msgid "Test Speakers"
+msgstr "Preizkus zvočnikov"
+
+msgid "Select a Speaker"
+msgstr "Izbor zvočnika"
 
 msgid "Output Device"
 msgstr "Odvodna naprava"
@@ -310,6 +340,9 @@ msgstr "Vhod"
 
 msgid "_Input Device"
 msgstr "Vhodna _naprava"
+
+msgid "Con_figuration"
+msgstr "_Nastavitve"
 
 msgid "I_nput Volume"
 msgstr "_Vhodna glasnost"
@@ -328,6 +361,51 @@ msgstr "Priklop zvoka"
 
 msgid "Volume"
 msgstr "Glasnost"
+
+msgid "Volume Levels"
+msgstr "Ravni glasnosti"
+
+msgid "No Sound Playing"
+msgstr "Zvok se ne predvaja"
+
+msgid "The level meter could not start"
+msgstr ""
+
+msgid "The speaker test could not start"
+msgstr ""
+
+msgid "Front Left"
+msgstr ""
+
+msgid "Front Left-of-center"
+msgstr ""
+
+msgid "Front Center"
+msgstr ""
+
+msgid "Mono"
+msgstr ""
+
+msgid "Front Right-of-center"
+msgstr ""
+
+msgid "Front Right"
+msgstr ""
+
+msgid "Side Left"
+msgstr ""
+
+msgid "Side Right"
+msgstr ""
+
+msgid "Rear Left"
+msgstr ""
+
+msgid "Rear Center"
+msgstr ""
+
+msgid "Rear Right"
+msgstr ""
 
 msgid "_Name"
 msgstr "_Ime"

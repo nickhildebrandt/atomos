@@ -295,8 +295,38 @@ msgstr "Çıktı"
 msgid "_Output Device"
 msgstr "_Çıktı Aygıtı"
 
+msgid "_Configuration"
+msgstr "_Yapılandırma"
+
 msgid "O_utput Volume"
 msgstr "_Çıktı Sesi"
+
+msgid "_Balance"
+msgstr "_Denge"
+
+msgid "Fad_e"
+msgstr "_Soldur"
+
+msgid "_Subwoofer"
+msgstr "_Subwoofer"
+
+msgid "Balance"
+msgstr "Denge"
+
+msgid "Fade"
+msgstr "Kayboluş"
+
+msgid "Subwoofer"
+msgstr "Subwoofer"
+
+msgid "_Test"
+msgstr "_Sına"
+
+msgid "Test Speakers"
+msgstr "Hoparlörleri Sına"
+
+msgid "Select a Speaker"
+msgstr "Hoparlör Seç"
 
 msgid "Output Device"
 msgstr "Çıktı Aygıtı"
@@ -309,6 +339,9 @@ msgstr "Girdi"
 
 msgid "_Input Device"
 msgstr "_Girdi Aygıtı"
+
+msgid "Con_figuration"
+msgstr "_Yapılandırma"
 
 msgid "I_nput Volume"
 msgstr "_Girdi Sesi"
@@ -327,6 +360,51 @@ msgstr "Sesi Aç"
 
 msgid "Volume"
 msgstr "Ses"
+
+msgid "Volume Levels"
+msgstr "Ses Düzeyleri"
+
+msgid "No Sound Playing"
+msgstr "Ses Çalmıyor"
+
+msgid "The level meter could not start"
+msgstr ""
+
+msgid "The speaker test could not start"
+msgstr ""
+
+msgid "Front Left"
+msgstr ""
+
+msgid "Front Left-of-center"
+msgstr ""
+
+msgid "Front Center"
+msgstr ""
+
+msgid "Mono"
+msgstr ""
+
+msgid "Front Right-of-center"
+msgstr ""
+
+msgid "Front Right"
+msgstr ""
+
+msgid "Side Left"
+msgstr ""
+
+msgid "Side Right"
+msgstr ""
+
+msgid "Rear Left"
+msgstr ""
+
+msgid "Rear Center"
+msgstr ""
+
+msgid "Rear Right"
+msgstr ""
 
 msgid "_Name"
 msgstr "_Ad"

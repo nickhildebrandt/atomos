@@ -303,8 +303,38 @@ msgstr "Ieșire"
 msgid "_Output Device"
 msgstr "Dispozitiv de _ieșire"
 
+msgid "_Configuration"
+msgstr "_Configurare"
+
 msgid "O_utput Volume"
 msgstr "Volum _ieșire"
+
+msgid "_Balance"
+msgstr "Echili_bru"
+
+msgid "Fad_e"
+msgstr "D_ecrescendo"
+
+msgid "_Subwoofer"
+msgstr "_Subwoofer"
+
+msgid "Balance"
+msgstr "Echilibru"
+
+msgid "Fade"
+msgstr "Decrescendo"
+
+msgid "Subwoofer"
+msgstr "Subwoofer"
+
+msgid "_Test"
+msgstr "_Test"
+
+msgid "Test Speakers"
+msgstr "Probă difuzoare"
+
+msgid "Select a Speaker"
+msgstr "Alege un difuzor"
 
 msgid "Output Device"
 msgstr "Dispozitiv de ieșire"
@@ -317,6 +347,9 @@ msgstr "Intrare"
 
 msgid "_Input Device"
 msgstr "Dispozitiv de _intrare"
+
+msgid "Con_figuration"
+msgstr "Con_figurare"
 
 msgid "I_nput Volume"
 msgstr "Volum i_ntrare"
@@ -335,6 +368,51 @@ msgstr "Activează sunetul"
 
 msgid "Volume"
 msgstr "Volum"
+
+msgid "Volume Levels"
+msgstr "Niveluri volum"
+
+msgid "No Sound Playing"
+msgstr "Nu se redă niciun sunet"
+
+msgid "The level meter could not start"
+msgstr ""
+
+msgid "The speaker test could not start"
+msgstr ""
+
+msgid "Front Left"
+msgstr ""
+
+msgid "Front Left-of-center"
+msgstr ""
+
+msgid "Front Center"
+msgstr ""
+
+msgid "Mono"
+msgstr ""
+
+msgid "Front Right-of-center"
+msgstr ""
+
+msgid "Front Right"
+msgstr ""
+
+msgid "Side Left"
+msgstr ""
+
+msgid "Side Right"
+msgstr ""
+
+msgid "Rear Left"
+msgstr ""
+
+msgid "Rear Center"
+msgstr ""
+
+msgid "Rear Right"
+msgstr ""
 
 msgid "_Name"
 msgstr "_Nume"

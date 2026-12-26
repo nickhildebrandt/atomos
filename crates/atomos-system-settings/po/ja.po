@@ -294,8 +294,38 @@ msgstr "出力"
 msgid "_Output Device"
 msgstr "出力デバイス(_O)"
 
+msgid "_Configuration"
+msgstr "設定(_C)"
+
 msgid "O_utput Volume"
 msgstr "出力の音量(_U)"
+
+msgid "_Balance"
+msgstr "バランス(_B)"
+
+msgid "Fad_e"
+msgstr "フェード(_E)"
+
+msgid "_Subwoofer"
+msgstr "サブウーファー(_S)"
+
+msgid "Balance"
+msgstr "バランス"
+
+msgid "Fade"
+msgstr "フェード"
+
+msgid "Subwoofer"
+msgstr "サブウーファー"
+
+msgid "_Test"
+msgstr "テスト(_T)"
+
+msgid "Test Speakers"
+msgstr "スピーカーのテスト"
+
+msgid "Select a Speaker"
+msgstr "スピーカーを選択してください"
 
 msgid "Output Device"
 msgstr "出力デバイス"
@@ -308,6 +338,9 @@ msgstr "入力"
 
 msgid "_Input Device"
 msgstr "入力デバイス(_I)"
+
+msgid "Con_figuration"
+msgstr "設定(_F)"
 
 msgid "I_nput Volume"
 msgstr "入力の音量(_N)"
@@ -326,6 +359,51 @@ msgstr "ミュート解除"
 
 msgid "Volume"
 msgstr "音量"
+
+msgid "Volume Levels"
+msgstr "音量レベル"
+
+msgid "No Sound Playing"
+msgstr "音が再生されません"
+
+msgid "The level meter could not start"
+msgstr ""
+
+msgid "The speaker test could not start"
+msgstr ""
+
+msgid "Front Left"
+msgstr ""
+
+msgid "Front Left-of-center"
+msgstr ""
+
+msgid "Front Center"
+msgstr ""
+
+msgid "Mono"
+msgstr ""
+
+msgid "Front Right-of-center"
+msgstr ""
+
+msgid "Front Right"
+msgstr ""
+
+msgid "Side Left"
+msgstr ""
+
+msgid "Side Right"
+msgstr ""
+
+msgid "Rear Left"
+msgstr ""
+
+msgid "Rear Center"
+msgstr ""
+
+msgid "Rear Right"
+msgstr ""
 
 msgid "_Name"
 msgstr "名前(_N)"

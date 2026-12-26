@@ -295,8 +295,38 @@ msgstr "Sortida"
 msgid "_Output Device"
 msgstr "Disp_ositiu de sortida"
 
+msgid "_Configuration"
+msgstr "_Configuració"
+
 msgid "O_utput Volume"
 msgstr "Vol_um de sortida"
+
+msgid "_Balance"
+msgstr "_Balanç"
+
+msgid "Fad_e"
+msgstr "E_svaeix"
+
+msgid "_Subwoofer"
+msgstr "Altaveu de greu_s"
+
+msgid "Balance"
+msgstr "Balanç"
+
+msgid "Fade"
+msgstr "Esvaeix"
+
+msgid "Subwoofer"
+msgstr "Altaveu de greus"
+
+msgid "_Test"
+msgstr "Pr_ova"
+
+msgid "Test Speakers"
+msgstr "Prova dels altaveus"
+
+msgid "Select a Speaker"
+msgstr "Selecciona un altaveu"
 
 msgid "Output Device"
 msgstr "Dispositiu de sortida"
@@ -309,6 +339,9 @@ msgstr "Entrada"
 
 msgid "_Input Device"
 msgstr "D_ispositiu d'entrada"
+
+msgid "Con_figuration"
+msgstr "Co_nfiguració"
 
 msgid "I_nput Volume"
 msgstr "Volum d'e_ntrada"
@@ -327,6 +360,51 @@ msgstr "No silenciïs"
 
 msgid "Volume"
 msgstr "Volum"
+
+msgid "Volume Levels"
+msgstr "Nivells de volum"
+
+msgid "No Sound Playing"
+msgstr "Sense reproducció de so"
+
+msgid "The level meter could not start"
+msgstr ""
+
+msgid "The speaker test could not start"
+msgstr ""
+
+msgid "Front Left"
+msgstr ""
+
+msgid "Front Left-of-center"
+msgstr ""
+
+msgid "Front Center"
+msgstr ""
+
+msgid "Mono"
+msgstr ""
+
+msgid "Front Right-of-center"
+msgstr ""
+
+msgid "Front Right"
+msgstr ""
+
+msgid "Side Left"
+msgstr ""
+
+msgid "Side Right"
+msgstr ""
+
+msgid "Rear Left"
+msgstr ""
+
+msgid "Rear Center"
+msgstr ""
+
+msgid "Rear Right"
+msgstr ""
 
 msgid "_Name"
 msgstr "_Nom"

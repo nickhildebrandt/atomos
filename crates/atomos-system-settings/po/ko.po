@@ -295,8 +295,38 @@ msgstr "출력"
 msgid "_Output Device"
 msgstr "출력 장치(_O)"
 
+msgid "_Configuration"
+msgstr "설정(_C)"
+
 msgid "O_utput Volume"
 msgstr "출력 음량(_U)"
+
+msgid "_Balance"
+msgstr "균형(_B)"
+
+msgid "Fad_e"
+msgstr "페이드(_E)"
+
+msgid "_Subwoofer"
+msgstr "서브우퍼(_S)"
+
+msgid "Balance"
+msgstr "균형"
+
+msgid "Fade"
+msgstr "페이드"
+
+msgid "Subwoofer"
+msgstr "서브우퍼"
+
+msgid "_Test"
+msgstr "시험(_T)"
+
+msgid "Test Speakers"
+msgstr "스피커 시험"
+
+msgid "Select a Speaker"
+msgstr "스피커 선택"
 
 msgid "Output Device"
 msgstr "출력 장치"
@@ -309,6 +339,9 @@ msgstr "입력"
 
 msgid "_Input Device"
 msgstr "입력 장치(_I)"
+
+msgid "Con_figuration"
+msgstr "설정(_F)"
 
 msgid "I_nput Volume"
 msgstr "입력 음량(_N)"
@@ -327,6 +360,51 @@ msgstr "묵음 해제"
 
 msgid "Volume"
 msgstr "음량"
+
+msgid "Volume Levels"
+msgstr "음량 수준"
+
+msgid "No Sound Playing"
+msgstr "소리 재생 없음"
+
+msgid "The level meter could not start"
+msgstr ""
+
+msgid "The speaker test could not start"
+msgstr ""
+
+msgid "Front Left"
+msgstr ""
+
+msgid "Front Left-of-center"
+msgstr ""
+
+msgid "Front Center"
+msgstr ""
+
+msgid "Mono"
+msgstr ""
+
+msgid "Front Right-of-center"
+msgstr ""
+
+msgid "Front Right"
+msgstr ""
+
+msgid "Side Left"
+msgstr ""
+
+msgid "Side Right"
+msgstr ""
+
+msgid "Rear Left"
+msgstr ""
+
+msgid "Rear Center"
+msgstr ""
+
+msgid "Rear Right"
+msgstr ""
 
 msgid "_Name"
 msgstr "이름(_N)"

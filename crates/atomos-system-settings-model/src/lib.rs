@@ -77,8 +77,8 @@ mod tests {
         for (index, message) in all.iter().enumerate() {
             assert!(!all[index + 1..].contains(message), "{message:?} twice");
         }
-        // The panels' 33, then the pages' 20, 11, 6, 13, 2, 12, 2, 8 and
-        // 3.
-        assert_eq!(all.len(), 111);
+        // The panels' 33, the Sound page's 39 (sound::all), the other
+        // pages' 62 and the waiting pages' 3.
+        assert_eq!(all.len(), 137);
     }
 }

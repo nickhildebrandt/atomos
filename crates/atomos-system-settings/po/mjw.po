@@ -309,8 +309,43 @@ msgstr ""
 msgid "_Output Device"
 msgstr ""
 
+#, fuzzy
+msgid "_Configuration"
+msgstr "_Configuration URL"
+
 msgid "O_utput Volume"
 msgstr ""
+
+#, fuzzy
+msgid "_Balance"
+msgstr "Balance"
+
+msgid "Fad_e"
+msgstr ""
+
+#, fuzzy
+msgid "_Subwoofer"
+msgstr "Subwoofer"
+
+msgid "Balance"
+msgstr "Balance"
+
+msgid "Fade"
+msgstr "Fade"
+
+msgid "Subwoofer"
+msgstr "Subwoofer"
+
+msgid "_Test"
+msgstr ""
+
+#, fuzzy
+msgid "Test Speakers"
+msgstr "Sat-lang alo"
+
+#, fuzzy
+msgid "Select a Speaker"
+msgstr "Arjan ingvai"
 
 msgid "Output Device"
 msgstr ""
@@ -323,6 +358,10 @@ msgstr ""
 
 msgid "_Input Device"
 msgstr ""
+
+#, fuzzy
+msgid "Con_figuration"
+msgstr "_Configuration URL"
 
 msgid "I_nput Volume"
 msgstr ""
@@ -341,6 +380,51 @@ msgstr ""
 
 msgid "Volume"
 msgstr "Seh"
+
+msgid "Volume Levels"
+msgstr ""
+
+msgid "No Sound Playing"
+msgstr ""
+
+msgid "The level meter could not start"
+msgstr ""
+
+msgid "The speaker test could not start"
+msgstr ""
+
+msgid "Front Left"
+msgstr ""
+
+msgid "Front Left-of-center"
+msgstr ""
+
+msgid "Front Center"
+msgstr ""
+
+msgid "Mono"
+msgstr ""
+
+msgid "Front Right-of-center"
+msgstr ""
+
+msgid "Front Right"
+msgstr ""
+
+msgid "Side Left"
+msgstr ""
+
+msgid "Side Right"
+msgstr ""
+
+msgid "Rear Left"
+msgstr ""
+
+msgid "Rear Center"
+msgstr ""
+
+msgid "Rear Right"
+msgstr ""
 
 msgid "_Name"
 msgstr "_Amen"

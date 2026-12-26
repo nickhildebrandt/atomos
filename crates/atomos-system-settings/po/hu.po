@@ -295,8 +295,38 @@ msgstr "Kimenet"
 msgid "_Output Device"
 msgstr "_Kimeneti eszköz"
 
+msgid "_Configuration"
+msgstr "_Beállítások"
+
 msgid "O_utput Volume"
 msgstr "Ki_meneti hangerő"
+
+msgid "_Balance"
+msgstr "_Egyensúly"
+
+msgid "Fad_e"
+msgstr "_Elhalkítás"
+
+msgid "_Subwoofer"
+msgstr "_Mélysugárzó"
+
+msgid "Balance"
+msgstr "Egyensúly"
+
+msgid "Fade"
+msgstr "Elhalás"
+
+msgid "Subwoofer"
+msgstr "Mélysugárzó"
+
+msgid "_Test"
+msgstr "Tes_ztelés"
+
+msgid "Test Speakers"
+msgstr "Hangszórók tesztelése"
+
+msgid "Select a Speaker"
+msgstr "Hangszóró kiválasztása"
 
 msgid "Output Device"
 msgstr "Kimeneti eszköz"
@@ -309,6 +339,9 @@ msgstr "Bemenet"
 
 msgid "_Input Device"
 msgstr "_Bemeneti eszköz"
+
+msgid "Con_figuration"
+msgstr "_Beállítások"
 
 msgid "I_nput Volume"
 msgstr "Beme_neti hangerő"
@@ -327,6 +360,51 @@ msgstr "Visszahangosítás"
 
 msgid "Volume"
 msgstr "Hangerő"
+
+msgid "Volume Levels"
+msgstr "Hangerőszintek"
+
+msgid "No Sound Playing"
+msgstr "Nincs hang lejátszva"
+
+msgid "The level meter could not start"
+msgstr ""
+
+msgid "The speaker test could not start"
+msgstr ""
+
+msgid "Front Left"
+msgstr ""
+
+msgid "Front Left-of-center"
+msgstr ""
+
+msgid "Front Center"
+msgstr ""
+
+msgid "Mono"
+msgstr ""
+
+msgid "Front Right-of-center"
+msgstr ""
+
+msgid "Front Right"
+msgstr ""
+
+msgid "Side Left"
+msgstr ""
+
+msgid "Side Right"
+msgstr ""
+
+msgid "Rear Left"
+msgstr ""
+
+msgid "Rear Center"
+msgstr ""
+
+msgid "Rear Right"
+msgstr ""
 
 msgid "_Name"
 msgstr "_Név"
