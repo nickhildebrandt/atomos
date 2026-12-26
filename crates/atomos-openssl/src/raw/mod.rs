@@ -398,6 +398,11 @@ mod tests {
             Offered::Exception,
             "RSA where a peer or firmware dictates it (EX-1, EX-3b)",
         ),
+        (
+            "EVP_PKEY_RSA_PSS",
+            Offered::Recognised,
+            "an organisation's authority's key, weighed for its strength",
+        ),
         ("EVP_PKEY_X25519", Offered::Standard, "X25519"),
         (
             "EVP_aes_128_cbc",
@@ -469,6 +474,11 @@ mod tests {
             Offered::Recognised,
             "a signature's digest, named and refused",
         ),
+        (
+            "NID_name_constraints",
+            Offered::Standard,
+            "an X.509 extension",
+        ),
         ("NID_secp384r1", Offered::Standard, "P-384"),
         (
             "NID_sha1",
@@ -524,26 +534,30 @@ mod tests {
 
     /// Whether `symbol` names or reaches an algorithm: a cipher's or a
     /// digest's constructor (`EVP_` and a lower-case name), a fetch by
-    /// name, a kind of key (`EVP_PKEY_` and one upper-case word), an object
+    /// name, a kind of key (`EVP_PKEY_` and upper-case words), an object
     /// identifier, a one-shot digest, a padding, a protocol's version, or
     /// a fixed group.
     fn algorithmic(symbol: &str) -> bool {
-        let word = |rest: &str| {
+        let words = |rest: &str| {
             !rest.is_empty()
-                && rest
-                    .chars()
-                    .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit())
+                && rest.split('_').all(|word| {
+                    !word.is_empty()
+                        && word
+                            .chars()
+                            .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit())
+                })
         };
         symbol
             .strip_prefix("EVP_")
             .is_some_and(|rest| rest.starts_with(|c: char| c.is_ascii_lowercase()))
             || symbol.ends_with("_fetch")
             || symbol.ends_with("_new_from_name")
-            // The context's type and the selection of both halves are words
-            // of no algorithm.
-            || symbol
-                .strip_prefix("EVP_PKEY_")
-                .is_some_and(|rest| word(rest) && !["CTX", "KEYPAIR"].contains(&rest))
+            // The context's type and the selections -- both halves, the
+            // public one, the parameters -- are words of no algorithm.
+            || symbol.strip_prefix("EVP_PKEY_").is_some_and(|rest| {
+                words(rest)
+                    && !["CTX", "KEYPAIR", "PUBLIC_KEY", "KEY_PARAMETERS"].contains(&rest)
+            })
             || symbol.starts_with("NID_")
             || symbol
                 .strip_prefix("SHA")

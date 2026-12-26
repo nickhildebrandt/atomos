@@ -247,6 +247,12 @@ pub fn derive(config: &Config) -> Vec<Warning> {
             ),
         ));
     }
+    // An organisation's authority near its end: named on the build host,
+    // where the project names the one that follows it.
+    out.extend(crate::risk::ending_authorities(
+        &config.authorities,
+        crate::project::authorities::now(),
+    ));
     // Two names that lead to one id (Q-125): the second by name is given
     // another, and keeps it only while the first is there -- which matters
     // where its files outlive the image, on a pool.
