@@ -1,0 +1,1 @@
+{"method":"de.ts13.atomos.Hotplug.Presence.Tell","parameters":{"seat":"seat0","session":null,"sleeping":true,"heard":[{"what":"lock","session":"/org/freedesktop/login1/session/c1"},{"what":"locked","session":"/org/freedesktop/login1/session/c1"},{"what":"unlocked","session":"/org/freedesktop/login1/session/c1"},{"what":"sleep"},{"what":"wake"},{"what":"lost","count":3}]}}

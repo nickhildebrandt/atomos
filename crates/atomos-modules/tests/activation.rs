@@ -136,6 +136,9 @@ fn start(
         unasked += 1;
         let reached = wanted.ends_with(".target") && !wanted.starts_with("atomos-");
         ways.push(match (reached, directory == PERSON) {
+            _ if wanted == atomos_modules::systemd::SLEEP => {
+                format!("before every sleep, `{wanted}`")
+            }
             (true, true) => format!("with every session, `{wanted}`"),
             (true, false) => format!("at every boot, `{wanted}`"),
             (false, _) => format!("with `{wanted}`"),

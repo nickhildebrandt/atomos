@@ -186,6 +186,41 @@ pub enum Root {
     /// for them, by them -- held to [`crate::Exception::ContainerHost`], and
     /// refused without it.
     ContainerHost,
+    /// The USB admission service, `atomos-hotplug serve` (decision 0310;
+    /// the coordinator, 2026-12-24 03:21): the kernel's switches of which
+    /// USB device and interface gets a driver -- each device's and
+    /// interface's `authorized`, each controller's defaults, the bus's
+    /// `drivers_probe` -- are files of root's, mode 0644 or 0200, which the
+    /// kernel checks by owner and no capability. So it runs as root with
+    /// no capability at all and no device: ownership is the one thing it
+    /// needs root for. It hears the kernel announce a device on the
+    /// uevent netlink socket, received only, which is the kernel's and no
+    /// network, and whether a person is present from the relay, which hears
+    /// logind as an account that is not root, on a socket of its own it
+    /// judges by its peer's credentials -- the system bus out of its reach
+    /// (roadmap M4.176): `AF_NETLINK` and `AF_UNIX`, in a network namespace
+    /// of its own, which the kernel's announcements reach since Linux 4.18
+    /// (the coordinator, 2026-12-24 10:05). It keeps running as the
+    /// first of a PID namespace of its own, because it handles `SIGTERM`
+    /// itself, read from a signalfd (`Root::handles_its_stop`). Of
+    /// `/sys` it may write `/sys/devices` and the probe, which its unit
+    /// cannot name more narrowly before the machine's controllers are
+    /// known; the program confines itself further, by Landlock, to the
+    /// controllers it finds, the probe and its runtime directory
+    /// (`Root::calls`). Below a controller that grants what drivers make
+    /// below a USB device as well, which Landlock cannot narrow below a
+    /// directory: a SCSI device's `delete`, `rescan` and `state`, a block
+    /// device's `queue/*`, an input device's `inhibited`, an LED's
+    /// `brightness` and `trigger` -- more than `authorized` gives, each
+    /// named in decision 0310's table of what stays writable.
+    Peripherals,
+    /// What opens every USB gate where the admission service could not run,
+    /// `atomos-hotplug open` (decision 0310, "What opens the gates"),
+    /// started by systemd once the service failed for good: it writes the
+    /// same switches of root's, and `usbcore`'s default for devices to come,
+    /// with no capability, no socket and no device, confined as the
+    /// service is, and runs to its end.
+    PeripheralsOpening,
     /// atomos Setup's install program (roadmap M8.29): what writes the
     /// disks its settings name, which are root's, every one's ESP and the
     /// firmware's boot entries, from the system the machine started, read
@@ -389,6 +424,18 @@ impl Root {
             Self::ContainerHost => {
                 "is k3s, which starts every container of the machine's and is root to make \
                  each one's namespaces, mounts and control groups (Q-550)"
+            }
+            Self::Peripherals => {
+                "decides which USB device and interface gets a driver: the kernel's switches \
+                 are files of root's, which it writes with no capability; it hears the kernel \
+                 announce devices on netlink, received only, and the relay of logind's word on \
+                 a socket of its own, never the system bus, and handles its own stop; below the \
+                 USB controllers it may also write what drivers make there -- a USB disk's delete, rescan and state, a block device's queue, an \
+                 input device's inhibited, an LED's brightness and trigger"
+            }
+            Self::PeripheralsOpening => {
+                "opens every USB gate where the admission service could not run: the kernel's \
+                 switches are files of root's, which it writes with no capability"
             }
         }
     }

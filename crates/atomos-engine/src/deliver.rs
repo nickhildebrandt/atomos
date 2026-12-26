@@ -63,6 +63,7 @@ use std::collections::BTreeMap;
 
 use atomos_config::expectations::{
     CLUSTER_COMMAND_LINE, CRASH_STORE, KERNEL_COMMAND_LINE, SCREEN_COMMAND_LINE,
+    USB_HOLDING_SHIPPED,
 };
 use atomos_config::layers::PID_MAX;
 use atomos_config::schema::KEYGEN;

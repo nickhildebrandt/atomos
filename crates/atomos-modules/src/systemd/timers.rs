@@ -127,6 +127,7 @@ pub fn timer(rootfs: &mut Rootfs, module: ModuleId, timer: &Timer<'_>) -> Result
             module,
             &Service {
                 activation: Activation {
+                    before_sleep: None,
                     at_boot: Some(AtBoot {
                         stage: Stage::Timers,
                         because,

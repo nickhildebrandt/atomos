@@ -445,6 +445,48 @@ lists to read again and these mitigations to drop:
 | GHSA-5rm9-cc37-35gq (sd-json: a Varlink message of any depth; low) | `io.systemd.Credentials` and `io.systemd.Hostname` root's alone (`SocketMode=0600`, `15-atomos-varlink.conf`), the advisory's workaround. Open: PID 1's `io.systemd.ManagedOOM` and `userdb/io.systemd.DynamicUser`, which every account's name lookups ask | `hardening:varlink_for_root/<socket>` |
 | GHSA-3jgj-3phh-hx5j (PID 1 stalled by one call with 500,000 names; low) | None: the workaround, no unprivileged access to PID 1's interfaces, takes `systemctl status` from every account | -- |
 
+### The USB admission service
+
+Every image carries `atomos-hotplug` (`0755`: the relay's account runs it
+too -- the relay and the sleep's unit are subcommands of the one program,
+built once for every image, rather than programs of their own; the file's
+mode grants nothing, as it carries no capability and no set-id bit), and
+two units of it that the [unit module](systemd-unit.md) writes
+([decision 0310](../decisions/0310-new-hardware-at-a-locked-machine-gets-no-driver.md),
+"The unit"): `atomos-hotplug.service`, which decides which USB device and
+interface gets a driver (`Root::Peripherals`), and
+`atomos-hotplug-open.service`, which systemd starts once the service failed
+for good and which opens every gate, loudly (`Root::PeripheralsOpening`).
+Both start only where the kernel's command line holds new USB devices
+(`ConditionKernelCommandLine=usbcore.authorized_default=0`), and no image
+that ships carries that word yet (`USB_HOLDING_SHIPPED`, none; whether it
+does is the owner's); only the QEMU world's fitting sets it. Neither reaches
+the system bus. Where a person sits at the machine (a desktop), a third
+unit, `atomos-hotplug-relay.service`, runs `atomos-hotplug relay --seat
+seat0` as the account `atomos-hotplug-relay` this module makes, with no
+capability, `AF_UNIX` alone and the first of its own PID namespace,
+seeing of `/run` the system bus's socket, logind's sessions' directory and
+the service's socket's directory alone, read-only (roadmap M4.176): it
+hears logind and tells the service in Varlink on
+`/run/atomos-hotplug/relay/de.ts13.atomos.Hotplug.Presence`, and the
+service refuses every other peer. A fixed account rather than a user of the
+moment: the service asks systemd's user database for the relay's uid once
+at its start (decision 0317), seated seeing of `/run` its multiplexer's
+socket beside systemd's for its readiness. It is held under `RELAY_EXPOSURE` (1.1, scoring 0.8 with systemd
+257). Beside it, `atomos-hotplug-sleep.service` runs `atomos-hotplug sleep`
+in the same account before `sleep.target` (`WantedBy=sleep.target`), seeing
+of `/run` the service's socket's directory alone: it asks the service for
+the round of the sleep and ends once answered, or within 5 s all the same,
+said, systemd bounding it at 10 s -- so the sleep waits for that round
+without logind's `delay` inhibitor, which logind grants a process that is
+not root through polkit alone (decision 0209; the coordinator's ruling of
+2026-12-26). It is held under `SLEEP_EXPOSURE` (1.1, scoring 0.8). Each is held under an exposure ceiling,
+`ADMISSION_EXPOSURE` (1.5, the unit scoring 1.2 with systemd 257) and
+`OPENING_EXPOSURE` (1.2, scoring 0.9), by the claim
+`hardening:confined/<unit>` on every machine -- `systemd-analyze security`
+measures a unit that does not run as one that does -- and claimed running on
+none (no `hardening:running/<unit>`) while no image holds new devices.
+
 ## Prerequisites
 
 [`system-file`](system-file.md), through which both files are written.
