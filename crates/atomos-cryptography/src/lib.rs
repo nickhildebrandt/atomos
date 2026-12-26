@@ -41,7 +41,7 @@ pub mod age;
 pub mod base64;
 pub mod certificate;
 pub mod chap;
-mod der;
+pub mod der;
 pub mod derive;
 pub mod digest;
 pub mod kem;

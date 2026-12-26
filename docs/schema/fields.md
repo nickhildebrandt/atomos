@@ -296,6 +296,7 @@ row of each.
 | `administrators.rights.machines` | record | every machine of the project, where `sites` is not written either |
 | `administrators.rights.right` | record | Refused: written by atomos's admin commands and signed; never by hand |
 | `administrators.rights.sites` | record | every machine of the project, where `machines` is not written either |
+| `authorities` | fact | none: the machines trust the distribution's roots and the instance's own alone; written, each the certificate of an authority of the organisation's, which every machine trusts for the project's `domain` and every name below it alone, narrower where its own name constraints are -- refused with no `domain`, or with own constraints that leave no name of it |
 | `backup` | part | choice-not-written: where a pool of the project holds its site's backups, its `every` and `keep`; nothing elsewhere |
 | `backup.every` | choice | choice-not-written: where a pool of the project holds its site's backups; 1d is recommended |
 | `backup.keep` | choice | choice-not-written: where a pool of the project holds its site's backups; 90d is recommended |

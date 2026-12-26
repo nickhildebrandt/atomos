@@ -530,7 +530,7 @@ server:
     private-address: 2001:db8::/32
     # The resolvers are asked over TLS 1.3 alone, each proving its name against
     # the machine's trust store; the groups are /etc/unbound/openssl.cnf's.
-    tls-cert-bundle: "/etc/ssl/certs/ca-certificates.crt"
+    tls-cert-bundle: "/etc/atomos/roots.pem"
     tls-protocols: "TLSv1.3"
     tls-ciphersuites: "TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256"
 

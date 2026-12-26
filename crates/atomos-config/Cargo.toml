@@ -72,6 +72,9 @@ atomos-oci = { workspace = true }
 # The project's password policy (decision 0270): the minimum its
 # `passwords` block writes, held to the policy's range.
 atomos-password-policy = { workspace = true }
+# An organisation's authority a project names, judged by the one reader of
+# one (D-20261223-0652-4, D-20261224-1413-11).
+atomos-pki = { workspace = true }
 # atomos's own programs, each where its role puts it, from the one
 # table derived from the workspace's manifests (decision 0264).
 atomos-programs = { workspace = true }

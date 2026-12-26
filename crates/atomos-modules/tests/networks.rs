@@ -734,6 +734,21 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
         "a backend step that does not say which addresses are written should be refused",
         "addresses written",
     );
+
+    // Nor which store a resolver asked over TLS proves its name against:
+    // left to a default, an organisation's authority the machine's people
+    // trust could answer for it (Q-568).
+    refused(
+        Step::new(
+            atomos_modules::networks::ID,
+            "ask upstream",
+            atomos_modulekit::limit::Limit::minutes(1),
+        )
+        .with("upstream", "9.9.9.9")
+        .with("tls", "dns.quad9.net"),
+        "a step that asks over TLS and names no store should be refused",
+        "no trust_store",
+    );
 }
 
 #[test]
@@ -1041,14 +1056,15 @@ fn over_tls() -> Rootfs {
 #[test]
 fn resolvers_named_over_tls_are_asked_over_tls_1_3_proving_that_name() {
     // `dns.tls_name` (M5.4): port 853, each resolver proving the one name against
-    // the machine's trust store -- and TLS 1.3 with its 256-bit suites alone,
-    // as the crypto policy has every client of atomos's.
+    // atomos's own store, which never holds an organisation's authority
+    // (Q-568) -- and TLS 1.3 with its 256-bit suites alone, as the crypto
+    // policy has every client of atomos's.
     let upstream = text(&over_tls(), RESOLVER);
     for line in [
         "\n    forward-tls-upstream: yes\n",
         "\n    forward-addr: 9.9.9.9@853#dns.quad9.net\n",
         "\n    forward-addr: 149.112.112.112@853#dns.quad9.net\n",
-        "\n    tls-cert-bundle: \"/etc/ssl/certs/ca-certificates.crt\"\n",
+        "\n    tls-cert-bundle: \"/etc/atomos/roots.pem\"\n",
         "\n    tls-protocols: \"TLSv1.3\"\n",
         "\n    tls-ciphersuites: \"TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256\"\n",
     ] {
@@ -1150,7 +1166,10 @@ fn a_tree_that_will_not_take_what_the_resolver_reads_says_which_file() {
             &mut build,
             &atomos_modules::unbound::Upstream {
                 resolvers: vec!["9.9.9.9".to_owned()],
-                tls: Some("dns.quad9.net".to_owned()),
+                tls: Some(atomos_modules::unbound::Tls {
+                    name: "dns.quad9.net".to_owned(),
+                    store: "/etc/ssl/certs/ca-certificates.crt".to_owned(),
+                }),
                 refuse_rebinding: true,
                 validate: true,
                 protected: true,
@@ -2361,7 +2380,7 @@ fn unbound_asks_over_tls_as_the_build_says_or_not_at_all() {
          authority trusted && authority stranger && certified dns.test.example right trusted && \
          certified other.test.example other trusted && certified dns.test.example forged \
          stranger\n\
-         mount --bind /run/up/trusted.pem /etc/ssl/certs/ca-certificates.crt\n\
+         mount --bind /run/up/trusted.pem /etc/atomos/roots.pem\n\
          serve() {{ printf 'server:\\n  interface: 10.0.0.53@853\\n  interface: \
          10.0.0.54@853\\n  tls-port: %s\\n  \
          tls-service-key: /run/up/%s.key\\n  tls-service-pem: /run/up/%s.pem\\n  \

@@ -136,7 +136,10 @@ fn layered(layer: &Path, world: &str) -> (String, String) {
         world,
         &atomos_modules::unbound::Upstream {
             resolvers: RESOLVERS.map(str::to_owned).to_vec(),
-            tls: Some(PROVEN.to_owned()),
+            tls: Some(atomos_modules::unbound::Tls {
+                name: PROVEN.to_owned(),
+                store: "/etc/ssl/certs/ca-certificates.crt".to_owned(),
+            }),
             refuse_rebinding: true,
             validate: true,
             protected: true,
@@ -479,7 +482,10 @@ fn a_machine_s_own_resolver_asks_the_project_s_for_the_project_s_names() {
     let (gw2, _) = of_the_lab("gw2");
     let server = atomos_modules::unbound::Upstream {
         resolvers: RESOLVERS.map(str::to_owned).to_vec(),
-        tls: Some(PROVEN.to_owned()),
+        tls: Some(atomos_modules::unbound::Tls {
+            name: PROVEN.to_owned(),
+            store: "/etc/ssl/certs/ca-certificates.crt".to_owned(),
+        }),
         refuse_rebinding: true,
         validate: true,
         protected: false,

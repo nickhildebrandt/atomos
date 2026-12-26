@@ -70,10 +70,6 @@ pub const FRAGMENTS: &str = "/etc/unbound/atomos.d";
 /// The root's keys, as Debian's `dns-root-data` ships them.
 const ROOT_KEYS: &str = "/usr/share/dns/root.key";
 
-/// What a TLS connection to an upstream resolver is checked against: the
-/// machine's own trust store ([`crate::trust`]).
-const TRUST_STORE: &str = "/etc/ssl/certs/ca-certificates.crt";
-
 /// The `OpenSSL` configuration Unbound's TLS reads: the policy said, never
 /// left to a default (decision 0066, the crypto policy's O10).
 pub const TLS_POLICY: &str = "/etc/unbound/openssl.cnf";
@@ -202,6 +198,19 @@ pub fn unit(upstream: &Upstream) -> systemd::Service {
     }
 }
 
+/// How a resolver upstream is asked over TLS: the name it proves, and the
+/// store of roots that proof is checked against -- atomos's own, never an
+/// organisation's authority the machine's people trust (Q-568;
+/// `atomos_cryptography::tls::trust::ATOMOS`, which the trust module writes
+/// on every image).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Tls {
+    /// The name.
+    pub name: String,
+    /// The store, a file of roots in PEM.
+    pub store: String,
+}
+
 /// Where this machine asks about names it does not serve.
 ///
 /// One file for the whole machine rather than one per network: what a
@@ -213,8 +222,9 @@ pub struct Upstream {
     pub resolvers: Vec<String>,
     /// The name each resolver proves over TLS, where it is asked over TLS
     /// (`dns.tls_name`, or following from resolvers atomos knows): port 853,
-    /// TLS 1.3 alone. None only where `tls_name: none` asks in the clear.
-    pub tls: Option<String>,
+    /// TLS 1.3 alone, with the store of roots that proof is checked
+    /// against. None only where `tls_name: none` asks in the clear.
+    pub tls: Option<Tls>,
     /// Whether an answer naming an address of a private network is refused:
     /// where every resolver is on the internet, which never answers with one
     /// honestly (`atomos_config::schema::dns::Dns::asks_only_the_internet`).
@@ -307,7 +317,7 @@ pub fn resolve(
     systemd::install(build.image, crate::networks::ID, &unit(upstream))?;
     // Every name the machine and its networks resolve (Q-383).
     systemd::boot_critical(build.image, crate::networks::ID, UNIT, failed)?;
-    if let Some(name) = &upstream.tls {
+    if let Some(Tls { name, .. }) = &upstream.tls {
         tls(build, name)?;
     }
     systemfile::install(
@@ -418,12 +428,12 @@ pub fn configuration(upstream: &Upstream) -> String {
         );
     }
     project_held(&mut out, upstream);
-    if upstream.tls.is_some() {
+    if let Some(Tls { store, .. }) = &upstream.tls {
         let _ = writeln!(
             out,
             "    # The resolvers are asked over TLS 1.3 alone, each proving its name against\n\
              \x20   # the machine's trust store; the groups are {TLS_POLICY}'s.\n\
-             \x20   tls-cert-bundle: \"{TRUST_STORE}\"\n\
+             \x20   tls-cert-bundle: \"{store}\"\n\
              \x20   tls-protocols: \"TLSv1.3\"\n\
              \x20   tls-ciphersuites: \"{SUITES}\""
         );
@@ -450,7 +460,7 @@ pub fn configuration(upstream: &Upstream) -> String {
         }
         for resolver in &upstream.resolvers {
             match &upstream.tls {
-                Some(name) => {
+                Some(Tls { name, .. }) => {
                     let _ = writeln!(out, "    forward-addr: {resolver}@853#{name}");
                 }
                 None => {

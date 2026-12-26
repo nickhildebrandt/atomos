@@ -21,6 +21,7 @@ pub mod program;
 mod admin;
 mod admission;
 mod approve;
+mod authorities;
 mod brake;
 mod build;
 mod cache;

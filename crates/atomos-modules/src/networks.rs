@@ -202,9 +202,14 @@ fn pooled(config: &Config) -> Vec<&Network> {
         .collect()
 }
 
+/// The input that names the store of roots a resolver asked over TLS is
+/// checked against: atomos's own, [`atomos_cryptography::tls::trust::ATOMOS`],
+/// which the trust module writes on every image.
+const TRUST_STORE: &str = "trust_store";
+
 /// The step that says where this machine asks about names it does not
 /// serve, and what it checks of the answers before it passes them on.
-fn forwarding(block: &atomos_yaml::Spanned<atomos_config::schema::dns::Dns>) -> Step {
+fn forwarding(block: &atomos_yaml::Spanned<atomos_config::schema::dns::Dns>, store: &str) -> Step {
     let resolvers: Vec<&str> = block
         .value
         .upstream
@@ -228,7 +233,7 @@ fn forwarding(block: &atomos_yaml::Spanned<atomos_config::schema::dns::Dns>) -> 
     )
     .with("upstream", resolvers.join(" "));
     if let Some(name) = &proven {
-        step = step.with("tls", &name.value);
+        step = step.with("tls", &name.value).with(TRUST_STORE, store);
     }
     step.with(
         "rebinding",
@@ -663,18 +668,31 @@ fn members(leasing: &Leasing<'_>, before: &[&str], domain: &str, instance: &str)
 
 /// Where the machine asks about names it does not serve, as the step that
 /// says so carries it.
-fn upstream(step: &Step, resolvers: &str) -> Upstream {
+fn upstream(step: &Step, resolvers: &str) -> Result<Upstream, Error> {
     let resolvers: Vec<String> = resolvers
         .split(' ')
         .filter(|resolver| !resolver.is_empty())
         .map(str::to_owned)
         .collect();
-    Upstream {
+    Ok(Upstream {
         // A machine that asks upstream holds answers to the threat feeds'
         // zones, which the threats module writes (decision 0089).
         protected: !resolvers.is_empty(),
         resolvers,
-        tls: step.inputs.get("tls").cloned(),
+        tls: step
+            .inputs
+            .get("tls")
+            .map(|name| {
+                Ok(unbound::Tls {
+                    name: name.clone(),
+                    store: step
+                        .inputs
+                        .get(TRUST_STORE)
+                        .ok_or_else(|| missing(TRUST_STORE))?
+                        .clone(),
+                })
+            })
+            .transpose()?,
         refuse_rebinding: step.inputs.get("rebinding").map(String::as_str) == Some("refused"),
         validate: step.inputs.get("dnssec").map(String::as_str) != Some("off"),
         project: step.inputs.get(PROJECT).map_or_default(|lines| {
@@ -689,7 +707,7 @@ fn upstream(step: &Step, resolvers: &str) -> Upstream {
                 })
                 .collect()
         }),
-    }
+    })
 }
 
 impl Module for Networks {
@@ -736,7 +754,10 @@ impl Module for Networks {
         // runs no resolver at all.
         match config.resolution() {
             Resolution::Local(Forwarding::Upstream(block)) => steps.push(systemd::Failed::carried(
-                of_the_project(forwarding(block), config),
+                of_the_project(
+                    forwarding(block, atomos_cryptography::tls::trust::ATOMOS),
+                    config,
+                ),
                 config,
             )),
             Resolution::Local(Forwarding::Alone) => steps.push(systemd::Failed::carried(
@@ -859,7 +880,7 @@ impl Module for Networks {
         if let Some(resolvers) = step.inputs.get("upstream") {
             return unbound::resolve(
                 build,
-                &upstream(step, resolvers),
+                &upstream(step, resolvers)?,
                 systemd::Failed::declared(step)?,
             );
         }

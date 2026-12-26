@@ -101,6 +101,7 @@ The stages are named as `cargo xtask ci --list` names them, or by a group: `all`
 | `swtpm-tools` | Debian 13's | tests, effect, measurements, readme, bench | swtpm_setup, which manufactures a machine's TPM as a PC's (decision 0063, Q-343) |
 | `tpm2-tools` | Debian 13's | tests | the TPM's oracle for the signed PCR policy of an image (decision 0065) |
 | `openssl` | Debian 13's | tests, bench | OpenSSL's command, with which the release's signer signs and its lane verifies, and their tests make keys of their own (decision 0115); and the signing keys of the examples' machines the bench builds, made as `atomos init` makes them (roadmap M15.49) |
+| `gnutls-bin` | Debian 13's | tests | certtool, GnuTLS's verifier, the oracle that an organisation's authority is held to the project's domain by the cross-certificate GnuTLS takes for its anchor (decision 0391) |
 | `systemd-boot-efi` | Debian 13's | tests | Debian's stub, which the signed PCR policy is held to (decision 0065) |
 | `socat` | Debian 13's | tests, effect, measurements | the dyndns oracle's TLS client, and the relay of a machine's connection to the test's update server (decision 0067) |
 | `busybox-static` | Debian 13's | tests | the root the build sandbox's tests and the policy's run in (atomos-engine's tests/sandbox.rs, atomos-modules' tests/policy.rs), which holds no library: this package's /usr/bin/busybox is linked statically, as the preflight checks; Debian's busybox, linked dynamically, would replace it |

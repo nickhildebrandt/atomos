@@ -190,6 +190,11 @@ atomos-output = { workspace = true }
 # The password policy an administrator's passphrase is held to (decision
 # 0270).
 atomos-password-policy = { workspace = true }
+# The anchor and cross-certificate an organisation's authority is held to
+# the project's domain by, made once beside the project's keys
+# (D-20261224-1413-11); and in tests a Secure Boot signer's certificate and
+# a receiver's pinned one, as their profiles make them (decision 0346).
+atomos-pki = { workspace = true }
 # The machine's view of its disks (Q-370): what carries a disk `atomos
 # install` writes is read where the machine reads it again when it takes the
 # disk's member, through atomos-hardware -- one reading on both sides.
@@ -291,9 +296,6 @@ atomos-palette = { workspace = true }
 # kiosk's records (the DQ-3 spike); and the names of the shell's units it
 # writes, which the desktop's acceptance reads the shell's parts by.
 atomos-peer = { workspace = true }
-# A Secure Boot signer's certificate and a receiver's pinned one, as their
-# profiles make them (decision 0346).
-atomos-pki = { workspace = true }
 # The reports `atomos test` writes held to their formats' own specifications
 # -- CTRF's schema, CTRF Stream's lifecycle, TAP 14's grammar -- by the unit
 # tests of each writer and by the QEMU test of a project's run: a check,

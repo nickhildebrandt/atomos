@@ -10,6 +10,7 @@
 //! the project's blocks it is on -- [`assemble_every`] -- and the rest of atomos
 //! reads it as it always read one.
 
+pub mod authorities;
 mod backups;
 mod cluster;
 mod host_keys;
@@ -76,6 +77,11 @@ pub struct Project {
     /// The one name the instance answers to, inside and out.
     #[serde(default)]
     pub domain: Option<Spanned<String>>,
+    /// The organisation's own certificate authorities every machine of the
+    /// project trusts for the domain alone, each its certificate in PEM
+    /// ([`authorities`], D-20261223-0652-4, D-20261224-1413-11).
+    #[serde(default)]
+    pub authorities: Vec<Spanned<String>>,
     /// The places the machines are, each with its timezone: a choice,
     /// one site at least (Q-518) -- a cloud project's says `UTC`.
     #[serde(default)]
@@ -701,6 +707,12 @@ impl Project {
         if let Some(domain) = &self.domain {
             crate::schema::validate_domain(path, domain)?;
         }
+        authorities::read(
+            path,
+            &self.authorities,
+            self.domain.as_ref(),
+            authorities::now(),
+        )?;
         self.check_sites(path)?;
         self.check_networks(path)?;
         self.check_machines(path)?;
@@ -1540,6 +1552,12 @@ fn assemble_one(
     let pair = pair::shared(entry, shared, &networks);
     let wireguard = tunnel_ends(project, &networks);
     let ssh_hosts = project.ssh_hosts(entry, &host_keys::subdomains(&networks));
+    let authorities = authorities::read(
+        project_path,
+        &project.authorities,
+        project.domain.as_ref(),
+        authorities::now(),
+    )?;
     let config = Config {
         name: entry.name.clone(),
         domain: project.domain.clone(),
@@ -1580,6 +1598,7 @@ fn assemble_one(
         from_the_project: Vec::new(),
         written_empty: None,
         trust: None,
+        authorities,
         asks: asked_by(project, entry).cloned().collect(),
         links: links::of(project, entry),
         published: published(project, project_path),

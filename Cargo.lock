@@ -667,6 +667,7 @@ dependencies = [
  "atomos-network-plan",
  "atomos-oci",
  "atomos-password-policy",
+ "atomos-pki",
  "atomos-programs",
  "atomos-secret",
  "atomos-syscall",
