@@ -236,6 +236,28 @@ outlives the session's own switches (item 48). No earlier format is read
   `document::LARGEST` bytes (400 MB) is refused before it is read, with
   GtkSourceView's own `TOO_BIG` error naming its size and the largest,
   which the info bar shows.
+- A text is shown once it is read (the desktop's rule R12.6, measurement
+  0418; the coordinator's decision of 2026-12-26 on the review of block
+  largefilewindow). Every read -- a file's, a draft's, standard input's,
+  one in an encoding named -- writes into a buffer no view shows
+  (`Document::scratch`), and once it has ended its text is moved into the
+  document a quarter mebibyte a step (`Document::moved_in`); until then
+  the page shows the text it held before and the read's progress, and the
+  window answers. A read that fails or is cancelled leaves the text as it was,
+  and a person's edit while a read runs is stopped (`is_locked`), its end
+  replacing the text: one way for fast and slow sources, without a time
+  constant. The read's steps and the move's are dispatched at
+  `document::READ_PRIORITY`, after GDK's frames (`GDK_PRIORITY_REDRAW`)
+  and before GtkTextView's background validation
+  (`GTK_TEXT_VIEW_PRIORITY_VALIDATE`); a read in an encoding named reads
+  and converts on GIO's threads (`gio::CharsetConverter`), where it read
+  the file at the default priority and converted it on the main thread.
+  Upstream's loader, at `G_PRIORITY_LOW` (`editor-document.c:1790`), wrote
+  into the page as it read, and every 8 KiB step waited until the page's
+  views had laid out all that was read before it: 10 MiB of C took 4.5 s
+  to read into a page, up to 38 s on a loaded machine, where a document
+  without a page reads it in 0.12 s (item 114). A page now opens it in
+  0.31 s, its longest dispatch 12 to 16 ms.
 
 ### 2.4 Style schemes
 
@@ -289,8 +311,8 @@ The owner's wishes of 2026-12-20 (roadmap M12.22; desktop unification
   project's `.editorconfig` forbids. The cost is stated: an undo that takes
   a trim back changes the text, which the next save by itself trims again,
   and the step to redo goes with it. A draft is never trimmed: it keeps the
-  text as typed. A text read in part is written as read (item 862's
-  lock).
+  text as typed. A text whose read failed is written as it stands (item
+  862's lock).
 - **`end_of_line` and `charset`**, which upstream ignored (item 76), are
   what the document is written with: once its file is read, and whenever
   its `.editorconfig` files are read again, the document's line ends and
@@ -730,22 +752,25 @@ departs from upstream.
 
 1. **F** #862 a valid UTF-16LE file with a BOM fails as "invalid byte
    sequence" yet a partial buffer is editable. Port: the failure is shown
-   in the info bar with its Retry (`page::Page::update_info_bar`). While
-   the last load or reload failed with the file read in part
-   (`document::Document::is_partial`) a person's edits are stopped by the
-   document: an insertion or deletion within a user action -- typing, an
+   in the info bar with its Retry (`page::Page::update_info_bar`). A read
+   that fails leaves the text the document held before (section 2.3), which
+   is not the file's: while the last load or reload failed
+   (`document::Document::read_failed`), and while a read runs, a person's
+   edits are stopped by the document: an insertion or deletion within a user action -- typing, an
    input method, the clipboard -- has its signal's emission stopped before
-   any handler sees it (`document::imp::Document::constructed`), while the
-   program's own edits pass; the view stays editable, as upstream keeps it
+   any handler sees it (`document::imp::Document::constructed`), and an
+   undo or a redo, which is no user action, is not run
+   (`document::imp::Document::undo`), while the program's own edits pass;
+   the view stays editable, as upstream keeps it
    for input methods (#454, `editor-page.c:270-275`). A conversion
    fallback reads every character, those of no encoding as escapes: it is
    no such failure, and its text stays editable under the invalid
    characters bar, as upstream. `document::Document::save` refuses to
    write over the document's own file (a partial input error, said in the
    save's alert); a save as elsewhere is still allowed. Such a save keeps
-   the document's draft, which may hold all of the text, and the failure:
-   the text stays locked and undrafted after it, since lifting the lock
-   would let the next autosave write the part read over that draft; the
+   the document's draft, which may hold the person's text, and the
+   failure: the text stays locked and undrafted after it, since lifting the
+   lock would let the next autosave write the text held over that draft; the
    person reads the text again with Retry, or discards the draft. A load
    or reload that succeeds clears the failure.
 2. **D** #821 choosing an encoding in the properties panel changes only
@@ -805,14 +830,15 @@ departs from upstream.
 16. **F** a failed file load also skips the draft, and the next autosave
     overwrites it. Port: the draft is read first (`Document::read`), so a
     failing file no longer skips it; and no draft is written for a document
-    read in part (`Document::is_partial`): the autosave is not
+    whose read failed (`Document::read_failed`): the autosave is not
     queued (`session::Session::queue_draft`), one queued before the failure
     does not write, and quitting skips it (`Session::quit`).
 17. **F** (first listed as D) saving is allowed after a failed load, which
     writes the partial text read over the file and loses the rest of it --
-    data lost, not a design. Port: `document::Document::save` refuses to
-    write over the document's own file while it was read in part
-    (`Document::is_partial`); a save as elsewhere is allowed, keeps the
+    data lost, not a design. Port: a failed read leaves the text held
+    before, none read in part (section 2.3), and `document::Document::save`
+    refuses to write over the document's own file after its read failed
+    (`Document::read_failed`); a save as elsewhere is allowed, keeps the
     draft and leaves the text locked (item 1).
 18. **F** a mount failure leaves the page busy forever. Port: every path
     of `Document::load` unmarks busy and keeps the error, the mount's
@@ -841,28 +867,25 @@ departs from upstream.
     the file is written, the document is marked modified again (the saver
     marked it unmodified), `needs_draft` stays set and the draft is kept,
     so the text typed meanwhile is saved by the next save and drafted by
-    the next draft. The view stays editable while the document is busy.
-    An edit during a read cannot be told from the read's own: GtkSourceView's
-    loader holds one user action from its first write to its close
-    (`gtksourcebufferoutputstream.c`), and the view's edits fall within it.
-    The text read from standard input, typed into or not, is drafted as
-    its read ends (item 45), and so is the text typed into a page whose
-    read finds nothing to put in -- a draft listed that is gone, a file
-    named that is not there yet -- or the part an earlier read in part
-    took in, Retry finding its draft and its file gone since: held nowhere
-    else, it is then modified too (`Document::load_in`, M12.96), and is a
-    remnant until it is saved or read from its file (`Document::remnant`):
-    a banner over the text says that the file could be read only in part
+    the next draft. The view stays editable while the document is busy,
+    for input methods (item 1), but a person's edit during a read is
+    stopped (`Document::is_locked`): the read writes into a buffer of its
+    own and its end replaces the document's text (section 2.3), which
+    would lose the edit. The text read from standard input is drafted as
+    its read ends (item 45), and so is the text a page holds whose read
+    finds nothing to put in -- a draft listed that is gone, a file named
+    that is not there yet -- or the text an earlier read that failed left,
+    Retry finding its draft and its file gone since: held nowhere else, it
+    is then modified too (`Document::load_in`, M12.96), and is a remnant
+    until it is saved or read from its file (`Document::remnant`): a
+    banner over the text says that the file could be read only in part
     and is gone, and so does its row in the question at closing; it is not
     saved by itself; its draft is listed as a remnant's, the list's entry
     following the state, and read back -- at the next start, from the open
     popover, by its file's name -- it is a remnant again, but for the
     drafts of a refused session file, which are offered untitled and as no
-    remnant's (`Session::adopt_drafts`); a draft's text
-    typed into during its read is drafted with the next edit, and asked
-    about at closing meanwhile; a file's is taken as the file's text,
-    unmodified, as upstream's is -- an open point, which only making the
-    view read-only while it reads would close.
+    remnant's (`Session::adopt_drafts`); a draft's and a file's text are
+    the read's alone.
 20. **D** #578 no binary, FIFO or device check. Kept; recommendation:
     refuse non-regular files and ask before opening binary content.
 21. **F** a temporary `GtkSourceFile` loses the compression. Port: the
@@ -1012,9 +1035,10 @@ departs from upstream.
     and taken off the list then (`session::discard_stale_draft`, from
     `Session::document_closed`, `Session::window_closed` and
     `Session::quit`). No draft is written or deleted while its document is
-    being read or was read in part (`Document::write_draft`): the loader
-    marks the text modified as it comes in, and the text half read would
-    replace a draft that may hold all of it. So the autosave whose delay
+    being read or after its read failed (`Document::write_draft`): the
+    read's end replaces the text, and a failed read leaves a text that is
+    not the file's, which would replace a draft that may hold the person's.
+    So the autosave whose delay
     ends during a read -- read again as the administrator, say -- writes
     nothing (`Session::queue_draft`), and a quit while a large restored
     draft is still being read keeps that draft on disk whole and its page
@@ -1024,12 +1048,10 @@ departs from upstream.
     taken by a read begun while it makes its folder writes nothing
     (`Document::write_draft_once`). As a read ends, a draft due then is
     queued (`Session::reading_changed`, from `Document::read_ended`): the
-    text of standard input, held nowhere else, with what a person typed
-    into it while it was read, or what was typed into a page whose read
-    found neither draft nor file, whose changes queued none meanwhile; a
-    restored draft read whole is not written again. Before a document's
-    first draft is
-    written the session file lists it (`Session::list_first_draft`): a
+    text of standard input, held nowhere else, a person's edits stopped
+    while it was read, or what a page holds whose read found neither draft
+    nor file; a restored draft read whole is not written again. Before a
+    document's first draft is written the session file lists it (`Session::list_first_draft`): a
     crash between the two leaves no draft the next start deletes as no
     one's. The application is held while the autosave writes a draft. A
     draft that cannot be written is said in a banner over its page until a
@@ -1230,6 +1252,16 @@ Found while the window tests were written:
 94. **F** synchronous draft-directory creation and deletion. Port:
     `spawn_blocking` and `delete_future` (`Document::write_draft_once`,
     `Document::discard_draft`).
+114. **F** (insp.) upstream's loader runs at `G_PRIORITY_LOW`
+    (`editor-document.c:1790-1791`) and writes into the page as it reads:
+    every 8 KiB step waits until the page's views have laid out all that
+    was read before it, so 10 MiB of C takes 4.5 s to open in a page where
+    the read takes 0.12 s, and up to 38 s on a loaded machine (measurement
+    0418). Port: every read writes into a buffer no view shows and its text
+    is moved in once read, a quarter mebibyte a step, the read's steps and
+    the move's at `document::READ_PRIORITY`, between GDK's frames and
+    GtkTextView's validation (section 2.3, the desktop's rule R12.6): the
+    page opens it in 0.31 s, its longest dispatch 12 to 16 ms.
 
 ### 11.7 Command line, printing, platform
 
