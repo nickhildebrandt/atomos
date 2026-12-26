@@ -52,8 +52,8 @@ gio = { workspace = true }
 glib = { workspace = true }
 # Capture, playback, the level meter and the decoder of the waveforms.
 gstreamer = { workspace = true }
-# The encoding profiles `encodebin` records by, and the discoverer that
-# reads a recording's duration.
+# The discoverer that reads a recording's duration, and the message of a
+# plugin missing.
 gstreamer-pbutils = { workspace = true }
 gtk = { workspace = true }
 thiserror = { workspace = true }

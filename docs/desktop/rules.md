@@ -703,6 +703,15 @@ reader integration.)*
   a progress counter a timer polls, as the Archive Manager's `Control` --
   holds no object and stays as it is. A worker's panic is said to the
   journal by `worker` with its message, and answered as an error (R12.2).
+- **R12.6** *(added 2026-12-25, after the Sound Recorder wrote a recording's
+  waveform cache under its old name once its rename had already moved
+  none.)* Works on a worker thread whose order matters -- changes to one
+  file or to files keyed alike, asked one after another -- run through one
+  `worker::Serial`, which begins each once the one asked before it has
+  ended, never as works handed to `gio::spawn_blocking` each by itself:
+  GIO's pool runs them on several threads at once, and they end in any
+  order. A work's turn is taken as it is asked, and it runs to its end
+  whether or not its answer is awaited (R12.3).
 
 ## 13. Errors
 
@@ -2079,7 +2088,7 @@ own test.
 | R9.1-R9.6 | §1, §6, §7, §5d rule 32 | the app's domain; `printf` placeholders filled by `atomos_gettext::filled`; the template a golden beside the catalogues; catalogues the one non-English text; LINGUAS complete; the tests' own locale |
 | R10.1-R10.3 | §5d rule 7 | one stylesheet per app; Adwaita's classes first; the Adwaita icon theme |
 | R11.1-R11.6 | §7 | every control named; roles and states; announcements; keyboard reach; the accessibility tree held to a golden; high contrast, dark style and large text |
-| R12.1-R12.5 | §14 | async on GLib's main context in desktop crates; `spawn_blocking` matched three ways; tasks cancelled; nothing blocking on the main thread; no GObject in a worker, its messages sent through the kit's `worker` |
+| R12.1-R12.6 | §14 | async on GLib's main context in desktop crates; `spawn_blocking` matched three ways; tasks cancelled; nothing blocking on the main thread; no GObject in a worker, its messages sent through the kit's `worker`; works whose order matters through one `worker::Serial` |
 | R13.1-R13.3 | §6, §6b, §5d rule 39 | errors said once at the window's boundary, through the kit's journal; the command line through GApplication |
 | R14.1 | decision 0041 | a desktop process speaks D-Bus through GDBus on its main loop |
 | R14.2 | decision 0041 | proposed: the amendment that allows it |

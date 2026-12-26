@@ -51,7 +51,8 @@
 //!   Enter acts on what is typed, though GTK says the text changed later;
 //! - [`toast`]: a toast in the window's own overlay;
 //! - [`worker`]: work on a worker thread that tells the main thread as it
-//!   goes, which holds no GObject of the app's, strong or weak;
+//!   goes, which holds no GObject of the app's, strong or weak; and works
+//!   run one at a time in the order asked, where their order matters;
 //! - [`journal`]: a line for the journal, as every atomos program says one.
 //!
 //! What they carry out is the rulebook's §23, "Interaction patterns".

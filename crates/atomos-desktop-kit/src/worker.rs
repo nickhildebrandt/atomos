@@ -31,15 +31,21 @@
 //! the work hears that nobody reads it any more. A panic of the work is
 //! said to the journal here, once, with its message, and answered as the
 //! work's result (R12.2).
+//!
+//! Works whose order matters -- changes to one file, asked one after
+//! another -- run through a [`Serial`] (R12.6): GIO's pool runs the works
+//! it is given on several threads at once, so two works handed to it one
+//! after the other end in either order.
 
 use std::any::Any;
+use std::cell::RefCell;
 use std::future::Future;
 use std::ops::ControlFlow;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use atomos_journal::Priority;
-use futures_channel::mpsc;
+use futures_channel::{mpsc, oneshot};
 use glib::prelude::*;
 
 use crate::journal;
@@ -175,6 +181,81 @@ where
     }
 }
 
+/// Works that run on GIO's worker pool one at a time, in the order they
+/// were asked for: each begins once the one asked before it has ended, its
+/// panic included (R12.6). It is the main thread's, as the tasks that
+/// wait for their turn are.
+#[derive(Debug, Default)]
+pub struct Serial {
+    /// The end of the work asked last, which the next work waits for: its
+    /// sender is dropped on the worker as that work ends.
+    last: RefCell<Option<oneshot::Receiver<()>>>,
+}
+
+impl Serial {
+    /// No work asked yet.
+    #[must_use]
+    pub const fn new() -> Self {
+        Self {
+            last: RefCell::new(None),
+        }
+    }
+
+    /// Runs `work` on a worker thread once every work asked of this
+    /// `Serial` before it has ended, and answers its result, or its
+    /// [`Panic`]. It is called on the main thread, as [`run`] is, and its
+    /// turn is taken as it is called: the work runs to its end whether or
+    /// not its answer is awaited, as work that writes does (R12.3).
+    ///
+    /// # Errors
+    ///
+    /// The future answers the work's [`Panic`] where it panicked, said to
+    /// the journal first; and, as a panic whose message is [`UNRUN`], a
+    /// work whose main context ended before its turn came, which never
+    /// ran.
+    pub fn run<T, W>(&self, work: W) -> impl Future<Output = Result<T, Panic>> + use<T, W>
+    where
+        T: Send + 'static,
+        W: FnOnce() -> T + Send + 'static,
+    {
+        let (ended, end) = oneshot::channel::<()>();
+        let before = self.last.replace(Some(end));
+        let (answer, answered) = oneshot::channel();
+        // A task of the main context's own, which nothing but the context
+        // drops: the turn is kept whether or not the answer is awaited.
+        glib::spawn_future_local(async move {
+            if let Some(before) = before {
+                // The work before ends by dropping its sender: the answer
+                // is always that it is cancelled, and that is its end.
+                let _ = before.await;
+            }
+            let result = gio::spawn_blocking(move || {
+                // Held by the work, dropped as it ends or unwinds.
+                let _ended = ended;
+                work()
+            })
+            .await;
+            if let Err(panic) = &result {
+                journal::say(
+                    Priority::Error,
+                    &format!("work on a worker thread panicked: {}", panic_text(panic)),
+                );
+            }
+            // An answer nobody awaits any more is no failure of the work.
+            let _ = answer.send(result);
+        });
+        async move {
+            answered
+                .await
+                .unwrap_or_else(|_unrun| Err(Box::new(UNRUN) as Panic))
+        }
+    }
+}
+
+/// What a [`Serial`] work whose main context ended before its turn came
+/// answers, as its panic's message: it never ran.
+pub const UNRUN: &str = "the work never ran: its main context ended before its turn";
+
 #[cfg(test)]
 mod tests {
     use std::cell::RefCell;
@@ -187,12 +268,12 @@ mod tests {
     use std::thread::ThreadId;
     use std::time::Instant;
 
-    use atomos_desktop_testkit::wait::{completed_on, until_undrained_on};
+    use atomos_desktop_testkit::wait::{completed_on, drained_on, until_undrained_on};
     use atomos_testkit::timeout::Timeout;
     use glib::prelude::ObjectExt;
     use proptest::prelude::*;
 
-    use super::{Panic, Sender, panic_text, run, run_for};
+    use super::{Panic, Sender, Serial, UNRUN, panic_text, run, run_for};
 
     /// The output of the future `made` makes, run to its end on a context
     /// of the test's own, which is the thread's default as the future is
@@ -434,6 +515,129 @@ mod tests {
                 assert_eq!(*received.borrow(), [1]);
             })
             .expect("the context is this thread's");
+    }
+
+    /// The order of works asked of one [`Serial`], by construction: the
+    /// first is held at a gate until every other has been asked and the
+    /// main context has nothing left to do; each later work appends its
+    /// number where the one before it has appended its own. GIO's pool, of
+    /// several threads, ran works handed to it in any order.
+    #[test]
+    fn serial_works_begin_each_once_the_one_before_it_ended() {
+        let context = glib::MainContext::new();
+        context
+            .with_thread_default(|| {
+                let serial = Serial::new();
+                let order = Arc::new(std::sync::Mutex::new(Vec::new()));
+                let (open, gate) = std_mpsc::channel::<()>();
+                let (told, began) = std_mpsc::channel();
+                let first = Arc::clone(&order);
+                drop(serial.run(move || {
+                    told.send(()).expect("the test waits");
+                    gate.recv().expect("the gate opened");
+                    first
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner)
+                        .push(0_u32);
+                }));
+                let mut answers = Vec::new();
+                for number in 1..=32_u32 {
+                    let each = Arc::clone(&order);
+                    answers.push(serial.run(move || {
+                        let mut order = each
+                            .lock()
+                            .unwrap_or_else(std::sync::PoisonError::into_inner);
+                        let after = order.last() == Some(&(number - 1));
+                        order.push(number);
+                        after
+                    }));
+                }
+                // The first is handed to the pool as the main context runs
+                // its turn; the others then wait for theirs.
+                drained_on(&context);
+                began
+                    .recv_timeout(Timeout::Answer.duration())
+                    .expect("the first work began");
+                drained_on(&context);
+                open.send(()).expect("the first work waits");
+                let after: Vec<bool> = answers
+                    .into_iter()
+                    .map(|answer| {
+                        completed_on(&context, "a later work", answer).expect("its result")
+                    })
+                    .collect();
+                assert_eq!(after, [true; 32], "each after the one asked before it");
+                assert_eq!(
+                    *order
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner),
+                    (0..=32).collect::<Vec<_>>()
+                );
+            })
+            .expect("the context is this thread's");
+    }
+
+    /// A work that panics is answered with its panic, and the next begins
+    /// all the same, after it.
+    #[test]
+    fn a_serial_work_that_panics_is_answered_so_and_the_next_still_runs() {
+        let context = glib::MainContext::new();
+        context
+            .with_thread_default(|| {
+                let serial = Serial::new();
+                let broke = serial.run(|| -> u32 { panic!("the first work broke") });
+                let next = serial.run(|| 2_u32);
+                let panic = completed_on(&context, "the first work", broke)
+                    .expect_err("the first work's panic");
+                assert_eq!(panic_text(&panic), "the first work broke");
+                assert_eq!(completed_on(&context, "the next work", next).ok(), Some(2));
+            })
+            .expect("the context is this thread's");
+    }
+
+    /// A work whose answer nobody awaits runs all the same, and the work
+    /// asked after it waits for its end.
+    #[test]
+    fn a_serial_work_whose_answer_is_dropped_runs_and_holds_the_next() {
+        let context = glib::MainContext::new();
+        context
+            .with_thread_default(|| {
+                let serial = Serial::new();
+                let (open, gate) = std_mpsc::channel::<()>();
+                let ended = Arc::new(AtomicBool::new(false));
+                let set = Arc::clone(&ended);
+                drop(serial.run(move || {
+                    gate.recv().expect("the gate opened");
+                    set.store(true, Ordering::Relaxed);
+                }));
+                let seen = Arc::clone(&ended);
+                let next = serial.run(move || seen.load(Ordering::Relaxed));
+                drained_on(&context);
+                open.send(()).expect("the first work waits");
+                assert_eq!(
+                    completed_on(&context, "the next work", next).ok(),
+                    Some(true),
+                    "the dropped work ran to its end first"
+                );
+            })
+            .expect("the context is this thread's");
+    }
+
+    /// A work whose main context ended before its turn came never runs,
+    /// and its answer says so.
+    #[test]
+    fn a_serial_work_whose_context_ended_before_its_turn_answers_that_it_never_ran() {
+        let serial = Serial::new();
+        let ran = Arc::new(AtomicBool::new(false));
+        let set = Arc::clone(&ran);
+        let ended = glib::MainContext::new();
+        let answer = ended
+            .with_thread_default(|| serial.run(move || set.store(true, Ordering::Relaxed)))
+            .expect("the context is this thread's");
+        drop(ended);
+        let panic = awaited(|| answer).expect_err("no answer of the work");
+        assert_eq!(panic_text(&panic), UNRUN);
+        assert!(!ran.load(Ordering::Relaxed), "the work never ran");
     }
 
     #[test]

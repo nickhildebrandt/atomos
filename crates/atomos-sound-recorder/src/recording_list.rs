@@ -29,6 +29,7 @@ use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
+use atomos_desktop_kit::worker::Serial;
 use atomos_sound_recorder_model::deletions::Deletions;
 use atomos_sound_recorder_model::peaks::{self, Cache, LONGEST, Origin, amplitude};
 use atomos_sound_recorder_model::{listing, naming};
@@ -414,8 +415,19 @@ impl RecordingList {
         let list = self.clone();
         glib::spawn_future_local(async move {
             let uri = recording.uri();
-            match joined(gio::spawn_blocking(move || duration_of(&uri)).await) {
+            let asked = uri.clone();
+            match joined(gio::spawn_blocking(move || duration_of(&asked)).await) {
                 Ok(duration) => recording.set_duration(duration),
+                // Renamed while it was read, it is read again under its
+                // new name: the read looked for the file it had left (the
+                // window renames a recording just kept, as its duration is
+                // discovered; flakemends2's capture of 2026-12-24).
+                Err(_) if recording.uri() != uri => {
+                    list.shared
+                        .undiscovered
+                        .borrow_mut()
+                        .push_back(recording.clone());
+                }
                 // A file that is no recording is listed too, as upstream
                 // lists it, with no duration.
                 Err(error) => atomos_desktop_kit::journal::failed(
@@ -606,22 +618,24 @@ impl RecordingList {
         };
         let path = self.shared.places.cache_of(&recording.file_name());
         let directory = self.shared.places.cache().to_owned();
+        // Its directory made where it is missing, and the cache replaced
+        // whole, so that a reader never sees half of one.
+        let writing = move || {
+            std::fs::create_dir_all(&directory)
+                .and_then(|()| {
+                    replace(
+                        &path,
+                        Attributes::masked(0o666),
+                        Existing::Replaced,
+                        |mut file| file.write_all(&cache.bytes()),
+                    )
+                })
+                .map_err(Error::Cache)
+        };
+        // Its turn taken now: a rename or deletion asked after finds it.
+        let written = in_turn(writing);
         glib::spawn_future_local(async move {
-            // Its directory made where it is missing, and the cache
-            // replaced whole, so that a reader never sees half of one.
-            let writing = move || {
-                std::fs::create_dir_all(&directory)
-                    .and_then(|()| {
-                        replace(
-                            &path,
-                            Attributes::masked(0o666),
-                            Existing::Replaced,
-                            |mut file| file.write_all(&cache.bytes()),
-                        )
-                    })
-                    .map_err(Error::Cache)
-            };
-            if let Err(error) = joined(gio::spawn_blocking(writing).await) {
+            if let Err(error) = joined(written.await) {
                 atomos_desktop_kit::journal::failed(
                     atomos_journal::Priority::Warning,
                     "a waveform's cache could not be written",
@@ -687,7 +701,7 @@ impl RecordingList {
         };
         tidied(
             "a waveform's cache could not be moved",
-            joined(gio::spawn_blocking(moving).await),
+            joined(in_turn(moving).await),
         );
         Ok(())
     }
@@ -722,7 +736,7 @@ impl RecordingList {
         let removing = move || std::fs::remove_file(cache).map_err(Error::Cache);
         tidied(
             "a waveform's cache could not be deleted",
-            joined(gio::spawn_blocking(removing).await),
+            joined(in_turn(removing).await),
         );
         Ok(())
     }
@@ -884,6 +898,26 @@ fn started(result: Result<Result<(), Error>, Box<dyn std::any::Any + Send>>) -> 
     }
 }
 
+thread_local! {
+    /// The changes to the waveforms' caches -- written, moved, deleted --
+    /// one at a time, in the order they were asked, in every list of the
+    /// process: the caches are keyed by a file's name alone, which a list
+    /// of another folder shares. Handed to GIO's pool each by itself, a
+    /// rename asked as its recording was kept moved the cache before it
+    /// was written, found none, and the cache was then written under the
+    /// old name (flakemends2, 2026-12-25).
+    static CACHES: Serial = const { Serial::new() };
+}
+
+/// Runs `change` to a cache on a worker thread once every change asked
+/// before it has ended; its turn is taken as it is called.
+fn in_turn(
+    change: impl FnOnce() -> Result<(), Error> + Send + 'static,
+) -> impl std::future::Future<Output = Result<Result<(), Error>, atomos_desktop_kit::worker::Panic>>
+{
+    CACHES.with(|caches| caches.run(change))
+}
+
 /// Journals what a cache's move or deletion could not do; a cache that is
 /// not there has nothing to tidy.
 fn tidied(what: &str, result: Result<(), Error>) {
@@ -1039,6 +1073,145 @@ mod tests {
             "a directory is a cache GIO refuses as one: {}",
             atomos_error::said(&error)
         );
+    }
+
+    /// Requirement: a cache moves with its recording's rename (the
+    /// module's doc), also where the rename is asked before the cache is
+    /// written -- as the window renames a recording just kept, its cache
+    /// written on a worker meanwhile (flakemends2: the Sound Recorder's
+    /// `a_recording_is_paused_resumed_kept_and_named` waited 30 s for the
+    /// cache of the new name, in 1 of 6 rounds of the flakes stage's row 1
+    /// and in four coverage runs). The changes before them are held at a
+    /// gate until the rename's file has its new name, so that the write and
+    /// the move are both asked and neither has run.
+    #[test]
+    fn a_rename_asked_before_its_cache_is_written_takes_the_cache_with_it() {
+        let root = tempfile::tempdir().expect("a directory");
+        let list = RecordingList::new(
+            Places::new(root.path().join("recordings"), root.path().join("cache")),
+            std::rc::Rc::default(),
+        );
+        let directory = list.places().recordings().to_owned();
+        std::fs::create_dir_all(&directory).expect("the recordings directory");
+        let path = directory.join("Recording 1.opus");
+        std::fs::write(&path, [0_u8; 16]).expect("the kept file");
+        let recording = Recording::new(&path, ORIGIN, Some("audio/x-opus+ogg"));
+        let context = glib::MainContext::new();
+        context
+            .with_thread_default(|| {
+                let (open, gate) = std::sync::mpsc::channel::<()>();
+                let held = super::in_turn(move || {
+                    gate.recv().expect("the gate opened");
+                    Ok(())
+                });
+                list.keep(&recording, &[0.0, 0.5, 1.0]);
+                let renamed = std::rc::Rc::new(std::cell::Cell::new(None));
+                let answered = std::rc::Rc::clone(&renamed);
+                let renaming = list.clone();
+                let moved = recording.clone();
+                context.spawn_local(async move {
+                    answered.set(Some(renaming.rename(&moved, "Meeting.opus").await.is_ok()));
+                });
+                let named = directory.join("Meeting.opus");
+                atomos_desktop_testkit::wait::until_undrained_on(
+                    &context,
+                    "the file has its new name",
+                    || named.exists(),
+                );
+                atomos_desktop_testkit::wait::drained_on(&context);
+                assert_eq!(renamed.get(), None, "the rename waits for its cache's move");
+                open.send(()).expect("the gate waits");
+                atomos_desktop_testkit::wait::until_undrained_on(
+                    &context,
+                    "the rename ends",
+                    || renamed.get().is_some(),
+                );
+                assert_eq!(renamed.get(), Some(true));
+                assert!(
+                    atomos_desktop_testkit::wait::completed_on(&context, "the gate", held)
+                        .is_ok_and(|held| held.is_ok())
+                );
+            })
+            .expect("the context is this thread's");
+        let places = list.places();
+        assert_eq!(
+            std::fs::read(places.cache_of("Meeting.opus"))
+                .ok()
+                .map(|bytes| peaks::read(&bytes).ok()),
+            Some(Some(three())),
+            "the cache, written, then moved to the new name"
+        );
+        assert!(
+            !places.cache_of("Recording 1.opus").exists(),
+            "no cache left under the old name"
+        );
+        list.close();
+    }
+
+    /// Requirement: every listed recording of sound has its duration (the
+    /// module's doc), also one renamed while its duration is discovered: the
+    /// discoverer, asked for the file under its old name, found none
+    /// (flakemends2: "the duration of .../Meeting.opus was not found: ...
+    /// Resource not found", in the coverage capture of the Sound Recorder's
+    /// `a_recording_is_paused_resumed_kept_and_named`). Here the old name
+    /// was never there, so that its read fails whenever it runs; the rename
+    /// comes once the read was asked. The file is half a second of 16-bit
+    /// mono PCM at 8,000 Hz in a RIFF WAVE file, written out by its header.
+    #[test]
+    fn a_recording_renamed_while_its_duration_is_discovered_is_measured_under_its_new_name() {
+        let root = tempfile::tempdir().expect("a directory");
+        let list = RecordingList::new(
+            Places::new(root.path().join("recordings"), root.path().join("cache")),
+            std::rc::Rc::default(),
+        );
+        let directory = list.places().recordings().to_owned();
+        std::fs::create_dir_all(&directory).expect("the recordings directory");
+        let samples: u32 = 4000;
+        let data = samples * 2;
+        let mut wave = Vec::new();
+        wave.extend_from_slice(b"RIFF");
+        wave.extend_from_slice(&(36 + data).to_le_bytes());
+        wave.extend_from_slice(b"WAVEfmt ");
+        wave.extend_from_slice(&16_u32.to_le_bytes());
+        // PCM, one channel, 8,000 Hz, 16,000 bytes a second, 2 a frame, 16 bits.
+        wave.extend_from_slice(&1_u16.to_le_bytes());
+        wave.extend_from_slice(&1_u16.to_le_bytes());
+        wave.extend_from_slice(&8000_u32.to_le_bytes());
+        wave.extend_from_slice(&16000_u32.to_le_bytes());
+        wave.extend_from_slice(&2_u16.to_le_bytes());
+        wave.extend_from_slice(&16_u16.to_le_bytes());
+        wave.extend_from_slice(b"data");
+        wave.extend_from_slice(&data.to_le_bytes());
+        wave.resize(wave.len() + data as usize, 0);
+        let renamed = directory.join("Meeting.wav");
+        std::fs::write(&renamed, &wave).expect("the recording");
+        let recording = Recording::new(
+            &directory.join("Recording 1.wav"),
+            ORIGIN,
+            Some("audio/x-wav"),
+        );
+        let context = glib::MainContext::new();
+        context
+            .with_thread_default(|| {
+                list.discover(&recording);
+                assert!(
+                    context.iteration(false),
+                    "the discovery's task ran its first turn: the read is asked"
+                );
+                recording.moved_to(&renamed);
+                atomos_desktop_testkit::wait::until_undrained_on(
+                    &context,
+                    "its duration is found",
+                    || recording.duration() > 0,
+                );
+            })
+            .expect("the context is this thread's");
+        assert_eq!(
+            recording.duration(),
+            500_000_000,
+            "half a second, in nanoseconds"
+        );
+        list.close();
     }
 
     #[test]
