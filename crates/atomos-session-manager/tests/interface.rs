@@ -19,6 +19,7 @@ use atomos_session_manager::inhibition::{Flags, Held, Inhibition, Limits};
 use atomos_session_manager::interface::{
     GENERAL_ERROR, Handled, INHIBITOR, NAME, PATH, cookie_of, handled,
 };
+use atomos_session_manager::logind::Action;
 
 const INVALID_ARGS: &str = "org.freedesktop.DBus.Error.InvalidArgs";
 
@@ -145,12 +146,25 @@ fn the_ends_and_their_questions_are_handed_to_the_service() {
             "{member}"
         );
     }
-    for (member, end) in [("CanShutdown", End::PowerOff), ("CanReboot", End::Restart)] {
-        assert!(matches!(
-            handled(&call(PATH, None, member, Vec::new()), &held).expect("handled"),
-            Handled::Can(asked) if asked == end
-        ));
+    // gnome-session main's three questions, each the table's row.
+    for (member, action) in [
+        ("CanShutdown", Action::PowerOff),
+        ("CanReboot", Action::Restart),
+        ("CanSuspend", Action::Suspend),
+    ] {
+        assert!(
+            matches!(
+                handled(&call(PATH, Some(INTERFACE), member, Vec::new()), &held).expect("handled"),
+                Handled::Can(asked) if asked == action
+            ),
+            "{member}"
+        );
+        assert_eq!(action.calls().asked_as, member);
     }
+    assert!(matches!(
+        handled(&call(PATH, None, "Suspend", Vec::new()), &held).expect("handled"),
+        Handled::Suspend
+    ));
     assert!(matches!(
         handled(&call(PATH, None, "Uninhibit", vec![9_u32.into()]), &held).expect("handled"),
         Handled::Uninhibit { cookie: 9, holder } if holder == ":1.7"
@@ -175,6 +189,8 @@ fn a_method_with_arguments_not_its_own_is_refused_as_invalid() {
         (PATH, Some(NAME), "Logout", vec!["now".into()]),
         (PATH, Some(NAME), "Shutdown", vec![1_u32.into()]),
         (PATH, Some(NAME), "CanReboot", vec![true.into()]),
+        (PATH, Some(NAME), "CanSuspend", vec![1_u32.into()]),
+        (PATH, Some(NAME), "Suspend", vec![true.into()]),
         (
             PATH,
             Some(atomos_dbus::specified::INTROSPECTABLE),

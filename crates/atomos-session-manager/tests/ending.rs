@@ -22,7 +22,8 @@ use atomos_session_manager::interface::GENERAL_ERROR;
 use atomos_testkit::timeout::Timeout;
 
 use common::{
-    IDLE, LOGOUT, SESSION, SUSPEND, Said, Session, dialog_signal, let_go, refused, shell, value,
+    IDLE, LOGOUT, SESSION, SUSPEND, Said, Session, dialog_signal, let_go, refused, refused_with,
+    shell, value,
 };
 
 /// The calls of the dialog's `Open` made so far.
@@ -355,29 +356,264 @@ fn a_logout_s_mode_is_one_of_gnome_session_s_three() {
     );
 }
 
-/// Verifies: R23.15. Technique: state-transition. Oracle: specification.
+/// Verifies: R23.15. Technique: partition. Oracle: specification.
 #[test]
-fn whether_the_machine_may_end_is_logind_s_word_for_the_person() {
-    // Partition over logind's four answers: yes and challenge let the
-    // person, no and na do not -- gnome-session's reading.
-    for (word, allowed) in [
-        ("yes", true),
-        ("challenge", true),
-        ("no", false),
-        ("na", false),
+fn whether_the_machine_may_take_an_action_is_logind_s_word_as_gnome_session_reads_it() {
+    // Partition over logind's words, each class of gnome-session main's
+    // `can_take_action` and a word of none, for each of its three
+    // questions; oracle: its `GsmActionAvailability` numbers and the
+    // method of logind's each is asked by.
+    for (word, availability) in [
+        ("yes", 3_u32),
+        ("challenge", 2),
+        ("inhibited", 2),
+        ("inhibitor-blocked", 1),
+        ("challenge-inhibitor-blocked", 1),
+        ("no", 0),
+        ("na", 0),
+        ("maybe", 0),
     ] {
         let mut session = Session::serving(&Said {
             can: word,
             ..Said::desktop()
         });
-        for member in ["CanShutdown", "CanReboot"] {
+        for (member, asked) in [
+            ("CanShutdown", "CanPowerOff"),
+            ("CanReboot", "CanReboot"),
+            ("CanSuspend", "CanSuspend"),
+        ] {
             assert_eq!(
                 value(session.call(member, Vec::new())),
-                Value::Boolean(allowed),
+                Value::Uint32(availability),
                 "{member} where logind says {word}"
+            );
+            assert_eq!(session.logind.calls(asked).len(), 1, "{asked} asked once");
+        }
+        if word == "maybe" {
+            session.journal.awaited(
+                "logind said \"maybe\" to CanSuspend, a word not known: the machine may not suspend",
             );
         }
     }
+}
+
+/// Verifies: R23.15. Technique: fault-injection. Oracle: specification.
+#[test]
+fn logind_s_refusal_to_say_is_forwarded_with_its_own_name_and_words() {
+    // gnome-session answers 0 here; the session manager refuses with
+    // logind's own error, so the shell can say why.
+    // The polkit actions as systemd 257's org.freedesktop.login1.policy
+    // declares them.
+    for (member, asked, verb, polkit) in [
+        ("CanShutdown", "CanPowerOff", "power off", "power-off"),
+        ("CanReboot", "CanReboot", "restart", "reboot"),
+        ("CanSuspend", "CanSuspend", "suspend", "suspend"),
+    ] {
+        let mut session = Session::serving(&Said {
+            refused: vec![asked],
+            ..Said::desktop()
+        });
+        assert_eq!(
+            refused_with(session.call(member, Vec::new())),
+            (
+                "org.freedesktop.DBus.Error.AccessDenied".to_owned(),
+                "refused by the test".to_owned()
+            ),
+            "{member}"
+        );
+        session.journal.awaited(&format!(
+            "logind did not say whether the machine may {verb}: "
+        ));
+        session.journal.awaited(&format!(
+            "(polkit's actions org.freedesktop.login1.{polkit}, \
+             org.freedesktop.login1.{polkit}-multiple-sessions, \
+             org.freedesktop.login1.{polkit}-ignore-inhibit)"
+        ));
+        // Asked again, as each opening of the power menu asks, the same
+        // refusal is answered again and not said again: the journal holds
+        // the known state once.
+        assert_eq!(
+            refused_with(session.call(member, Vec::new())).0,
+            "org.freedesktop.DBus.Error.AccessDenied",
+            "{member}"
+        );
+        assert_eq!(
+            session
+                .journal
+                .text()
+                .matches(&format!(
+                    "logind did not say whether the machine may {verb}: "
+                ))
+                .count(),
+            1,
+            "{member}"
+        );
+    }
+}
+
+/// Verifies: R23.15. Technique: fault-injection. Oracle: specification.
+#[test]
+fn the_bus_s_word_for_logind_is_refused_as_not_answered_not_passed_on() {
+    // The bus's NoReply for logind is not logind's word: passed on, the
+    // shell would read it as said of the session manager.
+    let mut session = Session::serving(&Said {
+        unanswered: vec!["CanSuspend"],
+        ..Said::desktop()
+    });
+    let (name, text) = refused_with(session.call("CanSuspend", Vec::new()));
+    assert_eq!(name, GENERAL_ERROR);
+    assert!(
+        text.starts_with("logind did not answer: ") && text.contains("NoReply"),
+        "{text}"
+    );
+    session
+        .journal
+        .awaited("logind did not say whether the machine may suspend: ");
+}
+
+/// Verifies: R23.15. Technique: fault-injection. Oracle: specification.
+#[test]
+fn an_answer_of_logind_s_of_another_shape_is_refused_as_not_answered() {
+    let mut session = Session::serving(&Said {
+        shapeless: vec!["CanPowerOff"],
+        ..Said::desktop()
+    });
+    let (name, text) = refused_with(session.call("CanShutdown", Vec::new()));
+    assert_eq!(name, GENERAL_ERROR);
+    assert!(
+        text.starts_with(
+            "logind did not answer: the answer to CanPowerOff is not of its method's shape"
+        ),
+        "{text}"
+    );
+    session
+        .journal
+        .awaited("logind did not say whether the machine may power off: ");
+}
+
+/// Verifies: R23.15. Technique: state-transition. Oracle: specification.
+#[test]
+fn a_suspend_is_asked_of_logind_interactively_at_once_whatever_the_session_holds() {
+    // gnome-session main's `Suspend`: no dialog; logind honours the apps'
+    // inhibitors, which it holds as the session's `block` ones.
+    let mut session = Session::serving(&Said::desktop());
+    let dialog = shell(&session, false);
+    session.inhibit("de.ts13.atomos.Files", "Copying 3 files", LOGOUT | SUSPEND);
+    let answer = session.call("Suspend", Vec::new()).expect("suspended");
+    assert_eq!(answer.body().expect("a body"), []);
+    assert_eq!(
+        session.logind.calls("Suspend"),
+        [vec![Value::Boolean(true)]]
+    );
+    assert_eq!(opened(&dialog), Vec::<Vec<Value>>::new());
+    session.journal.awaited("the suspend asked of logind");
+}
+
+/// Verifies: R23.15. Technique: fault-injection. Oracle: specification.
+#[test]
+fn a_suspend_logind_refuses_is_refused_with_logind_s_own_error() {
+    let mut session = Session::serving(&Said {
+        refused: vec!["Suspend"],
+        ..Said::desktop()
+    });
+    assert_eq!(
+        refused_with(session.call("Suspend", Vec::new())),
+        (
+            "org.freedesktop.DBus.Error.AccessDenied".to_owned(),
+            "refused by the test".to_owned()
+        )
+    );
+    session.journal.awaited("logind refused the suspend: ");
+    session
+        .journal
+        .awaited("(polkit's actions org.freedesktop.login1.suspend, ");
+}
+
+/// The text a call of the machine's `action` is refused with, asked by a
+/// process in `unit` (roadmap M22.377), the caller's unique name left out.
+fn denied_in(action: &str, unit: &str) -> (String, String) {
+    (
+        format!(
+            "only the shell's top bar (atomos-shell-panel.service) may ask the machine's \
+             {action}: :1."
+        ),
+        format!(" runs in {unit}, not in the shell's top bar's atomos-shell-panel.service"),
+    )
+}
+
+/// Verifies: R23.15, M22.377 (the coordinator's ruling of 2026-12-26 on
+/// the panelsuspend review, finding 2). Technique: equivalence classes of
+/// the caller's unit. Oracle: specification -- the shell's top bar alone
+/// may ask the machine to suspend, power off or restart; logind is not
+/// asked for another caller.
+#[test]
+fn the_machine_s_actions_are_taken_from_the_shell_s_top_bar_alone() {
+    let mut session = Session::serving(&Said::desktop());
+    // An app's process -- of a unit of the person's own manager, none of
+    // the system's --: refused with the bus's word, said, logind unasked.
+    session.placed(common::APP);
+    for (member, action) in [
+        ("Suspend", "suspend"),
+        ("Shutdown", "power-off"),
+        ("Reboot", "restart"),
+    ] {
+        let (name, text) = refused_with(session.call(member, Vec::new()));
+        assert_eq!(name, "org.freedesktop.DBus.Error.AccessDenied");
+        let (start, end) = denied_in(action, "no unit of the system's");
+        assert!(text.starts_with(&start) && text.ends_with(&end), "{text}");
+        session.journal.awaited(&format!("refused: {start}"));
+    }
+    for asked in ["Suspend", "PowerOff", "Reboot"] {
+        assert_eq!(session.logind.calls(asked), Vec::<Vec<Value>>::new());
+    }
+    // What it may ask still: the questions, and the end of its own
+    // session.
+    assert_eq!(
+        value(session.call("CanSuspend", Vec::new())),
+        Value::Uint32(3)
+    );
+    session
+        .call("Logout", vec![0_u32.into()])
+        .expect("logged out");
+    assert_eq!(session.logind.paths("Terminate"), [SESSION]);
+    // The top bar's unit of another person's session, and one of the
+    // system's own slice; the session slice, which holds no unit's
+    // process; a group file that does not read, and none at all.
+    session.placed(
+        "0::/user.slice/user-1001.slice/user-1001-session.slice/atomos-shell-panel.service\n",
+    );
+    let (_, text) = refused_with(session.call("Suspend", Vec::new()));
+    let (start, end) = denied_in("suspend", "atomos-shell-panel.service");
+    assert!(text.starts_with(&start) && text.ends_with(&end), "{text}");
+    session.placed("0::/system.slice/atomos-shell-panel.service\n");
+    let (_, text) = refused_with(session.call("Reboot", Vec::new()));
+    let (start, end) = denied_in("restart", "atomos-shell-panel.service");
+    assert!(text.starts_with(&start) && text.ends_with(&end), "{text}");
+    session.placed("0::/user.slice/user-1000.slice/user-1000-session.slice\n");
+    let (_, text) = refused_with(session.call("Suspend", Vec::new()));
+    let (start, end) = denied_in("suspend", "no unit of the system's");
+    assert!(text.starts_with(&start) && text.ends_with(&end), "{text}");
+    session.placed("1:name=systemd:/user.slice\n");
+    let (_, text) = refused_with(session.call("Suspend", Vec::new()));
+    assert!(text.contains("'s unit could not be told: "), "{text}");
+    std::fs::remove_file(
+        session
+            .processes
+            .path()
+            .join(std::process::id().to_string())
+            .join("cgroup"),
+    )
+    .expect("removed");
+    let (_, text) = refused_with(session.call("Suspend", Vec::new()));
+    assert!(text.contains("'s unit could not be told: "), "{text}");
+    assert_eq!(session.logind.calls("Suspend"), Vec::<Vec<Value>>::new());
+    // The top bar's process: served.
+    session.placed(common::PANEL);
+    session.call("Suspend", Vec::new()).expect("suspended");
+    assert_eq!(
+        session.logind.calls("Suspend"),
+        [vec![Value::Boolean(true)]]
+    );
 }
 
 /// Verifies: R23.15. Technique: state-transition. Oracle: specification.
@@ -412,20 +648,4 @@ fn a_confirmed_end_logind_refuses_is_said_and_the_session_goes_on() {
     assert!(!let_go(
         &session.inhibitors.lock().expect("the inhibitors")[0]
     ));
-}
-
-/// Verifies: R23.15. Technique: state-transition. Oracle: specification.
-#[test]
-fn whether_the_machine_may_end_is_false_where_logind_cannot_say() {
-    let mut session = Session::serving(&Said {
-        refused: vec!["CanReboot"],
-        ..Said::desktop()
-    });
-    assert_eq!(
-        value(session.call("CanReboot", Vec::new())),
-        Value::Boolean(false)
-    );
-    session
-        .journal
-        .awaited("logind did not say whether the machine may end");
 }
