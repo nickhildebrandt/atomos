@@ -52,7 +52,11 @@ pub const LONG_LINE: i32 = 5_000;
 /// error naming its size ([`refusal`]): 400 MB, as GLib writes sizes.
 /// Measurement 0202: read in under a minute (125 to 156 ms a mebibyte) and
 /// held in under 4 GiB in either shape measured, lines of 80 characters
-/// (3.7 bytes resident a byte read) and of 28 (8.6).
+/// (3.7 bytes resident a byte read) and of 28 (8.6) -- read into a
+/// document without a page, which measurement 0418 found the read's cost
+/// alone; a page laid out what was read as it came in, 4.5 s for 10 MiB.
+/// The size is to be measured again read into a page, its text moved into
+/// the document once read (the desktop's rule R12.6; roadmap M12.111).
 pub const LARGEST: u64 = 400_000_000;
 
 /// Why a document is shown in the large-file mode: its syntax and its
@@ -82,6 +86,32 @@ pub fn refusal(size: u64) -> Option<glib::Error> {
         )
     })
 }
+
+/// The main loop's priority a read's steps are dispatched at, and the
+/// steps that move its text into the document (the desktop's rule R12.6):
+/// after the frames (`GDK_PRIORITY_REDRAW`) and the person's input, so
+/// that the window is drawn and answers while the read runs, and before
+/// `GtkTextView`'s validation (`GTK_TEXT_VIEW_PRIORITY_VALIDATE`), its
+/// background layout of the whole text, so that the read does not wait for
+/// any view's. A read writes into a buffer no view shows
+/// ([`Document::scratch`]), and its text is moved into the document once
+/// it has ended ([`Document::moved_in`]): a page laid out what was read as
+/// it came in, GtkSourceView's loader writing 8 KiB a step, and took 4.5 s
+/// to read 10 MiB of C at upstream's `G_PRIORITY_LOW`, up to 38 s on a
+/// loaded machine, where the read alone takes 0.12 s; now 0.31 s
+/// (measurement 0418).
+const READ_PRIORITY: i32 = gtk::TEXT_VIEW_PRIORITY_VALIDATE.cast_signed() - 1;
+
+// The frames go before a read: its priority is a greater number.
+const _: () = assert!(READ_PRIORITY > gtk::gdk::PRIORITY_REDRAW.cast_signed());
+
+/// How many characters of a text read are moved into the document at a
+/// step ([`Document::moved_in`]), between which the window is drawn and
+/// answers. Measurement 0418: 10 MiB of C opened in a page in the same
+/// time at a mebibyte a step and at a quarter of one, its longest dispatch
+/// 20 to 32 ms at a mebibyte, beyond a frame of 60 Hz, and 12 to 16 ms at a
+/// quarter but for one round of 20.
+const SLICE: usize = 256 * 1024;
 
 /// The scheme of the location through which `GVfs` writes as the
 /// administrator.
@@ -242,23 +272,30 @@ impl Document {
         self.imp().failure.borrow().clone()
     }
 
-    /// Whether the last load failed with the file read in part: what the
-    /// document holds is not the file, so it is neither edited by a person,
-    /// nor saved over the file, nor drafted (#862). A conversion fallback is
-    /// no such failure: every character was read, those of no encoding as
-    /// escapes, and the text stays editable with the info bar saying it, as
-    /// upstream.
+    /// Whether the last load failed: the document holds what it held
+    /// before, not the file, so it is neither edited by a person, nor saved
+    /// over the file, nor drafted (#862). A conversion fallback is no such
+    /// failure: every character was read, those of no encoding as escapes,
+    /// and the text stays editable with the info bar saying it, as upstream.
     #[must_use]
-    pub fn is_partial(&self) -> bool {
+    pub fn read_failed(&self) -> bool {
         self.imp().failure.borrow().as_ref().is_some_and(|failure| {
             !failure.matches(sourceview5::FileLoaderError::ConversionFallback)
         })
     }
 
-    /// Whether an edit now is a person's on a text read in part, which the
-    /// document stops.
+    /// Whether a person's edits are stopped: while the document is read,
+    /// whose end replaces the text, and after its read failed. An undo or a
+    /// redo, which is no user action, is stopped then too
+    /// (`imp::Document::undo`).
+    fn holds_edits(&self) -> bool {
+        self.loading() || self.read_failed()
+    }
+
+    /// Whether an edit now is a person's while the document holds its edits
+    /// ([`Self::holds_edits`]): the document stops it.
     fn is_locked(&self) -> bool {
-        self.imp().user_action.get() && self.is_partial()
+        self.imp().user_action.get() && self.holds_edits()
     }
 
     /// Why the last write of the draft failed, until one succeeds or the
@@ -409,7 +446,8 @@ impl Document {
     }
 
     /// Reads `stream`, standard input, into the document, its encoding and
-    /// line ends detected as a file's are; the text is unsaved.
+    /// line ends detected as a file's are; the text is unsaved. A read that
+    /// fails leaves the text the document held.
     ///
     /// # Errors
     ///
@@ -419,26 +457,30 @@ impl Document {
         self.mark_busy();
         self.set_loading(true);
         let source = sourceview5::File::new();
+        let scratch = self.scratch();
         // The loader reads the stream and ignores its location, but
         // GtkSourceView 5.16's `gtk_source_file_loader_load_finish` names its
         // profiler mark by the location's path, a critical where there is
         // none: the stream's origin is named, for that mark alone.
         let loader: sourceview5::FileLoader = glib::Object::builder()
-            .property("buffer", self)
+            .property("buffer", &scratch)
             .property("file", &source)
             .property("input-stream", stream)
             .property("location", gio::File::for_path(STANDARD_INPUT))
             .build();
-        let result = self.loaded_by(&loader).await;
+        let result = self.loaded_by(&loader, &scratch).await;
         if result.is_ok() {
             self.set_newline_type(loader.newline_type());
             self.set_charset(loader.encoding().charset().to_string());
             self.guess_language(None);
             self.weigh();
         }
-        self.set_modified(self.char_count() > 0);
+        let replaced = replaced(&result);
+        if replaced {
+            self.set_modified(self.char_count() > 0);
+        }
         // The text read is held nowhere else: it is due its draft.
-        self.read_ended(self.char_count() > 0);
+        self.read_ended(replaced.then(|| self.char_count() > 0));
         self.unmark_busy();
         self.emit_by_name::<()>("title-changed", &[]);
         result
@@ -612,7 +654,7 @@ impl Document {
 
     /// Refuses a read or a save while another runs: one at a time, so that
     /// a read's end does not mark the document read while another still
-    /// writes its text in, nor a save write text half read. Upstream's
+    /// moves its text in, nor a save write text half moved. Upstream's
     /// `_editor_document_load_async` asserts that no load runs.
     ///
     /// # Errors
@@ -663,9 +705,9 @@ impl Document {
         charset: Option<&str>,
     ) -> Result<Loaded, glib::Error> {
         self.idle()?;
-        // The part an earlier read in part took in, which this read may
+        // The text an earlier read that failed left, which this read may
         // find nothing to replace.
-        let part = self.is_partial() && self.char_count() > 0;
+        let part = self.read_failed() && self.char_count() > 0;
         self.mark_busy();
         self.set_loading(true);
         self.clear_failure();
@@ -687,7 +729,9 @@ impl Document {
             Ok((_, Origin::File)) => false,
         };
         self.set_remnant(remnant);
-        self.read_ended(unwritten);
+        // A read that failed leaves whether the text is due its draft as
+        // it was.
+        self.read_ended(replaced(&result).then_some(unwritten));
         self.unmark_busy();
         result.map(|(loaded, _)| loaded)
     }
@@ -720,7 +764,7 @@ impl Document {
             }
             Err(error) => self.track(error),
         }
-        self.read_ended(false);
+        self.read_ended(replaced(&result).then_some(false));
         self.unmark_busy();
         result
     }
@@ -838,8 +882,9 @@ impl Document {
         if let Some(charset) = charset {
             self.read_converted(file, charset).await?;
         } else {
-            let loader = sourceview5::FileLoader::new(self, &self.imp().source);
-            self.loaded_by(&loader).await?;
+            let scratch = self.scratch();
+            let loader = sourceview5::FileLoader::new(&scratch, &self.imp().source);
+            self.loaded_by(&loader, &scratch).await?;
             self.set_newline_type(loader.newline_type());
             self.set_charset(loader.encoding().charset().to_string());
         }
@@ -858,24 +903,39 @@ impl Document {
 
     /// Reads `file`'s bytes and converts them from `charset`: the text of
     /// [`Self::read_file`] in an encoding a person chose, which
-    /// GtkSourceView's loader cannot be told in its Rust binding.
+    /// GtkSourceView's loader cannot be told in its Rust binding. The bytes
+    /// are read and converted on GIO's threads, their steps dispatched at
+    /// [`READ_PRIORITY`], and the text moved into the document as a
+    /// loader's is ([`Self::moved_in`]).
     async fn read_converted(&self, file: &gio::File, charset: &str) -> Result<(), glib::Error> {
-        let (bytes, _) = file.load_contents_future().await?;
-        let (text, _) = glib::convert(&bytes, "UTF-8", charset).map_err(|error| match error {
-            glib::CvtError::Convert(error)
-            | glib::CvtError::IllegalSequence { source: error, .. } => error,
-        })?;
+        let priority = glib::Priority::from(READ_PRIORITY);
+        let converter = gio::CharsetConverter::new("UTF-8", charset)?;
+        let read = file.read_future(priority).await?;
+        let decoded = gio::ConverterInputStream::new(&read, &converter);
+        let text = gio::MemoryOutputStream::new_resizable();
+        text.splice_future(
+            &decoded,
+            gio::OutputStreamSpliceFlags::CLOSE_SOURCE | gio::OutputStreamSpliceFlags::CLOSE_TARGET,
+            priority,
+        )
+        .await?;
+        let text = text.steal_as_bytes();
         // GLib's conversion into UTF-8 writes UTF-8 alone: read without a
         // second check, which could not fail.
         let text = String::from_utf8_lossy(&text);
         let text = text.as_ref();
         let newline = newline_of(text);
-        let text = if self.enables_implicit_trailing_newline() {
+        let mut rest = if self.enables_implicit_trailing_newline() {
             text.strip_suffix(newline.text()).unwrap_or(text)
         } else {
             text
         };
-        self.set_text(text);
+        self.moved_in(|| {
+            let (slice, after) = rest.split_at(slice_end(rest));
+            rest = after;
+            (!slice.is_empty()).then(|| slice.to_owned())
+        })
+        .await;
         self.set_newline_type(newline);
         self.set_charset(charset.to_owned());
         Ok(())
@@ -886,8 +946,9 @@ impl Document {
     async fn read_draft(&self, draft: &gio::File) -> Result<Loaded, glib::Error> {
         let source = sourceview5::File::new();
         source.set_location(Some(draft));
-        let loader = sourceview5::FileLoader::new(self, &source);
-        self.loaded_by(&loader).await?;
+        let scratch = self.scratch();
+        let loader = sourceview5::FileLoader::new(&scratch, &source);
+        self.loaded_by(&loader, &scratch).await?;
         self.set_newline_type(loader.newline_type());
         if let Some(file) = self.file() {
             // The file's own state, for the read-only mark and the watch.
@@ -906,27 +967,97 @@ impl Document {
         Ok(Loaded::default())
     }
 
-    /// Runs `loader`, its progress shown as the document's: GtkSourceView
-    /// tells it, and drops its callbacks, on the main thread, where the
-    /// guard of the document lets it be used.
-    async fn loaded_by(&self, loader: &sourceview5::FileLoader) -> Result<(), glib::Error> {
+    /// Runs `loader`, which writes into `scratch` ([`Self::scratch`]), its
+    /// progress shown as the document's, and moves the text read into the
+    /// document once the read has ended ([`Self::moved_in`]): a read that
+    /// fails, or whose loader is cancelled, leaves the document's text as it
+    /// was. A conversion
+    /// fallback read every character, those of no encoding as escapes: its
+    /// text is moved in, and its error returned ([`replaced`]).
+    /// GtkSourceView tells the progress, and drops its callbacks, on the
+    /// main thread, where the guard of the document lets it be used. The
+    /// loader's steps run at [`READ_PRIORITY`].
+    async fn loaded_by(
+        &self,
+        loader: &sourceview5::FileLoader,
+        scratch: &sourceview5::Buffer,
+    ) -> Result<(), glib::Error> {
         let document = glib::thread_guard::ThreadGuard::new(self.clone());
-        gio::GioFuture::new(loader, move |loader, cancellable, send| {
+        let read = gio::GioFuture::new(loader, move |loader, cancellable, send| {
             loader.load_async_with_callback(
-                glib::Priority::LOW,
+                glib::Priority::from(READ_PRIORITY),
                 Some(cancellable),
                 move |current, total| document.get_ref().progressed(current, total),
                 move |result| send.resolve(result),
             );
         })
-        .await
+        .await;
+        if !replaced(&read) {
+            return read;
+        }
+        self.moved_in(|| {
+            let mut start = scratch.start_iter();
+            let mut end = scratch.iter_at_offset(i32::try_from(SLICE).unwrap_or(i32::MAX));
+            // A line end of two characters is moved whole: no step ends
+            // with half of one.
+            let mut before = end;
+            if end.char() == '\n' && before.backward_char() && before.char() == '\r' {
+                end.forward_char();
+            }
+            let slice = scratch.text(&start, &end, true);
+            // Taken out as it is moved: the text is held once, not twice.
+            scratch.delete(&mut start, &mut end);
+            (!slice.is_empty()).then(|| slice.into())
+        })
+        .await;
+        read
+    }
+
+    /// A buffer no view shows, which a read writes into before its text is
+    /// moved into the document ([`Self::moved_in`]): with the document's
+    /// implicit last line end, which GtkSourceView's loader takes off the
+    /// text as it writes.
+    fn scratch(&self) -> sourceview5::Buffer {
+        let scratch = sourceview5::Buffer::new(None);
+        scratch.set_implicit_trailing_newline(self.enables_implicit_trailing_newline());
+        scratch
+    }
+
+    /// Replaces the document's text by the slices `next` gives, one a step
+    /// of the main loop at [`READ_PRIORITY`], until it gives none: the text
+    /// of a read that has ended (the desktop's rule R12.6). The window is
+    /// drawn and answers between the steps, and a view lays the text out
+    /// after them; a person's edit meanwhile is stopped, the document being
+    /// read ([`Self::is_locked`]). As GtkSourceView's loader, the move is no
+    /// step a person undoes, and leaves the text unmodified: the read's
+    /// caller says whether it is.
+    async fn moved_in(&self, mut next: impl FnMut() -> Option<String>) {
+        self.begin_irreversible_action();
+        let (mut start, mut end) = self.bounds();
+        self.delete(&mut start, &mut end);
+        let mut slice = next();
+        while let Some(text) = slice {
+            self.insert(&mut self.end_iter(), &text);
+            slice = next();
+            if slice.is_some() {
+                glib::timeout_future_with_priority(
+                    glib::Priority::from(READ_PRIORITY),
+                    std::time::Duration::ZERO,
+                )
+                .await;
+            }
+        }
+        self.end_irreversible_action();
+        self.set_modified(false);
+        let start = self.start_iter();
+        self.select_quietly(&start, &start);
     }
 
     /// Saves the document to its file, or to `target` where given (and the
     /// document's file becomes `target` once it is saved there, not before,
     /// #31). Where writing is denied on a local file, it is written again as
-    /// the administrator (upstream). A document read in part (see
-    /// [`Self::is_partial`]) is not written over its own file (#862).
+    /// the administrator (upstream). A document whose read failed (see
+    /// [`Self::read_failed`]) is not written over its own file (#862).
     /// Text changed while the file is written leaves the document modified
     /// and its draft due (upstream lost it, the saver marking the text
     /// unchanged at its end). Where the page's settings say so (see
@@ -935,8 +1066,8 @@ impl Document {
     ///
     /// # Errors
     ///
-    /// The error of writing; a partial input error where the document was
-    /// read in part and `target` is its own file.
+    /// The error of writing; a partial input error where the document's
+    /// read failed and `target` is its own file.
     pub async fn save(&self, target: Option<&gio::File>) -> Result<(), glib::Error> {
         self.saved_as(target, Saving::ByHand).await
     }
@@ -1000,17 +1131,17 @@ impl Document {
                 "no file",
             ));
         };
-        if self.is_partial() && self.file().is_some_and(|file| file.equal(&target)) {
+        if self.read_failed() && self.file().is_some_and(|file| file.equal(&target)) {
             return Err(glib::Error::new(
                 gio::IOErrorEnum::PartialInput,
                 &translated(messages::OPEN_FAILED),
             ));
         }
         self.idle()?;
-        // A text read in part is written as it was read: its edits are
+        // A text whose read failed is written as it stands: its edits are
         // locked (`Self::is_locked`). A save by hand trims every line and
         // puts or takes the byte order mark the settings ask for.
-        if saving == Saving::ByHand && !self.is_partial() {
+        if saving == Saving::ByHand && !self.read_failed() {
             if self.trim_trailing_whitespace() {
                 trim_trailing_whitespace(self, None);
             }
@@ -1020,18 +1151,16 @@ impl Document {
         }
         self.emit_by_name::<()>("save", &[]);
         self.mark_busy();
-        // Saved elsewhere while read in part, the text written is the part
-        // read: the draft, which may hold all of it, is kept, and the text
-        // stays locked, its next draft not written over that one (#862).
-        let partial = self.is_partial();
+        // Saved elsewhere after its read failed, the text written is the
+        // one the document held: the draft, which may hold the person's, is
+        // kept, and the text stays locked, its next draft not written over
+        // that one (#862).
+        let failed = self.read_failed();
         let refused = saving == Saving::Automatically && self.changed_elsewhere(&target).await;
         // A save by itself that writes trims but the lines the cursor and
         // the selection occupy, which a person may be typing on, once the
         // file is known to be the one it read: a save refused edits nothing.
-        if saving == Saving::Automatically
-            && !refused
-            && !partial
-            && self.trim_trailing_whitespace()
+        if saving == Saving::Automatically && !refused && !failed && self.trim_trailing_whitespace()
         {
             trim_trailing_whitespace(self, Some(self.occupied_lines()));
         }
@@ -1062,7 +1191,7 @@ impl Document {
             self.set_externally_modified(false);
             if self.imp().changes.get() == changes {
                 self.imp().needs_draft.set(false);
-                if !partial {
+                if !failed {
                     self.discard_draft();
                 }
             } else {
@@ -1156,8 +1285,8 @@ impl Document {
     /// while another runs waits for it, which writes once more for it, and
     /// answers as it ends: a caller that waits finds its text written.
     /// Nothing is written or deleted while the document is being read, or
-    /// was read in part: its text is then not the person's, and the draft
-    /// on disk, which may hold all of it, is kept as it is.
+    /// after its read failed: its text is then not the person's, and the
+    /// draft on disk, which may hold it, is kept as it is.
     ///
     /// # Errors
     ///
@@ -1176,7 +1305,7 @@ impl Document {
         let mut result = Ok(());
         loop {
             imp.draft_again.set(false);
-            if self.loading() || self.is_partial() {
+            if self.loading() || self.read_failed() {
                 imp.drafting.set(false);
                 return Ok(());
             }
@@ -1209,8 +1338,8 @@ impl Document {
     async fn write_draft_once(&self) -> Result<(), glib::Error> {
         let discards = self.imp().discards.get();
         // A read begun from here on -- by a handler of `save`, or while the
-        // folder is made -- replaces the text, and its text half read is no
-        // draft: the write writes nothing then, and the read's end asks the
+        // folder is made -- replaces the text as it ends, and the text then
+        // is no draft: the write writes nothing, and the read's end asks the
         // draft due then (`Session::reading_changed`).
         let reads = self.imp().reads.get();
         self.emit_by_name::<()>("save", &[]);
@@ -1329,16 +1458,16 @@ impl Document {
         }
     }
 
-    /// Ends a read: its text is due a draft where it is `unwritten`, held
-    /// nowhere else, as standard input's is. `loading` is notified last, so
-    /// that its handlers see the state the read leaves.
-    ///
-    /// A person's edit during the read is not told apart: GtkSourceView's
-    /// loader holds one user action from its first write to its close
-    /// (`gtksourcebufferoutputstream.c`), within which the view's edits
-    /// fall too.
-    fn read_ended(&self, unwritten: bool) {
-        self.imp().needs_draft.set(unwritten);
+    /// Ends a read: the text it read is due a draft where `unwritten` is
+    /// `Some(true)`, held nowhere else, as standard input's is; `None`, a
+    /// read that failed, leaves the text and its draft as they were.
+    /// `loading` is notified last, so that its handlers see the state the
+    /// read leaves. A person's edit during the read was stopped
+    /// ([`Self::is_locked`]): the text is the read's alone.
+    fn read_ended(&self, unwritten: Option<bool>) {
+        if let Some(unwritten) = unwritten {
+            self.imp().needs_draft.set(unwritten);
+        }
         self.set_loading(false);
     }
 
@@ -1572,6 +1701,31 @@ fn longest_line(buffer: &impl IsA<gtk::TextBuffer>) -> i32 {
         if !iter.forward_line() {
             return longest;
         }
+    }
+}
+
+/// Whether a read that ended with `result` replaced the document's text:
+/// it succeeded, or fell back on escapes for the bytes of no encoding,
+/// having read every character (GtkSourceView's `CONVERSION_FALLBACK`).
+fn replaced<T>(result: &Result<T, glib::Error>) -> bool {
+    result
+        .as_ref()
+        .err()
+        .is_none_or(|error| error.matches(sourceview5::FileLoaderError::ConversionFallback))
+}
+
+/// Where the first slice of `text` a read moves into the document ends, in
+/// bytes ([`Document::moved_in`]): after [`SLICE`] characters, or all of
+/// `text`, and never between the two characters of a line end.
+fn slice_end(text: &str) -> usize {
+    let end = text
+        .char_indices()
+        .nth(SLICE)
+        .map_or(text.len(), |(at, _)| at);
+    if text[..end].ends_with('\r') && text[end..].starts_with('\n') {
+        end + 1
+    } else {
+        end
     }
 }
 
