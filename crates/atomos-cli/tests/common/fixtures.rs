@@ -72,7 +72,8 @@ pub(crate) struct Form {
 }
 
 /// Every fixture as a test changes it before it builds it.
-pub(crate) const FORMS: [Form; 8] = [
+pub(crate) const FORMS: [Form; 9] = [
+    OBSERVED,
     Form {
         name: "kept, its pool encrypted",
         fixture: "kept",
@@ -130,6 +131,90 @@ pub(crate) const FORMS: [Form; 8] = [
         acknowledges: BY_STICK,
     },
 ];
+
+/// The project in `project`, copied from its fixture, changed as `form`
+/// changes it -- its machine's file, its project's -- and what its machine
+/// then raises acknowledged as the form says: as `tests/validate.rs`
+/// validates it, and as a test builds it.
+pub(crate) fn formed(project: &Path, form: &Form) {
+    if let Some((machine, change)) = form.machine {
+        let file = project.join(machine);
+        let text = std::fs::read_to_string(&file).expect("the machine");
+        std::fs::write(&file, change(&text)).expect("the machine, changed");
+    }
+    if let Some(change) = form.project {
+        let file = project.join(atomos_config::project::FILE);
+        let text = std::fs::read_to_string(&file).expect("the project");
+        std::fs::write(&file, change(&text)).expect("the project, changed");
+    }
+    match form.machine {
+        Some((machine, _)) => acknowledging(project, machine, form.acknowledges),
+        None => assert!(
+            form.acknowledges.is_empty(),
+            "{}: what it acknowledges is of no machine's file",
+            form.name
+        ),
+    }
+}
+
+/// The long run's router (`data/machines/behind`), its time service
+/// observed (measurement 0401): its project and its router as they are, the
+/// desk among the machines it lists, never booted beside it, and a network
+/// besides, `admin`, which the internet is not on, that root logs in from
+/// by the key its build made, to read what the time service says and holds.
+pub(crate) const OBSERVED: Form = Form {
+    name: "the long run's router, its time service observed",
+    fixture: "behind",
+    machine: Some(("router.atomos.yaml", observed_router)),
+    project: Some(observed_project),
+    acknowledges: OBSERVED_ACKNOWLEDGES,
+};
+
+/// The last of the long run's networks, after which [`OBSERVED`] declares
+/// its own.
+const BEHIND_LAN: &str = "    dhcp: 192.168.31.100-192.168.31.200\n";
+
+/// The long run's project with the network root logs in from.
+fn observed_project(project: &str) -> String {
+    edited(
+        project,
+        BEHIND_LAN,
+        &format!("{BEHIND_LAN}\n  - name: admin\n    internet: none\n"),
+    )
+}
+
+/// The long run's router's card on the network it provides, after which
+/// [`OBSERVED`]'s router has a card on `admin`.
+const BEHIND_ROUTER_LAN: &str =
+    "  - network: lan\n    role: provider\n    socket: \"52:54:00:00:33:02\"\n    tagged: false\n";
+
+/// The address of the router's card on `admin`.
+pub(crate) const OBSERVED_ADMIN: &str = "52:54:00:00:33:03";
+
+/// The long run's router with a card on `admin`, and root reaching it there
+/// by the key its build makes.
+fn observed_router(router: &str) -> String {
+    let carded = edited(
+        router,
+        BEHIND_ROUTER_LAN,
+        &format!(
+            "{BEHIND_ROUTER_LAN}  - network: admin\n    socket: \"{OBSERVED_ADMIN}\"\n    \
+             tagged: false\n"
+        ),
+    );
+    edited(
+        &carded,
+        "\ndns:\n",
+        "\nssh:\n  reachable_from: [admin]\n  users:\n    - user: root\n      keys: \
+         [generate]\n\ndns:\n",
+    )
+}
+
+/// What [`OBSERVED`]'s router raises, and why it is built anyway.
+const OBSERVED_ACKNOWLEDGES: &[Acknowledged] = &[Acknowledged {
+    warning: "root-over-ssh",
+    because: "the test reads the time service as root, with the key its build made",
+}];
 
 /// The kept machine with its pool encrypted (Q-128): the early key its
 /// first start makes, and the rest by the key its vault derives.

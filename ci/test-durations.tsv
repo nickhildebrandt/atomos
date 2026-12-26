@@ -201,8 +201,8 @@ crates/atomos-testd/src/probe/starvation.rs	Duration::from_millis(50_249)	a span
 crates/atomos-testd/src/probe/starvation.rs	Duration::from_millis(50_250)	the span the next message the budget lets through is refilled in: the edge the bound is asked at
 crates/atomos-testd/src/probe/starvation.rs	Duration::from_millis(50_480)	the machine's span of measurement 0108's second round, the flood it judged: the span the bound is computed over
 crates/atomos-testd/src/probe/clock.rs	Duration::from_millis(100)	the patience whose end is asked and said in the answer
-crates/atomos-cli/src/testing/timekeeping.rs	Duration::from_hours(500_000)	the host's clock the world's time is computed from, 1,800,000,000 s after the epoch: no wait
-crates/atomos-cli/src/testing/timekeeping.rs	Duration::from_secs(1)	a host's clock a second before the epoch: the time refused
+crates/atomos-qemu/src/timekeeping.rs	Duration::from_hours(500_000)	the host's clock the world's time is computed from, 1,800,000,000 s after the epoch: no wait
+crates/atomos-qemu/src/timekeeping.rs	Duration::from_secs(1)	a host's clock a second before the epoch: the time refused
 crates/atomos-cli/src/publish/mod.rs	Duration::from_millis(50)	until: 2027-01-31	row: M0.162	a publication's patience with a machine of the test's own that does not settle within it, the subject: how long a hop is waited for, which load only ends sooner
 crates/atomos-cli/src/publish/mod.rs	Duration::from_millis(1)	a publication's patience with a machine of the test's own, the subject: how often it is asked
 crates/atomos-ingress/src/clients.rs	Duration::from_secs(3600)	the least the wait for the first lease to end may be, the lease written to end millennia after the round

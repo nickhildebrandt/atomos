@@ -262,6 +262,18 @@ first and the last).
   whose centres lie outside each other's intervals, set nothing. A clock
   left alone a while is the lesser harm, and three operators by default
   (decision 0207) make the case rare.
+- Measured against what it replaced in [measurement
+  0401](../measurements/0401-atomos-time-beside-chrony-s-figures.md)
+  (2026-12-25, roadmap M5.198): on the long run's router on the virtual
+  clock it held the clock synchronised at every look of five boots and
+  left at most 3.4 to 7.9 ms to correct where chrony left 57 ms
+  (measurement 0120); its clock fell 12 to 22 ms behind the world's over
+  each run's 70 minutes, which its stated offsets did not show, the
+  clock's drift or the world reading's not told apart (roadmap M5.239);
+  its synchronising process and steerer held more resident memory than
+  chronyd's processes and less, as systemd counts their units -- a count
+  the boot's restart of the synchronising unit favours -- than chrony's
+  unit over NTS (measurements 0038 and 0065).
 
 ## Amendment of 2026-12-25 (ntpsound, roadmap M5.183)
 
