@@ -82,6 +82,13 @@ pub const SYNCHRONISER_UNIT: &str = "atomos-time.service";
 /// boot, holding `CAP_SYS_TIME` and nothing else, with no network.
 pub const STEERER_UNIT: &str = "atomos-time-steer.service";
 
+/// The account the steerer runs as: a service account of its own, whose
+/// number the journal's retention takes the steerer's records of the clock
+/// by (decision 0295) -- a user of the moment's number is handed to the
+/// next service that starts, and would name another's lines, or none, in
+/// an older boot's journal.
+pub const STEERER_ACCOUNT: &str = "atomos-time-steer";
+
 /// What provides `time-sync.target` beside them: `atomos-time wait`, until
 /// the kernel says the clock is set.
 pub const WAITER_UNIT: &str = "atomos-time-wait.service";

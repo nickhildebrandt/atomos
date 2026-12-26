@@ -237,11 +237,12 @@ pub(crate) fn cursor(journalctl: &str, patience: Duration) -> Result<String, Str
 /// more, for `timeout` to end what it runs and say so, rather than the
 /// daemon ending `timeout` alone and leaving the program running.
 pub(crate) fn after(
-    journalctl: &str,
+    asking: Asking<'_>,
     command: &[&str],
     (unit, contains): (&str, &str),
     limit: Duration,
 ) -> Result<(), String> {
+    let journalctl = asking.journalctl;
     let started = Instant::now();
     let cursor = cursor(journalctl, crate::answer::PATIENCE)?;
     let ran = crate::answer::output_within(command, crate::answer::patience_of(command))?;
@@ -253,15 +254,90 @@ pub(crate) fn after(
             crate::answer::shorten(ran.said.trim())
         ));
     }
+    let unit_name = unit;
     let unit = format!("--unit={unit}");
     let after = format!("--after-cursor={cursor}");
-    says(
+    let line = Line::Holding(vec![contains.to_owned()]);
+    let why = match says(
         journalctl,
         &["--quiet", "--output=cat", &unit, &after],
-        &Line::Holding(vec![contains.to_owned()]),
+        &line,
         limit.saturating_sub(started.elapsed()),
         crate::answer::PATIENCE,
-    )
+    ) {
+        Ok(()) => return Ok(()),
+        Err(why) => why,
+    };
+    // The line may have come and lost its unit: said so, as the way out --
+    // within [`EXPLAINING`], as the wait has used the test's time.
+    let deadline = Instant::now() + EXPLAINING;
+    let unattributed = (|| {
+        synced(journalctl, left(deadline)?)?;
+        let entries = json_entries(&whose_read(journalctl, &unit), left(deadline)?)?;
+        let user = users_number(asking, unit_name, left(deadline)?)?;
+        let whose = Whose::of(unit_name, &entries, user);
+        let narrowing = Narrowing {
+            whose: Some(&whose),
+            severity: None,
+            message_id: None,
+            text: Some(contains),
+        };
+        unattributed(
+            journalctl,
+            (Some(&cursor), narrowing),
+            |entry| {
+                entry
+                    .get("MESSAGE")
+                    .is_some_and(|said| line.is(&message(said)))
+            },
+            left(deadline)?,
+        )
+    })()
+    .map_err(|unread| format!("{why}; {}", unread_lines(&unread)))?;
+    Err(match unattributed.first() {
+        Some(first) => format!("{why}; {}", first.said(unattributed.len())),
+        None => why,
+    })
+}
+
+/// How long `journal-after` may take, past the wait for the line, to say
+/// what came without a unit: within the ten seconds the daemon gives a
+/// command past its `timeout` ([`crate::answer::patience_of`]), with room
+/// for a read that left a file out to be asked again.
+const EXPLAINING: Duration = Duration::from_secs(6);
+
+/// What a read of the journal is given, each of its [`READS`] at most, of
+/// what is left until `deadline` -- or that nothing is left.
+fn left(deadline: Instant) -> Result<Duration, String> {
+    let left = deadline.saturating_duration_since(Instant::now());
+    if left.is_zero() {
+        return Err(format!(
+            "the {} s the test gives them, past its wait, had passed",
+            EXPLAINING.as_secs()
+        ));
+    }
+    Ok(left / u32::try_from(READS).unwrap_or(u32::MAX))
+}
+
+/// The read of `unit` (`--unit=` and its name) by `journalctl` that
+/// [`Whose`] is taken from: this boot's lines, the name each was said under
+/// and the process that said it.
+fn whose_read<'a>(journalctl: &'a str, unit: &'a str) -> [&'a str; 7] {
+    [
+        journalctl,
+        "--boot",
+        "--quiet",
+        "--all",
+        "--output=json",
+        "--output-fields=SYSLOG_IDENTIFIER,_PID,_UID,_SYSTEMD_UNIT",
+        unit,
+    ]
+}
+
+/// What a claim says where the lines of no unit, any of which may be the
+/// one it asks of, could not be read: `unread`, why.
+fn unread_lines(unread: &str) -> String {
+    format!("the lines journald gave no unit, which may hold it, could not be read: {unread}")
 }
 
 /// `atomos-testd journal-cursor`: the cursor, on a line of its own.
@@ -404,7 +480,7 @@ pub(crate) fn after_verb(rest: &[String]) -> ExitCode {
     };
     let command: Vec<&str> = asked.command.iter().map(String::as_str).collect();
     match after(
-        JOURNALCTL,
+        Asking::machine(),
         &command,
         (&asked.unit, &asked.contains),
         asked.within,
@@ -601,27 +677,43 @@ fn message(value: &serde_json::Value) -> String {
 /// The answer to a claim of a unit's journal, `journal` or `journal-not`
 /// ([`Logged`]), or none for a claim of another kind.
 pub(crate) fn about(kind: &str, fields: &[&str]) -> Option<Answer> {
-    about_by(JOURNALCTL, kind, fields)
+    about_by(Asking::machine(), kind, fields)
 }
 
 /// [`about`], the journal read by the `journalctl` at `journalctl`.
-fn about_by(journalctl: &str, kind: &str, fields: &[&str]) -> Option<Answer> {
+fn about_by(asking: Asking<'_>, kind: &str, fields: &[&str]) -> Option<Answer> {
     let logged = match kind {
         "journal" => true,
         "journal-not" => false,
         _ => return None,
     };
     Some(match Logged::of(fields) {
-        Ok(asked) => answered(journalctl, &asked, logged),
+        Ok(asked) => answered(asking, &asked, logged),
         Err(why) => Answer::Failed(why),
     })
 }
 
 /// Whether the unit logged such a line since the machine started -- or,
-/// not `logged`, none: read whole, as JSON, by `journalctl` at `journalctl`.
-/// A read that left a file out, or failed, answers neither: what it did not
-/// print says nothing.
-fn answered(journalctl: &str, asked: &Logged, logged: bool) -> Answer {
+/// not `logged`, none: read whole, as JSON, by `journalctl` at `journalctl`,
+/// once it has said that journald wrote every line sent before it
+/// ([`synced`]). A read that left a file out, or failed, answers neither:
+/// what it did not print says nothing.
+///
+/// Where the unit's lines hold none, the lines journald could give no unit
+/// are asked too ([`unattributed`]): one such that would be the line makes
+/// the claim fail either way, saying the line and that its unit is not
+/// known, since the journal cannot say whether it is the unit's -- a
+/// `journal-not` that held over it would hold over the very line it
+/// denies. Which weigh: for a `journal-not` that names a text or a
+/// `MESSAGE_ID`, every such line -- the claim may fail once too often,
+/// never hold over the line --; otherwise those that may be the unit's
+/// ([`Whose`]), as a claim of the unit's severity alone would fail on any
+/// program's.
+fn answered(asking: Asking<'_>, asked: &Logged, logged: bool) -> Answer {
+    let journalctl = asking.journalctl;
+    if let Err(why) = synced(journalctl, crate::answer::PATIENCE) {
+        return Answer::Failed(why);
+    }
     let unit = format!("--unit={}", asked.unit);
     let argv = [
         journalctl,
@@ -629,55 +721,439 @@ fn answered(journalctl: &str, asked: &Logged, logged: bool) -> Answer {
         "--quiet",
         "--all",
         "--output=json",
-        "--output-fields=MESSAGE,MESSAGE_ID,PRIORITY",
+        "--output-fields=MESSAGE,MESSAGE_ID,PRIORITY,SYSLOG_IDENTIFIER,_PID,_UID,_SYSTEMD_UNIT",
         unit.as_str(),
     ];
-    let ran = match read_whole(&argv, crate::answer::PATIENCE, PAUSE) {
-        Ok(ran) => ran,
+    let entries = match json_entries(&argv, crate::answer::PATIENCE) {
+        Ok(entries) => entries,
         Err(why) => return Answer::Failed(why),
     };
-    let read = argv.join(" ");
+    let what = asked.to_string();
+    if let Some(entry) = entries.iter().find(|entry| asked.is(entry)) {
+        let line = entry.get("MESSAGE").map_or_default(message);
+        return if logged {
+            Answer::Ok
+        } else {
+            Answer::Failed(format!(
+                "{} logged a line {what}: {}",
+                asked.unit,
+                crate::answer::shorten(&line)
+            ))
+        };
+    }
+    let unread = |why: String| {
+        Answer::Failed(format!(
+            "{} logged no line {what} under its unit since the machine started, of {} line(s); \
+             {}",
+            asked.unit,
+            entries.len(),
+            unread_lines(&why)
+        ))
+    };
+    let every = !logged && (asked.contains.is_some() || asked.message_id.is_some());
+    let whose = if every {
+        None
+    } else {
+        match users_number(asking, &asked.unit, crate::answer::PATIENCE) {
+            Ok(user) => Some(Whose::of(&asked.unit, &entries, user)),
+            Err(why) => return unread(why),
+        }
+    };
+    let narrowing = Narrowing {
+        whose: whose.as_ref(),
+        severity: asked.severity,
+        message_id: asked.message_id.as_deref(),
+        text: asked.contains.as_deref(),
+    };
+    let unattributed = match unattributed(
+        journalctl,
+        (None, narrowing),
+        |entry| asked.is(entry),
+        crate::answer::PATIENCE,
+    ) {
+        Ok(unattributed) => unattributed,
+        Err(why) => return unread(why),
+    };
+    match (logged, unattributed.first()) {
+        (false, None) => Answer::Ok,
+        (true, None) => Answer::Failed(format!(
+            "{} logged no line {what} since the machine started, of {} line(s)",
+            asked.unit,
+            entries.len()
+        )),
+        (_, Some(first)) => Answer::Failed(format!(
+            "{} logged no line {what} under its unit since the machine started, of {} \
+             line(s); {}",
+            asked.unit,
+            entries.len(),
+            first.said(unattributed.len())
+        )),
+    }
+}
+
+/// What a journal claim asks of the machine: its journal, by `journalctl`;
+/// a unit's user, by `systemctl`; and that user's number, by the accounts'
+/// file -- the machine's ([`Self::machine`]), or a test's stand-ins.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Asking<'a> {
+    /// The program that reads the journal.
+    pub(crate) journalctl: &'a str,
+    /// The program that asks the service manager of a unit.
+    pub(crate) systemctl: &'a str,
+    /// The accounts' file, `/etc/passwd`'s format.
+    pub(crate) passwd: &'a str,
+}
+
+impl Asking<'static> {
+    /// The machine's own.
+    pub(crate) fn machine() -> Self {
+        Self {
+            journalctl: JOURNALCTL,
+            systemctl: "systemctl",
+            passwd: atomos_accounts::Database::Passwd.path(),
+        }
+    }
+}
+
+/// The number of `unit`'s own user, as its `User=` names it and the
+/// accounts number it, where that is no root's: none for a unit of root's,
+/// or of a user of the moment, whom the accounts do not hold -- the
+/// numbers its own lines came from stand for that ([`Whose`]). Asked of
+/// `systemctl show`, given `patience`.
+fn users_number(asking: Asking<'_>, unit: &str, patience: Duration) -> Result<Option<u32>, String> {
+    let argv = [asking.systemctl, "show", unit, "--property=User", "--value"];
+    let ran = crate::answer::ran_once(&argv, patience)?;
     if !ran.worked {
-        return Answer::Failed(format!(
+        return Err(format!(
+            "{} exited with {}, so the unit's user is not known: {}",
+            argv.join(" "),
+            ran.status(),
+            crate::answer::shorten(ran.said.trim())
+        ));
+    }
+    let name = ran.printed.trim();
+    if name.is_empty() {
+        return Ok(None);
+    }
+    let accounts = std::fs::read_to_string(asking.passwd).map_err(|error| {
+        format!(
+            "{} could not be read for the number of the unit's user {name}: {}",
+            asking.passwd,
+            atomos_error::said(&error)
+        )
+    })?;
+    Ok(atomos_accounts::Database::Passwd
+        .identities(&accounts)
+        .find(|identity| identity.name == name)
+        .map(|identity| identity.id)
+        .filter(|id| *id != 0))
+}
+
+/// `journalctl --sync` at `journalctl`: journald has written every line
+/// sent before it once it returns (journalctl(1)), so that a line still in
+/// journald's queue is read -- or why it did not say so, where a read
+/// after it would say nothing of such a line.
+fn synced(journalctl: &str, patience: Duration) -> Result<(), String> {
+    let argv = [journalctl, "--sync"];
+    let ran = crate::answer::ran_once(&argv, patience)?;
+    if ran.worked {
+        Ok(())
+    } else {
+        Err(format!(
+            "{} exited with {}, so a line journald has not written yet would not be read: {}",
+            argv.join(" "),
+            ran.status(),
+            crate::answer::shorten(ran.said.trim())
+        ))
+    }
+}
+
+/// What `journalctl` at `argv[0]` printed with `argv`, an entry of its
+/// `--output=json` a line, each read given `patience`: read whole, or why
+/// it says nothing.
+fn json_entries(argv: &[&str], patience: Duration) -> Result<Vec<serde_json::Value>, String> {
+    let ran = read_whole(argv, patience, PAUSE)?;
+    let read = argv.join(" ");
+    if grepped_nothing(argv, &ran) {
+        return Ok(Vec::new());
+    }
+    if !ran.worked {
+        return Err(format!(
             "{read} exited with {}: {}",
             ran.status(),
             crate::answer::shorten(ran.said.trim())
         ));
     }
     if !ran.whole {
-        return Answer::Failed(format!(
+        return Err(format!(
             "{read} left a journal file out in each of its {READS} reads, so what it did not \
              print says nothing: {}",
             crate::answer::shorten(ran.complained().trim())
         ));
     }
-    let mut entries = 0;
-    let mut found = None;
-    for line in ran.printed.lines().filter(|line| !line.trim().is_empty()) {
-        let Ok(entry) = serde_json::from_str::<serde_json::Value>(line) else {
-            return Answer::Failed(format!(
-                "{read} wrote a line that is no JSON: {}",
-                crate::answer::shorten(line)
-            ));
+    ran.printed
+        .lines()
+        .filter(|line| !line.trim().is_empty())
+        .map(|line| {
+            serde_json::from_str::<serde_json::Value>(line).map_err(|_| {
+                format!(
+                    "{read} wrote a line that is no JSON: {}",
+                    crate::answer::shorten(line)
+                )
+            })
+        })
+        .collect()
+}
+
+/// Whether `ran`, journalctl's run of `argv`, is its word that `--grep`
+/// matched no line: exit status 1, nothing printed and nothing said, as
+/// grep(1) ends (systemd 257.13, journalctl-show.c:492-497, `-ENOENT`
+/// returned where the pattern matched nothing) -- a read whole, of none.
+fn grepped_nothing(argv: &[&str], ran: &Ran) -> bool {
+    argv.iter().any(|word| word.starts_with("--grep="))
+        && ran.status() == "exit status: 1"
+        && ran.said.trim().is_empty()
+}
+
+/// The transports a line comes by from a process, whose unit journald
+/// reads from the process (systemd.journal-fields(7), `_TRANSPORT=`): the
+/// native protocol's datagrams, syslog's and a stream's. The kernel's,
+/// the audit's and journald's own come from no process of a unit.
+const FROM_A_PROCESS: [&str; 3] = [
+    "_TRANSPORT=journal",
+    "_TRANSPORT=syslog",
+    "_TRANSPORT=stdout",
+];
+
+/// What may make a line journald gave no unit the unit's: the names the
+/// unit's own lines were said under (`SYSLOG_IDENTIFIER`), the processes
+/// that said them (`_PID`) and the users they came from (`_UID`), root's
+/// aside, all this boot's -- its own, under its `_SYSTEMD_UNIT`, not
+/// systemd's lines about it, which `--unit` shows too --; the number of its
+/// own `User=`, root's aside, which a datagram always carries; the unit's
+/// name without its type and, for an instance, without its instance, the
+/// name a program says its lines under where it is the unit's own; and the
+/// identifiers of the programs known to end in it
+/// ([`atomos_journal::ending`], `sshd-session` of `ssh.service`). A line of
+/// root's said under another name by a process that never said one of the
+/// unit's is another program's as far as the journal shows, and weighs
+/// nothing for a claim of the unit's severity alone, or one that it said a
+/// line; a `journal-not` with a text or a `MESSAGE_ID` weighs every line
+/// ([`answered`]).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+struct Whose {
+    /// The names its lines may be said under.
+    identifiers: std::collections::BTreeSet<String>,
+    /// The processes that said its lines.
+    pids: std::collections::BTreeSet<String>,
+    /// The users other than root its processes run as.
+    uids: std::collections::BTreeSet<String>,
+}
+
+impl Whose {
+    /// What makes a line `unit`'s, its own lines `entries`, as
+    /// `journalctl --output=json` writes them, and the number of its
+    /// `User=`, `user`, where it names one other than root.
+    fn of(unit: &str, entries: &[serde_json::Value], user: Option<u32>) -> Self {
+        let named = unit.rsplit_once('.').map_or(unit, |(name, _)| name);
+        let program = named.split_once('@').map_or(named, |(program, _)| program);
+        let own = |entry: &&serde_json::Value| {
+            entry
+                .get("_SYSTEMD_UNIT")
+                .map(message)
+                .is_some_and(|under| under == unit || under.strip_suffix(".service") == Some(unit))
         };
-        entries += 1;
-        if found.is_none() && asked.is(&entry) {
-            found = Some(entry.get("MESSAGE").map_or_default(message));
+        let field = |name: &str| {
+            entries
+                .iter()
+                .filter(own)
+                .filter_map(move |entry| entry.get(name).map(message))
+                .collect::<std::collections::BTreeSet<String>>()
+        };
+        let mut identifiers = field("SYSLOG_IDENTIFIER");
+        identifiers.extend([named.to_owned(), program.to_owned()]);
+        identifiers.extend(atomos_journal::ending::identifiers_of(unit).map(str::to_owned));
+        let mut uids = field("_UID");
+        uids.extend(user.map(|user| user.to_string()));
+        uids.remove("0");
+        Self {
+            identifiers,
+            pids: field("_PID"),
+            uids,
         }
     }
-    let what = asked.to_string();
-    match (logged, found) {
-        (true, Some(_)) | (false, None) => Answer::Ok,
-        (true, None) => Answer::Failed(format!(
-            "{} logged no line {what} since the machine started, of {entries} line(s)",
-            asked.unit
-        )),
-        (false, Some(line)) => Answer::Failed(format!(
-            "{} logged a line {what}: {}",
-            asked.unit,
-            crate::answer::shorten(&line)
-        )),
+
+    /// Whether `entry`, a line of no unit, may be the unit's.
+    fn may_be(&self, entry: &serde_json::Value) -> bool {
+        let among = |name: &str, set: &std::collections::BTreeSet<String>| {
+            entry
+                .get(name)
+                .is_some_and(|value| set.contains(&message(value)))
+        };
+        among("SYSLOG_IDENTIFIER", &self.identifiers)
+            || among("_PID", &self.pids)
+            || among("_UID", &self.uids)
     }
+
+    /// Its fields, each with the values that may make a line the unit's, a
+    /// field with none left out.
+    fn fields(&self) -> impl Iterator<Item = (&'static str, &std::collections::BTreeSet<String>)> {
+        [
+            ("SYSLOG_IDENTIFIER", &self.identifiers),
+            ("_PID", &self.pids),
+            ("_UID", &self.uids),
+        ]
+        .into_iter()
+        .filter(|(_, values)| !values.is_empty())
+    }
+}
+
+/// What the read of the lines with no unit asks journalctl to leave out
+/// itself, rather than read every line of the boot as JSON -- a million
+/// lines are 495 MB of it, read in 11 to 17 s, where these words read the
+/// ten that weigh in 0.1 to 2.2 s (measured on a build VM, 2026-12-26,
+/// journalreaders' first fix round): lines that may not be the unit's ([`Whose`], where only those
+/// weigh), less severe than the claim's severity, of another `MESSAGE_ID`,
+/// or whose message does not hold the claim's text. What is left a claim
+/// reads as the unit's own ([`Logged::is`]), and `_SYSTEMD_UNIT`'s absence,
+/// which no match of journalctl's can ask.
+#[derive(Debug, Clone, Copy)]
+struct Narrowing<'a> {
+    /// What makes a line the unit's, or none where every line weighs.
+    whose: Option<&'a Whose>,
+    /// The claim's severity, or none.
+    severity: Option<Priority>,
+    /// The claim's `MESSAGE_ID`, or none.
+    message_id: Option<&'a str>,
+    /// The text the claim's line holds, or none.
+    text: Option<&'a str>,
+}
+
+impl Narrowing<'_> {
+    /// journalctl's words for it: `--priority=`; `--grep=` of the text as
+    /// it is, every character itself (PCRE2's `\Q...\E`), matched in its
+    /// case; and its matches (journalctl(1)) -- a group for each field of
+    /// [`Whose`], each of the transports from a process
+    /// ([`FROM_A_PROCESS`]) and the `MESSAGE_ID`, the groups joined by `+`:
+    /// a line of a transport, of the identifier, and of one of the names,
+    /// the processes or the users.
+    fn words(&self) -> Vec<String> {
+        let mut words: Vec<String> = self
+            .severity
+            .map(|severity| format!("--priority={}", severity.level()))
+            .into_iter()
+            .collect();
+        if let Some(text) = self.text {
+            words.push("--case-sensitive=true".to_owned());
+            words.push(format!("--grep={}", literally(text)));
+        }
+        let common: Vec<String> = FROM_A_PROCESS
+            .iter()
+            .map(|transport| (*transport).to_owned())
+            .chain(self.message_id.map(|id| format!("MESSAGE_ID={id}")))
+            .collect();
+        let groups: Vec<Vec<String>> = match self.whose {
+            None => vec![Vec::new()],
+            Some(whose) => whose
+                .fields()
+                .map(|(field, values)| {
+                    values
+                        .iter()
+                        .map(|value| format!("{field}={value}"))
+                        .collect()
+                })
+                .collect(),
+        };
+        for (at, group) in groups.into_iter().enumerate() {
+            if at > 0 {
+                words.push("+".to_owned());
+            }
+            words.extend(common.iter().cloned());
+            words.extend(group);
+        }
+        words
+    }
+}
+
+/// `text` as a PCRE2 pattern that matches it and nothing else: quoted
+/// whole (`\Q...\E`), an `\E` within it ended, said as itself and quoted
+/// on.
+fn literally(text: &str) -> String {
+    format!("\\Q{}\\E", text.replace("\\E", "\\E\\\\E\\Q"))
+}
+
+/// A line journald gave no unit: its sender had ended before journald read
+/// it, so its `/proc` named none (decision 0256 §1, "Stated openly") --
+/// what is left of whose it is, the fields the line brought itself.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Unattributed {
+    /// Its message.
+    message: String,
+    /// The name it was said under, `SYSLOG_IDENTIFIER`.
+    identifier: String,
+    /// Its sender's process, as the socket's credentials named it.
+    pid: String,
+    /// Its sender's user, as the socket's credentials named it.
+    uid: String,
+}
+
+impl Unattributed {
+    /// What a claim that met `count` such lines, this the first, says of
+    /// them: that the journal cannot say whose they are, and the way out.
+    fn said(&self, count: usize) -> String {
+        format!(
+            "{count} such line(s) came with no unit, from a process that ended before journald \
+             read the line (journald reads a line's unit from its sender's /proc, decision 0256 \
+             \u{a7}1), so the journal cannot say whether the unit said it: {:?} said as {} by \
+             process {} of user {}, its unit not known. A program that ends says its lines on \
+             its standard output or error, whose unit journald knows as the stream opens",
+            crate::answer::shorten(&self.message),
+            self.identifier,
+            self.pid,
+            self.uid
+        )
+    }
+}
+
+/// The lines of this boot's journal, after the cursor `after` names where
+/// it names one, that came from a process journald could give no unit
+/// ([`FROM_A_PROCESS`], without `_SYSTEMD_UNIT`), as narrowed (`narrowing`)
+/// and that `wanted` takes: read whole, each read given `patience`, or why
+/// they could not be read.
+fn unattributed(
+    journalctl: &str,
+    (after, narrowing): (Option<&str>, Narrowing<'_>),
+    wanted: impl Fn(&serde_json::Value) -> bool,
+    patience: Duration,
+) -> Result<Vec<Unattributed>, String> {
+    let after = after.map(|cursor| format!("--after-cursor={cursor}"));
+    let narrowed = narrowing.words();
+    let mut argv = vec![journalctl, "--boot"];
+    argv.extend(after.as_deref());
+    argv.extend([
+        "--quiet",
+        "--all",
+        "--output=json",
+        "--output-fields=MESSAGE,MESSAGE_ID,PRIORITY,SYSLOG_IDENTIFIER,_PID,_UID,_SYSTEMD_UNIT",
+    ]);
+    argv.extend(narrowed.iter().map(String::as_str));
+    let text = |entry: &serde_json::Value, name: &str| {
+        entry.get(name).map_or_else(|| "-".to_owned(), message)
+    };
+    Ok(json_entries(&argv, patience)?
+        .iter()
+        .filter(|entry| {
+            entry.get("_SYSTEMD_UNIT").is_none()
+                && narrowing.whose.is_none_or(|whose| whose.may_be(entry))
+                && wanted(entry)
+        })
+        .map(|entry| Unattributed {
+            message: text(entry, "MESSAGE"),
+            identifier: text(entry, "SYSLOG_IDENTIFIER"),
+            pid: text(entry, "_PID"),
+            uid: text(entry, "_UID"),
+        })
+        .collect())
 }
 
 /// A verb's failure, said on standard error.
@@ -696,6 +1172,16 @@ pub(crate) mod tests {
 
     use super::{Line, Logged, READS, answered, read_whole};
     use crate::answer::Answer;
+
+    /// What a claim asks of a test: `journalctl` its stand-in, a unit's user
+    /// none -- `true` prints no `User=` --, and no accounts' file it reads.
+    pub(crate) fn asking(journalctl: &str) -> super::Asking<'_> {
+        super::Asking {
+            journalctl,
+            systemctl: "true",
+            passwd: "/nonexistent-atomos/passwd",
+        }
+    }
 
     /// A program at `name` in a directory of its own that counts its runs in
     /// `runs` beside it and, on its `n`th, does what `script` says for `$n`.
@@ -883,17 +1369,18 @@ pub(crate) mod tests {
         let command = ["/bin/sh", "-c", touch.as_str()];
         let limit = atomos_testkit::timeout::Timeout::Answer.duration();
         let line = ("unbound.service", "rpz: applied [feodo] 192.0.2.7/32");
-        super::after(&journalctl, &command, line, limit).expect("said after the command");
+        super::after(asking(&journalctl), &command, line, limit).expect("said after the command");
 
         let failed = ["/bin/sh", "-c", "echo 'not refused' >&2; exit 3"];
-        let why = super::after(&journalctl, &failed, line, limit).expect_err("a failed command");
+        let why =
+            super::after(asking(&journalctl), &failed, line, limit).expect_err("a failed command");
         assert!(
             why.contains("exited with exit status: 3: not refused"),
             "{why}"
         );
 
         let elsewhere = ("named.service", line.1);
-        let why = super::after(&journalctl, &command, elsewhere, Duration::ZERO)
+        let why = super::after(asking(&journalctl), &command, elsewhere, Duration::ZERO)
             .expect_err("another unit's journal");
         assert!(
             why.contains("--unit=named.service --after-cursor=before printed no line"),
@@ -1098,18 +1585,53 @@ pub(crate) mod tests {
     /// Three lines of a unit's journal as `journalctl --output=json` writes
     /// them (journalctl(1), "json"): the oracle of the reading is that
     /// format, written here as journald 257 writes such entries.
-    const ENTRIES: &str = r#"{"__CURSOR":"s=1","PRIORITY":"6","MESSAGE":"readings: started on 0.0.0.0:8080"}
+    const ENTRIES: &str = r#"{"__CURSOR":"s=1","PRIORITY":"6","MESSAGE":"readings: started on 0.0.0.0:8080","SYSLOG_IDENTIFIER":"readings","_PID":"12","_SYSTEMD_UNIT":"readings.service"}
 {"__CURSOR":"s=2","PRIORITY":"4","MESSAGE":"readings: calibration is old","MESSAGE_ID":"39f53479d3a045ac8e11786248231fbf"}
 {"__CURSOR":"s=3","PRIORITY":"3","MESSAGE":[114,101,97,100,105,110,103,115,58,32,255,32,102,97,105,108,101,100]}
 "#;
 
+    /// Lines journald gave no unit, as `journalctl --output=json` writes
+    /// them with the fields the read asks: one whose sender ended before
+    /// journald read it -- `SYSLOG_IDENTIFIER` and `_PID` its own, no
+    /// `_SYSTEMD_UNIT` -- and one of a unit, which the read leaves out.
+    const UNATTRIBUTED: &str = r#"{"__CURSOR":"s=7","PRIORITY":"3","MESSAGE":"readings: the sensor is gone","SYSLOG_IDENTIFIER":"readings","_PID":"4242"}
+{"__CURSOR":"s=8","PRIORITY":"2","MESSAGE":"other: failed","SYSLOG_IDENTIFIER":"other","_PID":"77","_SYSTEMD_UNIT":"other.service"}
+"#;
+
+    /// A `journalctl` that writes down each call's words, in `calls` beside
+    /// it, and answers as journald would: `--sync` as `sync` says, a read
+    /// of the transports from a process with `unattributed`, and any other
+    /// read with `unit`.
+    fn journal_of(unit: &str, unattributed: &str, sync: &str) -> (tempfile::TempDir, String) {
+        counting(
+            "journalctl",
+            &format!(
+                "echo \"$*\" >> \"$(dirname \"$0\")/calls\"\n\
+                 case \"$*\" in\n\
+                 --sync) {sync};;\n\
+                 *_TRANSPORT=*) cat <<'EOF'\n{unattributed}EOF\n;;\n\
+                 *) cat <<'EOF'\n{unit}EOF\n;;\n\
+                 esac"
+            ),
+        )
+    }
+
+    /// The words of each call the `journalctl` of [`journal_of`] in
+    /// `directory` was asked, in order.
+    fn calls(directory: &tempfile::TempDir) -> Vec<String> {
+        std::fs::read_to_string(directory.path().join("calls"))
+            .expect("it was asked")
+            .lines()
+            .map(str::to_owned)
+            .collect()
+    }
+
     /// What a journal claim with these fields answers of [`ENTRIES`], read
     /// by a `journalctl` that prints them, turned round where not `logged`.
     fn of_entries(fields: &[&str], logged: bool) -> Answer {
-        let (_directory, journalctl) =
-            counting("journalctl", &format!("cat <<'EOF'\n{ENTRIES}EOF"));
+        let (_directory, journalctl) = journal_of(ENTRIES, "", "true");
         answered(
-            &journalctl,
+            asking(&journalctl),
             &Logged::of(fields).expect("a claim's fields"),
             logged,
         )
@@ -1197,10 +1719,15 @@ pub(crate) mod tests {
             ),
             ("echo 'not json'", "wrote a line that is no JSON"),
         ] {
-            let (_directory, journalctl) = counting("journalctl", script);
+            // journald's queue written, as `--sync` says; the read after
+            // it what fails.
+            let (_directory, journalctl) = counting(
+                "journalctl",
+                &format!("case \"$*\" in --sync) ;; *) {script};; esac"),
+            );
             for logged in [true, false] {
                 let answer = answered(
-                    &journalctl,
+                    asking(&journalctl),
                     &Logged::of(&["u.service", "err", "-"]).expect("fields"),
                     logged,
                 );
@@ -1210,6 +1737,424 @@ pub(crate) mod tests {
                 );
             }
         }
+    }
+
+    /// What a claim says of the unit-less line of [`UNATTRIBUTED`] that it
+    /// met, beside the unit's own lines it read.
+    const LOST: &str = "1 such line(s) came with no unit, from a process that ended before \
+                        journald read the line (journald reads a line's unit from its sender's \
+                        /proc, decision 0256 \u{a7}1), so the journal cannot say whether the unit \
+                        said it: \"readings: the sensor is gone\" said as readings by process \
+                        4242 of user -, its unit not known. A program that ends says its lines \
+                        on its standard output or error, whose unit journald knows as the stream \
+                        opens";
+
+    /// Decision 0256 §1's lost unit, equivalence partitions of what the
+    /// journal holds where the unit's own lines hold no such line: a line
+    /// of no unit that would be it fails the claim either way -- a
+    /// `journal-not` that held over it would hold over the very line it
+    /// denies --, saying whose it may be and the way out; one of another
+    /// unit changes nothing. The oracle of the order: journald's queue
+    /// written first, then the unit's lines read, then the lines of none --
+    /// for a `journal-not` with a text every one, for a `journal` those of
+    /// the unit's names, processes and users, its user asked of systemd.
+    #[test]
+    fn a_line_that_lost_its_unit_is_no_proof_that_the_unit_said_none() {
+        let (directory, journalctl) = journal_of(ENTRIES, UNATTRIBUTED, "true");
+        let asked = Logged::of(&["readings.service", "-", "-", "sensor is gone"]).expect("fields");
+        for logged in [false, true] {
+            assert_eq!(
+                answered(asking(&journalctl), &asked, logged),
+                Answer::Failed(format!(
+                    "readings.service logged no line holding \"sensor is gone\" under its unit \
+                     since the machine started, of 3 line(s); {LOST}"
+                )),
+                "logged: {logged}"
+            );
+        }
+        let fields =
+            "--output-fields=MESSAGE,MESSAGE_ID,PRIORITY,SYSLOG_IDENTIFIER,_PID,_UID,_SYSTEMD_UNIT";
+        assert_eq!(
+            calls(&directory)[..6],
+            [
+                "--sync".to_owned(),
+                format!("--boot --quiet --all --output=json {fields} --unit=readings.service"),
+                format!(
+                    "--boot --quiet --all --output=json {fields} --case-sensitive=true \
+                     --grep=\\Qsensor is gone\\E _TRANSPORT=journal _TRANSPORT=syslog \
+                     _TRANSPORT=stdout"
+                ),
+                "--sync".to_owned(),
+                format!("--boot --quiet --all --output=json {fields} --unit=readings.service"),
+                format!(
+                    "--boot --quiet --all --output=json {fields} --case-sensitive=true \
+                     --grep=\\Qsensor is gone\\E _TRANSPORT=journal _TRANSPORT=syslog \
+                     _TRANSPORT=stdout SYSLOG_IDENTIFIER=readings + _TRANSPORT=journal \
+                     _TRANSPORT=syslog _TRANSPORT=stdout _PID=12"
+                ),
+            ]
+        );
+        // `other.service`'s line at crit is its unit's: none of no unit is.
+        let crit = Logged::of(&["readings.service", "crit", "-"]).expect("fields");
+        assert_eq!(answered(asking(&journalctl), &crit, false), Answer::Ok);
+        // A line of the unit's own is the answer, whatever else came.
+        let gone = Logged::of(&["readings.service", "err", "-"]).expect("fields");
+        assert_eq!(answered(asking(&journalctl), &gone, true), Answer::Ok);
+    }
+
+    /// The unit's lines of [`ENTRIES`] as `journalctl --unit` shows them,
+    /// with systemd's own line about the unit, under `init.scope`.
+    const WITH_SYSTEMD_S: &str = r#"{"__CURSOR":"s=1","PRIORITY":"6","MESSAGE":"readings: started on 0.0.0.0:8080","SYSLOG_IDENTIFIER":"readings","_PID":"12","_SYSTEMD_UNIT":"readings.service"}
+{"__CURSOR":"s=2","PRIORITY":"6","MESSAGE":"Started readings.service.","SYSLOG_IDENTIFIER":"systemd","_PID":"1","_SYSTEMD_UNIT":"init.scope"}
+"#;
+
+    /// Lines of no unit, one of each kind [`Whose`] tells apart: another
+    /// program's name said by a process the unit's lines never named --
+    /// one a program known to end in `ssh.service` says under; systemd's,
+    /// whose line about the unit is no line of the unit's; the same text
+    /// under a name the unit's lines were said under; and under another
+    /// name by a process that said one of the unit's lines.
+    const OF_WHOM: &str = r#"{"__CURSOR":"s=9","PRIORITY":"3","MESSAGE":"session closed","SYSLOG_IDENTIFIER":"sshd-session","_PID":"5"}
+{"__CURSOR":"s=10","PRIORITY":"3","MESSAGE":"reload failed","SYSLOG_IDENTIFIER":"systemd","_PID":"1"}
+{"__CURSOR":"s=11","PRIORITY":"3","MESSAGE":"lease lost","SYSLOG_IDENTIFIER":"readings","_PID":"6"}
+{"__CURSOR":"s=12","PRIORITY":"3","MESSAGE":"probe failed","SYSLOG_IDENTIFIER":"probe","_PID":"12"}
+"#;
+
+    /// Equivalence partitions of whose a line of no unit may be, for a
+    /// claim that the unit said a line: one said under another program's
+    /// name by a process none of the unit's own lines came from weighs
+    /// nothing -- the claim fails as the unit's lines alone say --,
+    /// systemd's too, whose line about the unit `--unit` shows; one under a
+    /// name the unit's lines were said under, or the unit's own name, or
+    /// the name of a program known to end in it, or by a process of the
+    /// unit's lines, fails the claim, naming it. And for a `journal-not`
+    /// with a text, every line weighs. Boundary of the unit's name: its
+    /// type, and an instance's instance, are left off.
+    #[test]
+    fn a_line_of_no_unit_weighs_only_where_its_name_or_process_is_the_unit_s() {
+        let (_directory, journalctl) = journal_of(WITH_SYSTEMD_S, OF_WHOM, "true");
+        let answer = |unit: &str, text: &str, logged: bool| {
+            answered(
+                asking(&journalctl),
+                &Logged::of(&[unit, "err", "-", text]).expect("fields"),
+                logged,
+            )
+        };
+        let lost = |answer: Answer| matches!(answer, Answer::Failed(why) if why.contains("1 such line(s) came with no unit"));
+        for text in ["session closed", "reload failed"] {
+            assert_eq!(
+                answer("readings.service", text, true),
+                Answer::Failed(format!(
+                    "readings.service logged no line at err or more severe, holding {text:?} \
+                     since the machine started, of 2 line(s)"
+                ))
+            );
+            // Denied, the line weighs whoever said it.
+            assert!(lost(answer("readings.service", text, false)), "{text}");
+        }
+        for (unit, text) in [
+            ("readings.service", "lease lost"),
+            ("readings.service", "probe failed"),
+            ("ssh.service", "session closed"),
+            ("ssh", "session closed"),
+        ] {
+            for logged in [false, true] {
+                assert!(
+                    lost(answer(unit, text, logged)),
+                    "{unit} {text}, logged: {logged}"
+                );
+            }
+        }
+        let whose = |unit: &str| super::Whose::of(unit, &[], None).identifiers;
+        assert_eq!(
+            whose("sshd-session@1.service"),
+            ["sshd-session", "sshd-session@1"].map(str::to_owned).into()
+        );
+        assert_eq!(
+            whose("readings.service"),
+            ["readings"].map(str::to_owned).into()
+        );
+        assert_eq!(whose("readings"), ["readings"].map(str::to_owned).into());
+        assert_eq!(
+            whose("ssh.service"),
+            ["ssh", "sshd-session"].map(str::to_owned).into()
+        );
+    }
+
+    /// Lines of no unit at `err`: another program's, of root's, and one of
+    /// the user numbered 1001, under a name and by a process the unit's
+    /// lines never carried.
+    const OF_A_USER: &str = r#"{"__CURSOR":"s=9","PRIORITY":"3","MESSAGE":"session closed","SYSLOG_IDENTIFIER":"sshd-session","_PID":"5","_UID":"0"}
+{"__CURSOR":"s=13","PRIORITY":"3","MESSAGE":"upload failed","SYSLOG_IDENTIFIER":"checker","_PID":"99","_UID":"1001"}
+"#;
+
+    /// Review 2's first finding (the coordinator's ruling (b)): a line of
+    /// no unit is the unit's where it came from the unit's own user, its
+    /// `User=` as systemd holds it, numbered by the accounts -- a script's
+    /// `logger -t checker`, which ends at once, said as no name of the
+    /// unit's. Equivalence partitions of the user: the unit's, root's, one
+    /// the accounts do not hold, none; and a unit's user systemd cannot be
+    /// asked for fails the claim, saying so.
+    #[test]
+    fn a_line_of_no_unit_from_the_unit_s_own_user_is_weighed_as_the_unit_s() {
+        let (directory, journalctl) = journal_of(WITH_SYSTEMD_S, OF_A_USER, "true");
+        let passwd = directory.path().join("passwd");
+        std::fs::write(
+            &passwd,
+            "root:x:0:0:root:/root:/bin/sh\nreadings:x:1001:1001::/:/usr/sbin/nologin\n",
+        )
+        .expect("the accounts written");
+        let passwd = passwd.to_str().expect("a path of text");
+        let severe = Logged::of(&["readings.service", "err", "-"]).expect("fields");
+        let user = |name: &str| {
+            let (stand_in, systemctl) = counting(
+                "systemctl",
+                &format!("echo \"$*\" > \"$(dirname \"$0\")/asked\"; echo {name}"),
+            );
+            let answer = answered(
+                super::Asking {
+                    journalctl: &journalctl,
+                    systemctl: &systemctl,
+                    passwd,
+                },
+                &severe,
+                false,
+            );
+            let asked = std::fs::read_to_string(stand_in.path().join("asked")).expect("asked");
+            (answer, asked)
+        };
+        let (answer, asked) = user("readings");
+        assert!(
+            matches!(&answer, Answer::Failed(why) if why.contains(
+                "1 such line(s) came with no unit, from a process that ended before journald read \
+                 the line"
+            ) && why.contains("\"upload failed\" said as checker by process 99 of user 1001, \
+                 its unit not known")),
+            "{answer:?}"
+        );
+        assert_eq!(asked, "show readings.service --property=User --value\n");
+        for name in ["root", "nobody-here", ""] {
+            assert_eq!(user(name).0, Answer::Ok, "{name:?}");
+        }
+        // The user named, the accounts unread: not known, said.
+        let (_named, naming) = counting("systemctl", "echo readings");
+        let answer = answered(
+            super::Asking {
+                journalctl: &journalctl,
+                systemctl: &naming,
+                passwd: "/nonexistent-atomos/passwd",
+            },
+            &severe,
+            false,
+        );
+        assert!(
+            matches!(&answer, Answer::Failed(why) if why.contains(
+                "/nonexistent-atomos/passwd could not be read for the number of the unit's user \
+                 readings: "
+            )),
+            "{answer:?}"
+        );
+        let (_stand_in, failing) =
+            counting("systemctl", "echo 'Failed to connect to bus' >&2; exit 1");
+        let answer = answered(
+            super::Asking {
+                journalctl: &journalctl,
+                systemctl: &failing,
+                passwd,
+            },
+            &severe,
+            false,
+        );
+        assert!(
+            matches!(&answer, Answer::Failed(why) if why.contains(
+                "--property=User --value exited with exit status: 1, so the unit's user is not \
+                 known: Failed to connect to bus"
+            )),
+            "{answer:?}"
+        );
+    }
+
+    /// journalctl's word that `--grep` matched nothing (systemd 257.13,
+    /// journalctl-show.c:492-497): exit status 1, silent -- no line, read
+    /// whole. Equivalence partitions: the same without `--grep`, and with
+    /// a complaint, are failures still.
+    #[test]
+    fn a_grep_that_matched_nothing_is_a_read_of_no_line() {
+        let (_directory, silent) = counting("journalctl", "exit 1");
+        assert_eq!(
+            super::json_entries(&[&silent, "--grep=\\Qx\\E"], patience()),
+            Ok(Vec::new())
+        );
+        assert!(super::json_entries(&[&silent, "--boot"], patience()).is_err());
+        let (_directory, failing) =
+            counting("journalctl", "echo 'Failed to compile pattern' >&2; exit 1");
+        assert!(super::json_entries(&[&failing, "--grep=\\Qx\\E"], patience()).is_err());
+    }
+
+    /// Review 2's second finding: what `journal-after` says past its wait
+    /// is bounded -- each read is given its share of what is left of
+    /// [`super::EXPLAINING`], and none once it has passed, said.
+    /// Boundaries: the whole left, and nothing.
+    #[test]
+    fn what_is_said_past_the_wait_is_given_its_few_seconds_and_no_more() {
+        let start = std::time::Instant::now();
+        let share = super::left(start + super::EXPLAINING).expect("time left");
+        assert!(
+            share <= super::EXPLAINING / 3 && share > Duration::ZERO,
+            "{share:?}"
+        );
+        assert_eq!(
+            super::left(start),
+            Err("the 6 s the test gives them, past its wait, had passed".to_owned())
+        );
+    }
+
+    /// The narrowing's words, the oracle journalctl(1)'s matches: fields of
+    /// one name or'ed, of two and'ed, `+` between groups; `--priority=N`
+    /// the level and all more severe. Equivalence partitions: every line,
+    /// with a `MESSAGE_ID`, at a severity; the unit's names, processes and
+    /// users, a field with no value left out.
+    #[test]
+    fn the_lines_of_no_unit_are_narrowed_by_journalctl_itself() {
+        let transports = "_TRANSPORT=journal _TRANSPORT=syslog _TRANSPORT=stdout";
+        let words = |narrowing: super::Narrowing<'_>| narrowing.words().join(" ");
+        assert_eq!(
+            words(super::Narrowing {
+                whose: None,
+                severity: None,
+                message_id: None,
+                text: None,
+            }),
+            transports
+        );
+        assert_eq!(
+            words(super::Narrowing {
+                whose: None,
+                severity: Some(atomos_journal::Priority::Error),
+                message_id: Some("39f53479d3a045ac8e11786248231fbf"),
+                text: None,
+            }),
+            format!("--priority=3 {transports} MESSAGE_ID=39f53479d3a045ac8e11786248231fbf")
+        );
+        let entries: Vec<serde_json::Value> = WITH_SYSTEMD_S
+            .lines()
+            .map(|line| serde_json::from_str(line).expect("JSON"))
+            .collect();
+        let whose = super::Whose::of("readings.service", &entries, Some(1001));
+        assert_eq!(
+            words(super::Narrowing {
+                whose: Some(&whose),
+                severity: None,
+                message_id: None,
+                text: None,
+            }),
+            format!(
+                "{transports} SYSLOG_IDENTIFIER=readings + {transports} _PID=12 + {transports} \
+                 _UID=1001"
+            )
+        );
+        assert_eq!(
+            words(super::Narrowing {
+                whose: None,
+                severity: None,
+                message_id: None,
+                text: Some(r"a.b \E(c"),
+            }),
+            format!(r"--case-sensitive=true --grep=\Qa.b \E\\E\Q(c\E {transports}")
+        );
+        let root_s = super::Whose::of("readings.service", &[], Some(0));
+        assert_eq!(
+            words(super::Narrowing {
+                whose: Some(&root_s),
+                severity: None,
+                message_id: None,
+                text: None,
+            }),
+            format!("{transports} SYSLOG_IDENTIFIER=readings")
+        );
+    }
+
+    /// Equivalence partition of the reads a claim cannot be judged without:
+    /// journald's queue not written, and the lines of no unit not read --
+    /// each fails the claim either way, saying why.
+    #[test]
+    fn a_claim_is_judged_only_once_journald_wrote_its_queue_and_every_line_was_read() {
+        let (_directory, journalctl) =
+            journal_of(ENTRIES, "", "echo 'Failed to connect' >&2; exit 1");
+        let asked = Logged::of(&["readings.service", "crit", "-"]).expect("fields");
+        for logged in [false, true] {
+            assert_eq!(
+                answered(asking(&journalctl), &asked, logged),
+                Answer::Failed(format!(
+                    "{journalctl} --sync exited with exit status: 1, so a line journald has not \
+                     written yet would not be read: Failed to connect"
+                ))
+            );
+        }
+        let (_directory, journalctl) = journal_of(ENTRIES, "not json\n", "true");
+        assert!(matches!(
+            answered(asking(&journalctl), &asked, false),
+            Answer::Failed(why) if why.starts_with(
+                "readings.service logged no line at crit or more severe under its unit since \
+                 the machine started, of 3 line(s); the lines journald gave no unit, which may \
+                 hold it, could not be read: "
+            ) && why.contains("_PID=12 wrote a line that is no JSON")
+        ));
+    }
+
+    /// Decision 0256 §1's lost unit for `journal-after`: where the unit's
+    /// lines after the cursor never hold the text, a line of no unit after
+    /// it that does is said beside the failure, as the way out; and one
+    /// before the cursor is never asked for.
+    #[test]
+    fn a_test_after_its_command_says_a_line_that_came_without_its_unit() {
+        let (directory, journalctl) = counting(
+            "journalctl",
+            "echo \"$*\" >> \"$(dirname \"$0\")/calls\"; \
+             case \"$*\" in *--show-cursor*) echo '-- cursor: before';; \
+             *_TRANSPORT=*) echo '{\"MESSAGE\":\"rpz: applied [feodo] 192.0.2.7/32\",\
+             \"SYSLOG_IDENTIFIER\":\"unbound\",\"_PID\":\"9\"}';; esac",
+        );
+        let line = ("unbound.service", "rpz: applied [feodo] 192.0.2.7/32");
+        let why = super::after(asking(&journalctl), &["true"], line, Duration::ZERO)
+            .expect_err("no line of the unit's");
+        assert!(
+            why.contains("--unit=unbound.service --after-cursor=before printed no line"),
+            "{why}"
+        );
+        assert!(
+            why.ends_with(
+                "; 1 such line(s) came with no unit, from a process that ended before journald \
+                 read the line (journald reads a line's unit from its sender's /proc, decision \
+                 0256 \u{a7}1), so the journal cannot say whether the unit said it: \"rpz: \
+                 applied [feodo] 192.0.2.7/32\" said as unbound by process 9 of user -, its unit \
+                 not known. A program that ends says its lines on its standard output or error, \
+                 whose unit journald knows as the stream opens"
+            ),
+            "{why}"
+        );
+        assert!(
+            calls(&directory)
+                .last()
+                .is_some_and(|words| words.starts_with("--boot --after-cursor=before --quiet")),
+            "{:?}",
+            calls(&directory)
+        );
+        // The lines of no unit unread: the failure says both.
+        let (_directory, journalctl) = counting(
+            "journalctl",
+            "case \"$*\" in *--show-cursor*) echo '-- cursor: before';; \
+             *_TRANSPORT=*) echo 'not json';; esac",
+        );
+        let why = super::after(asking(&journalctl), &["true"], line, Duration::ZERO)
+            .expect_err("no line of the unit's");
+        assert!(
+            why.contains("--after-cursor=before printed no line")
+                && why.contains(
+                    "; the lines journald gave no unit, which may hold it, could not be read: "
+                ),
+            "{why}"
+        );
     }
 
     /// Equivalence partition of a claim's fields, the oracle the line
@@ -1240,25 +2185,24 @@ pub(crate) mod tests {
     /// that cannot be started is no evidence either way.
     #[test]
     fn a_journal_claim_is_asked_by_its_kind_and_turned_round_by_its_not() {
-        let (_directory, journalctl) =
-            counting("journalctl", &format!("cat <<'EOF'\n{ENTRIES}EOF"));
+        let (_directory, journalctl) = journal_of(ENTRIES, "", "true");
         let fields = ["readings.service", "err", "-"];
         assert_eq!(
-            super::about_by(&journalctl, "journal", &fields),
+            super::about_by(asking(&journalctl), "journal", &fields),
             Some(Answer::Ok)
         );
         assert!(matches!(
-            super::about_by(&journalctl, "journal-not", &fields),
+            super::about_by(asking(&journalctl), "journal-not", &fields),
             Some(Answer::Failed(why)) if why.starts_with("readings.service logged a line at err")
         ));
-        assert_eq!(super::about_by(&journalctl, "http", &fields), None);
+        assert_eq!(super::about_by(asking(&journalctl), "http", &fields), None);
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let missing = directory.path().join("journalctl");
         let missing = missing.to_str().expect("a path in UTF-8");
         for kind in ["journal", "journal-not"] {
             assert!(
                 matches!(
-                    super::about_by(missing, kind, &fields),
+                    super::about_by(asking(missing), kind, &fields),
                     Some(Answer::Failed(_))
                 ),
                 "{kind}"
@@ -1278,5 +2222,178 @@ pub(crate) mod tests {
         assert_eq!(super::message(&json!([104, 105, 255])), "hi\u{fffd}");
         assert_eq!(super::message(&json!(["one", [116, 119, 111]])), "one\ntwo");
         assert_eq!(super::message(&json!(null)), "");
+    }
+
+    /// The variable that makes this test's own run, in [`the_held_journal`],
+    /// a sender that says the line the claim denies by journald's socket,
+    /// named in it, and ends.
+    const SENDER: &str = "ATOMOS_TESTD_ENDED_SENDER";
+
+    /// The variable that makes this test's own run, in the held journald's
+    /// namespace, the reader that asks the claims and writes their answers
+    /// into the file it names.
+    const READER: &str = "ATOMOS_TESTD_HELD_READER";
+
+    /// What the oracle's lines are said under.
+    const ORACLE: &str = "atomos-oracle";
+
+    /// The oracle's own name, as `--exact` takes it.
+    const HELD: &str =
+        "journal::tests::a_journal_not_claim_fails_where_the_line_it_denies_lost_its_unit";
+
+    /// What the reader writes of the held journal: the unit the living
+    /// test's line came under, whether the unit's own lines -- the read of
+    /// a `journal-not` before decision 0256 §1's mend -- hold the line said
+    /// and ended, and the answers to `journal` of the living line and to
+    /// `journal-not` of the ended one, a line each.
+    fn the_held_journal() -> String {
+        let journalctl = super::JOURNALCTL;
+        // Each step said as it ends, with how long it took, on the standard
+        // error the held journald's script keeps: a reader its timeout ends
+        // writes no answers, and these lines say where it was (the
+        // mechanism stage of 2026-12-26 ended it at 60 s, where it takes
+        // 0.35 s whole on a build VM).
+        let began = std::time::Instant::now();
+        let step =
+            |what: &str| eprintln!("reader: {what} after {} ms", began.elapsed().as_millis());
+        let controls = super::json_entries(
+            &[
+                journalctl,
+                "--boot",
+                "--output=json",
+                "--output-fields=MESSAGE,_SYSTEMD_UNIT",
+                &format!("SYSLOG_IDENTIFIER={ORACLE}"),
+            ],
+            crate::answer::PATIENCE,
+        )
+        .expect("the held journal read");
+        step("the controls read");
+        let unit = controls
+            .iter()
+            .find(|entry| {
+                entry.get("MESSAGE").map(super::message).as_deref() == Some("still there")
+            })
+            .and_then(|entry| entry.get("_SYSTEMD_UNIT"))
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or_else(|| panic!("the living line's unit: {controls:?}"))
+            .to_owned();
+        let units_own = super::json_entries(
+            &[
+                journalctl,
+                "--boot",
+                "--output=json",
+                "--output-fields=MESSAGE",
+                &format!("--unit={unit}"),
+            ],
+            crate::answer::PATIENCE,
+        )
+        .expect("the unit's lines read")
+        .iter()
+        .any(|entry| {
+            entry.get("MESSAGE").map(super::message).as_deref() == Some("the sensor is gone")
+        });
+        step("the unit's own lines read");
+        let asked = |kind: &str, fields: &[&str]| {
+            let mut words = vec![unit.as_str()];
+            words.extend(fields);
+            let answer = format!("{:?}", super::about_by(asking(journalctl), kind, &words));
+            step(&format!("{kind} {fields:?} answered"));
+            answer
+        };
+        format!(
+            "unit {unit}\nunit's own lines hold it: {units_own}\njournal: {}\njournal-not: {}\n\
+             journal at err: {}\njournal-not at crit: {}\njournal-not of err alone: {}\n",
+            asked("journal", &["-", "-", "still there"]),
+            asked("journal-not", &["-", "-", "the sensor is gone"]),
+            asked("journal", &["err", "-", "the sensor is gone"]),
+            asked("journal-not", &["crit", "-", "the sensor is gone"]),
+            asked("journal-not", &["err", "-"]),
+        )
+    }
+
+    /// Decision 0256 §1's lost unit on journald itself, the oracle of the
+    /// mend of `journal-not`: journald of Debian's systemd, held
+    /// ([`atomos_testkit::held_journald`]) while a short program of the
+    /// test's unit says the line a `journal-not` denies and ends. The unit's
+    /// own lines then do not hold it -- the read alone, which answered
+    /// `journal-not` before the mend, held the claim over the very line --,
+    /// and the claim fails, naming the line of no unit; a line of the
+    /// living test's is found under the unit as always.
+    #[test]
+    #[ignore = "an oracle: needs journalctl, systemd-journald, systemd-notify, unshare and timeout, and the mechanism stage runs it"]
+    fn a_journal_not_claim_fails_where_the_line_it_denies_lost_its_unit() {
+        use atomos_journal::Journal as _;
+        use atomos_journal::entry::Entry;
+
+        if let Some(socket) = std::env::var_os(SENDER) {
+            atomos_journal::System::to(std::path::Path::new(&socket), ORACLE)
+                .expect("journald's socket")
+                .record(&Entry::new(
+                    atomos_journal::Priority::Error,
+                    "the sensor is gone",
+                ));
+            return;
+        }
+        if let Some(answers) = std::env::var_os(READER) {
+            std::fs::write(answers, the_held_journal()).expect("the answers written");
+            return;
+        }
+        let program = std::env::current_exe().expect("this test's program");
+        let scratch = tempfile::tempdir().expect("a directory of the test's own");
+        let answers = scratch.path().join("answers");
+        let reader = format!("{READER}={}", answers.display());
+        let mut journald = atomos_testkit::held_journald::Held::started(&[
+            std::ffi::OsStr::new("env"),
+            reader.as_ref(),
+            program.as_os_str(),
+            "--exact".as_ref(),
+            HELD.as_ref(),
+            "--ignored".as_ref(),
+            // Its steps on the standard error as they end, not kept back
+            // until the test ends, which a timeout's end never reaches.
+            "--nocapture".as_ref(),
+        ]);
+        let datagrams = journald.datagrams();
+        atomos_journal::System::to(&datagrams, ORACLE)
+            .expect("journald takes entries")
+            .record(&Entry::new(atomos_journal::Priority::Info, "still there"));
+        journald.stop();
+        let sent = atomos_testkit::run::command(&program)
+            .args(["--exact", HELD, "--ignored"])
+            .env(SENDER, &datagrams)
+            .status()
+            .expect("the sender runs");
+        assert!(sent.success(), "the sender ended {sent:?}");
+        let _ = journald.released();
+        let said = std::fs::read_to_string(&answers).expect("the reader's answers");
+        let lines: Vec<&str> = said.lines().collect();
+        assert_eq!(
+            lines.get(1..3),
+            Some(&["unit's own lines hold it: false", "journal: Some(Ok)"][..]),
+            "{said}"
+        );
+        // Read by journalctl's own matches (`Narrowing`): every line of no
+        // unit for the line denied; at `err` and more severe, of the names,
+        // processes and users of the unit's own lines, for the line
+        // claimed and for the severity alone denied; at `crit`, none.
+        for (at, kind) in [
+            (3, "journal-not: "),
+            (4, "journal at err: "),
+            (6, "journal-not of err alone: "),
+        ] {
+            let answer = lines.get(at).copied().unwrap_or_default();
+            assert!(
+                answer.starts_with(&format!("{kind}Some(Failed("))
+                    && answer.contains("1 such line(s) came with no unit")
+                    && answer
+                        .contains("\\\"the sensor is gone\\\" said as atomos-oracle by process "),
+                "{kind}{said}"
+            );
+        }
+        assert_eq!(
+            lines.get(5).copied(),
+            Some("journal-not at crit: Some(Ok)"),
+            "{said}"
+        );
     }
 }

@@ -28,6 +28,10 @@ harness = false
 name = "stopped"
 
 [dependencies]
+# The machine's /etc/passwd, read by the one reader of the account
+# databases (decision 0290): the steerer's account's number, which the
+# retention takes its records by (decision 0295).
+atomos-accounts = { workspace = true }
 # NTS's AEAD, and the TLS its key exchange is made over: OpenSSL's, the
 # hybrid key exchange, `ntske/1` and the exporter (decision 0074).
 atomos-cryptography = { workspace = true }

@@ -296,6 +296,13 @@ mod tests {
         let marked = clock.marked_synchronised().expect("the kernel says");
         let (after, _) = synchronisation().expect("the kernel says again");
         assert!(marked != unsynchronised || marked != after);
+        // The retention asks the same through the clocks it is handed, the
+        // machine's this one.
+        let (handed, handed_error) =
+            crate::program::Clocks::synchronisation(&mut clock).expect("the kernel says");
+        let (last, _) = synchronisation().expect("the kernel says once more");
+        assert!(handed == after || handed == last);
+        assert!(handed_error >= 0);
         assert_eq!(
             moment(Timespec {
                 tv_sec: 5,
