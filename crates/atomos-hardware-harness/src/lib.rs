@@ -64,6 +64,7 @@ pub mod injection;
 pub mod input;
 pub mod interrupts;
 pub mod journal;
+pub mod journal_reader;
 pub mod machine;
 pub mod manager;
 pub mod memory;
