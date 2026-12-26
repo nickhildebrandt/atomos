@@ -259,7 +259,11 @@ pub(super) fn prepared(
         machine_here.another,
         [(
             device,
-            external(&atomos_pools::Machine::this(), (device, numbers), devices),
+            external(
+                &atomos_pools_model::Machine::this(),
+                (device, numbers),
+                devices,
+            ),
         )],
     );
     Ok(Prepared {
