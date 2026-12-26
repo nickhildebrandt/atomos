@@ -2146,10 +2146,12 @@ which made Unbound's remote control over its local socket a client of
 atomos's own, `atomos-unbound-control`, in place of Debian's
 `unbound-control` that the threat feeds' loader started for each zone, so
 that every program that tells the resolver writes one protocol with one
-client and starts no program: the loader and the lease names now,
-Unbound's reload once it is too (until then Unbound's unit still starts
-`unbound-control`, ending no later than 2027-01-15), and the Network
-Manager to come;
+client and starts no program: the loader, the lease names, Unbound's
+reload and the test daemon's breakers now, and the Network Manager to
+come -- no image carries `unbound-control` (amended 2026-12-26), and
+Unbound's reload is a program of its own, `atomos-unbound-reload`, as
+every image that runs Unbound reloads it while the lease names run only
+where addresses are handed out, one job each;
 and [decision 0076](docs/decisions/0076-lease-names-read-from-kea-s-leases.md),
 which made the names of the addresses DHCP hands out a program of its
 own, `atomos-lease-names`, in place of the shell program that started
@@ -2360,7 +2362,7 @@ can test.
 | `atomos-publicsuffix` | The Public Suffix List as Debian's `publicsuffix` installs it: its one reader, which tells whether a name is a public suffix -- refused as a search domain by the DHCP client -- and the registrable domain a name lies in, a time server's operator (decision 0207) |
 | `atomos-budget` | The one budget of a document's work (decision 0254): bytes and work units drawn down before they are spent, child budgets per stream, page or decode, a request's generation by which stale work stops, one growing list whose capacity is reserved before it is allocated, and one byte-bounded least-recently-used store whose entries give their bytes back under the budget's pressure |
 | `atomos-pdf-syntax` | The PDF engine's syntax (decision 0254), adopted from hayro-syntax and hayro-postscript: objects, cross-reference data, the revisions of a file with their byte offsets, one deterministic repair that says each choice, the filters and predictors, the PostScript lexer of CMaps and Type 4 functions, every decode budgeted before it allocates |
-| `atomos-unbound-control` | Unbound's remote control spoken over its local socket by atomos's own client (decision 0313): each command written as the lines Unbound reads, its names and records escaped and bounded by construction, and the answer read within a bound of bytes and of time once connected, in place of Debian's unbound-control for the threat feeds' loader and, once they are Rust (M21.21), the lease names |
+| `atomos-unbound-control` | Unbound's remote control spoken over its local socket by atomos's own client (decision 0313): each command written as the lines Unbound reads, its names and records escaped and bounded by construction, and the answer read within a bound of bytes and of time once connected, in place of Debian's unbound-control, which no image carries: for the threat feeds' loader, the lease names, Unbound's own reload and the claims' breakers |
 | `atomos-trusted-list` | The trust anchors of signatures (decision 0321): the EU's trusted lists of ETSI TS 119 612 read at build and believed once their XAdES signatures verify against the signers the Official Journal and the list of the lists name and while they are current, shipped with their qualifications and the territories missing as a typed file with the organisation's own authorities, read back with no XML, and an issuer judged by the status its service had at an instant |
 | `atomos-resample` | The one resampler (decisions 0247 and 0254): a raster resized by Lanczos3 in premultiplied linear light, for the decode helper's frames and the display list's images alike, in a leaf neither pays for the other by |
 | `atomos-paint` | The one display list of the PDF engine and the drawing kit (decision 0254): paths, clips, images, glyph runs, shadings, patterns and transparency groups, each item with its provenance and its colours in their source space, drawn on the CPU by vello_cpu in blocks of a fixed grid, within the document's budget and its request's generation |
@@ -2377,6 +2379,7 @@ can test.
 | `atomos-pdf-write` | The one PDF writer (decision 0254): a revision overlay over an opened document, incremental updates that keep every byte of the original and never reuse an object number, every save proven by a fresh read, the clean copy, page operations, new documents of image pages, every object written checked against the Arlington PDF Model |
 | `atomos-lease-names` | The names of the addresses DHCP hands out (decision 0076): one program whose leases come from Kea's files today and the Network Manager's model later, each held to what a lease may be named by a pure policy over each network's file of names, and told to the resolver over its control socket by atomos's own client, everything again once the resolver read its configuration again |
 | `atomos-lease-names-definition` | What a network's leases may be named (decision 0076), as the build writes it and the lease names' program reads it: each network's file of names, where it lies, its one writer and its one reader -- data and a pure reader, none of the program and no call to the kernel |
+| `atomos-unbound-reload` | Unbound's reload as its unit runs it (decision 0313): the resolver told over its control socket, by atomos's own client, to read its configuration again, and the reload done only once the resolver answers again with the configuration read, in place of Debian's unbound-control on every image that runs Unbound |
 | `atomos-network-manager` | The atomos Network Manager (decision 0121): the one writer of a machine's links, their addresses, routes and rules, driving the kernel towards the network plan over route netlink, telling systemd when it holds it, and serving its model over Varlink -- a stream of whole objects, the facts agents tell and the enforcement they ask for, each made in one transaction (decision 0136); and Wi-Fi Personal over wpa_supplicant's D-Bus interface, each network joined under an address of its own (decisions 0243, 0137), the profiles a person keeps (decision 0245), and a link's engine: the parser of one link's protocols, with no capability, on the sockets the reconciler hands it at fixed slots, confined so that none of them sends by another card (roadmap M21.6) |
 | `atomos-intrusion-detection` | The own intrusion detection engine's packet path (roadmap M5.256): a copy of each served network's frames read by AF_PACKET many to a call from sockets the reconciler hands it, decoded from Ethernet to TCP, UDP and ICMP with every anomaly a typed event, followed in one flow table for every network within a memory bound, and IPv4 and IPv6 fragments joined by the target's policy |
 | `atomos-wake-interface` | What the broker that wakes a suspended machine and a person's alarm service speak (decision 0138): where the broker listens, the one unit it answers, and the eight bytes of a request and the byte of its answer, written and read |
@@ -2725,8 +2728,8 @@ inherited from the workspace, each by the crate it is:
   `atomos-device-plugin`, `atomos-kubernetes`, `atomos-db`,
   `atomos-exchange-rates`, `atomos-installer`, `atomos-lease-names`,
   `atomos-lease-names-definition`, `atomos-setup`, `atomos-test-setup`,
-  `atomos-instance-channel` and `atomos-instance-listener` depend on nothing
-  from the build side.
+  `atomos-unbound-reload`, `atomos-instance-channel` and
+  `atomos-instance-listener` depend on nothing from the build side.
   They run on the target
   system and must stay small and independently auditable.
 - `atomos-init-interface` depends on `atomos-layer-memory`, whose
@@ -3959,12 +3962,23 @@ inherited from the workspace, each by the crate it is:
   command carries (decision 0313). It speaks Unbound's control protocol
   over a local socket with the standard library's and does nothing else --
   no process, no configuration read, no address family but the local one
-  -- so that the threat feeds' loader and `atomos-lease-names`, and the
-  program that is to tell the resolver after them (the Network Manager),
-  do so with one client and inherit nothing through it.
-  `atomos-modules` reads where the socket is (`SOCKET`) -- a constant, no
-  process -- so that the resolver's configuration names the socket the
-  client tells it over.
+  -- so that the threat feeds' loader, `atomos-lease-names`,
+  `atomos-unbound-reload` and the test daemon's breakers, and the program
+  that is to tell the resolver after them (the Network Manager), do so
+  with one client and inherit nothing through it.
+  `atomos-modules` reads where the socket is (`SOCKET`), and where the
+  configuration and its fragments are (`CONFIGURATION`, `FRAGMENTS`) --
+  constants, no process -- so that the resolver's configuration names the
+  socket the client tells it over, and the reload names the files Unbound
+  could not read again where the configuration has them.
+- `atomos-unbound-reload` depends on `atomos-unbound-control`, over which
+  it tells Unbound to read its configuration again and asks its status
+  once it does (decision 0313), and on `atomos-journal`, `atomos-error` and
+  `atomos-version`, for what it says and its version. It runs on the
+  target, as Unbound's unit's reload, as Unbound's account, in Unbound's
+  own sandbox, and opens no socket but the local one; nothing reads it but
+  the program table, and the oracles that reload Unbound as its unit does
+  run the program built, never link its library.
 - `atomos-trusted-list` depends on `atomos-xml`, the one XML reader a list
   is read and canonicalised by, on `atomos-cryptography`, whose
   certificates, digests and base64 a signature is verified with, and on
