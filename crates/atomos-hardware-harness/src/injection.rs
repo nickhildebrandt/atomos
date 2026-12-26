@@ -611,16 +611,32 @@ impl<M: Maker, P: Pace> Placing for Hardware<'_, M, P> {
     }
 }
 
+/// [`Error::Clock`] of `what`, as the kernel answered.
+fn clock(what: &'static str) -> impl FnOnce(Errno) -> Error {
+    move |source| Error::Clock { what, source }
+}
+
+/// [`Error::Watched`] of the folder at `path`, as the kernel answered.
+fn watched(path: &Path) -> impl Fn(Errno) -> Error + '_ {
+    move |source| Error::Watched {
+        path: path.to_path_buf(),
+        source,
+    }
+}
+
+/// What the kernel answered, as an I/O error of the standard library
+/// carries it; [`Errno::IO`] where it carries none.
+fn kernel_said(error: &std::io::Error) -> Errno {
+    Errno::from_io_error(error).unwrap_or(Errno::IO)
+}
+
 impl<M: Maker, P: Pace> Timing for Hardware<'_, M, P> {
     fn so_far(&mut self) -> Result<String, Error> {
         Ok(self.tracefs.so_far()?)
     }
 
     fn monotonic_ns(&mut self) -> Result<i64, Error> {
-        let now = time::clock_gettime(ClockId::Monotonic).map_err(|source| Error::Clock {
-            what: "reading",
-            source,
-        })?;
+        let now = time::clock_gettime(ClockId::Monotonic).map_err(clock("reading"))?;
         Ok(now
             .tv_sec
             .saturating_mul(1_000_000_000)
@@ -631,9 +647,8 @@ impl<M: Maker, P: Pace> Timing for Hardware<'_, M, P> {
         // A timer of the clock's own, read once it expired: a sleep's
         // length would end by the timer slack of the thread, an absolute
         // expiry ends at the moment (measurement 0137).
-        let failed = |what| move |source| Error::Clock { what, source };
         let timer = time::timerfd_create(TimerfdClockId::Monotonic, TimerfdFlags::CLOEXEC)
-            .map_err(failed("timer"))?;
+            .map_err(clock("timer"))?;
         time::timerfd_settime(
             &timer,
             TimerfdTimerFlags::ABSTIME,
@@ -645,33 +660,28 @@ impl<M: Maker, P: Pace> Timing for Hardware<'_, M, P> {
                 it_value: moment(at_ns),
             },
         )
-        .map_err(failed("timer's setting"))?;
+        .map_err(clock("timer's setting"))?;
         let mut expiries = [0_u8; 8];
         std::fs::File::from(timer)
             .read_exact(&mut expiries)
-            .map_err(|error| Error::Clock {
-                what: "wait",
-                source: Errno::from_io_error(&error).unwrap_or(Errno::IO),
-            })
+            .map_err(|error| kernel_said(&error))
+            .map_err(clock("wait"))
     }
 }
 
 impl<M: Maker, P: Pace> Watching for Hardware<'_, M, P> {
     fn watch(&mut self, folder: &Path) -> Result<(), Error> {
         let path = self.machine.path(&folder.to_string_lossy());
-        let failed = |source| Error::Watched {
-            path: path.clone(),
-            source,
-        };
+        let failed = watched(&path);
         let inotify =
-            inotify::init(CreateFlags::CLOEXEC | CreateFlags::NONBLOCK).map_err(failed)?;
+            inotify::init(CreateFlags::CLOEXEC | CreateFlags::NONBLOCK).map_err(&failed)?;
         inotify::add_watch(
             &inotify,
             path.as_path(),
             WatchFlags::OPEN | WatchFlags::CLOSE_NOWRITE,
         )
-        .map_err(failed)?;
-        let epoll = epoll::create().map_err(failed)?;
+        .map_err(&failed)?;
+        let epoll = epoll::create().map_err(&failed)?;
         epoll::add(
             &epoll,
             &inotify,
@@ -680,12 +690,12 @@ impl<M: Maker, P: Pace> Watching for Hardware<'_, M, P> {
                 data: 0,
             },
         )
-        .map_err(failed)?;
+        .map_err(&failed)?;
         self.watched = Some(Watch {
             inotify,
             epoll,
             heard: Heard::default(),
-            folder: path,
+            folder: path.clone(),
         });
         Ok(())
     }
@@ -693,10 +703,7 @@ impl<M: Maker, P: Pace> Watching for Hardware<'_, M, P> {
     fn listed(&mut self, within: Duration) -> Result<bool, Error> {
         let watch = self.watched.as_mut().ok_or(Error::Unwatched)?;
         let folder = watch.folder.clone();
-        let failed = |source| Error::Watched {
-            path: folder.clone(),
-            source,
-        };
+        let failed = watched(&folder);
         let mut events = Events::with_capacity(1);
         let mut left = within;
         loop {
@@ -712,12 +719,16 @@ impl<M: Maker, P: Pace> Watching for Hardware<'_, M, P> {
             };
             if ready > 0 {
                 let mut bytes = vec![0_u8; 4_096];
-                let read =
-                    std::fs::File::from(watch.inotify.try_clone().map_err(|error| {
-                        failed(Errno::from_io_error(&error).unwrap_or(Errno::IO))
-                    })?)
-                    .read(&mut bytes)
-                    .map_err(|error| failed(Errno::from_io_error(&error).unwrap_or(Errno::IO)))?;
+                let read = std::fs::File::from(
+                    watch
+                        .inotify
+                        .try_clone()
+                        .map_err(|error| kernel_said(&error))
+                        .map_err(&failed)?,
+                )
+                .read(&mut bytes)
+                .map_err(|error| kernel_said(&error))
+                .map_err(&failed)?;
                 watch.heard = watch.heard.after(&bytes[..read]);
             }
             let spent = began.elapsed();
