@@ -24,7 +24,11 @@ fn exercise(data: &[u8]) {
     let read = processors::read(data);
     assert_eq!(processors::read(data), read, "read twice, the same");
     if let Ok(taken) = &read {
-        assert!(taken.len() <= processors::PROCESSORS, "{} processors", taken.len());
+        assert!(
+            taken.len() <= processors::PROCESSORS,
+            "{} processors",
+            taken.len()
+        );
     }
     assert_eq!(task::read(data), task::read(data), "read twice, the same");
     assert_eq!(stall::read(data), stall::read(data), "read twice, the same");

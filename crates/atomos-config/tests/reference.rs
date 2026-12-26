@@ -305,6 +305,14 @@ const UNWRITTEN: &[Unwritten] = &[
         text: "database_clusters:\n  - name: notes-db\n    memory: 1GiB\n    postgresql: 18\n    \
                databases:\n      - name: notes\n",
     },
+    Unwritten {
+        kind: Kind::Project,
+        field: "workloads.availability",
+        refused: "workloads.availability",
+        text: "workloads:\n  - name: notes\n    image: registry.example.org/notes@sha256:\
+               4f1c0e5b0d6a2f3e4c5b6a7d8e9f00112233445566778899aabbccddeeff0011\n    memory: \
+               256MiB\n    tolerable_downtime: 4h\n    availability: high\n",
+    },
 ];
 
 /// Whether `field` is `unwritten` or a field below it.

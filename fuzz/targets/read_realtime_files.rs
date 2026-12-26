@@ -72,7 +72,10 @@ fn session_of(text: &str) {
 /// The rest as logind's record of a person.
 fn person_of(text: &str) {
     let seats = logind::active_seats(text);
-    if let Some(line) = text.lines().find_map(|line| line.strip_prefix("ACTIVE_SEATS=")) {
+    if let Some(line) = text
+        .lines()
+        .find_map(|line| line.strip_prefix("ACTIVE_SEATS="))
+    {
         let words: Vec<&str> = line.split_ascii_whitespace().collect();
         assert_eq!(seats, words, "seats read that the line does not say");
     } else {

@@ -43,13 +43,20 @@ fn reckoned(
     if width <= 0 || height <= 0 {
         return Err(Refused::Dimensions { width, height });
     }
-    let first_gap = planes.iter().position(Option::is_none).unwrap_or(MOST_PLANES);
+    let first_gap = planes
+        .iter()
+        .position(Option::is_none)
+        .unwrap_or(MOST_PLANES);
     if first_gap == 0 || planes[first_gap..].iter().any(Option::is_some) {
         return Err(Refused::Incomplete(first_gap));
     }
     let added = &planes[..first_gap];
     let modifier = added[0].map(|plane| plane.modifier).unwrap_or_default();
-    if added.iter().flatten().any(|plane| plane.modifier != modifier) {
+    if added
+        .iter()
+        .flatten()
+        .any(|plane| plane.modifier != modifier)
+    {
         return Err(Refused::Mixed);
     }
     let format = atomos_wayland::linux_dmabuf::Format { fourcc, modifier };

@@ -130,9 +130,12 @@ year. The objectives are the result of that weighing, not a wish list.
 
 - atomos's continuity model takes the standard terms as the fields of a
   workload -- the tolerable downtime, the recovery time, the recovery
-  point and the minimum access and capacity -- and derives from them what
-  the project can achieve and which measures pay for themselves. This
-  part is planned.
+  point, the minimum access and capacity, and BSI 200-2's protection needs
+  -- and carries each to everything the workload depends on by the
+  maximum principle, as
+  [Continuity objectives in a project](../../concepts/continuity-objectives.md)
+  explains. What the project can achieve against them, and which measures
+  pay for themselves, are planned.
 - The recovery point of a replicated volume is the interval of its copies
   and the time a send takes, which atomos shows for each service, as
   [Replication and failover](../../concepts/replication-and-failover.md)

@@ -38,7 +38,7 @@ use atomos_yaml::Spanned;
 use serde::Deserialize;
 
 use super::observation::Metrics;
-use super::units::{Program, Size, named};
+use super::units::{Duration, Program, Share, Size, named};
 use super::{at, once, validate_absolute_path};
 use crate::error::Error;
 
@@ -96,6 +96,93 @@ pub struct Workload {
     /// section 7).
     #[serde(default)]
     pub dashboards: Vec<Spanned<String>>,
+    /// Its maximum tolerable period of disruption (MTPD, ISO 22301 8.2.2;
+    /// BSI 200-4): how long it may be down before the harm is unacceptable.
+    /// A fact only the organisation knows; absent, it states none, and none
+    /// is judged (decision 0084), but what the workloads that depend on it
+    /// tolerate ([`crate::workload::objectives`]).
+    #[serde(default)]
+    pub tolerable_downtime: Option<Spanned<Duration>>,
+    /// Its recovery time objective (RTO, ISO 22300; BSI 200-4): within how
+    /// long it is to serve again at its minimum level. Absent, derived from
+    /// `tolerable_downtime`; written, at most `tolerable_downtime`.
+    #[serde(default)]
+    pub recovery_time: Option<Spanned<Duration>>,
+    /// Its recovery point objective (RPO, ISO 22300; BSI 200-4): how much
+    /// of its data, as time, a recovery may lose. Absent, none.
+    #[serde(default)]
+    pub recovery_point: Option<Spanned<Duration>>,
+    /// The access its minimum business continuity objective (MBCO, ISO
+    /// 22300; ISO/IEC 27031) asks back first: a fact, assumed `write` --
+    /// recovery means full service -- where it is not written (D5).
+    #[serde(default)]
+    pub minimum_access: Option<Spanned<Access>>,
+    /// The share of its capacity its minimum business continuity objective
+    /// asks back first: a fact, assumed `100%` where it is not written (D5).
+    #[serde(default)]
+    pub minimum_capacity: Option<Spanned<Share>>,
+    /// The protection need of its data's confidentiality (BSI 200-2
+    /// §8.2.1): a fact; absent, `normal`, the baseline the standard
+    /// protection is built for, unless what depends on it needs more.
+    #[serde(default)]
+    pub confidentiality: Option<Spanned<ProtectionNeed>>,
+    /// The protection need of its data's integrity, as `confidentiality`.
+    #[serde(default)]
+    pub integrity: Option<Spanned<ProtectionNeed>>,
+    /// The protection need of its availability: a consequence of
+    /// `tolerable_downtime` by BSI 200-2's scale, never written -- read as
+    /// any value at all, so that a file that writes it is refused saying
+    /// where it follows from, whatever it writes.
+    #[serde(default)]
+    pub availability: Option<Spanned<serde::de::IgnoredAny>>,
+}
+
+/// What a workload's minimum business continuity objective asks back first
+/// (ISO 22300's MBCO).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Access {
+    /// Its data read, nothing written: a recovery may start there.
+    Read,
+    /// Its whole service, writes too: the conservative assumption.
+    Write,
+}
+
+impl Access {
+    /// As the file writes it.
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Read => "read",
+            Self::Write => "write",
+        }
+    }
+}
+
+/// A protection need, BSI 200-2 §8.2.1's three categories, weakest first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ProtectionNeed {
+    /// The harm a loss does is limited and manageable: the baseline the
+    /// standard protection is built for.
+    Normal,
+    /// The harm can be considerable.
+    High,
+    /// The harm can reach an existentially threatening, catastrophic
+    /// extent.
+    VeryHigh,
+}
+
+impl ProtectionNeed {
+    /// As the file writes it.
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Normal => "normal",
+            Self::High => "high",
+            Self::VeryHigh => "very_high",
+        }
+    }
 }
 
 /// How a workload writes its database's schema: exactly one source
@@ -247,8 +334,65 @@ pub(crate) fn validate(path: &str, workloads: &[Workload]) -> Result<(), Error> 
             workload.metrics.as_ref(),
             &workload.dashboards,
         )?;
+        within_tolerable_downtime(path, workload)?;
+        if let Some(availability) = &workload.availability {
+            return Err(refused(
+                path,
+                at(availability),
+                "workloads.availability",
+                (
+                    "a consequence written: availability's protection need",
+                    "no such line: it follows from `tolerable_downtime`",
+                ),
+                "`availability` written".to_owned(),
+                "take it out: BSI 200-2 defines the availability category by the tolerable \
+                 downtime -- more than 24 hours normal, one to 24 hours high, less than one hour \
+                 very high -- so it is derived from `tolerable_downtime` and printed, never \
+                 said twice (decision 0084)",
+            ));
+        }
     }
     Ok(())
+}
+
+/// A written `recovery_time` within the written `tolerable_downtime`: the
+/// time to resume cannot exceed the time after which the harm is
+/// unacceptable (BSI 200-4; decision 0084: "a `recovery_time` above
+/// `tolerable_downtime` is an error"). Equal holds.
+fn within_tolerable_downtime(path: &str, workload: &Workload) -> Result<(), Error> {
+    let (Some(recovery_time), Some(tolerable_downtime)) =
+        (&workload.recovery_time, &workload.tolerable_downtime)
+    else {
+        return Ok(());
+    };
+    if recovery_time.value.milliseconds() <= tolerable_downtime.value.milliseconds() {
+        return Ok(());
+    }
+    Err(crate::error::Contradiction {
+        path: path.to_owned(),
+        problem: format!(
+            "{:?} is to be resumed within {}, later than the {} after which its disruption \
+             is unacceptable",
+            workload.name.value, recovery_time.value, tolerable_downtime.value
+        ),
+        primary: crate::error::Anchor {
+            file: None,
+            location: at(recovery_time),
+            field: "workloads.recovery_time".to_owned(),
+            note: "the recovery time objective (RTO)".to_owned(),
+        },
+        related: vec![crate::error::Anchor {
+            file: None,
+            location: at(tolerable_downtime),
+            field: "workloads.tolerable_downtime".to_owned(),
+            note: "the maximum tolerable period of disruption (MTPD)".to_owned(),
+        }],
+        remedy: "write a `recovery_time` of at most the `tolerable_downtime`, or take it out \
+                 and let it be derived; a recovery that ends after the disruption became \
+                 unacceptable is a plan to fail (BSI 200-4, decision 0084)"
+            .to_owned(),
+    }
+    .at())
 }
 
 /// `image` read by the one reader of an image's reference, and pinned by its

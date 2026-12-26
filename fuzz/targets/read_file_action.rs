@@ -45,7 +45,12 @@ fn exercise(data: &[u8]) {
     };
     assert!(!action.name().is_empty());
     assert!(action.name().chars().count() <= NAME_CHARACTERS);
-    assert!(action.name().chars().all(|character| !character.is_control()));
+    assert!(
+        action
+            .name()
+            .chars()
+            .all(|character| !character.is_control())
+    );
     assert!(!action.types().is_empty() && action.types().len() <= TYPES);
     let count = action.count();
     assert!(1 <= count.least() && count.least() <= count.most() && count.most() <= MOST_FILES);

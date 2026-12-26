@@ -104,8 +104,16 @@ fn entries(bytes: &mut Bytes<'_>) -> Vec<(String, Value)> {
 fn bounded(item: &Item, now: i64) {
     assert!(!item.id.is_empty() && item.id.len() <= ID_BYTES);
     assert!(item.title.len() <= TEXT_BYTES);
-    assert!(item.subtitle.as_ref().is_none_or(|text| text.len() <= TEXT_BYTES));
-    assert!(item.icon.as_ref().is_none_or(|icon| icon.len() <= NAME_BYTES));
+    assert!(
+        item.subtitle
+            .as_ref()
+            .is_none_or(|text| text.len() <= TEXT_BYTES)
+    );
+    assert!(
+        item.icon
+            .as_ref()
+            .is_none_or(|icon| icon.len() <= NAME_BYTES)
+    );
     assert!(item.buttons.len() <= BUTTONS);
     for action in item
         .buttons

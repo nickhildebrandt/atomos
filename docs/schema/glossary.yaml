@@ -177,6 +177,14 @@ keys:
     source: english
     not: [ca, ca_certificate, trust, root]
 
+  - word: availability
+    sense: The protection need of a workload's availability, which BSI 200-2 defines by the tolerable downtime, so derived from `tolerable_downtime` and printed, never written.
+    form: mass
+    shape: value
+    source: standard
+    reference: BSI 200-2
+    not: [uptime, sla]
+
   - word: backed_up
     sense: Whether what an entry that keeps data holds is backed up, the standard, written only `false`.
     form: participle
@@ -303,6 +311,13 @@ keys:
     source: english
     not: [max_connections, limit, at_once]
 
+  - word: confidentiality
+    sense: The protection need of a workload's data against disclosure, `normal`, `high` or `very_high`, BSI 200-2's three categories.
+    form: mass
+    shape: value
+    source: standard
+    reference: BSI 200-2
+    not: [secrecy, classification, sensitivity]
   - word: confirmed
     sense: An administrator's confirmation that a use of the recovery key is known, with why it is right and their signature over both.
     form: participle
@@ -707,6 +722,13 @@ keys:
     reference: RFC 1123
     not: [name, host]
 
+  - word: hours
+    sense: When a site's people work, a weekly time such as `monday-friday 07:00-19:00`, or `always`, within which the continuity model counts an outage's hours.
+    form: plural
+    shape: value
+    source: english
+    not: [opening_hours, business_hours, schedule]
+
   - word: http
     sense: In a test, a page by its URL that the machine answers with `status`, asked with `method` and `body`, holding `contains` or what `json` selects where the test says so, asked from `from` at the machine's address on `network`.
     form: singular
@@ -736,6 +758,14 @@ keys:
     shape: value
     source: english
     not: [replicas, count, kind]
+
+  - word: integrity
+    sense: The protection need of a workload's data against unnoticed change, `normal`, `high` or `very_high`, BSI 200-2's three categories.
+    form: mass
+    shape: value
+    source: standard
+    reference: BSI 200-2
+    not: [consistency, tamper_proofing]
 
   - word: internet
     sense: What the internet is to a network, for every machine on it, `none` where it is not behind the network, `outbound` where it is reached through somebody else's address translation, or `exposed` where it reaches into the network.
@@ -983,6 +1013,22 @@ keys:
     shape: block
     source: english
     not: [migrate, schema_changes]
+
+  - word: minimum_access
+    sense: What a workload's minimum business continuity objective asks back first after a disruption, `read` or `write`.
+    form: singular
+    shape: value
+    source: standard
+    reference: ISO 22300
+    not: [degraded_mode, mbco]
+
+  - word: minimum_capacity
+    sense: The share of a workload's capacity its minimum business continuity objective asks back first after a disruption, `50%`.
+    form: singular
+    shape: value
+    source: standard
+    reference: ISO 22300
+    not: [degraded_capacity, mbco]
 
   - word: minimum_length
     sense: The fewest characters a password a person of the project chooses may have, 15 unless written.
@@ -1334,6 +1380,22 @@ keys:
     shape: block
     source: english
     not: [break_glass, emergency_key]
+
+  - word: recovery_point
+    sense: A workload's recovery point objective, how much of its data, as a duration, a recovery may lose.
+    form: singular
+    shape: value
+    source: standard
+    reference: ISO 22300
+    not: [rpo, data_loss]
+
+  - word: recovery_time
+    sense: A workload's recovery time objective, within how long it is to serve again at its minimum level, at most its tolerable downtime, derived from it where not written.
+    form: singular
+    shape: value
+    source: standard
+    reference: ISO 22300
+    not: [rto, restore_time]
 
   - word: recursive
     sense: Whether a file entry copies a whole directory tree rather than one file.
@@ -1753,6 +1815,14 @@ keys:
     not: [destination, dest, target]
     departure: Today `to` is a path (a copied file's or a test's file's place, a symbolic link's target), a network (a forwarding permission's destination) and a URL (`telemetry.to`); M3.178 renames the last `url`.
 
+  - word: tolerable_downtime
+    sense: A workload's maximum tolerable period of disruption, how long it may be down before the harm is unacceptable.
+    form: singular
+    shape: value
+    source: standard
+    reference: ISO 22301
+    not: [mtpd, max_downtime, sla]
+
   - word: tunnel
     sense: What a WireGuard peer sends through its tunnel, `split` for the network it joins alone or `full` for everything.
     form: singular
@@ -1994,6 +2064,13 @@ values:
     source: english
     not: [enabled, "yes"]
 
+  - value: always
+    sense: A site's people may work at every hour of the week, the conservative assumption where `hours` is not written.
+    form: adverb
+    keys: [hours]
+    source: english
+    not: [anytime, round_the_clock]
+
   - value: any
     sense: In a test of DHCP, an address from any run the provider hands out, where no run is named.
     form: determiner
@@ -2087,6 +2164,14 @@ values:
     source: english
     not: [wayland, gui]
 
+  - value: high
+    sense: The protection need whose loss can do considerable harm, BSI 200-2's middle category; for availability, a tolerable downtime of one hour to 24.
+    form: adjective
+    keys: [availability, confidentiality, integrity]
+    source: standard
+    reference: BSI 200-2
+    not: [elevated, important]
+
   - value: hypervisor
     sense: A virtual machine's vault opens at boot by a passphrase the hypervisor passes to it.
     form: singular
@@ -2131,6 +2216,14 @@ values:
     not: ["False", disabled]
     departure: "In `tls_name` the word switches encryption off, which S-SHAPE-8 admits for no reserved word; M3.178 makes it `tls: false`."
 
+  - value: normal
+    sense: The protection need whose loss does limited and manageable harm, BSI 200-2's baseline the standard protection is built for; for availability, a tolerable downtime of more than 24 hours.
+    form: adjective
+    keys: [availability, confidentiality, integrity]
+    source: standard
+    reference: BSI 200-2
+    not: [low, standard, default]
+
   - value: one
     sense: A machine entry is a single machine, with its own name and addresses.
     form: determiner
@@ -2173,6 +2266,13 @@ values:
     source: atomos
     reason: As `consumer`, its counterpart; "router" and "server" are never written in a project (Q-465), and `gateway` is the next hop's address.
     not: [server, router, gateway]
+
+  - value: read
+    sense: A workload's minimum level asks its data back to be read, with nothing written yet.
+    form: verb
+    keys: [minimum_access]
+    source: english
+    not: [read_only, ro]
 
   - value: split
     sense: A tunnel's device sends through the tunnel only what is for the network it joins.
@@ -2230,12 +2330,27 @@ values:
     source: english
     not: [none, "0", "-1", forever]
 
+  - value: very_high
+    sense: The protection need whose loss can do existentially threatening, catastrophic harm, BSI 200-2's highest category; for availability, a tolerable downtime of less than one hour.
+    form: adjective
+    keys: [availability, confidentiality, integrity]
+    source: standard
+    reference: BSI 200-2
+    not: [critical, maximum]
+
   - value: vm
     sense: The image reaches its machine as the disk of a virtual machine.
     form: singular
     keys: [target]
     source: english
     not: [virtual_machine, guest]
+
+  - value: write
+    sense: A workload's minimum level asks its whole service back, writes too, the conservative assumption where `minimum_access` is not written.
+    form: verb
+    keys: [minimum_access]
+    source: english
+    not: [read_write, rw, full]
 
   - value: yaml
     sense: A variable's file or command output is read as YAML, and JSON with it, as JSON is YAML's subset.

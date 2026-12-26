@@ -271,6 +271,12 @@ pub struct Site {
     /// Read through [`crate::choices`], which refuses a site without it.
     #[serde(default)]
     pub people: Option<Spanned<u32>>,
+    /// When its people work, a weekly time: a fact the continuity model
+    /// counts an outage's hours within (decision 0084), assumed `always`
+    /// where it is not written -- assuming closing hours would make an
+    /// outage look free (rules.md, D5).
+    #[serde(default)]
+    pub hours: Option<Spanned<crate::schema::weekly_time::WeeklyTime>>,
     /// The machines of the site that run its Kubernetes cluster together
     /// (roadmap M5.1, decision 0148): one cluster per site at most, never
     /// across sites (Q-361).

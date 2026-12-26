@@ -24,7 +24,9 @@ fn exercise(data: &[u8]) {
             .to_ascii_lowercase();
         // A profile's entry after the first: the file, `@`, the profile's
         // `ID=` (decision 0260).
-        let file = entry.split_once('@').map_or(entry.as_str(), |(file, _)| file);
+        let file = entry
+            .split_once('@')
+            .map_or(entry.as_str(), |(file, _)| file);
         assert!(file.starts_with("atomos_") && file.ends_with(".efi"));
         assert!(file.contains(&version.to_ascii_lowercase()));
     }

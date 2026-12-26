@@ -20,7 +20,11 @@ fn exercise(data: &[u8]) {
     if choice % 2 == 0 {
         if let Ok(described) = printer::read(answer) {
             assert!(!described.endpoints.is_empty());
-            assert!(described.copies.is_none_or(|(lower, upper)| 1 <= lower && lower <= upper));
+            assert!(
+                described
+                    .copies
+                    .is_none_or(|(lower, upper)| 1 <= lower && lower <= upper)
+            );
             assert!(!described.reasons.iter().any(|reason| reason == "none"));
         }
     } else if let Ok(read) = job::read(answer) {

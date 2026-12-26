@@ -57,9 +57,12 @@ fn peer(record: u8) -> Peer {
 /// `message` written, read back, and its body held to its signature.
 fn held(message: &Message) {
     let serial = NonZeroU32::new(1).expect("one is no zero");
-    let bytes = message.encode(serial).expect("the service's messages are written");
+    let bytes = message
+        .encode(serial)
+        .expect("the service's messages are written");
     let read = Message::read(&bytes).expect("what the service writes reads");
-    read.check_body().expect("the service's bodies hold to their signatures");
+    read.check_body()
+        .expect("the service's bodies hold to their signatures");
 }
 
 /// The program a record's bit 2 names: the portal's front end, or a
@@ -142,7 +145,8 @@ fn exercise(data: &[u8]) {
         let holds = service.store().bytes();
         assert_eq!(holds.expose_secret(), &*disk.borrow());
         if outcome.changed {
-            let again = Store::read(holds.expose_secret()).expect("the store the service makes reads");
+            let again =
+                Store::read(holds.expose_secret()).expect("the store the service makes reads");
             assert_eq!(again.bytes().expose_secret(), holds.expose_secret());
         }
         assert!(!(outcome.changed && outcome.failed.is_some()));

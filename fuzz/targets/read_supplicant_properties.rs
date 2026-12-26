@@ -20,8 +20,16 @@ use atomos_network_manager::supplicant::properties::{Bss, Interface, LONGEST_ELE
 
 /// The bounds a BSS's properties read hold to.
 fn bounded(bss: &Bss) {
-    assert!(bss.ssid.as_ref().is_none_or(|ssid| ssid.len() <= LONGEST_SSID));
-    assert!(bss.elements.as_ref().is_none_or(|elements| elements.len() <= LONGEST_ELEMENTS));
+    assert!(
+        bss.ssid
+            .as_ref()
+            .is_none_or(|ssid| ssid.len() <= LONGEST_SSID)
+    );
+    assert!(
+        bss.elements
+            .as_ref()
+            .is_none_or(|elements| elements.len() <= LONGEST_ELEMENTS)
+    );
 }
 
 /// One run: the message read, its event, and each of its values as
@@ -31,11 +39,21 @@ fn exercise(data: &[u8]) {
         return;
     };
     match event::read(&message) {
-        Ok(Some(Event::BssAdded { properties, .. } | Event::BssChanged { change: properties, .. })) => {
+        Ok(Some(
+            Event::BssAdded { properties, .. }
+            | Event::BssChanged {
+                change: properties, ..
+            },
+        )) => {
             bounded(&properties);
         }
         Ok(Some(Event::Interface { change, .. })) => {
-            assert!(change.bsss.as_ref().is_none_or(|bsss| bsss.len() <= MOST_BSSS));
+            assert!(
+                change
+                    .bsss
+                    .as_ref()
+                    .is_none_or(|bsss| bsss.len() <= MOST_BSSS)
+            );
         }
         _ => {}
     }
@@ -47,7 +65,12 @@ fn exercise(data: &[u8]) {
             bounded(&bss);
         }
         if let Ok(interface) = Interface::read(value) {
-            assert!(interface.bsss.as_ref().is_none_or(|bsss| bsss.len() <= MOST_BSSS));
+            assert!(
+                interface
+                    .bsss
+                    .as_ref()
+                    .is_none_or(|bsss| bsss.len() <= MOST_BSSS)
+            );
         }
     }
 }

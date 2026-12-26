@@ -2669,3 +2669,7 @@ path = "targets/check_tsv_table.rs"
 [[bin]]
 name = "read_user_directories"
 path = "targets/read_user_directories.rs"
+
+[[bin]]
+name = "read_weekly_time"
+path = "targets/read_weekly_time.rs"

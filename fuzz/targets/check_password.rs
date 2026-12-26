@@ -8,10 +8,10 @@
 //!
 //! Checksums: none.
 
-use atomos_password_policy::normalisation::{length, normalised};
-use atomos_password_policy::policy::{FLOOR, HIGHEST_MINIMUM, LONGEST};
 use atomos_password_policy::blocklist::Blocklist;
+use atomos_password_policy::normalisation::{length, normalised};
 use atomos_password_policy::policy::{Context, Policy};
+use atomos_password_policy::policy::{FLOOR, HIGHEST_MINIMUM, LONGEST};
 
 /// One run: the first byte chooses the minimum, the rest is the password,
 /// its first line the account it is for.

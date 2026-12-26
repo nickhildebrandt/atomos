@@ -451,6 +451,7 @@ row of each.
 | `sites.cluster.machines` | fact | Refused: the machines that run the site's cluster, each a server and a voter of its etcd, the first its founder; nothing else says which machines are the servers |
 | `sites.cluster.network` | fact | the one network every member is on at a fixed address, derived; refused where they share several, as only the operator knows which carries the cluster |
 | `sites.country` | fact | derived from the timezone where tzdata names it one country's alone, else 00, the world domain; refused where a machine at the site has a radio and the zone is several countries' (D4) |
+| `sites.hours` | fact | assumed `always`, the conservative answer: closing hours assumed would make an outage look free; a weekly time, `monday-friday 07:00-19:00`, when the site's people work, within which the continuity model counts an outage's hours (decision 0084) |
 | `sites.name` | identity | Refused: the site's name, which a machine's `site` names |
 | `sites.people` | fact | none is assumed: `atomos validate` refuses a site without it, all at once with the line to copy -- how many people work from the site is a fact only the project knows, the headcount the continuity model weighs an outage by (decision 0084, decision 0154) |
 | `sites.position` | feature | none: the project keeps no position of the site for managing its machines; an application's position never comes from it either way (decision 0201, amended 2026-12-22) |
@@ -546,11 +547,14 @@ row of each.
 | `volumes.machines` | choice | choice-not-written: where several single machines that provide no network may hold workloads' data, the ones whose pools hold it, recommended where its workload's other local entries are; refused written where one may, and naming a machine that provides a network (F11) |
 | `volumes.name` | identity | Refused: the volume's name, which a workload's `mounts` names; one namespace with the databases, key-value stores and buckets |
 | `workloads` | list | none |
+| `workloads.availability` | derived | derived from `tolerable_downtime` by BSI 200-2's scale and printed; never written, as `validate` says at its line |
 | `workloads.buckets` | fact | none: no bucket |
 | `workloads.command` | fact | the image's own program |
+| `workloads.confidentiality` | fact | `normal`, BSI 200-2's baseline the standard protection is built for, unless a workload that depends on it needs more; a module states its own (decision 0084) |
 | `workloads.dashboards` | fact | none: no dashboard of people's beside the one atomos generates; each a JSON file of the project's repository, by its path from the file that names it, read and checked as input from a person (decision 0278 section 7) |
 | `workloads.database` | fact | none: no database |
 | `workloads.image` | fact | Refused: the image it runs, pinned by its digest; nothing else says which program it is |
+| `workloads.integrity` | fact | as `confidentiality` |
 | `workloads.key_value_stores` | fact | none: no key-value store |
 | `workloads.memory` | choice | choice-not-written: on every workload, the memory one copy is granted; nothing is recommended, as only the application's load says |
 | `workloads.metrics` | feature | none: the workload serves no metrics of its own, and its dashboard shows what the platform reads of it (decision 0278 section 1) |
@@ -561,12 +565,17 @@ row of each.
 | `workloads.migrations` | feature | none, where the workload has no database; beside `database` refused absent: how its schema changes is a fact only the image's maker knows (§4.3), which its `command` writes -- a block holds others, so the fact is its leaves' kind |
 | `workloads.migrations.at_start` | standard | the migrator's command, the standard; written `true` where the application migrates itself when it starts -- the warning `database-migrates-at-start`; `false`, which does nothing, is turned away |
 | `workloads.migrations.command` | fact | none, where `at_start` is written; beside `database` otherwise refused absent: the program of the image that migrates its schema, a fact only the image's maker knows (§4.3) |
+| `workloads.minimum_access` | fact | assumed `write`, the conservative answer: recovery means its full service (D5) |
+| `workloads.minimum_capacity` | fact | assumed `100%`, the conservative answer (D5) |
 | `workloads.mounts` | list | none: no volume, and the workload is spread by the scheduler |
 | `workloads.mounts.path` | fact | Refused: where the volume appears in the container, an absolute path, once |
 | `workloads.mounts.volume` | fact | Refused: the volume mounted, by its name |
 | `workloads.name` | identity | Refused: the workload's name, <name>.<domain> and its identity's last part |
 | `workloads.own_access` | fact | assumed that it keeps access rules of its own, the conservative answer |
+| `workloads.recovery_point` | fact | none stated: nothing is judged against it, but what the workloads that depend on it state (decision 0084) |
+| `workloads.recovery_time` | fact | derived from `tolerable_downtime`, less the 85 s a lost machine's workloads wait before they are replaced; else none stated; written, at most `tolerable_downtime` |
 | `workloads.replicas` | choice | choice-not-written: on a workload that mounts no volume, how many copies run; 2 is recommended; refused written beside a mount, which makes it one |
+| `workloads.tolerable_downtime` | fact | none stated: nothing is judged against it, but what the workloads that depend on it state (decision 0084) |
 | `workloads.uses` | list | none |
 | `workloads.uses.restore` | choice | choice-not-written: where both workloads keep data that is backed up, whether they come back to one instant; `together` is recommended; refused written elsewhere |
 | `workloads.uses.workload` | fact | Refused: the workload it calls, by its name |

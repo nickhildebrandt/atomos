@@ -516,6 +516,7 @@ M3.54's to make required, as the image file's is; M3.177 renames
 | `position` | site | Where the place is | |
 | `rooms` | site | Its failure domains | |
 | `people` | site | Its headcount | |
+| `hours` | site | When its people work, a weekly time: the hours a workload's recovery time is judged in (roadmap M5.23) | |
 | `cluster` | site | One cluster per site at most (Q-361) | |
 | `name` | entry | The machine's identity, or its class's: its entry's first key (S-SHAPE-2) | identity |
 | `file` | entry | Its image file, where it is not named after it | |

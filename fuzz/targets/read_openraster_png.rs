@@ -14,7 +14,10 @@ use atomos_openraster::png;
 /// One run: the bytes read, and a header read checked.
 fn exercise(data: &[u8]) {
     if let Ok(header) = png::read(data) {
-        assert!(header.width > 0 && header.height > 0, "a picture of a pixel at least");
+        assert!(
+            header.width > 0 && header.height > 0,
+            "a picture of a pixel at least"
+        );
         assert!(
             header.decoded_bytes() >= u64::from(header.width) * u64::from(header.height) * 4,
             "four samples a pixel at least"

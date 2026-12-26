@@ -22,7 +22,10 @@ fn exercise(data: &[u8]) {
     };
     for package in &packages {
         let _ = (package.architecture(), package.version());
-        let _ = (package.status.state.files_on_disk(), package.status.settled());
+        let _ = (
+            package.status.state.files_on_disk(),
+            package.status.settled(),
+        );
         let _ = package.names();
         let _ = package.source();
         let _ = package.needs();

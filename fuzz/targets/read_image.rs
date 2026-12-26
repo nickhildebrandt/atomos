@@ -32,7 +32,8 @@ fn exercise(data: &[u8]) {
         // Every profile the table says it carries, and the one past them.
         for profile in 0..=profiles.min(8) {
             let _ = atomos_image::pcr::measured(data, profile);
-            let _ = atomos_image::uki::carried_in(data, atomos_image::uki::Section::Cmdline, profile);
+            let _ =
+                atomos_image::uki::carried_in(data, atomos_image::uki::Section::Cmdline, profile);
         }
     }
 }

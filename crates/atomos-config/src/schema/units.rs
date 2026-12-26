@@ -228,6 +228,9 @@ pub struct Share {
 }
 
 impl Share {
+    /// The whole, `100%`.
+    pub const WHOLE: Self = Self { percent: 100 };
+
     /// What a share is.
     pub const EXPECTED: &'static str = "a share: a whole number from 1 to 100 and % -- 25%, 50%";
 
@@ -293,6 +296,32 @@ impl Duration {
         Self {
             milliseconds: days.saturating_mul(DAY),
             written: format!("{days}d"),
+        }
+    }
+
+    /// A duration of `milliseconds`, written as a file writes it: in the
+    /// largest unit it is a whole number of -- `90min`, `14345s`. What a
+    /// derived duration is said as, in the spelling the field takes. Not
+    /// zero, which no file can write: every duration made here reads back
+    /// as itself.
+    #[must_use]
+    pub fn of_milliseconds(milliseconds: NonZeroU64) -> Self {
+        let milliseconds = milliseconds.get();
+        // The largest unit it is a whole number of: the units go from the
+        // smallest, a millisecond, which every duration is a whole number of.
+        let (unit, factor) = DURATIONS
+            .iter()
+            .copied()
+            .fold(("ms", 1), |chosen, (unit, factor)| {
+                if milliseconds.is_multiple_of(factor) {
+                    (unit, factor)
+                } else {
+                    chosen
+                }
+            });
+        Self {
+            milliseconds,
+            written: format!("{}{unit}", milliseconds / factor),
         }
     }
 

@@ -13,7 +13,6 @@
 //!
 //! Checksums: none.
 
-
 /// One run: the bytes as the list's text.
 fn exercise(data: &[u8]) {
     let Ok(text) = std::str::from_utf8(data) else {

@@ -37,11 +37,18 @@ fn exercise(data: &[u8]) {
         image.height
     );
     assert!(
-        image.pixels.iter().skip(3).step_by(4).all(|alpha| *alpha == 0xff),
+        image
+            .pixels
+            .iter()
+            .skip(3)
+            .step_by(4)
+            .all(|alpha| *alpha == 0xff),
         "a pixel not opaque"
     );
     let screen = (word(4), word(6));
-    if let Some((x, y)) = firmware_logo::place((image.width, image.height), (word(0), word(2)), screen) {
+    if let Some((x, y)) =
+        firmware_logo::place((image.width, image.height), (word(0), word(2)), screen)
+    {
         assert!(
             x + image.width <= screen.0 && y + image.height <= screen.1,
             "placed at {x},{y} off a screen of {screen:?}"

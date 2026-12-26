@@ -391,6 +391,7 @@ vault entry, a test, a variable — is one grammar:
 | **A program to run** | a list: the program by its absolute path, then each argument — `[/usr/bin/git, rev-parse, HEAD]` | a string, a name looked up on `PATH` |
 | **A secret** | a reference, `vault:<entry>` | the secret itself |
 | **A time of day** | `HH:MM`, 24 hours, in the machine's timezone: `03:30` | `3:30am` |
+| **A weekly time** | windows joined by `, `, each days and a span -- a day's whole English name or a range of two with `-`, then `HH:MM-HH:MM`, `24:00` the day's end: `monday-friday 07:00-19:00, saturday 08:00-12:00`; or `always` | `Mo-Fr 07:00-19:00`, `weekdays`, `24/7`, windows that share a minute, the whole week in windows |
 
 - **S-VALUE-2. Every one of these is a type of its own in the schema, with
   one reader**, so that a size is a size wherever it is written and one parser
@@ -626,6 +627,12 @@ nothing is written -- does not exist: what was one is now the
   conservatively:** the assumption that makes the analysis stricter. Every
   warning that rests on such an assumption says so -- "absent, assumed …"
   -- and names both remedies: state the fact, or take the safe setting.
+  A workload's objectives of time -- `tolerable_downtime`, `recovery_time`,
+  `recovery_point` -- are facts of which no assumption is conservative and
+  none required: absent, none is stated, it is said so, and nothing is
+  judged against it (decision 0084; the replication review's D11). Its
+  minimum level is assumed by this rule, and its protection needs read
+  BSI 200-2's baseline, `normal`.
 - **S-CLASS-6 (D6). The recommendation and the risk analysis** (Q-338,
   decision 0154). A recommended value never raises a finding by itself, but
   under D5. A written value that weakens the machine -- a choice away from
@@ -1086,6 +1093,7 @@ today, with what ends it.
 | `authenticated` | Whether the answer to a test's `resolves` is to come with the resolver's statement that it checked the answer's DNSSEC signatures, the AD bit. | participle; value | standard: RFC 4035 | `validated`, `secure` |
 | `authentication` | The method by which a PPPoE session proves who it is to the provider, `pap`, `chap` or `ms_chap_v2`, negotiated strongest first where it is not written. | singular; value | standard: RFC 1661 | `auth`, `method` |
 | `authority` | The certificate of the authority that certifies the telemetry receiver outside the project's domain, in PEM, the one authority its certificate is checked against. | singular; value | English | `ca`, `ca_certificate`, `trust`, `root` |
+| `availability` | The protection need of a workload's availability, which BSI 200-2 defines by the tolerable downtime, so derived from `tolerable_downtime` and printed, never written. | mass; value | standard: BSI 200-2 | `uptime`, `sla` |
 | `backed_up` | Whether what an entry that keeps data holds is backed up, the standard, written only `false`. | participle; value | English | `no_backup`, `ephemeral`, `skip_backup` |
 | `backup` | How often the project's machines are backed up and how long their hub keeps a backup, written where a pool of the project holds backups. | singular; block | English | `backups`, `schedule`, `retention` |
 | `backup_reductions` | The brake's limits, rates such as `2/h` or `10/d`, on backups deleted, retention cut, a backup destination taken away or a deletion lock lifted, by one administrator or under `project` by all together. | plural; values | atomos: A class of the velocity brake's catalogue of security-critical acts (decision 0097), which no standard names; M3.178 makes the classes values of one field `act`, and this key goes. |  |
@@ -1103,6 +1111,7 @@ today, with what ends it.
 | `collection` | The organisation's own TAXII 2.1 collection a threat entry takes instead of a feed, by its URL. | singular; value | standard: TAXII 2.1 (OASIS) | `feed_url`, `taxii`, `source` |
 | `command` | A program to run with no shell, as a list of its absolute path and its arguments, for a variable's value on the build machine, a service, a kiosk's application, a workload's container or its migrator, or a test that holds where the program ends with 0. | singular; values; a test's kind | English | `exec`, `cmd`, `run` |
 | `concurrent` | How many forwarded connections each client of a network may have at once. | adjective; value | English | `max_connections`, `limit`, `at_once` |
+| `confidentiality` | The protection need of a workload's data against disclosure, `normal`, `high` or `very_high`, BSI 200-2's three categories. | mass; value | standard: BSI 200-2 | `secrecy`, `classification`, `sensitivity` |
 | `confirmed` | An administrator's confirmation that a use of the recovery key is known, with why it is right and their signature over both. | participle; block | English |  |
 | `connection_limit` | How many of its cluster's connections a database may hold at most. | singular; value | tool: PostgreSQL (CREATE DATABASE ... CONNECTION LIMIT) | `max_connections`, `connections` |
 | `connections` | What each client of a network may have forwarded through its provider, connections at once and new ones a second, where it differs from what every client may. *Departs:* A block named by a plural noun where S-BLOCK-2 asks for a singular one; roadmap M3.247 decides it. | plural; block | English | `conntrack`, `limits` |
@@ -1157,10 +1166,12 @@ today, with what ends it.
 | `holds` | What a pool holds, a set of `backups`, `state`, `builds` and `tests`, and in a test whether the asserted property holds or is asked not to. *Departs:* A pool's `holds` and a test's `holds` are two senses of one word; M3.178 renames the pool's `purpose`. The test's stays, the owner's word (Q-337 d) and S-BOOLEAN-6's one stated exception. | verb; value | English |  |
 | `host_keys` | Each single machine's SSH host key as an administrator vouched for it, by the machine's name, which the project's SSH host authority certifies. | plural; entries | tool: OpenSSH | `known_hosts`, `fingerprints` |
 | `hostname` | What the machine is called, in its settings file where the file names it, left out for a class's device. | singular; value | standard: RFC 1123 | `name`, `host` |
+| `hours` | When a site's people work, a weekly time such as `monday-friday 07:00-19:00`, or `always`, within which the continuity model counts an outage's hours. | plural; value | English | `opening_hours`, `business_hours`, `schedule` |
 | `http` | In a test, a page by its URL that the machine answers with `status`, asked with `method` and `body`, holding `contains` or what `json` selects where the test says so, asked from `from` at the machine's address on `network`. | singular; value | standard: RFC 9110 | `url`, `web`, `page` |
 | `identity_changes` | The brake's limits on changes to persons' identities, a list of rates per hour or per day, for one administrator or, under `project`, for every administrator together. | plural; values | atomos: A class of the velocity brake's catalogue of security-critical acts (decision 0097), which no standard names; M3.178 makes the classes values of one field `act`, and this key goes. |  |
 | `image` | The container image a workload runs, pinned by its digest. | singular; value | standard: OCI Image Format Specification | `container`, `docker_image`, `tag` |
 | `instances` | How many machines one entry of the project is, `one` for a single machine with an identity of its own, `many` for a class of any number told apart by the installer, or `pair` for a router pair built from one file. | plural; value | English | `replicas`, `count`, `kind` |
+| `integrity` | The protection need of a workload's data against unnoticed change, `normal`, `high` or `very_high`, BSI 200-2's three categories. | mass; value | standard: BSI 200-2 | `consistency`, `tamper_proofing` |
 | `internet` | What the internet is to a network, for every machine on it, `none` where it is not behind the network, `outbound` where it is reached through somebody else's address translation, or `exposed` where it reaches into the network. | mass; value | English | `wan`, `public` |
 | `isolation` | What a network keeps apart, its clients unless written `none`, where they reach each other as hosts on one wire do. | mass; value | English | `isolate`, `client_isolation`, `ap_isolation` |
 | `journal` | In a test, a unit's journal since the machine started, the lines the test asks of. | singular; block; a test's kind | tool: systemd | `log`, `logs`, `logging`, `syslog` |
@@ -1194,6 +1205,8 @@ today, with what ends it.
 | `message_id` | The identifier a journal line carries, `MESSAGE_ID`, 32 hexadecimal digits in small letters, which a test's line is to carry. | singular; value | tool: systemd (journal field MESSAGE_ID) | `id`, `message`, `event` |
 | `method` | What a request in a test asks with, `GET` unless written. | singular; value | standard: RFC 9110 | `verb`, `request` |
 | `migrations` | How a workload's database schema changes, by the migrator's `command` or by the application itself `at_start`. | plural; block | English | `migrate`, `schema_changes` |
+| `minimum_access` | What a workload's minimum business continuity objective asks back first after a disruption, `read` or `write`. | singular; value | standard: ISO 22300 | `degraded_mode`, `mbco` |
+| `minimum_capacity` | The share of a workload's capacity its minimum business continuity objective asks back first after a disruption, `50%`. | singular; value | standard: ISO 22300 | `degraded_capacity`, `mbco` |
 | `minimum_length` | The fewest characters a password a person of the project chooses may have, 15 unless written. | singular; value | standard: NIST SP 800-63B-4 | `min_length`, `min_chars` |
 | `mirrored` | Whether a pool keeps every block on two disks, as a ZFS mirror, so that a checksum error is repaired from the other copy and not merely found. | participle; value | tool: ZFS | `redundant`, `raid1` |
 | `mode` | A file's permission bits in octal, quoted, `0644`, as POSIX writes them, or a bond's mode, one of the bonding modes the Linux kernel's driver names. | singular; value; its owner's term | tool: the Linux kernel's bonding driver and POSIX chmod | `permissions`, `policy` |
@@ -1240,6 +1253,8 @@ today, with what ends it.
 | `reachable_from` | The networks, by their names, that reach a thing (the SSH server, a service's ports, the update receiver), none where the list is empty. | adjective; references | English | `allowed_from`, `expose` |
 | `reads` | The paths on the machine a service reads beyond the system's own files, each read-only to it and required to be there before it starts. | verb; values | English | `read_only_paths`, `volumes`, `binds` |
 | `recovery` | The project's one recovery key, its public half, the administrator who vouched for it, every use of it and the keys it replaced. | mass; block | English | `break_glass`, `emergency_key` |
+| `recovery_point` | A workload's recovery point objective, how much of its data, as a duration, a recovery may lose. | singular; value | standard: ISO 22300 | `rpo`, `data_loss` |
+| `recovery_time` | A workload's recovery time objective, within how long it is to serve again at its minimum level, at most its tolerable downtime, derived from it where not written. | singular; value | standard: ISO 22300 | `rto`, `restore_time` |
 | `recursive` | Whether a file entry copies a whole directory tree rather than one file. | adjective; value | tool: GNU coreutils | `tree`, `directory` |
 | `renewed` | The keys an administrator held before the current one, oldest first, each with the days it was valid and its signature renewing it to the next. *Departs:* Entries named by a participle where S-BLOCK-2 asks for a plural noun; the records leave the file for the signed ledger (M9.43). | participle; entries | English | `previous_keys`, `history` |
 | `replaced` | The day a recovery key was replaced, which is the day its successor was made, written `YYYY-MM-DD`. | participle; value | English | `retired` |
@@ -1295,6 +1310,7 @@ today, with what ends it.
 | `tls` | In a test, a name the machine is asked to serve a TLS certificate for that the world or the instance trusts, on port 443 or on the port after a colon. | singular; value; a test's kind | standard: RFC 8446 | `https`, `ssl`, `certificate` |
 | `tls_name` | The name the DNS resolvers a machine forwards to prove with their certificates when asked over TLS (`dns.quad9.net`), or today `none` for resolvers asked in the clear. | singular; value | atomos: RFC 8310 calls this name the authentication domain name, and the field also holds the sentinel `none`, which switches encryption off; M3.178 moves that switch to the yes/no `dns.tls` beside it, so that `tls_name` holds a name alone. | `auth_name`, `server_name`, `sni` |
 | `to` | Where something goes, the end its entry relates, the absolute path a copied file is placed at, where a symbolic link points, the network a forwarding permission reaches, or the URL telemetry is sent to. *Departs:* Today `to` is a path (a copied file's or a test's file's place, a symbolic link's target), a network (a forwarding permission's destination) and a URL (`telemetry.to`); M3.178 renames the last `url`. | preposition; value; a relation word | English | `destination`, `dest`, `target` |
+| `tolerable_downtime` | A workload's maximum tolerable period of disruption, how long it may be down before the harm is unacceptable. | singular; value | standard: ISO 22301 | `mtpd`, `max_downtime`, `sla` |
 | `tunnel` | What a WireGuard peer sends through its tunnel, `split` for the network it joins alone or `full` for everything. | singular; value | English | `allowed_ips`, `route_all` |
 | `unit` | In a test, a systemd unit asked to be active, by its name (`wiki.service`). | singular; value | tool: systemd | `service`, `daemon` |
 | `unlock` | How the machine's vault opens at boot, `tpm` by a key the TPM releases, `passphrase` typed at the console, or `hypervisor` as a passphrase a virtual machine's hypervisor hands it. | verb; value | English | `open`, `decrypt`, `unseal` |
@@ -1332,6 +1348,7 @@ today, with what ends it.
 | Value | Means | Of | Form | Source | Not |
 | --- | --- | --- | --- | --- | --- |
 | `allowed` | A machine may be put to sleep when it is idle. | `sleep` | participle | English | `enabled`, `yes` |
+| `always` | A site's people may work at every hour of the week, the conservative assumption where `hours` is not written. | `hours` | adverb | English | `anytime`, `round_the_clock` |
 | `any` | In a test of DHCP, an address from any run the provider hands out, where no run is named. | `dhcp` | determiner | English | `all`, `*` |
 | `apart` | Two workloads restored each to its own latest instant. | `restore` | adverb | English |  |
 | `backups` | A pool holds the copies a backup hub pulls of other machines. | `holds` | plural | English | `data`, `archive` |
@@ -1345,18 +1362,21 @@ today, with what ends it.
 | `generate` | The build makes the key, in the field that holds its public half, a word no key can spell. | `key`, `keys` | verb | English | `auto`, `random` |
 | `google` | Positions are looked up with Google's geolocation service, under the project's key. | `lookup` | singular | tool: the Google Geolocation API |  |
 | `graphical` | A kiosk shows its page or application on a graphical display. | `display` | adjective | English | `wayland`, `gui` |
+| `high` | The protection need whose loss can do considerable harm, BSI 200-2's middle category; for availability, a tolerable downtime of one hour to 24. | `availability`, `confidentiality`, `integrity` | adjective | standard: BSI 200-2 | `elevated`, `important` |
 | `hypervisor` | A virtual machine's vault opens at boot by a passphrase the hypervisor passes to it. | `unlock` | singular | English | `vm`, `host` |
 | `installation` | The image reaches its machine by the installer, written to the machine's disks. | `target` | singular | English | `bare_metal`, `pxe`, `disk` |
 | `many` | A machine entry is a class, as many devices from one file as are installed. | `instances` | determiner | English | `class`, `fleet` |
 | `ms_chap_v2` | A PPP link authenticates by Microsoft's Challenge Handshake Authentication Protocol, version 2. | `authentication` | singular | standard: RFC 2759 | `mschap`, `mschapv2` |
 | `never` | A machine is never put to sleep, for it must stay reachable. | `sleep` | adverb | English | `disabled`, `no` |
 | `none` | Nothing of what the field names -- no internet on a network, nothing kept apart, no position looked up, and in `tls_name` no name, so plain DNS. *Departs:* In `tls_name` the word switches encryption off, which S-SHAPE-8 admits for no reserved word; M3.178 makes it `tls: false`. | `internet`, `isolation`, `lookup`, `tls_name` | determiner | English | `False`, `disabled` |
+| `normal` | The protection need whose loss does limited and manageable harm, BSI 200-2's baseline the standard protection is built for; for availability, a tolerable downtime of more than 24 hours. | `availability`, `confidentiality`, `integrity` | adjective | standard: BSI 200-2 | `low`, `standard`, `default` |
 | `one` | A machine entry is a single machine, with its own name and addresses. | `instances` | determiner | English | `single` |
 | `outbound` | A network is behind the internet without being reached from it, a router of somebody else's translating its addresses. | `internet` | adjective | English | `nat`, `private` |
 | `pair` | A machine entry is a router pair, two machines from one file, `<name>-a` and `<name>-b`. | `instances` | singular | English | `cluster`, `ha` |
 | `pap` | A PPP link authenticates by the Password Authentication Protocol. | `authentication` | singular | standard: RFC 1334 |  |
 | `passphrase` | The vault opens at boot by a passphrase a person types at the console. | `unlock` | singular | English | `password`, `pin` |
 | `provider` | A machine runs a network -- its addresses, its names, its time -- for the machines on it. | `role` | singular | atomos: As `consumer`, its counterpart; "router" and "server" are never written in a project (Q-465), and `gateway` is the next hop's address. | `server`, `router`, `gateway` |
+| `read` | A workload's minimum level asks its data back to be read, with nothing written yet. | `minimum_access` | verb | English | `read_only`, `ro` |
 | `split` | A tunnel's device sends through the tunnel only what is for the network it joins. | `tunnel` | participle | English | `partial` |
 | `ssh` | In a test of an audit, the machine's SSH server is audited, a word no TLS server name of the test can spell. | `audit` | singular | tool: OpenSSH |  |
 | `state` | A pool holds the machine's own state -- its journal, its device vault, what its services keep -- where it has several pools. | `holds` | mass | English | `data`, `persistence` |
@@ -1365,7 +1385,9 @@ today, with what ends it.
 | `together` | Two workloads restored to one instant, the one their data was taken at together. | `restore` | adverb | English |  |
 | `tpm` | The vault opens at boot by the machine's Trusted Platform Module, the one regular way (Q-405). | `unlock` | singular | standard: ISO/IEC 11889 | `auto` |
 | `unlimited` | A limit that may be lifted is lifted, written where a duration goes. | `timeout` | adjective | English | `none`, `0`, `-1`, `forever` |
+| `very_high` | The protection need whose loss can do existentially threatening, catastrophic harm, BSI 200-2's highest category; for availability, a tolerable downtime of less than one hour. | `availability`, `confidentiality`, `integrity` | adjective | standard: BSI 200-2 | `critical`, `maximum` |
 | `vm` | The image reaches its machine as the disk of a virtual machine. | `target` | singular | English | `virtual_machine`, `guest` |
+| `write` | A workload's minimum level asks its whole service back, writes too, the conservative assumption where `minimum_access` is not written. | `minimum_access` | verb | English | `read_write`, `rw`, `full` |
 | `yaml` | A variable's file or command output is read as YAML, and JSON with it, as JSON is YAML's subset. | `parse` | singular | standard: YAML 1.2.2 | `json`, `structured` |
 
 ### Catalogues

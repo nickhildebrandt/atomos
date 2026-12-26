@@ -11,9 +11,7 @@
 //!
 //! Checksums: none.
 
-use atomos_secret_service::store::{
-    MOST_APPS, MOST_COLLECTIONS, MOST_ITEMS, Store,
-};
+use atomos_secret_service::store::{MOST_APPS, MOST_COLLECTIONS, MOST_ITEMS, Store};
 
 /// One run: read the input as a store's bytes.
 fn exercise(data: &[u8]) {
@@ -23,7 +21,12 @@ fn exercise(data: &[u8]) {
     assert!(store.collections.len() <= MOST_COLLECTIONS);
     assert!(store.items() <= MOST_ITEMS);
     assert!(store.apps.len() <= MOST_APPS);
-    assert!(store.aliases.values().all(|id| store.collections.contains_key(id)));
+    assert!(
+        store
+            .aliases
+            .values()
+            .all(|id| store.collections.contains_key(id))
+    );
     assert_eq!(store.length(), data.len());
     assert_eq!(store.bytes().expose_secret().as_slice(), data);
 }

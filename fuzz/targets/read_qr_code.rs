@@ -24,7 +24,10 @@ fn exercise(data: &[u8]) {
         return;
     };
     let codes = atomos_qr::read(&frame);
-    assert!(codes.len() <= 8, "at most eight symbols are read from a frame");
+    assert!(
+        codes.len() <= 8,
+        "at most eight symbols are read from a frame"
+    );
     for code in codes.iter().flatten() {
         assert!((1..=40).contains(&code.version), "version {}", code.version);
         assert!(code.mask < 8, "mask {}", code.mask);
@@ -37,7 +40,11 @@ fn exercise(data: &[u8]) {
             code.level
         );
     }
-    assert_eq!(atomos_qr::read(&frame), codes, "the same frame reads the same");
+    assert_eq!(
+        atomos_qr::read(&frame),
+        codes,
+        "the same frame reads the same"
+    );
 }
 
 /// Each input on the fuzz workspace's one fixed stack (C-FUZZ-1).

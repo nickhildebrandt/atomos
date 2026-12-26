@@ -41,14 +41,22 @@ fn exercise(data: &[u8]) {
         let [b, _, t] = rows::elements(kind, [&base, &base, &theirs]);
         let pieces = merge::merged(&b, &b, &t, &rows::Rows { kind });
         let pieces = rows::twice_placed(kind, [&base, &base, &theirs], pieces);
-        assert_eq!(texts(&pieces).as_ref(), Some(&theirs), "ours left as the base");
+        assert_eq!(
+            texts(&pieces).as_ref(),
+            Some(&theirs),
+            "ours left as the base"
+        );
     }
     let [b, o, t] = numbers::elements([&base, &ours, &theirs]);
     let pieces = merge::merged(&b, &o, &t, &numbers::Numbers);
     let _ = merge::written(&pieces, true);
     let [b, _, t] = numbers::elements([&base, &base, &theirs]);
     let pieces = merge::merged(&b, &b, &t, &numbers::Numbers);
-    assert_eq!(texts(&pieces).as_ref(), Some(&theirs), "ours left as the base");
+    assert_eq!(
+        texts(&pieces).as_ref(),
+        Some(&theirs),
+        "ours left as the base"
+    );
     let result = parts.next().map(str::to_owned);
     let versions: Versions = [
         Some(base.join("\n")),

@@ -18,7 +18,10 @@ fn exercise(data: &[u8]) {
             let written = certificate.to_string();
             let again = atomos_vault::ssh::HostCertificate::read(&written)
                 .unwrap_or_else(|error| panic!("{written:?} does not read back: {error}"));
-            assert_eq!(again, certificate, "{written:?} reads as another certificate");
+            assert_eq!(
+                again, certificate,
+                "{written:?} reads as another certificate"
+            );
         }
         Err(refusal) => {
             let _ = refusal.to_string();

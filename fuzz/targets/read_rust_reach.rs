@@ -29,7 +29,11 @@ fn exercise(data: &[u8]) {
     let depth = usize::from(depth % 4);
     let text = String::from_utf8_lossy(text);
     let reached = read(&text, depth, Some("ID"));
-    assert_eq!(read(&text, depth, Some("ID")), reached, "read twice, the same");
+    assert_eq!(
+        read(&text, depth, Some("ID")),
+        reached,
+        "read twice, the same"
+    );
     for name in reached
         .top
         .iter()
@@ -41,7 +45,11 @@ fn exercise(data: &[u8]) {
             "{name} is not of the text"
         );
     }
-    assert!(depth == 0 || reached.inline.is_empty(), "{:?}", reached.inline);
+    assert!(
+        depth == 0 || reached.inline.is_empty(),
+        "{:?}",
+        reached.inline
+    );
     let commented = format!("{text}{COMMENT}");
     assert_eq!(
         read(&commented, depth, Some("ID")),

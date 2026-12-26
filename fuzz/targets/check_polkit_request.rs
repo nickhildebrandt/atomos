@@ -32,10 +32,17 @@ fn exercise(data: &[u8]) {
     if let Ok(group) = unit::group(&cgroup) {
         assert!(group.path().starts_with('/'));
         if let Some(id) = group.session(1000) {
-            assert_eq!(group.path(), format!("/user.slice/user-1000.slice/session-{id}.scope"));
+            assert_eq!(
+                group.path(),
+                format!("/user.slice/user-1000.slice/session-{id}.scope")
+            );
         }
         if let Ok(Some(_)) = group.manager(1000) {
-            assert!(group.path().starts_with("/user.slice/user-1000.slice/user@1000.service/"));
+            assert!(
+                group
+                    .path()
+                    .starts_with("/user.slice/user-1000.slice/user@1000.service/")
+            );
         }
     }
     let uids = [1000, 0, 1001];

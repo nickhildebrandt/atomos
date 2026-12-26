@@ -45,7 +45,9 @@ fn exercise(data: &[u8]) {
     }
     let colour = COLOURS[usize::from(chosen >> 4) % COLOURS.len()];
     let request = match BOXES[usize::from(chosen) % BOXES.len()] {
-        Some((width, height)) => Request::fitted(width, height, colour).unwrap_or(Request::whole(colour)),
+        Some((width, height)) => {
+            Request::fitted(width, height, colour).unwrap_or(Request::whole(colour))
+        }
         None => Request::whole(colour),
     };
     match answer(picture, request) {

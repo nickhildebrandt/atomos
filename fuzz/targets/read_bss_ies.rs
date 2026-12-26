@@ -22,7 +22,12 @@ fn exercise(data: &[u8]) {
     let Ok(elements) = read(data) else {
         return;
     };
-    assert!(elements.ssid.as_ref().is_none_or(|ssid| ssid.len() <= LONGEST_SSID));
+    assert!(
+        elements
+            .ssid
+            .as_ref()
+            .is_none_or(|ssid| ssid.len() <= LONGEST_SSID)
+    );
     if let Some(twin) = &elements.owe_transition {
         assert!(twin.ssid.len() <= LONGEST_SSID);
     }
@@ -42,7 +47,10 @@ fn exercise(data: &[u8]) {
                     KeyManagement::FtPsk => Akm::FtPsk,
                     other => panic!("{other:?} is no personal key management"),
                 };
-                assert!(rsn.akms.contains(&offered), "{management:?} was not offered");
+                assert!(
+                    rsn.akms.contains(&offered),
+                    "{management:?} was not offered"
+                );
             }
             assert_eq!(personal.hash_to_element, elements.hash_to_element);
         }

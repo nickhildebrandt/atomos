@@ -1531,6 +1531,78 @@ naming the memory at which they fit. A service of yours (`services:`)
 declares no ceiling: it is never counted or refused, and shares what the
 units with a ceiling leave of the bound.
 
+### A workload's continuity objectives
+
+A workload states how important it is in the standards' own terms, as
+fields of its own (decision
+[0084](../decisions/0084-the-continuity-model.md); roadmap M5.23), and every
+workload and entry it depends on carries what it needs:
+
+```yaml
+# atomos.project.yaml
+sites:
+  - name: hamburg
+    timezone: Europe/Berlin
+    people: 12
+    hours: monday-friday 07:00-19:00, saturday 08:00-12:00
+workloads:
+  - name: wiki
+    # ...
+    tolerable_downtime: 1d     # ISO 22301's MTPD
+    recovery_point: 1d         # ISO 22300's RPO
+    confidentiality: high      # BSI 200-2's protection need
+```
+
+| Field | The term | Absent |
+| --- | --- | --- |
+| `tolerable_downtime` | the maximum tolerable period of disruption (MTPD), ISO 22301 8.2.2; BSI 200-4 | none stated: nothing is judged against it |
+| `recovery_time` | the recovery time objective (RTO), ISO 22300; at most `tolerable_downtime`, refused above it naming both lines | derived: the tolerable downtime less the 85 s a lost machine's workloads wait at most before its cluster replaces them (Kubernetes' node-monitor grace period and period, 55 s, and the 30 s a replaceable workload tolerates a machine not ready, M5.12); else none |
+| `recovery_point` | the recovery point objective (RPO), ISO 22300 | none stated |
+| `minimum_access`, `minimum_capacity` | the minimum business continuity objective (MBCO), ISO 22300; ISO/IEC 27031: `read` or `write`, a share | assumed `write` and `100%`, full service (D5) |
+| `confidentiality`, `integrity` | the protection need, BSI 200-2 §8.2.1: `normal`, `high`, `very_high` | `normal`, the baseline the standard protection is built for -- not a guess, the category of BSI 200-2's standard protection |
+
+- **Availability is derived, never written.** BSI 200-2 defines its
+  category by the tolerable downtime: more than 24 hours, `normal`; from one
+  hour to 24, `high`; less than one hour, `very_high`. `validate` prints it,
+  and `availability:` written is refused at its line.
+- **What depends carries down** (BSI 200-2's *maximum principle*): a
+  workload depends on the workloads it `uses` and on the entries it keeps
+  its data in, and each of those carries the strictest need of everything
+  that depends on it, directly or through others. `validate` prints every
+  need of every workload and entry with the line it follows from -- written,
+  derived, inherited from which workload and through which, or absent and
+  how it is read. A stricter need written on what is depended on stands; a
+  weaker one is refused at its line, naming the line it is inherited from.
+  Nothing is read from another file and nothing written is changed: the
+  inherited need is a consequence of the lines, as every derivation is.
+- **A module states what it ships** in the workloads it constructs
+  (Q-442), through the one constructor the project's lines take -- the
+  plane's Identity, vault and atomos CA at `very_high` as their modules come
+  to construct them -- and never an organisation's downtime. The rule that
+  carries them is built; no module constructs a workload yet. Not yet
+  built either: a project's workloads do not depend on the plane's
+  services -- Identity for a login, the database cluster, DNS, the network
+  -- so their needs do not reach them; `validate` says of such a need that
+  it is not derived yet, never that it is none (roadmap M5.23, block B).
+- **A refusal rests on lines alone.** A need assumed or the baseline is
+  carried and printed, but refuses nothing and hides nothing: a written need
+  is held against the strictest one written or derived above it. A recovery
+  time written longer than the tolerable downtime of what depends on it is
+  refused as one longer than its own.
+- **A site's `hours`** say when its people work: a weekly time, days by
+  their whole English names -- one, or a range with `-` that may run past
+  Sunday -- then a span `HH:MM-HH:MM` (`24:00` the day's end; a span that
+  ends before it begins runs past midnight), windows joined by `, `, or
+  `always`. It is the shape of OpenStreetMap's `opening_hours`, with whole
+  words, read in the site's `timezone`. Absent, it is assumed `always`, as closing hours assumed would make
+  an outage look free. Windows that share a minute, or cover the whole week
+  (which is `always`), are refused.
+
+What the project can achieve against these -- the recovery time and point
+its topology and its measured restores reach, and what each workload
+survives -- and what atomos recommends or warns of from them are roadmap
+M5.23's second part and M5.24.
+
 ## DynDNS keeps the domain pointing at the machine
 
 The instance has one `domain`, inside and out; where its public address is

@@ -66,8 +66,11 @@ atomos-feeds = { workspace = true }
 # (roadmap M5.167).
 atomos-grafana = { workspace = true }
 # The order the accounts are made in -- one joining another's group after
-# it -- and every circle that leaves none, on the one dependency model's
-# engine (decision 0159): a leaf.
+# it -- and every circle that leaves none, and a project's workloads and
+# the entries they keep their data in, as a graph whose closure carries a
+# need by BSI 200-2's maximum principle and whose chain says through what
+# (roadmap M5.23), on the one dependency model's engine (decision 0159): a
+# leaf.
 atomos-graph = { workspace = true }
 # What an image needs of its hardware, as every check holds a machine to
 # it: the record each part of a machine contributes to (Q-318), a leaf.

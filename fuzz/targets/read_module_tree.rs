@@ -41,8 +41,12 @@ fn exercise(data: &[u8]) {
     }
     let read_soft = soft::read(&softdeps);
     if let Ok(read) = &read_soft {
-        let again = soft::read(&format!("{}{}", read.softdeps_written(), read.weakdeps_written()))
-            .expect("modules.softdep read back");
+        let again = soft::read(&format!(
+            "{}{}",
+            read.softdeps_written(),
+            read.weakdeps_written()
+        ))
+        .expect("modules.softdep read back");
         assert_eq!(again.softdep_lines().count(), read.softdep_lines().count());
         assert_eq!(again.weakdep_lines().count(), read.weakdep_lines().count());
     }
@@ -94,9 +98,12 @@ fn exercise(data: &[u8]) {
 fn closed(tree: &Tree) -> bool {
     tree.dependencies().modules().all(|module| {
         module.needs.iter().all(|need| {
-            tree.dependencies()
-                .at(need)
-                .is_none_or(|needed| needed.needs.iter().all(|further| module.needs.contains(further)))
+            tree.dependencies().at(need).is_none_or(|needed| {
+                needed
+                    .needs
+                    .iter()
+                    .all(|further| module.needs.contains(further))
+            })
         })
     })
 }

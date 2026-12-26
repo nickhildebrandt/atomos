@@ -34,6 +34,7 @@ mod users;
 mod variables;
 mod vault;
 mod vault_ref;
+mod weekly_time;
 mod wireguard;
 
 use atomos_config::error::Error;

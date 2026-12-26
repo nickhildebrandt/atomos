@@ -182,6 +182,7 @@
   - [High availability in the app](concepts/high-availability-in-the-app.md)
   - [Data classes and the workload-state rule](concepts/data-classes.md)
   - [Replication and failover](concepts/replication-and-failover.md)
+  - [Continuity objectives in a project](concepts/continuity-objectives.md)
   - [Leases, self-fencing and generations](concepts/leases-and-self-fencing.md)
   - [Planned operations and outages](concepts/planned-operations-and-outages.md)
   - [Router pairs](concepts/router-pairs.md)
