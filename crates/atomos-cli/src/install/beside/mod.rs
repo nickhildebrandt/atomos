@@ -363,9 +363,9 @@ pub(super) fn finished(
         uki: (built, &uki),
         system: slot.in_its_slot(),
     };
-    hardware_held(&image, &hardware, &super::this_machine(), output)?;
+    let named = selected.sockets_named();
+    hardware_held((&image, &named), &hardware, &super::this_machine(), output)?;
     super::selection_said(output, &selected, &hardware, Path::new("/"));
-    let system = slot.in_its_slot();
     let disk = Direct::new(&file, alignment);
     let esp_disk = esp_direct(esp.as_ref());
     let esp_at = esp_medium(&disk, esp_disk.as_ref(), &plan);
@@ -374,12 +374,12 @@ pub(super) fn finished(
     } else {
         None
     };
-    let version = Version::new(system.version)?;
+    let version = Version::new(image.system.version)?;
     let entries = entries_of(version);
     let files = Files {
-        uki: (&disk::boot_image(system.version), &uki),
+        uki: (&disk::boot_image(image.system.version), &uki),
         entries: &entries,
-        loader: system.loader,
+        loader: image.system.loader,
         settings: &settings,
         id: id.as_deref(),
         fallback: ours.fallback,
@@ -409,7 +409,7 @@ pub(super) fn finished(
         written(
             &disk,
             esp_at,
-            (&plan, system),
+            (&plan, image.system),
             &files,
             (spooled(spools)?, spooled(spools)?),
             firmware
