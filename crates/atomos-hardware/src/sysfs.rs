@@ -166,6 +166,48 @@ pub fn unit_serial(page: &[u8]) -> Option<&[u8]> {
     (serial.len() == usize::from(u16::from_be_bytes([*high, *low]))).then_some(serial)
 }
 
+/// A device's state of runtime power management, as its
+/// `power/runtime_status` says it (`drivers/base/power/sysfs.c`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RuntimeStatus {
+    /// Awake: `active`.
+    Active,
+    /// Asleep: `suspended`.
+    Suspended,
+    /// Going to sleep: `suspending`.
+    Suspending,
+    /// Waking: `resuming`.
+    Resuming,
+    /// Its last change failed: `error`.
+    Error,
+    /// Its runtime power management is off, so it is awake:
+    /// `unsupported`.
+    Unsupported,
+}
+
+impl RuntimeStatus {
+    /// Whether it sleeps, or goes to sleep: a register read would wake it.
+    #[must_use]
+    pub const fn is_asleep(self) -> bool {
+        matches!(self, Self::Suspended | Self::Suspending)
+    }
+}
+
+/// A device's runtime power state, as `power/runtime_status` writes it:
+/// one of its six words and a line's end.
+#[must_use]
+pub fn runtime_status(text: &str) -> Option<RuntimeStatus> {
+    match text {
+        "active\n" => Some(RuntimeStatus::Active),
+        "suspended\n" => Some(RuntimeStatus::Suspended),
+        "suspending\n" => Some(RuntimeStatus::Suspending),
+        "resuming\n" => Some(RuntimeStatus::Resuming),
+        "error\n" => Some(RuntimeStatus::Error),
+        "unsupported\n" => Some(RuntimeStatus::Unsupported),
+        _ => None,
+    }
+}
+
 /// The value of `digits`, every one lowercase hexadecimal, at most sixteen.
 fn lowercase_hexadecimal(digits: &str) -> Option<u64> {
     (!digits.is_empty()
@@ -256,9 +298,47 @@ pub fn secure_boot(secure_boot: Option<&[u8]>, setup_mode: Option<&[u8]>) -> Opt
 #[cfg(test)]
 mod tests {
     use super::{
-        SecureBoot, acpi_address, block_size, byte, count, device_type, eui64, guid, microcode,
-        pci_byte, pci_class, pci_word, secure_boot, switch, unit_serial, usb_word,
+        RuntimeStatus, SecureBoot, acpi_address, block_size, byte, count, device_type, eui64, guid,
+        microcode, pci_byte, pci_class, pci_word, runtime_status, secure_boot, switch, unit_serial,
+        usb_word,
     };
+
+    /// Requirement: M7.83 -- a device's runtime power state is read in
+    /// the kernel's six words, and only a device asleep or falling asleep
+    /// is one a read would wake. Technique: every word, and equivalence
+    /// classes of what the kernel never writes. Oracle:
+    /// `runtime_status_show` in `drivers/base/power/sysfs.c`.
+    #[test]
+    fn a_runtime_status_is_one_of_six_words_and_two_of_them_sleep() {
+        let read: Vec<(Option<RuntimeStatus>, bool)> = [
+            "active\n",
+            "suspended\n",
+            "suspending\n",
+            "resuming\n",
+            "error\n",
+            "unsupported\n",
+        ]
+        .iter()
+        .map(|said| {
+            let status = runtime_status(said);
+            (status, status.is_some_and(RuntimeStatus::is_asleep))
+        })
+        .collect();
+        assert_eq!(
+            read,
+            [
+                (Some(RuntimeStatus::Active), false),
+                (Some(RuntimeStatus::Suspended), true),
+                (Some(RuntimeStatus::Suspending), true),
+                (Some(RuntimeStatus::Resuming), false),
+                (Some(RuntimeStatus::Error), false),
+                (Some(RuntimeStatus::Unsupported), false),
+            ]
+        );
+        for refused in ["active", "Active\n", "asleep\n", " active\n", ""] {
+            assert_eq!(runtime_status(refused), None, "{refused:?}");
+        }
+    }
 
     #[test]
     fn a_block_size_is_hexadecimal_and_never_nought() {
