@@ -688,7 +688,7 @@ is decided.
 |---|---|
 | R16.3, R22.9 budgets | not measured yet: File Roller is not installed where the port was made, and nothing may be installed there; to be measured as the Calculator's was (measurement 0103) |
 | R20.3, R22.12 fluidity | no fluidity harness exists yet (FL-3, DQ-7) |
-| R22.14, R22.15 sandbox | no `sandbox.toml`: the helper and its format do not exist yet |
+| R22.14, R22.15 sandbox | its app profile is laid with every section at the closed end ([the app profile](../app-profile.md)); no right in it until the sandbox (M22.3) |
 
 ## 10. Interaction review
 

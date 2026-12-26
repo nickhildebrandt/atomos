@@ -48,6 +48,9 @@ jiff = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# The name of an app's own unit, which the tests place a caller in
+# (decision 0239).
+atomos-app-id = { workspace = true }
 # Every wait of a test bounded by its category (§7, §5d rule 35).
 atomos-testkit = { workspace = true }
 # The readers of GVariant, GVDB and a dconf profile, and the names a file is

@@ -219,6 +219,8 @@ members = [
     "crates/atomos-attestation",
     "crates/atomos-program-manifest",
     "crates/atomos-recovery",
+    "crates/atomos-app-id",
+    "crates/atomos-app-profile",
 ]
 # The fuzz targets build with AFL's instrumentation, which the rest of the tree
 # must not inherit. They are a project of their own, built plain by the replay
@@ -564,6 +566,8 @@ atomos-provider-simulator = { path = "crates/atomos-provider-simulator", version
 atomos-qemu = { path = "crates/atomos-qemu", version = "0.1.0" }
 atomos-qr = { path = "crates/atomos-qr", version = "0.1.0" }
 atomos-recovery = { path = "crates/atomos-recovery", version = "0.1.0" }
+atomos-app-id = { path = "crates/atomos-app-id", version = "0.1.0" }
+atomos-app-profile = { path = "crates/atomos-app-profile", version = "0.1.0" }
 atomos-microphones = { path = "crates/atomos-microphones", version = "0.1.0" }
 atomos-cargo-configuration = { path = "crates/atomos-cargo-configuration", version = "0.1.0" }
 atomos-realtime = { path = "crates/atomos-realtime", version = "0.1.0" }

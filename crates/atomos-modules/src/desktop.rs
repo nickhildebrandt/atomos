@@ -37,7 +37,7 @@
 //!   served on (decision 0219).
 //! - **The apps**, each a unit of the person's service manager
 //!   (`app-<identifier>.service`, systemd's convention for an app's unit,
-//!   named by `atomos_peer::unit::app_unit`)
+//!   named by `atomos_app_id::app_unit`)
 //!   that owns the app's identifier on the session bus, started once the
 //!   compositor serves -- the compositor, its session's display server,
 //!   starts the session's target on the session bus, which binds
@@ -169,6 +169,8 @@
 
 use std::num::NonZeroU8;
 
+use atomos_app_id::AppId;
+use atomos_app_profile::AppProfile;
 use atomos_config::error::Location;
 use atomos_config::memory::Shares;
 use atomos_config::schema::desktop::{
@@ -519,6 +521,7 @@ impl Module for Desktop {
         // desktop for more than one until the login screen exists.
         let planned = atomos_config::accounts::planned(&config.users);
         let shares = Shares::of(config);
+        let written = written()?;
         Ok(desktop
             .value
             .users
@@ -533,7 +536,7 @@ impl Module for Desktop {
                 // are the Clocks' needs (decision 0138): laid where the
                 // Desktop root takes the Clocks, and nowhere else.
                 [
-                    Some(session_step(&person.value, declared)),
+                    Some(session_step(&person.value, declared, written.clone())),
                     taken(&atomos_programs::CLOCKS_ALARMS)
                         .then(|| alarms_step(&person.value, declared)),
                     Some(secrets_step(&person.value, declared)),
@@ -584,7 +587,7 @@ impl Module for Desktop {
         for file in files() {
             systemfile::install(build.image, &file)?;
         }
-        for unit in units() {
+        for unit in units()? {
             person::install(build.image, person, &unit)?;
         }
         consoles_laid(build.image)
@@ -592,10 +595,10 @@ impl Module for Desktop {
 }
 
 /// The step that installs the atomos Desktop and opens `person`'s session,
-/// declared by the block at `declared`.
-fn session_step(person: &str, declared: Location) -> Step {
+/// declared by the block at `declared`, which writes `written`.
+fn session_step(person: &str, declared: Location, written: Vec<Place>) -> Step {
     let packages = installed();
-    written()
+    written
         .into_iter()
         .fold(
             apt::installing(
@@ -923,12 +926,16 @@ fn files() -> Vec<SystemFile> {
 }
 
 /// Every place the step writes, the packages it installs aside.
-fn written() -> Vec<Place> {
+///
+/// # Errors
+///
+/// [`units`]'s.
+fn written() -> Result<Vec<Place>, Error> {
     let mut places: Vec<Place> = files()
         .into_iter()
         .map(|file| Place::path(file.path))
         .collect();
-    places.extend(units().iter().flat_map(person::written_by));
+    places.extend(units()?.iter().flat_map(person::written_by));
     places.extend(systemd::written_by(&consoles()));
     places.extend(RESCUE_UNITS.iter().map(|unit| {
         Place::path(format!(
@@ -936,7 +943,7 @@ fn written() -> Vec<Place> {
             systemd::DIRECTORY
         ))
     }));
-    places
+    Ok(places)
 }
 
 /// The drop-in over each of [`RESCUE_UNITS`], without `.conf`.
@@ -1191,7 +1198,7 @@ pub fn alarms_bus_file() -> String {
 
 /// The session bus's file that starts the app `identifier` for its name
 /// (decision 0239): by systemd, through the app's own unit,
-/// `app-<identifier>.service` as `atomos_peer::unit::app_unit` names it,
+/// `app-<identifier>.service` as `atomos_app_id::app_unit` names it,
 /// which the session starts it by too -- never
 /// by the bus itself, whose `Exec=` the specification asks for and nothing
 /// runs. A launcher's `Activate`, `Open` or `ActivateAction` reaches the
@@ -1205,7 +1212,7 @@ pub fn bus_file(identifier: &str) -> String {
          Name={identifier}\n\
          Exec=/bin/false\n\
          SystemdService={}\n",
-        atomos_peer::unit::app_unit(identifier)
+        atomos_app_id::app_unit(identifier)
     )
 }
 
@@ -1489,21 +1496,58 @@ fn apps() -> Vec<&'static atomos_programs::Program> {
 
 /// The person's units of the session: the target, which the compositor
 /// starts once it serves, which starts every app of the kit and binds the
-/// graphical session; and each app, started again two seconds after it
-/// ended -- the stand-in for apps started on use alone (M22.124).
-fn units() -> Vec<Unit> {
-    let apps = apps().into_iter().map(|app| Unit::App {
-        identifier: app.identifier.unwrap_or_default().to_owned(),
-        description: format!("{}, an app of the atomos Desktop", app.name),
-        program: app.path.to_owned(),
-        restarted_after: RESTARTED_AFTER.to_owned(),
-    });
+/// graphical session; and each app ([`app_unit`]), started again two
+/// seconds after it ended -- the stand-in for apps started on use alone
+/// (M22.124).
+///
+/// # Errors
+///
+/// [`app_unit`]'s.
+fn units() -> Result<Vec<Unit>, Error> {
+    let apps = apps()
+        .into_iter()
+        .map(app_unit)
+        .collect::<Result<Vec<_>, _>>()?;
     let session = Unit::Session {
         name: UNITS.to_owned(),
         description: "The atomos Desktop's session".to_owned(),
-        wants: apps.clone().map(|app| app.file()).collect(),
+        wants: apps.iter().map(Unit::file).collect(),
     };
-    std::iter::once(session).chain(apps).collect()
+    Ok(std::iter::once(session).chain(apps).collect())
+}
+
+/// The unit of the app `app`, with its profile (Q-591): the app's one
+/// description in the build, from which its unit and its profile are
+/// written together (decision 0323) -- every section of the profile at the
+/// closed end until the block that owns it fills it: the bus's (roadmap
+/// M22.37), the confinement's (M22.3) and the network's (M22.157), each
+/// for this app here.
+///
+/// # Errors
+///
+/// [`Error::Unsupported`] where the app's identifier in the table of
+/// programs is no app's ID, which its unit, its name on the bus and its
+/// profile would all be named by.
+fn app_unit(app: &'static atomos_programs::Program) -> Result<Unit, Error> {
+    let id: AppId = match app.identifier.unwrap_or_default().parse() {
+        Ok(id) => id,
+        Err(why) => {
+            return Err(Error::Unsupported {
+                module: ID,
+                problem: format!(
+                    "{} is an app of the atomos Desktop whose identifier in the table of \
+                     programs names neither its unit nor its profile: {why}",
+                    app.name
+                ),
+            });
+        }
+    };
+    Ok(Unit::App {
+        profile: AppProfile::new(id),
+        description: format!("{}, an app of the atomos Desktop", app.name),
+        program: app.path.to_owned(),
+        restarted_after: RESTARTED_AFTER.to_owned(),
+    })
 }
 
 /// The waits before each start of a part of the shell's that failed: the
@@ -1831,10 +1875,41 @@ mod tests {
     use atomos_program_manifest::{Kind, PersonsOwn, Restart, Slice, User};
 
     use super::{
-        SESSION, SHELL_RECOVERY, SOCKET, UNITS, environment, session_manager, shell_units, unit,
-        units,
+        SESSION, SHELL_RECOVERY, SOCKET, UNITS, app_unit, environment, session_manager,
+        shell_units, unit, units,
     };
     use crate::systemd::person::Unit;
+
+    /// Verifies: REQ-PERM-269. Technique: partition. Oracle: specification.
+    ///
+    /// An app is described with its profile, its ID the table's identifier
+    /// -- the unit's name, the bus name and the profile's `app` one ID --
+    /// and an app whose identifier is no app's ID is refused before
+    /// anything of it is written, naming the app and what an ID is.
+    #[test]
+    fn an_app_is_described_with_its_profile_and_refused_without_an_app_s_id() {
+        static UNNAMED: atomos_programs::Program = atomos_programs::Program {
+            identifier: Some("Clocks"),
+            ..atomos_programs::CLOCKS
+        };
+        let Ok(Unit::App { profile, .. }) = app_unit(&atomos_programs::CLOCKS) else {
+            panic!("the Clocks' unit");
+        };
+        assert_eq!(profile.app.as_str(), "de.ts13.atomos.Clocks");
+        assert_eq!(
+            profile,
+            atomos_app_profile::AppProfile::new(profile.app.clone())
+        );
+        let refusal = app_unit(&UNNAMED).expect_err("no app's ID");
+        assert_eq!(
+            refusal.to_string(),
+            "desktop: atomos-clocks is an app of the atomos \
+             Desktop whose identifier in the table of programs names neither its unit nor its \
+             profile: \"Clocks\" is no app's ID: two or more elements of ASCII letters, digits, \
+             `_` and `-`, separated by `.`, none empty and none beginning with a digit, and every \
+             name of its unit 255 bytes at most"
+        );
+    }
 
     #[test]
     fn the_session_s_unit_starts_the_compositor_itself_told_the_person_s_bus() {
@@ -1941,7 +2016,7 @@ mod tests {
 
     #[test]
     fn the_session_s_target_starts_every_app_once_the_compositor_serves() {
-        let units = units();
+        let units = units().expect("every app's ID");
         let [session, apps @ ..] = units.as_slice() else {
             panic!("{units:?}");
         };

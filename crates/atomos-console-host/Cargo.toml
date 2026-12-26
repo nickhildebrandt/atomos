@@ -23,6 +23,9 @@ identifier = "de.ts13.atomos.ConsoleHost"
 role = "service"
 
 [dependencies]
+# The name of the Console's own unit by systemd's convention for an app,
+# which a caller is held to (decision 0239).
+atomos-app-id = { workspace = true }
 # What the processes of a shell's unit give its terminal: rights, another
 # machine, a container -- the rules the Console's model ports.
 atomos-console-model = { workspace = true }

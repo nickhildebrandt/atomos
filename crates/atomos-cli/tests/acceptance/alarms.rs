@@ -343,7 +343,7 @@ pub(crate) fn asked_for(line: &str) -> f64 {
 /// The Clocks app's unit of the person's service manager, which the
 /// session starts with every other app of the kit.
 fn clocks() -> String {
-    atomos_peer::unit::app_unit(atomos_config::schema::desktop::CLOCKS)
+    atomos_app_id::app_unit(atomos_config::schema::desktop::CLOCKS)
 }
 
 /// The unit of the person's service manager that watches her session bus

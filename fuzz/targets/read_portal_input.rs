@@ -20,7 +20,7 @@
 //!   the apps' slice its app or refused, never the host, but a terminal's
 //!   shell, an app the one its unit's name names, an app granted the app
 //!   asked and only in its own unit (`Placement::granted`); and the rest
-//!   as a unit's name, through `atomos_peer::unit::app_named`: an app read
+//!   as a unit's name, through `atomos_app_id::app_named`: an app read
 //!   is named by a unit's name beginning `app-`, and an app's ID read is
 //!   read back from the unit the image would name for it;
 //! - `5`: the rest as a D-Bus message, through `call::read`: every
@@ -155,7 +155,7 @@ fn group(rest: &[u8]) {
         // An app read is the app its unit's name names.
         if let Ok(Some(app)) = placement.app() {
             assert_eq!(
-                unit::app_named(&placement.unit).as_deref(),
+                atomos_app_id::app_named(&placement.unit).as_deref(),
                 Some(app.as_str()),
                 "an app its unit's name does not name"
             );
@@ -171,7 +171,7 @@ fn group(rest: &[u8]) {
                 );
                 assert_eq!(
                     placement.unit,
-                    unit::app_unit(own.app().as_str()),
+                    atomos_app_id::app_unit(own.app().as_str()),
                     "an app granted in a unit not its own"
                 );
             }
@@ -205,11 +205,11 @@ fn unit_name(rest: &[u8]) {
     let Ok(text) = std::str::from_utf8(rest) else {
         return;
     };
-    if let Some(app) = unit::app_named(text) {
+    if let Some(app) = atomos_app_id::app_named(text) {
         assert!(text.starts_with("app-"), "an app read from no app's unit");
-        if let Ok(id) = app.parse::<unit::AppId>() {
+        if let Ok(id) = app.parse::<atomos_app_id::AppId>() {
             assert_eq!(
-                unit::app_named(&unit::app_unit(id.as_str())).as_deref(),
+                atomos_app_id::app_named(&atomos_app_id::app_unit(id.as_str())).as_deref(),
                 Some(id.as_str()),
                 "an app's own unit read as another"
             );

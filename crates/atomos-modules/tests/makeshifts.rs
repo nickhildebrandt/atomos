@@ -265,7 +265,9 @@ fn the_unit_builder_writes_no_makeshift_the_list_does_not_admit_in_the_unit() {
 fn a_person_s_unit_starts_a_program_by_its_path_and_no_interpreter() {
     use atomos_modules::systemd::person::{Unit, install};
     let app = |program: &str| Unit::App {
-        identifier: "de.ts13.atomos.Test".to_owned(),
+        profile: atomos_app_profile::AppProfile::new(
+            "de.ts13.atomos.Test".parse().expect("an app's ID"),
+        ),
         description: "A test".to_owned(),
         program: program.to_owned(),
         restarted_after: "2s".to_owned(),

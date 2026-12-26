@@ -835,7 +835,7 @@ fn a_caller_in_an_app_s_unit_is_that_app_and_trashes_only_what_it_may_write() {
     let home = directory();
     let mut places = places(home.path());
     // The unit the image names an app's by, as the image writes it.
-    let app = atomos_peer::unit::app_unit("org.x");
+    let app = atomos_app_id::app_unit("org.x");
     places.processes = running_in(home.path(), &format!("app.slice/{app}"));
     let portal = serving(&bus, places);
     let mut client = bus.connect();

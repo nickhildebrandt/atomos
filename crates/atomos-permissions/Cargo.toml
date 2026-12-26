@@ -12,6 +12,9 @@ description = "The one permission model of atomos (decision 0274): which app, se
 domain = "foundation"
 
 [dependencies]
+# An app's ID and the app a unit's name names, by systemd's convention
+# (decision 0239): the grammar a grant's app is held to.
+atomos-app-id = { workspace = true }
 # The one reader of an app's and a terminal's unit (decision 0227): a unit
 # of the person's own is never one it reads as theirs.
 atomos-peer = { workspace = true }

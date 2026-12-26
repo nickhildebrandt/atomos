@@ -248,6 +248,9 @@ ureq = { workspace = true }
 # The object path an app's name makes, which the QEMU desktop test asks
 # Files at as a launcher does (decision 0239).
 atomos-activation = { workspace = true }
+# An app's unit's name and ID by systemd's convention, which the desktop's
+# acceptance asks the person's manager for an app by (decision 0239).
+atomos-app-id = { workspace = true }
 # The client a machine's Bluetooth is driven by in its acceptance test, over
 # the machine's own system bus (decision 0226).
 atomos-bluetooth = { workspace = true }

@@ -1381,10 +1381,15 @@ test laptop, the owner's answer to DQ-8 of 2026-12-18.)*
 - **R22.13** [A] (DQ-5 (Q-616, the research's recommendation, in the coordinator's disposition of 2026-12-20)) Every app with user data autosaves a
   draft ≤ 2 s after the last edit and restores it without a dialog
   (ST-11).
-- **R22.14** [A] Every app ships `sandbox.toml` beside its manifest; every
-  declared right is exercised by a test; no network unless declared with a
-  reason; user files only through the document portal or the file chooser
-  (SE-13, SE-6).
+- **R22.14** [A] Every app ships its app profile, written by the build
+  from the app's one description; every declared right is exercised by a
+  test; no network unless declared with a reason; user files only through
+  the document portal or the file chooser (SE-13, SE-6). *Amended
+  2026-12-26* (block appprofile; Q-591, decision 0323): the profile is
+  [the app profile](app-profile.md) -- `/usr/share/atomos/app-profiles/<app
+  ID>.yaml`, the format `atomos-app-profile` read by its one reader -- in
+  place of a `sandbox.toml` beside the app's manifest, which was a name, no
+  format; its rights each carry a `Reason`.
 - **R22.15** [A] An app's seccomp allow-list is regenerated from its QEMU
   trace; a new system call fails the build until the profile changes
   (SE-7).

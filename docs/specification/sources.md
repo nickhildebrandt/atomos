@@ -100,7 +100,7 @@ entered by the block that adds it.
 | [0079](../decisions/0079-a-guest-s-vault-key-in-two-halves.md) | - | superseded by Q-424, in its own amendment of 2026-12-20 | REQ-VAULT-101, REQ-VAULT-102; owed: VM, CLUSTER |
 | [0080](../decisions/0080-physical-access-and-the-pin.md) | amended 2026-12-20 | in force in part; superseded in part by Q-585 | REQ-BOOT-129, REQ-LOGIN-136, REQ-UPDATE-50, REQ-UPDATE-51, REQ-VAULT-92, REQ-VAULT-93, REQ-VAULT-94, REQ-VAULT-96; owed: CONFIG |
 | [0081](../decisions/0081-the-site-switch-by-majority.md) | - | in force | REQ-VAULT-209; owed: BACKUP, CLUSTER |
-| [0082](../decisions/0082-no-compatibility-before-1-0.md) | - | in force | REQ-SERVICES-12, REQ-SIGN-88, REQ-SIGN-116, REQ-SIGN-123, REQ-SIGN-124, REQ-SIGN-125, REQ-SIGN-143, REQ-TESTIMAGE-10, REQ-VAULT-36, REQ-VAULT-168, REQ-VAULT-174, REQ-VAULT-175, REQ-VAULT-176, REQ-VAULT-179, REQ-VAULT-182, REQ-VAULT-193, REQ-VAULT-200, REQ-VAULT-208, REQ-VAULT-209, REQ-VAULT-247, REQ-VAULT-272; owed: CONFIG |
+| [0082](../decisions/0082-no-compatibility-before-1-0.md) | - | in force | REQ-SERVICES-12, REQ-SIGN-88, REQ-SIGN-116, REQ-SIGN-123, REQ-SIGN-124, REQ-SIGN-125, REQ-SIGN-143, REQ-TESTIMAGE-10, REQ-VAULT-36, REQ-VAULT-168, REQ-VAULT-174, REQ-VAULT-175, REQ-VAULT-176, REQ-VAULT-179, REQ-VAULT-182, REQ-VAULT-193, REQ-VAULT-200, REQ-VAULT-208, REQ-VAULT-209, REQ-VAULT-247, REQ-VAULT-272, REQ-PERM-271; owed: CONFIG |
 | [0083](../decisions/0083-the-incident-assistant.md) | - | in force | REQ-FIREWALL-172, REQ-FIREWALL-173, REQ-VAULT-154, REQ-VAULT-189; owed: OBSERVE, FLEET |
 | [0084](../decisions/0084-the-continuity-model.md) | amended by [0154](../decisions/0154-one-taxonomy-of-findings.md) | in force in part; superseded in part by [0127](../decisions/0127-volumes-replicated-by-atomos.md) | owed: CLUSTER, BACKUP, CONFIG |
 | [0085](../decisions/0085-atomos-as-a-switch.md) | amended 2026-12-20 | in force | REQ-FIREWALL-150, REQ-FIREWALL-151, REQ-NET-11; owed: NET, IDENTITY |
@@ -141,7 +141,7 @@ entered by the block that adds it.
 | [0121](../decisions/0121-the-network-manager-speaks-route-netlink-itself.md) | - | in force | REQ-NETLINK-2, REQ-NETLINK-4, REQ-NETLINK-6; owed: NET |
 | [0122](../decisions/0122-the-journal-shipped-by-atomos-node.md) | - | in force | owed: OBSERVE, IDENTITY |
 | [0125](../decisions/0125-atomos-syscall.md) | amended by [0205](../decisions/0205-the-central-search-s-names-index.md) | in force | REQ-BOOT-148, REQ-BOOT-152, REQ-CI-1, REQ-CI-2, REQ-CI-3, REQ-CI-4, REQ-CI-523, REQ-CI-524, REQ-CI-525, REQ-CI-542, REQ-CI-571, REQ-FIREWALL-99, REQ-FIREWALL-100, REQ-FIREWALL-103, REQ-FIREWALL-104, REQ-FIREWALL-105, REQ-FIREWALL-106, REQ-FIREWALL-107, REQ-FIREWALL-108, REQ-FIREWALL-109, REQ-FIREWALL-110, REQ-FIREWALL-111, REQ-FIREWALL-112, REQ-FIREWALL-113, REQ-FIREWALL-114, REQ-FIREWALL-115, REQ-FIREWALL-116, REQ-FIREWALL-117, REQ-FIREWALL-118, REQ-FIREWALL-119, REQ-FIREWALL-120, REQ-FIREWALL-122, REQ-SYSCALL-1, REQ-VAULT-51, REQ-VAULT-52, REQ-VAULT-53, REQ-VAULT-54, REQ-VAULT-55, REQ-VAULT-56, REQ-VAULT-58, REQ-VAULT-59, REQ-VAULT-60, REQ-VAULT-61, REQ-VAULT-62, REQ-VAULT-63, REQ-VAULT-64, REQ-VAULT-67, REQ-VAULT-68, REQ-VAULT-69, REQ-VAULT-70, REQ-VAULT-72, REQ-VAULT-73; owed: SYSCALL |
-| [0126](../decisions/0126-atomos-yaml.md) | - | in force | REQ-BOOT-20, REQ-BOOT-21, REQ-BOOT-22, REQ-CI-31; owed: CONFIG |
+| [0126](../decisions/0126-atomos-yaml.md) | - | in force | REQ-BOOT-20, REQ-BOOT-21, REQ-BOOT-22, REQ-CI-31, REQ-PERM-273; owed: CONFIG |
 | [0127](../decisions/0127-volumes-replicated-by-atomos.md) | - | in force | REQ-REPLICATION-1, REQ-REPLICATION-2, REQ-REPLICATION-3, REQ-REPLICATION-4, REQ-REPLICATION-5, REQ-REPLICATION-6, REQ-REPLICATION-7, REQ-REPLICATION-8, REQ-REPLICATION-9, REQ-SIMULATION-5; owed: CLUSTER, STORAGE |
 | [0128](../decisions/0128-a-router-pair-shares-its-leases-through-kea.md) | amended 2026-12-20 | in force | REQ-FIREWALL-37, REQ-VAULT-84, REQ-VAULT-148, REQ-VAULT-150, REQ-VAULT-151; owed: NET, CLUSTER |
 | [0131](../decisions/0131-multiprecision-adopted-from-rug.md) | - | in force | REQ-NUM-1, REQ-NUM-2, REQ-NUM-3, REQ-NUM-4, REQ-NUM-5, REQ-NUM-6, REQ-NUM-7; owed: DESKTOP, DEP |
@@ -763,7 +763,7 @@ entered by the block that adds it.
 | Q-527 | amended by Q-622 | in force | REQ-FIREWALL-37, REQ-FIREWALL-85, REQ-VAULT-150 |
 | Q-528 | - | in force | owed: DESKTOP, CONFIG |
 | Q-534 | - | in force | REQ-SIGN-62, REQ-SIGN-63, REQ-SIGN-80 |
-| Q-535 | - | in force | none: an open question, the interim keeps the formats as they are |
+| Q-535 | - | in force | REQ-PERM-271 |
 | Q-536 | - | in force | REQ-CI-548; owed: TEST, BUILD |
 | Q-537 | - | in force | none: carried by 0135 |
 | Q-539 | - | in force | none: carried by 0137 |
@@ -801,7 +801,7 @@ entered by the block that adds it.
 | Q-588 | amended 2026-12-20 | in force | owed: NET |
 | Q-589 | - | in force | owed: DESKTOP |
 | Q-590 | amended by Q-629 | in force | REQ-PERM-112, REQ-PERM-116; owed: BUS |
-| Q-591 | - | in force | REQ-PERM-88, REQ-PERM-115; owed: SEC, DESKTOP |
+| Q-591 | - | in force | REQ-PERM-88, REQ-PERM-115, REQ-PERM-269, REQ-PERM-270, REQ-PERM-271, REQ-PERM-272, REQ-PERM-273; owed: SEC, DESKTOP |
 | Q-592 | - | in force | REQ-PERM-84, REQ-PERM-88, REQ-PERM-89, REQ-PERM-90, REQ-PERM-91, REQ-PERM-176; owed: DESKTOP |
 | Q-593 | - | in force | REQ-PERM-96; owed: DESKTOP, PERIPHERAL |
 | Q-594 | amended 2026-12-20 | in force | REQ-PERIPHERAL-2; owed: PERIPHERAL, DESKTOP |

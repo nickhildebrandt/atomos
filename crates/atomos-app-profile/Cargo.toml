@@ -1,0 +1,42 @@
+[package]
+name = "atomos-app-profile"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The one app profile (Q-591): an app's ID and its rights on the bus, in its confinement and on the network, three typed sections each one block fills and every right with its reason, one format laid read-only at its app's place and the one reader of it, which the build, the sandbox, the bus's launcher and the firewall share"
+
+[package.metadata.atomos]
+domain = "foundation"
+
+[dependencies]
+# The ID every service tells an app by -- its desktop file ID, its name on
+# the bus, its unit's -- which a profile holds and is read for (decision
+# 0239): a leaf on nothing.
+atomos-app-id = { workspace = true }
+# The one YAML reader (decision 0126): the profile read into its types,
+# every refusal at its line and column.
+atomos-yaml = { workspace = true }
+# The interface the profile's types are read through, atomos-yaml's.
+serde = { features = ["derive"], workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# A refusal said whole, as a program reports it (§5d rule 39).
+atomos-error = { workspace = true }
+# The property tests' one configuration, which keeps their failing cases
+# beside them (§5d rule 51), and the one reading of ATOMOS_BLESS (§5d rule
+# 32).
+atomos-testkit = { workspace = true }
+# Every profile written and read back, and its equivalent spellings read
+# alike (§7: every parser boundary); the afl target is
+# fuzz/targets/read_app_profile.rs.
+proptest = { workspace = true }
+# An image's root of its own for each test of how a profile is had from
+# it, the missing one among them.
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

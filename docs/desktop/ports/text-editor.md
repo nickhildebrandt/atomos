@@ -708,8 +708,9 @@ port's:
 - **R22.13** (`[pending DQ-5]`): see section 4.
 - **R16.1**: start-up and memory are measured against Debian's
   `gnome-text-editor` 48.3, which neither build VM has installed yet.
-- **R22.14, R22.15**: no `sandbox.toml` and no seccomp list, as for the
-  Calculator: the sandbox helper and its profile format do not exist yet.
+- **R22.14, R22.15**: its app profile is laid with every section at the
+  closed end ([the app profile](../app-profile.md)); no right in it and no
+  seccomp list until the sandbox (M22.3), as for the Calculator.
 
 ## 11. Improvement list
 

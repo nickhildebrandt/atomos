@@ -96,7 +96,7 @@ the process behind the pidfd is still there
   template's prefix, escaped). *Amended by decision 0239 (2026-12-22):*
   an app runs in its one unit, `app-<id>.service` directly in
   `app.slice`, `<id>` its desktop file ID without `.desktop`, a D-Bus
-  well-known name (`atomos_peer::unit::AppId`); that unit is the
+  well-known name (`atomos_app_id::AppId`); that unit is the
   confined app `<id>`, and an app's unit in a slice of its own is refused
   below. The form alone is read: a unit of the person's own named so is
   the app it names, which restricts and grants nothing. *Amended
@@ -380,7 +380,7 @@ below refuses: no unit of atomos's is placed so (the image's units say
 (D-20261223-0822 and the brief 12-appunits, row claimed, not yet
 written).
 
-- **One writer.** `atomos_peer::unit::app_unit` names an app's own unit,
+- **One writer.** `atomos_app_id::app_unit` names an app's own unit,
   `app-<AppID>.service` -- no launcher, no instance: the image's unit per
   app is single and not transient, for which the convention leaves the
   `<RANDOM>` out. The desktop module's units and the session bus's files
@@ -392,7 +392,7 @@ written).
   person's root-owned slice; D-20261223-0822 and the brief 12-appunits,
   row claimed, not yet written) is the convention's instance
   `app-<AppID>@<uid>.service`, the instance the person's user ID, named by
-  `atomos_peer::unit::app_unit_for`, which 12-appunits only calls; an app's
+  `atomos_app_id::app_unit_for`, which 12-appunits only calls; an app's
   ID is short enough that this name, of the longest user ID, is a unit's
   name too (`AppId`), and `app_named` reads it back to the app. The
   former template `app-atomos-<id>@<n>.service` carried a launcher
@@ -401,13 +401,13 @@ written).
   launcher's -- is told by what a name cannot say: the unit's file under
   `/usr` and its transience (decision 0216, R22.35) and the slice it runs
   in.
-- **One reader.** `atomos_peer::unit::app_named` reads a unit's name back
+- **One reader.** `atomos_app_id::app_named` reads a unit's name back
   to the AppID it names, exactly as systemd v263's `unit_name_to_app_id`
   does, every name it takes and refuses alike; its tests hold it to
   systemd's own cases of that function. `Placement::app` reads a process
   of the apps' slice through it: a unit it reads as an app's, directly in
   `app.slice`, whose AppID is a D-Bus well-known name
-  (`atomos_peer::unit::AppId`, decision 0239), is that app -- the image's
+  (`atomos_app_id::AppId`, decision 0239), is that app -- the image's
   own unit, an instance, a launcher's unit or a scope of the app's, such
   as the scope `app-org.chromium.Chromium-<pid>.scope` Chromium moves
   itself into where a person's service manager answers on the bus.

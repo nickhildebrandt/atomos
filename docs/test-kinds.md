@@ -240,3 +240,5 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-cbor | yes | yes | yes | yes |
 | atomos-security-documents | yes | yes | yes | yes |
 | atomos-recovery | yes | yes | yes | yes |
+| atomos-app-id | yes | no -- one library with no program and no file it reads: its unit tests are its whole surface | yes | yes |
+| atomos-app-profile | yes | yes | yes | yes |

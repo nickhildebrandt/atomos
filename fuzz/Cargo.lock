@@ -117,6 +117,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-app-id"
+version = "0.1.0"
+dependencies = [
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-app-profile"
+version = "0.1.0"
+dependencies = [
+ "atomos-app-id",
+ "atomos-yaml",
+ "serde",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-archive"
 version = "0.1.0"
 dependencies = [
@@ -457,6 +474,7 @@ dependencies = [
 name = "atomos-console-host"
 version = "0.1.0"
 dependencies = [
+ "atomos-app-id",
  "atomos-console-model",
  "atomos-dbus",
  "atomos-error",
@@ -757,6 +775,8 @@ dependencies = [
  "afl",
  "atomos-access",
  "atomos-accounts",
+ "atomos-app-id",
+ "atomos-app-profile",
  "atomos-archive",
  "atomos-archive-manager-model",
  "atomos-archive-reader",
@@ -1477,6 +1497,7 @@ name = "atomos-peer"
 version = "0.1.0"
 dependencies = [
  "atomos-accounts",
+ "atomos-app-id",
  "atomos-syscall",
  "atomos-syscall-process",
  "thiserror",
@@ -1486,6 +1507,7 @@ dependencies = [
 name = "atomos-permissions"
 version = "0.1.0"
 dependencies = [
+ "atomos-app-id",
  "atomos-peer",
  "atomos-systemd-client",
  "hex",

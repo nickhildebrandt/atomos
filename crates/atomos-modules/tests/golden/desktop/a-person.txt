@@ -1139,6 +1139,66 @@ text/html=chromium.desktop
 application/xhtml+xml=chromium.desktop
 x-scheme-handler/http=chromium.desktop
 x-scheme-handler/https=chromium.desktop
+== /usr/share/atomos/app-profiles/de.ts13.atomos.ArchiveManager.yaml  file, 0644, 0:0
+# atomos-app-profile
+app: de.ts13.atomos.ArchiveManager
+bus: {}
+confinement: {}
+network: {}
+== /usr/share/atomos/app-profiles/de.ts13.atomos.Calculator.yaml  file, 0644, 0:0
+# atomos-app-profile
+app: de.ts13.atomos.Calculator
+bus: {}
+confinement: {}
+network: {}
+== /usr/share/atomos/app-profiles/de.ts13.atomos.Camera.yaml  file, 0644, 0:0
+# atomos-app-profile
+app: de.ts13.atomos.Camera
+bus: {}
+confinement: {}
+network: {}
+== /usr/share/atomos/app-profiles/de.ts13.atomos.Clocks.yaml  file, 0644, 0:0
+# atomos-app-profile
+app: de.ts13.atomos.Clocks
+bus: {}
+confinement: {}
+network: {}
+== /usr/share/atomos/app-profiles/de.ts13.atomos.Console.yaml  file, 0644, 0:0
+# atomos-app-profile
+app: de.ts13.atomos.Console
+bus: {}
+confinement: {}
+network: {}
+== /usr/share/atomos/app-profiles/de.ts13.atomos.Files.yaml  file, 0644, 0:0
+# atomos-app-profile
+app: de.ts13.atomos.Files
+bus: {}
+confinement: {}
+network: {}
+== /usr/share/atomos/app-profiles/de.ts13.atomos.SoundRecorder.yaml  file, 0644, 0:0
+# atomos-app-profile
+app: de.ts13.atomos.SoundRecorder
+bus: {}
+confinement: {}
+network: {}
+== /usr/share/atomos/app-profiles/de.ts13.atomos.SystemMonitor.yaml  file, 0644, 0:0
+# atomos-app-profile
+app: de.ts13.atomos.SystemMonitor
+bus: {}
+confinement: {}
+network: {}
+== /usr/share/atomos/app-profiles/de.ts13.atomos.SystemSettings.yaml  file, 0644, 0:0
+# atomos-app-profile
+app: de.ts13.atomos.SystemSettings
+bus: {}
+confinement: {}
+network: {}
+== /usr/share/atomos/app-profiles/de.ts13.atomos.TextEditor.yaml  file, 0644, 0:0
+# atomos-app-profile
+app: de.ts13.atomos.TextEditor
+bus: {}
+confinement: {}
+network: {}
 == /usr/share/dbus-1/services/de.ts13.atomos.ArchiveManager.service  file, 0644, 0:0
 # Written by atomos: atomos-archive-manager started for its name on the session bus, by its unit (desktop).
 # Changes here are replaced on the next build; change the configuration instead.

@@ -589,7 +589,7 @@ set.
 | R16.1 budgets | held (measurement 0104, against Debian's GNOME Clocks 48): the start equal within the runs' spread, the memory smaller in every run, with both renderers |
 | R22.9 budgets | exceeded on this machine with the default renderer (545.8 ms, 151.5 MiB), as by upstream (545.5 ms, 161.0 MiB); inside with Cairo (110.3 ms, 39.1 MiB); the verdict waits for reference hardware (DQ-8) |
 | R20.3, R22.12 fluidity | no fluidity harness exists yet (DQ-7); the reference interactions will be the stopwatch running and scrolling the world clocks |
-| R22.14, R22.15 sandbox | no `sandbox.toml` and no seccomp list: the sandbox helper and its profile format do not exist yet |
+| R22.14, R22.15 sandbox | its app profile is laid with every section at the closed end ([the app profile](../app-profile.md)); no right in it and no seccomp list until the sandbox (M22.3) |
 | R22.18 media | the sound chooser's preview plays through `GtkMediaFile`, GTK's GStreamer backend, as upstream; the alarms' and timers' bell is the alarm service's, a GStreamer pipeline of its own; the playback stack is `[pending DQ-2]` |
 
 ## 12. Interaction review

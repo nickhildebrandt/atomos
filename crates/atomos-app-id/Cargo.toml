@@ -1,0 +1,29 @@
+[package]
+name = "atomos-app-id"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "An app's ID (decision 0239): the one type every service tells an app by -- its desktop file ID, its name on the bus, its unit's and its profile's -- and the names of its unit by systemd's convention, written and read back; a leaf on nothing of this project"
+
+[package.metadata.atomos]
+domain = "foundation"
+
+[dependencies]
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# An error said with every cause under it (§5d rule 39), as a property
+# says what it refused.
+atomos-error = { workspace = true }
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
+# Every app's ID read back from the names of its unit, and every form of
+# the convention read as its app (§7: every parser boundary).
+proptest = { workspace = true }
+
+[lints]
+workspace = true

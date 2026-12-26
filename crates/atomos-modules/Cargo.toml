@@ -80,6 +80,13 @@ required-features = ["network"]
 # The lines of an image's /etc/passwd and /etc/group, read by the one
 # reader of them (decision 0290).
 atomos-accounts = { workspace = true }
+# An app's ID and its unit's name by systemd's convention, which an app's
+# unit, its bus name and its profile are written by (decision 0239).
+atomos-app-id = { workspace = true }
+# Each app's profile (Q-591), written with its unit from the app's one
+# description, by the one format the sandbox, the bus's launcher and the
+# firewall read.
+atomos-app-profile = { workspace = true }
 # The two tars of a package atomos builds itself, written as ustar
 # (decision 0056) by atomos's own writer (decision 0135).
 atomos-archive = { workspace = true }
@@ -138,8 +145,9 @@ atomos-node = { workspace = true }
 # The slice of a person's session and the name of a part's unit, written
 # by the one function the compositor grants a shell's role by (decision
 # D-20261223-0720-3).
-# An app's unit's name, written by the one function every service that
-# tells an app by its unit reads it back with (decisions 0227 and 0239).
+# And the placement of a process in the apps' slice, which the image's
+# test reads each app's unit back by, as every service that tells an app
+# by its unit reads it (decision 0227).
 atomos-peer = { workspace = true }
 # One manifest per program (decision 0323): the vocabulary a unit is
 # described in, the baseline and the compiler of its walls, which the unit

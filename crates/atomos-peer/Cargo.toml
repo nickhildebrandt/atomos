@@ -15,6 +15,9 @@ domain = "foundation"
 # The lines of /etc/passwd, read by the one reader of the account
 # databases (decision 0290).
 atomos-accounts = { workspace = true }
+# An app's ID and its unit's names by systemd's convention, which a unit a
+# process runs in is read as an app's by (decision 0239).
+atomos-app-id = { workspace = true }
 # The kernel: a socket's peer as a pidfd, and whether its process is still
 # there (decision 0125).
 atomos-syscall = { workspace = true }

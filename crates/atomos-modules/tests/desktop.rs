@@ -332,8 +332,9 @@ fn a_desktop_session_opens_at_boot_for_its_person_with_the_compositor_under_the_
 /// and each app of the kit has its one.
 #[test]
 fn every_app_s_unit_the_image_lays_is_read_back_as_its_app_and_none_as_another() {
+    use atomos_app_id::app_named;
     use atomos_config::expectations::PERSON_UNITS;
-    use atomos_peer::unit::{APP_SLICE, Placement, app_named};
+    use atomos_peer::unit::{APP_SLICE, Placement};
 
     let image = build(&desktop(""), &Recording::default());
     let own = format!("{}/", PERSON_UNITS.trim_start_matches('/'));
@@ -365,6 +366,78 @@ fn every_app_s_unit_the_image_lays_is_read_back_as_its_app_and_none_as_another()
         .collect();
     kit.sort();
     assert_eq!(apps, kit);
+}
+
+/// The apps the desktop image carries with a desktop entry and no profile
+/// yet, each with the block that brings its profile: Chromium, Debian's
+/// package, whose table ID is no app's ID (block 06-browserconfine).
+const WITHOUT_A_PROFILE_YET: [(&str, &str); 1] = [("chromium", "06-browserconfine")];
+
+/// Verifies: REQ-PERM-269, R22.14. Technique: scenario. Oracle: specification.
+///
+/// The desktop image's claim of the apps' profiles (Q-591): every app the
+/// image carries with a desktop entry -- each app of atomos's own the
+/// Desktop root takes, whose entry the build lays from the table, and the
+/// browser, Chromium, whose entry its package lays and the image opens web
+/// pages in -- has exactly one profile, at its place, root's and read-only
+/// to everybody else, which the one reader reads for that app, but for the
+/// apps named as without one yet ([`WITHOUT_A_PROFILE_YET`]), which have
+/// none; and the profiles' directory holds no other file.
+#[test]
+fn every_app_the_desktop_image_carries_has_exactly_one_profile_but_those_named_without_one_yet() {
+    use atomos_app_id::AppId;
+    use atomos_modulekit::rootfs::Owner;
+
+    let image = build(&desktop(""), &Recording::default());
+    let directory = format!("{}/", atomos_app_profile::DIRECTORY.trim_start_matches('/'));
+    let mut laid: Vec<String> = image
+        .entries()
+        .keys()
+        .filter_map(|key| key.strip_prefix(&directory).map(str::to_owned))
+        .collect();
+    laid.sort();
+    let browser = atomos_config::schema::desktop::BROWSER
+        .strip_suffix(".desktop")
+        .expect("a desktop file ID");
+    assert!(
+        text(&image, "/usr/share/applications/mimeapps.list")
+            .contains(atomos_config::schema::desktop::BROWSER),
+        "the image opens web pages in the browser it carries"
+    );
+    let mut carried: Vec<&str> = atomos_programs::desktop()
+        .into_iter()
+        .filter(|program| program.role == atomos_programs::Role::App && program.entry().is_some())
+        .map(|app| app.identifier.expect("an app's identifier"))
+        .collect();
+    carried.push(browser);
+    let mut entered: Vec<String> = Vec::new();
+    for app in carried {
+        if let Some((_, block)) = WITHOUT_A_PROFILE_YET
+            .iter()
+            .find(|(without, _)| *without == app)
+        {
+            assert!(
+                !laid.iter().any(|file| file.starts_with(&format!("{app}."))),
+                "{app} has a profile, and {block} is named as bringing it"
+            );
+            continue;
+        }
+        let id: AppId = app.parse().expect("an app's ID");
+        let place = atomos_app_profile::place(&id);
+        let entry = image.entries().get(&place[1..]).expect(&place);
+        assert_eq!((entry.mode, entry.owner), (0o644, Owner::ROOT), "{place}");
+        let profile =
+            atomos_app_profile::read(&text(&image, &place), &id).expect("the app's own profile");
+        assert_eq!(profile, atomos_app_profile::AppProfile::new(id.clone()));
+        entered.push(format!("{id}.yaml"));
+    }
+    entered.sort();
+    assert_ne!(
+        entered,
+        Vec::<String>::new(),
+        "no app with an entry, so nothing claimed"
+    );
+    assert_eq!(laid, entered);
 }
 
 #[test]
