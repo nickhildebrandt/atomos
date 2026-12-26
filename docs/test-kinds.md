@@ -279,6 +279,8 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-pki | yes | yes | yes | yes |
 | atomos-kms | yes | yes | yes | yes |
 | atomos-protobuf | yes | no -- a leaf of functions with no input or output: its unit tests read and write every wire type, error and bound within the crate, and the KMS plugin and the OTLP agent test it through their messages | yes | yes |
+| atomos-radius | yes | yes | yes | yes |
+| atomos-radiusd | yes | yes | no -- every packet and stream it reads is atomos-radius's to read, held by that crate's property tests | no -- no target under fuzz/targets/ names its library; they fuzz atomos-radius, its one reader of packets and of the stream |
 | atomos-security-documents | yes | yes | yes | yes |
 | atomos-recovery | yes | yes | yes | yes |
 | atomos-user-database | yes | yes | yes | yes |

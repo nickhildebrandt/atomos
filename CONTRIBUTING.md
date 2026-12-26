@@ -1602,7 +1602,14 @@ leaf of its own, `atomos-protobuf`, before a second reader of it was
 written, and made the KMS v2 plugin of etcd's encryption at rest a crate
 of its own, `atomos-kms`, so that the keyring stays a process that answers
 a local socket with no HTTP/2 stack (the cluster-secrets research, section
-4.4).
+4.4);
+and [decision 0390](docs/decisions/0390-radius-eap-tls-alone-over-radius-tls-1-3-with-radius-1-1.md),
+which made RADIUS's packets one pure leaf, `atomos-radius`, read and
+written once and fuzzed, and atomos's RADIUS server a program of its own,
+`atomos-radiusd` -- to run unprivileged and with no capability, by a unit
+still owed (roadmap M18.16, part 2), reading what every authenticator of a
+site sends it -- so that no process that holds a key of the CA's or a
+machine's reads a RADIUS packet.
 That is the bar: a crate is added because a responsibility is genuinely new, not
 because something was convenient to put somewhere. `atomos-dyndns` is the
 example — it could have gone into `atomos-keyring`, and did not, so that the keyring
@@ -1872,6 +1879,8 @@ can test.
 | `atomos-program-manifest` | One manifest per program (decision 0323): identity -- one of atomos's own programs by its entry in their one table --, start and end, paths, devices, network and its address families, capabilities, system calls and the helpers that confine themselves, resources and credentials, the baseline, the facts a unit and its claims share, and the compiler that writes from it at build the unit's walls -- a leaf but for that table, nothing of it on the machine |
 | `atomos-recovery` | The one engine for every recovery code of atomos: its kinds as types, the one format -- 24 words of a list of 2,048 and three Reed-Solomon check words over GF(2048) bound to a header -- the one reader, the derivation of a code's keys, the ceremony that makes one, and the words of every passphrase atomos proposes |
 | `atomos-intake` | The intake rule of the one upstream watch (roadmap M24.9): an upstream's version read and ordered, its cadence class, whether a release is taken now, held until a day, passed over or put to a person, and the dated work item it makes -- one pure function, for the CI's driver and the product alike |
+| `atomos-radius` | RADIUS as atomos speaks it inside TLS, read and written once (decision 0390): RADIUS/1.1's packets (RFC 9765) with RFC 2865's attributes, EAP carried in them (RFC 3579), Status-Server (RFC 5997) and Protocol-Error (RFC 7930), and a stream's packets told apart by their Length (RFC 6614), with no input or output of its own |
+| `atomos-radiusd` | The atomos RADIUS server (decision 0390): RADIUS/TLS on the stream sockets systemd hands it, TLS 1.3 alone with RADIUS/1.1 agreed, each authenticator admitted by the certificate the project's authority for authenticators issued it, every connection bounded, and each request answered or handed to the authentication it is built with |
 | `atomos-user-database` | systemd's user database, asked over Varlink through its multiplexer: a user's and a group's JSON record read and held to systemd's rules, by number, by name or all of them, each answer bounded -- the one way atomos's programs find an account |
 | `atomos-statistics` | The statistics every measurement atomos judges is said in: a sample of finite values, one definition of a quantile (Hyndman and Fan's eighth), the robust spread, the shift between two versions with its exact distribution-free interval, and a quantile's confidence sequence, valid at whatever sample a run stops; a leaf |
 | `atomos-system-clock` | The machine's clocks as the atomos Desktop watches them, on GLib without GTK: the wall clock's ticks and instants, the time since boot and its deadlines, and the zone, each a kernel timer or a file monitor rather than a poll, and a fixed clock a test moves (decision 0331) |
@@ -1902,8 +1911,8 @@ inherited from the workspace, each by the crate it is:
   `atomos-vault`, `atomos-keyring`, `atomos-secret-service`,
   `atomos-dyndns`, `atomos-login`, `atomos-node`, `atomos-forecasts`,
   `atomos-tpm`, `atomos-signer`, `atomos-device-signer`,
-  `atomos-device-plugin`, `atomos-exchange-rates`, `atomos-installer` and
-  `atomos-setup` depend on nothing from the build side.
+  `atomos-device-plugin`, `atomos-exchange-rates`, `atomos-installer`,
+  `atomos-setup` and `atomos-radiusd` depend on nothing from the build side.
   They run on the target
   system and must stay small and independently auditable.
 - `atomos-pools` depends on `atomos-init`, whose reader of a partition table
@@ -2586,6 +2595,23 @@ inherited from the workspace, each by the crate it is:
   framing of DNS over TCP and TLS reads and writes a stream its caller
   opened -- so that every crate that speaks DNS reads with one reader and
   inherits nothing through it.
+- `atomos-radius` depends on nothing of this project. It reads and writes
+  RADIUS's packets and finds where each ends in a stream, and does nothing
+  else -- no socket, no TLS, and no MD5: RADIUS/1.1 has none, and no
+  packet of RADIUS's older versions is read (decision 0390) -- so that the
+  server, and every program of atomos's that comes to speak RADIUS, reads
+  with one reader.
+- `atomos-radiusd` depends on `atomos-cryptography`, whose RADIUS/TLS
+  server makes every connection -- TLS 1.3, `radius/1.1` agreed and the
+  authenticator admitted in the handshake -- on `atomos-radius`, which
+  reads and writes the packets, on `atomos-secret`, the one reader of the
+  credentials its certificate and key come as, on `atomos-syscall`, whose
+  descriptors systemd handed it it takes, and `atomos-syscall-process`, the
+  error number they fail with, on `atomos-error`, which says an error
+  whole, on `atomos-journal` and on `atomos-version`, whose line it says
+  to `--version` (decision 0390). It is to run on the target, unprivileged
+  and with no capability, by a unit roadmap M18.16's second part owes;
+  until that unit is laid it is in no image. Nothing depends on it.
 - `atomos-cbor` depends on nothing of this project. It reads and writes
   CBOR and does nothing else -- no input or output, no cryptography: a
   signature over what it writes is its caller's (decision 0322) -- so
