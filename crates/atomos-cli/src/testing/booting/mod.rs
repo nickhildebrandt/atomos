@@ -164,17 +164,18 @@ pub(super) type Alongside<'a> = (
 );
 
 /// Of the machines started beside the image, in the order of their
-/// `names`, the first that is a member of `cluster` and not the `hub` that
-/// pulls the image's backups: the member a disturbance stops a while, kept
-/// apart from the hub's line, which is asked meanwhile (decision 0148).
+/// `names`, the first that is a member of `cluster` and none of the `hubs`
+/// that pull the image's backups: the member a disturbance stops a while,
+/// kept apart from the hubs' lines, which are asked meanwhile (decision
+/// 0148).
 pub(super) fn member_of<'n>(
     names: impl IntoIterator<Item = &'n str>,
     cluster: &[String],
-    hub: Option<&str>,
+    hubs: &[&str],
 ) -> Option<usize> {
     names
         .into_iter()
-        .position(|name| Some(name) != hub && cluster.iter().any(|member| member == name))
+        .position(|name| !hubs.contains(&name) && cluster.iter().any(|member| member == name))
 }
 
 /// The networks the machines `neighbours` run -- each a provider's in the
@@ -542,7 +543,10 @@ impl Boot<'_> {
             let alongside: Alongside<'_> = (&dialled, &conditions, member);
             waited(&image, prober.as_ref(), alongside, begun)
         };
-        let waited = self.pulled_meanwhile(neighbours, super::pulling::LINE, wait);
+        // Each hub among them -- the image, on its line to its daemon, or a
+        // neighbour -- pulls the machines beside it as the test goes on: its
+        // stop, halt or silence said with what the wait came to.
+        let waited = self.pulled_meanwhile(neighbours, image.lines.asked.as_ref(), wait);
         drop(besides);
         drop(own);
         // What each provider saw, beside what both machines said: why a
@@ -699,7 +703,8 @@ impl Boot<'_> {
         let reserved = self.reserved(|variable| std::env::var_os(variable))?;
         let mut running = Vec::with_capacity(self.neighbours.len());
         let mut started = Vec::with_capacity(self.neighbours.len());
-        for (neighbour, cards) in self.neighbours.iter().zip(&besides.cards) {
+        let pulls = self.pulls();
+        for (index, (neighbour, cards)) in self.neighbours.iter().zip(&besides.cards).enumerate() {
             let carried = &neighbour.carried;
             // As its own test boots it: made for a test, which trusts the
             // world the prober signs and certifies -- a router as it ships
@@ -748,8 +753,9 @@ impl Boot<'_> {
                 cards.clone(),
                 (vault, beside),
             );
-            // Its lines to the hub that pulls it, where the image is one.
-            machine.lines = pulling::lines(self.carried.hub.as_ref(), &neighbour.name);
+            // Its line to its daemon, where it is a hub that pulls the
+            // image, or the image pulls it.
+            machine.lines = pulling::lines(&pulls, index);
             running.push(
                 machine
                     .start(run, at)
@@ -972,7 +978,7 @@ fn machines<'a>(
         // while it ran ([`refusals`]), and the breaking run and a
         // disturbance ask it on its line as well.
         lines: qemu::Lines {
-            asked: true,
+            asked: Some(Arc::default()),
             timekeeping: None,
         },
         display: carried.display,
@@ -996,7 +1002,7 @@ fn machines<'a>(
             // breaks it.
             beside: qemu::Beside::default(),
             lines: qemu::Lines {
-                asked: true,
+                asked: Some(Arc::default()),
                 // The world's clock the image's, where no clock outside the
                 // image keeps pace with its own (decision 0132).
                 timekeeping: (image.clock == qemu::Clock::Virtual).then(|| image.monitor_in(run)),
@@ -1410,6 +1416,7 @@ pub(super) fn asked_by_both(
     let answering = route.add_timed(FROM_INSIDE, ASKED_INSIDE);
     let probing = prober.map(|_| route.add_timed(FROM_EVERY_NETWORK, ASKED_OUTSIDE));
     let testing = operators_step(&route, carried, prober);
+    let serving = pulling::serving_step(&route, image.lines.asked.as_ref());
     let after = AfterTheRound::planned(&route, &carried.claims, prober.is_some())?;
     let measuring = measuring::step(&route, measured);
     route.plan();
@@ -1436,6 +1443,10 @@ pub(super) fn asked_by_both(
             },
         )
     })?;
+    // Its round read, its line is the hub's pulls' while the prober asks,
+    // and until each machine beside it that it pulls has said its round,
+    // where it is a hub (Q-454, [`super::pulling`]).
+    running.lend();
     let prober_said = match (probing, prober_running.as_mut()) {
         (Some(step), Some(prober)) => route.run(step, || {
             let mut telling = prober_answers(output, (&counting, listening));
@@ -1463,6 +1474,11 @@ pub(super) fn asked_by_both(
         }
         _ => prober_said,
     };
+    // The prober's asking over and the rounds its pulls serve said, its
+    // line the run's again, for good: what the run reads of the machine
+    // from here on, a flood's count, a disturbance's round, holds no pull's
+    // answer.
+    pulling::served(&route, serving, &running)?;
     let prober_said = after.ran(
         (&route, output, listening),
         (&mut running, as_asked(prober_running.as_mut())),
