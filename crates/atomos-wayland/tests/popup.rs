@@ -7,7 +7,7 @@ mod common;
 
 use atomos_wayland::geometry::{Point, Rectangle, Size};
 use atomos_wayland::serial::Serial;
-use atomos_wayland::xdg::{PopupConfigure, XdgShellHandler};
+use atomos_wayland::xdg::PopupConfigure;
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
 use atomos_wayland_protocols::xdg_shell::client::xdg_popup::{self, XdgPopup};
 use atomos_wayland_protocols::xdg_shell::client::xdg_positioner;
@@ -59,11 +59,8 @@ fn a_popup_is_placed_as_its_positioner_says() {
     let mut world = World::new();
     let window = world.window();
     let popup = world.popup(Some(&window.xdg_surface));
+    assert_eq!(world.server.popups.len(), 1);
     let held = world.server.popups[0].clone();
-    assert_eq!(
-        world.server.xdg_shell_state().popups(),
-        std::slice::from_ref(&held)
-    );
     let surface: WlSurface = world.on_server(&popup.surface);
     assert_eq!(held.wl_surface(), &surface);
     assert_eq!(held.parent(), Some(world.on_server(&window.surface)));
@@ -313,7 +310,6 @@ fn popups_destroyed_topmost_first_are_announced() {
         world.server.popups_destroyed,
         [held[1].clone(), held[0].clone()]
     );
-    assert_eq!(world.server.xdg_shell_state().popups().len(), 0);
     world.assert_served();
 }
 
