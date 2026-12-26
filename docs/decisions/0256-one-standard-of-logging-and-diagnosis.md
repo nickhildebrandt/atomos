@@ -335,3 +335,46 @@ Debian's journald, in namespaces of the test's own, takes an entry by its
 socket with every field, a two-line message in its binary form, and
 `journalctl -x` explains it from the catalogue the image carries. The
 journal module's test that every machine carries the catalogue.
+
+## Amended 2026-12-25: each frame's record, the compositor's first lines at debug
+
+Block overviewframes (roadmap M22.401), as §4 and "Open" foresaw: where a
+component gains detail worth asking for, a switch at run time, as
+systemd's own services take one. The record of each frame the
+compositor keeps -- the one record of a frame, from which each output's
+counts of roadmap M7.75 are taken as the frame is shown -- holds such
+detail (desktop-quality FL-15): for each frame its clock dispatched, when
+it was asked for and dispatched, how long drawing it took, when it was
+committed or that nothing changed, and when it was shown and whether past
+its blank -- what tells a frame drawn too late from one dispatched too
+late or one that changed nothing. While asked for, each frame's record is
+said at debug priority, the compositor's only lines there, as FL-15's JSON
+objects a line, a line of the journal for every 64 frames whose fate is
+known, and what is kept as the detail is switched off or the session gives
+its screen up -- a frame on its way stays with its frame, never in a list
+of its own, and the frames still on their way then are said unreported --,
+which `cargo xtask frametrace compare` reads; times, counts and clocks
+alone, no window's title or content. Each frame drawn carries its profile
+-- the processor, the thread's running time, the processor's and GPU's
+clocks from sysfs -- and when its fences said the GPU finished it; that
+detail is read only while asked for (ported onto the restructured session
+by block overviewframes2, 2026-12-26). No signal switches it, nor
+anything else, while the compositor runs (the coordinator's ruling of
+2026-12-27 on coretech-r7's Q1, D-20261224-1421: the state of a running
+machine is never changed by hand, not for debugging either): it is asked
+once, at the compositor's start, by its argument `--frame-records`, which
+a test image's drop-in of the session's unit gives and the shipped unit
+never does, as the check of every frame is asked by
+`--check-every-frame`. The compositor blocks SIGUSR1, SIGUSR2 and every
+real-time signal -- `systemd(1)`'s log level's among them -- and reads
+them to do nothing. Until the one level gate of `atomos-journal` reads
+systemd's `DEBUG_INVOCATION` at the start (roadmap M7.73, diagnosticdetail),
+which then takes the argument's place, no shipped machine asks for the
+records; not asked, a frame costs the test of a flag. No frame has a record while the session is
+locked or its lock is being engaged, nor in a greeter's session, though
+records are asked for: their frames follow the keys of a password, each
+redrawing its dots, and the times between them are a secret the journal,
+which the person's processes read, may not keep. §4's sentence that no program has debug
+lines, and the Open item's that no program has lines below info to switch
+on, hold for every other program; the level per component in the
+project file stays not built, its recommendation unchanged.

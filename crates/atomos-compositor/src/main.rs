@@ -48,11 +48,15 @@
 //! it says what a failure in one client's request
 //! ends: that client alone, built to unwind as the `release-compositor`
 //! profile builds it, or, as a warning, the whole compositor where it was
-//! built to abort. SIGUSR1 switches the check of every frame drawn by its
-//! damage against it drawn whole on, and off again
-//! (`atomos_compositor::compose`). It serves its privileged interfaces on
-//! the session's bus `--bus ADDRESS` names, where it names one
-//! (`interfaces`), which comes after the screen; and once it serves and its
+//! built to abort. No signal but those three does anything: what a test
+//! asks is asked at the start by the first words of its command line, which
+//! a test image's drop-in gives and the shipped unit never does --
+//! `--check-every-frame` checks every frame drawn by its damage against it
+//! drawn whole (`atomos_compositor::compose`), and `--frame-records` says
+//! each frame's record (`atomos_compositor::frame_record`) until
+//! `DEBUG_INVOCATION` takes its place (roadmap M7.73). It serves its
+//! privileged interfaces on the session's bus `--bus ADDRESS` names, where
+//! it names one (`interfaces`), which comes after the screen; and once it serves and its
 //! first frame is on every monitor, as its session's display server, a
 //! desktop's starts on that bus the session's target `--session-target
 //! UNIT` names, which comes after the bus (`starting`). A desktop's keeps whether its session is locked in its
@@ -116,6 +120,8 @@ enum Profile {
 /// screen; by systemd the runtime directory of its unit.
 #[derive(Debug, PartialEq, Eq)]
 struct Asked {
+    /// What a test asked of it at its start ([`Tested`]).
+    tested: Tested,
     screen: Screen,
     profile: Profile,
     /// Where it binds its socket and where the session's bus is, as its
@@ -127,14 +133,31 @@ struct Asked {
     session_target: Option<String>,
 }
 
+/// What a test asks of the compositor at its start, by the first words of
+/// its command line, never by a signal while it runs (the coordinator's
+/// ruling of 2026-12-27, D-20261224-1421). A test image's drop-in of the
+/// unit gives them; the shipped unit gives neither.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+struct Tested {
+    /// `--check-every-frame`: each frame drawn by its damage is checked
+    /// against it drawn whole (`atomos_compositor::compose`).
+    check: bool,
+    /// `--frame-records`: each frame's record and the diagnosis of
+    /// clients' ends are said at debug priority
+    /// (`atomos_compositor::frame_record`). Until the one level gate of
+    /// `atomos-journal` reads systemd's `DEBUG_INVOCATION` (roadmap M7.73,
+    /// diagnosticdetail), which then takes this argument's place.
+    records: bool,
+}
+
 /// Why the compositor did not start or stopped.
 #[derive(Debug, thiserror::Error)]
 enum Error {
     /// An argument it does not know.
     #[error(
-        "unknown argument {0:?}; known: --headless, --device PATH, --bus ADDRESS, \
-         --session-target UNIT, --administrator-key CHORD, --blank-after SECONDS, --kiosk, \
-         --greeter, --drawing PATH"
+        "unknown argument {0:?}; known: --check-every-frame, --frame-records, --headless, \
+         --device PATH, --bus ADDRESS, --session-target UNIT, --administrator-key CHORD, \
+         --blank-after SECONDS, --kiosk, --greeter, --drawing PATH"
     )]
     Unknown(String),
     /// `--device` without the path after it.
@@ -346,6 +369,7 @@ fn run() -> Result<(), Error> {
     // Before the screen, whose driver starts threads of its own.
     let signals = session::signals()?;
     let serving = Serving {
+        tested: asked.tested,
         signals,
         keyboard: machine_keyboard()?,
         profile,
@@ -410,8 +434,11 @@ fn machine_keyboard() -> Result<Keyboard, Error> {
 
 /// What every screen is served with, whichever the command line asked for.
 struct Serving {
-    /// SIGTERM, SIGINT and SIGHUP, and the check's SIGUSR1, blocked before
-    /// the screen's driver starts its threads.
+    /// What a test asked of it at its start.
+    tested: Tested,
+    /// SIGTERM, SIGINT and SIGHUP, and the signals it reads to do nothing
+    /// with them (`session::signals`), blocked before the screen's driver
+    /// starts its threads.
     signals: Signals,
     /// The machine's keyboard layout.
     keyboard: Keyboard,
@@ -446,6 +473,7 @@ fn serve<S: session::Screen + 'static>(
     seat: Option<Seat>,
 ) -> Result<(), Error> {
     let Serving {
+        tested,
         signals,
         keyboard,
         profile,
@@ -468,6 +496,12 @@ fn serve<S: session::Screen + 'static>(
         })
         .collect();
     let mut session = Session::new(screen, keyboard, seat)?;
+    if tested.check {
+        session.set_checking(true);
+    }
+    if tested.records {
+        session.set_debug_detail(true);
+    }
     // Before any client is served and any frame drawn: a desktop that comes
     // back to a session left locked starts locked.
     if let Some(record) = record {
@@ -752,6 +786,15 @@ fn asked(
     runtime: Option<OsString>,
 ) -> Result<Asked, Error> {
     let mut arguments = arguments.peekable();
+    // A test's asks first, each once and in this order.
+    let tested = Tested {
+        check: arguments
+            .next_if(|argument| argument == "--check-every-frame")
+            .is_some(),
+        records: arguments
+            .next_if(|argument| argument == "--frame-records")
+            .is_some(),
+    };
     let screen = if arguments
         .next_if(|argument| argument == "--headless")
         .is_some()
@@ -823,6 +866,7 @@ fn asked(
         return Err(unread(&extra));
     }
     Ok(Asked {
+        tested,
         screen,
         profile,
         locations: SessionLocations {
@@ -850,6 +894,8 @@ fn runtime_directory(runtime: Option<OsString>) -> Result<PathBuf, Error> {
 /// knows, or a word, out of its place; or an option it does not know.
 fn unread(argument: &str) -> Error {
     let known = [
+        "--check-every-frame",
+        "--frame-records",
         "--headless",
         "--device",
         "--bus",
@@ -875,7 +921,7 @@ mod tests {
     use atomos_compositor::session::SessionLocations;
     use atomos_kiosk_options::Chord;
 
-    use super::{Asked, Error, Preceding, Profile, Screen, asked, handed_bus};
+    use super::{Asked, Error, Preceding, Profile, Screen, Tested, asked, handed_bus};
 
     /// The runtime directory the tests' systemd names.
     const RUNTIME: &str = "/run/atomos-desktop";
@@ -902,8 +948,35 @@ mod tests {
         )
     }
 
+    /// Verifies: the coordinator's ruling of 2026-12-27 (no signal turns
+    /// work on). Technique: decision table. Oracle: the ruling -- a test's
+    /// asks come first, each once and in their order, and only there.
+    #[test]
+    fn a_test_asks_the_check_and_the_records_by_the_first_words_alone() {
+        let tested = |arguments: &[&str]| read(arguments).ok().map(|asked| asked.tested);
+        assert_eq!(tested(&["--headless"]), Some(Tested::default()));
+        assert_eq!(
+            tested(&["--check-every-frame", "--frame-records", "--headless"]),
+            Some(Tested {
+                check: true,
+                records: true
+            })
+        );
+        assert_eq!(
+            tested(&["--frame-records", "--headless"]),
+            Some(Tested {
+                check: false,
+                records: true
+            })
+        );
+        assert!(read(&["--frame-records", "--check-every-frame"]).is_err());
+        assert!(read(&["--headless", "--check-every-frame"]).is_err());
+        assert!(read(&["--check-every-frame", "--check-every-frame"]).is_err());
+    }
+
     fn desktop(screen: Screen) -> Asked {
         Asked {
+            tested: Tested::default(),
             screen,
             profile: Profile::Desktop,
             locations: located(None),
@@ -941,6 +1014,7 @@ mod tests {
             assert_eq!(
                 read(arguments).ok(),
                 Some(Asked {
+                    tested: Tested::default(),
                     screen,
                     profile,
                     locations: located(Some(bus)),
@@ -974,6 +1048,7 @@ mod tests {
         assert_eq!(
             read(&["--bus", bus, "--session-target", target]).ok(),
             Some(Asked {
+                tested: Tested::default(),
                 screen: Screen::Device(PathBuf::from("/dev/dri/card0")),
                 profile: Profile::Desktop,
                 locations: located(Some(bus)),
@@ -1074,9 +1149,10 @@ mod tests {
             (&["--headless", "word"][..], "unexpected argument \"word\""),
             (
                 &["--window"][..],
-                "unknown argument \"--window\"; known: --headless, --device PATH, --bus ADDRESS, \
-                 --session-target UNIT, --administrator-key CHORD, --blank-after SECONDS, --kiosk, \
-                 --greeter, --drawing PATH",
+                "unknown argument \"--window\"; known: --check-every-frame, --frame-records, \
+                 --headless, --device PATH, --bus ADDRESS, --session-target UNIT, \
+                 --administrator-key CHORD, --blank-after SECONDS, --kiosk, --greeter, \
+                 --drawing PATH",
             ),
         ] {
             assert_eq!(refused(arguments), said, "{arguments:?}");
@@ -1096,6 +1172,7 @@ mod tests {
             ])
             .ok(),
             Some(Asked {
+                tested: Tested::default(),
                 screen: Screen::Headless,
                 profile: Profile::Kiosk(Kiosk {
                     administrator_key: Chord::read("Ctrl+Alt+F12").ok(),
@@ -1109,6 +1186,7 @@ mod tests {
         assert_eq!(
             read(&["--kiosk"]).ok(),
             Some(Asked {
+                tested: Tested::default(),
                 screen: Screen::Device(PathBuf::from("/dev/dri/card0")),
                 profile: Profile::Kiosk(Kiosk::default()),
                 locations: located(None),
@@ -1167,6 +1245,7 @@ mod tests {
         assert_eq!(
             read(&["--headless", "--greeter"]).ok(),
             Some(Asked {
+                tested: Tested::default(),
                 screen: Screen::Headless,
                 profile: Profile::Greeter,
                 locations: located(None),
