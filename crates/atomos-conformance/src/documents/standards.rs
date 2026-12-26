@@ -16,6 +16,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::missing;
+use crate::markdown::cells;
 use crate::{Case, Class, Finding, Rule, Set, Tree};
 
 /// The levels a rule may have: BCP 14's, and `withdrawn`, in the order of
@@ -313,29 +314,6 @@ fn mentions<'a>(text: &'a str, prefixes: &[&str]) -> Vec<&'a str> {
         }
     }
     found
-}
-
-/// The cells of a table's row `line`: split at each pipe no backslash
-/// escapes, the text before the first and after the last left out, each
-/// trimmed.
-pub(super) fn cells(line: &str) -> Vec<&str> {
-    let mut parts = Vec::new();
-    let mut start = 0;
-    let bytes = line.as_bytes();
-    for (at, byte) in bytes.iter().enumerate() {
-        if *byte == b'|' && (at == 0 || bytes[at - 1] != b'\\') {
-            parts.push(&line[start..at]);
-            start = at + 1;
-        }
-    }
-    parts.push(&line[start..]);
-    let inner = parts.len().saturating_sub(2);
-    parts
-        .into_iter()
-        .skip(1)
-        .take(inner)
-        .map(str::trim)
-        .collect()
 }
 
 /// What one row of rules says against the standard, where it is a rule of

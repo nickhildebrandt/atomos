@@ -115,8 +115,8 @@ pub enum Work {
     Lane(&'static str),
     /// The looks of the register of technology choices counted, in the
     /// commit of the checkout the job runs in: each row looked at too long
-    /// ago said ([`atomos_conformance::documents::lapsed`]) -- the lapse a
-    /// date makes, which no gate refuses (C-TECHNOLOGY-2).
+    /// ago said ([`atomos_conformance::technology_register::lapsed`]) --
+    /// the lapse a date makes, which no gate refuses (C-TECHNOLOGY-2).
     Looks,
 }
 
@@ -427,7 +427,7 @@ pub enum Failed {
     Uncommitted(#[source] crate::repository::Error),
     /// The commit's register of technology choices could not be counted.
     #[error("the looks of the register of technology choices could not be counted")]
-    Uncounted(#[source] atomos_conformance::documents::Unread),
+    Uncounted(#[source] atomos_conformance::technology_register::Unread),
     /// Looks of the register are due.
     #[error(
         "{count} row(s) of the register of technology choices want a look: look at each again and write the day (D-20261224-0545-5)"
@@ -621,13 +621,13 @@ fn run(job: &Job, given: &Given, places: &Places, output: &Output) -> Result<(),
 
 /// The looks of the register of technology choices in the commit the
 /// checkout at `root` holds: each row looked at more than
-/// [`atomos_conformance::documents::LOOK_DAYS`] days before `today` said,
-/// and failed where one is.
+/// [`atomos_conformance::technology_register::LOOK_DAYS`] days before
+/// `today` said, and failed where one is.
 fn looks(root: &Path, today: atomos_conformance::Day, output: &Output) -> Result<(), Failed> {
-    use atomos_conformance::documents::{LOOK_DAYS, REGISTER, lapsed};
+    use atomos_conformance::technology_register::{LOOK_DAYS, REGISTER, lapsed};
     let tree =
         crate::repository::committed(root, "HEAD", &[REGISTER]).map_err(Failed::Uncommitted)?;
-    let lapses = lapsed(&tree, today).map_err(Failed::Uncounted)?;
+    let lapses = lapsed(tree.file(REGISTER), today).map_err(Failed::Uncounted)?;
     for lapse in &lapses {
         output.note(lapse);
     }
@@ -1017,7 +1017,7 @@ mod tests {
     /// not count.
     #[test]
     fn the_scheduled_job_fails_on_a_look_older_than_sixty_days() {
-        use atomos_conformance::documents::REGISTER;
+        use atomos_conformance::technology_register::REGISTER;
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let root = directory.path();
         let output = Output::new(false);
@@ -1086,7 +1086,7 @@ mod tests {
     /// develop first, and installed by no gate machine.
     #[test]
     fn the_technology_choices_job_is_the_router_s_and_its_units_say_it() {
-        use atomos_conformance::documents::LOOK_DAYS;
+        use atomos_conformance::technology_register::LOOK_DAYS;
         let job = &super::TECHNOLOGY_CHOICES;
         assert_eq!(job.command(), "cargo xtask schedule run technology-choices");
         assert!(

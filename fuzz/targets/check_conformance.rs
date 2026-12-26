@@ -39,7 +39,7 @@
 //! is not what they make of it in a run; their unit tests and properties
 //! hold that, and this target that no input ends a rule.
 
-use atomos_conformance::{Day, RULES, Tree, check, documents};
+use atomos_conformance::{Day, RULES, Tree, check, technology_register};
 
 /// The files the input is: each one the rules read.
 const PATHS: [&str; 41] = [
@@ -114,15 +114,21 @@ fn exercise(data: &[u8]) {
     }
     // The register's lapses on 2026-12-22 (day 20,809 of the Unix epoch),
     // or why they could not be counted: each line names the register.
-    match documents::lapsed(&tree, Day::from_unix_days(20_809)) {
+    match technology_register::lapsed(
+        tree.file(technology_register::REGISTER),
+        Day::from_unix_days(20_809),
+    ) {
         Ok(lapses) => {
             for lapsed in lapses {
-                assert!(lapsed.starts_with(documents::REGISTER), "{lapsed}");
+                assert!(
+                    lapsed.starts_with(technology_register::REGISTER),
+                    "{lapsed}"
+                );
             }
         }
         Err(unread) => {
             let said = atomos_error::said(&unread);
-            assert!(said.starts_with(documents::REGISTER), "{said}");
+            assert!(said.starts_with(technology_register::REGISTER), "{said}");
         }
     }
 }
