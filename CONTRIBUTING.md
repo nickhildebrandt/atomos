@@ -1522,6 +1522,14 @@ clock's ticks and instants, the time since boot and its deadlines, the
 zone -- one crate on GLib without GTK, `atomos-system-clock`, in place of
 the three watches the shell's top bar, the Clocks and their alarm service
 each kept;
+and [decision 0314](docs/decisions/0314-the-release-document-a-signed-archive-of-json-and-html.md)
+section 7, which made every diagram atomos generates one engine's,
+`atomos-diagram`, in safe Rust with no external program, and its section
+5, which embeds the documents' typefaces in the page the figures are
+measured for: the faces and their metrics one leaf, `atomos-font`, which
+the engine measures every text by and the page embeds, so that what a
+layout reserves is what a browser draws, read by the one reader of
+TrueType and OpenType decision 0254 names;
 and the dependency audit's item 9 (decision 0086's amendment by this block,
 roadmap M5.159), which made the ingress program's definition a leaf of its
 own, `atomos-ingress-definition`, so that the configuration and the build
@@ -1814,6 +1822,8 @@ can test.
 | `atomos-directories` | A person's directories, read once for every program: the base directories of the XDG Base Directory Specification 0.8 as the process's environment variables name them, with the specification's defaults, and the user directories of xdg-user-dirs as user-dirs.dirs names them, each a typed value and every line the format does not hold refused by its number; a leaf on nothing |
 | `atomos-protobuf` | Protocol buffers' binary wire format, once for the workspace (decision 0384): fields written and a message read field by field within what remains of it, every error naming the message and the byte, with no code generator, no runtime and no input or output |
 | `atomos-kms` | etcd's encryption at rest through Kubernetes' KMS v2 (roadmap M5.36, decision 0384): the plugin's messages read and written, a data encryption key's seed sealed with AES-256-GCM-SIV under a key derived of the cluster's key encryption key and bound to its key ID and cluster, the key ID named by its generation, and the three calls answered with no input or output |
+| `atomos-font` | The typefaces atomos's documents are set in (decision 0314): Liberation Sans, regular and bold, and Liberation Mono, from the Liberation project's release 2.1.5, compiled in once for everything that embeds or measures them, and a font's metrics -- its em, its line and each character's advance -- read by the one reader of TrueType and OpenType (decision 0254) |
+| `atomos-diagram` | atomos's one diagram engine (decision 0314): the drawing model -- nodes, clusters, edges and buses with the ids, meanings and links of their caller's model --, every text measured from the face the page embeds, the geometric check every drawing passes before it is written, and the SVG writer with semantic classes and the house style sheet |
 
 Dependency direction is a rule the pipeline enforces, not an intention, on
 every edge a manifest declares as Cargo reads it (`cargo metadata`): one
@@ -2908,6 +2918,24 @@ inherited from the workspace, each by the crate it is:
   every seed. It does no input or output: the gRPC server that carries its
   calls and the service on the vault's key are its callers (decision
   0384).
+- `atomos-font` depends on nothing of this project but `atomos-error`,
+  whose one way of saying an error with every cause under it its reader's
+  refusal is said by (§5d rule 39); of the libraries, on `skrifa`, the one
+  reader of TrueType and OpenType decision 0254 names for every font
+  atomos reads. It is the documents' faces, compiled in, and what a
+  text set in a font measures, pure -- no input or output -- so that the
+  diagram engine and the page that embeds its figures measure and embed
+  the same bytes (decision 0314 section 5).
+- `atomos-diagram` depends on nothing of this project but `atomos-font`,
+  whose faces it measures every text in, `atomos-matching`, whose one
+  table of Unicode's default-ignorable code points it refuses a text that
+  holds one by (a browser draws them as nothing), and `atomos-xml`, whose
+  one escaping its SVG is written with. It lays out, checks and writes
+  figures, pure -- no input or output, no program run -- so that the
+  release document, the Management Plane and the manual draw every
+  diagram the one way (decision 0314 section 7). The layouts on the one
+  dependency model's engine, `atomos-graph`, come with their parts of
+  roadmap M14.52.
 - `atomos-syscall` depends on nothing of this project but
   `atomos-syscall-process`, and any crate may depend on either, PID 1 among
   them: every system call atomos makes beyond the standard library's goes
@@ -4174,7 +4202,7 @@ it.
     cryptography, desktop-entry, dns, dyndns, engine, escl, hardware, image, init,
     cryptography, dns, dyndns, engine, escl, etcd, hardware, image, init,
     kernel-modules, keyring, location, mdns, migrate, migrate-simulator, modulekit, modules, netlink,
-    oci, paint, peer, permissions, portal, pppoe, qemu, reflect, scan, scand, secret, test-image, testkit, unbound-control. A crate with a small surface keeps its modules private behind the root: cbor, http, jinja,
+    oci, paint, peer, permissions, portal, pppoe, qemu, reflect, scan, scand, secret, test-image, testkit, unbound-control, diagram. A crate with a small surface keeps its modules private behind the root: cbor, http, jinja,
     network-pppoe, output, provider-simulator, resample, settings, statistics, template, terminal-text. A crate may
     have a module of each kind -- vault's `authority` is `pub` beside a
     private rest, jsonpath's `iregexp` beside its query's private modules, device-simulator's `usb` beside its
@@ -4183,7 +4211,7 @@ it.
     and `steering` beside its engine at the root and its private rest,
     http's `client`, `server` and `forwarding` machines beside its messages
     at the root, matching's `usage` beside its matching at the root, ecosystem's `npm` beside its pins at the root, directories' `user` beside the
-    base directories at the root -- and escl-simulator, https, revision, tui and version are one file each.
+    base directories at the root -- and escl-simulator, font, https, revision, tui and version are one file each.
 12. **A struct's fields are all public — a record — or all private — a type
     with an invariant.**
 13. **Every item visible beyond its module** (C-RUSTDOC-2) (`pub`, `pub(crate)`,

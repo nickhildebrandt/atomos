@@ -143,7 +143,8 @@ HTML, signed, interactive and complete.
    on a label or a foreign node, no line through a foreign node or a
    cluster's title, every label inside its box, a drawing within its
    width) and written as SVG with semantic classes, ids that link to the
-   document's sections, and the diagram in words for screen readers.
+   document's sections (the diagram in words for screen readers it
+   named is not built: the amendment of 2026-12-27).
    Graphviz is not taken: run at `atomos publish` it would be an external
    command (CONTRIBUTING §3), linked it needs `unsafe` (an exception only
    the owner grants), and building it ourselves contradicts §3's rule
@@ -196,3 +197,46 @@ HTML, signed, interactive and complete.
 - Reversing it costs the renderer (M14.54) and the archive's form
   (M14.1); the model, its schema and the diagram engine stand under any
   renderer.
+
+## Amendment (2026-12-25, roadmap M14.52 part 1, diagramengine1): the faces and their reader
+
+The faces section 5 names, and the widths section 7's engine measures
+labels by, are one leaf crate, `atomos-font`: Liberation Sans Regular,
+Liberation Sans Bold and Liberation Mono Regular, taken whole from the
+Liberation project's own release 2.1.5
+(`liberation-fonts-ttf-2.1.5.tar.gz`, SHA-256
+`7191c669bf38899f73a2094ed00f7b800553364f90e2637010a69c0e268f25d0`), each
+file pinned by its own digest and compiled in with the release's licence
+(SIL OFL 1.1). Decision 0300's draft allows fonts as their makers'
+finished files; Debian's package is not taken, so that the page embeds and
+the engine measures the very same bytes on every machine. The licence
+reserves the name "Liberation", so a subset the page embeds is declared
+under a family name of atomos's own ("atomos Document Sans", "atomos
+Document Mono"), and the diagrams' style sheet names those first.
+
+**Dependency: `skrifa`** (0.50.0, without its default features; the
+workspace's one entry, the PDF engine's too). It reads a font's table
+directory and the tables a text's width is made of -- `head`'s em,
+`hhea`'s line, `maxp`'s glyphs, `cmap` and `hmtx` -- and `atomos-font`
+parses no table itself. Why this one: decision 0254 makes `skrifa` and
+`read-fonts` atomos's reader of every font program, for the PDF engine's
+outlines, and one format has one reader; it is Google's reader of fonts
+for Chromium's and Android's text, maintained, fuzzed upstream and free of
+`unsafe` (`#![forbid(unsafe_code)]`). The alternatives were the spike's
+own reader of `cmap`, `hmtx` and `hhea`, about 150 lines -- a second
+reader of TrueType beside 0254's -- and `ttf-parser`, a third. Dropping it
+costs `atomos-font`'s `read` alone, rewritten over another reader; the
+faces, the engine and its tests stay. The test that holds every advance
+reads the font's own `cmap` and `hmtx` straight from the bytes, by
+OpenType's layout, as its oracle: test code, no second reader in a build.
+
+## Amendment (2026-12-27, the owner's D-20261226-1638): no diagram in words
+
+Section 7's diagram in words for screen readers is not built: the owner
+builds nothing for blind, deaf or otherwise disabled people
+(D-20261226-1638; [decision 0393](0393-atomos-s-own-user-interface-library-replaces-gtk-libadwaita-and-glib.md)
+point 2), and the coordinator took it out of the engine before it landed.
+The SVG writer gives a figure no ARIA role or name and writes no `<desc>`;
+a figure's caption is the page's visible one, its id still kept from every
+element's. What serves every reader stays: the caption, the labels, the
+links into the document's sections.

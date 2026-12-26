@@ -276,3 +276,5 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-system-clock | yes | yes | yes | no -- it reads nothing a person or a file hands it: the kernel's timers say a count, and the zone is jiff's to read |
 | atomos-diff | yes | yes | yes | no -- it parses nothing: it compares two sequences and writes their difference, held by its property tests, which apply each difference back as `patch` does |
 | atomos-ecosystem | yes | yes | yes | yes |
+| atomos-font | yes | yes | yes | yes |
+| atomos-diagram | yes | yes | yes | no -- it reads no bytes: a drawing is made of the caller's typed model, held whole by the check's property tests, and the one parser beneath it, a font's metrics, is atomos-font's, fuzzed there (`read_font`) |

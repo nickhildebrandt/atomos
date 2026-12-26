@@ -1187,6 +1187,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-diagram"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "atomos-font",
+ "atomos-matching",
+ "atomos-testkit",
+ "atomos-xml",
+ "proptest",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-diff"
 version = "0.1.0"
 dependencies = [
@@ -1584,6 +1597,19 @@ dependencies = [
  "png",
  "tempfile",
  "zune-jpeg",
+]
+
+[[package]]
+name = "atomos-font"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-error",
+ "atomos-testkit",
+ "hex",
+ "proptest",
+ "skrifa",
+ "thiserror",
 ]
 
 [[package]]

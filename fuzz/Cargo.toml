@@ -79,6 +79,9 @@ atomos-grafana = { path = "../crates/atomos-grafana" }
 # fetches anything for the project's command (`read_npm_lock`, decision
 # 0326 point 21).
 atomos-ecosystem = { path = "../crates/atomos-ecosystem" }
+# A font program's metrics, read through the one reader of TrueType and
+# OpenType (decision 0314 section 5; `read_font`).
+atomos-font = { path = "../crates/atomos-font" }
 # CBOR, read once for the project (decision 0322): any item read, written
 # again in either form and read back (`read_cbor`).
 atomos-cbor = { path = "../crates/atomos-cbor" }
@@ -916,6 +919,10 @@ path = "targets/read_grafana_dashboard.rs"
 [[bin]]
 name = "read_npm_lock"
 path = "targets/read_npm_lock.rs"
+
+[[bin]]
+name = "read_font"
+path = "targets/read_font.rs"
 
 [[bin]]
 name = "read_cmdline"
