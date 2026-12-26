@@ -882,3 +882,88 @@ fn each_command_s_programs_are_the_ones_its_grammar_takes_and_names() {
         "{said}"
     );
 }
+
+/// What `release_build_config` prints for the checkout, `ATOMOS_TOOLCHAIN`
+/// set to `preset` or not set: whether it succeeded, its standard output
+/// and its standard error. The compiler and the revision stood in for by
+/// programs that say a known compiler, `1.101.0` of `fedcba...`, and a
+/// known revision.
+fn build_config(preset: Option<&str>) -> (bool, String, String) {
+    let place = scratch_target();
+    let checkout = Path::new(CRATES)
+        .parent()
+        .expect("the checkout the crates are in");
+    let stand_ins = place.path().join("bin");
+    std::fs::create_dir(&stand_ins).expect("a directory of stand-ins");
+    atomos_testkit::executable::write(
+        stand_ins.join("rustc"),
+        "#!/bin/bash\ncase \"$*\" in\n  -vV) printf 'rustc 1.101.0 (fedcba987 2026-12-24)\\n\
+         binary: rustc\\ncommit-hash: fedcba9876543210fedcba9876543210fedcba98\\n\
+         release: 1.101.0\\n' ;;\n  '--print sysroot') echo /sysroot ;;\n  *) exit 2 ;;\nesac\n",
+        0o755,
+    );
+    atomos_testkit::executable::write(
+        stand_ins.join("python3"),
+        "#!/bin/bash\nprintf 'ATOMOS_COMMIT=0123456789abcdef0123456789abcdef01234567\\n\
+         ATOMOS_COMMIT_DATE=2026-12-25\\n'\n",
+        0o755,
+    );
+    let path = std::env::var("PATH").unwrap_or_default();
+    let mut command = atomos_testkit::run::command("bash");
+    command
+        .arg("-c")
+        .arg(". \"$1\" && release_build_config \"$2\"")
+        .arg("release-build-config")
+        .arg(FLAGS)
+        .arg(checkout)
+        .env("PATH", format!("{}:{path}", stand_ins.display()))
+        .env_remove("ATOMOS_TOOLCHAIN");
+    if let Some(preset) = preset {
+        command.env("ATOMOS_TOOLCHAIN", preset);
+    }
+    let out = command.output().expect("bash runs");
+    (
+        out.status.success(),
+        String::from_utf8_lossy(&out.stdout).into_owned(),
+        String::from_utf8_lossy(&out.stderr).into_owned(),
+    )
+}
+
+/// Verifies: REQ-BUILD-707. Technique: equivalence partitioning over
+/// `ATOMOS_TOOLCHAIN` before the release's flags are worked out -- not
+/// set, set to what the compiler says, set to another compiler. Oracle:
+/// Q-328 and ci/release-flags.sh's contract -- every build the release's
+/// flags make states the compiler as `rustc -vV` says it, its release and
+/// its commit, for the record of every image it builds to name; one set
+/// that says another is refused, naming both, as cargo would let it win.
+#[test]
+fn the_release_s_flags_state_the_compiler_and_refuse_another_already_set() {
+    let stated = "--config\nenv.ATOMOS_TOOLCHAIN=\"1.101.0 \
+                  fedcba9876543210fedcba9876543210fedcba98\"\n";
+    for preset in [
+        None,
+        Some("1.101.0 fedcba9876543210fedcba9876543210fedcba98"),
+    ] {
+        let (ok, printed, said) = build_config(preset);
+        assert!(ok, "{preset:?}: {said}");
+        assert_eq!(printed.matches(stated).count(), 1, "{preset:?}: {printed}");
+        // After the revision, before the paths: one argument a line.
+        assert!(
+            printed.starts_with(
+                "--config\nenv.ATOMOS_COMMIT=\"0123456789abcdef0123456789abcdef01234567\"\n\
+                 --config\nenv.ATOMOS_COMMIT_DATE=\"2026-12-25\"\n"
+            ),
+            "{printed}"
+        );
+    }
+    let (ok, printed, said) =
+        build_config(Some("1.100.0 0000000000000000000000000000000000000000"));
+    assert!(!ok, "{printed}");
+    assert_eq!(
+        said,
+        "release-flags: ATOMOS_TOOLCHAIN is set to \"1.100.0 \
+         0000000000000000000000000000000000000000\", and the compiler says \"1.101.0 \
+         fedcba9876543210fedcba9876543210fedcba98\": unset it\n"
+    );
+    assert!(!printed.contains("ATOMOS_TOOLCHAIN"), "{printed}");
+}

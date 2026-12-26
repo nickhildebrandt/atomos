@@ -13,13 +13,17 @@ owner's decision** (research `build-identity-without-gix`, roadmap M2.15):
 the tooling computes the revision with Git itself and states it, the build
 reads the statement alone, and gitoxide leaves the workspace -- the rule
 that "stating vouches for nothing" is reversed: the tooling vouches, by
-computing the statement itself and refusing another · **Amends:**
+computing the statement itself and refusing another; **amended
+2026-12-25** (roadmap M2.7, Q-328): the tooling states the compiler too,
+`ATOMOS_TOOLCHAIN`, which every record names and `--from-record` holds the
+atomos that builds to · **Amends:**
 [§5](../../CONTRIBUTING.md#5-workspace-and-dependency-direction) (two
 crates), the record of a build ([the manifest](../build/manifest.md)) and
 `--from-record` ([Q-328](../QUESTIONS.md)); Q-423 and Q-491 as amended
 2026-12-20 · **Paragraphs:** §3, §5, §13 · **Amended by:** the owner's
 decision of 2026-12-20 (research `build-identity-without-gix`, roadmap
-M2.15: the revision computed by Git and stated, gitoxide gone)
+M2.15: the revision computed by Git and stated, gitoxide gone); the block
+of 2026-12-25 (roadmap M2.7, Q-328: the compiler stated and recorded)
 
 ## Context
 
@@ -211,6 +215,21 @@ and two trees dirty against one commit need not be the same tree. The reason a s
 "atomos changed" for another version alone: the cache's epochs are computed
 from source, and a commit that changes nothing a step depends on misses no
 step.
+
+*Amended 2026-12-25 (buildrecord, roadmap M2.7, Q-328: the record names
+the toolchain):* a third statement, `ATOMOS_TOOLCHAIN` -- the Rust release
+and the compiler's own commit as `rustc -vV` says them, which
+`ci/release-flags.sh` states for the release's build -- is held to its form
+by `atomos-revision` and compiled into `atomos-version` beside the commit,
+said by no `--version`. The record names it as `toolchain`, and
+`--from-record` refuses a record of another compiler, or one stated on one
+side alone, as it refuses another commit. The build script watches the
+three variables and no file: the compiler's changes only with the compiler,
+which builds every program anew whatever is stated. A dirty tree's own Git
+tree is not stated beside its commit, though it would tell two dirty trees
+apart: every edit would change it and build every program anew, which the
+paragraph above rules out; a record of a dirty build stays taken with the
+warning.
 
 ## Alternatives
 

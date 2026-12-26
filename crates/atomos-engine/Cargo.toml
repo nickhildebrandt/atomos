@@ -148,7 +148,11 @@ atomos-yaml = { workspace = true }
 # (decision 0053).
 hex = { workspace = true }
 serde = { features = ["derive"], workspace = true }
-serde_json = { workspace = true }
+# A record holds a variable's decimal exactly and reads it back as itself:
+# serde_json's faster reading may be a step of the last digit off, and a
+# build from the record would then see another value than it holds (found
+# by `a_value_written_into_a_record_reads_back_as_itself`).
+serde_json = { features = ["float_roundtrip"], workspace = true }
 thiserror = { workspace = true }
 # What it says about itself, for whoever asks with -v: decision 0023.
 tracing = { workspace = true }
