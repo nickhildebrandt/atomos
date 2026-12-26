@@ -4,7 +4,9 @@
 //!
 //! The claims an image carries and its protection matrix, read off them
 //! (Q-494), depend on more than the files: the internal CA's root the
-//! machine trusts, the project's SSH host authority and the certificate
+//! machine trusts, the anchors that hold the organisation's authorities
+//! a project trusts to its domain (D-20261224-1413-11), the project's SSH
+//! host authority and the certificate
 //! kept for the machine (decision 0268), and the sockets its networks are
 //! bound to (Q-052) -- a VLAN its socket carries untagged is judged by no
 //! tag. So the commands that say a machine's claims or cells -- `atomos
@@ -62,7 +64,10 @@ impl<'a> Binding<'a> {
 /// `atomos build`, `atomos validate`, `atomos protection show` and `atomos
 /// reach show` all make, so that the claims and the protection matrix
 /// one of them says are those the others say of the same files: the
-/// project's CA root the machine trusts ([`reading::trusting`]), the project's SSH
+/// project's CA root the machine trusts ([`reading::trusting`]) and the
+/// anchors kept that hold the organisation's authorities to its domain
+/// ([`crate::authorities::bound`]) -- those none is kept for yet are
+/// `read`'s to say, and a build's `made` makes them -- the project's SSH
 /// host authority and the certificate kept for the machine
 /// ([`crate::ssh_hosts::bound`]) -- whose findings of a root or a
 /// certificate that ends soon are `read`'s -- then what `made` makes, then the sockets the
@@ -82,7 +87,8 @@ impl<'a> Binding<'a> {
 ///
 /// # Errors
 ///
-/// As [`reading::trusting`], [`crate::ssh_hosts::bound`], `made` and
+/// As [`reading::trusting`], [`crate::authorities::bound`],
+/// [`crate::ssh_hosts::bound`], `made` and
 /// [`crate::machine::bound`]; and a cell a class of flow requires that
 /// nothing accounts for ([`derived`]).
 pub(crate) fn bound<T>(
@@ -93,6 +99,7 @@ pub(crate) fn bound<T>(
 ) -> Result<(Claimed, T), Error> {
     let keys: Vec<&Path> = binding.keys.iter().map(PathBuf::as_path).collect();
     let ending = reading::trusting(&mut read.config, &keys)?;
+    read.unanchored = crate::authorities::bound(&mut read.config, &keys)?;
     read.lagging = crate::ssh_hosts::bound(&mut read.config, &keys, &binding.machine_keys)?;
     read.lagging.extend(ending);
     let made = made(read)?;
@@ -285,5 +292,93 @@ mod tests {
         assert_eq!(seen, (Some(root.to_owned()), Some(authority), false));
         assert!(read.config.machine.is_some(), "bound on its sockets");
         assert!(trusted(&claimed), "the root it trusts is claimed");
+    }
+
+    /// Verifies: D-20261224-1413-11 (the coordinator's ruling of
+    /// 2026-12-28 on train P's lay: the anchors kept are bound beside the
+    /// root by the one binding, and only a build makes one). Technique:
+    /// state-transition -- no pair kept, then the build's, then read again.
+    /// Oracle: the pair kept, byte for byte; the claims of the build's
+    /// binding; the summary `validate` shows.
+    ///
+    /// Where no anchor is kept, the binding of `validate`, `protection
+    /// show` and `reach show` makes none and says so; the build's makes and
+    /// keeps it; read again, every command binds the pair the build kept
+    /// and claims what the build claimed.
+    #[test]
+    fn a_kept_anchor_is_bound_by_every_command_and_only_a_build_makes_one() {
+        use atomos_cryptography::certificate::Issuer;
+        use atomos_cryptography::key::{Kind, PrivateKey};
+        use atomos_cryptography::policy::keys::KeyKind;
+        use atomos_pki::profile::{self, DAY, Profile};
+
+        let directory = tempfile::Builder::new()
+            .prefix("atomos-anchored-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let (place, _, _) = gateway(directory.path());
+        let key = PrivateKey::made(KeyKind::probe(Kind::EcdsaP384)).expect("a key");
+        let now = atomos_config::project::authorities::now();
+        let root = profile::issue(
+            &Profile::WorldAuthority {
+                name: "Example Office Root",
+            },
+            &key.public().expect("public"),
+            Issuer::Itself(&key),
+            now - DAY,
+            now + 365 * DAY,
+        )
+        .and_then(|root| Ok(root.pem()?))
+        .expect("a root");
+        let project = directory.path().join("atomos.project.yaml");
+        let mut text = std::fs::read_to_string(&project).expect("the project");
+        text.push_str(&format!(
+            "\nauthorities:\n  - |\n    {}\n",
+            root.trim_end().replace('\n', "\n    ")
+        ));
+        std::fs::write(&project, text).expect("the project written");
+        let read_again = || {
+            let route = atomos_output::Output::new(false).route("Read gateway");
+            let reading = Reading::on(&route);
+            crate::reading::checked(&place, &route, &reading).expect("it reads")
+        };
+        let anchors = place.shared_keys().join(crate::authorities::DIRECTORY);
+        let binding = Binding::beside(&place, None);
+        // None kept: said, and nothing made.
+        let (display, mut shown) = read_again();
+        bound(&display, &mut shown, &binding, |_| Ok(())).expect("it binds");
+        assert_eq!(shown.unanchored, ["Example Office Root"]);
+        assert_eq!(shown.config.authorities[0].constrained, None);
+        assert!(!anchors.exists());
+        let mut summary = atomos_output::Summary::new("Configuration valid");
+        let claimed = derived(&display, &shown.config).expect("it claims");
+        shown.told(&claimed, &mut summary);
+        assert!(
+            format!("{summary:?}").contains(
+                "1 named; the build makes the anchors of Example Office Root, which none is kept \
+                 for yet"
+            ),
+            "{summary:?}"
+        );
+        // The build's binding makes it and keeps it.
+        let (display, mut built) = read_again();
+        let (by_the_build, made) = bound(&display, &mut built, &binding, |read| {
+            crate::authorities::made(&mut read.config, &place.shared_keys())
+        })
+        .expect("it binds");
+        let [kept] = made.as_slice() else {
+            panic!("one pair made: {made:?}");
+        };
+        let pair = std::fs::read_to_string(kept).expect("kept");
+        // Read again, every command binds the pair kept, and claims what
+        // the build claimed.
+        let (display, mut shown) = read_again();
+        let (by_a_show, ()) = bound(&display, &mut shown, &binding, |_| Ok(())).expect("it binds");
+        assert!(shown.unanchored.is_empty());
+        assert_eq!(
+            shown.config.authorities[0].constrained.as_deref(),
+            Some(pair.as_str())
+        );
+        assert_eq!(by_a_show.claims, by_the_build.claims);
     }
 }
