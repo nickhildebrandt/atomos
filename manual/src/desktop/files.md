@@ -441,10 +441,12 @@ Caveats:
 
 - Snapshots are taken only on a computer whose backup goes to a hub, so
   a computer without one has no earlier versions.
-- A home folder that is a dataset of the computer's pool still belongs to
-  the system, not to you, so its versions are not offered yet; the dialog
-  says that earlier versions are shown only of your own files. Another
-  folder of yours that is a dataset you own offers them.
+- A home folder that is a dataset of the computer's pool is yours: the
+  computer gives it to you each time it starts, and its versions are
+  offered. Where the pool is encrypted, the home is opened after that
+  moment and still belongs to the system, so its versions are not offered
+  yet; the dialog says that earlier versions are shown only of your own
+  files. Another folder of yours that is a dataset you own offers them.
 - **Replace** is offered for a file, not a folder: a folder's version is
   restored beside the folder. It is offered only where the file is on
   the same file system as your trash, which takes no file of another; in

@@ -207,6 +207,7 @@ Each held entry's own impact:
 | [`unbuilt-password-policy`](unbuilt-password-policy.md) | medium |
 | [`unbuilt-workloads`](unbuilt-workloads.md) | medium |
 | [`unbuilt-roles`](unbuilt-roles.md) | low |
+| [`unbuilt-encrypted-home`](unbuilt-encrypted-home.md) | medium |
 | [`below-recommended-memory`](below-recommended-memory.md) | medium |
 | [`below-recommended-processors`](below-recommended-processors.md) | low |
 | [`below-recommended-capabilities`](below-recommended-capabilities.md) | medium |
@@ -379,6 +380,7 @@ rather than left to answer nothing:
 | [`unbuilt-password-policy`](unbuilt-password-policy.md) | not built yet | The project's password policy is not held on the machine yet | held until acknowledged | -- |
 | [`unbuilt-workloads`](unbuilt-workloads.md) | not built yet | The project's workloads and their entries are not run yet | held until acknowledged | -- |
 | [`unbuilt-roles`](unbuilt-roles.md) | not built yet | The project's roles give nobody anything yet | held until acknowledged | -- |
+| [`unbuilt-encrypted-home`](unbuilt-encrypted-home.md) | not built yet | A person's home on an encrypted pool stays root's | held until acknowledged | -- |
 | [`debian-support-ending`](debian-support-ending.md) | the run | The Debian this atomos builds on nears the end of its security support | operational | -- |
 | [`makeshift-in-a-declared-service`](makeshift-in-a-declared-service.md) | security | A service the project declares runs a makeshift | operational | -- |
 | [`no-rescue-shell`](no-rescue-shell.md) | the run | The initramfs carries no rescue shell | operational | -- |

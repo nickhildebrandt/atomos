@@ -7,35 +7,15 @@
 //! configuration names -- by the UUID or the label the kernel's own probe reads
 //! off it -- and the subvolume where one is named, and that it is mounted the
 //! way every mount of atomos's is, with no device nodes and no set-user-ID.
-//! A mount that holds a person's home is asked that the home is theirs.
+//! A mount that holds a person's home is asked that the home is theirs among
+//! the storage claims, as every home a filesystem holds is.
 
 use super::{Breaker, Check, Expectation, Level, Origin, answers, covered, quoted};
-use crate::schema::{Config, mounts::Found, mounts::HOMES_OWNED};
+use crate::schema::{Config, mounts::Found};
 
-/// Four claims at most per mount, and a fifth for one that holds a home.
+/// Four claims at most per mount.
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     let mut out = Vec::new();
-    // A person's home a mount holds is the person's and closed, whoever made
-    // the filesystem's top: given to them again at every start, as the
-    // rules say -- broken by the top given to root and opened, mended by
-    // the rules themselves.
-    for (mount, user) in config.mounted_homes() {
-        let path = &mount.path.value;
-        let person = &user.name.value;
-        out.push(Expectation {
-            breaker: Breaker::Commands {
-                breaks: format!("chown root:root {0} && chmod 0755 {0}", quoted(path)),
-                mends: format!("systemd-tmpfiles --create {HOMES_OWNED}"),
-            },
-            id: format!("mounts:home{path}"),
-            level: Level::Three,
-            origin: Origin::declared("mounts.path", mount.path.defined.line()),
-            check: answers(
-                &format!("stat --format '%U:%G %a' {}", quoted(path)),
-                &format!("{person}:{person} 700"),
-            ),
-        });
-    }
     for mount in &config.mounts {
         let path = &mount.path.value;
         let at = Origin::declared("mounts.path", mount.path.defined.line());

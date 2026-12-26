@@ -506,7 +506,7 @@ pub struct MountedDataset<'a> {
     pub encrypted: Option<Key>,
     /// Who its root directory belongs to on the running machine, and its
     /// mode.
-    pub owner: Owner,
+    pub owner: Owner<'a>,
     /// Why it is mounted, in one line.
     pub because: String,
 }
@@ -514,15 +514,32 @@ pub struct MountedDataset<'a> {
 /// Who the root directory of a dataset atomos makes belongs to on the
 /// running machine, and its mode: [`MADE`], as ZFS makes it for the unit
 /// that makes it -- root, never a user of the moment -- unless the module
-/// whose dataset it is gives it to another, as the journal's is.
+/// whose dataset it is gives it to another, as the journal's is, or the
+/// dataset is a person's home, which is the person's ([`Owner::person`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Owner {
+pub struct Owner<'a> {
     /// The user, by name.
-    pub user: &'static str,
+    pub user: &'a str,
     /// The group, by name.
-    pub group: &'static str,
+    pub group: &'a str,
     /// The permission bits, the setgid bit among them.
     pub mode: u32,
+}
+
+impl<'a> Owner<'a> {
+    /// A person's home's: the person's, in the group of their own every
+    /// account has, of the mode every home has ([`super::HOME_MODE`]) --
+    /// as the start's rules make it, which a dataset of an encrypted pool,
+    /// mounted after them, does not get: it stays root's until roadmap
+    /// M6.39's open item (`unbuilt-encrypted-home`).
+    #[must_use]
+    pub const fn person(name: &'a str) -> Self {
+        Self {
+            user: name,
+            group: name,
+            mode: super::HOME_MODE,
+        }
+    }
 }
 
 /// A dataset atomos makes, as [`super::Config::made`] gives it.
@@ -535,12 +552,12 @@ pub struct Made<'a> {
     /// Where it is mounted.
     pub path: &'a str,
     /// Who its root directory belongs to, and its mode.
-    pub owner: Owner,
+    pub owner: Owner<'a>,
 }
 
 /// What a dataset's root directory is as ZFS makes it for the units that
 /// make every dataset, which run as root: root's and root's group's, `0755`.
-pub const MADE: Owner = Owner {
+pub const MADE: Owner<'static> = Owner {
     user: "root",
     group: "root",
     mode: 0o755,
@@ -549,7 +566,7 @@ pub const MADE: Owner = Owner {
 /// What the root directory of a dataset only root's programs keep is --
 /// k3s's, of a member of a site's cluster (decision 0148): root's, and
 /// nobody else's to enter.
-pub const ROOT_ALONE: Owner = Owner {
+pub const ROOT_ALONE: Owner<'static> = Owner {
     user: "root",
     group: "root",
     mode: 0o700,
@@ -631,7 +648,12 @@ impl super::Config {
     /// and Kea and the threat feeds' fetcher, which the vault's secrets do
     /// not concern, keep state on the other without waiting for it.
     /// Not the runtime vault's, which the keyring's unit mounts (Q-128), and
-    /// which has the early key too ([`Self::early_datasets`]).
+    /// which has the early key too ([`Self::early_datasets`]). A declared
+    /// dataset at a person's home is the person's, `0700`
+    /// ([`Owner::person`]): the home the image makes is hidden under it --
+    /// save on an encrypted pool, whose dataset is mounted after the
+    /// start's rules give it to the person, and stays root's until roadmap
+    /// M6.39's open item ([`Self::encrypted_home`]).
     #[must_use]
     pub fn datasets(&self) -> Vec<MountedDataset<'_>> {
         let mut out: Vec<MountedDataset<'_>> = self
@@ -644,7 +666,9 @@ impl super::Config {
                     path: &dataset.path.value,
                     noexec: false,
                     encrypted: pool.is_encrypted().then_some(Key::Pool),
-                    owner: MADE,
+                    owner: self
+                        .person_at(&dataset.path.value)
+                        .map_or(MADE, |person| Owner::person(&person.name.value)),
                     because: format!(
                         "The dataset {} of the pool {}",
                         dataset.name.value, pool.name.value

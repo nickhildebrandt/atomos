@@ -854,9 +854,11 @@ fn a_person_s_earlier_versions_are_read_from_her_home_s_snapshots_and_restored_i
     // of the boundaries -- a snapshot is read-only, a file she could not
     // read then she cannot read in it now, another account reads nothing of
     // it, and a snapshot open while it is thinned stays until it is closed.
+    // Her home is hers as the image gives it, the dataset's top root's as
+    // ZFS made it: her session keeps its secrets and alarms there.
     use acceptance::desktop::the_session_s_apps_run;
     use acceptance::versions::{
-        a_desktop_whose_home_is_a_dataset, earlier_versions_of_a_person_s_files,
+        a_desktop_whose_home_is_a_dataset, earlier_versions_of_a_person_s_files, her_home_is_hers,
     };
 
     let at = workspace();
@@ -865,5 +867,6 @@ fn a_person_s_earlier_versions_are_read_from_her_home_s_snapshots_and_restored_i
     it_handed_over(&said);
     every_claim_it_makes_about_itself(&said, &[], 30);
     the_session_s_apps_run(&machine, port, &key);
+    her_home_is_hers(&said, port, (&key, &root));
     earlier_versions_of_a_person_s_files(&machine, port, (&key, &root));
 }
