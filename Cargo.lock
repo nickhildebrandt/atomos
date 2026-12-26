@@ -2030,6 +2030,7 @@ dependencies = [
  "atomos-cyclonedx-form",
  "atomos-error",
  "atomos-json",
+ "atomos-kernel-modules",
  "atomos-statistics",
  "atomos-syscall-process",
  "atomos-testkit",
@@ -2082,6 +2083,7 @@ dependencies = [
  "atomos-crc",
  "atomos-dbus",
  "atomos-error",
+ "atomos-hardware",
  "atomos-init",
  "atomos-journal",
  "atomos-namespace",
@@ -2232,6 +2234,7 @@ name = "atomos-init"
 version = "0.1.0"
 dependencies = [
  "atomos-error",
+ "atomos-hardware",
  "atomos-image",
  "atomos-image-names",
  "atomos-journal",
