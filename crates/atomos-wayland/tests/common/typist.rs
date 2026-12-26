@@ -13,6 +13,7 @@ use atomos_wayland::compositor::{CompositorHandler, CompositorState};
 use atomos_wayland::data_device::{DataDeviceHandler, DataDeviceState};
 use atomos_wayland::descriptors::{DescriptorHandler, Descriptors};
 use atomos_wayland::input_method::{InputMethodHandler, InputMethodState};
+use atomos_wayland::retained::{Retained, RetainedHandler};
 use atomos_wayland::seat::{CursorImage, KeymapFile, Modifiers, SeatHandler, SeatState};
 use atomos_wayland::selection::SelectionHandler;
 use atomos_wayland::serial::{Serial, SerialCounter};
@@ -50,6 +51,7 @@ pub(crate) struct Typist {
     pub(crate) compositor: CompositorState,
     pub(crate) shm: ShmState,
     pub(crate) descriptors: Descriptors,
+    pub(crate) retained: Retained,
     pub(crate) xdg: XdgShellState,
     pub(crate) data_device: DataDeviceState,
     pub(crate) seat: SeatState,
@@ -98,6 +100,7 @@ impl Typist {
             compositor: CompositorState::new::<Self>(handle),
             shm: ShmState::new::<Self>(handle),
             descriptors: Descriptors::new(),
+            retained: Retained::new(),
             xdg: XdgShellState::new::<Self>(handle, serials.clone()),
             data_device: DataDeviceState::new::<Self>(handle),
             text_input: TextInputState::new::<Self>(handle),
@@ -169,6 +172,12 @@ impl DescriptorHandler for Typist {
     }
 }
 
+impl RetainedHandler for Typist {
+    fn retained(&self) -> &Retained {
+        &self.retained
+    }
+}
+
 impl SeatHandler for Typist {
     fn cursor_image(&mut self, _image: CursorImage) {}
 }
@@ -228,7 +237,7 @@ impl VirtualKeyboardHandler for Typist {
         self.refused += 1;
     }
 
-    fn virtual_keyboard_destroyed(&mut self, held: Vec<u32>) {
+    fn virtual_keys_let_go(&mut self, held: Vec<u32>) {
         self.released.push(held);
     }
 }

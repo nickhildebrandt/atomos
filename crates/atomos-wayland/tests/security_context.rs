@@ -14,6 +14,7 @@ use std::os::linux::net::SocketAddrExt as _;
 use std::os::unix::net::{SocketAddr, UnixDatagram, UnixListener, UnixStream};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
+use std::time::Duration;
 
 use atomos_event_loop::{EventLoop, Generic, PostAction};
 use atomos_testkit::timeout::Timeout;
@@ -333,6 +334,15 @@ impl Accepting {
             .dispatch(Some(Timeout::Answer.duration()), &mut self.kept)
             .expect("a turn of the loop");
     }
+
+    /// A turn of the loop over what is ready now, waiting for nothing: where
+    /// a test asserts that what happened wakes no source, a turn that waits
+    /// would wait out its whole bound.
+    fn turn_over_what_is_ready(&mut self) {
+        self.event_loop
+            .dispatch(Some(Duration::ZERO), &mut self.kept)
+            .expect("a turn of the loop");
+    }
 }
 
 #[test]
@@ -356,9 +366,11 @@ fn a_context_s_socket_accepts_sandboxed_clients_until_its_close_end_hangs_up() {
         Some("de.ts13.atomos.sandbox")
     );
     drop((first, second));
-    // Data on the close end is no hang-up.
+    // Data on the close end is no hang-up: written before the turn, it is
+    // ready to the kernel as the turn begins.
     (&sockets.kept).write_all(b"x").expect("written");
-    accepting.turn();
+    accepting.turn_over_what_is_ready();
+    assert_eq!(launching.world.server.security_context.live(), 1);
     let _third = UnixStream::connect_addr(&sockets.address).expect("connected");
     accepting.turn();
     assert_eq!(accepting.kept.accepted.len(), 3);
