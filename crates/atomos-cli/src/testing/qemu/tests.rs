@@ -121,9 +121,8 @@ fn a_run_keeps_real_time_unless_told_virtual_time_and_nothing_else() {
     assert!(why.contains("\"fast\""), "{why}");
     assert_eq!(Clock::Real.accelerator(), Accelerator::Kvm);
     assert_eq!(Clock::Virtual.accelerator(), Accelerator::Emulated);
-    assert_eq!(Clock::Real.slower(), 1);
-    // Twenty times on the virtual clock (measurement 0061).
-    assert_eq!(Clock::Virtual.slower(), 20);
+    // Waited for as its accelerator is.
+    assert_eq!(Clock::Virtual.slower(), Accelerator::Emulated.slower());
 }
 
 /// A boot as a test image's serial line begins it: the kernel's banner,

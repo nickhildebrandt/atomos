@@ -6,9 +6,12 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The hypervisor a machine under test runs on: QEMU, its firmware and swtpm, where Debian installs them, the virtual PC described once and told to QEMU by one function, every machine's TPM, manufactured as a PC's, the firmware's variables with a project's Secure Boot certificate enrolled, and QMP, the protocol it is asked over, for `atomos test` and the acceptance tests"
+description = "The hypervisor a machine under test runs on: QEMU, its firmware and swtpm, where Debian installs them, the virtual PC described once and told to QEMU by one function, every machine's TPM, manufactured as a PC's, the firmware's variables with a project's Secure Boot certificate enrolled, QMP, the protocol it is asked over, and the world's clock kept to a machine's on the virtual clock and answered on the prober's port, for `atomos test` and the acceptance tests"
 
 [dependencies]
+# Why the world's time was not read, answered on the prober's port with
+# every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
 # The test daemon's and the clock's ports and the firmware's files, named
 # from atomos's namespace (decision 0319).
 atomos-namespace = { workspace = true }
@@ -20,15 +23,15 @@ atomos-syscall = { workspace = true }
 # The error number a call fails with, a process's ID and the signal QEMU
 # is ended by (decision 0200).
 atomos-syscall-process = { workspace = true }
+# The clock port's line, written and read by one definition for both its
+# sides (decision 0132).
+atomos-test-world = { workspace = true }
 # A card's hardware address said as its six octets in hexadecimal: the one
 # encoder of the workspace's (decision 0053).
 hex = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
-# An error a test reports, said with every cause under it
-# (§5d rule 39).
-atomos-error = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51), and how long a test's wait is given
 # before it fails: the harness's categories (§5d rule 35); the harness's
