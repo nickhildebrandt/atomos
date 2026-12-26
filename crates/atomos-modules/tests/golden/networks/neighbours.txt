@@ -350,7 +350,7 @@ Slice=base-network.slice
 # By its stream (decision 0256): a command beside its program ends by itself, perhaps before journald has read its last lines.
 UnsetEnvironment=JOURNAL_STREAM
 ExecStart=/usr/sbin/unbound -d -p
-ExecReload=/usr/sbin/unbound-control reload
+ExecReload=/usr/lib/atomos/atomos-unbound-reload
 Restart=on-failure
 RestartSec=1s
 RestartSteps=6
