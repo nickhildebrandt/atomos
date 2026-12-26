@@ -150,7 +150,7 @@ crates/atomos-https/src/resolver.rs	Duration::from_secs(2)	the second pause befo
 crates/atomos-https/src/resolver.rs	Duration::from_secs(3)	a lookup's bound on a clock the test moves, at which the second pause would end
 crates/atomos-https/src/tcp.rs	Duration::from_secs(10)	the OCI client's time to connect, which the measurement 0370 bounds its connections by and none waits
 crates/atomos-keyring/tests/device_vault.rs	Duration::from_secs(1)	a time computed with: a second before the epoch
-crates/atomos-keyring/tests/device_vault.rs	Duration::from_hours(365 * 24)	how much earlier one authority was made than the other, so that it ends first
+crates/atomos-keyring/tests/device_vault.rs	Duration::from_hours(3_600 * 24)	how much earlier the pair's authority was made than the machine's intermediate, so that it ends first
 crates/atomos-login/tests/common/mod.rs	Duration::from_millis(500)	until: 2027-01-31	row: M0.162	the bound under test: how long the daemon waits for PAM's next step, which a module sleeping three seconds outlasts
 crates/atomos-login/tests/daemon.rs	Duration::from_millis(100)	until: 2027-01-31	row: M0.162	the bound under test: how long a connection may say nothing while an authentication is under way, which the test's pause outlasts while it is idle and which it outwaits by reading until the daemon closes it
 crates/atomos-login/tests/daemon.rs	Duration::from_millis(50)	until: 2027-01-31	row: M0.162	the bound under test: how long the daemon waits for PAM's next step, short so that the most transactions are left running behind a module sleeping three seconds
@@ -163,6 +163,7 @@ crates/atomos-login/tests/machine.rs	Duration::from_mins(1)	another system's rec
 crates/atomos-login/tests/common/mod.rs	Duration::from_mins(15)	the stand-in TPM's recovery interval, the subject: the wait the daemon tells the greeter
 crates/atomos-keyring/tests/watch.rs	Duration::from_hours(3)	how far a clock ran ahead of the time it is set back to, a moment the watch is told
 crates/atomos-keyring/tests/watch.rs	Duration::from_mins(1)	the watch's next look, a moment it is told
+crates/atomos-keyring/tests/watch.rs	Duration::from_secs(1)	a time computed with: a second before the thirtieth day before the intermediate ends, a moment the watch is told
 crates/atomos-keyring/src/keep.rs	Duration::from_millis(50)	until: 2027-01-31	row: M0.162	the bound under test, which a keyring that never reads or answers outlasts
 crates/atomos-modulekit/src/limit.rs	Duration::from_secs(120)	a value the code under test adds or answers
 crates/atomos-modulekit/src/limit.rs	Duration::from_secs(30)	a value the code under test adds or answers

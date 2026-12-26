@@ -29,10 +29,10 @@
 //! to keep (decision 0033) -- the library beside this program, each as the
 //! tables the build wrote say.
 //!
-//! Where a unit is given the internal CA's intermediate, it issues it, and
-//! watches it and the root it is issued from for as long as it runs: the
-//! root's end said loudly from sixty days before, the intermediate issued
-//! again before it ends.
+//! Where a unit is given a server's certificate of the internal CA, it
+//! issues it from the machine's issuing intermediate, and watches both for
+//! as long as it runs: the intermediate's end said loudly from a month
+//! before (Q-485), the certificate issued again before it ends.
 //!
 //! `atomos-keyring keep <entry> <file>` is the other end of the last: what a
 //! unit runs to hand a file over, which is taken from where it was once the
@@ -1017,12 +1017,13 @@ fn answer(
         Err(refusal) => Kept::refused(refusal, marks),
     };
     let table = tables(Path::new(TABLES))?;
-    // The internal CA's intermediate, issued afresh at every start where a
-    // unit is to be given it (Q-201), and each router pair member's
-    // certificate, kept as it is issued and given from what was kept where
-    // it is not (decision 0128). What does not issue is given to nobody,
-    // and the rest is answered as ever. For as long as the periods the
-    // configuration says -- short only in the long run (Q-266).
+    // The servers' certificates, issued afresh at every start from the
+    // machine's issuing intermediate where a unit is to be given one
+    // (Q-485), and each router pair member's certificate, kept as it is
+    // issued and given from what was kept where it is not (decision 0128).
+    // What does not issue is given to nobody, and the rest is answered as
+    // ever. For as long as the periods the configuration says -- short only
+    // in the long run (Q-266).
     let now = std::time::SystemTime::now();
     let (issued, said) = issue::issued_or_kept(&table, &vault, &mut kept, now, periods);
     for (priority, message, line) in said {
@@ -1051,7 +1052,8 @@ fn answer(
         user: give::ROOT,
         processes: PathBuf::from(PROCESSES),
     };
-    // It looks at once, so that a root about to end is said at every boot.
+    // It looks at once, so that an authority about to end is said at every
+    // boot.
     if watching {
         let watch = watch::Watch::new(table.clone(), Arc::clone(&vault), issued, periods, None)
             .kept_in(Arc::clone(&kept));

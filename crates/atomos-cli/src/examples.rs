@@ -540,7 +540,7 @@ pub const EXAMPLES: &[(&str, &[Example])] = &[
                 runs: Runs::InOrder,
             },
             Example {
-                does: "Make the internal CA's root anew, and say which machines to build again.",
+                does: "Make the project's CA root anew, and say which machines to build again.",
                 line: "atomos key rotate ca-root",
                 runs: Runs::Elsewhere(AFTER_BUILDS),
             },

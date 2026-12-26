@@ -17,10 +17,10 @@ use atomos_node::otlp::{self, Value};
 use atomos_node::program::{CURSOR, Https, LARGEST_REQUEST, Round, Shipper};
 use atomos_node::records::{self, Machine, UID};
 use atomos_node::shipping;
+use atomos_pki::authority::{Issued, Root};
 use atomos_testkit::journal_files::{ARCHIVED, UNSEALED, WIDE};
 use atomos_testkit::received::Received;
 use atomos_testkit::timeout::Timeout;
-use atomos_vault::authority::{Issued, Root};
 
 /// A project's internal CA, its receiver's certificate and a machine's.
 struct Project {
@@ -36,8 +36,8 @@ impl Project {
         Self {
             root: root.certificate().expect("its certificate"),
             receiver: root
-                .servers(now)
-                .and_then(|servers| servers.server(&["localhost"], now))
+                .issuing(now)
+                .and_then(|servers| servers.server(&["localhost"], now, i64::MAX))
                 .expect("the receiver's"),
             machine: root
                 .clients(now)

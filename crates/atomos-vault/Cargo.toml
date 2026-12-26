@@ -17,20 +17,15 @@ kind = "own"
 [dependencies]
 # The seal, the passphrase's derivation and its cost, the derivation of the
 # device vault's and the pools' keys, randomness and base64; the
-# administrators' keys, their key files and signatures, the vault's key
-# wrapped to them, and the internal CA's keys and certificates: the
-# policy's (decision 0074).
+# administrators' keys, their key files and signatures, and the vault's key
+# wrapped to them: the policy's (decision 0074).
 atomos-cryptography = { workspace = true }
 # An error made text, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
 # Bytes written as hexadecimal -- a digest, a key, an id: atomos-hexadecimal
 # (decision 0053).
 atomos-hexadecimal = { workspace = true }
-# The one namespace every name atomos coins is built from (decision 0319):
-# a program's name as a user of a cluster's API server.
-atomos-namespace = { workspace = true }
-# What the internal CA's certificates and an administrator's admission
-# say: the profiles, by purpose (decision 0346).
+# What an administrator's admission says: its profile (decision 0346).
 atomos-pki = { workspace = true }
 # The project's recovery key's words: made, shown, read and derived by the
 # one engine of every recovery code (decision 0060, amended 2026-12-24).
