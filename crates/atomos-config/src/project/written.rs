@@ -38,6 +38,11 @@ pub struct Project {
     /// The one name the instance answers to, inside and out.
     #[serde(default)]
     pub domain: Option<Spanned<String>>,
+    /// The organisation's own certificate authorities every machine of the
+    /// project trusts for the domain alone, each its certificate in PEM
+    /// ([`super::authorities`], D-20261223-0652-4, D-20261224-1413-11).
+    #[serde(default)]
+    pub authorities: Vec<Spanned<String>>,
     /// The places the machines are, each with its timezone: a choice,
     /// one site at least (Q-518) -- a cloud project's says `UTC`.
     #[serde(default)]
@@ -179,6 +184,7 @@ impl Described for Project {
             description,
             variables,
             domain,
+            authorities,
             sites,
             networks,
             machines,
@@ -215,6 +221,7 @@ impl Described for Project {
                 variables,
                 used: _,
                 domain,
+                authorities,
                 sites,
                 networks,
                 machines,
@@ -251,6 +258,7 @@ impl Described for Project {
                 Some(description),
                 Some(variables),
                 Some(domain),
+                Some(authorities),
                 Some(sites),
                 Some(networks),
                 Some(machines),
@@ -284,7 +292,7 @@ impl Described for Project {
             None => (
                 None, None, None, None, None, None, None, None, None, None, None, None, None, None,
                 None, None, None, None, None, None, None, None, None, None, None, None, None, None,
-                None, None, None, None, None,
+                None, None, None, None, None, None,
             ),
         };
         &Block {
@@ -320,6 +328,22 @@ impl Described for Project {
                     Kind::Fact,
                     Absence::Nothing("none"),
                     "The one name the instance answers to, inside and out.",
+                ),
+                Field::of(
+                    authorities,
+                    "authorities",
+                    Kind::Fact,
+                    Absence::Nothing(
+                        "none: the machines trust the distribution's roots and the instance's own \
+                            alone; written, each the certificate of an authority of the \
+                            organisation's, which every machine trusts for the project's `domain` \
+                            and every name below it alone, narrower where its own name \
+                            constraints are -- refused with no `domain`, or with own constraints \
+                            that leave no name of it",
+                    ),
+                    "The organisation's own certificate authorities every machine of the project \
+                        trusts for the domain alone, each its certificate in PEM \
+                        (D-20261223-0652-4, D-20261224-1413-11).",
                 ),
                 Field::of(
                     sites,

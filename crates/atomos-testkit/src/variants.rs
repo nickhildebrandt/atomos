@@ -759,6 +759,12 @@ pub const NOT_VARIED: &[(&str, &str)] = &[
         "taken from the project's acknowledgements as it is assembled, never written",
     ),
     (
+        "authorities",
+        "the project's organisation's roots, taken from it as it is assembled, never written by \
+         a machine's file: an authority needs its pair bound, which an in-process build has \
+         none of; the trust module's goldens and the organised QEMU test vary it (decision 0391)",
+    ),
+    (
         "backup",
         "checked and not run yet: varied once the snapshot and the run are built (V6)",
     ),

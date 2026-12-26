@@ -547,7 +547,7 @@ Validate docs/listings/variables/gw.atomos.yaml · 6 steps
 │ Packages      0                                                                                  │
 │ Users         0                                                                                  │
 │ Expectations  203                                                                                │
-│ Build steps   19                                                                                 │
+│ Build steps   20                                                                                 │
 ├─ Variables ──────────────────────────────────────────────────────────────────────────────────────┤
 │ release   2.4.1         from a literal                                                           │
 │ revision  [..]          from /usr/bin/git rev-parse --short=12 HEAD                              │
@@ -609,7 +609,7 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │ Packages      0                                                                                  │
 │ Users         1                                                                                  │
 │ Expectations  442                                                                                │
-│ Build steps   37                                                                                 │
+│ Build steps   38                                                                                 │
 │ Secrets       2 named; no vault at examples/office/atomos.project.vault                          │
 │ Vault         opened by the TPM, sealed to this machine's boot measurements -- by atomos Setup   │
 │               at installation, and by the machine itself again at its first start                │

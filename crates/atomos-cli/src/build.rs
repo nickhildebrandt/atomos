@@ -114,6 +114,8 @@ struct Ready {
     crates: atomos_engine::sbom::crates::Lists,
     /// What the project derives that this build made, the vault lacking it.
     derived: Vec<crate::derived::Made>,
+    /// The anchors this build made for the organisation's authorities.
+    held: Vec<PathBuf>,
     named: placing::Named,
     registry: atomos_modulekit::registry::Registry,
     /// The cache the build keeps its results in, where it is, how much it
@@ -423,6 +425,10 @@ fn ready(
     for warning in reading::trusting(&mut read.config, &given)? {
         reading::warn(output, &warning);
     }
+    // The anchors that hold the organisation's authorities to the
+    // project's domain, made by the first build that needs them and kept
+    // beside the project (D-20261224-1413-11).
+    let held = crate::authorities::kept(&mut read.config, &shared)?;
     reading::linking(&display, &mut read.config, &given, reading::Absent::Refused)?;
     reading::backing_up(&display, &mut read.config, &given, reading::Absent::Refused)?;
     // What the operator already has, before anything is built: a second image
@@ -494,6 +500,7 @@ fn ready(
         vaulted,
         crates,
         derived,
+        held,
         named,
         registry,
         cache,
@@ -745,6 +752,7 @@ pub(crate) fn build(
         vaulted,
         crates,
         derived,
+        held,
         named,
         registry,
         cache,
@@ -830,6 +838,7 @@ pub(crate) fn build(
                 built: &built,
                 kept_in: &kept_in,
                 derived: &derived,
+                held: &held,
                 written: &written,
                 why: ran_because(earlier.as_ref(), &built),
                 lock,
@@ -906,6 +915,8 @@ struct Done<'a> {
     kept_in: &'a Path,
     /// What the project derives that the build made.
     derived: &'a [crate::derived::Made],
+    /// The anchors the build made for the organisation's authorities.
+    held: &'a [PathBuf],
     written: &'a [PathBuf],
     /// Why the steps that ran did, when any did.
     why: Option<Summary>,
@@ -1012,6 +1023,7 @@ fn tables(done: &Done<'_>, route: &Route) -> Vec<Summary> {
         built,
         kept_in,
         derived,
+        held,
         written,
         why,
         lock,
@@ -1019,6 +1031,7 @@ fn tables(done: &Done<'_>, route: &Route) -> Vec<Summary> {
     } = done;
     let mut said = summary(display, named, read, built, kept_in, route);
     crate::derived::told(derived, &mut said);
+    crate::authorities::told(held, !derived.is_empty(), &mut said);
     let mut tables = vec![said];
     tables.extend([why, lock].into_iter().flatten().cloned());
     if !built.material.is_empty() {
@@ -1459,6 +1472,7 @@ mod tests {
                 written: &[],
                 why: None,
                 lock: None,
+                held: &[],
             };
             let tables = super::tables(&done, &route);
             // The summary, the key material where it was made, and what a
