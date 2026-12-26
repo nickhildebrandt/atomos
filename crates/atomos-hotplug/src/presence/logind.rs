@@ -1,27 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! logind on the system bus, as the service reads it: the seat's active
-//! session and its facts, asked afresh before every decision that admits
-//! something (the study's B5.3), and the signals the latch hears --
-//! `Lock` of any session, each session's `LockedHint` as it changes, and
-//! `PrepareForSleep` -- with the seats' properties as they change, which
-//! the latch takes nothing from but which make a round due: a session
-//! logind starts as the seat's active one is told of there alone, its
-//! `ActiveSession` (systemd's `session_start`), and a person who logged in
-//! would otherwise count as present only at the next round something else
-//! made due (the QEMU world's finding, 2026-12-24). Only logind is believed: a signal counts where the
-//! unique name that holds `org.freedesktop.login1` broadcast it. The latch
-//! is the caller's, kept across connections and restarts ([`Latch::keep`]):
-//! a connection made again asks logind whether the machine is going to
-//! sleep rather than wait for it, and only a signal lost to a full
-//! connection is told as a loss ([`Heard::Lost`]).
+//! logind on the system bus, as the relay reads it ([`crate::relay`]): the
+//! seat's active session and its facts and whether the machine is going to
+//! sleep, asked afresh at every wake ([`Logind::state`]; the study's B5.3),
+//! and the signals the latch hears -- `Lock` of any session, each session's
+//! `LockedHint` as it changes, and `PrepareForSleep` -- with the seats'
+//! properties as they change, which tell the latch nothing but wake the
+//! relay: a session logind starts as the seat's active one is told of there
+//! alone, its `ActiveSession` (systemd's `session_start`), and a person who
+//! logged in would otherwise count as present only at the next wake
+//! something else made (the QEMU world's finding, 2026-12-24). Only logind
+//! is believed: a signal counts where the unique name that holds
+//! `org.freedesktop.login1` broadcast it, and while nobody holds it the
+//! seat has no session. A signal lost to a full connection is told as a
+//! loss ([`Heard::Lost`]).
 //!
-//! **Where the bus cannot be reached, nobody is present.** The service
-//! keeps deciding as a locked machine decides and tries the bus again
-//! ([`Logind::present`]); it never stops for it, as a stopped service would
-//! in the end open every gate (decision 0310, "the service dies").
+//! The end of a session's `opening` is told by no signal on the bus --
+//! logind's `State` changes unannounced (systemd 257.13 and 263 call
+//! `session_send_changed` with `State` nowhere) -- and is heard where
+//! logind writes it, its sessions' directory (the relay's watch of it).
 
-use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
+use std::num::NonZeroU64;
+use std::os::fd::{AsFd, BorrowedFd};
 use std::time::Duration;
 
 use atomos_dbus::connection::{self, BUS, Connection, PROPERTIES};
@@ -29,7 +29,7 @@ use atomos_dbus::matching::{self, MatchRule};
 use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::value::Value;
 
-use super::{Heard, Latch, Session};
+use super::{Heard, Session};
 
 /// logind's name on the system bus.
 pub const LOGIND: &str = "org.freedesktop.login1";
@@ -61,12 +61,9 @@ pub enum Error {
     /// The system bus refused or failed.
     #[error("the system bus failed")]
     Bus(#[from] connection::Error),
-    /// A rule the service asks the bus for broke its grammar.
+    /// A rule the relay asks the bus for broke its grammar.
     #[error("a match rule broke its grammar")]
     Rule(#[from] matching::Error),
-    /// Nobody holds logind's name.
-    #[error("nobody holds {LOGIND} on the system bus")]
-    NoLogind,
     /// logind answered in a shape systemd's does not have.
     #[error("logind's {what} is not what systemd's logind answers")]
     Unexpected {
@@ -81,23 +78,16 @@ pub struct Logind {
     connection: Connection,
     seat: String,
     owner: Option<String>,
-    /// Whether logind is to be asked whether the machine goes to sleep: on
-    /// a new connection, and after a signal was lost.
-    ask_sleep: bool,
-    /// How many of logind's signals were lost since last asked.
-    lost: u64,
-    /// Whether the seat's active session was still opening when last
-    /// asked ([`Logind::opening`]).
-    opening: bool,
 }
 
 impl Logind {
     /// logind on the bus at `address`, for the seat named `seat`: its
-    /// signals asked for, its owner pinned.
+    /// signals asked for, its owner pinned -- none, where nobody holds its
+    /// name yet, until the bus says somebody does.
     ///
     /// # Errors
     ///
-    /// Where the bus or logind cannot be reached.
+    /// Where the bus cannot be reached.
     pub fn connect(address: &str, seat: &str) -> Result<Self, Error> {
         let mut connection = Connection::open(address, PATIENCE)?;
         for rule in rules()? {
@@ -105,94 +95,52 @@ impl Logind {
         }
         let owner = connection
             .name_owner(LOGIND, PATIENCE)?
-            .map(|owner| owner.to_string())
-            .ok_or(Error::NoLogind)?;
-        connection.keep_only_from(vec![owner.clone(), BUS.to_owned()]);
+            .map(|owner| owner.to_string());
+        let mut senders = vec![BUS.to_owned()];
+        senders.extend(owner.clone());
+        connection.keep_only_from(senders);
         Ok(Self {
             connection,
             seat: seat.to_owned(),
-            owner: Some(owner),
-            ask_sleep: true,
-            lost: 0,
-            opening: false,
+            owner,
         })
     }
 
-    /// Everything the bus brought, told to `latch` without waiting; whether
-    /// anything came, or was lost -- what may change the state.
+    /// Everything the bus brought, without waiting, told to `heard` in the
+    /// order logind said it, a loss last; whether anything came, or was
+    /// lost -- what may change the state.
     ///
     /// # Errors
     ///
     /// Where the connection failed.
-    pub fn hear(&mut self, latch: &mut Latch) -> Result<bool, Error> {
+    pub fn hear(&mut self, heard: &mut Vec<Heard>) -> Result<bool, Error> {
         let mut came = false;
         while let Some(message) = self.connection.receive(Duration::ZERO)? {
-            self.heard(&message, latch);
+            self.heard(&message, heard);
             came = true;
         }
-        let lost = self.connection.let_go();
-        self.ask_sleep |= lost > 0;
-        self.lost += lost;
-        latch.lost(lost);
-        Ok(came || lost > 0)
+        let lost = NonZeroU64::new(self.connection.let_go());
+        heard.extend(lost.map(Heard::Lost));
+        Ok(came || lost.is_some())
     }
 
-    /// Whether a message came while a call waited, read already: the
-    /// connection's descriptor says nothing of it.
-    #[must_use]
-    pub fn pending(&self) -> bool {
-        self.connection.pending()
-    }
-
-    /// How many of logind's signals were lost to a full connection since
-    /// this was last asked.
-    pub fn take_lost(&mut self) -> u64 {
-        std::mem::take(&mut self.lost)
-    }
-
-    /// A `delay` inhibitor of sleep, held as long as the descriptor is open
-    /// (logind's `Inhibit`): logind waits for it, at most its
-    /// `InhibitDelayMaxSec`, before the machine sleeps, so that what is
-    /// admitted when the machine goes to sleep is remembered first.
-    ///
-    /// # Errors
-    ///
-    /// Where logind refuses it -- as it does while the machine goes to sleep
-    /// already -- or answers without a descriptor.
-    pub fn inhibit_sleep(&mut self) -> Result<OwnedFd, Error> {
-        let call = Message::method_call(MANAGER_PATH, "Inhibit")
-            .and_then(|call| call.with_interface(MANAGER))
-            .and_then(|call| call.with_destination(LOGIND))
-            .and_then(|call| {
-                call.with_body(vec![
-                    "sleep".into(),
-                    "atomos-hotplug".into(),
-                    "What is admitted when the machine sleeps is remembered first".into(),
-                    "delay".into(),
-                ])
-            })
-            .map_err(connection::Error::from)?;
-        let mut answer = self.connection.call(&call, PATIENCE)?;
-        let index = answer.body().ok().and_then(|body| match body {
-            [fd] => fd.unix_fd(),
-            _ => None,
-        });
-        index
-            .and_then(|index| usize::try_from(index).ok())
-            .and_then(|index| answer.take_fds().into_iter().nth(index))
-            .ok_or(Error::Unexpected { what: "Inhibit" })
-    }
-
-    /// Whether a person is present now, by `latch`: what waits heard
-    /// first, the seat's session asked afresh, and what came while it was
-    /// asked heard after.
+    /// The seat's state now: its active session -- none where it has none,
+    /// or nobody holds logind's name -- and whether the machine is going to
+    /// sleep, each asked afresh; what came while they were asked told to
+    /// `heard` after what waited.
     ///
     /// # Errors
     ///
     /// Where the connection failed or logind answered in another shape.
-    pub fn present(&mut self, latch: &mut Latch) -> Result<bool, Error> {
-        self.hear(latch)?;
-        if self.ask_sleep {
+    pub fn state(&mut self, heard: &mut Vec<Heard>) -> Result<(Option<Session>, bool), Error> {
+        self.hear(heard)?;
+        // Asked again for as long as something came while it was asked: a
+        // hint shown after it was read would be told beside a state that
+        // does not show it yet.
+        loop {
+            if self.owner.is_none() {
+                return Ok((None, false));
+            }
             let sleeping = self
                 .connection
                 .property(LOGIND, MANAGER_PATH, MANAGER, "PreparingForSleep", PATIENCE)?
@@ -200,28 +148,11 @@ impl Logind {
                 .ok_or(Error::Unexpected {
                     what: "PreparingForSleep",
                 })?;
-            latch.hear(&Heard::Sleep(sleeping));
-            self.ask_sleep = false;
+            let session = self.session()?;
+            if !self.hear(heard)? {
+                return Ok((session, sleeping));
+            }
         }
-        let session = self.session()?;
-        self.opening = session
-            .as_ref()
-            .is_some_and(|session| session.state == "opening");
-        // A lock that came while the session was asked counts before the
-        // answer does.
-        self.hear(latch)?;
-        Ok(latch.present(session.as_ref()))
-    }
-
-    /// Whether the seat's active session was still opening when last
-    /// asked: logind tells of a session it starts by the seat's
-    /// `ActiveSession` while the session's scope is still being started,
-    /// and of the end of that by no signal at all -- a session's `State`
-    /// changes unannounced (systemd's `session_get_state`; the QEMU world,
-    /// 2026-12-24) -- so the caller asks again ([`crate::program::AGAIN`]).
-    #[must_use]
-    pub fn opening(&self) -> bool {
-        self.opening
     }
 
     /// The seat's active session and its facts; none where it has none.
@@ -266,8 +197,8 @@ impl Logind {
         }))
     }
 
-    /// What one message tells `latch`, where logind sent it.
-    fn heard(&mut self, message: &Message, latch: &mut Latch) {
+    /// What one message tells `heard`, where logind sent it.
+    fn heard(&mut self, message: &Message, heard: &mut Vec<Heard>) {
         if message.kind() != Kind::Signal || message.destination().is_some() {
             return;
         }
@@ -291,9 +222,7 @@ impl Logind {
         if sender.is_none() || sender != self.owner {
             return;
         }
-        for each in told(member.as_deref(), path.as_deref(), body) {
-            latch.hear(&each);
-        }
+        heard.extend(told(member.as_deref(), path.as_deref(), body));
     }
 }
 
@@ -379,28 +308,11 @@ mod tests {
     use atomos_testkit::timeout::Timeout;
 
     use super::{LOGIND, Logind, MANAGER_PATH, SEATS, SESSIONS};
-    use crate::presence::{Latch, Session};
+    use crate::presence::Heard;
 
-    /// The person's session, active and unlocked.
-    fn unlocked() -> Session {
-        Session {
-            path: format!("{SESSIONS}/c1"),
-            class: "user".to_owned(),
-            kind: "wayland".to_owned(),
-            remote: false,
-            state: "active".to_owned(),
-            locked: false,
-        }
-    }
-
-    /// Verifies: REQ-PERIPHERAL-5. Technique: partition. Oracle: specification.
-    /// Messages that reach the connection past the bus's own filter: a
-    /// stranger's `Lock`, the bus telling of another name's owner, and a
-    /// `PrepareForSleep` sent to the service alone -- none is believed; only
-    /// logind's owner's `Lock` latches.
-    #[test]
-    fn only_logind_s_owner_is_believed_whatever_reaches_the_connection() {
-        let bus = Bus::configured("hotplug-heard", Configuration::system().owning(LOGIND));
+    /// A connection of the test's holding logind's name on `bus`, and its
+    /// unique name.
+    fn owning(bus: &Bus) -> (atomos_dbus::connection::Connection, String) {
         let mut owner = bus.connect();
         assert_eq!(
             owner
@@ -413,15 +325,27 @@ mod tests {
             1
         );
         let name = owner.unique_name().to_string();
+        (owner, name)
+    }
+
+    /// Verifies: REQ-PERIPHERAL-5. Technique: partition. Oracle: specification.
+    /// Messages that reach the connection past the bus's own filter: a
+    /// stranger's `Lock`, the bus telling of another name's owner, and a
+    /// `PrepareForSleep` sent to the relay alone -- none is believed; only
+    /// logind's owner's `Lock` is heard.
+    #[test]
+    fn only_logind_s_owner_is_believed_whatever_reaches_the_connection() {
+        let bus = Bus::configured("hotplug-heard", Configuration::system().owning(LOGIND));
+        let (_owner, name) = owning(&bus);
         let mut logind = Logind::connect(bus.address(), "seat0").expect("connected");
-        let mut latch = Latch::default();
-        let session = unlocked();
+        let mut heard = Vec::new();
+        let session = format!("{SESSIONS}/c1");
         let lock = |sender: &str| {
-            Message::signal(&session.path, "org.freedesktop.login1.Session", "Lock")
+            Message::signal(&session, "org.freedesktop.login1.Session", "Lock")
                 .and_then(|lock| lock.with_sender(sender))
                 .expect("a signal")
         };
-        logind.heard(&lock(":1.999"), &mut latch);
+        logind.heard(&lock(":1.999"), &mut heard);
         let other_owner = Message::signal(
             "/org/freedesktop/DBus",
             "org.freedesktop.DBus",
@@ -432,8 +356,8 @@ mod tests {
         })
         .and_then(|signal| signal.with_sender("org.freedesktop.DBus"))
         .expect("a signal");
-        logind.heard(&other_owner, &mut latch);
-        logind.heard(&lock(":1.999"), &mut latch);
+        logind.heard(&other_owner, &mut heard);
+        logind.heard(&lock(":1.999"), &mut heard);
         let to_us = Message::signal(
             MANAGER_PATH,
             "org.freedesktop.login1.Manager",
@@ -443,35 +367,48 @@ mod tests {
         .and_then(|signal| signal.with_destination(":1.5"))
         .and_then(|signal| signal.with_sender(&name))
         .expect("a signal");
-        logind.heard(&to_us, &mut latch);
-        assert!(latch.present(Some(&session)), "nothing believed");
-        logind.heard(&lock(&name), &mut latch);
-        assert!(!latch.present(Some(&session)), "logind's own Lock");
+        logind.heard(&to_us, &mut heard);
+        assert_eq!(heard, Vec::new(), "nothing believed");
+        logind.heard(&lock(&name), &mut heard);
+        assert_eq!(
+            heard,
+            vec![Heard::Lock(session.clone())],
+            "logind's own Lock"
+        );
+    }
+
+    /// Verifies: REQ-PERIPHERAL-16. Technique: state transition -- logind's
+    /// name let go and taken again. Oracle: the D-Bus Specification's
+    /// `NameOwnerChanged`: while nobody holds logind's name, the seat has
+    /// no session, and the next owner alone is believed.
+    #[test]
+    fn while_nobody_holds_logind_s_name_the_seat_has_no_session() {
+        let bus = Bus::configured("hotplug-owner", Configuration::system().owning(LOGIND));
+        let mut logind = Logind::connect(bus.address(), "seat0").expect("connected");
+        let mut heard = Vec::new();
+        assert_eq!(logind.state(&mut heard).expect("asked"), (None, false));
+        let (_owner, name) = owning(&bus);
+        let deadline = std::time::Instant::now() + Timeout::Answer.duration();
+        while logind.owner.is_none() && std::time::Instant::now() < deadline {
+            logind.hear(&mut heard).expect("heard");
+        }
+        assert_eq!(logind.owner.as_deref(), Some(name.as_str()));
+        assert_eq!(heard, Vec::new());
     }
 
     /// Verifies: REQ-PERIPHERAL-17, REQ-PERIPHERAL-5. Technique: partition. Oracle: specification.
     /// What is heard says whether anything came: logind's `PrepareForSleep`
     /// read, then nothing -- a signal read after a wait woke for something
-    /// else makes a round due all the same.
+    /// else wakes the relay all the same.
     #[test]
     fn hearing_says_whether_anything_came() {
         let bus = Bus::configured("hotplug-came", Configuration::system().owning(LOGIND));
-        let mut owner = bus.connect();
-        assert_eq!(
-            owner
-                .request_name(
-                    const { ReverseDomainName::standard(Standard::FreeDesktop, LOGIND) },
-                    4,
-                    Timeout::Answer.duration()
-                )
-                .expect("its name"),
-            1
-        );
+        let (mut owner, _) = owning(&bus);
         let mut logind = Logind::connect(bus.address(), "seat0").expect("connected");
-        let mut latch = Latch::default();
+        let mut heard = Vec::new();
         // What the bus said as the connection was made, read.
-        logind.hear(&mut latch).expect("heard");
-        assert!(!logind.hear(&mut latch).expect("heard"), "nothing yet");
+        logind.hear(&mut heard).expect("heard");
+        assert!(!logind.hear(&mut heard).expect("heard"), "nothing yet");
         let sleep = Message::signal(
             MANAGER_PATH,
             "org.freedesktop.login1.Manager",
@@ -485,39 +422,29 @@ mod tests {
         let deadline = std::time::Instant::now() + Timeout::Answer.duration();
         let mut came = false;
         while !came && std::time::Instant::now() < deadline {
-            came = logind.hear(&mut latch).expect("heard");
+            came = logind.hear(&mut heard).expect("heard");
         }
         assert!(came, "the sleep came");
-        assert!(latch.sleeping());
-        assert!(!logind.hear(&mut latch).expect("heard"), "nothing more");
+        assert_eq!(heard, vec![Heard::Sleep(true)]);
+        assert!(!logind.hear(&mut heard).expect("heard"), "nothing more");
     }
 
     /// Verifies: REQ-PERIPHERAL-16. Technique: state transition -- a session
     /// logind starts as the seat's active one. Oracle: systemd's
     /// `session_start`, which tells of it by the seat's `ActiveSession`
-    /// alone, read through the bus's own routing by the service's rules.
-    /// The seat's properties changed make a round due, and tell the latch
+    /// alone, read through the bus's own routing by the relay's rules.
+    /// The seat's properties changed wake the relay, and tell the latch
     /// nothing.
     #[test]
-    fn a_session_started_as_the_seat_s_active_one_makes_a_round_due() {
+    fn a_session_started_as_the_seat_s_active_one_wakes_the_relay() {
         use atomos_dbus::signature::Type;
         use atomos_dbus::value::Array;
         let bus = Bus::configured("hotplug-seat", Configuration::system().owning(LOGIND));
-        let mut owner = bus.connect();
-        assert_eq!(
-            owner
-                .request_name(
-                    const { ReverseDomainName::standard(Standard::FreeDesktop, LOGIND) },
-                    4,
-                    Timeout::Answer.duration()
-                )
-                .expect("its name"),
-            1
-        );
+        let (mut owner, _) = owning(&bus);
         let mut logind = Logind::connect(bus.address(), "seat0").expect("connected");
-        let mut latch = Latch::default();
-        logind.hear(&mut latch).expect("heard");
-        assert!(!logind.hear(&mut latch).expect("heard"), "nothing yet");
+        let mut heard = Vec::new();
+        logind.hear(&mut heard).expect("heard");
+        assert!(!logind.hear(&mut heard).expect("heard"), "nothing yet");
         let active = Message::signal(
             &format!("{SEATS}/seat0"),
             "org.freedesktop.DBus.Properties",
@@ -539,23 +466,9 @@ mod tests {
         let deadline = std::time::Instant::now() + Timeout::Answer.duration();
         let mut came = false;
         while !came && std::time::Instant::now() < deadline {
-            came = logind.hear(&mut latch).expect("heard");
+            came = logind.hear(&mut heard).expect("heard");
         }
         assert!(came, "the seat's active session came");
-        assert_eq!(latch, Latch::default(), "the latch told nothing");
-    }
-
-    /// Verifies: REQ-PERIPHERAL-5, REQ-PERIPHERAL-17. Technique: boundary. Oracle: specification.
-    /// Signals lost to a full connection: none lost changes nothing, one or
-    /// more is a loss of what logind said.
-    #[test]
-    fn a_signal_lost_latches_and_none_lost_does_not() {
-        let session = unlocked();
-        let mut latch = Latch::default();
-        assert!(latch.present(Some(&session)));
-        latch.lost(0);
-        assert!(latch.present(Some(&session)), "none lost");
-        latch.lost(1);
-        assert!(!latch.present(Some(&session)), "one lost");
+        assert_eq!(heard, Vec::new(), "the latch told nothing");
     }
 }

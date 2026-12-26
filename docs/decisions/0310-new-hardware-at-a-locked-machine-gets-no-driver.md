@@ -111,34 +111,57 @@ REQ-PERIPHERAL-1 to -5, -11 and -14 to -19
   connection. **The latch is kept** in the service's runtime directory,
   as the marks are (the coordinator, 2026-12-23, on the review's question
   3: (a)), and so is what was admitted when the lock began: a restart of
-  the service, or its connection to logind made again, changes nothing for
-  a person at an unlocked desk, and a lock it heard still holds. Only a
+  the service, or of the relay that tells it what logind says (amended
+  2026-12-25, roadmap M4.176), changes nothing for a person at an unlocked
+  desk, and a lock it heard still holds. **What comes while no relay
+  tells** (the coordinator's ruling of 2026-12-26 on the review's finding
+  2): nobody's word begins no lock; a device plugged then is held and
+  remembered as come unheard, and the relay's first call then judges it
+  -- where that call begins absent, by the latch the service kept, or
+  ends absent, by what it tells, the device counts as come while locked
+  and waits for the person's answer; where both are present, it goes its
+  ordinary way. So a relay's restart at an unlocked desk holds nothing
+  for long, and a stick plugged while a lock went unheard is not admitted
+  at the unlock. Only a
   signal truly lost latches, and then the journal says how many were lost.
   The memory of a lock is not tied to the lock it was taken at:
   **residual** -- were the service down while the person unlocks, unplugs
   a device and locks again, its restart would still count that device as
-  there at the lock, should it come back on its port, the same. And a
-  `Lock` sent while the service was down, or while its connection to
-  logind was made again, is not heard: the session counts as locked once
-  its hint shows the lock (the threat model's logind row). What is kept
+  there at the lock, should it come back on its port, the same. A `Lock`
+  sent while the service was down is held by the relay and told once the
+  service is back (amended 2026-12-25); one sent while the relay was down
+  or its connection to logind was made again is not heard: the session
+  counts as locked once its hint shows the lock (the threat model's logind
+  row). What is kept
   is matched by all a device is -- port, descriptors, serial -- never by
   the name it is kept under; what cannot be read is said, and read as
   latched and as a lock at which nothing was there.
   `Unlock` is never heard. Only logind's unique name is
-  believed, and a message read while a call waited is heard before the
-  service waits again: a round runs at once for it. The state is asked again before every admission
-  (B5.3). Where logind cannot be heard, nobody is present.
-- **Sleep waits for the round of the sleep.** The service holds logind's
-  `delay` inhibitor for sleep and lets it go only after the round in which
-  the machine going to sleep counts as locked, so what was admitted then
-  is remembered before the machine sleeps -- a dock that re-enumerates as
-  the machine wakes is what was there; it takes the inhibitor again once
-  the machine woke. Where logind gives none, that is said once, and a
-  device that comes back as the machine wakes may not be known for what
-  was there.
+  believed, and the relay asks the state again until nothing came while
+  it asked. The state is asked again before every admission
+  (B5.3): the relay asks logind afresh at every wake, and the service
+  reads every call of the relay's that came before it admits (amended
+  2026-12-25). Where logind cannot be heard, or no relay is connected or
+  it told nothing yet, nobody is present, said.
+- **Sleep waits for the round of the sleep** (amended 2026-12-26, the
+  coordinator's ruling on the review's finding 1). logind grants its
+  `delay` inhibitor to a process other than root through polkit's daemon
+  alone, which no image has (decision 0209), so the relay holds none.
+  The sleep waits instead for `atomos-hotplug-sleep.service`, a oneshot
+  systemd runs before `sleep.target` in the relay's account, with no
+  capability and of `/run` the service's socket's directory alone: it
+  asks the service for the round of the sleep (`Sleep`), which latches
+  every session as a sleep heard and decides every device before it
+  answers, and ends once answered -- or within 5 s all the same, said, so
+  the service never keeps the machine from sleeping. What was admitted
+  then is remembered before the machine sleeps, so a dock that
+  re-enumerates as the machine wakes is what was there; and a stick
+  plugged into the sleeping machine meets a lock as it wakes, whatever
+  the service hears first then. logind's inhibitor stays on M4.98's list
+  until atomos's authority answers for polkit.
 - **Rounds, not events.** Every kernel announcement of a USB or
-  Thunderbolt device, every signal of logind's, logind reached again, the
-  end of a wait for logind, and the service's start make one round over
+  Thunderbolt device, every call of the relay's, the relay connected or
+  gone, and the service's start make one round over
   the whole bus: no
   announcement lost to a full socket, no restart and no device that came
   while the service was not running escapes a decision. An announcement of
@@ -236,13 +259,20 @@ the end of that by no signal at all (`session_get_state`): the service
 heard its sessions' properties and not its seats', and nothing would have
 told it the session opened. It now hears the seats' as they change, which
 make a round due and tell the latch nothing
-(`atomos_hotplug::presence::logind::rules`), and asks again every two
-seconds while the seat's active session is opening
-(`atomos_hotplug::presence::logind::Logind::opening`).
+(`atomos_hotplug::presence::logind::rules`), and asked again every two
+seconds while the seat's active session was opening. **Amended
+2026-12-25** (roadmap M4.176): the ask is gone. systemd 257.13 and 263
+name `State` in no `session_send_changed`; logind writes it into the
+session's file in `/run/systemd/sessions` (`session_save`, a file of its
+own renamed over the old), which is what `sd_login_monitor` watches. The
+relay watches that directory by inotify and asks logind again at each
+change, so a login is heard by an event (measurement 0407 reads, in the
+QEMU world, that no signal of logind's names `State`).
 
-### The unit (amended 2026-12-24)
+### The unit (amended 2026-12-24 and 2026-12-25)
 
-The coordinator's rulings of 2026-12-24 03:21 and 10:05 and archreview-r46 R46-6.
+The coordinator's rulings of 2026-12-24 03:21 and 10:05 and archreview-r46 R46-6;
+roadmap M4.176 for the relay (2026-12-25).
 `atomos-hotplug.service`, written by the hardening module on every image
 and started only where the kernel holds new devices
 (`ConditionKernelCommandLine=usbcore.authorized_default=0`), before any
@@ -253,7 +283,7 @@ login (`Before=systemd-user-sessions.service`):
   CONTRIBUTING §12b), with no capability, no device (`PrivateDevices=yes`,
   `DevicePolicy=closed`) and the baseline's filter, plus the three
   Landlock calls, which `@system-service` does not hold.
-- **The kernel's announcements and the system bus:** `AF_NETLINK` beside
+- **The kernel's announcements and the relay's socket:** `AF_NETLINK` beside
   `AF_UNIX`, in a network namespace of its own (`PrivateNetwork=yes`; the
   coordinator's ruling of 2026-12-24 10:05, which amends the one of 03:21:
   its premise, that the kernel announces devices in the machine's
@@ -270,24 +300,47 @@ login (`Before=systemd-user-sessions.service`):
   unit that keeps running so: it handles its stop itself, `SIGTERM` read
   from a `signalfd`, as the kernel gives such a process no signal it has
   no handler for.
-- **Its `/run`** is a file system of its own holding the system bus's
-  socket and systemd's readiness socket alone, and its runtime directory
-  (`RuntimeDirectoryPreserve=yes`, mode 0700); systemd's private socket is
-  not there, and the journal hears it on the standard error systemd
-  connects. **Departure from R46-6, accepted for this block alone** (the
-  coordinator, 2026-12-24 10:05, as nothing but the QEMU world sets the
-  line): R46-6 asks for no `/run/dbus`; the system bus's socket is shown,
-  as logind -- presence, the latch, sleep -- is heard on that bus alone.
-  **The risk:** root with the system bus in reach is a full administrator:
-  systemd and polkit grant a process of root's on the bus what it asks,
-  whatever its capabilities (§12b), so a service taken over could have
-  systemd start a unit with every capability, outside the Landlock domain,
-  the empty bounding set and `PrivateDevices=`: the confinement bounds what
-  the program does, not a takeover of it. **The condition:** no image
-  carries the switch before presence reaches the service from a process
-  that is not root and the socket leaves its `/run` (roadmap M4.176); until
-  then the image build refuses an image whose own command line holds the
-  word (`USB_HOLDING_UNRELAYED`), and only a test's fitting adds it.
+- **Its `/run`** is a file system of its own holding systemd's readiness
+  socket alone -- and, where a person sits at the machine, systemd's user
+  database's, read-only, which names the relay's account once at the
+  service's start (amended 2026-12-26: decision 0317, every program finds
+  an account there; the coordinator's ruling on train P) -- and its
+  runtime directory (`RuntimeDirectoryPreserve=yes`, mode 0700), in which it binds the relay's socket itself before its
+  Landlock domain is laid; systemd's private socket is not there, nor the
+  system bus's (amended 2026-12-25: R46-6 holds), and the journal hears it
+  on the standard error systemd connects. Until 2026-12-25 the system
+  bus's socket was shown, as logind was heard on that bus; root with the
+  system bus in reach is a full administrator -- systemd and polkit grant
+  a process of root's on the bus what it asks, whatever its capabilities
+  (§12b) -- so no image's own command line could carry the switch then.
+  That condition is met and its refusal gone; whether the switch goes on
+  is the owner's ("The switch").
+- **The relay** (roadmap M4.176), where a person sits at the machine:
+  `atomos-hotplug relay --seat seat0` as `atomos-hotplug-relay.service`,
+  the fixed account `atomos-hotplug-relay` -- the service names its uid
+  from the account databases once at its start, which a user of the
+  moment would not keep across a restart of either -- with no capability,
+  `AF_UNIX` alone, the first of its own PID namespace, and of `/run` the
+  system bus's socket, logind's sessions' directory and the directory of
+  the service's socket alone, read-only; after the service, logind and the
+  bus, before any login, started again at once. A client alone on the
+  system bus, it hears logind as the service did and tells it, in Varlink
+  on `/run/atomos-hotplug/relay/de.ts13.atomos.Hotplug.Presence`
+  (`de.ts13.atomos.Hotplug.Presence`), the seat's state in full on
+  connecting and after every change, with what logind said in order; the
+  service judges each connection by its peer's credentials and refuses
+  and says every account but the relay's. Without a connected relay, the
+  machine counts as locked -- the keyboard family still admitted -- and
+  that is said: the opening of every gate is for the service failed for
+  good alone, never for a missing relay.
+- **The sleep's unit** (amended 2026-12-26), where a person sits at the
+  machine: `atomos-hotplug sleep` as `atomos-hotplug-sleep.service`, a
+  oneshot before `sleep.target` in the relay's account and confinement,
+  of `/run` the service's socket's directory alone ("Sleep waits"). The
+  relay and the sleep's unit are subcommands of the service's one
+  program, built once for every image, not programs of their own; the
+  program is `0755` so that the relay's account runs it, a mode that
+  grants nothing, as the file carries no capability and no set-id bit.
 - **Started again at once** (`Restart=always`), kept out of the
   out-of-memory killer's reach (`OOMScoreAdjust=-1000`), and, failed for
   good, `atomos-hotplug-open.service` (`OnFailure=`): `Root::PeripheralsOpening`,
@@ -350,7 +403,11 @@ the system on, holds the stick again once the system is found on the
 other, and the stick waits as one that came while locked. PID 1's opening
 where a controller cannot be held is proven by its unit test alone, as no
 machine refuses that. A breaker also lists every socket of the unit's
-`/run`, which must be the system bus's and the readiness's alone, and the
+`/run`, which must be the relay's, the readiness's and -- where a person
+sits at the machine -- systemd's user database's alone, and finds no
+system bus there (amended 2026-12-25 and 2026-12-26); the relay is started again while
+unlocked and while locked, and the machine is put to sleep and woken
+(roadmap M4.176); and the
 world reads that the service's network namespace is not PID 1's while it
 hears every device plugged in. That the keyboard reaches the password field
 alone is M22.163's and M22.109's: not on develop.
@@ -364,14 +421,16 @@ alone is M22.163's and M22.109's: not on develop.
 | Device → service | **Denial of service** to force the opening: a driver probe that oopses in the service's process, under a new name at each enumeration | the mark: refused at the next start; `open` opens nothing where a mark exists |
 | Person's processes → service | **Denial of service** to force the opening: `/run` filled, memory exhausted | a mark that cannot be written holds its device and the service goes on; out of the OOM killer's reach |
 | Person's processes → logind | **Spoofing**: `SetLockedHint` true then false, or `Unlock`, from any process of the person's | **open:** the latch makes a `Lock` count at once, but a process of the person's that sets the hint locked and unlocked clears it; `Unlock` is ignored. Closed only by atomos-bus admitting `SetLockedHint` from the compositor alone (M22.163, the study's S4) |
-| Bus → service | **Spoofing**: a stranger's `Lock`, hint or `PrepareForSleep` | only logind's unique name is believed |
+| Bus → relay | **Spoofing**: a stranger's `Lock`, hint or `PrepareForSleep` | only logind's unique name is believed |
+| Any process → service (the relay's socket) | **Spoofing** of presence: a process that connects and tells the service a person is present | every connection judged by its peer's credentials: the relay's account alone; every other peer refused and said; a call of another seat or out of the interface's bounds refused and said (amended 2026-12-25) |
+| Relay → service | **Elevation** by a relay taken over: it tells the service a person is present while nobody is | residual: the relay has no capability and no device, reaches local sockets alone and believes logind's unique name alone; taken over, it admits what an unlocked desk would, never more |
 | Same port, another device | **Spoofing** of what was there at the lock | port, descriptors and serial must all match: the same trust as the kernel's `persist`; a perfect clone passes (stated in the manual) |
 | Service → kernel | **Tampering** by a device swapped between decision and write | every write through the handle of the directory the facts were read from; the kernel refuses a write to a device that is gone |
 | Journal | **Repudiation** | every verdict said with port, state and why, once for as long as it stands |
 | Service → kernel (sysfs) | **Elevation** by a service taken over: what root writes in `/sys/devices` beyond USB -- a PCI device removed, a processor taken offline | the Landlock domain: below the USB controllers alone (table above); the unit: no capability, no device, two address families |
 | Device → service (controllers) | **Denial of service** to force the opening: a dock plugged in again and again, each time a new controller, until the unit fails for good | each controller that ends the service leaves a mark, which keeps `open` from opening |
 | Initramfs | **Information disclosure** of a stick's partition table to the kernel's parsers at power-on; a lying "hub" read as a disk | residual, named above |
-| logind → service | **Spoofing** by omission: a `Lock` sent while the service was down or its connection to logind was being made again | the latch kept across both; while logind cannot be heard nobody is present; **residual:** a `Lock` sent in that gap is not heard, and the session counts as locked once its hint shows the lock |
+| logind → relay → service | **Spoofing** by omission: a `Lock` sent while the service was down, or while the relay was down or its connection to logind was being made again | the latch kept across each; a `Lock` heard while the service is down held by the relay and told once it is back, the calls not answered told again; while logind cannot be heard or no relay is connected nobody is present; **residual:** a `Lock` sent while the relay itself is down is not heard, and the session counts as locked once its hint shows the lock |
 | Person's processes → held device | **Elevation** through usbfs: a held device is configured, so its node under `/dev/bus/usb` answers control transfers on endpoint 0 (no interface can be claimed while it is held) | **open:** control transfers need the node opened for writing, which udev's default rules leave to root unless a rule's `uaccess` gives the session access; no `uaccess` before admission is the next part's (below) |
 | Device → kernel (configuration) | **Elevation** through a driver bound to the whole device when it is configured (`apple-mfi-fastcharge`, `r8152`'s configuration selector, `onboard_usb_dev`) | residual: configuring is what charging needs; those drivers are the blocklist's to leave out (E1) |
 | Device → udev | **Elevation** through a module's own start: udev loads the modules a held interface's `modalias` names, whose `module_init` runs | residual: a module loaded binds nothing held; the blocklist (E1) keeps the dangerous ones out of the image |

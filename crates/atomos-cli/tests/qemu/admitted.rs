@@ -17,9 +17,18 @@
 //!   it was locked still waits -- the person's answer to it is not built --
 //!   and one plugged in now is admitted and read; the stick at power-on
 //!   waits as one that came while locked;
+//! - the relay (roadmap M4.176): logind heard by an account that is not
+//!   root, with no capability, refused the sleep's `delay` inhibitor by
+//!   logind without polkit's daemon and saying so once;
+//!   started again, unlocked and locked, the service is told the state
+//!   anew without a new event of logind's; and the machine gone to sleep
+//!   counts as locked once it woke, until the lock's hint is shown and
+//!   taken away;
 //! - its confinement, broken from inside a copy of its unit: a third
 //!   address family, the machine's disk, a forged device announcement,
-//!   systemd's private socket and a PCI device's attribute refused;
+//!   systemd's private socket, the system bus and a PCI device's attribute
+//!   refused, its `/run` the relay's socket, the readiness's and the user
+//!   database's alone;
 //! - and its end: failed for good where a device's mark is there, the unit
 //!   that opens the gates says so as loudly as the journal says anything
 //!   and opens none; without one, it opens every gate and says so, and the
@@ -58,6 +67,18 @@ const OPENING: &str = "atomos-hotplug-open.service";
 
 /// Where the breaker lays its copy of the service's unit.
 const BREAKER: &str = "atomos-hotplug-breaker.service";
+
+/// The relay of logind's word to the service (roadmap M4.176).
+const RELAY: &str = "atomos-hotplug-relay.service";
+
+/// The unit that asks the service for the round of the sleep.
+const SLEEP: &str = "atomos-hotplug-sleep.service";
+
+/// What the service says once a person counts as present.
+const UNLOCKED: &str = "atomos-hotplug: the machine is unlocked";
+
+/// What the service says once nobody counts as present.
+const LOCKED: &str = "atomos-hotplug: the machine is locked";
 
 /// What QEMU's keyboard says it is (`usb-kbd`).
 const KEYBOARD: &str = "QEMU USB Keyboard";
@@ -368,21 +389,16 @@ fn plugged_while_locked(
 /// Unlocked -- the lock's hint shown and taken away, as the lock screen
 /// does, played here by root for the lock client this desktop does not
 /// have yet (M22.109): the stick that came while locked still waits; one plugged in now
-/// is admitted and read, and the keyboard still has its driver.
+/// is admitted and read, and the keyboard still has its driver. The device
+/// name of the stick plugged in now.
 fn plugged_unlocked(
     desktop: &Desktop,
     at: &Path,
     (id, path): (&str, &str),
     stick_at_power_on: &str,
     (keyboard, while_locked): (&str, &str),
-) {
-    for shown in [true, false] {
-        desktop.as_root(&format!(
-            "busctl call org.freedesktop.login1 {path} org.freedesktop.login1.Session \
-             SetLockedHint b {shown}"
-        ));
-        locked_hint(desktop, id, shown);
-    }
+) -> String {
+    shown_and_taken_away(desktop, (id, path));
     said_by(
         desktop,
         SERVICE,
@@ -413,6 +429,216 @@ fn plugged_unlocked(
     assert_eq!(read_through(desktop, &plugged_unlocked, &since), WRITTEN);
     stands(desktop, keyboard, "1 usbhid");
     stands(desktop, while_locked, "0 -");
+    plugged_unlocked.replace(":1.0", "")
+}
+
+/// The service's lines after `since`, once it said `last`.
+fn service_said_after(desktop: &Desktop, since: &str, last: &str) -> Vec<String> {
+    line_after(desktop, since, &format!("-o cat -u {SERVICE}"), |line| {
+        line == last
+    });
+    let said = desktop.journal(&format!("--after-cursor='{since}' -o cat -u {SERVICE}"));
+    println!("{said}");
+    said.lines().map(str::to_owned).collect()
+}
+
+/// The lock's hint of the session at `path` shown and taken away, as the
+/// lock screen does -- played by root for the lock client this desktop
+/// does not have yet (M22.109).
+fn shown_and_taken_away(desktop: &Desktop, (id, path): (&str, &str)) {
+    for shown in [true, false] {
+        desktop.as_root(&format!(
+            "busctl call org.freedesktop.login1 {path} org.freedesktop.login1.Session \
+             SetLockedHint b {shown}"
+        ));
+        locked_hint(desktop, id, shown);
+    }
+}
+
+/// Measurement 0407's prefix.
+const MEASURED: &str = "MEASURED 0407";
+
+/// Measurement 0407: whether logind says a session's `State` by a signal.
+/// A session of `ada`'s opened through the desktop's PAM service by a unit
+/// of the manager's (`PAMName=`, as `pam_systemd` opens one; of the class
+/// `user`, for logind locks no `background` session), locked by her
+/// and closed as the unit ends, its `State` going from `opening` on, while every signal of
+/// logind's on a session's object is heard: none names `State` (systemd
+/// 257.13 names it in no `session_send_changed`), and logind's file of the
+/// session, which the relay watches, is written -- its directory lists it.
+fn a_session_s_state_is_said_by_its_file_alone(desktop: &Desktop) {
+    // The monitor a unit of its own, its lines the journal's, each wait
+    // one for a line of it: its start, and logind's `SessionRemoved` of
+    // the session opened, which comes after every signal of the session's
+    // own.
+    let monitor = "atomos-0407";
+    let since = cursor(desktop);
+    desktop.as_root(&format!(
+        "systemd-run --quiet --unit={monitor} busctl monitor --system \
+         --match \"type='signal',sender='org.freedesktop.login1',\
+         path_namespace='/org/freedesktop/login1/session'\" \
+         --match \"type='signal',sender='org.freedesktop.login1',member='SessionRemoved'\""
+    ));
+    let heard = format!("-o cat -u {monitor}");
+    line_after(desktop, &since, &heard, |line| {
+        line.starts_with("Monitoring bus message stream")
+    });
+    let opened = desktop.as_root(
+        "systemd-run --wait --pipe --quiet --uid=ada -p PAMName=atomos-desktop \
+         -E XDG_SESSION_CLASS=user \
+         /bin/sh -c 'ls /run/systemd/sessions | wc -l; echo \"$XDG_SESSION_ID\"; \
+         loginctl lock-session \"$XDG_SESSION_ID\"'",
+    );
+    let (files, id) = opened.trim().split_once('\n').map_or_else(
+        || panic!("the session's files and its id: {opened}"),
+        |(files, id)| (files.trim(), id.trim()),
+    );
+    // Its id is in the body of its own `SessionRemoved` alone: the other
+    // sessions -- the test's own logins among them -- end too.
+    let its_end = format!("STRING \"{id}\";");
+    line_after(desktop, &since, &heard, |line| line.trim() == its_end);
+    desktop.as_root(&format!("systemctl stop {monitor}"));
+    let said = desktop.journal(&format!("--after-cursor='{since}' {heard}"));
+    let count = |what: &dyn Fn(&str) -> bool| said.lines().filter(|line| what(line.trim())).count();
+    let (removed, locks, signals, state) = (
+        count(&|line| line == its_end),
+        count(&|line| line.contains("Member=Lock")),
+        count(&|line| line.contains("Type=signal")),
+        count(&|line| line.contains("STRING \"State\"")),
+    );
+    for line in [
+        format!("files {files}"),
+        format!("removed {removed}"),
+        format!("locks {locks}"),
+        format!("signals {signals}"),
+        format!("state {state}"),
+    ] {
+        println!("{MEASURED} {line}");
+    }
+    assert!(
+        files.parse::<u32>().is_ok_and(|files| files >= 2),
+        "logind's files of ada's desktop and of the session opened: {files}\n{said}"
+    );
+    assert_eq!(removed, 1, "the session's end heard: {said}");
+    // The session's own `Lock` heard: the monitor heard the session.
+    assert!(locks >= 1, "its Lock: {said}");
+    assert_eq!(state, 0, "{said}");
+}
+
+/// The relay (roadmap M4.176): its account's, with no capability; started
+/// again while unlocked, the service counts nobody present while it is
+/// gone and the person again once it told the state -- no event of
+/// logind's between; started again while locked, the lock holds until its
+/// hint is shown and taken away; and the machine gone to sleep -- once the
+/// sleep's unit was answered -- and woken counts as locked, so a stick
+/// plugged into the sleeping machine is held after it wakes, and waits as
+/// one that came while locked once the person is back (the coordinator's
+/// ruling of 2026-12-26 on the review's finding 1). `named_before`: the
+/// sticks plugged in before.
+fn presence_relayed(desktop: &Desktop, at: &Path, session: (&str, &str), named_before: &[String]) {
+    let its = desktop.as_root(&format!(
+        "pid=$(systemctl show -P MainPID {RELAY}); stat -c %U /proc/$pid; \
+         sed -n 's/^CapEff:[[:space:]]*//p' /proc/$pid/status"
+    ));
+    println!("{its}");
+    let lines: Vec<&str> = its.lines().map(str::trim).collect();
+    assert_eq!(lines, ["atomos-hotplug-relay", "0000000000000000"], "{its}");
+
+    // Started again, unlocked: gone, locked, connected, unlocked.
+    let since = cursor(desktop);
+    desktop.as_root(&format!("systemctl restart {RELAY}"));
+    let said = service_said_after(desktop, &since, UNLOCKED);
+    let states: Vec<&str> = said
+        .iter()
+        .map(String::as_str)
+        .filter(|line| *line == LOCKED || *line == UNLOCKED)
+        .collect();
+    assert_eq!(states, [LOCKED, UNLOCKED], "{said:?}");
+    assert!(
+        said.iter()
+            .any(|line| line.starts_with("atomos-hotplug: the relay is gone")),
+        "{said:?}"
+    );
+
+    // Started again, locked: the lock holds until its hint is shown and
+    // taken away.
+    let since = cursor(desktop);
+    desktop.as_root(&format!("loginctl lock-session {}", session.0));
+    line_after(desktop, &since, &format!("-o cat -u {SERVICE}"), |line| {
+        line == LOCKED
+    });
+    let since = cursor(desktop);
+    desktop.as_root(&format!("systemctl restart {RELAY}"));
+    line_after(desktop, &since, &format!("-o cat -u {SERVICE}"), |line| {
+        line.starts_with("atomos-hotplug: the relay is connected")
+    });
+    shown_and_taken_away(desktop, session);
+    let said = service_said_after(desktop, &since, UNLOCKED);
+    let states: Vec<&str> = said
+        .iter()
+        .map(String::as_str)
+        .filter(|line| *line == LOCKED || *line == UNLOCKED)
+        .collect();
+    assert_eq!(states, [UNLOCKED], "unlocked by the hint alone: {said:?}");
+
+    // Asleep: the sleep waited for the service's round, which counted
+    // the machine locked; a stick plugged into the sleeping machine.
+    let since = cursor(desktop);
+    let mut qmp = desktop.machine.monitor().expect("QMP");
+    desktop.as_root("systemd-run -q --no-block --on-active=2 systemctl suspend");
+    println!(
+        "{}",
+        qmp.awaited("SUSPEND", Timeout::Answer.duration())
+            .expect("the machine suspends")
+    );
+    // QEMU's monitor takes one client at a time: the plug is another.
+    drop(qmp);
+    let asleep = medium(at, "asleep");
+    desktop
+        .machine
+        .plug("asleep", UsbDevice::Storage { medium: &asleep })
+        .unwrap_or_else(|why| panic!("{}", atomos_error::said(&why)));
+    let mut qmp = desktop.machine.monitor().expect("QMP");
+    // Woken: QEMU's `WAKEUP` comes with the command's answer, which passes
+    // it over -- or the plug woke it already, and the command finds it
+    // awake; the machine answering again is what is waited for.
+    println!("{:?}", qmp.execute(r#"{"execute":"system_wakeup"}"#));
+    desktop.reachable(Timeout::Boot.duration());
+    line_after(desktop, &since, &format!("-o cat -u {SLEEP}"), |line| {
+        line == "atomos-hotplug: the USB admission service decided every device for the sleep"
+    });
+    let said = service_said_after(
+        desktop,
+        &since,
+        "atomos-hotplug: the machine goes to sleep: every session counts as locked until its \
+         lock is shown and taken away",
+    );
+    assert!(
+        said.iter().any(|line| line == LOCKED),
+        "the sleep's round: {said:?}"
+    );
+    let asleep = format!("{}:1.0", the_one(desktop, STICK, named_before));
+    said_by(
+        desktop,
+        SERVICE,
+        &format!(
+            "the USB {asleep} is held while the machine is locked: a new device gets no driver \
+             while the machine is locked"
+        ),
+    );
+    stands(desktop, &asleep, "0 -");
+    let since = cursor(desktop);
+    shown_and_taken_away(desktop, session);
+    service_said_after(desktop, &since, UNLOCKED);
+    said_by(
+        desktop,
+        SERVICE,
+        &format!(
+            "the USB {asleep} is held while the machine is unlocked: it came while the machine \
+             was locked, and waits for the person's answer"
+        ),
+    );
+    stands(desktop, &asleep, "0 -");
 }
 
 /// Its confinement, from inside a copy of its unit: what a service taken
@@ -448,8 +674,10 @@ fn broken_from_inside(desktop: &Desktop) {
         "as it should be: a socket of a third address family, AF_INET: refused",
         "as it should be: a device announcement sent to every listener of the kernel's: refused",
         "as it should be: systemd's private socket reached: refused",
-        "as it should be: the sockets of its /run, the system bus's and the readiness's alone: \
-         dbus/system_bus_socket systemd/notify: allowed",
+        "as it should be: the system bus reached: refused",
+        "as it should be: the sockets of its /run, the relay's, the readiness's and the user \
+         database's alone: atomos-hotplug/relay/de.ts13.atomos.Hotplug.Presence systemd/notify \
+         systemd/userdb/io.systemd.Multiplexer: allowed",
         "as it should be: the service's Landlock domain laid: allowed",
         "as it should be: usbcore's default written in the domain: refused",
     ] {
@@ -520,11 +748,13 @@ fn its_end(desktop: &Desktop, interface: &str, while_locked: &str) {
 
 #[test]
 fn at_a_locked_desktop_a_new_usb_device_gets_no_driver_and_its_confined_service_fails_closed() {
-    // Verifies: REQ-PERIPHERAL-20, decision 0310 (the decisions, "The unit",
-    // "The service dies"), archreview-r46 R46-6, the coordinator's ruling of
-    // 2026-12-24 03:21. Technique: an end-to-end scenario -- devices plugged in
-    // before power-on, while locked and once unlocked -- with breakers from
-    // inside the unit and of its end. Oracle: the decision's table of what each
+    // Verifies: REQ-PERIPHERAL-20, REQ-PERIPHERAL-132, REQ-PERIPHERAL-17,
+    // decision 0310 (the decisions, "The unit", "The service dies"),
+    // archreview-r46 R46-6, the coordinator's rulings of 2026-12-24 03:21
+    // and 10:05, roadmap M4.176. Technique: an end-to-end scenario --
+    // devices plugged in before power-on, while locked and once unlocked,
+    // the relay started again and the machine gone to sleep -- with
+    // breakers from inside the unit and of its end. Oracle: the decision's table of what each
     // device gets in each state, read from the kernel's own switches and bound
     // drivers, and what the service and the kernel say.
     let at = workspace();
@@ -560,13 +790,24 @@ fn at_a_locked_desktop_a_new_usb_device_gets_no_driver_and_its_confined_service_
     stands(&desktop, &interface, "0 -");
 
     let (keyboard, while_locked) = plugged_while_locked(&desktop, at, &id, &stick_at_power_on);
-    plugged_unlocked(
+    let plugged_unlocked = plugged_unlocked(
         &desktop,
         at,
         (&id, &path),
         &stick_at_power_on,
         (&keyboard, &while_locked),
     );
+    presence_relayed(
+        &desktop,
+        at,
+        (&id, &path),
+        &[
+            stick_at_power_on.clone(),
+            while_locked.replace(":1.0", ""),
+            plugged_unlocked,
+        ],
+    );
+    a_session_s_state_is_said_by_its_file_alone(&desktop);
     broken_from_inside(&desktop);
     its_end(&desktop, &interface, &while_locked);
 }

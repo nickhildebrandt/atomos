@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The service's run: a round at its start, and another whenever the
-//! kernel announces a USB or Thunderbolt device or logind says something,
-//! for as long as it runs -- an announcement of any other device makes no
-//! round. Where a person sits at the machine, logind says whether they are
-//! present; where logind cannot be reached, nobody is, and it is asked for
-//! again every [`AGAIN`] -- as it is while the seat's active session is
-//! still opening, whose end logind tells of by no signal. The latch is kept
-//! in the runtime directory, so a restart changes nothing of it; a `delay`
-//! inhibitor of sleep is held so that the round that remembers what is
-//! admitted at the sleep runs before the machine sleeps.
+//! kernel announces a USB or Thunderbolt device or the relay tells what
+//! logind said, for as long as it runs -- an announcement of any other
+//! device makes no round. Where a person sits at the machine, the relay
+//! says whether they are present ([`crate::relay`], roadmap M4.176): on a
+//! socket of the service's runtime directory it binds before it confines
+//! itself, each connection judged by its peer's account -- the relay's
+//! alone -- and each call answered once the round it made due ran. While
+//! no relay is connected nobody is present, and it says so: stopping the
+//! relay never opens a gate (decision 0310, "The service dies" is the
+//! service's own end). The latch is kept in the runtime directory, so a
+//! restart changes nothing of it. The service reaches no system bus: root
+//! with it in reach would be a full administrator (CONTRIBUTING §12b).
 //!
 //! **It ends** where it cannot go on ([`Ended::Failed`]), where systemd asks
 //! it to stop -- `SIGTERM`, read from a descriptor: the first process of a
@@ -20,10 +23,12 @@
 //! that ended it is, so that controllers that come again and again cannot
 //! fail it into the opening ([`crate::opening`]).
 
+use std::collections::VecDeque;
 use std::io::Write;
 use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
+use std::os::unix::fs::PermissionsExt as _;
+use std::os::unix::net::UnixListener;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use atomos_error::said;
 use atomos_init::peripherals::State;
@@ -34,21 +39,21 @@ use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::signal::{
     Masking, SignalSet, SignalfdFlags, pthread_sigmask, signalfd, signalfd_read,
 };
-use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::Signal;
+use atomos_syscall_process::replacement::{Existing, Name, moved};
+use atomos_user_database::Database;
+use atomos_varlink::connection::{Connection, Descriptors, Filled};
+use atomos_varlink::message::{Message, Reply};
+use atomos_varlink::service::Failure;
 
 use crate::confinement::{Confined, Role};
 use crate::kernel;
 use crate::opening;
-use crate::presence::Latch;
-use crate::presence::logind::Logind;
+use crate::presence::interface::{self, Called, LONGEST};
+use crate::presence::{Heard, Latch, Session};
 use crate::say;
-use crate::service::{REFUSED, Service};
-
-/// How long the service waits before it asks for logind again, where the
-/// bus could not be reached.
-pub const AGAIN: Duration = Duration::from_secs(2);
+use crate::service::{REFUSED, Service, Told};
 
 /// Where, in the runtime directory, the latch is kept.
 pub const PRESENCE: &str = "presence";
@@ -60,12 +65,26 @@ pub struct Places {
     pub sys: PathBuf,
     /// Its runtime directory, which its unit keeps until the machine stops
     /// (`RuntimeDirectoryPreserve=yes`): the marks of the devices that
-    /// ended it, what came while the machine was locked, and the latch.
+    /// ended it, what came while the machine was locked, the latch, and the
+    /// relay's socket.
     pub runtime: PathBuf,
     /// The running kernel's modules, with their tables.
     pub modules: PathBuf,
-    /// The system bus's address.
-    pub bus: String,
+    /// Where a person sits at the machine, how logind's presence reaches
+    /// the service; none on a machine with no local session.
+    pub relayed: Option<Relayed>,
+}
+
+/// How the relay reaches the service.
+#[derive(Debug, Clone)]
+pub struct Relayed {
+    /// The seat whose presence is told.
+    pub seat: String,
+    /// The socket the service listens on.
+    pub socket: PathBuf,
+    /// The relay's account, by its uid; none where the machine's accounts
+    /// do not name it, and then nobody tells.
+    pub account: Option<u32>,
 }
 
 /// What wakes the service: the kernel's announcements, or a test's.
@@ -91,22 +110,31 @@ const MODULES: &str = "usr/lib/modules";
 /// until the machine stops.
 const RUNTIME: &str = "run/atomos-hotplug";
 
+/// systemd's user database, which names the relay's account (decision
+/// 0317): its multiplexer's socket on the machine, below the root a test
+/// gives it.
+pub const USER_DATABASE: &str = atomos_user_database::MULTIPLEXER;
+
 /// The program started with `words` on the machine whose root is `root`
 /// (`/` on a machine): `open`, every gate opened, confined to the switches
-/// it writes ([`opening::opened`]); or `serve [--seat <seat>]`, the service
-/// ([`serving`]) waiting on what `waited_on` makes -- systemd's stop and the
-/// kernel's announcements ([`waited_on`] on a machine) --, systemd told it
-/// is up on `notify`, the socket it named (`NOTIFY_SOCKET`). The kernel's
-/// modules are read by the running kernel's release, from `uname(2)`: the
-/// unit's `ProcSubset=pid` hides `/proc/sys`. Its exit status: 2 where the
-/// words are none of these, said with its usage; 1 where the run could not
-/// start or go on, said, or a switch refused to open; 0 where every gate
-/// opened, the run was asked to stop, or it ends to start again around a
-/// controller that came ([`Ended::Outgrown`]), which its unit does at once.
+/// it writes ([`opening::opened`]); `serve [--seat <seat>]`, the service
+/// ([`serving`]) stopped as `stopped` makes it and woken by what
+/// `announced` makes -- systemd's stop and the kernel's announcements on a
+/// machine ([`stopped`], [`announced`]) --, systemd told it is up on
+/// `notify`, the socket it named (`NOTIFY_SOCKET`); or `relay --seat
+/// <seat>`, the relay ([`crate::relay::started`]), stopped as `stopped`
+/// makes it. The kernel's modules are read by the running kernel's
+/// release, from `uname(2)`: the unit's `ProcSubset=pid` hides
+/// `/proc/sys`. Its exit status: 2 where the words are none of these, said
+/// with its usage; 1 where the run could not start or go on, said, or a
+/// switch refused to open; 0 where every gate opened, the run was asked to
+/// stop, or it ends to start again around a controller that came
+/// ([`Ended::Outgrown`]), which its unit does at once.
 pub fn started<S: Stop, A: Announcements>(
     words: &[&str],
     root: &Path,
-    waited_on: impl FnOnce() -> Result<(S, A), Unstarted>,
+    stopped: impl FnOnce() -> Result<S, Unstarted>,
+    announced: impl FnOnce() -> Result<A, Unstarted>,
     notify: Option<&str>,
     journal: &mut dyn Write,
 ) -> u8 {
@@ -114,33 +142,76 @@ pub fn started<S: Stop, A: Announcements>(
     let runtime = root.join(RUNTIME);
     let seat = match words {
         ["open"] => return u8::from(!opening::opened(&sys, &runtime, journal)),
+        ["relay", "--seat", seat] => {
+            return crate::relay::started(seat, root, stopped, journal);
+        }
+        ["sleep"] => return crate::sleep::started(root, journal),
         ["serve"] => None,
         ["serve", "--seat", seat] => Some(*seat),
         _ => {
             say(
                 journal,
                 Priority::Error,
-                "it is run as `atomos-hotplug serve [--seat <seat>]` or `atomos-hotplug open`",
+                "it is run as `atomos-hotplug serve [--seat <seat>]`, `atomos-hotplug relay \
+                 --seat <seat>`, `atomos-hotplug sleep` or `atomos-hotplug open`",
             );
             return 2;
         }
     };
     let release = atomos_syscall::system::release().unwrap_or_default();
-    let bus = root.join(atomos_dbus::address::SYSTEM_BUS.trim_start_matches("unix:path=/"));
     let places = Places {
         sys,
         runtime,
         modules: root
             .join(MODULES)
             .join(String::from_utf8_lossy(&release).as_ref()),
-        bus: format!("unix:path={}", bus.display()),
+        relayed: seat.map(|seat| Relayed {
+            seat: seat.to_owned(),
+            socket: root.join("run").join(interface::SOCKET),
+            account: account(
+                &Database::at(
+                    root.join(USER_DATABASE.trim_start_matches('/')),
+                    atomos_user_database::WITHIN,
+                ),
+                journal,
+            ),
+        }),
     };
     // Nobody to tell where systemd did not start it.
     let mut ready = || drop(atomos_journal::notify::notify(notify, "READY=1"));
-    match serving(&places, seat, waited_on(), &mut ready, journal) {
+    let started = stopped().and_then(|stop| announced().map(|announcements| (stop, announcements)));
+    match serving(&places, started, &mut ready, journal) {
         Ended::Stopped | Ended::Outgrown(_) => 0,
         Ended::Failed => 1,
     }
+}
+
+/// The uid of the relay's account, [`crate::relay::ACCOUNT`], as systemd's
+/// user database `database` names it (decision 0317), asked once at the
+/// start (§14b): none, said, where it cannot be asked or names no such
+/// account -- then no connection is the relay's, and nobody counts as
+/// present.
+#[must_use]
+pub fn account(database: &Database, journal: &mut dyn Write) -> Option<u32> {
+    let account = database
+        .user_by_name(crate::relay::ACCOUNT)
+        .map(|record| record.map(|record| record.uid));
+    if let Ok(Some(uid)) = account {
+        return Some(uid);
+    }
+    let why = match account {
+        Err(error) => said(&error),
+        Ok(_) => format!("it names no account {}", crate::relay::ACCOUNT),
+    };
+    say(
+        journal,
+        Priority::Error,
+        format_args!(
+            "the relay's account is not known -- {why} -- so no relay can tell logind's state and \
+             nobody counts as present"
+        ),
+    );
+    None
 }
 
 /// What asks the service to stop: systemd's `SIGTERM`, or a test's.
@@ -151,7 +222,7 @@ pub trait Stop: AsFd {
 
 /// `SIGTERM` read from a descriptor rather than caught: blocked in the
 /// calling thread -- and so in every thread it starts after -- and read from
-/// a signalfd the run waits on beside the kernel's announcements.
+/// a signalfd the run waits on beside what wakes it.
 #[derive(Debug)]
 pub struct Terminated {
     signals: OwnedFd,
@@ -195,27 +266,36 @@ pub enum Unstarted {
     Announcements(kernel::Error),
 }
 
-/// What a run waits on as its unit starts it: `SIGTERM` read rather than
-/// caught, and the kernel's announcements listened to.
+/// What a run is stopped by as its unit starts it: `SIGTERM` read rather
+/// than caught.
 ///
 /// # Errors
 ///
-/// [`Unstarted`], with what the kernel refused.
-pub fn waited_on() -> Result<(Terminated, kernel::Kernel), Unstarted> {
-    let stop = Terminated::blocked().map_err(Unstarted::Stop)?;
-    let announcements = kernel::Kernel::open().map_err(Unstarted::Announcements)?;
-    Ok((stop, announcements))
+/// [`Unstarted::Stop`], with what the kernel refused.
+pub fn stopped() -> Result<Terminated, Unstarted> {
+    Terminated::blocked().map_err(Unstarted::Stop)
 }
 
-/// The service as its unit starts it, at `places` for `seat`, waiting on
-/// what [`waited_on`] made: the process confined to where it writes
-/// ([`Confined`]), and the run ([`serve`]). A confinement the kernel
-/// refuses is said, and the run goes on without it: the gates matter more
-/// than the narrowing, and a service that ended for it would leave them to
-/// `open`.
+/// What wakes a run of the service as its unit starts it: the kernel's
+/// announcements listened to.
+///
+/// # Errors
+///
+/// [`Unstarted::Announcements`], with what the kernel refused.
+pub fn announced() -> Result<kernel::Kernel, Unstarted> {
+    kernel::Kernel::open().map_err(Unstarted::Announcements)
+}
+
+/// The service as its unit starts it, at `places`, waiting on what
+/// [`stopped`] and [`announced`] made: the relay's socket bound, where a
+/// person sits at the machine ([`Listener::bound`]) -- before the process
+/// is confined to where it writes ([`Confined`]), which makes no socket --
+/// and the run ([`serve`]). A socket that cannot be bound, and a
+/// confinement the kernel refuses, are said, and the run goes on without
+/// them: the gates matter more than presence or the narrowing, and a
+/// service that ended for either would leave them to `open`.
 pub fn serving(
     places: &Places,
-    seat: Option<&str>,
     started: Result<(impl Stop, impl Announcements), Unstarted>,
     ready: &mut dyn FnMut(),
     journal: &mut dyn Write,
@@ -227,6 +307,21 @@ pub fn serving(
             return Ended::Failed;
         }
     };
+    let listener = places.relayed.as_ref().and_then(|relayed| {
+        Listener::bound(&relayed.socket)
+            .map_err(|error| {
+                say(
+                    journal,
+                    Priority::Error,
+                    format_args!(
+                        "the relay's socket {} cannot be bound, so nobody counts as present: {}",
+                        relayed.socket.display(),
+                        said(&error)
+                    ),
+                );
+            })
+            .ok()
+    });
     let confined = Confined::lay(&places.sys, &places.runtime, Role::Serving);
     if let Err(error) = &confined {
         say(
@@ -251,13 +346,55 @@ pub fn serving(
     mended(places, reached, journal);
     serve(
         places,
-        seat,
+        listener,
         &announcements,
         &stop,
         confined.as_ref().ok(),
         ready,
         journal,
     )
+}
+
+/// The socket the relay tells the service on, listened to.
+#[derive(Debug)]
+pub struct Listener {
+    listener: UnixListener,
+}
+
+impl Listener {
+    /// The socket at `socket` bound and listened to, made in a directory of
+    /// its own that everybody may enter -- the unit shows it to the relay
+    /// alone -- and connected to by everybody -- the service judges each
+    /// peer: bound under a name of its own beside it, then moved to its
+    /// name in one step, so that it is there only once it listens, and a
+    /// relay that hears it made connects at once.
+    ///
+    /// # Errors
+    ///
+    /// Where the directory, the socket or the move was refused.
+    pub fn bound(socket: &Path) -> Result<Self, std::io::Error> {
+        let directory = socket.parent().unwrap_or(socket);
+        std::fs::create_dir_all(directory)?;
+        std::fs::set_permissions(directory, std::fs::Permissions::from_mode(0o755))?;
+        let mut binding = socket.as_os_str().to_owned();
+        binding.push(".binding");
+        let binding = PathBuf::from(binding);
+        match std::fs::remove_file(&binding) {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(error),
+            _ => {}
+        }
+        let listener = UnixListener::bind(&binding)?;
+        listener.set_nonblocking(true)?;
+        std::fs::set_permissions(&binding, std::fs::Permissions::from_mode(0o666))?;
+        moved(Name::path(&binding), Name::path(socket), Existing::Replaced)?;
+        Ok(Self { listener })
+    }
+}
+
+impl AsFd for Listener {
+    fn as_fd(&self) -> BorrowedFd<'_> {
+        self.listener.as_fd()
+    }
 }
 
 /// How a run ended.
@@ -343,15 +480,16 @@ fn mended(places: &Places, reached: Vec<String>, journal: &mut dyn Write) {
 /// leaves among the devices' ([`REFUSED`]), its root hub's name after it.
 pub const OUTGROWN: &str = "usb-controller-";
 
-/// The service run at `places` for the seat `seat`, where a person sits at
-/// the machine, woken by `announcements`, until `stop` asks it to end; with
-/// `confined`, the controllers its confinement reaches. `ready` is told once
-/// the first round decided what the machine started with. It returns where
-/// it cannot go on, saying why ([`Ended`]) -- never for a device, nor for a
-/// failure a device or a person's process could bring about.
+/// The service run at `places`, woken by `announcements`, until `stop`
+/// asks it to end; where a person sits at the machine, told of their
+/// presence on `listener`; with `confined`, the controllers its
+/// confinement reaches. `ready` is told once the first round decided what
+/// the machine started with. It returns where it cannot go on, saying why
+/// ([`Ended`]) -- never for a device, nor for a failure a device, a
+/// person's process or the relay could bring about.
 pub fn serve(
     places: &Places,
-    seat: Option<&str>,
+    listener: Option<Listener>,
     announcements: &impl Announcements,
     stop: &impl Stop,
     confined: Option<&Confined>,
@@ -400,16 +538,31 @@ pub fn serve(
             ),
         );
         let mut latch = Latch::default();
-        latch.hear(&crate::presence::Heard::Lost);
+        latch.hear(&Heard::Lost(std::num::NonZeroU64::MIN));
         latch
+    });
+    let relaying = places.relayed.as_ref().map(|relayed| {
+        say(
+            journal,
+            Priority::Info,
+            "nobody counts as present until the relay tells what logind says",
+        );
+        Relaying {
+            seat: relayed.seat.clone(),
+            account: relayed.account,
+            listener,
+            relay: None,
+            callers: Vec::new(),
+            state: None,
+            first: None,
+            refused: 0,
+        }
     });
     let mut run = Run {
         service,
         latch,
         presence,
-        logind: None,
-        inhibitor: None,
-        refused: false,
+        relaying,
         unkept: false,
     };
     let mut due = true;
@@ -418,11 +571,6 @@ pub fn serve(
         if let Some(name) = confined.and_then(|confined| confined.outgrown(&bus)) {
             return outgrown(places, name, journal);
         }
-        if let (Some(seat), None) = (seat, &run.logind) {
-            run.logind = connected(&places.bus, seat, journal);
-            // logind reached again: what it says now is asked at once.
-            due |= run.logind.is_some();
-        }
         if due {
             run.round(journal);
         }
@@ -430,14 +578,7 @@ pub fn serve(
             ready();
             told = true;
         }
-        run.hold_sleep(journal);
-        // What logind sent while a call waited is read already, and no
-        // wait would wake for it: a round is due at once.
-        if run.logind.as_ref().is_some_and(Logind::pending) {
-            due = true;
-            continue;
-        }
-        due = match wait(announcements, stop, run.logind.as_ref(), seat.is_some()) {
+        due = match wait(announcements, stop, run.relaying.as_ref()) {
             Ok(Some(due)) => due,
             Ok(None) => return Ended::Stopped,
             Err(error) => {
@@ -445,87 +586,72 @@ pub fn serve(
                 return Ended::Failed;
             }
         };
-        // What logind said meanwhile -- read now, though the wait woke for
-        // something else -- makes a round due as well.
-        due |= run.hear(journal);
+        if let Some(relaying) = run.relaying.as_mut() {
+            due |= relaying.accept(journal);
+            due |= relaying.flush(journal);
+        }
     }
 }
 
 /// What a run keeps between its rounds.
 struct Run {
     service: Service,
-    /// The latch, as logind's signals left it; kept in `presence`.
+    /// The latch, as the relay's calls left it; kept in `presence`.
     latch: Latch,
     presence: PathBuf,
-    logind: Option<Logind>,
-    /// The `delay` inhibitor of sleep, while it is held.
-    inhibitor: Option<OwnedFd>,
-    /// Whether logind refused the inhibitor, said once.
-    refused: bool,
+    /// Where a person sits at the machine, the relay's way in.
+    relaying: Option<Relaying>,
     /// Whether the latch could not be kept, said once.
     unkept: bool,
 }
 
 impl Run {
-    /// One round, the state asked of logind before every admission; logind
-    /// failing makes nobody present, and is said.
+    /// One round, what the relay told heard before every admission; the
+    /// relay gone makes nobody present, and is said; each of its calls
+    /// read answered once the round is done. A relay found gone as it is
+    /// answered makes another round.
     fn round(&mut self, journal: &mut dyn Write) {
-        let mut lost = None;
+        while self.round_once(journal) {}
+    }
+
+    /// One round; whether the relay was let go as it was answered.
+    fn round_once(&mut self, journal: &mut dyn Write) -> bool {
+        let mut lines = Vec::new();
         {
-            let (logind, latch) = (&mut self.logind, &mut self.latch);
-            let mut now = || {
-                if lost.is_some() {
-                    return State::Absent;
-                }
-                match logind.as_mut().map(|logind| logind.present(latch)) {
-                    Some(Ok(true)) => State::Present,
-                    Some(Err(error)) => {
-                        lost = Some(error);
+            let (relaying, latch) = (&mut self.relaying, &mut self.latch);
+            // A machine nobody sits at is absent by its own word; one whose
+            // relay told nothing yet by nobody's.
+            let mut now = || match relaying.as_mut() {
+                None => (State::Absent, Told::Told),
+                Some(relaying) => {
+                    let state = if relaying.present(latch, &mut lines) {
+                        State::Present
+                    } else {
                         State::Absent
-                    }
-                    _ => State::Absent,
+                    };
+                    let told = match (relaying.first.take(), &relaying.state) {
+                        (Some(first), _) => Told::First(first),
+                        (None, Some(_)) => Told::Told,
+                        (None, None) => Told::Untold,
+                    };
+                    (state, told)
                 }
             };
-            self.service.reconcile(&mut now, journal);
+            self.service.reconcile_told(&mut now, journal);
         }
-        if let Some(error) = lost {
-            heard_no_more(&error, journal);
-            self.lose_logind();
+        for (priority, line) in lines {
+            say(journal, priority, line);
         }
+        // The latch kept before the relay is answered: an answer lets the
+        // machine go to sleep.
         self.keep(journal);
-    }
-
-    /// What logind sent heard; a failure, said, makes nobody present.
-    /// Whether a round is due for it: anything came, or logind was lost.
-    fn hear(&mut self, journal: &mut dyn Write) -> bool {
-        let due = match self
-            .logind
+        self.relaying
             .as_mut()
-            .map(|logind| logind.hear(&mut self.latch))
-        {
-            Some(Err(error)) => {
-                heard_no_more(&error, journal);
-                self.lose_logind();
-                true
-            }
-            Some(Ok(came)) => came,
-            None => false,
-        };
-        self.keep(journal);
-        due
+            .is_some_and(|relaying| relaying.answer(journal))
     }
 
-    /// logind no longer heard: its connection and the inhibitor it gave let
-    /// go, so a sleep waits for nobody who cannot hear it.
-    fn lose_logind(&mut self) {
-        self.logind = None;
-        self.inhibitor = None;
-    }
-
-    /// The latch kept, and any signal of logind's lost said.
+    /// The latch kept.
     fn keep(&mut self, journal: &mut dyn Write) {
-        let lost = self.logind.as_mut().map_or(0, Logind::take_lost);
-        said_lost(lost, journal);
         match self.latch.keep(&self.presence) {
             Ok(()) => self.unkept = false,
             Err(error) if !self.unkept => {
@@ -543,122 +669,403 @@ impl Run {
             Err(_) => {}
         }
     }
+}
 
-    /// The `delay` inhibitor of sleep let go once the round that runs as
-    /// the machine goes to sleep is done -- whatever logind said makes a
-    /// round due, and this runs after it -- and taken again once it woke.
-    fn hold_sleep(&mut self, journal: &mut dyn Write) {
-        if self.latch.sleeping() {
-            self.inhibitor = None;
-            return;
-        }
-        let (Some(logind), None) = (self.logind.as_mut(), &self.inhibitor) else {
-            return;
+/// The relay's way into a run: its socket, its connection, the
+/// connections of its account not told on yet, and what it last told.
+struct Relaying {
+    /// The seat whose presence is told.
+    seat: String,
+    /// The relay's account; none where the machine names none.
+    account: Option<u32>,
+    /// The socket, where it could be bound.
+    listener: Option<Listener>,
+    /// The relay's connection: the one of its account that told last.
+    relay: Option<Caller>,
+    /// The account's other connections: each new one, until it tells and
+    /// takes the relay's place, and the sleep's unit's, until it ends; at
+    /// most [`CALLERS`].
+    callers: Vec<Caller>,
+    /// The state the relay last told: the seat's active session and
+    /// whether the machine is going to sleep; none before its first call.
+    state: Option<(Option<Session>, bool)>,
+    /// The state the relay's first call after nobody's word left, until
+    /// the round takes it.
+    first: Option<State>,
+    /// How many connections were refused, said at each doubling.
+    refused: u64,
+}
+
+/// A connection of the relay's account, and the calls read on it and not
+/// answered yet, in order: each answered once the round that heard it is
+/// done, or refused.
+struct Caller {
+    connection: Connection,
+    answers: VecDeque<Option<Failure>>,
+}
+
+/// How many connections of the relay's account wait at most beside the
+/// relay's: a relay started again and the sleep's unit, with room to
+/// spare.
+const CALLERS: usize = 4;
+
+/// What one connection's calls did.
+struct Read {
+    /// Whether it told what logind says: it is the relay's.
+    told: bool,
+    /// Whether it ended.
+    ended: bool,
+}
+
+impl Relaying {
+    /// Every connection waiting accepted: the relay's account's, beside the
+    /// relay's until it tells, at most [`CALLERS`]; each other refused and
+    /// said at each doubling. Whether one was accepted, which makes a round
+    /// due.
+    fn accept(&mut self, journal: &mut dyn Write) -> bool {
+        let Some(listener) = &self.listener else {
+            return false;
         };
-        match logind.inhibit_sleep() {
-            Ok(inhibitor) => {
-                self.inhibitor = Some(inhibitor);
-                self.refused = false;
+        let mut accepted = false;
+        loop {
+            let stream = match listener.listener.accept() {
+                Ok((stream, _)) => stream,
+                Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => break,
+                Err(error) => {
+                    say(
+                        journal,
+                        Priority::Warning,
+                        format_args!("a connection to the relay's socket failed: {error}"),
+                    );
+                    break;
+                }
+            };
+            let uid = atomos_peer::User::of(&stream).map(atomos_peer::User::uid);
+            if uid.as_ref().is_ok_and(|uid| Some(*uid) == self.account) {
+                if self.callers.len() >= CALLERS {
+                    say(
+                        journal,
+                        Priority::Warning,
+                        format_args!(
+                            "a connection of the relay's account is let go: {CALLERS} wait \
+                             already to be told"
+                        ),
+                    );
+                    continue;
+                }
+                self.callers.push(Caller {
+                    connection: Connection::new(stream, LONGEST, Descriptors::Refused),
+                    answers: VecDeque::new(),
+                });
+                accepted = true;
+                continue;
             }
-            Err(error) if !self.refused => {
-                self.refused = true;
+            self.refused = self.refused.saturating_add(1);
+            if self.refused.is_power_of_two() {
+                let who =
+                    uid.map_or_else(|refusal| said(&refusal), |uid| format!("the account {uid}"));
                 say(
                     journal,
                     Priority::Warning,
                     format_args!(
-                        "logind lets nothing delay the sleep, so a device that comes back as the \
-                         machine wakes may not be known for what was there: {}",
-                        said(&error)
+                        "a connection to the relay's socket is refused, {} so far: {who} is not \
+                         the relay's, {}",
+                        self.refused,
+                        crate::relay::ACCOUNT
                     ),
                 );
             }
-            Err(_) => {}
+        }
+        accepted
+    }
+
+    /// Whether a person is present, by `latch`: every call waiting heard
+    /// first -- the latch told what logind said, in order, and a sleep the
+    /// sleep's unit asked for --, and nobody where no relay is connected or
+    /// it told nothing yet. What is to be said is put in `lines`.
+    fn present(&mut self, latch: &mut Latch, lines: &mut Vec<(Priority, String)>) -> bool {
+        self.heard(latch, lines);
+        self.relay.is_some()
+            && self
+                .state
+                .as_ref()
+                .is_some_and(|(session, _)| latch.present(session.as_ref()))
+    }
+
+    /// Every call that came on the relay's connection and on the others of
+    /// its account, told to `latch`: the relay's first, then each other's,
+    /// the first of them to tell taking the relay's place.
+    fn heard(&mut self, latch: &mut Latch, lines: &mut Vec<(Priority, String)>) {
+        if let Some(mut relay) = self.relay.take() {
+            match self.read(&mut relay, true, latch, lines) {
+                Ok(read) if !read.ended => self.relay = Some(relay),
+                Ok(_) => self.lose(&Gone::Ended, lines),
+                Err(why) => self.lose(&why, lines),
+            }
+        }
+        for mut caller in std::mem::take(&mut self.callers) {
+            match self.read(&mut caller, false, latch, lines) {
+                Ok(Read { told: true, ended }) => {
+                    lines.push((
+                        Priority::Info,
+                        "the relay is connected, and tells what logind says".to_owned(),
+                    ));
+                    self.relay = Some(caller);
+                    if ended {
+                        self.lose(&Gone::Ended, lines);
+                    }
+                }
+                Ok(Read { told: false, ended }) => {
+                    if !ended {
+                        self.callers.push(caller);
+                    }
+                }
+                Err(why) => lines.push((
+                    Priority::Warning,
+                    format!(
+                        "a connection of the relay's account is let go: {}",
+                        said(&why)
+                    ),
+                )),
+            }
         }
     }
-}
 
-/// That `count` of logind's signals were lost, said where any was: the
-/// session counts as locked until its lock is shown and taken away.
-pub fn said_lost(count: u64, journal: &mut dyn Write) {
-    if count == 0 {
-        return;
+    /// Every call that came on `caller` -- the relay's where `relay` --,
+    /// told to `latch`.
+    fn read(
+        &mut self,
+        caller: &mut Caller,
+        relay: bool,
+        latch: &mut Latch,
+        lines: &mut Vec<(Priority, String)>,
+    ) -> Result<Read, Gone> {
+        let mut read = Read {
+            told: false,
+            ended: false,
+        };
+        loop {
+            match caller.connection.fill().map_err(Gone::Failed)? {
+                Filled::Read => {}
+                Filled::Waiting => break,
+                Filled::Ended => {
+                    read.ended = true;
+                    break;
+                }
+            }
+        }
+        while let Some(received) = caller.connection.received().map_err(Gone::Failed)? {
+            let Message::Call(call) = received.message else {
+                return Err(Gone::Answered);
+            };
+            let answer = match interface::called(&call) {
+                Ok(Called::Tell(told)) if told.seat == self.seat => {
+                    for heard in &told.heard {
+                        if let Heard::Lost(count) = heard {
+                            lines.push((Priority::Warning, lost(count.get())));
+                        }
+                    }
+                    if !read.told && !relay {
+                        // Another connection takes the relay's place: what
+                        // the one before told is not its word.
+                        self.state = None;
+                    }
+                    read.told = true;
+                    // The first call after nobody's word judges what came
+                    // unheard by the state it begins in -- the latch as the
+                    // service kept it -- and the one it ends in: present
+                    // only where both are.
+                    let began = self.state.is_none().then(|| {
+                        let mut before = latch.clone();
+                        before.present(told.session.as_ref())
+                    });
+                    latch.told(&told.heard, told.sleeping);
+                    if let Some(began) = began {
+                        let ended = latch.present(told.session.as_ref());
+                        self.first = Some(if began && ended {
+                            State::Present
+                        } else {
+                            State::Absent
+                        });
+                    }
+                    self.state = Some((told.session, told.sleeping));
+                    None
+                }
+                Ok(Called::Tell(_)) => Some(Failure::InvalidParameter("seat".to_owned())),
+                Ok(Called::Sleep) => {
+                    latch.hear(&Heard::Sleep(true));
+                    lines.push((
+                        Priority::Info,
+                        "the machine goes to sleep: every session counts as locked until its \
+                         lock is shown and taken away"
+                            .to_owned(),
+                    ));
+                    None
+                }
+                Err(failure) => Some(failure),
+            };
+            if let Some(failure) = &answer {
+                lines.push((
+                    Priority::Error,
+                    format!("a call on the relay's socket is refused: {failure}"),
+                ));
+            }
+            if !call.oneway {
+                caller.answers.push_back(answer);
+            }
+        }
+        Ok(read)
     }
-    say(
-        journal,
-        Priority::Warning,
-        format_args!(
-            "{count} of logind's signals were lost to a full connection, so the person's session \
-             counts as locked until its lock is shown and taken away"
-        ),
-    );
+
+    /// The relay's connection let go, for `why`, said: nobody is present
+    /// until it is back.
+    fn lose(&mut self, why: &Gone, lines: &mut Vec<(Priority, String)>) {
+        self.relay = None;
+        self.state = None;
+        lines.push((
+            Priority::Warning,
+            format!(
+                "the relay is gone, so nobody counts as present until it tells what logind says \
+                 again: {}",
+                said(why)
+            ),
+        ));
+    }
+
+    /// Each call read answered, in order, on every connection; whether the
+    /// relay was let go, which makes a round due.
+    fn answer(&mut self, journal: &mut dyn Write) -> bool {
+        for caller in self.relay.iter_mut().chain(self.callers.iter_mut()) {
+            for answer in caller.answers.drain(..) {
+                let reply = answer.map_or_else(
+                    || Reply::new(serde_json::Map::new()),
+                    |failure| failure.reply(),
+                );
+                caller.connection.send(&reply.json(), Vec::new());
+            }
+        }
+        self.flush(journal)
+    }
+
+    /// What waits to be sent sent as far as each socket takes it; more than
+    /// [`LONGEST`] waiting -- a caller that reads nothing -- lets it go.
+    /// Whether the relay was let go, which makes a round due.
+    fn flush(&mut self, journal: &mut dyn Write) -> bool {
+        self.callers
+            .retain_mut(|caller| match flushed(&mut caller.connection) {
+                Ok(()) => true,
+                Err(why) => {
+                    say(
+                        journal,
+                        Priority::Warning,
+                        format_args!(
+                            "a connection of the relay's account is let go: {}",
+                            said(&why)
+                        ),
+                    );
+                    false
+                }
+            });
+        let Some(relay) = self.relay.as_mut() else {
+            return false;
+        };
+        let Err(why) = flushed(&mut relay.connection) else {
+            return false;
+        };
+        let mut lines = Vec::new();
+        self.lose(&why, &mut lines);
+        for (priority, line) in lines {
+            say(journal, priority, line);
+        }
+        true
+    }
+
+    /// Every connection the run waits on: the relay's and the others.
+    fn connections(&self) -> impl Iterator<Item = &Connection> {
+        self.relay
+            .iter()
+            .chain(self.callers.iter())
+            .map(|caller| &caller.connection)
+    }
 }
 
-/// That logind can no longer be heard, said.
-fn heard_no_more(error: &crate::presence::logind::Error, journal: &mut dyn Write) {
-    say(
-        journal,
-        Priority::Warning,
-        format_args!(
-            "logind cannot be heard, so nobody counts as present until it is again: {}",
-            said(error)
-        ),
-    );
+/// What waits on `connection` sent as far as its socket takes it; more
+/// than [`LONGEST`] waiting is a peer that reads nothing.
+fn flushed(connection: &mut Connection) -> Result<(), Gone> {
+    match connection.flush() {
+        Ok(_) if connection.queued() <= LONGEST => Ok(()),
+        Ok(_) => Err(Gone::Unread),
+        Err(error) => Err(Gone::Failed(error)),
+    }
 }
 
-/// logind on the bus at `address` for `seat`; none, said, where it cannot
-/// be reached.
-fn connected(address: &str, seat: &str, journal: &mut dyn Write) -> Option<Logind> {
-    Logind::connect(address, seat)
-        .map_err(|error| {
-            say(
-                journal,
-                Priority::Warning,
-                format_args!(
-                    "logind cannot be reached, so nobody counts as present until it is: {}",
-                    said(&error)
-                ),
-            );
-        })
-        .ok()
+/// Why the relay's connection is let go.
+#[derive(Debug, thiserror::Error)]
+enum Gone {
+    /// It could not be read or written.
+    #[error("its connection failed")]
+    Failed(#[source] atomos_varlink::connection::Error),
+    /// It sent a reply, where it only calls.
+    #[error("it answered where it only calls")]
+    Answered,
+    /// It ended its connection.
+    #[error("it ended its connection")]
+    Ended,
+    /// It read none of the answers, which waited beyond their bound.
+    #[error("it reads none of its answers")]
+    Unread,
 }
 
-/// Waits for `announcements`, `stop` or logind to say something; with a
-/// seat but no logind, or logind whose seat's active session was still
-/// opening ([`Logind::opening`]), for [`AGAIN`] at most. Whether a round
-/// is due: a USB or Thunderbolt device announced, logind spoke, or the wait
-/// for logind ran out; `None` where a stop was asked. logind's connection holds
-/// nothing read and unheard here: every ask of it ends by hearing what came
-/// meanwhile ([`Logind::present`]).
+/// That `count` of logind's signals were lost, as the relay told it: the
+/// session counts as locked until its lock is shown and taken away.
+#[must_use]
+pub fn lost(count: u64) -> String {
+    format!(
+        "{count} of logind's signals were lost to a full connection, so the person's session \
+         counts as locked until its lock is shown and taken away"
+    )
+}
+
+/// Waits for `announcements`, `stop`, or the relay's socket or connection;
+/// whether a round is due: a USB or Thunderbolt device announced, or the
+/// relay spoke; `None` where a stop was asked.
 fn wait(
     announcements: &impl Announcements,
     stop: &impl Stop,
-    logind: Option<&Logind>,
-    seated: bool,
+    relaying: Option<&Relaying>,
 ) -> Result<Option<bool>, kernel::Error> {
     let mut watched = vec![
         PollFd::new(announcements, PollFlags::IN),
         PollFd::new(stop, PollFlags::IN),
     ];
-    if let Some(logind) = logind {
-        watched.push(PollFd::new(logind, PollFlags::IN));
+    let listener = relaying.and_then(|relaying| relaying.listener.as_ref());
+    if let Some(listener) = listener {
+        watched.push(PollFd::new(listener, PollFlags::IN));
     }
-    let timeout = (seated && logind.is_none_or(Logind::opening)).then_some(Timespec {
-        tv_sec: i64::try_from(AGAIN.as_secs()).unwrap_or(i64::MAX),
-        tv_nsec: 0,
-    });
-    let ready = atomos_syscall::io::retry_on_intr(|| {
-        atomos_syscall::event::poll(&mut watched, timeout.as_ref())
-    })
-    .map_err(kernel::Error::Read)?;
+    let connections: Vec<&Connection> =
+        relaying.map_or_default(|relaying| relaying.connections().collect());
+    for connection in &connections {
+        let flags = if connection.queued() > 0 {
+            PollFlags::IN | PollFlags::OUT
+        } else {
+            PollFlags::IN
+        };
+        watched.push(PollFd::new(*connection, flags));
+    }
+    atomos_syscall::io::retry_on_intr(|| atomos_syscall::event::poll(&mut watched, None))
+        .map_err(kernel::Error::Read)?;
     let stopping = watched
         .get(1)
         .is_some_and(|stop| !stop.revents().is_empty());
     if stopping && stop.asked() {
         return Ok(None);
     }
-    let spoke = watched
-        .get(2)
-        .is_some_and(|logind| !logind.revents().is_empty());
+    let at = 2 + usize::from(listener.is_some());
+    let spoke = watched.iter().skip(at).any(|connection| {
+        connection
+            .revents()
+            .intersects(PollFlags::IN | PollFlags::HUP | PollFlags::ERROR)
+    });
     let announced = announcements.drained()?;
-    Ok(Some(announced || spoke || ready == 0))
+    Ok(Some(announced || spoke))
 }

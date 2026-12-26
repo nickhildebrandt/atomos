@@ -118,7 +118,7 @@ ExecStart=/usr/lib/atomos/atomos-hotplug serve
 Restart=always
 RestartMode=direct
 TimeoutStopSec=5s
-# As root (§12b): this unit decides which USB device and interface gets a driver: the kernel's switches are files of root's, which it writes with no capability; it hears the kernel announce devices on netlink, received only, and logind on the system bus, and handles its own stop; below the USB controllers it may also write what drivers make there -- a USB disk's delete, rescan and state, a block device's queue, an input device's inhibited, an LED's brightness and trigger.
+# As root (§12b): this unit decides which USB device and interface gets a driver: the kernel's switches are files of root's, which it writes with no capability; it hears the kernel announce devices on netlink, received only, and the relay of logind's word on a socket of its own, never the system bus, and handles its own stop; below the USB controllers it may also write what drivers make there -- a USB disk's delete, rescan and state, a block device's queue, an input device's inhibited, an LED's brightness and trigger.
 User=root
 Group=root
 PrivatePIDs=yes
@@ -126,7 +126,6 @@ RuntimeDirectory=atomos-hotplug
 RuntimeDirectoryPreserve=yes
 RuntimeDirectoryMode=0700
 TemporaryFileSystem=/run
-BindReadOnlyPaths=-/run/dbus/system_bus_socket
 BindReadOnlyPaths=-/run/systemd/notify
 ReadWritePaths=/sys/devices /sys/bus/usb/drivers_probe
 MemoryMax=64M

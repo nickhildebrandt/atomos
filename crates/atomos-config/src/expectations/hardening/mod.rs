@@ -231,14 +231,6 @@ pub const USB_HOLDING: &str = "usbcore.authorized_default=0";
 /// test's image takes the word by its fitting alone.
 pub const USB_HOLDING_SHIPPED: &[&str] = &[];
 
-/// The words no image's own command line may carry yet: [`USB_HOLDING`],
-/// while the admission service hears presence as root with the system bus
-/// in reach -- a full administrator (decision 0310, "The unit") -- until a
-/// process that is not root relays presence to it (roadmap M4.176; the
-/// coordinator's ruling of 2026-12-24 10:05). The image build refuses a
-/// line that holds one; a test's fitting adds the word after it.
-pub const USB_HOLDING_UNRELAYED: &[&str] = &[USB_HOLDING];
-
 /// The USB admission service's unit, without `.service` (decision 0310,
 /// "The unit"): written on every image, started where the kernel holds new
 /// USB devices.
@@ -247,6 +239,19 @@ pub const ADMISSION_UNIT: &str = "atomos-hotplug";
 /// The unit that opens every gate where the admission service could not
 /// run, without `.service`.
 pub const OPENING_UNIT: &str = "atomos-hotplug-open";
+
+/// The unit of the relay that tells the admission service what logind
+/// says of the seat's person, without `.service` (roadmap M4.176): written
+/// where a person sits at the machine, started where the kernel holds new
+/// USB devices.
+pub const RELAY_UNIT: &str = "atomos-hotplug-relay";
+
+/// The unit that asks the admission service for the round of the sleep
+/// before the machine sleeps, without `.service` (roadmap M4.176; the
+/// coordinator's ruling of 2026-12-26 on the review's finding 1): written
+/// where a person sits at the machine, run before `sleep.target` where the
+/// kernel holds new USB devices.
+pub const SLEEP_UNIT: &str = "atomos-hotplug-sleep";
 
 /// The ceiling for [`ADMISSION_UNIT`], in tenths: a unit of atomos's own,
 /// under the unit module's baseline, scoring 1.2 -- root with no
@@ -258,6 +263,23 @@ pub const OPENING_UNIT: &str = "atomos-hotplug-open";
 /// room a systemd update moving a weight needs, as the other ceilings do,
 /// and none for the unit in the machine's own network namespace.
 pub const ADMISSION_EXPOSURE: u32 = 15;
+
+/// The ceiling for [`RELAY_UNIT`], in tenths: a unit of atomos's own,
+/// under the unit module's baseline, scoring 0.8 -- its own account with
+/// no capability, local sockets alone, the first of a PID namespace of its
+/// own, and of the machine's `/run` the system bus's socket, logind's
+/// sessions and the admission service's socket's directory alone,
+/// read-only (roadmap M4.176; `systemd-analyze security --offline=true`
+/// over the unit the build writes, systemd 257, 2026-12-25). 1.1 leaves
+/// the room a systemd update moving a weight needs, as the other ceilings
+/// do.
+pub const RELAY_EXPOSURE: u32 = 11;
+
+/// The ceiling for [`SLEEP_UNIT`], in tenths: the relay's account and
+/// confinement, of the machine's `/run` the admission service's socket's
+/// directory alone, read-only, scoring 0.8 (measured as [`RELAY_EXPOSURE`]
+/// was, 2026-12-26); 1.1 the ceiling.
+pub const SLEEP_EXPOSURE: u32 = 11;
 
 /// The ceiling for [`OPENING_UNIT`], in tenths: the same case with no
 /// socket at all and `ProtectKernelModules=yes`, scoring 0.9 (measured as
@@ -1397,6 +1419,8 @@ pub const UNPROFILED: &[Debt] = &[
     unprofiled(SESSION_MANAGER_UNIT),
     unprofiled("atomos-hotplug.service"),
     unprofiled("atomos-hotplug-open.service"),
+    unprofiled("atomos-hotplug-relay.service"),
+    unprofiled("atomos-hotplug-sleep.service"),
     unprofiled(PRINTD_UNIT),
     unprofiled("atomos-time-serve.service"),
     unprofiled(crate::project::K3S_UNIT),
@@ -1667,9 +1691,10 @@ fn confinement_of(units: Vec<(String, u32)>) -> Vec<Expectation> {
         // and serves the calls its own tests make; the time service's
         // steerer starts once a boot, by its socket, which a stop would end
         // for the boot -- whether it runs is `time:steerer_alone`'s; the USB
-        // admission service runs only where the kernel holds new devices,
-        // which no shipped image's does yet (decision 0310, item 8), and its
-        // opening only once the service failed for good.
+        // admission service and its relay run only where the kernel holds
+        // new devices, which no shipped image's does yet (decision 0310,
+        // item 8), its opening only once the service failed for good, and
+        // the sleep's unit only as the machine goes to sleep.
         if unit == super::health::UNIT
             || unit == BLUETOOTH
             || unit == REALTIME_UNIT
@@ -1677,6 +1702,8 @@ fn confinement_of(units: Vec<(String, u32)>) -> Vec<Expectation> {
             || unit == crate::schema::time::STEERER_UNIT
             || unit.strip_suffix(".service") == Some(ADMISSION_UNIT)
             || unit.strip_suffix(".service") == Some(OPENING_UNIT)
+            || unit.strip_suffix(".service") == Some(RELAY_UNIT)
+            || unit.strip_suffix(".service") == Some(SLEEP_UNIT)
         {
             continue;
         }
@@ -1971,9 +1998,13 @@ fn confined(config: &Config) -> Vec<(String, u32)> {
     }
     // And the grant of realtime scheduling and the session manager of the
     // person the session opens for, wherever a desktop opens a person's
-    // session, as the desktop module lays them there.
+    // session, as the desktop module lays them there; and the relay of
+    // logind's word to the USB admission service, as the hardening module
+    // lays it there.
     if config.desktop.is_some() {
         daemons.push((REALTIME_UNIT.to_owned(), REALTIME_EXPOSURE));
+        daemons.push((format!("{RELAY_UNIT}.service"), RELAY_EXPOSURE));
+        daemons.push((format!("{SLEEP_UNIT}.service"), SLEEP_EXPOSURE));
         daemons.push((DRAWING_UNIT.to_owned(), DRAWING_EXPOSURE));
         daemons.push((SESSION_MANAGER_UNIT.to_owned(), SESSION_MANAGER_EXPOSURE));
     }
