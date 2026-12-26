@@ -3,11 +3,13 @@
 //! The certificate profiles (decision 0346): what each certificate atomos
 //! makes says, chosen by what it is for.
 //!
-//! atomos makes certificates for ten purposes, and each is a [`Profile`]:
-//! the project's root and its intermediates, a machine's leaf, a
-//! workload's X.509-SVID, an administrator's admission to one connection,
-//! a receiver's pinned certificate, a Secure Boot signer, a cluster's
-//! authority, and the test world's authority and server. [`issue`] turns a profile into a request
+//! atomos makes certificates for twelve purposes, and each is a
+//! [`Profile`]: the project's root and its intermediates, a machine's leaf,
+//! a workload's X.509-SVID, an administrator's admission to one
+//! connection, a receiver's pinned certificate, a Secure Boot signer, a
+//! cluster's authority, the test world's authority and server, and the
+//! anchor and cross-certificate an organisation's own authority is
+//! narrowed to the project domain by ([`crate::organisation`]). [`issue`] turns a profile into a request
 //! of `atomos-cryptography`'s one encoder ([`certificate::issue`]), the one
 //! caller it has outside its own crate (ci/owners.tsv): no other code says
 //! which key usage, extended key usage, names, constraints or lifetime a
@@ -37,7 +39,7 @@
 use std::net::IpAddr;
 
 use atomos_cryptography::certificate::{
-    self, AlternativeName, Certificate, ExtendedKeyUsage, Issuer, Request, Role, Serial,
+    self, AlternativeName, Certificate, Crossed, ExtendedKeyUsage, Issuer, Request, Role, Serial,
 };
 use atomos_cryptography::key::{PrivateKey, PublicKey};
 use atomos_cryptography::policy;
@@ -188,6 +190,34 @@ pub enum Profile<'a> {
         /// Its names: an address of either family, or a DNS name.
         names: &'a [&'a str],
     },
+    /// The anchor an organisation's own authority is held to the project
+    /// domain under (D-20261224-1413-11): signed by its own key, which is
+    /// thrown away once it has signed the one [`Profile::CrossCertificate`]
+    /// below it, an authority of no bound of its own on the authorities
+    /// below, permitting the domain's subtree alone.
+    ConstraintAnchor {
+        /// The project domain.
+        domain: &'a ProjectDomain,
+        /// Its subject's common name.
+        name: &'a str,
+    },
+    /// An organisation's authority certified anew by its
+    /// [`Profile::ConstraintAnchor`] (RFC 4158, 1.5.1): its subject, key,
+    /// key identifier and path length, permitting what the authority is
+    /// held to under the domain alone -- the domain's subtree, or the
+    /// narrower part of it the authority's own constraints permit
+    /// ([`ProjectDomain::held`]) -- so that whatever it signed chains to
+    /// the anchor through it, and is held there by it, also by a reader
+    /// that takes it as its trust anchor.
+    CrossCertificate {
+        /// The project domain.
+        domain: &'a ProjectDomain,
+        /// The organisation's authority.
+        of: &'a Certificate,
+        /// The DER of the `NameConstraints` it carries:
+        /// [`crate::domain::Held::der`].
+        constraints: &'a [u8],
+    },
 }
 
 /// Why no certificate was issued.
@@ -269,6 +299,10 @@ pub enum Unissued {
         /// What the profile allows.
         why: String,
     },
+    /// An organisation's authority's own name constraints leave nothing of
+    /// the project's domain to hold it to.
+    #[error(transparent)]
+    Unheld(#[from] crate::domain::Unheld),
     /// The cryptography would not read a certificate, make a key or sign.
     #[error(transparent)]
     Cryptography(#[from] atomos_cryptography::Refused),
@@ -290,6 +324,8 @@ impl Profile<'_> {
             Self::ClusterUser { .. } => "a cluster's user's certificate",
             Self::WorldAuthority { .. } => "the test world's authority",
             Self::WorldServer { .. } => "a server of the test world",
+            Self::ConstraintAnchor { .. } => "an organisation's constraint anchor",
+            Self::CrossCertificate { .. } => "an organisation's cross-certificate",
         }
     }
 
@@ -301,12 +337,14 @@ impl Profile<'_> {
             | Self::Pinned { .. }
             | Self::SecureBootSigner { .. }
             | Self::ClusterAuthority { .. }
-            | Self::WorldAuthority { .. } => ("its own key", matches!(issuer, Issuer::Itself(_))),
+            | Self::WorldAuthority { .. }
+            | Self::ConstraintAnchor { .. } => ("its own key", matches!(issuer, Issuer::Itself(_))),
             Self::Intermediate { .. }
             | Self::Leaf { .. }
             | Self::Workload { .. }
             | Self::ClusterUser { .. }
-            | Self::WorldServer { .. } => (
+            | Self::WorldServer { .. }
+            | Self::CrossCertificate { .. } => (
                 "an authority's certificate and key",
                 matches!(issuer, Issuer::Authority(..)),
             ),
@@ -346,6 +384,54 @@ pub fn root_until(from: i64) -> i64 {
         .min(profile.root_latest)
 }
 
+/// What `request` is, where `profile` is one of an authority held to a
+/// domain -- a constraint anchor, a cross-certificate, a root, an
+/// intermediate: its subject, its role, its usage and the domain it
+/// permits. Nothing of any other, whose arm of [`issue`] says what it is.
+fn of_an_authority<'a>(profile: &Profile<'a>, request: &mut Request<'a>) {
+    match *profile {
+        Profile::ConstraintAnchor { domain, name } => {
+            request.subject = Some(name);
+            request.role = Role::Authority { path_length: None };
+            request.permitted = Some(domain.as_str());
+        }
+        Profile::CrossCertificate {
+            domain,
+            of,
+            constraints,
+        } => {
+            request.role = Role::Authority {
+                path_length: of.path_length(),
+            };
+            request.permitted = Some(domain.as_str());
+            request.cross = Some(Crossed {
+                authority: of,
+                constraints,
+            });
+        }
+        Profile::Root { domain, name } => {
+            request.subject = Some(name);
+            request.role = Role::Authority {
+                path_length: Some(1),
+            };
+            request.permitted = Some(domain.as_str());
+        }
+        Profile::Intermediate {
+            domain,
+            name,
+            usage,
+        } => {
+            request.subject = Some(name);
+            request.role = Role::Authority {
+                path_length: Some(0),
+            };
+            request.usage = Some(usage.extended());
+            request.permitted = Some(domain.as_str());
+        }
+        _ => {}
+    }
+}
+
 /// A certificate of `profile` for `subject_key`, signed by `issuer`, valid
 /// from `from` until `until`, seconds since 1970.
 ///
@@ -378,23 +464,14 @@ pub fn issue(
         usage: None,
         names: &[],
         permitted: None,
+        cross: None,
     };
+    of_an_authority(profile, &mut request);
     match *profile {
-        Profile::Root { domain, name } => {
-            request.subject = Some(name);
-            request.role = Role::Authority { path_length: 1 };
-            request.permitted = Some(domain.as_str());
-        }
-        Profile::Intermediate {
-            domain,
-            name,
-            usage,
-        } => {
-            request.subject = Some(name);
-            request.role = Role::Authority { path_length: 0 };
-            request.usage = Some(usage.extended());
-            request.permitted = Some(domain.as_str());
-        }
+        Profile::ConstraintAnchor { .. }
+        | Profile::CrossCertificate { .. }
+        | Profile::Root { .. }
+        | Profile::Intermediate { .. } => {}
         Profile::Leaf {
             domain,
             usage,
@@ -441,7 +518,9 @@ pub fn issue(
         Profile::WorldAuthority { name } => {
             request.subject = Some(name);
             request.serial = Serial::Fixed(1);
-            request.role = Role::Authority { path_length: 0 };
+            request.role = Role::Authority {
+                path_length: Some(0),
+            };
         }
         Profile::WorldServer { name, names } => {
             addresses = names
@@ -603,7 +682,9 @@ fn lifetime(
     let span = until.saturating_sub(from);
     let policy = policy::INTERNAL_CERTIFICATES;
     match profile {
-        Profile::Root { .. } | Profile::ClusterAuthority { .. } => {
+        Profile::Root { .. }
+        | Profile::ClusterAuthority { .. }
+        | Profile::ConstraintAnchor { .. } => {
             if until > policy.root_latest {
                 return Err(refused(format!(
                     "a root ends on {} at the latest, when NIST IR 8547 ends its algorithm",
@@ -640,12 +721,21 @@ fn lifetime(
         | Profile::SecureBootSigner { .. }
         | Profile::WorldAuthority { .. }
         | Profile::WorldServer { .. } => {}
+        Profile::CrossCertificate { of, .. } => {
+            let (begins, ends) = (of.not_before()?, of.not_after()?);
+            if from < begins || until > ends {
+                return Err(refused(format!(
+                    "a cross-certificate lies within its authority's own dates, {begins} to {ends}"
+                )));
+            }
+        }
     }
     if let (
         Profile::Intermediate { .. }
         | Profile::Leaf { .. }
         | Profile::Workload { .. }
-        | Profile::ClusterUser { .. },
+        | Profile::ClusterUser { .. }
+        | Profile::CrossCertificate { .. },
         Issuer::Authority(above, _),
     ) = (profile, issuer)
     {

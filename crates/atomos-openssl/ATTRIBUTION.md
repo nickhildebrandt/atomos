@@ -221,7 +221,11 @@ Changed throughout:
   `X509Ref::tls_key_usage` is upstream's `extended_key_usage` over
   `X509_get_extended_key_usage`, renamed (this crate's `extended_key_usage`
   reads the extension's stack of purposes), its bits narrowed to TLS's
-  (`X509ExtendedKeyUsage`) and `None` for the extension's absence.
+  (`X509ExtendedKeyUsage`) and `None` for the extension's absence;
+  `X509Ref::path_length` over `X509_get_pathlen`, `None` for no bound,
+  `X509Ref::signs_certificates` over `X509_get_key_usage`, an absent
+  `keyUsage` allowing it, and `X509Ref::subject_key_id` over
+  `X509_get0_subject_key_id` (21-projectroots).
 - **The error queue of a TLS call.** The thread's queue of OpenSSL's
   errors is emptied before every `SSL_connect`, `SSL_accept`,
   `SSL_read_ex`, `SSL_write_ex` and `SSL_shutdown`, as `SSL_get_error(3)`
@@ -1112,6 +1116,7 @@ The units are those of `ci/adopted/openssl.units`, `ci/adopted/foreign-types.uni
 - `openssl:src/symm.rs` -> `src/raw/symm.rs` -- `Cipher` of AES-128-CBC, AES-256-CBC and ChaCha20-Poly1305 alone, `encrypt_aead` and `decrypt_aead` refusing a cipher with no tag and a tag of another length than 16 bytes, and `encrypt_pbes2`, AES-256-CBC alone, in place of `encrypt` over any cipher (no `Crypter`, `Mode`, CCM or OCB branches, or key and IV length setters): the ciphers the policy names, a key or IV of another length refused, and no tag checked on fewer bytes
 - `openssl:src/util.rs` -> `src/raw/util.rs` -- every passphrase callback refusing (-1) where its closure fails or answers beyond its buffer, `refuse_passphrase` for a reader handed none, a passphrase written into OpenSSL's buffer through the callback: upstream answers the empty passphrase (0) on failure and hands OpenSSL no callback, whose default asks the terminal; not-forwarded: waits for the owner
 - `openssl:src/x509/extension.rs` -> `src/raw/x509/extension.rs` -- the builders of the extensions atomos's certificates carry, `SubjectAlternativeName::build` taking no context it never read, no `ExtendedKeyUsage::other`, `other_name2` or `dir_name2`: the extensions `atomos-cryptography`'s `certificate::issue` writes
+- `openssl:src/x509/mod.rs` -> `src/raw/x509/authority.rs` -- `X509Ref::is_authority` with `path_length`, `signs_certificates` and `subject_key_id`: what a certificate says of itself as an authority, kept apart from `src/raw/x509/mod.rs` so that the file stays under 3,000 lines
 - `openssl:src/x509/mod.rs` -> `src/raw/x509/mod.rs` -- trimmed to certificates, names, alternative names and the store context atomos reads, issues and verifies (no revocation lists, purposes or text; requests in `request.rs`), an alternative name's DNS name and URI refused where they hold a NUL or a byte past 0x7F, made and read, and its e-mail address where read (RFC 5280 4.2.1.6's `IA5String`; upstream hands the bytes out as UTF-8), `X509StoreContext::{init, verify_cert}` the owner's rather than the borrowed form's, `ssl_idx` named `ssl_index`: a verification callback is handed the borrowed form, through which upstream lets it free the chain OpenSSL is walking; not-forwarded: waits for the owner
 - `openssl:src/x509/mod.rs` -> `src/raw/x509/request.rs` -- `X509Req` read alone -- from DER, its version, subject, key, signature's algorithm and verification, attributes and requested extensions, and `X509V3_get_d2i`'s alternative names among those extensions, asked twice refused -- no builder, PEM, text or `X509ReqBuilder::sign`: atomos writes a request's DER itself around a signature made outside OpenSSL (a TPM's), which `X509_REQ_sign` cannot take
 - `openssl:src/x509/tests.rs` -> `src/raw/x509/mod.rs` -- rewritten in its tests, over certificates the tests build: the tests of what is kept

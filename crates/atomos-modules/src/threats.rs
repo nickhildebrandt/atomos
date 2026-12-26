@@ -510,7 +510,7 @@ fn protected_of(step: &Step, feeds: &[Feed]) -> Result<Protected, Error> {
                 tags: words(field(&fields, 1)),
             })
             .collect(),
-        resolvers: Resolvers::of_step(step).unwrap_or_default(),
+        resolvers: Resolvers::of_step(step)?.unwrap_or_default(),
     })
 }
 

@@ -299,6 +299,7 @@ mod tests {
             usage: None,
             names: &[],
             permitted: None,
+            cross: None,
         };
         let public = key.public().expect("its public half");
         let certificate = crate::certificate::tests::issued_below_the_profiles(

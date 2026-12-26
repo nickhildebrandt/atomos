@@ -344,6 +344,7 @@ fn leaf(by: &Issued, name: &str, address: Option<&str>, from: i64) -> String {
             },
         ),
         permitted: None,
+        cross: None,
     };
     #[expect(
         clippy::disallowed_methods,
