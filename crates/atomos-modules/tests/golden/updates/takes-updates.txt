@@ -653,6 +653,11 @@ DevicePolicy=closed
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
 Description=The socket of: Receive what an administrator's atomos publish sends, over mutual TLS, on lan
+DefaultDependencies=no
+Requires=sysinit.target
+After=sysinit.target nftables.service
+Conflicts=shutdown.target
+Before=shutdown.target
 
 [Socket]
 ListenStream=7443
