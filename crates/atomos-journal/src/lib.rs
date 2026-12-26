@@ -23,13 +23,14 @@
 //! what a service tells systemd: [`notify`], of the same `sd-daemon(3)`.
 //!
 //! A serving loop's failures to accept are said the same way in every
-//! program that serves a socket, and waited out the same way: [`accepting`].
-//! An instance started for one connection (`Accept=yes`) ends the same way
-//! in every program: with success for what its peer caused, failed only
-//! for a fault of its own ([`per_connection`]).
-//! The programs known to end before journald reads their last datagram,
-//! which a reader asks by their identifier as well as their unit, are listed
-//! once: [`ending`].
+//! program that serves a socket, and waited out the same way, its
+//! connections bounded the same way: [`accepting`]. An instance started for
+//! one connection (`Accept=yes`) ends the same way in every program: with
+//! success for what its peer caused, failed only for a fault of its own
+//! ([`per_connection`]). A program whose threads share its journal shares
+//! one [`shared::Shared`]. The programs known to end before journald reads
+//! their last datagram, which a reader asks by their identifier as well as
+//! their unit, are listed once: [`ending`].
 //!
 //! The journal's files are read by one reader of their format,
 //! [`file`](mod@file), held to the checks systemd makes before it trusts a
@@ -50,6 +51,7 @@ pub mod message;
 pub mod notify;
 pub mod per_connection;
 pub mod reader;
+pub mod shared;
 mod system;
 
 pub use system::{Journal, Process, SOCKET, Stream, System, keep_the_stream, record, say, say_to};
