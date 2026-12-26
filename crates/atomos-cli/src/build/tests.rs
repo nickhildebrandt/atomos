@@ -442,8 +442,8 @@ fn a_machine_is_built_with_the_programs_its_modules_run_and_no_other() {
             service(&atomos_programs::UPDATE, 0o755)
         ]
     );
-    // A machine that asks upstream fetches the feeds, and attaches the
-    // XDP program to the network it is on.
+    // A machine that asks upstream fetches the feeds, attaches the XDP
+    // program to its network and reloads its resolver by atomos's own.
     let asking = atomos_config::recommended::machine(
         "name: desk\nnetworks:\n  - name: home\n    range: 192.168.1.0/24\n    internet: \
              outbound\nmachines:\n  - name: desk\n    instances: one\n",
@@ -456,13 +456,15 @@ fn a_machine_is_built_with_the_programs_its_modules_run_and_no_other() {
         shipped(&asking),
         [
             service(&atomos_programs::FEEDS, 0o755),
-            service(&atomos_programs::INGRESS, 0o755)
+            service(&atomos_programs::INGRESS, 0o755),
+            service(&atomos_programs::UNBOUND_RELOAD, 0o755)
         ]
     );
     // A gateway whose project takes no feed of names still fetches
     // what its firewall drops by (decision 0092); its vault opens at
-    // boot, so the keyring comes too; and it serves its network, so it
-    // sizes its connection table by its memory (measurement 0097).
+    // boot, so the keyring comes too; it serves its network, so it
+    // sizes its connection table by its memory (measurement 0097); and
+    // it runs the resolver, reloaded by atomos's own program.
     let forwarding = atomos_config::recommended::assembled(
         atomos_config::project::FILE,
         "name: club\ndomain: club.example.org\nthreats:\n  - feed: drop\nnetworks:\n  - \
@@ -491,9 +493,19 @@ fn a_machine_is_built_with_the_programs_its_modules_run_and_no_other() {
             service(&atomos_programs::CONNECTION_TABLE, 0o700),
             service(&atomos_programs::FEEDS, 0o755),
             service(&atomos_programs::INGRESS, 0o755),
-            service(&atomos_programs::KEYRING, 0o755)
+            service(&atomos_programs::KEYRING, 0o755),
+            service(&atomos_programs::UNBOUND_RELOAD, 0o755)
         ]
     );
+}
+
+#[test]
+fn a_machine_that_ships_its_journal_or_keeps_its_domain_is_built_with_their_programs() {
+    // Requirement: as above (roadmap M15.101), for the modules a project
+    // turns on beside the networks. Technique: one machine for each
+    // module's condition. Oracle: the module's condition as its units
+    // are written on it.
+    //
     // A machine of a project that names a receiver, whose vault opens
     // at boot, ships its journal.
     let shipping = atomos_config::recommended::on(
@@ -559,7 +571,8 @@ fn a_router_that_reflects_is_built_with_atomos_reflect_and_one_that_reflects_not
             service(&atomos_programs::FEEDS, 0o755),
             service(&atomos_programs::INGRESS, 0o755),
             service(&atomos_programs::KEYRING, 0o755),
-            service(&atomos_programs::REFLECT, 0o755)
+            service(&atomos_programs::REFLECT, 0o755),
+            service(&atomos_programs::UNBOUND_RELOAD, 0o755)
         ]
     );
     assert_eq!(
@@ -567,7 +580,8 @@ fn a_router_that_reflects_is_built_with_atomos_reflect_and_one_that_reflects_not
         [
             service(&atomos_programs::CONNECTION_TABLE, 0o700),
             service(&atomos_programs::INGRESS, 0o755),
-            service(&atomos_programs::KEYRING, 0o755)
+            service(&atomos_programs::KEYRING, 0o755),
+            service(&atomos_programs::UNBOUND_RELOAD, 0o755)
         ]
     );
 }
