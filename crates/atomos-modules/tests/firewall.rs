@@ -17,7 +17,7 @@ use atomos_engine::plan::{self, Auxiliary};
 use atomos_engine::run;
 use atomos_engine::store::Cache;
 use atomos_error::said;
-use atomos_modulekit::rootfs::{Content, Rootfs};
+use atomos_modulekit::rootfs::{Content, Entry, Rootfs};
 use atomos_modulekit::sources::Sources;
 use atomos_statistics::{BudgetSequence, Level, Sample};
 
@@ -190,6 +190,50 @@ fn the_network_does_not_come_up_without_the_firewall() {
     ] {
         assert!(drop_in.contains(line), "{line:?} in:\n{drop_in}");
     }
+    // Read as systemd reads it over the package's own unit, which the
+    // stand-in sandbox does not lay: what the build's audit asks of every
+    // image -- and without it, the refusal measurement 0043's boot calls
+    // for.
+    let mut packaged = image;
+    common::unpacked(
+        &mut packaged,
+        vec![
+            (
+                "/usr/lib/systemd/system/NetworkManager.service",
+                Entry::file(
+                    "[Unit]\nAfter=network-pre.target dbus.service\nBefore=network.target\n\
+                     [Service]\nExecStart=/usr/sbin/NetworkManager --no-daemon\n",
+                    0o644,
+                ),
+            ),
+            // Started as the image's presets start it.
+            (
+                "/etc/systemd/system/multi-user.target.wants/NetworkManager.service",
+                Entry::symlink("/usr/lib/systemd/system/NetworkManager.service"),
+            ),
+            // And the firewall's, a oneshot that fails where its ruleset
+            // does, as Debian's `nftables` ships it.
+            (
+                "/usr/lib/systemd/system/nftables.service",
+                Entry::file(
+                    "[Unit]\nDescription=nftables\nDefaultDependencies=no\n[Service]\n\
+                     Type=oneshot\nRemainAfterExit=yes\nExecStart=/usr/sbin/nft -f \
+                     /etc/nftables.conf\n[Install]\nWantedBy=sysinit.target\n",
+                    0o644,
+                ),
+            ),
+        ],
+    );
+    let audited = atomos_engine::audit::every_card_waits_for_the_firewall(&packaged);
+    assert!(audited.is_ok(), "{audited:?}");
+    // Taken away by the one who placed it, the unit builder.
+    packaged
+        .remove_unit(DROP_IN, common::granted())
+        .expect("the drop-in taken away");
+    assert!(matches!(
+        atomos_engine::audit::every_card_waits_for_the_firewall(&packaged),
+        Err(atomos_engine::audit::Carries::Unguarded { .. })
+    ));
     // A machine with no network has no NetworkManager to tell.
     let alone = build("", &Recording::default());
     assert!(
