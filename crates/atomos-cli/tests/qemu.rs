@@ -72,6 +72,10 @@ mod crashed;
 // start (decision 0094's kept place of systemd's timer records).
 #[path = "qemu/made_up.rs"]
 mod made_up;
+// A machine that serves time holds an intermediate of its own and no root
+// (decision 0392).
+#[path = "qemu/issued_by_its_own.rs"]
+mod issued_by_its_own;
 // A person's desktop session: its start from power-on (decision 0269), a timer
 // waking the suspended machine (0138), sound through a card (0220), no app
 // running until it is opened and every app, opened, drawing (M12.1) and its
@@ -2312,6 +2316,7 @@ fn a_desk_keeps_its_clock_through_the_router_it_goes_out_by() {
         "time:router/lan",
         "time:router_reached/lan",
         "time:nts/lan",
+        "time:nts_given",
         "trust:root_installed",
         "trust:root_trusted",
         "trust:root_lasts",
@@ -2331,6 +2336,12 @@ fn a_desk_keeps_its_clock_through_the_router_it_goes_out_by() {
         1,
         "the desk's way out, the router's network:\n{said}"
     );
+    // What served the desk's NTS (`time:nts/lan`, trusting the root alone)
+    // was issued from the router's own intermediate: the booted router's
+    // keyring table issues the server's certificate from `ca_issuing_router`
+    // and no other (`time:nts_given`, read on its disk), and the vault it
+    // booted with holds that intermediate and no root.
+    issued_by_its_own::holds_its_intermediate_alone(&project, "router");
 }
 
 #[test]

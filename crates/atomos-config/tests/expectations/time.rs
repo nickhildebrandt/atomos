@@ -143,13 +143,15 @@ fn the_clock_s_audit_is_told_whether_the_project_excepts_its_name() {
 fn the_server_is_issued_its_certificate_where_it_serves_nts() {
     // Q-263: on a network it runs, under the instance's domain, the port its
     // keys are agreed on serves a certificate for its name there, and the
-    // keyring's table issues the server that certificate and its key.
+    // keyring's table issues the server that certificate and its key, from
+    // the machine's own intermediate (Q-485).
     let router = claims_on(LAN, LAN_ROUTER);
     assert_eq!(
         check_of(&router, "time:nts_given"),
         Check::FileContains {
             path: "/etc/atomos/credentials.d/atomos-time-serve".to_owned(),
-            needle: "\nissue\tatomos-time-serve.service\tnts.pem\tnts.key\t".to_owned(),
+            needle: "\nissue\tatomos-time-serve.service\tnts.pem\tnts.key\tca_issuing_gw\t"
+                .to_owned(),
         }
     );
     let ids: Vec<&str> = router.iter().map(|claim| claim.id.as_str()).collect();

@@ -80,6 +80,9 @@ atomos-namespace = { workspace = true }
 # The kernel's neighbour table dumped over route netlink and its entries
 # read, by the one reading of netlink (decision 0312).
 atomos-netlink = { workspace = true }
+# The cluster's entry of the project's vault, read as the build wrote it
+# before k3s's first start on a member of a site's cluster (decision 0148).
+atomos-pki = { workspace = true }
 # Whether the machine runs on its battery, which doubles the interval its
 # metrics are read at, by the power service's one reader of the power
 # supplies (performance-and-power).
@@ -103,9 +106,6 @@ atomos-syscall-process = { workspace = true }
 # The connection's failures told apart: a provider that did not answer from
 # one that answered what is no reading.
 atomos-varlink = { workspace = true }
-# The cluster's entry of the project's vault, read as the build wrote it
-# before k3s's first start on a member of a site's cluster (decision 0148).
-atomos-vault = { workspace = true }
 # The line it says to `--version`, as every atomos program (decision 0068).
 atomos-version = { workspace = true }
 thiserror = { workspace = true }

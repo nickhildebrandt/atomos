@@ -1513,23 +1513,6 @@ crates/atomos-vault/src/administrator/key.rs	replace match guard kind == KIND.as
 crates/atomos-vault/src/administrator/mod.rs	replace < with <= in Administrator::renews_on	1	276:16	2026-12-13	669a2bc2
 crates/atomos-vault/src/administrator/recovery.rs	replace < with <= in RecoveryUse::is_signed	1	303:20	2026-12-13	669a2bc2
 crates/atomos-vault/src/administrator/recovery.rs	replace | with ^ in bech32m::bytes	1	620:47	2026-12-13	669a2bc2
-crates/atomos-vault/src/authority.rs	replace * with +	1	69:22	2026-12-13	669a2bc2
-crates/atomos-vault/src/authority.rs	replace * with + in Issued::client	1	217:40	2026-12-13	669a2bc2
-crates/atomos-vault/src/authority.rs	replace * with /	1	69:22	2026-12-13	669a2bc2
-crates/atomos-vault/src/authority.rs	replace * with / in Issued::client	1	217:40	2026-12-13	669a2bc2
-crates/atomos-vault/src/authority.rs	replace + with * in Issued::client	2	217:26 217:33	2026-12-13	669a2bc2
-crates/atomos-vault/src/authority.rs	replace + with - in Issued::client	2	217:26 217:33	2026-12-13	669a2bc2
-crates/atomos-vault/src/authority.rs	replace - with + in Issued::client	1	216:34	2026-12-13	669a2bc2
-crates/atomos-vault/src/authority.rs	replace - with + in Issued::server	1	159:34	2026-12-13	669a2bc2
-crates/atomos-vault/src/authority.rs	replace - with + in Root::made	1	267:34	2026-12-13	669a2bc2
-crates/atomos-vault/src/authority.rs	replace - with + in Root::servers_lasting	1	377:34	2026-12-13	669a2bc2
-crates/atomos-vault/src/authority.rs	replace - with / in Issued::client	1	216:34	2026-12-13	669a2bc2
-crates/atomos-vault/src/authority.rs	replace - with / in Issued::server	1	159:34	2026-12-13	669a2bc2
-crates/atomos-vault/src/authority.rs	replace <impl std::fmt::Debug for Issued>::fmt -> std::fmt::Result with Ok(Default::default())	1	110:9	2026-12-13	669a2bc2
-crates/atomos-vault/src/authority.rs	replace <impl std::fmt::Debug for Root>::fmt -> std::fmt::Result with Ok(Default::default())	1	92:9	2026-12-13	669a2bc2
-crates/atomos-vault/src/authority.rs	replace Root::named -> String with "xyzzy".into()	1	466:9	2026-12-13	669a2bc2
-crates/atomos-vault/src/authority.rs	replace Root::named -> String with String::new()	1	466:9	2026-12-13	669a2bc2
-crates/atomos-vault/src/authority.rs	replace within -> Result<(), ErrorStack> with Ok(())	1	572:5	2026-12-13	669a2bc2
 crates/atomos-vault/src/format.rs	replace > with >= in usable_name	1	440:19	2026-12-13	669a2bc2
 crates/atomos-vault/src/lib.rs	replace % with + in random_secret	1	173:26	2026-12-13	669a2bc2
 crates/atomos-vault/src/lib.rs	replace Vault::holds -> bool with false	1	312:9	2026-12-13	669a2bc2
