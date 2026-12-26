@@ -102,10 +102,9 @@ impl Periods {
             ),
         };
         let mut sentence = format!(
-            "{}keeps {which}: the internal CA's servers' intermediate, where a unit is given \
-             one, lasts {} from the hour before it is issued, another is issued {} before it \
-             ends, and the watch looks again after {}",
-            crate::SAID_BY,
+            "the keyring keeps {which}: the internal CA's servers' intermediate, where a unit \
+             is given one, lasts {} from the hour before it is issued, another is issued {} \
+             before it ends, and the watch looks again after {}",
             span(self.lasts().unsigned_abs()),
             span(self.renewed().unsigned_abs()),
             span(self.every().as_secs()),

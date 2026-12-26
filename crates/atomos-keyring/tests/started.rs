@@ -15,7 +15,7 @@ use std::os::linux::fs::MetadataExt as _;
 use std::os::unix::net::UnixDatagram;
 use std::path::Path;
 
-use atomos_journal::message::keyring::KEYRING_PERIODS;
+use atomos_journal::message::keyring::{KEYRING_PERIODS, KEYRING_STOPPED};
 use atomos_keyring::periods::{FIELD, Periods};
 use atomos_testkit::timeout::Timeout;
 
@@ -101,8 +101,9 @@ fn inside() {
     while let Ok(length) = socket.recv(&mut buffer) {
         datagrams.push(String::from_utf8_lossy(&buffer[..length]).into_owned());
     }
-    // The one entry with an identity: on the socket, with both fields.
-    assert_eq!(datagrams.len(), 1, "{datagrams:?}");
+    // Each entry has an identity, so each is on the socket: the periods
+    // first, with both fields, then why it stops.
+    assert_eq!(datagrams.len(), 2, "{datagrams:?}");
     // Each field a line of its own, wherever the native protocol puts it.
     let fields: Vec<&str> = datagrams[0].lines().collect();
     assert!(
@@ -111,13 +112,14 @@ fn inside() {
             && fields.contains(&"SYSLOG_IDENTIFIER=atomos-keyring"),
         "{datagrams:?}"
     );
-    // The plain line, why it stops, on the stream as text.
-    let text = std::fs::read_to_string(stream.path()).expect("the stream");
     assert!(
-        text.starts_with(&format!(
-            "<2>atomos-keyring: the vault at {} cannot be read",
-            atomos_keyring::VAULT
-        )) && text.lines().count() == 1,
-        "{text}"
+        datagrams[1]
+            .lines()
+            .any(|field| field == format!("MESSAGE_ID={}", KEYRING_STOPPED.id()))
+            && datagrams[1].contains(atomos_keyring::VAULT),
+        "{datagrams:?}"
     );
+    // Nothing on the stream as text.
+    let text = std::fs::read_to_string(stream.path()).expect("the stream");
+    assert_eq!(text, "", "{text}");
 }

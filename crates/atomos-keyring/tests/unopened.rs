@@ -6,6 +6,7 @@
 
 use std::path::Path;
 
+use atomos_journal::message::keyring::{KEYRING_PERIODS, KEYRING_STOPPED};
 use atomos_testkit::run::Run;
 
 #[test]
@@ -29,20 +30,20 @@ fn the_keyring_with_no_vault_stops_at_once_and_says_why() {
         let said = String::from_utf8_lossy(&out.stderr);
         assert!(!out.status.success(), "{words:?}: {said}");
         // First the periods it keeps, as a machine without a configuration
-        // of the keyring's keeps them (Q-266), then the reason it stops.
+        // of the keyring's keeps them (Q-266), then the reason it stops:
+        // the keyring's stopping, critical, naming the vault.
         let lines: Vec<&str> = said.lines().collect();
         assert_eq!(lines.len(), 2, "{words:?}: {said}");
         assert!(
-            lines[0].starts_with(
-                "<6>[keyring-periods] atomos-keyring: keeps the periods an image ships"
-            ),
+            lines[0].starts_with(&format!(
+                "<6>[{}] the keyring keeps the periods an image ships",
+                KEYRING_PERIODS.name
+            )),
             "{words:?}: {said}"
         );
         assert!(
-            lines[1].starts_with(&format!(
-                "<2>atomos-keyring: the vault at {} cannot be read",
-                atomos_keyring::VAULT
-            )),
+            lines[1].starts_with(&format!("<2>[{}] ", KEYRING_STOPPED.name))
+                && lines[1].contains(atomos_keyring::VAULT),
             "{words:?}: {said}"
         );
         assert_eq!(String::from_utf8_lossy(&out.stdout), "", "{words:?}");
