@@ -74,6 +74,12 @@ mod limits {
     /// The package tooling taken out by its lists, and every program left
     /// read once for the interpreter it names.
     pub(super) const TOOLING: Limit = Limit::seconds(30);
+    /// Every file a reader of commands reads -- units, udev rules, PAM
+    /// stacks, the bus's and the desktop's entries -- read once for the
+    /// programs it starts: a desktop's took 10.5 to 11.3 seconds while every
+    /// file of the tree was made text first, and 0.1 s since (measurement
+    /// 0082), five times which is under the floor.
+    pub(super) const MAKESHIFTS: Limit = Limit::seconds(30);
     /// The tree compressed: half a gibibyte for a desktop.
     pub(super) const PACK: Limit = Limit::minutes(5);
     /// The initramfs and the unified kernel image put together, and signed.
@@ -209,6 +215,9 @@ pub(crate) struct At {
     pub(crate) inventory: usize,
     /// Taking the package tooling out (Q-402).
     pub(crate) tooling: usize,
+    /// Reading what the finished tree starts for makeshifts (CONTRIBUTING
+    /// §3, "Nothing makeshift ships").
+    pub(crate) makeshifts: usize,
     pub(crate) pack: usize,
     pub(crate) boot: usize,
     /// Writing the UKI.
@@ -279,7 +288,7 @@ impl Stages {
         let caches = plan
             .installs()
             .then(|| next("Build the image's caches", Kind::Assemble, limits::CACHES));
-        let [audit, inventory, tooling, pack, boot, outputs] = [
+        let [audit, inventory, tooling, makeshifts, pack, boot, outputs] = [
             (
                 "Audit root filesystem for shipping",
                 Kind::Assemble,
@@ -291,6 +300,11 @@ impl Stages {
                 limits::INVENTORY,
             ),
             ("Remove package tooling", Kind::Assemble, limits::TOOLING),
+            (
+                "Audit commands for makeshifts",
+                Kind::Assemble,
+                limits::MAKESHIFTS,
+            ),
             (
                 "Compress root filesystem (squashfs, zstd)",
                 Kind::Pack,
@@ -327,6 +341,7 @@ impl Stages {
                 audit,
                 inventory,
                 tooling,
+                makeshifts,
                 pack,
                 boot,
                 outputs,

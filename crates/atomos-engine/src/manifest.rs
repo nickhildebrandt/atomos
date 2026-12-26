@@ -68,6 +68,14 @@ pub struct Manifest {
     pub variables: Vec<Variable>,
     /// Every step of the plan, in order.
     pub steps: Vec<Step>,
+    /// How long each step of the build took, the command's own -- reading
+    /// the configuration, opening the cache -- and the plan's and the
+    /// packing's alike, in its route's order: the times its
+    /// lines said, laid in by the command that writes the record, up to
+    /// the record itself (roadmap M15.49's phases, kept with every image).
+    /// Like `built`, nothing of what went into the image: two builds of
+    /// one configuration differ in it (§13).
+    pub durations: Vec<Timing>,
     /// Every package installed in it.
     pub packages: Vec<Package>,
     /// The package tooling the finished image does without, and what of it
@@ -198,6 +206,25 @@ pub struct Step {
 /// from the cache.
 fn from_the_cache<S: serde::Serializer>(outcome: &Outcome, to: S) -> Result<S::Ok, S::Error> {
     to.serialize_bool(outcome.from_the_cache())
+}
+
+/// How long one step of a build took, as the build said it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Timing {
+    /// The step, as its line named it: the plan's steps by their summaries.
+    pub step: String,
+    /// The phase of the build's work it is, as its timeline names it:
+    /// `check`, `fetch`, `plan`, `step`, `assemble`, `pack`, `boot`,
+    /// `output`, `cache`, `keys`, `record`, or `other`.
+    pub phase: &'static str,
+    /// The module that did it, for a step of the plan.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub module: Option<&'static str>,
+    /// How it ended: `ran`, or `cached` where its result came from the
+    /// cache -- the timeline's words.
+    pub outcome: &'static str,
+    /// How long it took, in microseconds, as the timeline counts them.
+    pub microseconds: u64,
 }
 
 /// One installed package.
@@ -383,7 +410,8 @@ impl Manifest {
     /// told so, derived here from the configuration and the UKI and nowhere
     /// else (decision 0099). How it was made -- the release, the archive,
     /// the variables, the steps, the packages and the warnings -- is the
-    /// build's to add; each is empty here.
+    /// build's to add, and how long each step took the command's, which
+    /// times them; each is empty here.
     ///
     /// The one way a record is begun: `atomos build`'s, and that of every
     /// test that lays a finished build down without building one, so that
@@ -422,6 +450,7 @@ impl Manifest {
             archive: None,
             variables: Vec::new(),
             steps: Vec::new(),
+            durations: Vec::new(),
             packages: Vec::new(),
             tooling: Tooling::default(),
             initramfs: Vec::new(),
@@ -903,6 +932,41 @@ pub(crate) mod tests {
                 {"module": "files", "summary": "Write files", "key": "1", "from_cache": false},
             ])
         );
+    }
+
+    #[test]
+    fn each_step_s_time_is_written_in_order_its_module_only_where_one_did_it() {
+        let record = super::Manifest {
+            durations: vec![
+                super::Timing {
+                    step: "Read package indexes".to_owned(),
+                    phase: "fetch",
+                    module: None,
+                    outcome: "ran",
+                    microseconds: 3_816_199,
+                },
+                super::Timing {
+                    step: "Install packages: vim".to_owned(),
+                    phase: "step",
+                    module: Some("packages"),
+                    outcome: "cached",
+                    microseconds: 412,
+                },
+            ],
+            ..a_record()
+        };
+        let written: serde_json::Value = serde_json::from_str(&record.json()).expect("JSON");
+        assert_eq!(
+            written["durations"],
+            serde_json::json!([
+                {"step": "Read package indexes", "phase": "fetch", "outcome": "ran",
+                 "microseconds": 3_816_199},
+                {"step": "Install packages: vim", "phase": "step", "module": "packages",
+                 "outcome": "cached", "microseconds": 412},
+            ])
+        );
+        // Begun with none: the command that times the build lays them in.
+        assert_eq!(a_record().durations, Vec::new());
     }
 
     #[test]

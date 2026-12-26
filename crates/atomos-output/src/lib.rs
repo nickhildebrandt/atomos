@@ -51,7 +51,7 @@ use tracing::Level;
 use timeline::Timed;
 
 pub use look::{duration, size};
-pub use route::{Ended, Route};
+pub use route::{Ended, Route, Timing};
 pub use summary::Summary;
 
 /// How one thing a command checked came out ([`Output::outcome`]).

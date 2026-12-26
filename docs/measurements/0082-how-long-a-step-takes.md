@@ -77,6 +77,7 @@ the side a limit should err on.
 | Build the image's caches | 3.2 s, 3.4 s (the desktop, 2026-12-24) | the seven cache builders over the finished tree (CONTRIBUTING §15.18): the desktop's fonts, icons, schemas, types, loaders and libraries | 30 s |
 | Audit root filesystem | 0.0 s | every path read | 1 min |
 | Record installed packages | 0.0 s | the package database | 30 s |
+| Audit commands for makeshifts | 0.1 s (the laptop desktop, cold and warm, 2026-12-26; its 10.5 to 11.3 s before, unnamed, while every file of the tree was made text first) | every file a reader of commands reads, once, by its kind's reader | 30 s |
 | Compress root filesystem | 3.4 s | the tree: 449 MiB packed for the desktop | 5 min |
 | Assemble initramfs and UKI | 0.9 s | the UKI: 491 MiB for the desktop | 2 min |
 | Write each output | 0.2 s | a disk of the image's size | 2 min |

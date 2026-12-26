@@ -222,7 +222,10 @@ pub fn audited(image: &Rootfs, declared: &BTreeSet<String>) -> Result<Audited, U
 /// them, one finding a file and a kind; `declared` the units of the
 /// services the project declares ([`declared_units`]). Every path is
 /// followed through the tree's links as the kernel follows them
-/// ([`Rootfs::resolve`]).
+/// ([`Rootfs::resolve`]). A file is made text only by the reader of its
+/// kind: most of an image's bytes are programs and libraries no reader
+/// reads, and making every file text first took a desktop's build 10.5 to
+/// 11.3 seconds (measurement 0082).
 ///
 /// # Errors
 ///
@@ -256,7 +259,7 @@ pub fn found(image: &Rootfs, declared: &BTreeSet<String>) -> Result<Vec<Found>, 
         {
             found.add(path, Kind::Script, line);
         }
-        let text = String::from_utf8_lossy(file.bytes);
+        let text = std::cell::LazyCell::new(|| String::from_utf8_lossy(file.bytes));
         if a_unit(path) {
             found.declaring = declared.contains(path);
             let unit = Unit::of(path, &file.at);

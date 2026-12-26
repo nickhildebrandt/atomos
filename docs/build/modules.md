@@ -522,8 +522,10 @@ atomos's own, or a package's switch, should do, and it does it where no type,
 no test and no review reaches -- a shell line is a program written in a string.
 The owner's rule of 2026-12-23 is that no makeshift ships
 ([CONTRIBUTING §3](../../CONTRIBUTING.md#nothing-makeshift-ships)), and this is
-where the rule holds whoever wrote the file -- read once the package tooling
-and dpkg's database are out, so on the tree that ships: every service and socket and
+where the rule holds whoever wrote the file -- read by the build's own stage
+*Audit commands for makeshifts*, once the package tooling and dpkg's database
+are out, so on the tree that ships, each file only by the reader of its kind,
+which alone makes it text: every service and socket and
 their drop-ins -- every command of a line, a lone `;` parting them -- udev's
 rules (`RUN`, `PROGRAM`, `IMPORT{program}`), PAM's `pam_exec`, kmod's
 `install` and `remove` lines, which it hands to a shell, sshd's

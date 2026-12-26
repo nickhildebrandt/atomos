@@ -100,6 +100,7 @@ const RECORD_WRITER: &str = "crates/atomos-engine/src/manifest.rs";
 
 /// The keys only a build's record has.
 const RECORD_KEYS: &[&str] = &[
+    "durations",
     "outputs",
     "hardware_warnings",
     "initramfs",

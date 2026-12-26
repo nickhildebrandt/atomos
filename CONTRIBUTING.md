@@ -4236,7 +4236,7 @@ that is no Rust
 and is in neither `tests/fixtures/<topic>/` nor `tests/golden/<id>/`, but for
 a property test's kept cases, `*.proptest-regressions`, which rule 51
 holds beside their tests; `lint`'s rule §5d rule 32 build
-record of `atomos-conformance` a key only a build's record has -- `outputs`,
+record of `atomos-conformance` a key only a build's record has -- `durations`, `outputs`,
 `hardware_warnings`, `initramfs`, `steps`, `tooling` -- written as a JSON key, in a literal or a `json!`, outside
 atomos-engine's manifest module (rule 32; a record of `requirements` alone
 is beyond it, since the doctor's answer has that key too, and review holds
@@ -9555,8 +9555,11 @@ the one machine's keys directory -- a key is an input, and what it signs (the
 UKI, the loader, the OpenZFS modules) is part of the image, as is the vault of
 the machine's own that the directory keeps and the image carries, made once
 and sealed again only where what it holds changed -- and fails when the two
-images differ in one byte or their records in anything but when they were
-built: `built`, and `version`, the minute the system was packed (Q-325).
+images differ in one byte or their records in anything but how the build
+ran: `built`, when it ran, and `durations`, each step's time. `version` is the
+moment of the locked inputs (Q-325, amended 2026-12-23), and so the same for
+both; the check still sets it aside with `built`, as it did while the version
+was the minute the build ran.
 
 ### The builder's umask reaches nothing
 

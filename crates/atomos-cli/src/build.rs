@@ -766,7 +766,7 @@ pub(crate) fn build(
     let leg = Leg::from(&route, steps.first);
     let ends = leg.ending(output, &display);
     let mut placing = placing::Placing::default();
-    let built = atomos_engine::build::build(
+    let mut built = atomos_engine::build::build(
         (config, &registry, &sources),
         &sandbox,
         cache.store(),
@@ -806,7 +806,7 @@ pub(crate) fn build(
         &route,
         (steps.recording, steps.placing),
         (placing, &cache),
-        (&named, &built.manifest, &built.system),
+        (&named, &mut built.manifest, &built.system),
     )?;
     let cached = cache.used();
     if afterwards == Afterwards::Told {
@@ -906,17 +906,20 @@ struct Done<'a> {
 /// replaces, read before it is: the build before, which says why a step ran
 /// (Q-312). What the build used of `cache` is its root, registered by the
 /// record's bytes before the record is put in place: a build killed between
-/// the two leaves the record before it, and its root, as they were.
+/// the two leaves the record before it, and its root, as they were. The
+/// record is laid with the [`durations`] of every step `route` ended before
+/// it.
 fn placed_with_record(
     route: &Route,
     (recording, placing_step): (usize, usize),
     (mut placing, cache): (placing::Placing, &Caching),
     (named, manifest, system): (
         &placing::Named,
-        &atomos_engine::manifest::Manifest,
+        &mut atomos_engine::manifest::Manifest,
         &atomos_engine::build::System,
     ),
 ) -> Result<Option<atomos_engine::recorded::Recorded>, Error> {
+    manifest.durations = durations(route);
     let earlier = std::fs::read_to_string(named.record())
         .ok()
         .and_then(|text| atomos_engine::recorded::Recorded::earlier(&text));
@@ -929,6 +932,24 @@ fn placed_with_record(
     })?;
     route.run(placing_step, || placing.place())?;
     Ok(earlier)
+}
+
+/// How long each step of `route` that ended took, as the record keeps it
+/// (docs/build/manifest.md): the times the steps' lines said, measured once,
+/// in the route's order.
+fn durations(route: &Route) -> Vec<atomos_engine::manifest::Timing> {
+    route
+        .timings()
+        .into_iter()
+        .map(|timing| atomos_engine::manifest::Timing {
+            outcome: timing.outcome(),
+            phase: timing.timed.phase,
+            module: timing.timed.module,
+            // A step of more than half a million years is no step.
+            microseconds: u64::try_from(timing.took.as_micros()).unwrap_or(u64::MAX),
+            step: timing.name,
+        })
+        .collect()
 }
 
 /// What a build writes beside its images, each by its name: the system image
@@ -2213,12 +2234,12 @@ mod tests {
             route.add("Write build record and SBOM"),
             route.add("Move outputs into place"),
         );
-        let built = built();
+        let mut built = built();
         let earlier = super::placed_with_record(
             &route,
             steps,
             (placing::Placing::default(), &caching),
-            (&named, &built.manifest, &built.system),
+            (&named, &mut built.manifest, &built.system),
         )
         .expect("placed");
         assert!(earlier.is_none(), "no record before it");
@@ -2234,6 +2255,53 @@ mod tests {
             atomos_cache::roots::Anchor::File(named.record())
         );
         assert!(root.live(), "its record's bytes, in place");
+    }
+
+    #[test]
+    fn the_record_keeps_each_step_that_ended_with_the_time_its_line_said() {
+        use atomos_output::Ended;
+        use atomos_output::timeline::Timed;
+        let route = atomos_output::Output::new(false).route("Build gw");
+        let read = route.add_timed("Read configuration", Timed::phase("check"));
+        let step = Timed {
+            phase: "step",
+            module: Some("packages"),
+        };
+        let installed = route.add_timed("Install packages: vim", step);
+        let recording = route.add_timed("Write build record and SBOM", Timed::phase("record"));
+        route.plan();
+        route.begin(read);
+        route.end(read, Ended::Done);
+        route.begin(installed);
+        route.end(installed, Ended::Cached);
+        route.begin(recording);
+
+        let durations = super::durations(&route);
+        let said = route.timings();
+        assert_eq!(
+            durations
+                .iter()
+                .map(|timing| (
+                    timing.step.as_str(),
+                    timing.phase,
+                    timing.module,
+                    timing.outcome
+                ))
+                .collect::<Vec<_>>(),
+            [
+                ("Read configuration", "check", None, "ran"),
+                ("Install packages: vim", "step", Some("packages"), "cached"),
+            ],
+            "the record's own step, still running, is not among them"
+        );
+        for (timing, line) in durations.iter().zip(&said) {
+            assert_eq!(
+                u128::from(timing.microseconds),
+                line.took.as_micros(),
+                "{}",
+                timing.step
+            );
+        }
     }
 
     #[test]
@@ -2253,28 +2321,45 @@ mod tests {
         .expect("taken");
         let caching =
             crate::cache::Caching::opened(&command, false, &named.record()).expect("opened");
-        let built = built();
-        let placed = || {
+        let mut built = built();
+        let placed = |built: &mut Built| {
             let route = atomos_output::Output::new(false).route("Build gw");
+            let read = route.add("Read configuration and resolve variables");
             let steps = (
                 route.add("Write build record and SBOM"),
                 route.add("Move outputs into place"),
             );
+            route.begin(read);
+            route.end(read, atomos_output::Ended::Done);
             super::placed_with_record(
                 &route,
                 steps,
                 (placing::Placing::default(), &caching),
-                (&named, &built.manifest, &built.system),
+                (&named, &mut built.manifest, &built.system),
             )
             .expect("placed")
         };
         // The first build: no build before it, and its files in place.
-        assert!(placed().is_none());
+        assert!(placed(&mut built).is_none());
         for (path, _) in super::beside_the_images(&named, &built.manifest, &built.system) {
             assert!(path.is_file(), "{}", path.display());
         }
+        // Its record placed with the steps that ended before it, and not
+        // its own.
+        let record: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(named.record()).expect("its record"))
+                .expect("JSON");
+        assert_eq!(
+            record["durations"]
+                .as_array()
+                .expect("a list")
+                .iter()
+                .map(|timing| timing["step"].as_str())
+                .collect::<Vec<_>>(),
+            [Some("Read configuration and resolve variables")]
+        );
         // The next: the record it replaces read first, the build before.
-        assert!(placed().is_some());
+        assert!(placed(&mut built).is_some());
     }
 
     #[test]

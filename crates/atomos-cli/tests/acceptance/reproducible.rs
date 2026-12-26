@@ -88,8 +88,13 @@ pub(crate) fn record_of(at: &Path) -> serde_json::Value {
 ///   a version, and the second could not update the first.
 const WHEN_IT_RAN: [&str; 2] = ["built", "version"];
 
-/// The record of the build at `at`, without [`WHEN_IT_RAN`]: what two builds
-/// of one configuration must record alike.
+/// What a record may say differently of two such builds besides: how long
+/// each step took, `durations` -- how the build ran on the machine and the
+/// day it ran, never what went into it.
+const HOW_LONG: &str = "durations";
+
+/// The record of the build at `at`, without [`WHEN_IT_RAN`] and [`HOW_LONG`]:
+/// what two builds of one configuration must record alike.
 pub(crate) fn what_was_built(at: &Path) -> serde_json::Value {
     let mut record = record_of(at);
     for field in WHEN_IT_RAN {
@@ -99,6 +104,13 @@ pub(crate) fn what_was_built(at: &Path) -> serde_json::Value {
         );
         record[field] = serde_json::Value::Null;
     }
+    assert!(
+        record[HOW_LONG].as_array().is_some_and(|steps| {
+            !steps.is_empty() && steps.iter().all(|step| step["microseconds"].is_u64())
+        }),
+        "the record says how long each step took: {record}"
+    );
+    record[HOW_LONG] = serde_json::Value::Null;
     record
 }
 

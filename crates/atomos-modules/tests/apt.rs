@@ -986,7 +986,10 @@ fn as_their_packages_say(
 ///   private directory to enter: `root:ssl-cert 0710` -- the key it would
 ///   generate there is not made (`machine_unique`);
 /// - `man-db`'s script hands its cache to `man`, and `mandb` writes it as
-///   `man`: every directory in it is `man:man`;
+///   `man`: every directory in it is `man:man` -- and it writes the switch
+///   its trigger reads, `/var/lib/man-db/auto-update`, which the manuals
+///   module takes out -- and, with it taken out, a later install's trigger
+///   builds no index ([`the_trigger_reads_the_switch`]);
 /// - `fping`'s script gives its program `cap_net_raw` with `setcap`, and
 ///   makes it set-user-ID only where that fails: it did not fail, and the
 ///   image holds the program without the capability (decision 0325).
@@ -1081,6 +1084,15 @@ fn what_owners_debian_gives(
             }),
         ),
         (
+            // The switch the manuals module takes out, so that no later
+            // install's trigger builds the index again: a man-db that
+            // decides that another way would build it after every install
+            // again, unseen.
+            "man-db's script writes /var/lib/man-db/auto-update, the switch its trigger reads"
+                .to_owned(),
+            tree.entry("/var/lib/man-db/auto-update").is_some(),
+        ),
+        (
             format!(
                 "every directory of man-db's cache is man:man, written as man ({} of them)",
                 cache.len()
@@ -1091,7 +1103,49 @@ fn what_owners_debian_gives(
                     .iter()
                     .all(|(_, entry)| (Some(entry.owner.uid), Some(entry.owner.gid)) == man),
         ),
+        the_trigger_reads_the_switch(&tree, sandbox),
     ]
+}
+
+/// The other half of what the manuals module rests on: with the switch man-db
+/// writes taken out, as the module takes it out, the trigger a later install
+/// sets off builds no index, and says so. A man-db that went on writing the
+/// file and stopped reading it would bring back an index built after every
+/// install, unseen: the package module empties `/var/cache/man` after each, so
+/// only the trigger's own line tells.
+fn the_trigger_reads_the_switch(
+    tree: &atomos_modulekit::rootfs::Rootfs,
+    sandbox: &dyn atomos_modulekit::sandbox::Sandbox,
+) -> (String, bool) {
+    const SWITCH: &str = "var/lib/man-db/auto-update";
+    const NOT_BUILT: &str = "Not building database; man-db/auto-update is not 'true'.";
+    let mut entries = tree.entries().clone();
+    let taken = entries.remove(SWITCH).is_some();
+    let log = atomos_testkit::heard::listen();
+    // tcpdump brings a manual page, so its install sets the trigger off.
+    let installed = install_of(entries, sandbox, &["tcpdump"]);
+    let triggered: Vec<String> = log
+        .heard()
+        .into_iter()
+        .map(|(_, line)| line)
+        .filter(|line| line.contains("man-db") || line.contains("database"))
+        .collect();
+    match installed {
+        Ok(_) => (
+            format!(
+                "with /{SWITCH} taken out, a later install's trigger builds no index of \
+                 manual pages: {triggered:?}"
+            ),
+            taken && triggered.iter().any(|line| line.trim() == NOT_BUILT),
+        ),
+        Err(error) => (
+            format!(
+                "installing tcpdump with /{SWITCH} taken out: {}",
+                why(&error)
+            ),
+            false,
+        ),
+    }
 }
 
 /// The packages of the reference images that ship a script no atomos
