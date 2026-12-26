@@ -60,9 +60,11 @@ pub fn programs() -> PathBuf {
 
 /// The program `name` of atomos's, built the way this run takes it
 /// ([`programs`]): one the effect stage builds -- every program an image
-/// carries, and one no image carries yet that a machine's test runs
-/// ([`atomos_programs::Program::built_for_machines`]). What every test that
-/// lays a program of atomos's into a machine takes it through.
+/// carries, one no image carries yet that a machine's test runs
+/// ([`atomos_programs::Program::built_for_machines`]), and a tool of the
+/// build host's that a machine's test runs ([`atomos_programs::Tool`]). What
+/// every test that lays a program of atomos's into a machine, or puts one
+/// on it, takes it through.
 ///
 /// # Panics
 ///
@@ -77,8 +79,12 @@ pub fn program(name: &str) -> PathBuf {
 /// it.
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
 enum Untaken {
-    /// The name is no program of the table.
-    #[error("{0} is no program of atomos's table (crates/atomos-programs)")]
+    /// The name is neither a program of the table nor a tool of it.
+    #[error(
+        "{0} is no program of atomos's table (crates/atomos-programs), and no tool of the \
+         host's there: a tool a machine's test runs declares `tested_on_machines = true` \
+         beside `host = \"tool\"` in its crate's [package.metadata.atomos]"
+    )]
     Unknown(String),
     /// The program is carried by no image and declares no machine's test.
     #[error(
@@ -104,20 +110,31 @@ enum Untaken {
 
 /// [`program`] `name` in `directory`, or why it cannot be taken.
 fn located(name: &str, directory: &Path) -> Result<PathBuf, Untaken> {
-    let declared =
-        atomos_programs::program(name).ok_or_else(|| Untaken::Unknown(name.to_owned()))?;
-    if !declared.built_for_machines() {
-        return Err(Untaken::BuiltForNoTest(declared.name));
-    }
+    let (package, profile) = built_for_machines(name)?;
     let path = directory.join(name);
     if path.is_file() {
         Ok(path)
     } else {
         Err(Untaken::NotBuilt {
             path,
-            package: declared.package,
-            profile: declared.profile,
+            package,
+            profile,
         })
+    }
+}
+
+/// The package and the cargo profile the effect stage builds the program or
+/// tool `name` with, for a machine's test; or why it builds none.
+fn built_for_machines(name: &str) -> Result<(&'static str, &'static str), Untaken> {
+    if let Some(tool) = atomos_programs::tested_tool(name) {
+        return Ok((tool.package, tool.profile));
+    }
+    let declared =
+        atomos_programs::program(name).ok_or_else(|| Untaken::Unknown(name.to_owned()))?;
+    if declared.built_for_machines() {
+        Ok((declared.package, declared.profile))
+    } else {
+        Err(Untaken::BuiltForNoTest(declared.name))
     }
 }
 
@@ -261,9 +278,12 @@ mod tests {
     /// Requirement: a machine's test takes a program of atomos's only as the
     /// effect stage builds it, and is told by name what is missing.
     /// Technique: equivalence classes -- a program built, one the stage
-    /// builds and is not there, one it builds for no test, no program.
-    /// Oracle: the table's `atomos-device-signer` (built for machines'
-    /// tests) and `atomos-weather` (not), and cargo's command for a package.
+    /// builds and is not there, one it builds for no test, a tool a
+    /// machine's test runs built and not there, a tool no machine's test
+    /// runs, no program. Oracle: the table's `atomos-device-signer` (built
+    /// for machines' tests), `atomos-weather` (not), `atomos-hardware-harness`
+    /// (a tool a machine's test runs) and the manifests' `atomos-xtask` (a
+    /// tool of the host's alone), and cargo's command for a package.
     #[test]
     fn a_program_is_taken_as_the_effect_stage_builds_it_or_named_with_what_is_missing() {
         let at = tempfile::tempdir().expect("a directory");
@@ -291,6 +311,31 @@ mod tests {
         assert_eq!(
             located("atomos-nothing", at.path()),
             Err(Untaken::Unknown("atomos-nothing".to_owned()))
+        );
+        let harness = at.path().join("atomos-hardware-harness");
+        let absent = located("atomos-hardware-harness", at.path());
+        assert_eq!(
+            absent,
+            Err(Untaken::NotBuilt {
+                path: harness.clone(),
+                package: "atomos-hardware-harness",
+                profile: "release",
+            })
+        );
+        assert!(absent.is_err_and(|why| atomos_error::said(&why).ends_with(
+            "atomos-hardware-harness is not there. The effect stage builds it; running this \
+                 test by hand needs\n  cargo build -p atomos-hardware-harness --profile release"
+        )));
+        std::fs::write(&harness, b"").expect("written");
+        assert_eq!(located("atomos-hardware-harness", at.path()), Ok(harness));
+        std::fs::write(at.path().join("atomos-xtask"), b"").expect("written");
+        let untested = located("atomos-xtask", at.path());
+        assert_eq!(untested, Err(Untaken::Unknown("atomos-xtask".to_owned())));
+        assert!(
+            untested.is_err_and(|why| atomos_error::said(&why).ends_with(
+                "a tool a machine's test runs declares `tested_on_machines = true` beside \
+                 `host = \"tool\"` in its crate's [package.metadata.atomos]"
+            ))
         );
     }
 
