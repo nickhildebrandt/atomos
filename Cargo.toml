@@ -255,6 +255,8 @@ members = [
     "crates/atomos-kms",
     "crates/atomos-installer",
     "crates/atomos-setup",
+    "crates/atomos-font",
+    "crates/atomos-diagram",
 ]
 # The fuzz targets build with AFL's instrumentation, which the rest of the tree
 # must not inherit. They are a project of their own, built plain by the replay
@@ -422,9 +424,10 @@ serde = "1.0.228"
 # At least 1.0.157, which fixed the three advisories of 2026-12-06; the
 # requirement, not only the lock, keeps a build from an older one.
 serde_json = "1.0.157"
-# The PDF engine's font programs -- Type 1, CFF, TrueType, OpenType --
-# read and drawn unhinted (decision 0254 section 5): no hinting, so no
-# autohinter's shaping.
+# Every font program read -- the PDF engine's (decision 0254 section 5),
+# drawn unhinted, and the documents' typefaces measured by atomos-font
+# (decision 0314 section 5) -- by one reader of TrueType and OpenType.
+# No hinting, so no autohinter's shaping.
 skrifa = { version = "0.50.0", default-features = false, features = ["std", "type1"] }
 # GtkSourceView, the Calculator's display (decision 0104): Debian 13's
 # 5.16.
@@ -698,6 +701,7 @@ atomos-desktop-entry = { path = "crates/atomos-desktop-entry", version = "0.1.0"
 atomos-statistics = { path = "crates/atomos-statistics", version = "0.1.0" }
 atomos-cbor = { path = "crates/atomos-cbor", version = "0.1.0" }
 atomos-directories = { path = "crates/atomos-directories", version = "0.1.0" }
+atomos-font = { path = "crates/atomos-font", version = "0.1.0" }
 
 # Lints live here, the one place their levels are set (§5d rule 6), so that a
 # crate cannot quietly opt out of them; a crate root carries §3's unsafe_code

@@ -230,7 +230,7 @@ entered by the block that adds it.
 | [0308](../decisions/0308-the-hardware-s-parts-read-from-the-kernel.md) | - | in force | owed: IMAGE |
 | [0310](../decisions/0310-new-hardware-at-a-locked-machine-gets-no-driver.md) | - | in force | REQ-PERIPHERAL-1, REQ-PERIPHERAL-2, REQ-PERIPHERAL-3, REQ-PERIPHERAL-4, REQ-PERIPHERAL-5, REQ-PERIPHERAL-6, REQ-PERIPHERAL-7, REQ-PERIPHERAL-11, REQ-PERIPHERAL-14, REQ-PERIPHERAL-15, REQ-PERIPHERAL-16, REQ-PERIPHERAL-17, REQ-PERIPHERAL-18, REQ-PERIPHERAL-19 |
 | [0313](../decisions/0313-unbound-s-control-spoken-by-atomos-s-own-client.md) | - | in force | REQ-UNBOUND-1, REQ-UNBOUND-2, REQ-UNBOUND-3, REQ-UNBOUND-4, REQ-UNBOUND-5 |
-| [0314](../decisions/0314-the-release-document-a-signed-archive-of-json-and-html.md) | - | in force | REQ-DOCUMENT-1, REQ-DOCUMENT-3, REQ-DOCUMENT-8, REQ-DOCUMENT-9, REQ-DOCUMENT-10, REQ-DOCUMENT-22, REQ-DOCUMENT-23; owed: RELEASE |
+| [0314](../decisions/0314-the-release-document-a-signed-archive-of-json-and-html.md) | amended 2026-12-25 | in force | REQ-DIAGRAM-17, REQ-DIAGRAM-18, REQ-DIAGRAM-19, REQ-DIAGRAM-20, REQ-DIAGRAM-21, REQ-DIAGRAM-22, REQ-DIAGRAM-23, REQ-DIAGRAM-24, REQ-DIAGRAM-25, REQ-DIAGRAM-26, REQ-DIAGRAM-27, REQ-DIAGRAM-28, REQ-DIAGRAM-29, REQ-DIAGRAM-30, REQ-DIAGRAM-31, REQ-DOCUMENT-1, REQ-DOCUMENT-3, REQ-DOCUMENT-8, REQ-DOCUMENT-9, REQ-DOCUMENT-10, REQ-DOCUMENT-22, REQ-DOCUMENT-23; owed: RELEASE |
 | [0318](../decisions/0318-one-build-for-every-image.md) | - | in force | REQ-BUILD-1, REQ-BUILD-2, REQ-BUILD-3, REQ-BUILD-4, REQ-BUILD-5 |
 | [0319](../decisions/0319-every-name-atomos-coins-is-built-from-one-namespace.md) | amended by [0386](../decisions/0386-dev-kvm-for-pods-by-a-device-plugin-of-atomos-s-own.md) | in force | REQ-NAMESPACE-1, REQ-NAMESPACE-2, REQ-NAMESPACE-3, REQ-NAMESPACE-4, REQ-NAMESPACE-5, REQ-NAMESPACE-6, REQ-NAMESPACE-15 |
 | [0322](../decisions/0322-cbor-read-and-written-once.md) | - | in force | REQ-ACME-16, REQ-CBOR-1, REQ-CBOR-2, REQ-CBOR-3, REQ-CBOR-4, REQ-CBOR-5, REQ-CBOR-6, REQ-CBOR-7, REQ-CBOR-8, REQ-CBOR-9, REQ-CBOR-10 |
@@ -749,8 +749,8 @@ entered by the block that adds it.
 | Q-499 | - | in force | REQ-BOOT-126, REQ-BOOT-128, REQ-FIREWALL-86, REQ-FIREWALL-144, REQ-FIREWALL-145, REQ-FIREWALL-214, REQ-UPDATE-65, REQ-VAULT-83; owed: NET |
 | Q-500 | - | in force | REQ-VAULT-159, REQ-VAULT-161 |
 | Q-501 | - | in force | REQ-STATUS-7; owed: CLI |
-| Q-502 | - | in force | owed: DOCS |
-| Q-503 | - | in force | owed: DOCS |
+| Q-502 | - | in force | REQ-DIAGRAM-20; owed: DOCS |
+| Q-503 | - | in force | REQ-DIAGRAM-20; owed: DOCS |
 | Q-504 | - | in force | REQ-DOCUMENT-6, REQ-DOCUMENT-7; owed: DOCS |
 | Q-505 | - | in force | REQ-SIGN-104, REQ-UPDATE-147; owed: IMAGE, INSTALL |
 | Q-506 | - | in force | REQ-UPDATE-124, REQ-UPDATE-125, REQ-UPDATE-157, REQ-UPDATE-161, REQ-UPDATE-163, REQ-UPDATE-169, REQ-UPDATE-170, REQ-UPDATE-172 |

@@ -121,8 +121,12 @@ fn is_dropped(character: char) -> bool {
         && is_default_ignorable(character)
 }
 
-/// Whether `character` has the property `Default_Ignorable_Code_Point`.
-fn is_default_ignorable(character: char) -> bool {
+/// Whether `character` has Unicode's property
+/// `Default_Ignorable_Code_Point`: a code point a renderer draws as
+/// nothing where it has no glyph of its own to show (The Unicode Standard,
+/// section 5.21) -- the one table of it in the workspace.
+#[must_use]
+pub fn is_default_ignorable(character: char) -> bool {
     DEFAULT_IGNORABLE
         .binary_search_by(|&(first, last)| {
             if last < character {

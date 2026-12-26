@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" class="diagram" id="office" width="536" height="276" viewBox="0 0 536 276">
+<a xlink:href="#site-berlin">
+<g class="cluster atomos" id="office-site-berlin">
+<rect x="8" y="8" width="520" height="260" rx="8"/>
+<text class="heading" x="16" y="23.8">Berlin</text>
+</g>
+</a>
+<g class="bus" id="office-network-staff">
+<path d="M28 208 L508 208"/>
+<text class="label" x="68" y="223">staff</text>
+</g>
+<g class="edge" id="office-backup">
+<path d="M108 68 L203 68 Q208 68 208 63 Q208 58 213 58 L308 58"/>
+<path class="arrowhead" d="M108 68 L117 64 L117 72 Z"/>
+<path class="arrowhead" d="M308 58 L299 62 L299 54 Z"/>
+<text class="label" x="128" y="82">nightly, 02:00</text>
+</g>
+<g class="edge" id="office-stub-nas">
+<path d="M348 74 L348 208"/>
+<path class="arrowhead" d="M348 208 L344 199 L352 199 Z"/>
+</g>
+<g class="edge planned" id="office-uplink">
+<path class="jump" d="M48 201 L48 215"/>
+<path d="M48 98 L48 258"/>
+</g>
+<a xlink:href="#machine-gw01">
+<g class="node accent atomos" id="office-machine-gw01">
+<rect x="28" y="48" width="79.6" height="50.7" rx="4"/>
+<text class="title code" x="67.8" y="64" text-anchor="middle">gw01</text>
+<text class="detail" x="67.8" y="77.7" text-anchor="middle">Router</text>
+<text class="detail code" x="67.8" y="89.3" text-anchor="middle">10.10.0.1</text>
+</g>
+</a>
+<g class="node store" id="office-nas">
+<rect x="308" y="48" width="145.4" height="25.5" rx="4"/>
+<text class="title" x="380.7" y="64.9" text-anchor="middle">Storage &lt;&amp;&gt; &quot;quoted&quot;</text>
+</g>
+</svg>

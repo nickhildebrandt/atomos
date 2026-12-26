@@ -357,13 +357,10 @@ weakens, the ledger's tree heads are signed again under newer ones (RFC
   proves; every chapter opens with its verdict box.
 - **Accessibility.** WCAG 2.2 AA in light and dark (EN 301 549 maps to
   it). Headings nest, tables have header cells, the language is set, the
-  reading order is the source order. A figure without links is
-  `role="img"`, named by `aria-labelledby` pointing at its visible
-  `<figcaption>` and described by `aria-describedby` pointing at its
-  `<desc>`, with no SVG `<title>`, which a browser shows as a tooltip (the
-  manual's form, M14.39); a figure with links is `role="group"`, named and
-  described the same way, with real links and a visible focus.
-  The diagram in words is for screen readers alone (Q-502).
+  reading order is the source order. A figure has its visible
+  `<figcaption>`, its links real ones with a visible focus; the figure's
+  ARIA naming and its diagram in words for screen readers are not built
+  (the owner's D-20261226-1638; decision 0314, amended 2026-12-27).
 - **Language.** The first page follows the organisation's language
   (German or English, from the project's metadata); the chapters are in
   English. Whether the management and emergency views follow the
@@ -440,8 +437,7 @@ What it shows:
   `atomos`, `check`, `external`, `good`, `planned`, `refused`, `store`,
   M14.38) and, for diffs, `added`, `removed` and `changed`, which the
   manual's style sheet gains with them -- never a colour, coordinate or font of its own;
-  ids that link to the document's sections; the diagram in words in
-  `<desc>`.
+  ids that link to the document's sections.
 - **Deterministic to the byte**: the same input gives the same SVG on
   every machine.
 - **Who uses it:** the release document (M14.27's generators), Grafana's

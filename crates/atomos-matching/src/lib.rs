@@ -7,7 +7,9 @@
 //!
 //! - [`folded`]: the one folding of case, accents and compatibility forms
 //!   -- Unicode's compatibility caseless match, its stacking marks and its
-//!   default-ignorable code points but the two joiners removed.
+//!   default-ignorable code points but the two joiners removed; and
+//!   [`is_default_ignorable`], that property itself, which a drawing's
+//!   text is held to too.
 //! - [`Candidate`]: a text as it is matched, folded, each character
 //!   marked with the bonus its place in a word earns.
 //! - [`Pattern`]: what a person typed, its words folded, matched in a
@@ -47,7 +49,7 @@ mod scoring;
 pub mod usage;
 
 pub use candidate::{Candidate, LONGEST_CANDIDATE};
-pub use folding::folded;
+pub use folding::{folded, is_default_ignorable};
 pub use pattern::{LONGEST_TERM, MOST_TERMS, Match, MatchKind, Pattern, Rank};
 
 /// The one Unicode version of atomos's text: that of the decompositions

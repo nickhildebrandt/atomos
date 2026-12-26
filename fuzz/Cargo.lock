@@ -889,6 +889,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-font"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "skrifa",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-forecasts"
 version = "0.1.0"
 dependencies = [
@@ -980,6 +989,7 @@ dependencies = [
  "atomos-feeds",
  "atomos-files-model",
  "atomos-files-thumbnailer",
+ "atomos-font",
  "atomos-forecasts",
  "atomos-frametrace",
  "atomos-gettext",
