@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use adw::prelude::*;
 use atomos_desktop_kit::program;
 use atomos_desktop_testkit::harness::Test;
-use atomos_desktop_testkit::{accessibility, conformance, layout, picture, translations};
+use atomos_desktop_testkit::{accessibility, conformance, layout, picture, translations, warnings};
 use atomos_files::application::{self, PROGRAM};
 use atomos_files::keys;
 use atomos_files::settings::{self, SortColumn, View, keys as setting};
@@ -21,8 +21,8 @@ use atomos_files_model::location::Location;
 use glib::translate::IntoGlib;
 
 use super::{
-    AtHome, compared, dialog, dismissed, drained, fixture, golden, image, launched, names,
-    registered, said, scratch, until, window_at,
+    AtHome, browser_of, compared, dialog, dismissed, drained, fixture, golden, image, launched,
+    names, registered, said, scratch, until, window_at,
 };
 
 /// The tests of this module.
@@ -82,7 +82,7 @@ fn pictured(view: View) -> (AtHome, Window) {
 /// thumbnail.
 #[track_caller]
 fn thumbnailed(window: &Window) {
-    let items = window.browser().items();
+    let items = browser_of(window).items();
     until("the thumbnails are made", || {
         (0..items.n_items())
             .filter_map(|position| {
@@ -233,11 +233,23 @@ fn keyboard_walk() {
 fn shortcuts() {
     let application = registered();
     let (_project, window) = pictured(View::Grid);
+    // What was logged before is another step's.
+    let _ = warnings::taken();
     application.activate_action("shortcuts", None);
     let shown: adw::Dialog = dialog(&window);
     let tree = accessibility::tree(&shown);
     accessibility::compare(&tree, &golden("shortcuts", "tree.txt"))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
+    // A heading is shown as it is written, its `&` with it, and nothing
+    // in the dialog fails to be read as markup.
+    assert!(
+        super::descendants(shown.upcast_ref())
+            .iter()
+            .filter_map(|widget| widget.downcast_ref::<gtk::Label>())
+            .any(|label| label.text() == "Windows & Tabs"),
+        "{tree}"
+    );
+    assert_eq!(warnings::taken(), Vec::<String>::new());
     for row in atomos_desktop_kit::shortcuts::table(&PROGRAM) {
         if let Some(action) = row.action {
             assert_eq!(
@@ -408,8 +420,9 @@ fn primary_menu() {
     assert_eq!(
         groups(&model),
         [
-            vec!["app.new-window"],
+            vec!["app.new-window", "win.new-tab", "overview.open"],
             vec!["win.undo", "win.redo"],
+            vec!["win.view-options"],
             vec!["app.shortcuts", "app.help", "app.about"],
         ]
     );
