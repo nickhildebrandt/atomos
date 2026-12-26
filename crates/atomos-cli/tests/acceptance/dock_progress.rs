@@ -19,9 +19,13 @@
 
 use std::path::Path;
 
+use atomos_journal::message::shell::{
+    SHELL_LAUNCHER_SENDER_KNOWN, SHELL_LAUNCHER_SENDER_UNTOLD, SHELL_LAUNCHER_UPDATE_REFUSED,
+};
 use atomos_testkit::timeout::Timeout;
 
 use super::desktop::as_ada;
+use super::entries;
 use super::pooled::as_root;
 
 /// The Archive Manager's identifier, the app the batch runs as in its unit.
@@ -50,13 +54,10 @@ fn batch(port: u16, key: &Path, slice: &str, unit: &str, options: &str) -> Strin
     )
 }
 
-/// The shell's lines of the boot that name launcher entries, read as root.
-fn the_shell_s_lines(port: u16, root: &Path) -> String {
-    as_root(
-        port,
-        root,
-        "journalctl -b -q --no-pager -o cat | grep -F 'launcher entry' || true",
-    )
+/// The boot's entries as [`entries::command`] writes them, read as root:
+/// what the shell said of launcher entries is found among them by message.
+fn the_shell_s_entries(port: u16, root: &Path) -> String {
+    as_root(port, root, &entries::command("-b", &[]))
 }
 
 /// The step: the host's progress sets nothing, the app's own unit's is
@@ -99,29 +100,36 @@ pub(crate) fn an_app_s_progress_is_told_as_its_own_and_the_host_s_sets_nothing(
             told_as_app(ARCHIVES)
         ),
     );
-    let said = the_shell_s_lines(port, root);
-    println!("the shell's lines of launcher entries:\n{said}");
+    let written = the_shell_s_entries(port, root);
+    let known = entries::texts(&written, &[&SHELL_LAUNCHER_SENDER_KNOWN]);
+    let refused = entries::texts(&written, &[&SHELL_LAUNCHER_UPDATE_REFUSED]);
+    let untold = entries::texts(&written, &[&SHELL_LAUNCHER_SENDER_UNTOLD]);
+    println!(
+        "the shell's entries of launcher entries' senders:\n{known:#?}\n{refused:#?}\n{untold:#?}"
+    );
     assert!(
-        told.contains(&told_as_app(ARCHIVES)),
-        "the shell told no sender as the Archive Manager:\n{said}"
+        told.contains(&told_as_app(ARCHIVES))
+            && known
+                .iter()
+                .any(|text| text.contains(&told_as_app(ARCHIVES))),
+        "the shell told no sender as the Archive Manager:\n{known:#?}"
     );
     // The host's updates were heard, and set nothing.
     assert!(
-        said.lines()
-            .any(|line| line.contains("update was refused") && line.contains("runs as no app")),
-        "no update of the host's was refused as no app's:\n{said}"
+        refused.iter().any(|text| text.contains("runs as no app")),
+        "no update of the host's was refused as no app's:\n{refused:#?}"
     );
     // Every sender was told: its process read by its pidfd, its unit by
     // its files -- nothing the shell could not read, nor another user's.
-    for untold in ["could not be told", "could not be read"] {
-        assert!(
-            !said.contains(untold),
-            "a sender the shell could not tell ({untold}):\n{said}"
-        );
-    }
+    assert!(
+        untold.is_empty(),
+        "a sender the shell could not tell:\n{untold:#?}"
+    );
     // The app's updates were its own entry's: none refused as another's.
     assert!(
-        !said.contains(&format!("runs as {ARCHIVES}, and")),
-        "an update of the Archive Manager's was taken as another app's:\n{said}"
+        !refused
+            .iter()
+            .any(|text| text.contains(&format!("runs as {ARCHIVES}, and"))),
+        "an update of the Archive Manager's was taken as another app's:\n{refused:#?}"
     );
 }

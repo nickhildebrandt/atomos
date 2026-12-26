@@ -59,23 +59,3 @@ pub mod service;
 pub mod session;
 pub mod settings;
 pub mod trash;
-
-use atomos_journal::Priority;
-
-/// Says `text` to the journal at `priority`: the one place the portal
-/// writes a line (§5d rule 27).
-#[track_caller]
-#[expect(
-    clippy::disallowed_methods,
-    reason = "free text of a program not yet converted to the journal's catalogue: a debt of ci/journal-unidentified.tsv (CONTRIBUTING.md §5d rule 27)"
-)]
-pub fn say(
-    journal: &mut dyn atomos_journal::Journal,
-    priority: Priority,
-    text: impl std::fmt::Display,
-) {
-    journal.record(&atomos_journal::entry::Entry::unidentified(
-        priority,
-        &format!("atomos-portal: {text}"),
-    ));
-}

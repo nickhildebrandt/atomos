@@ -18,9 +18,10 @@ use std::path::{Path, PathBuf};
 
 use adw::prelude::*;
 use atomos_journal::Priority;
+use atomos_journal::message::desktop::APP_HELP_NOT_SHOWN;
 
 use crate::program::Program;
-use crate::{journal, toast, translation};
+use crate::{toast, translation};
 
 /// Where the manual's HTML is installed (Q-407): where a desktop session's
 /// module lays it (`atomos_config::schema::desktop::MANUAL`, which the
@@ -82,7 +83,11 @@ pub fn open(window: Option<&gtk::Window>, program: &'static Program) {
 /// a test runs with a page of its own.
 pub async fn said(window: Option<gtk::Window>, program: &'static Program, page: PathBuf) {
     if let Err(error) = opened(window.as_ref(), &page).await {
-        journal::failed(Priority::Warning, "help", &error);
+        atomos_journal::say(
+            Priority::Warning,
+            &APP_HELP_NOT_SHOWN,
+            atomos_error::said(&error),
+        );
         if let Some(window) = &window {
             toast::show(
                 window,

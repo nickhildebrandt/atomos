@@ -8,8 +8,9 @@
 
 use atomos_error::said;
 use atomos_journal::Priority;
+use atomos_journal::message::settingsd::{SETTINGSD_ENDED, SETTINGSD_NOT_STARTED};
 use atomos_journal::notify::{Supervisor as _, Systemd};
-use atomos_settingsd::program::{Daemon, Pace, Places, say};
+use atomos_settingsd::program::{Daemon, Pace, Places};
 
 fn main() -> std::process::ExitCode {
     // Which atomos made it, its one argument `--version` (decision 0068).
@@ -24,9 +25,9 @@ fn main() -> std::process::ExitCode {
     let mut daemon = match places.and_then(|places| Daemon::start(places, Pace::MACHINE, journal)) {
         Ok(daemon) => daemon,
         Err(error) => {
-            say(
-                journal,
+            atomos_journal::say(
                 Priority::Error,
+                &SETTINGSD_NOT_STARTED,
                 format_args!("the daemon could not start: {}", said(&error)),
             );
             return std::process::ExitCode::FAILURE;
@@ -38,9 +39,9 @@ fn main() -> std::process::ExitCode {
     systemd.tell("READY=1");
     loop {
         if let Err(error) = daemon.serve_once(journal, &mut systemd) {
-            say(
-                journal,
+            atomos_journal::say(
                 Priority::Error,
+                &SETTINGSD_ENDED,
                 format_args!("the daemon ends: {}", said(&error)),
             );
             return std::process::ExitCode::FAILURE;
