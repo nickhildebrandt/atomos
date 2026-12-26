@@ -538,7 +538,7 @@ pub enum Command {
     ///
     /// Each key by its kind: the project's recovery key, your key as an
     /// administrator, a machine's PCR policy key, and what the project
-    /// derives into its vault -- the internal CA's root, `WireGuard` keys,
+    /// derives into its vault -- the project's CA root, `WireGuard` keys,
     /// a router pair's authority, a receiver's key, the backup's SSH keys
     /// and the SSH host authority. A key is made (`create`), replaced by a
     /// new one, the old recorded as replaced (`rotate`), and the replaced
@@ -1499,7 +1499,8 @@ pub enum Rotated {
     Recovery,
     /// Your own administrator key.
     Administrator,
-    /// The internal CA's root, and the certificates issued under it.
+    /// The project's CA root, and the certificates issued under it: each
+    /// machine's issuing intermediate among them.
     CaRoot,
     /// A `WireGuard` key: an access's server key, or a link's ends.
     Wireguard,
