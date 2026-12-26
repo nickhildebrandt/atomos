@@ -51,6 +51,7 @@ pub(crate) mod hangs;
 pub(crate) mod help;
 pub(crate) mod hosted_sound;
 pub(crate) mod inhibitions;
+pub(crate) mod issued_by_its_own;
 pub(crate) mod journal;
 pub(crate) mod kept;
 pub(crate) mod keyring_order;

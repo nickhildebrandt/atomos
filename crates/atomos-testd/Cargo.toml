@@ -264,6 +264,10 @@ atomos-engine = { workspace = true }
 # is asked through runs on (src/dns.rs); and the limit of a pool's room
 # watch, which full mode's patience has to outlast (src/full.rs).
 atomos-modules = { workspace = true }
+# A cluster's authorities, issuing the certificates of the stand-ins for
+# etcd's members and of their client (`quorum`'s tests), as the vault
+# issues a cluster's.
+atomos-pki = { workspace = true }
 # The reflector itself (roadmap M5.68): the prober's own SSDP reading,
 # ports and flood budget checked against the reflector's, written apart so
 # that the oracle never agrees with a fault by sharing it.
@@ -285,10 +289,6 @@ atomos-testkit = { workspace = true }
 # without being a service manager. A development dependency alone: the
 # daemon links nothing of it.
 atomos-time = { workspace = true }
-# A cluster's authorities, issuing the certificates of the stand-ins for
-# etcd's members and of their client (`quorum`'s tests), as the vault
-# issues a cluster's.
-atomos-vault = { workspace = true }
 proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052).

@@ -96,7 +96,7 @@ pub(crate) fn certified_by_the_world() -> (String, String) {
 /// The root of another project's internal CA, made for the occasion: one
 /// that issued the machine nothing.
 pub(crate) fn another_project_s_root() -> String {
-    atomos_vault::authority::Root::made("elsewhere", "elsewhere.example.com", SystemTime::now())
+    atomos_pki::authority::Root::made("elsewhere", "elsewhere.example.com", SystemTime::now())
         .and_then(|root| root.certificate())
         .expect("another project's root")
 }
@@ -122,7 +122,7 @@ pub(crate) struct Built {
 /// The fixture's project in `at`, shipping to the receiver's name at
 /// `port` -- the test's own, on the host -- with an administrator
 /// admitted, built: the build
-/// makes the project's vault, its internal CA's root and the machine's
+/// makes the project's vault, its CA root and the machine's
 /// certificate, which it keeps beside the project's keys, public.
 pub(crate) fn shipping_built(at: &Path, port: u16) -> Built {
     std::fs::create_dir_all(at).expect("a directory for the project");
@@ -154,20 +154,22 @@ pub(crate) fn shipping_built(at: &Path, port: u16) -> Built {
     let issued = std::fs::read_to_string(keys.join("telemetry-shipped.crt"))
         .expect("the machine's certificate");
     assert!(issued.contains("-----BEGIN CERTIFICATE-----"), "{issued}");
-    // The receiver certified as the project's own: by its CA's servers'
-    // intermediate, from the root the build made in the vault.
-    let root = atomos_vault::authority::Root::read(vault_secret(at, "ca_root").as_bytes())
-        .expect("the internal CA's root");
+    // The receiver certified as the project's own: by an issuing
+    // intermediate of the root the build made in the vault's compartment
+    // signing/ca_root (Q-485).
+    let root =
+        atomos_pki::authority::Root::read(vault_secret(at, "signing/ca_root/key").as_bytes())
+            .expect("the project's CA root");
     let now = SystemTime::now();
     let receiver = root
-        .servers(now)
-        .and_then(|servers| servers.server(&[RECEIVER], now))
+        .issuing(now)
+        .and_then(|servers| servers.server(&[RECEIVER], now, i64::MAX))
         .expect("the receiver's certificate");
     Built {
         own,
         vault: machine_vault(at, "shipped"),
         roots: std::fs::read_to_string(keys.join("ca-root.crt"))
-            .expect("the internal CA's root, which the build made"),
+            .expect("the project's CA root, which the build made"),
         receiver: (
             receiver.certificate().to_owned(),
             receiver.key().expose_secret().to_owned(),

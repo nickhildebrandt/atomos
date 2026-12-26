@@ -585,6 +585,7 @@ dependencies = [
  "atomos-packet",
  "atomos-password-policy",
  "atomos-peer",
+ "atomos-pki",
  "atomos-pppoe",
  "atomos-program-manifest",
  "atomos-programs",
@@ -1950,6 +1951,7 @@ dependencies = [
  "atomos-journal",
  "atomos-namespace",
  "atomos-peer",
+ "atomos-pki",
  "atomos-pppoe",
  "atomos-secret",
  "atomos-serving",
@@ -2310,6 +2312,7 @@ dependencies = [
  "atomos-metrics",
  "atomos-namespace",
  "atomos-netlink",
+ "atomos-pki",
  "atomos-power",
  "atomos-protobuf",
  "atomos-secret",
@@ -2317,7 +2320,6 @@ dependencies = [
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-varlink",
- "atomos-vault",
  "atomos-version",
  "thiserror",
 ]
@@ -2695,6 +2697,10 @@ version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "atomos-dns",
+ "atomos-error",
+ "atomos-hexadecimal",
+ "atomos-namespace",
+ "atomos-secret",
  "thiserror",
 ]
 
@@ -3889,7 +3895,6 @@ dependencies = [
  "atomos-cryptography",
  "atomos-error",
  "atomos-hexadecimal",
- "atomos-namespace",
  "atomos-pki",
  "atomos-recovery",
  "atomos-secret",
