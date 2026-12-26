@@ -10,7 +10,8 @@ removed (M15.20, M15.23); the extractor built, with no base image anywhere
 2026-12-23: the subordinate ids are the package path's alone, and a
 recipe builds under the builder's own id
 ([below](#amendment-2026-12-23-a-recipe-builds-under-one-id-m246),
-roadmap M24.6) ·
+roadmap M24.6); amended 2026-12-26: the package audit against the `.deb`s
+given up and the integrity check removed (M24.69) ·
 **Supersedes:** [0050](0050-owners-as-data.md) · **Supersedes in part:**
 [0034](0034-apt-reaches-no-network.md) (apt's path) and
 [0044](0044-one-debian-trixie.md) (`debian:trixie-slim` as the base) ·
@@ -45,6 +46,16 @@ bits and its capabilities, which the sandbox does not read back; the
 integrity check holds a package's file to its `.deb`'s mode, or a
 statoverride's, less those bits. The set-ID programs no caller has are not
 unpacked (`path-exclude`).
+
+**Amended 2026-12-26** (roadmap M24.69; the owner, 2026-12-24:
+D-20261224-0207, D-20261224-0210): the package audit against the verified
+`.deb`s (Q-310) was never built and is given up; the integrity check above,
+run by no build since 2026-12-07, is removed with its module,
+`atomos_engine::integrity`, ahead of the package path, which leaves at
+stage B5 (M24.29); a component's owners and modes become data of its
+recipe's declared outputs (M24.3). The kernel still keeps every owner and
+mode dpkg and the scripts set, and the finished image's audit holds each
+owner to the accounts the image defines.
 
 ## Context
 
@@ -97,7 +108,8 @@ in a user namespace of subordinate ids.**
   `sandbox/owners/`, libseccomp, `nix`, the reviewed-kernel line, the
   residuals R1 and R3, `APT::Sandbox::User=root`. The answers of Q-304,
   Q-306 and Q-311 go with it; the kernel answers with real ids. The
-  package audit against the verified .debs (Q-310) stays.
+  package audit against the verified .debs (Q-310) stays. *(Amended
+  2026-12-26: given up, M24.69; see the amendment above.)*
 - **A lock list replaces resolution at build time** (Q-372): package,
   version, SHA-256 and the archive's state. A build takes exactly what the
   list names -- **the packages are pinned**, and §13's "no snapshot

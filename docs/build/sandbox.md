@@ -430,8 +430,7 @@ maintainer script runs `setcap` or `chmod u+s`; whatever they set, the image
 is given the file without it, and the build says so, path by path. A
 directory keeps its set-group-ID bit, which hands its group to what is made
 in it and raises nothing. Layer zero, laid as data before dpkg first runs,
-is laid by the same rule, and the integrity check holds every package's file
-to its `.deb`'s mode without the bits. The programs nothing calls are not
+is laid by the same rule. The programs nothing calls are not
 unpacked at all ([what dpkg leaves out](../modules/apt.md#what-dpkg-leaves-out)),
 and the finished image's audit refuses a file that carries either, whoever
 put it there ([what the finished image may not

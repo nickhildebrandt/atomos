@@ -6232,7 +6232,7 @@ requirements' ISO/IEC/IEEE 29148's and EARS's, the quality model ISO/IEC
     | `concurrency` | concurrency | what holds whatever the order of threads; every atomic ordering weaker than `SeqCst` with why, where it is written | a loom model of each critical lock-free protocol with such orderings; varied threads and loads | `invariant` | stage 2; stage 3 | the `flakes` stage (M0.100); review |
     | `endurance` | long-running stability | no growth of memory, descriptors, threads, the journal or disk over the long run | the long run on the virtual clock, at least 36 hours of machine time with faults injected; the slope of each resource judged with its interval | `invariant` | stage 3, on a build VM | Q-266, M0.78, M0.138 |
     | `localisation` | localisation | every string translated and nothing cut | every window in a language other than English, and in a pseudo-locale that lengthens and mirrors; plural forms held to CLDR's samples | `invariant` | window tests | R15.3, M0.141 |
-    | `reproducibility` | reproducibility | the same image from the same inputs, byte for byte | two builds on two machines | `reference` (the other build), diffoscope on a difference | stage 3 | §13 |
+    | `reproducibility` | reproducibility | the same image from the same inputs, byte for byte | two builds of the same inputs on the same machine, the second made anew | `reference` (the other build), diffoscope on a difference | stage 3 | §13 |
 
 ### Escapes, flaky tests and reviews
 

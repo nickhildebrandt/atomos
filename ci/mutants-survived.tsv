@@ -387,7 +387,6 @@ crates/atomos-engine/src/der.rs	replace | with ^ in oid	1	57:30	2026-12-10	cbcbf
 crates/atomos-engine/src/der.rs	replace | with ^ in tagged	1	24:23	2026-12-10	cbcbf3c4
 crates/atomos-engine/src/images.rs	delete match arm Kind::Symlink(_) in entry_of	1	235:9	2026-12-11	4d197097
 crates/atomos-engine/src/images.rs	replace != with == in resolve	1	115:34	2026-12-11	4d197097
-crates/atomos-engine/src/integrity.rs	replace match guard by != package with true in unlike_their_packages	1	134:35	2026-12-11	4d197097
 crates/atomos-engine/src/manifest.rs	replace < with <= in <impl Write for Hashing<'_, W>>::write_all	1	320:24	2026-12-11	4d197097
 crates/atomos-engine/src/manifest.rs	replace < with == in <impl Write for Hashing<'_, W>>::write_all	1	320:24	2026-12-11	4d197097
 crates/atomos-engine/src/manifest.rs	replace < with > in <impl Write for Hashing<'_, W>>::write_all	1	320:24	2026-12-11	4d197097

@@ -39,11 +39,13 @@ const OPAQUE: &str = ".wh..wh..opq";
 
 /// The most an image may unpack to, all its layers together.
 ///
-/// Debian's slim image unpacks to about eighty megabytes. An image past two
-/// gigabytes is not a base image anybody meant, and reading on would hold in
-/// memory whatever a registry sent: a few kilobytes of gzip can unpack to more
-/// than a machine has. Together, because every layer is held until they are
-/// folded, and an index may name one layer fifty times.
+/// A bound of memory: every layer is held until they are folded, and an
+/// index may name one layer fifty times, so the image is held whole, all its
+/// layers together, and reading on would hold whatever a registry sent -- a
+/// few kilobytes of gzip can unpack to more than a machine has. Q-401 asks
+/// for the smallest form of a maker's image; nothing holds a configuration's
+/// workload to that, and no workload's image is measured against the bound
+/// yet.
 const UNPACKED: u64 = 2 << 30;
 
 /// What an image may still unpack to, and still be fetched as, as its layers
@@ -158,8 +160,7 @@ pub enum Error {
     /// The image unpacks to more than two gigabytes.
     #[error(
         "reading a layer: the image unpacks to more than {} MiB with it, all its layers \
-         together, which no base image this project builds on comes near. Something other \
-         than the image meant was sent",
+         together, more than atomos holds in memory for one image",
         UNPACKED >> 20
     )]
     TooLarge,
@@ -224,8 +225,8 @@ pub enum Error {
     /// Something the image format allows and atomos does not carry.
     ///
     /// Device nodes, sockets and FIFOs. The build sandbox cannot create them
-    /// and the squashfs writer cannot describe them, so a base image that
-    /// shipped one would produce an image quietly missing it.
+    /// and the squashfs writer cannot describe them, so an image that
+    /// shipped one would be taken quietly missing it.
     #[error(
         "the layer contains {path:?}, which is a {kind}. atomos images carry files, \
          directories and links; the build sandbox cannot create anything else and the \
@@ -264,10 +265,10 @@ pub fn read(compressed: &[u8], allowance: &mut Allowance) -> Result<Vec<Entry>, 
 /// how many it was.
 ///
 /// The tar is read straight from the decoder rather than unpacked first: held
-/// whole beside the files it holds, Debian's base image is eighty megabytes
-/// twice. Every member of the gzip stream, because a stream may be several one
-/// after the other, and a reader that stopped after the first would hand back
-/// part of a layer as if it were all of it.
+/// whole beside the files it holds, a layer would be in memory twice. Every
+/// member of the gzip stream, because a stream may be several one after the
+/// other, and a reader that stopped after the first would hand back part of a
+/// layer as if it were all of it.
 fn within_ceiling(compressed: &[u8], ceiling: u64) -> Result<(Vec<Entry>, u64), Error> {
     // Buffered, because the tar reader asks for a block of 512 bytes at a time
     // and a decoder asked that often spends more time being asked than
@@ -447,9 +448,9 @@ fn said(kind: tar::Kind) -> &'static str {
 /// layers below it put there, never what it puts there itself, which is what
 /// the image format says.
 ///
-/// Pure, and in memory. That is right for what it is used for — a base image
-/// is read once and packed once — and it is the thing to revisit first if a
-/// base image ever gets large enough for it to matter (Q-029).
+/// Pure, and in memory. That is right for what it is used for — an image
+/// is read once and folded once — and it is the thing to revisit first if
+/// an image ever gets large enough for it to matter (Q-029).
 ///
 /// The layers are taken rather than borrowed, so that every file's contents
 /// move into the tree instead of being copied there.
@@ -644,7 +645,7 @@ mod tests {
         // terabyte would be a terabyte held.
         Allowance::whole()
             .admit(80 << 20)
-            .expect("Debian's whole image");
+            .expect("an image of eighty megabytes");
         // Incompressible data comes out a little larger than it went in, and
         // a layer at the ceiling is still let through to be read.
         Allowance::whole()

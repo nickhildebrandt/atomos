@@ -915,62 +915,6 @@ const ANSWERS: &[(&str, &str, &str)] = &[
     ),
 ];
 
-/// Every file the packages installed in this run hold as their `.deb`s say,
-/// or as `dpkg-statoverride` says (M15.6), by what the build asks after a
-/// step: every path of the image held to the packages dpkg lists for it,
-/// each `.deb` in the cache first held to the SHA-256 the indexes the test
-/// verified give it, and a package passed over only if the root had
-/// it -- `given`, at the same version.
-fn as_their_packages_say(
-    tree: &atomos_modulekit::rootfs::Rootfs,
-    supplied: &atomos_engine::run::Supplied<'_>,
-    given: &atomos_engine::integrity::Installed,
-) -> (String, bool) {
-    use atomos_modulekit::sandbox::Sandbox as _;
-    let (Some(archives), Some(indexes)) = (supplied.archives(), supplied.supplies) else {
-        return (
-            "a sandbox that hands packages over, and indexes".to_owned(),
-            false,
-        );
-    };
-    let every: std::collections::BTreeSet<String> = tree.entries().keys().cloned().collect();
-    let installed = atomos_engine::integrity::installed(tree).expect("dpkg's database reads");
-    let new = installed
-        .iter()
-        .filter(|(package, version)| given.get(*package) != Some(*version))
-        .count();
-    match atomos_engine::integrity::held_to_their_packages(
-        tree,
-        &archives,
-        &every,
-        given,
-        Some(indexes.catalogue),
-    ) {
-        Ok(unlike) => (
-            format!(
-                "every file of the {new} packages installed is as its verified .deb or its \
-                 statoverride says{}",
-                if unlike.is_empty() {
-                    String::new()
-                } else {
-                    format!(
-                        ", and these are not: {}",
-                        atomos_engine::integrity::said(&unlike)
-                    )
-                }
-            ),
-            unlike.is_empty() && new > 0,
-        ),
-        Err(why) => (
-            format!(
-                "the packages could not be held to: {}",
-                atomos_error::said(&why)
-            ),
-            false,
-        ),
-    }
-}
-
 /// The owners Debian's own packages give what they install, held to what
 /// Debian says rather than to what an earlier build happened to make.
 ///
@@ -992,14 +936,8 @@ fn as_their_packages_say(
 ///   image holds the program without the capability (decision 0325).
 fn what_owners_debian_gives(
     entries: std::collections::BTreeMap<String, atomos_modulekit::rootfs::Entry>,
-    supplied: &atomos_engine::run::Supplied<'_>,
+    sandbox: &dyn atomos_modulekit::sandbox::Sandbox,
 ) -> Vec<(String, bool)> {
-    let sandbox: &dyn atomos_modulekit::sandbox::Sandbox = supplied;
-    // What the root had, which the build was given rather than
-    // fetched as packages.
-    let given = atomos_modulekit::rootfs::Rootfs::seeded(entries.clone()).map_or_default(|base| {
-        atomos_engine::integrity::installed(&base).expect("dpkg's database reads")
-    });
     let tree = match install_of(entries, sandbox, &["dbus", "ssl-cert", "man-db", "fping"]) {
         Ok(tree) => tree,
         Err(error) => {
@@ -1039,7 +977,6 @@ fn what_owners_debian_gives(
         })
         .collect();
     vec![
-        as_their_packages_say(&tree, supplied, &given),
         (
             // Its script's `dpkg-statoverride --update` of a file that is not
             // there is a warning, and changes nothing (decision 0325).

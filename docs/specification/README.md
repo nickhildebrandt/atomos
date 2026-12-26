@@ -945,7 +945,6 @@ at the rates that measurement assumes.
 | crates/atomos-engine/src/facility.rs | critical | [0056](../decisions/0056-the-build-sandbox-a-central-facility.md); REQ-SIGN-33; REQ-SIGN-35; REQ-SIGN-36; REQ-SIGN-37 | what a module building from source is given, the verified indexes and the operator's Secure Boot db key among it; a fault hands the key to the wrong step |
 | crates/atomos-engine/src/images.rs | critical | Q-142 | an OCI image a registry serves, taken by its digest; a fault takes an image other than the one named |
 | crates/atomos-engine/src/index.rs | critical | Q-084; REQ-SIGN-27; REQ-SIGN-28 | each package's SHA-256 from Debian's signed Packages index; a wrong checksum accepts a package other than the signed one |
-| crates/atomos-engine/src/integrity.rs | critical | M15.6; [0055](../decisions/0055-packages-extracted-and-installed-by-dpkg.md); REQ-PERM-43; REQ-PERM-44 | holds what the packages installed to what they say they install, owners and modes among it; a false pass ships a tree the packages did not make |
 | crates/atomos-engine/src/keys.rs | critical | CONTRIBUTING §13 | the cache key over parent, epoch, module and inputs; a key that misses an input serves a step's result the inputs would not produce |
 | crates/atomos-engine/src/layer.rs | critical | CONTRIBUTING §13 | a step's result as bytes, checked against its hash where read and applied to the image; a fault silently changes the image |
 | crates/atomos-engine/src/lib.rs | major | [0055](../decisions/0055-packages-extracted-and-installed-by-dpkg.md) | the crate's surface |

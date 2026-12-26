@@ -1,6 +1,7 @@
 # 0325 -- No file of an image raises a privilege: no set-user-ID or set-group-ID bit and no file capability
 
-**Date:** 2026-12-23 · **Status:** accepted 2026-12-23: the owner asked
+**Date:** 2026-12-23 · **Status:** accepted 2026-12-23, amended 2026-12-26
+([below](#amendment-2026-12-26-the-integrity-check-removed-m2469)): the owner asked
 that the set-user-ID programs leave the images and that nobody be stuck
 afterwards (22:41, 2026-12-22, through the dialogbriefs review); the
 mechanism decided by the developer session within decisions 0055, 0270,
@@ -73,6 +74,7 @@ an administrator becomes root through `run0` over SSH (Q-364, block
    mode, a statoverride's included, less the bits: one rule for every
    package, under which a file that kept a bit is as unlike its package
    as one that lost its owner.
+   *(Amended 2026-12-26: that check is removed, see below.)*
 3. **A program no caller has is not unpacked.** `su`, `passwd`, `chfn`,
    `chsh`, `gpasswd`, `chage`, `expiry`, `newgrp` and `sg`,
    `ssh-keysign`, `dbus-daemon-launch-helper` and `gst-ptp-helper` are
@@ -140,3 +142,15 @@ an administrator becomes root through `run0` over SSH (Q-364, block
   it cannot become the service's user. The audit's check of the bus's
   services says at build time what the helper's absence would say at the
   first activation.
+
+## Amendment 2026-12-26: the integrity check removed (M24.69)
+
+The integrity check point 2 names -- each file a package installed held to
+its `.deb`'s header, less the bits -- is removed with its module
+(`atomos_engine::integrity`). No build had run it since 2026-12-07, and it
+goes ahead of the package path, which leaves at stage B5 (M24.29); the
+owner, 2026-12-24: D-20261224-0207, what the bootstrapped environment makes
+needless is removed; D-20261224-0210, no work on what is on its way out.
+The rule itself is unchanged: every file is laid without the bits
+where it is laid, layer zero included, and the finished image's audit
+refuses a file that carries one, whoever put it there.

@@ -54,12 +54,12 @@ crates/atomos-template/src/lib.rs	rendering of the configuration -- Rendering a 
 crates/atomos-settings/src/lib.rs	configuration validation, of the settings file -- The settings file
 crates/atomos-settings/src/check.rs	configuration validation, of the settings file -- What a settings file cannot say
 crates/atomos-settings/src/text.rs	configuration validation, of the settings file -- The file, in and out
-crates/atomos-oci/src/reference.rs	the base image's fetch and verification -- Naming an image
-crates/atomos-oci/src/manifest.rs	the base image's fetch and verification -- What a registry answers with, and how to read it
-crates/atomos-oci/src/digest.rs	the base image's fetch and verification -- Checking that a blob is the blob that was asked for
-crates/atomos-oci/src/challenge.rs	the base image's fetch and verification -- How a registry says "you need a token, and here is where to get one"
-crates/atomos-oci/src/token.rs	the base image's fetch and verification -- What a token endpoint answers: the bearer token, or why it is none
-crates/atomos-oci/src/layer.rs	the base image's fetch and verification -- What is inside a layer, as data
+crates/atomos-oci/src/reference.rs	a workload image's fetch and verification -- Naming an image
+crates/atomos-oci/src/manifest.rs	a workload image's fetch and verification -- What a registry answers with, and how to read it
+crates/atomos-oci/src/digest.rs	a workload image's fetch and verification -- Checking that a blob is the blob that was asked for
+crates/atomos-oci/src/challenge.rs	a workload image's fetch and verification -- How a registry says "you need a token, and here is where to get one"
+crates/atomos-oci/src/token.rs	a workload image's fetch and verification -- What a token endpoint answers: the bearer token, or why it is none
+crates/atomos-oci/src/layer.rs	a workload image's fetch and verification -- What is inside a layer, as data
 crates/atomos-config/src/schema/mod.rs	configuration validation -- The configuration schema
 crates/atomos-config/src/schema/packages.rs	configuration validation -- Debian packages to install
 crates/atomos-config/src/schema/system.rs	configuration validation -- System identity
@@ -172,7 +172,8 @@ crates/atomos-init/src/esp/mod.rs	The machine's ID, kept on the ESP it booted fr
 crates/atomos-engine/src/index.rs	What the archive's package indexes say about each package (Q-084) -- read from outside (M0.17)
 
 # A reader of what comes from outside (M0.17): a Debian package from the
-# archive, for what each file it installs says of its owners (M15.6).
+# archive, for what each file it installs says of its kind, mode and owners,
+# which an environment's layer zero is laid with (M24.67).
 crates/atomos-engine/src/deb.rs	A Debian package, as the archive serves it -- read from outside (M0.17)
 
 # A reader of what comes from outside (M0.17): a registry's answers, the

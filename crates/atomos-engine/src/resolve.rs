@@ -131,7 +131,7 @@ impl<'c> Candidate<'c> {
 
 /// The name a package's file is handed to dpkg under, as dpkg and apt name
 /// one: `<name>_<version>_<architecture>.deb`, an epoch's colon written
-/// `%3a` -- what [`crate::integrity`] looks for it by.
+/// `%3a`.
 #[must_use]
 pub fn file_name(name: &str, version: &str, architecture: &str) -> String {
     format!("{name}_{}_{architecture}.deb", version.replace(':', "%3a"))

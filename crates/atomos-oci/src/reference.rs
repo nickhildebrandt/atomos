@@ -28,8 +28,8 @@ pub struct Reference {
 pub enum Version {
     /// A name somebody can move. What a person writes.
     Tag(String),
-    /// A digest: what a build's record names its base by, because it cannot
-    /// be moved.
+    /// A digest: what pins an image, because it cannot be moved -- a
+    /// workload names its image by one (Q-401).
     Digest(String),
 }
 

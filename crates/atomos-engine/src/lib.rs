@@ -28,7 +28,6 @@ pub mod environment;
 pub mod facility;
 pub mod images;
 pub mod index;
-pub mod integrity;
 pub mod keys;
 pub mod layer;
 pub mod lock;

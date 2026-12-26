@@ -546,8 +546,8 @@ entered by the block that adds it.
 | Q-307 | - | in force | REQ-SIGN-29; owed: BUILD |
 | Q-308 | - | in force | owed: BUILD |
 | Q-309 | amended 2026-12-20 | superseded by [0069](../decisions/0069-a-debian-package-for-debian-13.md) | REQ-CI-522; owed: RELEASE |
-| Q-310 | - | in force | REQ-PERM-43; owed: BUILD |
-| Q-311 | - | in force in part; superseded in part by Q-375 | REQ-PERM-44, REQ-PERM-45; owed: BUILD |
+| Q-310 | - | superseded by M24.69 | REQ-PERM-43; owed: BUILD |
+| Q-311 | - | superseded by Q-375, M24.69 | REQ-PERM-44, REQ-PERM-45; owed: BUILD |
 | Q-312 | - | in force | REQ-ENGINE-2; owed: BUILD, CLI |
 | Q-313 | amended by Q-326 | in force in part; superseded in part by Q-326 | REQ-CI-519 |
 | Q-314 | - | in force | REQ-PERM-53, REQ-PERM-146, REQ-PERM-147, REQ-PERM-148; owed: MODULE, CONTAINER, CLUSTER |
@@ -1855,7 +1855,7 @@ entered by the block that adds it.
 | M15.3 | amended 2026-12-22 | in force | REQ-PERM-49, REQ-PERM-51; owed: BUILD |
 | M15.4 | - | in force | owed: BUILD |
 | M15.5 | - | in force | none: a security analysis of the sandbox, its outcome the provenance check of M15.4 |
-| M15.6 | amended 2026-12-12 | in force | REQ-PERM-40, REQ-PERM-43; owed: BUILD |
+| M15.6 | amended 2026-12-26 | in force | REQ-PERM-40, REQ-PERM-43; owed: BUILD |
 | M15.7 | amended 2026-12-12 | superseded by Q-375 | owed: BUILD |
 | M15.8 | amended 2026-12-22 | superseded by [0069](../decisions/0069-a-debian-package-for-debian-13.md) | REQ-CI-522; owed: BUILD |
 | M15.9 | - | in force | owed: BUILD |
@@ -1864,7 +1864,7 @@ entered by the block that adds it.
 | M15.12 | amended 2026-12-13 | in force | none: a comparative measurement whose recommendation was not pursued |
 | M15.13 | - | in force | REQ-SIGN-29; owed: BUILD |
 | M15.14 | amended 2026-12-12 | superseded by Q-375 | owed: BUILD |
-| M15.15 | - | in force | owed: BUILD, IMAGE |
+| M15.15 | amended 2026-12-26 | superseded by M24.69 | none: the audit it was to build is given up with the check it widened |
 | M15.16 | - | in force | REQ-PERM-46; owed: BUILD, IMAGE |
 | M15.17 | - | in force | owed: BUILD |
 | M15.18 | amended 2026-12-20 | in force | owed: BUILD |
@@ -2294,6 +2294,7 @@ entered by the block that adds it.
 | M23.21 | - | in force | owed: STORAGE |
 | M23.22 | amended 2026-12-20 | in force | owed: DOCS, STORAGE |
 | M23.23 | - | in force | none: measurements that set the sidecar's limits and inform the owner's choices |
+| M24.69 | - | in force | none: a removal, of the `.deb`-header check M15.6 built; the requirements it ends name it as what supersedes them |
 | M24.81 | - | in force | REQ-BUILD-702, REQ-BUILD-703, REQ-BUILD-704, REQ-BUILD-705, REQ-BUILD-706, REQ-IMAGE-324 |
 
 ## Paragraphs of CONTRIBUTING
