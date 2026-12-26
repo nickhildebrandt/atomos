@@ -193,19 +193,19 @@ pub struct Lifetime {
     pub over: bool,
 }
 
-/// A certificate's public key: its kind and its size.
+/// A certificate's public key: its algorithm and its size.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Key {
-    /// The kind of key.
-    pub kind: KeyKind,
+    /// Its algorithm.
+    pub algorithm: Algorithm,
     /// Its size in bits, as OpenSSL counts it: the modulus of RSA's, the
     /// order of the curve's group of EC's.
     pub bits: u32,
 }
 
-/// The kind of a certificate's key.
+/// The algorithm of a certificate's key.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum KeyKind {
+pub enum Algorithm {
     /// An elliptic curve's, of the curves of RFC 5480.
     Ec,
     /// RSA's (RFC 8017), for PKCS#1 signatures.
@@ -369,12 +369,12 @@ fn shown(certificate: &X509Ref) -> Shown {
             .is_some_and(|now| certificate.not_after() < *now),
     };
     let key = certificate.public_key().ok().map(|key| Key {
-        kind: match key.id() {
-            Id::EC => KeyKind::Ec,
-            Id::RSA => KeyKind::Rsa,
-            Id::ED25519 => KeyKind::Ed25519,
-            Id::ED448 => KeyKind::Ed448,
-            other => KeyKind::Other(named(other)),
+        algorithm: match key.id() {
+            Id::EC => Algorithm::Ec,
+            Id::RSA => Algorithm::Rsa,
+            Id::ED25519 => Algorithm::Ed25519,
+            Id::ED448 => Algorithm::Ed448,
+            other => Algorithm::Other(named(other)),
         },
         bits: key.bits(),
     });
@@ -494,7 +494,7 @@ mod tests {
     use atomos_testkit::timeout::Timeout;
 
     use super::{
-        Error, Key, KeyKind, Lifetime, Offer, Shown, SignedDigest, Version, handshake, shown,
+        Algorithm, Error, Key, Lifetime, Offer, Shown, SignedDigest, Version, handshake, shown,
     };
     use crate::tls::Uninterrupted;
 
@@ -702,7 +702,7 @@ mod tests {
         assert_eq!(
             leaf.key,
             Some(Key {
-                kind: KeyKind::Ec,
+                algorithm: Algorithm::Ec,
                 bits: 256
             })
         );
@@ -1136,7 +1136,7 @@ mod tests {
                     over: true,
                 },
                 key: Some(Key {
-                    kind: KeyKind::Rsa,
+                    algorithm: Algorithm::Rsa,
                     bits: 2048
                 }),
                 signature: super::Signature {
@@ -1175,7 +1175,7 @@ mod tests {
         assert_eq!(
             ed25519.key,
             Some(Key {
-                kind: KeyKind::Ed25519,
+                algorithm: Algorithm::Ed25519,
                 bits: 256
             })
         );
@@ -1185,13 +1185,13 @@ mod tests {
         assert_eq!(ed25519.signature.algorithm.as_deref(), Some("ED25519"));
         assert_eq!(ed25519.common_name, None);
         assert_eq!(
-            kind(&["-newkey", "ed448"]).key.map(|key| key.kind),
-            Some(KeyKind::Ed448)
+            kind(&["-newkey", "ed448"]).key.map(|key| key.algorithm),
+            Some(Algorithm::Ed448)
         );
         assert_eq!(
             kind(&["-newkey", "rsa-pss", "-pkeyopt", "rsa_keygen_bits:2048"]).key,
             Some(Key {
-                kind: KeyKind::Other("RSASSA-PSS".to_owned()),
+                algorithm: Algorithm::Other("RSASSA-PSS".to_owned()),
                 bits: 2048
             })
         );

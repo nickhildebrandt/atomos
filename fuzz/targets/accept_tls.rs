@@ -66,8 +66,12 @@ struct Servers {
 fn prepare() -> Servers {
     let server = Server::self_certified(HOST).expect("a server for the run");
     let (key, _) = Identity::generated().expect("a machine's key for the run");
+    // The pinned profile's certificate over the key, as a machine's
+    // receiver shows it (decision 0346); a client takes the key alone.
+    let certificate = atomos_pki::profile::pinned(HOST, key.expose_secret().as_bytes(), 0)
+        .expect("a receiver's certificate");
     let receiver =
-        Receiver::new(HOST, &key, Vec::new(), Vec::new()).expect("a receiver for the run");
+        Receiver::new(&certificate, &key, Vec::new(), Vec::new()).expect("a receiver for the run");
     let (certificate, key) = NtsServer::self_certified(HOST).expect("a time server's key");
     let nts = NtsServer::presenting(certificate.as_bytes(), key.expose_secret().as_bytes())
         .expect("a time server for the run");

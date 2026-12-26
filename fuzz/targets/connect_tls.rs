@@ -47,12 +47,12 @@
 
 use std::io::{Read, Write};
 
+use atomos_cryptography::key::PrivateKey;
 use atomos_cryptography::tls::admission::{self, Asked};
 use atomos_cryptography::tls::{
     Client, Dates, Device, Error, Identity, NtsClient, Pin, Pinned, Server, Stream,
 };
 use atomos_fuzz::peer::Peer;
-use atomos_secret::SecretBox;
 
 /// The name each client asks for or calls the server by.
 const HOST: &str = "fuzzed.invalid";
@@ -80,16 +80,16 @@ fn prepare() -> Clients {
         .expect("a device's client");
     let (_, public) = Identity::generated().expect("a machine's key for the run");
     let pin = Pin::read(&public).expect("its pin");
-    let administrator = SecretBox::new(Box::new([7_u8; 32]));
-    let credential = admission::issued(
+    let administrator = PrivateKey::ed25519_from_seed(&[7_u8; 32]).expect("an administrator's key");
+    let credential = atomos_pki::profile::admitted(
         &administrator,
         &Asked {
             administrator: "fuzzer",
             principal: "update:fuzzed",
             from: 0,
-            // The last second of 2099: a certificate holds years up to
-            // 9999 alone.
-            until: 4_102_444_799,
+            // As long as a receiver takes, and no longer: the profile's
+            // bound (decision 0346); no input reaches its dates.
+            until: admission::LONGEST,
         },
     )
     .expect("a certificate an administrator's key issued");

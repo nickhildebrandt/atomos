@@ -31,7 +31,8 @@ use atomos_cryptography::Refused;
 use atomos_cryptography::certificate::{
     self, AlternativeName, ExtendedKeyUsage, Issuer, Request as Certifying, Role, Serial,
 };
-use atomos_cryptography::key::{Kind, PrivateKey};
+use atomos_cryptography::key::PrivateKey;
+use atomos_cryptography::policy::keys::KeyKind;
 use atomos_cryptography::tls::{Error, Server};
 use atomos_device_simulator::{Answer, DeviceServer, DeviceState, LOOPBACK, Manner, Request};
 use atomos_secret::SecretString;
@@ -94,14 +95,14 @@ impl Credentials {
             names: &named,
             permitted: None,
         };
-        let signer = PrivateKey::generate(Kind::Ed25519)?;
+        let signer = PrivateKey::made(KeyKind::TestWorld)?;
         #[expect(
             clippy::disallowed_methods,
             reason = "the test provider's authority, a test world's below the project's CA (decision 0346)"
         )]
         let authority =
             certificate::issue(&authorising, &signer.public()?, Issuer::Itself(&signer))?;
-        let key = PrivateKey::generate(Kind::Ed25519)?;
+        let key = PrivateKey::made(KeyKind::TestWorld)?;
         let issuer = Issuer::Authority(&authority, &signer);
         #[expect(
             clippy::disallowed_methods,

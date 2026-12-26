@@ -294,7 +294,7 @@ pub(crate) mod tests {
         asked: &Asked<'_>,
     ) -> Result<Credential, Refused> {
         let authority = PrivateKey::ed25519_from_seed(issuer.expose_secret())?;
-        let key = PrivateKey::generate(Kind::EcdsaP384)?;
+        let key = PrivateKey::generated(Kind::EcdsaP384)?;
         #[expect(
             clippy::disallowed_methods,
             reason = "a receiver's tests show it certificates no profile issues (decision 0346)"
@@ -538,7 +538,7 @@ pub(crate) mod tests {
         // A credential is its certificate's key's, and no other key's.
         let shown = credential.certificate().expect("encoded");
         let read = crate::certificate::Certificate::read_der(&shown).expect("read");
-        let other = PrivateKey::generate(Kind::EcdsaP384).expect("a key");
+        let other = PrivateKey::generated(Kind::EcdsaP384).expect("a key");
         assert_eq!(
             Credential::new(&read, other)
                 .map(|_| ())

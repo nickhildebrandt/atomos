@@ -15,6 +15,7 @@ use atomos_attestation::endorsement::{Template, certificate};
 use atomos_attestation::public::{CFB, Kdf, Parameters, Public, Scheme, Symmetric};
 use atomos_cryptography::digest::{self, Sha2, TpmDigest};
 use atomos_cryptography::key::{Kind, PrivateKey};
+use atomos_cryptography::policy::keys::KeyKind;
 use atomos_cryptography::public_key::{self, Curve};
 use proptest::prelude::*;
 
@@ -329,13 +330,15 @@ fn a_public_area_s_mode_kdf_and_size_are_refused_where_they_are_none() {
 /// reads the key a public area holds as a certificate would hold it).
 #[test]
 fn a_public_area_s_key_is_the_subject_public_key_info_any_verifier_takes() {
-    let private = PrivateKey::generate(Kind::EcdsaP384).expect("a key");
+    let private = PrivateKey::made(KeyKind::probe(Kind::EcdsaP384)).expect("a key");
     let spki = private.public().expect("public").der().expect("DER");
     let ecc = ecc_area(&spki);
     assert_eq!(ecc.subject_public_key_info().expect("a key"), spki);
     assert_eq!(ecc.point().map(|(curve, _, _)| curve), Some(Curve::P384));
-    let rsa =
-        PrivateKey::generate(Kind::Rsa(atomos_cryptography::key::RsaBits::B2048)).expect("a key");
+    let rsa = PrivateKey::made(KeyKind::probe(Kind::Rsa(
+        atomos_cryptography::key::RsaBits::B2048,
+    )))
+    .expect("a key");
     let rsa_public = rsa.public().expect("public");
     let (modulus, _) = rsa_public.rsa_components().expect("RSA");
     let area = Public {
@@ -562,7 +565,7 @@ fn an_attestation_is_refused_at_its_first_fault_named() {
 /// signs; TPM 2.0 Part 2, §11.3.4's `TPMT_SIGNATURE`).
 #[test]
 fn a_signature_verifies_over_the_bytes_signed_by_the_signer_s_curve_digest_alone() {
-    let private = PrivateKey::generate(Kind::EcdsaP384).expect("a key");
+    let private = PrivateKey::made(KeyKind::probe(Kind::EcdsaP384)).expect("a key");
     let signer = ecc_area(&private.public().expect("public").der().expect("DER"));
     let attested = attest(QUOTE, &quote_info());
     let (r, s) =
@@ -584,7 +587,7 @@ fn a_signature_verifies_over_the_bytes_signed_by_the_signer_s_curve_digest_alone
         !signature.verifies(&signer, &altered),
         "the qualifying data altered"
     );
-    let other = PrivateKey::generate(Kind::EcdsaP384).expect("a key");
+    let other = PrivateKey::made(KeyKind::probe(Kind::EcdsaP384)).expect("a key");
     assert!(!signature.verifies(
         &ecc_area(&other.public().expect("public").der().expect("DER")),
         &attested
@@ -679,7 +682,7 @@ fn a_certificate_is_cut_from_its_index_s_padding_by_its_own_length() {
 /// `TPM2B_ENCRYPTED_SECRET`).
 #[test]
 fn a_credential_is_made_only_for_an_ecc_storage_key_and_marshalled_as_the_tpm_takes_it() {
-    let private = PrivateKey::generate(Kind::EcdsaP384).expect("a key");
+    let private = PrivateKey::made(KeyKind::probe(Kind::EcdsaP384)).expect("a key");
     let mut endorsement = Template::EccP384.public();
     if let Parameters::Ecc { x, y, .. } = &mut endorsement.parameters {
         (*x, *y) = public_key::ecc_point(

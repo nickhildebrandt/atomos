@@ -834,8 +834,9 @@ fn certified_for_address(address: &str) -> (String, String) {
     use atomos_cryptography::certificate::{
         self, AlternativeName, ExtendedKeyUsage, Issuer, Request, Role, Serial,
     };
-    use atomos_cryptography::key::{Kind, PrivateKey};
-    let key = PrivateKey::generate(Kind::EcdsaP384).expect("a key");
+    use atomos_cryptography::key::PrivateKey;
+    use atomos_cryptography::policy::keys::KeyKind;
+    let key = PrivateKey::made(KeyKind::TestServer).expect("a key");
     let now = i64::try_from(now()).expect("a time certificates write");
     let named = [AlternativeName::Address(
         address.parse().expect("an address"),

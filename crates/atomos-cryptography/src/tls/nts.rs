@@ -37,7 +37,8 @@ use atomos_secret::SecretString;
 
 use super::{Error, GROUPS, Stream, server, trust, unmade, unmet};
 use crate::Refused;
-use crate::key::{Kind, PrivateKey};
+use crate::key::PrivateKey;
+use crate::policy::keys::KeyKind;
 use crate::policy::{self, TlsVersion};
 
 /// `X509_V_ERR_CERT_NOT_YET_VALID`, OpenSSL's verdict on a certificate
@@ -431,7 +432,7 @@ impl NtsServer {
     /// name, among them.
     pub fn self_certified(name: &str) -> Result<(String, SecretString), Error> {
         let made = || -> Result<_, Refused> {
-            let key = PrivateKey::generate(Kind::EcdsaP384)?;
+            let key = PrivateKey::made(KeyKind::TestServer)?;
             Ok((server::certified(name, &key)?.pem()?, key.pem()?))
         };
         made().map_err(|why| Error::Unmade { why })

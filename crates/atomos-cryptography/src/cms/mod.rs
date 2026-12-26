@@ -31,9 +31,10 @@
 //! ```
 //! use atomos_cryptography::certificate::{self, Issuer, Request, Role, Serial};
 //! use atomos_cryptography::cms::{self, Attributes, Content, Draft, Identifier, Key, Signer};
-//! use atomos_cryptography::key::{Kind, PrivateKey};
+//! use atomos_cryptography::key::PrivateKey;
+//! use atomos_cryptography::policy::keys::KeyKind;
 //!
-//! let key = PrivateKey::generate(Kind::EcdsaP384)?;
+//! let key = PrivateKey::made(KeyKind::InternalRoot)?;
 //! let request = Request {
 //!     subject: Some("a signer"),
 //!     serial: Serial::Fixed(1),
@@ -299,7 +300,7 @@ mod tests {
     /// A key of `kind` and its certificate, self-signed, its serial
     /// `serial`.
     pub(super) fn certified(kind: Kind, serial: u32) -> (PrivateKey, Certificate) {
-        let key = PrivateKey::generate(kind).expect("a key");
+        let key = PrivateKey::made(crate::policy::keys::KeyKind::probe(kind)).expect("a key");
         let request = Request {
             subject: Some("a signer"),
             serial: Serial::Fixed(serial),

@@ -2555,13 +2555,34 @@ mod tests {
         ),
         (
             "C-CRYPTO-3",
-            "a build root that turns the feature on",
-            "the build root workspace turns on atomos-cryptography's feature `harness`",
+            "a build root that turns the fuzz targets' feature on",
+            "the build root workspace turns on atomos-cryptography's feature `harness`, \
+             sanctioned to the fuzz targets' workspace alone by `fuzzing-only` in \
+             crates/atomos-cryptography/Cargo.toml: it opens a keyed layer for the fuzz targets",
         ),
         (
             "C-CRYPTO-3",
             "a test's build that turns it on alone",
             "the build root workspace-tests turns on atomos-cryptography's feature `harness`",
+        ),
+        (
+            "C-CRYPTO-3",
+            "the workspace's build that turns the probe on",
+            "the build root workspace turns on atomos-cryptography's feature `probe`, \
+             sanctioned to a dev-dependency alone by C-CRYPTO-3's list: a test's key of no row \
+             of the register of keys",
+        ),
+        (
+            "C-CRYPTO-3",
+            "a program's build that turns the probe on",
+            "the build root atomos-cli turns on atomos-cryptography's feature `probe`",
+        ),
+        (
+            "C-CRYPTO-3",
+            "the listed feature gone from its crate",
+            "atomos-cryptography has no feature `probe`, which C-CRYPTO-3's list sanctions to a \
+             dev-dependency alone, and no marker of its own says what became of it: the rule \
+             cannot tell",
         ),
         (
             "C-CRYPTO-3",

@@ -13,6 +13,7 @@ use atomos_cryptography::cms::{
     self, Attributes, Content, ContentType, Draft, Identifier, Key, Signer, Unverified, Verifying,
 };
 use atomos_cryptography::key::{Kind, PrivateKey, RsaBits};
+use atomos_cryptography::policy::keys::{Algorithm, KeyKind};
 use atomos_cryptography::policy::{CmsSignature, Digest};
 use atomos_testkit::golden::Judged;
 
@@ -99,8 +100,7 @@ fn openssl_s_ml_dsa_signed_data_of_each_parameter_set_verifies_with_its_signer_s
     }
     // Each set's signature with another set's key, or with an RSA key: a
     // key of another algorithm.
-    let rsa = PrivateKey::generate(Kind::Rsa(RsaBits::B2048))
-        .expect("a key")
+    let rsa = a_key(Kind::Rsa(RsaBits::B2048))
         .public()
         .expect("its public half");
     for (index, (signed, _)) in keys.iter().enumerate() {
@@ -155,9 +155,19 @@ fn a_pkcs7_openssl_signed_with_a_chain_is_read_in_its_order_and_verifies() {
     );
 }
 
+/// A key of `kind`, made as the register's first kind of its algorithm is:
+/// a test of this crate's own reaches no probe (C-CRYPTO-3).
+fn a_key(kind: Kind) -> PrivateKey {
+    let registered = KeyKind::ALL
+        .into_iter()
+        .find(|each| each.algorithm() == Some(Algorithm::Key(kind)))
+        .expect("a kind of the register of this algorithm");
+    PrivateKey::made(registered).expect("a key")
+}
+
 /// A key of `kind` and its self-signed certificate.
 fn certified(kind: Kind) -> (PrivateKey, Certificate) {
-    let key = PrivateKey::generate(kind).expect("a key");
+    let key = a_key(kind);
     let request = Request {
         subject: Some("a signer"),
         serial: Serial::Random,
