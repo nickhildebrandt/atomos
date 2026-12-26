@@ -626,10 +626,18 @@ mod tests {
             found
         }
 
-        /// A stand-in for the internal CA's root as the build writes it
-        /// beside the project: one certificate's armour, which binding
-        /// takes whole and no planning reads further.
-        const ROOT: &str = "-----BEGIN CERTIFICATE-----\nAA==\n-----END CERTIFICATE-----\n";
+        /// A project's CA root as the build writes it beside the project:
+        /// one certificate, which binding reads for when it ends (Q-485)
+        /// and no planning reads further.
+        fn root() -> String {
+            atomos_pki::authority::Root::made(
+                "office",
+                "office.example.com",
+                std::time::SystemTime::now(),
+            )
+            .and_then(|root| root.certificate())
+            .expect("a root")
+        }
 
         /// Every file and directory of the example `from` copied into `to`,
         /// a directory there.
@@ -717,6 +725,7 @@ mod tests {
                     "the synthetic project".to_owned(),
                     Some(atomos_synthetic::project(1)),
                 )]);
+            let root = root();
             for (project_named, written) in projects {
                 for (rooted, authorised) in
                     [(false, false), (false, true), (true, false), (true, true)]
@@ -747,7 +756,7 @@ mod tests {
                         .shared_keys();
                     std::fs::create_dir_all(&keys).expect("the project's keys");
                     if rooted {
-                        std::fs::write(keys.join(crate::derived::CA_ROOT_FILE), ROOT)
+                        std::fs::write(keys.join(crate::derived::CA_ROOT_FILE), &root)
                             .expect("its root");
                     }
                     if authorised {

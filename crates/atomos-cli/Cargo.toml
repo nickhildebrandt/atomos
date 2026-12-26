@@ -240,6 +240,12 @@ atomos-output = { workspace = true }
 # The password policy an administrator's passphrase is held to (decision
 # 0270).
 atomos-password-policy = { workspace = true }
+# The project's CA (Q-485): its root made and kept in the vault's
+# compartment, each machine's issuing intermediate and the telemetry
+# certificates issued from it at a build -- the root's ceremony; in its
+# tests, a Secure Boot signer's certificate and a receiver's pinned one, as
+# their profiles make them (decision 0346).
+atomos-pki = { workspace = true }
 # The machine's view of its disks (Q-370): what carries a disk `atomos
 # install` writes is read where the machine reads it again when it takes the
 # disk's member, through atomos-hardware -- one reading on both sides.
@@ -402,9 +408,6 @@ atomos-palette = { workspace = true }
 # writes and of a terminal's unit the Console's host starts, which the
 # desktop's acceptance reads the shell's parts and the Console's shell by.
 atomos-peer = { workspace = true }
-# A Secure Boot signer's certificate and a receiver's pinned one, as their
-# profiles make them (decision 0346).
-atomos-pki = { workspace = true }
 # The reports `atomos test` writes held to their formats' own specifications
 # -- CTRF's schema, CTRF Stream's lifecycle, TAP 14's grammar -- by the unit
 # tests of each writer and by the QEMU test of a project's run: a check,

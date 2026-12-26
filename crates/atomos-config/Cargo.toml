@@ -176,6 +176,10 @@ atomos-packet = { workspace = true }
 # The project's password policy (decision 0270): the minimum its
 # `passwords` block writes, held to the policy's range.
 atomos-password-policy = { workspace = true }
+# The names of the CA's vault entries -- a router pair's authority, a
+# machine's issuing intermediate -- and a telemetry receiver's root held to
+# be one (Q-485, decision 0128).
+atomos-pki = { workspace = true }
 # A PPPoE session's frame and the PPP packet in it, read as far as a
 # capture kept them by the one codec of PPPoE and PPP (decision 0145): a
 # leaf.

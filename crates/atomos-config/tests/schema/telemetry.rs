@@ -60,7 +60,7 @@ fn a_receiver_over_https_is_taken_with_its_host_port_and_path() {
 /// The certificate of an authority outside the project, PEM, as an
 /// operator copies it in: a root of another domain's.
 fn another_authority() -> String {
-    atomos_vault::authority::Root::made("logs", "example.net", std::time::SystemTime::now())
+    atomos_pki::authority::Root::made("logs", "example.net", std::time::SystemTime::now())
         .and_then(|root| root.certificate())
         .expect("an authority")
 }
@@ -195,8 +195,8 @@ fn an_authority_that_is_no_root_alone_is_refused() {
     // alone completes no chain from.
     let authority = another_authority();
     let now = std::time::SystemTime::now();
-    let intermediate = atomos_vault::authority::Root::made("logs", "example.net", now)
-        .and_then(|root| root.servers(now))
+    let intermediate = atomos_pki::authority::Root::made("logs", "example.net", now)
+        .and_then(|root| root.issuing(now))
         .expect("an intermediate")
         .certificate()
         .to_owned();
