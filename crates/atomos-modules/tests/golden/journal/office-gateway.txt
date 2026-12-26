@@ -7020,6 +7020,30 @@ A program asked the time service for the trusted time -- the backup before it th
 
 What to do: Nothing, where the time service has yet to synchronise: the next run thins. Where it never does, read the time service's entries of this boot.
 
+-- bebfdfcc66cb472b9ed8be1836b21c0a
+Subject: The resolver's reload was asked wrongly
+Defined-By: atomos
+
+atomos-unbound-reload takes no arguments: the resolver's unit runs it as its reload. It was given some, and told the resolver nothing.
+
+What to do: The unit that ran it is atomos's own: report the entry.
+
+-- ac5f2041b2c34a6499d66e0ba680c12e
+Subject: The resolver read its configuration again
+Defined-By: atomos
+
+Unbound was told over its control socket to read its configuration again, and answers with it; the entry says its status.
+
+What to do: Nothing.
+
+-- e623a52ae08644e1b3781f18e04862df
+Subject: The resolver did not read its configuration again
+Defined-By: atomos
+
+Unbound refused to read its configuration again, or could not be told, or did not answer with its status after it, as the entry says. The reload fails, and the resolver's unit says so.
+
+What to do: See Unbound's own entries: a configuration it refuses names its fault there.
+
 -- 1b41815acf0d493fb0c84d675022ba7b
 Subject: The updater was started in no mode it has
 Defined-By: atomos
