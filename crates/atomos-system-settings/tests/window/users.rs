@@ -29,8 +29,8 @@ use atomos_system_settings_model::view::Kind;
 use super::pages::fed;
 use super::services::PERSON_NAME;
 use super::{
-    Buses, crashes, crashing_helper_in, descendants, drained, drawn_and_named, gate, gated_helper_in,
-    gated_starts, let_through, nowhere, scratch, texts, until, window_on,
+    Buses, crashes, crashing_helper_in, descendants, drained, drawn_and_named, gate,
+    gated_helper_in, gated_starts, let_through, nowhere, scratch, texts, until, window_on,
 };
 
 /// The tests of this module.

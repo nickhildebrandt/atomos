@@ -2220,7 +2220,7 @@ fn remnant_kept() {
     until("the draft with the edit", || {
         std::fs::read_to_string(&file).is_ok_and(|text| text.contains('!'))
     });
-    waited(WRITE_PAUSE * 2);
+    ran_for(WRITE_PAUSE * 2);
     assert!(!path.exists(), "the remnant was saved by itself");
     close(&window, &page);
     until("the question at closing", || {
