@@ -41,19 +41,22 @@ impl Spent {
         // window of them.
         let passed = span.saturating_sub(self.latest).min(SPANS);
         for step in 1..=passed {
-            *self.at(self.latest + step) = Duration::ZERO;
+            if let Some(past) = self.at(self.latest + step) {
+                *past = Duration::ZERO;
+            }
         }
         self.latest = self.latest.max(span);
-        let current = self.at(span);
-        *current = current.saturating_add(used);
+        if let Some(current) = self.at(span) {
+            *current = current.saturating_add(used);
+        }
         self.spans.iter().sum()
     }
 
-    /// The span `span`'s time.
-    fn at(&mut self, span: u64) -> &mut Duration {
-        // The remainder is below the array's length.
-        let index = usize::try_from(span % SPANS).unwrap_or_default();
-        &mut self.spans[index]
+    /// The span `span`'s time: always one, the remainder being below the
+    /// array's length.
+    fn at(&mut self, span: u64) -> Option<&mut Duration> {
+        let index = usize::try_from(span % SPANS).ok()?;
+        self.spans.get_mut(index)
     }
 }
 

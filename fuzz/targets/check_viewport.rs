@@ -18,7 +18,7 @@
 //! Checksums: none.
 
 use atomos_wayland::geometry::{Buffer, Logical, Size, Transform};
-use atomos_wayland::viewporter::{FIXED_ONE, Refusal, SourceRectangle, Viewport, check};
+use atomos_wayland::viewporter::{FIXED_ONE, Refused, SourceRectangle, Viewport, check};
 
 /// The bytes one input is read from.
 const INPUT: usize = 9 * 4 + 1;
@@ -70,9 +70,9 @@ fn exercise(data: &[u8]) {
             || beyond(source.y, source.height, turned.height)
     });
     let expected = if destination.is_none() && fractional {
-        Err(Refusal::BadSize)
+        Err(Refused::BadSize)
     } else if outside {
-        Err(Refusal::OutOfBuffer)
+        Err(Refused::OutOfBuffer)
     } else {
         Ok(())
     };

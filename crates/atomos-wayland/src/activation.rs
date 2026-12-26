@@ -25,12 +25,20 @@
 //! A token is 128 bits from the one place atomos draws randomness (Q-204),
 //! written as 32 lowercase hexadecimal digits ([`Token`]), so that no client
 //! guesses another's. It is used once, and lives [`TOKEN_LIFETIME_US`] at
-//! most. The tokens held are bounded per client
-//! ([`quota::ACTIVATION_TOKENS_PER_CLIENT`]) and in all
-//! ([`quota::ACTIVATION_TOKENS`]); past either bound the oldest is
-//! forgotten, so a client asking without end only ends its own tokens'
-//! lives early. A token outlives the object it was asked for by and its
-//! client, as the protocol says: a launcher may end before its app starts.
+//! most. A token outlives the object it was asked for by and its client,
+//! as the protocol says: a launcher may end before its app starts. So the
+//! tokens held are counted against what asked for them as the connections
+//! are ([`Holder`]): a process -- however many connections it asks
+//! through, one after another or at once --, a sandboxed app's instance,
+//! a role of the shell's. Each holds at most
+//! [`quota::ACTIVATION_TOKENS_PER_PROCESS`], past which its own oldest is
+//! forgotten; the apps together hold at most [`quota::ACTIVATION_TOKENS`]
+//! less [`quota::ROLE_ACTIVATION_TOKENS`], the shell's roles and the
+//! compositor all of [`quota::ACTIVATION_TOKENS`]. At its share, an asker
+//! forgets its own oldest, or, holding none, is refused -- answered with a
+//! token never held. So a process asking without end ends its own tokens'
+//! lives early and never another's, and the shell's launches are in front
+//! whatever the apps ask.
 //!
 //! The compositor makes tokens of its own too ([`ActivationState::mint`]),
 //! for what it launches itself. Time is the compositor's: every check of a
@@ -50,10 +58,15 @@ use atomos_wayland_protocols::xdg_activation::server::xdg_activation_v1::{self, 
 use wayland_server::backend::{ClientId, GlobalId};
 use wayland_server::{Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource};
 
-use crate::access::{Access, access_of};
+use crate::access::{Access, access_of, holder_of};
+use crate::clients::connections::Holder;
 use crate::locking::locked;
 use crate::quota;
+use crate::retained::{Charge, RetainedHandler, hold};
 use crate::serial::Serial;
+
+/// The version of `xdg_activation_v1` served: 1, the only one.
+pub const ACTIVATION_VERSION: u32 = 1;
 
 /// How long a token may wait for its use, in microseconds: 30 seconds,
 /// enough for an app started cold on a slow machine to show its window.
@@ -124,6 +137,9 @@ pub struct TokenData {
     pub access: Access,
     /// The client that asked; `None` for a token the compositor made.
     pub client: Option<ClientId>,
+    /// What the client's connection counts against, which its tokens are
+    /// counted against too; `None` for a token the compositor made.
+    pub holder: Option<Holder>,
     /// When the token was made, on the compositor's monotonic clock, in
     /// microseconds.
     pub created_us: i64,
@@ -145,7 +161,7 @@ impl ActivationState {
         D: GlobalDispatch<XdgActivationV1, ()> + 'static,
     {
         Self {
-            global: display.create_global::<D, XdgActivationV1, ()>(1, ()),
+            global: display.create_global::<D, XdgActivationV1, ()>(ACTIVATION_VERSION, ()),
             tokens: Vec::new(),
         }
     }
@@ -167,28 +183,46 @@ impl ActivationState {
 
     /// A token for `data`, held from now on until it is used or too old,
     /// written as a client is handed it; `None` where the machine produced
-    /// no randomness. What the compositor launches itself is handed one.
+    /// no randomness. What the compositor launches itself is handed one. A
+    /// token past its asker's share ([`Holder`]) ends the asker's own
+    /// oldest, or where it holds none, is refused: written as any other,
+    /// but never held, as a client is answered whose action the compositor
+    /// does not believe.
     pub fn mint(&mut self, data: TokenData) -> Option<String> {
         let token = Token::drawn()?;
         let now_us = data.created_us;
         self.tokens.retain(|(_, held)| is_fresh(held, now_us));
-        if let Some(client) = &data.client {
-            let of_client = self
-                .tokens
-                .iter()
-                .filter(|(_, held)| held.client.as_ref() == Some(client))
-                .count();
-            if of_client >= quota::ACTIVATION_TOKENS_PER_CLIENT
-                && let Some(oldest) = self
-                    .tokens
+        let asker = data.holder.clone();
+        let of_asker = |held: &TokenData| held.holder == asker;
+        // The apps' tokens stop short of the shell's reserve; the shell's
+        // roles and the compositor itself may take all.
+        let is_shells = asker.as_ref().is_none_or(Holder::is_role);
+        let (counted, share) = if is_shells {
+            (self.tokens.len(), quota::ACTIVATION_TOKENS)
+        } else {
+            (
+                self.tokens
                     .iter()
-                    .position(|(_, held)| held.client.as_ref() == Some(client))
-            {
-                self.tokens.remove(oldest);
+                    .filter(|(_, held)| {
+                        held.holder.as_ref().is_some_and(|holder| !holder.is_role())
+                    })
+                    .count(),
+                quota::ACTIVATION_TOKENS - quota::ROLE_ACTIVATION_TOKENS,
+            )
+        };
+        let own = self
+            .tokens
+            .iter()
+            .filter(|(_, held)| of_asker(held))
+            .count();
+        if own >= quota::ACTIVATION_TOKENS_PER_PROCESS || counted >= share {
+            // Its own oldest, never another's; with none, it is refused.
+            match self.tokens.iter().position(|(_, held)| of_asker(held)) {
+                Some(oldest) => {
+                    self.tokens.remove(oldest);
+                }
+                None => return Some(token.to_string()),
             }
-        }
-        if self.tokens.len() >= quota::ACTIVATION_TOKENS {
-            self.tokens.remove(0);
         }
         self.tokens.push((token, data));
         Some(token.to_string())
@@ -242,6 +276,9 @@ struct Requested {
     app_id: Option<String>,
     surface: Option<WlSurface>,
     committed: bool,
+    /// What the application id is counted as against the client's
+    /// [`quota::RETAINED_BYTES`], from the first set.
+    charge: Option<Charge>,
 }
 
 impl<D> GlobalDispatch<XdgActivationV1, (), D> for ActivationState
@@ -296,7 +333,7 @@ where
 
 impl<D> Dispatch<XdgActivationTokenV1, TokenRequest, D> for ActivationState
 where
-    D: Dispatch<XdgActivationTokenV1, TokenRequest> + ActivationHandler + 'static,
+    D: Dispatch<XdgActivationTokenV1, TokenRequest> + ActivationHandler + RetainedHandler + 'static,
 {
     fn request(
         state: &mut D,
@@ -304,7 +341,7 @@ where
         token: &XdgActivationTokenV1,
         request: xdg_activation_token_v1::Request,
         data: &TokenRequest,
-        _handle: &DisplayHandle,
+        handle: &DisplayHandle,
         _data_init: &mut DataInit<'_, D>,
     ) {
         let mut requested = locked(&data.inner);
@@ -327,8 +364,21 @@ where
                 requested.serial = Some((Serial::from(serial), seat));
             }
             xdg_activation_token_v1::Request::SetAppId { app_id } => {
-                requested.app_id =
+                let app_id =
                     (app_id.as_str().len() <= quota::APP_ID_BYTES).then(|| String::from(app_id));
+                // The id as it is kept: its text and the string that holds it.
+                let bytes = app_id
+                    .as_ref()
+                    .map_or(0, |app_id| size_of::<String>() + app_id.len());
+                if hold(
+                    state.retained(),
+                    &mut requested.charge,
+                    client,
+                    handle,
+                    bytes,
+                ) {
+                    requested.app_id = app_id;
+                }
             }
             xdg_activation_token_v1::Request::SetSurface { surface } => {
                 requested.surface = Some(surface);
@@ -341,6 +391,7 @@ where
                     surface: requested.surface.take(),
                     access: access_of(client),
                     client: Some(client.id()),
+                    holder: Some(holder_of(client)),
                     created_us: state.monotonic_us(),
                 };
                 drop(requested);
