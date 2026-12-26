@@ -21,12 +21,15 @@ use std::time::{Duration, Instant};
 use atomos_syscall::net::sockopt::socket_send_buffer_size;
 use atomos_syscall::thread;
 use atomos_syscall::time::{self, ClockId};
+use atomos_syscall_process::Errno;
 use atomos_syscall_process::replacement::{Existing, Name, moved};
 use atomos_testkit::timeout::Timeout;
 use atomos_testkit::wire;
 use atomos_wayland::clients::clock::Clock;
 use atomos_wayland::clients::machine::Machine;
-use atomos_wayland::clients::{Clients, Dropped, Error, Judged, RECOUNT};
+use atomos_wayland::clients::{
+    Clients, Dropped, Error, Judged, ProcessorClock, RECOUNT, ThreadClocks,
+};
 use atomos_wayland::quota;
 use atomos_wayland_protocols::wayland::server::wl_compositor::{self, WlCompositor};
 use atomos_wayland_protocols::wayland::server::wl_data_device_manager::{
@@ -66,6 +69,15 @@ struct Hostile {
     outputs: Vec<(DisplayHandle, WlOutput)>,
     /// The types a data source was offered.
     offered: usize,
+    /// Where the test counts the processor clock its clients are judged
+    /// on: what a costly request moves it by, without keeping the thread
+    /// busy.
+    charged: Option<Charged>,
+    /// The region's `add`, counted from the first, at which the machine
+    /// holds the dispatching thread, and for how long of its clock.
+    held: Option<(usize, Duration)>,
+    /// The regions' `add`s so far.
+    added: usize,
 }
 
 /// A machine that takes a part of the compositor's processor time, as a
@@ -84,6 +96,8 @@ struct Stalling {
     since: Option<Duration>,
     /// The thread's clock when the stall was last said.
     said: Duration,
+    /// The stall in all, as it was last said.
+    total: Duration,
     /// How often it was said: the thread is said to be on processor 0 and
     /// 1 in turn, as the scheduler moves a thread.
     times: usize,
@@ -103,6 +117,7 @@ impl Stalling {
             percent,
             since: None,
             said: Duration::ZERO,
+            total: Duration::ZERO,
             times: 0,
         };
         stalling.say(Duration::ZERO);
@@ -115,12 +130,21 @@ impl Stalling {
     }
 
     /// Says the machine's part of the thread's clock, `now`, at most once
-    /// a millisecond of it.
+    /// a millisecond of it, and only where it grew: saying it writes two
+    /// files on the dispatching thread, inside the client's dispatch, whose
+    /// processor time is the client's, and a machine that takes nothing has
+    /// nothing new to say. Said each millisecond, a write of 0.4 ms -- a
+    /// file system a loaded machine slows -- took two fifths of every
+    /// millisecond, and a burst of 150 ms of requests used the 250 ms of
+    /// one dispatch and was ended by the deadline.
     fn took(&mut self, now: Duration) {
         let since = *self.since.get_or_insert(now);
         if now.saturating_sub(self.said) >= Duration::from_millis(1) {
             self.said = now;
-            self.say(now.saturating_sub(since) * self.percent / 100);
+            let total = now.saturating_sub(since) * self.percent / 100;
+            if total != self.total {
+                self.say(total);
+            }
         }
     }
 
@@ -128,6 +152,7 @@ impl Stalling {
     /// as long in the kernel, as the kernel writes them: each file replaced
     /// whole, so that no reader sees half of it.
     fn say(&mut self, total: Duration) {
+        self.total = total;
         self.times += 1;
         let fields = |count: usize| vec!["0"; count].join(" ");
         for (path, text) in [
@@ -194,7 +219,16 @@ impl Hostile {
     /// Keeps the compositor busy for `cost` of the processor's time, which
     /// is what the deadline counts, however loaded the machine; on a
     /// machine that stalls, its part of the thread's time said as it goes.
+    /// Where the test counts the processor clock, `cost` is counted on it,
+    /// and the thread kept busy for none of it.
     fn busy(&mut self, cost: Duration) {
+        if let Some(charged) = &self.charged {
+            let now = charged.charge(cost);
+            if let Some(stalling) = &mut self.stalling {
+                stalling.took(now);
+            }
+            return;
+        }
         let clock = ClockId::ThreadCpuTime(thread::gettid().expect("own"));
         let began = used(clock);
         loop {
@@ -268,6 +302,10 @@ impl Dispatch<WlRegion, ()> for Hostile {
         _: &mut DataInit<'_, Self>,
     ) {
         if let wl_region::Request::Add { .. } = request {
+            state.added += 1;
+            if let Some((_, held)) = state.held.filter(|(at, _)| *at == state.added) {
+                held_by_the_machine(held);
+            }
             state.busy(state.add);
         }
     }
@@ -383,6 +421,40 @@ impl Clock for Stepped {
     }
 }
 
+/// The processor clock the tests' clients are judged on where a test
+/// counts it: it moves only by what the test's costly requests cost, so
+/// that what the kernel charges to the dispatching thread besides -- the
+/// interrupts handled on its processor, the time the hypervisor held it --
+/// is no client's, and a dispatch uses what the test says.
+#[derive(Debug, Clone, Default)]
+struct Charged(Arc<Mutex<Duration>>);
+
+impl Charged {
+    /// `cost` used: the clock after it.
+    fn charge(&self, cost: Duration) -> Duration {
+        let mut counted = self.0.lock().expect("the clock");
+        *counted += cost;
+        *counted
+    }
+}
+
+impl ProcessorClock for Charged {
+    fn used(&self, _: ClockId) -> Result<Duration, Errno> {
+        Ok(*self.0.lock().expect("the clock"))
+    }
+}
+
+/// The dispatching thread held for `duration` of its own clock by what the
+/// machine does on its processor: an interrupt, the hypervisor's time,
+/// which the kernel charges to the thread that was on it.
+fn held_by_the_machine(duration: Duration) {
+    let clock = ClockId::ThreadCpuTime(thread::gettid().expect("own"));
+    let began = used(clock);
+    while used(clock).saturating_sub(began) < duration {
+        std::hint::spin_loop();
+    }
+}
+
 /// A display serving the three globals, and its clients.
 struct Served {
     display: Display<Hostile>,
@@ -407,6 +479,21 @@ impl Served {
 
     /// The display, its clients' time judged on `machine`.
     fn on(state: Hostile, machine: Machine) -> Self {
+        Self::counted(state, machine, ThreadClocks)
+    }
+
+    /// The display, its clients' time judged on `machine` and counted on a
+    /// processor clock the test counts: each costly request moves it by its
+    /// cost.
+    fn charged(mut state: Hostile, machine: Machine) -> Self {
+        let charged = Charged::default();
+        state.charged = Some(charged.clone());
+        Self::counted(state, machine, charged)
+    }
+
+    /// The display, its clients' time judged on `machine` and read on
+    /// `processor`.
+    fn counted(state: Hostile, machine: Machine, processor: impl ProcessorClock + 'static) -> Self {
         let display = Display::<Hostile>::new().expect("a display");
         let handle = display.handle();
         let _compositor = handle.create_global::<Hostile, WlCompositor, ()>(6, ());
@@ -416,7 +503,7 @@ impl Served {
         Self {
             display,
             state,
-            clients: Clients::on(machine, clock.clone()).expect("the deadline's thread"),
+            clients: Clients::on(machine, clock.clone(), processor).expect("the deadline's thread"),
             clock,
             busy: Duration::ZERO,
         }
@@ -1267,13 +1354,19 @@ fn a_client_whose_window_fell_back_is_measured_anew_once_it_nears_the_budget_aga
     // watch; the next burst makes it watched again, and the one after is
     // ended by its window, measured from that burst on alone. The window
     // is counted on the test's clock: the last two bursts share one however
-    // long the machine kept either dispatch from its processor.
+    // long the machine kept either dispatch from its processor. The bursts'
+    // processor time is counted by the test too, so that what the machine
+    // holds the thread for inside one -- here a whole dispatch's budget,
+    // halfway through the first of the two -- is no client's: on the
+    // kernel's clock it ended the client by the deadline of one dispatch.
     let directory = tempfile::tempdir().expect("a directory");
     let (machine, stalling) = Stalling::new(directory.path(), 0);
-    let mut served = Served::on(
+    let requests = 1500;
+    let mut served = Served::charged(
         Hostile {
             add: COSTLY,
             stalling: Some(stalling),
+            held: Some((requests + requests / 2, quota::DISPATCH_TIME)),
             ..Hostile::default()
         },
         machine,
@@ -1286,7 +1379,7 @@ fn a_client_whose_window_fell_back_is_measured_anew_once_it_nears_the_budget_aga
         .write_all(&wire::message(BOUND, CREATE_REGION, &[FIRST]))
         .expect("written");
     served.turn().expect("a turn");
-    let burst = additions(FIRST, 1500).concat();
+    let burst = additions(FIRST, requests).concat();
     hostile.write_all(&burst).expect("written");
     served.turn().expect("a turn");
     served.passes(quota::DISPATCH_WINDOW + quota::DISPATCH_WINDOW / 8);
@@ -1314,6 +1407,25 @@ fn a_client_whose_window_fell_back_is_measured_anew_once_it_nears_the_budget_aga
         "{judged:?}"
     );
     assert_eq!(judged.own, judged.measured);
+}
+
+#[test]
+fn a_machine_that_takes_nothing_is_said_once_however_long_the_compositor_works() {
+    // What the tests' machine says is written on the dispatching thread,
+    // inside the dispatch of the client whose requests keep the compositor
+    // busy, and is charged to that client: of a machine that takes
+    // nothing, nothing but what it said at its start.
+    let directory = tempfile::tempdir().expect("a directory");
+    let (_machine, stalling) = Stalling::new(directory.path(), 0);
+    let mut hostile = Hostile {
+        stalling: Some(stalling),
+        ..Hostile::default()
+    };
+    // Fifty requests' processor time, many milliseconds of the thread's
+    // clock.
+    hostile.busy(COSTLY * 50);
+    let stalling = hostile.stalling.as_ref().expect("a machine that stalls");
+    assert_eq!(stalling.times, 1);
 }
 
 /// Whether `descriptor` is readable now, asked without a wait.

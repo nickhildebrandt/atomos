@@ -349,12 +349,12 @@ fn run() -> Result<u8, Error> {
     atomos_syscall::process::set_dumpable(false).map_err(Error::Undumpable)?;
     // Then, before anything of the process's makes a descriptor: what
     // systemd kept for the compositor before this one, its lock's record.
-    let handed = lock_record::handed(
+    let handed = lock_record::handed(atomos_journal::notify::inherited(
         std::env::var("LISTEN_PID").ok().as_deref(),
         std::env::var("LISTEN_FDS").ok().as_deref(),
         std::env::var("LISTEN_FDNAMES").ok().as_deref(),
         std::process::id(),
-    )?;
+    ))?;
     // Whatever is served: a kiosk and a greeter keep no record, but what
     // they were handed and could not take is said all the same.
     if let Some((priority, line)) = handed.said() {

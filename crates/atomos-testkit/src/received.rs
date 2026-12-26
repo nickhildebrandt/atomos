@@ -486,7 +486,13 @@ mod tests {
         // variable's timed wait makes -- a lock it might block on first is
         // waited for without one.
         let (certificate, key, roots) = world();
-        let received = Received::start(certificate.as_bytes(), key.as_bytes(), roots.as_bytes());
+        let mut received =
+            Received::start(certificate.as_bytes(), key.as_bytes(), roots.as_bytes());
+        // Away, so that the count is the test's alone: a connection to the
+        // port of another's -- a test that looked whether a server of its
+        // own still listened -- was counted refused while the waiter
+        // waited, which ended its wait before the test counted (2026-12-25).
+        received.away();
         std::thread::scope(|scope| {
             let (task_told, task) = std::sync::mpsc::channel();
             let (answer_told, answer) = std::sync::mpsc::channel();
