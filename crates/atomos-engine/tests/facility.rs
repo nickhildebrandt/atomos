@@ -99,7 +99,8 @@ fn with_dpkg_holding(installed: &[(&str, &str, &str)]) -> Rootfs {
 fn db_key() -> (String, String) {
     use atomos_cryptography::certificate::Issuer;
     use atomos_cryptography::key::{Kind, PrivateKey, RsaBits};
-    let key = PrivateKey::generate(Kind::Rsa(RsaBits::B3072)).expect("a key");
+    use atomos_cryptography::policy::keys::KeyKind;
+    let key = PrivateKey::made(KeyKind::probe(Kind::Rsa(RsaBits::B3072))).expect("a key");
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .expect("after 1970")
