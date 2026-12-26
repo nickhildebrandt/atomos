@@ -29,8 +29,10 @@
 //! event, its start or its stop is not in it, the vblank handlers' lateness
 //! at the 99th percentile passed 500 microseconds, a blank inside the
 //! animation is missing (the vblank interrupt was off:
-//! `drm.vblankoffdelay=0` is the harness's precondition), or an atomic
-//! commit's return is missing. **A run failed** -- the precondition of the
+//! `drm.vblankoffdelay=0` is the harness's precondition), an atomic
+//! commit's return is missing, or -- the caller's own timing, which it
+//! judges and says -- an input it timed by the blanks came off its phase
+//! ([`Invalidity::InputOffPhase`]). **A run failed** -- the precondition of the
 //! scene was unmet, which the test, not the compositor, must answer --
 //! where the trace holds no output or several, the trigger was not marked
 //! once, it produced no frame, the primary plane is unknown, the recording
@@ -176,6 +178,18 @@ pub enum Invalidity {
     /// Atomic commits' returns are missing.
     #[error("{0} atomic commits' returns are not in the trace")]
     Unreturned(u64),
+    /// An input the harness timed by the blanks came off the phase it was
+    /// timed for, by the blank before it: near a blank a client that lays
+    /// out once a frame may take two inputs for one frame, or one too late
+    /// for the next, which says nothing of it -- the harness's own timing,
+    /// judged by its caller.
+    #[error("input {step} came {phase_ns} ns after its blank, off the phase it was timed for")]
+    InputOffPhase {
+        /// The input, counted from one.
+        step: u32,
+        /// How long after the blank before it it came.
+        phase_ns: i64,
+    },
 }
 
 /// Why a run's scene failed.
