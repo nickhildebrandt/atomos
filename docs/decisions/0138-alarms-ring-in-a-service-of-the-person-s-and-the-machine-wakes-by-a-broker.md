@@ -1,13 +1,30 @@
 # 0138 -- Alarms ring in a service of the person's, and the machine wakes by a broker
 
-**Date:** 2026-12-20 · **Status:** accepted (the owner, 2026-12-20, by
+**Date:** 2026-12-20 · **Status:** amended 2026-12-26 by 0399 (the alarm's
+sound); accepted (the owner, 2026-12-20, by
 voice: alarms and timers ring with Clocks closed, through a tiny per-user
 service, D-Bus activated, and the machine wakes from suspend through a
 narrow system broker that alone holds `CAP_WAKE_ALARM`, fitting the
 standby rules; stopwatches and their laps survive a restart, Q9; the
 design is the block's) · **Amends:** [0110](0110-the-clocks-clock-is-the-kernel-s-timers.md),
 whose alarms rang on the app's minute tick · **Paragraphs:** §3, §5, §12,
-§12b · roadmap M12.20, M12.34, M12.35 · Q-540
+§12b · roadmap M12.20, M12.34, M12.35 · Q-540 · **Amended by:**
+[0399](0399-atomos-media-one-media-engine-on-ffmpeg-s-codecs.md) (the alarm's sound)
+
+> **Amended 2026-12-26** by
+> [decision 0399](0399-atomos-media-one-media-engine-on-ffmpeg-s-codecs.md)
+> (the owner, 2026-12-26 22:40 and 22:50, D-20261226-2240 and -2250:
+> atomos Media in GStreamer's place). The alarm service plays its sound
+> through atomos Media's short sounds, `atomos_media::sounds`: atomos's
+> own sound held in memory as PCM and played by its role, `alarm`, to the
+> sound server through `atomos-pipewire`'s stream client, with no codec
+> and no worker (the brief 04-soundevents); looped until stopped, once
+> for a timer's end, started only when something rings. The service links
+> no GStreamer: the GStreamer of "What it is" and "Ringing" in section 1,
+> and the plugins of "What it costs" (base: `ogg`, `vorbis`, `gio`,
+> `audioconvert`, `audioresample`; `autoaudiosink`), go. GLib and GIO are
+> the study glibexit's. The port onto the engine (the brief
+> uiportclocksalarms) deletes the GStreamer code in the same block.
 
 ## Context
 

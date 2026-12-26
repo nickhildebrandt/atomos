@@ -7,7 +7,8 @@ owner's order of the best way for every camera (points 3 and 5, the
 departure; see the amendment at the end) · **Paragraphs:** §3, §4, §12 ·
 [the port's specification](../desktop/ports/camera.md) ·
 [measurement 0164](../measurements/0164-the-camera-s-video-encoder.md) ·
-**Amended by:** [0330](0330-the-camera-s-video-encoder-chosen-by-the-machine.md)
+**Amended by:** [0330](0330-the-camera-s-video-encoder-chosen-by-the-machine.md),
+[0399](0399-atomos-media-one-media-engine-on-ffmpeg-s-codecs.md) (the pipeline: atomos Media in GStreamer's place)
 
 > **Amended 2026-12-22** (Nick, voice, 23:43 and 23:46, D-20261222-2343,
 > D-20261222-2346): a video is recorded on the graphics processor where it
@@ -15,6 +16,28 @@ departure; see the amendment at the end) · **Paragraphs:** §3, §4, §12 ·
 > format otherwise -- and by libvpx on the processor as the fallback, and
 > fully adjustable by the project's setting and the machine. The formats
 > below are interim until the block cameraencode.
+
+> **Amended 2026-12-26** by
+> [decision 0399](0399-atomos-media-one-media-engine-on-ffmpeg-s-codecs.md)
+> (the owner, 2026-12-26 22:40 and 22:50, D-20261226-2240 and -2250:
+> atomos Media in GStreamer's place). The Camera still reaches cameras only
+> through the Camera portal and PipeWire (R22.22), and no element of
+> another's -- `camerabin` or its like -- returns. Its pipeline of
+> GStreamer's goes with its port onto the engine (the briefs uimediahost3,
+> uimediahost4 and the Camera's port), which deletes it in the same block:
+> the camera's frames come by `atomos-pipewire`'s stream client into the
+> app, a DMA-BUF handed to the compositor as it is for the viewfinder;
+> videos are encoded and muxed in the confined worker `atomos-media-host`,
+> the card first. FFmpeg decodes no still picture (decision 0235): a
+> camera's MJPEG is decoded by atomos-picture's JPEG decoder inside the
+> worker, and stills are written by atomos-picture-write -- the study's
+> reading that a camera's frames are untrusted images, so the card's
+> JPEG decoder is not used either, is the coordinator's to confirm. The pass-through
+> element `atomoscameradmadrm`, `gtk4paintablesink`, `pipewiresrc`,
+> `gstreamer-base` and `gstreamer-video` leave with it; the amendment
+> below of 2026-12-22 keeps its substance -- nothing touches a frame
+> between the camera and the screen -- in the rulebook's rewritten
+> R22.18.
 
 ## Context
 

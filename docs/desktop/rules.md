@@ -416,7 +416,8 @@ Model-View-ViewModel.)*
   `class_init` of the template that uses it.
 - **R6.3** *(extends §3)* `#![forbid(unsafe_code)]` holds in every desktop crate
   but §3's boundary crates (`atomos-graphics`, `atomos-textdomain`,
-  `atomos-multiprecision`, `atomos-giac`:
+  `atomos-multiprecision`, `atomos-giac`, and `atomos-media-codec`
+  (since 2026-12-26, decision 0399), each with
   `deny`, and one module that lifts it), and gtk-rs's macros compile under it. Three things need `unsafe` and are
   therefore not done; composition takes their place:
 
@@ -1364,7 +1365,7 @@ test laptop, the owner's answer to DQ-8 of 2026-12-18.)*
 
 **All desktop code**
 
-- **R22.1** [A] (US-1; CONTRIBUTING §3 as amended, its four named
+- **R22.1** [A] (US-1; CONTRIBUTING §3 as amended, its named
   exceptions) Every
   crate root is `#![forbid(unsafe_code)]`; `unsafe` exists only in the
   named boundary crates' `raw` modules -- `atomos-syscall/src/raw/`,
@@ -1372,7 +1373,12 @@ test laptop, the owner's answer to DQ-8 of 2026-12-18.)*
   `atomos-textdomain/src/raw.rs` (decision 0120) and
   `atomos-multiprecision/src/raw.rs` (decision 0131) and
   `atomos-giac/src/raw.rs` (decision 0204), the five exceptions
-  CONTRIBUTING §3 now names.
+  CONTRIBUTING §3 now names. *Amended 2026-12-26*
+  ([decision 0399](../decisions/0399-atomos-media-one-media-engine-on-ffmpeg-s-codecs.md)):
+  §3 names seven -- with `atomos-openssl/src/raw/` (decision 0261) and
+  `atomos-media-codec/src/raw/`, FFmpeg's one binding, which in an image
+  only atomos Media's confined worker links; `atomos-syscall-process` and `atomos-pam`
+  carry `atomos-syscall`'s exception, as §3 says.
 - **R22.2** [A] GObject practice is §6; the gtk-rs macro allow-list is R6.5
   (US-16).
 - **R22.3** [A] No `std::env::set_var` and no `setlocale`: GTK sets the
@@ -1440,19 +1446,29 @@ test laptop, the owner's answer to DQ-8 of 2026-12-18.)*
 - **R22.17** [A] Video and camera frames go through `GtkGraphicsOffload`
   with offload enabled (`GtkVideo`'s default is off) and nothing that
   defeats it (FL-7, ME-7).
-- **R22.18** [A] (DQ-2 answered by Q-521, the one consent, 2026-12-18) Media plays through GStreamer
-  (`GstPlay` or `playbin3`), the sink `gtk4paintablesink` on
-  `memory:DMABuf`, no element touching the frame between its source and
-  the sink -- an element that passes the buffer on as it is, such as the
-  Camera's `atomoscameradmadrm` or a converter left in passthrough, does
-  not touch it (reworded to its substance by the coordinator, 2026-12-22,
-  on the review of block camerapath; it read "linked directly"); no app
-  bundles codecs; `va*dec` first, then avdec or
-  dav1d; never libvpx, openh264 or libde265 for playback; libaom only
-  while no dav1d element ships (ME-5, ME-10).
-- **R22.19** [A] Each app's GStreamer plugin allow-list lives in its
-  sandbox profile; no network source unless the app's purpose is network
-  media (ME-2).
+- **R22.18** [A] (DQ-2 answered by Q-521, the one consent, 2026-12-18;
+  *rewritten 2026-12-26*,
+  [decision 0399](../decisions/0399-atomos-media-one-media-engine-on-ffmpeg-s-codecs.md),
+  the owner's atomos Media in GStreamer's place, D-20261226-2240) Sound
+  and video play through atomos Media: FFmpeg's decoders of atomos's own
+  build in the app's confined worker `atomos-media-host`, never in the
+  app's process. The graphics card first -- VA-API through FFmpeg's
+  hardware acceleration, its frames handed to the compositor as DMA-BUFs
+  -- then FFmpeg's software decoders, AV1 by dav1d through libavcodec.
+  Nothing converts a picture between the decoder and the compositor: a
+  card's frame is handed on as it is, and a software decoder writes into
+  the app's frame pool -- directly where it renders directly, by one copy
+  otherwise -- whose slot reaches the compositor as a `wl_shm` buffer;
+  a camera's DMA-BUF from PipeWire is handed to the compositor as it is. No app bundles codecs; never libvpx, OpenH264, libde265 or
+  libaom for playback (ME-5, ME-10).
+- **R22.19** [A] (*rewritten 2026-12-26*, decision 0399) What a program
+  may decode is the build's component list: atomos's FFmpeg is built
+  with only the listed containers, parsers, decoders and encoders, and no
+  network protocol and no device, so what is not built cannot be reached.
+  Each purpose's profile refuses by name what it does not take, and a
+  format the consent leaves out (decision 0118) is refused at open with
+  its name. The worker reads only the descriptors its app hands it, never
+  a path or the network (ME-2).
 - **R22.20** [A] Apps record royalty-free by default, the Camera's video
   excepted where the project consents (below). In a project that
   takes nothing proprietary (`proprietary: false`, Q-521, decision 0118 --

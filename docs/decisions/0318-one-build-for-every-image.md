@@ -1,15 +1,31 @@
 # 0318 -- One build for every image: each program and library compiled once, the same bytes wherever it is carried
 
-**Date:** 2026-12-23 · **Status:** accepted, the owner's decision by voice
+**Date:** 2026-12-23 · **Status:** amended 2026-12-26 by 0399 (point 7, for
+FFmpeg); accepted, the owner's decision by voice
 (Nick, 2026-12-23 08:52, D-20261223-0852-2); point 1's reading of a crate
 linked into two programs is the coordinator's, put to him in the written
-report; point 7's codec question open with him (Q-650) · **Paragraphs:** §5, §13 · roadmap M15.111 ·
+report; point 7's codec question open with him (Q-650), answered for
+FFmpeg by 0399 · **Paragraphs:** §5, §13 · roadmap M15.111 · **Amended by:**
+[0399](0399-atomos-media-one-media-engine-on-ffmpeg-s-codecs.md) (point 7, for FFmpeg) ·
 **Builds on:** [0301](0301-x86-64-v3-the-processor-baseline.md) (one
 processor level), [0056](0056-the-build-sandbox-a-central-facility.md)
 (recipes), [0264](0264-one-composition-model-for-everything-an-image-ships.md)
 (an artefact is the closure of its roots), the owner's rule of 2026-12-23
 02:37 (D-20261223-0237: nothing atomos brings is compiled at the person's
 place) and of 08:28 (D-20261223-0828: no server or desktop distinction)
+
+> **Amended 2026-12-26** by
+> [decision 0399](0399-atomos-media-one-media-engine-on-ffmpeg-s-codecs.md)
+> (the owner, 2026-12-26 22:40 and 22:50, D-20261226-2240 and -2250:
+> atomos Media in GStreamer's place; Q-650 answered for FFmpeg by the
+> coordinator's derivation, 23:11). Point 7, for FFmpeg: two programs of
+> their own names, each built once for every image that carries it --
+> the royalty-free `libav*` with the worker `atomos-media-host`, in every
+> image with atomos Media, and `libav*_pool` (FFmpeg's `--build-suffix`)
+> with the worker `atomos-media-host-pool`, which adds H.264, HEVC and AAC,
+> only in an image under `proprietary: true`: point 3's way, Q-650's (b).
+> The recipe 01-ffmpegrecipe builds both. Chromium and Mesa stay as
+> point 7 and Q-650 say.
 
 ## Context
 

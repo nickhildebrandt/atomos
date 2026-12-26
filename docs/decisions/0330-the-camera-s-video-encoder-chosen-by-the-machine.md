@@ -1,6 +1,7 @@
 # 0330 -- The Camera's video encoder is chosen by the machine: one table, the graphics processor first
 
-**Date:** 2026-12-23 · **Status:** accepted: the graphics processor first,
+**Date:** 2026-12-23 · **Status:** amended 2026-12-26 by 0399 (the table's
+keys, the sound's encoder, the muxers); accepted: the graphics processor first,
 H.264 with the consent, a free format without it, libvpx as the fallback,
 by the owner's decisions of 2026-12-22 (23:43, D-20261222-2343; 23:46,
 D-20261222-2346); no format setting and no kept camera mode by the
@@ -19,7 +20,32 @@ the settings `video-format` and `camera-modes`),
 specification](../desktop/ports/camera.md) ·
 [decision 0118](0118-one-consent-for-everything-proprietary.md) ·
 [measurement 0164](../measurements/0164-the-camera-s-video-encoder.md) ·
-[measurement 0185](../measurements/0185-the-camera-s-av1-encoder.md)
+[measurement 0185](../measurements/0185-the-camera-s-av1-encoder.md) ·
+**Amended by:** [0399](0399-atomos-media-one-media-engine-on-ffmpeg-s-codecs.md) (the table's keys, the sound's encoder, the muxers)
+
+> **Amended 2026-12-26** by
+> [decision 0399](0399-atomos-media-one-media-engine-on-ffmpeg-s-codecs.md)
+> (the owner, 2026-12-26 22:40 and 22:50, D-20261226-2240 and -2250:
+> atomos Media in GStreamer's place). The owner's order stands -- the card
+> first, H.264 with the consent, a royalty-free format without it, libvpx
+> on the processor as the fallback (D-20261222-2343) -- and the table's
+> order with it. Its keys become libavcodec's encoders, in the confined
+> worker `atomos-media-host`, with the Camera's port onto the engine (the
+> brief uimediahost4, which deletes the GStreamer table in the same
+> block): rows 1 and 2 `h264_vaapi`, 3 and 4 `av1_vaapi`, 5 and 6
+> `vp9_vaapi` -- each low-power row the same encoder with its
+> `low_power` option -- 7 `libvpx-vp9`, 8 `libsvtav1`. Point 2's "the
+> registry has" reads "the worker's build has and the card's driver
+> opens"; H.264's rows and AAC (point 6, FFmpeg's `aac` encoder) exist in
+> the `_pool` build alone, under `proprietary: true`. MP4 is written in
+> fragments by libavformat's MP4 muxer, `WebM` by its `webm` muxer.
+> Point 3's post-processor and turning are libavfilter's in FFmpeg, whose
+> named filters the build gives the converter alone: uimediahost4
+> settles the Camera's turning, and a filter for recording goes to the
+> coordinator first. The section
+> on Q-653 below loses its premise: the royalty-free build decodes VP9
+> and AV1 in every image with atomos Media, so a recording made without
+> the consent plays on the machine that made it.
 
 ## Context
 
