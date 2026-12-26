@@ -22,3 +22,4 @@ hostname	Set hostname: laptop-????????
 identity	Write OS identification: laptop
 timezone	Set timezone: Europe/Berlin
 layers	Place the base and the workload in slices of their own
+sleep	Install the power service: the power profiles and the empty battery's power-off
