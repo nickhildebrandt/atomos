@@ -250,7 +250,9 @@ fn substituted(word: &str) -> String {
 }
 
 /// The bytes the escape after a backslash stands for, the backslash taken,
-/// as systemd's `cunescape_one` decodes it (systemd.syntax(7)): `\a`, `\b`,
+/// as systemd's `cunescape_one` decodes it (systemd.syntax(7)) -- in a
+/// command line's word, and in udev's `e"..."` values, which udev decodes
+/// the same way: `\a`, `\b`,
 /// `\f`, `\n`, `\r`, `\t`, `\v`, `\\`, `\"`, `\'`, `\s` (a blank), `\xHH`,
 /// `\nnn` in octal, `\uHHHH` -- any code but 0, as UTF-8 encodes it,
 /// a surrogate too -- and `\UHHHHHHHH`, a character's code alone.
@@ -259,7 +261,7 @@ fn substituted(word: &str) -> String {
 ///
 /// An escape that is none of these, or that decodes to a NUL byte, a byte
 /// past 255, or for `\U` no character.
-fn unescaped(characters: &mut std::str::Chars<'_>) -> Result<Vec<u8>, Unread> {
+pub fn unescaped(characters: &mut std::str::Chars<'_>) -> Result<Vec<u8>, Unread> {
     let digits = |characters: &mut std::str::Chars<'_>, count: usize, radix: u32| {
         (0..count).try_fold(0_u32, |value, _| {
             characters
