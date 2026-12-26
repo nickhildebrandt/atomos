@@ -29,8 +29,6 @@
 
 use std::path::{Path, PathBuf};
 
-use std::path::Path;
-
 use adw::prelude::*;
 use atomos_activation::{self as activation, Request};
 use atomos_desktop_kit::journal;
