@@ -50,13 +50,18 @@ use atomos_dbus::specified::{
 use atomos_dbus::value::{self, Array, Value};
 use atomos_error::said;
 use atomos_journal::Priority;
+use atomos_journal::message::portal::{
+    PORTAL_FILE_NOT_TRASHED, PORTAL_FILE_TRASHED, PORTAL_MESSAGES_LET_GO,
+    PORTAL_SETTINGS_DATABASE_UNREAD, PORTAL_SETTINGS_DEFAULTS, PORTAL_SETTINGS_NOT_SERVED,
+    PORTAL_TRASH_CALLER_UNKNOWN,
+};
 use atomos_namespace::{ReverseDomainName, Standard};
 
 use crate::call::{self, Call, Method, PATH};
 use crate::dconf::{self, Databases};
 use crate::schemas::{self, Schema};
 use crate::settings::{self, Snapshot};
-use crate::{caller, say, trash};
+use crate::{caller, trash};
 
 /// The portal's name on the bus.
 pub const NAME: ReverseDomainName =
@@ -138,7 +143,7 @@ pub struct Portal {
     /// What was said of the person's settings' files when they were last
     /// read -- a database read as empty, a profile that did not read --:
     /// said again only once it changed.
-    unread: Vec<String>,
+    unread: Vec<Unread>,
 }
 
 impl Portal {
@@ -161,9 +166,9 @@ impl Portal {
         let schemas = match read {
             Ok(schemas) => Some(schemas),
             Err(why) => {
-                say(
-                    journal,
+                journal.say(
                     Priority::Error,
+                    &PORTAL_SETTINGS_NOT_SERVED,
                     format_args!("the Settings portal is not served: {why}"),
                 );
                 None
@@ -247,9 +252,9 @@ impl Portal {
             // notice, so both are asked again.
             let lost = connection.let_go();
             if lost > 0 {
-                say(
-                    journal,
+                journal.say(
                     Priority::Warning,
+                    &PORTAL_MESSAGES_LET_GO,
                     format_args!(
                         "{lost} message(s) were let go while the portal waited for an answer; who holds dconf's name is asked again and the settings read again"
                     ),
@@ -464,9 +469,9 @@ impl Portal {
         ) {
             Ok(caller) => caller.app,
             Err(error) => {
-                say(
-                    journal,
+                journal.say(
                     Priority::Warning,
+                    &PORTAL_TRASH_CALLER_UNKNOWN,
                     format_args!("a file was not trashed: {}", said(&error)),
                 );
                 return Answer::Refusal(ACCESS_DENIED, "the caller could not be told".to_owned());
@@ -474,18 +479,18 @@ impl Portal {
         };
         let result = match trash::trashed(file, &app, &self.places.data) {
             Ok(name) => {
-                say(
-                    journal,
+                journal.say(
                     Priority::Info,
+                    &PORTAL_FILE_TRASHED,
                     format_args!("{app} trashed a file, as {name}"),
                 );
                 1_u32
             }
             Err(error) => {
                 let error = said(&error);
-                say(
-                    journal,
+                journal.say(
                     Priority::Notice,
+                    &PORTAL_FILE_NOT_TRASHED,
                     format_args!("{app} asked to trash a file, and it was not: {error}"),
                 );
                 0
@@ -516,6 +521,10 @@ fn properties(version: u32) -> Value {
     )]))
 }
 
+/// What of the person's settings could not be read: the message it is
+/// said as, and its text.
+type Unread = (&'static atomos_journal::message::Message, String);
+
 /// The person's settings under `places`, as `schemas` give them, read now:
 /// from the schemas' defaults alone where the profile cannot be read, and
 /// without a database that cannot -- each said where it was not when they
@@ -523,31 +532,34 @@ fn properties(version: u32) -> Value {
 fn taken(
     places: &Places,
     schemas: &[Schema],
-    before: &mut Vec<String>,
+    before: &mut Vec<Unread>,
     journal: &mut dyn atomos_journal::Journal,
 ) -> Snapshot {
-    let mut now = Vec::new();
+    let mut now: Vec<Unread> = Vec::new();
     let databases = match places.dconf.profile() {
         Ok(profile) => {
             let (databases, unread) = Databases::read(&profile, &places.dconf);
             for error in &unread {
-                now.push(format!(
-                    "a dconf database is read as empty: {}",
-                    said(error)
+                now.push((
+                    &PORTAL_SETTINGS_DATABASE_UNREAD,
+                    format!("a dconf database is read as empty: {}", said(error)),
                 ));
             }
             databases
         }
         Err(error) => {
-            now.push(format!(
-                "the person's settings are served as the schemas' defaults: {}",
-                said(&error)
+            now.push((
+                &PORTAL_SETTINGS_DEFAULTS,
+                format!(
+                    "the person's settings are served as the schemas' defaults: {}",
+                    said(&error)
+                ),
             ));
             Databases::default()
         }
     };
-    for text in now.iter().filter(|text| !before.contains(text)) {
-        say(journal, Priority::Warning, text);
+    for (message, text) in now.iter().filter(|unread| !before.contains(unread)) {
+        journal.say(Priority::Warning, message, text);
     }
     *before = now;
     let desktops: Vec<&str> = places.desktops.iter().map(String::as_str).collect();
