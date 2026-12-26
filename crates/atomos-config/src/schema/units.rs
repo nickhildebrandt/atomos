@@ -20,6 +20,8 @@ use std::str::FromStr;
 
 use serde::de::{self, Deserialize, Deserializer, Visitor};
 
+use crate::schema::registry::{Shape, Shaped, Value};
+
 /// Text that is not a value of the kind asked for: what was expected, as the
 /// kind's `EXPECTED` says it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
@@ -141,6 +143,10 @@ pub struct Size {
     written: String,
 }
 
+impl Shaped for Size {
+    const SHAPE: Shape = Shape::Value(Value::Size);
+}
+
 impl Size {
     /// What a size is, for a message that says what was expected.
     pub const EXPECTED: &'static str =
@@ -212,6 +218,10 @@ pub struct Share {
     percent: u8,
 }
 
+impl Shaped for Share {
+    const SHAPE: Shape = Shape::Value(Value::Share);
+}
+
 impl Share {
     /// What a share is.
     pub const EXPECTED: &'static str = "a share: a whole number from 1 to 100 and % -- 25%, 50%";
@@ -264,6 +274,10 @@ impl<'de> Deserialize<'de> for Share {
 pub struct Duration {
     milliseconds: u64,
     written: String,
+}
+
+impl Shaped for Duration {
+    const SHAPE: Shape = Shape::Value(Value::Duration);
 }
 
 impl Duration {
@@ -351,6 +365,10 @@ pub struct Distance {
     written: String,
 }
 
+impl Shaped for Distance {
+    const SHAPE: Shape = Shape::Value(Value::Distance);
+}
+
 impl Distance {
     /// What a distance is.
     pub const EXPECTED: &'static str = "a distance: a whole number and m or km -- 100m, 2km";
@@ -399,6 +417,10 @@ pub enum Limit {
     Unlimited,
     /// At most this long.
     Within(Duration),
+}
+
+impl Shaped for Limit {
+    const SHAPE: Shape = Shape::Value(Value::Limit);
 }
 
 impl Limit {
@@ -489,6 +511,10 @@ pub struct Rate {
     counted: Counted,
     per: Per,
     written: String,
+}
+
+impl Shaped for Rate {
+    const SHAPE: Shape = Shape::Value(Value::Rate);
 }
 
 impl Rate {
@@ -658,6 +684,10 @@ impl<'de> Deserialize<'de> for TimeOfDay {
 /// space, a quote or a `|` in an argument is that character and nothing else.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Program(Vec<String>);
+
+impl Shaped for Program {
+    const SHAPE: Shape = Shape::Value(Value::Program);
+}
 
 impl Program {
     /// What a program is.
@@ -870,8 +900,8 @@ mod tests {
     use std::num::NonZeroU64;
 
     use super::{
-        Counted, Distance, Duration, Limit, MAIL, Malformed, NAME, NETWORK_NAME, Per, Rate, Share,
-        Size, Speed, TimeOfDay, is_mail, is_name,
+        Counted, Distance, Duration, Limit, MAIL, Malformed, NAME, NETWORK_NAME, Per, Program,
+        Rate, Share, Size, Speed, TimeOfDay, is_mail, is_name,
     };
 
     #[test]
@@ -984,6 +1014,50 @@ mod tests {
     fn text_that_is_no_value_of_its_kind_says_what_the_kind_is() {
         let error = "8G".parse::<Size>().expect_err("no size");
         assert_eq!(error.to_string(), format!("expected {}", Size::EXPECTED));
+    }
+
+    /// Verifies: S-VALUE-1. Technique: partition. Oracle: specification.
+    ///
+    /// A value of a unit's kind written as a bare number, negative or not,
+    /// is refused saying what the kind is and that the number has no unit;
+    /// a program written as a mapping, neither a list nor text, is refused
+    /// saying what a program is.
+    #[test]
+    fn a_number_without_its_unit_and_a_program_of_another_shape_say_what_is_expected() {
+        for written in ["-5", "5"] {
+            let error = atomos_yaml::read::<Size>(written).expect_err("no size");
+            let said = error.to_string();
+            assert!(said.contains(Size::EXPECTED), "{said}");
+            assert!(said.contains("a number without its unit"), "{said}");
+        }
+        let error =
+            atomos_yaml::read::<Program>("program: /usr/bin/true\n").expect_err("no program");
+        let said = error.to_string();
+        assert!(said.contains(Program::EXPECTED), "{said}");
+    }
+
+    /// Verifies: S-VALUE-1. Technique: partition. Oracle: specification.
+    ///
+    /// A duration, a limit, a speed and a time of day written in a file are
+    /// read as the values their text names, and a limit and a speed are
+    /// written back as the file wrote them.
+    #[test]
+    fn a_duration_a_limit_a_speed_and_a_time_of_day_are_read_from_a_file() {
+        let duration: Duration = atomos_yaml::read("90s").expect("a duration");
+        assert_eq!(duration.as_std().as_secs(), 90);
+        for (written, limit) in [
+            ("unlimited", Limit::Unlimited),
+            ("5min", Limit::Within("5min".parse().expect("a duration"))),
+        ] {
+            let read: Limit = atomos_yaml::read(written).expect(written);
+            assert_eq!(read, limit);
+            assert_eq!(read.to_string(), written);
+        }
+        let speed: Speed = atomos_yaml::read("100Mbit/s").expect("a speed");
+        assert_eq!(speed.bits_per_second(), 100_000_000);
+        assert_eq!(speed.to_string(), "100Mbit/s");
+        let time: TimeOfDay = atomos_yaml::read("03:30").expect("a time of day");
+        assert_eq!((time.hour(), time.minute()), (3, 30));
     }
 
     #[test]

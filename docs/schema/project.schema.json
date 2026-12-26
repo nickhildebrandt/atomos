@@ -1,0 +1,2911 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "atomos: the project file",
+  "allOf": [
+    {
+      "$ref": "#/definitions/Project"
+    }
+  ],
+  "definitions": {
+    "Acknowledged": {
+      "type": "object",
+      "description": "An administrator's acknowledgement of one use.",
+      "properties": {
+        "by": {
+          "description": "The administrator: one the list admits independently of the use -- whose admission leads back neither through the one it admitted nor through another use nobody independent acknowledged (`dependent`).",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "record",
+          "x-atomos-absent": "Refused: written by atomos's admin commands and signed; never by hand"
+        },
+        "because": {
+          "description": "Why the use is right: a sentence on one line, required.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "record",
+          "x-atomos-absent": "Refused: written by atomos's admin commands and signed; never by hand"
+        },
+        "signature": {
+          "description": "Their signature over the use and `because`, armoured as `ssh-keygen -Y sign -n atomos-recovery-acknowledgement` writes it.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "record",
+          "x-atomos-absent": "Refused: written by atomos's admin commands and signed; never by hand"
+        }
+      },
+      "required": [
+        "by",
+        "because",
+        "signature"
+      ],
+      "additionalProperties": false
+    },
+    "Acknowledgement": {
+      "type": "object",
+      "description": "One finding acknowledged.",
+      "properties": {
+        "warning": {
+          "description": "The finding's identifier, as its page is named.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "identity",
+          "x-atomos-absent": "Refused: the warning acknowledged; an acknowledgement of nothing says nothing"
+        },
+        "subject": {
+          "description": "Which of the entry's findings it answers -- the pool, the network, the account its entry names as its subject: required where the entry has one, refused where it has none.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none, where its warning is raised once at most, and refused there; refused where its warning is raised once for each pool, network, account, administrator, limit or thing the internet reaches: which of its findings the acknowledgement answers, as the warning's page names it (decision 0154)"
+        },
+        "digest": {
+          "description": "The digest of the facts it was given for, as the refusal of the finding says it to copy: where written, it answers those facts alone, and lapses the day they change.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "required of every finding of the configuration, as the refusal of the finding says it to copy: it answers the facts of that digest alone; without it the acknowledgement answers nothing, and the refusal names the digest. A finding of the hardware takes none"
+        },
+        "because": {
+          "description": "Why the configuration is right anyway: a sentence, required.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "Refused: why the machine is right anyway; an acknowledgement without a reason is a dismissal"
+        },
+        "expires": {
+          "description": "The last day it answers, `YYYY-MM-DD`, where it is given for a while: from the day after, the finding holds again.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: the acknowledgement answers until it is taken out; written, until that day, YYYY-MM-DD"
+        }
+      },
+      "required": [
+        "warning",
+        "because"
+      ],
+      "additionalProperties": false
+    },
+    "Administrator": {
+      "type": "object",
+      "description": "One administrator, as the project file lists them.",
+      "properties": {
+        "name": {
+          "description": "Their name in the project.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "record",
+          "x-atomos-absent": "Refused: written by atomos's admin commands and signed; never by hand"
+        },
+        "mail": {
+          "description": "Their mail address: where they are told what needs them.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "record",
+          "x-atomos-absent": "Refused: written by atomos's admin commands and signed by the admission; never by hand"
+        },
+        "external": {
+          "description": "Whether they are none of the organisation's staff: a contractor, a service provider. Acknowledged by the project where it is so.",
+          "type": "boolean",
+          "x-atomos-value": "boolean",
+          "x-atomos-kind": "record",
+          "x-atomos-absent": "false: staff, a person of the organisation's own; written by atomos's admin commands and signed by the admission"
+        },
+        "key": {
+          "description": "Their public key, as OpenSSH writes it: `ssh-ed25519 <base64>`.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "record",
+          "x-atomos-absent": "Refused: written by atomos's admin commands and signed; never by hand"
+        },
+        "created": {
+          "description": "The day the key was made, `YYYY-MM-DD`.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "record",
+          "x-atomos-absent": "Refused: written by atomos's admin commands and signed; never by hand"
+        },
+        "expires": {
+          "description": "The day it expires: it signs until the day before.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "record",
+          "x-atomos-absent": "Refused: written by atomos's admin commands and signed; never by hand"
+        },
+        "rights": {
+          "description": "The rights of the fixed catalogue they hold, each where it is held (decision 0096): granted by their admission, and none before it.",
+          "type": "array",
+          "items": {
+            "allOf": [
+              {
+                "$ref": "#/definitions/Granted"
+              }
+            ]
+          },
+          "x-atomos-kind": "record",
+          "x-atomos-absent": "none, for a person who asked and is not admitted yet; Refused for an administrator: written by atomos's admin commands and signed by the admission"
+        },
+        "admitted": {
+          "description": "Who admitted them to those rights, and their signature over this entry -- over the first of `renewed`, where the key was renewed since.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Admission"
+            }
+          ],
+          "x-atomos-kind": "record",
+          "x-atomos-absent": "none: the first administrator admits itself"
+        },
+        "renewed": {
+          "description": "The keys before this one, oldest first, each with its signature renewing it to the next.",
+          "type": "array",
+          "items": {
+            "allOf": [
+              {
+                "$ref": "#/definitions/Renewal"
+              }
+            ]
+          },
+          "x-atomos-kind": "record",
+          "x-atomos-absent": "none: never renewed"
+        }
+      },
+      "required": [
+        "name",
+        "mail",
+        "key",
+        "created",
+        "expires"
+      ],
+      "additionalProperties": false
+    },
+    "Admission": {
+      "type": "object",
+      "description": "An administrator's admission of another: who, and their signature.",
+      "properties": {
+        "by": {
+          "description": "The administrator who admitted them.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "record",
+          "x-atomos-absent": "Refused: written by atomos's admin commands and signed; never by hand"
+        },
+        "signature": {
+          "description": "Their signature over the entry, armoured as `ssh-keygen -Y sign` writes it.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "record",
+          "x-atomos-absent": "Refused: written by atomos's admin commands and signed; never by hand"
+        }
+      },
+      "required": [
+        "by",
+        "signature"
+      ],
+      "additionalProperties": false
+    },
+    "Allowance": {
+      "type": "object",
+      "description": "A name the threat feeds never block, for whom, and why: a machine's, for the networks it serves, and the project's, on every machine of it, for the project's networks.",
+      "properties": {
+        "name": {
+          "description": "The name, which lets every name below it through too.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "identity",
+          "x-atomos-absent": "Refused: the name let through, with every name below it, on every machine the block is written for"
+        },
+        "because": {
+          "description": "Why it is safe: a sentence, required, as an acknowledgement's is.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "Refused: why the name is safe; a name a security list blocks is let through only for a reason somebody can read later"
+        },
+        "networks": {
+          "description": "The networks whose clients it is let through for. Absent, every client's.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "x-atomos-value": "text"
+          },
+          "x-atomos-kind": "narrowing",
+          "x-atomos-absent": "every network the machine serves; in the project's block, every client of every machine"
+        },
+        "client_groups": {
+          "description": "A scope of named clients inside a network: removed, and refused where written (`ClientGroups`).",
+          "not": {},
+          "x-atomos-kind": "removed",
+          "x-atomos-absent": "none: refused wherever it is written -- atomos manages networks alone, and a device's network comes from its 802.1X certificate or its port (the owner's decision of 2026-12-16)"
+        }
+      },
+      "required": [
+        "name",
+        "because"
+      ],
+      "additionalProperties": false
+    },
+    "Brake": {
+      "type": "object",
+      "description": "The block: one administrator's limits, a field for each class of the catalogue (`atomos_brake::class::Class::ALL`) by its word, and the project's under `project` (`Together`).",
+      "properties": {
+        "administrator_grants": {
+          "description": "Administrators added, given another key or more days, or the recovery key replaced.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "x-atomos-value": "rate"
+          },
+          "x-atomos-kind": "standard",
+          "x-atomos-absent": "`[3/h, 5/d]`; a window written alone keeps the other's default, an hour's held to a day written below it"
+        },
+        "administrator_removals": {
+          "description": "Administrators taken away, or their days cut.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "x-atomos-value": "rate"
+          },
+          "x-atomos-kind": "standard",
+          "x-atomos-absent": "`[5/h, 10/d]`; a window written alone keeps the other's default, an hour's held to a day written below it"
+        },
+        "publications": {
+          "description": "Versions published for machines.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "x-atomos-value": "rate"
+          },
+          "x-atomos-kind": "standard",
+          "x-atomos-absent": "`[5/h, 20/d]`; a window written alone keeps the other's default, an hour's held to a day written below it"
+        },
+        "device_admissions": {
+          "description": "Devices admitted to the project.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "x-atomos-value": "rate"
+          },
+          "x-atomos-kind": "standard",
+          "x-atomos-absent": "`[50/h, 100/d]`; a window written alone keeps the other's default, an hour's held to a day written below it"
+        },
+        "device_locks": {
+          "description": "Devices locked out of the project.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "x-atomos-value": "rate"
+          },
+          "x-atomos-kind": "standard",
+          "x-atomos-absent": "`[50/h, 100/d]`; a window written alone keeps the other's default, an hour's held to a day written below it"
+        },
+        "certificate_revocations": {
+          "description": "Certificates revoked.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "x-atomos-value": "rate"
+          },
+          "x-atomos-kind": "standard",
+          "x-atomos-absent": "`[20/h, 50/d]`; a window written alone keeps the other's default, an hour's held to a day written below it"
+        },
+        "shell_access": {
+          "description": "Shells opened on machines.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "x-atomos-value": "rate"
+          },
+          "x-atomos-kind": "standard",
+          "x-atomos-absent": "`[20/h, 50/d]`; a window written alone keeps the other's default, an hour's held to a day written below it"
+        },
+        "secret_reads": {
+          "description": "Secrets read.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "x-atomos-value": "rate"
+          },
+          "x-atomos-kind": "standard",
+          "x-atomos-absent": "`[50/h, 200/d]`; a window written alone keeps the other's default, an hour's held to a day written below it"
+        },
+        "secret_changes": {
+          "description": "Secrets changed.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "x-atomos-value": "rate"
+          },
+          "x-atomos-kind": "standard",
+          "x-atomos-absent": "`[20/h, 50/d]`; a window written alone keeps the other's default, an hour's held to a day written below it"
+        },
+        "deletions": {
+          "description": "Data deleted.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "x-atomos-value": "rate"
+          },
+          "x-atomos-kind": "standard",
+          "x-atomos-absent": "`[10/h, 20/d]`; a window written alone keeps the other's default, an hour's held to a day written below it"
+        },
+        "backup_reductions": {
+          "description": "Backups deleted, retention cut, a backup target taken away, or a deletion lock lifted.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "x-atomos-value": "rate"
+          },
+          "x-atomos-kind": "standard",
+          "x-atomos-absent": "`[2/h, 3/d]`; a window written alone keeps the other's default, an hour's held to a day written below it"
+        },
+        "weakenings": {
+          "description": "Settings weakened.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "x-atomos-value": "rate"
+          },
+          "x-atomos-kind": "standard",
+          "x-atomos-absent": "`[5/h, 10/d]`; a window written alone keeps the other's default, an hour's held to a day written below it"
+        },
+        "identity_changes": {
+          "description": "Persons' identities changed.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "x-atomos-value": "rate"
+          },
+          "x-atomos-kind": "standard",
+          "x-atomos-absent": "`[50/h, 100/d]`; a window written alone keeps the other's default, an hour's held to a day written below it"
+        },
+        "containment": {
+          "description": "Machines contained.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "x-atomos-value": "rate"
+          },
+          "x-atomos-kind": "standard",
+          "x-atomos-absent": "`[5/h, 10/d]`; a window written alone keeps the other's default, an hour's held to a day written below it"
+        },
+        "project": {
+          "description": "Every administrator's acts together, a field for each class as above.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Together"
+            }
+          ],
+          "x-atomos-kind": "part",
+          "x-atomos-absent": "its defaults: every administrator together may make twice what one administrator may"
+        }
+      },
+      "additionalProperties": false
+    },
+    "Bucket": {
+      "type": "object",
+      "description": "A bucket of object storage, reached over the S3 API.",
+      "properties": {
+        "name": {
+          "description": "Its name in the S3 API, by which a workload refers to it, and which no other database, key-value store, bucket or volume of the project has.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "identity",
+          "x-atomos-absent": "Refused: the bucket's name, and its name in the S3 API; one namespace with the databases, key-value stores and volumes"
+        },
+        "backed_up": {
+          "description": "Whether it is backed up; `false`, for content that can be fetched or rebuilt, leaves it out, which the build warns of.",
+          "type": "boolean",
+          "x-atomos-value": "boolean",
+          "x-atomos-kind": "standard",
+          "x-atomos-absent": "backed up, the standard; written only `false`, for content its workload fetches or rebuilds -- the warning `not-backed-up`; `true`, the standard written, is turned away"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "Cache": {
+      "type": "object",
+      "description": "How much of the build machine's cache what the project's own builds alone use may take (decision 0091).",
+      "properties": {
+        "size": {
+          "description": "How much what the project's roots alone reach may take: `80GiB`.",
+          "type": "string",
+          "x-atomos-value": "size",
+          "x-atomos-kind": "narrowing",
+          "x-atomos-absent": "none: reachability alone decides what the build machine's cache keeps -- what an image, a project or a record still uses, and nothing else. A size bounds what this project's roots alone reach, never what another project uses as well"
+        }
+      },
+      "additionalProperties": false
+    },
+    "Connections": {
+      "type": "object",
+      "description": "What each client of a network may have forwarded instead of what every client may (Q-156's successor, roadmap M5.64): connections at once, new ones a second, or both, each raised or lowered from the image's own.",
+      "properties": {
+        "concurrent": {
+          "description": "Forwarded connections each client may have at once.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295,
+          "x-atomos-value": "count",
+          "x-atomos-kind": "standard",
+          "x-atomos-absent": "8192, a sixteenth of the connection table"
+        },
+        "new": {
+          "description": "New forwarded connections each client may start, a rate a second; four times as many at once.",
+          "type": "string",
+          "x-atomos-value": "rate",
+          "x-atomos-kind": "standard",
+          "x-atomos-absent": "256/s, four seconds' worth at once"
+        }
+      },
+      "additionalProperties": false
+    },
+    "Database": {
+      "type": "object",
+      "description": "A database of a cluster.",
+      "properties": {
+        "name": {
+          "description": "Its name, by which a workload refers to it, and which no other database, key-value store, bucket or volume of the project has.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "identity",
+          "x-atomos-absent": "Refused: the database's name, which a workload's `database` names; one namespace with the key-value stores, buckets and volumes"
+        },
+        "extensions": {
+          "description": "The PostgreSQL extensions created in it, by their names, each one atomos has reviewed.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "x-atomos-value": "text"
+          },
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: no extension created"
+        },
+        "connection_limit": {
+          "description": "How many of the cluster's connections it may hold at once, where the cluster holds several databases.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295,
+          "x-atomos-value": "count",
+          "x-atomos-kind": "choice",
+          "x-atomos-absent": "choice-not-written: on each database of a cluster of several, its share of the cluster's connections; refused written on a cluster's one database, whose limit follows (DAS-106)"
+        },
+        "reachable_from": {
+          "description": "The networks from which a system outside the cluster may reach it.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "x-atomos-value": "text"
+          },
+          "x-atomos-kind": "opening",
+          "x-atomos-absent": "only the workloads that refer to it"
+        },
+        "password_authentication": {
+          "description": "A password method for an outside system that cannot present a certificate, which the build warns of.",
+          "type": "string",
+          "enum": [
+            "scram-sha-256"
+          ],
+          "x-atomos-words": {
+            "scram-sha-256": "PostgreSQL's SCRAM with SHA-256, inside TLS (RFC 7677)."
+          },
+          "x-atomos-value": "word",
+          "x-atomos-kind": "standard",
+          "x-atomos-absent": "a certificate alone, the standard; written `scram-sha-256` for an outside system that cannot present one, beside the networks it reaches from -- the warning `database-password` -- and turned away where a workload refers to the database"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "DatabaseCluster": {
+      "type": "object",
+      "description": "A PostgreSQL database cluster with its databases, which only this entry creates.",
+      "properties": {
+        "name": {
+          "description": "Its name, which its endpoints and objects carry.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "identity",
+          "x-atomos-absent": "Refused: the cluster's name, which its endpoints and objects carry"
+        },
+        "machines": {
+          "description": "The machines it runs an instance on, one each, where several machines may hold the workloads' data.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "x-atomos-value": "text"
+          },
+          "x-atomos-kind": "choice",
+          "x-atomos-absent": "choice-not-written: where several single machines that provide no network may hold workloads' data, the machines with an instance each; refused written where one may, which holds them all, and naming a machine that provides a network (F11)"
+        },
+        "memory": {
+          "description": "The memory of one instance, from which its settings and how many connections it takes follow.",
+          "type": "string",
+          "x-atomos-value": "size",
+          "x-atomos-kind": "choice",
+          "x-atomos-absent": "choice-not-written: on every cluster, one instance's memory, from which its settings follow; 1GiB is recommended",
+          "x-atomos-recommended": "1GiB"
+        },
+        "databases": {
+          "description": "Its databases, one at least.",
+          "type": "array",
+          "items": {
+            "allOf": [
+              {
+                "$ref": "#/definitions/Database"
+              }
+            ]
+          },
+          "x-atomos-kind": "list",
+          "x-atomos-absent": "Refused: a cluster holds one database at least, and one of none is nothing to run"
+        },
+        "postgresql": {
+          "description": "The PostgreSQL major version: refused, as atomos releases the newest it has tested.",
+          "not": {},
+          "x-atomos-kind": "removed",
+          "x-atomos-absent": "none: refused wherever it is written -- atomos releases the newest stable PostgreSQL major, and a new one reaches a cluster only with an atomos release that tested it (the owner's decision of 2026-12-22, 21:39)"
+        }
+      },
+      "required": [
+        "name",
+        "databases"
+      ],
+      "additionalProperties": false
+    },
+    "Entry": {
+      "type": "object",
+      "description": "A machine of the project.",
+      "properties": {
+        "name": {
+          "description": "Its name: the host name of a single machine, a class's name.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "identity",
+          "x-atomos-absent": "Refused: the machine's name, its host name and its file's"
+        },
+        "file": {
+          "description": "Its file, `<name>.atomos.yaml` unless written.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "`<name>.atomos.yaml`, the file named after the machine"
+        },
+        "site": {
+          "description": "Its site; derived where the project has one.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "the project's one site; refused where it has several"
+        },
+        "room": {
+          "description": "The room of its site it is in, where the site has rooms (decision 0201).",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: the machine is in no particular room of its site, its failure domain the site's; refused where its site has no room of the name (decision 0201)"
+        },
+        "power_feeds": {
+          "description": "How many independent power feeds supply this machine, each through a power supply of its own, where that differs from its room or site.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 255,
+          "x-atomos-value": "count",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "its place's: its room's `power_feeds`, or its site's where it names no room, written or assumed"
+        },
+        "instances": {
+          "description": "One, many or a pair -- no default (round 15, 1.5).",
+          "type": "string",
+          "enum": [
+            "one",
+            "many",
+            "pair"
+          ],
+          "x-atomos-words": {
+            "one": "One machine, with an identity in the project.",
+            "many": "A class: any number, told apart by the installer.",
+            "pair": "A router pair (Q-378, decision 0128): two machines, `<name>-a` and `<name>-b`, built from one file, that provide its networks together."
+          },
+          "x-atomos-value": "word",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "Refused: `one`, `many` or `pair` -- a router pair, two machines `<name>-a` and `<name>-b` from one file (Q-378, decision 0128), read and assembled but refused where it would be built until roadmap M21.11; a member's name may be no other machine's or network's, the pair provides only networks with a `range`, and its virtual address lies outside the `dhcp` run and is no other machine's: a wrong guess silently clones one identity or renames a server (D4)"
+        }
+      },
+      "required": [
+        "name",
+        "instances"
+      ],
+      "additionalProperties": false
+    },
+    "Granted": {
+      "type": "object",
+      "description": "One right granted to an administrator, and where it is held: on every machine of the project, on the machines named, or at the sites named.",
+      "properties": {
+        "right": {
+          "description": "The right, a word of the catalogue: `full`, `rollout`, `enrol`, `diagnostics` or `lock`.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "record",
+          "x-atomos-absent": "Refused: written by atomos's admin commands and signed; never by hand"
+        },
+        "machines": {
+          "description": "The machines it is held on, by their names in the project.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "x-atomos-value": "text"
+          },
+          "x-atomos-kind": "record",
+          "x-atomos-absent": "every machine of the project, where `sites` is not written either"
+        },
+        "sites": {
+          "description": "The sites at whose machines it is held.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "x-atomos-value": "text"
+          },
+          "x-atomos-kind": "record",
+          "x-atomos-absent": "every machine of the project, where `machines` is not written either"
+        }
+      },
+      "required": [
+        "right"
+      ],
+      "additionalProperties": false
+    },
+    "HostKey": {
+      "type": "object",
+      "description": "A single machine's SSH host key, as the project records it.",
+      "properties": {
+        "machine": {
+          "description": "The machine whose key it is: a single machine of the project, or a member of a router pair by its own name.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "Refused: the single machine, or the pair's member, whose key it is"
+        },
+        "key": {
+          "description": "Its public half, as OpenSSH writes it: `ssh-ed25519 <base64>`.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "Refused: the machine's Ed25519 host key, as the machine made it; `atomos ssh admit` writes it, vouched for by its fingerprint on the machine's console (decision 0268)"
+        }
+      },
+      "required": [
+        "machine",
+        "key"
+      ],
+      "additionalProperties": false
+    },
+    "KeyValueStore": {
+      "type": "object",
+      "description": "A Valkey key-value store, used as a cache or a queue.",
+      "properties": {
+        "name": {
+          "description": "Its name, by which a workload refers to it, and which no other database, key-value store, bucket or volume of the project has.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "identity",
+          "x-atomos-absent": "Refused: the store's name, which a workload's `key_value_stores` names; one namespace with the databases, buckets and volumes"
+        },
+        "memory": {
+          "description": "The most memory it holds its keys in, Valkey's `maxmemory`.",
+          "type": "string",
+          "x-atomos-value": "size",
+          "x-atomos-kind": "choice",
+          "x-atomos-absent": "choice-not-written: on every store, its maxmemory; 256MiB is recommended",
+          "x-atomos-recommended": "256MiB"
+        },
+        "evicting": {
+          "description": "Whether it drops the least recently used key when it is full, as a cache does, rather than keep every key.",
+          "type": "boolean",
+          "x-atomos-value": "boolean",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "Refused: whether it evicts the least recently used key when full -- a cache -- or keeps every key and persists -- a queue; only what it is for says"
+        },
+        "machines": {
+          "description": "The one machine whose pool keeps what it persists, where it keeps every key and several machines may hold the workloads' data.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "x-atomos-value": "text"
+          },
+          "x-atomos-kind": "choice",
+          "x-atomos-absent": "choice-not-written: on a store that does not evict, where several single machines that provide no network may hold workloads' data, the one whose pool holds it; refused on one that evicts, where one machine may, and naming a machine that provides a network (F11)"
+        },
+        "backed_up": {
+          "description": "Whether what it persists is backed up; `false` leaves it out, which the build warns of.",
+          "type": "boolean",
+          "x-atomos-value": "boolean",
+          "x-atomos-kind": "standard",
+          "x-atomos-absent": "backed up, the standard, where the store does not evict; written only `false` -- the warning `not-backed-up` -- and turned away on a store that evicts, which keeps nothing; `true`, the standard written, is turned away"
+        }
+      },
+      "required": [
+        "name",
+        "evicting"
+      ],
+      "additionalProperties": false
+    },
+    "Link": {
+      "type": "object",
+      "description": "One link, as the project declares it.",
+      "properties": {
+        "name": {
+          "description": "Its name: the tunnel's interface on both ends, and what the claims name it by.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "identity",
+          "x-atomos-absent": "Refused: the link's own name, its interface's"
+        },
+        "between": {
+          "description": "The two machines it joins.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "x-atomos-value": "text"
+          },
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "Refused: the two machines it joins"
+        },
+        "port": {
+          "description": "The UDP port both ends answer on; `WireGuard`'s own unless written.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535,
+          "x-atomos-value": "count",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "51820, `WireGuard`'s own: the UDP port a router in front of the end forwards"
+        }
+      },
+      "required": [
+        "name",
+        "between"
+      ],
+      "additionalProperties": false
+    },
+    "Location": {
+      "type": "object",
+      "description": "The project's `location` block.",
+      "properties": {
+        "lookup": {
+          "description": "Whom positions are looked up with. A choice: unwritten, refused with the others where a machine has a desktop session.",
+          "type": "string",
+          "enum": [
+            "beacondb",
+            "google",
+            "none"
+          ],
+          "x-atomos-words": {
+            "beacondb": "beaconDB: free, with no key; one operator's service. Recommended.",
+            "google": "Google's Geolocation API, with the project's own key.",
+            "none": "Nobody: a desktop knows no position, and tells every application that asks that none is available."
+          },
+          "x-atomos-value": "word",
+          "x-atomos-kind": "choice",
+          "x-atomos-absent": "choice-not-written: where a machine of the project has a desktop session, whom it asks the position of the access points around it and of its public address; `beacondb` is recommended, `google` is `location-on-google-maps-only`",
+          "x-atomos-recommended": "beacondb"
+        },
+        "key": {
+          "description": "The key a service that needs one is asked with: a vault entry. Required beside `google`, refused beside the others.",
+          "type": "string",
+          "x-atomos-value": "secret",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none, beside `beacondb` or `none`, where it is refused; refused where not written beside `google`, which is asked with the project's own key"
+        }
+      },
+      "additionalProperties": false
+    },
+    "Migrations": {
+      "type": "object",
+      "description": "How a workload changes its database's tables when a new version comes.",
+      "properties": {
+        "command": {
+          "description": "A program of the image that changes the tables, run once before the new version starts.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "x-atomos-value": "program",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none, where `at_start` is written; beside `database` otherwise refused absent: the program of the image that migrates its schema, a fact only the image's maker knows (the platform-services research, §4.3)"
+        },
+        "at_start": {
+          "description": "That the application changes the tables itself whenever it starts, which the build warns of.",
+          "type": "boolean",
+          "x-atomos-value": "boolean",
+          "x-atomos-kind": "standard",
+          "x-atomos-absent": "the migrator's command, the standard; written `true` where the application migrates itself when it starts -- the warning `database-migrates-at-start`; `false`, which does nothing, is turned away"
+        }
+      },
+      "additionalProperties": false
+    },
+    "Passwords": {
+      "type": "object",
+      "description": "The project's one password policy, for every password a person of the project chooses (decision 0270).",
+      "properties": {
+        "minimum_length": {
+          "description": "The fewest characters a person's password may have: 15 where it is not written.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535,
+          "x-atomos-value": "count",
+          "x-atomos-kind": "standard",
+          "x-atomos-absent": "Refused: the block's one field: `passwords` is written only to depart from the standard's fifteen, from 8 to 64, and below fifteen it is `passwords-below-standard`, right only where every login asks a second factor; fifteen written is turned away"
+        }
+      },
+      "required": [
+        "minimum_length"
+      ],
+      "additionalProperties": false
+    },
+    "Peer": {
+      "type": "object",
+      "description": "One device that may join.",
+      "properties": {
+        "name": {
+          "description": "What it is called, in the files the build writes for it and in what the machine says about it.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "identity",
+          "x-atomos-absent": "Refused: the device's name, which the files made for it carry"
+        },
+        "address": {
+          "description": "Its address on the network: the one it sends from, and the one the network's rules know it by.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "Refused: the device's address in the tunnel"
+        },
+        "key": {
+          "description": "Its key: the public half, as `wg pubkey` prints it, or `generate`.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "Refused: its public key, or `generate`: which of the two is the operator's to say"
+        },
+        "tunnel": {
+          "description": "What it sends through the tunnel: the network alone, unless written (Q-158, Q-197).",
+          "type": "string",
+          "enum": [
+            "split",
+            "full"
+          ],
+          "x-atomos-words": {
+            "split": "The network it joins, and nothing else.",
+            "full": "Everything, the machine its way out (Q-197)."
+          },
+          "x-atomos-value": "word",
+          "x-atomos-kind": "choice",
+          "x-atomos-absent": "choice-not-written: on every peer; split is recommended",
+          "x-atomos-recommended": "split"
+        }
+      },
+      "required": [
+        "name",
+        "address",
+        "key"
+      ],
+      "additionalProperties": false
+    },
+    "Position": {
+      "type": "object",
+      "description": "Where a site or a room is: a latitude and a longitude in degrees on WGS 84, as a map shows them, and the radius its machines are within -- the project's data for managing its machines, never a source of the position an application is given (decision 0201, amended 2026-12-22).",
+      "properties": {
+        "latitude": {
+          "description": "Degrees north, -90 to 90.",
+          "type": "number",
+          "x-atomos-value": "degrees",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "Refused: where the site or the room is, degrees north on WGS 84; atomos cannot know it"
+        },
+        "longitude": {
+          "description": "Degrees east, -180 to 180.",
+          "type": "number",
+          "x-atomos-value": "degrees",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "Refused: where the site or the room is, degrees east on WGS 84; atomos cannot know it"
+        },
+        "radius": {
+          "description": "How far from that point its machines may be.",
+          "type": "string",
+          "x-atomos-value": "distance",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "Refused: how far from the point the site's or the room's machines are; a position without it would claim a certainty nobody has"
+        }
+      },
+      "required": [
+        "latitude",
+        "longitude",
+        "radius"
+      ],
+      "additionalProperties": false
+    },
+    "Project": {
+      "type": "object",
+      "description": "The project file.",
+      "properties": {
+        "name": {
+          "description": "The project's name.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "identity",
+          "x-atomos-absent": "Refused: what the file builds; nothing names it otherwise"
+        },
+        "description": {
+          "description": "For a human reader.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none"
+        },
+        "variables": {
+          "description": "Values looked up before the file is read, for each `${name}` in this file and in every machine's file of the project.",
+          "type": "array",
+          "items": {
+            "allOf": [
+              {
+                "$ref": "#/definitions/Variable"
+              }
+            ]
+          },
+          "x-atomos-kind": "list",
+          "x-atomos-absent": "none"
+        },
+        "domain": {
+          "description": "The one name the instance answers to, inside and out.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none"
+        },
+        "sites": {
+          "description": "The places the machines are, each with its timezone: a choice, one site at least (Q-518) -- a cloud project's says `UTC`.",
+          "type": "array",
+          "items": {
+            "allOf": [
+              {
+                "$ref": "#/definitions/Site"
+              }
+            ]
+          },
+          "x-atomos-kind": "list",
+          "x-atomos-absent": "choice-not-written: a project writes its sites, each its clock"
+        },
+        "networks": {
+          "description": "Every network, once.",
+          "type": "array",
+          "items": {
+            "allOf": [
+              {
+                "$ref": "#/definitions/ProjectNetwork"
+              }
+            ]
+          },
+          "x-atomos-kind": "list",
+          "x-atomos-absent": "none, and no network at all"
+        },
+        "machines": {
+          "description": "Every machine: its name, file, site and how many there are.",
+          "type": "array",
+          "items": {
+            "allOf": [
+              {
+                "$ref": "#/definitions/Entry"
+              }
+            ]
+          },
+          "x-atomos-kind": "list",
+          "x-atomos-absent": "Refused: a project of no machine builds nothing"
+        },
+        "plane": {
+          "description": "The machine the project's atomos Management Plane runs on, whole: a single machine of `machines`, by its name -- written in a managed project, and making one of a project that writes it (Q-511, Q-621).",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "choice",
+          "x-atomos-absent": "choice-not-written: in a managed project -- a machine of it serves a network, offers a service, ends a site link or holds its site's backups, or it has two administrators or more (Q-511, Q-515, Q-621) -- the single machine its atomos Management Plane runs on, whole and indivisible; the refusal proposes the machine the placement model picks, which depends on the project -- off the perimeter, no desktop session, a redundant pool, never asleep -- and a class, a router pair or an unknown machine is refused at its line; nothing in an image project, which a plane written makes a managed one"
+        },
+        "acknowledge": {
+          "description": "What the project knows it is warned of: each a warning raised at a line of this file, for any of its machines -- what a machine's own lines raise is acknowledged in its file.",
+          "type": "array",
+          "items": {
+            "allOf": [
+              {
+                "$ref": "#/definitions/Acknowledgement"
+              }
+            ]
+          },
+          "x-atomos-kind": "list",
+          "x-atomos-absent": "none"
+        },
+        "tests": {
+          "description": "Tests of its machines, each saying which with `on` (round 15).",
+          "type": "array",
+          "items": {
+            "allOf": [
+              {
+                "$ref": "#/definitions/Test"
+              }
+            ]
+          },
+          "x-atomos-kind": "list",
+          "x-atomos-absent": "none"
+        },
+        "links": {
+          "description": "`WireGuard` between two sites' machines, each declared once (round 15, Q-274).",
+          "type": "array",
+          "items": {
+            "allOf": [
+              {
+                "$ref": "#/definitions/Link"
+              }
+            ]
+          },
+          "x-atomos-kind": "list",
+          "x-atomos-absent": "none"
+        },
+        "backup": {
+          "description": "How often the project's machines are backed up, and how long their hub keeps a backup (Q-454): choices, written where a pool of the project holds backups (Q-518).",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Settings"
+            }
+          ],
+          "x-atomos-kind": "part",
+          "x-atomos-absent": "choice-not-written: where a pool of the project holds its site's backups, its `every` and `keep`; nothing elsewhere"
+        },
+        "administrators": {
+          "description": "The project's administrators, each with their key: the one list of who is one (decision 0057).",
+          "type": "array",
+          "items": {
+            "allOf": [
+              {
+                "$ref": "#/definitions/Administrator"
+              }
+            ]
+          },
+          "x-atomos-kind": "record",
+          "x-atomos-absent": "none"
+        },
+        "recovery": {
+          "description": "The project's one recovery key (Q-384): its public half, who vouched for it, and every use of it.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Recovery"
+            }
+          ],
+          "x-atomos-kind": "record",
+          "x-atomos-absent": "none, before `atomos admin init` makes the recovery key"
+        },
+        "host_keys": {
+          "description": "Each single machine's SSH host key, as an administrator vouched for it: what the project's SSH host authority certifies (decision 0268).",
+          "type": "array",
+          "items": {
+            "allOf": [
+              {
+                "$ref": "#/definitions/HostKey"
+              }
+            ]
+          },
+          "x-atomos-kind": "list",
+          "x-atomos-absent": "none: no machine is certified, and every client that trusts the project's SSH host authority refuses its key -- the project's machines, and each administrator's computer `atomos ssh trust` wrote for; a client without the authority asks about it, as OpenSSH's default does"
+        },
+        "revoked_host_keys": {
+          "description": "The SSH host keys the project revoked: every machine and every administrator's client refuses each, certified or not (decision 0268).",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "x-atomos-value": "text"
+          },
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: no key revoked; `atomos ssh revoke` moves a machine's key here (decision 0268)"
+        },
+        "passwords": {
+          "description": "The one password policy of the project's persons (decision 0270): the standard where it writes none.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Passwords"
+            }
+          ],
+          "x-atomos-kind": "part",
+          "x-atomos-absent": "the standard, NIST SP 800-63B-4's, for every password a person of the project chooses: fifteen characters at least, up to 120 of all of Unicode in its normal form, no rule of composition, no expiry, the shipped list of compromised passwords and a growing wait after failures that never locks for good (decision 0270)"
+        },
+        "brake": {
+          "description": "The velocity brake's limits (decision 0097): for each class of security-critical acts, how many one administrator may make in an hour and a day before the next waits for an approval.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Brake"
+            }
+          ],
+          "x-atomos-kind": "part",
+          "x-atomos-absent": "its defaults: atomos's limits for every class of security-critical acts, for one administrator and for the project (decision 0097)"
+        },
+        "use": {
+          "description": "What the project's machines were used for: removed, and refused where written (`crate::schema::removed::UseOfFeeds`).",
+          "not": {},
+          "x-atomos-kind": "removed",
+          "x-atomos-absent": "none: refused wherever it is written: the feeds a project takes, under their terms, are its `threats` (Q-496, Q-518, decision 0100)"
+        },
+        "dns": {
+          "description": "What holds for the resolver of every machine of the project: the names the threat feeds never block (decision 0089).",
+          "allOf": [
+            {
+              "$ref": "#/definitions/ProjectDns"
+            }
+          ],
+          "x-atomos-kind": "part",
+          "x-atomos-absent": "none: no name let through"
+        },
+        "time": {
+          "description": "Whose clocks the project trusts: the servers every machine of it that takes time from the internet keeps time from, over NTS -- a choice written where one does (Q-150, Q-518).",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Time"
+            }
+          ],
+          "x-atomos-kind": "part",
+          "x-atomos-absent": "choice-not-written: where a machine of the project reaches the internet, its `servers`; nothing elsewhere"
+        },
+        "threats": {
+          "description": "The threat feeds the project takes, for the resolver and the firewall alike -- a choice written where a machine of it resolves upstream or forwards (Q-496, Q-518, decision 0100).",
+          "type": "array",
+          "items": {
+            "allOf": [
+              {
+                "$ref": "#/definitions/Threat"
+              }
+            ]
+          },
+          "x-atomos-kind": "list",
+          "x-atomos-absent": "choice-not-written: where a machine of the project resolves upstream or forwards for others; the free feeds are recommended, and one left out is `threat-feed-left-out`; refused where no machine would take one"
+        },
+        "proprietary": {
+          "description": "Whether the project's images take what is proprietary -- codecs under patent pools, non-free firmware, processor microcode -- or none of it: the project's one consent, a choice written in every project (the owner, 2026-12-18; Q-521, `crate::proprietary`).",
+          "type": "boolean",
+          "x-atomos-value": "boolean",
+          "x-atomos-kind": "choice",
+          "x-atomos-absent": "choice-not-written: in every project, whether its images take processor microcode, non-free firmware and codecs under patent pools; `true` is recommended, and `false` is `proprietary-left-out` wherever a machine would take any of it, which names what stays: Mesa's Vulkan Video decoders",
+          "x-atomos-recommended": "true"
+        },
+        "location": {
+          "description": "Whom the project's desktops ask where they are: a choice written where a machine of it has a desktop session (decision 0201).",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Location"
+            }
+          ],
+          "x-atomos-kind": "part",
+          "x-atomos-absent": "choice-not-written: where a machine of the project has a desktop session, its `lookup`; refused where none has (decision 0201)"
+        },
+        "cache": {
+          "description": "How much of the build machine's disk the project's builds may keep in atomos's cache; without it, what an image or a record still uses is kept and nothing else (the owner, 2026-12-15).",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Cache"
+            }
+          ],
+          "x-atomos-kind": "part",
+          "x-atomos-absent": "its defaults: no cap"
+        },
+        "telemetry": {
+          "description": "Where the project's telemetry is received: the OTLP/HTTP receiver every machine of it ships its journal to (roadmap M7.5). Without it, nothing leaves a machine.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Telemetry"
+            }
+          ],
+          "x-atomos-kind": "feature",
+          "x-atomos-absent": "none: no machine ships its journal"
+        },
+        "retention": {
+          "description": "How long the project keeps each class of the data its machines hold (decision 0160): choices, each written where the project keeps a kind of data of its class (Q-518).",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Retention"
+            }
+          ],
+          "x-atomos-kind": "part",
+          "x-atomos-absent": "choice-not-written: in every project, with the period of each class of data it keeps a kind of (decision 0160) -- the security evidence's in every one, its machines keeping their journals"
+        },
+        "firewall": {
+          "description": "The firewall's threat protection's switch: removed, and refused where written (`crate::schema::removed::ProjectFirewall`).",
+          "not": {},
+          "x-atomos-kind": "removed",
+          "x-atomos-absent": "none: refused wherever it is written: the threat feeds a machine that forwards takes are the project's `threats` (Q-518, decision 0100)"
+        },
+        "workloads": {
+          "description": "The applications the project runs in its cluster, each referring by name to the entries that keep its data.",
+          "type": "array",
+          "items": {
+            "allOf": [
+              {
+                "$ref": "#/definitions/Workload"
+              }
+            ]
+          },
+          "x-atomos-kind": "list",
+          "x-atomos-absent": "none: the project runs nothing in a cluster"
+        },
+        "database_clusters": {
+          "description": "The PostgreSQL database clusters, each with its databases.",
+          "type": "array",
+          "items": {
+            "allOf": [
+              {
+                "$ref": "#/definitions/DatabaseCluster"
+              }
+            ]
+          },
+          "x-atomos-kind": "list",
+          "x-atomos-absent": "none"
+        },
+        "key_value_stores": {
+          "description": "The key-value stores, one Valkey instance each, which workloads refer to by name: a cache or a queue.",
+          "type": "array",
+          "items": {
+            "allOf": [
+              {
+                "$ref": "#/definitions/KeyValueStore"
+              }
+            ]
+          },
+          "x-atomos-kind": "list",
+          "x-atomos-absent": "none"
+        },
+        "buckets": {
+          "description": "The buckets of object storage, served by atomos's own S3, which workloads refer to by name.",
+          "type": "array",
+          "items": {
+            "allOf": [
+              {
+                "$ref": "#/definitions/Bucket"
+              }
+            ]
+          },
+          "x-atomos-kind": "list",
+          "x-atomos-absent": "none"
+        },
+        "volumes": {
+          "description": "The volumes: each a dataset of a machine's pool that a workload mounts, for an application that cannot keep its state in the platform's services.",
+          "type": "array",
+          "items": {
+            "allOf": [
+              {
+                "$ref": "#/definitions/Volume"
+              }
+            ]
+          },
+          "x-atomos-kind": "list",
+          "x-atomos-absent": "none"
+        }
+      },
+      "required": [
+        "name",
+        "machines"
+      ],
+      "additionalProperties": false
+    },
+    "ProjectDns": {
+      "type": "object",
+      "description": "The project's `dns` block: what holds for the resolver of every machine of it (decision 0089).",
+      "properties": {
+        "allowances": {
+          "description": "The names the threat feeds never block on any machine of the project, each with why it is safe -- for every client, or for the clients of the project's networks it names. Said among each machine's decisions.",
+          "type": "array",
+          "items": {
+            "allOf": [
+              {
+                "$ref": "#/definitions/Allowance"
+              }
+            ]
+          },
+          "x-atomos-kind": "list",
+          "x-atomos-absent": "none"
+        },
+        "threat_protection": {
+          "description": "The threat protection's switch: removed, and refused where written (`ThreatProtection`).",
+          "not": {},
+          "x-atomos-kind": "removed",
+          "x-atomos-absent": "none: refused wherever it is written: the feeds a machine that asks upstream takes are the project's `threats` (Q-518, decision 0100)"
+        }
+      },
+      "additionalProperties": false
+    },
+    "ProjectNetwork": {
+      "type": "object",
+      "description": "A network, as the project declares it: what is the network's own.",
+      "properties": {
+        "name": {
+          "description": "Its name.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "identity",
+          "x-atomos-absent": "Refused: the network's name, its interface's"
+        },
+        "range": {
+          "description": "Its addresses, `192.168.10.0/24`; absent where somebody else hands an address on it.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none, where somebody else runs it and hands out an address on it"
+        },
+        "internet": {
+          "description": "What the internet is to it, for every machine on it (Q-330).",
+          "type": "string",
+          "enum": [
+            "none",
+            "outbound",
+            "exposed"
+          ],
+          "x-atomos-words": {
+            "none": "It is not behind the network. The default.",
+            "outbound": "It is behind the network and does not reach in: a router of somebody else's translates the addresses. The machine takes its default route there, and the network is an inward one, whose inward services are accepted from its own subnet alone.",
+            "exposed": "It reaches in: a public address, a `PPPoE` session. A network the internet reaches into reaches the services named for it, and nothing else (Q-336)."
+          },
+          "x-atomos-value": "word",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none, where a machine of the project provides the network; where none does, refused: only its provider knows, and `none` would be the less careful answer (D5)"
+        },
+        "vlan": {
+          "description": "Its VLAN id.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535,
+          "x-atomos-value": "count",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none"
+        },
+        "subdomain": {
+          "description": "Its names below the domain.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "consequence",
+          "x-atomos-absent": "the network's name, where its provider hands addresses out (decision 0076); none where it hands none out"
+        },
+        "isolation": {
+          "description": "What it keeps apart: its clients from each other, the standard and never written (Q-492), or nothing, `none`, a weakening acknowledged.",
+          "type": "string",
+          "enum": [
+            "none"
+          ],
+          "x-atomos-words": {
+            "none": "Nothing: they reach each other, as the hosts on one wire do. A weakening, raised until it is acknowledged (Q-492)."
+          },
+          "x-atomos-value": "word",
+          "x-atomos-kind": "standard",
+          "x-atomos-absent": "clients, the standard (Q-492): its provider keeps its clients apart, and one reaches another only on what a machine of the project there opens to it; written only as `none`, which lets them reach each other unfiltered (`clients-not-isolated`); `clients` written states nothing, and is turned away"
+        },
+        "rate": {
+          "description": "A limit on what its clients start through its provider, every route from it taken together, each way alike (roadmap M5.64).",
+          "type": "string",
+          "x-atomos-value": "rate",
+          "x-atomos-kind": "narrowing",
+          "x-atomos-absent": "none, not held"
+        },
+        "upload": {
+          "description": "What its clients may send through the routes from it, held apart.",
+          "type": "string",
+          "x-atomos-value": "rate",
+          "x-atomos-kind": "narrowing",
+          "x-atomos-absent": "none, not held"
+        },
+        "download": {
+          "description": "What may come back to them through those routes, held apart.",
+          "type": "string",
+          "x-atomos-value": "rate",
+          "x-atomos-kind": "narrowing",
+          "x-atomos-absent": "none, not held"
+        },
+        "connections": {
+          "description": "What each of its clients may have forwarded through its provider, where it is not what every client may (roadmap M5.64).",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Connections"
+            }
+          ],
+          "x-atomos-kind": "part",
+          "x-atomos-absent": "8192 at once and 256 new a second, what every client may"
+        },
+        "dhcp": {
+          "description": "The run of addresses its provider hands out.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "opening",
+          "x-atomos-absent": "none, and nothing handed out"
+        },
+        "wifi": {
+          "description": "A wireless network machines join.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Wifi"
+            }
+          ],
+          "x-atomos-kind": "feature",
+          "x-atomos-absent": "none"
+        },
+        "wireguard": {
+          "description": "The devices that reach it through a tunnel, whose end is its provider; said at the tunnel's first line, the one below `wireguard:`.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Tunnelled"
+            }
+          ],
+          "x-atomos-kind": "feature",
+          "x-atomos-absent": "none"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "Receiver": {
+      "type": "object",
+      "description": "A receiver the project sends events to besides the journal's, named as the journal's receiver is.",
+      "properties": {
+        "to": {
+          "description": "The receiver's address, as the journal's `to` is written: `https://`, its host -- a name, never an address -- its port where it is not 443, and a path where it is under one.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "Refused: the receiver the security events are sent to, `https://` with a domain and the receiver's name, never an address (decision 0122); atomos cannot know where it is"
+        },
+        "authority": {
+          "description": "The certificate of the authority that certifies the receiver outside the project's domain, PEM.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: the receiver is under the project's domain, which the project's CA certifies; refused for a receiver outside it, whose authority atomos cannot know (decision 0122, item 7)"
+        }
+      },
+      "required": [
+        "to"
+      ],
+      "additionalProperties": false
+    },
+    "Recovery": {
+      "type": "object",
+      "description": "The project's recovery key.",
+      "properties": {
+        "key": {
+          "description": "Its public key, as OpenSSH writes it: `ssh-ed25519 <base64>`.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "record",
+          "x-atomos-absent": "Refused: written by atomos's admin commands and signed; never by hand"
+        },
+        "created": {
+          "description": "The day it was made, `YYYY-MM-DD`.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "record",
+          "x-atomos-absent": "Refused: written by atomos's admin commands and signed; never by hand"
+        },
+        "made": {
+          "description": "The administrator who vouched for it, and their signature over it.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Admission"
+            }
+          ],
+          "x-atomos-kind": "record",
+          "x-atomos-absent": "Refused: written by atomos's admin commands and signed; never by hand"
+        },
+        "used": {
+          "description": "Every use of it, oldest first.",
+          "type": "array",
+          "items": {
+            "allOf": [
+              {
+                "$ref": "#/definitions/Use"
+              }
+            ]
+          },
+          "x-atomos-kind": "record",
+          "x-atomos-absent": "none: never used"
+        },
+        "rotated": {
+          "description": "The keys it replaced, oldest first.",
+          "type": "array",
+          "items": {
+            "allOf": [
+              {
+                "$ref": "#/definitions/Rotated"
+              }
+            ]
+          },
+          "x-atomos-kind": "record",
+          "x-atomos-absent": "none: the first recovery key"
+        }
+      },
+      "required": [
+        "key",
+        "created",
+        "made"
+      ],
+      "additionalProperties": false
+    },
+    "Renewal": {
+      "type": "object",
+      "description": "A key an administrator held before, and its signature over the entry of the key that renewed it (Q-389).",
+      "properties": {
+        "key": {
+          "description": "The key before, as OpenSSH writes it.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "record",
+          "x-atomos-absent": "Refused: written by atomos's admin commands and signed; never by hand"
+        },
+        "created": {
+          "description": "The day it was made.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "record",
+          "x-atomos-absent": "Refused: written by atomos's admin commands and signed; never by hand"
+        },
+        "expires": {
+          "description": "The day it expired.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "record",
+          "x-atomos-absent": "Refused: written by atomos's admin commands and signed; never by hand"
+        },
+        "signature": {
+          "description": "Its signature over the entry of the next key, armoured as `ssh-keygen -Y sign -n atomos-administrator-renewal` writes it.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "record",
+          "x-atomos-absent": "Refused: written by atomos's admin commands and signed; never by hand"
+        }
+      },
+      "required": [
+        "key",
+        "created",
+        "expires",
+        "signature"
+      ],
+      "additionalProperties": false
+    },
+    "Retention": {
+      "type": "object",
+      "description": "How long the project keeps each class of the data its machines hold (decision 0160): each class's period, written where it applies.",
+      "properties": {
+        "personal_detail": {
+          "description": "How long personal detail is kept: whole days.",
+          "type": "string",
+          "x-atomos-value": "duration",
+          "x-atomos-kind": "choice",
+          "x-atomos-absent": "choice-not-written: where the project keeps personal detail apart from the journal, which nothing it builds does before the resolver's refusal lines are kept apart (roadmap M7.69) or flows are kept (M7.53), and refused before; 7d is recommended",
+          "x-atomos-recommended": "7d"
+        },
+        "security_evidence": {
+          "description": "How long security evidence is kept: whole days.",
+          "type": "string",
+          "x-atomos-value": "duration",
+          "x-atomos-kind": "choice",
+          "x-atomos-absent": "choice-not-written: in every project, the journal's period among the evidence's; 90d is recommended",
+          "x-atomos-recommended": "90d"
+        },
+        "anonymous_aggregates": {
+          "description": "How long anonymous aggregates are kept: whole days.",
+          "type": "string",
+          "x-atomos-value": "duration",
+          "x-atomos-kind": "choice",
+          "x-atomos-absent": "choice-not-written: where the project keeps anonymous aggregates, which nothing it builds does before the telemetry stores (roadmap M7.6), and refused before; 397d is recommended",
+          "x-atomos-recommended": "397d"
+        }
+      },
+      "additionalProperties": false
+    },
+    "Room": {
+      "type": "object",
+      "description": "A part of a site: a server room, a floor, a building.",
+      "properties": {
+        "name": {
+          "description": "Its name, unique within its site.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "identity",
+          "x-atomos-absent": "Refused: the room's name, which a machine's `room` names"
+        },
+        "position": {
+          "description": "Where it is, where the project writes it.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Position"
+            }
+          ],
+          "x-atomos-kind": "feature",
+          "x-atomos-absent": "none: the project keeps no position of the room; an application's position never comes from it either way (decision 0201, amended 2026-12-22)"
+        },
+        "power_feeds": {
+          "description": "How many independent power feeds supply the machines in it, as a data centre's A and B feeds do.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 255,
+          "x-atomos-value": "count",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "one feed, the assumption that makes the risk analysis stricter (D5)"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "Rotated": {
+      "type": "object",
+      "description": "A recovery key the current one replaced.",
+      "properties": {
+        "key": {
+          "description": "The key, as OpenSSH writes it.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "record",
+          "x-atomos-absent": "Refused: written by atomos's admin commands and signed; never by hand"
+        },
+        "created": {
+          "description": "The day it was made.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "record",
+          "x-atomos-absent": "Refused: written by atomos's admin commands and signed; never by hand"
+        },
+        "replaced": {
+          "description": "The day it was replaced: the day the next key was made.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "record",
+          "x-atomos-absent": "Refused: written by atomos's admin commands and signed; never by hand"
+        },
+        "uses": {
+          "description": "How many of `used`, from the first, stood when it was replaced: what it signed that is taken.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 18446744073709551615,
+          "x-atomos-value": "count",
+          "x-atomos-kind": "record",
+          "x-atomos-absent": "Refused: written by atomos's admin commands and signed; never by hand"
+        },
+        "by": {
+          "description": "The administrator who replaced it.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "record",
+          "x-atomos-absent": "Refused: written by atomos's admin commands and signed; never by hand"
+        },
+        "signature": {
+          "description": "Their signature over the key, the next, and the uses, armoured as `ssh-keygen -Y sign -n atomos-recovery-rotation` writes it.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "record",
+          "x-atomos-absent": "Refused: written by atomos's admin commands and signed; never by hand"
+        }
+      },
+      "required": [
+        "key",
+        "created",
+        "replaced",
+        "uses",
+        "by",
+        "signature"
+      ],
+      "additionalProperties": false
+    },
+    "Settings": {
+      "type": "object",
+      "description": "The project's `backup`: how often its machines are backed up, and how long a hub keeps what it received -- choices, each written where a pool of the project holds backups (Q-518).",
+      "properties": {
+        "every": {
+          "description": "How often: a duration in whole days.",
+          "type": "string",
+          "x-atomos-value": "duration",
+          "x-atomos-kind": "choice",
+          "x-atomos-absent": "choice-not-written: where a pool of the project holds its site's backups; 1d is recommended",
+          "x-atomos-recommended": "1d"
+        },
+        "keep": {
+          "description": "How long a hub keeps a backup: a duration in whole days.",
+          "type": "string",
+          "x-atomos-value": "duration",
+          "x-atomos-kind": "choice",
+          "x-atomos-absent": "choice-not-written: where a pool of the project holds its site's backups; 90d is recommended",
+          "x-atomos-recommended": "90d"
+        }
+      },
+      "additionalProperties": false
+    },
+    "Site": {
+      "type": "object",
+      "description": "A place machines are at.",
+      "properties": {
+        "name": {
+          "description": "Its name.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "identity",
+          "x-atomos-absent": "Refused: the site's name, which a machine's `site` names"
+        },
+        "timezone": {
+          "description": "The clock of every machine at it.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "Refused: the site's clock, the one thing a site is for"
+        },
+        "country": {
+          "description": "The country it is in, where its timezone is several countries' and a radio is at it: the regulatory domain the radios obey (Q-067, Q-518).",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "derived from the timezone where tzdata names it one country's alone, else 00, the world domain; refused where a machine at the site has a radio and the zone is several countries' (D4)"
+        },
+        "position": {
+          "description": "Where it is, and the radius its machines are within: the project's own data, for managing its machines -- the fleet, the risk analysis, physical security -- and never a source of the position an application is given (decision 0201, amended 2026-12-22).",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Position"
+            }
+          ],
+          "x-atomos-kind": "feature",
+          "x-atomos-absent": "none: the project keeps no position of the site for managing its machines; an application's position never comes from it either way (decision 0201, amended 2026-12-22)"
+        },
+        "rooms": {
+          "description": "Its parts -- server rooms, floors, buildings -- each a machine's entry may name (decision 0201): failure domains, with the project's own position of each where one is written.",
+          "type": "array",
+          "items": {
+            "allOf": [
+              {
+                "$ref": "#/definitions/Room"
+              }
+            ]
+          },
+          "x-atomos-kind": "list",
+          "x-atomos-absent": "none"
+        },
+        "power_feeds": {
+          "description": "How many independent power feeds supply its machines that name no room, as a data centre's A and B feeds do.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 255,
+          "x-atomos-value": "count",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "one feed, the assumption that makes the risk analysis stricter (D5)"
+        },
+        "people": {
+          "description": "How many people work from it: its headcount, a fact only the project knows, required (the owner's decision of 2026-12-20, amending decision 0084) -- the input of the continuity model's derivations. Read through `crate::choices`, which refuses a site without it.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295,
+          "x-atomos-value": "count",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none is assumed: `atomos validate` refuses a site without it, all at once with the line to copy -- how many people work from the site is a fact only the project knows, the headcount the continuity model weighs an outage by (decision 0084, decision 0154)"
+        },
+        "cluster": {
+          "description": "The machines of the site that run its Kubernetes cluster together; a cluster never spans sites.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/SiteCluster"
+            }
+          ],
+          "x-atomos-kind": "feature",
+          "x-atomos-absent": "none: the site runs no cluster, and no machine of it runs k3s (decision 0148)"
+        }
+      },
+      "required": [
+        "name",
+        "timezone"
+      ],
+      "additionalProperties": false
+    },
+    "SiteCluster": {
+      "type": "object",
+      "description": "The machines of a site that run its Kubernetes cluster together.",
+      "properties": {
+        "machines": {
+          "description": "The machines that run it, each a server of its control plane; the first named starts it.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "x-atomos-value": "text"
+          },
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "Refused: which machines run the site's cluster, each a server and a voter of its etcd; nothing else says which machines are its servers"
+        },
+        "advertised_on": {
+          "description": "The network the members know each other by, where they share several at fixed addresses.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "choice",
+          "x-atomos-absent": "choice-not-written: where the members share several networks at fixed addresses, the one they know each other by; nothing is recommended, as only the operator knows which carries the cluster's traffic; refused written where they share one, which is the cluster's"
+        }
+      },
+      "required": [
+        "machines"
+      ],
+      "additionalProperties": false
+    },
+    "Telemetry": {
+      "type": "object",
+      "description": "Where the project's telemetry is received: a receiver of OTLP/HTTP every machine of the project ships its journal to (roadmap M7.5).",
+      "properties": {
+        "to": {
+          "description": "The receiver's address: `https://`, its host -- a name, never an address -- its port where it is not 443, and a path where it is under one: the base of OTLP/HTTP's paths, `/v1/logs` after it.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "Refused: the receiver every machine of the project ships its journal to, `https://` with a domain and the receiver's name, never an address (decision 0122); atomos cannot know where it is"
+        },
+        "authority": {
+          "description": "The certificate of the authority that certifies a receiver outside the project's domain, PEM: the one the shipper takes it by. None where the receiver is under the domain, which the project's CA certifies.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: the receiver is under the project's domain, which the project's CA certifies; refused for a receiver outside it, whose authority atomos cannot know (decision 0122, item 7)"
+        },
+        "security": {
+          "description": "A security information and event management system (SIEM) that the project's security events, and only those, are sent to as well.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Receiver"
+            }
+          ],
+          "x-atomos-kind": "feature",
+          "x-atomos-absent": "none: no receiver but the journal's, which is sent every security event already, with its OCSF class"
+        }
+      },
+      "required": [
+        "to"
+      ],
+      "additionalProperties": false
+    },
+    "Test": {
+      "type": "object",
+      "description": "One test.",
+      "properties": {
+        "name": {
+          "description": "What it is called: its claim is `tests:<name>`.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "identity",
+          "x-atomos-absent": "Refused: the test's name, which its claim carries"
+        },
+        "command": {
+          "description": "A program and its arguments, run on the machine with no shell: the test holds where it ends with 0.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "x-atomos-value": "program",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+        },
+        "file": {
+          "description": "A file that is there -- holding `contains`, where it says.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+        },
+        "directory": {
+          "description": "A directory that is there.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+        },
+        "mount": {
+          "description": "A path something is mounted on.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+        },
+        "unit": {
+          "description": "A unit that is active.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+        },
+        "process": {
+          "description": "A process running, by the name the kernel gives it (`comm`).",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+        },
+        "sysctl": {
+          "description": "A kernel setting, by its `sysctl` name, holding `value`.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+        },
+        "kernel": {
+          "description": "A kernel module that is loaded.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+        },
+        "user": {
+          "description": "An account the machine knows.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+        },
+        "group": {
+          "description": "A group the machine knows (Q-254).",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+        },
+        "package": {
+          "description": "A package of Debian's installed -- of a `version` beginning so, where it says (Q-254).",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+        },
+        "link": {
+          "description": "A path that is a symbolic link to `target` (Q-254).",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+        },
+        "listening": {
+          "description": "A port something on the machine listens on, `tcp/22` -- asked of the machine itself, whatever the firewall lets through (Q-254).",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+        },
+        "memory": {
+          "description": "Memory the machine has available, at least (Q-256): a size, `256MiB`.",
+          "type": "string",
+          "x-atomos-value": "size",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+        },
+        "disk": {
+          "description": "A path on a filesystem with `free` space on it, at least (Q-256).",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+        },
+        "port": {
+          "description": "A port of the machine's that answers, `tcp/22`, asked from `from` -- or, beside `route`, the port a route is asked on.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+        },
+        "route": {
+          "description": "A network that what is sent from `from` reaches, through the machine.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+        },
+        "ping": {
+          "description": "A network a host on which answers an echo sent from `from`, through the machine.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+        },
+        "resolves": {
+          "description": "A name the machine's resolver answers with an address, asked from `from` at its address on `network`.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+        },
+        "http": {
+          "description": "A page, by its URL, that the machine answers with `status` -- holding `contains`, where it says -- asked from `from` at its address on `network`.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+        },
+        "tls": {
+          "description": "A name the machine serves a certificate for that the world or the instance trusts -- on 443, or on the port after a colon -- asked from `from` at its address on `network`.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+        },
+        "ntp": {
+          "description": "The network at whose address of the machine its clock answers a time request sent from `from`.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+        },
+        "dhcp": {
+          "description": "Where an address the machine hands a client on `from` is: a run of addresses, `192.168.10.100-192.168.10.200`, as a network's `dhcp` is written, or `any`.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+        },
+        "reachable": {
+          "description": "The ports that answer at the machine's address on `network`, asked from `from` -- of every TCP port, the UDP ones a scanner can tell, and DHCP's, asked as a client asks where `from` is `network` -- and no others: `[tcp/443]`, or `[]` for none.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "x-atomos-value": "text"
+          },
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+        },
+        "encrypted": {
+          "description": "A TCP port that speaks TLS, `tcp/443`, asked from `from` at `network`.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+        },
+        "audit": {
+          "description": "What an auditor finds nothing weak in, asked from `from` at `network`: `ssh`, the SSH server, or a TLS server by its name, on 443.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+        },
+        "latency": {
+          "description": "A TCP port of the machine's that answers `within` a time, asked from `from` at its address on `network` (Q-256): the time a connection takes to be made, the middle of five.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+        },
+        "journal": {
+          "description": "A unit whose lines in the journal, since the machine started, are asked of: one holding `contains`, of `message_id`, at `severity` or more severe -- every one of those written, on one line.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+        },
+        "postgres": {
+          "description": "Refused: a query of the machine's own PostgreSQL, which runs only through `CloudNativePG` in k3s (Q-362).",
+          "not": {},
+          "x-atomos-kind": "removed",
+          "x-atomos-absent": "none: refused wherever it is written -- the query of a machine's own PostgreSQL went with the native module (Q-362)"
+        },
+        "logged_by": {
+          "description": "Beside `command`: the unit that logs a line with `contains` in it after the command has run, its journal waited for within the test's `timeout` -- as journald reads the unit's line from its stream after the unit has gone on.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: what a command prints is what the test asks; beside `command`, the unit that logs a line holding `contains` after it, refused without `contains`"
+        },
+        "contains": {
+          "description": "What a `file`, a page or a line `logged_by` a unit holds: a line, or a part of one.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: whatever the answer holds"
+        },
+        "value": {
+          "description": "What a `sysctl` is set to, or what a node `json` selects is.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none; beside `sysctl`, which needs it, refused without; beside `json`, any node the query selects"
+        },
+        "method": {
+          "description": "The method a page is asked with (RFC 9110, section 9): `GET` where none is written.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "GET: the request curl sends, a page asked for"
+        },
+        "body": {
+          "description": "The file a page's request carries as its content: a path on the build machine, relative to the file that names it, or absolute. Read by `atomos test` when it tests the machine and handed to the prober alone, never put into the image (Q-146).",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: the request carries no content; beside `http` with a method whose request carries one, a file on the build machine relative to the file that names it, read by `atomos test` and never put into the image"
+        },
+        "json": {
+          "description": "A JSONPath query (RFC 9535) into a page's answer: it holds where it selects a node -- with `value`, a node that is that value.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: whatever the answer holds; beside `http`, an RFC 9535 JSONPath query that selects a node of the answer, its patterns RFC 9485 I-Regexps; refused beside `contains`, and with a pattern no text matches"
+        },
+        "valid_for": {
+          "description": "How long a `tls` certificate is to stay valid at least, from the moment it is asked: a duration in whole seconds, `30d`.",
+          "type": "string",
+          "x-atomos-value": "duration",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: valid now; beside `tls`, how long the certificate stays valid at least, from the moment it is asked"
+        },
+        "message_id": {
+          "description": "The identifier a `journal` line carries in its `MESSAGE_ID` field: 128 bits, as 32 hexadecimal digits in lower case, as systemd's catalogue writes them.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: a line with any message identifier; beside `journal`, the one its line carries"
+        },
+        "severity": {
+          "description": "The severity a `journal` line is at, or more severe -- RFC 5424's word, the journal's `PRIORITY` field: one of syslog's names, `emerg`, `alert`, `crit`, `err`, `warning`, `notice`, `info`, `debug`.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: a line of any severity; beside `journal`, the least severe its line is of"
+        },
+        "version": {
+          "description": "What a `package`'s version begins with.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: any version installed"
+        },
+        "to": {
+          "description": "Where a `link` points, as it is written.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none; beside `link`, which needs it, refused without"
+        },
+        "free": {
+          "description": "How much a `disk` has free, at least: a size, `1GiB`.",
+          "type": "string",
+          "x-atomos-value": "size",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none; beside `disk`, which needs it, refused without"
+        },
+        "within": {
+          "description": "How long a `latency` takes at most: a duration, `5ms`.",
+          "type": "string",
+          "x-atomos-value": "duration",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none; beside `latency`, which needs it, refused without"
+        },
+        "from": {
+          "description": "The network a kind asked from outside is asked from: where the prober stands.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none; with a kind asked from outside, which needs it, refused without"
+        },
+        "by": {
+          "description": "In a project's tests, the machine of the project the test is asked by, of another (round 15): never in a machine's own file.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: the test is asked as a client of `from` asks"
+        },
+        "network": {
+          "description": "The network whose address of the machine a `port`, a name or a page is asked at: `from`, where it names none.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "on `from`"
+        },
+        "address": {
+          "description": "An address a name `resolves` to, among those it is answered with.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: any address it is answered with"
+        },
+        "authenticated": {
+          "description": "Whether the answer to a name `resolves` is to be authenticated: the resolver checked its signatures (DNSSEC) and says so.",
+          "type": "boolean",
+          "x-atomos-value": "boolean",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "false: any answer, authenticated or not"
+        },
+        "status": {
+          "description": "The status a page is answered with: 200 unless written.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535,
+          "x-atomos-value": "count",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "200"
+        },
+        "holds": {
+          "description": "Whether the claim holds: `false` turns the kind round -- the file not there, the unit not active. Unwritten, it holds.",
+          "type": "boolean",
+          "x-atomos-value": "boolean",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "true"
+        },
+        "timeout": {
+          "description": "A command's or a page's time limit: `30s`, `2min`.",
+          "type": "string",
+          "x-atomos-value": "duration",
+          "x-atomos-kind": "tool",
+          "x-atomos-absent": "10s"
+        },
+        "on": {
+          "description": "In a project's tests, the machine of the project it is a test of (round 15): never in a machine's own file, whose tests are its own.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: the test is of the machine whose file writes it"
+        },
+        "files": {
+          "description": "The files it places on the machine just before it is asked, and removes after it (roadmap M3.151): none unless written.",
+          "type": "array",
+          "items": {
+            "allOf": [
+              {
+                "$ref": "#/definitions/TestFile"
+              }
+            ]
+          },
+          "x-atomos-kind": "list",
+          "x-atomos-absent": "none: the test places no file"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "TestFile": {
+      "type": "object",
+      "description": "A file a test places on the machine just before it is asked, and removes after it (roadmap M3.151, decision 0277 §4): an entry of the `files` block's shape -- each of its four fields the same value, read by the same reader -- and nothing else of that block's: a test places one file, of its owner and root's group, and never one atomos writes.",
+      "properties": {
+        "from": {
+          "description": "Source path on the build machine, relative to the file that names it: the machine's, or the project's for a test the project writes.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "Refused: the file the test places; nothing else says it"
+        },
+        "to": {
+          "description": "Absolute path on the machine it is placed at.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "Refused: where the test places it; nothing else says it"
+        },
+        "mode": {
+          "description": "Permission bits, octal and quoted: `\"0644\"`, as a copy's. Absent means Git's -- `0644`, or `0755` where the source's owner may execute it -- and is required for an absolute `from`.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "derived: Git's, 0644, or 0755 where the source's owner may execute it; refused without for an absolute `from`"
+        },
+        "owner": {
+          "description": "Owning user, by name, as a copy's. Absent means `root`.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "root"
+        }
+      },
+      "required": [
+        "from",
+        "to"
+      ],
+      "additionalProperties": false
+    },
+    "Threat": {
+      "type": "object",
+      "description": "One feed the project takes.",
+      "properties": {
+        "feed": {
+          "description": "A feed of the catalogue, by its word: `feodo`, `urlhaus`, `threatfox`, `drop`.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none; one of `feed` and `collection` is written: a feed of the catalogue, by its word"
+        },
+        "collection": {
+          "description": "The organisation's own TAXII 2.1 collection, by its URL.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none; one of `feed` and `collection` is written: the organisation's own TAXII 2.1 collection, taken only where declared, by its URL, `https://<host>/<api root>/collections/<UUID>/`, one a project (roadmap M5.175)"
+        },
+        "key": {
+          "description": "The account's key a feed that needs one is fetched with -- for the collection, the credentials of an account of its server: a vault entry. Refused beside a free feed.",
+          "type": "string",
+          "x-atomos-value": "secret",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none, for a free feed, where it is refused; refused where not written beside a feed published under a key, or a collection, whose key is its credentials, `<user>:<password>`"
+        }
+      },
+      "additionalProperties": false
+    },
+    "Time": {
+      "type": "object",
+      "description": "Where the clock comes from: the servers the project's machines keep time from, each over NTS (Q-150).",
+      "properties": {
+        "servers": {
+          "description": "The servers to keep time from: names or IPv4 addresses, one at least -- an empty list is refused (D1).",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "x-atomos-value": "text"
+          },
+          "x-atomos-kind": "choice",
+          "x-atomos-absent": "choice-not-written: where a machine of the project reaches the internet; PTB's, Netnod's and TimeNL's, two each over NTS, are recommended",
+          "x-atomos-recommended": "[ptbtime1.ptb.de, ptbtime4.ptb.de, sth1.nts.netnod.se, sth2.nts.netnod.se, ntppool3.time.nl, ntppool4.time.nl]"
+        }
+      },
+      "additionalProperties": false
+    },
+    "Together": {
+      "type": "object",
+      "description": "The project's limits, `brake.project`: every administrator's acts together, a field for each class as in `Brake`.",
+      "properties": {
+        "administrator_grants": {
+          "description": "Administrators added, given another key or more days, or the recovery key replaced.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "x-atomos-value": "rate"
+          },
+          "x-atomos-kind": "standard",
+          "x-atomos-absent": "`[6/h, 10/d]`; a window written alone keeps the other's default, an hour's held to a day written below it"
+        },
+        "administrator_removals": {
+          "description": "Administrators taken away, or their days cut.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "x-atomos-value": "rate"
+          },
+          "x-atomos-kind": "standard",
+          "x-atomos-absent": "`[10/h, 20/d]`; a window written alone keeps the other's default, an hour's held to a day written below it"
+        },
+        "publications": {
+          "description": "Versions published for machines.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "x-atomos-value": "rate"
+          },
+          "x-atomos-kind": "standard",
+          "x-atomos-absent": "`[10/h, 40/d]`; a window written alone keeps the other's default, an hour's held to a day written below it"
+        },
+        "device_admissions": {
+          "description": "Devices admitted to the project.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "x-atomos-value": "rate"
+          },
+          "x-atomos-kind": "standard",
+          "x-atomos-absent": "`[100/h, 200/d]`; a window written alone keeps the other's default, an hour's held to a day written below it"
+        },
+        "device_locks": {
+          "description": "Devices locked out of the project.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "x-atomos-value": "rate"
+          },
+          "x-atomos-kind": "standard",
+          "x-atomos-absent": "`[100/h, 200/d]`; a window written alone keeps the other's default, an hour's held to a day written below it"
+        },
+        "certificate_revocations": {
+          "description": "Certificates revoked.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "x-atomos-value": "rate"
+          },
+          "x-atomos-kind": "standard",
+          "x-atomos-absent": "`[40/h, 100/d]`; a window written alone keeps the other's default, an hour's held to a day written below it"
+        },
+        "shell_access": {
+          "description": "Shells opened on machines.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "x-atomos-value": "rate"
+          },
+          "x-atomos-kind": "standard",
+          "x-atomos-absent": "`[40/h, 100/d]`; a window written alone keeps the other's default, an hour's held to a day written below it"
+        },
+        "secret_reads": {
+          "description": "Secrets read.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "x-atomos-value": "rate"
+          },
+          "x-atomos-kind": "standard",
+          "x-atomos-absent": "`[100/h, 400/d]`; a window written alone keeps the other's default, an hour's held to a day written below it"
+        },
+        "secret_changes": {
+          "description": "Secrets changed.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "x-atomos-value": "rate"
+          },
+          "x-atomos-kind": "standard",
+          "x-atomos-absent": "`[40/h, 100/d]`; a window written alone keeps the other's default, an hour's held to a day written below it"
+        },
+        "deletions": {
+          "description": "Data deleted.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "x-atomos-value": "rate"
+          },
+          "x-atomos-kind": "standard",
+          "x-atomos-absent": "`[20/h, 40/d]`; a window written alone keeps the other's default, an hour's held to a day written below it"
+        },
+        "backup_reductions": {
+          "description": "Backups deleted, retention cut, a backup target taken away, or a deletion lock lifted.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "x-atomos-value": "rate"
+          },
+          "x-atomos-kind": "standard",
+          "x-atomos-absent": "`[4/h, 6/d]`; a window written alone keeps the other's default, an hour's held to a day written below it"
+        },
+        "weakenings": {
+          "description": "Settings weakened.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "x-atomos-value": "rate"
+          },
+          "x-atomos-kind": "standard",
+          "x-atomos-absent": "`[10/h, 20/d]`; a window written alone keeps the other's default, an hour's held to a day written below it"
+        },
+        "identity_changes": {
+          "description": "Persons' identities changed.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "x-atomos-value": "rate"
+          },
+          "x-atomos-kind": "standard",
+          "x-atomos-absent": "`[100/h, 200/d]`; a window written alone keeps the other's default, an hour's held to a day written below it"
+        },
+        "containment": {
+          "description": "Machines contained.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "x-atomos-value": "rate"
+          },
+          "x-atomos-kind": "standard",
+          "x-atomos-absent": "`[10/h, 20/d]`; a window written alone keeps the other's default, an hour's held to a day written below it"
+        }
+      },
+      "additionalProperties": false
+    },
+    "Tunnelled": {
+      "type": "object",
+      "description": "A network devices reach through a tunnel: the port its provider answers on, and who may join (round 15, projects' `WireGuard`).",
+      "properties": {
+        "port": {
+          "description": "The UDP port the provider answers on from the exposed network; `WireGuard`'s own unless written.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535,
+          "x-atomos-value": "count",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "51820, `WireGuard`'s own: the UDP port a router in front of the provider forwards"
+        },
+        "peers": {
+          "description": "The devices that may join.",
+          "type": "array",
+          "items": {
+            "allOf": [
+              {
+                "$ref": "#/definitions/Peer"
+              }
+            ]
+          },
+          "x-atomos-kind": "list",
+          "x-atomos-absent": "Refused: a tunnel's devices; a tunnel to nobody is no tunnel"
+        }
+      },
+      "required": [
+        "peers"
+      ],
+      "additionalProperties": false
+    },
+    "Use": {
+      "type": "object",
+      "description": "One use of the recovery key: the record its signature makes.",
+      "properties": {
+        "on": {
+          "description": "The day it was used.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "record",
+          "x-atomos-absent": "Refused: written by atomos's admin commands and signed; never by hand"
+        },
+        "admitted": {
+          "description": "The administrator it admitted.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "record",
+          "x-atomos-absent": "Refused: written by atomos's admin commands and signed; never by hand"
+        },
+        "fingerprint": {
+          "description": "Their key's fingerprint, `SHA256:…`.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "record",
+          "x-atomos-absent": "Refused: written by atomos's admin commands and signed; never by hand"
+        },
+        "admission": {
+          "description": "The digest of the admission's signature, `SHA256:…`: the admission this use made, and no other.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "record",
+          "x-atomos-absent": "Refused: written by atomos's admin commands and signed; never by hand"
+        },
+        "signature": {
+          "description": "The recovery key's signature over the record, armoured as `ssh-keygen -Y sign -n atomos-recovery-use` writes it.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "record",
+          "x-atomos-absent": "Refused: written by atomos's admin commands and signed; never by hand"
+        },
+        "acknowledged": {
+          "description": "An administrator's word that the use is known, and why it is right.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Acknowledged"
+            }
+          ],
+          "x-atomos-kind": "record",
+          "x-atomos-absent": "not yet acknowledged"
+        }
+      },
+      "required": [
+        "on",
+        "admitted",
+        "fingerprint",
+        "admission",
+        "signature"
+      ],
+      "additionalProperties": false
+    },
+    "Variable": {
+      "type": "object",
+      "description": "One variable: its name, and where its value comes from -- `value`, `file` or `command`, one of the three.",
+      "properties": {
+        "name": {
+          "description": "What `${name}` names it by: a name by the one grammar of names.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "identity",
+          "x-atomos-absent": "Refused: the variable's name, which `${name}` writes"
+        },
+        "value": {
+          "description": "Written in the file: any value YAML can hold.",
+          "x-atomos-value": "datum",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none; one of `value`, `file` and `command` is written"
+        },
+        "file": {
+          "description": "Read from a file on the build machine, trimmed.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none; one of `value`, `file` and `command` is written"
+        },
+        "command": {
+          "description": "A program run on the build machine, its absolute path first and then its arguments, whose output is the value.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "x-atomos-value": "text"
+          },
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none; one of `value`, `file` and `command` is written"
+        },
+        "working_directory": {
+          "description": "Where the command runs. The configuration's own directory unless this says otherwise, and it may point outside it: the operator's source tree is theirs to lay out.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "the file's own directory"
+        },
+        "timeout": {
+          "description": "How long the command may run before it is stopped and the variable refused, or `unlimited`.",
+          "type": "string",
+          "x-atomos-value": "limit",
+          "x-atomos-kind": "tool",
+          "x-atomos-absent": "60s"
+        },
+        "parse": {
+          "description": "How a command's output or a file's contents is read where it is not text: `yaml` reads YAML or JSON into a table or a list.",
+          "type": "string",
+          "enum": [
+            "yaml"
+          ],
+          "x-atomos-words": {
+            "yaml": "YAML, and therefore JSON."
+          },
+          "x-atomos-value": "word",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: the value is the text as it is"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "Volume": {
+      "type": "object",
+      "description": "A dataset of a machine's pool that a workload mounts as a directory.",
+      "properties": {
+        "name": {
+          "description": "Its name, by which a workload mounts it, and which no other database, key-value store, bucket or volume of the project has.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "identity",
+          "x-atomos-absent": "Refused: the volume's name, which a workload's `mounts` names; one namespace with the databases, key-value stores and buckets"
+        },
+        "machines": {
+          "description": "The machines whose pools hold it, where several machines may hold the workloads' data.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "x-atomos-value": "text"
+          },
+          "x-atomos-kind": "choice",
+          "x-atomos-absent": "choice-not-written: where several single machines that provide no network may hold workloads' data, the ones whose pools hold it, recommended where its workload's other local entries are; refused written where one may, and naming a machine that provides a network (F11)"
+        },
+        "backed_up": {
+          "description": "Whether it is backed up; `false`, for content that can be fetched or rebuilt, leaves it out, which the build warns of.",
+          "type": "boolean",
+          "x-atomos-value": "boolean",
+          "x-atomos-kind": "standard",
+          "x-atomos-absent": "backed up, the standard; written only `false` -- the warning `not-backed-up`; `true`, the standard written, is turned away"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "VolumeMount": {
+      "type": "object",
+      "description": "A volume a workload mounts.",
+      "properties": {
+        "volume": {
+          "description": "The volume, by name.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "Refused: the volume mounted, by its name"
+        },
+        "path": {
+          "description": "Where the image expects it, a path in the image's own tree.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "Refused: where the volume appears in the container, an absolute path, once"
+        }
+      },
+      "required": [
+        "volume",
+        "path"
+      ],
+      "additionalProperties": false
+    },
+    "Wifi": {
+      "type": "object",
+      "description": "A wireless network to join.",
+      "properties": {
+        "ssid": {
+          "description": "The network name as it is broadcast.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "Refused: the radio network's name; atomos cannot know it"
+        },
+        "passphrase": {
+          "description": "The passphrase, as a vault reference. Never the passphrase itself.",
+          "type": "string",
+          "x-atomos-value": "secret",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "Refused: the radio network's key, in the vault; atomos cannot know it"
+        }
+      },
+      "required": [
+        "ssid",
+        "passphrase"
+      ],
+      "additionalProperties": false
+    },
+    "Workload": {
+      "type": "object",
+      "description": "An application the project runs in its cluster.",
+      "properties": {
+        "name": {
+          "description": "Its name, which it is known by and reached at, `<name>.<domain>`.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "identity",
+          "x-atomos-absent": "Refused: the workload's name, <name>.<domain> and its identity's last part"
+        },
+        "image": {
+          "description": "The image it runs, named with its digest so that it is always the same image.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "Refused: the image it runs, pinned by its digest; nothing else says which program it is"
+        },
+        "command": {
+          "description": "The program it runs, where not the image's own entry point.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "x-atomos-value": "program",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "the image's own program"
+        },
+        "replicas": {
+          "description": "How many copies of it run, where it mounts no volume.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295,
+          "x-atomos-value": "count",
+          "x-atomos-kind": "choice",
+          "x-atomos-absent": "choice-not-written: on a workload that mounts no volume, how many copies run; 2 is recommended; refused written beside a mount, which makes it one",
+          "x-atomos-recommended": "2"
+        },
+        "memory": {
+          "description": "The memory one copy of it may use, guaranteed and at most.",
+          "type": "string",
+          "x-atomos-value": "size",
+          "x-atomos-kind": "choice",
+          "x-atomos-absent": "choice-not-written: on every workload, the memory one copy is granted; nothing is recommended, as only the application's load says"
+        },
+        "database": {
+          "description": "The database it uses, by name, which no other workload uses.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: no database"
+        },
+        "migrations": {
+          "description": "How it changes its database's tables when a new version comes.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Migrations"
+            }
+          ],
+          "x-atomos-kind": "feature",
+          "x-atomos-absent": "none, where the workload has no database; beside `database` refused absent: how its schema changes is a fact only the image's maker knows (the platform-services research, §4.3), which its `command` writes -- a block holds others, so the fact is its leaves' kind"
+        },
+        "key_value_stores": {
+          "description": "The key-value stores it uses, by name, which no other workload uses.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "x-atomos-value": "text"
+          },
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: no key-value store"
+        },
+        "buckets": {
+          "description": "The buckets it uses, by name, which no other workload uses.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "x-atomos-value": "text"
+          },
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: no bucket"
+        },
+        "mounts": {
+          "description": "The volumes it mounts, each at the path the image expects.",
+          "type": "array",
+          "items": {
+            "allOf": [
+              {
+                "$ref": "#/definitions/VolumeMount"
+              }
+            ]
+          },
+          "x-atomos-kind": "list",
+          "x-atomos-absent": "none: no volume, and the workload is spread by the scheduler"
+        },
+        "uses": {
+          "description": "The other workloads it calls.",
+          "type": "array",
+          "items": {
+            "allOf": [
+              {
+                "$ref": "#/definitions/WorkloadUse"
+              }
+            ]
+          },
+          "x-atomos-kind": "list",
+          "x-atomos-absent": "none"
+        },
+        "own_access": {
+          "description": "Whether it keeps access rules of its own: refused until atomos reads it.",
+          "not": {},
+          "x-atomos-kind": "removed",
+          "x-atomos-absent": "none: refused wherever it is written, as nothing reads it before the per-service restore (roadmap M10.30, M10.31)"
+        }
+      },
+      "required": [
+        "name",
+        "image"
+      ],
+      "additionalProperties": false
+    },
+    "WorkloadUse": {
+      "type": "object",
+      "description": "Another workload a workload calls.",
+      "properties": {
+        "workload": {
+          "description": "The workload, by name.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "Refused: the workload it calls, by its name"
+        },
+        "restore": {
+          "description": "Whether the two come back from a backup to the same moment, where both keep data that is backed up.",
+          "type": "string",
+          "enum": [
+            "together",
+            "apart"
+          ],
+          "x-atomos-words": {
+            "together": "To one instant, as one consistency group.",
+            "apart": "Each to its own."
+          },
+          "x-atomos-value": "word",
+          "x-atomos-kind": "choice",
+          "x-atomos-absent": "choice-not-written: where both workloads keep data that is backed up, whether they come back to one instant; `together` is recommended; refused written elsewhere",
+          "x-atomos-recommended": "together"
+        }
+      },
+      "required": [
+        "workload"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

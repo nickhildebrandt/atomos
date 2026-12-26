@@ -117,6 +117,14 @@ keys:
     not: [import, reuse, existing]
     departure: A yes/no named by a verb where S-BOOLEAN-6 asks for an adjective or a participle; roadmap M3.247 decides it.
 
+  - word: advertised_on
+    sense: The network the members of a site's cluster know each other by, where they share several at fixed addresses -- the address etcd and the API servers advertise.
+    form: participle
+    shape: reference
+    source: tool
+    reference: Kubernetes
+    not: [network, cluster_network, node_ip]
+
   - word: allow
     sense: The URL prefixes a kiosk's page may go to besides its own origin, `https://*.example.com` for a domain and every name below it, `https://example.com/docs/` for the addresses whose path begins so.
     form: verb
@@ -1040,7 +1048,7 @@ keys:
     departure: "`on` is a word YAML 1.1 reads as true (S-WORD-5), and names two things, a test's machine and the day of a use of the recovery key; M3.178 renames the test's `of`, and the recovery's leaves the file for the signed ledger (M9.43)."
 
   - word: own_access
-    sense: Whether a workload keeps access rules of its own inside its application, assumed so where it is not written.
+    sense: Whether a workload keeps access rules of its own inside its application; refused wherever it is written until the per-service restore reads it (roadmap M10.30, M10.31).
     form: singular
     shape: value
     source: english

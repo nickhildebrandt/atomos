@@ -14,10 +14,14 @@
 //! walk's to check (roadmap M3.179); this file holds the rows to their own
 //! form and the rulebook to the rows.
 
+mod common;
+
 use std::fmt::Write as _;
 use std::path::Path;
 
 use serde::Deserialize;
+
+use common::words::key_form;
 
 /// The line the generated tables begin after.
 const BEGIN: &str = "<!-- The glossary's tables are generated from glossary.yaml: \
@@ -308,16 +312,6 @@ fn in_byte_order(list: &str, words: &[&str], found: &mut Vec<String>) {
             ));
         }
     }
-}
-
-/// A key or a value as S-WORD-7 and S-WORD-8 write one.
-fn key_form(word: &str) -> bool {
-    word.starts_with(|first: char| first.is_ascii_lowercase())
-        && word
-            .chars()
-            .all(|letter| letter.is_ascii_lowercase() || letter.is_ascii_digit() || letter == '_')
-        && !word.ends_with('_')
-        && !word.contains("__")
 }
 
 /// One sentence: it begins with a capital or with code, and ends with a

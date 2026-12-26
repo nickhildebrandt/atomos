@@ -211,8 +211,9 @@ const CONSTRUCTED: &[(&str, &str, &str, &str, &str)] = &[
 /// test of that crate's that holds it: the evidence is the crate's own,
 /// which no test here reads (\u{a7}5d rule 7). Slice CI-5c (M0.86): the
 /// modules' epochs, which their registry pairs each module with from the
-/// generated table; the schema's rules, tests of `atomos-config` on the serde
-/// walk, which the `coverage` stage runs whole.
+/// generated table; the schema's rules, tests of `atomos-config` on the
+/// schema registry's walk (decision 0320, `tests/registry`), which the
+/// `coverage` stage runs whole.
 const OWNED: &[(&str, &str, &str, &str)] = &[
     (
         "coverage",
@@ -224,25 +225,25 @@ const OWNED: &[(&str, &str, &str, &str)] = &[
         "coverage",
         "check_documented_schema_fields",
         "atomos-config",
-        "every_field_is_mentioned_in_the_schema_s_pages",
+        "the_field_table_of_the_documentation_is_the_registry_s",
     ),
     (
         "coverage",
         "check_expectation_coverage",
         "atomos-config",
-        "every_field_is_claimed_by_an_expectation_or_listed_as_unassertable",
+        "every_field_is_derived_into_an_expectation_or_listed_as_unassertable",
     ),
     (
         "coverage",
         "check_field_kinds",
         "atomos-config",
-        "every_field_is_a_row_of_its_file_s_section_with_its_kind_and_its_absence",
+        "the_field_table_of_the_documentation_is_the_registry_s",
     ),
     (
         "coverage",
         "check_schema_words",
         "atomos-config",
-        "every_key_is_a_word_of_the_rules",
+        "every_key_of_the_schema_is_a_word_of_the_rules",
     ),
 ];
 

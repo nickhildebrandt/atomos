@@ -82,6 +82,7 @@ use serde::Deserialize;
 
 use super::at;
 use crate::error::Error;
+use crate::schema::registry::{Absence, Block, Described, Field, Kind};
 
 /// The program that ships the journal.
 pub const PROGRAM: &str = atomos_programs::NODE.path;
@@ -109,7 +110,8 @@ pub const SECURITY_UNIT: &str = "atomos-node-security.service";
 /// project's domain is certified by (`security.authority`), in PEM.
 pub const SECURITY_AUTHORITY: &str = "/etc/atomos/telemetry-security-authority.pem";
 
-/// The block itself.
+/// Where the project's telemetry is received: a receiver of OTLP/HTTP every
+/// machine of the project ships its journal to (roadmap M7.5).
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Telemetry {
@@ -234,6 +236,106 @@ impl Telemetry {
             .chain(self.security())
             .collect()
     }
+}
+
+impl Described for Telemetry {
+    const BLOCK: &'static Block = {
+        let (to, authority, security) = match None::<&Self> {
+            Some(Self {
+                to,
+                authority,
+                security,
+            }) => (Some(to), Some(authority), Some(security)),
+            None => (None, None, None),
+        };
+        &Block {
+            name: "Telemetry",
+            help: "Where the project's telemetry is received: a receiver of OTLP/HTTP every \
+                   machine of the project ships its journal to (roadmap M7.5).",
+            closed: true,
+            fields: &[
+                Field::of(
+                    to,
+                    "to",
+                    Kind::Fact,
+                    Absence::Refused(
+                        "the receiver every machine of the project ships its journal to, \
+                            `https://` with a domain and the receiver's name, never an address \
+                            (decision 0122); atomos cannot know where it is",
+                    ),
+                    "The receiver's address: `https://`, its host -- a name, never an address -- \
+                        its port where it is not 443, and a path where it is under one: the base \
+                        of OTLP/HTTP's paths, `/v1/logs` after it.",
+                ),
+                Field::of(
+                    authority,
+                    "authority",
+                    Kind::Fact,
+                    Absence::Nothing(
+                        "none: the receiver is under the project's domain, which the project's CA \
+                            certifies; refused for a receiver outside it, whose authority atomos \
+                            cannot know (decision 0122, item 7)",
+                    ),
+                    "The certificate of the authority that certifies a receiver outside the \
+                        project's domain, PEM: the one the shipper takes it by. None where the \
+                        receiver is under the domain, which the project's CA certifies.",
+                ),
+                Field::of(
+                    security,
+                    "security",
+                    Kind::Feature,
+                    Absence::Nothing(
+                        "none: no receiver but the journal's, which is sent every security \
+                            event already, with its OCSF class",
+                    ),
+                    "A security information and event management system (SIEM) that the \
+                        project's security events, and only those, are sent to as well.",
+                ),
+            ],
+        }
+    };
+}
+
+impl Described for Receiver {
+    const BLOCK: &'static Block = {
+        let (to, authority) = match None::<&Self> {
+            Some(Self { to, authority }) => (Some(to), Some(authority)),
+            None => (None, None),
+        };
+        &Block {
+            name: "Receiver",
+            help: "A receiver the project sends events to besides the journal's, named as the \
+                   journal's receiver is.",
+            closed: true,
+            fields: &[
+                Field::of(
+                    to,
+                    "to",
+                    Kind::Fact,
+                    Absence::Refused(
+                        "the receiver the security events are sent to, `https://` with a domain \
+                            and the receiver's name, never an address (decision 0122); atomos \
+                            cannot know where it is",
+                    ),
+                    "The receiver's address, as the journal's `to` is written: `https://`, its \
+                        host -- a name, never an address -- its port where it is not 443, and a \
+                        path where it is under one.",
+                ),
+                Field::of(
+                    authority,
+                    "authority",
+                    Kind::Fact,
+                    Absence::Nothing(
+                        "none: the receiver is under the project's domain, which the project's CA \
+                            certifies; refused for a receiver outside it, whose authority atomos \
+                            cannot know (decision 0122, item 7)",
+                    ),
+                    "The certificate of the authority that certifies the receiver outside the \
+                        project's domain, PEM.",
+                ),
+            ],
+        }
+    };
 }
 
 /// The vault's entry that holds the certificate `machine` shows the

@@ -60,6 +60,7 @@ use super::administrators::{Administrator, Admission, invalid};
 use super::at;
 use super::units::{self, NAME};
 use crate::error::Error;
+use crate::schema::registry::{Absence, Block, Described, Field, Kind};
 use crate::warnings::{self, Warning};
 
 /// What an administrator's `admitted.by` says of an admission the recovery
@@ -84,6 +85,75 @@ pub struct Recovery {
     pub rotated: Vec<Rotated>,
 }
 
+impl Described for Recovery {
+    const BLOCK: &'static Block = {
+        let (key, created, made, used, rotated) = match None::<&Self> {
+            Some(Self {
+                key,
+                created,
+                made,
+                used,
+                rotated,
+            }) => (
+                Some(key),
+                Some(created),
+                Some(made),
+                Some(used),
+                Some(rotated),
+            ),
+            None => (None, None, None, None, None),
+        };
+        &Block {
+            name: "Recovery",
+            help: "The project's recovery key.",
+            closed: true,
+            fields: &[
+                Field::of(
+                    key,
+                    "key",
+                    Kind::Record,
+                    Absence::Refused(
+                        "written by atomos's admin commands and signed; never by hand",
+                    ),
+                    "Its public key, as OpenSSH writes it: `ssh-ed25519 <base64>`.",
+                ),
+                Field::of(
+                    created,
+                    "created",
+                    Kind::Record,
+                    Absence::Refused(
+                        "written by atomos's admin commands and signed; never by hand",
+                    ),
+                    "The day it was made, `YYYY-MM-DD`.",
+                ),
+                Field::of(
+                    made,
+                    "made",
+                    Kind::Record,
+                    Absence::Refused(
+                        "written by atomos's admin commands and signed; never by hand",
+                    ),
+                    "The administrator who vouched for it, and their signature over it.",
+                ),
+                Field::of(
+                    used,
+                    "used",
+                    Kind::Record,
+                    Absence::Nothing("none: never used"),
+                    "Every use of it, oldest first.",
+                ),
+                Field::of(
+                    rotated,
+                    "rotated",
+                    Kind::Record,
+                    Absence::Nothing("none: the first recovery key"),
+                    "The keys it replaced, oldest first.",
+                ),
+            ],
+        }
+    };
+}
+
 /// One use of the recovery key: the record its signature makes.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -105,6 +175,90 @@ pub struct Use {
     pub acknowledged: Option<Acknowledged>,
 }
 
+impl Described for Use {
+    const BLOCK: &'static Block = {
+        let (on, admitted, fingerprint, admission, signature, acknowledged) = match None::<&Self> {
+            Some(Self {
+                on,
+                admitted,
+                fingerprint,
+                admission,
+                signature,
+                acknowledged,
+            }) => (
+                Some(on),
+                Some(admitted),
+                Some(fingerprint),
+                Some(admission),
+                Some(signature),
+                Some(acknowledged),
+            ),
+            None => (None, None, None, None, None, None),
+        };
+        &Block {
+            name: "Use",
+            help: "One use of the recovery key: the record its signature makes.",
+            closed: true,
+            fields: &[
+                Field::of(
+                    on,
+                    "on",
+                    Kind::Record,
+                    Absence::Refused(
+                        "written by atomos's admin commands and signed; never by hand",
+                    ),
+                    "The day it was used.",
+                ),
+                Field::of(
+                    admitted,
+                    "admitted",
+                    Kind::Record,
+                    Absence::Refused(
+                        "written by atomos's admin commands and signed; never by hand",
+                    ),
+                    "The administrator it admitted.",
+                ),
+                Field::of(
+                    fingerprint,
+                    "fingerprint",
+                    Kind::Record,
+                    Absence::Refused(
+                        "written by atomos's admin commands and signed; never by hand",
+                    ),
+                    "Their key's fingerprint, `SHA256:\u{2026}`.",
+                ),
+                Field::of(
+                    admission,
+                    "admission",
+                    Kind::Record,
+                    Absence::Refused(
+                        "written by atomos's admin commands and signed; never by hand",
+                    ),
+                    "The digest of the admission's signature, `SHA256:\u{2026}`: the admission \
+                        this use made, and no other.",
+                ),
+                Field::of(
+                    signature,
+                    "signature",
+                    Kind::Record,
+                    Absence::Refused(
+                        "written by atomos's admin commands and signed; never by hand",
+                    ),
+                    "The recovery key's signature over the record, armoured as `ssh-keygen -Y sign \
+                        -n atomos-recovery-use` writes it.",
+                ),
+                Field::of(
+                    acknowledged,
+                    "acknowledged",
+                    Kind::Record,
+                    Absence::Nothing("not yet acknowledged"),
+                    "An administrator's word that the use is known, and why it is right.",
+                ),
+            ],
+        }
+    };
+}
+
 /// An administrator's acknowledgement of one use.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -118,6 +272,56 @@ pub struct Acknowledged {
     /// Their signature over the use and `because`, armoured as `ssh-keygen
     /// -Y sign -n atomos-recovery-acknowledgement` writes it.
     pub signature: Spanned<String>,
+}
+
+impl Described for Acknowledged {
+    const BLOCK: &'static Block = {
+        let (by, because, signature) = match None::<&Self> {
+            Some(Self {
+                by,
+                because,
+                signature,
+            }) => (Some(by), Some(because), Some(signature)),
+            None => (None, None, None),
+        };
+        &Block {
+            name: "Acknowledged",
+            help: "An administrator's acknowledgement of one use.",
+            closed: true,
+            fields: &[
+                Field::of(
+                    by,
+                    "by",
+                    Kind::Record,
+                    Absence::Refused(
+                        "written by atomos's admin commands and signed; never by hand",
+                    ),
+                    "The administrator: one the list admits independently of the use -- whose \
+                        admission leads back neither through the one it admitted nor through \
+                        another use nobody independent acknowledged (`dependent`).",
+                ),
+                Field::of(
+                    because,
+                    "because",
+                    Kind::Record,
+                    Absence::Refused(
+                        "written by atomos's admin commands and signed; never by hand",
+                    ),
+                    "Why the use is right: a sentence on one line, required.",
+                ),
+                Field::of(
+                    signature,
+                    "signature",
+                    Kind::Record,
+                    Absence::Refused(
+                        "written by atomos's admin commands and signed; never by hand",
+                    ),
+                    "Their signature over the use and `because`, armoured as `ssh-keygen -Y sign \
+                        -n atomos-recovery-acknowledgement` writes it.",
+                ),
+            ],
+        }
+    };
 }
 
 /// A recovery key the current one replaced.
@@ -138,6 +342,92 @@ pub struct Rotated {
     /// Their signature over the key, the next, and the uses, armoured as
     /// `ssh-keygen -Y sign -n atomos-recovery-rotation` writes it.
     pub signature: Spanned<String>,
+}
+
+impl Described for Rotated {
+    const BLOCK: &'static Block = {
+        let (key, created, replaced, uses, by, signature) = match None::<&Self> {
+            Some(Self {
+                key,
+                created,
+                replaced,
+                uses,
+                by,
+                signature,
+            }) => (
+                Some(key),
+                Some(created),
+                Some(replaced),
+                Some(uses),
+                Some(by),
+                Some(signature),
+            ),
+            None => (None, None, None, None, None, None),
+        };
+        &Block {
+            name: "Rotated",
+            help: "A recovery key the current one replaced.",
+            closed: true,
+            fields: &[
+                Field::of(
+                    key,
+                    "key",
+                    Kind::Record,
+                    Absence::Refused(
+                        "written by atomos's admin commands and signed; never by hand",
+                    ),
+                    "The key, as OpenSSH writes it.",
+                ),
+                Field::of(
+                    created,
+                    "created",
+                    Kind::Record,
+                    Absence::Refused(
+                        "written by atomos's admin commands and signed; never by hand",
+                    ),
+                    "The day it was made.",
+                ),
+                Field::of(
+                    replaced,
+                    "replaced",
+                    Kind::Record,
+                    Absence::Refused(
+                        "written by atomos's admin commands and signed; never by hand",
+                    ),
+                    "The day it was replaced: the day the next key was made.",
+                ),
+                Field::of(
+                    uses,
+                    "uses",
+                    Kind::Record,
+                    Absence::Refused(
+                        "written by atomos's admin commands and signed; never by hand",
+                    ),
+                    "How many of `used`, from the first, stood when it was replaced: what it \
+                        signed that is taken.",
+                ),
+                Field::of(
+                    by,
+                    "by",
+                    Kind::Record,
+                    Absence::Refused(
+                        "written by atomos's admin commands and signed; never by hand",
+                    ),
+                    "The administrator who replaced it.",
+                ),
+                Field::of(
+                    signature,
+                    "signature",
+                    Kind::Record,
+                    Absence::Refused(
+                        "written by atomos's admin commands and signed; never by hand",
+                    ),
+                    "Their signature over the key, the next, and the uses, armoured as `ssh-keygen \
+                        -Y sign -n atomos-recovery-rotation` writes it.",
+                ),
+            ],
+        }
+    };
 }
 
 /// A recovery key read: its record, and, for one that was replaced, the

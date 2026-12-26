@@ -583,6 +583,17 @@ fn each_removed_field_is_refused_at_its_line_with_what_follows_it() {
             10,
             "the firewall drops by",
         ),
+        (
+            project_with(&format!(
+                "workloads:\n  - name: shop\n    image: registry.example.org/shop@sha256:{}\n    \
+                 own_access: false\n",
+                "0".repeat(64)
+            )),
+            "",
+            "workloads.own_access",
+            12,
+            "nothing reads it before the per-service restore (roadmap M10.30, M10.31)",
+        ),
     ] {
         // Refused as the file is read: no value of it is ever taken.
         let Err(Error::Parse {

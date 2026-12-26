@@ -21,6 +21,8 @@
 use atomos_yaml::Spanned;
 use serde::Deserialize;
 
+use crate::schema::registry::{Absence, Block, Described, Field, Kind, Shape, Shaped, Value, Word};
+
 /// The dataset of a machine's state pool its runtime vault is kept in
 /// (Q-128): the keyring's alone, made where the pool is made. A name atomos
 /// keeps for its own, which no dataset a configuration declares can have.
@@ -230,6 +232,31 @@ pub struct Vault {
     pub unlock: Spanned<Unlock>,
 }
 
+impl Described for Vault {
+    const BLOCK: &'static Block = {
+        let (unlock,) = match None::<&Self> {
+            Some(Self { unlock }) => (Some(unlock),),
+            None => (None,),
+        };
+        &Block {
+            name: "Vault",
+            help: "The `vault` block: how the machine's vault opens (Q-123). Required wherever \
+                something needs a vault, and without a default: the way decides who can open the \
+                machine's secrets, which the file says where a reader sees it.",
+            closed: true,
+            fields: &[Field::of(
+                unlock,
+                "unlock",
+                Kind::Choice,
+                Absence::Refused(
+                    "choice-not-written: the block's one field: `vault` written says how it opens",
+                ),
+                "How it opens.",
+            )],
+        }
+    };
+}
+
 /// The ways a vault opens.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -247,10 +274,34 @@ pub enum Unlock {
     Hypervisor,
 }
 
+impl Shaped for Unlock {
+    const SHAPE: Shape = {
+        let (Some(Self::Passphrase | Self::Tpm | Self::Hypervisor) | None) = None::<Self>;
+        Shape::Value(Value::Word(&[
+            Word {
+                word: Self::Passphrase.word(),
+                help: "Typed at the console, at every boot.",
+            },
+            Word {
+                word: Self::Tpm.word(),
+                help: "Released by the TPM, which the installer sealed it to, bound to the boot's \
+                    measurements. An installation's alone: nothing seals one for a machine no \
+                    installer prepares.",
+            },
+            Word {
+                word: Self::Hypervisor.word(),
+                help: "The passphrase, handed over by the hypervisor as the credential \
+                    `atomos.vault` (Q-120). A virtual machine's alone, and never a fallback after \
+                    another way failed.",
+            },
+        ]))
+    };
+}
+
 impl Unlock {
     /// The word for it, as the configuration writes it.
     #[must_use]
-    pub fn word(self) -> &'static str {
+    pub const fn word(self) -> &'static str {
         match self {
             Self::Passphrase => "passphrase",
             Self::Tpm => "tpm",

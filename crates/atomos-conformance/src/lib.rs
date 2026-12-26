@@ -80,6 +80,7 @@ mod preconditions;
 mod processor;
 mod properties;
 pub mod quarantine;
+mod reached;
 mod records;
 mod registry;
 mod rule_ids;
@@ -331,19 +332,20 @@ pub enum Set {
     /// The `lint` stage's: the order rules, the one place that starts a
     /// program, every YAML file beneath a place of the YAML differential, no
     /// secret printed, the desktop's one motion, the specification of
-    /// requirements, no conflict's marker, an index's id naming one row, a text
-    /// format's refusal naming its place, the bench's accepted slowdowns, no
-    /// `unwrap` or `expect` outside the tests, an error's form, how a test is
-    /// written, the inventory of the tests held to the tables and lists that
-    /// name it, one public path an item, no file longer than the limit and no
-    /// path of the test build's directory but those listed, the macros held to
-    /// their list, generated code in its one directory, the suppressions'
-    /// reasons, the attributes and macros that hide nothing, the modules' and
-    /// items' docs, the names of §5d rules 14 to 19, the helpers written once,
-    /// the hardening of the units atomos writes, and the rules of the licence
-    /// headers, the processor level, the language, the data's places and the
-    /// desktop's apps, a float drawn in a property test the one way, a
-    /// window test's waits through the kit, the accuracy statement, and
+    /// requirements, no conflict's marker, every type the configuration's
+    /// reader reads reached from a file a person writes, an index's id naming
+    /// one row, a text format's refusal naming its place, the bench's accepted
+    /// slowdowns, no `unwrap` or `expect` outside the tests, an error's form,
+    /// how a test is written, the inventory of the tests held to the tables and
+    /// lists that name it, one public path an item, no file longer than the
+    /// limit and no path of the test build's directory but those listed, the
+    /// macros held to their list, generated code in its one directory, the
+    /// suppressions' reasons, the attributes and macros that hide nothing, the
+    /// modules' and items' docs, the names of §5d rules 14 to 19, the helpers
+    /// written once, the hardening of the units atomos writes, and the rules of
+    /// the licence headers, the processor level, the language, the data's
+    /// places and the desktop's apps, a float drawn in a property test the one
+    /// way, a window test's waits through the kit, the accuracy statement, and
     /// every property test's failing cases kept beside it.
     Lint,
     /// The `unsafe` stage's: `unsafe` where §3 grants it, and the gtk-rs
@@ -373,6 +375,7 @@ pub const RULES: &[Rule] = &[
     float_ranges::RULE,
     window_waits::RULE,
     markers::RULE,
+    reached::RULE,
     records::RULE,
     places::RULE,
     accuracy::RULE,
@@ -597,6 +600,7 @@ mod tests {
         "C-TESTCODE-6",
         "C-WAITS-1",
         "C-COMMIT-1",
+        "C-SCHEMA-1",
         "C-RECORDS-1",
         "C-REFUSALS-1",
         "C-ACCURACY-1",

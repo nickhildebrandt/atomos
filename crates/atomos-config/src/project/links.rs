@@ -18,6 +18,7 @@ use super::{Entry, Instances, Project, at, refused};
 use crate::error::{Error, Location};
 use crate::schema::Config;
 use crate::schema::networks::Role;
+use crate::schema::registry::{Absence, Block, Described, Field, Kind};
 use crate::schema::units::{self, NETWORK_NAME};
 
 /// The UDP port a link answers on where it says none: `WireGuard`'s own.
@@ -38,6 +39,51 @@ pub struct Link {
     /// The UDP port both ends answer on; `WireGuard`'s own unless written.
     #[serde(default)]
     pub port: Option<Spanned<u16>>,
+}
+
+impl Described for Link {
+    const BLOCK: &'static Block = {
+        let (name, between, port) = match None::<&Self> {
+            Some(Self {
+                name,
+                between,
+                port,
+            }) => (Some(name), Some(between), Some(port)),
+            None => (None, None, None),
+        };
+        &Block {
+            name: "Link",
+            help: "One link, as the project declares it.",
+            closed: true,
+            fields: &[
+                Field::of(
+                    name,
+                    "name",
+                    Kind::Identity,
+                    Absence::Refused("the link's own name, its interface's"),
+                    "Its name: the tunnel's interface on both ends, and what the claims name it \
+                        by.",
+                ),
+                Field::of(
+                    between,
+                    "between",
+                    Kind::Fact,
+                    Absence::Refused("the two machines it joins"),
+                    "The two machines it joins.",
+                ),
+                Field::of(
+                    port,
+                    "port",
+                    Kind::Fact,
+                    Absence::Filled(
+                        "51820, `WireGuard`'s own: the UDP port a router in front of the end \
+                            forwards",
+                    ),
+                    "The UDP port both ends answer on; `WireGuard`'s own unless written.",
+                ),
+            ],
+        }
+    };
 }
 
 /// One end's half of a link, as the machine carries it: never written in a

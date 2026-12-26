@@ -56,6 +56,7 @@ use super::at;
 use super::units::Distance;
 use super::vault_ref::VaultRef;
 use crate::error::Error;
+use crate::schema::registry::{Absence, Block, Described, Field, Kind, Shape, Shaped, Value, Word};
 
 /// The widest radius a site's position may have: a site is a place, and a
 /// region wider than this is no position worth saying.
@@ -75,6 +76,47 @@ pub struct Location {
     pub key: Option<Spanned<VaultRef>>,
 }
 
+impl Described for Location {
+    const BLOCK: &'static Block = {
+        let (lookup, key) = match None::<&Self> {
+            Some(Self { lookup, key }) => (Some(lookup), Some(key)),
+            None => (None, None),
+        };
+        &Block {
+            name: "Location",
+            help: "The project's `location` block.",
+            closed: true,
+            fields: &[
+                Field::of(
+                    lookup,
+                    "lookup",
+                    Kind::Choice,
+                    Absence::Unwritten(
+                        "choice-not-written: where a machine of the project has a desktop session, \
+                            whom it asks the position of the access points around it and of its \
+                            public address; `beacondb` is recommended, `google` is \
+                            `location-on-google-maps-only`",
+                    ),
+                    "Whom positions are looked up with. A choice: unwritten, refused with the \
+                        others where a machine has a desktop session.",
+                )
+                .recommending(crate::choices::recommended_lookup),
+                Field::of(
+                    key,
+                    "key",
+                    Kind::Fact,
+                    Absence::Nothing(
+                        "none, beside `beacondb` or `none`, where it is refused; refused where not \
+                            written beside `google`, which is asked with the project's own key",
+                    ),
+                    "The key a service that needs one is asked with: a vault entry. Required \
+                        beside `google`, refused beside the others.",
+                ),
+            ],
+        }
+    };
+}
+
 /// Whom positions are looked up with.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -88,13 +130,34 @@ pub enum Lookup {
     None,
 }
 
+impl Shaped for Lookup {
+    const SHAPE: Shape = {
+        let (Some(Self::Beacondb | Self::Google | Self::None) | None) = None::<Self>;
+        Shape::Value(Value::Word(&[
+            Word {
+                word: Self::Beacondb.word(),
+                help: "beaconDB: free, with no key; one operator's service. Recommended.",
+            },
+            Word {
+                word: Self::Google.word(),
+                help: "Google's Geolocation API, with the project's own key.",
+            },
+            Word {
+                word: Self::None.word(),
+                help: "Nobody: a desktop knows no position, and tells every application that asks \
+                    that none is available.",
+            },
+        ]))
+    };
+}
+
 impl Lookup {
     /// The recommendation `init` writes and a refusal proposes.
     pub const RECOMMENDED: Self = Self::Beacondb;
 
     /// The word a file writes.
     #[must_use]
-    pub fn word(self) -> &'static str {
+    pub const fn word(self) -> &'static str {
         match self {
             Self::Beacondb => "beacondb",
             Self::Google => "google",
@@ -138,6 +201,59 @@ pub struct Position {
     pub longitude: Spanned<f64>,
     /// How far from that point its machines may be.
     pub radius: Spanned<Distance>,
+}
+
+impl Described for Position {
+    const BLOCK: &'static Block = {
+        let (latitude, longitude, radius) = match None::<&Self> {
+            Some(Self {
+                latitude,
+                longitude,
+                radius,
+            }) => (Some(latitude), Some(longitude), Some(radius)),
+            None => (None, None, None),
+        };
+        &Block {
+            name: "Position",
+            help: "Where a site or a room is: a latitude and a longitude in degrees on WGS 84, as \
+                a map shows them, and the radius its machines are within -- the project's data for \
+                managing its machines, never a source of the position an application is given \
+                (decision 0201, amended 2026-12-22).",
+            closed: true,
+            fields: &[
+                Field::of(
+                    latitude,
+                    "latitude",
+                    Kind::Fact,
+                    Absence::Refused(
+                        "where the site or the room is, degrees north on WGS 84; atomos cannot \
+                            know it",
+                    ),
+                    "Degrees north, -90 to 90.",
+                ),
+                Field::of(
+                    longitude,
+                    "longitude",
+                    Kind::Fact,
+                    Absence::Refused(
+                        "where the site or the room is, degrees east on WGS 84; atomos cannot know \
+                            it",
+                    ),
+                    "Degrees east, -180 to 180.",
+                ),
+                Field::of(
+                    radius,
+                    "radius",
+                    Kind::Fact,
+                    Absence::Refused(
+                        "how far from the point the site's or the room's machines are; a position \
+                            without it would claim a certainty nobody has",
+                    ),
+                    "How far from that point its machines may be.",
+                ),
+            ],
+        }
+    };
 }
 
 /// A part of a site: a server room, a floor, a building.
@@ -189,6 +305,54 @@ pub fn validate_power_feeds(path: &str, field: &str, feeds: &Spanned<u8>) -> Res
             .to_owned(),
     }
     .at())
+}
+
+impl Described for Room {
+    const BLOCK: &'static Block = {
+        let (name, position, power_feeds) = match None::<&Self> {
+            Some(Self {
+                name,
+                position,
+                power_feeds,
+            }) => (Some(name), Some(position), Some(power_feeds)),
+            None => (None, None, None),
+        };
+        &Block {
+            name: "Room",
+            help: "A part of a site: a server room, a floor, a building.",
+            closed: true,
+            fields: &[
+                Field::of(
+                    name,
+                    "name",
+                    Kind::Identity,
+                    Absence::Refused("the room's name, which a machine's `room` names"),
+                    "Its name, unique within its site.",
+                ),
+                Field::of(
+                    position,
+                    "position",
+                    Kind::Feature,
+                    Absence::Nothing(
+                        "none: the project keeps no position of the room; an application's \
+                            position never comes from it either way (decision 0201, amended \
+                            2026-12-22)",
+                    ),
+                    "Where it is, where the project writes it.",
+                ),
+                Field::of(
+                    power_feeds,
+                    "power_feeds",
+                    Kind::Fact,
+                    Absence::Assumed(
+                        "one feed, the assumption that makes the risk analysis stricter (D5)",
+                    ),
+                    "How many independent power feeds supply the machines in it, as a data \
+                        centre's A and B feeds do.",
+                ),
+            ],
+        }
+    };
 }
 
 /// The key `config`'s desktop asks its service with: where the machine has a
