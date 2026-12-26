@@ -362,6 +362,10 @@ enable atomos-keyring.service
 enable NetworkManager-wait-online.service
 enable NetworkManager.service
 
+# The units the sleep module runs:
+enable atomos-power.service
+enable atomos-power.socket
+
 # The units the storage module runs:
 enable atomos-device-errors-data.timer
 enable atomos-pool-create-data.service
