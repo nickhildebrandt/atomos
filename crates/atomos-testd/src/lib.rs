@@ -2,7 +2,9 @@
 
 //! What a fuzz target must link of the test daemon (CONTRIBUTING §5d rule
 //! 4): the head of an HTTP answer as the TLS checker reads it, from a
-//! server under test that may send anything ([`head`]), a TCP segment as
+//! server under test that may send anything ([`head`]), what an SSH server
+//! offers before a key is agreed as the SSH auditor reads it, from a server
+//! under test too ([`kexinit`]), a TCP segment as
 //! the prober reads it off a network's wire, from anybody ([`segment`]),
 //! a DNS message on a stream as the world's resolvers read it, from
 //! any client ([`framed`]), and what a desktop session's claims read of the
@@ -17,6 +19,7 @@
 
 pub mod framed;
 pub mod head;
+pub mod kexinit;
 pub mod keyfile;
 pub mod manual;
 pub mod segment;

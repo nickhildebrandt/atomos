@@ -212,7 +212,7 @@ use acceptance::login::{
 use acceptance::manual::every_page_followed;
 use acceptance::prober::{
     GATEWAY_WIRES, PROBER_CONFIGURATION, gateway_with_wireguard, handed_to_the_prober,
-    the_prober_asked_every_one,
+    the_prober_asked_every_one, the_prober_goes_without_the_package_tooling,
 };
 use acceptance::projects::{
     APART, BEHIND, CLUSTER, LINKED, LINKED_UPLINKS, NEIGHBOURS, SAMPLED, UPLINKS, UPLINKS_CLAIMS,
@@ -1203,6 +1203,7 @@ fn a_prober_asks_a_gateway_what_only_its_networks_can_answer() {
     let prober_at = at.directory("prober");
     let prober = alone_in_a_project(&prober_at, PROBER_CONFIGURATION);
     built(&prober_at, &prober.display().to_string(), true, None);
+    the_prober_goes_without_the_package_tooling(&prober_at);
     let (
         claims,
         [

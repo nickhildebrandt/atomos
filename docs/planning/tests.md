@@ -27,8 +27,9 @@ test case coverable with what is built in. How an entry is written is Q-254.
 3. **What is measured**: `mtu`, `latency`, `throughput`, `memory`, `disk`,
    `time` -- each a bound the operator writes.
 4. **Security**: `reachable` (what the internet reaches, nothing else),
-   `encrypted` (a port speaks TLS), `audit` (`ssh-audit`, the daemon's TLS
-   checker since Q-249).
+   `encrypted` (a port speaks TLS), `audit` (the daemon's TLS checker since
+   Q-249, and its SSH auditor since roadmap M4.182, which replaced
+   `ssh-audit`).
 5. **Data**: `postgres` (dropped 2026-12-16, below) and `container`, with W9 and W10.
 
 Each kind is a row and an example in [the schema's page](../schema/README.md#where-your-own-assertions-fit),
