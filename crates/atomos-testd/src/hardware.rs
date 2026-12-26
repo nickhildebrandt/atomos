@@ -23,12 +23,12 @@ pub(crate) const KIND: &str = "hardware-seen";
 const PATIENCE: Duration = Duration::from_secs(60);
 
 /// What the machine is asked by: the command that starts a unit and waits
-/// for its end, the one that says a unit's last lines of this boot, and the
-/// root the reader reads the machine under -- each followed by the unit
-/// where it takes one.
+/// for its end, followed by the unit; the journal, which says what the unit
+/// said once it is started ([`crate::journal::said_since`]); and the root
+/// the reader reads the machine under.
 struct Asking<'a> {
     starting: &'a [&'a str],
-    saying: &'a [&'a str],
+    journal: crate::journal::Asking<'a>,
     root: &'a Path,
 }
 
@@ -36,13 +36,7 @@ struct Asking<'a> {
 fn machine() -> Asking<'static> {
     Asking {
         starting: &["systemctl", "start"],
-        saying: &[
-            "journalctl",
-            "--boot",
-            "--output=cat",
-            "--lines=8",
-            "--unit",
-        ],
+        journal: crate::journal::Asking::machine(),
         root: Path::new("/"),
     }
 }
@@ -68,18 +62,26 @@ fn seen(unit: &str, record: &Path, asking: &Asking<'_>) -> Answer {
             record.display()
         ));
     }
-    let ran = |command: &[&str]| {
-        let mut argv = command.to_vec();
-        argv.push(unit);
-        output_within(&argv, PATIENCE)
-    };
+    // Where the journal ends before the start: what the unit says is read
+    // after it, every line of this start and no other, by no count of lines
+    // -- a line said by datagram as the reader ended may come without its
+    // unit, and is read by its writer (decision 0256 §1).
+    let cursor = crate::journal::cursor(asking.journal.journalctl, crate::answer::PATIENCE);
     let said = || {
-        ran(asking.saying).map_or_else(
-            |why| format!("its journal was not read: {why}"),
-            |ran| ran.printed.split_whitespace().collect::<Vec<_>>().join(" "),
-        )
+        cursor
+            .as_deref()
+            .map_err(Clone::clone)
+            .and_then(|cursor| {
+                crate::journal::said_since(asking.journal, unit, cursor, crate::answer::PATIENCE)
+            })
+            .map_or_else(
+                |why| format!("its journal was not read: {why}"),
+                |said| said.split_whitespace().collect::<Vec<_>>().join(" "),
+            )
     };
-    match ran(asking.starting) {
+    let mut starting = asking.starting.to_vec();
+    starting.push(unit);
+    match output_within(&starting, PATIENCE) {
         Ok(started) if started.worked => {}
         Ok(_) => return Answer::Failed(format!("{unit} did not end well: {}", said())),
         Err(why) => return Answer::Failed(format!("{unit} was not started: {why}")),
@@ -153,12 +155,32 @@ mod tests {
         .lines()
     }
 
+    /// A `journalctl` that answers as journald would of a unit that said
+    /// `own` under its unit and `unattributed`, JSON lines, under none: its
+    /// cursor `before`, `--sync` written, the unit's lines read whole as
+    /// JSON with nothing of them, and the unit's own after the cursor.
+    fn journal(own: &str, unattributed: &str) -> (tempfile::TempDir, String) {
+        crate::journal::tests::counting(
+            "journalctl",
+            &format!(
+                "echo \"$*\" >> \"$(dirname \"$0\")/calls\"\n\
+                 case \"$*\" in\n\
+                 *--show-cursor*) echo '-- cursor: before';;\n\
+                 --sync) ;;\n\
+                 *_TRANSPORT=*) cat <<'EOF'\n{unattributed}EOF\n;;\n\
+                 *--output=json*) ;;\n\
+                 *) cat <<'EOF'\n{own}EOF\n;;\n\
+                 esac"
+            ),
+        )
+    }
+
     /// The machine asked with a unit that ends as `ended` says, and whose
-    /// journal says what `echo` prints of it, under `root`.
-    fn asking<'a>(ended: &'a [&'a str], root: &'a Path) -> Asking<'a> {
+    /// journal is `journalctl`, under `root`.
+    fn asking<'a>(ended: &'a [&'a str], journalctl: &'a str, root: &'a Path) -> Asking<'a> {
         Asking {
             starting: ended,
-            saying: &["echo", "the unit said"],
+            journal: crate::journal::tests::asking(journalctl),
             root,
         }
     }
@@ -169,7 +191,8 @@ mod tests {
         if let Some(record) = record {
             std::fs::write(&at, record).expect("written");
         }
-        seen("reader.service", &at, &asking(ended, root))
+        let (_journal, journalctl) = journal("the unit said\n", "");
+        seen("reader.service", &at, &asking(ended, &journalctl, root))
     }
 
     #[test]
@@ -210,16 +233,14 @@ mod tests {
     fn a_unit_that_fails_or_records_nothing_fails_with_what_it_said() {
         assert_eq!(
             asked(Some(&this_machine()), &["false"], Path::new("/")),
-            Answer::Failed(
-                "reader.service did not end well: the unit said reader.service".to_owned()
-            )
+            Answer::Failed("reader.service did not end well: the unit said".to_owned())
         );
         let Answer::Failed(why) = asked(None, &["true"], Path::new("/")) else {
             panic!("held");
         };
         assert!(
             why.starts_with("reader.service ended well and recorded nothing at ")
-                && why.ends_with(": the unit said reader.service"),
+                && why.ends_with(": the unit said"),
             "{why}"
         );
         let Answer::Failed(why) = asked(None, &["/nonexistent/starter"], Path::new("/")) else {
@@ -231,11 +252,7 @@ mod tests {
         let unread = seen(
             "reader.service",
             &directory.path().join("inventory"),
-            &Asking {
-                starting: &["false"],
-                saying: &["/nonexistent/journal"],
-                root: Path::new("/"),
-            },
+            &asking(&["false"], "/nonexistent/journal", Path::new("/")),
         );
         let Answer::Failed(why) = unread else {
             panic!("held");
@@ -243,6 +260,58 @@ mod tests {
         assert!(
             why.starts_with("reader.service did not end well: its journal was not read: "),
             "{why}"
+        );
+    }
+
+    /// Requirement: decision 0256 §1 and 0099 -- a reader that ends says
+    /// its last lines by datagram, which may come without its unit.
+    /// Technique: equivalence partitions -- a line under the unit, one of
+    /// no unit by its writer, one of no unit by another. Oracle: the
+    /// reason the claim gives, and the words the journal was asked.
+    #[test]
+    fn a_failed_start_says_every_line_after_the_cursor_and_those_of_no_unit_by_its_writer() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let (journal_at, journalctl) = journal(
+            "Starting reader.service\nreader.service: Main process exited\n",
+            "{\"MESSAGE\":\"short of the floor: memory 16384 MiB\",\"SYSLOG_IDENTIFIER\":\"reader\",\
+             \"_PID\":\"9\"}\n\
+             {\"MESSAGE\":\"another's\",\"SYSLOG_IDENTIFIER\":\"other\",\"_PID\":\"10\"}\n",
+        );
+        let answer = seen(
+            "reader.service",
+            &directory.path().join("inventory"),
+            &asking(&["false"], &journalctl, Path::new("/")),
+        );
+        assert_eq!(
+            answer,
+            Answer::Failed(
+                "reader.service did not end well: Starting reader.service reader.service: Main \
+                 process exited short of the floor: memory 16384 MiB (said as reader by process \
+                 9, with no unit)"
+                    .to_owned()
+            )
+        );
+        let calls: Vec<String> = std::fs::read_to_string(journal_at.path().join("calls"))
+            .expect("it was asked")
+            .lines()
+            .map(str::to_owned)
+            .collect();
+        // The cursor before the start, the queue written, and the unit's
+        // lines after the cursor by no count.
+        assert!(calls[0].contains("--show-cursor"), "{calls:?}");
+        assert!(calls.contains(&"--sync".to_owned()), "{calls:?}");
+        assert!(
+            calls.contains(
+                &"--boot --quiet --output=cat --unit=reader.service --after-cursor=before"
+                    .to_owned()
+            ),
+            "{calls:?}"
+        );
+        assert!(
+            !calls
+                .iter()
+                .any(|words| words.contains("--unit") && words.contains("--lines")),
+            "{calls:?}"
         );
     }
 
@@ -278,16 +347,8 @@ mod tests {
     fn the_machine_is_asked_by_systemd_its_journal_and_its_root() {
         let asking = super::machine();
         assert_eq!(asking.starting, ["systemctl", "start"]);
-        assert_eq!(
-            asking.saying,
-            [
-                "journalctl",
-                "--boot",
-                "--output=cat",
-                "--lines=8",
-                "--unit"
-            ]
-        );
+        assert_eq!(asking.journal.journalctl, "journalctl");
+        assert_eq!(asking.journal.systemctl, "systemctl");
         assert_eq!(asking.root, Path::new("/"));
     }
 

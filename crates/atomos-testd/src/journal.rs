@@ -300,6 +300,64 @@ pub(crate) fn after(
     })
 }
 
+/// What `unit` said after `cursor`, the cursor taken before it was
+/// started (`hardware-seen`): journald's queue written first, the unit's
+/// own lines after the cursor, whatever their count, then the lines of no
+/// unit after it that may be its own ([`Whose`]), each marked so -- a line
+/// a program said by datagram just before it ended may have come without
+/// its unit (decision 0256 §1). Each read given `patience`; or why
+/// they could not be read.
+pub(crate) fn said_since(
+    asking: Asking<'_>,
+    unit: &str,
+    cursor: &str,
+    patience: Duration,
+) -> Result<String, String> {
+    let journalctl = asking.journalctl;
+    synced(journalctl, patience)?;
+    let selected = format!("--unit={unit}");
+    let after = format!("--after-cursor={cursor}");
+    let argv = [
+        journalctl,
+        "--boot",
+        "--quiet",
+        "--output=cat",
+        &selected,
+        &after,
+    ];
+    let own = read_whole(&argv, patience, PAUSE)?;
+    if !own.worked {
+        return Err(format!(
+            "{} exited with {}: {}",
+            argv.join(" "),
+            own.status(),
+            crate::answer::shorten(own.said.trim())
+        ));
+    }
+    let entries = json_entries(&whose_read(journalctl, &selected), patience)?;
+    let user = users_number(asking, unit, patience)?;
+    let whose = Whose::of(unit, &entries, user);
+    let narrowing = Narrowing {
+        whose: Some(&whose),
+        severity: None,
+        message_id: None,
+        text: None,
+    };
+    let unattributed = unattributed(journalctl, (Some(cursor), narrowing), |_| true, patience)?;
+    Ok(own
+        .printed
+        .lines()
+        .map(str::to_owned)
+        .chain(unattributed.iter().map(|line| {
+            format!(
+                "{} (said as {} by process {}, with no unit)",
+                line.message, line.identifier, line.pid
+            )
+        }))
+        .collect::<Vec<_>>()
+        .join("\n"))
+}
+
 /// How long `journal-after` may take, past the wait for the line, to say
 /// what came without a unit: within the ten seconds the daemon gives a
 /// command past its `timeout` ([`crate::answer::patience_of`]), with room
