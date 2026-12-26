@@ -165,8 +165,16 @@ pub const OBJECTS: usize = 65_536;
 /// needs: a full socket buffer of requests, about 7,500, was handled in
 /// 1.6 ms of a release build and 15 ms of a debug build (the porting
 /// record's F-14), so the bound is above a hundred times what a client not
-/// at fault uses in a dispatch; the pixels of its buffers are read at the
-/// frame, not in its dispatches. It counts the processor's time, not the
+/// at fault uses in a dispatch -- thirty times while its window is watched
+/// and its account kept, 871 ns a handler more (measured 2026-12-26,
+/// [`crate::clients::account`]). The pixels of a shared-memory buffer are
+/// read at the frame, not in its dispatches; two things a dispatch does
+/// with the GPU: a DMA-BUF is imported at the request that makes its
+/// buffer (`zwp_linux_buffer_params_v1.create`), the client's own work and
+/// charged to it, and a surface's texture is deleted with the surface --
+/// at the client's own `wl_surface.destroy`, charged to it, or in the
+/// clean-up after a client gone, charged to no one
+/// ([`crate::clients::account`]). It counts the processor's time, not the
 /// time that passes, so a compositor the machine's load kept waiting uses
 /// none of it; and of the processor's time, only the client's own: what
 /// the machine took of the thread's clock -- memory stalls as far as the
@@ -174,7 +182,11 @@ pub const OBJECTS: usize = 65_536;
 /// `/proc/stat` can be read -- is measured once a client nears the budget
 /// and left out ([`JUDGED_TIME`]), so that a thrashing machine ends no
 /// client that is not at fault, nor an overcommitted one where the steal
-/// is measured (`crate::clients::machine`). A client that is holds the
+/// is measured (`crate::clients::machine`). And of the call, only its
+/// requests: the destructors the backend put off and runs at the end of a
+/// dispatch -- of clients gone, and of other clients' objects the
+/// compositor was done with outside a dispatch -- are no client's
+/// ([`crate::clients::account`]). A client that is holds the
 /// others' frames for this much of the processor's time, longer in wall
 /// time on a loaded machine.
 pub const DISPATCH_TIME: std::time::Duration = std::time::Duration::from_millis(250);
@@ -197,6 +209,19 @@ pub const DISPATCH_TIME: std::time::Duration = std::time::Duration::from_millis(
 /// kernel, 30 ms --, so that their granularity cannot make the machine's
 /// time a client's.
 pub const JUDGED_TIME: std::time::Duration = std::time::Duration::from_micros(62_500);
+
+/// The processor time one call of the backend -- a client's dispatch, or
+/// the clean-up after clients gone -- uses before what its time goes to is
+/// kept, kind by kind of message, and said at its end
+/// ([`crate::clients::account`]). Derived: past it a call held the
+/// compositor for more than three frames at 60 Hz, which a person sees as
+/// a stutter, and for 37 times what a full socket buffer of requests costs
+/// a release build (1.6 ms, [`DISPATCH_TIME`]) -- never a client's
+/// ordinary work, so every call said is one to explain; and it is short
+/// of a quarter of the budget, so that a dispatch ended for its time has
+/// most of it accounted: three quarters where the deadline's thread wakes
+/// on time, two thirds where a loaded machine wakes it 20 ms late.
+pub const ACCOUNTED_TIME: std::time::Duration = std::time::Duration::from_millis(60);
 
 /// The window over which a client's dispatches together may use
 /// [`DISPATCH_TIME`] of the processor ([`crate::clients`]). Derived: with
