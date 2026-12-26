@@ -88,10 +88,12 @@ mod error;
 mod handoff;
 mod kept;
 mod own;
+mod probe;
 mod recipe;
 pub mod room;
 mod said;
 mod security_modules;
+mod steps;
 mod subordinate;
 mod system;
 pub(crate) mod tree;
@@ -112,13 +114,17 @@ use atomos_syscall_process::locked::Locked;
 use atomos_syscall_process::process::{WaitId, WaitIdOptions};
 
 use self::handoff::{Handed, Ids, Shape, decoded, encoded, framed, handed, handed_on};
-use self::security_modules::{
-    APPARMOR_RESTRICTS, confine_the_programs, refusers, restricted_by_apparmor,
+use self::probe::Machine;
+use self::security_modules::confine_the_programs;
+use self::steps::{
+    InStep as _, attributes_kept, denied, located, memory_keeps_attributes, refusing_namespaces,
+    timestamped, unheld,
 };
 use self::withheld::{USER_NAMESPACES, withhold_from_the_programs};
 
 pub use error::Error;
 pub use kept::{Fingerprint, Staged, stage, sync};
+pub use probe::{Cause, Failed, Probed, Step, fine_enough};
 pub use subordinate::Unready;
 pub use tree::{Belongs, Changes, Manifest, materialise, read_upper, take_ownership};
 
@@ -510,13 +516,15 @@ impl Warden {
             // Ended before it said it had a namespace, or before it could
             // be told to go on once it had its ids.
             Ok(_) => {
-                let (status, said) = started.ended()?;
-                Err(Error::Unavailable {
-                    why: format!(
-                        "the sandbox's warden ended before it could be told to go on \
-                         ({status}): {}{said}",
-                        refusing_namespaces()
-                    ),
+                let (status, said, failed) = started.heard()?;
+                let why = format!(
+                    "the sandbox's warden ended before it could be told to go on ({status}): \
+                     {}{said}",
+                    refusing_namespaces()
+                );
+                Err(match failed {
+                    Some((step, errno)) => Error::SetUp { step, errno, why },
+                    None => Error::Unavailable { why },
                 })
             }
             Err(error) => {
@@ -535,7 +543,7 @@ impl Warden {
     fn end(mut self) -> Result<(), Error> {
         let warded = self.warded.clone();
         let unready = self.unready.take();
-        let (status, said) = self.ended()?;
+        let (status, said, _) = self.heard()?;
         if status.success() {
             return Ok(());
         }
@@ -559,7 +567,13 @@ impl Warden {
     /// Its standard input closed, what it said read to its end, and how it
     /// ended -- read before it is waited for, so that a warden with more to
     /// say than a pipe holds is never waited for while it waits to say it.
-    fn ended(mut self) -> Result<(std::process::ExitStatus, String), Error> {
+    fn ended(self) -> Result<(std::process::ExitStatus, String), Error> {
+        self.heard().map(|(status, said, _)| (status, said))
+    }
+
+    /// [`Self::ended`], and the step of the set-up it said it failed at,
+    /// where it did ([`probe::record`]), which is not part of what it said.
+    fn heard(mut self) -> Result<WardenEnded, Error> {
         drop(self.told.take());
         let said = self
             .child
@@ -574,15 +588,29 @@ impl Warden {
             .child
             .wait()
             .or_unavailable("the warden could not be waited for")?;
+        let failed = said.lines().find_map(probe::recorded);
+        let said: Vec<&str> = said
+            .lines()
+            .filter(|line| probe::recorded(line).is_none())
+            .collect();
+        let said = said.join("\n");
         let said = said.trim();
         let said = if said.is_empty() {
             String::new()
         } else {
             format!("; it said: {said}")
         };
-        Ok((status, said))
+        Ok((status, said, failed))
     }
 }
+
+/// A step of the set-up a part of the sandbox said it failed at, and what
+/// the kernel answered ([`probe::record`]).
+type AtStep = (Step, Option<i32>);
+
+/// How a warden ended, what it said, and the step of the set-up it said it
+/// failed at, where it did.
+type WardenEnded = (std::process::ExitStatus, String, Option<AtStep>);
 
 /// What tells the parts of the inside apart on their command lines: one,
 /// two or three of it after the work directory ([`inside`]). The commands
@@ -888,32 +916,7 @@ impl Sandbox {
         let status = child.wait().map_err(at)?;
         drop(pipe);
         let heard = listening.heard();
-
-        match mapped {
-            Ok(Mapping::Mapped) => {}
-            Ok(Mapping::Ended) => {
-                return Err(Error::Unavailable {
-                    why: format!(
-                        "the sandbox stopped before it had a namespace of its own ({status}): \
-                         {}{}{}",
-                        refusing_namespaces(),
-                        heard.own(),
-                        heard.programs()
-                    ),
-                });
-            }
-            Err(Error::Unavailable { why }) => {
-                return Err(Error::Unavailable {
-                    why: format!("{why}{}{}", heard.own(), heard.programs()),
-                });
-            }
-            Err(other) => return Err(other),
-        }
-        if told.is_none() {
-            return Err(Error::Unavailable {
-                why: format!("the sandbox could not be spoken to{}", heard.own()),
-            });
-        }
+        probe::mapped_and_told(mapped, told.is_some(), &heard, status)?;
         if status.success() {
             return Ok(());
         }
@@ -928,6 +931,55 @@ impl Sandbox {
             .unwrap_or_default();
         let inner = std::fs::read_to_string(self.work.join(STATUS)).unwrap_or_default();
         Err(why_it_failed(&inner, program, status, &heard))
+    }
+
+    /// This machine proven able to run the sandbox (M15.54, build-host B2):
+    /// a run of nothing on an empty tree -- every step a run takes, in its
+    /// order, through the functions a run uses ([`Step`]) -- and the
+    /// granularity of the change times of the file system this sandbox's
+    /// directory is on, which the guard of the layer below the programs
+    /// relies on ([`Fingerprint::SETTLE`]).
+    ///
+    /// Answers the first step that failed, what the kernel answered and
+    /// what on this machine is known to answer so (`probe::causes`) -- a
+    /// granularity too coarse among them, which every run refuses as its
+    /// step `timestamps` -- and the granularity, where it was measured.
+    /// The run's room is the least one: it runs no program, and whether
+    /// the machine holds the steps' rooms is the build's own check
+    /// (Q-308).
+    #[must_use]
+    pub fn probe(&self) -> Probed {
+        /// The room of a run of nothing.
+        const NOTHING: Room = Room::mebibytes(1, 1);
+        let granularity = std::fs::create_dir_all(&self.work)
+            .and_then(|()| probe::granularity_of(&self.work))
+            .ok()
+            .flatten();
+        let failed = match self.run(&mut Rootfs::new(), &[], (&BTreeMap::new(), NOTHING)) {
+            Err(error) => {
+                let (step, errno) = located(&error);
+                // What the step said, without the row's id: the probe's
+                // reader says it ([`crate::host`]).
+                let said = match unheld(error) {
+                    Error::SetUp { why, .. } => format!("the sandbox could not be set up: {why}"),
+                    Error::Unready(unready) => {
+                        format!("the sandbox cannot run here: {}", said(&unready))
+                    }
+                    other => said(&other),
+                };
+                Some((step, errno, said))
+            }
+            Ok(()) => None,
+        };
+        Probed {
+            failed: failed.map(|(step, errno, said)| Failed {
+                step,
+                errno,
+                said,
+                causes: probe::causes(step, errno, &Machine::read(&self.work)),
+            }),
+            granularity,
+        }
     }
 
     /// Run programs against the image, and make the image what they left.
@@ -981,6 +1033,18 @@ impl Sandbox {
             .map_err(|crowded| Error::Unavailable {
                 why: said(&crowded),
             })?;
+        // Nor where the guard of the layer below the programs could not see
+        // what they changed of it (M15.6): the change times of the file
+        // system the layers are on, measured before every run.
+        let measured =
+            std::fs::create_dir_all(&self.work).and_then(|()| probe::granularity_of(&self.work));
+        if let Some((errno, why)) = timestamped(&self.work, &measured) {
+            return Err(Error::SetUp {
+                step: Step::Timestamps,
+                errno,
+                why,
+            });
+        }
         // And warded before anything of the ids' is in it, so that a build
         // killed from here on leaves no tree behind.
         self.warded()?;
@@ -1161,9 +1225,10 @@ impl Sandbox {
 
     /// What came back could not be read as a tree, `error` saying why.
     fn unreadable(&self, error: &dyn std::error::Error) -> Error {
-        Error::Io {
-            path: self.work.join(RESULT).display().to_string(),
-            source: std::io::Error::new(std::io::ErrorKind::InvalidData, said(error)),
+        Error::SetUp {
+            step: Step::ReadBack,
+            errno: None,
+            why: format!("{}: {}", self.work.join(RESULT).display(), said(error)),
         }
     }
 }
@@ -1450,13 +1515,18 @@ fn map_the_ids(
         .and_then(std::process::Child::wait_with_output)
         .or_unavailable(format_args!("{program} could not be started"))?;
         if !mapped.status.success() {
-            return Err(Error::Unavailable {
+            return Err(Error::SetUp {
+                step: Step::Mapping,
+                errno: None,
                 why: format!(
                     "{program} would not map this user's subordinate ids ({}): {}. It maps only \
-                     a range /etc/subuid and /etc/subgid give this user, and none another \
-                     user's range covers",
+                     a range /etc/subuid and /etc/subgid -- or a directory, through NSS -- give \
+                     this user, and none another user's range covers{}",
                     mapped.status,
-                    String::from_utf8_lossy(&mapped.stderr).trim()
+                    String::from_utf8_lossy(&mapped.stderr).trim(),
+                    range
+                        .unlisted()
+                        .map_or_else(String::new, |unlisted| format!(". {unlisted}"))
                 ),
             });
         }
@@ -1515,6 +1585,29 @@ fn said_ready(ready: &std::fs::File, child: &std::process::Child) -> Result<bool
 ///
 /// [`Error`], which the helper turns into an exit status and a message.
 pub fn inside(work: &Path, arguments: &[String]) -> Result<(), Error> {
+    let done = the_part(work, arguments);
+    if let Err(Error::SetUp { step, errno, .. }) = &done {
+        recorded(*step, *errno);
+    }
+    done
+}
+
+/// Which step of the set-up this part of the sandbox failed at, and what
+/// the kernel answered, said to the build on this process's standard error
+/// ([`probe::record`]): the one line beside its notices the build reads
+/// there as more than text. A part below this one that failed said its own
+/// already, and this one fails only as its part did.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the step the inside of the build sandbox failed at, on the standard error the build that started it reads (CONTRIBUTING.md §6b)"
+)]
+fn recorded(step: Step, errno: Option<i32>) {
+    use std::io::Write as _;
+    let _ = writeln!(std::io::stderr(), "{}", probe::record(step, errno));
+}
+
+/// [`inside`], the part its marks name.
+fn the_part(work: &Path, arguments: &[String]) -> Result<(), Error> {
     // The kernel names a process after the file it was started from, which
     // for each part is the link `exe` ([`THIS_PROGRAM`]): named so instead,
     // the sandbox is what a list of processes, the journal and the audit
@@ -1641,8 +1734,10 @@ fn namespaces(work: &Path) -> Result<(), Error> {
     // in it: the root is the builder's own, and so is every directory bound
     // into it (sandbox-security.md, R17).
     if decoded(commands.expose_secret())?.expose_secret().shape != Shape::Recipe {
-        atomos_syscall::thread::setgroups(&[])
-            .or_unavailable("this sandbox could not leave the build's groups")?;
+        atomos_syscall::thread::setgroups(&[]).in_step(
+            Step::Mapping,
+            "this sandbox could not leave the build's groups",
+        )?;
     }
 
     // A PID namespace is for the children of the process that made it, not
@@ -1745,6 +1840,7 @@ fn first_process(work: &Path, commands: &[u8]) -> Result<(), Error> {
     std::thread::sleep(Fingerprint::SETTLE);
 
     let result = std::fs::File::create(work.join(RESULT)).map_err(at)?;
+    attributes_kept(&root)?;
     let handed = std::fs::read_to_string(work.join(ROOM)).map_err(at)?;
     let (merged, mounted) = mount_the_system(work, &root, &handed)?;
 
@@ -1842,7 +1938,9 @@ fn hand_back(result: &std::fs::File, kept: &Rootfs, gone: &[String]) -> Result<(
 /// said with what on this machine may refuse it -- the sandbox's parts and
 /// its warden alike.
 fn own_namespaces(flags: atomos_syscall_process::thread::UnshareFlags) -> Result<(), Error> {
-    atomos_syscall_process::thread::unshare(flags).map_err(|error| Error::Unavailable {
+    atomos_syscall_process::thread::unshare(flags).map_err(|error| Error::SetUp {
+        step: Step::Namespaces,
+        errno: Some(error.raw_os_error()),
         why: format!(
             "this process cannot have a namespace of its own: {}: {}",
             said(&error),
@@ -1897,7 +1995,10 @@ fn launch(work: &Path, commands: &[u8], marks: usize) -> Result<(), Error> {
         atomos_syscall_process::thread::unshare(
             atomos_syscall_process::thread::UnshareFlags::NEWPID,
         )
-        .map_err(|error| failed(error.into()))?;
+        .in_step(
+            Step::Isolated,
+            "the sandbox could not start the programs' process",
+        )?;
     }
     let sentinel = std::env::args_os().nth(1).ok_or_else(|| {
         failed(std::io::Error::other(
@@ -1979,7 +2080,10 @@ fn runner(work: &Path, handed: &Handed<Vec<Vec<String>>>) -> Result<(), Error> {
     // A mount table of its own, so that what it mounts and the root it
     // changes are its own, and the first process's stay as they were.
     atomos_syscall_process::thread::unshare(atomos_syscall_process::thread::UnshareFlags::NEWNS)
-        .or_unavailable("the programs' process could not have mounts of its own")?;
+        .in_step(
+            Step::Isolated,
+            "the programs' process could not have mounts of its own",
+        )?;
     let merged = handed.shape.merged(work);
     // Its own processes, and none of the machine's -- nor the first process,
     // which stands outside the tree.
@@ -1993,17 +2097,14 @@ fn runner(work: &Path, handed: &Handed<Vec<Vec<String>>>) -> Result<(), Error> {
             | atomos_syscall::mount::MountFlags::NOEXEC,
         "",
     )
-    .or_unavailable("/proc could not be mounted in the tree")?;
+    .in_step(Step::Proc, "/proc could not be mounted in the tree")?;
     become_the_root(&merged)?;
     name_the_machine()?;
     // Standing in the sandbox's own `/dev` rather than in the tree: whatever
     // this process writes where it stands as it ends -- an instrumented
     // build's record of what ran -- is not the image's. The programs start in
     // the root, as they always did.
-    std::env::set_current_dir("/dev").map_err(|source| Error::Io {
-        path: "/dev".to_owned(),
-        source,
-    })?;
+    std::env::set_current_dir("/dev").in_step(Step::Devices, "/dev could not be entered")?;
     // After the namespaces, the mounts, the root and the name, which take
     // what is withheld from here on.
     withhold_from_the_programs(Path::new(USER_NAMESPACES))?;
@@ -2024,25 +2125,24 @@ fn runner(work: &Path, handed: &Handed<Vec<Vec<String>>>) -> Result<(), Error> {
 /// `chroot` by making a second one below where it stands. After `pivot_root`
 /// and the old root detached, there is nothing above the tree to climb to.
 fn become_the_root(root: &Path) -> Result<(), Error> {
-    let failed = |what: &str, error: atomos_syscall_process::Errno| {
-        unavailable(
-            format_args!("the tree could not become the root: {what}"),
-            &error,
-        )
+    let failed = |what: &str, error: atomos_syscall_process::Errno| Error::SetUp {
+        step: Step::Root,
+        errno: Some(error.raw_os_error()),
+        why: format!(
+            "the tree could not become the root: {what}: {}",
+            said(&error)
+        ),
     };
-    std::env::set_current_dir(root).map_err(|source| Error::Io {
-        path: root.display().to_string(),
-        source,
-    })?;
+    std::env::set_current_dir(root).in_step(
+        Step::Root,
+        format_args!("{} could not be entered", root.display()),
+    )?;
     // The old root goes where the new one is, and is detached from there at
     // once: no directory of the image's is borrowed to hold it.
     atomos_syscall::process::pivot_root(".", ".").map_err(|error| failed("pivot_root", error))?;
     atomos_syscall::mount::unmount(".", atomos_syscall::mount::UnmountFlags::DETACH)
         .map_err(|error| failed("letting the old root go", error))?;
-    std::env::set_current_dir("/").map_err(|source| Error::Io {
-        path: "/".to_owned(),
-        source,
-    })
+    std::env::set_current_dir("/").in_step(Step::Root, "the new root could not be entered")
 }
 
 /// Name the machine as the image names it, when it does: what is being
@@ -2055,9 +2155,10 @@ fn name_the_machine() -> Result<(), Error> {
         .ok()
         .and_then(|written| written.split_whitespace().next().map(str::to_owned))
         .unwrap_or_else(|| "localhost".to_owned());
-    atomos_syscall::system::sethostname(name.as_bytes()).or_unavailable(format_args!(
-        "this sandbox could not name its machine {name:?}"
-    ))
+    atomos_syscall::system::sethostname(name.as_bytes()).in_step(
+        Step::Name,
+        format_args!("this sandbox could not name its machine {name:?}"),
+    )
 }
 
 /// Take what [`mount_the_system`] put in the tree back out, before the
@@ -2192,15 +2293,22 @@ fn why_it_failed(
     match inner.trim() {
         // Empty means the inside never got as far as running anything: the
         // file is made before the root is changed and written after the
-        // programs end, whichever way they end.
-        "" => Error::Unavailable {
-            why: format!(
+        // programs end, whichever way they end -- and the step a part of it
+        // failed at, which it said, is the one: no program of the run's had
+        // started, so none could have said it.
+        // Where none said its step, the part that ended is one inside the
+        // namespaces: the mapping, which the run waited for, is behind it.
+        "" => heard.located(
+            Step::Inside,
+            format!(
                 "the sandbox stopped before it ran {program} ({status}){}{}",
                 heard.own(),
                 heard.programs()
             ),
-        },
-        RAN => Error::Unavailable {
+        ),
+        RAN => Error::SetUp {
+            step: Step::HandedBack,
+            errno: None,
             why: format!(
                 "{program} and everything after it ran, and the sandbox failed afterwards, \
                  handing the tree back ({status}){}{}",
@@ -2225,10 +2333,13 @@ fn bind_the_package_cache(work: &Path, root: &Path) -> Result<(Vec<Bound>, Vec<S
     let (handed, inside) = HANDED;
     let source = work.join(handed);
     let target = place_making(root, inside, &mut made)?;
-    atomos_syscall::mount::mount_bind(&source, &target).or_unavailable(format_args!(
-        "the packages {} could not be bound into the tree",
-        source.display()
-    ))?;
+    atomos_syscall::mount::mount_bind(&source, &target).in_step(
+        Step::Packages,
+        format_args!(
+            "the packages {} could not be bound into the tree",
+            source.display()
+        ),
+    )?;
     Ok((vec![(inside.to_owned(), source)], made))
 }
 
@@ -2341,7 +2452,9 @@ fn mount_the_system(work: &Path, root: &Path, handed: &str) -> Result<(PathBuf, 
         why: said(&unhanded),
     })?;
     let failed = |what: String| {
-        move |error: atomos_syscall_process::Errno| Error::Unavailable {
+        move |error: atomos_syscall_process::Errno| Error::SetUp {
+            step: Step::Mounts,
+            errno: Some(error.raw_os_error()),
             why: format!("{what}: {}{}", said(&error), denied(error)),
         }
     };
@@ -2367,6 +2480,7 @@ fn mount_the_system(work: &Path, root: &Path, handed: &str) -> Result<(PathBuf, 
 
     let dev = place(root, "dev")?;
     a_dev_of_its_own(&dev)?;
+    memory_keeps_attributes(&dev)?;
     #[cfg(coverage)]
     coverage::mounted_in(&dev)?;
 
@@ -2408,9 +2522,10 @@ fn mount_the_system(work: &Path, root: &Path, handed: &str) -> Result<(PathBuf, 
 /// [measurement 0030]: ../../../../docs/measurements/0030-the-tree-kept-from-run-to-run.md
 fn lay_the_overlay(root: &Path, given: self::room::Given) -> Result<PathBuf, Error> {
     let io = |path: PathBuf| {
-        move |source| Error::Io {
-            path: path.display().to_string(),
-            source,
+        move |source: std::io::Error| Error::SetUp {
+            step: Step::Overlay,
+            errno: source.raw_os_error(),
+            why: format!("{} could not be made: {}", path.display(), said(&source)),
         }
     };
     for place in [LAYER, MERGED] {
@@ -2444,7 +2559,9 @@ fn lay_the_overlay(root: &Path, given: self::room::Given) -> Result<PathBuf, Err
         c"lowerdir=base,upperdir=layer/upper,workdir=layer/overlay,userxattr,volatile,\
            index=off,redirect_dir=nofollow,metacopy=off",
     )
-    .map_err(|error| Error::Unavailable {
+    .map_err(|error| Error::SetUp {
+        step: Step::Overlay,
+        errno: Some(error.raw_os_error()),
         why: format!(
             "the tree could not be laid under the programs as an overlay: {}. A user \
              namespace mounts one from Linux 5.11 on, over a tmpfs that keeps extended \
@@ -2463,10 +2580,19 @@ fn lay_the_overlay(root: &Path, given: self::room::Given) -> Result<PathBuf, Err
 fn a_dev_of_its_own(dev: &Path) -> Result<(), Error> {
     let io = |path: &Path| {
         let path = path.display().to_string();
-        move |source| Error::Io { path, source }
+        move |source: std::io::Error| Error::SetUp {
+            step: Step::Devices,
+            errno: source.raw_os_error(),
+            why: format!("{path} could not be made: {}", said(&source)),
+        }
     };
-    let failing =
-        |what: String| move |error: atomos_syscall_process::Errno| unavailable(&what, &error);
+    let failing = |what: String| {
+        move |error: atomos_syscall_process::Errno| Error::SetUp {
+            step: Step::Devices,
+            errno: Some(error.raw_os_error()),
+            why: format!("{what}: {}", said(&error)),
+        }
+    };
     atomos_syscall::mount::mount(
         "tmpfs",
         dev,
@@ -2585,7 +2711,7 @@ const NOTICE: &str = "atomos: ";
 /// to the log and the last of them kept for an error, and what it says itself.
 struct Said {
     programs: std::thread::JoinHandle<std::collections::VecDeque<String>>,
-    own: std::thread::JoinHandle<Vec<String>>,
+    own: std::thread::JoinHandle<(Vec<String>, Option<AtStep>)>,
 }
 
 /// What a sandbox said, once it has ended.
@@ -2595,6 +2721,10 @@ struct Heard {
     programs: std::collections::VecDeque<String>,
     /// What it said itself that was not a notice: why it failed.
     own: Vec<String>,
+    /// The step of the set-up a part of it failed at, and what the kernel
+    /// answered, where one said so ([`probe::record`]): the first, which
+    /// is the deepest part's.
+    failed: Option<AtStep>,
 }
 
 impl Said {
@@ -2607,9 +2737,12 @@ impl Said {
             programs: std::thread::spawn(crate::threads::inherited(move || said::logged(programs))),
             own: std::thread::spawn(crate::threads::inherited(move || {
                 let mut said = Vec::new();
+                let mut failed = None;
                 for line in said::lines(own) {
                     let line = String::from_utf8_lossy(&line);
-                    if let Some(notice) = notice_of(&line) {
+                    if let Some(step) = probe::recorded(&line) {
+                        failed = failed.or(Some(step));
+                    } else if let Some(notice) = notice_of(&line) {
                         // What the step is doing: waiting, which a person
                         // watching sees under the step rather than nothing.
                         tracing::info!(message = notice.as_slice());
@@ -2619,7 +2752,7 @@ impl Said {
                         said.push(line.strip_prefix("error: ").unwrap_or(&line).to_owned());
                     }
                 }
-                said
+                (said, failed)
             })),
         }
     }
@@ -2627,14 +2760,29 @@ impl Said {
     /// Everything said, once the process has ended. A reader that stopped
     /// early kept nothing, and there is nothing else to do about it.
     fn heard(self) -> Heard {
+        let (own, failed) = self.own.join().unwrap_or_default();
         Heard {
             programs: self.programs.join().unwrap_or_default(),
-            own: self.own.join().unwrap_or_default(),
+            own,
+            failed,
         }
     }
 }
 
 impl Heard {
+    /// The set-up failed, `why`: at the step a part of the sandbox said it
+    /// failed at, where one did, and at `unsaid` where none did.
+    ///
+    /// The record is believed only where no program can have written it:
+    /// the programs write to the other channel, and a run calls this only
+    /// where the set-up failed before a program started, or the sandbox's
+    /// own process ended without a word of its own. A record a program
+    /// forged otherwise is a line of the set-up's said, never a step.
+    fn located(&self, unsaid: Step, why: String) -> Error {
+        let (step, errno) = self.failed.unwrap_or((unsaid, None));
+        Error::SetUp { step, errno, why }
+    }
+
     /// The last the programs said, as the end of an error -- or nothing, for
     /// programs that said nothing.
     fn programs(&self) -> String {
@@ -2775,59 +2923,16 @@ impl atomos_modulekit::sandbox::Sandbox for Sandbox {
             .map_err(|error| atomos_modulekit::sandbox::Refusal(said(&error)))
     }
 
-    /// What can be checked without starting anything: a kernel that has not
-    /// turned unprivileged user namespaces off, one whose tmpfs keeps the
-    /// extended attributes overlayfs marks the programs' upper layer with
-    /// (Linux 6.6, Q-308), and an `AppArmor` that lets atomos have one. Each
-    /// is the usual reason a first package step fails on a new build
-    /// machine.
-    ///
-    /// Not whether the subordinate ids can be mapped: where they cannot --
-    /// `no_new_privs`, no `newuidmap`, no range -- a build whose package
-    /// steps are all in the cache still finishes, and one that has to run
-    /// one is refused there, naming why ([`Sandbox::run`]); a recipe needs
-    /// none of them ([`Sandbox::build`]). Said here, at the start, as what
-    /// the build will do.
+    /// The requirements `build.sandbox` and `build.subordinate-ids`
+    /// ([`crate::host`]), judged by the sandbox set up once, every step of
+    /// a run's ([`Sandbox::probe`]): refused where a step fails, said with
+    /// the row the step is short of. A build holds the refusal against its
+    /// first step that is not in the cache and installs packages, and
+    /// finishes from the cache where there is none (decision 0055); a recipe
+    /// needs none of the subordinate ids ([`Sandbox::build`]).
     fn ready(&self) -> Result<(), atomos_modulekit::sandbox::Refusal> {
-        let refused = |error: Error| atomos_modulekit::sandbox::Refusal(said(&error));
-        if let Err(unready) = subordinate::ready() {
-            tracing::info!(
-                "a package step runs here only from the cache: {}",
-                said(&unready)
-            );
-        }
-        for (switch, means) in [
-            (
-                "/proc/sys/kernel/unprivileged_userns_clone",
-                "unprivileged user namespaces are turned off",
-            ),
-            (
-                "/proc/sys/user/max_user_namespaces",
-                "no user namespaces may be made",
-            ),
-        ] {
-            if std::fs::read_to_string(switch).is_ok_and(|value| value.trim() == "0") {
-                return Err(refused(Error::Unavailable {
-                    why: format!(
-                        "{switch} is 0: {means}, and the sandbox is one. It is a setting of the \
-                         build machine's kernel (sysctl)"
-                    ),
-                }));
-            }
-        }
-        let release = atomos_syscall::system::kernel_release().unwrap_or_default();
-        self::room::linux(&String::from_utf8_lossy(&release))
-            .map_err(|old| refused(Error::Unavailable { why: said(&old) }))?;
-        let read = |path: &str| std::fs::read_to_string(path).ok();
-        if let Some(why) = restricted_by_apparmor(
-            read(APPARMOR_RESTRICTS).as_deref(),
-            read("/proc/self/attr/apparmor/current")
-                .or_else(|| read("/proc/self/attr/current"))
-                .as_deref(),
-        ) {
-            return Err(refused(Error::Unavailable { why }));
-        }
-        Ok(())
+        crate::host::sandbox_ready(&self.probe())
+            .map_or(Ok(()), |said| Err(atomos_modulekit::sandbox::Refusal(said)))
     }
 }
 
@@ -2865,37 +2970,6 @@ impl<T, E: std::error::Error> OrUnavailable<T> for Result<T, E> {
     fn or_unavailable(self, what: impl std::fmt::Display) -> Result<T, Error> {
         self.map_err(|error| unavailable(what, &error))
     }
-}
-
-/// What may be behind a mount refused inside the namespace: nothing to add
-/// for most errors, and for a refusal (`EPERM`, `EACCES`) what on this machine
-/// takes capabilities away there -- Ubuntu's `AppArmor` moves an unconfined
-/// program's namespace into a profile that refuses every mount.
-fn denied(error: atomos_syscall_process::Errno) -> String {
-    if matches!(
-        error,
-        atomos_syscall_process::Errno::PERM | atomos_syscall_process::Errno::ACCESS
-    ) {
-        format!("; {}", refusing_namespaces())
-    } else {
-        String::new()
-    }
-}
-
-/// What on this machine may be refusing a user namespace, said where making
-/// one failed: what the kernel and its security modules make of it here.
-fn refusing_namespaces() -> String {
-    let read = |path: &str| std::fs::read_to_string(path).ok();
-    refusers(
-        read("/sys/fs/selinux/enforce").as_deref(),
-        read("/proc/self/attr/apparmor/current")
-            .or_else(|| read("/proc/self/attr/current"))
-            .as_deref(),
-        ["/.dockerenv", "/run/.containerenv"]
-            .iter()
-            .any(|marker| Path::new(marker).exists()),
-        Path::new(APPARMOR_RESTRICTS).exists(),
-    )
 }
 
 #[cfg(test)]

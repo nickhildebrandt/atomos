@@ -78,13 +78,18 @@ fn how_a_run_ended_is_read_from_what_the_inside_wrote_down() {
         ended("lower-layer-changed\t/usr/bin was changed\n"),
         super::Error::LowerLayerChanged { difference } if difference == "/usr/bin was changed"
     ));
+    // Typed by the step, as every failure after the mapping is: a part
+    // that ended without saying its step is one inside the namespaces,
+    // and a failure after the programs is the tree's handing back.
     assert!(matches!(
         ended(""),
-        super::Error::Unavailable { why } if why.contains("stopped before it ran dpkg")
+        super::Error::SetUp { step: super::Step::Inside, errno: None, why }
+            if why.contains("stopped before it ran dpkg")
     ));
     assert!(matches!(
         ended("ran"),
-        super::Error::Unavailable { why } if why.contains("failed afterwards")
+        super::Error::SetUp { step: super::Step::HandedBack, errno: None, why }
+            if why.contains("failed afterwards")
     ));
     assert!(matches!(
         ended("dpkg --configure -a exit status: 1"),

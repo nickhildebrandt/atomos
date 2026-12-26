@@ -1,0 +1,165 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! What a machine started by `atomos test` needs of the machine that runs
+//! the command, as the requirements of a test machine judge it
+//! ([`atomos_engine::host`]): KVM, and the files `qemu.rs` starts or
+//! reads -- QEMU, swtpm and what manufactures a TPM, and the firmware with
+//! the variables it starts from -- each with the Debian package that
+//! installs it. The command says what is missing before it builds anything,
+//! and `atomos doctor` judges its test role by the same.
+
+use std::path::Path;
+
+use atomos_qemu::machine::{QEMU, QEMU_PACKAGE};
+use atomos_qemu::tpm::{SWTPM, SWTPM_LOCALCA, SWTPM_SETUP};
+use atomos_qemu::{SECURE_FIRMWARE, VARIABLES};
+
+use super::qemu::Clock;
+
+/// The files a machine started here needs, each with the Debian package
+/// that installs it: QEMU, swtpm -- every machine's TPM (decision 0063) --
+/// and what manufactures it, and the firmware with the variables it starts
+/// from.
+const NEEDED: [(&str, &str); 6] = [
+    (QEMU, QEMU_PACKAGE),
+    (SWTPM, "swtpm"),
+    (SWTPM_SETUP, "swtpm-tools"),
+    (SWTPM_LOCALCA, "swtpm-tools"),
+    (SECURE_FIRMWARE, "ovmf"),
+    (VARIABLES, "ovmf"),
+];
+
+/// Of `needed`, each file not there, with the package that installs it.
+fn absent(needed: &[(&str, &str)]) -> Vec<(String, String)> {
+    needed
+        .iter()
+        .filter(|(file, _)| !Path::new(file).is_file())
+        .map(|(file, package)| ((*file).to_owned(), (*package).to_owned()))
+        .collect()
+}
+
+/// What this machine is as a test machine, as the requirements `test.kvm`
+/// and `test.firmware` judge it ([`atomos_engine::host`]): how KVM opened,
+/// and each file of [`NEEDED`] not there, with its package.
+pub(crate) fn host() -> (atomos_engine::host::Kvm, Vec<(String, String)>) {
+    (atomos_engine::host::kvm(Path::new("/")), absent(&NEEDED))
+}
+
+/// What is missing for a machine to be started here, in one sentence each,
+/// by the requirement's id: the requirements of a test machine the one
+/// table holds ([`atomos_engine::host`]) judged short, and a clock
+/// `ATOMOS_TEST_CLOCK` names that atomos does not know; nothing when
+/// everything is there. KVM is not needed on QEMU's own clock.
+pub(crate) fn missing() -> Vec<String> {
+    let mut missing = Vec::new();
+    let clock = match Clock::chosen() {
+        Ok(clock) => clock,
+        Err(why) => {
+            missing.push(why);
+            Clock::Real
+        }
+    };
+    let (kvm, firmware) = host();
+    let found = atomos_engine::host::Found {
+        kvm: (clock == Clock::Real).then_some(kvm),
+        firmware: Some(firmware),
+        ..atomos_engine::host::Found::default()
+    };
+    missing.extend(short_of(&found));
+    missing
+}
+
+/// The requirements of a test machine `found` falls short of, each said
+/// with its id and what to do.
+fn short_of(found: &atomos_engine::host::Found) -> Vec<String> {
+    atomos_engine::host::role(atomos_engine::host::Role::Test, found)
+        .into_iter()
+        .filter_map(|(requirement, outcome)| match outcome {
+            atomos_engine::host::Outcome::Short { found } => {
+                Some(atomos_engine::host::said(requirement, &found))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn what_a_machine_needs_and_is_not_there_is_said_with_its_package() {
+        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let there = temporary.path().join("qemu");
+        std::fs::write(&there, b"").expect("written");
+        let gone = temporary.path().join("swtpm");
+        let directory = temporary.path().display().to_string();
+        let (there, gone) = (there.display().to_string(), gone.display().to_string());
+        assert_eq!(
+            super::absent(&[
+                (&there, atomos_qemu::machine::QEMU_PACKAGE),
+                (&gone, "swtpm"),
+                // A directory is no program.
+                (&directory, "ovmf"),
+            ]),
+            [(gone, "swtpm".to_owned()), (directory, "ovmf".to_owned()),]
+        );
+        // QEMU, swtpm and what manufactures a TPM, and the firmware with
+        // its variables: each said.
+        assert_eq!(
+            super::NEEDED,
+            [
+                (
+                    atomos_qemu::machine::QEMU,
+                    atomos_qemu::machine::QEMU_PACKAGE
+                ),
+                (atomos_qemu::tpm::SWTPM, "swtpm"),
+                (atomos_qemu::tpm::SWTPM_SETUP, "swtpm-tools"),
+                (atomos_qemu::tpm::SWTPM_LOCALCA, "swtpm-tools"),
+                (atomos_qemu::SECURE_FIRMWARE, "ovmf"),
+                (atomos_qemu::VARIABLES, "ovmf")
+            ]
+        );
+    }
+
+    /// Requirement: `atomos test` refuses a machine short of a test
+    /// machine's requirements by the table's ids, and only those short
+    /// (M15.54 B3). Technique: partition -- KVM refused, the firmware
+    /// missing, both held, KVM not asked (QEMU's own clock). Oracle: the
+    /// requirements table's ids and remedies.
+    #[test]
+    fn a_test_machine_short_of_a_requirement_is_refused_by_its_id() {
+        let refused = atomos_engine::host::Kvm {
+            refused: Some("Permission denied (os error 13)".to_owned()),
+            virtual_machine: false,
+            in_the_group: false,
+        };
+        let short = super::short_of(&atomos_engine::host::Found {
+            kvm: Some(refused),
+            firmware: Some(vec![("/usr/bin/swtpm".to_owned(), "swtpm".to_owned())]),
+            ..atomos_engine::host::Found::default()
+        });
+        assert_eq!(short.len(), 2, "{short:?}");
+        assert!(
+            short[0].starts_with("test.kvm: /dev/kvm cannot be opened (Permission denied"),
+            "{short:?}"
+        );
+        assert!(short[0].ends_with("ATOMOS_TEST_CLOCK=virtual"), "{short:?}");
+        assert!(
+            short[1].starts_with(
+                "test.firmware: /usr/bin/swtpm is not there: Debian's swtpm installs it -- "
+            ),
+            "{short:?}"
+        );
+        let held = atomos_engine::host::Found {
+            kvm: Some(atomos_engine::host::Kvm {
+                refused: None,
+                virtual_machine: false,
+                in_the_group: true,
+            }),
+            firmware: Some(Vec::new()),
+            ..atomos_engine::host::Found::default()
+        };
+        assert_eq!(super::short_of(&held), Vec::<String>::new());
+        let on_its_own_clock = atomos_engine::host::Found { kvm: None, ..held };
+        assert_eq!(super::short_of(&on_its_own_clock), Vec::<String>::new());
+    }
+}

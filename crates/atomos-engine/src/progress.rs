@@ -186,7 +186,8 @@ pub struct Stages {
 /// Where each stage is among them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct At {
-    /// Asking whether the sandbox can be made, for a plan that installs.
+    /// Asking whether the sandbox can be made, for a plan that installs:
+    /// held against its first step the cache does not hold that installs.
     pub(crate) sandbox: Option<usize>,
     pub(crate) release: usize,
     pub(crate) indexes: usize,
@@ -242,16 +243,22 @@ impl Stages {
     pub(crate) fn of(plan: &Plan, (programs, vaulted): (&[&str], bool)) -> Self {
         let mut listed = Listed::default();
         let mut next = |name: &str, kind, limit| listed.phase(name.to_owned(), kind, limit);
-        let sandbox = plan
-            .installs()
-            .then(|| next("Check build sandbox", Kind::Check, limits::SANDBOX));
-        let [release, indexes, rescue] = [
+        let [release, indexes] = [
             ("Verify signed Debian archive release", limits::RELEASE),
             ("Read package indexes", limits::INDEXES),
-            ("Fetch rescue shell (busybox-static)", limits::RESCUE),
         ]
         .map(|(name, limit)| next(name, Kind::Fetch, limit));
         let downloads = pinned(plan).map(|(name, limit)| next(&name, Kind::Fetch, limit));
+        // Once the archive and the pins say which steps the cache holds, and
+        // before a package is fetched -- the rescue shell's the first.
+        let sandbox = plan
+            .installs()
+            .then(|| next("Check build sandbox", Kind::Check, limits::SANDBOX));
+        let rescue = next(
+            "Fetch rescue shell (busybox-static)",
+            Kind::Fetch,
+            limits::RESCUE,
+        );
         let steps = listed.names.len();
         for planned in &plan.steps {
             let step = &planned.step;

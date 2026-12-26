@@ -51,7 +51,9 @@ pub(super) fn a_sys_of_its_own(sys: &Path) -> Result<(), Error> {
         SEALED,
         c"mode=0555,size=4k,nr_inodes=1",
     )
-    .map_err(|error| Error::Unavailable {
+    .map_err(|error| Error::SetUp {
+        step: super::Step::System,
+        errno: Some(error.raw_os_error()),
         why: format!(
             "/sys could not be made in the tree: {}. An empty filesystem is mounted there, in \
                  the sandbox's own namespaces: what refuses it is what refuses those{}",
@@ -77,7 +79,8 @@ mod tests {
         let said = atomos_error::said(&refused);
         assert!(
             said.starts_with(
-                "the sandbox could not be set up: /sys could not be made in the tree:"
+                "build.sandbox: the sandbox could not be set up: /sys could not be made in the \
+                 tree:"
             ),
             "{said}"
         );
