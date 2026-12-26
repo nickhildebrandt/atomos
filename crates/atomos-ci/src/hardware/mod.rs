@@ -1019,8 +1019,7 @@ fn asked(run: &Run) -> Result<Row, Fault> {
     let (on_machine, words, within) = invocation(run);
     asked_of(
         &run.remote,
-        &run.program,
-        on_machine,
+        (&run.program, on_machine),
         &words,
         run.claim,
         &run.numbers,
@@ -1041,7 +1040,7 @@ pub(super) enum Moment {
     Ended,
 }
 
-/// The harness's program, put at `on_machine`, asked `asked` -- a claim,
+/// The harness's `program`, put at `on_machine`, asked `asked` -- a claim,
 /// or `capture` and its topic -- of `remote` with `numbers`, its unit and
 /// files named for `label`: the trend's row.
 ///
@@ -1054,8 +1053,7 @@ pub(super) enum Moment {
 /// it fails with, the run fails with.
 fn asked_of(
     remote: &Remote,
-    program: &Path,
-    on_machine: &str,
+    (program, on_machine): (&Path, &str),
     asked: &[&str],
     label: &str,
     numbers: &Numbers,
