@@ -25,8 +25,9 @@
 
 use std::path::Path;
 
-use atomos_desktop_kit::{journal, settings};
-use atomos_journal::Priority;
+use atomos_desktop_kit::settings;
+use atomos_journal::message::shell::SHELL_SETTINGS_NOT_OWN;
+use atomos_journal::{Journal, Priority};
 use atomos_syscall::fs::{FileType, handed};
 use atomos_syscall::process::Uid;
 
@@ -50,23 +51,25 @@ impl Handed {
         Self::of(
             &glib::user_config_dir().join("dconf"),
             atomos_syscall::process::geteuid(),
+            &mut atomos_journal::Process,
         )
     }
 
     /// The settings' directory at `settings`, judged for `user`: where it
-    /// is not theirs, said in one line, at a warning.
+    /// is not theirs, said to `journal` in one entry, at a warning.
     #[must_use]
-    pub fn of(settings: &Path, user: Uid) -> Self {
+    pub fn of(settings: &Path, user: Uid, journal: &mut dyn Journal) -> Self {
         let hers = handed(settings, FileType::Directory, user)
             .inspect_err(|unfit| {
-                journal::failed(
+                journal.say(
                     Priority::Warning,
-                    &format!(
+                    &SHELL_SETTINGS_NOT_OWN,
+                    format_args!(
                         "the settings handed at {} are not the person's own, and the part runs \
-                         on their defaults",
-                        settings.display()
+                         on their defaults: {}",
+                        settings.display(),
+                        atomos_error::said(unfit)
                     ),
-                    unfit,
                 );
             })
             .is_ok();

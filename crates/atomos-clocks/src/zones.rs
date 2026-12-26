@@ -7,8 +7,8 @@
 //! clocks are shown, the second before the results are.
 
 use atomos_clocks_model::TimeZone;
-use atomos_desktop_kit::journal;
 use atomos_journal::Priority;
+use atomos_journal::message::desktop::APP_WORK_PANICKED;
 use atomos_places::{Place, UnknownZone};
 
 /// A place and its zone, or why the system holds none.
@@ -45,9 +45,10 @@ pub async fn located(places: Vec<&'static Place>) -> Option<Vec<Located>> {
 /// told.
 fn read_back(read: Result<Vec<Located>, Box<dyn std::any::Any + Send>>) -> Option<Vec<Located>> {
     read.inspect_err(|_| {
-        journal::say(
-            Priority::Warning,
-            "the zones of the places could not be read: their reader panicked",
+        atomos_journal::say(
+            Priority::Error,
+            &APP_WORK_PANICKED,
+            "the zones of the places were not read: their reader panicked",
         );
     })
     .ok()
