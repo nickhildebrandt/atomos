@@ -24,8 +24,7 @@ atomos-archive-decoder = { workspace = true }
 # features' writer and inputs, which `cargo xtask features` writes the
 # cache epochs' file with, and the one reader of Cargo's configuration,
 # which the deps stage holds every configuration of Cargo's the index holds
-# to -- the image programs' build reads the workspace's with it (decision
-# 0149).
+# to (decision 0149).
 atomos-cargo = { workspace = true }
 # The workspace's one reader of a manifest and of a Cargo lock, each side of
 # a lock a fold merges read with it (decision 0252), and of the members, the
@@ -103,8 +102,7 @@ atomos-syscall-process = { workspace = true }
 atomos-test-world = { workspace = true }
 # The toolchain's pin, `rust-toolchain.toml`: held by the deps stage before
 # any job starts a program, and read for the release every job's cargo and
-# a refresh of the adopted code run under, by the one reader of the pin --
-# the image programs' build reads the workspace's with it.
+# a refresh of the adopted code run under, by the one reader of the pin.
 atomos-toolchain-file = { workspace = true }
 # Every table the driver reads and writes -- the repository's lists, its
 # histories and records -- by the one reader of tab-separated values, each

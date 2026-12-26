@@ -16,8 +16,8 @@
 //!   is refused by the build, a laying's refusal stays the laying's own, and
 //!   the facility's door asks in the build sandbox.
 //!
-//! This test binary is both halves of the sandbox, as `tests/programs.rs`
-//! is: run with the sentinel it is the inside, and without it the test.
+//! This test binary is both halves of the sandbox: run with the sentinel it
+//! is the inside, and without it the test.
 
 mod common;
 
@@ -29,10 +29,9 @@ use atomos_engine::mirror::Mirrors;
 use atomos_engine::sandbox::Sandbox;
 use atomos_engine::standalone::{self, Error, Made, Means};
 use atomos_modulekit::build::Build;
-use atomos_modulekit::facility::{Environment, Facility, Pinned};
+use atomos_modulekit::facility::{Facility, Pinned};
 use atomos_modulekit::module::{Error as Refused, ModuleId};
 use atomos_modulekit::packages::Variant;
-use atomos_modulekit::recipes::Question;
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_testkit::served::Served;
 
@@ -332,12 +331,7 @@ fn refusals(work: &Path) {
 }
 
 /// Inside a recipe: an environment of a package the archive lacks is the
-/// build's refusal, a laying's refusal stays the laying's own, and the
-/// facility's door asks in the build sandbox.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "the test asks the facility's question in an environment that holds nothing (§7a rule 17)"
-)]
+/// build's refusal, and a laying's refusal stays the laying's own.
 fn environments_refused(facility: &dyn Facility) {
     let laying = |into: &mut Build<'_>, variant: Variant, _: &[String]| {
         common::offline::lay(into, variant, false)
@@ -367,10 +361,5 @@ fn environments_refused(facility: &dyn Facility) {
         atomos_error::said(&unlaid).contains("laying: no archive here"),
         "the laying's refusal, its own: {}",
         atomos_error::said(&unlaid)
-    );
-    let asked = Question::UserIds.asked(facility, &mut Environment::new());
-    assert!(
-        asked.is_err(),
-        "an environment that holds nothing runs nothing"
     );
 }

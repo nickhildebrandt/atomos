@@ -5,11 +5,10 @@
 //! `target-cpu=x86-64-v3` in the target's `rustflags` and `rustdocflags`
 //! and `-march=x86-64-v3` in the C flags the `cc` crate reads -- and says
 //! nothing else, read by the workspace's one reader of the file,
-//! `atomos-cargo`'s `configuration`, held to the baseline as the build of the
-//! image programs holds it (decision 0301). The `deps` stage reads every
-//! configuration of Cargo's to the keys and their forms alone; this rule
-//! (C-PROCESSOR-1) holds the repository's to the processor it names before
-//! a build would refuse it.
+//! `atomos-cargo`'s `configuration`, held to the baseline (decision 0301).
+//! The `deps` stage reads every configuration of Cargo's to the keys and
+//! their forms alone; this rule (C-PROCESSOR-1) holds the repository's to
+//! the processor it names, before anything is built with it.
 //!
 //! The file reaches no build whose flags leave it out: Cargo ignores a
 //! configuration's `rustflags` wherever `RUSTFLAGS` or
