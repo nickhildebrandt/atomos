@@ -1,0 +1,15 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 1dd85502eec700cc82b7052a22f811a6f8bdc3cbc0db41a476ceaa72640e4ad4 # shrinks to symbols = ((35, Quartile, 3, Index(13751209218583483932), 3203835768851308210), (31, Low, 0, Index(341606371735362067), 3986266325661351442)), quarters = (2, 2), module = 4, across = true, gap = 4, [left, top, right, bottom] = [0, 0, 0, 0]
+cc 844b5838e5aa09cb0c2a9a93592cf8cb9935470ef20fd881d521f9d5f3baa02c # shrinks to symbols = ((38, Low, 6, Index(11664852870139863522), 17000941537046197714), (33, Quartile, 3, Index(5599904450947542455), 7391491591065467714)), quarters = (2, 2), module = 4, across = true, gap = 4, [left, top, right, bottom] = [0, 0, 0, 0]
+cc 98a7b8fe818341243e9ea55c43b09038a1320289312697ab7a12bed4363910b9 # shrinks to symbols = ((32, Low, 1, Index(329406144173384851), 703474185134480204), (39, Low, 7, Index(13918906891980843493), 384032860783008642)), quarters = (2, 0), module = 4, across = false, gap = 4, [left, top, right, bottom] = [0, 0, 0, 0]
+cc ae8a89de690d2c514d695c91ea7906308027ebbe415262025a24294d1188b605 # shrinks to symbols = ((34, Quartile, 5, Index(3996794549303736184), 2749132822504331922), (27, Low, 0, Index(0), 1125975240591625298)), quarters = (2, 2), module = 2, across = false, gap = 4, [left, top, right, bottom] = [0, 0, 0, 0]
+cc afc0655a419055accc61998486b622e14111ed75ae76dd311f43affccdfb16f8 # shrinks to symbols = ((33, High, 4, Index(1976436865040309102), 13472241675494106444), (26, Medium, 2, Index(0), 5834420504440933872)), quarters = (2, 3), module = 2, across = true, gap = 4, [left, top, right, bottom] = [0, 0, 0, 0]
+cc b0011889a6144ca93905ba130cefe292607df0c2fc7d9082e2b937489505e417 # shrinks to symbols = ((35, High, 2, Index(6640827866535438582), 12528643487766140638), (34, Low, 3, Index(8608480567731124088), 13656908684571503486)), quarters = (2, 2), module = 2, across = true, gap = 4, [left, top, right, bottom] = [0, 0, 0, 0]
+cc b0758b4037a935d8514a66ad991ae41b92e0ae125c89db74dc5060cf5907d4c6 # shrinks to symbols = ((39, Quartile, 6, Index(3919933115663279719), 1754570374053932970), (21, High, 3, Index(3513665537849438404), 7057495557757048144)), quarters = (2, 2), module = 4, across = true, gap = 4, [left, top, right, bottom] = [0, 0, 0, 0]
+cc b6416d716452461efff7b080f4bcd117603915f1068a59659bfef577519a8313 # shrinks to symbols = ((38, Medium, 7, Index(2683162774357752963), 8616727353230023506), (28, Quartile, 3, Index(0), 7010589922252109294)), quarters = (2, 2), module = 4, across = true, gap = 4, [left, top, right, bottom] = [0, 0, 0, 0]
+cc c8f765152888538eaa4aa91e0a9d121b3455455e665529b5f700be6ef1beaf74 # shrinks to symbols = ((38, Medium, 5, Index(0), 2709517484797185590), (36, Quartile, 1, Index(0), 4016177156304782728)), quarters = (2, 3), module = 4, across = true, gap = 5, [left, top, right, bottom] = [0, 0, 0, 0]

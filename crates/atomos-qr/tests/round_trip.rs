@@ -15,7 +15,7 @@ use atomos_qr::{
 use proptest::prelude::{any, prop_assert, prop_assert_eq, proptest};
 use proptest::{option, sample};
 
-use common::{Symbol, upright};
+use common::{Symbol, upright, xorshift};
 
 /// The levels.
 const LEVELS: [ErrorCorrectionLevel; 4] = [
@@ -132,15 +132,7 @@ proptest! {
         };
         let least = most(mode, version - 1, level, header).map_or(0, |count| count + 1);
         let count = if least > largest { largest } else { least + length.index(largest - least + 1) };
-        let mut state = seed | 1;
-        let payload: Vec<u8> = (0..count)
-            .map(|_| {
-                state ^= state << 13;
-                state ^= state >> 7;
-                state ^= state << 17;
-                mode.character(state)
-            })
-            .collect();
+        let payload: Vec<u8> = xorshift(seed).take(count).map(|value| mode.character(value)).collect();
         let mut segments = Vec::new();
         if let Some(part) = part {
             segments.push(Segment::part(part).expect("a part"));

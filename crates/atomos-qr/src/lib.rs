@@ -39,8 +39,15 @@
 //! timing lines cross at most as many pixels again, and at most 32
 //! homographies are refined, whatever the number of groups tried. Three
 //! finder patterns whose grid holds no format that reads are no symbol,
-//! and are not said; three finder-like shapes whose grid holds a format
-//! by chance are said as a symbol not read, never as a payload.
+//! and are not said, nor are three whose timing line changes as no
+//! timing pattern does; the finder-like shapes of a symbol's data join no
+//! group said not read once it is found, nor is a group said not read
+//! whose modules cover a finder pattern of a symbol found -- so an outer
+//! code not read around an inner one read is neither read nor said --, a
+//! group that reads is a symbol wherever it lies, and every symbol that
+//! reads is taken before any is said not read; three finder-like shapes
+//! elsewhere whose grid holds a format by chance are said as a symbol not
+//! read, never as a payload.
 //!
 //! ```
 //! let pixels = vec![255_u8; 64 * 48];
@@ -94,14 +101,15 @@ const READINGS: [(bool, threshold::Threshold); 4] = [
 ];
 
 /// Every symbol found in `image`, each read or the reason it was not, in
-/// the order they are found -- each pass of the grouping in the order its
-/// corners are met scanning the image's rows from the top --: the same
-/// image gives the same answer, in the same order. The image is read
-/// dark on light by the block threshold, then by the midpoint, then light
-/// on dark by each (section 6.2's reflectance reversal), and the first
-/// reading that reads a symbol is the answer; where none reads one, the
-/// first that found a symbol not read. The symbols found light on dark say
-/// so.
+/// the order they are found -- those read first, each pass of the
+/// grouping in the order its corners are met scanning the image's rows
+/// from the top, then those not read, the one whose function patterns the
+/// image holds best first --: the same image gives the same answer, in the
+/// same order. The image is read dark on light by the block threshold,
+/// then by the midpoint, then light on dark by each (section 6.2's
+/// reflectance reversal), and the first reading that reads a symbol is the
+/// answer; where none reads one, the first that found a symbol not read.
+/// The symbols found light on dark say so.
 #[must_use]
 pub fn read(image: &Grey<'_>) -> Vec<Result<Code, Error>> {
     let mut refused = Vec::new();

@@ -10,14 +10,17 @@
 
 //! Finder patterns grouped into symbols: the three corners of a symbol are
 //! one pattern and a neighbour along each of its two axes, about as far
-//! away as each other, whose grid holds a format.
+//! away as each other, whose grid holds a format; and the patterns on the
+//! modules of a symbol read are its own.
 
+use std::cell::OnceCell;
 use std::collections::HashMap;
 
 use crate::Error;
 use crate::decode::{self, Decoded, FormatCopies};
 use crate::finder::FinderPattern;
-use crate::location::{self, Placement, SearchBudget};
+use crate::geometry::Point;
+use crate::location::{self, Conformity, Location, Placement, SearchBudget};
 use crate::matrix::Matrix;
 use crate::raster::Raster;
 
@@ -42,6 +45,9 @@ enum Evidence {
     /// Both copies of the format information alike, and the symbol read:
     /// its codewords corrected and its data decoded.
     Read,
+    /// One copy of the format information that reads, and the symbol
+    /// read.
+    EitherCopyRead,
     /// One copy of the format information that reads; the symbol is then
     /// read or says why not.
     Format,
@@ -55,16 +61,41 @@ enum Evidence {
 /// twenty pixels from such a shape: the nearer, false pair held two
 /// agreeing copies of a format, and the symbol was lost -- found by
 /// `decode_qr_symbol`); then one copy of the format that reads, so that a
-/// symbol damaged past its correction, or whose other copy a finger
-/// covers, is still found -- by then its patterns are the ones left. One
-/// copy reads in most grids of three finder-like shapes as well (56 per
-/// cent of random words a copy), so the last pass also says such shapes
-/// as a symbol not read; it takes no payload from them.
-const PASSES: [(f64, Evidence); 3] = [
-    (EVEN, Evidence::Read),
-    (LOPSIDED, Evidence::Read),
-    (LOPSIDED, Evidence::Format),
+/// symbol whose other copy a finger covers is read. Every symbol that
+/// reads is taken before any is said not read ([`said`]), so that the
+/// modules of each are its own before a group of finder-like shapes among
+/// them could be said (the version-36 symbol of the kept case of
+/// `tests/round_trip.rs`, its copy around the top left finder pattern
+/// covered and turned by half a turn: the shapes, met first, were said,
+/// and the symbol was lost). The first pass takes only groups both of
+/// whose lines between the patterns are timing patterns ([`Timing`]).
+const PASSES: [Pass; 3] = [
+    (EVEN, Evidence::Read, Timing::Both),
+    (LOPSIDED, Evidence::Read, Timing::Measured),
+    (LOPSIDED, Evidence::EitherCopyRead, Timing::Measured),
 ];
+
+/// A pass: how lopsided a pair may be, what its grid must hold, and which
+/// of its lines between the finder patterns must be timing patterns.
+type Pass = (f64, Evidence, Timing);
+
+/// Which lines between a group's finder patterns must change as timing
+/// patterns do ([`Placement::has_both_timing_patterns`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Timing {
+    /// Both, as a symbol has two (ISO/IEC 18004:2015 6.3.5): the first
+    /// pass, so that the reading's refinements go first to groups a
+    /// symbol's two timing patterns join, before those whose second line
+    /// runs through data -- a pattern of a symbol with finder-like shapes
+    /// of its data, or with patterns of the symbol beside it (two of
+    /// versions 39 and 23, turned by half a turn four modules apart, at
+    /// the frame's edge: such groups took the refinements, and one was
+    /// not found).
+    Both,
+    /// The one the version is measured by: the later passes, which take a
+    /// symbol whose other timing pattern is damaged.
+    Measured,
+}
 
 /// A pattern that lies along one axis of another, and how far, in the
 /// other's modules.
@@ -80,17 +111,23 @@ struct Neighbour {
 /// they are taken, each read from the matrix of its modules or the reason
 /// it was not. A pattern is the corner of a symbol when one other lies
 /// below it and one beside it, in its own axes, about equally far away,
-/// the three make a symbol [`location::located`] finds, and the matrix
-/// sampled there holds what each of [`PASSES`] asks. Each pattern is in
-/// one symbol at most -- so that in a sheet of symbols side by side, a
-/// group across two of them, as square as the true one, takes no pattern
-/// from it --; the most even pair of neighbours is tried first, and among
-/// equally even ones the nearest. All groups of a reading share one
-/// [`SearchBudget`], and a group is located once: a later pass judges the
-/// grids an earlier one sampled -- located again, its own alignment
-/// pattern would be taken. Three patterns whose grid holds no format that
-/// reads are not told apart from three finder-like shapes that happen to
-/// lie so, and are no symbol.
+/// the three make a symbol [`Placement::located`] finds, and the matrix
+/// sampled there holds what each of [`PASSES`], and then [`said`], asks.
+/// Each pattern is in one symbol at most -- so that in a sheet of symbols
+/// side by side, a group across two of them, as square as the true one,
+/// takes no pattern from it --, and a pattern on the modules of a symbol
+/// found joins no group said not read, nor is one said whose modules cover
+/// a finder pattern of a symbol found: the standard keeps a quiet zone of
+/// four modules around each symbol (ISO/IEC 18004:2015 6.3.8), so such a
+/// pattern is a finder-like shape of the symbol's data. A group that reads
+/// is a symbol wherever it lies -- a code printed inside another, as
+/// "double" codes are, reads through the outer one's correction.
+/// The most even pair of neighbours is tried first, and among equally even
+/// ones the nearest. All groups of a reading share one [`SearchBudget`],
+/// and a group is located once: a later pass judges the grids an earlier
+/// one sampled -- located again, its own alignment pattern would be taken.
+/// Three patterns whose grid holds no format that reads are not told apart
+/// from three finder-like shapes that happen to lie so, and are no symbol.
 pub(crate) fn symbols(
     raster: &mut Raster,
     patterns: &[FinderPattern],
@@ -105,28 +142,179 @@ fn symbols_within(
     patterns: &[FinderPattern],
     budget: &mut SearchBudget,
 ) -> Vec<Result<Decoded, Error>> {
-    let mut used = vec![false; patterns.len()];
-    let mut symbols = Vec::new();
+    let mut taken = Taken::of(patterns);
     let mut groups = Groups::new();
     for pass in PASSES {
         for (corner, pattern) in patterns.iter().enumerate() {
-            if symbols.len() == MOST {
+            if taken.symbols.len() == MOST {
                 break;
             }
-            if used.get(corner).copied().unwrap_or(true) {
+            if !taken.is_free(corner, pass.1) {
                 continue;
             }
-            grouped(
+            if let Some(candidate) = grouped(
                 raster,
                 patterns,
                 (corner, pattern),
                 pass,
-                (&mut used, &mut symbols),
+                &taken,
                 (budget, &mut groups),
-            );
+            ) {
+                taken.take(patterns, candidate);
+            }
         }
     }
-    symbols
+    said(raster, patterns, &mut taken, (budget, &mut groups));
+    taken.symbols
+}
+
+/// The symbols of the patterns left whose grid holds one copy of the
+/// format but does not read -- a symbol damaged past its correction, or
+/// seen at an angle its grid is not sampled well at; every grid that reads
+/// was taken by [`PASSES`] --, said while fewer than [`MOST`] are: of the
+/// group each pattern would make, the one whose function patterns the
+/// image holds best first ([`Location::conformity`]), not the first the
+/// scan meets, so that a symbol is said before a group across it and
+/// another, or of its patterns and the shapes of its data, takes its
+/// patterns (two codes turned by 27.6 and 237.4 degrees, neither read: a
+/// group of a pattern of the one and two of the other, its function
+/// patterns no better than chance, was met first, said, and took patterns
+/// of both). A group's agreement is taken once: at most one a group
+/// placed, as many as [`MOST_REFINEMENTS`](location::MOST_REFINEMENTS)
+/// allows, each of a cost the highest version bounds. One copy reads in
+/// most grids of three finder-like shapes as well (56 per cent of random
+/// words a copy), so such shapes outside every symbol found are still
+/// said as a symbol not read; no payload is taken from them.
+fn said(
+    raster: &mut Raster,
+    patterns: &[FinderPattern],
+    taken: &mut Taken,
+    (budget, groups): (&mut SearchBudget, &mut Groups),
+) {
+    let mut conformities: HashMap<[usize; 3], Conformity> = HashMap::new();
+    while taken.symbols.len() < MOST {
+        let mut best: Option<(Candidate, Conformity)> = None;
+        for (corner, pattern) in patterns.iter().enumerate() {
+            if !taken.is_free(corner, Evidence::Format) {
+                continue;
+            }
+            let Some(candidate) = grouped(
+                raster,
+                patterns,
+                (corner, pattern),
+                (LOPSIDED, Evidence::Format, Timing::Measured),
+                taken,
+                (budget, groups),
+            ) else {
+                continue;
+            };
+            let conformity = *conformities
+                .entry(candidate.key)
+                .or_insert_with(|| candidate.found.location.conformity(raster));
+            let better = best
+                .as_ref()
+                .is_none_or(|(_, held)| conformity.compared(*held).is_gt());
+            if better {
+                best = Some((candidate, conformity));
+            }
+        }
+        let Some((candidate, _)) = best else {
+            return;
+        };
+        taken.take(patterns, candidate);
+    }
+}
+
+/// What the passes of one reading have taken so far.
+struct Taken {
+    /// Whether each pattern is one of the three of a symbol found.
+    cornered: Vec<bool>,
+    /// Whether each pattern lies on the modules of a symbol found.
+    covered: Vec<bool>,
+    /// The symbols found, in the order they were taken.
+    symbols: Vec<Result<Decoded, Error>>,
+    /// The centres of the three patterns of each symbol found.
+    corners: Vec<Point>,
+}
+
+impl Taken {
+    /// Nothing taken yet of `patterns`.
+    fn of(patterns: &[FinderPattern]) -> Self {
+        Self {
+            cornered: vec![false; patterns.len()],
+            covered: vec![false; patterns.len()],
+            symbols: Vec::new(),
+            corners: Vec::new(),
+        }
+    }
+
+    /// Whether the pattern at `index` may join a group taken on
+    /// `evidence`: no pattern of a symbol found ever, and one on its
+    /// modules only where the group must read.
+    fn is_free(&self, index: usize, evidence: Evidence) -> bool {
+        let cornered = self.cornered.get(index).copied().unwrap_or(true);
+        let covered = self.covered.get(index).copied().unwrap_or(true);
+        !cornered && (!covered || evidence != Evidence::Format)
+    }
+
+    /// Whether the modules at `location` cover the centre of a finder
+    /// pattern of a symbol found.
+    fn overlapped_by(&self, location: &Location) -> bool {
+        self.corners.iter().any(|centre| location.covers(*centre))
+    }
+
+    /// The symbol `candidate` taken: its three patterns are its own, and
+    /// every pattern its modules cover joins no group said not read.
+    fn take(&mut self, patterns: &[FinderPattern], candidate: Candidate) {
+        let Candidate { key, found } = candidate;
+        self.corners.extend(
+            key.iter()
+                .filter_map(|index| patterns.get(*index))
+                .map(|pattern| pattern.centre),
+        );
+        let flags = self.cornered.iter_mut().zip(self.covered.iter_mut());
+        for ((cornered, covered), (index, pattern)) in flags.zip(patterns.iter().enumerate()) {
+            *cornered |= key.contains(&index);
+            *covered |= found.location.covers(pattern.centre);
+        }
+        self.symbols.push(found.read);
+    }
+}
+
+/// A grid sampled: the symbol's location, the matrix of its modules
+/// sampled there, and what it reads as, once asked.
+struct Grid {
+    /// Where the symbol lies.
+    location: Location,
+    /// Its modules.
+    matrix: Matrix,
+    /// What the matrix reads as, or why it does not: read once, whichever
+    /// pass asks first.
+    read: OnceCell<Result<Decoded, Error>>,
+}
+
+impl Grid {
+    /// What the matrix reads as, or why it does not.
+    fn read(&self) -> &Result<Decoded, Error> {
+        self.read.get_or_init(|| decode::decoded(&self.matrix))
+    }
+}
+
+/// A symbol found: read, or the reason it was not, and where it lies.
+struct Found {
+    /// What it reads as, or why it does not read.
+    read: Result<Decoded, Error>,
+    /// Where it lies.
+    location: Location,
+}
+
+/// A group a pass would take: its patterns, below the corner, the corner,
+/// beside it, and the symbol they make.
+struct Candidate {
+    /// Its patterns' places in the list.
+    key: [usize; 3],
+    /// The symbol.
+    found: Found,
 }
 
 /// A group tried: where it lies, and the grid sampled at each place of
@@ -136,7 +324,7 @@ struct Tried {
     /// Its placement; `None` where its patterns make no symbol.
     placement: Option<Placement>,
     /// The grids sampled, in the placement's order.
-    grids: Vec<Option<Matrix>>,
+    grids: Vec<Option<Grid>>,
 }
 
 impl Tried {
@@ -144,14 +332,19 @@ impl Tried {
     /// one -- in the placement's order, each place refined and sampled
     /// only when the ones before it hold none, a refinement taken from
     /// `budget` --: read, or, where the evidence is the format alone and no
-    /// grid reads, the first one's reason.
+    /// grid reads, the first one's reason; with the location of the grid
+    /// it was judged by.
     fn judged(
         &mut self,
         raster: &Raster,
         evidence: Evidence,
         budget: &mut SearchBudget,
-    ) -> Option<Result<Decoded, Error>> {
+    ) -> Option<Found> {
         let placement = self.placement.as_ref()?;
+        let copies = match evidence {
+            Evidence::Read => FormatCopies::Both,
+            Evidence::EitherCopyRead | Evidence::Format => FormatCopies::Either,
+        };
         let mut refused = None;
         for place in 0..placement.places() {
             if place == self.grids.len() {
@@ -160,28 +353,32 @@ impl Tried {
                 }
                 let grid = placement
                     .located(raster, place, budget)
-                    .map(|location| location.sampled(raster));
+                    .map(|location| Grid {
+                        matrix: location.sampled(raster),
+                        location,
+                        read: OnceCell::new(),
+                    });
                 self.grids.push(grid);
             }
-            let Some(Some(matrix)) = self.grids.get(place) else {
+            let Some(Some(grid)) = self.grids.get(place) else {
                 continue;
             };
-            match evidence {
-                Evidence::Read if decode::has_format(matrix, FormatCopies::Both) => {
-                    if let Ok(read) = decode::decoded(matrix) {
-                        return Some(Ok(read));
-                    }
+            if !decode::has_format(&grid.matrix, copies) {
+                continue;
+            }
+            let found = || Found {
+                read: grid.read().clone(),
+                location: grid.location.clone(),
+            };
+            match grid.read() {
+                Ok(_) => return Some(found()),
+                Err(_) if evidence == Evidence::Format => {
+                    refused = refused.or_else(|| Some(found()));
                 }
-                Evidence::Format if decode::has_format(matrix, FormatCopies::Either) => {
-                    match decode::decoded(matrix) {
-                        Ok(read) => return Some(Ok(read)),
-                        Err(error) => refused = refused.or(Some(error)),
-                    }
-                }
-                Evidence::Read | Evidence::Format => {}
+                Err(_) => {}
             }
         }
-        refused.map(Err)
+        refused
     }
 }
 
@@ -189,30 +386,31 @@ impl Tried {
 /// the corner, beside it.
 type Groups = HashMap<[usize; 3], Tried>;
 
-/// The symbol whose corner is the pattern at `corner`, where a pair of its
-/// neighbours within the pass's lopsidedness, neither `used`, makes one
-/// whose grid holds the pass's evidence: pushed onto `symbols`, its three
-/// patterns marked used. A group that reads is taken before one that only
-/// holds a format, the first of those where none reads. A group is placed
-/// once and kept in `groups`, so that a later pass judges its grids again
-/// -- placed anew, its own alignment pattern would be taken.
+/// The group whose corner is the pattern at `corner` the pass would take:
+/// a pair of its neighbours within the pass's lopsidedness, free for the
+/// pass's evidence in `taken` ([`Taken::is_free`]), whose lines between
+/// the patterns are the timing patterns the pass asks, and whose grid
+/// holds the pass's evidence -- one not read only where its modules cover
+/// no pattern of a symbol `taken`. A group that reads is taken before one
+/// that only holds a format, the first of those where none reads. A group
+/// is placed once and kept in `groups`, so that a later pass judges its
+/// grids again -- placed anew, its own alignment pattern would be taken.
 fn grouped(
     raster: &mut Raster,
     patterns: &[FinderPattern],
     (corner, pattern): (usize, &FinderPattern),
-    (lopsidedness, evidence): (f64, Evidence),
-    (used, symbols): (&mut [bool], &mut Vec<Result<Decoded, Error>>),
+    (lopsidedness, evidence, timing): Pass,
+    taken: &Taken,
     (budget, groups): (&mut SearchBudget, &mut Groups),
-) {
+) -> Option<Candidate> {
     let candidates = ranked_pairs(patterns, corner, lopsidedness)
         .into_iter()
         .filter_map(|(below, beside)| {
             Some((below, beside, patterns.get(below)?, patterns.get(beside)?))
         });
     let mut refused = None;
-    let mut taken = None;
     for (below, beside, below_pattern, beside_pattern) in candidates {
-        if used.get(below).copied().unwrap_or(true) || used.get(beside).copied().unwrap_or(true) {
+        if !taken.is_free(below, evidence) || !taken.is_free(beside, evidence) {
             continue;
         }
         let key = [below, corner, beside];
@@ -224,22 +422,22 @@ fn grouped(
             ),
             grids: Vec::new(),
         });
+        if timing == Timing::Both
+            && !tried
+                .placement
+                .as_ref()
+                .is_some_and(Placement::has_both_timing_patterns)
+        {
+            continue;
+        }
         match tried.judged(raster, evidence, budget) {
-            Some(Ok(read)) => {
-                taken = Some((key, Ok(read)));
-                break;
-            }
-            Some(Err(error)) => refused = refused.or(Some((key, Err(error)))),
+            Some(found) if found.read.is_err() && taken.overlapped_by(&found.location) => {}
+            Some(found) if found.read.is_ok() => return Some(Candidate { key, found }),
+            Some(found) => refused = refused.or(Some(Candidate { key, found })),
             None => {}
         }
     }
-    if let Some((key, read)) = taken.or(refused) {
-        symbols.push(read);
-        // Each is the place of a pattern, below the list's length.
-        for index in key {
-            used[index] = true;
-        }
-    }
+    refused
 }
 
 /// How even a pair must be to count as even as another: their
@@ -304,15 +502,17 @@ fn neighbours(patterns: &[FinderPattern], corner: usize) -> (Vec<Neighbour>, Vec
 #[cfg(test)]
 mod tests {
     use super::{
-        EVEN, Evidence, Neighbour, Tried, neighbours, ranked_pairs, symbols, symbols_within,
+        EVEN, Evidence, Groups, LOPSIDED, Neighbour, Taken, Timing, Tried, grouped, neighbours,
+        ranked_pairs, symbols, symbols_within,
     };
-    use crate::ErrorCorrectionLevel;
-    use crate::encode::{Segment, encode};
+    use crate::decode::{self, FormatCopies};
+    use crate::encode::{Segment, Symbol, encode};
     use crate::finder::{self, FinderPattern};
     use crate::format::format_places;
     use crate::geometry::Point;
     use crate::location::{self, SearchBudget};
     use crate::raster::Raster;
+    use crate::{Error, ErrorCorrectionLevel, Part};
 
     /// An upright finder pattern of `module` pixels a module, its top
     /// left corner at `(x, y)`.
@@ -462,7 +662,7 @@ mod tests {
             placement: location::placed(&mut raster, &[below, corner, beside], &mut budget),
             grids: Vec::new(),
         };
-        assert_eq!(tried.judged(&raster, Evidence::Read, &mut budget), None);
+        assert!(tried.judged(&raster, Evidence::Read, &mut budget).is_none());
         assert_eq!(
             tried.grids.len(),
             1,
@@ -471,6 +671,7 @@ mod tests {
         let read = tried
             .judged(&raster, Evidence::Format, &mut budget)
             .expect("one copy reads")
+            .read
             .expect("the symbol reads by the other copy");
         assert_eq!(read.segments.payload.bytes(), b"An alignment pattern");
         assert_eq!(tried.grids.len(), 1, "judged on the grid sampled before");
@@ -512,5 +713,234 @@ mod tests {
             "{} places for {pixels} pixels",
             budget.spent()
         );
+    }
+
+    /// The symbol in which the property of `tests/round_trip.rs` found three
+    /// finder-like shapes of the data (its kept case): version 36 at level
+    /// H, mask 6, the first of three parts, and 996 bytes of a xorshift
+    /// sequence.
+    fn version_36_with_shapes() -> (Vec<u8>, Symbol) {
+        // The kept case's seed, odd as the property makes it.
+        let mut state: u64 = 16_831_577_372_416_137_615;
+        let payload: Vec<u8> = (0..996)
+            .map(|_| {
+                state ^= state << 13;
+                state ^= state >> 7;
+                state ^= state << 17;
+                state.to_le_bytes()[0]
+            })
+            .collect();
+        let part = Part {
+            index: 0,
+            total: 3,
+            parity: 114,
+        };
+        let segments = [
+            Segment::part(part).expect("a part"),
+            Segment::bytes(&payload),
+        ];
+        let symbol = encode(&segments, ErrorCorrectionLevel::High, Some(6)).expect("it fits");
+        assert_eq!(symbol.version(), 36);
+        (payload, symbol)
+    }
+
+    /// The raster of `symbol`, three pixels a module, in its quiet zone of
+    /// four, dark where `dark` says of a module.
+    fn drawn(symbol: &Symbol, dark: impl Fn(usize, usize) -> bool) -> Raster {
+        let side = symbol.side();
+        let pixels = (side + 8) * 3;
+        Raster::new(pixels, pixels, |x, y| {
+            let (column, row) = ((x / 3).wrapping_sub(4), (y / 3).wrapping_sub(4));
+            column < side && row < side && dark(row, column)
+        })
+    }
+
+    /// The finder patterns of `raster` and, at places 2, 3 and 4, the
+    /// three shapes of the version-36 symbol's data -- the group of them,
+    /// below, corner and beside, placed and sampled as a pass would,
+    /// holds one copy of a format: before the patterns on a symbol's
+    /// modules were its own, it was said as a second symbol, not read.
+    fn shapes_hold_a_format(raster: &mut Raster) -> Vec<FinderPattern> {
+        let patterns = finder::located(raster);
+        assert_eq!(patterns.len(), 6, "the three corners and three shapes");
+        assert!(
+            ranked_pairs(&patterns, 4, LOPSIDED).contains(&(3, 2)),
+            "the shapes pair as a group's corners"
+        );
+        let mut copy = raster.clone();
+        let mut budget = SearchBudget::of(&copy);
+        let placement = location::placed(
+            &mut copy,
+            &[patterns[3], patterns[4], patterns[2]],
+            &mut budget,
+        )
+        .expect("the shapes locate a symbol");
+        assert!(
+            (0..placement.places()).any(|place| {
+                placement
+                    .located(&copy, place, &mut budget)
+                    .is_some_and(|location| {
+                        decode::has_format(&location.sampled(&copy), FormatCopies::Either)
+                    })
+            }),
+            "a grid of the shapes holds a copy of a format"
+        );
+        patterns
+    }
+
+    /// Verifies: REQ-QR-4. Technique: scenario (the kept case of
+    /// `tests/round_trip.rs`). Oracle: specification (ISO/IEC 18004:2015
+    /// 6.3.5: no timing pattern runs between the shapes; 6.3.8: no other
+    /// symbol lies on a symbol's modules).
+    #[test]
+    fn the_kept_case_reads_as_one_symbol_and_its_shapes_make_none() {
+        let (payload, symbol) = version_36_with_shapes();
+        let mut raster = drawn(&symbol, |row, column| symbol.is_dark(row, column));
+        let patterns = finder::located(&mut raster);
+        assert_eq!(patterns.len(), 6, "the three corners and three shapes");
+        let mut budget = SearchBudget::of(&raster);
+        assert!(
+            location::placed(
+                &mut raster.clone(),
+                &[patterns[3], patterns[4], patterns[2]],
+                &mut budget
+            )
+            .is_none(),
+            "the lines between the shapes are no timing patterns"
+        );
+        let found = symbols(&mut raster, &patterns);
+        let [Ok(read)] = &found[..] else {
+            panic!("one symbol, read: {found:?}");
+        };
+        assert_eq!(read.segments.payload.bytes(), payload);
+    }
+
+    /// Verifies: REQ-QR-4. Technique: partition (a symbol's three
+    /// patterns, the patterns on its modules, and the evidence asked).
+    /// Oracle: specification (ISO/IEC 18004:2015 6.3.8: no other symbol
+    /// lies on a symbol's modules; a symbol that reads is one).
+    #[test]
+    fn a_pattern_on_a_symbol_found_joins_only_a_group_that_must_read() {
+        let (_, symbol) = version_36_with_shapes();
+        let mut raster = drawn(&symbol, |row, column| symbol.is_dark(row, column));
+        let patterns = finder::located(&mut raster);
+        let (mut budget, mut groups) = (SearchBudget::of(&raster), Groups::new());
+        let mut taken = Taken::of(&patterns);
+        let candidate = grouped(
+            &mut raster,
+            &patterns,
+            (0, &patterns[0]),
+            (EVEN, Evidence::Read, Timing::Both),
+            &taken,
+            (&mut budget, &mut groups),
+        )
+        .expect("the symbol's own group reads");
+        taken.take(&patterns, candidate);
+        for (index, pattern) in patterns.iter().enumerate() {
+            let own = [0, 1, 5].contains(&index);
+            assert!(!taken.is_free(index, Evidence::Format), "{pattern:?}");
+            assert_eq!(taken.is_free(index, Evidence::Read), !own, "{pattern:?}");
+        }
+        assert!(!taken.is_free(patterns.len(), Evidence::Read), "no pattern");
+    }
+
+    /// The version-36 symbol drawn with two bands of modules inverted,
+    /// rows 10 to 35 of columns 10 to 149 and rows 70 to 130 of columns 45
+    /// to 155 -- about 1 300 of its 3 706 codewords, past what Reed-Solomon
+    /// mends --; its finder patterns, the copies of its format and the
+    /// shapes, two modules around each, are outside them.
+    fn past_its_correction(symbol: &Symbol) -> Raster {
+        let damaged = |row: usize, column: usize| {
+            ((10..36).contains(&row) && (10..150).contains(&column))
+                || ((70..131).contains(&row) && (45..156).contains(&column))
+        };
+        drawn(symbol, |row, column| {
+            symbol.is_dark(row, column) != damaged(row, column)
+        })
+    }
+
+    /// Verifies: REQ-QR-4. Technique: scenario. Oracle: specification
+    /// (ISO/IEC 18004:2015 6.3.8: no other symbol lies on a symbol's
+    /// modules).
+    #[test]
+    fn the_shapes_of_a_symbol_s_data_join_no_group_once_it_is_said_not_read() {
+        let (_, symbol) = version_36_with_shapes();
+        let mut raster = past_its_correction(&symbol);
+        let patterns = shapes_hold_a_format(&mut raster);
+        assert_eq!(symbols(&mut raster, &patterns), [Err(Error::Uncorrectable)]);
+    }
+
+    /// Verifies: REQ-QR-4. Technique: scenario. Oracle: specification
+    /// (a symbol that reads is taken before any is said not read).
+    #[test]
+    fn a_symbol_read_by_one_copy_is_taken_before_the_shapes_of_its_data_are_said() {
+        // The version-36 symbol turned by half a turn, its copy of the
+        // format around the top left finder pattern all dark: it reads by
+        // its other copy alone, and its corner is the last pattern a scan
+        // meets, after the shapes, whose group holds a copy by chance. Said
+        // first, that group would claim the symbol's own corners.
+        let (payload, symbol) = version_36_with_shapes();
+        let side = symbol.side();
+        let [around, _] = format_places(side);
+        let mut raster = drawn(&symbol, |row, column| {
+            let (row, column) = (side - 1 - row, side - 1 - column);
+            around.contains(&(row, column)) || symbol.is_dark(row, column)
+        });
+        let patterns = finder::located(&mut raster);
+        assert_eq!(patterns.len(), 6, "the three corners and three shapes");
+        let found = symbols(&mut raster, &patterns);
+        let [Ok(read)] = &found[..] else {
+            panic!("one symbol, read: {found:?}");
+        };
+        assert_eq!(read.segments.payload.bytes(), payload);
+    }
+
+    /// Verifies: REQ-QR-4. Technique: partition (a group whose modules
+    /// cover a pattern of a symbol found, and the same group with none
+    /// found; said not read, and read). Oracle: specification (ISO/IEC
+    /// 18004:2015 6.3.8: no other symbol lies on a symbol's modules; a
+    /// symbol that reads is one).
+    #[test]
+    fn a_group_said_not_read_is_not_taken_over_a_pattern_of_a_symbol_found_and_one_read_is() {
+        let (_, symbol) = version_36_with_shapes();
+        for (mut raster, evidence, reads) in [
+            (past_its_correction(&symbol), Evidence::Format, false),
+            (
+                drawn(&symbol, |row, column| symbol.is_dark(row, column)),
+                Evidence::Read,
+                true,
+            ),
+        ] {
+            let patterns = finder::located(&mut raster);
+            let (mut budget, mut groups) = (SearchBudget::of(&raster), Groups::new());
+            let mut group = |taken: &Taken| {
+                grouped(
+                    &mut raster,
+                    &patterns,
+                    (0, &patterns[0]),
+                    (EVEN, evidence, Timing::Measured),
+                    taken,
+                    (&mut budget, &mut groups),
+                )
+            };
+            let alone = group(&Taken::of(&patterns)).expect("the top left pattern's group");
+            // Below and beside in the axes the pattern's corners were
+            // measured in: the symbol's other two corners, the top right
+            // first.
+            assert_eq!(alone.key, [1, 0, 5], "the symbol's three corners");
+            assert_eq!(
+                alone.found.read.err(),
+                (!reads).then_some(Error::Uncorrectable)
+            );
+            // A symbol found whose pattern lies on the middle module, 80 of
+            // 161, of this one: three pixels a module, a quiet zone of four.
+            let mut taken = Taken::of(&patterns);
+            taken.corners.push(Point::new(253, 253));
+            assert_eq!(
+                group(&taken).map(|candidate| candidate.found.read.is_ok()),
+                reads.then_some(true),
+                "taken over it only where it reads"
+            );
+        }
     }
 }

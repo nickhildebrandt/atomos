@@ -198,3 +198,88 @@ corrected its margin, which a reading may not thin. Micro QR and rMQR
 symbols are not read, nor the GB 2312 Hanzi mode and FNC1 (an unknown
 mode). Section 5's "versions 1 to 40" is what the encoder's round trip
 holds; qrencode's fixtures are versions 1, 2, 3, 5, 7, 21, 25 and 40.
+
+## Amended 2026-12-26: a symbol's modules are its own
+
+Block qrtwosymbols (the coordinator's brief of 2026-12-26; found by
+foldtrainm): the round trip of REQ-QR-9 read a version-36 symbol at level
+H as two -- the symbol, and "a symbol not read" made of three finder-like
+shapes of its own data, whose grid, measured as version 12, held one copy
+of a format by chance. In the Camera the person saw the code; the journal
+said a second, unread one. What changed, by the standard's own signs:
+
+- **No symbol is said not read on the modules of one found.** The
+  standard keeps a quiet zone of four modules around each symbol (ISO/IEC
+  18004:2015 6.3.8): a finder pattern whose centre lies on the modules of
+  a symbol found -- read, or said not read -- joins no group said not
+  read, and none is said whose modules cover the centre of a finder
+  pattern of a symbol found. **A group that reads is a symbol wherever it
+  lies**: its codewords corrected and its data decoded are the standard's
+  strongest sign. A code printed inside another, as "double" codes are,
+  reads through the outer one's correction -- the photograph
+  `zxing/qrcode-2/16.png` is one, both of its codes read at 90 and 270
+  degrees before this amendment; with the rule bound to every group, one
+  was lost, and now both read again.
+- **Three finder patterns are a symbol only where a timing pattern lies
+  between them** (6.3.5: it alternates module by module): the line of the
+  larger count must change at three quarters to four thirds of the
+  modules it crosses, where a line through data changes at about half and
+  one across a finer texture more than once a module; and **the first
+  pass takes only groups both of whose lines are timing patterns** (each
+  within three quarters and four thirds of its modules), the later passes
+  a symbol whose other timing pattern is damaged. Refused or deferred
+  before their alignment pattern is refined, groups of a symbol's shapes,
+  or across two symbols, no longer spend the reading's 32 refinements
+  before the symbols' own: two symbols of versions 35 and 37 turned by
+  half a turn six modules apart lost both to the groups across them; two
+  of versions 39 and 23 turned so at the frame's edge lost one to groups
+  of a pattern of the larger and two shapes of its data, one line of
+  which was its timing pattern. Of 160 000 frames of two symbols side by
+  side (any version, level and mask, turned by quarters, at the frame's
+  edge or in a quiet zone of four to eight, two to four pixels a module),
+  93 were not read as exactly the two before this amendment, 3 with the
+  rule of the modules alone, and none with the timing lines. The corpus
+  and the photographs read the same with them; in the lattice frames of
+  measurement 0331 no group is said not read where three were, and the
+  1920 by 1080 one costs 37 per cent of the instructions it did.
+- **Every symbol that reads is taken before any is said not read.** The
+  pass that takes a grid by one copy of its format is split: first the
+  groups that read, then those said not read. Said first, the shapes of a
+  symbol read by one copy would claim its own corners (the version-36
+  symbol, a copy of its format covered and turned by half a turn: lost).
+- **Those said not read are taken by how well the image holds their
+  function patterns** -- timing, finder and alignment patterns, nine
+  points a module, the measure the homography is refined by --, not in
+  the order the scan meets their corners: of two unread codes turned 27.6
+  and 237.4 degrees, a group across both (its agreement no better than
+  chance) took patterns of each; ranked, the two true groups are said. On
+  3 000 frames of two codes turned by any angle, the ranking found more
+  symbols than the scan's order in 112 and fewer in 9.
+- **Each grid is decoded once**, whichever pass asks first.
+
+Measured and left out: a finder pattern confirmed down its column as well
+(the reference decode algorithm's second scan) rejected every shape of
+the data in clean images, and lost perspective 0.1 (0 of 20, floor 12),
+perspective 0.2, salt and the cut quiet zone in the seeded corpus; a
+floor on the agreement of a grid said not read cannot part false groups
+from true ones seen at an angle (true unread symbols from -0.1 to 1 of the
+most, most of them 0.1 to 0.35; false and mixed groups up to 0.25); the
+corners tried in order of their most even pair rather than the scan's
+left 2 of the 3 frames above unread; both lines asked of every group,
+not only in the first pass, lost photographs of ZXing's qrcode-2 below
+its floor, at three quarters and at three fifths. So three finder-like
+shapes outside every symbol found may still be said as a symbol not
+read, as above; a symbol read never is beside its own. **Left out by the
+rule, and accepted** (the coordinator, 2026-12-26): a group not read
+whose modules cover a finder pattern of a symbol found is not said --
+so of a code printed inside another, where the inner one reads and the
+outer one does not (worn, or seen at an angle), the outer one is neither
+read nor said. The Camera only journals a code not read, so nothing a
+person sees changes; a scenario holds it
+(`an_outer_code_not_read_around_an_inner_one_read_is_not_said`). Codes
+printed closer than their quiet zones were not all found before this
+amendment and are not now (one of two, in three of four quarter turns,
+gaps of 0 to 3 modules, alike before and after): the finder search, not
+this rule, holds that. The corpus's floors and margins and the
+photographs read as before; measurement 0331, amended 2026-12-26, has
+the reader's speed before and after.
