@@ -72,7 +72,7 @@ fn runner() -> atomos_config::schema::Config {
     let read = |file: &str| std::fs::read_to_string(at(file)).expect("the example");
     let ci = project::read(&at(project::FILE), &read(project::FILE)).expect("it reads");
     let entry = &ci.machines[0];
-    let machine = project::machine(&at(&entry.file()), &read(&entry.file())).expect("read");
+    let machine = project::image(&at(&entry.file()), &read(&entry.file())).expect("read");
     project::assemble_every(
         &ci,
         &at(project::FILE),

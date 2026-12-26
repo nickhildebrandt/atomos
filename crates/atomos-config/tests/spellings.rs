@@ -20,7 +20,7 @@ use common::refusals::{expect_invalid, expect_invalid_on};
 /// A machine's file, refused as it is read: the parser's words, and the
 /// line they are at.
 fn refused_as_read(source: &str) -> (String, u64) {
-    match project::machine(FILE, source) {
+    match project::image(FILE, source) {
         Err(Error::Parse {
             message,
             location: Some(location),
@@ -247,8 +247,8 @@ fn client_groups_are_no_key_and_a_network_of_their_own_is_said() {
     // A key whose function left the language (the owner's decision of
     // 2026-12-16): atomos manages networks alone. No successor to offer, so
     // the refusal names the decision and what follows it -- the firewall's
-    // groups, a route's narrowing to them and an allowance's scope, each
-    // where its value begins, in a machine's file and in the project's.
+    // groups and a route's narrowing to them in a machine's file, and an
+    // allowance's scope in the project's, each where its value begins.
     let parts = [
         "client_groups is no key any more",
         "802.1X certificate or its port",
@@ -265,11 +265,6 @@ fn client_groups_are_no_key_and_a_network_of_their_own_is_said() {
             "firewall:\n  routes:\n    - from: lan\n      to: wan\n      client_groups: [admins]\n",
             5,
         ),
-        (
-            "dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n  allowances:\n    - name: a.example.net\n      \
-             because: one\n      client_groups: [printers]\n",
-            6,
-        ),
     ] {
         let (message, at) = refused_as_read(source);
         for part in parts {
@@ -278,13 +273,13 @@ fn client_groups_are_no_key_and_a_network_of_their_own_is_said() {
         assert_eq!(at, line, "{source}: {message}");
     }
     let (message, at) = project_refused_as_read(
-        "name: club\ndomain: club.example.org\ndns:\n  allowances:\n    - name: a.example.net\n      \
-         because: one\n      client_groups: [printers]\n",
+        "name: club\ndomain: club.example.org\nallowances:\n  - name: a.example.net\n    because: \
+         one\n    client_groups: [printers]\n",
     );
     for part in parts {
         assert!(message.contains(part), "{part}: {message}");
     }
-    assert_eq!(at, 7, "{message}");
+    assert_eq!(at, 6, "{message}");
     // Nor is it offered among the keys a block takes, where a key nobody
     // knows is refused; and the spellings before it, `groups` and a route's
     // `only`, are keys nobody knows, with nothing offered in their place.
@@ -379,8 +374,7 @@ fn every_removal_is_refused_at_paths_ending_in_its_key_and_listed_once() {
     // ends in the key a file writes there: a path elsewhere would refuse
     // another word.
     use atomos_config::schema::removed::{
-        DyndnsEvery, FeedsKey, Journal, Postgres, ProjectFirewall, REMOVALS, Refusal,
-        ThreatProtection, UseOfFeeds,
+        DyndnsEvery, FeedsKey, Journal, Postgres, ProjectFirewall, REMOVALS, Refusal, UseOfFeeds,
     };
     for one in [
         Refusal::of::<Postgres>(),
@@ -388,7 +382,6 @@ fn every_removal_is_refused_at_paths_ending_in_its_key_and_listed_once() {
         Refusal::of::<DyndnsEvery>(),
         Refusal::of::<UseOfFeeds>(),
         Refusal::of::<FeedsKey>(),
-        Refusal::of::<ThreatProtection>(),
         Refusal::of::<ProjectFirewall>(),
     ] {
         assert_eq!(

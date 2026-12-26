@@ -33,7 +33,7 @@
 use atomos_brake::kept::NAME;
 use atomos_yaml::Spanned;
 
-use super::{Entry, Instances, MachineFile, Project, refused};
+use super::{Entry, ImageFile, Instances, Project, refused};
 use crate::error::{Error, Location};
 use crate::schema::{Config, at};
 
@@ -258,7 +258,7 @@ pub(super) fn held(
     project: &Project,
     path: &str,
     entry: &Entry,
-    machine: &MachineFile,
+    machine: &ImageFile,
 ) -> Result<(), Error> {
     let Some(membership) = &entry.pair else {
         return Ok(());
@@ -295,7 +295,7 @@ fn identified(
     project: &Project,
     path: &str,
     entry: &Entry,
-    machine: &MachineFile,
+    machine: &ImageFile,
     pair: &str,
 ) -> Result<(), Error> {
     if project.domain.is_none() {
@@ -341,7 +341,7 @@ fn nothing_of_one_machine(
     project: &Project,
     path: &str,
     entry: &Entry,
-    machine: &MachineFile,
+    machine: &ImageFile,
     pair: &str,
 ) -> Result<(), Error> {
     let unbuilt = |location: Location, field: &str, what: &str| {

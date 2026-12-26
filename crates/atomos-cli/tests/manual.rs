@@ -189,7 +189,7 @@ fn configuration_fault(block: &Block) -> Option<String> {
         };
         // This machine alone, as a command that builds it reads it: what
         // only every machine of the project says is the project's listing's.
-        project::machine(at, &text)
+        project::image(at, &text)
             .and_then(|machine| {
                 project::assemble_every(&read, project::FILE, vec![(entry, at.to_owned(), machine)])
             })

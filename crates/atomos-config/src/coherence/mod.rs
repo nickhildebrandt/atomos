@@ -20,7 +20,6 @@
 
 pub(crate) mod acknowledge;
 mod desktop;
-mod dns;
 mod dyndns;
 mod firewall;
 mod kiosk;
@@ -96,7 +95,6 @@ pub(crate) fn validate(path: &str, config: &Config) -> Result<(), Error> {
     // a more useful thing to be told first.
     a_machine_that_serves_dns_says_where_it_asks(path, config)?;
     every_resolver_is_reached(path, config)?;
-    dns::validate(path, config)?;
     resolvers_are_two_different_machines(path, config)?;
     a_resolver_is_not_this_machine(path, config)?;
     Ok(())

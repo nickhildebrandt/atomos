@@ -7861,9 +7861,24 @@ template (decision 0275) is Jinja's and is to get the values another way;
 people's own file templates are not built yet. A module that owned the
 concept would be a module every other module had to know about.
 
+**The files have homes too** (decision 0282's layout, 2026-12-25; the
+owner's word of 2026-12-22 20:23). Every key of the language is written in
+exactly one home: the project file's top for what holds for every image,
+once; a site for a fact of a place; a machine's entry for where an image
+stands and how many there are; an image file for what one build is and
+does. What differs between devices installed from one image is an
+installation fact, and people are runtime data. No project value is a
+default that an image file overrides (Q-518). A new key takes its home
+from the layout's table before it takes a name, and the table names the
+home of every key a decided brief adds. **Enforcement:** the homes are the
+reader's types (`Project`, `Site`, `Entry`, `ImageFile`), so a key written
+in another home is refused at its line, and `atomos_config::layout` names
+its home from those types; `tests/layout.rs` holds the layout's table to
+them.
+
 **What is written and what is assembled are types apart.** A person writes a
-project file and a machine's file; each is read into a type of its own
-(`project::Project`, `project::MachineFile`), and what atomos assembles from
+project file and an image file; each is read into a type of its own
+(`project::Project`, `project::ImageFile`), and what atomos assembles from
 them -- `schema::Config`, a machine's `Network` -- derives no `Deserialize`, so
 nothing reads it from text and no second dialect of the language can grow. A
 test writes the two files, or a machine's file read as the one machine of a

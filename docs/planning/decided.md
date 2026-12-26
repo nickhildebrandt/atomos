@@ -1583,7 +1583,7 @@ Every rename of the language audit is built (M3.49): `pools`, `datasets`,
 `hardware`, `dns.tls_name`, `postgres.logged_after` and a route's `groups`
 (since `client_groups`, as the firewall's own; with `isolation` and a test's
 `authenticated`, one word being of one kind -- the second review's N3);
-the written machine file is a type of its own (`project::MachineFile`), and
+the written machine file is a type of its own (`project::ImageFile`), and
 nothing reads the assembled machine from text.
 **Superseded in part 2026-12-16** (owner, voice): client groups are removed -- atomos manages networks alone, segmentation is network-to-network, and a device's network comes from its 802.1X certificate or its port; `client_groups`, the firewall's, a route's and an allowance's, is a removed key, refused at its line. What waits, each for its
 reason:
