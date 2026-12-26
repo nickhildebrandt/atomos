@@ -153,13 +153,28 @@
                   <object class="GtkButton" id="suspend">
                     <property name="action-name">quick-settings.suspend</property>
                     <property name="child">
-                      <object class="GtkLabel">
-                        <property name="label" translatable="yes">Suspend</property>
-                        <property name="xalign">0</property>
+                      <object class="GtkBox">
+                        <property name="orientation">vertical</property>
+                        <property name="valign">center</property>
+                        <child>
+                          <object class="GtkLabel">
+                            <property name="label" translatable="yes">Suspend</property>
+                            <property name="xalign">0</property>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkLabel" id="suspend_hindrance">
+                            <property name="xalign">0</property>
+                            <property name="wrap">true</property>
+                            <style>
+                              <class name="hindrance"/>
+                            </style>
+                          </object>
+                        </child>
                       </object>
                     </property>
                     <binding name="visible">
-                      <lookup name="can-suspend" type="AtomosShellQuickSettings">
+                      <lookup name="suspend-shown" type="AtomosShellQuickSettings">
                         <lookup name="quick-settings">AtomosShellQuickSettingsMenu</lookup>
                       </lookup>
                     </binding>
@@ -172,13 +187,28 @@
                   <object class="GtkButton" id="restart">
                     <property name="action-name">quick-settings.restart</property>
                     <property name="child">
-                      <object class="GtkLabel">
-                        <property name="label" translatable="yes">Restart…</property>
-                        <property name="xalign">0</property>
+                      <object class="GtkBox">
+                        <property name="orientation">vertical</property>
+                        <property name="valign">center</property>
+                        <child>
+                          <object class="GtkLabel">
+                            <property name="label" translatable="yes">Restart…</property>
+                            <property name="xalign">0</property>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkLabel" id="restart_hindrance">
+                            <property name="xalign">0</property>
+                            <property name="wrap">true</property>
+                            <style>
+                              <class name="hindrance"/>
+                            </style>
+                          </object>
+                        </child>
                       </object>
                     </property>
                     <binding name="visible">
-                      <lookup name="can-restart" type="AtomosShellQuickSettings">
+                      <lookup name="restart-shown" type="AtomosShellQuickSettings">
                         <lookup name="quick-settings">AtomosShellQuickSettingsMenu</lookup>
                       </lookup>
                     </binding>
@@ -191,13 +221,28 @@
                   <object class="GtkButton" id="power_off">
                     <property name="action-name">quick-settings.power-off</property>
                     <property name="child">
-                      <object class="GtkLabel">
-                        <property name="label" translatable="yes">Power Off…</property>
-                        <property name="xalign">0</property>
+                      <object class="GtkBox">
+                        <property name="orientation">vertical</property>
+                        <property name="valign">center</property>
+                        <child>
+                          <object class="GtkLabel">
+                            <property name="label" translatable="yes">Power Off…</property>
+                            <property name="xalign">0</property>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkLabel" id="power_off_hindrance">
+                            <property name="xalign">0</property>
+                            <property name="wrap">true</property>
+                            <style>
+                              <class name="hindrance"/>
+                            </style>
+                          </object>
+                        </child>
                       </object>
                     </property>
                     <binding name="visible">
-                      <lookup name="can-power-off" type="AtomosShellQuickSettings">
+                      <lookup name="power-off-shown" type="AtomosShellQuickSettings">
                         <lookup name="quick-settings">AtomosShellQuickSettingsMenu</lookup>
                       </lookup>
                     </binding>

@@ -42,7 +42,9 @@
 
 pub mod address;
 pub mod authentication;
+pub mod availability;
 pub mod connection;
+pub mod errors;
 pub mod marshalling;
 pub mod matching;
 pub mod message;
