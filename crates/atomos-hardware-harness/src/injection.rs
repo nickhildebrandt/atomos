@@ -20,7 +20,7 @@ use std::time::Duration;
 
 use atomos_frametrace::marker::Marker;
 use atomos_frametrace::tracefs::{self, Tracefs};
-use atomos_syscall::uinput::Description;
+use atomos_syscall::uinput::{Description, Event};
 
 use crate::input::{self, Emitter, Maker, TOUCHPAD_HEIGHT, TOUCHPAD_WIDTH};
 use crate::machine::Machine;
@@ -134,6 +134,24 @@ pub trait Pointing: Drive {
     ///
     /// [`Error::Injector`] or [`Error::Detached`].
     fn step(&mut self, index: u32) -> Result<(), Error>;
+}
+
+/// What a claim that plays a touchpad's gestures does to the machine.
+pub trait Touching: Drive {
+    /// The touchpad made and read by the compositor, no finger on it yet:
+    /// its event node.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Injector`], [`Error::NoNode`] or [`Error::Unread`].
+    fn attach_touchpad(&mut self) -> Result<String, Error>;
+
+    /// A frame of the touchpad's fingers, `events`, sent.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Injector`] or [`Error::Detached`].
+    fn touch(&mut self, events: &[Event]) -> Result<(), Error>;
 }
 
 /// What a claim that presses keys does to the machine.
@@ -316,6 +334,19 @@ impl<M: Maker, P: Pace> Pointing for Hardware<'_, M, P> {
     }
 }
 
+impl<M: Maker, P: Pace> Touching for Hardware<'_, M, P> {
+    fn attach_touchpad(&mut self) -> Result<String, Error> {
+        let (made, node) = self.made(&input::touchpad_description())?;
+        self.attached = Some((Device::Touchpad, made));
+        Ok(node)
+    }
+
+    fn touch(&mut self, events: &[Event]) -> Result<(), Error> {
+        let (_, made) = self.device()?;
+        Ok(made.emit(events)?)
+    }
+}
+
 impl<M: Maker, P: Pace> Typing for Hardware<'_, M, P> {
     fn attach_keyboard(&mut self) -> Result<String, Error> {
         let (made, node) = self.made(&input::keyboard_description())?;
@@ -359,8 +390,8 @@ mod tests {
     use atomos_syscall_process::Errno;
 
     use super::{
-        ATTACHING, Device, Drive, Error, Hardware, POINTER_STEP, Pointing, Recording, Typing,
-        compositor_reads, event_node, motion, offset,
+        ATTACHING, Device, Drive, Error, Hardware, POINTER_STEP, Pointing, Recording, Touching,
+        Typing, compositor_reads, event_node, motion, offset,
     };
     use crate::input::{self, Emitter, Maker};
     use crate::machine::Machine;
@@ -509,10 +540,40 @@ mod tests {
         assert_eq!(sent[0], input::touch_begun(1, 600, 400));
         assert_eq!(sent[1], input::touch_moved(624, 400));
         assert_eq!(sent[2], input::touch_moved(600, 400));
-        assert_eq!(sent[3][0].code, MULTITOUCH_TRACKING_ID);
-        assert_eq!(sent[3][0].value, -1);
+        assert_eq!(sent[3], input::touch_ended());
+        assert!(
+            sent[3]
+                .iter()
+                .any(|event| event.code == MULTITOUCH_TRACKING_ID && event.value == -1)
+        );
         assert_eq!((offset(0, 24), offset(1, 24)), (24, 0));
         assert_eq!((motion(0, 4), motion(1, 4)), (4, -4));
+    }
+
+    /// The touchpad attached with no finger on it, a frame of fingers sent
+    /// as it is given, and the fingers lifted as it goes; asked of no
+    /// touchpad, a frame is refused.
+    ///
+    /// Verifies: M22.425. Technique: state-transition. Oracle: the frames
+    /// asked.
+    #[test]
+    fn a_touchpad_attached_untouched_sends_the_frames_it_is_given() {
+        let (_directory, machine) = machine();
+        let sent = Sent::default();
+        let pace = Counting {
+            pauses: 0,
+            open: 1,
+            machine: machine.clone(),
+        };
+        let mut hardware = Hardware::new(&machine, Keeping(Rc::clone(&sent), false), pace);
+        let frame = input::fingers_down(1, &[(500, 400), (700, 400)]);
+        assert!(matches!(hardware.touch(&frame), Err(Error::Detached)));
+        hardware.attach_touchpad().expect("attached");
+        assert!(sent.borrow().is_empty(), "a finger went down unasked");
+        hardware.touch(&frame).expect("sent");
+        hardware.detach().expect("detached");
+        let sent = sent.borrow();
+        assert_eq!(sent.as_slice(), [frame, input::touch_ended()]);
     }
 
     /// A key is pressed and let go on the keyboard alone: asked of no
