@@ -242,7 +242,9 @@ fn the_server_binds_nothing_holds_nothing_and_is_issued_its_certificate() {
     }
     let table = text(&image, &atomos_config::schema::time::server_table());
     assert!(
-        table.ends_with("\nissue\tatomos-time-serve.service\tnts.pem\tnts.key\tgw.home.arpa\n"),
+        table.ends_with(
+            "\nissue\tatomos-time-serve.service\tnts.pem\tnts.key\tca_issuing_gw\tgw.home.arpa\n"
+        ),
         "{table}"
     );
     let entry = image

@@ -414,7 +414,9 @@ fn rotated(
     // Read once for the command (§14b): what it derives, and the vault
     // held to that very reading.
     let read = reading::resolution(project)?;
-    let (keys, machines) = chosen(&read, (kind, of))?;
+    let (mut keys, machines) = chosen(&read, (kind, of))?;
+    // The root before what it issues (Q-485).
+    derived::in_issuing_order(&mut keys);
     vault::asked_for_opening(project, asking)?;
 
     let entries = keys

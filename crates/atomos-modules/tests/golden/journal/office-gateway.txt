@@ -3534,20 +3534,20 @@ The keyring issued a certificate again and could not have systemd restart the un
 What to do: Restart the unit the entry names by hand (`systemctl restart` and its name).
 
 -- 98329fae6fe94163a578d328d6681768
-Subject: A root of the machine's certificates ends soon
+Subject: An authority of the machine's certificates ends soon
 Defined-By: atomos
 
-The internal CA's root, or a router pair's authority, ends within two months: the entry names it, the day and how many days are left, and is said every day until another is made. What is issued from it ends with it, and nothing issued again outlives it.
+The project's certificate authority for this machine -- the issuing intermediate its vault holds -- ends within a month, or a router pair's authority within two: the entry names which, the day it ends and how many days are left, and is said every day until another is there. What is issued from it ends with it, and nothing issued again outlives it.
 
-What to do: Make another as the entry says -- `atomos vault rotate` and the entry's name where the configuration is -- build the images with it, and give every device that trusts the old one the new one, before the day the entry names.
+What to do: For this machine's authority, build the machine where the project's vault is -- the build issues another -- and update the machine with that build before the day the entry names; where the project's CA root ends with it, `atomos key rotate ca-root` there first. For a router pair's, `atomos key rotate pair-authority --of` and the entry's name where the configuration is, then build and update both members with it.
 
 -- d85174f001c84fcfaa5713fc2ff3a68a
-Subject: A root of the machine's certificates has ended
+Subject: An authority of the machine's certificates has ended
 Defined-By: atomos
 
-The internal CA's root, or a router pair's authority, ended on the day the entry names: no device trusts what is served with the internal CA's certificates, or neither member of the router pair takes the other's. Said every day until another is made.
+The project's certificate authority for this machine -- the issuing intermediate its vault holds -- or a router pair's authority ended on the day the entry names: no device takes what this machine serves with the certificates it issued, or neither member of the router pair takes the other's. Said every day until another is there.
 
-What to do: Make another as the entry says -- `atomos vault rotate` and the entry's name where the configuration is -- build the images with it, and give every device that trusted the old one the new one.
+What to do: For this machine's authority, build the machine where the project's vault is -- the build issues another -- and update the machine with that build; where the project's CA root has ended too, `atomos key rotate ca-root` there first. For a router pair's, `atomos key rotate pair-authority --of` and the entry's name where the configuration is, then build and update both members with it.
 
 -- 7140dfc322fe44f7922280d7458c1fb8
 Subject: The periods the keyring keeps the internal CA's certificates by

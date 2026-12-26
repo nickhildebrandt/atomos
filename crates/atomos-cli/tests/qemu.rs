@@ -2348,6 +2348,7 @@ fn a_desk_keeps_its_clock_through_the_router_it_goes_out_by() {
         "time:router/lan",
         "time:router_reached/lan",
         "time:nts/lan",
+        "time:nts_given",
         "trust:root_installed",
         "trust:root_trusted",
         "trust:root_lasts",
@@ -2367,6 +2368,7 @@ fn a_desk_keeps_its_clock_through_the_router_it_goes_out_by() {
         1,
         "the desk's way out, the router's network:\n{said}"
     );
+    acceptance::issued_by_its_own::holds_its_intermediate_alone(&project, "router");
 }
 
 #[test]

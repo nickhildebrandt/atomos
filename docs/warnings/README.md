@@ -453,6 +453,7 @@ space of the identifiers here.
 | [`clients-not-isolated`](clients-not-isolated.md) | security | A network's clients reach each other unfiltered | held until acknowledged | network |
 | [`clients-isolated-on-a-wire`](clients-isolated-on-a-wire.md) | security | Clients kept apart on a wire depend on the switch | operational | -- |
 | [`instance-root-not-made`](instance-root-not-made.md) | security | The project's machines are to trust a root that is not made yet | operational | -- |
+| [`ca-root-ending`](ca-root-ending.md) | security | The project's CA root ends within two months, or has ended | operational | -- |
 | [`vault-entry-unused`](vault-entry-unused.md) | security | The project's vault holds an entry no machine refers to | operational | -- |
 | [`zfs-device-open`](zfs-device-open.md) | security | ZFS's device stays open to every account where the backup acts on the pools | operational | -- |
 | [`external-administrator`](external-administrator.md) | security | An administrator is none of the organisation's staff | held until acknowledged | administrator |
