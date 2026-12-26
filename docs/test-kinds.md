@@ -192,7 +192,10 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-database-terms | yes | no -- pure functions over names, held through their callers' integration tests too: the configuration's, which shows `my-shop`'s roles, and `atomos-db`'s oracles, which grant them on a real server | yes | no -- it reads no input of a format: a name it is handed is the configuration's, checked where it is read |
 | atomos-db | yes | yes | yes | yes |
 | atomos-reactor | yes | yes | yes | no -- it reads no format of a peer's: what a connection sends goes to its service's handler as it came, and the one byte its steering reads of a datagram, at a fixed place, is held to the kernel's verdicts by a test of crafted datagrams and to its stamp over every input by a property test |
-| atomos-pools | yes | yes | yes | yes |
+| atomos-pools | yes | yes | no -- what it decides is the model's, held by the model's property tests | no -- no target under fuzz/targets/ names its library; they fuzz atomos-pools-model |
+| atomos-pools-model | yes | yes | yes | yes |
+| atomos-zfs | yes | yes | no -- what crosses is the model's to read and write, held by its property tests and fuzz target | no -- no target under fuzz/targets/ names its library; they fuzz atomos-zfs-model |
+| atomos-zfs-model | yes | no -- pure over the bytes and lists it is handed, held through atomos-zfs against libnvpair itself | yes | yes |
 | atomos-provider-simulator | yes | yes | no -- test code that answers what a machine under test sends; the codec it reads with is atomos-pppoe's, held by its property tests | no -- test code: what it reads comes from the machine under test, through atomos-pppoe's fuzzed readers |
 | atomos-pppoe | yes | no -- its two ends are its integration: atomos-network-pppoe's and atomos-provider-simulator's tests speak every layer and the automaton over it | yes | yes |
 | atomos-realtime | yes | yes | yes | yes |
