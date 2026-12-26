@@ -344,6 +344,7 @@ at the rates that measurement assumes.
 | crates/atomos-ci/src/shares.rs | critical | [0180](../measurements/0180-coverage-counters-and-processes-ended-inside-a-call.md); REQ-CI-415 | the records LLVM's runtime wrote on the measured machines' shares, read off into a coverage run; a record lost or misread lets an untested line pass the coverage gate |
 | crates/atomos-ci/src/skips.rs | critical | REQ-CI-25 | the skips a run may make; a skip let through passes the gate without the job |
 | crates/atomos-ci/src/snapshot/ | critical | REQ-CI-1; REQ-CI-15; REQ-CI-17 | the advisories' and the toolchain's local snapshots stages 1 and 2 judge against; a stale snapshot judged current passes a known advisory |
+| crates/atomos-ci/src/stacks.rs | major | M0.465; REQ-CI-399 | what each process and thread of a program a deadline cut was doing, read before its first signal; a fault loses the record of a hang, never a verdict, and says why |
 | crates/atomos-ci/src/style.rs | critical | REQ-CI-27 | Vale over the manual's pages; nothing read counted as a pass would let the gate pass unchecked pages |
 | crates/atomos-ci/src/suites.rs | critical | REQ-CI-587; REQ-CI-588 | the suites every test target is run in; a target left out is never run and its failure never seen |
 | crates/atomos-ci/src/sweep/ | critical | CONTRIBUTING §10; REQ-CI-34; REQ-CI-36 | sweeps cargo's build directories under the run's lock; a sweep beside a running build removes what that build reads |

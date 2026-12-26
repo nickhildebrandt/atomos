@@ -31,6 +31,9 @@
 //!   each name on standard input, as the shell script's test steps and
 //!   acceptance tests ask it; `deadlines --replay <history>...` -- stage
 //!   histories replayed against the deadlines of the driver's jobs;
+//! - `cargo xtask stacks <group>` -- what each process and thread of a
+//!   process group is doing, as the test runner keeps it of a program a
+//!   bound cut ([`crate::stacks`]);
 //! - `cargo xtask control-groups lay|enter|end ...` -- the control groups
 //!   of a run of acceptance tests, its guests weighed above its builds
 //!   ([`crate::control_groups`]);
@@ -158,6 +161,7 @@ pub fn main(arguments: Vec<OsString>) -> ExitCode {
         JOB => job(rest),
         "gating" => gating(rest),
         "deadlines" => deadlines(rest),
+        "stacks" => crate::stacks::main(rest),
         "suites" => suites(rest),
         "control-groups" => crate::control_groups::main(rest),
         "adopted" => crate::adopted::main(rest),
@@ -224,6 +228,8 @@ fn usage() -> String {
          \x20                    the deadline of each name on standard input, by its runs\n\
          \x20 deadlines --replay <history>...\n\
          \x20                    stage histories replayed against the deadlines of the jobs\n\
+         \x20 stacks <group>     what each process and thread of a process group does now,\n\
+         \x20                    as the test runner keeps it of a program a bound cut\n\
          \x20 control-groups lay <shell> <processors>, enter <scope> <test> <shell>, end <scope> <test>\n\
          \x20                    the control groups of a run of acceptance tests: its guests\n\
          \x20                    weighed above its builds, each test's killed when it ends\n\

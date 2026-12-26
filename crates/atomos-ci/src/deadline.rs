@@ -21,6 +21,11 @@
 //! history and its stage's own bounds ([`of_job`]); and, through `cargo
 //! xtask deadlines`, the shell script's test steps and acceptance tests,
 //! whose `deadlines_of` asks the driver rather than keep a rule of its own.
+//! A test program's is [`of_program`]: the rule over its tree's runs, and
+//! where it has none there, half an hour, lengthened by the machine's runs
+//! of it and held to its step's deadline -- what `ci/test-programs.py`'s
+//! copy (`Measured.deadline`) does until the runner's port, CI-6 (roadmap
+//! M0.87), calls this one and deletes it.
 //! A row whose seconds are no finite, non-negative number says nothing of
 //! how long anything takes and is passed over, as [`crate::history::rows`]
 //! passes over a line that is no row.
@@ -131,6 +136,16 @@ pub enum Basis {
     Hung,
     /// No run of it counts: the bound of the never measured.
     Unmeasured,
+    /// No run of it counts here, and its runs on the machine, in any tree,
+    /// lengthened the bound of the never measured to three times the most
+    /// `runs` of them took that did not hang ([`of_program`]).
+    Machine {
+        /// How many such runs the machine kept: one at the least.
+        runs: usize,
+    },
+    /// No run of it counts here, and its step's deadline, the most a
+    /// program of the step is given, held it down ([`of_program`]).
+    Step,
     /// Raised to the floor, the least anything is given.
     Floor,
 }
@@ -149,6 +164,14 @@ impl fmt::Display for Basis {
             }
             Self::Hung => formatter.write_str("held down, as runs of it here hung"),
             Self::Unmeasured => formatter.write_str("never measured here"),
+            Self::Machine { runs: 1 } => formatter
+                .write_str("never measured here; three times what its one run on the machine took"),
+            Self::Machine { runs } => write!(
+                formatter,
+                "never measured here; three times the most its {runs} runs on the machine took"
+            ),
+            Self::Step => formatter
+                .write_str("never measured here; its step's deadline, the most it is given"),
             Self::Floor => formatter.write_str("the least it is given"),
         }
     }
@@ -267,6 +290,63 @@ pub fn drawn(runs: &[Timed], bounds: Bounds) -> Deadline {
 /// past that, and none for no number.
 fn times_three(seconds: f64) -> Duration {
     Duration::try_from_secs_f64((FACTOR * seconds).trunc()).unwrap_or(Duration::MAX)
+}
+
+/// A test program's deadline (decision 0144, point 4, as amended on
+/// 2026-12-26): the rule's ([`drawn`]) over `own`, its runs counted in the
+/// tree's own history in the tier, held between `bounds` -- a program of
+/// the same name another branch split, or hung, moves no verdict here.
+/// Where none of them counts, the bound of the never measured -- half an
+/// hour for a test step ([`STEP`]) -- or three times the most a run of it
+/// in `machine` that did not hang took, where that is more; never more
+/// than `step`, its step's deadline, and the floor at the least.
+///
+/// `machine` is its runs on the machine counted, in any tree -- a failed
+/// run is none, as it is none of `own`, and one that hung lengthens
+/// nothing, having taken its deadline, not its time: they only ever
+/// lengthen the bound, so that no other tree's run can make a hang of a
+/// healthy one, and the most of all of them is read, not of the last five,
+/// since the more runs a bound that only lengthens reads, the fewer it
+/// ends wrongly. Before, such a program had its step's deadline whole: one
+/// never measured in its tree in the tier hung 68 minutes under its step's
+/// 14 918 s, while the machine held seven runs of it of 90 s at most
+/// (roadmap M0.465).
+#[must_use]
+pub fn of_program(own: &[Timed], machine: &[Timed], step: Duration, bounds: Bounds) -> Deadline {
+    if !own.is_empty() {
+        return drawn(own, bounds);
+    }
+    let (runs, most) = machine
+        .iter()
+        .filter(|run| !run.hung && run.seconds.is_finite() && run.seconds >= 0.0)
+        .fold((0, 0.0), |(runs, most), run| {
+            (runs + 1, run.seconds.max(most))
+        });
+    let lengthened = times_three(most);
+    let mut deadline = if lengthened > bounds.unmeasured {
+        Deadline {
+            within: lengthened,
+            basis: Basis::Machine { runs },
+        }
+    } else {
+        Deadline {
+            within: bounds.unmeasured,
+            basis: Basis::Unmeasured,
+        }
+    };
+    if deadline.within > step {
+        deadline = Deadline {
+            within: step,
+            basis: Basis::Step,
+        };
+    }
+    if deadline.within < bounds.floor {
+        return Deadline {
+            within: bounds.floor,
+            basis: Basis::Floor,
+        };
+    }
+    deadline
 }
 
 /// The flakes stage's rounds where none are asked, as `ci/legacy.sh`
@@ -557,7 +637,7 @@ mod tests {
 
     use super::{
         Basis, Bounds, COUNTED, Deadline, FLAKES_ROUNDS, STEP, Timed, Work, bounds_of, deadline,
-        drawn, of_job, passed, said,
+        drawn, of_job, of_program, passed, said,
     };
     use crate::history::{Fields, Row, fields};
     use crate::model::Stage;
@@ -1033,6 +1113,174 @@ mod tests {
             said(seconds(300), Basis::Floor),
             "5 min 00 s (the least it is given)"
         );
+        assert_eq!(
+            said(seconds(2_100), Basis::Machine { runs: 7 }),
+            "35 min 00 s (never measured here; three times the most its 7 runs on the machine took)"
+        );
+        assert_eq!(
+            said(seconds(1_809), Basis::Machine { runs: 1 }),
+            "30 min 09 s (never measured here; three times what its one run on the machine took)"
+        );
+        assert_eq!(
+            said(seconds(900), Basis::Step),
+            "15 min 00 s (never measured here; its step's deadline, the most it is given)"
+        );
+    }
+
+    /// Runs of a program that took `seconds` each, none of which hung.
+    fn ended(seconds: &[f64]) -> Vec<Timed> {
+        seconds
+            .iter()
+            .map(|seconds| Timed {
+                seconds: *seconds,
+                hung: false,
+            })
+            .collect()
+    }
+
+    /// The seven runs atomos-build12 kept of the atomos-cli library's test
+    /// program, 38.8 s to 90.3 s, when a coverage run of a tree that had
+    /// never run it in the tier hung in it for 68 minutes (roadmap
+    /// M0.465).
+    const BUILD12: [f64; 7] = [38.8, 41.5, 52.0, 64.0, 70.2, 88.1, 90.3];
+
+    /// The deadline of the coverage step that program's hang ran under.
+    const COVERAGE_STEP: Duration = seconds(14_918);
+
+    // Requirement: 0144 point 4 as amended 2026-12-26 (roadmap M0.465), "a
+    // program the tree never ran in the tier is ended at half an hour".
+    // Technique: scenario (the hang that held atomos-build12 68 minutes)
+    // and partition (no run anywhere; the machine's runs shorter than a
+    // third of it; the machine's only runs hung). Oracle: the row's text.
+    #[test]
+    fn a_program_never_measured_in_its_tree_is_given_half_an_hour() {
+        let unmeasured = Deadline {
+            within: Duration::from_mins(30),
+            basis: Basis::Unmeasured,
+        };
+        assert_eq!(of_program(&[], &[], COVERAGE_STEP, STEP), unmeasured);
+        assert_eq!(
+            of_program(&[], &ended(&BUILD12), COVERAGE_STEP, STEP),
+            unmeasured
+        );
+        let hung = [Timed {
+            seconds: 14_918.0,
+            hung: true,
+        }];
+        assert_eq!(of_program(&[], &hung, COVERAGE_STEP, STEP), unmeasured);
+        // Seconds that are no time say nothing of how long it takes.
+        let no_time = ended(&[f64::NAN, f64::INFINITY, -900.0]);
+        assert_eq!(of_program(&[], &no_time, COVERAGE_STEP, STEP), unmeasured);
+    }
+
+    // Requirement: 0144 point 4, "its deadline is the tree's alone": a
+    // program measured here is held to its own runs, which the machine's,
+    // longer or shorter, never move. Technique: partition over the
+    // machine's runs. Oracle: the rule's text, worked by hand.
+    #[test]
+    fn a_program_measured_in_its_tree_is_held_to_its_own_runs() {
+        let own = ended(&[200.0]);
+        let measured = Deadline {
+            within: seconds(600),
+            basis: Basis::Measured { runs: 1 },
+        };
+        for machine in [vec![], ended(&[5_000.0]), ended(&[1.0])] {
+            assert_eq!(of_program(&own, &machine, COVERAGE_STEP, STEP), measured);
+        }
+        // Its own hang holds it down, as the rule does.
+        let hung = [
+            Timed {
+                seconds: 100.0,
+                hung: false,
+            },
+            Timed {
+                seconds: 1_800.0,
+                hung: true,
+            },
+        ];
+        assert_eq!(
+            of_program(&hung, &ended(&[5_000.0]), COVERAGE_STEP, STEP),
+            Deadline {
+                within: seconds(1_800),
+                basis: Basis::Hung,
+            }
+        );
+    }
+
+    // Requirement: M0.465, "or at three times the most the machine's runs
+    // of it took where that is more". Technique: boundary (three times the
+    // most at, a second past and well past half an hour) and the most of
+    // every run, not the last five's. Oracle: the row's text.
+    #[test]
+    fn the_machine_s_longer_runs_lengthen_a_program_s_half_hour() {
+        let half_an_hour = Deadline {
+            within: Duration::from_mins(30),
+            basis: Basis::Unmeasured,
+        };
+        assert_eq!(
+            of_program(&[], &ended(&[600.0]), COVERAGE_STEP, STEP),
+            half_an_hour
+        );
+        assert_eq!(
+            of_program(&[], &ended(&[600.4]), COVERAGE_STEP, STEP),
+            Deadline {
+                within: seconds(1_801),
+                basis: Basis::Machine { runs: 1 },
+            }
+        );
+        let mut machine = ended(&[700.0]);
+        machine.extend(ended(&[10.0; 5]));
+        machine.push(Timed {
+            seconds: 9_000.0,
+            hung: true,
+        });
+        assert_eq!(
+            of_program(&[], &machine, COVERAGE_STEP, STEP),
+            Deadline {
+                within: seconds(2_100),
+                basis: Basis::Machine { runs: 6 },
+            }
+        );
+    }
+
+    // Requirement: M0.465, "never past its step's deadline", and the
+    // floor. Technique: boundary (the machine's three times past the step;
+    // a step below half an hour, at it, and below the floor). Oracle: the
+    // row's text and 0144 point 4's floor.
+    #[test]
+    fn a_program_never_measured_here_is_given_no_more_than_its_step() {
+        // Three times the most past any time, too.
+        for most in [6_000.0, 1e308] {
+            assert_eq!(
+                of_program(&[], &ended(&[most]), COVERAGE_STEP, STEP),
+                Deadline {
+                    within: COVERAGE_STEP,
+                    basis: Basis::Step,
+                },
+                "{most}"
+            );
+        }
+        assert_eq!(
+            of_program(&[], &[], seconds(900), STEP),
+            Deadline {
+                within: seconds(900),
+                basis: Basis::Step,
+            }
+        );
+        assert_eq!(
+            of_program(&[], &[], seconds(1_800), STEP),
+            Deadline {
+                within: seconds(1_800),
+                basis: Basis::Unmeasured,
+            }
+        );
+        assert_eq!(
+            of_program(&[], &ended(&[90.0]), seconds(60), STEP),
+            Deadline {
+                within: STEP.floor,
+                basis: Basis::Floor,
+            }
+        );
     }
 
     // Requirement: measurement 0194's replay, a command that checks the
@@ -1316,6 +1564,39 @@ mod tests {
             } else {
                 prop_assert!(three - 1.0 < within && within <= three, "{} {}", three, within);
                 prop_assert!(drawn.within >= STEP.floor);
+            }
+        }
+
+        // Requirement: M0.465, "another tree's runs only ever lengthen it,
+        // so none can make a hang of a healthy run", never past its
+        // step's deadline but for the floor, and a program measured here
+        // its own runs' alone. Technique: metamorphic (the machine's runs
+        // grown by more, of any length, hung or not). Oracle: the
+        // invariants.
+        #[test]
+        fn another_tree_s_runs_only_ever_lengthen_a_program_s_deadline(
+            tenths in prop::collection::vec((0_u32..=200_000, any::<bool>()), 0..10),
+            more in prop::collection::vec((0_u32..=200_000, any::<bool>()), 0..10),
+            own in prop::collection::vec((0_u32..=12_000, any::<bool>()), 0..7),
+            step in 0_u64..=20_000,
+        ) {
+            let timed = |runs: &[(u32, bool)]| -> Vec<Timed> {
+                runs.iter()
+                    .map(|(tenths, hung)| Timed { seconds: f64::from(*tenths) / 10.0, hung: *hung })
+                    .collect()
+            };
+            let step = Duration::from_secs(step);
+            let machine = timed(&tenths);
+            let mut grown = machine.clone();
+            grown.extend(timed(&more));
+            let fewer = of_program(&[], &machine, step, STEP);
+            let lengthened = of_program(&[], &grown, step, STEP);
+            prop_assert!(lengthened.within >= fewer.within, "{:?} {:?}", fewer, lengthened);
+            prop_assert!(fewer.within >= of_program(&[], &[], step, STEP).within);
+            prop_assert!(lengthened.within <= step.max(STEP.floor), "{:?}", lengthened);
+            let own = timed(&own);
+            if !own.is_empty() {
+                prop_assert_eq!(of_program(&own, &grown, step, STEP), drawn(&own, STEP));
             }
         }
 
