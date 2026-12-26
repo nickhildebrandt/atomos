@@ -111,7 +111,13 @@ pub fn says_line(arguments: &str, line: &str, within: u32) -> String {
 
 /// A script's command that prints what `journalctl arguments` prints, read
 /// whole -- and nothing, failing, where it never was: for a substitution,
-/// `said=$(...)`, whose assignment then fails.
+/// `said=$(...)`, whose assignment then fails. Run as root, as a claim's
+/// script runs, it reads once journald has stored every entry written
+/// before; run as a person, it reads what journald has stored, since
+/// journald synchronises for root alone (`atomos-testd`'s `journal`
+/// module): a script that reads as a person and needs the newest entry
+/// synchronises as root first (`journalctl --sync`), as
+/// `journal:read_by_whom` does.
 #[must_use]
 pub fn read(arguments: &str) -> String {
     format!("{TESTD} read-journal {arguments}")

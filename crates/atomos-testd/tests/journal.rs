@@ -139,20 +139,26 @@ fn read_journal_prints_a_whole_read_as_journalctl_did_and_nothing_of_one_that_ne
         )
     );
 
-    // journald not synchronised: nothing read, and why.
+    // journald not synchronised: for root, nothing read, and why; a person,
+    // whom journald synchronises nothing for, reads what it stored.
     let unsynchronised = Journal::saying(
         "[ \"$1\" = --sync ] && { echo 'Failed to connect' >&2; exit 1; }; echo 'a line'",
     );
-    assert_eq!(
-        unsynchronised.asked(&["read-journal", "--boot"]),
-        (
-            false,
-            String::new(),
-            "read-journal: journalctl --sync exited with exit status: 1, so a line journald \
-             has not written yet would not be read: Failed to connect\n"
-                .to_owned()
-        )
-    );
+    let read = unsynchronised.asked(&["read-journal", "--boot"]);
+    if atomos_syscall::process::geteuid().is_root() {
+        assert_eq!(
+            read,
+            (
+                false,
+                String::new(),
+                "read-journal: journalctl --sync exited with exit status: 1, so a line journald \
+                 has not written yet would not be read: Failed to connect\n"
+                    .to_owned()
+            )
+        );
+    } else {
+        assert_eq!(read, (true, "a line\n".to_owned(), String::new()));
+    }
 
     let (worked, printed, said) = Journal::nowhere().asked(&["read-journal", "--boot"]);
     assert!(!worked && printed.is_empty(), "{printed}");

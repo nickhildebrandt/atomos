@@ -350,7 +350,10 @@ const READERS: [u32; 3] = [
 /// line, in the file journald keeps for them alone (`SplitMode=uid`), and
 /// neither the other person's nor the system's. journald splits the
 /// journal by person only where it keeps it on a disk: in memory, one file
-/// holds everything, which administrators alone read. Broken by journald
+/// holds everything, which administrators alone read. The person's read is
+/// of what journald has stored, since journald synchronises for root alone:
+/// the script synchronises as root (`journalctl --sync`) after the lines
+/// are written and before anyone reads them. Broken by journald
 /// told to keep one file for everybody, where the person reads nothing of
 /// their own; mended by the split restored.
 fn read_by_whom(origin: Origin) -> Expectation {
