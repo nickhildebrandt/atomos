@@ -76,6 +76,14 @@ not name.
    plugins, and a host without them made no MP3 at all; decision 0111's
    "base and good plugins" now holds for every profile. The file has no
    ID3 tag.
+
+   *Amended 2026-12-25 (roadmap M0.434):* the recording's graph is made
+   element by element, without `encodebin`, as decision 0296 point 6
+   holds for Files: the quality's settings of point 3 are set on the
+   encoder itself, each checked against the type of its property, and
+   MP3's stream goes to `xingmux` as the graph's muxer. `encodebin` put
+   `flacparse` behind `flacenc`, which dropped the encoder's rewrite of
+   its head at the end, so that every FLAC file said no length.
 5. **The folder** is `Recordings` in the person's music directory (the XDG
    user directory `MUSIC`, else `~/Music`). The folder's name is not
    translated: it stays the same when the language changes, as Android's
