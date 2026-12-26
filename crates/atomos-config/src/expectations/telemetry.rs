@@ -174,13 +174,10 @@ mod tests {
         // Decision 0122, item 7: the file the build puts it in holds it as
         // the project wrote it; under the domain no such claim, as the
         // project's root is the trust module's to ask.
-        let authority = atomos_vault::authority::Root::made(
-            "logs",
-            "example.net",
-            std::time::SystemTime::now(),
-        )
-        .and_then(|root| root.certificate())
-        .expect("an authority");
+        let authority =
+            atomos_pki::authority::Root::made("logs", "example.net", std::time::SystemTime::now())
+                .and_then(|root| root.certificate())
+                .expect("an authority");
         let indented = authority.trim_end().replace('\n', "\n    ");
         let config = crate::recommended::on(
             &format!(
@@ -211,13 +208,10 @@ mod tests {
 
     #[test]
     fn a_security_receiver_s_shipper_is_asked_the_same_of_its_own_unit() {
-        let authority = atomos_vault::authority::Root::made(
-            "siem",
-            "example.net",
-            std::time::SystemTime::now(),
-        )
-        .and_then(|root| root.certificate())
-        .expect("an authority");
+        let authority =
+            atomos_pki::authority::Root::made("siem", "example.net", std::time::SystemTime::now())
+                .and_then(|root| root.certificate())
+                .expect("an authority");
         let indented = authority.trim_end().replace('\n', "\n      ");
         let config = crate::recommended::on(
             &format!(
