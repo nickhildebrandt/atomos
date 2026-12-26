@@ -307,8 +307,9 @@ fn holds_the_layer(
 
 /// The daemon's part of every test image's layer (Q-184): the program,
 /// the claims, the networks, the world and the breakers it reads, its unit
-/// and the link that starts it -- in the order the archive holds them.
-const THE_DAEMON_S: [(&str, u32, Fitting); 7] = [
+/// and the link that starts it, and the serial line it answers on kept from
+/// a getty -- in the order the archive holds them.
+const THE_DAEMON_S: [(&str, u32, Fitting); 8] = [
     (
         "atomos/test/usr/lib/atomos/atomos-testd",
         0o100_755,
@@ -342,6 +343,11 @@ const THE_DAEMON_S: [(&str, u32, Fitting); 7] = [
     (
         "atomos/test/etc/systemd/system/multi-user.target.wants/atomos-testd.service",
         0o120_777,
+        Fitting::Daemon,
+    ),
+    (
+        "atomos/test/etc/systemd/system/serial-getty@.service.d/95-atomos-test.conf",
+        0o100_644,
         Fitting::Daemon,
     ),
 ];
@@ -557,6 +563,10 @@ fn the_fitting_every_test_image_has_lays_the_files_its_decisions_name() {
                 0o120_777
             ),
             (
+                "atomos/test/etc/systemd/system/serial-getty@.service.d/95-atomos-test.conf",
+                0o100_644
+            ),
+            (
                 "atomos/test/etc/unbound/atomos.d/90-atomos-test-world.conf",
                 0o100_644
             ),
@@ -587,6 +597,15 @@ fn the_fitting_every_test_image_has_lays_the_files_its_decisions_name() {
         String::from_utf8_lossy(bytes_at(&format!("atomos/test{unit}")))
             .contains("ExecStart=/usr/lib/atomos/atomos-testd /usr/lib/atomos/expectations\n"),
         "the daemon's unit starts it on its claims"
+    );
+    // No getty on the serial line the daemon answers on: its start would
+    // throw away what the console has not yet sent.
+    assert!(
+        String::from_utf8_lossy(bytes_at(
+            "atomos/test/etc/systemd/system/serial-getty@.service.d/95-atomos-test.conf"
+        ))
+        .ends_with("[Unit]\nConditionPathExists=!/usr/lib/atomos/atomos-testd\n"),
+        "the serial line's getty starts on no machine the daemon answers on"
     );
     assert!(
         entries.contains(&(

@@ -688,6 +688,21 @@ before it -- its verdict, its claim and what values it had said -- and the
 rest is the other writer's. The daemon writes each answer as one line; the
 console is what splits it.
 
+**No getty on the line.** A serial line's getty, as it starts, throws away
+whatever the console has not yet sent: systemd hangs the line up
+(`TTYVHangup=yes`) and `agetty` flushes it (`tcflush(TCIOFLUSH)`). Started
+as `Type=idle`, it waited on the daemon's own start job, five seconds at
+most, and so started in the middle of the answers -- on a busy host, where
+the line is slow to empty, it took the end of one answer and the three after
+it, and the answer after them was glued to what was left (the effect runs of
+2026-12-26). Started before the daemon, `agetty`'s own flush still came a
+second later on a busy host, among the first answers. A test image
+therefore starts no getty on the serial line: a drop-in of the test's,
+`serial-getty@.service.d/95-atomos-test.conf`, holds it to
+`ConditionPathExists=!/usr/lib/atomos/atomos-testd`. Its unit stays loaded
+as the image ships it, for the claims that ask its configuration; nobody
+logs in on the harness's line.
+
 The kinds that carry values, and which:
 
 | Kind | `expected` | `found` |

@@ -53,6 +53,21 @@ const BREAKERS: &str = "/usr/lib/atomos/breakers";
 /// The daemon's unit.
 const TESTD_UNIT: &str = "/etc/systemd/system/atomos-testd.service";
 
+/// Where the serial line's getty is kept from starting on a test image: a
+/// drop-in of the test's over systemd's unit, which stays loaded as the
+/// image ships it -- its claims ask its configuration -- and is never
+/// started. The line is the one the harness reads the daemon's answers from,
+/// and a getty's start throws away what the console has not yet sent:
+/// systemd hangs the line up (`TTYVHangup=yes`) and `agetty` flushes it
+/// (`tcflush(TCIOFLUSH)`). As `Type=idle` it waited on the daemon's own
+/// start job, five seconds at most, and so started in the middle of the
+/// answers, taking those still on their way with it (the desktop's,
+/// 2026-12-26); started earlier, `agetty`'s own flush still came a second
+/// after its start on a busy host, among the first answers. Nobody logs in
+/// on the harness's line.
+const NO_GETTY_ON_THE_LINE: &str =
+    "/etc/systemd/system/serial-getty@.service.d/95-atomos-test.conf";
+
 /// The authority the world's servers are certified by, as a test image
 /// keeps it for a program that asks one of them over HTTPS: in a directory
 /// of its own, which `SSL_CERT_DIR` names beside the machine's.
@@ -284,8 +299,9 @@ pub fn entries(
 }
 
 /// The assertion daemon, what it reads and its unit, by their paths on the
-/// root.
-fn daemon(program: &[u8], said: Testable<'_>) -> [(String, u32, Content); 7] {
+/// root, and the serial line it answers on kept from a getty
+/// ([`NO_GETTY_ON_THE_LINE`]).
+fn daemon(program: &[u8], said: Testable<'_>) -> [(String, u32, Content); 8] {
     let unit = format!(
         "[Unit]\n\
          Description=Answer the claims this image was built from\n\
@@ -322,6 +338,19 @@ fn daemon(program: &[u8], said: Testable<'_>) -> [(String, u32, Content); 7] {
             "/etc/systemd/system/multi-user.target.wants/atomos-testd.service".to_owned(),
             0o777,
             Content::Symlink(TESTD_UNIT.to_owned()),
+        ),
+        (
+            NO_GETTY_ON_THE_LINE.to_owned(),
+            0o644,
+            Content::File(
+                format!(
+                    "# Written by atomos for a test: no getty on the serial line the daemon\n\
+                     # answers on, whose start would hang the line up and flush what the\n\
+                     # console has not yet sent.\n\
+                     [Unit]\nConditionPathExists=!{DAEMON}\n"
+                )
+                .into_bytes(),
+            ),
         ),
     ]
 }
