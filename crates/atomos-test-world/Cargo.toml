@@ -16,12 +16,20 @@ kind = "own"
 
 [dependencies]
 thiserror = { workspace = true }
+# What a test hands a machine through QEMU's firmware configuration,
+# packed by Debian's libzstd (decision 0039), as the prober reads a page of
+# it at a cost that grows with every page before it (`handed`).
+zstd = { workspace = true }
 
 [dev-dependencies]
+# An error a test reports, said with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }
 proptest = { workspace = true }
+# A directory of a test's own, to hand files from.
+tempfile = { workspace = true }
 
 [lints]
 workspace = true

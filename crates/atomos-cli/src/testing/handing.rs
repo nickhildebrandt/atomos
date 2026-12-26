@@ -446,7 +446,8 @@ pub(super) fn vault_handed<'a>(
 /// the pages its project's tests ask it for (M1.7): the prober serves them
 /// and holds no key but the clock's -- and, standing
 /// for that provider, the secret the machine keeps its domain with, in the
-/// run's directory, which only this user reads.
+/// run's directory, which only this user reads -- each packed, as the
+/// prober reads what it is handed ([`atomos_test_world::handed`]).
 pub(super) fn handed(
     run: &Path,
     carried: &Carried,
@@ -505,7 +506,6 @@ pub(super) fn handed(
     .chain(keys.logins.map(|logins| ("logins", logins.to_owned())))
     .chain(provider.map(|provided| ("provider", provided.terms.clone())))
     .chain(keys.left_out.map(|left| ("left-out", left.to_owned())))
-    .chain(keys.unbroken.map(|ids| ("unbroken", ids.to_owned())))
     .chain(keys.unasked.then(|| {
         (
             "unasked",
@@ -516,7 +516,7 @@ pub(super) fn handed(
         keys.provided
             .map(|provided| ("provided", provided.to_owned())),
     )
-    .map(|(name, text)| Ok((name, hand(run, name, &text)?)))
+    .map(|(name, text)| Ok((name, atomos_test_world::handed::written(run, name, &text)?)))
     .collect()
 }
 
@@ -540,36 +540,11 @@ fn proven(world: &str) -> Result<Vec<String>, Error> {
     Ok(out)
 }
 
-/// `text` written as `name` in `run`, readable by this user alone: what is
-/// handed to the prober holds its logins. The run's directory is this user's alone already (`workspace`),
-/// and a file of its own mode holds where a directory is copied or kept
-/// elsewhere. One handed before under the name is replaced, not reopened,
-/// so that it cannot keep a wider mode it was made with.
-fn hand(run: &Path, name: &str, text: &str) -> Result<PathBuf, Error> {
-    use std::io::Write as _;
-    use std::os::unix::fs::OpenOptionsExt as _;
-    let file = run.join(name);
-    match std::fs::remove_file(&file) {
-        Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
-            return Err(error).with_context(|| format!("replacing {}", file.display()));
-        }
-        _ => {}
-    }
-    std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(0o600)
-        .open(&file)
-        .and_then(|mut opened| opened.write_all(text.as_bytes()))
-        .with_context(|| format!("writing {}", file.display()))?;
-    Ok(file)
-}
-
 #[cfg(test)]
 mod tests {
     use std::path::Path;
 
-    use super::{devices, fed, hand, instance_root, logins, proven, vault_handed};
+    use super::{devices, fed, instance_root, logins, proven, vault_handed};
     use crate::command_line::arguments::Borrowed;
 
     #[test]
@@ -678,35 +653,6 @@ mod tests {
             atomos_error::said(said.as_ref()).contains("is not text"),
             "{}",
             atomos_error::said(said.as_ref())
-        );
-    }
-
-    #[test]
-    fn what_is_handed_to_the_prober_is_readable_by_this_user_alone() {
-        use std::os::unix::fs::PermissionsExt as _;
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-cli-handed-")
-            .tempdir()
-            .expect("a directory of the test's own");
-        let run = temporary.path();
-        let mode =
-            |file: &Path| std::fs::metadata(file).expect("there").permissions().mode() & 0o777;
-        let file = hand(run, "logins", "operator secret\n").expect("handed");
-        assert_eq!(mode(&file), 0o600);
-        assert_eq!(
-            std::fs::read_to_string(&file).expect("read"),
-            "operator secret\n"
-        );
-        // One left with a wider mode is replaced, not reopened with it.
-        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o644)).expect("widened");
-        let again = hand(run, "logins", "another\n").expect("handed again");
-        assert_eq!(mode(&again), 0o600);
-        assert_eq!(std::fs::read_to_string(&again).expect("read"), "another\n");
-        let unwritable = hand(&run.join("absent"), "logins", "x").expect_err("no directory");
-        assert!(
-            atomos_error::said(unwritable.as_ref()).contains("writing"),
-            "{}",
-            atomos_error::said(unwritable.as_ref())
         );
     }
 

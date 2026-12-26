@@ -84,10 +84,10 @@ pub enum Error {
 /// the image's archive has its own ([`deliver::COMMAND_LINE`]). Both
 /// profiles are every image's, atomos Setup's line made from the test's
 /// as a build makes it from the image's. What the test asks it is what the
-/// image carries; the daemon is `testd`, which needs the C library, the GCC
-/// runtime the C library itself depends on, and OpenSSL's libraries, which
-/// systemd depends on -- and so starts in every image (its
-/// `tests/linked.rs`).
+/// image carries; the daemon is `testd`, which needs the libraries of
+/// [`LINKS`] -- and so starts in every image that keeps them, which a test
+/// image is not made of where the build's record says it does not
+/// ([`lacking`]).
 ///
 /// Unsigned, and without a PCR policy: a test image is no machine's, and
 /// the signature of the one it was made from covers bytes it no longer has.
@@ -153,6 +153,32 @@ pub fn tested(shipped: &[u8], fitting: &TestFitting<'_>) -> Result<Vec<u8>, Erro
     .map_err(Error::from)
 }
 
+/// The libraries `testd` is linked against, each with Debian's package of
+/// it (its `tests/linked.rs` holds the program to them): the C library, the
+/// GCC runtime the C library depends on, OpenSSL's, which systemd depends
+/// on, and libzstd, which OpenSSL's depends on and `testd` unpacks what a
+/// prober is handed with (`atomos_test_world::handed`) -- what every image
+/// keeps, as every image keeps systemd.
+pub const LINKS: [(&str, &str); 5] = [
+    ("libc.so.6", "libc6"),
+    ("libcrypto.so.3", "libssl3t64"),
+    ("libgcc_s.so.1", "libgcc-s1"),
+    ("libssl.so.3", "libssl3t64"),
+    ("libzstd.so.1", "libzstd1"),
+];
+
+/// Each library of [`LINKS`], with its package, that an image keeping the
+/// packages `kept` -- as its build's record says them
+/// (`atomos_engine::manifest::kept`) -- does not keep: what refuses a test
+/// image made of it before it is booted, where `testd` would not start.
+#[must_use]
+pub fn lacking(kept: &std::collections::BTreeSet<String>) -> Vec<(&'static str, &'static str)> {
+    LINKS
+        .into_iter()
+        .filter(|(_, package)| !kept.contains(*package))
+        .collect()
+}
+
 /// The name the test image made from the image `shipped` for the test
 /// daemon `testd` is kept under in the cache
 /// ([`atomos_engine::store::TESTS`]), standing in for atomos Setup where
@@ -163,4 +189,34 @@ pub fn tested(shipped: &[u8], fitting: &TestFitting<'_>) -> Result<Vec<u8>, Erro
 #[must_use]
 pub fn kept_as(shipped: &[u8], testd: &[u8], setup: bool) -> String {
     atomos_engine::store::test_image_name(epoch::TESTED, shipped, testd, setup)
+}
+
+#[cfg(test)]
+mod tests {
+    /// Verifies: REQ-TESTIMAGE-11. Technique: partition. Oracle: specification.
+    #[test]
+    fn what_testd_links_is_lacking_where_its_package_is_not_kept() {
+        // Every package kept, one taken out, none kept.
+        let kept = |packages: &[&str]| {
+            packages
+                .iter()
+                .map(|package| (*package).to_owned())
+                .collect()
+        };
+        assert_eq!(
+            super::lacking(&kept(&[
+                "libc6",
+                "libgcc-s1",
+                "libssl3t64",
+                "libzstd1",
+                "dpkg"
+            ])),
+            []
+        );
+        assert_eq!(
+            super::lacking(&kept(&["libc6", "libgcc-s1", "libssl3t64"])),
+            [("libzstd.so.1", "libzstd1")]
+        );
+        assert_eq!(super::lacking(&kept(&[])), super::LINKS);
+    }
 }

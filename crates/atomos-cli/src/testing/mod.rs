@@ -954,8 +954,6 @@ struct Beside<'a> {
     /// The claims the run leaves out, an id a line -- handed to both
     /// machines.
     left_out: Option<&'a str>,
-    /// The claims the breaking run does not break, an id a line.
-    unbroken: Option<&'a str>,
     /// The networks the image joins that another machine of the project
     /// runs, each with the image's name: handed to the prober.
     provided: Option<&'a str>,

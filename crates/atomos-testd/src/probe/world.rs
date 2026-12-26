@@ -12,7 +12,7 @@ use atomos_error::said;
 use atomos_test_world::Kind;
 
 use super::clock::SERVED_AT;
-use super::{Address, HANDED, INTERNET, Internet, Network, Prober, RUN, Side, Stand, itself, run};
+use super::{Address, INTERNET, Internet, Network, Prober, RUN, Side, Stand, itself, run};
 use crate::answer::start;
 use crate::asked::Service;
 
@@ -182,14 +182,14 @@ pub(crate) fn world(text: &str) -> Result<Beyond, String> {
     Ok(out)
 }
 
-/// Where the world's zone is that the prober was handed beside the rest:
-/// signed by the machine that runs the test, and served as it is.
+/// The name of the world's zone among what the prober writes as it runs.
+pub(super) const ZONE: &str = "zone";
+
+/// Where the world's zone is that the prober was handed beside the rest,
+/// unpacked as it was read ([`super::read_handed`]): signed by the machine
+/// that runs the test, and served as it is.
 pub(super) fn zone() -> String {
-    Path::new(HANDED)
-        .join("zone")
-        .join("raw")
-        .display()
-        .to_string()
+    Path::new(RUN).join(ZONE).display().to_string()
 }
 
 /// The world's zone, as the prober was handed it.
@@ -796,10 +796,11 @@ mod tests {
 
     #[test]
     fn a_world_not_handed_to_this_machine_is_no_zone_and_says_so() {
-        // The prober is handed the world over QEMU's firmware configuration;
-        // a machine no test started has none.
+        // The prober is handed the world over QEMU's firmware configuration,
+        // and writes its zone where it runs; a machine no test started has
+        // none.
         assert!(
-            !Path::new(super::HANDED).exists(),
+            !Path::new(&super::zone()).exists(),
             "this is a machine under test"
         );
         let Err(why) = super::the_world_s_zone() else {
