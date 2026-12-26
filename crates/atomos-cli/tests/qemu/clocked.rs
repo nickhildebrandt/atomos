@@ -47,13 +47,6 @@
 //! breaking run on the pooled machine's daemon line, leaves the clock
 //! where it found it. Oracle: the time service's offset to the
 //! hypervisor's clock, before and after.
-//!
-//! And a measurement (measurement 0401, roadmap M5.198), ignored but by
-//! hand: the router of the long run on QEMU's virtual clock, its time from
-//! the world's servers over NTS, the world's clock kept to the machine's as
-//! `atomos test` keeps it (`atomos_qemu::timekeeping`), its offset and its
-//! memory read every 15 s of its own beside chrony's figures, which are
-//! cited, never run again (D-20261222-1959).
 
 #![expect(
     clippy::print_stderr,
@@ -68,10 +61,7 @@ use atomos_config::schema::journal::RETENTION;
 use atomos_config::schema::time::{
     SYNCHRONISED_TARGET, SYNCHRONISED_WAITER_UNIT, SYNCHRONISER_UNIT,
 };
-use atomos_frametrace::statistics::quantile;
-use atomos_qemu::directory::Directory;
-use atomos_qemu::machine::{self, Handed, Moment, Network};
-use atomos_qemu::timekeeping::WorldClock;
+use atomos_qemu::machine::{self, Handed, Moment};
 use atomos_testkit::qemu::{
     Machine, asked, bench, booted_from, card, credential, described, enclosing, plain, workspace,
 };
@@ -80,7 +70,7 @@ use atomos_testkit::timeout::Timeout;
 use crate::acceptance::booted::{every_claim_it_makes_about_itself, reported, reported_at, tail};
 use crate::acceptance::building::{
     build_from, built, built_answering, enrolled_firmware, installed_count, installed_with,
-    on_its_floor, on_what_it_needs, setup_credential, signing_keys, started_from, wire,
+    on_what_it_needs, setup_credential, signing_keys, started_from, wire,
 };
 use crate::acceptance::kept::{vault_secret, with_ssh_forwarded};
 use crate::acceptance::login::written_as;
@@ -90,7 +80,6 @@ use crate::acceptance::reproducible::record_of;
 use crate::acceptance::shipped;
 use crate::acceptance::vaulted::{PASSPHRASE, admitted};
 use crate::acceptance::vm::{assembled, changed_in_its_project, root_logs_in};
-use crate::common::fixtures::{OBSERVED, OBSERVED_ADMIN, formed};
 use crate::common::microseconds;
 
 /// What the steerer says of each step it makes: the step follows, in
@@ -99,7 +88,7 @@ const STEPPED: &str = "the clock stepped by ";
 
 /// What the synchronising process says once keys are agreed with a
 /// server.
-const KEYS_AGREED: &str = "atomos-time: keys agreed with ";
+pub(crate) const KEYS_AGREED: &str = "atomos-time: keys agreed with ";
 
 /// How long after the last keys agreed before it the step may come where
 /// two operators answer over a short path: their first answers set the
@@ -122,7 +111,7 @@ const BOOT_ORDER: &str = "echo \"waiter $(systemctl show -P Result atomos-time-w
                         /usr/lib/atomos/atomos-time status";
 
 /// The time service's units, whose journal is the oracle.
-const UNITS: &str = "--unit=atomos-time-steer.service --unit=atomos-time.service \
+pub(crate) const UNITS: &str = "--unit=atomos-time-steer.service --unit=atomos-time.service \
                    --unit=atomos-time-wait.service";
 
 /// What the journal holds of the boot, read whatever the step did to it:
@@ -836,7 +825,7 @@ fn drift_held(moved: i128, within: i128, window: &Watched) -> bool {
 
 /// The one step the steerer said in `told`, in nanoseconds, and the
 /// monotonic time it was said at, in microseconds.
-fn stepped_once(told: &str) -> (i128, u64) {
+pub(crate) fn stepped_once(told: &str) -> (i128, u64) {
     let steps: Vec<(i128, u64)> = told
         .lines()
         .filter_map(|line| Some((line, line.split_once(STEPPED)?.1)))
@@ -1085,7 +1074,7 @@ fn read_beside_the_log(port: u16, key: &Path, n: u32) -> (i128, i128, i128) {
 /// The monotonic time a line is stamped with, `[   12.345678]`, in
 /// microseconds: the first such stamp in it, wherever the line begins --
 /// a console's line may follow what a prompt left on it.
-fn monotonic_microseconds(line: &str) -> Option<u64> {
+pub(crate) fn monotonic_microseconds(line: &str) -> Option<u64> {
     line.match_indices('[').find_map(|(at, _)| {
         let (stamp, _) = line[at + 1..].split_once(']')?;
         let (seconds, fraction) = stamp.trim().split_once('.')?;
@@ -2069,7 +2058,7 @@ fn a_clock_that_comes_after_the_raise_s_wait_raises_the_minimum_in_the_same_star
 }
 
 /// What systemd says as it reaches the target of the clock synchronised.
-fn reached() -> String {
+pub(crate) fn reached() -> String {
     format!("Reached target {SYNCHRONISED_TARGET}")
 }
 
@@ -2709,7 +2698,7 @@ fn handed_to_its_prober(at: &Path, configuration: &Path, ahead: Duration) -> Vec
 }
 
 /// The time service's lines in what a machine said on its console.
-fn the_time_service_s(said: &str) -> String {
+pub(crate) fn the_time_service_s(said: &str) -> String {
     said.lines()
         .filter(|line| line.contains("atomos-time: "))
         .collect::<Vec<_>>()
