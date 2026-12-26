@@ -6,10 +6,10 @@
 //! form, within the lengths, holds no control character and is not on the
 //! list; and the normal form of a normal form is itself.
 
-use atomos_password_policy::normalisation::{length, normalised};
-use atomos_password_policy::policy::{FLOOR, HIGHEST_MINIMUM, LONGEST};
 use atomos_password_policy::blocklist::Blocklist;
+use atomos_password_policy::normalisation::{length, normalised};
 use atomos_password_policy::policy::{Context, Policy};
+use atomos_password_policy::policy::{FLOOR, HIGHEST_MINIMUM, LONGEST};
 
 /// One run: the first byte chooses the minimum, the rest is the password,
 /// its first line the account it is for.

@@ -51,6 +51,7 @@ pub mod vault;
 mod vault_ref;
 pub mod vm;
 pub mod volumes;
+pub mod weekly_time;
 pub mod wireguard;
 pub mod workloads;
 

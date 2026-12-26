@@ -2057,3 +2057,7 @@ path = "targets/read_nl80211_message.rs"
 [[bin]]
 name = "read_nftables_table"
 path = "targets/read_nftables_table.rs"
+
+[[bin]]
+name = "read_weekly_time"
+path = "targets/read_weekly_time.rs"

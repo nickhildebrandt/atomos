@@ -15,6 +15,7 @@ mod contract;
 mod fields;
 mod findings;
 mod names;
+mod objectives;
 mod placement;
 mod properties;
 mod references;

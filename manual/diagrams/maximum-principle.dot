@@ -1,0 +1,22 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// The maximum principle (manual/src/concepts/continuity-objectives.md):
+// what a workload states is carried to everything it depends on, and a
+// stricter need written below it stands.
+
+digraph "What a workload needs, carried to everything it depends on" {
+    rankdir=TB;
+
+    shop [label="Workload shop\ntolerable downtime: 4 hours, written", class="atomos"];
+    search [label="Workload search\n4 hours, from shop", class="accent"];
+    index [label="Workload index\n1 hour, written: stricter, it stands", class="atomos"];
+    database [label="Database cluster shop-db\n4 hours, from shop", class="store"];
+    bucket [label="Bucket shop-media\n4 hours, from shop", class="store"];
+    volume [label="Volume search-index\n4 hours, from shop through search", class="store"];
+
+    shop -> search [label="uses"];
+    shop -> database [label="database"];
+    shop -> bucket [label="buckets"];
+    search -> index [label="uses"];
+    search -> volume [label="mounts"];
+}

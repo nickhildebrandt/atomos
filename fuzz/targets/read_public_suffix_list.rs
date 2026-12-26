@@ -11,7 +11,6 @@
 //! suffix, and its registrable domain -- a time server's operator
 //! (decision 0207) -- is found, which is always an ending of the name.
 
-
 /// One run: the bytes as the list's text.
 fn exercise(data: &[u8]) {
     let Ok(text) = std::str::from_utf8(data) else {

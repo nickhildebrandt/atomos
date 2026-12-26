@@ -21,7 +21,11 @@ fn exercise(data: &[u8]) {
     let Ok(serde_json::Value::Object(fields)) = serde_json::from_slice(&written) else {
         panic!("a kept forecast is written as an object");
     };
-    assert!(fields.keys().all(|key| key == "forecast" || key == "modified"));
+    assert!(
+        fields
+            .keys()
+            .all(|key| key == "forecast" || key == "modified")
+    );
 }
 
 /// Under AFL — `cargo afl build` sets this — the loop is AFL's.
