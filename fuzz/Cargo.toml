@@ -369,9 +369,9 @@ atomos-test-world = { path = "../crates/atomos-test-world" }
 # those alone.
 atomos-testd = { path = "../crates/atomos-testd" }
 # The kernel's socket diagnostics, as a test's server's port is proven by
-# them (`read_socket_diagnostics`), and a leak search memcheck answers, as
-# what a program keeps of repeated work is judged by it
-# (`read_leak_search`).
+# them (`read_socket_diagnostics`), and a leak search and a list of open
+# descriptors memcheck answers, as what a program keeps of repeated work is
+# judged by them (`read_leak_search`, `read_open_descriptors`).
 atomos-testkit = { path = "../crates/atomos-testkit" }
 # What the fetcher of the threat feeds reads (`read_threat_feeds`,
 # `read_networks`, `read_country_table`, `read_threat_collection`).
@@ -1184,6 +1184,10 @@ path = "targets/read_socket_diagnostics.rs"
 [[bin]]
 name = "read_leak_search"
 path = "targets/read_leak_search.rs"
+
+[[bin]]
+name = "read_open_descriptors"
+path = "targets/read_open_descriptors.rs"
 
 [[bin]]
 name = "read_threat_feeds"
