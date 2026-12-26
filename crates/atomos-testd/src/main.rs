@@ -38,7 +38,9 @@
 //! own as `xdp-stopped`, which it stops and continues as the runs go on
 //! (`xdp-verdicts`). And, run by an operator's test of a measurement's, it
 //! times what reading the system from its slot costs, as `read-cost`
-//! ([`read_cost`]).
+//! ([`read_cost`]). And, run by the desktop session's QEMU test as root,
+//! it traces a rest of the desktop's through the kernel, its wakeups and
+//! its frames, as `trace-rest` ([`rest_trace`]).
 //!
 //! The format it reads and the report it writes are one document,
 //! [`docs/boot/testd.md`](../../../docs/boot/testd.md), because the other half
@@ -75,6 +77,7 @@ mod provider;
 mod quorum;
 mod radios;
 mod read_cost;
+mod rest_trace;
 mod scanners;
 mod service_manager;
 mod settling;
@@ -373,6 +376,9 @@ fn subcommand(arguments: &[String]) -> Option<ExitCode> {
         // What reading the system from its slot costs, for a measurement
         // (measurement 0196).
         Some("read-cost") => read_cost::read_cost(rest),
+        // A desktop's rest traced by the kernel, its wakeups and frames
+        // (roadmap M22.456).
+        Some("trace-rest") => rest_trace::trace_rest(rest, &mut std::io::stdout()),
         // The kernel's PPP driven as a PPPoE client drives it, every
         // refusal on the way, in a QEMU test's guest (roadmap M21.7).
         Some("attach-ppp") => probe::ppp::attach_ppp(rest),
@@ -971,6 +977,7 @@ mod tests {
             "xdp-stopped",
             "horizon",
             "read-cost",
+            "trace-rest",
             "serve-scanners",
             "ask-scanner",
         ] {
