@@ -8,7 +8,8 @@
 //! started in, which its sockets are named in, the [`verdict`] its kernel
 //! says of Secure Boot, held to what its variables say, and the
 //! [`reservation`] of the memory machines are given, held while they run
-//! where their run admits machines by what they are given.
+//! where their run admits machines by what they are given; and, on the
+//! virtual clock, the world's clock kept to its own ([`timekeeping`]).
 //!
 //! ## Why it is a crate of its own
 //!
@@ -39,6 +40,7 @@ pub mod machine;
 pub mod monitor;
 pub mod reservation;
 pub mod serial;
+pub mod timekeeping;
 pub mod tpm;
 pub mod variables;
 pub mod verdict;
