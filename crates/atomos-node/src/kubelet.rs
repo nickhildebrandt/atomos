@@ -22,7 +22,7 @@
 //! from the pods, so that what the kubelet
 //! gives the pods and k3s together is what the slice they share holds. The
 //! slice's own throttle and bound are what hold them: the kubelet bounds the
-//! pods' slice a twentieth above, as it counts its eviction threshold
+//! pods' group a twentieth above, as it counts its eviction threshold
 //! apart, and that threshold is of the whole machine's free memory, which
 //! the base's floor and the room keep high. The workload holds the tasks
 //! `atomos-init` bounds its slice at, as many processes as half of its
@@ -30,7 +30,7 @@
 //! by evicting pods, never less than its own 100 MiB. What k3s itself
 //! takes, its control plane and etcd, is the same on every machine
 //! (measurement 0136), and k3s's settings reserve it (`kube-reserved`), not
-//! this. The kubelet sets the pods' slice to what is left
+//! this. The kubelet sets the pods' group to what is left
 //! (`enforce-node-allocatable=pods`).
 
 use std::path::Path;
@@ -66,6 +66,15 @@ pub enum Error {
     /// A file of the kernel's could not be read.
     #[error("reading {path}")]
     Read {
+        /// Where.
+        path: String,
+        /// Why not.
+        source: std::io::Error,
+    },
+    /// A control group's controllers could not be enabled
+    /// ([`crate::supervised::enabled`]).
+    #[error("writing {path}")]
+    Write {
         /// Where.
         path: String,
         /// Why not.
