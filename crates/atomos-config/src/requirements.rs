@@ -309,7 +309,7 @@ pub struct Tasking {
 /// summed, are more than the workload's bound of tasks
 /// ([`crate::layers::workload_tasks`]) at the image's least memory
 /// `memory`, the image's other slices keeping `kept` percent of it, as
-/// [`declared_need`] holds the workload's memory: each unit named with its
+/// `declared_need` holds the workload's memory: each unit named with its
 /// ceiling, the bound, and the least memory at which the sum fits; and each
 /// unit that declares none named as sharing what is left -- never refused
 /// for it, as it declares nothing to hold it to. None where the sum fits.
