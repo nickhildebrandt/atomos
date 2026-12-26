@@ -372,8 +372,9 @@ mod tests {
     use std::collections::VecDeque;
     use std::process::ExitCode;
     use std::sync::{Arc, Mutex};
-    use std::time::Instant;
+    use std::time::{Instant, SystemTime};
 
+    use atomos_journal::entry::FieldName;
     use atomos_journal::message::time::{
         CLOCK_FOUND_SET, CLOCK_RAISED, CLOCK_STATUS_SET, CLOCK_STEP_REFUSED, SAVED_TIME_FAILED,
         STEERER_NOT_ASKED, STEERER_UNANSWERED, TIME_SERVICE_NOT_STARTED,
@@ -392,11 +393,14 @@ mod tests {
     use super::VOUCH_ASKED_EVERY;
     use crate::steering::{Bounds, Change, Leap, Moment, Refusal, Reply, Request};
     use crate::synchronise::tests::{
-        Ahead, EPOCH, NANOSECONDS, Prepared, agreed, answered_over, client, configuration, context,
-        due, listening, responder, said, steering, steering_keeping, steering_marked, stopped,
-        synchroniser, unrouted,
+        Ahead, EPOCH, NANOSECONDS, Prepared, agreed, answered_over, at_debug, client,
+        configuration, context, due, listening, responder, said, steering, steering_keeping,
+        steering_marked, stopped, synchroniser, unrouted,
     };
-    use crate::synchronise::{LAST_RETRY, Outcome, synchronise};
+    use crate::synchronise::{
+        FREQUENCY, FREQUENCY_MADE, LAST_RETRY, Outcome, RECORDED, RECORDED_AT, RECORDED_OFFSET,
+        RECORDED_ROUND_TRIP, TIME_SERVER, synchronise,
+    };
 
     /// Verifies: REQ-TIME-33, REQ-TIME-14. Technique: state-transition, scenario. Oracle: specification.
     ///
@@ -415,7 +419,7 @@ mod tests {
         let directory = tempfile::tempdir().expect("a directory");
         let behind = Arc::new(Mutex::new(0));
         let (responder, address) = responder();
-        let mut journal = Recording::default();
+        let mut journal = at_debug();
         let (status, changes, steerer) =
             steering_marked(directory.path(), (&behind, EPOCH, true), || {
                 let mut synchroniser = synchroniser(&["ptbtime1.ptb.de"], false, directory.path());
@@ -468,7 +472,44 @@ mod tests {
                 .any(|entry| entry.fields[0].1 == "synchronised"),
             "{steerer:?}"
         );
-        assert_eq!(journal.of(&CLOCK_FOUND_SET).len(), 1, "{journal:?}");
+        assert_eq!(journal.journal.of(&CLOCK_FOUND_SET).len(), 1, "{journal:?}");
+        // The answer's measurement, said at debug for a diagnosis (M5.239):
+        // its round trip the 40 ms the answer adds and the loopback's, its
+        // offset within half of it, its moment the wall clock's now.
+        let measured: Vec<[i128; 3]> = journal
+            .journal
+            .entries
+            .iter()
+            .filter(|entry| entry.message.is_none() && entry.text == RECORDED)
+            .map(|entry| {
+                let field = |name: FieldName| {
+                    entry
+                        .fields
+                        .iter()
+                        .find(|(field, _)| field.as_str() == name.word())
+                        .map_or_else(
+                            || panic!("no {}: {entry:?}", name.word()),
+                            |(_, value)| value.as_str(),
+                        )
+                };
+                assert_eq!(field(TIME_SERVER), "ptbtime1.ptb.de", "{entry:?}");
+                [RECORDED_OFFSET, RECORDED_ROUND_TRIP, RECORDED_AT]
+                    .map(|name| field(name).parse().expect("a number"))
+            })
+            .collect();
+        let [[offset, delay, moment]] = measured.as_slice() else {
+            panic!("one measurement said: {journal:?}");
+        };
+        let now = SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .expect("after 1970")
+            .as_nanos();
+        assert!((40_000_000..1_000_000_000).contains(delay), "{journal:?}");
+        assert!(offset.abs() <= delay / 2, "{journal:?}");
+        assert!(
+            (now.cast_signed() - moment).abs() < 60 * i128::from(NANOSECONDS),
+            "{journal:?}"
+        );
     }
 
     /// Verifies: REQ-TIME-15, REQ-TIME-27. Technique: fault-injection, state-transition. Oracle: specification.
@@ -690,7 +731,7 @@ mod tests {
         let directory = tempfile::tempdir().expect("a directory");
         let behind = Arc::new(Mutex::new(NANOSECONDS / 20));
         let (_responder, address) = responder();
-        let mut journal = Recording::default();
+        let mut journal = at_debug();
         let ((slewing, ended), changes, _) = steering(directory.path(), (&behind, EPOCH), || {
             // A server asked beside the hypervisor hears the controller's
             // word too.
@@ -740,11 +781,32 @@ mod tests {
         );
         assert!(
             journal
+                .journal
                 .entries
                 .iter()
                 .all(|entry| entry.priority > Priority::Warning),
             "{journal:?}"
         );
+        // Each frequency the steerer made said at debug for a replay
+        // (M5.239), in the order it was made.
+        let made: Vec<&str> = journal
+            .journal
+            .entries
+            .iter()
+            .filter(|entry| entry.message.is_none() && entry.text == FREQUENCY_MADE)
+            .map(|entry| {
+                let [(name, value)] = entry.fields.as_slice() else {
+                    panic!("one field: {entry:?}");
+                };
+                assert_eq!(name.as_str(), FREQUENCY.word(), "{entry:?}");
+                value.as_str()
+            })
+            .collect();
+        let expected: Vec<String> = frequencies
+            .iter()
+            .map(|frequency| Request::Frequency(*frequency).to_string())
+            .collect();
+        assert_eq!(made, expected);
     }
 
     /// Verifies: REQ-TIME-31, REQ-TIME-29. Technique: fault-injection, partition. Oracle: specification.
