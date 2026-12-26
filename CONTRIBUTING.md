@@ -1160,7 +1160,12 @@ before atomos CA's server and the device's renewing client each wrote one;
 and the dependency audit's item 9 (decision 0086's amendment by this block,
 roadmap M5.159), which made the ingress program's definition a leaf of its
 own, `atomos-ingress-definition`, so that the configuration and the build
-no longer link its loader.
+no longer link its loader;
+and [decision 0326](docs/decisions/0326-a-project-s-build-time-commands.md)
+point 21 (roadmap M15.92), which made a project's dependencies, read from
+the lock its ecosystem's own tool writes, one leaf, `atomos-ecosystem` --
+every entry a download pinned by its hash or a refusal naming it -- before
+the command that builds with them runs without a network.
 That is the bar: a crate is added because a responsibility is genuinely new, not
 because something was convenient to put somewhere. `atomos-dyndns` is the
 example — it could have gone into `atomos-keyring`, and did not, so that the keyring
@@ -1205,6 +1210,7 @@ can test.
 | `atomos-cbor` | CBOR (RFC 8949), read and written once (decision 0322): definite-length items read strictly, within the bounds, tags and floats their caller admits and with no key twice, and written by one writer in RFC 8949's deterministic form or CTAP2's canonical form, with no input or output |
 | `atomos-diff` | The difference of two sequences, once for the workspace (decision 0387): a longest common subsequence by Myers' linear-space algorithm, and two texts' difference in the unified format, with no input or output |
 | `atomos-acme` | ACME (RFC 8555) for both ends, protocol only (decision 0385): the objects, the JWS a request is signed in and its verification, a client as an automaton its caller drives over any transport, the server's verification and state transitions over a store its caller keeps, ACME Renewal Information (RFC 9773), device-attest-01's attestation object and External Account Binding |
+| `atomos-ecosystem` | A project's dependencies as its language's ecosystem pins them (decision 0326 point 21): npm's `package-lock.json` read within its bounds, each entry a download pinned by its hash -- HTTPS from the registry or a host the project declares, SHA-512 or SHA-256 -- or a refusal naming the entry and why, with no input or output |
 | `atomos-netlink` | Netlink, framed and read once (decisions 0312 and 0360): a request with its sequence number and flags, and the kernel's answer to it -- its messages in order, its acknowledgement or refusal with the errno and the kernel's words, the end of a dump and whether the kernel changed it meanwhile -- for every family, with no input or output; the route family's links, addresses, routes, rules and neighbours as the kernel says them, with bridge ports' flags and VLANs; the generic families by the numbers their controller says, ethtool's and nl80211's messages of them, and nf_tables' tables |
 | `atomos-publicsuffix` | The Public Suffix List as Debian's `publicsuffix` installs it: its one reader, which tells whether a name is a public suffix -- refused as a search domain by the DHCP client -- and the registrable domain a name lies in, a time server's operator (decision 0207) |
 | `atomos-budget` | The one budget of a document's work (decision 0254): bytes and work units drawn down before they are spent, child budgets per stream, page or decode, a request's generation by which stale work stops, and one byte-bounded least-recently-used store whose entries give their bytes back under the budget's pressure |
@@ -1864,6 +1870,13 @@ inherited from the workspace, each by the crate it is:
   transport, the time, the store and the signer are its caller's -- the
   CA's (roadmap M18.7) and the device's renewing client's (M18.10) --
   so that both ends run the one protocol (decision 0385).
+- `atomos-ecosystem` depends on nothing of this project but
+  `atomos-cryptography`, whose one reader of base64 reads npm's hashes. It
+  reads a project's lock and judges its entries, and does nothing else --
+  no input or output: the fetch through the one cache and the form a tool
+  reads offline are the engine's (`atomos_engine::ecosystem`) -- so that
+  what admits a file into a project's build is one pure function, fuzzed
+  (decision 0326 point 21).
 - `atomos-netlink` depends on nothing of this project but
   `atomos-network-plan`, whose prefixes and families the route family's
   objects are said in; of the libraries, on `netlink-packet-core` and
@@ -3157,7 +3170,7 @@ and a test of it to compare every row with the source (class T).
     private rest, jsonpath's `iregexp` beside its query's private modules, device-simulator's `usb` beside its
     server at the root, cache's `arriving`, `collection`, `lease`, `roots` and
     `usage` beside its store at the root, matching's `usage` beside its
-    matching at the root -- and escl-simulator, https, revision, tui and version are one file each.
+    matching at the root, ecosystem's `npm` beside its pins at the root -- and escl-simulator, https, revision, tui and version are one file each.
 12. **A struct's fields are all public — a record — or all private — a type
     with an invariant.**
 13. **Every item visible beyond its module** (C-RUSTDOC-2) (`pub`, `pub(crate)`,
@@ -4856,6 +4869,7 @@ asking is mandatory:
 | The provider of a domain the prober stands for in a test (Q-135) | BIND's `nsupdate -S` and `dig +tls` against its zone server, which speaks DNS over TLS alone — an update nsupdate signs is taken and its answer signed so that nsupdate believes it, one another key signs is refused as BADSIG, and dig is answered the address — and `atomos-dyndns`'s own clients, dyndns2's over socat's TLS among them |
 | The bill of materials | CycloneDX's own JSON schema, as published and pinned by its hashes, read by `atomos-cyclonedx` -- itself held to every valid and invalid example CycloneDX publishes ([decisions 0046](docs/decisions/0046-cyclonedx-only.md) and [0119](docs/decisions/0119-cyclonedx-held-to-its-schema-by-atomos-s-own-checker.md)) — every document a build writes, and a broken one refused |
 | CBOR as `atomos-cbor` reads and writes it ([decision 0322](docs/decisions/0322-cbor-read-and-written-once.md)) | ciborium, a development dependency of the crate alone, reading every serialisation of generated values, bytes broken from them, and every input of one and two bytes and a spread of three, as the same value -- or refusing what the crate refuses as not well-formed -- each difference named in the test |
+| A project's dependencies as atomos lays them from its lock, in the form npm reads offline ([decision 0326](docs/decisions/0326-a-project-s-build-time-commands.md) point 21) | Debian's npm and Node.js, pinned (decision 0077), installing a real project from the cache atomos laid and building it, in namespaces of their own whose network has no interface up: every package where the lock places it, and the build's answer the one its packages give |
 | A template's answer, as the engine gives it ([decision 0030](docs/decisions/0030-the-template-engine-is-ours.md)) | Jinja2 itself — Debian's `python3-jinja2` — rendering every recorded case again, each answer the same or the difference named |
 | A tar or ZIP archive atomos's own writers write, and those its readers read ([decision 0135](docs/decisions/0135-tar-and-zip-are-atomos-s-own.md)) | GNU `tar` and libarchive's `bsdtar` extract and list what the tar writer writes -- in pax and in ustar, long names and links, owners and times past octal -- to the tree it was made from; Info-ZIP's `unzip -t` and `7z t` check every CRC-32 of what the ZIP writer writes, and `unzip`, `7z` and `bsdtar` extract it to its tree; what the pinned `zip` writes today is read back; and every format GNU tar, bsdtar, zip and 7-Zip write, as fixtures the crate's generators make again byte for byte; Debian's, pinned (decision 0077) |
 | An archive the Archive Manager writes, and one GNU tar writes for it to read ([decision 0114](docs/decisions/0114-the-archive-manager-reads-archives-in-rust.md)) | GNU `tar` and Info-ZIP's `unzip` extract what the engine writes — `unzip -t` checks every CRC-32 — to the tree it was made from, and the engine extracts GNU and pax archives `tar` writes to theirs; Debian's, pinned (decision 0077) |

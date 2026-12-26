@@ -1,0 +1,36 @@
+[package]
+name = "atomos-ecosystem"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "A project's dependencies as its language's ecosystem pins them (decision 0326 point 21): npm's `package-lock.json` read within its bounds, each entry a download pinned by its hash -- HTTPS from the registry or a host the project declares, SHA-512 or SHA-256 -- or a refusal naming the entry and why, with no input or output"
+
+[dependencies]
+# A hash as npm's lock writes it, Subresource Integrity's base64, read by
+# the policy's one reader of base64 (decision 0074).
+atomos-cryptography = { workspace = true }
+# A pin's hash in hexadecimal, as a digest and npm's cache name it, by the
+# workspace's one writer of it (decision 0053).
+hex = { workspace = true }
+# The lock's entries read into typed records, every other field left
+# unread.
+serde = { features = ["derive"], workspace = true }
+# package-lock.json is JSON, read by the workspace's one reader of JSON.
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# An error said with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
+# Any lock read without a panic, and every entry either pinned or refused
+# (§7).
+proptest = { workspace = true }
+
+[lints]
+workspace = true

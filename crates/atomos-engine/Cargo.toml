@@ -59,6 +59,9 @@ atomos-cryptography = { workspace = true }
 atomos-debian = { workspace = true }
 # The test world's names: DNSSEC's canonical order and form (decision 0271).
 atomos-dns = { workspace = true }
+# A project's dependencies from its ecosystem's own lock, each a download
+# pinned by its hash or a refusal naming the entry (decision 0326 point 21).
+atomos-ecosystem = { workspace = true }
 atomos-error = { workspace = true }
 # The graph the edges a tree's files draw go into, by their relation and
 # strength (decision 0264).

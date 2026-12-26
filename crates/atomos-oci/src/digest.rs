@@ -13,11 +13,24 @@
 //! connection somebody else terminates.
 
 /// A digest as registries write it: `sha256:` and sixty-four hexadecimal
-/// characters.
+/// characters -- the one [`Digest::read`] reads -- or, made of a lock's
+/// hash, `sha512:` and a hundred and twenty-eight: the two algorithms the
+/// OCI image specification registers (its "Digests" section), and the two
+/// a project's lock pins a dependency by (npm's SHA-512 among them;
+/// [decision 0326] point 21).
+///
+/// [decision 0326]: ../../../docs/decisions/0326-a-project-s-build-time-commands.md
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Digest {
     rendered: String,
-    bytes: [u8; 32],
+    hash: Hash,
+}
+
+/// The bytes of a digest, by the algorithm that made them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Hash {
+    Sha256([u8; 32]),
+    Sha512([u8; 64]),
 }
 
 /// Why a digest or a blob was refused.
@@ -52,7 +65,40 @@ impl Digest {
     /// [`verified`] and every reader of kept bytes make.
     #[must_use]
     pub fn names(&self, bytes: &[u8]) -> bool {
-        atomos_cryptography::digest::sha256(bytes) == self.bytes
+        match &self.hash {
+            Hash::Sha256(hash) => atomos_cryptography::digest::sha256(bytes) == *hash,
+            Hash::Sha512(hash) => atomos_cryptography::digest::sha512(bytes) == *hash,
+        }
+    }
+
+    /// The digest a SHA-256 is, where the hash is had as bytes -- a lock
+    /// that pins by it.
+    #[must_use]
+    pub fn sha256(hash: [u8; 32]) -> Self {
+        Self {
+            rendered: format!("sha256:{}", hex::encode(hash)),
+            hash: Hash::Sha256(hash),
+        }
+    }
+
+    /// The digest a SHA-512 is, where the hash is had as bytes -- npm's
+    /// lock pins every package by one.
+    #[must_use]
+    pub fn sha512(hash: [u8; 64]) -> Self {
+        Self {
+            rendered: format!("sha512:{}", hex::encode(hash)),
+            hash: Hash::Sha512(hash),
+        }
+    }
+
+    /// The digest's hexadecimal part, without the algorithm: what a store
+    /// keeps the file under. The two algorithms' lengths differ, so one
+    /// spelling names one file.
+    #[must_use]
+    pub fn encoded(&self) -> &str {
+        self.rendered
+            .split_once(':')
+            .map_or(self.rendered.as_str(), |(_, encoded)| encoded)
     }
 
     /// Read a digest as a registry writes it.
@@ -82,7 +128,7 @@ impl Digest {
         // blob store cannot end up holding the same blob twice.
         Ok(Self {
             rendered: format!("sha256:{}", hex.to_ascii_lowercase()),
-            bytes,
+            hash: Hash::Sha256(bytes),
         })
     }
 }
@@ -165,6 +211,7 @@ mod tests {
         for (written, expected) in [
             ("e3b0c442", "begin with sha256:"),
             ("md5:e3b0c442", "begin with sha256:"),
+            ("sha512:e3b0", "begin with sha256:"),
             ("sha256:e3b0", "sixty-four"),
             (
                 "sha256:zzzzc44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
@@ -181,5 +228,55 @@ mod tests {
     #[test]
     fn a_digest_renders_back_as_it_came() {
         assert_eq!(Digest::read(EMPTY).expect("a digest").to_string(), EMPTY);
+    }
+
+    /// The empty string's SHA-512 (FIPS 180-4), which every implementation
+    /// computes alike.
+    const EMPTY_512: &str = "sha512:cf83e1357eefb8bdf1542850d66d8007d620e4050b5715dc83f4a921d36ce9ce\
+                             47d0d13c5d85f2b0ff8318d2877eec2f63b931bd47417a81a538327af927da3e";
+
+    /// The digest of [`EMPTY_512`], made of its bytes.
+    fn empty_512() -> Digest {
+        let mut sha512 = [0u8; 64];
+        hex::decode_to_slice(&EMPTY_512["sha512:".len()..], &mut sha512).expect("hexadecimal");
+        Digest::sha512(sha512)
+    }
+
+    #[test]
+    fn a_digest_made_of_a_hash_s_bytes_is_the_one_read_from_its_spelling() {
+        let sha256 = [
+            0xe3, 0xb0, 0xc4, 0x42, 0x98, 0xfc, 0x1c, 0x14, 0x9a, 0xfb, 0xf4, 0xc8, 0x99, 0x6f,
+            0xb9, 0x24, 0x27, 0xae, 0x41, 0xe4, 0x64, 0x9b, 0x93, 0x4c, 0xa4, 0x95, 0x99, 0x1b,
+            0x78, 0x52, 0xb8, 0x55,
+        ];
+        assert_eq!(
+            Digest::sha256(sha256),
+            Digest::read(EMPTY).expect("a digest")
+        );
+        assert_eq!(empty_512().to_string(), EMPTY_512);
+    }
+
+    #[test]
+    fn a_sha512_digest_names_its_bytes_and_no_others() {
+        let digest = empty_512();
+        assert!(digest.names(b""));
+        assert!(!digest.names(b"not empty"));
+        assert_eq!(digest.encoded().len(), 128);
+        assert_eq!(digest.encoded(), &EMPTY_512["sha512:".len()..]);
+        assert_eq!(
+            verified(&digest, Vec::new()).expect("the empty blob"),
+            Vec::<u8>::new()
+        );
+    }
+
+    #[test]
+    fn a_digest_of_each_algorithm_differs_from_the_other() {
+        let sha256 = Digest::read(EMPTY).expect("a digest");
+        assert_ne!(
+            empty_512(),
+            sha256,
+            "two algorithms' digests of one input are two names"
+        );
+        assert_eq!(sha256.encoded(), &EMPTY["sha256:".len()..]);
     }
 }

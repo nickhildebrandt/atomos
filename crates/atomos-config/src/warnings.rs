@@ -540,6 +540,13 @@ entries! {
     /// while longer, tried again by every later publication.
     NOT_PRUNED = "not-pruned", Build, Information, Operation, None,
         "A version the publication store no longer keeps could not be taken away";
+    /// Packages of a project's lock that run a script when they are
+    /// installed -- npm's `install` scripts, node-gyp's native build --
+    /// whose scripts stay off: nothing runs, and a script runs only where
+    /// the project's command allows its package by name (decision 0326
+    /// point 21, `atomos_engine::ecosystem`).
+    INSTALL_SCRIPTS_OFF = "install-scripts-off", Build, Information, Operation, None,
+        "Packages of the project's lock have install scripts, which stay off";
     /// A build from a record of an atomos built from a tree that was not its
     /// commit, which this atomos's own mark equals (decision 0068): taken,
     /// and the mark does not show the changes beneath it to be the same.

@@ -11,7 +11,9 @@ owner's (2026-12-23, 08:03), on a condition still to be proven
 F2 (no `network` grant) · **Paragraphs:** §3, §11b, §11c, §12, §13, §15,
 §15.7 · roadmap M3.195 (this record); built by M15.93, M15.95 and M3.147;
 the states of M3.191-M3.194, M15.92-M15.100 and M9.73 in the roadmap ·
-builds on 0010, 0016, 0022, 0051, 0056, 0139, 0154, 0275
+builds on 0010, 0016, 0022, 0051, 0056, 0139, 0154, 0275 · **Amended
+2026-12-26:** point 21, an in-tree `link:` or `file:` entry is the
+project's own (the coordinator, ruling on ecosystemrecipes)
 
 ## Context
 
@@ -208,7 +210,11 @@ command resource with its exception of §15 (M3.147, carried by
       `--trusted-host`, `-r`, `-e`). *Why:* atomos's fetcher runs outside
       the build, and a path it followed would put the builder's own files
       into the cache and the image; an entry without a strong hash has
-      nothing to pin.
+      nothing to pin. *Amended 2026-12-26* (the coordinator's ruling on
+      the block ecosystemrecipes): a `link:` or `file:` entry whose path
+      stays inside the project's tree is the project's own -- bytes of
+      its tree, which no fetch follows -- and is not refused; one whose
+      path leaves the tree is.
     - **Install scripts are off by default**, through the fixed
       environment (point 17): npm's scripts ignored, pip and uv from
       wheels only. A lock entry with an install script, or a source

@@ -1095,9 +1095,11 @@ fn named(domain: &str, fields: &[&[u8]]) -> String {
     hex::encode(framed(domain, fields))
 }
 
-/// A digest as the store spells a key: hexadecimal, without the algorithm.
+/// A digest as the store spells a key: hexadecimal, without the algorithm
+/// -- a SHA-256's sixty-four digits or a SHA-512's hundred and twenty-eight,
+/// so that one key names one file whichever pinned it.
 fn hex(digest: &Digest) -> String {
-    digest.to_string().replace("sha256:", "")
+    digest.encoded().to_owned()
 }
 
 /// Whether `bytes` are of `length` bytes, where a signed list or a pin
