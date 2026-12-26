@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Verifies: REQ-BUILD-719. Technique: property. Oracle: invariant.
 //! The run-checks of meson's `meson-logs/meson-log.txt`, as
 //! `atomos_recipe::checks` reads them: a file a meson recipe's build
 //! writes, whose every run-check the plan holds to having run its program
@@ -9,11 +10,14 @@
 //! - the text, read as UTF-8 with what is not replaced, is read without a
 //!   panic, and the same each time;
 //! - a run-check the loader refused never passes for one that ran, and a
-//!   check is never without its name.
+//!   check is never without its name: none is empty or blank, whatever its
+//!   status.
 //!
-//! Its seed is the run-check fixture project's log, configured on a build
+//! Its seeds are the run-check fixture project's log, configured on a build
 //! VM with its library laid noexec, a test holding it equal to the
-//! fixture.
+//! fixture; and the first campaign's crash (2026-12-25), minimised: a name
+//! of quotes after a refusal, with an answer that is none of meson's, once
+//! read as a check named by nothing.
 //!
 //! Checksums: none.
 
@@ -32,7 +36,7 @@ fn exercise(data: &[u8]) {
             run.loader.is_none() || !run.ran(),
             "a refused program never ran"
         );
-        assert!(!run.check.is_empty() || run.status.is_some(), "{run:?}");
+        assert!(!run.check.trim().is_empty(), "a check is named: {run:?}");
     }
 }
 

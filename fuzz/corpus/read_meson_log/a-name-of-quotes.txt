@@ -1,0 +1,2 @@
+/b/output.exe: error while loading shared libraries: libprobe.so: failed to map segment from shared object
+Checking if """the probe library runs" with dependency -lprobe runs: NO (196$
