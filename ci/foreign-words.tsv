@@ -13,6 +13,7 @@
 # kind: data
 # columns:	words	why
 Err	std's Result::Err
+Buf	the bytes crate's traits Buf and BufMut, the buffers atomos-quic's readers take and its writers write into, which quinn-proto's every reader and writer names (decision 0382)
 Center	GTK's GtkAlign and GtkJustification, whose members gtk-rs names Center
 Img	GTK's GtkAccessibleRole IMG, whose member gtk-rs names AccessibleRole::Img
 color_stop	GSK's GskColorStop, which gtk-rs names gsk::ColorStop
