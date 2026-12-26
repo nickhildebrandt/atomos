@@ -414,6 +414,36 @@ fn a_source_the_cache_lacks_and_curl_cannot_fetch_fails_the_job() {
     );
 }
 
+/// Verifies: REQ-CI-607. Technique: state transition, asked to end while
+/// a source is fetched. Oracle: the job is cancelled, as every job of the
+/// driver is (REQ-CI-12, decision 0200), and nothing of the fetch is left.
+/// The source's host is a socket of the test's own on the loopback that
+/// never answers, so curl is still fetching when the job first looks at
+/// it, whatever the load: the stop, not the timing, ends it.
+#[test]
+fn a_job_asked_to_end_while_a_source_is_fetched_is_cancelled() {
+    let fixture = Lists::new(READS);
+    let silent = std::net::TcpListener::bind("127.0.0.1:0").expect("a socket of the test's own");
+    let port = silent.local_addr().expect("its address").port();
+    fixture.write(
+        password_lists::RECORD,
+        &format!(
+            "source\tsource.txt\t{}\thttps://127.0.0.1:{port}/source.txt\nheld-out\theld-out.txt\t{}\t\
+             https://lists.example/held-out.txt\n",
+            SOURCE.1, HELD_OUT.1
+        ),
+    );
+    std::fs::remove_file(fixture.cache().join("source.txt")).expect("removed");
+    let (outcome, log) = fixture.judged_by(&fixture.setting(true), Some(&fixture.cache()), BOUNDS);
+    assert_eq!(outcome, Outcome::Cancelled, "{log}");
+    assert!(
+        !fixture.cache().join("source.txt").exists()
+            && !fixture.cache().join(".source.txt.fetching").exists(),
+        "nothing of the fetch is left"
+    );
+    drop(silent);
+}
+
 /// Verifies: REQ-CI-607. Technique: error guessing -- what the job reads
 /// and takes before any program. Oracle: specification -- a record that
 /// cannot be read or is out of form, no cache, a cache that cannot be made,
