@@ -1613,7 +1613,9 @@ fn mode_while_recording() {
         rate: Rate::new(30, 1).unwrap_or_else(|| panic!("a rate")),
     };
     window.want(FRONT.name, Some(small));
-    running(1);
+    // A second of frames taken while the mode waits: a video whose encoder
+    // took none is no video, and ends with nothing to keep.
+    recorded_for(&window, 1);
     assert_eq!(window.state(), State::Recording);
     assert!(
         window
