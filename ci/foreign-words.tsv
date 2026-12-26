@@ -134,3 +134,4 @@ crates/atomos-pdf-syntax/src/xref/repair.rs:catalog	ISO 32000-2's name /Catalog,
 crates/atomos-pdf-lab/src/text.rs:unicode_normalization	the unicode-normalization crate, named unicode_normalization in Rust, and its trait UnicodeNormalization
 crates/atomos-pdf-lab/tests/common/mod.rs:color	png's ColorType, the kind of samples a test's PNG is encoded with
 crates/atomos-pdf-lab/tests/raster.rs:color	png's ColorType, the kind of samples a test's PNG is encoded with
+ssh_msg_kexinit	RFC 4253 section 7.1 and RFC 4250 section 4.1.2 name the message SSH_MSG_KEXINIT, its number 20

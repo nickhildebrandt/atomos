@@ -2,8 +2,9 @@
 
 //! The prober's wait after an SSH audit, held to the firewall's SSH limit.
 //!
-//! atomos-testd waits after `ssh-audit` until the machine's firewall gives
-//! back the connections the audit took (`AUDIT_REFILL`), from a rate and a
+//! atomos-testd waits after its SSH auditor (`audit-ssh`) until the
+//! machine's firewall gives back the connections a client's claims took
+//! (`AUDIT_REFILL`), from a rate and a
 //! burst of its own: it depends on nothing from the build side (§5), so it
 //! cannot read the limit the opening carries (atomos-config's
 //! `openings::SSH`), and keeps the two in its `data/`. This test, which may

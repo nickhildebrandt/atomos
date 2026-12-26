@@ -144,9 +144,9 @@ unescaped is part of the field it is in.
 | `reflected` | `mdns` or `ssdp`, the network announced on, the network heard on, what is to be seen and what is not, each `-` for nothing or a port, `tcp/<port>` or `udp/<port>`, and where it is announced at a machine of the project's address rather than the announcing device's own, `@` and that address: `tcp/22@10.0.1.20`; the claim is that the machine's reflector (roadmap M5.68) passes into the second network what is announced on the first only where its clients may reach it. The prober stands as a device on the first network -- at its own address there -- and as a client on the second, which hears the protocol's group from its own address there for what the machine sends from its own (what a device on that wire sent itself is not a reflection) and says each datagram it heard: `hear-reflections`, given a second's lead to join its group. By multicast DNS each device announces itself (`announce`) as RFC 6762 section 8.3 asks, three unsolicited responses a second apart from port 5353, each its service's PTR (`_atomos-probe._tcp.local` or `._udp`) and its instance's SRV and TXT and its host's A record, the last three with the cache-flush bit, the SRV at the port and the A record at the address; the claim holds where the seen device's SRV at its port, its TXT and its host's A record at its address were all heard, and no record naming the unseen device or pointing at it. By SSDP each device announces itself three times a second apart, `NOTIFY` `ssdp:alive` with its `LOCATION` at the port of the address, as a media server, and answers every search it hears for six seconds after, to the searcher alone; beside the seen device an Internet Gateway Device announces itself at the same port; the client searches for every device (`ssdp:all`, `MX: 1`) from a port of its own four and five seconds in; the claim holds where the seen device's announcement and its answer to the client's search were both heard, and nothing of the unseen device or the gateway. Each device is named by a label of the asking's own -- `seen-`, `unseen-`, `gateway-` and eight hexadecimal digits of the moment -- so that nothing an earlier asking left in a cache answers for it. A port by SSDP is TCP, a description's; a claim of a UDP port is not asked |
 | `reflected-under-flood` | the network announced on, the network heard on, and what is announced, written as `reflected` writes it; the claim is that a flood of one device's multicast DNS announcements is held to the reflector's budget for one sender -- 50 at once and 20 a second (`atomos_reflect::limit::PER_SENDER`) -- while another device's announcement during it still passes. The prober hears as `reflected` does; from its own address on the first network it sends 200 announcements of one device, paced over two and a half seconds -- 80 a second, below the firewall's own ceiling for a sender of the reflector's, so that the reflector's budget is what holds it -- and says how many it sent and how long that took (`flood-announcements`); a second into it another device beside it, a card of `02:00:00:00:7e:01` in a namespace of its own, leased where the machine hands out addresses and otherwise at the next address below the prober's own that is not the machine's, announces itself as `reflected`'s devices do. It holds where the flood sent more than its budget lets through, at least one of its announcements and no more than 50 and 20 for every second it took begun and one more were heard reflected, and the other device's SRV was heard; the answer says how many of how many passed |
 | `answered-afar` | network, `tcp/<port>`; on one of a machine's several ways out (Q-272), the claim is that a handshake from afar is answered by that way out, whichever is first. After the same control as `unspoofed`'s, the prober, which stands for the provider and the internet behind it on the network, holds `5.1.255.66/32` -- an address of the internet's, globally reachable and of no network of the test's -- on its wire there for the while, sends a SYN from it to the port at the machine's address, and watches three seconds for a SYN-ACK to `5.1.255.66` at the port it sent from; it takes the address away again whatever came of it. It holds where the SYN-ACK comes: the reverse-path check asked the table of the way out the SYN arrived by, and the answer left by it. A network where the prober does not stand for the internet is not asked |
-| `audited`, `audited-not` | network, the network whose address of this machine is asked, `ssh` or a TLS server's name; the claim is that `ssh-audit`, or the TLS checker against the server on 443 as it asks a page, trusting the instance's root where the prober has it, finds nothing it counts weak -- or, `audited-not`, finds something. An auditor that could not audit fails either |
+| `audited`, `audited-not` | network, the network whose address of this machine is asked, `ssh` or a TLS server's name; the claim is that the daemon's SSH auditor ([below](#an-ssh-server-audited)), or the TLS checker against the server on 443 as it asks a page, trusting the instance's root where the prober has it, finds nothing it counts weak -- or, `audited-not`, finds something. An auditor that could not audit fails either |
 | `resolves`, `resolves-not` | network, the network whose address of this machine is asked, the name, an address or `-`, `dnssec` or `plain`; the claim is that the machine's resolver there, asked by `dig` from that network, answers the name with an address -- that one among them, where one is named, and marked authenticated where `dnssec` -- or, `resolves-not`, answers and gives no address, or not that one. A resolver that does not answer at all fails either |
-| `ssh-audited` | network, the network whose address is audited; the claim is that `ssh-audit`, run from that network against this machine's SSH server, fails and warns about nothing |
+| `ssh-audited` | network, the network whose address is audited; the claim is that the daemon's SSH auditor, run from that network against this machine's SSH server, finds nothing ([below](#an-ssh-server-audited)) |
 | `logs-in` | the network, the account; the claim is that the account logs in over SSH from that network at the machine's address there, with the private half of the key the build made it, which the prober was handed, and the server says it let that account in |
 | `kept` | the domain; the claim is that the provider the machine keeps it with -- which the prober stands for -- holds it at the machine's address as the world sees it, and at nothing else, put there by an update it took with the password or the key the machine was given |
 | `joined`, `joined-out` | the network, the device's name; the claim is that the prober, as that device -- its tunnel's interface made on the side the internet is, where the machine is reached, with the key, the machine's key and what goes through as the device's file says, and moved into a namespace of the device's own -- makes its handshake with the machine, which the machine's firewall lets no echo answer but WireGuard records; or, for `joined-out`, reaches the world's listener through the tunnel, the machine its way out |
@@ -1212,6 +1212,70 @@ broken, with its port closed. A `by:` test's horizon is asked inside the
 script that asks its trust on the machine that asks, and is broken as
 that is, by its name pointed elsewhere: the verb it runs is the prober's,
 whose judgment the breaking run shows failing.
+
+### An SSH server, audited
+
+Every SSH server a machine runs is audited from each network it answers on
+by the daemon's own auditor, run in the namespace it asks from as
+`audit-ssh <address> <port>`: a finding a line on its standard output, and
+none where it found none; where it could not audit, why, on its standard
+error after `audit-ssh: `, and a claim fails either way -- as it does where
+the auditor did not pass and complained of anything on its standard error,
+or could not be run. It opens one connection, says its identification,
+`SSH-2.0-atomos_testd`, and reads what the server says to every client
+before any key is agreed: its identification and its `SSH_MSG_KEXINIT`
+(RFC 4253, sections 4.2 and 7.1), sent in the clear, in which every
+algorithm a client could be made to use is named, each way. It agrees
+nothing, and closes: it is given ten seconds to connect, and ten more from
+then to be heard to the end of the `SSH_MSG_KEXINIT`, however slowly the
+server says it. What it reads is
+bounded as the RFC bounds it -- a line of 255 bytes, 1,024 lines before the
+identification, a first packet of 16 to 35,000 bytes, a multiple of eight
+-- and the reader, `atomos_testd::kexinit`, is fuzzed (`read_ssh_offer`).
+A server that sends `SSH_MSG_IGNORE` or `SSH_MSG_DEBUG` before its offer,
+which the RFC allows and OpenSSH never does, or a line before its
+identification longer than the RFC's 255 bytes, is not audited.
+
+What it holds a server to is the cut atomos's own server offers, decided in
+[ssh](../modules/ssh.md#cut-to-atomos) -- deliberately narrow, as the TLS
+checker is:
+
+| Asked | Holds where |
+| --- | --- |
+| Its identification | it speaks SSH 2.0 alone; `SSH-1.99` speaks SSH 1 beside it |
+| Its key exchanges | each is one of the cut's post-quantum hybrids -- `mlkem768x25519-sha256`, `sntrup761x25519-sha512`, `sntrup761x25519-sha512@openssh.com` -- so that no session recorded now can be read with a quantum computer later ([decision 0066](../decisions/0066-post-quantum-key-exchange.md)); `ext-info-s` (RFC 8308) and the strict marker below are no key exchange and pass |
+| `kex-strict-s-v00@openssh.com` | it is offered: the key exchange is held strict, OpenSSH's answer to the Terrapin attack (CVE-2023-48795) |
+| Its host keys | each is Ed25519 (RFC 8709), `ssh-ed25519` or its certificate `ssh-ed25519-cert-v01@openssh.com`: the one host key atomos makes (Q-128) |
+| Its ciphers, each way | each is `aes256-gcm@openssh.com` or `aes128-gcm@openssh.com` |
+| Its MACs, each way | each is `hmac-sha2-512-etm@openssh.com` or `hmac-sha2-256-etm@openssh.com` |
+| Its compression, each way | it is `none`: zlib in the server is more code a client can feed |
+
+A list with nothing in it is a finding of its own -- `(key) none is
+offered` -- and so is any name the cut does not name, however safe it is
+elsewhere: `(enc) aes256-ctr: outside the cut, aes256-gcm@openssh.com,aes128-gcm@openssh.com`.
+The cut is the prober's own data (`crates/atomos-testd/data/ssh-*`),
+compiled in, since the prober depends on none of the build's crates; a
+test of the daemon's holds each list to the line the build writes into
+`sshd_config` (atomos-config's `SSH_POLICY`).
+
+Not asked, by design: the software a server names, which `ssh-audit` held to
+its list of known vulnerabilities by version -- what an image ships is its
+build's to answer, and a version says nothing of what was patched into it
+-- and the host key itself, which a server shows only once a key is agreed:
+a kind outside the cut is found by its name. Against a server that
+answers, the audit takes a few milliseconds. The prober then waits until
+the client's share of the server's connection limit is given back
+([`ssh_limit`](../../crates/atomos-cli/tests/ssh_limit.rs)).
+
+It replaced `ssh-audit` (roadmap M4.182, 2026-12-25), which kept Python in
+the prober and with it, by Python's dependency on `dpkg`, the package
+tooling every other image goes without
+([decision 0064](../decisions/0064-the-package-free-image.md)). `ssh-audit`
+stays the oracle the auditor is held to in the mechanism stage: of three
+servers' openings -- atomos's cut, Debian's OpenSSH as it ships, and one
+that offers what nobody should -- read by both, every algorithm `ssh-audit`
+fails or warns about the auditor finds too, and of atomos's neither finds
+anything.
 
 ### The world's resolvers
 

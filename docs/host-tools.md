@@ -88,7 +88,7 @@ The stages are named as `cargo xtask ci --list` names them, or by a group: `all`
 | `hyperfine` | Debian 13's | tests | the start-up times the desktop's measurements compare |
 | `linux-perf` | Debian 13's | tests | perf, which the measurements profile with |
 | `openssh-client` | Debian 13's | effect | ssh: the acceptance tests' connection to a machine under test, and cargo xtask hardware, which copies the hardware harness to the test laptop over ssh and starts it there (decision 0263); the oracles ask Debian's pinned (decision 0077) |
-| `ssh-audit` | Debian 13's | tests | the SSH server's algorithms, held to the policy by an oracle |
+| `ssh-audit` | Debian 13's | tests | the oracle the test daemon's SSH auditor is held to: every algorithm it fails or warns about, the auditor finds too (roadmap M4.182) |
 | `bind9-utils` | Debian 13's | tests | dig and delv, the resolver's oracles |
 | `wireguard-tools` | Debian 13's | tests | wg, the WireGuard oracles' peer |
 | `python3-virt-firmware` | Debian 13's | tests, effect | the reader of OVMF's variable stores atomos's writer is held to (roadmap M0.47), and Microsoft's Secure Boot certificates of 2011 and 2023 it carries, which the acceptance test of PCR 7 across the 2023 update enrols (archreview-r28 R28-3) |

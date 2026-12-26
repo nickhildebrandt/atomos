@@ -872,8 +872,9 @@ pub enum Check {
         answered: bool,
     },
     /// An auditor run from `network` against this machine's address on `on`
-    /// -- `ssh-audit` for `ssh`, the TLS checker for a server by its name -- finds
-    /// nothing weak; or, where not `answered`, finds something.
+    /// -- the prober's SSH auditor for `ssh`, the TLS checker for a server by
+    /// its name -- finds nothing weak; or, where not `answered`, finds
+    /// something.
     Audited {
         /// The network it is asked from.
         network: String,
@@ -885,8 +886,10 @@ pub enum Check {
         answered: bool,
     },
     /// The SSH server on this machine's address on `on`, audited from
-    /// `network` by `ssh-audit`, has nothing that tool counts weak: no key
-    /// exchange, cipher, MAC or host key it fails or warns about (Q-144).
+    /// `network` by the prober's SSH auditor, offers nothing it counts weak:
+    /// no key exchange, host key, cipher, MAC or compression outside the
+    /// narrow list it holds a server to (Q-144; docs/boot/testd.md, "An SSH
+    /// server, audited").
     ///
     /// Asked from outside, as a client asks: what a server offers is what it
     /// says to whoever connects, and its configuration file is only what it

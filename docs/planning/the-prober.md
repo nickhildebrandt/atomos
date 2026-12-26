@@ -16,7 +16,7 @@ these kinds that they are asked elsewhere (testd.md):
 | `port-open`, `port-closed` | network, port, the network whose address is approached | From inside the network: the machine's own address on the other network, at that port |
 | `routes`, `no-route` | from, to; for `routes`, a client of a group to send as; for `no-route`, a port | From inside `from` — or as the client, where one is named — a host on `to`, through the machine |
 | `forwards-port` | from, to, port, and a client of a group to send as | From inside `from`, or as the client: a host on `to` at that port, through the machine — what a route narrowed to ports allows |
-| `ssh-audited` | network, the network whose address is audited | From inside the network: `ssh-audit` against the machine's SSH server there |
+| `ssh-audited` | network, the network whose address is audited | From inside the network: the daemon's SSH auditor against the machine's SSH server there |
 | `answers-for`, `answers-not-for` | network, an address that is not the machine's | From inside the network: the neighbour asked for, as a host on the wire asks |
 | `reached-apart` | network, `tcp/<port>` | From inside the network, as a client that takes the latest answer for a neighbour: the machine's own address there, at that port, what is sent acknowledged |
 
@@ -27,7 +27,7 @@ its input chain, not its forwarding.
 
 ## The prober machine
 
-An image atomos builds, like any other: Debian, with `nmap`, `ssh-audit`,
+An image atomos builds, like any other: Debian, with `nmap`,
 busybox's DHCP client and `iproute2` from the archive, Pebble —
 Let's Encrypt's own test server — and `curl` to ask it which root it issues
 under — and the test daemon in a prober's role. What it simulates of the world
@@ -85,10 +85,14 @@ the prober's reports as one.
   from there. A `no-route` with a port is the other half: sent from the
   prober's own address, which is in no group, on the port a narrowed entry
   names.
-- `ssh-audited`: `ssh-audit --batch --no-colors` against the machine's address
-  on that network, from the namespace. It says by its exit status whether it
-  found anything to fail or warn about, and a claim that does not hold names
-  every line it marked so.
+- `ssh-audited`: the daemon itself as `audit-ssh` against the machine's
+  address on that network, from the namespace: it reads the server's
+  identification and its offer of algorithms, before any key is agreed, and
+  says each that is outside the cut atomos's own server offers; a claim that
+  does not hold names
+  every finding ([an SSH server, audited](../boot/testd.md#an-ssh-server-audited)).
+  It replaced `ssh-audit` (roadmap M4.182), which kept Python, and through
+  it the package tooling, in the prober.
 - `answers-for`/`answers-not-for`: busybox's `arping` for the address on the
   wire, and for the machine's own address beside it: held when the first reply
   names the hardware address the machine answers for its own with — or, for
@@ -114,7 +118,7 @@ runs without — each on a wire of its own, and the prober on the other end of
 all three, booted first; `a_prober_asks_a_gateway_what_only_its_networks_can_answer`.
 Every one of the gateway's claims of the six kinds is asked and holds: SSH,
 a service's port, DHCP, DNS and the clock answer on the networks they are for
-and from no other, the SSH server holds up to `ssh-audit` wherever it
+and from no other, the SSH server holds up to the SSH auditor wherever it
 answers, the routes cross and nothing else does, the two ports a narrowed
 route lets through are forwarded, one over TCP and one over UDP — and the two
 routes narrowed to groups let their clients through, an administrator bound

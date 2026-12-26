@@ -360,7 +360,8 @@ atomos-template = { path = "../crates/atomos-template" }
 # test daemon's answer as `atomos test` reads it off a console
 # (`read_answer_line`).
 atomos-test-world = { path = "../crates/atomos-test-world" }
-# A TCP segment as the prober reads it off a wire (`read_tcp_segment`),
+# What an SSH server offers as the SSH auditor reads it (`read_ssh_offer`),
+# a TCP segment as the prober reads it off a wire (`read_tcp_segment`),
 # and a desktop session's key files and manual pages as its claims read
 # them (`read_key_file`, `read_manual_page`): the test daemon's library,
 # which holds those alone.
@@ -898,6 +899,10 @@ path = "targets/negotiate_ppp.rs"
 [[bin]]
 name = "read_http_head"
 path = "targets/read_http_head.rs"
+
+[[bin]]
+name = "read_ssh_offer"
+path = "targets/read_ssh_offer.rs"
 
 [[bin]]
 name = "read_tcp_segment"

@@ -485,7 +485,7 @@ entered by the block that adds it.
 | Q-246 | - | in force | owed: IDENTITY |
 | Q-247 | amended 2026-12-16 | in force in part; superseded in part by M5.3 | owed: IDENTITY, CONFIG |
 | Q-248 | amended 2026-12-16 | superseded by M5.3 | owed: IDENTITY, OBSERVE |
-| Q-249 | - | in force | owed: TEST, CRYPTO |
+| Q-249 | - | in force | REQ-TEST-849; owed: TEST, CRYPTO |
 | Q-250 | amended 2026-12-23 | in force in part; superseded in part by Q-364 | REQ-LOGIN-91, REQ-LOGIN-100, REQ-LOGIN-142; owed: CONFIG |
 | Q-251 | - | in force | REQ-TESTIMAGE-5; owed: TEST, NET |
 | Q-252 | amended 2026-12-20 | superseded by Q-314 | owed: BUILD, SEC |

@@ -20,8 +20,9 @@
 //! the list names keys, never serials: a machine's host key revoked is the
 //! machine refused, whichever certificate it shows.
 
+use atomos_cryptography::ssh::wire::{put_string, put_u32, put_u64};
+
 use crate::administrator::PublicKey;
-use crate::wire::{put_string, put_u32, put_u64};
 
 /// The list's first eight bytes.
 const MAGIC: u64 = 0x5353_484b_524c_0a00;

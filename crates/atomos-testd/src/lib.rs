@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! What a fuzz target must link of the test daemon (CONTRIBUTING §5d rule
-//! 4): a TCP segment as the prober reads it off a network's wire, from
+//! 4): what an SSH server offers before a key is agreed as the SSH auditor
+//! reads it, from a server under test that may send anything ([`kexinit`]),
+//! a TCP segment as the prober reads it off a network's wire, from
 //! anybody ([`segment`]), and what a desktop session's claims read of the
 //! machine's files: a desktop entry or a `mimeapps.list` ([`keyfile`]) and
 //! a page of the manual ([`manual`]).
@@ -12,6 +14,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod kexinit;
 pub mod keyfile;
 pub mod manual;
 pub mod segment;

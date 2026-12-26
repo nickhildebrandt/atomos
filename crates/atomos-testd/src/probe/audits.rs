@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! Audits of what the machine serves (Q-249): `ssh-audit` of its SSH server,
-//! paced to what its firewall lets one client start, and the TLS checker of a
-//! server by its name -- each finding something weak, nothing, or no audit at
-//! all.
+//! Audits of what the machine serves: the SSH auditor of its SSH server
+//! (roadmap M4.182), paced to what its firewall lets one client start, and
+//! the TLS checker of a server by its name (Q-249) -- each this daemon run
+//! again inside the namespace it asks from, `audit-ssh` and `audit-tls`,
+//! and each finding something weak, nothing, or no audit at all.
 
 use std::net::Ipv4Addr;
 use std::path::Path;
 use std::time::Duration;
 
 use super::{PATIENCE, Prober, itself};
-use crate::answer::{Answer, output_within};
+use crate::answer::{Answer, Ran, output_within};
 
 /// A TLS server an audit names, as `tls` writes one: its name, its port --
 /// 443 where none is written -- and how it is met, by the server of the
@@ -44,8 +45,8 @@ fn audit_answer(should: bool, found: Result<Option<String>, String>, asked: &str
 
 impl Prober {
     /// Whether an auditor run from `network` against the machine's address
-    /// on `on` -- `ssh-audit` for `ssh`, the TLS checker for a site by its
-    /// name, on 443, trusting the roots the prober has (Q-249) -- finds
+    /// on `on` -- the SSH auditor for `ssh`, the TLS checker for a site by
+    /// its name, on 443, trusting the roots the prober has (Q-249) -- finds
     /// nothing weak, or, where not `should`, finds something. One that could
     /// not audit is neither.
     pub(super) fn audited_by(
@@ -125,35 +126,20 @@ const SSH_BURST: u32 =
 
 /// How long a client waits after an audit before it asks port 22 again: until
 /// its bucket is full again, and two seconds more. A client's own claims are
-/// asked one after another, but they all draw on its one bucket -- an audit,
-/// which opens four connections, and the claim after it were six within two
-/// seconds from one address, and the sixth was dropped, read as a port that
-/// does not answer (QA, 2026-12-09).
+/// asked one after another, but they all draw on its one bucket -- an audit
+/// of `ssh-audit`'s, which opened four connections, and the claim after it
+/// were six within two seconds from one address, and the sixth was dropped,
+/// read as a port that does not answer (QA, 2026-12-09). The auditor opens
+/// one; the claims before it may have taken the rest.
 const AUDIT_REFILL: Duration =
     Duration::from_secs((SSH_BURST * 60).div_ceil(SSH_PER_MINUTE) as u64 + 2);
 
-/// What `ssh-audit` makes of the SSH server at `address`, asked from inside
-/// `namespace` as a client meets it: held when it fails and warns about
-/// nothing, which it says by its exit status. It then waits out
-/// [`AUDIT_REFILL`], so that the client's next claim on port 22 finds the
-/// connections the audit took given back.
+/// What the SSH auditor makes of the SSH server at `address`, asked from
+/// inside `namespace` as a client meets it: held where it finds nothing.
 pub(super) fn audited(namespace: &str, address: Ipv4Addr) -> Answer {
-    let target = address.to_string();
-    let argv = [
-        "ip",
-        "netns",
-        "exec",
-        namespace,
-        "ssh-audit",
-        "--no-colors",
-        "--batch",
-        "--timeout=20",
-        "--port=22",
-        &target,
-    ];
-    match after_a_pause(output_within(&argv, PATIENCE), AUDIT_REFILL) {
-        Ok(ran) if ran.worked => Answer::Ok,
-        Ok(ran) => Answer::Failed(findings(&ran.said)),
+    match ssh_found(namespace, address) {
+        Ok(None) => Answer::Ok,
+        Ok(Some(found)) => Answer::Failed(found),
         Err(why) => Answer::Failed(why),
     }
 }
@@ -170,18 +156,26 @@ fn after_a_pause<T>(value: T, pause: Duration) -> T {
     value
 }
 
-/// What `ssh-audit` finds of the SSH server at `address`, asked from inside
-/// `namespace`: nothing, or what it marked -- or, where it marked nothing
-/// and did not pass either, why it could not audit.
+/// What the SSH auditor finds of the SSH server at `address`, run inside
+/// `namespace` as this daemon again (`audit-ssh`): nothing, or each
+/// finding -- or why it could not audit. It then waits out
+/// [`AUDIT_REFILL`], so that the client's next claim on port 22 finds the
+/// connection the audit took given back.
 fn ssh_found(namespace: &str, address: Ipv4Addr) -> Result<Option<String>, String> {
-    match audited(namespace, address) {
-        Answer::Ok => Ok(None),
-        Answer::Failed(found) if found.contains("[fail]") || found.contains("[warn]") => {
-            Ok(Some(found))
-        }
-        Answer::Failed(why) => Err(why),
-        other => Err(format!("ssh-audit: {}", other.detail())),
-    }
+    let program = itself()?;
+    let address = address.to_string();
+    let argv = [
+        "ip",
+        "netns",
+        "exec",
+        namespace,
+        &program,
+        "audit-ssh",
+        &address,
+        "22",
+    ];
+    let ran = after_a_pause(output_within(&argv, PATIENCE), AUDIT_REFILL)?;
+    checked_run(&ran, SSH_AUDITOR).map(|found| (!found.is_empty()).then(|| found.join("; ")))
 }
 
 /// How long the TLS checker is given for one server: a handful of
@@ -234,57 +228,67 @@ fn tls_found(
         how,
     ];
     let ran = output_within(&argv, AUDITING)?;
-    checked(&ran.said, ran.worked)
+    checked_run(&ran, TLS_CHECKER)
 }
 
-/// What the TLS checker said, as findings: none where it `worked`, a line
-/// each where it did not -- and where it said nothing, or not a finding,
-/// why it did not finish.
-fn checked(said: &str, worked: bool) -> Result<Vec<String>, String> {
-    let lines: Vec<String> = said
-        .lines()
-        .map(str::trim)
-        .filter(|line| !line.is_empty())
-        .map(str::to_owned)
-        .collect();
-    match lines.first() {
-        _ if worked => Ok(Vec::new()),
-        None => Err("the TLS checker found something and said nothing".to_owned()),
-        Some(line) if line.starts_with("audit-tls: ") => Err(line.clone()),
-        Some(_) => Ok(lines),
+/// What the TLS checker is called where it says nothing it should.
+const TLS_CHECKER: &str = "the TLS checker";
+
+/// What the SSH auditor is called where it says nothing it should.
+const SSH_AUDITOR: &str = "the SSH auditor";
+
+/// What the auditor `called` said in its run `ran`, as findings
+/// ([`checked`]): what it printed, and what it complained of as the run
+/// says it ([`Ran::complained`]).
+fn checked_run(ran: &Ran, called: &str) -> Result<Vec<String>, String> {
+    checked(&ran.printed, ran.complained(), ran.worked, called)
+}
+
+/// What the auditor `called` so said, as findings: none where it `worked`.
+/// Where it did not, each line it `printed` -- its findings, on its
+/// standard output -- unless it `complained` of anything beside them, on
+/// its standard error: why it did not audit, or that it could not even be
+/// run, which fails a claim either way. Where it said nothing at all, that.
+fn checked(
+    printed: &str,
+    complained: &str,
+    worked: bool,
+    called: &str,
+) -> Result<Vec<String>, String> {
+    let lines = |text: &str| -> Vec<String> {
+        text.lines()
+            .map(str::trim)
+            .filter(|line| !line.is_empty())
+            .map(str::to_owned)
+            .collect()
+    };
+    if worked {
+        return Ok(Vec::new());
     }
-}
-
-/// What an audit found, from what `ssh-audit --batch` said: every line it
-/// marks as failed or warned about -- or, where it marked none, as when it
-/// could not connect, the last thing it said.
-pub(crate) fn findings(said: &str) -> String {
-    let mut lines = said.lines().map(str::trim).filter(|line| !line.is_empty());
-    let marked: Vec<&str> = lines
-        .clone()
-        .filter(|line| line.contains("[fail]") || line.contains("[warn]"))
-        .collect();
-    if marked.is_empty() {
-        lines.next_back().map_or_else(
-            || "ssh-audit found something and said nothing".to_owned(),
-            |last| format!("ssh-audit: {last}"),
-        )
+    if let Some(why) = lines(complained).into_iter().next() {
+        return Err(why);
+    }
+    let found = lines(printed);
+    if found.is_empty() {
+        Err(format!("{called} found something and said nothing"))
     } else {
-        marked.join("; ")
+        Ok(found)
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{audit_answer, checked, findings, tls_target};
-    use crate::answer::Answer;
+    use super::{SSH_AUDITOR, TLS_CHECKER, audit_answer, checked, checked_run, tls_target};
+    use crate::answer::{Answer, PATIENCE, output_within};
 
+    /// Verifies: REQ-TEST-849. Technique: boundary. Oracle: specification.
     #[test]
     fn an_audit_waits_until_the_connections_it_took_are_given_back() {
-        // One `ssh-audit --batch` run opens four connections, counted against
-        // a server; the firewall gives one back every 60 / SSH_PER_MINUTE
-        // seconds. The wait must outlast giving all of them back.
-        const AUDIT_CONNECTIONS: u32 = 4;
+        // One audit opens one connection, counted against a server; the
+        // firewall gives one back every 60 / SSH_PER_MINUTE seconds. The
+        // wait must outlast giving back the burst whole, whatever the
+        // client's claims before the audit took of it.
+        const AUDIT_CONNECTIONS: u32 = 1;
         const BACK_EVERY: u32 = 60 / super::SSH_PER_MINUTE;
         const {
             assert!(
@@ -294,8 +298,8 @@ mod tests {
         };
         const {
             assert!(
-                super::AUDIT_REFILL.as_secs() > (AUDIT_CONNECTIONS * BACK_EVERY) as u64,
-                "the wait outlasts giving back what the audit took"
+                super::AUDIT_REFILL.as_secs() > (super::SSH_BURST * BACK_EVERY) as u64,
+                "the wait outlasts giving back the burst"
             );
         };
     }
@@ -357,57 +361,88 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-TEST-849. Technique: decision-table, fault-injection. Oracle: specification.
     #[test]
-    fn an_audit_says_what_it_warned_about_and_nothing_it_only_noted() {
-        // As ssh-audit printed it, --batch --no-colors, for an sshd before
-        // the cut: two key exchanges it warns about among what it notes.
-        let said = "(gen) banner: SSH-2.0-OpenSSH_10.0p2 Debian-7+deb13u4\n\
-            (kex) sntrup761x25519-sha512@openssh.com -- [info] available since OpenSSH 8.5\n\
-            (kex) curve25519-sha256 -- [warn] does not provide protection against \
-            post-quantum attacks\n\
-            \x20                       `- [info] available since OpenSSH 7.4, Dropbear SSH 2018.76\n\
-            (kex) curve25519-sha256@libssh.org -- [warn] does not provide protection against \
-            post-quantum attacks\n\
-            (key) ssh-ed25519 -- [info] available since OpenSSH 6.5, Dropbear SSH 2020.79\n\
-            (rec) -curve25519-sha256-- kex algorithm to remove \n";
+    fn what_an_auditor_prints_is_a_finding_a_line_unless_it_complained() {
+        for called in [TLS_CHECKER, SSH_AUDITOR] {
+            assert_eq!(checked("", "", true, called), Ok(Vec::new()));
+        }
+        let printed = "TLS 1.2 is agreed\n\nthe group ffdhe2048 is agreed\n";
         assert_eq!(
-            findings(said),
-            "(kex) curve25519-sha256 -- [warn] does not provide protection against post-quantum \
-             attacks; (kex) curve25519-sha256@libssh.org -- [warn] does not provide protection \
-             against post-quantum attacks"
-        );
-        assert!(
-            findings("(key) ssh-rsa -- [fail] using broken SHA-1 hash algorithm\n")
-                .contains("[fail]")
-        );
-        // One that marked nothing, as when it could not connect, says its last.
-        assert_eq!(
-            findings("\n(gen) banner: x\ncannot connect to 10.0.0.1 port 22\n\n"),
-            "ssh-audit: cannot connect to 10.0.0.1 port 22"
-        );
-        assert_eq!(findings(""), "ssh-audit found something and said nothing");
-    }
-
-    #[test]
-    fn what_the_tls_checker_says_is_a_finding_a_line_unless_it_could_not_ask() {
-        assert_eq!(checked("", true), Ok(Vec::new()));
-        assert_eq!(
-            checked(
-                "TLS 1.2 is agreed\n\nthe group ffdhe2048 is agreed\n",
-                false
-            ),
+            checked(printed, "", false, TLS_CHECKER),
             Ok(vec![
                 "TLS 1.2 is agreed".to_owned(),
                 "the group ffdhe2048 is agreed".to_owned()
             ])
         );
+        let printed = "(kex) curve25519-sha256: outside the cut, mlkem768x25519-sha256\n";
         assert_eq!(
-            checked("", false),
+            checked(printed, "", false, SSH_AUDITOR),
+            Ok(vec![
+                "(kex) curve25519-sha256: outside the cut, mlkem768x25519-sha256".to_owned()
+            ])
+        );
+        assert_eq!(
+            checked("", "", false, TLS_CHECKER),
             Err("the TLS checker found something and said nothing".to_owned())
         );
         assert_eq!(
-            checked("audit-tls: 10.0.0.1:x is no address and port\n", false),
-            Err("audit-tls: 10.0.0.1:x is no address and port".to_owned())
+            checked("", "\n", false, SSH_AUDITOR),
+            Err("the SSH auditor found something and said nothing".to_owned())
+        );
+        // Why it did not audit, on its standard error.
+        assert_eq!(
+            checked(
+                "",
+                "audit-ssh: 10.0.0.1:22: the connection ended before its first packet\n",
+                false,
+                SSH_AUDITOR
+            ),
+            Err("audit-ssh: 10.0.0.1:22: the connection ended before its first packet".to_owned())
+        );
+        // A program that could not be run, or that broke off after a
+        // finding, did not audit: no claim holds by it.
+        assert_eq!(
+            checked(
+                "",
+                "exec of \"/usr/bin/atomos-testd\" failed: No such file or directory\n",
+                false,
+                SSH_AUDITOR
+            ),
+            Err("exec of \"/usr/bin/atomos-testd\" failed: No such file or directory".to_owned())
+        );
+        let printed = "TLS 1.2 is agreed\n";
+        assert_eq!(
+            checked(
+                printed,
+                "thread 'main' panicked at src/tls.rs:1:1\n",
+                false,
+                TLS_CHECKER
+            ),
+            Err("thread 'main' panicked at src/tls.rs:1:1".to_owned())
+        );
+    }
+
+    /// Verifies: REQ-TEST-849. Technique: partition. Oracle: observation.
+    #[test]
+    fn a_run_is_judged_by_what_it_printed_apart_from_what_it_complained_of() {
+        let ran = |argv: &[&str]| output_within(argv, PATIENCE).expect("it ran");
+        // It passed: nothing is found, whatever it printed.
+        assert_eq!(
+            checked_run(&ran(&["ls", "-d", "/"]), SSH_AUDITOR),
+            Ok(Vec::new())
+        );
+        // It failed and printed alone: what it printed is the finding.
+        assert_eq!(
+            checked_run(&ran(&["grep", "-c", "x", "/dev/null"]), SSH_AUDITOR),
+            Ok(vec!["0".to_owned()])
+        );
+        // It printed and complained: the complaint, never a finding.
+        let why = checked_run(&ran(&["ls", "-d", "/", "/atomos-nowhere"]), TLS_CHECKER)
+            .expect_err("it complained");
+        assert!(
+            why.starts_with("ls: ") && why.contains("/atomos-nowhere"),
+            "{why}"
         );
     }
 }
