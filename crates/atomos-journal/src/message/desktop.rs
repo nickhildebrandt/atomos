@@ -54,29 +54,24 @@ messages! {
         finding: None,
     };
 
-    /// The conventions of the locale an app runs in could not be read, and
-    /// it writes numbers and weeks as the C locale does.
-    APP_LOCALE_CONVENTIONS_UNREAD = Message {
-        id: 0x51e2_7986_7958_4a01_af35_f46e_8091_fdca,
-        name: "app-locale-conventions-unread",
-        subject: "An app could not read its locale's conventions, so it takes the C locale's",
-        explanation: "An app of the desktop writes numbers and dates by the \
-                      conventions of the locale the environment names -- \
-                      LC_ALL, then each category's variable, then LANG --: \
-                      its decimal separator, its grouping of digits and the \
-                      first day of its week, read once as it first writes \
-                      one. They could not be read, for the reason the entry \
-                      says: the C library has no locale by that name -- it \
-                      is not generated on the machine, and GTK runs the app \
-                      in the C locale --, or the locale holds an item no \
-                      locale of glibc's holds. The app writes a full stop \
-                      before decimals, groups no digits and starts its weeks \
-                      on Sunday, as the C locale does, until it starts again.",
-        remedy: "Where the entry says the C library has no such locale, \
-                 see that the session's environment names a locale the \
-                 machine has (locale -a lists them), and start the app \
-                 again. Where it names an item of the locale, report the \
-                 entry as a defect of atomos.",
+    /// The locale's conventions could not be read, and the app writes
+    /// numbers and dates as the C locale does.
+    APP_CONVENTIONS_NOT_READ = Message {
+        id: 0x9b92_2b20_02d7_47f1_80e5_8270_999e_0bdc,
+        name: "app-conventions-not-read",
+        subject: "An app writes numbers and dates as the C locale does",
+        explanation: "An app reads once, at its first number or date, how \
+                      the locale its environment names writes them -- the \
+                      decimal mark, the grouping, the first day of the \
+                      week. The C library has no such locale, or could not \
+                      read it, for the reason the entry says, and GTK runs \
+                      the app in the C locale: the app writes numbers and \
+                      dates as the C locale does, consistently with the rest \
+                      of its window. Nothing else is lost.",
+        remedy: "Where the locale is the person's choice, check that the \
+                 image carries it (`locale -a`); a locale the image ships \
+                 and the C library cannot read is a defect of atomos -- \
+                 report the entry.",
         finding: None,
     };
 

@@ -1466,9 +1466,9 @@ fn dialled_on(script: &str, keyring: &str, lines: &[&str]) -> (bool, String) {
         at.join("atomos-testd"),
         format!(
             "#!/bin/sh\nat='{at}'\ncase \"$*\" in\n  'journal-says --within 30 --contains \
-             NetworkManager dials external now: its password is there -- --boot \
-             --output=cat --unit=atomos-keyring.service') grep -qF \"$5\" \
-             \"$at/keyring\" ;;\n  'read-journal --boot \
+             [keyring-dial-let] external:  -- --boot --output=cat \
+             --unit=atomos-keyring.service') grep -qF \"$5\" \"$at/keyring\" ;;\n  \
+             'read-journal --boot \
              --output=cat --unit=NetworkManager.service') cat \"$at/networkmanager\" ;;\n  \
              *) echo \"asked: $*\" >&2; exit 2 ;;\nesac\n",
             at = at.display()
@@ -1518,7 +1518,8 @@ fn dial_claim_script() -> String {
 }
 
 /// The keyring's line once it let `external` dial.
-const SAID: &str = "atomos-keyring: NetworkManager dials external now: its password is there";
+const SAID: &str =
+    "[keyring-dial-let] external: NetworkManager dials it now, its password being there";
 
 /// NetworkManager's audit of an update that let another network dial.
 const OTHER: &str = "<info>  [1798221642.4505] audit: op=\"connection-update\" \
@@ -1625,7 +1626,7 @@ const DIAL_PARTITIONS: &[(&str, &str, &[&str], bool, &str)] = &[
     ),
     (
         "the keyring never said it",
-        "atomos-keyring: NetworkManager dials external2 now: its password is there",
+        "[keyring-dial-let] external2: NetworkManager dials it now, its password being there",
         &[UPDATE, AUTO, STARTING, UP],
         false,
         "",
