@@ -1,0 +1,281 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The messages of atomos-camera, the Camera of the atomos Desktop: its
+//! window's states, the Camera portal it reaches the cameras by, the
+//! cameras it lists and shows, the way their frames take, the QR codes it
+//! reads, and the pictures and videos it takes. What every app says alike
+//! -- its translations, a setting not written -- is
+//! [`super::desktop`]'s; the microphones it shares with the Sound Recorder
+//! say [`super::microphones`]'s.
+
+use super::Message;
+use super::declaration::messages;
+
+messages! {
+    /// The window came to another state: the page it shows follows from it.
+    CAMERA_WINDOW_STATE = Message {
+        id: 0x422b_f440_9bc3_4cd0_a2a0_5b21_a472_abd9,
+        name: "camera-window-state",
+        subject: "The Camera's window came to another state",
+        explanation: "The Camera's window is in one state at a time -- \
+                      asking, unserved, refused, absent, opening, viewing, \
+                      counting, photographing, recording, finishing or failed \
+                      -- and the page it shows follows from the state alone. The entry \
+                      names the state the window came to, so that a reader of \
+                      the journal knows what the window shows without looking \
+                      at it.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// The session bus has no Camera portal, and the window says so.
+    CAMERA_PORTAL_ABSENT = Message {
+        id: 0x76cf_1b60_52af_4aae_b707_c749_f25d_3aa1,
+        name: "camera-portal-absent",
+        subject: "The session has no Camera portal, so the Camera shows no camera",
+        explanation: "The Camera reaches the cameras only through the Camera \
+                      portal (org.freedesktop.portal.Camera on the session \
+                      bus), which asks the person and hands over the camera's \
+                      stream. No connection owns the portal's name, and the bus \
+                      can start none: the window says that the system has no \
+                      camera portal, and asks the portal as soon as one comes \
+                      on the bus. The entry says what the bus answered.",
+        remedy: "An image that is to use cameras carries the desktop's portal: \
+                 where it does not yet, nothing can be done in the session. \
+                 Where it does, see why xdg-desktop-portal did not start in \
+                 the person's service manager.",
+        finding: None,
+    };
+
+    /// A Camera portal came on the session bus, and it is asked.
+    CAMERA_PORTAL_APPEARED = Message {
+        id: 0xf5d5_1ce4_19c2_4ebe_ba20_46ca_77ff_8007,
+        name: "camera-portal-appeared",
+        subject: "A Camera portal came on the session bus",
+        explanation: "The Camera had found no Camera portal on the session bus \
+                      (camera-portal-absent) and waited for one. A connection \
+                      now owns the portal's name, and the Camera asks it for \
+                      the camera: what the earlier entry said no longer holds.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// The Camera portal could not be asked, or answered no reply of its
+    /// interface.
+    CAMERA_PORTAL_NOT_ASKED = Message {
+        id: 0xabaa_dbf3_6db0_4ff4_b7d5_8737_af15_92bd,
+        name: "camera-portal-not-asked",
+        subject: "The Camera portal could not be asked for the camera",
+        explanation: "The Camera asks the Camera portal for the camera on the \
+                      session bus. The call failed -- the portal refused it or \
+                      did not answer, it answered with a reply its interface \
+                      has not, or the program has no session bus at all -- and \
+                      the window shows its failure page. The entry says which, \
+                      with the bus's answer.",
+        remedy: "Start the Camera again. Where it stays, read the entries of \
+                 xdg-desktop-portal in the person's journal at the same time; \
+                 a reply the interface has not is a defect of the portal.",
+        finding: None,
+    };
+
+    /// The cameras could not be listed or followed, and the window shows
+    /// its failure page.
+    CAMERA_CAMERAS_NOT_LISTED = Message {
+        id: 0x77c1_7d73_b8fc_4e03_bd09_4a48_20ad_5c77,
+        name: "camera-cameras-not-listed",
+        subject: "The Camera could not list the cameras",
+        explanation: "With the stream the Camera portal handed over, the Camera \
+                      lists the cameras through GStreamer's PipeWire device \
+                      provider and follows those plugged in and out on its \
+                      bus. GStreamer could not start, the provider could not \
+                      start, or its bus could not be watched -- the entry says \
+                      which -- and the window shows its failure page.",
+        remedy: "Start the Camera again. Where it stays, see that PipeWire runs \
+                 in the session and that GStreamer's PipeWire plugin is \
+                 installed; otherwise report the entry as a defect of atomos.",
+        finding: None,
+    };
+
+    /// The camera shown could not be played, or its stream failed.
+    CAMERA_FAILED = Message {
+        id: 0x4eba_e334_2358_4612_968e_3ea7_b049_9dd8,
+        name: "camera-failed",
+        subject: "A camera could not be shown, or its stream failed",
+        explanation: "The Camera plays the chosen camera's stream into its \
+                      viewfinder. The stream could not be built or started, or \
+                      it failed while it ran -- the camera unplugged, its \
+                      frames stopped, an element refused them -- for the \
+                      reason the entry says. The window shows its failure page \
+                      and offers to switch to another camera; a video being \
+                      recorded was finished first.",
+        remedy: "Plug the camera in again, or choose another. Where an element \
+                 of GStreamer is named missing, the image lacks a plugin: \
+                 update it. Otherwise report the entry as a defect of atomos.",
+        finding: None,
+    };
+
+    /// The graphics processor's JPEG decoder failed before the first frame,
+    /// and the processor decodes the camera instead.
+    CAMERA_DECODER_REPLACED = Message {
+        id: 0x3a31_b9c9_de85_462f_bf60_a32d_1d61_b6bf,
+        name: "camera-decoder-replaced",
+        subject: "The graphics processor's JPEG decoder failed, so the processor decodes the camera",
+        explanation: "A camera that sends JPEG frames is decoded by the \
+                      graphics processor where the machine has its decoder. It \
+                      failed before the first frame was shown -- not made, not \
+                      linked, not started, or the stream failed in it -- for \
+                      the reason the entry says, and the camera is played again \
+                      with the processor's decoder, which costs more of the \
+                      processor and of power. The Camera keeps to the \
+                      processor's for this camera while it runs.",
+        remedy: "Nothing, for the person. Where it happens on every start, the \
+                 graphics driver's JPEG decoder refuses this camera's frames: \
+                 report the entry, with the camera, to atomos.",
+        finding: None,
+    };
+
+    /// The way the viewfinder's frames take, said as the first is shown.
+    CAMERA_FRAME_PATH = Message {
+        id: 0x59a5_c8c1_1248_41da_80b9_52ea_09dd_d844,
+        name: "camera-frame-path",
+        subject: "The way the viewfinder's frames take",
+        explanation: "As a camera's first frame is shown, the Camera says how \
+                      its frames reach the screen: what the camera sends, who \
+                      decodes and converts them, whether they stay in the \
+                      graphics processor's memory (DMA-BUF) or are copied \
+                      through system memory, and who draws the window, with \
+                      the reason where a better way was not taken. It is said \
+                      at notice where the processor does work a better \
+                      graphics driver, camera or compositor would spare it, and \
+                      as information otherwise.",
+        remedy: "Nothing, where the entry is information. At notice, the entry \
+                 names what costs the processor: a graphics driver that takes \
+                 DMA-BUFs, or a camera that sends a format the graphics \
+                 processor takes, spares it.",
+        finding: None,
+    };
+
+    /// A frame could not be read for QR codes, from a reason of the
+    /// Camera's own frames.
+    CAMERA_FRAME_NOT_READ_FOR_CODES = Message {
+        id: 0x1707_7f59_a6cc_499a_8efd_1526_d12a_0b96,
+        name: "camera-frame-not-read-for-codes",
+        subject: "The Camera could not read its frames for QR codes",
+        explanation: "In its mode that reads codes, the Camera hands the \
+                      viewfinder's frames to its reader of QR codes. A frame \
+                      was not read: it came without the caps of a video frame, \
+                      it could not be mapped as its caps say, or the reader \
+                      refused its size or layout -- the entry says which. Each \
+                      such reason is said once while the camera's stream runs, \
+                      never once a frame; while it lasts, codes may not be \
+                      read.",
+        remedy: "Choose the camera again, or another. Where it stays, report \
+                 the entry, with the camera, as a defect of atomos.",
+        finding: None,
+    };
+
+    /// A QR code was found and not shown: it could not be read, or its text
+    /// does not convert.
+    CAMERA_CODE_NOT_READ = Message {
+        id: 0x80a1_524e_6aab_43ef_aee3_cc72_6f58_ebb5,
+        name: "camera-code-not-read",
+        subject: "A QR code was found and could not be read",
+        explanation: "In its mode that reads codes, the Camera found a QR code \
+                      in a frame and did not show it: the code could not be \
+                      read -- damaged, of a version or a kind the reader does \
+                      not take -- or a run of its text is not of the character \
+                      set the code designates for it. The entry says which. \
+                      Each such reason is said once while the camera's stream \
+                      runs, never once a frame.",
+        remedy: "Nothing, where the code is damaged or foreign: hold it closer \
+                 or straighter. Where a code that other readers read is never \
+                 read, report the entry as a defect of atomos.",
+        finding: None,
+    };
+
+    /// The shutter's sound could not be played as a picture was taken.
+    CAMERA_SHUTTER_SOUND_NOT_PLAYED = Message {
+        id: 0xd15b_8a85_ab20_4dc4_b3a1_1ae0_129b_124c,
+        name: "camera-shutter-sound-not-played",
+        subject: "The Camera's shutter sound could not be played",
+        explanation: "Where the person keeps it on, the Camera sounds its \
+                      shutter as it takes a picture. The sound could not be \
+                      played, for the reason the entry says; the picture is \
+                      taken all the same.",
+        remedy: "See that the session's sound server runs and has an output. \
+                 Where it stays, report the entry as a defect of atomos.",
+        finding: None,
+    };
+
+    /// The encoder a video is recorded by, said as the video starts.
+    CAMERA_VIDEO_ENCODER_CHOSEN = Message {
+        id: 0x14c7_373b_61ff_4ec5_bcd3_45aa_3b2e_e067,
+        name: "camera-video-encoder-chosen",
+        subject: "The format and encoder a video is recorded with",
+        explanation: "As a video starts, the Camera says its codec, its \
+                      container and its sound, the encoder that makes it and \
+                      whether the graphics processor or the processor runs it. \
+                      It chooses a format the machine itself plays wherever it \
+                      can encode one. It is said as information where the \
+                      machine plays the video, and as a warning where no \
+                      decoder of the machine's takes its codec: the video is \
+                      recorded, and plays elsewhere only.",
+        remedy: "Nothing, where the entry is information. Where it warns, the \
+                 image lacks a decoder of the codec the entry names: an image \
+                 with the project's consent to patent-pool formats carries \
+                 one for H.264.",
+        finding: None,
+    };
+
+    /// A video's encoder failed before the first frame, and the next one
+    /// records it instead.
+    CAMERA_VIDEO_ENCODER_FAILED = Message {
+        id: 0x4e93_092a_659d_4875_a4d7_0a7e_a0bd_ef38,
+        name: "camera-video-encoder-failed",
+        subject: "A video's encoder failed, so the next one records it",
+        explanation: "The Camera tries the encoders the machine has in order, \
+                      the graphics processor's first. The one it chose failed \
+                      before anything reached the video's file -- a graphics \
+                      driver's encoder that refuses the camera's frames, say -- \
+                      and the video is recorded by the next encoder instead. \
+                      The entry names both and says why the first failed.",
+        remedy: "Nothing, for the person: the video is recorded. Where it \
+                 happens on every video, report the entry, with the graphics \
+                 driver, to atomos.",
+        finding: None,
+    };
+
+    /// A picture could not be taken or a video not recorded.
+    CAMERA_CAPTURE_FAILED = Message {
+        id: 0x7793_d8c2_fdfa_40aa_997b_2a76_994b_8f04,
+        name: "camera-capture-failed",
+        subject: "A picture could not be taken, or a video not recorded",
+        explanation: "The Camera could not take a picture or record a video, \
+                      and told the person in a toast. The entry says which, and \
+                      why: its file could not be made in the person's Pictures \
+                      or Videos folder, no encoder of video is on the machine, \
+                      or the encoder or the file failed while it was \
+                      written.",
+        remedy: "See that the person's Pictures and Videos folders can be \
+                 written and the disk has room. Where the entry names a missing \
+                 encoder or an element of GStreamer, update the image.",
+        finding: None,
+    };
+
+    /// The last capture or a code's link could not be opened in the app
+    /// that opens it.
+    CAMERA_NOT_HANDED_ON = Message {
+        id: 0xe3ca_42ea_5f8b_45bb_b3f8_076e_c642_b332,
+        name: "camera-not-handed-on",
+        subject: "The Camera could not open a capture or a link in another app",
+        explanation: "The Camera hands the last capture of its gallery to the \
+                      app that opens its type, and a link a QR code holds to \
+                      the person's browser. The app could not be started or \
+                      refused it, for the reason the entry says, and the \
+                      Camera told the person in a toast.",
+        remedy: "See that an app is installed for the type -- pictures, videos \
+                 or web pages -- and that it starts on its own; then try \
+                 again.",
+        finding: None,
+    };
+}
