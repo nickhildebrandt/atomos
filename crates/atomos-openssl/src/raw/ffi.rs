@@ -732,12 +732,16 @@ pub const NID_key_usage: i32 = 83;
 pub const NID_subject_alt_name: i32 = 85;
 /// OpenSSL's `NID_basic_constraints`, defined in `<openssl/obj_mac.h>`.
 pub const NID_basic_constraints: i32 = 87;
+/// OpenSSL's `NID_name_constraints`, defined in `<openssl/obj_mac.h>`.
+pub const NID_name_constraints: i32 = 666;
 /// OpenSSL's `NID_authority_key_identifier`, defined in `<openssl/obj_mac.h>`.
 pub const NID_authority_key_identifier: i32 = 90;
 /// OpenSSL's `NID_ext_key_usage`, defined in `<openssl/obj_mac.h>`.
 pub const NID_ext_key_usage: i32 = 126;
 /// OpenSSL's `EVP_PKEY_RSA`, defined in `<openssl/evp.h>`.
 pub const EVP_PKEY_RSA: i32 = 6;
+/// OpenSSL's `EVP_PKEY_RSA_PSS`, defined in `<openssl/evp.h>`.
+pub const EVP_PKEY_RSA_PSS: i32 = 912;
 /// OpenSSL's `EVP_PKEY_EC`, defined in `<openssl/evp.h>`.
 pub const EVP_PKEY_EC: i32 = 408;
 /// OpenSSL's `EVP_PKEY_HMAC`, defined in `<openssl/evp.h>`.
@@ -2053,6 +2057,8 @@ unsafe extern "C" {
     );
     /// OpenSSL's `X509_gmtime_adj`, declared in `<openssl/x509.h>`.
     pub fn X509_gmtime_adj(s: *mut ASN1_TIME, adj: ::std::os::raw::c_long) -> *mut ASN1_TIME;
+    /// OpenSSL's `X509_get_pathlen`, declared in `<openssl/x509.h>`.
+    pub fn X509_get_pathlen(x: *mut X509) -> ::std::os::raw::c_long;
     /// OpenSSL's `d2i_PUBKEY`, declared in `<openssl/x509.h>`.
     pub fn d2i_PUBKEY(
         a: *mut *mut EVP_PKEY,
@@ -2162,6 +2168,12 @@ unsafe extern "C" {
     pub fn X509_NAME_ENTRY_get_object(ne: *const X509_NAME_ENTRY) -> *mut ASN1_OBJECT;
     /// OpenSSL's `X509_NAME_ENTRY_get_data`, declared in `<openssl/x509.h>`.
     pub fn X509_NAME_ENTRY_get_data(ne: *const X509_NAME_ENTRY) -> *mut ASN1_STRING;
+    /// OpenSSL's `X509_get_ext_by_NID`, declared in `<openssl/x509.h>`.
+    pub fn X509_get_ext_by_NID(
+        x: *const X509,
+        nid: ::std::os::raw::c_int,
+        lastpos: ::std::os::raw::c_int,
+    ) -> ::std::os::raw::c_int;
     /// OpenSSL's `X509_get_ext_by_OBJ`, declared in `<openssl/x509.h>`.
     pub fn X509_get_ext_by_OBJ(
         x: *const X509,
@@ -2583,6 +2595,10 @@ unsafe extern "C" {
         crit: ::std::os::raw::c_int,
         ext_struc: *mut ::std::os::raw::c_void,
     ) -> *mut X509_EXTENSION;
+    /// OpenSSL's `X509_check_ca`, declared in `<openssl/x509v3.h>`.
+    pub fn X509_check_ca(x: *mut X509) -> ::std::os::raw::c_int;
     /// OpenSSL's `X509_get_extended_key_usage`, declared in `<openssl/x509v3.h>`.
     pub fn X509_get_extended_key_usage(x: *mut X509) -> u32;
+    /// OpenSSL's `X509_get0_subject_key_id`, declared in `<openssl/x509v3.h>`.
+    pub fn X509_get0_subject_key_id(x: *mut X509) -> *const ASN1_OCTET_STRING;
 }
