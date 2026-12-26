@@ -80,6 +80,30 @@ fn a_region_s_rectangles_fill_the_bound_to_its_byte_and_one_more_ends_its_client
 }
 
 /// Verifies: R22.33. Technique: boundary. Oracle: specification.
+///
+/// A store whose first bytes would take its client past the bound is
+/// never charged: the client is ended alone, as by a store that grew past
+/// it; and a charge asked past the bound of a client that keeps nothing
+/// leaves it keeping nothing.
+#[test]
+fn a_store_whose_first_bytes_pass_the_bound_ends_its_client_and_keeps_nothing() {
+    let mut world = World::new();
+    let mut neighbour = world.neighbour();
+    assert!(
+        world
+            .server
+            .retained
+            .charge(&world.client.id(), quota::RETAINED_BYTES + 1)
+            .is_none()
+    );
+    assert_eq!(world.server.retained.held(&world.client.id()), 0);
+    let _others = short_of_the_bound(&world, RECTANGLE - 1);
+    let region = world.region();
+    region.add(0, 0, 1, 1);
+    ended_alone(&mut world, &mut neighbour);
+}
+
+/// Verifies: R22.33. Technique: boundary. Oracle: specification.
 #[test]
 fn a_surface_s_damage_fills_the_bound_to_its_byte_and_one_more_ends_its_client() {
     let mut world = World::new();
