@@ -18,6 +18,18 @@
 //! and says `unknown`; one without the other, or either written otherwise,
 //! stops the build.
 //!
+//! One more statement names what a build from a record holds the atomos
+//! that builds to (Q-328, roadmap M2.7), and is said by no program's
+//! `--version`: [`TOOLCHAIN`], the compiler a build is made with -- the Rust
+//! release and the compiler's own commit, as `rustc -vV` says them,
+//! `1.101.0 <forty hexadecimal digits>`, stated by `ci/release-flags.sh`
+//! where it asks the compiler for the release's build. A stable release
+//! only (CONTRIBUTING §2): never a beta, a nightly or a compiler that does
+//! not know its commit. It may be stated or not, as the commit may; what is
+//! stated is held to its form. It changes only with the compiler, which
+//! builds every program anew whatever is stated: an edit to the working
+//! tree still builds none (decision 0068).
+//!
 //! ## What the check is for
 //!
 //! The statement's truth is the tooling's to vouch for: it computes the
@@ -46,6 +58,18 @@ pub const STATED_COMMIT: &str = "ATOMOS_VERSION_COMMIT";
 /// What `atomos-version` is compiled with: the commit's day, or nothing.
 pub const STATED_DAY: &str = "ATOMOS_VERSION_DAY";
 
+/// The variable that states the compiler a build is made with: its release
+/// and its commit.
+pub const TOOLCHAIN: &str = "ATOMOS_TOOLCHAIN";
+
+/// What `atomos-version` is compiled with: the compiler's release, or
+/// nothing.
+pub const STATED_TOOLCHAIN_RELEASE: &str = "ATOMOS_VERSION_TOOLCHAIN_RELEASE";
+
+/// What `atomos-version` is compiled with: the compiler's commit, or
+/// nothing.
+pub const STATED_TOOLCHAIN_COMMIT: &str = "ATOMOS_VERSION_TOOLCHAIN_COMMIT";
+
 /// The marker after a commit whose tree was not shown to be it.
 const DIRTY: &str = "-dirty";
 
@@ -67,6 +91,12 @@ pub enum Error {
     /// No date.
     #[error("{0:?} is no date: YYYY-MM-DD, four digits, a hyphen, two, a hyphen, two")]
     Date(String),
+    /// No toolchain.
+    #[error(
+        "{0:?} is no toolchain: a stable Rust release, `1.101.0`, a space, and the compiler's \
+         commit, forty hexadecimal digits in lower case, as `rustc -vV` says them"
+    )]
+    Toolchain(String),
 }
 
 /// A commit as a build states it: its name, and whether the tree built was
@@ -96,8 +126,7 @@ impl std::str::FromStr for Commit {
         let (name, dirty) = written
             .strip_suffix(DIRTY)
             .map_or((written, false), |name| (name, true));
-        let lower = |byte: &u8| byte.is_ascii_digit() || (b'a'..=b'f').contains(byte);
-        if name.len() != DIGITS || !name.as_bytes().iter().all(lower) {
+        if !hexadecimal(name) {
             return Err(Error::Commit(written.to_owned()));
         }
         Ok(Self {
@@ -112,6 +141,67 @@ impl std::fmt::Display for Commit {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let marker = if self.dirty { DIRTY } else { "" };
         write!(formatter, "{}{marker}", self.name)
+    }
+}
+
+/// Whether `name` is forty hexadecimal digits in lower case: SHA-1's, a
+/// Git object's name.
+fn hexadecimal(name: &str) -> bool {
+    let lower = |byte: &u8| byte.is_ascii_digit() || (b'a'..=b'f').contains(byte);
+    name.len() == DIGITS && name.as_bytes().iter().all(lower)
+}
+
+/// The compiler a build is made with, as a build states it: a stable Rust
+/// release and the compiler's own commit.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Toolchain {
+    /// The release, `1.101.0`: three numbers between dots.
+    release: String,
+    /// The compiler's commit in the Rust project's repository.
+    commit: String,
+}
+
+impl Toolchain {
+    /// The release, `1.101.0`.
+    #[must_use]
+    pub fn release(&self) -> &str {
+        &self.release
+    }
+
+    /// The compiler's commit, forty hexadecimal digits.
+    #[must_use]
+    pub fn commit(&self) -> &str {
+        &self.commit
+    }
+}
+
+impl std::str::FromStr for Toolchain {
+    type Err = Error;
+
+    /// A stable release -- three numbers of ASCII digits between dots, none
+    /// empty -- a space, and forty hexadecimal digits in lower case.
+    fn from_str(written: &str) -> Result<Self, Error> {
+        let refused = || Error::Toolchain(written.to_owned());
+        let (release, commit) = written.split_once(' ').ok_or_else(refused)?;
+        let numbers: Vec<&str> = release.split('.').collect();
+        let stable = numbers.len() == 3
+            && numbers.iter().all(|number| {
+                !number.is_empty() && number.bytes().all(|byte| byte.is_ascii_digit())
+            });
+        if !stable || !hexadecimal(commit) {
+            return Err(refused());
+        }
+        Ok(Self {
+            release: release.to_owned(),
+            commit: commit.to_owned(),
+        })
+    }
+}
+
+impl std::fmt::Display for Toolchain {
+    /// `<release> <commit>`, as it is stated.
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(formatter, "{} {}", self.release, self.commit)
     }
 }
 
@@ -193,21 +283,6 @@ impl BuiltFrom {
             Self::Unknown => None,
         }
     }
-
-    /// What the build script of `atomos-version` says to Cargo, a line each:
-    /// the variables it compiles the crate with -- [`STATED`], `version`
-    /// and the revision in brackets, never empty; [`STATED_COMMIT`] and
-    /// [`STATED_DAY`], empty where nothing is stated.
-    #[must_use]
-    pub fn directives(&self, version: &str) -> [String; 3] {
-        let commit = self.commit().map_or_default(Commit::to_string);
-        let day = self.date().map_or_default(Date::to_string);
-        [
-            format!("cargo:rustc-env={STATED}={version} ({self})"),
-            format!("cargo:rustc-env={STATED_COMMIT}={commit}"),
-            format!("cargo:rustc-env={STATED_DAY}={day}"),
-        ]
-    }
 }
 
 impl std::fmt::Display for BuiltFrom {
@@ -220,24 +295,76 @@ impl std::fmt::Display for BuiltFrom {
     }
 }
 
-/// What `commit` and `date` -- the values of [`COMMIT`] and [`DATE`], where
-/// each is set -- state: a revision, both set; nothing known, neither.
+/// What the tooling stated: the value of each variable that is set --
+/// [`COMMIT`], [`DATE`] and [`TOOLCHAIN`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Statement<'a> {
+    /// [`COMMIT`]'s value.
+    pub commit: Option<&'a str>,
+    /// [`DATE`]'s value.
+    pub date: Option<&'a str>,
+    /// [`TOOLCHAIN`]'s value.
+    pub toolchain: Option<&'a str>,
+}
+
+/// What a build is stated to be made from and with.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Stated {
+    /// The revision, or nothing known.
+    pub built_from: BuiltFrom,
+    /// The compiler, where it is stated.
+    pub toolchain: Option<Toolchain>,
+}
+
+impl Stated {
+    /// What the build script of `atomos-version` says to Cargo, a line each:
+    /// the variables it compiles the crate with -- [`STATED`], `version`
+    /// and the revision in brackets, never empty; [`STATED_COMMIT`],
+    /// [`STATED_DAY`], [`STATED_TOOLCHAIN_RELEASE`] and
+    /// [`STATED_TOOLCHAIN_COMMIT`], each empty where nothing is stated.
+    #[must_use]
+    pub fn directives(&self, version: &str) -> [String; 5] {
+        let built_from = &self.built_from;
+        let commit = built_from.commit().map_or_default(Commit::to_string);
+        let day = built_from.date().map_or_default(Date::to_string);
+        let (release, compiler) = self
+            .toolchain
+            .as_ref()
+            .map_or_default(|toolchain| (toolchain.release.clone(), toolchain.commit.clone()));
+        [
+            format!("cargo:rustc-env={STATED}={version} ({built_from})"),
+            format!("cargo:rustc-env={STATED_COMMIT}={commit}"),
+            format!("cargo:rustc-env={STATED_DAY}={day}"),
+            format!("cargo:rustc-env={STATED_TOOLCHAIN_RELEASE}={release}"),
+            format!("cargo:rustc-env={STATED_TOOLCHAIN_COMMIT}={compiler}"),
+        ]
+    }
+}
+
+/// What `statement` states: a revision, its commit and its date both set;
+/// nothing known, neither -- and the toolchain where it is stated.
 ///
 /// # Errors
 ///
-/// [`Error::Half`] for one without the other, [`Error::Commit`] or
-/// [`Error::Date`] for either written otherwise than its [`FromStr`] reads.
+/// [`Error::Half`] for a commit without its date or the other way round;
+/// [`Error::Commit`], [`Error::Date`] or [`Error::Toolchain`] for one
+/// written otherwise than its [`FromStr`] reads.
 ///
 /// [`FromStr`]: std::str::FromStr
-pub fn stated(commit: Option<&str>, date: Option<&str>) -> Result<BuiltFrom, Error> {
-    match (commit, date) {
-        (Some(commit), Some(date)) => Ok(BuiltFrom::Revision(Revision {
+pub fn stated(statement: Statement<'_>) -> Result<Stated, Error> {
+    let built_from = match (statement.commit, statement.date) {
+        (Some(commit), Some(date)) => BuiltFrom::Revision(Revision {
             commit: commit.parse()?,
             date: date.parse()?,
-        })),
-        (None, None) => Ok(BuiltFrom::Unknown),
-        _ => Err(Error::Half),
-    }
+        }),
+        (None, None) => BuiltFrom::Unknown,
+        _ => return Err(Error::Half),
+    };
+    let toolchain = statement.toolchain.map(str::parse).transpose()?;
+    Ok(Stated {
+        built_from,
+        toolchain,
+    })
 }
 
 #[cfg(test)]

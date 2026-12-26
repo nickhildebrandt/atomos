@@ -771,13 +771,76 @@ fn a_version_asked_in_a_year_before_any_moment_is_refused_in_the_build_s_own_wor
     );
 }
 
+/// Verifies: REQ-BUILD-717. Technique: error guessing -- the value of a
+/// variable a file fills, the form a key takes in a CI log, looked for in
+/// every line `validate --verbose` says: every line logged at debug level
+/// among them. Oracle: decision 0282 T5 as the coordinator amended it on
+/// 2026-12-26 -- `validate` names each variable and where its value came
+/// from, never its value. The one line that holds the value is the
+/// description it was put into, which is the configuration said: the
+/// breaker in the test itself, which shows the search finds the value
+/// where a line holds it.
+fn a_value_read_from_a_file_is_in_no_line_validate_says_of_its_variable() {
+    const VALUE: &str = "zqx-a-value-no-log-holds-7f3a";
+    let temporary =
+        atomos_testkit::shallow::directory("file-value").expect("a directory of the test's own");
+    let at = temporary.path();
+    std::fs::write(at.join("KEY"), VALUE).expect("the variable's file");
+    one_using(
+        at,
+        "gw",
+        "variables:\n  - name: key\n    file: KEY\ndescription: ${key}\n",
+    );
+    let out = atomos()
+        .args(["--verbose", "validate", "gw.atomos.yaml"])
+        .current_dir(at)
+        .output()
+        .expect("it runs");
+    let said = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(out.status.success(), "{said}");
+    let words = |line: &str| {
+        line.trim_matches(['\u{2502}', ' '])
+            .split_whitespace()
+            .map(str::to_owned)
+            .collect::<Vec<_>>()
+    };
+    // At debug level: the engine's logged lines are among what it says.
+    assert!(
+        said.lines()
+            .any(|line| words(line).get(1).map(String::as_str) == Some("debug")),
+        "{said}"
+    );
+    // The variable named, and where its value came from: that whole.
+    let row = said
+        .lines()
+        .find(|line| {
+            line.trim_start_matches(['\u{2502}', ' '])
+                .starts_with("key ")
+        })
+        .unwrap_or_else(|| panic!("the variable is not said:\n{said}"));
+    assert_eq!(words(row), ["key", "read", "from", "the", "file", "KEY"]);
+    // The value: in the description alone.
+    let holding: Vec<Vec<String>> = said
+        .lines()
+        .filter(|line| line.contains(VALUE))
+        .map(words)
+        .collect();
+    assert_eq!(holding, [["Description", VALUE]], "{said}");
+}
+
 fn a_configuration_named_without_a_directory_runs_its_commands_where_it_is() {
     // `atomos validate gw.yaml`, as the pages show it: the configuration's
     // directory was the empty path, and a command asked to run there did not
     // run at all.
     // A shallow directory, not CARGO_TARGET_TMPDIR, which lies
     // deep in the checkout (§5d rule 31): the summary's frame cuts a value at
-    // its width, and what `pwd` says has to be read whole.
+    // its width, and what `pwd` says has to be read whole -- from the
+    // description it is put into, as no line says a variable's value
+    // (REQ-BUILD-717).
     let temporary =
         atomos_testkit::shallow::directory("bare-name").expect("a directory of the test's own");
     let at = temporary.path();
@@ -800,16 +863,25 @@ fn a_configuration_named_without_a_directory_runs_its_commands_where_it_is() {
     assert!(out.status.success(), "{said}");
     // And there, not somewhere that merely exists: what `pwd` said is the
     // configuration's directory.
-    let line = said
-        .lines()
-        .find(|line| {
-            line.trim_start_matches(['\u{2502}', ' '])
-                .starts_with("here ")
-        })
-        .unwrap_or_else(|| panic!("the variable is not said:\n{said}"));
+    let said_of = |name: &str| {
+        said.lines()
+            .find(|line| line.trim_start_matches(['\u{2502}', ' ']).starts_with(name))
+            .unwrap_or_else(|| panic!("{name} is not said:\n{said}"))
+    };
+    let line = said_of("Description ");
     assert!(
         line.contains(&here.display().to_string()),
         "it ran elsewhere: {line}"
+    );
+    // The variable's row says its name and where its value came from, and
+    // that whole: no value beside them.
+    let row = said_of("here ");
+    assert_eq!(
+        row.trim_matches(['\u{2502}', ' '])
+            .split_whitespace()
+            .collect::<Vec<_>>(),
+        ["here", "printed", "by", "/usr/bin/pwd"],
+        "{row}"
     );
 }
 
@@ -1570,6 +1642,10 @@ const TESTS: &[Test] = &[
     Test {
         name: "a_version_asked_in_a_year_before_any_moment_is_refused_in_the_build_s_own_words",
         body: a_version_asked_in_a_year_before_any_moment_is_refused_in_the_build_s_own_words,
+    },
+    Test {
+        name: "a_value_read_from_a_file_is_in_no_line_validate_says_of_its_variable",
+        body: a_value_read_from_a_file_is_in_no_line_validate_says_of_its_variable,
     },
     Test {
         name: "a_configuration_named_without_a_directory_runs_its_commands_where_it_is",

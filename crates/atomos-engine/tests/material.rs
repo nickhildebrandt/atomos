@@ -309,7 +309,7 @@ fn what_a_build_is_handed_prints_its_programs_by_size_and_no_key() {
         vault: Some("web-password: sealed"),
         variables: &[],
         file: "gw.atomos.yaml",
-        commit: None,
+        builder: &atomos_engine::manifest::Builder::default(),
         version: None,
         progress: &atomos_engine::progress::Silent,
         signer: &signer,
