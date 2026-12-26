@@ -181,6 +181,10 @@ pub(crate) struct Told {
     pub(crate) tokens: Vec<String>,
     /// Each clipboard selection the data devices were told of, in order.
     pub(crate) selections: Vec<Option<wayland_client::protocol::wl_data_offer::WlDataOffer>>,
+    /// Each clipboard selection the data-control devices were told of.
+    pub(crate) controlled: Vec<
+        Option<atomos_wayland_protocols::ext_data_control::client::ext_data_control_offer_v1::ExtDataControlOfferV1>,
+    >,
     /// Each primary selection the primary selection devices were told of.
     pub(crate) primary_selections: Vec<
         Option<atomos_wayland_protocols::primary_selection::client::zwp_primary_selection_offer_v1::ZwpPrimarySelectionOfferV1>,

@@ -16,6 +16,8 @@ use std::os::fd::AsFd as _;
 use std::sync::{Arc, Mutex, Weak};
 
 use atomos_wayland_protocols::WireString;
+use atomos_wayland_protocols::ext_data_control::server::ext_data_control_device_v1::ExtDataControlDeviceV1;
+use atomos_wayland_protocols::ext_data_control::server::ext_data_control_offer_v1::ExtDataControlOfferV1;
 use atomos_wayland_protocols::primary_selection::server::zwp_primary_selection_device_manager_v1::{
     self, ZwpPrimarySelectionDeviceManagerV1,
 };
@@ -31,9 +33,12 @@ use atomos_wayland_protocols::primary_selection::server::zwp_primary_selection_s
 use wayland_server::backend::{ClientId, GlobalId};
 use wayland_server::{Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource};
 
+use crate::data_control::Held;
 use crate::locking::locked;
 use crate::seat::{Inner, SeatData};
-use crate::selection::{self, Offered, Protocol, Selection, SelectionHandler, Selections};
+use crate::selection::{
+    self, Judged, Offered, Protocol, Selection, SelectionHandler, Selections, Source,
+};
 use crate::serial::Serial;
 
 /// The version of `zwp_primary_selection_device_manager_v1` served: 1, the
@@ -87,7 +92,7 @@ impl PrimarySourceData {
 /// How an offer is made: the compositor's state type's.
 type Introduce = fn(
     &ZwpPrimarySelectionDeviceV1,
-    &ZwpPrimarySelectionSourceV1,
+    &Source<ZwpPrimarySelectionSourceV1>,
 ) -> Option<ZwpPrimarySelectionOfferV1>;
 
 /// What a `zwp_primary_selection_device_v1` carries: the shared state of
@@ -98,11 +103,12 @@ pub struct PrimaryDeviceData {
     introduce: Introduce,
 }
 
-/// What a `zwp_primary_selection_offer_v1` carries: the source it offers,
-/// and the seat whose selection it is of.
+/// What a `zwp_primary_selection_offer_v1` carries: the source it offers
+/// -- a client's, or the clipboard history's -- and the seat whose
+/// selection it is of.
 #[derive(Debug)]
 pub struct PrimaryOfferData {
-    source: ZwpPrimarySelectionSourceV1,
+    source: Source<ZwpPrimarySelectionSourceV1>,
     seat: Weak<Mutex<Inner>>,
 }
 
@@ -119,7 +125,7 @@ impl Protocol for Primary {
 
     fn introduce(
         device: &ZwpPrimarySelectionDeviceV1,
-        source: &ZwpPrimarySelectionSourceV1,
+        source: &Source<ZwpPrimarySelectionSourceV1>,
     ) -> Option<ZwpPrimarySelectionOfferV1> {
         let data = device.data::<PrimaryDeviceData>()?;
         (data.introduce)(device, source)
@@ -127,6 +133,14 @@ impl Protocol for Primary {
 
     fn selection(device: &ZwpPrimarySelectionDeviceV1, offer: Option<&ZwpPrimarySelectionOfferV1>) {
         device.selection(offer);
+    }
+
+    fn control_selection(device: &ExtDataControlDeviceV1, offer: Option<&ExtDataControlOfferV1>) {
+        device.primary_selection(offer);
+    }
+
+    fn held(source: &Source<ZwpPrimarySelectionSourceV1>) -> Held {
+        Held::Primary(source.clone())
     }
 
     fn cancelled(source: &ZwpPrimarySelectionSourceV1) {
@@ -137,6 +151,12 @@ impl Protocol for Primary {
     /// longer valid, in its one version.
     fn refused(source: &ZwpPrimarySelectionSourceV1) {
         source.cancelled();
+    }
+
+    fn mime_types(source: &ZwpPrimarySelectionSourceV1) -> Vec<WireString> {
+        source
+            .data::<PrimarySourceData>()
+            .map_or_default(PrimarySourceData::mime_types)
     }
 
     fn offers(source: &ZwpPrimarySelectionSourceV1, mime_type: &str) -> bool {
@@ -161,7 +181,7 @@ impl Protocol for Primary {
 /// An offer of `source` made on `device`, its mime types told after it.
 fn introduce<D>(
     device: &ZwpPrimarySelectionDeviceV1,
-    source: &ZwpPrimarySelectionSourceV1,
+    source: &Source<ZwpPrimarySelectionSourceV1>,
 ) -> Option<ZwpPrimarySelectionOfferV1>
 where
     D: Dispatch<ZwpPrimarySelectionOfferV1, PrimaryOfferData> + 'static,
@@ -169,7 +189,7 @@ where
     let client = device.client()?;
     let handle = DisplayHandle::from(device.handle().upgrade()?);
     let seat = Arc::downgrade(device.data::<PrimaryDeviceData>()?.shared.inner());
-    let mime_types = source.data::<PrimarySourceData>()?.mime_types();
+    let mime_types = selection::mime_types::<Primary>(source);
     let offer = client
         .create_resource::<ZwpPrimarySelectionOfferV1, PrimaryOfferData, D>(
             &handle,
@@ -255,7 +275,7 @@ where
     fn request(
         _state: &mut D,
         client: &Client,
-        _source: &ZwpPrimarySelectionSourceV1,
+        source: &ZwpPrimarySelectionSourceV1,
         request: zwp_primary_selection_source_v1::Request,
         data: &PrimarySourceData,
         handle: &DisplayHandle,
@@ -263,7 +283,15 @@ where
     ) {
         match request {
             zwp_primary_selection_source_v1::Request::Offer { mime_type } => {
-                let _kept = locked(&data.inner).offer(client, handle, mime_type);
+                let marks = mime_type.as_str() == selection::SECRET_MARK;
+                let seat = {
+                    let mut held = locked(&data.inner);
+                    let _kept = held.offer(client, handle, mime_type);
+                    held.seat.clone()
+                };
+                if marks {
+                    selection::mark_offered::<Primary>(seat.as_ref(), source);
+                }
             }
             // What the source said goes with it.
             zwp_primary_selection_source_v1::Request::Destroy => {}
@@ -278,7 +306,9 @@ where
     ) {
         let seat = locked(&data.inner).seat.clone();
         if let Some(seat) = seat.as_ref().and_then(Weak::upgrade) {
-            locked(&seat).selections.source_gone::<Primary>(source);
+            locked(&seat)
+                .selections
+                .source_gone::<Primary>(&Source::Own(source.clone()));
         }
     }
 }
@@ -303,7 +333,10 @@ where
         };
         let seat = &data.shared;
         let serial = Serial::from(serial);
-        let granted = state.grants_selection(&client.id(), serial);
+        let judged = Judged {
+            granted: state.grants_selection(&client.id(), serial),
+            from_sensitive_field: state.copies_from_sensitive_field(&client.id()),
+        };
         if let Some(data) = source
             .as_ref()
             .and_then(|source| source.data::<PrimarySourceData>())
@@ -315,7 +348,7 @@ where
             &client.id(),
             source,
             (serial, latest),
-            granted,
+            judged,
         );
     }
 

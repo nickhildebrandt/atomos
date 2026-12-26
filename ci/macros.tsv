@@ -46,6 +46,7 @@ crates/atomos-output/src/lib.rs	1	repetition: say! forwards format!'s arguments,
 crates/atomos-syscall/src/drm/mod.rs	1	repetition: the test that holds each ioctl structure's fields to the kernel's header lists every field's name, offset and size, offset_of! taking a field by name alone
 crates/atomos-wayland/src/activation.rs	1	generated: the dispatch delegations of wayland-server's delegate_dispatch! for xdg-activation's interfaces
 crates/atomos-wayland/src/compositor/mod.rs	1	generated: the dispatch delegations of wayland-server's delegate_dispatch! for the compositor's interfaces, on the state type a compositor names
+crates/atomos-wayland/src/data_control.rs	1	generated: the dispatch delegations of wayland-server's delegate_dispatch! for data-control's interfaces
 crates/atomos-wayland/src/data_device.rs	1	generated: the dispatch delegations of wayland-server's delegate_dispatch! for the data device's interfaces
 crates/atomos-wayland/src/fractional_scale.rs	1	generated: the dispatch delegations of wayland-server's delegate_dispatch! for fractional-scale's interfaces
 crates/atomos-wayland/src/input_method.rs	1	generated: the dispatch delegations of wayland-server's delegate_dispatch! for input-method-v2's interfaces

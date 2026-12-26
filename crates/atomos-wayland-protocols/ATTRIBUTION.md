@@ -76,6 +76,8 @@ one `protocols/pins.yaml` names, and an update whose XML changes a
   2014, 2015 Collabora, Ltd.
 - `protocols/primary-selection-unstable-v1.xml`, from wayland-protocols:
   Copyright © 2015, 2016 Red Hat.
+- `protocols/ext-data-control-v1.xml`, from wayland-protocols: Copyright
+  © 2018 Simon Ser, © 2019 Ivan Molodetskikh, © 2024 Neal Gompa.
 
 The input method's two protocols come from wlroots, whose `protocol/`
 directory carries them and no release of wayland or wayland-protocols
@@ -83,8 +85,8 @@ does (decision 0222): each file byte for byte the one in the wlroots
 release `protocols/pins.yaml` names, its tarball signed by a key
 `protocols/keys/wlroots.pgp` holds.
 
-All but text-input-v3 under the same permission, word for word from
-wayland.xml:
+All but text-input-v3 and ext-data-control-v1 under the same permission,
+word for word from wayland.xml:
 
     Permission is hereby granted, free of charge, to any person
     obtaining a copy of this software and associated documentation files
@@ -107,7 +109,8 @@ wayland.xml:
     CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
     SOFTWARE.
 
-text-input-v3 under its own, word for word from its XML:
+text-input-v3 and ext-data-control-v1 under their own, the same in both,
+word for word from their XML:
 
     Permission to use, copy, modify, distribute, and sell this
     software and its documentation for any purpose is hereby granted

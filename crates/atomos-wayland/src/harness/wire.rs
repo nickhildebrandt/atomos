@@ -76,6 +76,7 @@ pub fn globals() -> Vec<&'static Interface> {
         atomos_wayland_protocols::viewporter::server::wp_viewporter::WpViewporter::interface(),
         atomos_wayland_protocols::fractional_scale::server::wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1::interface(),
         atomos_wayland_protocols::primary_selection::server::zwp_primary_selection_device_manager_v1::ZwpPrimarySelectionDeviceManagerV1::interface(),
+        atomos_wayland_protocols::ext_data_control::server::ext_data_control_manager_v1::ExtDataControlManagerV1::interface(),
     ]
 }
 
@@ -646,6 +647,7 @@ mod tests {
 
     use super::{ACT_BASE, Driver, Ending, Held, frame, new_ids};
     use crate::access::Access;
+    use crate::selection::SelectionHandler;
 
     /// An event's arguments found by their types: a string's and an
     /// array's padded bytes passed over, a descriptor taking none, and the
@@ -777,7 +779,8 @@ mod tests {
     /// The seeds of `drive_selections` reach what each is named for: an
     /// offer held and received from, a primary selection offered again once
     /// the focus came back, a drag dropped and finished -- a finish before
-    /// its drop would end the client -- and one left and cancelled.
+    /// its drop would end the client --, one left and cancelled, and a copy
+    /// made while the field was sensitive set again once it was plain.
     #[test]
     fn the_selection_seeds_reach_their_states() {
         let seed = |name: &str| {
@@ -838,6 +841,75 @@ mod tests {
         assert_eq!(held(&driver, "wl_data_offer"), 2);
         assert_eq!(driver.run(cancel), Ending::Served);
         assert!(!driver.harness().seat.is_dragging());
+        let marked = seed("a-copy-from-a-sensitive-field-set-again-from-a-plain-one.bin");
+        let again = marked.len() - 5;
+        let (copied, set_again) = marked.split_at(again);
+        let mut driver = selections();
+        assert_eq!(driver.run(copied), Ending::Served);
+        // The copy was asked for from a sensitive field, as the selection
+        // core asks the compositor.
+        assert!(SelectionHandler::copies_from_sensitive_field(
+            driver.harness(),
+            &driver.client.id()
+        ));
+        // Offered to the client with the focus, marked or not.
+        assert_eq!(held(&driver, "wl_data_offer"), 1);
+        assert_eq!(driver.run(set_again), Ending::Served);
+        assert!(!SelectionHandler::copies_from_sensitive_field(
+            driver.harness(),
+            &driver.client.id()
+        ));
+        assert_eq!(held(&driver, "wl_data_offer"), 2);
+    }
+
+    /// The seeds of `drive_data_control` reach what each is named for: the
+    /// history's own source set as the primary selection without the
+    /// focus, told back to its device, received from through that offer
+    /// and let go; and its source set as the clipboard and received from
+    /// the same way -- its own window, with the focus, offered nothing, as
+    /// decision 0303 has the history's role read through data-control
+    /// alone.
+    #[test]
+    fn the_data_control_seeds_reach_their_states() {
+        let seed = |name: &str| {
+            std::fs::read(format!(
+                "{}/../../fuzz/corpus/drive_data_control/{name}",
+                env!("CARGO_MANIFEST_DIR")
+            ))
+            .expect("the seed")
+        };
+        let history = || {
+            Driver::new(
+                Access::Shell(atomos_wayland_protocols::role::ShellRole::ClipboardHistory),
+                &[
+                    "wl_compositor",
+                    "wl_seat",
+                    "wl_data_device_manager",
+                    "zwp_primary_selection_device_manager_v1",
+                    "ext_data_control_manager_v1",
+                ],
+            )
+            .expect("the harness")
+        };
+        let held = |driver: &Driver, interface: &str| {
+            driver
+                .objects
+                .iter()
+                .filter(|held| held.interface.name == interface)
+                .count()
+        };
+        let told = seed("the-history-sets-the-primary-selection-and-reads-it.bin");
+        let (received, let_go) = told.split_at(told.len() - 2);
+        let mut driver = history();
+        assert_eq!(driver.run(received), Ending::Served);
+        assert_eq!(held(&driver, "ext_data_control_offer_v1"), 1);
+        assert_eq!(driver.run(let_go), Ending::Served);
+        assert_eq!(held(&driver, "ext_data_control_offer_v1"), 0);
+        let set = seed("the-history-sets-the-clipboard.bin");
+        let mut driver = history();
+        assert_eq!(driver.run(&set), Ending::Served);
+        assert_eq!(held(&driver, "ext_data_control_offer_v1"), 1);
+        assert_eq!(held(&driver, "wl_data_offer"), 0);
     }
 
     /// The seeds of `drive_viewporter`, `drive_presentation` and
