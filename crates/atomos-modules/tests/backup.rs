@@ -676,7 +676,7 @@ fn a_second_pool_lists_its_own_datasets_and_none_of_the_first_s() {
 #[test]
 fn a_tree_that_refuses_a_program_a_setting_or_the_keyring_s_table_says_which() {
     use atomos_modulekit::build::Build;
-    use atomos_modulekit::module::Module as _;
+    use atomos_modulekit::module::Legacy as _;
     use atomos_modulekit::sources::Sources;
 
     // A directory where the module writes a file: what it was writing is

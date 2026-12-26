@@ -565,7 +565,7 @@ mod tests {
     };
     use atomos_modulekit::build::Build;
     use atomos_modulekit::material::Generated;
-    use atomos_modulekit::module::Module as _;
+    use atomos_modulekit::module::Legacy as _;
     use atomos_modulekit::rootfs::{Content, Rootfs};
     use atomos_modulekit::sandbox::Refusing;
     use atomos_modulekit::sources::Sources;

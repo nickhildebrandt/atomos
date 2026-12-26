@@ -47,14 +47,13 @@
 use std::collections::BTreeSet;
 
 use atomos_accounts::{Database, group, passwd};
+use atomos_composition::resource::{Class, Identifier};
+use atomos_composition::{Name, NormalPath, Resource};
 use atomos_config::accounts::{Own, PEOPLE, SERVICES, derived, first_free};
 use atomos_config::expectations::authorised_keys;
-use atomos_config::schema::Config;
-use atomos_modulekit::build::Build;
-use atomos_modulekit::material::Generated;
+use atomos_modulekit::declare::{Base, Declarations, Framing};
 use atomos_modulekit::module::{Error, Module, ModuleId};
 use atomos_modulekit::rootfs::{Content, Entry, Owner, Rootfs};
-use atomos_modulekit::step::Step;
 
 /// The name the configuration and the build log use.
 pub const ID: ModuleId = ModuleId::new("account");
@@ -129,6 +128,76 @@ pub enum Home {
     At(String),
     /// None at all.
     None,
+}
+
+/// A system account declared by [`system_account`]: what a unit, a file's
+/// owner or a membership names it by. Its field is private, so only
+/// [`system_account`] makes one, and holding one proves the account was
+/// declared (the primitivesplan review's finding B3).
+///
+/// What it names is read through it ...
+///
+/// ```
+/// # fn named(account: &atomos_modules::account::AccountRef) -> &atomos_composition::Name {
+/// account.name()
+/// # }
+/// ```
+///
+/// ... but no code outside its module makes one:
+///
+/// ```compile_fail
+/// # fn forged(name: atomos_composition::Name) -> atomos_modules::account::AccountRef {
+/// atomos_modules::account::AccountRef { name }
+/// # }
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AccountRef {
+    /// Its name.
+    name: Name,
+}
+
+impl AccountRef {
+    /// Its name.
+    #[must_use]
+    pub fn name(&self) -> &Name {
+        &self.name
+    }
+}
+
+/// Declare the system account `name` for a service of the module whose
+/// declarations `out` gathers: no login (`/usr/sbin/nologin`), no home, its
+/// identifiers given by the accounts' owner, through this module's frame
+/// as its instance `name`.
+///
+/// # Errors
+///
+/// [`Error::Unsupported`] where the vocabulary refuses this module's own
+/// shell, which it takes as it is written.
+pub fn system_account(out: &mut Declarations<'_>, name: Name) -> Result<AccountRef, Error> {
+    let shell = NormalPath::read(NOLOGIN).map_err(Error::vocabulary(ID, "the shell"))?;
+    out.within(&FRAMING, Some(name.clone()), |out| {
+        out.declare(Resource::Account(atomos_composition::resource::Account {
+            name: name.clone(),
+            class: Class::System,
+            uid: Identifier::Allocated,
+            groups: BTreeSet::new(),
+            shell,
+            home: None,
+        }));
+        Ok(AccountRef { name })
+    })
+}
+
+/// What frames this module's declarations for its callers: no other code
+/// names it ([`Framing`]).
+static FRAMING: Framing = Framing::new(ID);
+
+/// This module as a base module, for a registry ([`Base`]): what lets
+/// its constructor frame what it declares. It hands out no framing --
+/// a registry holds it, and only this module's code frames by it.
+#[must_use]
+pub fn base() -> Base {
+    Base::new(&FRAMING)
 }
 
 /// An account to create.
@@ -694,21 +763,6 @@ impl Module for AccountModule {
         // account's own derived claims, which are what say the account exists
         // on the running machine.
         &["etc/passwd", "etc/group", "etc/shadow", "etc/gshadow"]
-    }
-
-    fn steps(&self, _: &Config, _: &Generated) -> Result<Vec<Step>, Error> {
-        Ok(Vec::new())
-    }
-
-    fn run(&self, step: &Step, _: &mut Build<'_>) -> Result<(), Error> {
-        Err(Error::Unsupported {
-            module: ID,
-            problem: format!(
-                "a step arrived -- {:?} -- and this module contributes none. Accounts are asked \
-                 for through `account::install`, by the module that knows why there is one",
-                step.summary
-            ),
-        })
     }
 }
 

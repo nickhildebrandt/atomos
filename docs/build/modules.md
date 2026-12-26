@@ -4,7 +4,64 @@ A module is a piece of the standard library: the thing that installs packages,
 the thing that writes a systemd unit, the thing that places a file. The
 configuration names areas; modules turn those areas into work.
 
-## Two questions, asked at different times
+## A module declares resources
+
+A module states the state a machine is to have as **typed resources** of one
+closed set -- a file, a unit, an account, a kernel parameter
+([decision 0275](../decisions/0275-resources-every-change-a-typed-declaration.md))
+-- from which the engine is to derive the steps, what each reads and writes,
+and their order. `Module::declare` is that statement
+(`atomos_modulekit::declare`, roadmap M3.137); the engine's executor that
+asks it and realises what it gets is roadmap M15.79's, and until it lands no
+module of the standard library declares (the modules' `tests/legacy.rs`
+holds that every one composes to the empty catalogue):
+
+- **One input.** A module sees the configuration only through its input:
+  its own block (`Input::block`). Which block is whose is said once, beside
+  the schema (`atomos_config::block`): one type a block, naming its key and
+  its module, and sealed, so no module writes a block of its own over
+  another's key -- the compiler refuses it -- and the input refuses a block
+  whose module is another's. Where parts do not depend on each other, a
+  person combines them freely (D-20261223-0652-5). It sees too the
+  modules it needs on its machine, why it is there
+  (selected, or needed by another), and the facts the engine holds before it
+  plans: the generated material's public halves (decision 0013), the
+  project's file digests, the lock's download pins and the resolution's
+  identities. Every fact it reads is recorded; one the lock lacks is
+  refused as needing `atomos lock`, at the line that asks for it.
+- **Provenance by construction.** Every declaration carries the frames of
+  the module instances it passed through -- the outermost the composer's,
+  never one a module names for itself -- so that `validate` can say who
+  wants a resource, and why. A module uses another it needs through
+  `Declarations::module`, by its name, which the composer finds in the
+  registry it holds; a base module's constructor declares through the base
+  module's frame (`Declarations::within`), by a framing that only the base
+  module holds and the registry knows as its -- any other is refused, so
+  nothing is credited to a base module that its own code did not declare.
+- **One canonical result.** The same declarations and expectations give
+  the same bytes whatever order they were made in: equal declarations are
+  one resource with every chain that declared it, and equal expectations one
+  claim with every chain that stated it, in the order of their ids -- two
+  different claims under one id are refused, since an id names one claim.
+- **Handles prove a declaration.** The base modules' constructors --
+  `systemfile::system_file`, `account::system_account` -- return handles
+  (`FileRef`, `AccountRef`) that nothing else can make, so holding one
+  proves the thing was declared.
+- **Realisers are held to the footprint.** Each kind's realiser makes its
+  entries of the tree from the resource and what it reads through one view
+  (`atomos_composition::realise`), and the one entry every realisation is
+  asked through refuses one that read anything its resource's footprint
+  does not declare: a read outside the footprint is a read outside the key.
+  Every realiser lives in `atomos-composition`, the crate that does no input
+  or output, so the view is its one way to read (decision 0275, amended
+  2026-12-26).
+
+## Legacy steps, while the ratchet falls
+
+Until a module declares all its work, it may still answer the two older
+questions, asked at different times -- the two methods of one trait,
+`Legacy`, implemented whole: a module that plans steps does them, and one
+that plans none has neither.
 
 **Before anything is built**, the engine asks every module what the
 configuration asks of it, and gets [steps](plan.md) back. That is a pure
@@ -16,7 +73,14 @@ depend on the machine would cache against the wrong key.
 do that one thing. A step that is cached is a step whose module is never asked
 to run at all.
 
-Keeping the two apart is what makes a build predictable.
+Keeping the two apart is what makes a build predictable. These legacy steps
+are one action kind of the one plan, each with the footprint its module
+writes by hand and today's chained key. The modules that still plan them are
+the debts of `ci/legacy-modules.tsv`, each with the conversion that pays it
+and its last day; the list only shrinks (C-LISTS-2 refuses a row its base has
+not), and `crates/atomos-modules/tests/legacy.rs` holds it to the registry's
+modules that implement the trait. A module converted to `declare` leaves it,
+and the trait goes when it is empty (roadmap M3.218).
 
 ## Shared logic is one module
 

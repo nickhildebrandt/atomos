@@ -43,7 +43,7 @@ use atomos_config::schema::{Config, SshUser, at};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
-use atomos_modulekit::module::{Error, Module, ModuleId};
+use atomos_modulekit::module::{Error, Legacy, Module, ModuleId};
 use atomos_modulekit::step::Step;
 
 use crate::account::{self, Account};
@@ -87,6 +87,12 @@ impl Module for Users {
         &[account::ID]
     }
 
+    fn legacy(&self) -> Option<&dyn Legacy> {
+        Some(self)
+    }
+}
+
+impl Legacy for Users {
     fn steps(&self, config: &Config, generated: &Generated) -> Result<Vec<Step>, Error> {
         // Every account first, and then the keys, each a step of its own: a
         // key is what an operator changes most about an account, and on its

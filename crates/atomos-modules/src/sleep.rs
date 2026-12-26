@@ -25,7 +25,7 @@ use atomos_config::schema::{Config, at};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
-use atomos_modulekit::module::{Error, Module, ModuleId};
+use atomos_modulekit::module::{Error, Legacy, Module, ModuleId};
 use atomos_modulekit::step::Step;
 
 use crate::systemfile::{self, SystemFile};
@@ -68,6 +68,12 @@ impl Module for SleepModule {
         &[systemfile::ID]
     }
 
+    fn legacy(&self) -> Option<&dyn Legacy> {
+        Some(self)
+    }
+}
+
+impl Legacy for SleepModule {
     fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {
         if config.may_sleep() {
             return Ok(Vec::new());

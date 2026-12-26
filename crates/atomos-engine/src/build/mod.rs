@@ -2164,12 +2164,9 @@ mod tests {
         //! runs it.
 
         use atomos_config::schema::Config;
-        use atomos_modulekit::build::Build;
-        use atomos_modulekit::material::Generated;
-        use atomos_modulekit::module::{Error as Refused, Module, Runs};
+        use atomos_modulekit::module::{Module, Runs};
         use atomos_modulekit::registry::Registry;
         use atomos_modulekit::rootfs::Rootfs;
-        use atomos_modulekit::step::Step;
         use atomos_programs::POOLS;
 
         use crate::build::{Error, deliver, programs_laid};
@@ -2196,14 +2193,6 @@ mod tests {
 
             fn runs(&self, config: &Config, _: &atomos_programs::Program) -> bool {
                 config.is_persistent()
-            }
-
-            fn steps(&self, _: &Config, _: &Generated) -> Result<Vec<Step>, Refused> {
-                Ok(Vec::new())
-            }
-
-            fn run(&self, _: &Step, _: &mut Build<'_>) -> Result<(), Refused> {
-                Ok(())
             }
         }
 

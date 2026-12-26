@@ -67,7 +67,7 @@ use atomos_config::schema::time;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
-use atomos_modulekit::module::{Error, Module, ModuleId};
+use atomos_modulekit::module::{Error, Legacy, Module, ModuleId};
 use atomos_modulekit::step::Step;
 use atomos_program_manifest::{ClockAccess, Kind, ProgramManifest, Restart, Root, User};
 
@@ -143,6 +143,12 @@ impl Module for Journal {
         &[systemfile::ID]
     }
 
+    fn legacy(&self) -> Option<&dyn Legacy> {
+        Some(self)
+    }
+}
+
+impl Legacy for Journal {
     fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {
         let days = config.journal_keeps();
         let pool = config.journal_pool().map(|pool| pool.name.value.clone());

@@ -51,6 +51,7 @@ use std::fmt;
 use atomos_config::schema::Config;
 use atomos_graph::{Builder, Direction, Graph, Relation, Strength};
 
+use crate::declare::{Base, Framing};
 use crate::instances::{Instances, Presence};
 use crate::migration::check::{self, Finding};
 use crate::module::{Module, ModuleId, Runs};
@@ -152,6 +153,8 @@ pub struct Registry {
     levels: Vec<usize>,
     /// Every module a node, every declaration an edge.
     graph: Graph<ModuleId, Declaration>,
+    /// The base modules' framings ([`Registry::with_bases`]).
+    bases: Vec<&'static Framing>,
 }
 
 impl std::fmt::Debug for Registry {
@@ -241,6 +244,14 @@ pub enum Error {
     /// rule and the line that declares it.
     #[error("the modules' migrations do not hold together:\n{}", said(.0))]
     Migrations(Vec<Finding>),
+
+    /// A base module's framing names a module that is not registered.
+    #[error("a framing frames as {0}, which is not registered: it would frame nothing")]
+    Unbased(ModuleId),
+
+    /// Two framings frame as one base module.
+    #[error("two framings frame as {0}: a base module frames by its one")]
+    BasedTwice(ModuleId),
 }
 
 /// Each finding, or each unmet need, on a line of its own.
@@ -418,7 +429,38 @@ impl Registry {
             places,
             levels: levels.iter().map(Vec::len).collect(),
             graph,
+            bases: Vec::new(),
         })
+    }
+
+    /// The same registry, with `bases` the framings of its base modules:
+    /// what frames a declaration as a base module's ([`Framing`],
+    /// [`crate::declare::Declarations::within`]).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unbased`] for a framing of a module not registered, and
+    /// [`Error::BasedTwice`] for a second framing of one module.
+    pub fn with_bases(mut self, bases: impl IntoIterator<Item = Base>) -> Result<Self, Error> {
+        for base in bases {
+            let module = base.framing().module();
+            if !self.places.contains_key(&module) {
+                return Err(Error::Unbased(module));
+            }
+            if self.bases.iter().any(|framing| framing.module() == module) {
+                return Err(Error::BasedTwice(module));
+            }
+            self.bases.push(base.framing());
+        }
+        Ok(self)
+    }
+
+    /// Whether `framing` is a base module's registered framing: the very
+    /// one, never another of its module.
+    pub(crate) fn frames(&self, framing: &Framing) -> bool {
+        self.bases
+            .iter()
+            .any(|&registered| std::ptr::eq(registered, framing))
     }
 
     /// The module registered as `id`.

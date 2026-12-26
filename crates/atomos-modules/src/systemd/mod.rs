@@ -59,13 +59,9 @@ use std::fmt::Write as _;
 use atomos_config::accounts::{LEAVES_NOTHING, MACHINE_PIDS};
 use atomos_config::expectations::GENERATORS;
 use atomos_config::layers::Layer;
-use atomos_config::schema::Config;
-use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
-use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Module, ModuleId};
 use atomos_modulekit::rootfs::Rootfs;
-use atomos_modulekit::step::Step;
 // The vocabulary a unit is described in, the baseline and the compiler of
 // its walls: one manifest per program's (decision 0323). Callers name
 // them by the crate that owns them (§5d rule 11).
@@ -1134,7 +1130,8 @@ fn unknown_to_systemd(unit: &str) -> Option<String> {
 ///
 /// Contributes no steps of its own for the same reason `system-file` does not:
 /// the configuration reaches it through the modules that describe services,
-/// not directly.
+/// not directly. Modules that describe services reach it through
+/// [`install`].
 #[derive(Debug)]
 pub struct SystemdUnit;
 
@@ -1159,21 +1156,6 @@ impl Module for SystemdUnit {
     /// construction, and says the same whatever order the lines came in.
     fn replaceable(&self) -> &'static [&'static str] {
         &[PRESET_IN_THE_IMAGE]
-    }
-
-    fn steps(&self, _: &Config, _: &Generated) -> Result<Vec<Step>, Error> {
-        Ok(Vec::new())
-    }
-
-    fn run(&self, step: &Step, _: &mut Build<'_>) -> Result<(), Error> {
-        Err(Error::Unsupported {
-            module: ID,
-            problem: format!(
-                "a step arrived -- {:?} -- and this module contributes none. Modules that \
-                 describe services reach it through `systemd::install`",
-                step.summary
-            ),
-        })
     }
 }
 

@@ -180,7 +180,7 @@ use atomos_config::seat::SeatSession;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
-use atomos_modulekit::module::{Error, Module, ModuleId};
+use atomos_modulekit::module::{Error, Legacy, Module, ModuleId};
 use atomos_modulekit::step::Step;
 use atomos_program_manifest::{
     Capability, Device, Exception, Kind, Limits, Network, Output, PersonBus, PersonsOwn,
@@ -511,6 +511,12 @@ impl Module for Desktop {
         &[crate::memory::ID]
     }
 
+    fn legacy(&self) -> Option<&dyn Legacy> {
+        Some(self)
+    }
+}
+
+impl Legacy for Desktop {
     fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {
         let Some(desktop) = &config.desktop else {
             return Ok(Vec::new());
@@ -1971,7 +1977,7 @@ mod tests {
     mod scanning {
         use atomos_config::error::Location;
         use atomos_modulekit::build::Build;
-        use atomos_modulekit::module::Module;
+        use atomos_modulekit::module::Legacy;
         use atomos_modulekit::packages::{Chosen, Packages, Variant};
         use atomos_modulekit::rootfs::Rootfs;
         use atomos_modulekit::sandbox::{Grant, Refusal, Sandbox, Wanted};

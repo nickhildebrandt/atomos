@@ -993,7 +993,15 @@ fn ran(
         written,
     };
     implementation
-        .run(step, &mut build)
+        .legacy()
+        .ok_or_else(|| atomos_modulekit::module::Error::Unsupported {
+            module,
+            problem: format!(
+                "it plans no legacy step, and was asked to run \"{}\"",
+                step.summary
+            ),
+        })
+        .and_then(|legacy| legacy.run(step, &mut build))
         .map_err(|source| Error::Step {
             position,
             total,
@@ -1733,6 +1741,54 @@ mod tests {
             atomos_error::said(&refused),
             "build: the test's recipe: this build gives no step anything to build from source with"
         );
+    }
+
+    /// A step whose module has no legacy part reaches no module: the build
+    /// refuses it, naming the step, the module and what it was asked, and
+    /// runs nothing for it (requirement: a module that plans no legacy
+    /// step has nothing to run, `Module::legacy`; technique: fault-injection
+    /// -- a step no plan of the module's makes; oracle: the refusal's
+    /// words, the sandbox asked nothing and the image untouched).
+    #[test]
+    fn a_step_of_a_module_with_no_legacy_part_is_refused_and_nothing_runs() {
+        struct Declaring;
+        impl atomos_modulekit::module::Module for Declaring {
+            fn id(&self) -> ModuleId {
+                ModuleId::new("declaring")
+            }
+        }
+        let planned = crate::plan::Planned {
+            step: atomos_modulekit::step::Step::new(
+                ModuleId::new("declaring"),
+                "write something",
+                atomos_modulekit::limit::Limit::minutes(1),
+            ),
+            module: ModuleId::new("declaring"),
+            key: crate::keys::Key::root(),
+            installs: false,
+        };
+        let answering = Answering::default();
+        let mut image = Rootfs::new();
+        let refused = super::ran(
+            &Declaring,
+            &planned,
+            (1, 1),
+            &mut image,
+            &atomos_modulekit::sources::Sources::new(std::path::PathBuf::new()),
+            (&answering, None),
+            &atomos_modulekit::written::Written::default(),
+        )
+        .expect_err("refused");
+        assert_eq!(
+            atomos_error::said(&refused),
+            "step 1 of 1, \"write something\": declaring: it plans no legacy step, and was asked \
+             to run \"write something\""
+        );
+        assert!(
+            answering.ran.lock().expect("held by nobody").is_empty(),
+            "nothing ran"
+        );
+        assert!(image.is_empty(), "the image untouched");
     }
 
     /// A sandbox that runs nothing and keeps its packages in a directory,

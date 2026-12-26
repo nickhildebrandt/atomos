@@ -73,7 +73,7 @@ use atomos_error::said;
 use atomos_kernel_modules::{Name, builtin, modinfo};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::material::Generated;
-use atomos_modulekit::module::{Error, Module, ModuleId};
+use atomos_modulekit::module::{Error, Legacy, Module, ModuleId};
 use atomos_modulekit::rootfs::{Content, Rootfs};
 use atomos_modulekit::step::Step;
 
@@ -150,6 +150,12 @@ impl Module for Kernel {
         &[apt::ID]
     }
 
+    fn legacy(&self) -> Option<&dyn Legacy> {
+        Some(self)
+    }
+}
+
+impl Legacy for Kernel {
     fn steps(&self, config: &Config, _: &Generated) -> Result<Vec<Step>, Error> {
         // One step, always, whatever the configuration says -- like the
         // firewall, and for the same kind of reason: a machine that cannot

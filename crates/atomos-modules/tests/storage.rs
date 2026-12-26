@@ -1008,7 +1008,7 @@ fn a_machine_without_pools_mounts_nothing_and_loads_no_zfs() {
 /// Run the storage module's pool step as `inputs` say, on an empty image.
 fn pools_set_up(inputs: &[(&str, &str)]) -> Result<(), atomos_modulekit::module::Error> {
     use atomos_modulekit::build::Build;
-    use atomos_modulekit::module::Module as _;
+    use atomos_modulekit::module::Legacy as _;
     use atomos_modulekit::step::Step;
 
     let sandbox = Recording::default();

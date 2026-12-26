@@ -61,7 +61,7 @@ use atomos_modulekit::build::Build;
 use atomos_modulekit::download::Wanted;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
-use atomos_modulekit::module::{Error, Module, ModuleId};
+use atomos_modulekit::module::{Error, Legacy, Module, ModuleId};
 use atomos_modulekit::step::Step;
 use atomos_node::cluster::{CREDENTIAL, DROP_INS, RUNTIME, TOKEN};
 use atomos_program_manifest::{
@@ -175,6 +175,12 @@ impl Module for K3s {
         &[systemfile::ID, systemd::ID]
     }
 
+    fn legacy(&self) -> Option<&dyn Legacy> {
+        Some(self)
+    }
+}
+
+impl Legacy for K3s {
     fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {
         let Some(cluster) = &config.cluster else {
             return Ok(Vec::new());

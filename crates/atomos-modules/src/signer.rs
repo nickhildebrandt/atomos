@@ -25,9 +25,6 @@
 //! every caller), and the boot it runs as systemd says it
 //! ([`atomos_signer::BOOT`]), since `ProcSubset=pid` hides the kernel's.
 
-use atomos_config::schema::Config;
-use atomos_modulekit::build::Build;
-use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Module, ModuleId};
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::step::Step;
@@ -146,21 +143,6 @@ impl Module for SignerModule {
     fn id(&self) -> ModuleId {
         ID
     }
-
-    fn steps(&self, _: &Config, _: &Generated) -> Result<Vec<Step>, Error> {
-        Ok(Vec::new())
-    }
-
-    fn run(&self, step: &Step, _: &mut Build<'_>) -> Result<(), Error> {
-        Err(Error::Unsupported {
-            module: ID,
-            problem: format!(
-                "a step arrived -- {:?} -- and this module contributes none. The signer is asked \
-                 for through `signer::install`, by the module whose unit asks it",
-                step.summary
-            ),
-        })
-    }
 }
 
 #[cfg(test)]
@@ -203,29 +185,18 @@ mod tests {
     }
 
     /// Verifies: REQ-TPM-10. Technique: partition. Oracle: specification.
-    /// The signer is a base module: it plans no step, and a step that ever
-    /// reaches it is refused, naming the call a module asks it by.
+    /// The signer is a base module: it plans no step and has no legacy part,
+    /// so no step reaches it -- the build refuses one -- and a module asks
+    /// for it by [`install`](super::install).
     #[test]
-    fn the_base_module_plans_nothing_and_refuses_a_step_naming_its_call() {
-        use atomos_modulekit::build::Build;
+    fn the_base_module_plans_nothing_and_has_no_legacy_part() {
         use atomos_modulekit::module::Module as _;
 
         assert_eq!(SignerModule.id().word(), "signer");
-        let mut image = Rootfs::new();
-        let refused = SignerModule
-            .run(
-                &step(),
-                &mut Build {
-                    image: &mut image,
-                    sources: &atomos_modulekit::sources::Sources::new("/nonexistent"),
-                    sandbox: &atomos_modulekit::sandbox::Refusing,
-                    written: &atomos_modulekit::written::Written::default(),
-                },
-            )
-            .expect_err("no step is the signer's own");
-        let said = atomos_error::said(&refused);
-        assert!(said.contains("contributes none"), "{said}");
-        assert!(said.contains("signer::install"), "{said}");
+        assert!(
+            SignerModule.legacy().is_none(),
+            "no step is the signer's own"
+        );
     }
 
     /// A test caller admitted to signing a boot's start.

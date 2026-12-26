@@ -199,7 +199,7 @@ fn an_owner_is_resolved_against_the_image_rather_than_the_build_machine() {
     // name it -- coherence refuses an owner no `users` block declares -- but
     // the module's own interface can, and that is the face other modules use
     // (§5b).
-    use atomos_modulekit::module::Module as _;
+    use atomos_modulekit::module::Legacy as _;
     use atomos_modulekit::sources::Need;
     use atomos_modulekit::step::Step;
 
@@ -585,7 +585,7 @@ fn an_owner_the_image_does_not_have_is_refused_rather_than_guessed_at() {
     // this belongs. What is checked here is the other side of the same rule:
     // a module calling the interface directly gets the same answer rather than
     // a copy owned by nobody.
-    use atomos_modulekit::module::Module as _;
+    use atomos_modulekit::module::Legacy as _;
     use atomos_modulekit::sources::Need;
     use atomos_modulekit::step::Step;
 
@@ -631,7 +631,7 @@ fn an_owner_the_image_does_not_have_is_refused_rather_than_guessed_at() {
 
 #[test]
 fn an_owner_a_package_creates_names_the_package_when_it_did_not_come() {
-    use atomos_modulekit::module::Module as _;
+    use atomos_modulekit::module::Legacy as _;
     use atomos_modulekit::sources::Need;
     use atomos_modulekit::step::Step;
 
@@ -746,7 +746,7 @@ fn a_copy_over(to: &str, replaces: bool) -> atomos_modulekit::step::Step {
 
 /// Run one copy step on an image in which the apt module wrote `written`.
 fn copied_over(written: &str, step: &atomos_modulekit::step::Step) -> Result<Rootfs, String> {
-    use atomos_modulekit::module::Module as _;
+    use atomos_modulekit::module::Legacy as _;
 
     let shipped = Shipped::new("replaces");
     shipped.file("thing", b"ours\n", 0o644);

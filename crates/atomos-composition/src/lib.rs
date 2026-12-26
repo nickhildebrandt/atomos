@@ -44,6 +44,10 @@
 //!   kernel's own rule and held to it (roadmap M3.163).
 //! - [`Composition::met`]: the interfaces a composition's components meet,
 //!   the query an artefact is held to what the graph derives by.
+//! - [`module@realise`]: the realisers' interface -- each kind's
+//!   realisation a pure function of its resource and what it reads through
+//!   one [`realise::View`], every read recorded and held to the resource's
+//!   footprint ([`realise::Realisers::realise`], roadmap M3.137).
 
 #![forbid(unsafe_code)]
 
@@ -59,6 +63,7 @@ mod node;
 mod number;
 mod object;
 mod path;
+pub mod realise;
 mod reason;
 mod record;
 mod record_term;

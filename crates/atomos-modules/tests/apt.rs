@@ -422,7 +422,8 @@ fn whose_policy_names_the_supplicant(
     };
     let drivers = registry
         .get(atomos_modules::drivers::ID)
-        .expect("the drivers module");
+        .and_then(atomos_modulekit::module::Module::legacy)
+        .expect("the drivers module's legacy steps");
     for planned in atomos_engine::plan::steps_of(&plan, atomos_modules::drivers::ID) {
         if let Err(error) = drivers.run(
             &planned.step,

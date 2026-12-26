@@ -32,7 +32,7 @@ use atomos_cryptography::digest::Framed;
 use atomos_modulekit::download::{Pin, Wanted};
 use atomos_modulekit::instances::Instances;
 use atomos_modulekit::material::Generated;
-use atomos_modulekit::module::ModuleId;
+use atomos_modulekit::module::{Error as ModuleError, Module, ModuleId};
 use atomos_modulekit::registry::{Derived, Registry};
 use atomos_modulekit::sources::{self, Kind, Need, Source, Sources};
 use atomos_modulekit::step::{Declared, Step};
@@ -316,7 +316,7 @@ pub fn gather(
     // that a file that cannot be read is pointed at in the configuration.
     let mut wanted: BTreeMap<Need, Option<Declared>> = BTreeMap::new();
     for module in registry.ordered() {
-        for step in module.steps(config, generated)? {
+        for step in legacy_steps(module, config, generated)? {
             for need in step.needs {
                 wanted.entry(need).or_insert_with(|| step.declared.clone());
             }
@@ -427,8 +427,7 @@ pub fn derive(config: &Config, registry: &Registry, aux: &Auxiliary) -> Result<P
     // Each download's name with what wants it first: one name is one file.
     let mut downloads: BTreeMap<&'static str, (Wanted, ModuleId)> = BTreeMap::new();
     for (module, derived) in registry.derived() {
-        for (index, mut step) in module
-            .steps(config, aux.generated())?
+        for (index, mut step) in legacy_steps(module, config, aux.generated())?
             .into_iter()
             .enumerate()
         {
@@ -534,11 +533,25 @@ pub fn modules(
 ) -> Result<Instances, Error> {
     let mut asked = std::collections::BTreeSet::new();
     for module in registry.ordered() {
-        if !module.steps(config, generated)?.is_empty() {
+        if !legacy_steps(module, config, generated)?.is_empty() {
             asked.insert(module.id());
         }
     }
     Ok(registry.instances(|id| asked.contains(&id)))
+}
+
+/// The legacy steps `module` plans for `config` ([`Legacy::steps`]): none,
+/// for a module that plans none ([`Module::legacy`]).
+///
+/// [`Legacy::steps`]: atomos_modulekit::module::Legacy::steps
+fn legacy_steps(
+    module: &dyn Module,
+    config: &Config,
+    generated: &Generated,
+) -> Result<Vec<Step>, ModuleError> {
+    module
+        .legacy()
+        .map_or_else(|| Ok(Vec::new()), |legacy| legacy.steps(config, generated))
 }
 
 /// The steps one module contributes.

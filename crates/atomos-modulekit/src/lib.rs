@@ -9,6 +9,7 @@
 #![forbid(unsafe_code)]
 
 pub mod build;
+pub mod declare;
 pub mod download;
 pub mod effects;
 pub mod facility;

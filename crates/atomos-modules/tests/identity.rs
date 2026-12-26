@@ -339,7 +339,7 @@ fn every_claim_about_identity_is_a_line_something_writes() {
 fn a_base_image_that_says_nothing_still_produces_a_file() {
     // Nothing of the base's is read: the file is written whole.
     use atomos_modulekit::build::Build;
-    use atomos_modulekit::module::Module as _;
+    use atomos_modulekit::module::Legacy as _;
     use atomos_modulekit::step::Step;
 
     let mut image = common::image();
@@ -503,7 +503,7 @@ fn a_machine_id_a_package_rewrote_is_not_a_package_taking_the_file() {
 #[test]
 fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
     use atomos_modulekit::build::Build;
-    use atomos_modulekit::module::Module as _;
+    use atomos_modulekit::module::Legacy as _;
     use atomos_modulekit::step::Step;
 
     let mut image = common::image();

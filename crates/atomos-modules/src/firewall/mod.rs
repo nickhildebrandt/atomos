@@ -116,7 +116,7 @@ use atomos_config::schema::networks::{Network, Role};
 use atomos_config::schema::units::Rate;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::material::Generated;
-use atomos_modulekit::module::{Error, Module, ModuleId, Runs};
+use atomos_modulekit::module::{Error, Legacy, Module, ModuleId, Runs};
 use atomos_modulekit::step::Step;
 use atomos_program_manifest::{Kind, ProgramManifest, Restart, Root, User};
 use atomos_yaml::Spanned;
@@ -751,6 +751,12 @@ impl Module for Firewall {
         filtering::connection_share(config).is_some()
     }
 
+    fn legacy(&self) -> Option<&dyn Legacy> {
+        Some(self)
+    }
+}
+
+impl Legacy for Firewall {
     fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {
         // One step, always, whatever the configuration says. There is no
         // field here and no way to ask for no firewall: a machine without one

@@ -171,7 +171,7 @@ mod tests {
     use atomos_engine::facility::Asked;
     use atomos_modulekit::build::Build;
     use atomos_modulekit::facility::Made;
-    use atomos_modulekit::module::{Error as ModuleError, Module, ModuleId};
+    use atomos_modulekit::module::{Error as ModuleError, Legacy, Module, ModuleId};
     use atomos_modulekit::rootfs::Rootfs;
     use atomos_modulekit::sandbox::Refusal;
     use atomos_modulekit::step::Step;
@@ -186,6 +186,13 @@ mod tests {
         fn id(&self) -> ModuleId {
             ModuleId::new("marking")
         }
+
+        fn legacy(&self) -> Option<&dyn Legacy> {
+            Some(self)
+        }
+    }
+
+    impl Legacy for Marking {
         fn steps(
             &self,
             _: &atomos_config::schema::Config,
@@ -201,6 +208,7 @@ mod tests {
                 .writes(atomos_modulekit::effects::Place::path("/etc/marked")),
             ])
         }
+
         fn run(&self, _: &Step, build: &mut Build<'_>) -> Result<(), ModuleError> {
             (build.image.write("/etc/marked", b"yes", 0o644))
                 .map_err(|source| ModuleError::tree(ModuleId::new("marking"), "marking", source))
@@ -227,6 +235,13 @@ mod tests {
         fn signs_kernel_modules(&self) -> bool {
             true
         }
+
+        fn legacy(&self) -> Option<&dyn Legacy> {
+            Some(self)
+        }
+    }
+
+    impl Legacy for Compiling {
         fn steps(
             &self,
             _: &atomos_config::schema::Config,
@@ -243,6 +258,7 @@ mod tests {
                 .with("fails", if self.fails { "yes" } else { "no" }),
             ])
         }
+
         fn run(&self, _: &Step, build: &mut Build<'_>) -> Result<(), ModuleError> {
             let refused = |doing: &str, why: &str| {
                 ModuleError::sandboxed(ModuleId::new("recipe"), doing, Refusal(why.to_owned()))
@@ -278,6 +294,13 @@ mod tests {
         fn id(&self) -> ModuleId {
             ModuleId::new("unplanned")
         }
+
+        fn legacy(&self) -> Option<&dyn Legacy> {
+            Some(self)
+        }
+    }
+
+    impl Legacy for Unplanned {
         fn steps(
             &self,
             _: &atomos_config::schema::Config,
@@ -289,6 +312,7 @@ mod tests {
                 Refusal("no plan".to_owned()),
             ))
         }
+
         fn run(&self, _: &Step, _: &mut Build<'_>) -> Result<(), ModuleError> {
             panic!("a module without steps ran")
         }

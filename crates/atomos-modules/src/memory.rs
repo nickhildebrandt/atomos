@@ -55,7 +55,7 @@ use atomos_config::seat::SeatSession;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
-use atomos_modulekit::module::{Error, Module, ModuleId};
+use atomos_modulekit::module::{Error, Legacy, Module, ModuleId};
 use atomos_modulekit::step::Step;
 
 use crate::apt::{self, Request};
@@ -512,6 +512,12 @@ impl Module for Memory {
         &[systemfile::ID, systemd::ID, apt::ID]
     }
 
+    fn legacy(&self) -> Option<&dyn Legacy> {
+        Some(self)
+    }
+}
+
+impl Legacy for Memory {
     fn steps(&self, config: &Config, _: &Generated) -> Result<Vec<Step>, Error> {
         // Not a field: a machine whose memory fills with what it wrote and
         // stops is not one this project builds (§11b). What its logins may

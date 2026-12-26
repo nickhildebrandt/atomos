@@ -2,22 +2,36 @@
 
 //! What a module is, and what the engine may ask of it.
 //!
-//! Two questions, and they are asked at different times. **Before anything is
-//! built**, the engine asks every module what the configuration asks of it,
-//! and gets steps back — that is the plan, and it is a pure function of the
-//! parsed configuration. **Then**, for each step that is not already in the
-//! cache, it asks the module to do that one thing.
+//! A module **declares** what a machine's configuration asks of it, as
+//! typed resources ([`Module::declare`], [`crate::declare`]; decision
+//! 0275): a pure function of its one input, from which the engine derives
+//! the steps, their footprints and their order. That is the one form every
+//! module moves to.
 //!
-//! Keeping the two apart is what makes a build predictable: the plan can be
-//! derived, printed and compared without a filesystem, a network or a
-//! sandbox, and a step that is cached is a step whose module is never asked to
-//! run at all.
+//! Until each has, a module may still answer the older two questions,
+//! asked at different times, as one trait implemented whole ([`Legacy`],
+//! reached through [`Module::legacy`]): **before anything is built**, what
+//! steps the configuration asks of it ([`Legacy::steps`]) -- pure, as the
+//! plan is -- and **then**, for each step that is not already in the cache,
+//! to do that one thing ([`Legacy::run`]). Those legacy steps are one
+//! action kind of the one plan, with the footprint the module writes by
+//! hand and today's chained key; the modules that implement it are the
+//! debts of `ci/legacy-modules.tsv`, a list that only shrinks, and the
+//! trait goes when it is empty (roadmap M3.218). A module may declare part
+//! of its work and plan the rest while it falls.
+//!
+//! Keeping planning and doing apart is what makes a build predictable: the
+//! plan can be derived, printed and compared without a filesystem, a
+//! network or a sandbox, and a step that is cached is a step whose module
+//! is never asked to run at all.
 
 use std::fmt;
 
+use atomos_config::error::Location;
 use atomos_config::schema::Config;
 
 use crate::build::Build;
+use crate::declare::{Declarations, Input};
 use crate::material::Generated;
 use crate::migration::Migrations;
 use crate::step::Step;
@@ -206,6 +220,78 @@ pub enum Error {
         source: Box<crate::rootfs::Error>,
     },
 
+    /// A value of the configuration this module refuses: named by its
+    /// path in the configuration and the line it was written on, so that
+    /// `validate` and the language server show the line (the pluginboundary
+    /// study, section 6).
+    #[error("{module}: {value}")]
+    Refused {
+        /// Which module.
+        module: ModuleId,
+        /// The value, where it was written, and why it is refused: boxed,
+        /// as the side that succeeds pays nothing for it.
+        value: Box<RefusedValue>,
+    },
+
+    /// A fact the lock holds is not in it: a download's pin, or a
+    /// package's identity the resolution gives (decision 0275 point 7).
+    #[error("{module}: {fact} is not in the lock: needs `atomos lock`")]
+    Unlocked {
+        /// Which module.
+        module: ModuleId,
+        /// What it asked for, and where the configuration asks for it.
+        fact: Box<Asked>,
+    },
+
+    /// A module asked for another module's block of the configuration: a
+    /// module reads its own alone (D-20261223-0652-5).
+    #[error("{module}: asks for the block of {owner}; a module reads its own block alone")]
+    Foreign {
+        /// Which module asked.
+        module: ModuleId,
+        /// Whose block it asked for.
+        owner: ModuleId,
+    },
+
+    /// A module declared in a base module's frame by a framing the
+    /// registry does not hold: only a base module frames what it declares
+    /// for its caller, by its own ([`crate::declare::Framing`]).
+    #[error(
+        "{module}: declares in the frame of {framing} by a framing the registry does not hold; \
+         only a base module frames, by its own"
+    )]
+    Unframed {
+        /// The module declaring.
+        module: ModuleId,
+        /// The module whose frame it named.
+        framing: ModuleId,
+    },
+
+    /// A machine's module the registry it is composed with does not hold.
+    #[error("{module}: is not a module of the registry the machine is composed with")]
+    Unregistered {
+        /// The module.
+        module: ModuleId,
+    },
+
+    /// Two different claims stated under one id: an id names one claim,
+    /// which a report names and a skip skips.
+    #[error("two different claims are stated as {id}: an id names one claim")]
+    Ambiguous {
+        /// The id.
+        id: String,
+    },
+
+    /// A module used another it does not need on its machine: one module
+    /// uses another only by a need it declares ([`Module::same_machine`]).
+    #[error("{module}: uses {used}, which it does not declare it needs on its machine")]
+    Unneeded {
+        /// Which module.
+        module: ModuleId,
+        /// The module it used.
+        used: ModuleId,
+    },
+
     /// A recipe the build asked for that its cache's store does not hold,
     /// where that store serves and never keeps -- an acceptance test's,
     /// which only the effect stage's recipes job keeps: never built there,
@@ -272,6 +358,67 @@ impl Error {
             source: Box::new(source),
         }
     }
+
+    /// The refusal of a value `module` names, `what`, by the resource
+    /// vocabulary's types: of a module's own constant -- a mode, an owner,
+    /// a path, its name as a frame -- which each type takes as the module
+    /// writes it, so that a value the vocabulary has grown to refuse names
+    /// the module that wrote it.
+    pub fn vocabulary<Refusal: fmt::Display>(
+        module: ModuleId,
+        what: &'static str,
+    ) -> impl FnOnce(Refusal) -> Self {
+        move |refusal| Self::Unsupported {
+            module,
+            problem: format!("{what} is refused by the resource vocabulary: {refusal}"),
+        }
+    }
+}
+
+/// A value of the configuration a module refuses ([`Error::Refused`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RefusedValue {
+    /// Its path in the configuration, `services.web.port`.
+    pub path: String,
+    /// Where it was written, where it was written at all.
+    pub at: Option<Location>,
+    /// What the module cannot serve, and what to do instead.
+    pub problem: String,
+}
+
+impl fmt::Display for RefusedValue {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            formatter,
+            "`{}`{}: {}",
+            self.path,
+            written_at(self.at),
+            self.problem
+        )
+    }
+}
+
+/// A fact a module asked for ([`Error::Unlocked`]): what, and where the
+/// configuration asks for it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Asked {
+    /// What it asked for, in words: `the download geo`.
+    pub what: String,
+    /// Where the configuration asks for it, where it is written at all.
+    pub at: Option<Location>,
+}
+
+impl fmt::Display for Asked {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "{}{}", self.what, written_at(self.at))
+    }
+}
+
+/// Where a value was written, as the part of a message that says so.
+fn written_at(at: Option<Location>) -> String {
+    at.map_or_else(String::new, |at| {
+        format!(" at line {}, column {}", at.line, at.column)
+    })
 }
 
 /// One piece of the standard library.
@@ -406,7 +553,7 @@ pub trait Module: Sync {
     /// for `config`: the condition its units are written on, and the image
     /// carries the program beside the system for it.
     ///
-    /// A pure function of the configuration, as [`Module::steps`] is: the
+    /// A pure function of the configuration, as [`Legacy::steps`] is: the
     /// command line reads the programs it runs before anything is built,
     /// and the engine lays exactly these ([`crate::registry::Registry::runs`]).
     fn runs(&self, _config: &Config, _program: &atomos_programs::Program) -> bool {
@@ -417,7 +564,7 @@ pub trait Module: Sync {
     /// to the next ([`crate::migration`], roadmap M16.1): the components it
     /// owns, their migrations, and the applications it wraps.
     ///
-    /// Nothing for almost every module. Like [`Module::steps`] it declares
+    /// Nothing for almost every module. Like [`Legacy::steps`] it declares
     /// and runs nothing: the planner composes every module's declarations
     /// into a plan, and the registry refuses those that do not hold
     /// together ([`crate::migration::check`]).
@@ -425,7 +572,92 @@ pub trait Module: Sync {
         Migrations::new()
     }
 
-    /// What this configuration asks of this module.
+    /// What the configuration asks of this module, declared as resources
+    /// into `out` ([`crate::declare`], decision 0275 points 3 and 4).
+    ///
+    /// A pure function of `input`, the one way a module sees anything: its
+    /// own block, the modules it needs, why it is on its machine, and the
+    /// facts the engine recorded before planning -- each read recorded, so
+    /// that its digest reaches the key. No filesystem, clock, program or
+    /// network. Declaring nothing is the answer of a module that plans
+    /// legacy steps alone, and of one whose area the configuration does not
+    /// mention.
+    ///
+    /// # Errors
+    ///
+    /// [`Error`] for a configuration this module cannot serve, naming the
+    /// value's path ([`Input::refused`]).
+    fn declare(&self, _input: &Input<'_>, _out: &mut Declarations) -> Result<(), Error> {
+        Ok(())
+    }
+
+    /// The legacy steps this module plans and does, where it has not
+    /// declared all of its work as resources yet ([`Module::declare`]):
+    /// itself, for a module that implements [`Legacy`], and none for one
+    /// that declares.
+    ///
+    /// A module that plans legacy steps answers `Some(self)`; the modules
+    /// that do are the debts of `ci/legacy-modules.tsv`, which only shrinks,
+    /// and a module that implements [`Legacy`] without answering here is
+    /// one the ratchet finds missing from what it measures.
+    fn legacy(&self) -> Option<&dyn Legacy> {
+        None
+    }
+}
+
+/// The older two questions a module answers until it declares its work
+/// ([`Module::declare`]): **before anything is built**, which steps the
+/// configuration asks of it, and **then**, for each step the cache does not
+/// hold, to do that one thing.
+///
+/// Both or neither: a module that plans steps does them, so the two are one
+/// trait, implemented whole, and a module that plans none has nothing to
+/// run. Its steps are one action kind of the one plan, with the footprint
+/// the module writes by hand and today's chained key; the trait goes when
+/// no module implements it (roadmap M3.218).
+///
+/// A module that plans and does:
+///
+/// ```
+/// use atomos_config::schema::Config;
+/// use atomos_modulekit::build::Build;
+/// use atomos_modulekit::material::Generated;
+/// use atomos_modulekit::module::{Error, Legacy};
+/// use atomos_modulekit::step::Step;
+///
+/// struct Whole;
+///
+/// impl Legacy for Whole {
+///     fn steps(&self, _: &Config, _: &Generated) -> Result<Vec<Step>, Error> {
+///         Ok(Vec::new())
+///     }
+///     fn run(&self, _: &Step, _: &mut Build<'_>) -> Result<(), Error> {
+///         Ok(())
+///     }
+/// }
+/// ```
+///
+/// ... and one that plans without doing, which the compiler refuses -- the
+/// same text, `run` left out:
+///
+/// ```compile_fail
+/// use atomos_config::schema::Config;
+/// use atomos_modulekit::build::Build;
+/// use atomos_modulekit::material::Generated;
+/// use atomos_modulekit::module::{Error, Legacy};
+/// use atomos_modulekit::step::Step;
+///
+/// struct Half;
+///
+/// impl Legacy for Half {
+///     fn steps(&self, _: &Config, _: &Generated) -> Result<Vec<Step>, Error> {
+///         Ok(Vec::new())
+///     }
+/// }
+/// # fn unused(_: &mut Build<'_>) {}
+/// ```
+pub trait Legacy: Sync {
+    /// The legacy steps this configuration asks of this module.
     ///
     /// A pure function: no filesystem, no clock, no network. The plan has to
     /// be derivable and comparable without building anything, and a step whose
@@ -435,7 +667,7 @@ pub trait Module: Sync {
     /// not mention this module's area.
     ///
     /// The second argument is what the build generated and a configuration
-    /// cannot contain — the public half of a key pair, a certificate
+    /// cannot contain -- the public half of a key pair, a certificate
     /// ([`crate::material`]). Almost every module ignores it. A module that
     /// uses it puts what it took **into the step**, because that is what makes
     /// the material part of the cache key: a step that looked identical for two
@@ -446,7 +678,7 @@ pub trait Module: Sync {
     /// [`Error::Unsupported`] for a configuration this module cannot serve.
     fn steps(&self, config: &Config, generated: &Generated) -> Result<Vec<Step>, Error>;
 
-    /// Do one step.
+    /// Do one legacy step.
     ///
     /// Called only for steps the cache does not already have, and given what to
     /// do and [the build](Build) to do it to: the image as every earlier step

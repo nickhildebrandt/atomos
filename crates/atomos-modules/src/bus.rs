@@ -11,7 +11,7 @@
 use atomos_config::schema::Config;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::material::Generated;
-use atomos_modulekit::module::{Error, Module, ModuleId};
+use atomos_modulekit::module::{Error, Legacy, Module, ModuleId};
 use atomos_modulekit::step::Step;
 
 use crate::apt::{self, Request};
@@ -40,6 +40,12 @@ impl Module for Bus {
         &[apt::ID]
     }
 
+    fn legacy(&self) -> Option<&dyn Legacy> {
+        Some(self)
+    }
+}
+
+impl Legacy for Bus {
     fn steps(&self, _: &Config, _: &Generated) -> Result<Vec<Step>, Error> {
         // Not a field (§11b): a machine without the bus its services talk
         // over is not one this project builds.

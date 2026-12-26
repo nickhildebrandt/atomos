@@ -27,7 +27,7 @@ use atomos_config::schema::Config;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::limit::Limit;
 use atomos_modulekit::material::Generated;
-use atomos_modulekit::module::{Error, Module};
+use atomos_modulekit::module::{Error, Legacy, Module};
 use atomos_modulekit::packages::{Chosen, Variant};
 use atomos_modulekit::sandbox::{Dpkg, Refusal};
 use atomos_modulekit::step::Step;
@@ -261,6 +261,13 @@ impl Module for Installs {
             }),
         })
     }
+
+    fn legacy(&self) -> Option<&dyn Legacy> {
+        Some(self)
+    }
+}
+
+impl Legacy for Installs {
     fn steps(&self, _: &Config, _: &Generated) -> Result<Vec<Step>, Error> {
         Ok(vec![
             Step::new(INSTALLS, LAYING, Limit::minutes(1))
@@ -277,6 +284,7 @@ impl Module for Installs {
                 .writes_anything(),
         ])
     }
+
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
         if step.inputs.contains_key("root") {
             self.lay(build)

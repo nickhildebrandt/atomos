@@ -13,10 +13,7 @@ use std::net::{IpAddr, Ipv4Addr};
 
 use atomos_config::layers::Layer;
 use atomos_config::schema::mounts::escaped_path;
-use atomos_modulekit::build::Build;
 use atomos_modulekit::rootfs::{Content, Rootfs};
-use atomos_modulekit::sandbox::Refusing;
-use atomos_modulekit::sources::Sources;
 use atomos_modules::systemd::{self, Changed, Mount, Service};
 use atomos_program_manifest::{
     Backoff, Capability, Device, Directories, Exception, Group, Kind, Limits, Network, Output,
@@ -668,39 +665,15 @@ fn an_enabling_link_the_tree_refuses_says_which_unit_and_where() {
 }
 
 #[test]
-fn the_base_module_says_so_if_a_step_ever_reaches_it() {
-    // Nothing produces one. A step arriving would mean the plan and the module
-    // disagree about what the module does, and doing nothing quietly would
-    // leave that undiscovered (§6a).
+fn the_base_module_has_no_legacy_part() {
+    // Nothing produces a step of its own: modules that describe services
+    // reach it through `systemd::install`. It has no legacy part, so a step
+    // naming it reaches no module: the build refuses it rather than do
+    // nothing quietly, which would leave a plan and a module that disagree
+    // undiscovered (§6a).
     use atomos_modulekit::module::Module as _;
-    use atomos_modulekit::step::Step;
 
-    let mut rootfs = Rootfs::new();
-    let Err(error) = systemd::SystemdUnit.run(
-        &Step::new(
-            atomos_modules::systemd::ID,
-            "write a unit",
-            atomos_modulekit::limit::Limit::minutes(1),
-        ),
-        &mut Build {
-            image: &mut rootfs,
-            sources: &Sources::new("/nonexistent"),
-            sandbox: &Refusing,
-            written: &atomos_modulekit::written::Written::default(),
-        },
-    ) else {
-        panic!("a step for a module with no steps should be refused");
-    };
-    assert!(
-        error.to_string().contains("contributes none"),
-        "{}",
-        atomos_error::said(&error)
-    );
-    assert!(
-        error.to_string().contains("systemd::install"),
-        "{}",
-        atomos_error::said(&error)
-    );
+    assert!(systemd::SystemdUnit.legacy().is_none());
 }
 
 // --- what §12 decided, and what it named an exception for --------------

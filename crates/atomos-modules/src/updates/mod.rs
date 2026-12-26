@@ -63,7 +63,7 @@ use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::migration::names::Name;
 use atomos_modulekit::migration::{Component, Migrations};
-use atomos_modulekit::module::{Error, Module, ModuleId, Runs};
+use atomos_modulekit::module::{Error, Legacy, Module, ModuleId, Runs};
 use atomos_modulekit::step::Step;
 use atomos_program_manifest::facts::SLOT_LINKS;
 
@@ -143,6 +143,12 @@ impl Module for Updates {
         config.published.is_some()
     }
 
+    fn legacy(&self) -> Option<&dyn Legacy> {
+        Some(self)
+    }
+}
+
+impl Legacy for Updates {
     fn steps(&self, config: &Config, _: &Generated) -> Result<Vec<Step>, Error> {
         let published = config.published.as_ref();
         let packages = PACKAGES

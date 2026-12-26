@@ -32,12 +32,12 @@
 //!
 //! [§5a]: ../../../CONTRIBUTING.md
 
-use atomos_config::schema::{Config, UNIT_DIRECTORIES};
-use atomos_modulekit::build::Build;
-use atomos_modulekit::material::Generated;
+use atomos_composition::resource::{Content, File, Mode, Owner};
+use atomos_composition::{Name, NormalPath, Resource};
+use atomos_config::schema::UNIT_DIRECTORIES;
+use atomos_modulekit::declare::{Base, Declarations, Framing};
 use atomos_modulekit::module::{Error, Module, ModuleId};
 use atomos_modulekit::rootfs::Rootfs;
-use atomos_modulekit::step::Step;
 
 /// The mode every system file has.
 ///
@@ -45,7 +45,83 @@ use atomos_modulekit::step::Step;
 /// somebody else can change, and a file that is not world-readable is one a
 /// service running as its own user cannot read — which is the arrangement
 /// every service here uses (§12).
-const MODE: u32 = 0o644;
+const MODE: u16 = 0o644;
+
+/// A system file declared by [`system_file`]: what another resource names
+/// it by. Its field is private, so only [`system_file`] makes one, and
+/// holding one proves the file was declared (the primitivesplan review's
+/// finding B3).
+///
+/// What it names is read through it ...
+///
+/// ```
+/// # fn named(file: &atomos_modules::systemfile::FileRef) -> &atomos_composition::NormalPath {
+/// file.path()
+/// # }
+/// ```
+///
+/// ... but no code outside its module makes one:
+///
+/// ```compile_fail
+/// # fn forged(path: atomos_composition::NormalPath) -> atomos_modules::systemfile::FileRef {
+/// atomos_modules::systemfile::FileRef { path }
+/// # }
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FileRef {
+    /// Where it is.
+    path: NormalPath,
+}
+
+impl FileRef {
+    /// Where it is.
+    #[must_use]
+    pub fn path(&self) -> &NormalPath {
+        &self.path
+    }
+}
+
+/// Declare the system file at `path` holding `content`, for the module
+/// whose declarations `out` gathers: `0644`, owned by `root`, as every
+/// system file is, through this module's frame.
+///
+/// # Errors
+///
+/// [`Error::Unsupported`] where the vocabulary refuses this module's own
+/// mode or owner, which it takes as they are written.
+pub fn system_file(
+    out: &mut Declarations<'_>,
+    path: NormalPath,
+    content: Content,
+) -> Result<FileRef, Error> {
+    let root = Name::read("root").map_err(Error::vocabulary(ID, "the owner root"))?;
+    let mode = Mode::new(MODE).map_err(Error::vocabulary(ID, "the mode 0644"))?;
+    out.within(&FRAMING, None, |out| {
+        out.declare(Resource::File(File {
+            path: path.clone(),
+            content,
+            mode,
+            owner: Owner {
+                user: root.clone(),
+                group: root,
+            },
+            replaces: false,
+        }));
+        Ok(FileRef { path })
+    })
+}
+
+/// What frames this module's declarations for its callers: no other code
+/// names it ([`Framing`]).
+static FRAMING: Framing = Framing::new(ID);
+
+/// This module as a base module, for a registry ([`Base`]): what lets
+/// its constructor frame what it declares. It hands out no framing --
+/// a registry holds it, and only this module's code frames by it.
+#[must_use]
+pub fn base() -> Base {
+    Base::new(&FRAMING)
+}
 
 /// What a caller asks for.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -161,7 +237,7 @@ fn put(rootfs: &mut Rootfs, file: &SystemFile, mut contents: String) -> Result<(
         contents.push('\n');
     }
     rootfs
-        .write(&file.path, contents.as_bytes(), MODE)
+        .write(&file.path, contents.as_bytes(), u32::from(MODE))
         .map_err(|source| Error::tree(ID, format!("writing {}", file.path), source))
 }
 
@@ -230,25 +306,5 @@ pub struct SystemFileModule;
 impl Module for SystemFileModule {
     fn id(&self) -> ModuleId {
         ID
-    }
-
-    fn steps(&self, _: &Config, _: &Generated) -> Result<Vec<Step>, Error> {
-        Ok(Vec::new())
-    }
-
-    fn run(&self, step: &Step, _: &mut Build<'_>) -> Result<(), Error> {
-        // Nothing produces a step for this module, so nothing should arrive
-        // here. Saying so is better than doing nothing quietly (§6a): a step
-        // that reached this point would mean the plan and the module disagree
-        // about what the module does.
-        Err(Error::Unsupported {
-            module: ID,
-            problem: format!(
-                "a step arrived -- {:?} -- and this module contributes none. The \
-                 configuration has no way to ask for a system file directly yet; other \
-                 modules reach it through `systemfile::install`",
-                step.summary
-            ),
-        })
     }
 }

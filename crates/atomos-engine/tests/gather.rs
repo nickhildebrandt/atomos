@@ -16,7 +16,7 @@ use atomos_config::schema::Config;
 use atomos_engine::plan;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::material::Generated;
-use atomos_modulekit::module::{Error as ModuleError, Module};
+use atomos_modulekit::module::{Error as ModuleError, Legacy, Module};
 use atomos_modulekit::registry::Registry;
 use atomos_modulekit::sources::{Need, Sources};
 use atomos_modulekit::step::Step;
@@ -273,6 +273,13 @@ impl Module for AlsoReads {
     fn id(&self) -> atomos_modulekit::module::ModuleId {
         atomos_modulekit::module::ModuleId::new("also-reads")
     }
+
+    fn legacy(&self) -> Option<&dyn Legacy> {
+        Some(self)
+    }
+}
+
+impl Legacy for AlsoReads {
     fn steps(&self, _: &Config, _: &Generated) -> Result<Vec<Step>, ModuleError> {
         Ok(vec![
             Step::new(
@@ -283,6 +290,7 @@ impl Module for AlsoReads {
             .reading(self.0.clone()),
         ])
     }
+
     fn run(&self, _: &Step, _: &mut Build<'_>) -> Result<(), ModuleError> {
         Ok(())
     }

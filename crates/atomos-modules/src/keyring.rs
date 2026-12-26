@@ -55,7 +55,7 @@ use atomos_config::schema::vault::{
 use atomos_config::schema::{Config, at};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::material::Generated;
-use atomos_modulekit::module::{Error, Module, ModuleId, Runs};
+use atomos_modulekit::module::{Error, Legacy, Module, ModuleId, Runs};
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::step::Step;
 use atomos_program_manifest::{
@@ -102,6 +102,12 @@ impl Module for Keyring {
         config.vault.is_some()
     }
 
+    fn legacy(&self) -> Option<&dyn Legacy> {
+        Some(self)
+    }
+}
+
+impl Legacy for Keyring {
     fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {
         // The keyring comes with the vault, and with nothing else.
         let Some(vault) = &config.vault else {
@@ -822,7 +828,7 @@ mod tests {
     use atomos_modulekit::build::Build;
     use atomos_modulekit::effects::{Place, Places};
     use atomos_modulekit::material::Generated;
-    use atomos_modulekit::module::Module as _;
+    use atomos_modulekit::module::Legacy as _;
     use atomos_modulekit::rootfs::{Content, Rootfs};
     use atomos_modulekit::sandbox::Refusing;
     use atomos_modulekit::sources::Sources;

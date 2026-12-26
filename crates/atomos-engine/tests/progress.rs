@@ -11,7 +11,7 @@ use atomos_engine::progress::{Ended, Progress};
 use atomos_engine::store::Cache;
 use atomos_engine::{plan, run};
 use atomos_modulekit::build::Build;
-use atomos_modulekit::module::Module;
+use atomos_modulekit::module::{Legacy, Module};
 use atomos_modulekit::registry::Registry;
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::sources::Sources;
@@ -99,6 +99,13 @@ impl Module for Installs {
     fn id(&self) -> atomos_modulekit::module::ModuleId {
         atomos_modulekit::module::ModuleId::new("installs")
     }
+
+    fn legacy(&self) -> Option<&dyn Legacy> {
+        Some(self)
+    }
+}
+
+impl Legacy for Installs {
     fn steps(
         &self,
         _: &atomos_config::schema::Config,
@@ -113,6 +120,7 @@ impl Module for Installs {
             .writes_anything(),
         ])
     }
+
     fn run(&self, _: &Step, _: &mut Build<'_>) -> Result<(), atomos_modulekit::module::Error> {
         Ok(())
     }
@@ -150,6 +158,13 @@ impl Module for Signs {
     fn signs_kernel_modules(&self) -> bool {
         true
     }
+
+    fn legacy(&self) -> Option<&dyn Legacy> {
+        Some(self)
+    }
+}
+
+impl Legacy for Signs {
     fn steps(
         &self,
         _: &atomos_config::schema::Config,
@@ -164,6 +179,7 @@ impl Module for Signs {
             .writes_anything(),
         ])
     }
+
     fn run(&self, _: &Step, _: &mut Build<'_>) -> Result<(), atomos_modulekit::module::Error> {
         Ok(())
     }
@@ -331,16 +347,6 @@ impl Module for Running {
 
     fn runs(&self, _: &atomos_config::schema::Config, _: &atomos_programs::Program) -> bool {
         true
-    }
-    fn steps(
-        &self,
-        _: &atomos_config::schema::Config,
-        _: &atomos_modulekit::material::Generated,
-    ) -> Result<Vec<Step>, atomos_modulekit::module::Error> {
-        Ok(Vec::new())
-    }
-    fn run(&self, _: &Step, _: &mut Build<'_>) -> Result<(), atomos_modulekit::module::Error> {
-        Ok(())
     }
 }
 

@@ -451,7 +451,7 @@ fn run_on(
     step: &atomos_modulekit::step::Step,
     downloads: bool,
 ) -> Result<(), atomos_modulekit::module::Error> {
-    use atomos_modulekit::module::Module as _;
+    use atomos_modulekit::module::Legacy as _;
     let recording = common::sandboxes::Recording::default();
     let sandbox: &dyn atomos_modulekit::sandbox::Sandbox = if downloads {
         &recording

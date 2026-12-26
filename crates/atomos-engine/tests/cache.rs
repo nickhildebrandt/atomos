@@ -789,6 +789,13 @@ impl atomos_modulekit::module::Module for Undeclared {
     fn id(&self) -> atomos_modulekit::module::ModuleId {
         atomos_modulekit::module::ModuleId::new("writes")
     }
+
+    fn legacy(&self) -> Option<&dyn atomos_modulekit::module::Legacy> {
+        Some(self)
+    }
+}
+
+impl atomos_modulekit::module::Legacy for Undeclared {
     fn steps(
         &self,
         _: &atomos_config::schema::Config,
@@ -800,6 +807,7 @@ impl atomos_modulekit::module::Module for Undeclared {
             atomos_modulekit::limit::Limit::minutes(1),
         )])
     }
+
     fn run(
         &self,
         _: &atomos_modulekit::step::Step,
@@ -925,6 +933,13 @@ impl atomos_modulekit::module::Module for Noting {
     fn id(&self) -> atomos_modulekit::module::ModuleId {
         atomos_modulekit::module::ModuleId::new("notes")
     }
+
+    fn legacy(&self) -> Option<&dyn atomos_modulekit::module::Legacy> {
+        Some(self)
+    }
+}
+
+impl atomos_modulekit::module::Legacy for Noting {
     fn steps(
         &self,
         _: &atomos_config::schema::Config,
@@ -945,6 +960,7 @@ impl atomos_modulekit::module::Module for Noting {
             })
             .into())
     }
+
     fn run(
         &self,
         step: &atomos_modulekit::step::Step,

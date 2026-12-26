@@ -15,6 +15,10 @@ domain = "build"
 # A line of an image's /etc/passwd or /etc/group that is no entry, which a
 # module's error names (decision 0290).
 atomos-accounts = { workspace = true }
+# The resources a module declares, their provenance and the catalogue a
+# machine's declarations are kept in: the one vocabulary (decision 0275,
+# roadmap M3.136).
+atomos-composition = { workspace = true }
 atomos-config = { workspace = true }
 # The order the modules run in, and the cycles that leave none: the one
 # dependency model's engine (decision 0159).
