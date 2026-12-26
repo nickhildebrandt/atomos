@@ -1748,6 +1748,11 @@ const RAISE_RAN: &str = "Finished atomos-update-raise.service";
 /// last read at, as `od` prints it: the counter's day.
 const COUNTED: &str = "od -An -tu8 --endian=big /run/atomos-update-floor/count | tr -d ' '";
 
+/// Verifies: decision 0207 (amended 2026-12-26), *The target of the clock
+/// synchronised*: reached once a start, as the time service says the clock
+/// synchronised, and never again by a holdover, a return from it or a
+/// reload. Technique: state transition. Oracle: observation (the target's
+/// and the raise's journals, the waiter's properties).
 #[test]
 fn a_clock_that_comes_after_the_raise_s_wait_raises_the_minimum_in_the_same_start() {
     // Requirement: the brief raiseunsaid, "clock late: raised, sentence
@@ -1755,13 +1760,19 @@ fn a_clock_that_comes_after_the_raise_s_wait_raises_the_minimum_in_the_same_star
     // updates, whose clock its world's time servers alone set, started with
     // its cable to them pulled: its raise's five minutes for the clock run
     // out and the raise is said outstanding; the cable plugged in, the
-    // servers answer, the time service marks the clock synchronised, its
-    // target starts the raise again in the same start, and the minimum is
-    // raised to the version's day, nothing said outstanding after it.
+    // servers answer, the time service says the clock synchronised, its
+    // waiter ends well and its success reaches the target, which starts the
+    // raise again in the same start, and the minimum is raised to the
+    // version's day, nothing said outstanding after it. Then reached once:
+    // the target's one line, its waiter never started again -- through a
+    // holdover (the cable pulled, the time service started again on a set
+    // clock it cannot synchronise), a return to synchronised and a reload,
+    // after which the raise has run once.
     // Technique: state transition of the clock under PID 1 of the image --
     // what measurement 0415 measured in a user's manager. Oracles: the
     // console's lines, systemd's of the raise among them, the TPM's counter
-    // as the raise last read it, and the raise's unit's journal.
+    // as the raise last read it, the raise's unit's journal, the target's,
+    // and the waiter's properties.
     let workspace = workspace();
     let at = workspace.directory("machine");
     let configuration = changed_in_its_project(&at, SAVED_CONFIGURATION, |fixture| fixture);
@@ -1810,7 +1821,8 @@ fn a_clock_that_comes_after_the_raise_s_wait_raises_the_minimum_in_the_same_star
     // The servers asked again as the time service's pause ends -- at most
     // its longest after its last refusal, 1024 s
     // (`atomos_time::synchronise::LAST_RETRY`), under twice a scenario's
-    // patience -- the clock set and marked, and the raise run: waited for
+    // patience -- the clock set and said synchronised, the target reached by
+    // its waiter's success, and the raise run: waited for
     // within a scenario's patience and, where it has not run by then,
     // within a second one.
     let ran = |said: &str| {
@@ -1848,8 +1860,107 @@ fn a_clock_that_comes_after_the_raise_s_wait_raises_the_minimum_in_the_same_star
         !journal[ran..].contains(crate::OUTSTANDING),
         "said outstanding after the minimum was raised:\n{journal}"
     );
+    let invoked = reached_once(port, &root);
+    // A holdover: the cable pulled again and the time service started
+    // again, which finds the clock set (its runtime directory's `set`) and
+    // marks it unsynchronised as it starts, and with no server to answer
+    // it says the clock in holdover in its first status.
+    machine.cable(0, false).expect("the cable pulled again");
+    let held = as_root(
+        port,
+        &root,
+        &format!("systemctl restart {SYNCHRONISER_UNIT} && {THE_TIME_SERVICE_S_STATUS}"),
+    );
+    assert!(
+        held.lines().any(|line| line == "clock holdover"),
+        "the clock is not in holdover with its servers cut off:\n{held}"
+    );
+    // And back: the cable plugged in, the servers asked again as the time
+    // service's first pauses end -- 4 s, doubled at each refusal
+    // (`atomos_time::synchronise::FIRST_RETRY`), a few at most while the
+    // cable was out -- and the clock synchronised again, which the bounded
+    // wait asked on the machine ends at; within a boot's patience, under
+    // the scenario's the login holds the command to.
+    machine.cable(0, true).expect("the cable plugged in once more");
+    as_root(
+        port,
+        &root,
+        &format!(
+            "/usr/lib/atomos/atomos-time wait {}",
+            Timeout::Boot.duration().as_secs()
+        ),
+    );
+    // A reload, which started the target again under the path unit
+    // measurement 0415 measured, starts nothing.
+    as_root(port, &root, "systemctl daemon-reload");
+    assert_eq!(
+        reached_once(port, &root),
+        invoked,
+        "the waiter or the raise was started again by the holdover, its end or the reload"
+    );
     drop(machine);
     drop(prober);
+}
+
+/// The raise of the minimum's unit.
+const RAISE_UNIT: &str = "atomos-update-raise.service";
+
+/// What systemd says as it reaches the target of the clock synchronised.
+fn reached() -> String {
+    format!("Reached target {SYNCHRONISED_TARGET}")
+}
+
+/// That the target of the clock synchronised was reached once in the boot
+/// of the machine behind `port`, as root by `root`'s key reads it: one
+/// "Reached target" line in its journal, the target active, its waiter
+/// ended well and never started again (`NRestarts` 0), no job queued for
+/// the target or the raise, and the raise run once -- its journal's one
+/// [`RAISE_RAN`]. The waiter's and the raise's invocations, which a later
+/// call compares: a unit started again is a new one.
+fn reached_once(port: u16, root: &Path) -> String {
+    let said = as_root(
+        port,
+        root,
+        &format!(
+            "journalctl --boot --no-pager -o cat --unit={SYNCHRONISED_TARGET} \
+             --unit={RAISE_UNIT}; for property in 'ActiveState {SYNCHRONISED_TARGET}' \
+             'Job {SYNCHRONISED_TARGET}' 'ActiveState {SYNCHRONISED_WAITER_UNIT}' \
+             'Result {SYNCHRONISED_WAITER_UNIT}' 'NRestarts {SYNCHRONISED_WAITER_UNIT}' \
+             'InvocationID {SYNCHRONISED_WAITER_UNIT}' 'Job {RAISE_UNIT}' \
+             'InvocationID {RAISE_UNIT}'; do set -- $property; \
+             echo \"$1 $2 $(systemctl show -P \"$1\" \"$2\")\"; done"
+        ),
+    );
+    assert_eq!(
+        said.matches(&reached()).count(),
+        1,
+        "the target of the clock synchronised reached other than once:\n{said}"
+    );
+    assert_eq!(
+        said.matches(RAISE_RAN).count(),
+        1,
+        "the raise of the minimum ran other than once:\n{said}"
+    );
+    let lines: Vec<&str> = said.lines().map(str::trim_end).collect();
+    for stands in [
+        format!("ActiveState {SYNCHRONISED_TARGET} active"),
+        format!("Job {SYNCHRONISED_TARGET}"),
+        format!("ActiveState {SYNCHRONISED_WAITER_UNIT} inactive"),
+        format!("Result {SYNCHRONISED_WAITER_UNIT} success"),
+        format!("NRestarts {SYNCHRONISED_WAITER_UNIT} 0"),
+        format!("Job {RAISE_UNIT}"),
+    ] {
+        assert!(
+            lines.contains(&stands.as_str()),
+            "{stands:?} not so:\n{said}"
+        );
+    }
+    lines
+        .iter()
+        .filter(|line| line.starts_with("InvocationID "))
+        .copied()
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// The machine whose clock the world's time servers alone set: on one

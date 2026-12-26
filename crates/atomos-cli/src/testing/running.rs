@@ -1008,7 +1008,7 @@ mod tests {
             "base:hostname\tgw\ntime:nts\tptb\ntime:sync\tptb\n",
             Vec::new(),
         );
-        let ((left, left_ids), kept) =
+        let ((left, left_ids), (kept, kept_ids)) =
             super::chosen(&asked, &carried, "gw.efi").expect("both found");
         assert_eq!(
             left.into_iter().collect::<Vec<_>>(),
@@ -1025,6 +1025,7 @@ mod tests {
                 ("time:sync".to_owned(), "time:".to_owned())
             ]
         );
+        assert_eq!(kept_ids, "time:nts\ntime:sync\n");
     }
 
     #[test]

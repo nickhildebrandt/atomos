@@ -90,8 +90,9 @@
 //! them holds to its own tests: [`module_contract`].
 //! And the one HTTP/1.1 server on the loopback of which every server here
 //! that speaks HTTP is a configuration: [`http`] -- but for the IPP
-//! printer's ([`ipp`]), which reads a request's body in chunks, as no
-//! reader of [`http`]'s may until atomos-http reads chunks (decision 0336).
+//! printer's (atomos-ipp-simulator's), which reads a request's body in
+//! chunks, as no reader of [`http`]'s may until atomos-http reads chunks
+//! (decision 0336).
 //! And the [`workspace`]'s crates as a test of the repository itself finds
 //! them in its checkout, wherever they lie.
 //!
