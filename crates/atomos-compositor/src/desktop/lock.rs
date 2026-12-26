@@ -59,6 +59,10 @@ pub(super) struct Lock {
     renewal: bool,
     /// Where whether the session is locked is kept across a restart.
     record: Record,
+    /// When it locked or unlocked, in the session's time, and which, until
+    /// the session takes it: what was typed before it is not handed on
+    /// after it ([`crate::input::gate`]).
+    changed: Option<(i64, bool)>,
 }
 
 impl Lock {
@@ -88,6 +92,14 @@ impl Desktop {
         } else {
             self.lock.record.record(false);
         }
+    }
+
+    /// When the session locked or unlocked since this was last asked, in
+    /// the time of the dispatch that did it, and whether it locked: what
+    /// the seat brought from before it is not handed on
+    /// ([`crate::input::gate`]).
+    pub const fn take_lock_change(&mut self) -> Option<(i64, bool)> {
+        self.lock.changed.take()
     }
 
     /// Whether the session is locked: nothing but the lock screen shows.
@@ -168,6 +180,7 @@ impl Desktop {
         self.seat.unset_selections();
         self.show_overview(false);
         self.lock.engaged = true;
+        self.lock.changed = Some((self.dispatched_us, true));
         self.lock.renewal = true;
         self.dismiss_popups();
         self.end_pointer_grabs();
@@ -195,6 +208,7 @@ impl SessionLockHandler for Desktop {
 
     fn unlocked(&mut self) {
         self.lock.engaged = false;
+        self.lock.changed = Some((self.dispatched_us, false));
         self.lock.awaiting = None;
         // Recorded once released: a crash before this comes back locked.
         self.lock.record.record(false);
