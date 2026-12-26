@@ -8,6 +8,16 @@ points there instead.
 
 Answered 2026-10-07 unless an entry says otherwise.
 
+*Amended 2026-12-24* (transitionrecords; [decision 0300](../decisions/0300-the-exit-from-debian.md)
+as amended; the owner, D-20261224-0207, D-20261224-0210): an entry below that
+names Debian as the source of a component -- the shim (Q-137),
+PostgreSQL (Q-141), the prober's root (Q-144), dbus (Q-165), GNOME 48,
+Chromium's wrapper -- reads under the exit from Debian:
+the images keep Debian's package until the roadmap M24 stage that builds the
+component, no new work meanwhile only serves Debian's package, and the build
+environment and the development environments are the only Debian that
+stays.
+
 ---
 
 ## Q-085 — Six output formats, several per build, and `write-image`
@@ -2004,6 +2014,13 @@ BoringSSL as the named exception of CONTRIBUTING §4. "Chromium from Debian"
 and Debian's wrapper configuration below give way to atomos's build and its
 launcher; whose key Safe Browsing uses is the module's question (M12.3).
 
+*Amended 2026-12-24* (transitionrecords; D-20261224-0138-4, D-20261224-0147):
+Chromium is built with the toolchain its project fetches, ready-made, and
+keeps its bundled libraries, the named exception to one library once; one
+build, H.264 and AAC in it, under the one consent (the section on it,
+below). The paragraphs below on Chromium from Debian and its wrapper
+configuration are history.
+
 A new module: Chromium from Debian is the default browser, **with a warning
 where no desktop is installed**. Configured by a few fields **or** by a
 policy file of the operator's own, which then overrides everything; the
@@ -2113,6 +2130,16 @@ and had `false` enforce the codecs as well: a named list of source packages
 whose packages carry them, refused by the same guard as Debian's non-free
 components -- with what `false` cannot take out, Mesa's Vulkan Video
 decoders, said in the warning's own words.
+
+*Amended 2026-12-24* (transitionrecords; the owner, typed, 2026-12-24 01:47,
+D-20261224-0147: Chromium is built once, with H.264 and AAC, and counts as
+proprietary under the one existing switch; without that consent there is
+no Chromium and atomos reports an error): Chromium is one build; under
+`false` there is no Chromium, and `validate` refuses a configuration that asks for it, naming
+the switch (this replaces D-20261223-0550's build with and one without).
+Every other component is one build too (D-20261223-0852-2); whether Mesa's
+and the Intel media driver's video codecs follow Chromium's way is the
+owner's open question.
 
 ### Image contents, decided 2026-12-20
 
@@ -2319,3 +2346,25 @@ owner's of 02:51 to 03:55, in corecommands' record 0299 (M24.30 to M24.54). In s
   version.
 - **Code the exit makes unneeded goes with it** (04:09), in the block that
   makes it unneeded.
+- *Amended 2026-12-24* (transitionrecords; the owner, voice and typed,
+  00:10 to 02:10; decision 0300 as amended carries them): one build, never a
+  second one to compare (D-20261224-0010), its repeatability held by a
+  second build on the same machine; foreign code built as its project
+  intends (-0010), and so, by the coordinator's ruling on the study
+  basebuildplan's question 4 (0300 point 10 as amended), each project's own
+  release configuration in place of the one common build profile above,
+  atomos's common part on top; the official
+  Clang/LLVM and Rust fetched finished, newest stable, GCC built from source
+  for glibc, Clang by default (-0014, -0016); glibc from its maintained
+  branch at a pinned commit (-0130); one build environment for atomos
+  itself, its hermetic sandbox on every supported host and on atomos, only
+  the host's kernel (-0027); Debian packages are not the seed of the first
+  build (-0138-3); Debian stable laid by atomos's own bootstrapper in Rust
+  is the build environment, giving tools only, and the start of the
+  development environments (-0205, -0207), and Debian's archive reader,
+  `atomos-debian` and dpkg inside an environment's root stay for it; StageX
+  not used, musl refused for good (-0200); everything fetched and built
+  kept in one central store (-0138-5); Chromium one build with H.264 and
+  AAC under the one switch (-0147), built with its project's own toolchain,
+  its bundled libraries kept (-0138-4); no work on what is on its way out
+  (-0210).

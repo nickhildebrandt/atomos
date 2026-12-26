@@ -7,7 +7,9 @@ amended by [0118](0118-one-consent-for-everything-proprietary.md); the
 sound server moved to the `media` module by
 [0220](0220-the-media-stack-is-a-module-of-its-own.md) ·
 **Amended by:** [0118](0118-one-consent-for-everything-proprietary.md);
-[0220](0220-the-media-stack-is-a-module-of-its-own.md) ·
+[0220](0220-the-media-stack-is-a-module-of-its-own.md);
+[0300](0300-the-exit-from-debian.md) (2026-12-24, transitionrecords: the
+kernel and firmware atomos's from stage B2) ·
 **Superseded in part by:** Q-466 (2026-12-16: drivers and firmware derived
 from the configuration)
 
@@ -28,6 +30,18 @@ from the configuration)
 > a sixth category, `bluetooth`, named as `audio` is and not derived from
 > a desktop session: one rule for every hardware category (the
 > coordinator, 2026-12-21; M3.51 as amended).
+
+> **Amended 2026-12-24** (transitionrecords; [decision
+> 0300](0300-the-exit-from-debian.md) points 2 and 7, the owner, voice,
+> 2026-12-23 02:06 and 04:13). That Debian is the source holds only until
+> stage B2 of roadmap M24: the kernel is atomos's own build of kernel.org's
+> newest longterm series compatible with ZFS (M24.13), and firmware and
+> microcode are atomos's selections from linux-firmware's tags and Intel's
+> and AMD's microcode releases, each file under the consent of
+> [0118](0118-one-consent-for-everything-proprietary.md) as amended
+> (M24.15). Q-466's derivation from the configuration, and what follows
+> from the hardware being unknown at build, stand. Until stage B2 the
+> images carry Debian's kernel and firmware packages as written below.
 
 ## Context
 

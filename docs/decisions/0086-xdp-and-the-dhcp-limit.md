@@ -1,6 +1,7 @@
 # 0086 -- XDP, and the limit on a DHCP client
 
-**Date:** 2026-12-14 · **Status:** accepted 2026-12-14, by the owner's voice
+**Date:** 2026-12-14 · **Status:** amended 2026-12-24 (the compiler of
+the XDP programs, below); accepted 2026-12-14, by the owner's voice
 (Q-408 answered (c), extended; Q-444); the foundation and the DHCP limit
 built 2026-12-15 on `feat/xdp-foundation` (roadmap M5.49), Kea held behind
 it fail-closed 2026-12-16 (the coordinator's decision on the attach window
@@ -9,11 +10,25 @@ program pinned, 2026-12-16 (the owner's approval of the daemon
 responsibilities research, §8.3, §9), a missing card a fault of the
 hardware and no failed boot (the owner's decision of 2026-12-16); the
 router hardware's measurement waiting for stage 3; M5.50 not built ·
-**Amends:** roadmap M5.28 (its XDP part moved to M5.49) · **Research:**
+**Amends:** roadmap M5.28 (its XDP part moved to M5.49) · **Amended by:**
+the owner's decisions of 2026-12-24 (D-20261224-0010, -0014, -0016,
+-0205; transitionrecords: the official Clang compiles the XDP programs) ·
+**Research:**
 atomos-coordination `research/atomos-as-a-switch.md` §3, §7,
 `research/gateway-security.md` §1;
 [measurement 0095](../measurements/0095-what-a-packet-socket-sees-before-the-filters.md)
 · **Paragraphs:** §3, §12
+
+> **Amended 2026-12-24** (transitionrecords; the owner, voice, 00:10,
+> 00:14 and 00:16, D-20261224-0010, D-20261224-0014, D-20261224-0016; and
+> 02:05, D-20261224-0205). The XDP programs in C are compiled by the
+> official Clang/LLVM release, fetched finished at its newest stable
+> version, in the build sandbox, in place of the distribution's compiler:
+> the Debian stable environment the sandbox runs in gives tools only
+> ([0300](0300-the-exit-from-debian.md) point 2 as amended). Until the
+> facility's recipes take that toolchain (roadmap M24.5), the ingress
+> program is still compiled by Debian's `clang-19` from the environment
+> (`atomos_modules::ingress`). The rest of the foundation stands.
 
 ## Context
 

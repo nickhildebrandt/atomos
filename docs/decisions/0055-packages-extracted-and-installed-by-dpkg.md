@@ -18,7 +18,10 @@ roadmap M24.6) ·
 fifth exceptions · **Superseded by:** [0300](0300-the-exit-from-debian.md)
 (2026-12-23: no package from Debian; the base built from official releases
 and laid as data, effective at stage B5) · **Amended by:**
-[0325](0325-no-file-of-an-image-raises-a-privilege.md)
+[0325](0325-no-file-of-an-image-raises-a-privilege.md); the owner's
+decisions of 2026-12-24 (D-20261224-0205, -0207, -0210; transitionrecords:
+the archive's chain stays for the bootstrapper, with the subordinate ids
+dpkg installs under; the package audit goes)
 
 > **Superseded 2026-12-23** by [decision 0300](0300-the-exit-from-debian.md)
 > (the owner, voice, 02:06, 02:29, 02:37, 04:09), effective at stage B5
@@ -45,6 +48,35 @@ bits and its capabilities, which the sandbox does not read back; the
 integrity check holds a package's file to its `.deb`'s mode, or a
 statoverride's, less those bits. The set-ID programs no caller has are not
 unpacked (`path-exclude`).
+
+> **Amended 2026-12-24** (transitionrecords; the owner, voice, 02:05 and
+> 02:07, D-20261224-0205, D-20261224-0207). Not all of this record leaves
+> with the images' package path. One bootstrapper in Rust lays the Debian
+> stable environments -- the build environment, which gives tools only,
+> and the start of the development environments -- on this record's chain:
+> the signed `InRelease` checked by atomos's own OpenPGP, the indexes by
+> hash, the resolver, the pool by SHA-256, the lock list and
+> snapshot.debian.org, the extractor, and dpkg installing inside the
+> environment's root in the build sandbox. The owner, 02:05: "dass wir das
+> einfach in Rust nachbauen, gar nicht mehr auf dieses OCI-Image gehen"
+> ("that we simply rebuild that in Rust, no longer go to that OCI image at
+> all"). That chain stays for good, and with it the build sandbox's
+> subordinate ids, under which dpkg installs in an environment's root
+> (§15's fourth exception; `atomos_engine::environment` lays its roots in
+> that sandbox, as `atomos_engine::programs` does); what serves an image
+> alone leaves at stage B5 as written
+> ([0300](0300-the-exit-from-debian.md) point 13 as amended). Q-400's rule
+> below, that no root starts from an OCI image, now holds for the
+> development environments too.
+>
+> The package audit against the verified `.debs` (Q-310), which the
+> Decision below keeps, is not built: it holds an image's dpkg database to
+> the packages its step installs, and the images leave that path, so it
+> goes on 2026-12-24 with its block, held unbuilt (roadmap M15.15; the
+> owner's D-20261223-0206 and D-20261224-0138-3, and D-20261224-0210: no
+> new work on what is on its way out). Its successor is the base laid as
+> data from the recipes' declared outputs, with their owners and modes
+> (M24.3).
 
 ## Context
 
@@ -242,3 +274,9 @@ its emulation:
 
 dpkg keeps the subordinate ids, the overlay and the kept tree until the
 exit's stage B5 (M24.29) removes the package path, and them with it.
+**Amended 2026-12-24** (transitionrecords; the owner, D-20261224-0205,
+-0207): stage B5 removes the images' package path, not dpkg's place in the
+Debian environments atomos's bootstrapper lays: dpkg installing inside
+their roots keeps the subordinate ids, and what of the sandbox that laying
+uses, for good (CONTRIBUTING §15.4 as amended; the amendment at this
+record's head).

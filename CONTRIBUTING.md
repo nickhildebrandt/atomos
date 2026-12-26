@@ -10271,7 +10271,16 @@ and the fifth narrowed to dpkg when apt left:
    and what it runs, the build facility's Debian environment laid by it,
    and the image programs' cargo build until it is a recipe (M24.4) --
    which the exit's stage B5 removes (M24.29); a recipe of the build
-   facility maps the builder's own id with no helper.
+   facility maps the builder's own id with no helper. **Amended
+   2026-12-24** (the owner, D-20261224-0205, -0207; [decision
+   0055](docs/decisions/0055-packages-extracted-and-installed-by-dpkg.md)
+   as amended): the Debian environments atomos's one bootstrapper lays --
+   the build environment, which gives tools only, and the start of the
+   development environments (`atomos_engine::environment`) -- stay after
+   stage B5, and dpkg installs inside their roots under these ids, so the
+   exception stays for laying them; stage B5 removes the images' package
+   path, and the image programs' cargo build leaves it once it is a recipe
+   (M24.4).
 
 5. **The package module may invoke `dpkg`** — and what it runs, which is
    the maintainer scripts the packages carry — under the four conditions in

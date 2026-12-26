@@ -4,7 +4,8 @@
 (voice, 00:10, 00:14, 00:16, 00:25, 00:27, 01:30, 02:00, 02:05, 02:07;
 D-20261224-0010, -0014, -0016, -0025, -0027, -0130, -0200, -0205, -0207)
 and the coordinator's rulings within them (02:25, 06:15), each dated where
-it stands; accepted 2026-12-23 -- decided by the
+it stands; amended 2026-12-25 by the owner (D-20261225-0413-5, -0414-9;
+points 7 and 12); accepted 2026-12-23 -- decided by the
 owner (voice, 2026-12-23: 02:06, 02:29, 02:37, 02:41, 02:43, 02:51, 02:54,
 03:53, 03:55, 04:01, 04:09, 04:13, 04:17, 04:22, 04:26, 04:39, 06:52; his direction of ~04:12: the
 exit starts now, second after CI in Rust); the plan's details
@@ -18,6 +19,8 @@ stays the source, and its kernel), Q-490 (Debian's systemd); at stage B5,
 for the base, [0055](0055-packages-extracted-and-installed-by-dpkg.md)
 (packages installed by dpkg) and [0064](0064-the-package-free-image.md)
 (the package-free image) · **Amends:**
+[0015](0015-coarse-driver-categories.md) (2026-12-24: the kernel and
+firmware atomos's from stage B2),
 [0026](0026-the-accounts-debian-makes.md) (2026-12-24, M24.3: an image
 laid from the recipes takes its fixed accounts from the line's
 sysusers.d(5) table; again the same day, M24.78: from systemd's own
@@ -49,7 +52,10 @@ this record relies on and does not restate; decision 0301 (the owner,
 **Rows:** M24.1-M24.29,
 M24.55, M24.56; the commands, M24.30-M24.54, are 0299's · **Amended
 by:** the owner's words of 2026-12-24 (D-20261224-0010, -0014, -0016,
--0025, -0027, -0130, -0200, -0205, -0207)
+-0025, -0027, -0130, -0200, -0205, -0207) and of 2026-12-25
+(D-20261225-0413-5, -0414-9), written into points 7, 12 and 13 by the
+block transitionrecords on 2026-12-26, each dated as the decisions it
+carries
 
 
 **Open (2026-12-25, foldtrain4):** a recipe-laid image's fixed accounts are
@@ -238,6 +244,19 @@ commands (0299) are estimated in their own record.
    into a new kernel, and no key is at the person's. The next longterm
    series is taken once OpenZFS's `Linux-Maximum` covers it and about
    eight weeks have passed, by the plan's intake (point 9).
+   **Amended 2026-12-24 and 2026-12-25** (transitionrecords; the owner,
+   00:10, D-20261224-0010: builds stay bit for bit repeatable; the
+   coordinator's ruling 1 of 2026-12-24 02:25; the owner, 2026-12-25
+   04:13, D-20261225-0413-5, which governs, as the coordinator read it on
+   2026-12-26): repeatability is held by a second build on the same
+   machine compared bit for bit, never by a comparison of builders or
+   hosts, on one schedule: a release's image is built twice on the same
+   machine and compared, in the tests and before the release, nothing
+   beyond that (D-20261225-0413-5); the packages are compared once for
+   each new source version, and over the canary set on every change of the
+   sandbox (ruling 1); no release repeats its whole package build. For a
+   kernel of a new source version the unsigned modules are built a second
+   time on the same machine and compared before the signer signs (M24.14).
 8. **Every version is signed autonomously.** **(owner, 02:29; 2026-12-24
    00:10)** Once every test and analysis of its one build is green, every
    version is signed -- small fixes, security fixes and large versions alike; no human
@@ -377,7 +396,8 @@ commands (0299) are estimated in their own record.
     automation of atomos's runs inside. No compilers or languages are in
     an image. **Amended 2026-12-24 (the owner, 02:05, D-20261224-0205):**
     these environments start from atomos's own bootstrapper of Debian
-    stable (point 2), no longer from Debian's OCI image. Also outside the product: the host command line's package for
+    stable (point 2), no longer from Debian's OCI image. Also outside the product (the host program's form: below, as amended
+    2026-12-25): the host command line's package for
     Debian 13 ([0069](0069-a-debian-package-for-debian-13.md) stands); and
     build hosts may run any Linux (archreview-r23's reading of 02:06: the
     host distribution is not the product). **Amended 2026-12-24 (the
@@ -396,7 +416,8 @@ commands (0299) are estimated in their own record.
     **The host's own packages (the coordinator's rulings of 2026-12-24 on
     the study exitquestions' questions P2, P3 and P5; whether there are
     such packages at all is the owner's, after D-20261224-0130-3, and the
-    block hostpackages is held for it):** Arch's package is made by
+    block hostpackages is held for it; decided apart since, below, as
+    amended 2026-12-25):** Arch's package is made by
     makepkg from a PKGBUILD in an Arch root, Arch's own packaging and
     release tooling, never a shipped file (P2); the AppArmor profile is
     tested live by one boot of Ubuntu 26.04 per release, the one host
@@ -406,6 +427,24 @@ commands (0299) are estimated in their own record.
     so that every test boots the firmware atomos tested on every host,
     where today `atomos test` fails on Fedora, Arch and openSUSE for
     Debian's path (P5).
+    **Amended 2026-12-24** (transitionrecords; the owner, 02:05 and 02:07,
+    D-20261224-0205, -0207): Debian stable stays in two places, neither of
+    them the product: the development environments, and the build
+    environment of point 2, which gives the base's build its tools and
+    never a header or a library of a product. "So koennen wir uns dann
+    immer eine Debian Stable Build-Umgebung schaffen und gleichzeitig eben
+    auch das als Ausgangsbasis fuer die Dev-Umgebung nehmen" (02:05; "So we
+    can always make ourselves a Debian stable build environment and at the
+    same time take it as the starting point for the dev environment").
+    Both are laid by atomos's one bootstrapper in Rust from a pinned,
+    verified state of Debian's archive and kept in the one central store
+    (D-20261224-0138-5); as the bootstrapper replaces Debian's OCI image
+    there (D-20261223-0409, D-20261223-0822-2, in that point alone), the
+    environments stay as bare as before. **Amended 2026-12-25**
+    (transitionrecords; D-20261225-0414-9): the host command line is no
+    place of Debian; the host program's form is decided apart
+    (D-20261225-0414-9), carried into 0069 by the block hostfloor, and
+    what this point says above of the host's packages reads under it.
 13. **Code the exit makes unneeded goes with it.** **(owner, 04:09)** apt,
     the unpacking of Debian packages and their automation leave in the
     block that makes each unneeded; M24.29 removes only what remains.
@@ -415,6 +454,22 @@ commands (0299) are estimated in their own record.
     **B1** the recipe resource and the line machinery; **B2** the kernel,
     firmware and Mesa; **B3** the server base and the build tuning; **B4**
     the desktop with Chromium; **B5** the rest of the package path.
+    **Amended 2026-12-24** (transitionrecords; the owner, 02:05 and 02:07,
+    D-20261224-0205, -0207): reading Debian's archive is not code the exit
+    makes unneeded. The signed `InRelease` checked by atomos's own OpenPGP,
+    the indexes, the resolver, the pool, the extraction of `.deb` files,
+    dpkg run inside an environment's root, the lock list and
+    snapshot.debian.org stay for good as the bootstrapper's (point 12 as
+    amended), and with them `atomos-debian`
+    ([0273](0273-debian-s-formats-read-once.md)) and the test archive that
+    tests them. What serves images alone -- apt, the image's dpkg phase and
+    its policy, the package-free image's step, the `.deb` writer, the
+    Debian tables and fixtures that test only images -- leaves as written,
+    each in its block, the rest in M24.29. A record that names a Debian
+    package, Debian's kernel, Debian's systemd or a Debian library as what
+    today's images carry describes those images until the block that
+    replaces that component amends it, whether or not this record names
+    it.
 14. **The playback chain's draft 0272**, not yet a record, reads under this
     record "as their projects publish them, built by atomos unpatched",
     where it says "as Debian or their projects publish them", and cites
