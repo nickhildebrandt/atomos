@@ -144,6 +144,7 @@ pub fn unseal(key: &Key, sealed: &[u8], about: &[u8]) -> Result<SecretBox<Vec<u8
 mod tests {
     use std::path::{Path, PathBuf};
 
+    use atomos_openssl::cipher_ctx::CipherCtx;
     use atomos_secret::{KEY, Key, SecretBox};
 
     use super::{NONCE, seal, sealed_under, unseal};
@@ -277,11 +278,91 @@ mod tests {
         }
     }
 
+    /// `case` through the seal's calls but for its associated data, given
+    /// in `pieces`, an update each: the sealed bytes and the tag, and what
+    /// they open to under the same pieces.
+    fn in_pieces(case: &Case, pieces: &[&[u8]]) -> (Vec<u8>, Vec<u8>) {
+        let cipher = super::cipher().expect("AES-256-GCM-SIV");
+        let mut sealing = CipherCtx::new().expect("a context");
+        sealing
+            .encrypt_init(Some(&cipher), Some(&case.key), Some(&case.nonce))
+            .expect("ready");
+        for piece in pieces {
+            sealing.cipher_update(piece, None).expect("associated data");
+        }
+        let mut sealed = vec![];
+        sealing
+            .cipher_update_vec(&case.plain, &mut sealed)
+            .expect("the data");
+        sealing.cipher_final_vec(&mut sealed).expect("finished");
+        let mut tag = [0_u8; 16];
+        sealing.tag(&mut tag).expect("the tag");
+        let mut opening = CipherCtx::new().expect("a context");
+        opening
+            .decrypt_init(Some(&cipher), Some(&case.key), Some(&case.nonce))
+            .expect("ready");
+        opening.set_tag(&tag).expect("the tag set");
+        for piece in pieces {
+            opening.cipher_update(piece, None).expect("associated data");
+        }
+        let mut opened = vec![];
+        opening
+            .cipher_update_vec(&sealed, &mut opened)
+            .expect("the data");
+        opening
+            .cipher_final_vec(&mut opened)
+            .expect("the tag holds");
+        sealed.extend_from_slice(&tag);
+        (sealed, opened)
+    }
+
+    /// Verifies: AES-256-GCM-SIV's associated data is one string however
+    /// the binding is handed it -- in pieces, pieces of nothing among them
+    /// (CVE-2026-88823: OpenSSL before 3.5.10 took a piece of nothing as a
+    /// reset of the pieces before it, so that the tag did not cover them;
+    /// the seal hands its associated data over in one update, which the
+    /// defect could not reach). Technique: specification-based, each of
+    /// RFC 8452's 26 vectors with its associated data cut four ways.
+    /// Oracle: RFC 8452 appendices C.2 and C.3.
+    #[test]
+    fn rfc_8452_s_vectors_answer_with_their_associated_data_in_pieces() {
+        let cases = rfc_8452_cases(&published("rfc8452-appendix-c2-c3.txt"));
+        let with_associated = cases.iter().filter(|case| !case.about.is_empty()).count();
+        assert_eq!(
+            (cases.len(), with_associated),
+            (26, 16),
+            "the RFC's vectors, and those with associated data"
+        );
+        for case in &cases {
+            let about = &case.about[..];
+            let (first, second) = about.split_at(about.len() / 2);
+            for pieces in [
+                vec![&[][..], about],
+                vec![about, &[]],
+                vec![first, &[], second],
+                vec![&[], first, second, &[]],
+            ] {
+                let (sealed, opened) = in_pieces(case, &pieces);
+                assert_eq!(
+                    hex::encode(sealed),
+                    hex::encode(&case.sealed),
+                    "{} in pieces {pieces:?}",
+                    case.name
+                );
+                assert_eq!(opened, case.plain, "{}", case.name);
+            }
+        }
+    }
+
     /// Verifies: the seal agrees with Project Wycheproof on every case of
     /// a 256-bit key -- the valid ones sealed and opened to their bytes,
     /// each invalid one (a tag changed where an incomplete check passes it)
-    /// refused. Technique: specification-based, published vectors with
-    /// invalid cases. Oracle: Wycheproof's `aes_gcm_siv_test.json`.
+    /// refused. Among them the empty messages (the vault's seal over
+    /// nothing, Q-100; CVE-2026-45446, an empty message's tag, fixed in
+    /// OpenSSL 3.5.7): three sealed, and ten with a bit of their tag
+    /// flipped, each bound to 16 bytes of associated data, refused.
+    /// Technique: specification-based, published vectors with invalid
+    /// cases. Oracle: Wycheproof's `aes_gcm_siv_test.json`.
     #[test]
     fn the_seal_answers_wycheproof_s_cases() {
         let file: serde_json::Value =
@@ -291,6 +372,7 @@ mod tests {
         };
         let groups = file["testGroups"].as_array().expect("its groups");
         let (mut valid, mut invalid, mut other_keys) = (0, 0, 0);
+        let (mut empty_valid, mut empty_invalid) = (0, 0);
         for group in groups {
             let tests = group["tests"].as_array().expect("its cases");
             if group["keySize"].as_u64() != Some(256) {
@@ -310,9 +392,16 @@ mod tests {
                     sealed: [field(test, "ct"), field(test, "tag")].concat(),
                     valid: result == "valid",
                 };
+                let empty = case.plain.is_empty();
                 match result {
-                    "valid" => valid += 1,
-                    "invalid" => invalid += 1,
+                    "valid" => {
+                        valid += 1;
+                        empty_valid += usize::from(empty);
+                    }
+                    "invalid" => {
+                        invalid += 1;
+                        empty_invalid += usize::from(empty);
+                    }
                     other => panic!(
                         "{}: a verdict the seal has no answer to: {other}",
                         case.name
@@ -322,6 +411,11 @@ mod tests {
             }
         }
         assert_eq!((valid, invalid), (69, 34), "the cases of a 256-bit key");
+        assert_eq!(
+            (empty_valid, empty_invalid),
+            (3, 10),
+            "the empty messages among them"
+        );
         assert_eq!(
             other_keys, 99,
             "the cases of a 128-bit key, no key of the policy's"
@@ -425,5 +519,41 @@ mod tests {
             "{said}"
         );
         assert_eq!(super::Shut.to_string(), "the sealing did not open");
+    }
+
+    /// Verifies: the time of a seal and of its opening, over 4 KiB and over
+    /// nothing (the vault's seal over every line, Q-100), said for
+    /// measurement 0421. Technique: measurement, seven rounds of 20,000
+    /// calls each. Oracle: the median round on the thread's own time (the
+    /// clock less its waits for a processor).
+    #[test]
+    #[ignore = "a measurement: run it with --ignored when the cipher context's updates change, in a release build, as measurement 0421 did"]
+    fn a_measurement_of_the_seal_s_time_over_four_kibibytes_and_over_nothing() {
+        const ROUNDS: usize = 7;
+        const EACH: u32 = 20_000;
+        for (what, plain) in [("4 KiB", vec![7_u8; 4096]), ("nothing", Vec::new())] {
+            let sealed = seal(&key(1), &plain, b"an entry's name").expect("sealed");
+            let median = |work: &dyn Fn()| {
+                let mut rounds: Vec<_> = (0..ROUNDS)
+                    .map(|_| {
+                        let ((), took) = atomos_testkit::own_time::own_time(|| {
+                            for _ in 0..EACH {
+                                work();
+                            }
+                        });
+                        took / EACH
+                    })
+                    .collect();
+                rounds.sort_unstable();
+                rounds[ROUNDS / 2]
+            };
+            let sealing = median(&|| {
+                seal(&key(1), &plain, b"an entry's name").expect("sealed");
+            });
+            let opening = median(&|| {
+                unseal(&key(1), &sealed, b"an entry's name").expect("opened");
+            });
+            println!("a measurement: over {what}, a seal {sealing:?}, an opening {opening:?}");
+        }
     }
 }

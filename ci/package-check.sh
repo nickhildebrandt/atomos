@@ -76,6 +76,8 @@ WITNESS_WITHIN=1800
 # dpkg-shlibdeps reads from its ELF ($auto), and nothing the image programs
 # alone link. cargo-deb leaves libgcc-s1 out,
 # which libc6 depends on. A library linked anew changes this list on purpose.
+# Each name once: libssl3t64 is named twice, by $auto and at atomos-openssl's
+# floor (crates/atomos-cli/Cargo.toml), both of which dpkg holds.
 DEPENDS="libc6 libjemalloc2 liblzma5 libssl3t64 libzstd1 zlib1g"
 # The programs, by their names: ci/release-flags.sh's one list.
 # shellcheck source=ci/release-flags.sh
@@ -219,7 +221,7 @@ for pair in "Package=atomos" "Version=$debian_version" "Architecture=amd64" "Sec
     said="$(field "${pair%%=*}")"
     [ "$said" = "${pair#*=}" ] || failed "${pair%%=*} is \"$said\", not \"${pair#*=}\""
 done
-depends="$(field Depends | tr ',' '\n' | sed 's/^ *//; s/ .*//' | sort | tr '\n' ' ' | sed 's/ $//')"
+depends="$(field Depends | tr ',' '\n' | sed 's/^ *//; s/ .*//' | sort -u | tr '\n' ' ' | sed 's/ $//')"
 [ "$depends" = "$DEPENDS" ] || failed "it depends on \"$depends\", not on \"$DEPENDS\" (Depends: $(field Depends))"
 say "Depends: $(field Depends)"
 for absent in Pre-Depends Recommends Conflicts Breaks Replaces Provides; do
