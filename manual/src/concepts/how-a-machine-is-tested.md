@@ -418,9 +418,9 @@ its own on the route, `Take tests:<name> in a world of its own`:
   one -- is asked again, both machines' rounds, until each holds again,
   five minutes at most, and each round is waited for five minutes. The
   first round after the first act of a world held to the main world's
-  record is its machines' first round of the boot, so settling has a first
-  round's fifteen minutes, for the round and in all; what it finds not yet
-  holding is asked again in the rounds after it. What an act disturbs,
+  record is its machines' first round of the boot: it is waited for a
+  first round's fifteen minutes, as the main world's is, and the five
+  minutes begin where it ends. What an act disturbs,
   nobody knows beforehand, so each such round asks every one of them. A
   machine that does not settle, or does not answer a round in its time,
   fails the act, naming each claim that did not hold again or the round it
