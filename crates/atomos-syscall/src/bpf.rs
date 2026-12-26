@@ -5,7 +5,9 @@
 
 //! bpf(2): the kernel's BPF maps, programs and links, made, pinned in a BPF
 //! file system and opened from there, a map's elements read and written, a
-//! program run on a frame, and an XDP program linked to an interface.
+//! program run on a frame, an XDP program linked to an interface, and a
+//! control group's device program asked for, opened by its number and
+//! replaced by another.
 //!
 //! Every function opens with the command it makes, as `<linux/bpf.h>` names
 //! it and bpf(2) describes it; the header of Linux 6.12 is the reference
@@ -34,7 +36,8 @@ use atomos_syscall_process::Errno;
 use crate::path::Argument;
 use crate::raw;
 use crate::raw::bpf::{
-    Element, Information, LinkCreate, MapCreate, OBJ_NAME_LEN, Object, ProgLoad, Second, TestRun,
+    ById, Element, Information, LinkCreate, MapCreate, OBJ_NAME_LEN, Object, ProgAttach, ProgLoad,
+    ProgQuery, Second, TestRun,
 };
 
 /// `BPF_MAP_TYPE_PERCPU_HASH`, `BPF_MAP_TYPE_PERCPU_ARRAY`,
@@ -50,6 +53,40 @@ pub const ATTACH_TYPE_XDP: u32 = 37;
 
 /// `BPF_LINK_TYPE_XDP`.
 pub const LINK_TYPE_XDP: u32 = 6;
+
+/// `BPF_PROG_TYPE_CGROUP_DEVICE`: a program that judges each access of a
+/// control group's processes to a device node.
+pub const PROG_TYPE_CGROUP_DEVICE: u32 = 15;
+
+/// `BPF_CGROUP_DEVICE`: the attach type of a device program on a control
+/// group.
+pub const ATTACH_TYPE_CGROUP_DEVICE: u32 = 6;
+
+/// `BPF_F_ALLOW_MULTI`: a program attached beside the group's others, each
+/// of which must allow what is asked.
+pub const ALLOW_MULTI: u32 = 1 << 1;
+
+/// `BPF_F_REPLACE`: a program attached in the place of one named.
+pub const REPLACE: u32 = 1 << 2;
+
+/// `BPF_DEVCG_ACC_MKNOD`: a device program asked of a device node made.
+pub const DEVICE_ACCESS_MKNOD: u32 = 1;
+
+/// `BPF_DEVCG_ACC_READ`: a device program asked of a device read.
+pub const DEVICE_ACCESS_READ: u32 = 2;
+
+/// `BPF_DEVCG_ACC_WRITE`: a device program asked of a device written.
+pub const DEVICE_ACCESS_WRITE: u32 = 4;
+
+/// `BPF_DEVCG_DEV_BLOCK`: a device program asked of a block device.
+pub const DEVICE_BLOCK: u32 = 1;
+
+/// `BPF_DEVCG_DEV_CHAR`: a device program asked of a character device.
+pub const DEVICE_CHARACTER: u32 = 2;
+
+/// The most programs the kernel attaches to one control group for one
+/// attach type (`BPF_CGROUP_MAX_PROGS`); one more is refused (`E2BIG`).
+const MOST_IN_A_GROUP: usize = 64;
 
 /// An object's name as the kernel keeps one: at most 15 bytes, letters,
 /// digits, `_` and `.` (`bpf_obj_name_cpy`), and its NUL.
@@ -485,6 +522,52 @@ impl Program {
         })
     }
 
+    /// `bpf(BPF_PROG_GET_FD_BY_ID)`: the program the kernel numbers `id`,
+    /// opened -- a number [`attached`] gives.
+    ///
+    /// # Errors
+    ///
+    /// What the kernel answered: [`Errno::NOENT`] where no program has the
+    /// number, [`Errno::PERM`] without `CAP_SYS_ADMIN`.
+    #[doc(alias = "BPF_PROG_GET_FD_BY_ID")]
+    pub fn by_id(id: u32) -> Result<Self, Errno> {
+        Ok(Self {
+            fd: raw::bpf::prog_get_fd_by_id(&ById {
+                prog_id: id,
+                next_id: 0,
+                open_flags: 0,
+            })?,
+        })
+    }
+
+    /// `bpf(BPF_PROG_ATTACH)`: the program attached to the control group
+    /// whose directory `group` is, for `attach`, in the place of `replaced`
+    /// ([`REPLACE`]), among any others attached there ([`ALLOW_MULTI`]),
+    /// each of which must allow what is asked -- as runc's
+    /// `LoadAttachCgroupDeviceFilter` replaces a group's one device program.
+    ///
+    /// # Errors
+    ///
+    /// What the kernel answered: [`Errno::PERM`] without `CAP_SYS_ADMIN`,
+    /// [`Errno::BADF`] where `group` is no directory of a control group,
+    /// [`Errno::NOENT`] where `replaced` is not attached there.
+    #[doc(alias = "BPF_PROG_ATTACH")]
+    pub fn attach_in_place_of(
+        &self,
+        group: BorrowedFd<'_>,
+        attach: u32,
+        replaced: &Self,
+    ) -> Result<(), Errno> {
+        use std::os::fd::AsRawFd as _;
+        raw::bpf::prog_attach(&ProgAttach {
+            target_fd: group.as_raw_fd().cast_unsigned(),
+            attach_bpf_fd: self.fd.as_raw_fd().cast_unsigned(),
+            attach_type: attach,
+            attach_flags: ALLOW_MULTI | REPLACE,
+            replace_bpf_fd: replaced.fd.as_raw_fd().cast_unsigned(),
+        })
+    }
+
     /// `bpf(BPF_LINK_CREATE)`: the program, loaded for [`ATTACH_TYPE_XDP`],
     /// linked to the interface `ifindex` as `mode` says.
     ///
@@ -504,6 +587,27 @@ impl Program {
             })?,
         })
     }
+}
+
+/// `bpf(BPF_PROG_QUERY)`: the numbers of the programs attached for
+/// `attach` to the control group whose directory `group` is itself -- not
+/// those its ancestors' programs add -- in the order they run; at most as
+/// many as the kernel attaches to one group (`BPF_CGROUP_MAX_PROGS`).
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::PERM`] without `CAP_SYS_ADMIN`,
+/// [`Errno::BADF`] where `group` is no directory of a control group.
+#[doc(alias = "BPF_PROG_QUERY")]
+pub fn attached(group: BorrowedFd<'_>, attach: u32) -> Result<Vec<u32>, Errno> {
+    // Room for as many as the kernel attaches: asked once, never
+    // [`Errno::NOSPC`].
+    let mut ids = vec![0; MOST_IN_A_GROUP];
+    let mut attr = ProgQuery::new(group, attach, &mut ids)?;
+    raw::bpf::prog_query(&mut attr)?;
+    let count = attr.count();
+    ids.truncate(usize::try_from(count).map_err(|_| Errno::OVERFLOW)?);
+    Ok(ids)
 }
 
 /// A BPF link, by its descriptor: a program attached for as long as a
@@ -735,6 +839,45 @@ mod tests {
         };
         assert_eq!(
             Program::load(&unnamed, &instructions, (&mut [], 0)).map(drop),
+            Err(Errno::INVAL)
+        );
+    }
+
+    /// A control group's programs are asked for, opened by their numbers
+    /// and replaced only by a process the kernel lets: elsewhere refused;
+    /// and a descriptor that is no control group, or no program, is
+    /// refused as such whoever asks. What the calls do on a group, the
+    /// guests of the cluster's acceptance test reach, as root
+    /// (`atomos-testd grant-device`, roadmap M11.22).
+    ///
+    /// Verifies: SC-2, SC-4, SC-5. Technique: error guessing. Oracle:
+    /// bpf(2)'s errors.
+    #[test]
+    fn a_control_group_s_programs_are_asked_for_and_changed_by_a_process_with_the_right_to() {
+        let null = std::fs::File::open("/dev/null").expect("/dev/null");
+        let privileged = crate::process::geteuid().is_root();
+        let none = Program::by_id(u32::MAX).map(drop);
+        assert_eq!(
+            none,
+            Err(if privileged {
+                Errno::NOENT
+            } else {
+                Errno::PERM
+            })
+        );
+        let refused = Err(if privileged { Errno::BADF } else { Errno::PERM });
+        let asked = super::attached(null.as_fd(), super::ATTACH_TYPE_CGROUP_DEVICE).map(drop);
+        assert_eq!(asked, refused);
+        let program = Program {
+            fd: std::fs::File::open("/dev/null").expect("/dev/null").into(),
+        };
+        let replaced = Program {
+            fd: std::fs::File::open("/dev/null").expect("/dev/null").into(),
+        };
+        // No program's descriptor is refused before the group is looked
+        // at, whoever asks.
+        assert_eq!(
+            program.attach_in_place_of(null.as_fd(), super::ATTACH_TYPE_CGROUP_DEVICE, &replaced),
             Err(Errno::INVAL)
         );
     }
