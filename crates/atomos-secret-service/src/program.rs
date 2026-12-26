@@ -30,6 +30,12 @@
 //! which program by its unit -- never the secret -- so that the journal
 //! tells the person which program read what.
 //!
+//! **Nothing read is left unanswered.** The loop waits on the bus, the
+//! socket and its peers only once no connection holds a message read
+//! already -- one that came while a call waited, in the bytes last read,
+//! or a peer's first call in the bytes that end its authentication --
+//! which its descriptor would never say again.
+//!
 //! **What it leaves.** The provider makes itself undumpable at its start:
 //! no core of its memory is written, and no other process of the person's
 //! may trace it or read its memory.
@@ -422,9 +428,18 @@ impl Serving<'_> {
     ) -> Result<Infallible, Error> {
         loop {
             // What came while a call waited, or in the bytes last read,
-            // first: the socket shows nothing of it.
-            while self.bus.pending() {
-                self.heard_on_the_bus(journal)?;
+            // first: the socket shows nothing of it. A peer's first call
+            // among them, read with the end of its authentication -- a
+            // client may send it in the same write as `BEGIN`, or before
+            // the provider reads -- which its socket never says again.
+            loop {
+                if self.bus.pending() {
+                    self.heard_on_the_bus(journal)?;
+                } else if let Some(peer) = self.pending_peer() {
+                    self.heard_from_a_peer(peer, journal)?;
+                } else {
+                    break;
+                }
             }
             let (bus_ready, listener_ready, ready_peers) = self.wait(listener)?;
             if bus_ready {
@@ -437,6 +452,15 @@ impl Serving<'_> {
                 self.heard_from_a_peer(peer, journal)?;
             }
         }
+    }
+
+    /// The first peer that holds a whole message read already, which its
+    /// socket will not say: none where no peer does.
+    fn pending_peer(&self) -> Option<u64> {
+        self.peers
+            .iter()
+            .find(|(_, peer, _)| peer.pending())
+            .map(|(number, ..)| *number)
     }
 
     /// Waits for the bus, the socket or a peer: which are ready.

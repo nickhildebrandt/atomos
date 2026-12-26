@@ -19,8 +19,10 @@ use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
+use std::time::Instant;
 
 use atomos_cryptography::secret_service::{Exchange, TransferKey};
+use atomos_dbus::authentication::{Client, GREETING};
 use atomos_dbus::connection::{BUS, BUS_PATH, Connection, Error};
 use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::peer_to_peer::PeerConnection;
@@ -33,6 +35,9 @@ use atomos_secret_service::program::{
 use atomos_secret_service::service::Program;
 use atomos_secret_service::store::{FILE, MAGIC};
 use atomos_secret_service::transfer::{byte_array, bytes_value};
+use atomos_syscall::event::{PollFd, PollFlags};
+use atomos_syscall::io::retry_on_intr;
+use atomos_syscall::time::Timespec;
 use atomos_testkit::peers::own_uid;
 
 use common::{
@@ -869,6 +874,81 @@ fn a_peer_s_messages_are_answered_however_they_arrive_and_one_that_hears_no_more
         &mut parted,
         &method(SERVICE, "org.freedesktop.DBus.Peer", "Ping", Vec::new()),
     );
+}
+
+/// Verifies: REQ-SECRETS-76. Technique: fault-injection. Oracle: specification.
+#[test]
+fn a_peer_s_first_call_written_with_its_authentication_is_answered() {
+    // A client may send its first call right behind `BEGIN`, and the
+    // provider reads whatever came by then in one read: the call is read
+    // with the end of the authentication, and the peer's socket never says
+    // it again. Here both go in one write, so the call is always read so.
+    let bus = watched_bus();
+    let mut monitor = Monitor::of(&bus);
+    let directory = atomos_testkit::shallow::directory("secrets").expect("a directory");
+    let provider = Provider::start(
+        places(directory.path(), &bus),
+        machine(),
+        &bus,
+        &mut monitor,
+    );
+    let mut stream = UnixStream::connect(&provider.socket).expect("connected");
+    let ping = method(SERVICE, "org.freedesktop.DBus.Peer", "Ping", Vec::new())
+        .encode(NonZeroU32::MIN)
+        .expect("encoded");
+    let bytes = [GREETING, &ping].concat();
+    assert_eq!(
+        stream.write(&bytes).expect("written"),
+        bytes.len(),
+        "written in one"
+    );
+    // The provider's replies to the authentication, read as a client
+    // reads them, then its answer; every read waited for until one
+    // deadline.
+    let deadline = Instant::now() + PATIENCE;
+    let mut client = Client::new();
+    let mut heard = Vec::new();
+    let mut messages: Option<Vec<u8>> = None;
+    let answer = loop {
+        if let Some(bytes) = &messages
+            && let Some(length) = Message::length(bytes).expect("a message's start")
+            && bytes.len() >= length
+        {
+            break Message::read(&bytes[..length]).expect("a message");
+        }
+        let mut polled = [PollFd::new(&stream, PollFlags::IN)];
+        let ready = retry_on_intr(|| {
+            let left = Timespec::from(deadline.saturating_duration_since(Instant::now()));
+            atomos_syscall::event::poll(&mut polled, Some(&left))
+        })
+        .expect("polled");
+        assert_eq!(
+            ready,
+            1,
+            "the provider did not answer within {PATIENCE:?} the call it read with the \
+             authentication, after it said {:?}",
+            String::from_utf8_lossy(&heard)
+        );
+        let mut chunk = [0_u8; 4096];
+        let count = stream.read(&mut chunk).expect("read");
+        assert_ne!(
+            count,
+            0,
+            "the provider hung up after it said {:?}",
+            String::from_utf8_lossy(&heard)
+        );
+        heard.extend_from_slice(&chunk[..count]);
+        if let Some(bytes) = messages.as_mut() {
+            bytes.extend_from_slice(&chunk[..count]);
+        } else {
+            messages = client
+                .receive(&chunk[..count])
+                .expect("the provider's replies to the authentication")
+                .map(|authenticated| authenticated.rest);
+        }
+    };
+    assert_eq!(answer.kind(), Kind::MethodReturn, "{answer:?}");
+    assert_eq!(answer.reply_serial(), Some(NonZeroU32::MIN));
 }
 
 #[test]

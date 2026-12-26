@@ -26,9 +26,12 @@
 //! only a few senders, keeps only what they send
 //! ([`Connection::keep_only_from`]), and a stranger's flood costs it
 //! nothing that it heeds. A program with an event loop
-//! of its own waits on the connection's descriptor ([`AsFd`]) and asks
-//! [`Connection::pending`] after each call, since what came during it is
-//! already read.
+//! of its own waits on the connection's descriptor ([`AsFd`]) only while
+//! [`Connection::pending`] is false: before its first wait as well as
+//! after each call, since the bytes a connection reads may hold more than
+//! it was waiting for -- the bus's answer to the name's request with an
+//! app's first call behind it -- and its descriptor never says again what
+//! is read already.
 //!
 //! **Descriptors.** The connection asks to pass them (`NEGOTIATE_UNIX_FD`)
 //! and says whether the bus agreed ([`Connection::unix_fds`]). Those that
