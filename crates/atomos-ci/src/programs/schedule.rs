@@ -26,9 +26,12 @@
 //!
 //! **The deadline.** Each program to its own, from its own start: the
 //! CI's rule over its runs in the tree's history; where it never ran there,
-//! half an hour, or three times the most its passing runs on the machine
-//! took, in any tree and tier, where that is more, and never past its
-//! step's ([`Measured::deadline`], roadmap M0.465). Past it, its group is asked to
+//! half an hour, or three times the most its passing runs kept elsewhere
+//! took where that is more -- in the machine's history, every tree's and
+//! tier's, and in the tree's own of other tiers and of the other machines
+//! beside it (`other_machines`) -- and never past its step's
+//! ([`Measured::deadline`], roadmap M0.465): a machine new or without its
+//! history cuts no program the tree measured longer. Past it, its group is asked to
 //! end and ended a [`crate::process::GRACE`] later, and it counts as hung.
 //! Before that first signal, what each of its processes and threads was
 //! doing and the last lines it had said are read ([`crate::stacks`]), and
@@ -117,7 +120,8 @@ pub struct Setting {
     pub ceiling: Duration,
     /// The machine's history: the order and the needs.
     pub history: PathBuf,
-    /// The tree's history: the deadlines.
+    /// The tree's history: the deadlines. Its histories of other machines
+    /// lie beside its directory (`other_machines`).
     pub times: PathBuf,
     /// The tier the times are kept under.
     pub tier: String,
@@ -598,9 +602,18 @@ pub fn run(setting: &Setting, steps: &[StepLine]) -> Result<u8, Error> {
         })
     };
     let machine = read(&setting.history);
+    let tree = read(&setting.times);
+    let others: Vec<String> = other_machines(&setting.times, &|said| output.error(&said))
+        .iter()
+        .map(|path| read(path))
+        .collect();
     let known = kept::measured(&machine, &setting.tier);
-    let elsewhere = kept::passed_anywhere(&machine);
-    let own = kept::measured(&read(&setting.times), &setting.tier);
+    let own = kept::measured(&tree, &setting.tier);
+    let histories: Vec<&str> = [machine.as_str(), tree.as_str()]
+        .into_iter()
+        .chain(others.iter().map(String::as_str))
+        .collect();
+    let elsewhere = kept::elsewhere(&histories);
     let cores = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
     let share = counted(shared_out(cores, setting.jobs));
     let cores = counted(cores);
@@ -631,11 +644,54 @@ pub fn run(setting: &Setting, steps: &[StepLine]) -> Result<u8, Error> {
     }))
 }
 
+/// The tree's histories of the other machines it was gated on, beside its
+/// own, `times` -- `<tree>/target/test-times/<machine>/programs.tsv`: the
+/// file of `times`'s name in each other directory beside `times`'s, in the
+/// order of their names. None where `times` has no such directory, or the
+/// directory none beside it; none, said on `say`, where the directory of
+/// the machines' directories cannot be listed: times are no test.
+fn other_machines(times: &Path, say: &dyn Fn(String)) -> Vec<PathBuf> {
+    let (Some(own), Some(name)) = (times.parent(), times.file_name()) else {
+        return Vec::new();
+    };
+    let Some(machines) = own
+        .parent()
+        .filter(|machines| !machines.as_os_str().is_empty())
+    else {
+        return Vec::new();
+    };
+    let listed = std::fs::read_dir(machines).and_then(|entries| {
+        entries
+            .map(|entry| entry.map(|entry| entry.path()))
+            .collect::<std::io::Result<Vec<PathBuf>>>()
+    });
+    let directories = match listed {
+        Ok(directories) => directories,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Vec::new(),
+        Err(error) => {
+            say(format!(
+                "programs: the tree's histories of other machines in {} could not be listed: {}",
+                machines.display(),
+                atomos_error::said(&error)
+            ));
+            Vec::new()
+        }
+    };
+    let mut others: Vec<PathBuf> = directories
+        .into_iter()
+        .filter(|directory| directory != own)
+        .map(|directory| directory.join(name))
+        .filter(|history| history.is_file())
+        .collect();
+    others.sort();
+    others
+}
+
 /// The programs of `steps`, each run of each recorded program as
 /// `setting`'s list says, with its need by `known`, the machine's history
 /// -- `share` where it never passed there -- and its deadline by `own`, the
 /// tree's, lengthened where the tree never ran it by `elsewhere`, its
-/// passing runs on the machine in any tier.
+/// passing runs kept elsewhere ([`kept::elsewhere`]).
 fn planned(
     setting: &Setting,
     steps: &[StepLine],
@@ -1007,8 +1063,8 @@ mod tests {
 
     use super::{
         Error, Network, Pending, Planned, ROOM, Setting, State, Status, StepLine, TICK, admitted,
-        counted, cut_short_longest, history_lines, kept_times, ordered, runnable, runnable_now,
-        settled, shared_out, steps, written,
+        counted, cut_short_longest, history_lines, kept_times, ordered, other_machines, runnable,
+        runnable_now, settled, shared_out, steps, written,
     };
     use crate::deadline::{Basis, Deadline};
     use crate::process::Program;
@@ -1511,6 +1567,73 @@ mod tests {
                 "hung 1800.0 1800.0 1 1800 1800.0 0 {}\nnever measured here\n",
                 results.path().join("0.0.program").display()
             )
+        );
+    }
+
+    /// Verifies: REQ-CI-612. Technique: partition. Oracle: specification.
+    /// The tree's histories of other machines: the history of each other
+    /// machine's directory beside the tree's own that holds one, by name;
+    /// none where there is no such directory; none, said, where they cannot
+    /// be listed.
+    #[test]
+    fn the_tree_s_histories_of_other_machines_are_those_beside_its_own() {
+        use std::os::unix::fs::PermissionsExt as _;
+
+        let root = tempfile::tempdir().expect("a directory of the test's own");
+        let machines = root.path().join("test-times");
+        for (machine, kept) in [
+            ("build2", true),
+            ("build1", true),
+            ("own", true),
+            ("none", false),
+        ] {
+            std::fs::create_dir_all(machines.join(machine)).expect("a machine's directory");
+            if kept {
+                std::fs::write(machines.join(machine).join("programs.tsv"), "").expect("a history");
+            }
+        }
+        std::fs::write(machines.join("programs.tsv"), "").expect("a file beside them");
+        let own = machines.join("own").join("programs.tsv");
+        let said = std::cell::RefCell::new(Vec::new());
+        let say = |line: String| said.borrow_mut().push(line);
+        assert_eq!(
+            other_machines(&own, &say),
+            [
+                machines.join("build1").join("programs.tsv"),
+                machines.join("build2").join("programs.tsv")
+            ]
+        );
+        for alone in [
+            root.path()
+                .join("nothing")
+                .join("here")
+                .join("programs.tsv"),
+            PathBuf::from("/"),
+            PathBuf::from("programs.tsv"),
+            PathBuf::from("own/programs.tsv"),
+        ] {
+            assert_eq!(
+                other_machines(&alone, &say),
+                Vec::<PathBuf>::new(),
+                "{alone:?}"
+            );
+        }
+        assert_eq!(said.borrow().len(), 0);
+        // The machines' directory this user may enter but not list.
+        std::fs::set_permissions(&machines, std::fs::Permissions::from_mode(0o300))
+            .expect("made unlistable");
+        let unlisted = other_machines(&own, &say);
+        std::fs::set_permissions(&machines, std::fs::Permissions::from_mode(0o700))
+            .expect("listable again");
+        assert_eq!(unlisted, Vec::<PathBuf>::new());
+        assert_eq!(said.borrow().len(), 1);
+        assert!(
+            said.borrow()[0].starts_with(&format!(
+                "programs: the tree's histories of other machines in {} could not be listed: ",
+                machines.display()
+            )),
+            "{:?}",
+            said.borrow()
         );
     }
 
