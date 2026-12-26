@@ -23,7 +23,8 @@ use atomos_syscall::process::{Resource, Rlimit, getrlimit, prlimit};
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::{Pid, Signal, kill_process};
 use atomos_testkit::bus::Bus;
-use atomos_testkit::retained::{Memcheck, SYMBOL_SERVERS, VALGRIND};
+use atomos_testkit::retained::Memcheck;
+use atomos_testkit::retained::descriptors::{self, Descriptor};
 use atomos_testkit::run::{self, Run};
 use atomos_testkit::timeout::Timeout;
 use atomos_testkit::wire;
@@ -87,12 +88,9 @@ fn on_a_device_s_screen_a_compositor_refused_its_filter_does_not_serve() {
     // where there is no console to guard, it serves under memcheck all the
     // same (`tests/retained.rs`).
     let memcheck = Memcheck::new().expect("the instrument");
-    let mut words = memcheck.words(PROGRAM);
-    words.insert(0, "--track-fds=yes".into());
-    let output = Run::new(VALGRIND)
-        .args(words)
+    let output = memcheck
+        .run(PROGRAM)
         .args(["--device", "/nonexistent/atomos-compositor/card0"])
-        .env_remove(SYMBOL_SERVERS)
         .env("RUNTIME_DIRECTORY", NO_RUNTIME)
         .env("DBUS_SYSTEM_BUS_ADDRESS", NO_BUS)
         .env("XDG_SESSION_ID", "31")
@@ -107,18 +105,15 @@ fn on_a_device_s_screen_a_compositor_refused_its_filter_does_not_serve() {
         "<3>the kernel refused the filter against switching the consoles: Function not \
          implemented (os error 38)\n"
     );
-    assert!(log.contains("FILE DESCRIPTORS: "), "{log}");
-    let opened: Vec<&str> = log
-        .split("Open file descriptor ")
-        .skip(1)
-        .filter(|said| {
-            !said
-                .lines()
-                .nth(1)
-                .is_some_and(|line| line.trim_end().ends_with("<inherited from parent>"))
-        })
+    // Read as memcheck's answers to the instrument are read: one way of
+    // judging descriptors (`atomos_testkit::retained::descriptors::read`).
+    let listed = descriptors::read(&log)
+        .unwrap_or_else(|error| panic!("{}: {log}", atomos_error::said(&error)));
+    let opened: Vec<&Descriptor> = listed
+        .iter()
+        .filter(|descriptor| !descriptor.inherited)
         .collect();
-    assert_eq!(opened, Vec::<&str>::new(), "{log}");
+    assert_eq!(opened, Vec::<&Descriptor>::new(), "{log}");
 }
 
 #[test]
