@@ -611,6 +611,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-bus",
  "atomos-dbus",
+ "atomos-desktop-kit",
  "atomos-desktop-testkit",
  "atomos-error",
  "atomos-event-loop",

@@ -29,6 +29,10 @@ pub(crate) fn top_bar_tests() -> Vec<Test> {
             the_clock_is_set_at_each_minute,
         ),
         Test::new(
+            "top_bar::the_window_has_the_stopper_of_the_motion_gtk_makes_up",
+            motion_stopped,
+        ),
+        Test::new(
             "top_bar::larger_text_and_high_contrast_are_switched",
             larger_text_and_high_contrast_are_switched,
         ),
@@ -101,6 +105,25 @@ fn window() -> Window {
     window.present();
     settled();
     window
+}
+
+/// Verifies: M22.426, R22.11. Technique: example. Oracle: the window's
+/// own list of controllers: the kit's stopper of GTK's own motion, in the
+/// capture phase, once. What it stops is the compositor's GTK test's.
+fn motion_stopped() {
+    let window = window();
+    let stoppers: Vec<gtk::PropagationPhase> = window
+        .observe_controllers()
+        .iter::<glib::Object>()
+        .flatten()
+        .filter_map(|object| object.downcast::<gtk::EventController>().ok())
+        .filter(|controller| {
+            controller.name().as_deref() == Some(atomos_desktop_kit::pointer::CONTROLLER)
+        })
+        .map(|controller| controller.propagation_phase())
+        .collect();
+    assert_eq!(stoppers, [gtk::PropagationPhase::Capture]);
+    window.destroy();
 }
 
 fn larger_text_and_high_contrast_are_switched() {

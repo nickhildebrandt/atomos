@@ -350,6 +350,7 @@ journalctl -x MESSAGE_ID=fdace22a75b84508b6bb5001fb225e10
 | Name | Identifier | Priority | Said by |
 | --- | --- | --- | --- |
 | `entries-left-out` | `fdace22a75b84508b6bb5001fb225e10` | warning | every program of atomos's, when a line of its source said more than 1,000 entries in 30 seconds: the count, at that line |
+| `frames-attributed` | `996d947018984783ae239a1c3580746d` | debug | the compositor, while its attribution of frames is switched on by SIGUSR2 (roadmap M22.426): for each ten seconds in which it drew or a client committed, the frames and whom they were for -- each surface by its client -- a part of the shell as `shell:` and its role, an app by its id -- and its role, its commits and its frames by cause, and the compositor's own -- no title and nothing a client shows |
 | `hardware-claim` | `7d7c86db3e4546c5a5ce95cbb7efa89f` | info, warning or error, by the verdict | the hardware test harness ([decision 0263](../decisions/0263-the-hardware-test-harness.md)), for each claim it measured on the machine: the claim, its verdict, its measures and the record whole |
 
 The catalogue is written once, in `atomos_journal::message`; a test or a

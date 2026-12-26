@@ -14,7 +14,8 @@
 //! ([`compose`]), a headless screen ([`headless`]) and a DRM one
 //! ([`kms`]), the session that turns them ([`session`]), counts its frames
 //! ([`statistics`]), starts the person's graphical session
-//! ([`starting`]) and ends it ([`ending`]), the shell's components it
+//! ([`starting`]) and ends it ([`ending`]), says whom its frames are for
+//! ([`attribution`]), the shell's components it
 //! starts and keeps running ([`shell`]), the kiosk it is instead of a
 //! desktop on a kiosk machine ([`kiosk`]), the login screen it is in greeter
 //! mode, serving its one client and nobody else ([`shell::greeter`], on
@@ -26,6 +27,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod attribution;
 pub mod capture;
 pub mod compose;
 pub mod console;

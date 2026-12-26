@@ -89,6 +89,9 @@ adw = { workspace = true }
 # A bus whose policy refuses the compositor's name, as a system bus's does:
 # atomos's own broker, on a thread of the test's own (decision 0319).
 atomos-bus = { workspace = true }
+# The kit's stopper of the motion GTK makes up after a layout, which a page
+# whose values change under a resting pointer is held to (M22.426).
+atomos-desktop-kit = { workspace = true }
 # A screen held to its golden picture, blessed only by ATOMOS_BLESS=1 (§5d
 # rule 32).
 atomos-desktop-testkit = { workspace = true }

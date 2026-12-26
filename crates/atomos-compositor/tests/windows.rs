@@ -21,6 +21,8 @@ use atomos_compositor::session::{Head, Rendered, Screen, Session};
 use atomos_motion::Curve;
 use atomos_testkit::floats;
 use atomos_wayland::geometry::{Logical, Point, Rectangle, Size};
+use atomos_wayland_protocols::WireString;
+use atomos_wayland_protocols::role::ShellRole;
 use atomos_wayland_protocols::xdg_shell::client::xdg_toplevel::{ResizeEdge, WmCapabilities};
 use gtk::{gdk, glib, prelude::*};
 use proptest::prelude::*;
@@ -477,6 +479,183 @@ fn a_frame_asked_for_as_the_window_is_suspended_is_answered_with_it() {
         "the callback answered with the suspension",
     );
     assert_eq!(world.session.desktop().unexposed_callbacks(), 0);
+}
+
+/// The attribution of frames (roadmap M22.426, the diagnostics standard of
+/// decision 0256), switched on: a window that draws is named, by the
+/// application's id its client gave, with the frame its damage was drawn
+/// in, and seen; a hidden one that only asks for a frame callback with the
+/// frame dispatched for it, which changed nothing, and not seen; each
+/// commit counted. Said once its interval ran, the attribution wakes the
+/// session for nothing more while nothing commits and nothing is drawn.
+///
+/// Verifies: M22.426. Technique: scenario. Oracle: specification.
+#[test]
+fn the_attribution_names_the_window_that_drew_and_the_hidden_one_that_only_asked() {
+    let mut world = World::new(60_000);
+    let hidden = world.window();
+    hidden
+        .toplevel
+        .set_app_id(WireString::literal("org.example.Hidden"));
+    world.show(&hidden.surface, 100, 80, RED);
+    let drawing = world.window();
+    drawing
+        .toplevel
+        .set_app_id(WireString::literal("org.example.Drawing"));
+    world.show(&drawing.surface, 100, 80, RED);
+    let id = server_id(&world, &hidden);
+    world.session.desktop_mut().minimise(&id);
+    world.until_session(
+        |session| {
+            session
+                .desktop()
+                .windows()
+                .iter()
+                .any(|held| matches!(held.suspension, Suspension::Hidden { .. }))
+        },
+        "the window hidden",
+    );
+    world.session.set_attributing(true);
+    assert!(world.session.desktop().is_attributing());
+    assert_eq!(world.session.desktop().attribution_deadline(), None);
+    // The drawing window draws; the hidden one asks for a frame.
+    world.committed(&drawing.surface, 100, 80, BLUE);
+    let handle = world.handle();
+    let _frame = hidden.surface.frame(&handle, ());
+    hidden.surface.commit();
+    world.until_session(
+        |session| session.desktop().unexposed_callbacks() == 1,
+        "the hidden window's callback held",
+    );
+    let due = world
+        .session
+        .desktop()
+        .attribution_deadline()
+        .expect("an interval counted");
+    world.reach(due);
+    world.pump();
+    let said = world.session.take_attributed();
+    let [summary] = said.as_slice() else {
+        panic!("one summary at the interval's end: {said:?}");
+    };
+    let line = |client: &str| {
+        summary
+            .surfaces
+            .iter()
+            .find(|counted| counted.surface.client == client)
+            .unwrap_or_else(|| panic!("{client} counted: {summary:?}"))
+    };
+    let drew = line("org.example.Drawing");
+    assert!(drew.seen, "{summary:?}");
+    assert!(drew.surface.surface.starts_with("xdg_toplevel wl_surface@"));
+    assert_eq!(
+        (drew.counts.commits, drew.counts.damage_drawn),
+        (1, 1),
+        "{summary:?}"
+    );
+    let asked = line("org.example.Hidden");
+    assert!(!asked.seen, "{summary:?}");
+    assert_eq!(asked.counts.commits, 1, "{summary:?}");
+    assert_eq!(
+        asked.counts.callback_drawn + asked.counts.callback_unchanged,
+        1,
+        "{summary:?}"
+    );
+    assert_eq!(
+        asked.counts.damage_drawn + asked.counts.damage_unchanged,
+        0,
+        "{summary:?}"
+    );
+    assert!(summary.drawn >= 1, "{summary:?}");
+    // At rest: what is still due -- the hidden window told it is suspended,
+    // the frame that answers its callback -- is done, and then the
+    // attribution names no time to wake at.
+    world.until_session(
+        |session| {
+            session.desktop().attribution_deadline().is_none() && session.deadline().is_none()
+        },
+        "the session at rest",
+    );
+    let at_rest: Vec<_> = world.session.take_attributed();
+    assert!(
+        at_rest.iter().all(|summary| summary.drawn == 0),
+        "frames drawn at rest: {at_rest:?}"
+    );
+    world.session.set_attributing(false);
+    assert!(!world.session.desktop().is_attributing());
+}
+
+/// The attribution names a component of the shell by its role, after
+/// `shell:`, so that an app whose window's id is a role's word
+/// is not taken for it; a subsurface by the window its tree's root is, a
+/// surface of no role by
+/// another window of its client, and a client without a window
+/// `unnamed`; each surface by its role. Switched off, what it counted is
+/// said at once.
+///
+/// Verifies: M22.426. Technique: partition by how a client is named.
+/// Oracle: specification.
+#[test]
+fn the_attribution_names_a_shell_part_by_its_role_and_any_other_surface_by_its_client_s_window() {
+    let mut world = World::new(60_000);
+    let window = world.window();
+    window
+        .toplevel
+        .set_app_id(WireString::literal("org.example.Drawing"));
+    world.show(&window.surface, 100, 80, RED);
+    let (part, _subsurface) = world.subsurface(&window.surface, 10, 10);
+    let bare = world.bare();
+    let mut panel = world.shell(ShellRole::Panel);
+    let mut stranger = world.guest();
+    // An app that gives its window the id the bar's role is said by.
+    let mut impostor = world.guest();
+    let posing = world.as_guest(&mut impostor, |world| {
+        let posing = world.window();
+        posing.toplevel.set_app_id(WireString::literal("panel"));
+        world.pump();
+        posing
+    });
+    world.session.set_attributing(true);
+    part.commit();
+    bare.commit();
+    world.pump();
+    world.as_guest(&mut panel, |world| {
+        let _window = world.window();
+    });
+    world.as_guest(&mut stranger, |world| {
+        world.bare().commit();
+        world.pump();
+    });
+    world.as_guest(&mut impostor, |world| {
+        posing.surface.commit();
+        world.pump();
+    });
+    world.pump();
+    world.session.set_attributing(false);
+    let said = world.session.take_attributed();
+    let named: Vec<(&str, &str)> = said
+        .iter()
+        .flat_map(|summary| &summary.surfaces)
+        .map(|counted| {
+            let role = counted
+                .surface
+                .surface
+                .split(' ')
+                .next()
+                .unwrap_or_default();
+            (counted.surface.client.as_str(), role)
+        })
+        .collect();
+    for wanted in [
+        ("org.example.Drawing", "wl_subsurface"),
+        ("org.example.Drawing", "no_role"),
+        ("shell:panel", "xdg_toplevel"),
+        ("panel", "xdg_toplevel"),
+        ("unnamed", "no_role"),
+    ] {
+        assert!(named.contains(&wanted), "{wanted:?} in {said:?}");
+    }
+    assert_eq!(said.len(), 1, "{said:?}");
 }
 
 #[test]
