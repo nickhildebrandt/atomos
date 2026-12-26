@@ -408,6 +408,20 @@ pub const DRAWING_UNIT: &str = "atomos-drawing.service";
 /// moving a weight needs, as the other ceilings do.
 pub const DRAWING_EXPOSURE: u32 = 16;
 
+/// The ceiling for a link's engine of the atomos Network Manager, an
+/// instance of `atomos-network-manager-engine@.service` (roadmap M21.6),
+/// in tenths, derived from its directives rather than measured with room:
+/// a user of the moment with no capability, no network and no address
+/// family, `@privileged` and `@resources` refused, leaves open only what
+/// the unit module's baseline leaves every unit -- the host's root
+/// directory (0.1), the other users (0.2) and the clock's device to read
+/// (0.1) --, 0.4 in `systemd-analyze security --offline`'s weights
+/// (systemd 257, 2026-12-25), which is what it scores. No room above it:
+/// either capability its reconciler holds puts it over -- `CAP_NET_RAW`
+/// at 0.5, `CAP_NET_ADMIN` at 0.6 --, and a systemd that weighs anew is
+/// derived anew.
+pub const ENGINE_EXPOSURE: u32 = 4;
+
 /// The ceiling for Bluetooth's daemon, `bluetoothd`, in tenths: Debian's
 /// unit scores 6.0 -- root, its capabilities bound to the two it keeps
 /// here, every address family, device and system call open; the drop-in

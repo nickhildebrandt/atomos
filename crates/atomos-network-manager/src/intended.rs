@@ -22,6 +22,7 @@ use atomos_network_plan::{
     Addressing, Family, InterfaceName, LinkKind, Network, OrderedPlan, Plan, Prefix,
 };
 
+use crate::hosting::reply::{Neighbour, NeighbourKey};
 use crate::kernel::MAIN;
 
 /// What the machine learnt of itself and its networks (layer F): what the
@@ -44,6 +45,10 @@ pub struct Facts {
     /// nor that there is none. What the kernel holds of such a network's
     /// last lease is kept until it is known ([`Intended::held`]).
     pub awaited: BTreeSet<InterfaceName>,
+    /// The neighbours each link's engine heard of by LLDP, by the link and
+    /// their key: what the model only publishes, and no restart keeps --
+    /// an engine started again tells them anew.
+    pub neighbours: BTreeMap<(InterfaceName, NeighbourKey), Neighbour>,
 }
 
 /// A lease a learnt network's engine holds (RFC 2131), as the intended

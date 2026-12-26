@@ -188,7 +188,7 @@ impl Scope {
             Kind::Lease => Addressing::Learnt,
             _ => Addressing::Fixed,
         };
-        let network = fact.network();
+        let network = fact.subject();
         if plan
             .networks
             .iter()

@@ -84,7 +84,7 @@ pub const MOST_MANAGEMENT_ADDRESSES: usize = (LONGEST_LLDPDU - 12) / 11;
 const HEADER: usize = 14;
 
 /// The longest text, and the longest identifier (clauses 8.5.2 to 8.5.7).
-const LONGEST_STRING: usize = 255;
+pub const LONGEST_STRING: usize = 255;
 
 /// The longest object identifier of a Management Address TLV (clause
 /// 8.5.9.8).
@@ -852,8 +852,10 @@ fn text(body: &[u8], tlv: Tlv, at: usize) -> Result<String, Error> {
 
 /// Whether `character` may be shown as it stands: no control character --
 /// but a tab and a line's end where `lines` -- and no mark of
-/// bidirectional text.
-fn may_show(character: char, lines: bool) -> bool {
+/// bidirectional text. What an engine tells is held to it, and the
+/// reconciler reads what it is told by it again (`crate::hosting::reply`).
+#[must_use]
+pub fn may_show(character: char, lines: bool) -> bool {
     if matches!(character, '\t' | '\n' | '\r') {
         return lines;
     }

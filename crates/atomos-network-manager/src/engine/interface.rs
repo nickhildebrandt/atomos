@@ -33,10 +33,15 @@ pub const DEFINITION: Interface = Interface::new(
     )),
 );
 
-/// The engines' socket, which systemd listens on for the reconciler, in
-/// the reconciler's runtime directory.
+/// The engines' socket, which systemd listens on for the reconciler, in a
+/// directory of the socket unit's own (`atomos-network-manager-engine`):
+/// never in the reconciler's runtime directory, which systemd takes away
+/// whenever the reconciler stops -- a restart and a watchdog's kill among
+/// it -- while the listening socket stays where it was made, so that no
+/// engine could be reached again until the socket unit is restarted (the
+/// coordinator's ruling on the enginehosting review, 2026-12-26).
 pub const SOCKET: &str =
-    atomos_namespace::varlink_socket!("atomos-network-manager", "NetworkManager", "Engine");
+    atomos_namespace::varlink_socket!("atomos-network-manager-engine", "NetworkManager", "Engine");
 
 /// The method the reconciler calls.
 pub const SERVE: &str = atomos_namespace::reverse_domain!("NetworkManager", "Engine", "Serve");
@@ -130,52 +135,66 @@ pub fn serve_call(link: &InterfaceName, slots: &[Slot]) -> Call {
     }
 }
 
+/// The capabilities' words, in the order of their bits (IEEE 802.1AB-2016,
+/// Table 8-4): what the interface says an enabled capability by, and the
+/// reconciler reads it by (`crate::hosting::reply`).
+pub const CAPABILITY_WORDS: [(u16, &str); 11] = [
+    (Capabilities::OTHER, "other"),
+    (Capabilities::REPEATER, "repeater"),
+    (Capabilities::BRIDGE, "bridge"),
+    (Capabilities::ACCESS_POINT, "accessPoint"),
+    (Capabilities::ROUTER, "router"),
+    (Capabilities::TELEPHONE, "telephone"),
+    (Capabilities::CABLE_DEVICE, "cableDevice"),
+    (Capabilities::STATION, "station"),
+    (Capabilities::CUSTOMER_VLAN, "customerVlan"),
+    (Capabilities::SERVICE_VLAN, "serviceVlan"),
+    (Capabilities::TWO_PORT_RELAY, "twoPortRelay"),
+];
+
+/// The words of a chassis's identifier's subtypes (table 8-2), as the
+/// interface's `ChassisSubtype` names them.
+pub const CHASSIS_SUBTYPE_WORDS: [(ChassisSubtype, &str); 7] = [
+    (ChassisSubtype::ChassisComponent, "chassisComponent"),
+    (ChassisSubtype::InterfaceAlias, "interfaceAlias"),
+    (ChassisSubtype::PortComponent, "portComponent"),
+    (ChassisSubtype::MacAddress, "macAddress"),
+    (ChassisSubtype::NetworkAddress, "networkAddress"),
+    (ChassisSubtype::InterfaceName, "interfaceName"),
+    (ChassisSubtype::LocallyAssigned, "locallyAssigned"),
+];
+
+/// The words of a port's identifier's subtypes (table 8-3), as the
+/// interface's `PortSubtype` names them.
+pub const PORT_SUBTYPE_WORDS: [(PortSubtype, &str); 7] = [
+    (PortSubtype::InterfaceAlias, "interfaceAlias"),
+    (PortSubtype::PortComponent, "portComponent"),
+    (PortSubtype::MacAddress, "macAddress"),
+    (PortSubtype::NetworkAddress, "networkAddress"),
+    (PortSubtype::InterfaceName, "interfaceName"),
+    (
+        PortSubtype::AgentCircuitIdentifier,
+        "agentCircuitIdentifier",
+    ),
+    (PortSubtype::LocallyAssigned, "locallyAssigned"),
+];
+
 /// The words of the capabilities a neighbour has enabled, in the order of
-/// their bits (IEEE 802.1AB-2016, Table 8-4).
+/// their bits.
 fn capability_words(capabilities: Capabilities) -> Vec<Value> {
-    [
-        (Capabilities::OTHER, "other"),
-        (Capabilities::REPEATER, "repeater"),
-        (Capabilities::BRIDGE, "bridge"),
-        (Capabilities::ACCESS_POINT, "accessPoint"),
-        (Capabilities::ROUTER, "router"),
-        (Capabilities::TELEPHONE, "telephone"),
-        (Capabilities::CABLE_DEVICE, "cableDevice"),
-        (Capabilities::STATION, "station"),
-        (Capabilities::CUSTOMER_VLAN, "customerVlan"),
-        (Capabilities::SERVICE_VLAN, "serviceVlan"),
-        (Capabilities::TWO_PORT_RELAY, "twoPortRelay"),
-    ]
-    .into_iter()
-    .filter(|(bit, _)| capabilities.enabled & bit != 0)
-    .map(|(_, word)| Value::String(word.to_owned()))
-    .collect()
+    CAPABILITY_WORDS
+        .into_iter()
+        .filter(|(bit, _)| capabilities.enabled & bit != 0)
+        .map(|(_, word)| Value::String(word.to_owned()))
+        .collect()
 }
 
-/// The word of a chassis's identifier's subtype (table 8-2).
-const fn chassis_subtype(subtype: ChassisSubtype) -> &'static str {
-    match subtype {
-        ChassisSubtype::ChassisComponent => "chassisComponent",
-        ChassisSubtype::InterfaceAlias => "interfaceAlias",
-        ChassisSubtype::PortComponent => "portComponent",
-        ChassisSubtype::MacAddress => "macAddress",
-        ChassisSubtype::NetworkAddress => "networkAddress",
-        ChassisSubtype::InterfaceName => "interfaceName",
-        ChassisSubtype::LocallyAssigned => "locallyAssigned",
-    }
-}
-
-/// The word of a port's identifier's subtype (table 8-3).
-const fn port_subtype(subtype: PortSubtype) -> &'static str {
-    match subtype {
-        PortSubtype::InterfaceAlias => "interfaceAlias",
-        PortSubtype::PortComponent => "portComponent",
-        PortSubtype::MacAddress => "macAddress",
-        PortSubtype::NetworkAddress => "networkAddress",
-        PortSubtype::InterfaceName => "interfaceName",
-        PortSubtype::AgentCircuitIdentifier => "agentCircuitIdentifier",
-        PortSubtype::LocallyAssigned => "locallyAssigned",
-    }
+/// The word of `subtype` in `words`, a table that names every one.
+fn word_of<T: PartialEq>(words: &[(T, &'static str)], subtype: &T) -> &'static str {
+    words
+        .iter()
+        .find(|(each, _)| each == subtype)
+        .map_or("", |(_, word)| word)
 }
 
 /// A neighbour's key, as the interface says it: each identifier by its
@@ -189,7 +208,7 @@ fn key(msap: &Msap) -> Map<String, Value> {
     let mut key = Map::new();
     key.insert(
         "chassisSubtype".to_owned(),
-        Value::String(chassis_subtype(msap.chassis.subtype).to_owned()),
+        Value::String(word_of(&CHASSIS_SUBTYPE_WORDS, &msap.chassis.subtype).to_owned()),
     );
     key.insert(
         "chassisIdentifier".to_owned(),
@@ -197,7 +216,7 @@ fn key(msap: &Msap) -> Map<String, Value> {
     );
     key.insert(
         "portSubtype".to_owned(),
-        Value::String(port_subtype(msap.port.subtype).to_owned()),
+        Value::String(word_of(&PORT_SUBTYPE_WORDS, &msap.port.subtype).to_owned()),
     );
     key.insert(
         "portIdentifier".to_owned(),

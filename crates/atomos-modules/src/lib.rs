@@ -45,6 +45,7 @@ pub mod machine_unique;
 pub mod manuals;
 pub mod media;
 pub mod memory;
+pub mod network_engines;
 pub mod networkmanager;
 pub mod networks;
 pub mod nss;

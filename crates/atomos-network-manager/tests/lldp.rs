@@ -17,14 +17,17 @@ mod common;
 
 use std::num::NonZeroU16;
 
+use atomos_network_manager::engine::interface;
 use atomos_network_manager::engine::lldp::{
     Capabilities, ChassisIdentifier, ChassisSubtype, ETHERTYPE, Error, Frame, Group, Heard,
     LONGEST, MOST_MANAGEMENT_ADDRESSES, ManagementAddress, Msap, NEAREST_BRIDGE,
     NEAREST_CUSTOMER_BRIDGE, NEAREST_NON_TPMR_BRIDGE, Neighbour, Numbering, PortIdentifier,
     PortSubtype, Tlv, read,
 };
+use atomos_network_manager::engine::neighbours::Change;
+use atomos_network_manager::hosting::reply::{self, Told};
 use proptest::collection::vec;
-use proptest::prelude::{any, prop_assert_eq, prop_oneof, proptest};
+use proptest::prelude::{any, prop_assert, prop_assert_eq, prop_oneof, proptest};
 use proptest::strategy::{Just, Strategy};
 
 use common::tlv;
@@ -1227,9 +1230,12 @@ fn msap() -> impl Strategy<Value = Msap> {
 }
 
 /// A text the policy keeps: printable ASCII, tabs, line ends and letters
-/// beyond ASCII.
+/// beyond ASCII, of none to 40 characters or of the longest, 255 bytes.
 fn text() -> impl Strategy<Value = Option<String>> {
-    proptest::option::of("[ -~\t\r\n\u{e0}-\u{ff}\u{4e00}-\u{4e20}]{0,40}")
+    proptest::option::of(prop_oneof![
+        "[ -~\t\r\n\u{e0}-\u{ff}\u{4e00}-\u{4e20}]{0,40}",
+        "[ -~]{255}",
+    ])
 }
 
 /// A management address of IPv4, IPv6 or another family.
@@ -1343,6 +1349,39 @@ proptest! {
         if bytes.len() < 60 {
             bytes.resize(60, 0);
             prop_assert_eq!(read(&bytes), Ok(frame));
+        }
+    }
+
+    /// Verifies: REQ-NET-810. Technique: property, round trip. Oracle:
+    /// relation.
+    ///
+    /// Every neighbour the engine's reader makes of a frame, present or
+    /// leaving -- texts of none to 255 bytes among them --, told by the
+    /// engine's interface, is read by the reconciler's reader of its
+    /// replies as the one fact it is, its texts and its time to live as
+    /// the frame said them: nothing the engine tells breaks the
+    /// interface.
+    #[test]
+    fn every_neighbour_the_engine_reads_is_read_back_from_its_reply(frame in any_frame()) {
+        let heard = read(&written(&frame)).expect("a frame the layout writes").heard;
+        let change = match &heard {
+            Heard::Present(present) => Change::Present(present.clone()),
+            Heard::Leaving(msap) => Change::Gone(msap.clone()),
+        };
+        let told = reply::read(&interface::facts(&[change]));
+        match (&heard, told.as_deref()) {
+            (Heard::Present(present), Ok([Told::Present(neighbour)])) => {
+                prop_assert_eq!(&neighbour.port_description, &present.port_description);
+                prop_assert_eq!(&neighbour.system_name, &present.system_name);
+                prop_assert_eq!(&neighbour.system_description, &present.system_description);
+                prop_assert_eq!(neighbour.time_to_live, present.time_to_live.get());
+                prop_assert_eq!(
+                    neighbour.management_addresses.len(),
+                    present.management_addresses.len()
+                );
+            }
+            (Heard::Leaving(_), Ok([Told::Gone(_)])) => {}
+            (heard, told) => prop_assert!(false, "{heard:?} read back as {told:?}"),
         }
     }
 

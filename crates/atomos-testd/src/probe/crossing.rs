@@ -36,14 +36,16 @@ pub(super) fn echoed(namespace: &str, address: Ipv4Addr) -> bool {
 /// Listen at `address` on every one of `ports` until stopped -- each
 /// `tcp/<port>` or `udp/<port>` -- taking each connection and closing it, and
 /// sending each datagram back: what a probe asks is whether it gets an
-/// answer, and a UDP port that never answers is not open to a scanner.
+/// answer, and a UDP port that never answers is not open to a scanner. Each
+/// `lldp/<network>` among them is the LLDP agent on the side's card
+/// ([`super::announcing`]).
 ///
 /// # Errors
 ///
 /// A port that is not one, or could not be had.
 pub(crate) fn listen(address: Ipv4Addr, ports: &[String]) -> Result<(), String> {
-    let mut answering = Vec::new();
-    for written in ports {
+    let (mut answering, ports) = super::announcing::announced(ports)?;
+    for written in &ports {
         let held =
             |error: std::io::Error| format!("{address}:{written}: {}", atomos_error::said(&error));
         match port(written) {

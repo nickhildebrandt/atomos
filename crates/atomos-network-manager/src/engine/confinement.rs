@@ -24,9 +24,13 @@
 //! from an engine: a compromised engine that closed its journal would
 //! otherwise find a later descriptor at that number.
 //!
-//! The list is `data/engine-system-calls`, compiled in, every call on it a
-//! margin with its reason until the engine's trace is taken by
-//! `atomos_confinement::trace`.
+//! The list is `data/engine-system-calls`, compiled in: the calls the
+//! engine's trace by `atomos_confinement::trace` shows it making once
+//! confined, and a margin, each with its reason, of calls a run may make
+//! that the trace need not show. Beside it, `data/engine-start-system-calls`
+//! is every call the engine makes from its start -- its program loaded, its
+//! confinement laid -- which its unit's own filter, the second wall, must
+//! allow (`atomos_modules::network_engines`).
 
 use atomos_confinement::layers::Limits;
 use atomos_confinement::system_calls::{AllowList, Condition, Restricted, Restriction};
@@ -53,6 +57,15 @@ pub const LIMITS: Limits = Limits {
 
 /// The engine's list of system calls, compiled in.
 pub const SYSTEM_CALLS: &str = include_str!("../../data/engine-system-calls");
+
+/// Every system call the engine makes from its start -- its program
+/// loaded, its confinement laid, and then its list's -- as its trace shows
+/// them, one name a line: what its unit's filter is held to allow. Traced
+/// on the test's own program in the engine's mode, which connects to its
+/// socket by path where systemd hands the program its connection, so that
+/// `socket` and `connect` stand beside the program's own. Not compiled
+/// into what the engine runs; its unit's oracle reads it.
+pub const START_SYSTEM_CALLS: &str = include_str!("../../data/engine-start-system-calls");
 
 /// Why the engine's list could not be made.
 #[derive(Debug, thiserror::Error)]

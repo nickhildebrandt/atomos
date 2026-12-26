@@ -1838,6 +1838,7 @@ dependencies = [
  "atomos-keyring",
  "atomos-mdns",
  "atomos-modulekit",
+ "atomos-network-manager",
  "atomos-node",
  "atomos-oci",
  "atomos-peer",

@@ -23,6 +23,7 @@
 //! network's own range, on one the internet is behind and does not reach into
 //! (Q-330) — and a neighbour with an address of its own beside a static one.
 
+pub(crate) mod announcing;
 mod arrival;
 mod audits;
 pub(crate) mod clock;

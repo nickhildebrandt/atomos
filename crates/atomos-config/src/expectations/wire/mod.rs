@@ -730,6 +730,15 @@ fn check(check: &Check) -> Vec<String> {
             vec!["udf-read-only".to_owned(), directory.clone()]
         }
         Check::Apart { network } => vec!["apart".to_owned(), network.clone()],
+        Check::NeighbourTold {
+            link,
+            network,
+            told,
+        } => two(
+            &either(*told, "neighbour-told", "neighbour-untold"),
+            link,
+            network,
+        ),
         // From the prober's own hardware addresses: the last asks, the
         // first holds the name before it where it is to be held.
         Check::NameRefused {
@@ -1253,6 +1262,23 @@ mod tests {
         ] {
             let written = write(&[claim(check)]);
             assert!(written.contains(line), "{written}");
+        }
+    }
+
+    #[test]
+    fn a_claim_about_a_link_s_neighbour_is_written_with_the_link_and_the_network() {
+        // Technique: partition -- told and not told. Oracle:
+        // docs/boot/testd.md's kinds, as the daemon reads them.
+        for (told, line) in [
+            (true, "\tneighbour-told\tlan\tlan\n"),
+            (false, "\tneighbour-untold\tlan\tfibre\n"),
+        ] {
+            let written = write(&[claim(Check::NeighbourTold {
+                link: "lan".to_owned(),
+                network: if told { "lan" } else { "fibre" }.to_owned(),
+                told,
+            })]);
+            assert!(written.ends_with(line), "{written}");
         }
     }
 
