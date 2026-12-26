@@ -27,6 +27,7 @@ mod command_line;
 mod consoles;
 mod helpers;
 mod media;
+mod unbound_control;
 
 use atomos_ingress_definition::attachment::Protection;
 use atomos_ingress_definition::units;
@@ -42,6 +43,7 @@ use crate::schema::networks::Role;
 use command_line::command_line;
 use consoles::consoles;
 use helpers::{confined_helpers, helper_layers};
+use unbound_control::unbound_control_not_shipped;
 
 pub use consoles::{
     CONSOLE_HOLDER_RUNS, CONSOLE_SESSIONS, CONSOLES, CONSOLES_LOGIND, CONSOLES_LOGIND_SAYS,
@@ -53,6 +55,7 @@ pub use media::{
     UDISKS_MOUNT_OPTIONS, UDISKS_PACKAGE, graphics_device_rules, udisks_declared,
     udisks_mount_options,
 };
+pub use unbound_control::RESOLVER_CONTROL_NOT_UNPACKED;
 
 /// Settings that hold on every image, whatever it is for.
 ///
@@ -2101,7 +2104,8 @@ fn confinement_of(units: Vec<(String, u32)>) -> Vec<Expectation> {
 
 /// That the resolver, where one is served, runs under atomos's own unit and
 /// no other: systemd reads it from [`RESOLVER_UNIT`], as the `unbound`
-/// account, reloaded by `unbound-control` and with nothing run around its
+/// account, reloaded by atomos's own program (`atomos-unbound-reload`,
+/// decision 0313) and with nothing run around its
 /// start; and nothing of [`RESOLVER_NOT_UNPACKED`] is on the machine (Q-091,
 /// measurement 0225). Asked of the running machine, as systemd reads the
 /// unit -- so that a package's unit a filter missed, which atomos's own would
@@ -2137,14 +2141,14 @@ fn resolver_s_own_unit(config: &Config) -> Option<Expectation> {
                 "-c".to_owned(),
                 format!(
                     "test \"{}\" = {RESOLVER_UNIT} && test \"{}\" = unbound && test -z \"{}{}\" && \
-                     case \"{}\" in *'argv[]=/usr/sbin/unbound-control reload ;'*) ;; *) exit 1 ;; \
-                     esac && {}",
+                     case \"{}\" in *'argv[]={reload} ;'*) ;; *) exit 1 ;; esac && {}",
                     shown("FragmentPath"),
                     shown("User"),
                     shown("ExecStartPre"),
                     shown("ExecStopPost"),
                     shown("ExecReload"),
                     gone.join(" && "),
+                    reload = atomos_programs::UNBOUND_RELOAD.path,
                 ),
             ],
         },
@@ -2536,6 +2540,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     out.extend(udisks_udf_read_only(config));
     out.extend(confinement(config));
     out.extend(resolver_s_own_unit(config));
+    out.extend(unbound_control_not_shipped(config));
     every_unit_held(config, &mut out);
     out.push(nothing_denied());
     if config.desktop.is_none() && config.kiosk.is_none() {
