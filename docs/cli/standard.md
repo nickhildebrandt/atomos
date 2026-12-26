@@ -240,7 +240,7 @@ reason, as the YAML's `because`).
 | Id | Level | Rule | Source | Check |
 | --- | --- | --- | --- | --- |
 | CLI-040 | MUST | Standard output carries the answer and nothing else -- the summary, a listing, a rendered file, a script, a secret asked for with `--reveal`, or under `--json` one JSON document; the route, the log, notes, warnings, questions and errors go to standard error, through `atomos-output`. | decision 0028; clig | run (P): the contract stage's print check; 29-findingsmodel for every command's answer |
-| CLI-041 | MUST | Under `--json` every command answers one document, `{"command", "result", "warnings", "notices"}` or `{"command", "problem": {"code", "title", "detail", "location"}}`, the exit code unchanged; names and values as the API standard's; a warning by its catalogue identifier; the schema of each `result` generated from its Rust type and published. Before 1.0 the document has no version member. | M3.19; API standard | run (P): 29-findingsmodel (M3.19) |
+| CLI-041 | MUST | Under `--json` every command answers one document, `{"command", "result", "warnings", "notices"}` or `{"command", "problem": {"code", "title", "detail", "location"}}`, the exit code unchanged; names and values as the API standard's; a warning by its catalogue identifier; the schema of each `result` generated from its Rust type and published. Before 1.0 the document has no version member. | M3.19; API standard | run (P): 26-clicontract |
 | CLI-042 | MUST | From 1.0, `--json`'s schema changes compatibly within its version; the human form is no interface. | API-10xx; gh | not before 1.0 (decision 0082) |
 | CLI-043 | MUST | Colour where standard error (for status) or standard output (for the summary) is a terminal; never under `NO_COLOR` set and not empty, nor `TERM=dumb`; where no terminal, under `FORCE_COLOR` set and not empty, colour only, never drawing; `NO_COLOR` wins over `FORCE_COLOR`; colour never carries meaning alone. | no-color.org; force-color.org; decision 0156 | run (P): `atomos-output`'s tests; `FORCE_COLOR` with M3.45 |
 | CLI-044 | MUST | A secret atomos made and keeps nowhere -- the recovery key -- is written only to a terminal or to the file its `--<noun>-output` names; otherwise the command refuses before its first step. | clig | run (P): 15-clisecrets |
@@ -319,7 +319,7 @@ run tests of the blocks named, never by a row of the gaps list:
 | A secret atomos made reaches only a terminal or a named file (CLI-044) | 15-clisecrets |
 | A secret comes from a terminal, a named file or `-`, never by an implicit line protocol on standard input (CLI-026, CLI-030) | 15-clisecrets |
 | A T2 act asks the typed name, and `--yes` carries it as `--yes=<NAME>` (CLI-056) | 26-clicontract |
-| Every command's `--json` answer is one valid document of its published schema (CLI-041) | 29-findingsmodel |
+| Every command's `--json` answer is one valid document of its published schema (CLI-041) | 26-clicontract |
 
 Four departures stand outside the grammar and are named here rather than
 in the gaps list: `docs/cli.md` is written by hand, with its own tables of

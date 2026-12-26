@@ -221,6 +221,7 @@ members = [
     "crates/atomos-attestation",
     "crates/atomos-program-manifest",
     "crates/atomos-recovery",
+    "crates/atomos-status",
 ]
 # The fuzz targets build with AFL's instrumentation, which the rest of the tree
 # must not inherit. They are a project of their own, built plain by the replay

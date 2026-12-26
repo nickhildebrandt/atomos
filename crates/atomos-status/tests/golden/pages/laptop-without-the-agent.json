@@ -1,0 +1,290 @@
+{
+  "result": {
+    "machine": "laptop",
+    "version": "20261223T0130Z",
+    "via": {
+      "answered": "here"
+    },
+    "tier": "anyone",
+    "read_at": "2026-12-26T14:02:00Z",
+    "agent": {
+      "answered": false,
+      "silent_since": "2026-12-26T13:52:00Z"
+    },
+    "summary": {
+      "all_well": false,
+      "exit_code": 1,
+      "faults": 0,
+      "warnings": 0,
+      "unknown": 0,
+      "unknown_for_the_agent": 1,
+      "notices": 0,
+      "absent": 1,
+      "withheld": 1
+    },
+    "items": [
+      {
+        "id": "machine",
+        "category": "machine",
+        "title": "Machine",
+        "verdict": "fine",
+        "facts": [
+          {
+            "term": "role",
+            "value": "laptop"
+          },
+          {
+            "term": "installed",
+            "value": "yes"
+          }
+        ],
+        "read_at": "2026-12-26T14:01:55Z",
+        "details": [],
+        "details_withheld": 0,
+        "dependents_withheld": 0
+      },
+      {
+        "id": "machine.place",
+        "category": "machine",
+        "title": "Place",
+        "verdict": "fine",
+        "value_for": "root"
+      },
+      {
+        "id": "image",
+        "category": "image",
+        "title": "Image",
+        "verdict": "fine",
+        "facts": [
+          {
+            "term": "version",
+            "value": "20261223T0130Z"
+          },
+          {
+            "term": "secure boot",
+            "value": "on"
+          },
+          {
+            "term": "up",
+            "value": 266400.0,
+            "unit": "seconds"
+          }
+        ],
+        "read_at": "2026-12-26T14:01:55Z",
+        "details": [],
+        "details_withheld": 0,
+        "dependents_withheld": 0
+      },
+      {
+        "id": "update",
+        "category": "update",
+        "title": "Update",
+        "verdict": "fine",
+        "facts": [
+          {
+            "term": "newest",
+            "value": "running"
+          }
+        ],
+        "read_at": "2026-12-26T14:01:55Z",
+        "details": [],
+        "details_withheld": 0,
+        "dependents_withheld": 0
+      },
+      {
+        "id": "project",
+        "category": "project",
+        "title": "Project",
+        "verdict": "fine",
+        "facts": [
+          {
+            "term": "claims holding",
+            "value": 214
+          },
+          {
+            "term": "running changes",
+            "value": 0
+          }
+        ],
+        "read_at": "2026-12-26T14:01:55Z",
+        "details": [],
+        "details_withheld": 0,
+        "dependents_withheld": 0
+      },
+      {
+        "id": "health",
+        "category": "health",
+        "title": "Health",
+        "verdict": "unknown",
+        "unknown": {
+          "cause": "agent"
+        },
+        "remedy": "Do what the entry test-check says; until then the item stays a problem.",
+        "entry": "test-check",
+        "details": [],
+        "details_withheld": 0,
+        "dependents_withheld": 0
+      },
+      {
+        "id": "network",
+        "category": "network",
+        "title": "Network",
+        "verdict": "fine",
+        "facts": [
+          {
+            "term": "networks up",
+            "value": 1
+          },
+          {
+            "term": "internet",
+            "value": "reachable"
+          }
+        ],
+        "read_at": "2026-12-26T14:01:55Z",
+        "details": [],
+        "details_withheld": 0,
+        "dependents_withheld": 0
+      },
+      {
+        "id": "time",
+        "category": "time",
+        "title": "Time",
+        "verdict": "fine",
+        "facts": [
+          {
+            "term": "clock",
+            "value": "synchronised"
+          },
+          {
+            "term": "offset",
+            "value": 0.0004,
+            "unit": "seconds"
+          }
+        ],
+        "read_at": "2026-12-26T14:01:55Z",
+        "details": [],
+        "details_withheld": 0,
+        "dependents_withheld": 0
+      },
+      {
+        "id": "security",
+        "category": "security",
+        "title": "Security",
+        "verdict": "fine",
+        "facts": [
+          {
+            "term": "vault",
+            "value": "opened by the TPM"
+          }
+        ],
+        "read_at": "2026-12-26T14:01:55Z",
+        "details": [],
+        "details_withheld": 0,
+        "dependents_withheld": 0
+      },
+      {
+        "id": "storage",
+        "category": "storage",
+        "title": "Storage",
+        "verdict": "fine",
+        "facts": [
+          {
+            "term": "pools",
+            "value": 1
+          },
+          {
+            "term": "used",
+            "value": {
+              "part": 12,
+              "whole": 100
+            },
+            "unit": "ratio"
+          }
+        ],
+        "read_at": "2026-12-26T14:01:55Z",
+        "details": [],
+        "details_withheld": 0,
+        "dependents_withheld": 0
+      },
+      {
+        "id": "backup",
+        "category": "backup",
+        "title": "Backup",
+        "verdict": "fine",
+        "facts": [
+          {
+            "term": "last copy",
+            "value": "5 h ago"
+          }
+        ],
+        "read_at": "2026-12-26T14:01:55Z",
+        "details": [],
+        "details_withheld": 0,
+        "dependents_withheld": 0
+      },
+      {
+        "id": "backup.restore",
+        "category": "backup",
+        "title": "Restore",
+        "verdict": null,
+        "absent": {
+          "because": "a restore is tested where the copies are",
+          "look": "atomos status on the backup hub"
+        },
+        "entry": "test-check",
+        "details": [],
+        "details_withheld": 0,
+        "dependents_withheld": 0
+      },
+      {
+        "id": "people",
+        "category": "people",
+        "title": "People",
+        "verdict": "fine",
+        "facts": [
+          {
+            "term": "sessions",
+            "value": 1
+          }
+        ],
+        "read_at": "2026-12-26T14:01:55Z",
+        "details": [],
+        "details_withheld": 0,
+        "dependents_withheld": 0
+      },
+      {
+        "id": "hardware",
+        "category": "hardware",
+        "title": "Hardware",
+        "verdict": "fine",
+        "facts": [
+          {
+            "term": "devices well",
+            "value": 9
+          }
+        ],
+        "read_at": "2026-12-26T14:01:55Z",
+        "details": [],
+        "details_withheld": 0,
+        "dependents_withheld": 0
+      },
+      {
+        "id": "messages",
+        "category": "messages",
+        "title": "Messages",
+        "verdict": "fine",
+        "facts": [
+          {
+            "term": "errors in a day",
+            "value": 0
+          }
+        ],
+        "read_at": "2026-12-26T14:01:55Z",
+        "details": [],
+        "details_withheld": 0,
+        "dependents_withheld": 0
+      }
+    ]
+  },
+  "findings": []
+}

@@ -50,7 +50,7 @@ use tracing::Level;
 
 use timeline::Timed;
 
-pub use look::{duration, size};
+pub use look::{duration, size, span};
 pub use route::{Ended, Route};
 pub use summary::Summary;
 
@@ -1182,6 +1182,7 @@ mod tests {
             subject: None,
             title: "A finding",
             impact: None,
+            remedies: &[],
         }
     }
     static HELD: atomos_catalogue::Entry = of("root-over-ssh", atomos_catalogue::Kind::Held);

@@ -134,6 +134,20 @@ crates/atomos-output/src/look.rs	Duration::from_millis(40)	a value the code unde
 crates/atomos-output/src/look.rs	Duration::from_millis(4_250)	a value the code under test writes
 crates/atomos-output/src/look.rs	Duration::from_millis(59_940)	a value the code under test writes
 crates/atomos-output/src/look.rs	Duration::from_secs(187)	a value the code under test writes
+crates/atomos-output/src/look.rs	Duration::from_micros(449)	a span the code under test writes, at its unit's bound or past it
+crates/atomos-output/src/look.rs	Duration::from_micros(9_949)	a span the code under test writes, at its unit's bound or past it
+crates/atomos-output/src/look.rs	Duration::from_micros(9_950)	a span the code under test writes, at its unit's bound or past it
+crates/atomos-output/src/look.rs	Duration::from_millis(10)	a span the code under test writes, at its unit's bound or past it
+crates/atomos-output/src/look.rs	Duration::from_millis(999)	a span the code under test writes, at its unit's bound or past it
+crates/atomos-output/src/look.rs	Duration::from_secs(1)	a span the code under test writes, at its unit's bound or past it
+crates/atomos-output/src/look.rs	Duration::from_secs(59)	a span the code under test writes, at its unit's bound or past it
+crates/atomos-output/src/look.rs	Duration::from_mins(1)	a span the code under test writes, at its unit's bound or past it
+crates/atomos-output/src/look.rs	Duration::from_secs(3_599)	a span the code under test writes, at its unit's bound or past it
+crates/atomos-output/src/look.rs	Duration::from_hours(1)	a span the code under test writes, at its unit's bound or past it
+crates/atomos-output/src/look.rs	Duration::from_secs(3 * 3_600 + 12 * 60 + 5)	a span the code under test writes, at its unit's bound or past it
+crates/atomos-output/src/look.rs	Duration::from_secs(86_399)	a span the code under test writes, at its unit's bound or past it
+crates/atomos-output/src/look.rs	Duration::from_hours(24)	a span the code under test writes, at its unit's bound or past it
+crates/atomos-output/src/look.rs	Duration::from_hours(21 * 24 + 4)	a span the code under test writes, at its unit's bound or past it
 crates/atomos-provider-simulator/tests/concentrator.rs	Duration::from_millis(300)	until: 2027-01-31	row: M0.162	a window: nothing is to come back within it
 crates/atomos-reactor/tests/measure.rs	Duration::from_secs(10)	the measurement's length, which the load runs for and every request of which is counted
 crates/atomos-reactor/tests/serving.rs	Duration::from_millis(200)	a deadline -- a phase's, or a linger's -- which the reactor closes a connection at
@@ -766,3 +780,10 @@ crates/atomos-testkit/src/qemu/tests.rs	Duration::from_millis(500)	the patience 
 crates/atomos-device-signer/src/serving.rs	Duration::from_millis(100)	the signer's idle time, after which it ends: its end is the test's subject, each test waiting it out once, never a bound that fails it
 crates/atomos-pipewire/tests/connection.rs	Duration::from_millis(200)	the bound under test, which a daemon that never answers outlasts
 crates/atomos-hardware-harness/src/capture/gestures.rs	Duration::from_millis(50)	the time a recording is given and ends at with nothing to read, the test's subject
+crates/atomos-status/src/value.rs	Duration::from_micros(400)	a span the code under test writes, in tenths of a millisecond
+crates/atomos-status/tests/common/mod.rs	Duration::from_mins(1)	how old a reading may be: the bound judge holds a reading to, no wait
+crates/atomos-status/tests/common/mod.rs	Duration::from_hours(24)	how old a told fact may be: the bound judge holds the moment it was told as of to, no wait
+crates/atomos-status/tests/judgement.rs	Duration::from_mins(1)	how old a stated fact may be: the bound judge holds it to, no wait
+crates/atomos-status/tests/pages.rs	Duration::from_hours(3 * 24 + 2)	how long the sample machine has been up, a value the pages write
+crates/atomos-status/tests/pages.rs	Duration::from_micros(400)	the sample clock's offset, a value the pages write
+crates/atomos-status/tests/pages.rs	Duration::from_hours(21 * 24)	what is left of the sample certificate, a value the pages write

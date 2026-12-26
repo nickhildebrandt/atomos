@@ -3173,6 +3173,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-status"
+version = "0.1.0"
+dependencies = [
+ "atomos-catalogue",
+ "atomos-output",
+ "atomos-terminal-text",
+ "atomos-testkit",
+ "jiff",
+ "proptest",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "atomos-syscall"
 version = "0.1.0"
 dependencies = [

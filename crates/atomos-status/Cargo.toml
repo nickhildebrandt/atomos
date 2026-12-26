@@ -1,0 +1,39 @@
+[package]
+name = "atomos-status"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "What a machine says of itself, as a model (decision 0302): its items by stable identifiers from one table, a reading judged into a verdict by one function alone, the two tiers that see a value, the summary and its exit code, a deviation from the plan, and the pages and the JSON of `atomos status`; it reads nothing"
+
+[package.metadata.atomos]
+domain = "foundation"
+
+[dependencies]
+# The verdicts and categories a status is said in, and a runtime check's
+# entry an item belongs to (decision 0302, roadmap M7.18): the leaf the
+# runtime catalogue's checks are written in too.
+atomos-catalogue = { workspace = true }
+# The one envelope of every `--json` answer, and how a size is written.
+atomos-output = { workspace = true }
+# Every text from the machine escaped before it is shown, and every line
+# measured by the one width table (archreview R26-9).
+atomos-terminal-text = { workspace = true }
+# When a value was read, and as of when a told fact holds: a moment, with
+# its arithmetic and its one written form (RFC 3339).
+jiff = { workspace = true }
+# The JSON form, written from the model's own types.
+serde = { features = ["derive"], workspace = true }
+serde_json = { workspace = true }
+
+[dev-dependencies]
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51), and the one reading of ATOMOS_BLESS.
+atomos-testkit = { workspace = true }
+# "All well." held over any number of items, readings and tiers.
+proptest = { workspace = true }
+
+[lints]
+workspace = true
