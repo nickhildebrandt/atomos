@@ -72,6 +72,17 @@ pub enum Error {
         /// What libzutil said of it.
         description: String,
     },
+    /// The feature sets a pool's `compatibility` names could not be read
+    /// whole (`zpool_load_compat()`): which, and what libzfs reported --
+    /// a file not found, too large or no text, or a feature it does not
+    /// know in `/etc/zfs/compatibility.d` -- as `zpool create` refuses it.
+    #[error("the feature sets {sets:?} are not read: {report}")]
+    Compatibility {
+        /// The property's value.
+        sets: String,
+        /// What libzfs reported.
+        report: String,
+    },
     /// A pool no longer imported -- exported meanwhile --: what was done.
     #[error("{doing}: the pool is no longer imported")]
     Gone {
