@@ -467,7 +467,10 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     // runs yet (the stand-in for M22.12). The compositor's privileged
     // interfaces on ada's bus (decision 0219): a call from a login refused,
     // and the portal's installed unit given its picture, which flashes. The
-    // Settings' Sound page shows the machine's sound card (M22.75). Booted
+    // Settings' Sound page shows the machine's sound card (M22.75), and its
+    // own streams run there, linked by the session manager: the output's
+    // meter followed, a speaker played, its sound drained, the meter
+    // carrying its peak (M22.137, decision 0241). Booted
     // once more, each claim is broken: a page moved aside, the browser's
     // program moved aside. And before the apps draw, hostile clients of the
     // compositor (M22.8): one that floods it and one past its objects, each
@@ -584,7 +587,7 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     let pictures = Path::new(env!("CARGO_TARGET_TMPDIR")).join("qemu-capture");
     let root = at.join("keys/ssh-root");
     only_the_portal_takes_a_picture(&machine, port, (&key, &root), &pictures);
-    the_settings_show_the_sound_card(&machine, port, &key);
+    the_settings_show_the_sound_card(&machine, port, (&key, &root));
     the_graphics_device_is_the_compositor_s_alone(&machine, port, (&key, &root));
     // What the machine draws with found again as the compositor, killed,
     // is started again by its unit: last, as her apps go with it.

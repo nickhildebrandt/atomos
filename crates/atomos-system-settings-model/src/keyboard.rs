@@ -184,6 +184,7 @@ pub fn view(
             key: "input-sources",
             title: Some(Text::of(messages::INPUT_SOURCES)),
             description: Some(Text::of(messages::DECLARED)),
+            header: Vec::new(),
             rows,
         }],
         status: None,

@@ -171,6 +171,7 @@ pub fn view(
                 key: "date-time",
                 title: None,
                 description: None,
+                header: Vec::new(),
                 rows: vec![
                     Row::new(
                         "synchronisation",
@@ -196,6 +197,7 @@ pub fn view(
                 key: "time-format",
                 title: None,
                 description: None,
+                header: Vec::new(),
                 rows: vec![Row::new(
                     "format",
                     Text::of(messages::TIME_FORMAT),

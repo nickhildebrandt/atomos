@@ -230,6 +230,7 @@ pub fn view(state: &State) -> View {
         key: "radio",
         title: None,
         description: (!adapter.powered).then(|| Text::of(OFF_LINE)),
+        header: Vec::new(),
         rows: vec![Row {
             key: adapter.object.clone(),
             title: Text::of(crate::panel::messages::BLUETOOTH),
@@ -252,6 +253,7 @@ pub fn view(state: &State) -> View {
             key: "devices",
             title: Some(Text::of(DEVICES)),
             description: adapter.discovering.then(|| Text::of(SEARCHING)),
+            header: Vec::new(),
             rows: state
                 .devices
                 .iter()
