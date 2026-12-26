@@ -430,6 +430,77 @@ fn a_program_the_machine_measured_longer_is_left_to_its_end() {
 }
 
 /// Verifies: REQ-CI-612. Technique: scenario. Oracle: specification.
+/// A machine without its history (decision 0144 point 4 as amended
+/// 2026-12-26): two programs longer than the half hour -- two seconds
+/// here -- that the tree measured, one in another tier and one in its
+/// history of another machine, each left to its end and kept as passed;
+/// a third that nothing measured cut at the half hour, and its deadline
+/// said so.
+#[test]
+fn a_machine_without_its_history_leaves_a_program_the_tree_measured_longer_to_its_end() {
+    let root = directory();
+    let scripts = ["sleep 3", "sleep 3", "sleep 3"];
+    let slow = plant(root.path(), "slow", &scripts);
+    let key = |index: usize| {
+        kept_key(&[
+            "-c".to_owned(),
+            scripts[index].to_owned(),
+            format!("slow{index}"),
+        ])
+    };
+    let results = tempfile::tempdir_in(root.path()).expect("a directory of the run's");
+    let machines = results.path().join("test-times");
+    let own = machines.join("this").join("programs.tsv");
+    let other = machines.join("other").join("programs.tsv");
+    for (history, tier, index) in [(&own, "release", 0), (&other, "feature", 1)] {
+        std::fs::create_dir_all(history.parent().expect("its machine's")).expect("a machine's");
+        std::fs::write(
+            history,
+            format!("1\t{tier}\tplanted\t10.0\tok\t0.10\t{}\n", key(index)),
+        )
+        .expect("a history");
+    }
+    let list = results.path().join("machine-bound.tsv");
+    std::fs::write(&list, MACHINE_BOUND).expect("the list");
+    let [history, times, written, bound] = [
+        root.path().join("no-history"),
+        own.clone(),
+        results.path().to_owned(),
+        list,
+    ]
+    .map(|path| path.display().to_string());
+    let said: Said = Run::new(PROGRAM)
+        .args(run_words(
+            "3",
+            "1",
+            "2",
+            [&history, &times, &written, &bound],
+        ))
+        .stdin(lines(&[step(&slow)]))
+        .timeout(Timeout::Start)
+        .output()
+        .expect("the run")
+        .into();
+    assert_eq!(said.code, Some(0), "{}", said.all());
+    let done = std::fs::read_to_string(results.path().join("0.done")).expect("said");
+    let words: Vec<&str> = done.split_whitespace().collect();
+    assert_eq!(words[0], "hung", "{done}");
+    assert!(words[7].ends_with("/0.2.program"), "{done}");
+    assert_eq!(done.lines().nth(1), Some("never measured here"), "{done}");
+    // Both left to their end: kept as passed in this tier.
+    let kept = std::fs::read_to_string(&own).expect("the tree's history");
+    for index in [0, 1] {
+        let passed = kept.lines().any(|line| {
+            let fields: Vec<&str> = line.split('\t').collect();
+            fields.get(1) == Some(&"feature")
+                && fields.get(4) == Some(&"ok")
+                && fields.get(6) == Some(&key(index).as_str())
+        });
+        assert!(passed, "slow{index} in {kept}");
+    }
+}
+
+/// Verifies: REQ-CI-612. Technique: scenario. Oracle: specification.
 /// Two programs of one step past their deadlines, one at a time: the
 /// step names the first that was late.
 #[test]
