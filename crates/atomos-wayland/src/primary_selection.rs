@@ -35,6 +35,7 @@ use wayland_server::{Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, 
 
 use crate::data_control::Held;
 use crate::locking::locked;
+use crate::retained::RetainedHandler;
 use crate::seat::{Inner, SeatData};
 use crate::selection::{
     self, Judged, Offered, Protocol, Selection, SelectionHandler, Selections, Source,
@@ -270,10 +271,10 @@ where
 
 impl<D> Dispatch<ZwpPrimarySelectionSourceV1, PrimarySourceData, D> for PrimarySelectionState
 where
-    D: Dispatch<ZwpPrimarySelectionSourceV1, PrimarySourceData> + 'static,
+    D: Dispatch<ZwpPrimarySelectionSourceV1, PrimarySourceData> + RetainedHandler + 'static,
 {
     fn request(
-        _state: &mut D,
+        state: &mut D,
         client: &Client,
         source: &ZwpPrimarySelectionSourceV1,
         request: zwp_primary_selection_source_v1::Request,
@@ -286,7 +287,7 @@ where
                 let marks = mime_type.as_str() == selection::SECRET_MARK;
                 let seat = {
                     let mut held = locked(&data.inner);
-                    let _kept = held.offer(client, handle, mime_type);
+                    let _kept = held.offer(state.retained(), client, handle, mime_type);
                     held.seat.clone()
                 };
                 if marks {

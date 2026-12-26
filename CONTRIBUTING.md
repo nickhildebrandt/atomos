@@ -1748,7 +1748,7 @@ can test.
 | `atomos-event-loop` | atomos's event loop, the compositor's and the reactor's: descriptors, timers, signals and wakeups from other threads waited for on epoll, each source's events handed to its callback (adopted from calloop) |
 | `atomos-wayland` | The Wayland protocol as the atomos compositor serves it: Smithay's protocol frontend, adopted and trimmed |
 | `atomos-wayland-scanner` | Rust code generated from the XML of Wayland protocols, read strictly and laid out as one file an interface and side: wayland-scanner adopted, run by cargo xtask, never at build time |
-| `atomos-wayland-protocols` | The Wayland protocols the atomos Desktop speaks, as Rust generated from their pinned XML and checked in: each interface's table, and its server and client side behind the feature of the side's name |
+| `atomos-wayland-protocols` | The Wayland protocols the atomos Desktop speaks: each interface's table, and its server and client side behind the feature of the side's name, generated from their pinned XML and checked in; the wire's string and the desktop's roles written beside them |
 | `atomos-compositor` | The atomos Desktop's compositor: one program for the desktop, the login screen and the kiosk, drawing on the GPU |
 | `atomos-shell-model` | The atomos Desktop shell's engine, without a screen: gnome-shell's top bar, overview, dock and window switcher state ported |
 | `atomos-shell-interface` | What the atomos Desktop's shell, its providers and the apps that show files share: what an installed desktop entry declares, the live items' and the date menu's interfaces on the session bus, their items as GVariants both ways, a provider's list served on its connection, and the actions apps offer on files, read, offered in a menu and run |

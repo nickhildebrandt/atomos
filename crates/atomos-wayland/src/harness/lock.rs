@@ -77,12 +77,13 @@ mod tests {
     const LOCK_SURFACE: [u8; 11] = [0, 0, 3, 1, 5, 1, 4, 2, 6, 1, 1];
 
     #[test]
-    fn a_lock_is_told_locked_at_the_next_frame_and_unlocks() {
+    fn a_lock_holds_the_session_past_the_next_frame_and_unlocks() {
         let mut driver = locking();
         // lock; a frame shown; unlock_and_destroy.
         assert_eq!(driver.run(&[3, 1, ACT_BASE + 1]), Ending::Served);
         let holder = driver.harness().session_lock.holder().expect("a holder");
-        assert!(holder.is_locked_sent());
+        assert!(holder.is_active());
+        assert!(driver.harness().session_lock.is_locked());
         assert_eq!(driver.run(&[4, 2]), Ending::Served);
         assert!(!driver.harness().session_lock.is_locked());
     }
