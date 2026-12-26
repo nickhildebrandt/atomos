@@ -39,7 +39,7 @@ use std::collections::BTreeMap;
 use atomos_cryptography::tls::trust::{Hashed, Unhashable};
 
 /// Where the bundle and the links are, as OpenSSL's Debian build looks.
-pub const DIRECTORY: &str = "/etc/ssl/certs";
+pub const DIRECTORY: &str = atomos_cryptography::tls::trust::DIRECTORY;
 
 /// Where the distribution's roots lie: Debian's `ca-certificates`, until
 /// atomos reads Mozilla's own list.
@@ -57,7 +57,9 @@ const ENDING: &str = ".crt";
 pub struct Bundle {
     /// The bundle's contents: every root, PEM.
     pub contents: Vec<u8>,
-    /// Each link in [`DIRECTORY`], by its path, and what it points at.
+    /// Each link in the directory it was written for -- [`DIRECTORY`], or
+    /// atomos's own ([`atomos_cryptography::tls::trust::ATOMOS_DIRECTORY`])
+    /// -- by its path, and what it points at.
     pub links: BTreeMap<String, String>,
 }
 
@@ -104,14 +106,16 @@ struct Read<'a> {
     hashed: Hashed,
 }
 
-/// The bundle and the links `roots` make: each root by the path of its
-/// file and that file's contents.
+/// The bundle and the links in `directory` `roots` make: each root by the
+/// path of its file and that file's contents. The one writer of the names
+/// a root is looked up by, for [`DIRECTORY`] and for atomos's own
+/// directory alike (decision 0391).
 ///
 /// # Errors
 ///
 /// [`Unbundled`], naming the first root that lies elsewhere or is not one
 /// certificate.
-pub fn written(roots: &BTreeMap<String, Vec<u8>>) -> Result<Bundle, Unbundled> {
+pub fn written(roots: &BTreeMap<String, Vec<u8>>, directory: &str) -> Result<Bundle, Unbundled> {
     let mut read = Vec::with_capacity(roots.len());
     for (path, pem) in roots {
         let kept = kept(path).ok_or_else(|| Unbundled::Elsewhere { path: path.clone() })?;
@@ -147,11 +151,11 @@ pub fn written(roots: &BTreeMap<String, Vec<u8>>) -> Result<Bundle, Unbundled> {
     // order.
     let mut hashed: BTreeMap<u32, Vec<&Hashed>> = BTreeMap::new();
     for (name, root) in &named {
-        links.insert(format!("{DIRECTORY}/{name}"), root.path.to_owned());
+        links.insert(format!("{directory}/{name}"), root.path.to_owned());
         let sharing = hashed.entry(root.hashed.subject_hash()).or_default();
         if !sharing.contains(&&root.hashed) {
             links.insert(
-                format!("{DIRECTORY}/{}", root.hashed.name(sharing.len())),
+                format!("{directory}/{}", root.hashed.name(sharing.len())),
                 (*name).to_owned(),
             );
             sharing.push(&root.hashed);
@@ -234,7 +238,7 @@ mod tests {
 
     /// The bundle of `given`, which are roots.
     fn bundle(given: &[(&str, &str)]) -> Bundle {
-        written(&roots(given)).expect("a bundle")
+        written(&roots(given), DIRECTORY).expect("a bundle")
     }
 
     /// What a link in the directory ends at: a `.pem` link's root, read.
@@ -274,7 +278,7 @@ mod tests {
                 OFFICE_ROOT,
             ),
         ]);
-        let bundle = written(&given).expect("a bundle");
+        let bundle = written(&given, DIRECTORY).expect("a bundle");
         let names: Vec<&str> = bundle.links.keys().map(String::as_str).collect();
         assert_eq!(
             names,
@@ -404,7 +408,7 @@ mod tests {
             "/usr/share/ca-certificates-other/ISRG_Root_X1.crt",
             "/usr/local/share/ca-certificates",
         ] {
-            let refused = written(&roots(&[(path, ISRG_ROOT_X1)])).expect_err(path);
+            let refused = written(&roots(&[(path, ISRG_ROOT_X1)]), DIRECTORY).expect_err(path);
             assert!(
                 matches!(&refused, Unbundled::Elsewhere { path: named } if named == path),
                 "{refused:?}"
@@ -418,8 +422,11 @@ mod tests {
             );
         }
         let path = "/usr/local/share/ca-certificates/two.crt";
-        let refused = written(&roots(&[(path, &format!("{ISRG_ROOT_X1}{ISRG_ROOT_X2}"))]))
-            .expect_err("two certificates");
+        let refused = written(
+            &roots(&[(path, &format!("{ISRG_ROOT_X1}{ISRG_ROOT_X2}"))]),
+            DIRECTORY,
+        )
+        .expect_err("two certificates");
         assert!(
             matches!(
                 &refused,
@@ -503,7 +510,7 @@ mod tests {
                 .iter()
                 .map(|(path, root)| (path.clone(), POOL[*root].as_bytes().to_vec()))
                 .collect();
-            let bundle = written(&given).expect("a bundle");
+            let bundle = written(&given, DIRECTORY).expect("a bundle");
             let text = String::from_utf8(bundle.contents.clone()).expect("PEM");
             let mut read_back: Vec<&str> = text
                 .split_inclusive("-----END CERTIFICATE-----\n")
@@ -552,7 +559,7 @@ mod tests {
                 .iter()
                 .map(|(path, root)| (path.clone(), POOL[*root].trim_end().as_bytes().to_vec()))
                 .collect();
-            let bundle = written(&given).expect("a bundle");
+            let bundle = written(&given, DIRECTORY).expect("a bundle");
             let mut wanted = Vec::new();
             for directory in [DISTRIBUTED, LOCAL] {
                 for (path, pem) in &given {

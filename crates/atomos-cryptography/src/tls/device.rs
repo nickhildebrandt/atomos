@@ -63,7 +63,7 @@ impl Fingerprint {
     /// writes a certificate's public key's SHA-256.
     #[must_use]
     pub fn hex(&self) -> String {
-        colon_hex(&self.0)
+        crate::digest::colon_hex(&self.0)
     }
 }
 
@@ -84,18 +84,8 @@ impl Presented {
     /// device's own web page write a certificate's fingerprint.
     #[must_use]
     pub fn certificate_hex(&self) -> String {
-        colon_hex(&self.certificate)
+        crate::digest::colon_hex(&self.certificate)
     }
-}
-
-/// `bytes` in upper-case hex, a colon between each two digits: how
-/// browsers and devices write a digest of a certificate.
-fn colon_hex(bytes: &[u8]) -> String {
-    let digits: Vec<String> = bytes
-        .iter()
-        .map(|byte| hex::encode_upper([*byte]))
-        .collect();
-    digits.join(":")
 }
 
 impl fmt::Display for Fingerprint {
