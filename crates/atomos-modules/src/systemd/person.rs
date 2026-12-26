@@ -262,8 +262,7 @@ impl Unit {
                 program,
                 restarted_after,
             } => {
-                let _ = writeln!(out, "Description={}", description.replace('%', "%%"));
-                let _ = writeln!(out, "ConditionUser={person}");
+                described(&mut out, description, person);
                 let _ = writeln!(out, "PartOf={GRAPHICAL}");
                 let _ = writeln!(out, "\n[Service]");
                 let _ = writeln!(out, "Type=dbus");
@@ -290,8 +289,7 @@ impl Unit {
                 because,
                 ..
             } => {
-                let _ = writeln!(out, "Description={}", description.replace('%', "%%"));
-                let _ = writeln!(out, "ConditionUser={person}");
+                described(&mut out, description, person);
                 let _ = writeln!(out, "PartOf={GRAPHICAL}");
                 let _ = writeln!(out, "After={GRAPHICAL}");
                 let _ = writeln!(out, "\n[Service]");
@@ -331,8 +329,7 @@ impl Unit {
                 program,
                 ..
             } => {
-                let _ = writeln!(out, "Description={}", description.replace('%', "%%"));
-                let _ = writeln!(out, "ConditionUser={person}");
+                described(&mut out, description, person);
                 let _ = writeln!(out, "\n[Service]");
                 let _ = writeln!(out, "Type=dbus");
                 let _ = writeln!(out, "BusName={bus_name}");
@@ -349,8 +346,7 @@ impl Unit {
             Self::Session {
                 description, wants, ..
             } => {
-                let _ = writeln!(out, "Description={}", description.replace('%', "%%"));
-                let _ = writeln!(out, "ConditionUser={person}");
+                described(&mut out, description, person);
                 let _ = writeln!(out, "BindsTo={GRAPHICAL}");
                 let _ = writeln!(out, "Wants={}", wants.join(" "));
             }
@@ -360,6 +356,14 @@ impl Unit {
         }
         out
     }
+}
+
+/// The lines every unit of `person`'s opens `[Unit]` with: its
+/// `description`, a `%` in it written as systemd reads it, and the person
+/// whose manager alone starts it.
+fn described(out: &mut String, description: &str, person: &str) {
+    let _ = writeln!(out, "Description={}", description.replace('%', "%%"));
+    let _ = writeln!(out, "ConditionUser={person}");
 }
 
 /// Where the link is that starts `unit` with `target`.
