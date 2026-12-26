@@ -930,7 +930,13 @@ fn said_from(line: &str, since: f64, words: &str) -> Option<f64> {
 /// until `within`: the journal followed over one login, each line read as
 /// journald writes it, and the follow ended by the machine's own `timeout`
 /// at `within` should the line not come.
-fn said_in_the_journal(port: u16, root: &Path, since: f64, words: &str, within: Duration) -> f64 {
+pub(crate) fn said_in_the_journal(
+    port: u16,
+    root: &Path,
+    since: f64,
+    words: &str,
+    within: Duration,
+) -> f64 {
     said_in_the_journal_of(port, root, ("", since), words, within)
 }
 

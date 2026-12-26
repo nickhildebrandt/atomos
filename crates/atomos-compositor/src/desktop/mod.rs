@@ -73,6 +73,7 @@ mod prompt;
 mod sandbox;
 mod shell;
 mod switcher;
+mod termination;
 mod transfer;
 mod transition;
 mod window;
@@ -146,6 +147,7 @@ pub use pointer::Cursor;
 pub use popup::Popup;
 pub use shell::{OutOfRange, ShellChange, ShellSurface, WindowNumber};
 pub use switcher::{POPUP_DELAY_US, POPUP_FADE_US, SwitcherView};
+pub use termination::Placing;
 pub(crate) use transition::Transition;
 pub use transition::{Before, FrameTime, PresentationTime};
 pub use window::{Mode, Side, Snap, Window};
@@ -507,6 +509,10 @@ pub struct Desktop {
     /// The clients asked whether they answer, and those that did not
     /// (`liveness`).
     unanswered: liveness::Unanswered,
+    /// Where a client's process is placed, and its app's unit ended, as
+    /// Force Quit ends it ([`termination`]): the machine's, unless a test
+    /// names its own.
+    unit_placing: Placing,
 }
 
 /// Whose windows a desktop lays out.
@@ -703,6 +709,7 @@ impl Desktop {
             prompting: prompt::Prompting::default(),
             profile: Profile::Desktop,
             unanswered: liveness::Unanswered::default(),
+            unit_placing: Placing::machine(),
         };
         // The primary selection: public, offered as the clipboard is
         // (`transfer`, D-10). Made last, so that every global before it is
@@ -769,6 +776,25 @@ impl Desktop {
     /// parent full screen from its first configure, and kept so.
     pub const fn set_kiosk(&mut self) {
         self.profile = Profile::Kiosk;
+    }
+
+    /// Places clients' processes, and ends their apps' units, under
+    /// `placing` from here on, not the machine's: a test's own files, so
+    /// that what is ended is nothing of the machine it runs on.
+    pub fn place_units_under(&mut self, placing: Placing) {
+        self.unit_placing = placing;
+    }
+
+    /// Where `process`, the process the kernel named as a client of user
+    /// `uid`'s connected, where it named one, runs: read once, as the
+    /// connection is accepted, and kept with the client
+    /// ([`termination::placed`]).
+    pub(crate) fn placed_as_connected(
+        &self,
+        process: Option<&std::os::fd::OwnedFd>,
+        uid: u32,
+    ) -> Option<atomos_wayland::access::Placed> {
+        process.and_then(|process| termination::placed(process, uid, &self.unit_placing))
     }
 
     /// Whether the windows are laid out as a kiosk's.
