@@ -124,7 +124,7 @@ fn moves_on_its_plane(line: &str) -> u64 {
 /// framebuffers removed with it -- and a machine ended at that line would
 /// end it midway; its unit, `Restart=always`, starts another, which this
 /// waits for none of.
-fn stopped(port: u16, key: &Path) {
+pub(crate) fn stopped(port: u16, key: &Path) {
     let seconds = Timeout::Answer.duration().as_secs();
     as_ada(
         port,
