@@ -140,6 +140,9 @@ fn every_pool_is_claimed_aligned_to_its_disks_physical_blocks() {
         for asked in [
             "need=4096; leaves=0;",
             "[ \"$leaves\" -gt 0 ] || exit 1;",
+            // As far as OpenZFS's `ASHIFT_MAX` alone, as the creating act
+            // makes it: a disk that says a larger block is held to 64 KiB.
+            "[ \"$need\" -le 65536 ] || need=65536;",
             "zpool list -H -v -P -o name 'data'",
             "/queue/physical_block_size",
             "zpool get -H -p -o name,value ashift 'data' all-vdevs",

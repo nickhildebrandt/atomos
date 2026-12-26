@@ -2,14 +2,15 @@
 
 //! OpenZFS's C interface -- libzfs, `libzfs_core` and libnvpair of the
 //! pinned release -- and the one-call functions over it: the only module
-//! of atomos that may say `unsafe` for ZFS (CONTRIBUTING §3, the seventh
-//! exception, the owner's of 2026-12-22, evening item 6.1).
+//! of atomos that may say `unsafe` for ZFS (CONTRIBUTING §3, its exception
+//! for OpenZFS, the owner's of 2026-12-22, evening item 6.1).
 //!
 //! `ffi` is bindgen's translation of OpenZFS 2.4.5's headers for exactly
 //! the symbols of `bindings.list` (see its header). Every function here
 //! makes one foreign call in one `unsafe` block -- a list's packing makes
-//! two, the size and then the bytes, each in its own -- and hands the safe
-//! layer owned values, never a pointer. A name-value list crosses only in
+//! two, `nvlist_pack` into a buffer it allocates and that buffer's `free`,
+//! each in its own, the buffer read between them in a third -- and hands
+//! the safe layer owned values, never a pointer. A name-value list crosses only in
 //! its packed form ([`atomos_zfs_model::nvlist`]): it is unpacked into a
 //! [`List`] the call is given, and an answer is packed into bytes the
 //! moment it is had, so that no `unsafe` walks a C structure.

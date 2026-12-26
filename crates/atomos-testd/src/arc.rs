@@ -144,7 +144,7 @@ mod tests {
     #[test]
     fn the_cache_holds_the_share_of_the_memory_and_openzfs_s_least_beside_it() {
         // Oracle: `atomos-pools arc`'s derivation, MemTotal * 1024 * share / 100
-        // in whole bytes (crates/atomos-pools/src/arc.rs), and OpenZFS 2.4.5's
+        // in whole bytes (crates/atomos-pools-model/src/arc.rs), and OpenZFS 2.4.5's
         // least: a thirty-second of 2014412 KiB, above the floor and below
         // the most.
         let most = MEMORY * 50 / 100;
