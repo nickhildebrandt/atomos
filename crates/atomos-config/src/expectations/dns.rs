@@ -153,7 +153,16 @@ fn asking(config: &Config) -> Vec<Expectation> {
         },
     });
 
-    out.extend(over_tls(dns));
+    // The project's resolvers, each once: what the machine asks in the clear
+    // by design.
+    let mut project: Vec<String> = config
+        .project_zones()
+        .into_iter()
+        .flat_map(|zone| zone.resolvers)
+        .collect();
+    project.sort_unstable();
+    project.dedup();
+    out.extend(over_tls(dns, &project));
     out.extend(of_the_world(dns, block));
     out.extend(threats(config, dns));
     out
@@ -411,7 +420,7 @@ fn let_through(index: usize, allowed: &crate::threats::Allowed) -> Vec<Expectati
 /// Over TLS -- under the name `dns.tls_name` writes, or the one resolvers
 /// atomos knows prove -- nothing in the clear: every question to a resolver
 /// goes to port 853, over TLS 1.3 alone.
-fn over_tls(dns: &crate::schema::dns::Dns) -> Vec<Expectation> {
+fn over_tls(dns: &crate::schema::dns::Dns, project: &[String]) -> Vec<Expectation> {
     let Some(name) = dns.proven_name() else {
         return Vec::new();
     };
@@ -435,7 +444,84 @@ fn over_tls(dns: &crate::schema::dns::Dns) -> Vec<Expectation> {
         // And TLS 1.3 alone, as the cryptography standard has every client
         // of atomos's: a resolver that offers less is not asked.
         written("dns:tls_protocol", "tls-protocols: \"TLSv1.3\"\n"),
+        nothing_in_the_clear(Origin::declared(field, name.defined.line()), project),
     ]
+}
+
+/// The table of nftables' the claim that nothing leaves in the clear counts
+/// in, for the claim's moment.
+const COUNTED: &str = "atomos_claimed";
+
+/// The label each name the claim asks beneath a zone begins with: a name
+/// no zone holds.
+const UNHELD: &str = "unheld-by-any-zone";
+
+/// That with its resolvers over TLS out of reach, the machine says nothing
+/// to port 53 beyond itself but to the project's resolvers, which it asks in
+/// the clear by design (`project`, [`Config::project_zones`]), across its
+/// resolver's start: Unbound started again, every zone it holds as an
+/// authority -- the zones of a policy's, each beside the zone forwarded at
+/// its name that keeps Unbound from resolving a name beneath it from the
+/// root's servers in the clear (rootleak, 2026-12-26) -- asked for a name
+/// it does not hold, and a name of the world's, while what reaches port 853
+/// is refused at once, as a resolver that is not listening refuses it, and
+/// what would leave for port 53 is counted and kept from the wire. The
+/// zones are asked by Unbound's own list of them, so that a zone added
+/// later is asked too. Broken by a zone of a policy's told the resolver
+/// without its cover.
+fn nothing_in_the_clear(origin: Origin, project: &[String]) -> Expectation {
+    // The project's resolvers, asked on port 53 for the project's zones
+    // alone, by its machines' own networks: neither cut nor counted.
+    let elsewhere = if project.is_empty() {
+        String::new()
+    } else {
+        format!("ip daddr != {{ {} }} ", project.join(", "))
+    };
+    Expectation {
+        breaker: told_the_resolver(&[
+            "rpz:",
+            "    name: \"uncovered.atomos.ts13.de.\"",
+            "    zonefile: \"/run/atomos-broken.rpz\"",
+        ]),
+        id: "dns:nothing_in_the_clear".to_owned(),
+        level: Level::Four,
+        origin,
+        check: Check::CommandSucceeds {
+            // Bounded as a whole, a name at a time by `dig`'s own wait: the
+            // daemon gives the command what its `timeout` gives it.
+            argv: [
+                "timeout",
+                "--kill-after=10",
+                "120",
+                "sh",
+                "-c",
+                // The table taken away and the resolver read again on every
+                // way out, ended by `timeout` too: its resolvers are reached
+                // again, and none is remembered as out of reach. Held only
+                // where Unbound started, listed its zones and answered every
+                // name asked: a count of nothing asked is no claim. How long
+                // its start took is said beside the count.
+                &format!(
+                    "trap 'nft delete table inet {COUNTED}; systemctl reload {RESOLVER}' EXIT; \
+                     trap 'exit 1' TERM; nft add table inet {COUNTED} && nft add counter inet \
+                     {COUNTED} clear && nft add chain inet {COUNTED} out '{{ type filter hook \
+                     output priority 0; }}' && nft add rule inet {COUNTED} out oifname != lo \
+                     {elsewhere}meta l4proto '{{ tcp, udp }}' th dport 53 counter name clear \
+                     drop && nft add rule inet {COUNTED} out oifname != lo {elsewhere}tcp dport \
+                     {TLS_PORT} reject with tcp reset && began=$(date +%s%N) && systemctl \
+                     restart {RESOLVER} && started=$(( ($(date +%s%N) - began) / 1000000 )) && \
+                     zones=$(unbound-control list_auth_zones) && asked=all && for zone in \
+                     $(printf '%s\\n' \"$zones\" | cut -f1) {REACHED}.; do dig +time=5 +tries=1 \
+                     \"{UNHELD}.$zone\" > /dev/null || asked=some; done; said=$(nft list \
+                     counter inet {COUNTED} clear); printf 'started again in %s ms; %s\\n' \
+                     \"$started\" \"$said\" >&2; [ \"$asked\" = all ] && printf '%s\\n' \
+                     \"$said\" | grep -q 'packets 0 bytes'"
+                ),
+            ]
+            .map(str::to_owned)
+            .into(),
+        },
+    }
 }
 
 /// What a machine that serves networks and has no way out answers (Q-268):

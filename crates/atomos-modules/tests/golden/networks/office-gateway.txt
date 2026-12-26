@@ -502,6 +502,12 @@ server:
     # A name proven not to exist proves every name under it absent, and a
     # signed denial answers for the names between the two it names (RFC 8198).
     aggressive-nsec: yes
+    # Why an answer is what it is, said to the client that asked, in the answer
+    # itself (Extended DNS Errors, RFC 8914), and to nobody else: a report of
+    # it (RFC 9567) would tell the agent a zone names what was asked here, so
+    # it is said no, so that no default moves it.
+    ede: yes
+    dns-error-reporting: no
     # Answers held to the response policy zones of /etc/unbound/atomos.d/20-threats.conf, before
     # their signatures are checked (decision 0089).
     module-config: "respip validator iterator"

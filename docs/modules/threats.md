@@ -99,7 +99,12 @@ What the build writes for it:
   machine's and then the project's; and
   `/etc/unbound/atomos.d/20-threats.conf`, which tags the clients an
   allowance is scoped to and names every zone in the order they are asked:
-  the names never refused, the allowances, the versions' zone, the feeds.
+  the names never refused, the allowances, the versions' zone, the feeds,
+  and last `absent.atomos.ts13.de` (its file beside the others'), which
+  answers every name beneath them that none holds as absent -- each zone
+  beside a zone forwarded at its name to the machine's resolvers, without
+  which Unbound would resolve a name beneath it from the root's servers in
+  the clear ([unbound](unbound.md#response-policy-zones), rootleak).
 - **Debian's OpenSSL** (`libssl3t64`), which the program is linked against,
   and **Debian's certificates** (`ca-certificates`), which it checks the
   feeds' servers against.

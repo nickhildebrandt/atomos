@@ -379,6 +379,97 @@ fn how_the_machine_itself_resolves_follows_from_its_roles() {
     }
 }
 
+/// Verifies: REQ-UNBOUND-6. Technique: partition. Oracle: specification.
+///
+/// A machine that asks its resolvers over TLS claims that, with them out
+/// of reach, nothing it asks leaves for port 53 -- every zone its resolver
+/// holds asked, and a name of the world's, each answered -- broken by a
+/// zone of a policy's told it without the zone forwarded at its name that
+/// keeps Unbound from the root's servers. Partitioned by resolvers over
+/// TLS, and in the clear, where port 53 is where they are asked. The
+/// command's parts are held here; what Unbound does under the same cut,
+/// `unbound_asks_nothing_in_the_clear_while_its_resolvers_over_tls_are_out_of_reach`
+/// holds, and the command itself the QEMU test of a router's threat feeds.
+#[test]
+fn a_machine_that_asks_over_tls_claims_nothing_leaves_in_the_clear_while_they_are_out_of_reach() {
+    use atomos_config::expectations::{Breaker, Level};
+    let claims = claims_on(HOME, COHERENT);
+    let claim = claims
+        .iter()
+        .find(|claim| claim.id == "dns:nothing_in_the_clear")
+        .expect("claimed");
+    assert_eq!(claim.level, Level::Four);
+    assert_eq!(claim.origin.field, "dns.upstream");
+    let Check::CommandSucceeds { argv } = &claim.check else {
+        panic!("{:?}", claim.check);
+    };
+    // Bounded as a whole, which the daemon reads its patience from.
+    assert_eq!(
+        argv[..5],
+        ["timeout", "--kill-after=10", "120", "sh", "-c"].map(str::to_owned)
+    );
+    let command = &argv[5];
+    for part in [
+        // Taken away on every way out, the end `timeout` makes too.
+        "trap 'nft delete table inet atomos_claimed; systemctl reload unbound.service' EXIT; \
+         trap 'exit 1' TERM; nft add table inet atomos_claimed",
+        "nft add rule inet atomos_claimed out oifname != lo meta l4proto '{ tcp, udp }' th dport \
+         53 counter name clear drop",
+        "nft add rule inet atomos_claimed out oifname != lo tcp dport 853 reject with tcp reset",
+        // Across the resolver's start: started again, its time said.
+        "began=$(date +%s%N) && systemctl restart unbound.service && started=$(( ($(date \
+         +%s%N) - began) / 1000000 )) && zones=$(unbound-control list_auth_zones) && asked=all",
+        "for zone in $(printf '%s\\n' \"$zones\" | cut -f1) a.root-servers.net.; do dig \
+         +time=5 +tries=1 \"unheld-by-any-zone.$zone\" > /dev/null || asked=some; done",
+        "[ \"$asked\" = all ] && printf '%s\\n' \"$said\" | grep -q 'packets 0 bytes'",
+        "printf 'started again in %s ms; %s\\n' \"$started\" \"$said\" >&2",
+    ] {
+        assert!(command.contains(part), "{part}\nin {command}");
+    }
+    assert_eq!(
+        claim.breaker,
+        Breaker::Commands {
+            breaks: "printf '%s\\n' 'rpz:' '    name: \"uncovered.atomos.ts13.de.\"' '    \
+                     zonefile: \"/run/atomos-broken.rpz\"' > \
+                     /etc/unbound/atomos.d/zz-atomos-broken.conf && chmod 0644 \
+                     /etc/unbound/atomos.d/zz-atomos-broken.conf && systemctl reload \
+                     unbound.service"
+                .to_owned(),
+            mends: "rm /etc/unbound/atomos.d/zz-atomos-broken.conf && systemctl reload \
+                    unbound.service"
+                .to_owned(),
+        }
+    );
+    // In the clear, port 53 is where the resolvers are asked: no claim of
+    // it.
+    let plain = claims_on(
+        HOME,
+        &COHERENT.replace(
+            "  upstream: [9.9.9.9, 149.112.112.112]\n",
+            "  upstream: [9.9.9.9, 149.112.112.112]\n  tls_name: none\n",
+        ),
+    );
+    let over_tls: Vec<&str> = plain
+        .iter()
+        .map(|claim| claim.id.as_str())
+        .filter(|id| id.starts_with("dns:") && claims.iter().all(|other| other.id != *id))
+        .collect();
+    assert_eq!(over_tls, Vec::<&str>::new());
+    let gone: Vec<&str> = claims
+        .iter()
+        .map(|claim| claim.id.as_str())
+        .filter(|id| id.starts_with("dns:") && plain.iter().all(|other| other.id != *id))
+        .collect();
+    assert_eq!(
+        gone,
+        [
+            "dns:over_tls",
+            "dns:tls_protocol",
+            "dns:nothing_in_the_clear"
+        ]
+    );
+}
+
 #[test]
 fn resolvers_asked_over_tls_are_claimed_asked_so_and_reached_so() {
     // Resolvers atomos knows, with the port and the name each proves (M3.55:
