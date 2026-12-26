@@ -13,14 +13,25 @@
 #                                             address
 #   echo <source> <target> <count>            echo requests from <source>; the
 #                                             replies within a second
-#   wireguard <source> <target> <port> <count> [<seconds>]
+#   wireguard <source> <target> <port> <count> [<seconds> [<told>]]
 #                                             WireGuard handshake initiations
 #                                             from <source> (message type 1,
 #                                             148 bytes), spread evenly over
-#                                             <seconds> where given
+#                                             <seconds> where given; once the
+#                                             first is sent, `flooding` said
+#                                             in the file <told>
 #
 # Each prints `sent: <count> in <seconds>` and, where it can tell,
 # `answered: <n>`.
+#
+# With FLOOD_MARKED set, a udp, dhcp or wireguard flood is sent from one
+# processor alone and followed by its mark: one datagram more, `marked`, as
+# the flood's own -- from its socket, to its port -- told apart by its
+# length alone, so that whatever spreads packets over processors by their
+# addresses and ports sends it the flood's way. A processor's queue of
+# packets taken in is handled in order, one packet whole before the next,
+# so once the machine has taken the mark in, it has judged every packet of
+# the flood.
 import errno
 import os
 import select
@@ -40,6 +51,22 @@ def checksum(data):
 
 
 what = sys.argv[1]
+marked = "FLOOD_MARKED" in os.environ
+MARK = b"marked"
+if marked:
+    os.sched_setaffinity(0, {min(os.sched_getaffinity(0))})
+
+
+def discover(own, payload):
+    """`payload` from 0.0.0.0's port 68 to the broadcast address's port 67,
+    DHCP's, as a frame from the hardware address `own`."""
+    datagram = struct.pack("!HHHH", 68, 67, 8 + len(payload), 0) + payload
+    header = struct.pack("!BBHHHBBH4s4s", 0x45, 0, 20 + len(datagram), 0, 0, 64, 17, 0,
+                         bytes(4), b"\xff" * 4)
+    header = header[:10] + struct.pack("!H", checksum(header)) + header[12:]
+    return b"\xff" * 6 + own + b"\x08\x00" + header + datagram
+
+
 if what == "udp":
     source, target, port, count = sys.argv[2], sys.argv[3], int(sys.argv[4]), int(sys.argv[5])
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -47,7 +74,10 @@ if what == "udp":
     began = time.monotonic()
     for _ in range(count):
         s.sendto(b"flood", (target, port))
-    print("sent: %d in %.4f" % (count, time.monotonic() - began))
+    took = time.monotonic() - began
+    if marked:
+        s.sendto(MARK, (target, port))
+    print("sent: %d in %.4f" % (count, took))
 elif what == "tcp":
     source, target, port, count = sys.argv[2], sys.argv[3], int(sys.argv[4]), int(sys.argv[5])
     pending = []
@@ -77,16 +107,14 @@ elif what == "dhcp":
     frames = socket.socket(socket.AF_PACKET, socket.SOCK_RAW)
     frames.bind((device, 0))
     own = frames.getsockname()[4]
-    payload = b"discover"
-    datagram = struct.pack("!HHHH", 68, 67, 8 + len(payload), 0) + payload
-    header = struct.pack("!BBHHHBBH4s4s", 0x45, 0, 20 + len(datagram), 0, 0, 64, 17, 0,
-                         bytes(4), b"\xff" * 4)
-    header = header[:10] + struct.pack("!H", checksum(header)) + header[12:]
-    frame = b"\xff" * 6 + own + b"\x08\x00" + header + datagram
+    frame = discover(own, b"discover")
     began = time.monotonic()
     for _ in range(count):
         frames.send(frame)
-    print("sent: %d in %.4f" % (count, time.monotonic() - began))
+    took = time.monotonic() - began
+    if marked:
+        frames.send(discover(own, MARK))
+    print("sent: %d in %.4f" % (count, took))
 elif what == "echo":
     source, target, count = sys.argv[2], sys.argv[3], int(sys.argv[4])
     s = socket.socket(socket.AF_INET, socket.SOCK_RAW, socket.IPPROTO_ICMP)
@@ -112,6 +140,7 @@ elif what == "echo":
 elif what == "wireguard":
     source, target, port, count = sys.argv[2], sys.argv[3], int(sys.argv[4]), int(sys.argv[5])
     spread = float(sys.argv[6]) if len(sys.argv) > 6 else 0.0
+    told = sys.argv[7] if len(sys.argv) > 7 else None
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     s.bind((source, 0))
     began = time.monotonic()
@@ -121,6 +150,12 @@ elif what == "wireguard":
             if wait > 0:
                 time.sleep(wait)
         s.sendto(b"\x01\x00\x00\x00" + os.urandom(144), (target, port))
-    print("sent: %d in %.4f" % (count, time.monotonic() - began))
+        if told and sent == 0:
+            with open(told, "w") as said:
+                said.write("flooding\n")
+    took = time.monotonic() - began
+    if marked:
+        s.sendto(MARK, (target, port))
+    print("sent: %d in %.4f" % (count, took))
 else:
     raise SystemExit("flood.py: what is %r?" % what)
