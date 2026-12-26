@@ -1,0 +1,35 @@
+[package]
+name = "atomos-device-plugin"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The core of the kubelet's device plugin that hands /dev/kvm to a cluster's pods where KubeVirt does not (decision 0386, roadmap M9.54), to be a program of its own beside atomos-node: the resource's name chosen by one function, the device as the kernel has it, the devices advertised, a container's allocation of the device node alone and never a mount, and the kubelet's directory of plugins reconciled -- its messages and its gRPC transport to come on atomos-protobuf and atomos-http"
+
+[package.metadata.atomos]
+domain = "machine"
+
+[dependencies]
+# The resource's name, built from the one namespace every name atomos
+# coins is built from (decision 0319).
+atomos-namespace = { workspace = true }
+# A device number's major and minor, as major(3) and minor(3) take them.
+atomos-syscall = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# A refusal said whole, with its cause, as a person reads it (§5d rule 39).
+atomos-error = { workspace = true }
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
+# The reconciliation held to every order of the kubelet's restarts, and
+# every text a request may name a device by (§7).
+proptest = { workspace = true }
+# A test's directory of plugins, removed when the test ends (§5d rule 31).
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

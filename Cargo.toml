@@ -66,6 +66,7 @@ members = [
     "crates/atomos-feeds",
     "crates/atomos-ingress",
     "crates/atomos-node",
+    "crates/atomos-device-plugin",
     "crates/atomos-ntp",
     "crates/atomos-time",
     "crates/atomos-time-record",
