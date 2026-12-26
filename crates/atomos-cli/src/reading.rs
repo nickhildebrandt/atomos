@@ -63,6 +63,10 @@ pub(crate) struct Read {
     /// project's CA root it trusts, where either ends soon, once it is bound
     /// (`crate::ssh_hosts::bound`, [`trusting`]).
     pub(crate) lagging: Vec<atomos_config::warnings::Warning>,
+    /// The organisation's authorities no anchor is kept for yet, by name,
+    /// once it is bound: the next build makes theirs
+    /// (`crate::authorities::bound`).
+    pub(crate) unanchored: Vec<String>,
     /// Every variable the reading filled, of every file it read -- the
     /// machine's, the project's and its other machines' -- each with the
     /// file that declares it, as the record of a build writes them
@@ -1055,6 +1059,7 @@ pub(crate) fn checked(
             secrets,
             unused,
             lagging: Vec::new(),
+            unanchored: Vec::new(),
             recorded,
             resolution,
         },
@@ -1192,6 +1197,25 @@ impl Read {
                     &format!("{names} named; no vault at {}", vault.display()),
                 ]);
             }
+        }
+        // The organisation's authorities a project trusts for its domain
+        // alone, and the anchors a build has yet to make for them
+        // (D-20261224-1413-11): said, never made, by a command that writes
+        // nothing.
+        if !self.config.authorities.is_empty() {
+            let named = self.config.authorities.len();
+            summary.row([
+                "Authorities".to_owned(),
+                if self.unanchored.is_empty() {
+                    format!("{named} named, each held to the project's domain by its anchor kept")
+                } else {
+                    format!(
+                        "{named} named; the build makes the anchors of {}, which none is kept \
+                         for yet",
+                        self.unanchored.join(", ")
+                    )
+                },
+            ]);
         }
         // How the vault opens, said where the secrets are (Q-123) -- and by a
         // hypervisor, by name, with the memory it costs (Q-120).
