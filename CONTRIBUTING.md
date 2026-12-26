@@ -5234,9 +5234,9 @@ in no line, an upstream declared two ways by the crates that adopt it, an
 upstream file listed and not kept or kept and not listed, one listed by two
 crates, a unit of the upstream neither followed nor said not taken, or
 said not taken and followed, a kept file or a unit outside its upstream's
-root, and a record of `ci/adopted/` of no adopted upstream. The
-register of adopted code is derived from the manifests (`cargo xtask
-adopted register`), never kept beside them. The `deps` stage's
+root, and a record of `ci/adopted/` of no adopted upstream. What
+adopted code follows is read from the manifests alone, never kept beside
+them. The `deps` stage's
 `check_adopted_advisories` (the CI driver's `adopted` job, decision 0200)
 fails a vulnerability or an unsound advisory
 against a version followed -- or, for an upstream followed at a Git commit,
@@ -5253,12 +5253,19 @@ index entry it keeps holds -- it names version by version as a skip
 (`cargo xtask adopted unjudged`), never a pass; each upstream followed at a
 Git commit it says in a note, judged by its published release or, where it
 names none, by nothing, and a yank of a release only nearest below the
-commit is a note too, since the commit is not withdrawn with it. A newer upstream release fails no tree: `ci/adopted.py
-watch`, a scheduled job outside the stages, reads each crates.io release
-followed once, however many crates follow it, and makes a newer one a dated work item, due
-in 14 days, or in 2 where the release speaks of security or changes a safety
-comment, or where the version followed is yanked, not the file recorded, or
-recorded with files not its own (decision 0125 §6, changed 2026-12-22).
+commit is a note too, since the commit is not withdrawn with it. A newer upstream release fails no tree: the
+upstream watch, the scheduled job `upstream-watch` outside the stages
+(`crates/atomos-ci/src/watch/`), reads each upstream followed once,
+however many crates follow it -- a crates.io release, a Git tag, or the
+commits after a Git commit that change a file followed or name the
+upstream -- holds the kept files to the version followed both ways, and
+makes a newer release a dated work item, due by the intake's rule (a week
+after it came out, at once where it speaks of security or changes a
+safety comment), its deadline 14 days after that or 2 where urgent; a
+version followed that is yanked, not the file recorded, or recorded with
+files not its own is urgent at once (decision 0125 §6, changed 2026-12-22
+and 2026-12-26). The same job says each crate of either lock whose newest
+release is past the intake's week.
 Of what rule 47 asks of adopted code beyond that: the full
 standard, the merge and the better standards are held by every check of
 this document and by review (decision 0279 §7), and each learned rule
@@ -7902,7 +7909,7 @@ them side by side as the machine has room, and says one outcome:
 | `cargo xtask ci --list` | the stages, in execution order, and the tiers that run each |
 | `cargo xtask ci --plan [...]` | the jobs a run would start, in order, each with what it needs of the machine and why it runs, and the stages it leaves out and why -- nothing started |
 | `cargo xtask judge` | the judge of times below, on a run's results; `--replay` over a history |
-| `cargo xtask adopted register .` | the crates.io releases adopted code follows, derived from the members' manifests (§5d rule 47, decision 0125); `lock`, `unjudged` and `advisories` are the `deps` stage's questions of them, and `compare` holds the files kept to an upstream release's |
+| `cargo xtask adopted lock .` | the crates.io releases adopted code is judged by, derived from the members' manifests (§5d rule 47, decision 0125), as a lock; `unjudged` and `advisories` are the `deps` stage's questions of them, and `compare` holds the files kept to an upstream release's |
 | `cargo xtask conservation <run> <lcov> <tools>` | a coverage run's processes that ended inside a call, each profile evaluated alone and set apart (§7); the coverage stage starts it |
 | `cargo xtask shares <shares> <run>` | the measured machines' records read off their shares into a coverage run, each whole, an empty one too (§7); the coverage stage's machines start it |
 | `cargo xtask setup [--check]` | what this machine lacks of `ci/tools.tsv`, installed (§2) |

@@ -35,8 +35,9 @@ below is a dated work item until it is read.
 The code is atomos's own: held to every rule of atomos's, compatible with
 nothing upstream, offered back nowhere. Upstream is watched all the same:
 the CI driver (`cargo xtask adopted`) fails the `deps` stage where an
-advisory names a version followed, and `ci/adopted.py watch` makes a newer
-release a dated work item (decision 0125 §6).
+advisory names a version followed, and the upstream watch
+(`upstream-watch`) makes a newer release a dated work item (decision 0125
+§6).
 
 ## Licence
 

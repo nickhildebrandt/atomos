@@ -14,14 +14,9 @@
 //! reader of the declaration ([`atomos_conformance::origin::adoptions`]);
 //! whether the declaration, the crate's `ATTRIBUTION.md` and the upstream
 //! files `ci/adopted/` keeps agree is stage 1's conformance rule C-ORIGIN-1.
-//! The stage asks four questions; the last two are answered a line `FAIL`,
+//! The stage asks three questions; the last two are answered a line `FAIL`,
 //! `NOTE` or `SKIP` each, a tab, what was found:
 //!
-//! - `cargo xtask adopted register <root>`: the crates.io releases adopted
-//!   code follows, a line each release -- the directories of the crates
-//!   that follow it joined by ` and `, the upstream, the version taken, the
-//!   version followed and its `.crate`'s SHA-256, tab-separated -- what the
-//!   watch reads, each release once;
 //! - `cargo xtask adopted lock <root>`: a `Cargo.lock` of the releases the
 //!   code is judged by -- each crates.io release followed, and for an
 //!   upstream followed at a Git commit the crates.io release it names as
@@ -38,8 +33,8 @@
 //!   strict run refuses and `ci/skips-allowed.tsv` judges. Each upstream
 //!   followed at a Git commit is a line `NOTE`: no advisory database names
 //!   a commit, so it is judged by the release it names as published nearest
-//!   below the commit, or not at all where it names none, and the watch
-//!   reads crates.io alone;
+//!   below the commit, or not at all where it names none, and the upstream
+//!   watch reads its repository for what came after ([`crate::watch`]);
 //! - `cargo xtask adopted advisories <root> <report.json>`: cargo audit's
 //!   report on that lock. A vulnerability or an unsound advisory against a
 //!   release the code is judged by fails, unless a row of
@@ -53,7 +48,8 @@
 //!   commit is not withdrawn with it.
 //!
 //! One question more is asked of an upstream release by whoever reads one,
-//! the watch or a person, and by no stage:
+//! a person, and by no stage -- the upstream watch holds the same files to
+//! each release itself:
 //!
 //! - `cargo xtask adopted compare <root> <upstream> <release.sha256>`: the
 //!   files `ci/adopted/<upstream>.sha256` keeps, held to `<release.sha256>`
@@ -65,8 +61,8 @@
 //!
 //! Nothing here asks the network: the same tree, read against the same
 //! snapshot, has the same verdict on any day. A newer upstream release is a
-//! dated work item of the scheduled watch (`ci/adopted.py watch`), never a
-//! failure of the tree. The status: 0 nothing failed, 1 a `FAIL` line said,
+//! dated work item of the scheduled upstream watch ([`crate::watch`]),
+//! never a failure of the tree. The status: 0 nothing failed, 1 a `FAIL` line said,
 //! 2 what is judged could not be read, 3 a usage error.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -338,10 +334,6 @@ struct Versions {
 pub fn main(arguments: &[String]) -> ExitCode {
     let output = Output::new(false);
     let judged = match arguments {
-        [mode, root] if mode == "register" => register(Path::new(root)).map(|rows| {
-            atomos_output::answer(&registered(&rows));
-            Vec::new()
-        }),
         [mode, root] if mode == "lock" => locked(Path::new(root)).map(|text| {
             atomos_output::answer(&text);
             Vec::new()
@@ -360,7 +352,7 @@ pub fn main(arguments: &[String]) -> ExitCode {
         }
         _ => {
             output.error(
-                "adopted takes register <root>, lock <root>, unjudged <root> [<index>], \
+                "adopted takes lock <root>, unjudged <root> [<index>], \
                  advisories <root> <report.json> or compare <root> <upstream> <release.sha256>",
             );
             return ExitCode::from(crate::task::USAGE);
@@ -435,13 +427,24 @@ pub fn rows(adoptions: &[Adoption]) -> Vec<Row> {
 /// The members could not be listed, or a manifest could not be read or
 /// declares no origin that can be read.
 pub fn adopted(root: &Path) -> Result<Vec<Adoption>, Error> {
-    let mut manifests = Vec::new();
-    manifests_beneath((&root.join(MEMBERS), MEMBERS), &mut manifests)?;
+    let manifests = manifests(root)?;
     Ok(atomos_conformance::origin::adoptions(
         manifests
             .iter()
             .map(|(name, text)| (name.as_str(), text.as_str())),
     )?)
+}
+
+/// The manifests of the members of the checkout at `root`, each by its
+/// path from the root and its text, in the order of their paths.
+///
+/// # Errors
+///
+/// A folder could not be listed, or a manifest could not be read.
+pub fn manifests(root: &Path) -> Result<Vec<(String, String)>, Error> {
+    let mut manifests = Vec::new();
+    manifests_beneath((&root.join(MEMBERS), MEMBERS), &mut manifests)?;
+    Ok(manifests)
 }
 
 /// The manifests of the crates beneath `directory`, named `name` from the
@@ -482,40 +485,6 @@ fn manifests_beneath(
         }
     }
     Ok(())
-}
-
-/// `rows` as `cargo xtask adopted register` says them for the watch: a line
-/// each crates.io release followed -- the directories of the crates that
-/// follow it, joined by ` and `, the upstream, the version taken, the
-/// version followed and the `.crate`'s SHA-256, tab-separated -- so that a
-/// release is read once, however many crates follow it. A release only
-/// nearest below a commit followed is no line: its upstream's newer
-/// releases are not what the code follows.
-#[must_use]
-pub fn registered(rows: &[Row]) -> String {
-    let mut followed: BTreeMap<(&str, &str), (&Row, Vec<&str>)> = BTreeMap::new();
-    for row in rows.iter().filter(|row| row.commit.is_none()) {
-        followed
-            .entry((&row.upstream, &row.follows))
-            .or_insert_with(|| (row, Vec::new()))
-            .1
-            .push(&row.directory);
-    }
-    followed
-        .into_values()
-        .map(|(row, directories)| {
-            let mut line = [
-                directories.join(" and ").as_str(),
-                &row.upstream,
-                &row.version,
-                &row.follows,
-                &row.checksum,
-            ]
-            .join("\t");
-            line.push('\n');
-            line
-        })
-        .collect()
 }
 
 /// The upstream files a `.sha256` file keeps, read from `text`, the file
@@ -854,11 +823,12 @@ pub fn unjudged(adoptions: &[Adoption], index: Option<&Path>) -> Vec<Finding> {
                 Some(published) => format!(
                     "{at}: judged by its release nearest below that commit, {published}, since no \
                      advisory database names a commit -- a fix the commit has is cleared by a row \
-                     of {EXEMPTIONS}, and no watch reads its repository yet for what came after"
+                     of {EXEMPTIONS}, and the upstream watch reads its repository for what came \
+                     after"
                 ),
                 None => format!(
                     "{at}: not judged, no advisory database names a commit and it names no \
-                     crates.io release, and no watch reads its repository yet"
+                     crates.io release; the upstream watch reads its repository"
                 ),
             }))
         })
@@ -1115,7 +1085,7 @@ mod tests {
 
     use super::{
         Error, Exemption, Finding, Kept, Row, Way, advisories, compare, exemptions, kept, lock,
-        main, register, registered, report, skipped, unjudged,
+        main, register, report, skipped, unjudged,
     };
 
     /// A SHA-256 of `digit` repeated, as the tables write one.
@@ -1191,7 +1161,7 @@ mod tests {
     }
 
     mod the_register {
-        use super::{Error, Row, adopted, digest, kept, register, registered, whole, written};
+        use super::{Error, Row, adopted, digest, kept, register, whole, written};
 
         /// Verifies: REQ-CI-636. Technique: partition, a workspace of
         /// adopted crates of crates.io, two of one release, one of two Git
@@ -1201,8 +1171,7 @@ mod tests {
         /// specification (the register is the crates.io releases the
         /// adopted crates are judged by, as their manifests declare them; a
         /// Git upstream that names no release has no `.crate` for cargo
-        /// audit, and other kinds follow nothing adopted; the watch reads
-        /// each release followed once).
+        /// audit, and other kinds follow nothing adopted).
         #[test]
         fn the_register_is_derived_from_the_adopted_crates_manifests() {
             let directory = tempfile::tempdir().expect("a directory of the test's own");
@@ -1266,17 +1235,6 @@ mod tests {
                         commit: Some("c1328901".to_owned()),
                     },
                 ]
-            );
-            // The watch's lines: each release followed once, its crates
-            // named together; no line of a release only nearest below a
-            // commit.
-            assert_eq!(
-                registered(&rows),
-                format!(
-                    "crates/atomos-b and crates/atomos-c\trustix\t1.1.6\t1.1.7\t{}\ncrates/atomos-a\tupstream\t1.0.0\t1.0.0\t{}\n",
-                    digest('2'),
-                    digest('0')
-                )
             );
         }
 
@@ -2118,14 +2076,14 @@ mod tests {
                     "the advisories against smithay, which crates/atomos-w follows at {commit} of \
                      https://github.com/Smithay/smithay: judged by its release nearest below that \
                      commit, 0.7.0, since no advisory database names a commit -- a fix the commit \
-                     has is cleared by a row of ci/adopted-advisories.tsv, and no watch reads its \
-                     repository yet for what came after"
+                     has is cleared by a row of ci/adopted-advisories.tsv, and the upstream watch \
+                     reads its repository for what came after"
                 )),
                 Finding::Note(
                     "the advisories against wayland, which crates/atomos-w follows at 1.26.0 of \
                      https://git.example/wayland/wayland: not judged, no advisory database names \
-                     a commit and it names no crates.io release, and no watch reads its \
-                     repository yet"
+                     a commit and it names no crates.io release; the upstream watch reads its \
+                     repository"
                         .to_owned(),
                 ),
             ];
@@ -2349,20 +2307,12 @@ mod tests {
                 ExitCode::from(crate::task::USAGE)
             );
             assert_eq!(
-                main(&arguments(&["register", at])),
-                ExitCode::from(super::super::UNREADABLE)
-            );
-            assert_eq!(
                 main(&arguments(&["lock", at])),
                 ExitCode::from(super::super::UNREADABLE)
             );
             whole(root);
             assert_eq!(
-                crate::task::main(
-                    ["xtask", "adopted", "register", at]
-                        .map(Into::into)
-                        .to_vec()
-                ),
+                crate::task::main(["xtask", "adopted", "lock", at].map(Into::into).to_vec()),
                 ExitCode::SUCCESS
             );
             assert_eq!(main(&arguments(&["lock", at])), ExitCode::SUCCESS);

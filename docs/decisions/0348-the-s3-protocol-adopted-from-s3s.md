@@ -122,7 +122,9 @@ outside `atomos-oci`; and SigV2 and POST policy are served.
    names the generator's files the crate follows by their paths from
    s3s's crate in its repository (`../../codegen/src/v1/ops.rs` and the
    rest), at v0.17.0's tag, the commit `b21ba20` its `.crate` was
-   packaged from; `ci/adopted.py watch` reads them from the repository at
+   packaged from; the watch -- the scheduled job `upstream-watch` since
+   2026-12-26 (*amended*, block onewatch2), `ci/adopted.py watch` before
+   -- reads them from the repository at
    the commit each later release was packaged from (`.cargo_vcs_info.json`)
    beside the release's `.crate`, so that a release that changes the
    generator is a dated work item as one that changes the protocol's code

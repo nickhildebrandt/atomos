@@ -34,7 +34,7 @@ was taken from, so it has no release to read.
 ## Method
 
 Each release is compared with the release before it, which is how
-`ci/adopted.py watch` reads them (`assess`): the lines it removes or adds
+the Python watch, `ci/adopted.py watch`, read them (`assess`): the lines it removes or adds
 in a file the crate follows, and in the changelog at the root of the
 `.crate`. Counted on those lines:
 - **words**: lines `SECURITY` matches -- the brief's three words,
@@ -49,12 +49,25 @@ extended attributes) and rustix 1.0.8's `setns` (a SAFETY comment that
 says "This is not actually safe", where the function is deprecated).
 
 The script, run from the repository's root as
-`python3 -I measure-0178.py . <a directory for the .crate files>`, calls
-`ci/adopted.py`'s own functions:
+`python3 -I measure-0178.py . <a directory for the .crate files>
+<adopted.py>`, calls the Python watch's own functions. That watch is
+deleted since 2026-12-26 (block onewatch2): its file is taken from the
+last commit that held it, `git show fc5877507d:ci/adopted.py >
+adopted.py`, so that the measurement runs again as it ran. The watch that
+replaced it, the scheduled job `upstream-watch`, decides the same column
+**urgent** by `survey::speaks_of_security` over `survey::changed_lines`
+(`crates/atomos-ci/src/watch/survey.rs`), the predicate ported with this
+measurement's cases as its tests, and with one change found on the real
+network since: a name of code joined by `_` is one word, so MiniJinja's
+`undefined_behavior()` no longer reads as "undefined behaviour". Its
+answer for a release is the item it opens, `urgent` or `routine`, in the
+journal of a run (`cargo xtask schedule run upstream-watch`, its state
+beneath a scratch `HOME`, a checkout whose crates follow the series'
+first releases).
 
 ```python
 # Measurement 0178: which changed lines mark an upstream release urgent.
-# python3 -I measure-0178.py <atomos checkout> <directory of .crate files>
+# python3 -I measure-0178.py <atomos checkout> <directory of .crate files> <adopted.py>
 import importlib.util
 import json
 import pathlib
@@ -63,7 +76,7 @@ import sys
 import urllib.request
 
 root, crates = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
-spec = importlib.util.spec_from_file_location("adopted", root / "ci/adopted.py")
+spec = importlib.util.spec_from_file_location("adopted", sys.argv[3])
 adopted = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(adopted)
 UNSAFE = re.compile(r"\bunsafe\b")

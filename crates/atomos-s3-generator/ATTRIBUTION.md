@@ -24,8 +24,9 @@ was packaged from; `v2/smithy.rs` came after it, on `main`, and is no file
 of that release), by their paths from s3s's crate in its repository,
 `../../codegen/src/...`, beside the files of s3s's crate `atomos-s3`
 follows; stage 1's conformance rule C-ORIGIN-1 holds them equal, and
-`ci/adopted.py watch` reads them at each later release's commit, so that
-a release that changes them is a dated work item.
+the upstream watch (`upstream-watch`, decision 0125 §6) reads them at each
+later release's commit, so that a release that changes them is a dated
+work item.
 
 ## Licence
 

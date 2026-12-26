@@ -1009,6 +1009,18 @@ name = "read_index_entry"
 path = "targets/read_index_entry.rs"
 
 [[bin]]
+name = "read_crates_index"
+path = "targets/read_crates_index.rs"
+
+[[bin]]
+name = "read_git_listing"
+path = "targets/read_git_listing.rs"
+
+[[bin]]
+name = "read_watch_state"
+path = "targets/read_watch_state.rs"
+
+[[bin]]
 name = "hold_zfs_answers"
 path = "targets/hold_zfs_answers.rs"
 
