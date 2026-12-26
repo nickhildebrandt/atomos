@@ -96,7 +96,7 @@ use crate::cursor;
 use crate::desktop::{Before, Desktop, FrameTime, PresentationTime};
 use crate::firmware_logo::{self, Logo};
 use crate::frame_clock::{FrameClock, Presentation, Target};
-use crate::frame_record::{self, Drawn, FrameRecord, Record, Shown};
+use crate::frame_record::{self, Detail, Drawn, FrameRecord, Record, Shown};
 use crate::input::bindings::Keys;
 use crate::input::gate::{self, Gate};
 use crate::input::keyboard::{Keyboard, Leds};
@@ -118,7 +118,7 @@ use switches::Switched;
 pub use captures::watch_read_backs;
 pub use screen::{Drawing, FLIP_OVERDUE_US, Flip, Head, Rendered, Screen};
 pub use serving::{
-    CHECK_SIGNAL, DIAGNOSIS_SIGNAL, event_loop, listen, listen_on_sandboxes, serve, serve_clients,
+    CHECK_SIGNAL, event_loop, listen, listen_on_sandboxes, log_level_signals, serve, serve_clients,
     signals, turn, wait_of, watch_seat,
 };
 
@@ -235,6 +235,38 @@ enum Drew {
     /// The handover frame alone, covering all content: the one frame that
     /// may be left on the screen (decision 0294).
     HandoverAlone(Drawn),
+}
+
+impl Drew {
+    /// Takes what the fences of the frame drawn said at its flip into its
+    /// record: whether the GPU failed it, or when it finished -- no time
+    /// where the fence says one before its drawing began, which is no GPU's
+    /// end of it but the kernel's stub fence of a buffer the processor drew
+    /// ([`Drawing`]). A frame that drew nothing has no record.
+    fn fenced(&mut self, drawing: Drawing) {
+        let (Self::Content(record) | Self::HandoverAlone(record)) = self else {
+            return;
+        };
+        match drawing {
+            Drawing::Failed(_) => record.failed = true,
+            Drawing::Finished(at_us) => {
+                record.fenced_us = Some(at_us).filter(|at_us| *at_us >= record.started_us);
+            }
+            Drawing::Unknown | Drawing::Unfinished => {}
+        }
+    }
+
+    /// Says the record of the frame drawn in `frames` as one whose
+    /// presentation is not reported ([`FrameRecord::unreported`]), and
+    /// takes its detail from it: said once, it is never said again. A
+    /// frame that drew nothing has no record.
+    fn unreported(&mut self, frames: &mut FrameRecord) {
+        let (Self::Content(record) | Self::HandoverAlone(record)) = self else {
+            return;
+        };
+        frames.unreported(record);
+        record.detail = None;
+    }
 }
 
 /// The kiosk's program's connection: its client, what the display holds
@@ -728,8 +760,14 @@ impl<S: Screen> Session<S> {
     /// frame is left on the screen for its next holder, which shows it from
     /// this compositor's end to its own first frame. Content is never left:
     /// the next master can read the frame. Said whether it was left, where
-    /// it was asked.
+    /// it was asked. Where the debug detail is on, it is switched off
+    /// first ([`Session::set_debug_detail`]): what was kept is said, the
+    /// frames still on their way unreported, and nothing the loop's last
+    /// turns draw or show is recorded.
     pub fn give_up_screen(&mut self) {
+        if self.switched.diagnosing {
+            self.set_debug_detail(false);
+        }
         if !(self.in_front
             && self.heads.iter().all(|head| head.shown_alone)
             && (0..self.heads.len()).all(|index| !self.screen.is_busy(index)))
@@ -1722,10 +1760,28 @@ impl<S: Screen> Session<S> {
                     index += 1;
                     continue;
                 }
+                // The clock's ready time, which its dispatch moves on, read
+                // for a frame's record alone, while detail is asked for and
+                // not withheld.
+                let recorded = self.frames.is_detailed() && !self.records_withheld();
+                let ready_us = if recorded {
+                    self.heads[index].clock.ready_time()
+                } else {
+                    None
+                };
                 if !self.screen.is_busy(index)
                     && let Some(target) = self.heads[index].clock.due(now_us)
                 {
-                    self.frame(index, target, now_us)?;
+                    // The screen's clock, the frames' own; where it cannot be
+                    // read, the turn's time, which may be a little early.
+                    let detail = recorded
+                        .then(|| {
+                            self.frames.detail(index, &target, ready_us, || {
+                                self.screen.now_us().unwrap_or(now_us)
+                            })
+                        })
+                        .flatten();
+                    self.frame(index, target, detail, now_us)?;
                     // What the frame showed first is under the pointer now.
                     self.desktop.repick_if_stale(milliseconds(now_us));
                     progressed = true;
@@ -1741,6 +1797,9 @@ impl<S: Screen> Session<S> {
         self.follow_darkness(now_us);
         self.desktop.send_pings(now_us);
         self.frames.advance(now_us);
+        if let Some(lines) = self.frames.take_lines(false) {
+            self.said.push((Priority::Debug, lines));
+        }
         self.flush();
         Ok(())
     }
@@ -1776,7 +1835,8 @@ impl<S: Screen> Session<S> {
             .iter()
             .rposition(|waiting| waiting.drew != Drew::Nothing && waiting.at_us.is_none())
             .and_then(|position| waiting.remove(position));
-        let (callbacks, feedback, first_frame) = held.map_or_else(Default::default, |held| {
+        let (callbacks, feedback, first_frame) = held.map_or_else(Default::default, |mut held| {
+            held.drew.unreported(&mut self.frames);
             (held.callbacks, held.feedback, held.first_frame)
         });
         self.dropped_away(index, callbacks, feedback, first_frame, now_us);
@@ -1850,11 +1910,7 @@ impl<S: Screen> Session<S> {
                 waiting.at_us = Some(flip.time_us.min(now_us));
                 waiting.sequence = Some(flip.sequence);
                 let fault = drawn(waiting, flip, &mut self.statistics);
-                if let (Drawing::Failed(_), Drew::Content(record) | Drew::HandoverAlone(record)) =
-                    (flip.drawing, &mut waiting.drew)
-                {
-                    record.failed = true;
-                }
+                waiting.drew.fenced(flip.drawing);
                 if head.drawing == DrawingSaid::Nothing {
                     self.said.push(timing_said(&head.name, flip.drawing));
                 }
@@ -1961,7 +2017,8 @@ impl<S: Screen> Session<S> {
                 kept.before = gone.before;
                 continue;
             }
-            for waiting in gone.waiting.drain(..) {
+            for mut waiting in gone.waiting.drain(..) {
+                waiting.drew.unreported(&mut self.frames);
                 let time = callback_time(now_us);
                 for callback in waiting.callbacks {
                     callback.done(time);
@@ -2015,7 +2072,16 @@ impl<S: Screen> Session<S> {
         }
     }
 
-    fn frame(&mut self, index: usize, target: Target, now_us: i64) -> Result<(), Error> {
+    /// Draws the frame of the head at `index` its clock dispatched at
+    /// `now_us` for `target`, its record's `detail` read where detail is
+    /// asked for.
+    fn frame(
+        &mut self,
+        index: usize,
+        target: Target,
+        detail: Option<Detail>,
+        now_us: i64,
+    ) -> Result<(), Error> {
         // Stopping behind the handover frame, which the frame before drew
         // whole on this head: every frame after it would be the same
         // picture, and drawing one would hold the screen the session is to
@@ -2037,8 +2103,7 @@ impl<S: Screen> Session<S> {
         self.flash_for(index, frame);
         let head = &self.heads[index];
         if concealed || (!head.dirty && !self.desktop.is_damaged()) {
-            let (callbacks, feedback) = self.answered(index, now_us);
-            self.unchanged(index, callbacks, feedback, false, presented_us, now_us);
+            self.unchanged(index, detail, false, presented_us, now_us);
             return Ok(());
         }
         let view = head.view;
@@ -2065,8 +2130,7 @@ impl<S: Screen> Session<S> {
                 // frame with nothing new, which shows what a lock waits
                 // for already.
                 self.heads[index].dirty = false;
-                let (callbacks, feedback) = self.answered(index, now_us);
-                self.unchanged(index, callbacks, feedback, locking, presented_us, now_us);
+                self.unchanged(index, detail, locking, presented_us, now_us);
                 return Ok(());
             }
             Err(Error::Away) => {
@@ -2087,7 +2151,7 @@ impl<S: Screen> Session<S> {
         head.clock.record_flip_time(done_us);
         self.render_us = Some(done_us - started_us);
         let painted = self.screen.painted(index);
-        if self.switched.diagnosing {
+        if self.switched.diagnosing && !self.records_withheld() {
             self.diagnose_frame(index, done_us - started_us, &painted);
         }
         let output = u64::from(view.size.width) * u64::from(view.size.height);
@@ -2103,7 +2167,7 @@ impl<S: Screen> Session<S> {
         }
         self.statistics
             .record_drawn(done_us - started_us, output, painted.damaged, painted.drawn);
-        let recorded = self.frames.drawn(index, started_us, done_us);
+        let recorded = self.frames.drawn(index, started_us, done_us, detail);
         self.checked(index);
         let first_frame = self.first_frame_drawn(index);
         self.heads[index].waiting.push_back(Waiting {
@@ -2210,11 +2274,38 @@ impl<S: Screen> Session<S> {
         self.statistics.record_checked(differing);
     }
 
-    /// A frame of the head at `index` with nothing new to draw: its
-    /// callbacks and its presentation feedback are answered at
-    /// `presented_us`, the vertical blank it was for, and the head's clock
-    /// is told it was not drawn; `locking` where it shows what a lock
-    /// waits for already.
+    /// Whether a frame dispatched now goes without its record though
+    /// records are asked for: while the session is locked or its lock is
+    /// being engaged, and in a greeter's session ([`Keys::Greeter`]). Their
+    /// frames follow the keys of a password -- each key redraws its dots --,
+    /// and the times between them are a secret no record may keep
+    /// (decision 0256).
+    pub(super) fn records_withheld(&self) -> bool {
+        self.desktop.is_locked()
+            || self.desktop.awaits_lock_frame()
+            || self.input.keys() == Keys::Greeter
+    }
+
+    /// Says the record of every frame drawn and still on its way as one
+    /// whose presentation is not reported ([`FrameRecord::unreported`]), as
+    /// detail is switched off, and takes its detail from it: said once, it
+    /// is never said again as it is shown, whether detail is asked for
+    /// anew by then or not.
+    pub(super) fn frames_on_their_way_unreported(&mut self) {
+        for head in &mut self.heads {
+            for waiting in &mut head.waiting {
+                waiting.drew.unreported(&mut self.frames);
+            }
+        }
+    }
+
+    /// A frame of the head at `index` with nothing new to draw: what it
+    /// answers ([`Session::answered`]) -- its callbacks and its
+    /// presentation feedback -- is answered at `presented_us`, the
+    /// vertical blank it was for, and the head's clock is told it was not
+    /// drawn; `locking` where it shows what a lock waits for already. Its
+    /// record, where it holds `detail`, is said as one that changed
+    /// nothing ([`FrameRecord::unchanged`]).
     ///
     /// Never within the turn that made it: a late clock names a blank
     /// that is `now_us` already, and a frame answered at once asks at once
@@ -2226,14 +2317,14 @@ impl<S: Screen> Session<S> {
     fn unchanged(
         &mut self,
         index: usize,
-        callbacks: Vec<WlCallback>,
-        feedback: Vec<WpPresentationFeedback>,
+        detail: Option<Detail>,
         locking: bool,
         presented_us: i64,
         now_us: i64,
     ) {
+        let (callbacks, feedback) = self.answered(index, now_us);
         self.statistics.record_unchanged();
-        self.frames.unchanged(index);
+        self.frames.unchanged(index, detail);
         let head = &mut self.heads[index];
         head.before = Before::Unchanged;
         head.clock.notify_discarded(now_us);
@@ -2405,6 +2496,7 @@ impl<S: Screen> Session<S> {
                     drawn,
                     at_us,
                     finished_us: waiting.ready_us.max(drawn.committed_us),
+                    sequence: waiting.sequence,
                 },
                 now_us,
             );
@@ -2613,10 +2705,14 @@ pub const STOP_BOUND_US: i64 = crate::desktop::handover::PASSAGE_US + 2 * SLOW_F
 
 #[cfg(test)]
 mod tests {
+    use std::path::Path;
+
     use atomos_display_scale::Scale;
     use atomos_journal::Priority;
 
-    use super::{Head, Output, laid_out};
+    use super::{Drawing, Drawn, Drew, FrameRecord, Head, Output, Target, laid_out};
+    use crate::frame_record::Clocks;
+    use crate::frame_record::{Carried, Renderer};
 
     /// A head of `name` and `model`, 320x240 at 60 Hz.
     fn head(name: &str, model: &str, serial: u64) -> Head {
@@ -2634,7 +2730,85 @@ mod tests {
             vblank_duration_us: 0,
             scale: Scale::ONE,
             serial,
+            crtc: 0,
+            device: None,
         }
+    }
+
+    /// Verifies: FL-15. Technique: partition. Oracle: specification -- a
+    /// frame that drew nothing has no record; one drawn takes its fences
+    /// into its record and is said once as unreported.
+    #[test]
+    fn a_frame_drawn_takes_its_fences_and_is_said_once_and_one_that_drew_nothing_has_no_record() {
+        let mut frames = FrameRecord::new(&[head("LEFT-1", "left", 1)], Renderer::Gpu, None, 0);
+        let mut nothing = Drew::Nothing;
+        nothing.fenced(Drawing::Finished(5));
+        assert_eq!(nothing, Drew::Nothing);
+        let clocks = Clocks::under(Path::new("/nonexistent"));
+        assert_eq!(frames.set_detail(Some(clocks)), None);
+        let target = Target {
+            count: 1,
+            presentation_time_us: Some(16_000),
+            is_target: true,
+            deadline_us: Some(12_000),
+        };
+        let detail = frames.detail(0, &target, Some(1_000), || 1_000);
+        assert!(detail.is_some());
+        let mut drew = Drew::Content(Drawn {
+            carried: Carried {
+                changed_us: 1_000,
+                budget_us: 4_000,
+            },
+            started_us: 1_000,
+            committed_us: 3_000,
+            failed: false,
+            fenced_us: None,
+            detail,
+        });
+        drew.fenced(Drawing::Finished(5_000));
+        nothing.unreported(&mut frames);
+        assert_eq!(frames.take_lines(true), None);
+        drew.unreported(&mut frames);
+        drew.unreported(&mut frames);
+        let Drew::Content(drawn) = drew else {
+            panic!("a frame drawn is no longer one: {drew:?}");
+        };
+        assert_eq!((drawn.fenced_us, drawn.detail), (Some(5_000), None));
+        let said = frames.take_lines(true).unwrap_or_default();
+        assert_eq!(said.lines().count(), 1, "{said}");
+        assert!(said.contains("\"drawn_us\":5000"), "{said}");
+        assert!(said.contains("\"presented\":null"), "{said}");
+    }
+
+    /// Verifies: FL-15. Technique: boundary -- a fence's time before,
+    /// at and after the frame's drawing began. Oracle: specification --
+    /// `drawn_us` is when the GPU finished the frame, which cannot be before
+    /// it began; a time before is the kernel's stub fence of a buffer the
+    /// processor drew, and the record holds none.
+    #[test]
+    fn a_fence_s_time_before_the_frame_s_drawing_began_is_no_time_of_it() {
+        let fenced = |at_us| {
+            let mut drew = Drew::Content(Drawn {
+                carried: Carried {
+                    changed_us: 9_000,
+                    budget_us: 4_000,
+                },
+                started_us: 10_000,
+                committed_us: 12_000,
+                failed: false,
+                fenced_us: None,
+                detail: None,
+            });
+            drew.fenced(Drawing::Finished(at_us));
+            let Drew::Content(drawn) = drew else {
+                panic!("a frame drawn is no longer one: {drew:?}");
+            };
+            drawn.fenced_us
+        };
+        assert_eq!(fenced(9_146), None);
+        assert_eq!(fenced(9_999), None);
+        assert_eq!(fenced(10_000), Some(10_000));
+        assert_eq!(fenced(14_000), Some(14_000));
     }
 
     #[test]

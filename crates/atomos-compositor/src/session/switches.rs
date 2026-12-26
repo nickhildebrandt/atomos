@@ -1,21 +1,27 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! What a session's signals switch while it runs ([`Switched`]): the check
-//! of every frame drawn against it drawn whole, and the diagnosis of
-//! clients' ends and of each frame, said at the journal's debug level --
-//! each off as the session starts, and said as it is switched.
+//! of every frame drawn against it drawn whole, and the compositor's debug
+//! detail -- each frame's record, and each client's end and each frame
+//! drawn diagnosed, said at the journal's debug priority -- each off as the
+//! session starts, and said as it is switched. The debug detail is switched
+//! by the log level's signals as systemd's own programs take them
+//! ([`super::log_level_signals`]), the one means for all of it; it never
+//! holds a window's title or anything a client drew, and off, none of it is
+//! computed: a frame costs the test of a flag.
 
 use atomos_journal::Priority;
 use atomos_wayland::clients;
 
 use super::{Screen, Session};
+use crate::frame_record::Clocks;
 use crate::scene::Painted;
 
 /// What the session's signals switch on and off while it runs, each off
 /// as it starts: the check of every frame ([`super::CHECK_SIGNAL`],
 /// [`Session::set_checking`]) and the diagnosis of clients' ends and of
-/// each frame, said at the journal's debug level ([`super::DIAGNOSIS_SIGNAL`],
-/// [`Session::set_diagnosing`]).
+/// each frame, part of the debug detail ([`super::log_level_signals`],
+/// [`Session::set_debug_detail`]).
 #[derive(Debug, Clone, Copy, Default)]
 pub(super) struct Switched {
     pub(super) checking: bool,
@@ -66,23 +72,37 @@ impl<S: Screen> Session<S> {
         ));
     }
 
-    /// Switches the diagnosis on or off, and says so: while it is on, each
-    /// client whose connection ended, the surfaces with a picture destroyed
-    /// in the same dispatch and every frame drawn -- its time, damage,
-    /// pixels drawn and elements -- are said at the journal's debug level.
-    /// Off, as it starts, it costs a frame one test of a flag.
-    pub fn set_diagnosing(&mut self, on: bool) {
+    /// Switches the compositor's debug detail on or off -- the journal's
+    /// debug priority asked for, or the level restored
+    /// ([`super::log_level_signals`]) -- and says so. While it is on, each
+    /// frame's record ([`crate::frame_record`]), each client whose
+    /// connection ended, the surfaces with a picture destroyed in the same
+    /// dispatch and every frame drawn -- its time, damage, pixels drawn and
+    /// elements -- are said at the journal's debug priority; no frame's
+    /// record or diagnosis while the session is locked or in a greeter's
+    /// (`records_withheld`). Off, what was kept is said first,
+    /// the frames still on their way unreported, and nothing more is
+    /// computed: as it starts, it costs a frame one test of a flag.
+    pub fn set_debug_detail(&mut self, on: bool) {
+        if !on {
+            self.frames_on_their_way_unreported();
+        }
+        if let Some(lines) = self.frames.set_detail(on.then(Clocks::of_the_machine)) {
+            self.said.push((Priority::Debug, lines));
+        }
         self.switched.diagnosing = on;
-        let now = if on { "on" } else { "off" };
-        self.said.push((
-            Priority::Notice,
-            format!("the diagnosis of clients' ends and of each frame is {now}"),
-        ));
+        let now = if on {
+            "each frame's record and each client's end are said at debug priority"
+        } else {
+            "each frame's record and each client's end are no longer said"
+        };
+        self.said.push((Priority::Notice, now.to_owned()));
     }
 
-    /// Whether the diagnosis of clients' ends and of each frame is on.
+    /// Whether the compositor's debug detail is on: each frame's record and
+    /// the diagnosis of clients' ends and of each frame.
     #[must_use]
-    pub const fn is_diagnosing(&self) -> bool {
+    pub const fn is_debug_detailed(&self) -> bool {
         self.switched.diagnosing
     }
 
