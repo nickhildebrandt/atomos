@@ -15,7 +15,10 @@
 //!
 //! [`SslConnector`] and [`SslAcceptor`] make a client's and a server's
 //! context set up as a connection over the open Internet wants one; a
-//! context made by hand starts from OpenSSL's defaults.
+//! context made by hand starts from OpenSSL's defaults. Every context, made
+//! either way, starts with an empty store -- no certificate is trusted
+//! until the caller gives it one, never where OpenSSL was built to look --
+//! and with certificate compression (RFC 8879) off.
 
 use core::ffi::{c_char, c_int, c_long, c_uint, c_void};
 use std::ffi::{CStr, CString};
@@ -436,8 +439,10 @@ pub struct SslContextBuilder(SslContext);
 
 impl SslContextBuilder {
     /// A context of OpenSSL's defaults for `method` (`SSL_CTX_new`), but
-    /// for the end of a stream: the peer's `close_notify` alone, whatever
-    /// the machine's configuration says.
+    /// for the end of a stream -- the peer's `close_notify` alone -- and
+    /// for certificate compression (RFC 8879) -- none, offered, sent or
+    /// taken -- whatever the machine's configuration says. Its store of
+    /// trusted certificates is OpenSSL's new one, empty.
     ///
     /// # Errors
     ///
@@ -457,6 +462,20 @@ impl SslContextBuilder {
         // says (decision 0261, amended 2026-12-23).
         // SAFETY: OS-3: the context is live and ours; the call clears bits.
         unsafe { ffi::SSL_CTX_clear_options(context.as_ptr(), ffi::SSL_OP_IGNORE_UNEXPECTED_EOF) };
+        // A certificate is never compressed (RFC 8879; decision 0261, item
+        // 5, amended 2026-12-26): no `compress_certificate` extension is
+        // offered, so no peer sends a certificate to be inflated before
+        // anything of it is authenticated, and a peer's offer is ignored.
+        // Set after `SSL_CTX_new` has read the machine's configuration, so
+        // that none turns it on again.
+        // SAFETY: OS-3: the context is live and ours; the call sets bits.
+        unsafe {
+            ffi::SSL_CTX_set_options(
+                context.as_ptr(),
+                ffi::SSL_OP_NO_RX_CERTIFICATE_COMPRESSION
+                    | ffi::SSL_OP_NO_TX_CERTIFICATE_COMPRESSION,
+            )
+        };
         Ok(context)
     }
 
@@ -493,33 +512,10 @@ impl SslContextBuilder {
         Ok(())
     }
 
-    /// `SSL_CTX_set_cert_store()` (`openssl/ssl.h`): the context's certificate
-    /// store, replaced by `cert_store` (`SSL_CTX_set_cert_store`).
-    #[doc(alias = "SSL_CTX_set_cert_store")]
-    pub fn set_cert_store(&mut self, cert_store: X509Store) {
-        // SAFETY: OS-3: both are live; OS-5: the context takes the store's
-        // one reference, freeing the store it had, and the Rust owner is
-        // forgotten.
-        unsafe { ffi::SSL_CTX_set_cert_store(self.as_ptr(), cert_store.as_ptr()) };
-        mem::forget(cert_store);
-    }
-
     /// Adds `mode` to the context's modes (`SSL_CTX_set_mode`).
     pub(crate) fn set_mode(&mut self, mode: SslMode) {
         // SAFETY: OS-3: the context is live and ours.
         unsafe { ffi::SSL_CTX_set_mode(self.as_ptr(), mode.bits()) };
-    }
-
-    /// The system's trusted certificates as the context's
-    /// (`SSL_CTX_set_default_verify_paths`): OpenSSL's file and directory,
-    /// or those `SSL_CERT_FILE` and `SSL_CERT_DIR` name.
-    ///
-    /// # Errors
-    ///
-    /// OpenSSL's, where it refuses them.
-    pub(crate) fn set_default_verify_paths(&mut self) -> Result<(), ErrorStack> {
-        // SAFETY: OS-3: the context is live and ours.
-        cvt(unsafe { ffi::SSL_CTX_set_default_verify_paths(self.as_ptr()) }).map(drop)
     }
 
     /// `SSL_CTX_load_verify_locations()` (`openssl/ssl.h`): adds the
@@ -932,7 +928,7 @@ impl SslContextRef {
     #[must_use]
     pub fn cert_store(&self) -> &X509StoreRef {
         // SAFETY: OS-3, OS-4: the context is live; `SSL_CTX_new` made it a
-        // store and `set_cert_store` only replaces it, so it is never null,
+        // store, which nothing of the crate's replaces, so it is never null,
         // and it is the context's, borrowed with it.
         unsafe { X509StoreRef::from_ptr(ffi::SSL_CTX_get_cert_store(self.as_ptr())) }
     }

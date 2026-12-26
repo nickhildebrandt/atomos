@@ -245,6 +245,19 @@ Changed throughout:
   could tell `set_const_time` from a method that does nothing; the flag
   a secret number carries is what keeps its modular arithmetic out of the
   branches and table lookups that leak it by time.
+- **What a context starts from** (decision 0261, amended 2026-12-26;
+  item 5 for compression). `SslConnector::builder` no longer loads
+  OpenSSL's default store (`SSL_CTX_set_default_verify_paths`, gone with
+  its symbol), which parsed the whole bundle where OpenSSL's build looks
+  at every client's construction: a connector trusts no root until its
+  caller gives it some; `SslContextBuilder::set_cert_store`, whose
+  callers only replaced that store with an empty one, is gone with its
+  symbol too. `SslContextBuilder::new`, the one constructor of every
+  context, sets `SSL_OP_NO_RX_CERTIFICATE_COMPRESSION` and
+  `SSL_OP_NO_TX_CERTIFICATE_COMPRESSION` after `SSL_CTX_new`, so that no
+  certificate is offered, sent or taken compressed (RFC 8879) whatever the
+  machine's configuration says; rust-openssl left both to OpenSSL, whose
+  Debian build offers zlib and zstd.
 - **Macros by path.** The declaring macros of `raw::foreign` and the
   DER and PEM macros of `raw::macros` are imported by path, not by
   `#[macro_use]`, and a declared type may be `pub(crate)`.
