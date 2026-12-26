@@ -40,7 +40,7 @@ crates/atomos-login/src/lib.rs	1	repetition: say! forwards format!'s arguments, 
 crates/atomos-metrics/src/name.rs	2	repetition: a family's and a field's name checked as the program is compiled, the same const block for every constant name, which concat! joins with its interface as a macro alone can
 crates/atomos-multiprecision/src/integer.rs	1	repetition: the four forms of each binary operator of integers
 crates/atomos-multiprecision/src/rational.rs	1	repetition: the four forms of each binary operator of rationals
-crates/atomos-namespace/src/lib.rs	3	repetition: the reverse domain as one literal, which concat! joins into every name atomos coins and takes from a macro alone, the same name typed in a constant, and a Varlink service's socket at that name in its program's runtime directory
+crates/atomos-namespace/src/lib.rs	5	repetition: the reverse domain and the domain each as one literal, which concat! joins into every name atomos coins and takes from a macro alone, the same name typed in a constant, a Varlink service's socket at that name in its program's runtime directory, and a name Kubernetes qualifies by the domain, checked in a constant (decision 0386)
 crates/atomos-openssl/src/raw/foreign.rs	3	repetition: an OpenSSL type's owner and borrowed form, declared alike for each type -- plain, borrowed only, and with a type parameter (adopted from rust-openssl and foreign-types, decision 0261)
 crates/atomos-openssl/src/raw/macros.rs	6	repetition: the DER and PEM readers and writers, one body for each type over its own OpenSSL function (adopted from rust-openssl, decision 0261)
 crates/atomos-output/src/lib.rs	1	repetition: say! forwards format!'s arguments, which only a macro can
