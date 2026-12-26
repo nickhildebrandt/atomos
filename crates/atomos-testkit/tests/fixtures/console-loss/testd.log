@@ -1,0 +1,258 @@
+49 a3b5d45d TESTD booted efc59199-f2df-4303-a773-fde3c4152e48
+13 a636a2a9 TESTD round 1
+74 5003cf3d TESTD ok identity:image_id [atomos.project.yaml: machines.name:15]		took=0
+71 97934dd0 TESTD ok identity:named [atomos.project.yaml: machines.name:15]		took=1
+78 2003a9b8 TESTD ok identity:hostnamectl [atomos.project.yaml: machines.name:15]		took=23
+72 04ebfbd0 TESTD ok identity:issue [atomos.project.yaml: machines.name:15]		took=47
+77 95e5ca13 TESTD ok system:hostname/file [atomos.project.yaml: machines.name:15]		took=0
+77 b9688313 TESTD ok system:hostname/live [atomos.project.yaml: machines.name:15]		took=0
+78 e205d1d1 TESTD ok system:timezone/link [atomos.project.yaml: sites.timezone:19]		took=0
+78 da3d44fe TESTD ok system:timezone/live [atomos.project.yaml: sites.timezone:19]		took=7
+51 0f6ae4d2 TESTD ok system:keyboard/file [keyboard:29]		took=0
+54 03fc146d TESTD ok system:keyboard/console [keyboard:29]		took=0
+53 81c15570 TESTD ok system:keyboard/live [keyboard:29]		took=180
+61 4e4ba473 TESTD ok system:keyboard/compiled_once [keyboard:29]		took=28
+47 b5909c68 TESTD ok system:locale/file [locale:30]		took=0
+48 fe2c34ff TESTD ok system:locale/live [locale:30]		took=10
+51 eb7dfdde TESTD ok system:locale/compiled [locale:30]		took=2
+49 c4c590a1 TESTD ok system:locale/single [locale:30]		took=0
+54 b95023e9 TESTD ok system:root/no_password [(always):-]		took=12
+62 95ce8d99 TESTD ok system:services/no_start_policy [(always):-]		took=10
+55 3a1fbd18 TESTD ok packages:installed/socat [packages:35]		took=0
+54 598da580 TESTD ok packages:tooling_absent [(always):-]		took=14
+50 6bc452df TESTD ok users:exists/ada [users.name:12]		took=27
+49 93f6e319 TESTD ok users:shell/ada [users.shell:13]		took=6
+55 3681aafc TESTD ok users:no_password/ada [users.name:12]		took=10
+51 2b431c77 TESTD ok users:runs_as/ada [users.name:12]		took=44
+55 2211cdf2 TESTD ok networks:backend [networks.network:7]		took=22
+57 82ee08cb TESTD ok networks:root_only [networks.network:7]		took=43
+62 58868b55 TESTD ok networks:configured/lan [networks.network:7]		took=30
+62 7b41cde7 TESTD ok networks:address/lan [networks.address:7:14]		took=32
+65 b4849c89 TESTD ok networks:asks_again/lan [networks.address:7:14]		took=33
+56 5dbbbdce TESTD ok networks:up/lan [networks.address:7:14]		took=0
+58 9c37702e TESTD ok networks:on_port/lan [networks.socket:8]		took=22
+71 329b8fdf TESTD ok dns:the_machine_is_told_where_to_ask [networks.role:7]		took=0
+70 d85625c9 TESTD ok dns:everybody_may_read_where_to_ask [networks.role:7]		took=0
+36 c1711d3e TESTD ok time:kept [time:-]		took=20
+181 64ca4120 TESTD ok time:steerer_alone [time:-]	atomos-time-steer.service holds 0000000002000000 in every set	took=35	expected=0000000002000000 in every set	found=0000000002000000 in every set
+187 9afee3a0 TESTD ok time:synchroniser_unprivileged [time:-]	atomos-time.service holds 0000000000000000 in every set	took=21	expected=0000000000000000 in every set	found=0000000000000000 in every set
+50 1bf8ff42 TESTD ok time:hypervisor_clock [target:4]		took=20
+63 a03a6d9e TESTD ok media:sound/starts_for_a_person [desktop:34:3]		took=0
+70 553b275e TESTD ok media:sound/confined/pipewire.service [desktop:34:3]		took=41
+73 f162f4a4 TESTD ok media:sound/confined/wireplumber.service [desktop:34:3]		took=51
+76 65ab892f TESTD ok media:sound/confined/pipewire-pulse.service [desktop:34:3]		took=64
+76 fab2d83b TESTD ok media:sound/not_for_system_accounts/daemon [desktop:34:3]		took=685
+76 dc40350e TESTD ok media:sound/not_for_system_accounts/nobody [desktop:34:3]		took=537
+56 caf0fec6 TESTD ok media:gstreamer/playback [desktop:34:3]		took=0
+56 69c727e0 TESTD ok media:gstreamer/pipewire [desktop:34:3]		took=0
+52 a88e8e6c TESTD ok media:gstreamer/gtk4 [desktop:34:3]		took=0
+73 540500ef TESTD ok media:gstreamer/va [atomos.project.yaml: proprietary:10]		took=0
+76 52cbafb0 TESTD ok media:gstreamer/libav [atomos.project.yaml: proprietary:10]		took=0
+159 7cdafa90 TESTD elsewhere firewall:no_echo/lan [firewall:-]	an echo is sent from a network, and what the kernel would answer is not what the ruleset lets reach it	took=0
+58 6319c8e8 TESTD ok firewall:ceiling/concurrent [firewall:-]		took=12
+51 85391d9c TESTD ok firewall:ceiling/new [firewall:-]		took=12
+64 f696df9c TESTD ok firewall:limit/lan/tcp/22 [networks.network:7]		took=14
+187 9c46f838 TESTD elsewhere firewall:answers/lan [networks.network:7]	what answers is asked as a stranger on a network asks, by scanning and speaking to it, and not of the machine's own tables	took=0
+56 25e87247 TESTD ok firewall:connection_table [firewall:-]		took=13
+146 f1469f90 TESTD elsewhere traffic:encrypted [networks.network:7]	what crossed the wires is read by the run that captured it, once every round is over	took=0
+58 b2395ac0 TESTD ok firewall:before_the_network [firewall:-]		took=54
+408 87d7c343 TESTD ok ingress:verdicts [networks.role:7:14]	a frame passed costs 207 ns, a frame dropped 144 ns; 600000 frames from made-up sources made 1205 records of broadcasters and 18 of newcomers in 1391 ms; stopped and continued, a run of 1000000 a stop fell into in round 1 was cut short once and made again to its verdict, and 108685 runs of one none of the 171 times a stop fell into one, of 171 stops	took=2353
+62 c759e10c TESTD ok ingress:privilege_unheld [networks.role:7:14]		took=8
+59 565ebf4c TESTD ok ingress:attached/lan [networks.role:7:14]		took=35
+231 f4e7ea55 TESTD ok desktop:manual/desktop/index.html [desktop:34:3]	/usr/share/doc/atomos/html/desktop/index.html is there with the 35 files it loads or links to and its search index, /usr/share/doc/atomos/html/searchindex-9f752d31.js	took=4
+231 8bcd72d3 TESTD ok desktop:manual/desktop/shell.html [desktop:34:3]	/usr/share/doc/atomos/html/desktop/shell.html is there with the 24 files it loads or links to and its search index, /usr/share/doc/atomos/html/searchindex-9f752d31.js	took=0
+241 30819665 TESTD ok desktop:manual/desktop/calculator.html [desktop:34:3]	/usr/share/doc/atomos/html/desktop/calculator.html is there with the 23 files it loads or links to and its search index, /usr/share/doc/atomos/html/searchindex-9f752d31.js	took=0
+233 2e678e78 TESTD ok desktop:manual/desktop/clocks.html [desktop:34:3]	/usr/share/doc/atomos/html/desktop/clocks.html is there with the 23 files it loads or links to and its search index, /usr/share/doc/atomos/html/searchindex-9f752d31.js	took=0
+249 fa481602 TESTD ok desktop:manual/desktop/sound-recorder.html [desktop:34:3]	/usr/share/doc/atomos/html/desktop/sound-recorder.html is there with the 23 files it loads or links to and its search index, /usr/share/doc/atomos/html/searchindex-9f752d31.js	took=0
+251 f563ac39 TESTD ok desktop:manual/desktop/archive-manager.html [desktop:34:3]	/usr/share/doc/atomos/html/desktop/archive-manager.html is there with the 23 files it loads or links to and its search index, /usr/share/doc/atomos/html/searchindex-9f752d31.js	took=0
+231 cfb9d2a1 TESTD ok desktop:manual/desktop/files.html [desktop:34:3]	/usr/share/doc/atomos/html/desktop/files.html is there with the 23 files it loads or links to and its search index, /usr/share/doc/atomos/html/searchindex-9f752d31.js	took=0
+243 ac19a124 TESTD ok desktop:manual/desktop/text-editor.html [desktop:34:3]	/usr/share/doc/atomos/html/desktop/text-editor.html is there with the 24 files it loads or links to and its search index, /usr/share/doc/atomos/html/searchindex-9f752d31.js	took=7
+249 e3da4660 TESTD ok desktop:manual/desktop/system-monitor.html [desktop:34:3]	/usr/share/doc/atomos/html/desktop/system-monitor.html is there with the 23 files it loads or links to and its search index, /usr/share/doc/atomos/html/searchindex-9f752d31.js	took=0
+237 34c573bd TESTD ok desktop:manual/desktop/settings.html [desktop:34:3]	/usr/share/doc/atomos/html/desktop/settings.html is there with the 23 files it loads or links to and its search index, /usr/share/doc/atomos/html/searchindex-9f752d31.js	took=0
+235 981999fa TESTD ok desktop:manual/desktop/console.html [desktop:34:3]	/usr/share/doc/atomos/html/desktop/console.html is there with the 24 files it loads or links to and its search index, /usr/share/doc/atomos/html/searchindex-9f752d31.js	took=0
+233 f2203442 TESTD ok desktop:manual/desktop/camera.html [desktop:34:3]	/usr/share/doc/atomos/html/desktop/camera.html is there with the 24 files it loads or links to and its search index, /usr/share/doc/atomos/html/searchindex-9f752d31.js	took=0
+235 39ff4d17 TESTD ok desktop:manual/desktop/weather.html [desktop:34:3]	/usr/share/doc/atomos/html/desktop/weather.html is there with the 24 files it loads or links to and its search index, /usr/share/doc/atomos/html/searchindex-9f752d31.js	took=3
+253 b1c1726e TESTD ok desktop:manual/desktop/document-scanner.html [desktop:34:3]	/usr/share/doc/atomos/html/desktop/document-scanner.html is there with the 23 files it loads or links to and its search index, /usr/share/doc/atomos/html/searchindex-9f752d31.js	took=0
+220 db13c850 TESTD ok desktop:opens/text/html [desktop:34:3]	text/html opens in chromium.desktop (/usr/share/applications/chromium.desktop), which runs /usr/bin/chromium, the default /usr/share/applications/mimeapps.list names	took=0
+49 0a073ad5 TESTD ok desktop:no-kiosk [desktop:34:3]		took=17
+54 08e262e5 TESTD ok desktop:screen/console [desktop:34:3]		took=3
+173 b9ad198a TESTD elsewhere ssh:reachable/lan [ssh.reachable_from:17]	a port is approached from a network, and asking this machine whether it is listening is a different question	took=0
+162 f0370399 TESTD elsewhere ssh:audited/lan [ssh.reachable_from:17]	an SSH server is audited as a client meets it, from a network, and not by reading its configuration	took=0
+53 834d1b53 TESTD ok ssh:allowed/ada [ssh.users.user:19]		took=28
+50 f7eb9214 TESTD ok ssh:key/ada/0 [ssh.users.keys:21]		took=2
+54 83735f37 TESTD ok ssh:allowed/root [ssh.users.user:22]		took=31
+59 56117016 TESTD ok ssh:generated_key/root [ssh.users.keys:23]		took=0
+191 0a6d7c04 TESTD elsewhere ssh:logs_in/root [ssh.users.keys:23]	an account logs in as the operator does, from a network, with the key the build made it, which the machine holds no private half of	took=0
+58 925bfcba TESTD ok ssh:root_by_key_only [ssh.users.user:22]		took=26
+407 8bb85380 TESTD ok ssh:host_key_ed25519 [ssh:-]	sshd reads hostkey /run/atomos-ssh-host-key-agent/ssh_host_ed25519_key; hostkeyagent /run/atomos-ssh-host-key-agent/socket	took=10	expected=hostkey /run/atomos-ssh-host-key-agent/ssh_host_ed25519_key; hostkeyagent /run/atomos-ssh-host-key-agent/socket	found=hostkey /run/atomos-ssh-host-key-agent/ssh_host_ed25519_key; hostkeyagent /run/atomos-ssh-host-key-agent/socket
+45 be343935 TESTD ok ssh:host_key_agent [ssh:-]		took=117
+47 bb3cabba TESTD ok ssh:host_key_withheld [ssh:-]		took=75
+45 46577265 TESTD ok ssh:host_key_sealed [ssh:-]		took=52
+50 0ad97d89 TESTD ok ssh:sealed_moment_closed [ssh:-]		took=53
+37 742a50f4 TESTD ok ssh:policy [ssh:-]		took=106
+68 5b5e9ebd TESTD ok state:in_memory/var/lib/systemd/timesync [pools:-]		took=10
+66 1d561276 TESTD ok state:in_memory/var/lib/systemd/timers [pools:-]		took=20
+49 b85158f5 TESTD ok boot:machine_id_kept [target:4]		took=13
+49 052334e3 TESTD ok journal:no_log_files [journal:-]		took=0
+51 148fa698 TESTD ok journal:not_forwarded [journal:-]		took=33
+48 317aa25d TESTD ok journal:read_whole [journal:-]		took=10
+48 00876d74 TESTD ok journal:compressed [journal:-]		took=23
+55 6a9f3c57 TESTD ok journal:in_memory_at_most [journal:-]		took=33
+40 771f7536 TESTD ok journal:kept [pools:-]		took=12
+50 336fea68 TESTD ok journal:readable_by_adm [pools:-]		took=6
+131 1b34834e TESTD elsewhere output:built/uki [target:4]	what the build produced is beside the build, and a running machine cannot see it	took=0
+43 90f19cb0 TESTD ok target:recorded [target:4]		took=7
+49 550e1594 TESTD ok target:root/verified [target:4]		took=52
+45 b547b7ac TESTD ok target:root/hash [target:4]		took=69
+47 4704738e TESTD ok target:root/parity [target:4]		took=44
+45 a0b96f20 TESTD ok target:root/slot [target:4]		took=40
+52 2bb346f7 TESTD ok target:root/hash_driver [target:4]		took=65
+52 ef629e8f TESTD ok target:vm/serial_console [target:4]		took=0
+41 0a1b786d TESTD ok updates:slot [target:4]		took=42
+44 562b3c2c TESTD ok updates:blessed [target:4]		took=27
+45 7ff1a6b3 TESTD ok updates:unpinned [target:4]		took=26
+51 f133d914 TESTD ok hardening:syncookies [hardening:-]		took=0
+54 f7235fe6 TESTD ok hardening:rp_filter/all [hardening:-]		took=0
+58 468c6bf2 TESTD ok hardening:rp_filter/default [hardening:-]		took=0
+55 a28ef42d TESTD ok hardening:arp_filter/all [hardening:-]		took=0
+59 3245d7ab TESTD ok hardening:arp_filter/default [hardening:-]		took=0
+57 92285214 TESTD ok hardening:redirects/accept [hardening:-]		took=0
+55 6a76e434 TESTD ok hardening:redirects/send [hardening:-]		took=0
+53 0361c70e TESTD ok hardening:source_route [hardening:-]		took=0
+49 cd82380e TESTD ok hardening:martians [hardening:-]		took=0
+45 bdba6627 TESTD ok hardening:aslr [hardening:-]		took=0
+45 6552f524 TESTD ok hardening:kptr [hardening:-]		took=0
+46 af13316a TESTD ok hardening:dmesg [hardening:-]		took=0
+49 f5efa2b5 TESTD ok hardening:ipv6/all [hardening:-]		took=0
+53 ab69d253 TESTD ok hardening:ipv6/default [hardening:-]		took=0
+57 793aae01 TESTD ok hardening:martians/default [hardening:-]		took=0
+56 e5a9f6f9 TESTD ok hardening:icmp/broadcasts [hardening:-]		took=0
+51 664ba0cb TESTD ok hardening:icmp/bogus [hardening:-]		took=0
+47 b123371e TESTD ok hardening:ptrace [hardening:-]		took=0
+51 fc9ada43 TESTD ok hardening:core_dumps [hardening:-]		took=0
+58 697675b1 TESTD ok hardening:core_dumps/setuid [hardening:-]		took=0
+55 c6c7774b TESTD ok hardening:ldisc_autoload [hardening:-]		took=0
+46 0f4d6e08 TESTD ok hardening:kexec [hardening:-]		took=0
+54 ce9e33c5 TESTD ok hardening:panic/reboots [hardening:-]		took=0
+46 fd25cbc6 TESTD ok hardening:sysrq [hardening:-]		took=0
+57 613227a9 TESTD ok hardening:bpf/unprivileged [hardening:-]		took=0
+48 a5c31ff2 TESTD ok hardening:bpf/jit [hardening:-]		took=0
+45 df4ce60c TESTD ok hardening:perf [hardening:-]		took=0
+56 c19f9f3f TESTD ok hardening:protected/fifos [hardening:-]		took=0
+58 d8e686e7 TESTD ok hardening:protected/regular [hardening:-]		took=0
+59 4ec4f1ca TESTD ok hardening:protected/symlinks [hardening:-]		took=0
+60 86c8a046 TESTD ok hardening:protected/hardlinks [hardening:-]		took=0
+48 bc7085c0 TESTD ok hardening:tiocsti [hardening:-]		took=0
+52 a6f87fdf TESTD ok hardening:userfaultfd [hardening:-]		took=0
+68 59d6800f TESTD ok hardening:redirects/accept/everywhere [hardening:-]		took=0
+66 cabc61bd TESTD ok hardening:redirects/send/everywhere [hardening:-]		took=0
+68 c89a3b9d TESTD ok hardening:redirects/secure/everywhere [hardening:-]		took=0
+56 cef38b0d TESTD ok hardening:core_dumps/kept [hardening:-]		took=7
+56 b7cd52ab TESTD ok hardening:core_dumps/read [hardening:-]		took=0
+70 f4c3884f TESTD ok hardening:not_periodic/apt-daily.timer [hardening:-]		took=84
+78 cb7c082d TESTD ok hardening:not_periodic/apt-daily-upgrade.timer [hardening:-]		took=11
+75 e4d5ac41 TESTD ok hardening:not_periodic/dpkg-db-backup.timer [hardening:-]		took=23
+59 d97832fd TESTD ok hardening:no_private_keys [hardening:-]		took=2733
+53 d80a3106 TESTD ok hardening:no_snakeoil [hardening:-]		took=23
+60 7ebd4c32 TESTD ok hardening:modules/signed_only [hardening:-]		took=0
+57 e74a376c TESTD ok hardening:modules/lockdown [hardening:-]		took=0
+56 b787908b TESTD ok hardening:modules/blocked [hardening:-]		took=0
+62 c937c8c6 TESTD ok hardening:blocked/not_squashfs [hardening:-]		took=81
+63 383b889d TESTD ok hardening:not_shipped/protocols [hardening:-]		took=69
+62 024bd381 TESTD ok hardening:not_shipped/firewire [hardening:-]		took=68
+65 d0706e8a TESTD ok hardening:not_shipped/filesystems [hardening:-]		took=51
+66 3cb05179 TESTD ok hardening:not_shipped/test_drivers [hardening:-]		took=50
+61 f34c6602 TESTD ok hardening:modules/needs_met [hardening:-]		took=3707
+305 c37d380c TESTD ok hardening:filesystems/udf_read_only [hardening:-]	mounted read-only as udf; read and written refused: mount: /run/atomos-testd-udf-680/mounted: /dev/loop0 is write-protected but explicit read-write mode requested.\n       dmesg(1) may have more information after failed mount system call.	took=90
+73 c6ce43b4 TESTD ok hardening:filesystems/udisks_udf_read_only [hardening:-]		took=0
+76 df188db1 TESTD ok hardening:graphics_device/cards_for_no_person [hardening:-]		took=0
+62 33eed411 TESTD ok hardening:kernel/init_on_alloc [hardening:-]		took=23
+61 2597666e TESTD ok hardening:kernel/init_on_free [hardening:-]		took=13
+60 53e66a77 TESTD ok hardening:kernel/slab_nomerge [hardening:-]		took=5
+66 3ebe060b TESTD ok hardening:kernel/page_alloc_shuffle [hardening:-]		took=0
+57 4a735ed8 TESTD ok hardening:kernel/vsyscall [hardening:-]		took=15
+65 4f63813d TESTD ok hardening:kernel/iommu_translated [hardening:-]		took=10
+61 323627d9 TESTD ok hardening:kernel/iommu_strict [hardening:-]		took=10
+57 1a992a39 TESTD ok hardening:kernel/proc_mem [hardening:-]		took=10
+53 2369fac5 TESTD ok hardening:kernel/ia32 [hardening:-]		took=20
+62 f596e0e0 TESTD ok hardening:kernel/ssh_generator [hardening:-]		took=12
+61 58406985 TESTD ok hardening:kernel/command_line [hardening:-]		took=40
+65 5c1872fb TESTD ok hardening:kernel/kfence_deferrable [hardening:-]		took=0
+54 ba07d408 TESTD ok hardening:kernel/kfence [hardening:-]		took=0
+62 74090102 TESTD ok hardening:confinement/landlock [hardening:-]		took=73
+61 9f5456de TESTD ok hardening:confinement/seccomp [hardening:-]		took=62
+76 12aa800c TESTD ok hardening:confined/atomos-time-steer.service [hardening:-]		took=12
+70 cc674f94 TESTD ok hardening:confined/atomos-time.service [hardening:-]		took=13
+69 0bb6134f TESTD ok hardening:running/atomos-time.service [hardening:-]		took=12
+85 05e6ee2f TESTD ok hardening:confined/atomos-time-retain-journal.service [hardening:-]		took=20
+75 b658d6c7 TESTD ok hardening:confined/atomos-time-wait.service [hardening:-]		took=24
+74 264a7264 TESTD ok hardening:running/atomos-time-wait.service [hardening:-]		took=10
+72 5da6784f TESTD ok hardening:confined/smartmontools.service [hardening:-]		took=24
+73 8ba1746e TESTD ok hardening:confined/atomos-hotplug.service [hardening:-]		took=10
+78 cd395c7a TESTD ok hardening:confined/atomos-hotplug-open.service [hardening:-]		took=20
+73 4145a2d7 TESTD ok hardening:confined/atomos-ingress.service [hardening:-]		took=14
+77 a317ec65 TESTD ok hardening:confined/atomos-ingress@lan.service [hardening:-]		took=23
+74 2096be2d TESTD ok hardening:confined/atomos-realtime.service [hardening:-]		took=20
+73 b9da371f TESTD ok hardening:confined/atomos-drawing.service [hardening:-]		took=13
+81 91a157c5 TESTD ok hardening:confined/atomos-session-manager.service [hardening:-]		took=12
+80 184368eb TESTD ok hardening:running/atomos-session-manager.service [hardening:-]		took=10
+73 4dcb8f18 TESTD ok hardening:confined/NetworkManager.service [hardening:-]		took=10
+72 9371c271 TESTD ok hardening:running/NetworkManager.service [hardening:-]		took=10
+72 30086cba TESTD ok hardening:confined/atomos-printd.service [hardening:-]		took=20
+72 481da234 TESTD ok hardening:listening/atomos-printd.socket [hardening:-]		took=10
+75 a3ee0d39 TESTD ok hardening:listening_at/atomos-printd.socket [hardening:-]		took=10
+67 49ee1908 TESTD ok hardening:exposure/every_unit_held [hardening:-]		took=202
+65 5bf5cca3 TESTD ok hardening:apparmor/nothing_denied [hardening:-]		took=20
+63 9c16ab6b TESTD ok hardening:root_in_its_own_pids [hardening:-]		took=490
+55 58ae5e64 TESTD ok hardening:ip_forward [networks.role:-]		took=0
+46 e2a15c25 TESTD ok manuals:readable [manuals:-]		took=15
+62 82eaf76d TESTD ok manuals:not_shipped/man-db.timer [manuals:-]		took=12
+64 a96e671d TESTD ok manuals:not_shipped/man-db.service [manuals:-]		took=12
+51 24495ce8 TESTD ok health:sensors_watched [health:-]		took=13
+57 9bfd006d TESTD ok health:sensors_within_limits [health:-]		took=10
+44 2780b105 TESTD ok health:watchdog [health:-]		took=20
+57 dfe76c50 TESTD ok health:memory_errors_watched [health:-]		took=12
+49 8a0e7ad1 TESTD ok health:memory_errors [health:-]		took=57
+49 54d87fd7 TESTD ok health:disks_watched [health:-]		took=33
+49 32265de9 TESTD ok health:disks_healthy [health:-]		took=21
+47 46be59e9 TESTD ok health:crash_store [health:-]		took=10
+46 6bbd4ef5 TESTD ok health:crash_room [health:-]		took=10
+54 18af1ba0 TESTD ok health:crash_records_read [health:-]		took=11
+60 f0b7b98d TESTD ok health:crash_records_journalled [health:-]		took=20
+37 f60d1ccf TESTD ok bus:running [bus:-]		took=20
+37 223cfb53 TESTD ok bus:answers [bus:-]		took=10
+45 1b63ce4c TESTD ok memory:zram/swap [memory:-]		took=10
+44 b5819892 TESTD ok memory:zram/zstd [memory:-]		took=0
+44 7a1a23e0 TESTD ok memory:zram/half [memory:-]		took=0
+40 1e6503df TESTD ok memory:upper [memory:-]		took=0
+51 b1dd502b TESTD ok memory:logins/session [memory:-]		took=250
+46 039e8e05 TESTD ok memory:logins/tmp [memory:-]		took=50
+50 53420d8e TESTD ok memory:logins/var_tmp [memory:-]		took=61
+50 ed34dd2f TESTD ok memory:logins/dev_shm [memory:-]		took=41
+47 9489d86c TESTD ok memory:logins/each [memory:-]		took=51
+53 92fc369c TESTD ok memory:logins/bounded [desktop:34:3]		took=0
+51 4daefd32 TESTD ok memory:logins/swap [desktop:34:3]		took=52
+50 067ade3a TESTD ok memory:logins/account [memory:-]		took=61
+56 87041c27 TESTD ok memory:logins/protected [desktop:34:3]		took=42
+59 7c10f26d TESTD ok memory:services/guaranteed [desktop:34:3]		took=12
+59 11879b34 TESTD ok memory:services/survivors [desktop:34:3]		took=114
+58 ca0c4436 TESTD ok memory:desktop/ada [desktop.users:34:11]		took=40
+38 e14d94cd TESTD ok nss:installed [nss:-]		took=0
+34 4b3f3147 TESTD ok nss:asked [nss:-]		took=4
+41 d0c1c379 TESTD ok nss:multiplexer [nss:-]		took=12
+50 6ed5975f TESTD ok nss:multiplexer_confined [nss:-]		took=20
+54 ed103dbe TESTD ok nss:multiplexer_capabilities [nss:-]		took=12
+49 26b967f4 TESTD ok base:microcode/revision [base:-]		took=0
+41 17818e9c TESTD ok layers:floor [layers:-]		took=58
+52 9af8680d TESTD ok layers:workload_bounded [layers:-]		took=70
+56 ce3e62bf TESTD ok layers:lower_layers_serve [layers:-]		took=1535
+55 8ec5c193 TESTD ok exhaustion:fork_bomb [exhaustion:-]		took=4587
+57 a804547f TESTD ok exhaustion:thread_bomb [exhaustion:-]		took=2234
+57 5ac879ee TESTD ok exhaustion:memory_bomb [exhaustion:-]		took=3770
+62 2c5dfcff TESTD ok exhaustion:file_descriptors [exhaustion:-]		took=4561
+55 8559b591 TESTD ok exhaustion:log_flood [exhaustion:-]		took=3137
+58 2bd09637 TESTD ok exhaustion:memory_files [exhaustion:-]		took=1668
+52 99fc4182 TESTD ok time:synchronised [time.servers:-]		took=10
+43 55faaabf TESTD ok time:sync_target [time:-]		took=40
+84 21c62f18 TESTD ok journal:keep [atomos.project.yaml: retention.security_evidence:12]		took=40
+60 0936f9c5 TESTD summary 248 answered, 0 failed, 7 elsewhere, 0 unbuilt
