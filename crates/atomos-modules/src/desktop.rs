@@ -1070,9 +1070,9 @@ fn greeter_step(person: &str, declared: Location) -> Step {
 
 /// The login screen laid into the image: its account, then its PAM
 /// service, and the units -- the login screen's in the session slice of
-/// the account's id as the image has it.
+/// the id its account was made with.
 fn greeter_laid(build: &mut Build<'_>) -> Result<(), Error> {
-    account::install(
+    let made = account::install(
         build.image,
         &Account::service(&atomos_config::accounts::GREETER),
     )?;
@@ -1085,15 +1085,8 @@ fn greeter_laid(build: &mut Build<'_>) -> Result<(), Error> {
                 .to_owned(),
         },
     )?;
-    let uid = account::uid(build.image, GREETER).ok_or_else(|| Error::Unsupported {
-        module: ID,
-        problem: format!(
-            "the login screen's unit, and the image has no account {GREETER:?}, which was made \
-             just before it"
-        ),
-    })?;
     systemd::install(build.image, ID, &greeter_session())?;
-    systemd::install(build.image, ID, &login_screen(Some(uid)))
+    systemd::install(build.image, ID, &login_screen(Some(made.uid)))
 }
 
 /// What the desktop of `programs` installs: the browser, the compositor's
