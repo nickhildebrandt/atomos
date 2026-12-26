@@ -664,7 +664,7 @@ proptest! {
     ///
     /// The invariant's ground is the schema's marking of the fields a
     /// secret is referred to in (`diagnostic::SECRET_FIELDS`, held to the
-    /// walk in `tests/schema_fields.rs`).
+    /// registry in `tests/registry`).
     ///
     /// A secret written where its reference belongs -- as it is, after
     /// `vault:` as no name, in a list, in a table, as a table's key, in a
