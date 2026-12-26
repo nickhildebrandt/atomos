@@ -4,8 +4,9 @@
 # with no capability, hears it here and nowhere else -- root with the
 # system bus in reach would be a full administrator (roadmap M4.176). The
 # socket is in the service's runtime directory, shown to the relay's unit
-# alone, and each connection is judged by its peer's account as it is
-# accepted: the relay's, and no other.
+# alone and its group's alone to reach, and each connection is judged by
+# its peer's group as it is accepted: the relay's, which the service runs
+# in, and never root's.
 interface de.ts13.atomos.Hotplug.Presence
 
 # The seat's active session, each fact as logind's property of the same
