@@ -2638,13 +2638,21 @@ fn unsaved_at_quit() {
     // directory takes the place of that file once it is there, so that the
     // quit's write is the one refused. A directory made at the start found
     // the file there wherever the main loop came to it a pause late (the
-    // flakes stage's row 7, 2026-12-24).
+    // flakes stage's row 7, 2026-12-24). Made beside it and swapped with it
+    // in one step, so that no moment leaves the name empty for a write
+    // still on its way to take; the session file is then removed by the
+    // name it was swapped to.
     until("the started session written", || {
         read_state(&kept).is_some()
     });
-    std::fs::remove_file(kept.join(model::FILE_NAME))
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
-    written_file(&kept.join(model::FILE_NAME).join("inside"), b"x");
+    let beside = kept.join("taking-the-session-s-place");
+    written_file(&beside.join("inside"), b"x");
+    atomos_syscall_process::replacement::exchanged(
+        atomos_syscall_process::replacement::Name::path(&beside),
+        atomos_syscall_process::replacement::Name::path(&kept.join(model::FILE_NAME)),
+    )
+    .unwrap_or_else(|error| panic!("{}", said(&error)));
+    std::fs::remove_file(&beside).unwrap_or_else(|error| panic!("{}", said(&error)));
     windows.quit();
     let (dialog, heading, body) = session_alert(&window);
     assert_eq!(heading, messages::translated(messages::SESSION_UNSAVED));

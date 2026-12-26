@@ -118,9 +118,10 @@ impl Machine {
         Ok(told)
     }
 
-    /// What QEMU is told of its ports, its watchdog, its screen, its sound
-    /// card and its measurement's share, each in its slot: the devices after
-    /// its disks and cards.
+    /// What QEMU is told of its ports, its watchdog, its screen and the
+    /// trace of its card's VBE writes, its sound card and its measurement's
+    /// share, each device in its slot: the devices after its disks and
+    /// cards.
     fn devices(&self, slots: &Slots) -> Result<Vec<String>, Error> {
         let mut told = Vec::new();
         if let Some(slot) = slots.ports {
@@ -148,6 +149,24 @@ impl Machine {
         }
         if let (Some(slot), Some(device)) = (slots.display, self.display.device()) {
             told.extend(["-device".to_owned(), format!("{device},addr={slot:#04x}")]);
+        }
+        if let Some(writes) = &self.vbe_writes {
+            // QEMU's trace event of a write to the card's VBE registers,
+            // into the file of its own messages, each stamped.
+            let file = writes.to_str().ok_or_else(|| Error::NotUnicode {
+                path: writes.clone(),
+            })?;
+            told.extend(
+                [
+                    "-trace",
+                    "vga_vbe_write",
+                    "-D",
+                    file,
+                    "-msg",
+                    "timestamp=on",
+                ]
+                .map(str::to_owned),
+            );
         }
         if let Some(slot) = slots.sound {
             told.extend(

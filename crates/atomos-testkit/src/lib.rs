@@ -17,7 +17,9 @@
 //! open, as the kernel's [`sockets`] diagnostics and the client's
 //! descriptors say. And the log a test [`heard`], its own and no other
 //! test's. And what a page's [`transcript`] shows, held to what the program
-//! printed. And journald's own files, with journalctl asked as their
+//! printed. And the writes to a QEMU VGA card's registers its trace kept,
+//! which time a mode set's black by QEMU's own events: [`vbe`]. And
+//! journald's own files, with journalctl asked as their
 //! reader's oracle: [`journal_files`]; and journal files of boots whose
 //! clock the time service set and stepped, [`stepped`]. And systemd
 //! [`credentials`] sealed every way systemd seals one. And a program a test
@@ -152,6 +154,7 @@ pub mod told;
 pub mod tpm;
 pub mod transcript;
 pub mod variants;
+pub mod vbe;
 pub mod watched;
 pub mod wire;
 pub mod workspace;
