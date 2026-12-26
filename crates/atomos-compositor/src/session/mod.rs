@@ -95,8 +95,10 @@ use crate::firmware_logo::{self, Logo};
 use crate::frame_clock::{FrameClock, Presentation, Target};
 use crate::frame_record::{self, Drawn, FrameRecord, Record, Shown};
 use crate::input::bindings::Keys;
+use crate::input::gate::{self, Gate};
 use crate::input::keyboard::{Keyboard, Leds};
 use crate::input::libinput::Context;
+use crate::input::reader::Reader;
 use crate::input::{self, Devices, Event, Input, Request, milliseconds};
 use crate::kiosk::{Blanking, Heard, Kiosk};
 use crate::kms;
@@ -266,15 +268,19 @@ struct Switching {
 
 impl Seat {
     /// The seat of the session `logind` controls, its input devices read
-    /// through libinput.
+    /// through libinput on a thread of their own ([`Reader`]), each opened
+    /// by `logind` as that thread asks.
     ///
     /// # Errors
     ///
-    /// When libinput cannot take the seat.
+    /// When libinput cannot take the seat, or its thread cannot start or
+    /// does not answer.
     pub fn new(logind: Logind) -> Result<Self, Error> {
         let seat = logind.seat().to_owned();
         let logind = Rc::new(RefCell::new(logind));
-        let devices = Context::new(Rc::clone(&logind), &seat)?;
+        let devices = Reader::new(Rc::clone(&logind), move |opening| {
+            Context::new(opening, &seat)
+        })?;
         Ok(Self {
             logind,
             devices: Box::new(devices),
@@ -375,6 +381,9 @@ pub struct Session<S> {
     stop_asked_us: Option<i64>,
     in_front: bool,
     leds: Leds,
+    /// What a change of who takes the keyboard leaves behind: the events
+    /// made before it and read after it, held back ([`input::gate`]).
+    gate: Gate,
     /// The user the compositor runs as, the person's: a connection is a
     /// shell's component only where its process is this user's, in the
     /// component's unit in this user's session slice ([`shell::grant`]).
@@ -446,6 +455,7 @@ impl<S: Screen> Session<S> {
             stop_asked_us: None,
             in_front: true,
             leds: Leds::default(),
+            gate: Gate::default(),
             uid: atomos_syscall::process::getuid().as_raw(),
             flashing: None,
             flash: None,
@@ -800,6 +810,11 @@ impl<S: Screen> Session<S> {
         let mut said = std::mem::take(&mut self.said);
         said.append(&mut self.screen.take_said());
         said.append(&mut self.desktop.take_said());
+        said.extend(
+            self.gate
+                .take_said()
+                .map(|held_back| (Priority::Info, held_back)),
+        );
         said
     }
 
@@ -1190,6 +1205,17 @@ impl<S: Screen> Session<S> {
     /// asks of the session; lights the keyboards as the locks are, and
     /// schedules a frame where something changed.
     pub fn input(&mut self, event: Event, now_us: i64) {
+        if let Some((at_us, locked)) = self.desktop.take_lock_change() {
+            let change = if locked {
+                gate::Change::Locked
+            } else {
+                gate::Change::Unlocked
+            };
+            self.gate.mark(at_us, change);
+        }
+        if !self.gate.admits(&event) {
+            return;
+        }
         if let Some(blanking) = &mut self.blanking {
             match blanking.heard(&event, now_us) {
                 Heard::Passed => {}
@@ -1301,6 +1327,7 @@ impl<S: Screen> Session<S> {
     /// are told they left, every key is up, its locks kept, and the switch
     /// is cancelled; nothing is drawn.
     fn leave_front(&mut self, now_us: i64) -> Result<(), Error> {
+        self.gate.mark(now_us, gate::Change::Left);
         self.in_front = false;
         self.follow_showing(now_us);
         self.switching = None;
@@ -1327,6 +1354,7 @@ impl<S: Screen> Session<S> {
     /// the keyboard and the pointer given where they belong, a frame that
     /// was never shown answered, and the whole screen drawn anew.
     fn come_to_front(&mut self, now_us: i64) -> Result<(), Error> {
+        self.gate.mark(now_us, gate::Change::Returned);
         self.in_front = true;
         self.follow_showing(now_us);
         self.switching = None;
@@ -1402,18 +1430,22 @@ impl<S: Screen> Session<S> {
                         logind.borrow_mut().paused(device)?;
                     }
                     Change::Lost => return Err(logind::Error::Lost.into()),
+                    // What was typed before the machine went to sleep is
+                    // not handed on after it.
+                    Change::Sleep(true) => self.gate.mark(now_us, gate::Change::Slept),
                     // As the session is already; taken already, or gone:
                     // what follows is the session's leaving the front, or
-                    // libinput's own removal of a device. A lock, an
-                    // unlock and a sleep are read and dropped until the
-                    // lock screen's session part (roadmap M22.109) acts on
-                    // them.
+                    // libinput's own removal of a device. A lock and an
+                    // unlock are read and dropped until the lock screen's
+                    // session part (roadmap M22.109) acts on them. The wake
+                    // is no mark: what was typed after it is the new
+                    // state's (input::gate).
                     Change::Active(_)
                     | Change::Paused { .. }
                     | Change::Resumed { .. }
                     | Change::Lock
                     | Change::Unlock
-                    | Change::Sleep(_) => {}
+                    | Change::Sleep(false) => {}
                 }
             }
         }
