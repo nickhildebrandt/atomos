@@ -46,7 +46,6 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use atomos_openssl::ssl::{SslConnector, SslVerifyMode};
 use atomos_openssl::x509::X509StoreContextRef;
-use atomos_openssl::x509::store::X509StoreBuilder;
 
 use super::{Error, Exceptions, Stream, builder, unmade};
 use crate::policy::{Allowance, Peer};
@@ -199,9 +198,9 @@ impl Device {
         // scanner is an exception the project declares for it by name
         // (D-20261227-2253-12), never a client's default.
         let made = |peer: Peer| -> Result<SslConnector, Error> {
-            let mut builder = builder(peer.tls(), None)?;
-            // No authority is trusted: a device is taken by its key alone.
-            builder.set_cert_store(X509StoreBuilder::new().map_err(unmade)?.build());
+            let builder = builder(peer.tls(), None)?;
+            // No authority is trusted -- the connector's store is empty, and
+            // nothing is put in it: a device is taken by its key alone.
             Ok(builder.build())
         };
         let mut excepted = BTreeMap::new();
