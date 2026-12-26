@@ -84,8 +84,8 @@ a PPPoE profile is written with `autoconnect=false`, and the keyring, each
 time NetworkManager took it, turns `connection.autoconnect` on for each PPPoE
 profile its table names -- `GetSettings`, then `Update2` with the profile
 whole and `NM_SETTINGS_UPDATE2_FLAG_IN_MEMORY`, the image's file untouched --
-saying `NetworkManager dials <network> now: its password is there`. From then
-on NetworkManager dials it, and dials again whenever its line is gone, as
+saying so as the journal's message `keyring-dial-let`, which names the
+network. From then on NetworkManager dials it, and dials again whenever its line is gone, as
 before. The claim `networks:pppoe_dials_with_its_password/<network>` holds it,
 a test image holding the keyring back five seconds so that the vault opens
 late.

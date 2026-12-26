@@ -23,6 +23,7 @@ setup	Write atomos Setup's target, its install program's service and what the im
 ssh	Close OpenSSH's own server, which nothing starts: an `ssh` block runs it
 identity	Write OS identification: intranet
 locale	Set system locale: C.UTF-8
+networks	Observe servers for a device that reaches this machine directly
 services	Run the service intranet
 files	Copy file: ./intranet to /srv/intranet
 files	Copy file: ./intranet.conf to /etc/intranet/nginx.conf

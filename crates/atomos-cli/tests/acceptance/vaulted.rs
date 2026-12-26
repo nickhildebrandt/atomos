@@ -501,11 +501,13 @@ pub(crate) fn every_secret_reaches_only_its_consumer(
         &secrets,
     );
     // The keyring's record of the moment the password passed to
-    // NetworkManager, the consumer its configuration names.
+    // NetworkManager, the consumer its configuration names: its
+    // keyring-network-secret-given entry's text, the network and the setting
+    // first.
     disclosure::none_in(
         "the boot's journal",
         journal,
-        b"NetworkManager was given the secret of external, pppoe.password",
+        b"external, pppoe.password: NetworkManager was given its secret",
         &secrets,
     );
     // The disk the machine wrote -- the overlay over what the build wrote --
