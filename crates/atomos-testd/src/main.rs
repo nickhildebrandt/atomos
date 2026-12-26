@@ -72,6 +72,7 @@ mod probe;
 mod provider;
 mod radios;
 mod read_cost;
+mod reloaded;
 mod scanners;
 mod settling;
 mod signer;
@@ -200,7 +201,7 @@ fn main() -> ExitCode {
     // their slope, which its own module answers (Q-266, roadmap M0.138).
     let mut rounds = 1;
     let mut one_by_one = breaking::OneByOne::new(&breakers, systemd::MACHINE);
-    asked::serve(endurance::serving(|command| match command {
+    let answer = endurance::serving(|command| match command {
         asked::Command::Round => {
             rounds += 1;
             println!("TESTD round {rounds}");
@@ -249,10 +250,14 @@ fn main() -> ExitCode {
         | asked::Command::At(..)
         | asked::Command::Gone(_)
         | asked::Command::Back(_)
-        // Answered before this, by the long run's sampling.
+        // Answered before this: by the long run's sampling, and a lease's
+        // name answered still once the resolver was reloaded, asked once
+        // the prober holds it (decision 0076).
         | asked::Command::Sample
-        | asked::Command::Endured => {}
-    }));
+        | asked::Command::Endured
+        | asked::Command::Reloaded(_) => {}
+    });
+    asked::serve(reloaded::serving(answer));
     if failed == 0 && probed && broke {
         ExitCode::SUCCESS
     } else {

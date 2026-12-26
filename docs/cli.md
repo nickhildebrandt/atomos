@@ -556,7 +556,7 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │ Description   Gateway for the Berlin office                                                      │
 │ Packages      2                                                                                  │
 │ Users         1                                                                                  │
-│ Expectations  406                                                                                │
+│ Expectations  407                                                                                │
 │ Build steps   38                                                                                 │
 │ Secrets       2 named; no vault at examples/office/atomos.project.vault                          │
 │ Vault         opened by the TPM, sealed to this machine's boot measurements -- by atomos Setup   │
@@ -1924,17 +1924,18 @@ Build [..]/.cache/atomos/prober/prober.atomos.yaml · 40 steps
  ✓ [38/40] Update lock list [..]/.cache/atomos/prober/prober.atomos.lock                       0.0 s
  ...
  ✓ [40/40] Move outputs into place                                                             0.2 s
-Test gw.efi · 4 steps
+Test gw.efi · 5 steps
 note: [..] claims, each said as it is answered
- ✓ [1/4] Start the prober on 3 wires                                                           6.0 s
- ✓ [2/4] Start gw.efi                                                                          0.0 s
+ ✓ [1/5] Start the prober on 3 wires                                                           6.0 s
+ ✓ [2/5] Start gw.efi                                                                          0.0 s
      ✓ system:hostname/live [hostname:4] 1 of 136
      ✓ hardening:ptrace [hardening:-] 2 of 136
      ...
- ✓ [3/4] Wait for its answers to what is asked from inside                                    16.8 s
+ ✓ [3/5] Wait for its answers to what is asked from inside                                    16.8 s
      ✓ ssh:reachable/private [ssh.reachable_from:20] 97 of 136
      ...
- ✓ [4/4] Wait for the prober's answers from every network                                     36.6 s
+ ✓ [4/5] Wait for the prober's answers from every network                                     36.6 s
+ ✓ [5/5] Ask each lease's name again once it reloaded its resolver                            [..] s
 ┌─ Test passed ────────────────────────────────────────────────────────────────────────────────────┐
 │ Image      gw.efi                                                                                │
 │ Asked      from inside, by its daemon, and from its 3 networks                                   │
@@ -1945,6 +1946,14 @@ note: [..] claims, each said as it is answered
 │ Not built  0                                                                                     │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
+
+After the prober's round, each claim that asks more of both machines is a
+step of its own, last on the route: the connection table counted around each
+flood the SYN proxy answers, and -- where a network names its leases under the
+instance's domain -- each name the prober's client keeps asked of the machine
+again once it reloaded its resolver (`reloaded <name>`, decision 0076). A claim
+that fails there is told under that step as it fails, though the prober's round
+told it held, and counted once.
 
 Where the configuration has [tests of its own](schema/README.md#where-your-own-assertions-fit)
 (Q-186), a fifth step asks the prober those its daemon left to it -- a port, a
@@ -1960,19 +1969,19 @@ directory left out of the paths:
 ```
 $ atomos test applied
 ...
-Test applied/router.atomos.yaml · 5 steps
+Test applied/router.atomos.yaml · 6 steps
 note: 321 claims, each said as it is answered
- ✓ [1/5] Start the prober on 2 wires                                                          57.6 s
- ✓ [2/5] Start applied/router.atomos.yaml                                                      0.1 s
+ ✓ [1/6] Start the prober on 2 wires                                                          57.6 s
+ ✓ [2/6] Start applied/router.atomos.yaml                                                      0.1 s
      ✓ identity:image_id [atomos.project.yaml: machines.name:28] 1 of 321
      ...
      ✓ tests:the-sensor-was-started [atomos.project.yaml: tests.journal:100] 282 of 321
      ✓ tests:the-sensor-said-it-started [atomos.project.yaml: tests.journal:104] 283 of 321
      ✓ tests:the-sensor-said-nothing-critical [atomos.project.yaml: tests.journal:109] 284 of 321
      ...
- ✓ [3/5] Wait for its answers to what is asked from inside                                1 min 21 s
+ ✓ [3/6] Wait for its answers to what is asked from inside                                1 min 21 s
      ...
- ✓ [4/5] Wait for the prober's answers from every network                                     20.0 s
+ ✓ [4/6] Wait for the prober's answers from every network                                     20.0 s
      ✓ tests:the-sensor-is-up [atomos.project.yaml: tests.http:38] 310 of 321
      ✓ tests:the-offset-is-a-half [atomos.project.yaml: tests.http:44] 311 of 321
      ✓ tests:the-sensor-is-calibrated [atomos.project.yaml: tests.http:50] 312 of 321
@@ -1981,7 +1990,8 @@ note: 321 claims, each said as it is answered
      ✓ tests:a-reading-is-put [atomos.project.yaml: tests.http:72] 315 of 321
      ✓ tests:the-state-is-not-deleted [atomos.project.yaml: tests.http:79] 316 of 321
      ✓ tests:the-clock-lasts-a-day [atomos.project.yaml: tests.tls:88] 317 of 321
- ✓ [5/5] Ask the prober the operator's tests it asks, once each                                2.0 s
+ ✓ [5/6] Ask the prober the operator's tests it asks, once each                                2.0 s
+ ✓ [6/6] Ask each lease's name again once it reloaded its resolver                            [..] s
 ...
 ```
 
@@ -3706,7 +3716,8 @@ leaves every event that ended before in place. A build's steps are named by phas
 `record`, `keys`, `cache`, and `other` for a step no phase names; a test's,
 `prober` (the prober started), `start` (the machine under test started),
 `asked-inside` and `asked-outside` (its claims asked from inside and by the
-prober), `operator-tests`, `floods`, `broken` and `disturbed`. It is what
+prober), `operator-tests`, `floods`, `reloaded` (each lease's name asked
+again once the machine reloaded its resolver), `broken` and `disturbed`. It is what
 [`cargo xtask bench`](ci.md#the-performance-gate-bench) measures phases by;
 nothing is written without it, and a file that cannot be made stops the command
 before its first step. The output on the terminal is the same with and without

@@ -667,7 +667,7 @@ pub(crate) fn not_from_here(kind: &str) -> Option<Answer> {
         "apart" => Answer::Elsewhere(
             "two devices of a class are told apart by the router of their network, asked from it",
         ),
-        "name-refused" | "name-held" => Answer::Elsewhere(
+        "name-refused" | "name-held" | "names-reloaded" => Answer::Elsewhere(
             "a name is asked for as a client on a network asks for one, with an address of its \
              own, and the router's resolver asked what it answers",
         ),
@@ -2682,6 +2682,7 @@ mod tests {
             "apart",
             "name-refused",
             "name-held",
+            "names-reloaded",
             "exposed",
             "exposed-not",
             "encrypted",

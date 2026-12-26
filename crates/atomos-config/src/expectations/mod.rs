@@ -86,8 +86,9 @@ pub use hardening::{
 };
 pub use health::CRASH_STORE;
 pub use networks::{
-    ASKING, Asking, DIALS_WITH_ITS_PASSWORD, HELD, KEA_SUBNETS, LEASE_NAMES, NEVER_GIVEN,
-    PUBLISHED, kea_configuration, kea_interfaces, kea_subnet_file, kea_unit, lease_names_file,
+    ASKING, Asking, DIALS_WITH_ITS_PASSWORD, HELD, KEA_SUBNETS, LEASE_NAMES, NAMES_RELOADED,
+    NEVER_GIVEN, PUBLISHED, RELOADED, kea_configuration, kea_interfaces, kea_subnet_file, kea_unit,
+    lease_names_file,
 };
 pub use services::SERVICE_EXPOSURE;
 pub use ssh::{
@@ -810,6 +811,27 @@ pub enum Check {
         /// The hardware address of the client that holds it first, where
         /// another does.
         holder: Option<String>,
+    },
+    /// The resolver reloaded -- `systemctl reload` of its unit, as an
+    /// operator reloads it -- still answers `name` once systemd's queue
+    /// holds no job of the service that names the leases: the reload
+    /// propagated to that service, which told the resolver every name
+    /// again. `name` is a lease's: a client on `network`, of the prober's
+    /// own hardware address `asking` ([`ASKING`]), asks DHCP for its first
+    /// label and keeps the lease, and holds once the router's resolver
+    /// answers `name` with its address; then `atomos test` tells the
+    /// machine `reloaded <name>`, which reloads the resolver and asks it
+    /// again (decision 0076).
+    ///
+    /// Asked of both machines in turn: a lease is a client's, which only
+    /// the prober is; a reload is the machine's.
+    NamesReloaded {
+        /// The network the client is on.
+        network: String,
+        /// The whole name, whose first label the client asks DHCP for.
+        name: String,
+        /// The hardware address of the client that keeps it.
+        asking: String,
     },
     /// A client on `network` is handed an address there by this machine,
     /// within `within` -- `any`, or a run of addresses `first-last` -- or,
