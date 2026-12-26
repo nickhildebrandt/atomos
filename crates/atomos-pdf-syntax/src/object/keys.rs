@@ -14,7 +14,7 @@
 //! The list holds the names that something of atomos's engine reads, so
 //! that every crate of it spells a name once, here; a name joins the list
 //! with the code that first reads it. Of upstream's list, taken from
-//! PDFBox, the 490 names nothing read were left out, the
+//! PDFBox, the 481 names nothing read were left out, the
 //! misspelt values among them (`/BEAD`, `/CRLS`, `default`, `/Tx`) too.
 
 /// The name `/ASCIIHexDecode`.
@@ -31,6 +31,8 @@ pub const BASE_ENCODING: &[u8] = b"BaseEncoding";
 pub const BASE_FONT: &[u8] = b"BaseFont";
 /// The name `/BitsPerComponent`.
 pub const BITS_PER_COMPONENT: &[u8] = b"BitsPerComponent";
+/// The name `/BlackIs1`.
+pub const BLACK_IS_1: &[u8] = b"BlackIs1";
 /// The name `/BPC`.
 pub const BPC: &[u8] = b"BPC";
 /// The name `/BrotliDecode`.
@@ -51,6 +53,8 @@ pub const CIDSYSTEMINFO: &[u8] = b"CIDSystemInfo";
 pub const COLORS: &[u8] = b"Colors";
 /// The name `/ColorSpace`.
 pub const COLORSPACE: &[u8] = b"ColorSpace";
+/// The name `/ColorTransform`.
+pub const COLOR_TRANSFORM: &[u8] = b"ColorTransform";
 /// The name `/Columns`.
 pub const COLUMNS: &[u8] = b"Columns";
 /// The name `/Contents`.
@@ -63,6 +67,8 @@ pub const CRYPT: &[u8] = b"Crypt";
 pub const CS: &[u8] = b"CS";
 /// The name `/D`.
 pub const D: &[u8] = b"D";
+/// The name `/DamagedRowsBeforeError`.
+pub const DAMAGED_ROWS_BEFORE_ERROR: &[u8] = b"DamagedRowsBeforeError";
 /// The name `/DCTDecode`.
 pub const DCT_DECODE: &[u8] = b"DCTDecode";
 /// The name `/DCT`.
@@ -83,10 +89,16 @@ pub const DW: &[u8] = b"DW";
 pub const DW2: &[u8] = b"DW2";
 /// The name `/EarlyChange`.
 pub const EARLY_CHANGE: &[u8] = b"EarlyChange";
+/// The name `/EncodedByteAlign`.
+pub const ENCODED_BYTE_ALIGN: &[u8] = b"EncodedByteAlign";
 /// The name `/Encoding`.
 pub const ENCODING: &[u8] = b"Encoding";
 /// The name `/Encrypt`.
 pub const ENCRYPT: &[u8] = b"Encrypt";
+/// The name `/EndOfBlock`.
+pub const END_OF_BLOCK: &[u8] = b"EndOfBlock";
+/// The name `/EndOfLine`.
+pub const END_OF_LINE: &[u8] = b"EndOfLine";
 /// The name `/F`.
 pub const F: &[u8] = b"F";
 /// The name `/Filter`.
@@ -137,8 +149,12 @@ pub const INTERPOLATE: &[u8] = b"Interpolate";
 pub const ITALIC_ANGLE: &[u8] = b"ItalicAngle";
 /// The name `/JBIG2Decode`.
 pub const JBIG2_DECODE: &[u8] = b"JBIG2Decode";
+/// The name `/JBIG2Globals`.
+pub const JBIG2_GLOBALS: &[u8] = b"JBIG2Globals";
 /// The name `/JPXDecode`.
 pub const JPX_DECODE: &[u8] = b"JPXDecode";
+/// The name `/K`.
+pub const K: &[u8] = b"K";
 /// The name `/Kids`.
 pub const KIDS: &[u8] = b"Kids";
 /// The name `/L`.
@@ -185,12 +201,16 @@ pub const RESOURCES: &[u8] = b"Resources";
 pub const ROOT: &[u8] = b"Root";
 /// The name `/Rotate`.
 pub const ROTATE: &[u8] = b"Rotate";
+/// The name `/Rows`.
+pub const ROWS: &[u8] = b"Rows";
 /// The name `/RunLengthDecode`.
 pub const RUN_LENGTH_DECODE: &[u8] = b"RunLengthDecode";
 /// The name `/RL`.
 pub const RUN_LENGTH_DECODE_ABBREVIATION: &[u8] = b"RL";
 /// The name `/Size`.
 pub const SIZE: &[u8] = b"Size";
+/// The name `/SMaskInData`.
+pub const SMASK_IN_DATA: &[u8] = b"SMaskInData";
 /// The name `/StandardEncoding`.
 pub const STANDARD_ENCODING: &[u8] = b"StandardEncoding";
 /// The name `/Subtype`.
