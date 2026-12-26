@@ -213,6 +213,26 @@ impl Pattern {
         })
     }
 
+    /// Every text of `texts` that all the terms match
+    /// [`fuzzy`](Self::fuzzy), by its place in `texts` and with its match:
+    /// the best first, and those that rank alike in the order given -- how
+    /// a list a person searches by its names orders what is found (an
+    /// app's commands, in its window and from the shell's search).
+    #[must_use]
+    pub fn fuzzy_ranked<'a>(
+        &self,
+        texts: impl IntoIterator<Item = &'a str>,
+    ) -> Vec<(usize, Match)> {
+        let mut found: Vec<(usize, Match)> = texts
+            .into_iter()
+            .enumerate()
+            .filter_map(|(index, text)| Some((index, self.fuzzy(&Candidate::new(text))?)))
+            .collect();
+        // A stable sort: those that rank alike keep the order given.
+        found.sort_by_key(|(_, found)| Reverse(found.rank()));
+        found
+    }
+
     /// The match of every term by `align`.
     fn matched(
         &self,
@@ -479,6 +499,33 @@ mod tests {
         assert!(east.rank() > barcelona.rank());
     }
 
+    /// Verifies: R7.5, R21.6. Technique: equivalence partition (a better
+    /// match, alike matches, no match). Oracle: specification -- the best
+    /// first, alike ones in the order given, none that does not match.
+    #[test]
+    fn a_list_is_ranked_best_first_and_alike_texts_keep_their_order() {
+        let texts = ["Show Preferences", "Print", "Paste", "Undo", "Print"];
+        let found = Pattern::new("p")
+            .expect("a term")
+            .fuzzy_ranked(texts.iter().copied());
+        let order: Vec<usize> = found.iter().map(|(index, _)| *index).collect();
+        assert_eq!(order, [1, 2, 4, 0]);
+        let print = Pattern::new("prnt")
+            .expect("a term")
+            .fuzzy_ranked(texts.iter().copied());
+        let places: Vec<(usize, Vec<std::ops::Range<usize>>)> = print
+            .into_iter()
+            .map(|(index, found)| (index, found.ranges().to_vec()))
+            .collect();
+        assert_eq!(places, [(1, vec![0..2, 3..5]), (4, vec![0..2, 3..5])]);
+        assert_eq!(
+            Pattern::new("zzz")
+                .expect("a term")
+                .fuzzy_ranked(texts.iter().copied()),
+            []
+        );
+    }
+
     #[test]
     fn a_text_longer_than_a_candidate_ranks_by_what_a_candidate_holds() {
         let pattern = Pattern::new("abc").expect("a term");
@@ -540,6 +587,31 @@ mod tests {
                     assert!(earlier.kind() >= later.kind());
                 }
             }
+        }
+
+        /// Verifies: R7.5, R21.6. Technique: property, any words and any
+        /// list. Oracle: invariant -- what is found is what matches, each
+        /// once, ranked from the best, alike ones in the order given.
+        #[test]
+        fn a_ranked_list_holds_every_match_once_in_rank_then_given_order(
+            typed in "[a-c ]{1,4}",
+            texts in proptest::collection::vec("[a-cA-C _]{0,8}", 0..12),
+        ) {
+            let Some(pattern) = Pattern::new(&typed) else { return Ok(()) };
+            let found = pattern.fuzzy_ranked(texts.iter().map(String::as_str));
+            let matching: Vec<usize> = (0..texts.len())
+                .filter(|index| pattern.fuzzy(&Candidate::new(&texts[*index])).is_some())
+                .collect();
+            let mut indices: Vec<usize> = found.iter().map(|(index, _)| *index).collect();
+            for pair in found.windows(2) {
+                let ((first, one), (second, other)) = (&pair[0], &pair[1]);
+                assert!(one.rank() > other.rank() || (one.rank() == other.rank() && first < second));
+            }
+            for (index, found) in &found {
+                assert_eq!(Some(found), pattern.fuzzy(&Candidate::new(&texts[*index])).as_ref());
+            }
+            indices.sort_unstable();
+            assert_eq!(indices, matching);
         }
 
         #[test]

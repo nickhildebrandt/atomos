@@ -13,9 +13,6 @@ use crate::provided_item::ProvidedItem;
 #[derive(Debug, glib::Properties)]
 #[properties(wrapper_type = super::SearchSection)]
 pub struct SearchSection {
-    /// The provider's bus name.
-    #[property(get, construct_only)]
-    pub(super) provider: RefCell<String>,
     /// The provider's name, as a person reads it.
     #[property(get, construct_only)]
     pub(super) name: RefCell<String>,
@@ -32,7 +29,6 @@ pub struct SearchSection {
 impl Default for SearchSection {
     fn default() -> Self {
         Self {
-            provider: RefCell::default(),
             name: RefCell::default(),
             icon: RefCell::default(),
             results: gio::ListStore::new::<ProvidedItem>(),
