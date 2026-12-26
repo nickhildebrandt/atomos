@@ -37,6 +37,10 @@ impl PeerConnection {
     /// authenticated within `within`, as `guid`, the client taken for the
     /// user the kernel says connected, descriptors passed where it asks.
     ///
+    /// The connection may hold the client's first messages already, read
+    /// in the bytes that end its authentication: a program that waits on
+    /// its descriptor asks [`PeerConnection::pending`] first.
+    ///
     /// # Errors
     ///
     /// [`Error::Socket`] where the kernel cannot say who connected or the
