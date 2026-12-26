@@ -102,6 +102,58 @@ fn integrity_is_claimed_as_the_layout_that_survives_what_the_pool_does() {
 }
 
 #[test]
+fn every_pool_is_claimed_aligned_to_its_disks_physical_blocks() {
+    // The coordinator's ruling of 2026-12-24 (zfsjoincover's review,
+    // finding 5): each pool's block shift against the largest physical
+    // block of its leaves' disks, 4 KiB at the least, read from OpenZFS's
+    // own vdev property of each top-level device -- a stripe, a mirror and a
+    // RAIDZ alike -- at least one leaf read; broken by a block of 64 KiB
+    // bound over what sysfs says of its first leaf's disk, the pool not
+    // touched, and mended by taking it away.
+    for source in [
+        MIRRORED.replace("disks: 2", "disks: 1"),
+        MIRRORED.to_owned(),
+        MIRRORED.replace("disks: 2", "disks: 4"),
+    ] {
+        let claims = claims(&source);
+        let aligned = claim(&claims, "storage:aligned/data");
+        let Breaker::Commands { breaks, mends } = &aligned.breaker else {
+            panic!("a breaker of its own: {:?}", aligned.breaker);
+        };
+        for asked in [
+            "zpool list -H -v -P -o name 'data'",
+            "head -n 1",
+            "block=$block/..;",
+            "printf '65536\\n' > /run/atomos-broken-physical",
+            "mount --bind /run/atomos-broken-physical \"$physical\"",
+        ] {
+            assert!(breaks.contains(asked), "{asked}: {breaks}");
+        }
+        assert_eq!(
+            mends,
+            "umount \"$(cat /run/atomos-broken-physical-at)\" && \
+             rm /run/atomos-broken-physical /run/atomos-broken-physical-at"
+        );
+        let Check::CommandSucceeds { argv } = &aligned.check else {
+            panic!("a yes or no: {:?}", aligned.check);
+        };
+        for asked in [
+            "need=4096; leaves=0;",
+            "[ \"$leaves\" -gt 0 ] || exit 1;",
+            "zpool list -H -v -P -o name 'data'",
+            "/queue/physical_block_size",
+            "zpool get -H -p -o name,value ashift 'data' all-vdevs",
+            "zpool list -v -o name 'data'",
+            "case \"$tops\" in *\" $vdev \"*)",
+            "[ $((1 << shift)) -ge \"$need\" ]",
+            "[ \"$checked\" -gt 0 ]",
+        ] {
+            assert!(argv[2].contains(asked), "{asked}: {argv:?}");
+        }
+    }
+}
+
+#[test]
 fn a_pool_s_members_are_claimed_on_the_disks_its_configuration_allows() {
     // Q-370: atomos-pools asked as the import asks it, with the pool's
     // `external` -- the pool kept answered, a refusal or anything else not.
@@ -111,7 +163,10 @@ fn a_pool_s_members_are_claimed_on_the_disks_its_configuration_allows() {
         let Check::CommandSucceeds { argv } = inside(&carried.check) else {
             panic!("a yes or no: {:?}", carried.check);
         };
-        let asked = format!("{} 'data' {word})", atomos_config::schema::storage::CHECKER);
+        let asked = format!(
+            "{} recorded 'data' {word})",
+            atomos_config::schema::storage::CHECKER
+        );
         assert!(argv[2].contains(&asked), "{argv:?}");
         assert!(matches!(carried.breaker, Breaker::Unbreakable(..)));
         let stood_in = Check::CommandSucceeds {
