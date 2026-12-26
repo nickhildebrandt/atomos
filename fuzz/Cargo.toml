@@ -2934,6 +2934,10 @@ name = "read_audit_record"
 path = "targets/read_audit_record.rs"
 
 [[bin]]
+name = "check_cards_brought_up"
+path = "targets/check_cards_brought_up.rs"
+
+[[bin]]
 name = "read_pam_stack"
 path = "targets/read_pam_stack.rs"
 
