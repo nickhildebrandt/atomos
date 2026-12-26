@@ -1009,6 +1009,59 @@ varlink monitors) wait for a `vmlinux.h` made from the line's kernel, an
 input of this recipe (01-kernelline, 02-recipekeys); until then
 nsresourced offers no user namespace at all.
 
+## kbd
+
+Roadmap M24.19 builds kbd 2.10.0, the newest release (2.11 is a release
+candidate), from kernel.org's tarball, whose decompressed tar Alexey
+Gladkov's primary key signs. It is what sets a console's keyboard and font
+once an image applies them by `systemd-vconsole-setup`, which runs
+`loadkeys` and `setfont` from the search path
+(`src/vconsole/vconsole-setup.c:396-405,466-475@v263`); Debian's
+console-setup, which compiled the keymap with ckbcomp, a Perl program, and
+brought debconf, has no recipe (decision 0300).
+
+An image lays those two programs, the PC keymaps (`keymaps/i386` and the
+files they include) and kbd's message catalogs; the other programs, the
+keymaps of other machines' keyboards, the console fonts and the manual
+pages are left out, each with its reason. The configuration accepts any
+lowercase layout code, and no list of layouts is held by hand: whether the
+console has a layout is asked of the keymaps this recipe lays, and a
+layout without one is typed as `us` on the console, which `atomos
+validate` and the build say by name as a warning (M24.21). So the whole
+`i386` tree is laid. M24.21 names the console's font, which moves out of
+`left_out` then. The data is
+installed uncompressed and the four decompression libraries are off, so
+that neither a library nor a `popen` of a decompressor
+(`src/libkbdfile/kbdfile.c:24-29,152-167@v2.10.0`) reads a keymap or font
+the image lays.
+
+**A build that sees its host's library is refused.** The build declares
+no libbz2 among its inputs. `--without-bzip2` leaves pkg-config's look for
+bzip2 out, and then configure looks for `libbz2` with `AC_CHECK_LIB`
+whatever the switch said (`configure.ac:295-301@v2.10.0`): the plan's
+configure on a build VM whose host has libbz2 said "with dlopen libbz2:
+yes", the record held `USE_BZIP2` true, and loadkeys carried a dlopen note
+for `libbz2.so.1`. The hold refuses that build, by the switch's
+conditional. The cause is the host's library, which a recipe's build sees
+until the hermetic sandbox (02-hermeticsandbox, M24.72) shows it only its
+declared inputs; no switch or cache value of ours covers it, and kbd is
+built and laid in no image before that sandbox stands. The sandbox's brief
+also checks an output's dlopen names against its declared inputs, with
+this build as its breaker.
+
+**What the build read back** (atomos-build12, 2026-12-26, the plan's
+arguments and environment, Clang 19), kept in
+`tests/fixtures/effective/kbd/`: in a build root without libbz2 -- its
+files bound empty in a mount namespace of the run's own, standing in for
+the sandbox -- every switch held (`config.log`); `make check` 67 passed and
+22 skipped -- the 14 XKB conversions, as XKB is off, and the 8 tests of
+loadkeys's options, which run only on a console; two builds installed the
+same tree byte for byte; loadkeys and setfont link the C library alone and
+load nothing by dlopen. On the host as it is, the same configure took
+libbz2 (`config-host-libbz2.log`), which the test refuses. Both loadkeys
+binaries are kept as header skeletons for the hardening and dlopen
+tests.
+
 ## The base laid from the recipes
 
 An image of the line is laid from what its recipes built, as data

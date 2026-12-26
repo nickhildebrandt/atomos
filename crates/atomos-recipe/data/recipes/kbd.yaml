@@ -1,0 +1,283 @@
+# kbd 2.10.0: the console's keyboard and font tools. Its consumer is
+# systemd-vconsole-setup (systemd's recipe, v263), which sets each virtual
+# console's keymap and font from /etc/vconsole.conf by running `loadkeys`
+# and `setfont`, found on the search path (src/vconsole/vconsole-setup.c:
+# 396-405, 466-475@v263: `find_executable`, no path compiled in; a program
+# missing is skipped with a notice, never an error). It replaces Debian's
+# console-setup, which compiled the keymap with ckbcomp, a Perl program,
+# and debconf's keyboard-configuration (decision 0300; debianexit-recipes
+# row `kbd`, `console-setup` dropped; roadmap M24.19, M24.21).
+#
+# What an image lays: those two programs, the PC keymaps (i386/, with the
+# files they include) and kbd's message catalogs. The configuration names
+# the layout by any lowercase code (atomos-config schema/system.rs:123-160)
+# and no list of layouts is held: whether the console has a layout is asked
+# of the keymaps laid here, and a layout with none is typed as `us` on the
+# console, said by name as a warning (M24.21). So the whole i386 tree is
+# laid (2.0 MiB, 2,143,827 bytes). The keymaps of other machines'
+# keyboards (amiga, atari, mac and its ppc link, pine, sun) are left out:
+# atomos runs on x86-64 alone (decision 0301). No console font is laid
+# yet: none is named until an image applies the console's settings by
+# systemd-vconsole-setup (M24.21), and the kernel's own font serves until
+# then; the font named then moves from `left_out` into `runtime`.
+#
+# Installed uncompressed (`--disable-compress`): libkbdfile reads a
+# compressed keymap or font through a library it opens or else through
+# `popen` of gzip, bzip2, xz or zstd (src/libkbdfile/kbdfile.c:24-29,
+# 152-167), and with every file plain neither runs; the four libraries are
+# off, so the build needs none of corelibs.
+#
+# The build has no libbz2 among its inputs (it declares none). Where
+# pkg-config finds no bzip2, configure looks for libbz2 with AC_CHECK_LIB
+# whatever `--without-bzip2` said (configure.ac:295-301), so a build that
+# sees its host's library takes it: on atomos-build12, whose host has
+# libbz2, the plan's configure said "with dlopen libbz2: yes", USE_BZIP2
+# true, and loadkeys carried a dlopen note for libbz2.so.1; the hold
+# refuses that build. A recipe's build sees only what it declares once
+# the hermetic sandbox stands (02-hermeticsandbox, M24.72), and kbd is
+# built and laid in no image before it. No switch of ours covers the
+# check: the cause is the host's library, not the release.
+#
+# vlock is off: it locks a console through PAM, and nothing of atomos calls
+# it (built, it lays /etc/pam.d/vlock as well, src/vlock/Makefile.am:5-11).
+# The XKB conversion of loadkeys (`--xkb-layout`, src/loadkeys.c:115-131)
+# is off: it needs libxkbcommon and the XKB data on the image,
+# and systemd-vconsole-setup never asks for it (it runs `loadkeys
+# <KEYMAP>`). valgrind's memory checks are off: the line has no valgrind,
+# and left to its default configure looks for the host's. libkeymap and
+# libkfont are built into the programs, not installed (their defaults,
+# written as switches so that the record proves them), and Doxygen's
+# reference is made only for an installed libkeymap
+# (docs/reference/Makefile.am:1-5). NLS stays on: every package's
+# translations stay on every image (D-20261220-2110).
+#
+# Check: `make check`, the release's autotest suite for the keyword
+# `unittest` (tests/Makefile.am:14,56-58): 67 of 89 pass on the build VM,
+# 22 are skipped -- the 14 XKB conversions (libkeymap.at:299-392), as
+# XKB is off, and the 8 tests of loadkeys's options (utils.at:9-74),
+# which run only on a console (`kbdinfo getmode` fails without one). Two
+# builds with the plan's arguments and environment in a build root without
+# libbz2 (its files bound empty in a mount namespace of the run's own,
+# standing in for the sandbox; atomos-build12, 2026-12-26, Clang 19)
+# installed the same tree byte for byte (the SHA-256 of its files' sums
+# 8aa0f58e1b1dd05bfebfe4efa1daee82aedc88d41ce7ecbc450dd9e957d88ef2);
+# loadkeys and setfont link libc alone and load nothing by dlopen.
+name: kbd
+version: 2.10.0
+tag: v2.10.0
+released: 2026-05-25T07:40:28Z
+licence:
+  expression: GPL-2.0-or-later
+  verified_in: [README:88-92, COPYING:1-2]
+source:
+  url: https://mirrors.edge.kernel.org/pub/linux/utils/kbd/kbd-2.10.0.tar.xz
+  sha256: 6e5ca4f8d76ee9e3a8db700b667f13e12aac9933828a64e1aaad93d26be9b479
+  size: 1788500
+  signature:
+    url: https://mirrors.edge.kernel.org/pub/linux/utils/kbd/kbd-2.10.0.tar.sign
+    over: decompressed
+    key:
+      # Alexey Gladkov, 7F2A3D07298149A0793C9A4EA45ABA544CFFD434, from
+      # kernel.org's pgpkeys.git (keys/A45ABA544CFFD434.asc); the release
+      # is signed by the primary key, which has no expiry.
+      file: kbd.asc
+      sha256: 41d11bca6946594fe1e0d1806e77be90e322b77d50b35838881e189e109244c3
+watch:
+  listing: https://mirrors.edge.kernel.org/pub/linux/utils/kbd/
+  fixes_in: series
+build:
+  autotools:
+    switches:
+      - disable: vlock
+        verified_in: ["configure.ac:242-268", "src/vlock/Makefile.am:5-11"]
+        reason: {row: M24.19}
+        conditional: VLOCK
+      - disable: compress
+        verified_in: ["configure.ac:228-240", "data/Makefile.am:13-46", "src/libkbdfile/kbdfile.c:24-29"]
+        reason: {row: M24.19}
+        conditional: ENABLE_COMPRESS
+      - without: zlib
+        verified_in: ["configure.ac:270-283"]
+        reason: {row: M24.19}
+        conditional: USE_ZLIB
+      - without: bzip2
+        verified_in: ["configure.ac:285-305"]
+        reason: {row: M24.19}
+        conditional: USE_BZIP2
+      - without: lzma
+        verified_in: ["configure.ac:307-320"]
+        reason: {row: M24.19}
+        conditional: USE_LZMA
+      - without: zstd
+        verified_in: ["configure.ac:322-335"]
+        reason: {row: M24.19}
+        conditional: USE_ZSTD
+      - disable: xkb
+        verified_in: ["configure.ac:362-369", "src/Makefile.am:82-86"]
+        reason: {row: M24.19}
+        conditional: USE_XKB
+      - disable: memcheck
+        verified_in: ["configure.ac:345-357"]
+        reason: {row: M24.19}
+        conditional: TESTS_MEMCHECK
+      - enable: tests
+        verified_in: ["configure.ac:337-343", "Makefile.am:36-39"]
+        reason: {row: M24.19}
+        conditional: BUILD_TESTS
+      - disable: optional-progs
+        verified_in: ["configure.ac:198-204", "src/Makefile.am:19-23"]
+        reason: {row: M24.19}
+        conditional: OPTIONAL_PROGS
+      - disable: libkeymap
+        verified_in: ["configure.ac:206-212", "src/libkeymap/Makefile.am:61-70"]
+        reason: {row: M24.19}
+        conditional: BUILD_LIBKEYMAP
+      - disable: libkfont
+        verified_in: ["configure.ac:214-220", "src/libkfont/Makefile.am:42-50"]
+        reason: {row: M24.19}
+        conditional: BUILD_LIBKFONT
+      - enable: nls
+        verified_in: ["configure.ac:52-53", "m4/nls.m4:23-31", "m4/gettext.m4:303-310"]
+        reason: {decision: D-20261220-2110}
+        define: ENABLE_NLS
+check:
+  command: [make, check]
+outputs:
+  runtime:
+    # What systemd-vconsole-setup runs (see the header).
+    - file: /usr/bin/loadkeys
+      mode: "0755"
+    - file: /usr/bin/setfont
+      mode: "0755"
+    - directory: /usr/share/keymaps/i386
+    - directory: /usr/share/keymaps/include
+    - file: /usr/share/locale/ar/LC_MESSAGES/kbd.mo
+      mode: "0644"
+    - file: /usr/share/locale/cs/LC_MESSAGES/kbd.mo
+      mode: "0644"
+    - file: /usr/share/locale/da/LC_MESSAGES/kbd.mo
+      mode: "0644"
+    - file: /usr/share/locale/de/LC_MESSAGES/kbd.mo
+      mode: "0644"
+    - file: /usr/share/locale/el/LC_MESSAGES/kbd.mo
+      mode: "0644"
+    - file: /usr/share/locale/eo/LC_MESSAGES/kbd.mo
+      mode: "0644"
+    - file: /usr/share/locale/es/LC_MESSAGES/kbd.mo
+      mode: "0644"
+    - file: /usr/share/locale/fr/LC_MESSAGES/kbd.mo
+      mode: "0644"
+    - file: /usr/share/locale/hu/LC_MESSAGES/kbd.mo
+      mode: "0644"
+    - file: /usr/share/locale/id/LC_MESSAGES/kbd.mo
+      mode: "0644"
+    - file: /usr/share/locale/it/LC_MESSAGES/kbd.mo
+      mode: "0644"
+    - file: /usr/share/locale/ka/LC_MESSAGES/kbd.mo
+      mode: "0644"
+    - file: /usr/share/locale/kk/LC_MESSAGES/kbd.mo
+      mode: "0644"
+    - file: /usr/share/locale/nl/LC_MESSAGES/kbd.mo
+      mode: "0644"
+    - file: /usr/share/locale/pl/LC_MESSAGES/kbd.mo
+      mode: "0644"
+    - file: /usr/share/locale/pt/LC_MESSAGES/kbd.mo
+      mode: "0644"
+    - file: /usr/share/locale/pt_BR/LC_MESSAGES/kbd.mo
+      mode: "0644"
+    - file: /usr/share/locale/ro/LC_MESSAGES/kbd.mo
+      mode: "0644"
+    - file: /usr/share/locale/ru/LC_MESSAGES/kbd.mo
+      mode: "0644"
+    - file: /usr/share/locale/sq/LC_MESSAGES/kbd.mo
+      mode: "0644"
+    - file: /usr/share/locale/sr/LC_MESSAGES/kbd.mo
+      mode: "0644"
+    - file: /usr/share/locale/sv/LC_MESSAGES/kbd.mo
+      mode: "0644"
+    - file: /usr/share/locale/tr/LC_MESSAGES/kbd.mo
+      mode: "0644"
+    - file: /usr/share/locale/uk/LC_MESSAGES/kbd.mo
+      mode: "0644"
+    - file: /usr/share/locale/vi/LC_MESSAGES/kbd.mo
+      mode: "0644"
+    - file: /usr/share/locale/zh_CN/LC_MESSAGES/kbd.mo
+      mode: "0644"
+  # The install lays all of these, and no switch of the release leaves them
+  # out (src/Makefile.am:5-26, data/Makefile.am:8,43-75,
+  # docs/man/man1/Makefile.am:3-8).
+  left_out:
+    # The other programs: no consumer of atomos runs them. unicode_start
+    # and unicode_stop are shell scripts (D-20261223-0745).
+    - path: /usr/bin/chvt
+      reason: {row: M24.19}
+    - path: /usr/bin/deallocvt
+      reason: {row: M24.19}
+    - path: /usr/bin/dumpkeys
+      reason: {row: M24.19}
+    - path: /usr/bin/fgconsole
+      reason: {row: M24.19}
+    - path: /usr/bin/getkeycodes
+      reason: {row: M24.19}
+    - path: /usr/bin/kbd_mode
+      reason: {row: M24.19}
+    - path: /usr/bin/kbdinfo
+      reason: {row: M24.19}
+    - path: /usr/bin/kbdrate
+      reason: {row: M24.19}
+    - path: /usr/bin/loadunimap
+      reason: {row: M24.19}
+    - path: /usr/bin/mapscrn
+      reason: {row: M24.19}
+    - path: /usr/bin/openvt
+      reason: {row: M24.19}
+    - path: /usr/bin/psfaddtable
+      reason: {row: M24.19}
+    - path: /usr/bin/psfgettable
+      reason: {row: M24.19}
+    - path: /usr/bin/psfstriptable
+      reason: {row: M24.19}
+    - path: /usr/bin/psfxtable
+      reason: {row: M24.19}
+    - path: /usr/bin/resizecons
+      reason: {row: M24.19}
+    - path: /usr/bin/setkeycodes
+      reason: {row: M24.19}
+    - path: /usr/bin/setleds
+      reason: {row: M24.19}
+    - path: /usr/bin/setmetamode
+      reason: {row: M24.19}
+    - path: /usr/bin/setvtrgb
+      reason: {row: M24.19}
+    - path: /usr/bin/showconsolefont
+      reason: {row: M24.19}
+    - path: /usr/bin/showkey
+      reason: {row: M24.19}
+    - path: /usr/bin/unicode_start
+      reason: {decision: D-20261223-0745}
+    - path: /usr/bin/unicode_stop
+      reason: {decision: D-20261223-0745}
+    # Other machines' keyboards (decision 0301: x86-64 alone).
+    - path: /usr/share/keymaps/amiga
+      reason: {decision: "0301"}
+    - path: /usr/share/keymaps/atari
+      reason: {decision: "0301"}
+    - path: /usr/share/keymaps/mac
+      reason: {decision: "0301"}
+    - path: /usr/share/keymaps/ppc
+      reason: {decision: "0301"}
+    - path: /usr/share/keymaps/pine
+      reason: {decision: "0301"}
+    - path: /usr/share/keymaps/sun
+      reason: {decision: "0301"}
+    # No console font is named yet (see the header); the screen maps and
+    # Unicode maps are setfont's -m and -u, which nothing gives.
+    - path: /usr/share/consolefonts
+      reason: {row: M24.21}
+    - path: /usr/share/consoletrans
+      reason: {row: M24.21}
+    - path: /usr/share/unimaps
+      reason: {row: M24.21}
+    # The manual pages are on the web only (D-20261223-0309).
+    - path: /usr/share/man
+      reason: {decision: D-20261223-0309}
