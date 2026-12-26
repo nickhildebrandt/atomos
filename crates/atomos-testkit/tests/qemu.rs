@@ -2103,7 +2103,7 @@ proptest::proptest! {
                 _ => None,
             })
             .collect();
-        let machine = Machine::start(&firmware(&workspace), &at, &described);
+        let mut machine = Machine::start(&firmware(&workspace), &at, &described);
         let mut asked = atomos_qemu::monitor::Qmp::connect(&address(&described.monitor))
             .unwrap_or_else(|why| panic!("QEMU took no question: {}", atomos_error::said(&why)));
         let status = asked.asked(r#"{"execute":"query-status"}"#);
@@ -2166,7 +2166,12 @@ proptest::proptest! {
                 proptest::prop_assert!(!has(feature), "{} on {:?}", feature, processor);
             }
         }
-        let _ = asked.execute(r#"{"execute":"quit"}"#);
+        // Its monitor serves one connection at a time: this one let go
+        // before the machine is told to quit on its own.
+        drop(asked);
+        machine
+            .quit(Timeout::Start.duration())
+            .unwrap_or_else(|why| panic!("QEMU did not quit: {}", atomos_error::said(&why)));
         drop(machine);
     }
 }
