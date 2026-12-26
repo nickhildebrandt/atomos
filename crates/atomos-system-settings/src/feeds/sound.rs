@@ -24,8 +24,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 use std::time::Duration;
 
-use atomos_desktop_kit::journal;
 use atomos_journal::Priority;
+use atomos_journal::message::system_settings::{
+    SYSTEM_SETTINGS_LEVEL_FOLLOWED, SYSTEM_SETTINGS_LEVEL_NOT_FOLLOWED,
+    SYSTEM_SETTINGS_SPEAKER_TEST_NOT_PLAYED, SYSTEM_SETTINGS_SPEAKER_TEST_PLAYED,
+};
 use atomos_pulseaudio::channels::Position;
 use atomos_pulseaudio::{self as pulse, Direction, Events, Packet, Request};
 use atomos_system_settings_model::panel::Panel;
@@ -221,11 +224,21 @@ enum Unstarted {
 impl Unstarted {
     /// What the journal says of it, `error` the reason.
     fn journalled(self, error: &Error) {
-        let what = match self {
-            Self::Meter => "a sound device's level could not be followed",
-            Self::Test => "the speaker test's sound could not be played",
+        let (message, what) = match self {
+            Self::Meter => (
+                &SYSTEM_SETTINGS_LEVEL_NOT_FOLLOWED,
+                "a sound device's level could not be followed",
+            ),
+            Self::Test => (
+                &SYSTEM_SETTINGS_SPEAKER_TEST_NOT_PLAYED,
+                "the speaker test's sound could not be played",
+            ),
         };
-        journal::failed(Priority::Notice, what, error);
+        atomos_journal::say(
+            Priority::Notice,
+            message,
+            format_args!("{what}: {}", atomos_error::said(error)),
+        );
     }
 
     /// What the page says of it: a meter's after the toasts before it, the
@@ -417,10 +430,13 @@ impl Streams {
         if let Some(channel) = self.draining.remove(&tag) {
             self.abandoned.insert(tag, Abandoned::Drain);
             self.close(writer, Direction::Output, channel);
-            journal::failed(
+            atomos_journal::say(
                 Priority::Notice,
-                "the speaker test's sound was not said to have played",
-                &silent,
+                &SYSTEM_SETTINGS_SPEAKER_TEST_NOT_PLAYED,
+                format_args!(
+                    "the speaker test's sound was not said to have played: {}",
+                    atomos_error::said(&silent)
+                ),
             );
         }
         None
@@ -442,7 +458,11 @@ impl Streams {
                     Some(meter) => {
                         meter.tag = None;
                         meter.channel = Some(opened.channel);
-                        journal::say(Priority::Info, level_lines(direction).0);
+                        atomos_journal::say(
+                            Priority::Info,
+                            &SYSTEM_SETTINGS_LEVEL_FOLLOWED,
+                            level_lines(direction).0,
+                        );
                     }
                     // A meter of a device no longer shown.
                     None => self.close(writer, Direction::Input, opened.channel),
@@ -470,7 +490,11 @@ impl Streams {
                 Some(Abandoned::Drain) => {}
                 None => {
                     if let Some(channel) = self.draining.remove(&tag) {
-                        journal::say(Priority::Info, "the speaker test's sound played");
+                        atomos_journal::say(
+                            Priority::Info,
+                            &SYSTEM_SETTINGS_SPEAKER_TEST_PLAYED,
+                            "the speaker test's sound played",
+                        );
                         self.close(writer, Direction::Output, channel);
                     } else if !self.closing.remove(&tag) {
                         return Answer::Others;
@@ -509,7 +533,11 @@ impl Streams {
             .iter_mut()
             .find(|(_, meter)| meter.channel == Some(channel))?;
         if peak > 0.0 && !std::mem::replace(&mut meter.heard, true) {
-            journal::say(Priority::Info, level_lines(*direction).1);
+            atomos_journal::say(
+                Priority::Info,
+                &SYSTEM_SETTINGS_LEVEL_FOLLOWED,
+                level_lines(*direction).1,
+            );
         }
         Some(*direction)
     }

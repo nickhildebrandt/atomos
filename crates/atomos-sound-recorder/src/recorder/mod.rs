@@ -36,6 +36,9 @@ mod imp;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use atomos_journal::message::sound_recorder::{
+    SOUND_RECORDER_RECORDING_WARNED, SOUND_RECORDER_STREAM_NOT_ENDED,
+};
 use atomos_sound_recorder_model::naming;
 use atomos_sound_recorder_model::peaks::amplitude;
 use atomos_sound_recorder_model::profile::{Channels, Profile, Quality, Value};
@@ -430,8 +433,9 @@ impl Recorder {
                         if let Some(capture) = recorder.imp().capture.borrow_mut().as_mut() {
                             capture.deadline = None;
                         }
-                        atomos_desktop_kit::journal::say(
+                        atomos_journal::say(
                             atomos_journal::Priority::Warning,
+                            &SOUND_RECORDER_STREAM_NOT_ENDED,
                             "the recording's stream did not end within its bound",
                         );
                         recorder.ended(None);
@@ -469,10 +473,13 @@ impl Recorder {
                 debug: failure.debug().map(|debug| debug.to_string()),
                 source: failure.error(),
             })),
-            MessageView::Warning(warning) => atomos_desktop_kit::journal::failed(
+            MessageView::Warning(warning) => atomos_journal::say(
                 atomos_journal::Priority::Warning,
-                "the recording's pipeline warns",
-                &warning.error(),
+                &SOUND_RECORDER_RECORDING_WARNED,
+                format_args!(
+                    "the recording's pipeline warns: {}",
+                    atomos_error::said(&warning.error())
+                ),
             ),
             _ => {}
         }

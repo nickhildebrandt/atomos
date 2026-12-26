@@ -27,6 +27,8 @@ use atomos_desktop_testkit::activation::App;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::session::{Ending, Services};
 use atomos_desktop_testkit::wait::waited;
+use atomos_journal::message::shell::SHELL_BUS_NOT_REACHED;
+use atomos_journal::{Priority, Recording};
 use atomos_shell::application;
 use atomos_shell::panel::Panel;
 use atomos_shell::quick_menu_toggle::QuickMenuToggle;
@@ -2146,7 +2148,18 @@ fn without_its_buses_the_menu_shows_nothing_of_theirs() {
             "no bus in the test",
         ))
     };
-    application::quick_settings_on(&alone, refused());
+    let mut journal = Recording::default();
+    application::quick_settings_on(&alone, refused(), &mut journal);
+    // The session bus not reached said, with why.
+    assert_eq!(journal.said(), ["shell-bus-not-reached"]);
+    let unreached = journal.of(&SHELL_BUS_NOT_REACHED);
+    assert_eq!(unreached[0].priority, Priority::Warning);
+    assert!(
+        unreached[0].text.contains("session bus")
+            && unreached[0].text.contains("no bus in the test"),
+        "{}",
+        unreached[0].text
+    );
     let model = alone.quick_settings();
     assert!(model.session().is_none());
     let (window, menu) = quick_settings_window(&model, &alone);
@@ -2187,7 +2200,9 @@ fn without_its_buses_the_menu_shows_nothing_of_theirs() {
         .leave()
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     let (state, _) = state();
-    application::quick_settings_on(&state, Ok(bus()));
+    let mut journal = Recording::default();
+    application::quick_settings_on(&state, Ok(bus()), &mut journal);
+    assert_eq!(journal.said(), Vec::<&str>::new());
     let model = state.quick_settings();
     assert!(model.session().is_some());
     model.act(atomos_shell_model::quick_settings::Action::Suspend);

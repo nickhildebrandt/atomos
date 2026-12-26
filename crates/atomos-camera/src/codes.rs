@@ -27,8 +27,9 @@
 use std::collections::HashSet;
 use std::mem::Discriminant;
 
-use atomos_desktop_kit::journal;
 use atomos_journal::Priority;
+use atomos_journal::message::Message;
+use atomos_journal::message::camera::{CAMERA_CODE_NOT_READ, CAMERA_FRAME_NOT_READ_FOR_CODES};
 use atomos_qr::{CharacterSet, Payload};
 use glib::Unichar as _;
 
@@ -93,6 +94,18 @@ impl Unread {
         }
     }
 
+    /// The journal's message it is said as: the Camera's own frames not
+    /// read, or a code not read.
+    #[must_use]
+    pub const fn message(&self) -> &'static Message {
+        match self {
+            Self::Uncapped(_) | Self::Unmapped(_) | Self::Refused(_) => {
+                &CAMERA_FRAME_NOT_READ_FOR_CODES
+            }
+            Self::Code(_) | Self::Unconverted { .. } => &CAMERA_CODE_NOT_READ,
+        }
+    }
+
     /// Its line in the journal: its priority, and it said whole, every
     /// cause under it (§5d rule 39), the values it carries among them.
     #[must_use]
@@ -132,15 +145,15 @@ pub struct Reasons {
 }
 
 impl Reasons {
-    /// Says `unread` in the journal, its [`Unread::line`], where its reason
-    /// was not said since the stream started: the line said, none for a
-    /// reason said already.
+    /// Says `unread` in the journal, its [`Unread::line`] as its
+    /// [`Unread::message`], where its reason was not said since the stream
+    /// started: the line said, none for a reason said already.
     pub fn say(&mut self, unread: &Unread) -> Option<(Priority, String)> {
         if !self.said.insert(unread.reason()) {
             return None;
         }
         let (priority, text) = unread.line();
-        journal::say(priority, &text);
+        atomos_journal::say(priority, unread.message(), &text);
         Some((priority, text))
     }
 }
@@ -213,6 +226,7 @@ fn hidden(character: char) -> bool {
 #[cfg(test)]
 pub(crate) mod tests {
     use atomos_journal::Priority;
+    use atomos_journal::message::camera::{CAMERA_CODE_NOT_READ, CAMERA_FRAME_NOT_READ_FOR_CODES};
     use atomos_qr::{CharacterSet, Code, ErrorCorrectionLevel, Grey, Part, Segment, Symbol};
 
     use super::{Reasons, Unread, text, visible};
@@ -360,6 +374,7 @@ pub(crate) mod tests {
             atomos_error::said(&utf8)
         );
         assert_eq!(utf8.priority(), Priority::Info);
+        assert_eq!(utf8.message(), &CAMERA_CODE_NOT_READ);
         let ascii = unconverted(&[Segment::eci(CharacterSet::Ascii), Segment::bytes(&[0xe9])]);
         let japanese = unconverted(&[
             Segment::eci(CharacterSet::ShiftJis),
@@ -650,13 +665,15 @@ pub(crate) mod tests {
     ///
     /// The journal's line of each class of reason -- a code not read, a
     /// frame refused, one without caps, one not mapped -- is the reason
-    /// whole, every cause under it, at the priority of its class: a
-    /// warning where the Camera's own frames cannot be read, information
-    /// where a code is not read.
+    /// whole, every cause under it, at the priority of its class and as
+    /// its message: a warning, `camera-frame-not-read-for-codes`, where the
+    /// Camera's own frames cannot be read, information,
+    /// `camera-code-not-read`, where a code is not read.
     #[test]
     fn a_reason_is_said_whole_at_its_priority() {
         let said = |unread: &Unread| Reasons::default().say(unread);
         let code = Unread::Code(atomos_qr::Error::Uncorrectable);
+        assert_eq!(code.message(), &CAMERA_CODE_NOT_READ);
         assert_eq!(
             said(&code),
             Some((
@@ -668,6 +685,7 @@ pub(crate) mod tests {
             stride: 3,
             width: 4,
         });
+        assert_eq!(refused.message(), &CAMERA_FRAME_NOT_READ_FOR_CODES);
         assert_eq!(
             said(&refused),
             Some((
@@ -681,6 +699,7 @@ pub(crate) mod tests {
             module_path!(),
             line!(),
         ));
+        assert_eq!(without_caps.message(), &CAMERA_FRAME_NOT_READ_FOR_CODES);
         assert_eq!(
             said(&without_caps),
             Some((
@@ -695,6 +714,7 @@ pub(crate) mod tests {
             module_path!(),
             line!(),
         ));
+        assert_eq!(too_small.message(), &CAMERA_FRAME_NOT_READ_FOR_CODES);
         assert_eq!(
             said(&too_small),
             Some((

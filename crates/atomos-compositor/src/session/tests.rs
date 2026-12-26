@@ -7,8 +7,10 @@ use std::path::Path;
 
 use atomos_display_scale::Scale;
 use atomos_journal::Priority;
+use atomos_journal::message::compositor::{BOUND, CLIENT_PID, COMPOSITOR_OUTPUT_NOT_TOLD};
+use atomos_wayland::clients::Dropped;
 
-use super::{Drawing, Drawn, Drew, FrameRecord, Head, Output, Target, laid_out};
+use super::{Drawing, Drawn, Drew, FrameRecord, Head, Output, Target, disconnection, laid_out};
 use crate::frame_record::Clocks;
 use crate::frame_record::{Carried, Renderer};
 
@@ -123,13 +125,45 @@ fn a_head_whose_text_holds_a_nul_is_drawn_told_of_to_no_client_and_said() {
         outputs.iter().map(Output::name).collect::<Vec<_>>(),
         ["LEFT-1"]
     );
+    assert_eq!(untold.len(), 1, "{untold:?}");
+    let (priority, message, line) = &untold[0];
     assert_eq!(
-        untold,
-        [(
-            Priority::Warning,
-            "the head \"RIGHT-1\" is drawn and told of to no client: the text holds a NUL \
-             at byte 2, which no Wayland string can carry"
-                .to_owned()
-        )]
+        (*priority, message.name),
+        (Priority::Warning, COMPOSITOR_OUTPUT_NOT_TOLD.name)
+    );
+    // The head, and why.
+    assert_eq!(
+        line,
+        "the head \"RIGHT-1\" is drawn and told of to no client: the text holds a NUL \
+         at byte 2, which no Wayland string can carry"
+    );
+}
+
+/// Requirement: a disconnected client's entry names its bound as a
+/// field, and its process where the kernel said it, and no process
+/// where it did not (decision 0256 §2). Technique: the two cases of a
+/// process. Oracle: the fields written out.
+#[test]
+fn a_disconnection_names_its_process_only_where_the_kernel_said_it() {
+    let dropped = Dropped::Objects {
+        pid: None,
+        objects: 65_537,
+    };
+    let names = |fields: Vec<(atomos_journal::entry::FieldName, &str)>| {
+        fields
+            .into_iter()
+            .map(|(name, value)| (name.word().to_owned(), value.to_owned()))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        names(disconnection(&dropped, None)),
+        [(BOUND.word().to_owned(), "objects".to_owned())]
+    );
+    assert_eq!(
+        names(disconnection(&dropped, Some("7"))),
+        [
+            (BOUND.word().to_owned(), "objects".to_owned()),
+            (CLIENT_PID.word().to_owned(), "7".to_owned())
+        ]
     );
 }

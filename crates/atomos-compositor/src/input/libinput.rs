@@ -37,7 +37,8 @@ use std::collections::HashMap;
 use std::os::fd::{AsFd, AsRawFd, BorrowedFd, OwnedFd, RawFd};
 use std::path::Path;
 
-use atomos_journal::Priority;
+use atomos_journal::message::compositor::COMPOSITOR_INPUT_DEVICE_REFUSED;
+use atomos_journal::{Priority, Said};
 use atomos_wayland::seat::{AxisFrame, AxisValue, Gesture, GestureUpdate};
 use atomos_wayland_protocols::wayland::server::wl_pointer::AxisSource;
 use input::event::gesture::{
@@ -182,14 +183,18 @@ pub const fn ended(time_us: i64, cancelled: bool) -> Event {
     Event::GestureEnd { time_us, cancelled }
 }
 
-/// The line said of the device at `path`, which logind did not open for
+/// The entry said of the device at `path`, which logind did not open for
 /// the session: libinput goes on without it.
 #[must_use]
-pub fn refused(path: &Path, error: &logind::Error) -> String {
-    format!(
-        "the input device {} is not the session's: {}",
-        path.display(),
-        atomos_error::said(error)
+pub fn refused(path: &Path, error: &logind::Error) -> Said {
+    (
+        Priority::Warning,
+        &COMPOSITOR_INPUT_DEVICE_REFUSED,
+        format!(
+            "the input device {} is not the session's: {}",
+            path.display(),
+            atomos_error::said(error)
+        ),
     )
 }
 
@@ -206,7 +211,7 @@ pub fn lights(leds: Leds) -> Led {
 /// The devices of the seat, read through libinput.
 pub struct Context {
     libinput: Libinput,
-    said: Vec<(Priority, String)>,
+    said: Vec<Said>,
     keyboards: Vec<input::Device>,
     leds: Leds,
 }
@@ -293,11 +298,7 @@ impl AsFd for Context {
 }
 
 impl Source for Context {
-    fn read(
-        &mut self,
-        events: &mut Vec<Event>,
-        said: &mut Vec<(Priority, String)>,
-    ) -> Result<(), Error> {
+    fn read(&mut self, events: &mut Vec<Event>, said: &mut Vec<Said>) -> Result<(), Error> {
         let dispatched = self.libinput.dispatch().map_err(Error::Read);
         while let Some(event) = self.libinput.next() {
             match event {
@@ -473,6 +474,8 @@ fn set(device: &mut input::Device) {
 mod tests {
     use std::path::Path;
 
+    use atomos_journal::Priority;
+    use atomos_journal::message::compositor::COMPOSITOR_INPUT_DEVICE_REFUSED;
     use input::Led;
 
     use super::{
@@ -485,8 +488,14 @@ mod tests {
         let error = logind::Error::NotADevice {
             path: String::from("/dev/input/event7"),
         };
+        let (priority, message, line) = refused(Path::new("/dev/input/event7"), &error);
         assert_eq!(
-            refused(Path::new("/dev/input/event7"), &error),
+            (priority, message.name),
+            (Priority::Warning, COMPOSITOR_INPUT_DEVICE_REFUSED.name)
+        );
+        // The device, and why, with every cause.
+        assert_eq!(
+            line,
             "the input device /dev/input/event7 is not the session's: \
              /dev/input/event7 is no character device"
         );

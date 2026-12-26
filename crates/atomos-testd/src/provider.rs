@@ -387,7 +387,7 @@ fn conversing(
             });
         },
         pause,
-        crate::say,
+        |priority, _, line| crate::say(priority, line),
     );
 }
 

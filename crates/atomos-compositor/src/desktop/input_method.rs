@@ -41,6 +41,7 @@
 //!   it is told every key it took went up.
 
 use atomos_journal::Priority;
+use atomos_journal::message::compositor::COMPOSITOR_VIRTUAL_KEYMAP_REFUSED;
 use atomos_wayland::access;
 use atomos_wayland::input_method::InputMethodHandler;
 use atomos_wayland::seat::Modifiers;
@@ -236,6 +237,7 @@ impl VirtualKeyboardHandler for Desktop {
     fn keymap_refused(&mut self) {
         self.said.push((
             Priority::Warning,
+            &COMPOSITOR_VIRTUAL_KEYMAP_REFUSED,
             "a virtual keyboard named a keymap that is not the seat's, and types nothing"
                 .to_owned(),
         ));

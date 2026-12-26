@@ -127,7 +127,7 @@ fn made(flags: gio::ApplicationFlags, session: &Session) -> adw::Application {
     program::ends_idle_as_a_service(&application, search_provider::IDLE);
     application.connect_startup(|_| {
         sourceview5::init();
-        crate::resources::loaded(crate::resources::register());
+        crate::resources::loaded(crate::resources::register(), &mut atomos_journal::Process);
         // GTK's own startup, before this, ends the program where there is
         // no display: there is always the one.
         for display in gtk::gdk::DisplayManager::get().list_displays() {

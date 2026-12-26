@@ -18,6 +18,7 @@
 //! where it comes back.
 
 use atomos_journal::Priority;
+use atomos_journal::message::compositor::COMPOSITOR_BAR_LATE;
 use wayland_server::backend::ObjectId;
 
 use super::Desktop;
@@ -65,6 +66,7 @@ impl Desktop {
         }
         self.said.push((
             Priority::Warning,
+            &COMPOSITOR_BAR_LATE,
             format!(
                 "no top bar was shown within {} ms: the windows are placed without its room",
                 BAR_AWAITED_US / 1000
