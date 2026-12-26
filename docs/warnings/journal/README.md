@@ -927,6 +927,9 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`time-request-sent`](#time-request-sent) | `atomos-time` | A time server was asked the time |
 | [`time-answer-measured`](#time-answer-measured) | `atomos-time` | A time server's answer was measured |
 | [`time-answer-unmeasured`](#time-answer-unmeasured) | `atomos-time` | What came from a time server measured nothing |
+| [`time-answer-recorded`](#time-answer-recorded) | `atomos-time` | A time server's answer was recorded as measured |
+| [`clock-frequency-found`](#clock-frequency-found) | `atomos-time` | The clock's frequency correction was found at the start |
+| [`clock-frequency-made`](#clock-frequency-made) | `atomos-time` | A frequency correction of the clock was made |
 | [`time-interface-unserved`](#time-interface-unserved) | `atomos-time` | The time service's interface could not be served |
 | [`time-memory-unwritten`](#time-memory-unwritten) | `atomos-time` | The time service could not keep what it remembers of the boot |
 | [`time-interface-connection-ended`](#time-interface-connection-ended) | `atomos-time` | A connection to the time service's interface was ended |
@@ -12165,6 +12168,42 @@ A datagram came from the server the entry names, or reading the server's socket 
 ### What to do
 
 Nothing, where the server's next answers are measured. One that is never measured keeps no time or is not the server its keys were agreed with.
+
+## time-answer-recorded
+
+**A time server's answer was recorded as measured.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=acdf772260d542e5ba7c1b19fb7550a0`
+
+### What it says
+
+The time service measured the clock by the answer of the server the entry names: its offset and its round trip in nanoseconds, and the moment it was taken, as the answer gave them before any filter weighed them. Said at the debug level, so that the filter can be replayed on a run's answers as they came, and a clock kept apart from its servers told from a filter that weighed them wrongly (roadmap M5.239).
+
+### What to do
+
+Nothing: a diagnostic.
+
+## clock-frequency-found
+
+**The clock's frequency correction was found at the start.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=112baf3ade194465833d9b124910cd00`
+
+### What it says
+
+The time service's synchronising process read the kernel's frequency correction as it started, the one its filter starts from. Said at the debug level, the first of a run's entries a replay of the filter reads (roadmap M5.239).
+
+### What to do
+
+Nothing: a diagnostic.
+
+## clock-frequency-made
+
+**A frequency correction of the clock was made.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=b81fa7b0d86b46efaf3cdee22adaba5e`
+
+### What it says
+
+The steerer made the kernel's frequency correction the entry says, as the synchronising process's filter asked for it. Said at the debug level, each in the order it was made, so that a replay of the filter on the run's answers is held to the corrections the run made (roadmap M5.239).
+
+### What to do
+
+Nothing: a diagnostic.
 
 ## time-interface-unserved
 

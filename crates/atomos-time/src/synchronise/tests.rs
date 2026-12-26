@@ -14,10 +14,10 @@ use atomos_cryptography::nts::{Algorithm, Key};
 use atomos_cryptography::tls::{NtsClient, Server as TlsServer, Uninterrupted, Validity, Window};
 use atomos_journal::message::Message;
 use atomos_journal::message::time::{
-    NTS_KEYS_AGREED, NTS_KEYS_AGREED_AGAIN, NTS_KEYS_NOT_AGREED, SERVER_CERTIFICATE_LAPSED,
-    SERVER_CERTIFICATE_PROVISIONAL, SERVER_SILENT, TIME_ANSWER_MEASURED, TIME_ANSWER_NOT_TAKEN,
-    TIME_ANSWER_UNMEASURED, TIME_REQUEST_FAILED, TIME_REQUEST_SENT, TIME_ROUTES_UNHEARD,
-    TIME_SERVER_LOOP, TIME_SERVER_REFUSED_CLIENT, TIME_SERVERS_ASKED_AGAIN,
+    CLOCK_FREQUENCY_FOUND, NTS_KEYS_AGREED, NTS_KEYS_AGREED_AGAIN, NTS_KEYS_NOT_AGREED,
+    SERVER_CERTIFICATE_LAPSED, SERVER_CERTIFICATE_PROVISIONAL, SERVER_SILENT, TIME_ANSWER_MEASURED,
+    TIME_ANSWER_NOT_TAKEN, TIME_ANSWER_UNMEASURED, TIME_REQUEST_FAILED, TIME_REQUEST_SENT,
+    TIME_ROUTES_UNHEARD, TIME_SERVER_LOOP, TIME_SERVER_REFUSED_CLIENT, TIME_SERVERS_ASKED_AGAIN,
     TIME_SERVICE_NOT_STARTED, TIME_SYNCHRONISATION_STARTED,
 };
 use atomos_journal::{Priority, Recording};
@@ -1647,6 +1647,20 @@ fn the_program_reads_its_configuration_and_then_keeps_the_clock() {
         synchronise(&context, handed(&context), &mut hypervisor, &mut journal),
         ExitCode::SUCCESS
     );
+    // The frequency it starts from, the kernel's, said first, for a
+    // replay of the filter (M5.239).
+    let [found, ..] = &journal.entries[..] else {
+        panic!("nothing said: {journal:?}");
+    };
+    assert!(
+        found
+            .message
+            .is_some_and(|said| said.id == CLOCK_FREQUENCY_FOUND.id)
+            && found.priority == Priority::Debug
+            && found.text.starts_with("a frequency correction of ")
+            && found.text.ends_with(" ppm found at the start"),
+        "{journal:?}"
+    );
     // Neither the release nor the status could be asked -- nor the
     // floor, where the clock is not set -- and then the keeping begins.
     // The test machine's kernel may mark its clock set: found so, or
@@ -1654,7 +1668,7 @@ fn the_program_reads_its_configuration_and_then_keeps_the_clock() {
     let found_set = said(&journal).contains(&"clock-found-set");
     let told: Vec<&str> = said(&journal)
         .into_iter()
-        .filter(|name| *name != "clock-found-set")
+        .filter(|name| !["clock-found-set", "clock-frequency-found"].contains(name))
         .collect();
     let floor_asked = usize::from(!found_set);
     assert_eq!(
