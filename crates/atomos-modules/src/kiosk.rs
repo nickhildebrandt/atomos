@@ -673,7 +673,12 @@ fn program(shown: &Shown<'_>, name: &str) -> Service {
         // but its own, and has no number to signal the compositor by. The
         // first of its namespace is given no SIGTERM it has no handler for,
         // so a program that has none is killed five seconds into its stop,
-        // which stands between the screen and the next program.
+        // which stands between the screen and the next program; one that
+        // has one ends in order within them. Debian's 257 may take such a
+        // unit's first process for none of its children and then waits only
+        // for a unit with other processes beside it, which it signals too:
+        // Chromium, whose own processes are, is waited for; a program alone
+        // in its unit is killed at once (roadmap M24.79).
         manifest.pids = Pids::Own;
         manifest.stopped = Stopped::WithinSeconds;
         environment.extend([

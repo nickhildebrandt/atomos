@@ -5,10 +5,10 @@
 //! is there, empty and the right size, and what `zpool create` is to be
 //! given -- or why it is not to be created.
 //!
-//! `atomos-pools <pool> <disks> <survives> <internal|external>` is
-//! what the pool's
-//! creating unit runs before it creates anything: it reads the disks it is
-//! shown and decides, and creates nothing itself. A partition is a member of
+//! `atomos-pools create <pool> <disks> <survives>
+//! <internal|external>` is what the pool's creating unit runs at every
+//! start: this crate decides ([`creation`]), and the program creates
+//! through ZFS's libraries. A partition is a member of
 //! the pool `data` only where the build or the installer marked it so -- the
 //! GPT type [`MEMBER_TYPE`], atomos's own, and the name `data:<n>`, its
 //! number among the pool's [`member`]s -- and listed it, by its partition
@@ -26,19 +26,20 @@
 //! the partition never read, whatever the list says of it; one that does
 //! takes it and says so at the journal's notice level. One marked
 //! and not listed is named at its warning level and never read. A member is
-//! taken only where it is empty. What it says on its standard output is one
-//! line:
+//! taken only where it is empty. What becomes of the pool is one of three
+//! ([`Creation`]):
 //!
-//! - `recorded <guid> <device>...`: the machine created the pool already,
-//!   and keeps its GUID ([`record`]): the import takes that pool from the
-//!   members' devices said and no other, each a listed member every look of
-//!   the creation's takes, once no other partition carries the pool's
-//!   labels of that GUID;
-//! - `made <guid>`: no GUID is kept, and a member carries the pool, of its
-//!   name and last had by this machine's host ID -- created here, the GUID
-//!   not kept before the start ended -- whose GUID is kept now;
-//! - `create <vdevs>`: every member is there and empty, and the pool is
-//!   created on them, laid out as [`laid_out`] lays it out.
+//! - recorded: the machine created the pool already, and keeps its GUID
+//!   ([`record`]): nothing is done, and the import takes that pool from the
+//!   members' devices and no other, each a listed member every look of the
+//!   creation's takes, once no other partition carries the pool's labels of
+//!   that GUID;
+//! - made: no GUID is kept, and a member carries the pool, of its name and
+//!   last had by this machine's host ID -- created here, the GUID not kept
+//!   before the start ended -- whose GUID is kept now;
+//! - create: every member is there and empty, and the pool is created on
+//!   them, laid out as [`layout`] lays it out, and its GUID kept
+//!   ([`kept`]) before it is imported.
 //!
 //! Anything else is said at the journal's error level and fails the unit:
 //! a member missing once [`PATIENCE`] has passed -- a pool is never created
@@ -48,13 +49,55 @@
 //! rest, a machine without a host ID, or one whose ESP is not there to keep
 //! the GUID on.
 //!
-//! Once the pool is created, its unit gives the GUID `zpool` drew for it,
-//! `atomos-pools <pool> <disks> <survives> <internal|external>
-//! <guid>`, which is kept before the pool is imported; and its import asks
-//! `atomos-pools <pool> <internal|external>` for the GUID kept and the
-//! members' devices, which it imports by and from, and by and from nothing
-//! else -- a pool there of that name with another GUID is never imported,
-//! and one whose GUID is kept is never created again.
+//! `atomos-pools recorded <pool> <internal|external>` says the GUID kept
+//! and the members' devices ([`importable`]), as a claim of the pool's asks
+//! it -- a verb of its own, as an act's, so that no pool's name, `internal`
+//! or `external` among them, reads as another question.
+//!
+//! The pool's units ask the program for an act ([`acts`]) -- its creation,
+//! its import, by the GUID kept and from the members' devices
+//! ([`importable`]) and from nothing else, the room its datasets keep, its
+//! keys, its scrub, its trim, the check of its health and of its room --
+//! which it does through ZFS's own libraries (`atomos-zfs`), never a shell
+//! and never `zpool` or `zfs`. Those calls are the program's own crate,
+//! `atomos-pools`: this library decides, and links no ZFS, so that the
+//! build and the installer, which link it for its names and its list, link
+//! none either -- nor need the sysroot ZFS's libraries are linked from,
+//! which the build lays.
+//!
+//! The pool a creating unit asks for, `create data 2 1 internal`, and what
+//! becomes of it as its members are seen: waited for while one is missing,
+//! then created as the one mirror of both:
+//!
+//! ```
+//! use atomos_pools_model::{Content, Pool, Seen, Verdict, verdict};
+//! use atomos_zfs_model::vdev::{Top, Tree};
+//!
+//! let arguments = ["data", "2", "1", "internal"].map(str::to_owned);
+//! let pool = Pool::of(&arguments)?;
+//! assert_eq!((pool.disks, pool.survives, pool.external), (2, 1, false));
+//! let empty = |number: u32, device: &str| Seen {
+//!     number,
+//!     device: device.to_owned(),
+//!     bytes: 1 << 30,
+//!     content: Content::Empty,
+//! };
+//! let hostid = 0x2a5f_0c11;
+//! assert_eq!(
+//!     verdict(&pool, hostid, &[empty(1, "vda4")]),
+//!     Verdict::Waiting(vec![2])
+//! );
+//! assert_eq!(
+//!     verdict(&pool, hostid, &[empty(1, "vda4"), empty(2, "vdb1")]),
+//!     Verdict::Create(Tree {
+//!         top: vec![Top::Mirror(vec![
+//!             "/dev/vda4".to_owned(),
+//!             "/dev/vdb1".to_owned(),
+//!         ])],
+//!     })
+//! );
+//! # Ok::<(), atomos_pools_model::Unasked>(())
+//! ```
 //!
 //! ## Why it is a crate of its own
 //!
@@ -64,7 +107,8 @@
 //! never OpenSSL. So the check is a program of its own, on the target side
 //! (§5), linked against Debian's OpenSSL as the keyring is, and reading a
 //! table's entries with `atomos-init`'s own reader. It runs no other program
-//! (§3): what libblkid would say of a member, it says itself ([`signatures`]).
+//! (§3): what libblkid would say of a member, it says itself ([`signatures`]);
+//! what `zpool` and `zfs` would do, it asks ZFS's libraries.
 //!
 //! ## A creation a crash cut short
 //!
@@ -90,12 +134,17 @@
 //! file system, encrypted volume, RAID member, swap area or partition table
 //! of a format it knows is on the member, by its magic where libblkid looks
 //! for it. Either finding anything else makes the member
-//! [`Content::Other`], never cleared and never taken.
+//! [`Content::Other`], never cleared and never taken. The clearing is cut
+//! short safely too: a marker of atomos's own first, then noughts, then the
+//! marker gone, each step flushed, so that whatever a lost power leaves is
+//! read as a creation cut short again ([`cleared`]).
 
 #![forbid(unsafe_code)]
 
+pub mod acts;
 pub mod arc;
 pub mod configuration;
+mod creating;
 mod labels;
 pub mod members;
 pub mod record;
@@ -103,15 +152,19 @@ pub mod signatures;
 mod tables;
 
 use std::collections::BTreeSet;
-use std::io::{Seek as _, SeekFrom, Write as _};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use atomos_hardware::redundancy::{self, Layout};
+use atomos_zfs_model::vdev::Tree;
 
 use configuration::Identity;
 use tables::{Shown, shown};
 
+pub use creating::{
+    AskedAgain, Creation, LEAST_ASHIFT, Uncommitted, Waiting, ashift, committed, creation, kept,
+    layout, uncommitted, unmarked, waits_for,
+};
 pub use labels::{Content, LABEL, content, label_places};
 pub use tables::{Entry, entry};
 
@@ -194,30 +247,34 @@ fn carried(word: &str) -> Option<bool> {
     }
 }
 
-/// The arguments a unit gives, not as [`Asked::of`] takes them.
+/// The arguments a unit gives, not as the program takes them.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error(
-    "asked {0:?}; the ARC's most is written by `arc`, and the pool is asked about as `<name> \
-     <disks> <survives> <internal|external>`, that and the GUID it was created with, or \
-     `<name> <internal|external>`, the name at most 32 characters, between 1 and 64 disks and \
-     surviving from none to one less than its disks, three at most"
+    "asked {0:?}; the ARC's most is written by `arc`, and an act is asked for, as the crate's \
+     page names each -- the pool created at the first start as `create <name> <disks> \
+     <survives> <internal|external>`, the name at most 32 characters, between 1 and 64 disks \
+     and surviving from none to one less than its disks, three at most -- or the GUID kept, \
+     as `recorded <name> <internal|external>`"
 )]
 pub struct Unasked(pub Vec<String>);
 
-/// What a unit asks.
+/// What a claim of the pool's asks: the GUID kept for the pool of this
+/// name, and the members its import may take, whether its members may be
+/// on disks anybody can take out ([`importable`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Asked {
-    /// The creating unit's question: what is to become of the pool.
-    Decide(Pool),
-    /// The creating unit's, once it created the pool: its GUID, to keep.
-    Created(Pool, u64),
-    /// The import's: the GUID kept for the pool of this name, and whether
-    /// its members may be on disks anybody can take out.
-    Recorded(String, bool),
-    /// The ARC's unit's, before any pool is created or imported: its most
-    /// written ([`arc`]).
-    Arc,
+pub struct Asked {
+    /// The pool's name.
+    pub pool: String,
+    /// Whether its members may be on disks anybody can take out.
+    pub external: bool,
 }
+
+/// The verb of the question a claim asks: the GUID kept and the members'
+/// devices ([`Asked`]).
+pub const RECORDED: &str = "recorded";
+
+/// The word of the ARC's unit: the most the ARC holds written ([`arc`]).
+pub const ARC: &str = "arc";
 
 /// Whether `name` is a pool's that a member's name can hold.
 fn named(name: &str) -> bool {
@@ -225,26 +282,21 @@ fn named(name: &str) -> bool {
 }
 
 impl Asked {
-    /// What `arguments` -- the program's, after its name -- ask.
+    /// What `arguments` -- the program's, after its name -- ask, where they
+    /// ask the claim's question.
     ///
     /// # Errors
     ///
-    /// [`Unasked`] for arguments that ask nothing of these.
+    /// [`Unasked`] for arguments that ask nothing of it.
     pub fn of(arguments: &[String]) -> Result<Self, Unasked> {
         match arguments {
-            [word] if word == "arc" => Ok(Self::Arc),
-            [name, on] if named(name) => carried(on)
-                .map(|external| Self::Recorded(name.clone(), external))
+            [verb, name, on] if verb == RECORDED && named(name) => carried(on)
+                .map(|external| Self {
+                    pool: name.clone(),
+                    external,
+                })
                 .ok_or_else(|| Unasked(arguments.to_vec())),
-            [asked @ .., guid] if arguments.len() == 5 => {
-                let pool = Pool::of(asked).map_err(|_| Unasked(arguments.to_vec()))?;
-                guid.parse::<u64>()
-                    .ok()
-                    .filter(|number| *number != 0 && number.to_string() == *guid)
-                    .map(|guid| Self::Created(pool, guid))
-                    .ok_or_else(|| Unasked(arguments.to_vec()))
-            }
-            _ => Pool::of(arguments).map(Self::Decide),
+            _ => Err(Unasked(arguments.to_vec())),
         }
     }
 }
@@ -375,8 +427,8 @@ pub enum Verdict {
     /// A member carries the pool already, of its name and this machine's
     /// host ID: the import's to take, by this GUID.
     Made(u64),
-    /// Every member is there and empty: created with these arguments.
-    Create(Vec<String>),
+    /// Every member is there and empty: created, laid out as this.
+    Create(Tree),
     /// Not every member is there yet.
     Waiting(Vec<u32>),
     /// Never to be created as it is, and why.
@@ -468,32 +520,19 @@ pub fn verdict(pool: &Pool, hostid: u32, seen: &[Seen]) -> Verdict {
     let (least, most) = members.iter().fold((u64::MAX, 0), |(least, most), one| {
         (least.min(one.bytes), most.max(one.bytes))
     });
-    let layout = Layout::of(pool.disks, pool.survives);
-    if layout.survives() > 0 && most - least > MEMBERS_APART {
+    let laid = Layout::of(pool.disks, pool.survives);
+    if laid.survives() > 0 && most - least > MEMBERS_APART {
         return Verdict::Refused(format!(
             "the members of the pool {name}, {}, are {least} to {most} bytes, and the disks of \
              a mirror or a RAIDZ are {MEMBERS_APART} bytes apart at most",
-            layout.said()
+            laid.said()
         ));
     }
     let devices: Vec<String> = members
         .iter()
         .map(|one| format!("/dev/{}", one.device))
         .collect();
-    Verdict::Create(laid_out(&devices, layout))
-}
-
-/// The members `devices`, in their order, as `zpool create` takes them
-/// for `layout`: each its own for a stripe, else after the word of their one
-/// top-level device -- `mirror`, or `raidz1` to `raidz3` -- so that the pool
-/// survives what it is asked to, every member in it and none left over.
-#[must_use]
-pub fn laid_out(devices: &[String], layout: Layout) -> Vec<String> {
-    layout
-        .word()
-        .into_iter()
-        .chain(devices.iter().cloned())
-        .collect()
+    Verdict::Create(layout(&devices, laid))
 }
 
 /// Where the machine shows its disks -- the kernel's block devices, and the
@@ -533,6 +572,18 @@ impl Machine {
             arc_parameter: PathBuf::from(arc::PARAMETER),
         }
     }
+}
+
+/// The host ID of `machine`, which ZFS's module reads from the same file:
+/// whose a pool found on its devices is, as the import asks it.
+///
+/// # Errors
+///
+/// [`Unanswered::NoHostId`].
+pub fn hostid(machine: &Machine) -> Result<u32, Unanswered> {
+    hostid_in(&machine.hostid).ok_or_else(|| Unanswered::NoHostId {
+        path: machine.hostid.clone(),
+    })
 }
 
 /// The host ID in the file at `path`, as `gethostid(3)` reads it: four
@@ -734,28 +785,21 @@ fn content_of(device: &Path, bytes: u64) -> Result<Content, Unread> {
 }
 
 /// The labels of each member in `seen` that a creation cut short left --
-/// [`Content::Unfinished`] -- cleared: the four places written with noughts,
-/// and the device flushed. Each such member is empty after.
+/// [`Content::Unfinished`] -- cleared, in the steps of
+/// `labels::clearing`, the device flushed after each, so that a power
+/// lost during it leaves what the next start clears again. Each such member
+/// is empty after.
 ///
 /// # Errors
 ///
 /// [`Unread`] for a device that could not be written.
 pub fn cleared(machine: &Machine, seen: &mut [Seen]) -> Result<(), Unread> {
-    let nothing = vec![0u8; usize::try_from(LABEL).unwrap_or(0)];
     for one in seen
         .iter_mut()
         .filter(|one| one.content == Content::Unfinished)
     {
-        let device = machine.dev.join(&one.device);
-        let mut file = std::fs::OpenOptions::new()
-            .write(true)
-            .open(&device)
-            .map_err(at(&device))?;
-        for place in label_places(one.bytes).unwrap_or_default() {
-            file.seek(SeekFrom::Start(place)).map_err(at(&device))?;
-            file.write_all(&nothing).map_err(at(&device))?;
-        }
-        file.sync_all().map_err(at(&device))?;
+        let places = label_places(one.bytes).unwrap_or_default();
+        labels::written(&machine.dev.join(&one.device), &labels::clearing(places))?;
         one.content = Content::Empty;
     }
     Ok(())
@@ -766,10 +810,13 @@ pub fn cleared(machine: &Machine, seen: &mut [Seen]) -> Result<(), Unread> {
 pub enum Decided {
     /// A member carries the pool already, this machine's, of this GUID.
     Made(u64),
-    /// Created with these arguments.
-    Create(Vec<String>),
+    /// Created, laid out as this.
+    Create(Tree),
     /// Not created, and why.
     Refused(String),
+    /// Not created yet: the unit was asked to stop while a member was
+    /// waited for, and nothing was written.
+    Stopped,
 }
 
 /// The list on the ESP names no member of a number the pool has.
@@ -809,8 +856,12 @@ pub fn listed_for(
 /// What is to become of `pool` on `machine`, of the host ID `hostid`, its
 /// members the partitions `listed` gives: looked at once a second until each
 /// is there, or one carries the pool, or `until` -- what a creation cut
-/// short left cleared before it is created. A member still missing then is a
-/// refusal: never created degraded; and so is a listed partition that is
+/// short left cleared, and every member marked, before it is created; a
+/// pool made, its members' markers taken away before its GUID is kept. A member still missing then is a
+/// refusal: never created degraded; and where `waiting`, handed the
+/// numbers of the members waited for once a round and never while anything
+/// is written ([`waits_for`] says them), says the unit is to stop, the wait
+/// ends with nothing written; and so is a listed partition that is
 /// not what the list says. What is passed over, and each member on a disk
 /// anybody can put in or take out, is put in `noticed`, once each.
 ///
@@ -820,7 +871,7 @@ pub fn listed_for(
 pub fn decided(
     machine: &Machine,
     (pool, hostid, listed): (&Pool, u32, &[members::Listed]),
-    until: Instant,
+    (until, waiting): (Instant, Waiting<'_>),
     noticed: &mut Noticed,
 ) -> Result<Decided, Unread> {
     loop {
@@ -836,6 +887,7 @@ pub fn decided(
         }
         let mut seen = found.members;
         match verdict(pool, hostid, &seen) {
+            Verdict::Waiting(missing) if waiting(&missing) => return Ok(Decided::Stopped),
             Verdict::Waiting(missing) if Instant::now() >= until => {
                 let numbers: Vec<String> = missing.iter().map(u32::to_string).collect();
                 return Ok(Decided::Refused(format!(
@@ -854,9 +906,13 @@ pub fn decided(
             Verdict::Waiting(_) => std::thread::sleep(AGAIN),
             Verdict::Create(layout) => {
                 cleared(machine, &mut seen)?;
+                labels::each(machine, &seen, labels::marking)?;
                 return Ok(Decided::Create(layout));
             }
-            Verdict::Made(guid) => return Ok(Decided::Made(guid)),
+            Verdict::Made(guid) => {
+                labels::each(machine, &seen, labels::unmarking)?;
+                return Ok(Decided::Made(guid));
+            }
             Verdict::Refused(why) => return Ok(Decided::Refused(why)),
         }
     }
@@ -922,7 +978,7 @@ pub enum Unanswered {
     /// The list names no member of a number the pool has.
     #[error(transparent)]
     Unlisted(#[from] Unlisted),
-    /// The import asked for a pool the machine never created.
+    /// The import was asked for a pool the machine never created.
     #[error(
         "the pool {pool} is not among the pools this machine created, in {}: none of that name \
          is imported",
@@ -939,65 +995,23 @@ pub enum Unanswered {
     Arc(#[from] arc::Unlimited),
 }
 
-/// What the program says, asked `arguments`: a line for its standard
-/// output where it decided -- `recorded`, `made` or `create`, as the
-/// crate's own page says -- and what it passed or took from a disk anybody
-/// can put in, put in `noticed`.
+/// What the program says, asked `arguments` -- the claim's question
+/// ([`Asked`]): `recorded <guid> <device>...`, the GUID kept and the
+/// members' devices ([`importable`]).
 ///
 /// # Errors
 ///
-/// [`Unanswered`], for the journal's error level: the arguments ask about no
-/// pool, the pool is not to be created as it is, its disks could not be
-/// read, its GUID could not be read or kept, the machine has no host ID, or
-/// the import asks for a pool the machine never created.
-pub fn answered(
-    arguments: &[String],
-    machine: &Machine,
-    until: Instant,
-    noticed: &mut Noticed,
-) -> Result<String, Unanswered> {
-    let pool = match Asked::of(arguments)? {
-        Asked::Recorded(pool, external) => {
-            let Some(guid) = record::recorded(&machine.record, &pool)? else {
-                return Err(Unanswered::Unknown {
-                    pool,
-                    path: machine.record.clone(),
-                });
-            };
-            return importable(machine, (&pool, external), guid)
-                .map(|devices| recorded(guid, &devices));
-        }
-        Asked::Created(pool, guid) => {
-            record::record(&machine.record, &pool.name, guid)?;
-            return Ok(format!("recorded {guid}"));
-        }
-        Asked::Decide(pool) => pool,
-        Asked::Arc => {
-            return arc::here(&machine.arc_share, &machine.arc_parameter)
-                .map(|arc| arc.to_string())
-                .map_err(Unanswered::from);
-        }
-    };
-    if let Some(guid) = record::recorded(&machine.record, &pool.name)? {
-        return importable(machine, (&pool.name, pool.external), guid)
-            .map(|devices| recorded(guid, &devices));
+/// [`Unanswered`], for the journal's error level: the arguments ask nothing
+/// of it, the ARC's most could not be written ([`arc`]), or [`importable`]'s.
+pub fn answered(arguments: &[String], machine: &Machine) -> Result<String, Unanswered> {
+    if arguments == [ARC] {
+        return arc::here(&machine.arc_share, &machine.arc_parameter)
+            .map(|arc| arc.to_string())
+            .map_err(Unanswered::from);
     }
-    let hostid = hostid_in(&machine.hostid).ok_or_else(|| Unanswered::NoHostId {
-        path: machine.hostid.clone(),
-    })?;
-    let listed = listed_for(&pool, &list(machine)?)?;
-    match decided(machine, (&pool, hostid, &listed), until, noticed) {
-        Ok(Decided::Made(guid)) => {
-            record::record(&machine.record, &pool.name, guid)?;
-            Ok(format!("made {guid}"))
-        }
-        Ok(Decided::Create(layout)) => Ok(format!("create {}", layout.join(" "))),
-        Ok(Decided::Refused(why)) => Err(Unanswered::Refused(why)),
-        Err(source) => Err(Unanswered::Unread {
-            pool: pool.name,
-            source,
-        }),
-    }
+    let asked = Asked::of(arguments)?;
+    importable(machine, (&asked.pool, asked.external))
+        .map(|(guid, devices)| recorded(guid, &devices))
 }
 
 /// The list of the members on `machine`'s ESP.
@@ -1018,11 +1032,37 @@ fn list(machine: &Machine) -> Result<Vec<members::Listed>, Unanswered> {
     members::read(&text).map_err(|source| Unanswered::ListMalformed { path, source })
 }
 
+/// The GUID kept for the pool `pool`, which the machine created it with,
+/// and the members its import may take, by their devices -- `/dev/<name>`,
+/// each a partition the list on the ESP gives the pool and every look of
+/// the creation's takes, where no other partition carries the pool's labels
+/// of that GUID: what the import asks again each time a disk comes or goes.
+///
+/// # Errors
+///
+/// [`Unanswered::Unknown`] for a pool the machine never created;
+/// [`Unanswered::Unrecorded`] where the GUIDs kept cannot be read;
+/// [`Unanswered::Refused`], naming what the creation would refuse or the
+/// partition that carries the pool beside its members; the list's errors;
+/// or [`Unanswered::Unread`], for a member, or any partition, whose labels
+/// cannot be read.
+pub fn importable(
+    machine: &Machine,
+    (pool, external): (&str, bool),
+) -> Result<(u64, Vec<String>), Unanswered> {
+    let Some(guid) = record::recorded(&machine.record, pool)? else {
+        return Err(Unanswered::Unknown {
+            pool: pool.to_owned(),
+            path: machine.record.clone(),
+        });
+    };
+    takeable(machine, (pool, external), guid).map(|devices| (guid, devices))
+}
+
 /// The members of the pool `pool` that its import may take, by their
 /// devices -- `/dev/<name>`, each a partition the list on `machine`'s ESP
 /// gives the pool and every look of the creation's ([`seen`]) takes, which
-/// the import names to `zpool import -d` one by one, so that ZFS sees no
-/// other -- where no partition but those carries the pool's labels of the
+/// the import hands ZFS one by one, so that it looks at no other -- where no partition but those carries the pool's labels of the
 /// GUID `guid` kept for it ([`labels::elsewhere`]). None where no member is there
 /// yet: the import waits, and never looks anywhere else.
 ///
@@ -1032,7 +1072,7 @@ fn list(machine: &Machine) -> Result<Vec<members::Listed>, Unanswered> {
 /// partition that carries the pool beside its members; the list's errors
 /// ([`list`]); or [`Unanswered::Unread`], for a member, or any partition,
 /// whose labels cannot be read -- never taken as one that holds none.
-fn importable(
+fn takeable(
     machine: &Machine,
     (pool, external): (&str, bool),
     guid: u64,
@@ -1059,52 +1099,13 @@ fn importable(
         .collect())
 }
 
-/// The import's answer: the GUID kept, and the devices it is taken from.
+/// The creating unit's answer for a pool created already: the GUID kept,
+/// and the devices it is taken from.
 fn recorded(guid: u64, devices: &[String]) -> String {
     std::iter::once(format!("recorded {guid}"))
         .chain(devices.iter().cloned())
         .collect::<Vec<_>>()
         .join(" ")
-}
-
-/// What the program says of what it `answered`, and how it exits: what it
-/// `noticed`, in `journal` -- what it passed at the journal's warning level,
-/// what it took from a disk anybody can put in at its notice level -- and
-/// then the line for its standard output and 0, or why not, in `journal`,
-/// and 1.
-#[must_use]
-pub fn told(
-    noticed: &Noticed,
-    answered: Result<String, Unanswered>,
-    journal: &mut dyn atomos_journal::Journal,
-) -> (String, i32) {
-    for line in &noticed.passed {
-        say(journal, atomos_journal::Priority::Warning, line);
-    }
-    for line in &noticed.transported {
-        say(journal, atomos_journal::Priority::Notice, line);
-    }
-    match answered {
-        Ok(line) => (format!("{line}\n"), 0),
-        Err(why) => {
-            say(
-                journal,
-                atomos_journal::Priority::Error,
-                &atomos_error::said(&why),
-            );
-            (String::new(), 1)
-        }
-    }
-}
-
-/// Says `line` in `journal` at `priority`, from the line that calls it: the
-/// one place the program says a line (§5d rule 27).
-#[track_caller]
-fn say(journal: &mut dyn atomos_journal::Journal, priority: atomos_journal::Priority, line: &str) {
-    journal.record(&atomos_journal::entry::Entry::new(
-        priority,
-        &format!("atomos-pools: {line}"),
-    ));
 }
 
 #[cfg(test)]

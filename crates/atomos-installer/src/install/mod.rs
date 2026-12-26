@@ -29,7 +29,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use atomos_output::{Output, Summary};
-use atomos_pools::Machine;
+use atomos_pools_model::Machine;
 
 use crate::admission::{Disk, Found, WholeDiskExclusive};
 use crate::declared::Declared;
