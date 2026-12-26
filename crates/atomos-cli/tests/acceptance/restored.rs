@@ -38,10 +38,11 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, SystemTime};
 
+use atomos_backup_moment::SNAPSHOT_PREFIX;
 use atomos_config::schema::backup::{
-    ALLOWED_SIGNERS, MOMENT, NAMESPACE, ORDERED, REPLACED, RESTORED, SETTINGS, SIGNED,
-    SNAPSHOT_PREFIX, STAGING, order_check_unit, order_fetch_unit, order_restart_unit, pulled_claim,
-    restore_unit,
+    ALLOWED_SIGNERS, MOMENT, NAMESPACE, ORDERED, REPLACED, RESTORED, SETTINGS, SIGNED, STAGING,
+    check_unit, fetch_unit, order_check_unit, order_fetch_unit, order_restart_unit, pulled_claim,
+    release_unit, restore_unit,
 };
 use atomos_config::schema::update::RECEIVE_PORT;
 use atomos_modules::backup::programs::RESTORE_PROGRAM;
@@ -747,6 +748,15 @@ impl Site {
     /// last the status it ended with, as `ended <status>`.
     pub(crate) fn restore_run_from(&self, text: &str) -> String {
         let file = "/run/atomos-restore-as-written";
+        self.written(file, text);
+        self.root(&format!(
+            "sh {file} {POOL}; echo \"ended $?\"; rm -f {file}"
+        ))
+    }
+
+    /// `text` written by root on `files` as the file `file`, its directory
+    /// there already.
+    pub(crate) fn written(&self, file: &str, text: &str) {
         let (ran, said) = handed_as(
             "root",
             self.files.ssh,
@@ -754,10 +764,7 @@ impl Site {
             &format!("cat > {file}"),
             text.as_bytes(),
         );
-        assert!(ran, "the restore was not written to {file}: {said}");
-        self.root(&format!(
-            "sh {file} {POOL}; echo \"ended $?\"; rm -f {file}"
-        ))
+        assert!(ran, "{file} was not written: {said}");
     }
 
     /// The restore program the image carries, as it is.
@@ -925,6 +932,9 @@ impl Site {
             order_fetch_unit(POOL),
             order_check_unit(POOL),
             order_restart_unit(POOL),
+            fetch_unit(POOL),
+            check_unit(POOL),
+            release_unit(POOL),
         ]
         .map(|unit| format!("-u {unit}"))
         .join(" ");
@@ -995,9 +1005,9 @@ impl Stop {
 pub(crate) fn started_jobs(journal: &str) -> Vec<StartJob> {
     journal
         .lines()
-        .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
+        .filter_map(|line| atomos_json::from_str::<atomos_json::Value>(line).ok())
         .filter_map(|entry| {
-            let field = |name: &str| entry.get(name).and_then(serde_json::Value::as_str);
+            let field = |name: &str| entry.get(name).and_then(atomos_json::Value::as_str);
             (field("MESSAGE_ID")? == UNIT_STARTED
                 && field("JOB_TYPE")? == "start"
                 && field("JOB_RESULT")? == "done")
