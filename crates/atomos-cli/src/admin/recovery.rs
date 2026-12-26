@@ -17,6 +17,13 @@
 //! `test` until another administrator confirms it, signing the use and
 //! the reason.
 //!
+//! Where the project keeps an admission register, the register names its
+//! recovery key by an act of its own at every making and replacement --
+//! judged before the files are written, logged once the key is said
+//! ([`crate::register::recovering`]) -- and refuses the admission by the
+//! recovery key, as the register of a project without a plane has exactly
+//! one administrator (D-20261225-0852).
+//!
 //! The block is changed by the configuration editor, as the
 //! administrators' list is ([`super`]): what is written around it stays as
 //! it was.
@@ -208,6 +215,8 @@ pub(crate) fn made_with(
             scope: scope.clone(),
         };
         let signature = record.made_by(own)?.to_string();
+        // The register's act naming it judged before anything is written.
+        let logging = crate::register::recovering(project, own, &record.key, output)?;
         let original = crate::reading::hand_written(project)?;
         let changed = with_block(&original, &record, &admin.name, &signature)?;
         let path = vault::beside(project);
@@ -219,10 +228,12 @@ pub(crate) fn made_with(
         opened.anchored(&vault::anchor_for(project, &changed)?)?;
         let sealed = opened.written().context("sealing the vault")?;
         project::Vault::open(&sealed, key.key()).context("opening the vault with the new key")?;
+        crate::register::pended(logging.as_ref())?;
         put_in_place(project, (&original, changed), (&path, sealed))?;
-        Ok((record, path))
+        Ok((record, path, logging))
     })();
-    let (record, path) = taken_back(taken_back(done, (file, HELD_KEY)), (sheet, HELD_SHEET))?;
+    let (record, path, logging) =
+        taken_back(taken_back(done, (file, HELD_KEY)), (sheet, HELD_SHEET))?;
     recorded.record(event);
 
     let mut summary = Summary::new("Recovery key made");
@@ -235,7 +246,9 @@ pub(crate) fn made_with(
     ]);
     summary.row(["Recorded", &recorded.said()]);
     output.summary(&summary);
-    Ok(())
+    // Logged once the key is said: a register that is not written now
+    // logs it at its next write, and the key is never lost to it.
+    crate::register::listed(project, logging, output)
 }
 
 /// `atomos key rotate recovery`: the project's recovery key replaced
@@ -333,6 +346,8 @@ pub(crate) fn rotated_with(
             scope: scope.clone(),
         };
         let signature = record.made_by(own)?.to_string();
+        // The register's act naming it judged before anything is written.
+        let logging = crate::register::recovering(project, own, &record.key, output)?;
         // The replacement linked to what the old key made: the uses that
         // stand, which nothing it signs after is taken for.
         let read_uses = atomos_config::schema::recovery::uses(&display, recovery)?;
@@ -357,16 +372,11 @@ pub(crate) fn rotated_with(
         let listed = recipients_of(project, &before)?;
         same_recipients(project, &opened, &listed)?;
         readable(project, &changed)?;
-        let keys: Vec<PublicKey> = listed
-            .into_iter()
-            .map(|each| {
-                if each.key == old.key {
-                    record.key.clone()
-                } else {
-                    each.key
-                }
-            })
-            .collect();
+        let keys = replaced(
+            listed.into_iter().map(|each| each.key),
+            &old.key,
+            &record.key,
+        );
         let mut rekeyed = opened.rekeyed(&keys)?;
         rekeyed.anchored(&vault::anchor_for(project, &changed)?)?;
         let sealed = rekeyed.written().context("sealing the vault")?;
@@ -376,10 +386,12 @@ pub(crate) fn rotated_with(
             super::renew::alike(&opened, &again)?;
         }
         let held: Vec<String> = rekeyed.names().map(str::to_owned).collect();
+        crate::register::pended(logging.as_ref())?;
         put_in_place(project, (&original, changed), (&path, sealed))?;
-        Ok((record, path, held))
+        Ok((record, path, held, logging))
     })();
-    let (record, path, held) = taken_back(taken_back(done, (file, HELD_KEY)), (sheet, HELD_SHEET))?;
+    let (record, path, held, logging) =
+        taken_back(taken_back(done, (file, HELD_KEY)), (sheet, HELD_SHEET))?;
     recorded.record(event);
 
     let mut summary = Summary::new("Recovery key replaced");
@@ -410,7 +422,19 @@ pub(crate) fn rotated_with(
         summary.row([entry.clone(), rotation(&entry, rotations)]);
     }
     output.summary(&summary);
-    Ok(())
+    // Logged once the key is said: a register that is not written now
+    // logs it at its next write, and the key is never lost to it.
+    crate::register::listed(project, logging, output)
+}
+
+/// `keys`, the old recovery key `old` among them replaced by `new`.
+fn replaced(
+    keys: impl Iterator<Item = PublicKey>,
+    old: &PublicKey,
+    new: &PublicKey,
+) -> Vec<PublicKey> {
+    keys.map(|key| if key == *old { new.clone() } else { key })
+        .collect()
 }
 
 /// The blank sheet of the recovery key of the project `scope`, written to
@@ -602,6 +626,10 @@ pub(crate) fn admitted(
         key: recovery_key,
         corrected,
     } = typed(file, asking, (&recovery.scope.value, &theirs.key))?;
+    // Judged before anything is written: the register of a project without
+    // a plane refuses a grant to another person, by the recovery key too, as
+    // it has exactly one administrator (D-20261225-0852).
+    crate::register::admissible(project, &entry.key)?;
     let admission = entry.admitted_by(recovery_key.key(), &appointment)?;
     let mut changed = admitted_in(
         &source,

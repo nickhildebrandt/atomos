@@ -1,0 +1,52 @@
+[package]
+name = "atomos-register"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The admission register (decision 0379): one append-only log of signed acts per project -- admit, supersede, lock, unlock, revoke, lift, wipe, suspend, release and the administrator list's grants, renewals, scopes and removals and the recovery key it names -- judged by one rule of who signs, which reads the register alone, braked by its writer, and kept on the one log engine"
+
+[package.metadata.atomos]
+domain = "cli"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+# The velocity brake's catalogue of classes and its limits, which the
+# register's writer judges each act against before it logs it (decision
+# 0097 as 0379 amends it).
+atomos-brake = { workspace = true }
+# An identity id's SHA-256, an identity's base64 and an act id's
+# randomness: the policy's (§4, decision 0074).
+atomos-cryptography = { workspace = true }
+# The register's log: its entries, its tiles, its checkpoint (decision
+# 0307).
+atomos-ledger = { workspace = true }
+# The administrators' keys, their signatures in a namespace and the
+# catalogue of rights, as every signature of an administrator is read
+# (decisions 0060 and 0096).
+atomos-vault = { workspace = true }
+# An id written as hexadecimal (decision 0053).
+hex = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# What a test says of an error, whole (§5d rule 39).
+atomos-error = { workspace = true }
+# A log's signer from a fixed seed.
+atomos-secret = { workspace = true }
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
+# Its readers held to any input, and its rule to its laws (§7); the afl
+# targets are fuzz/targets/read_register_*.rs.
+proptest = { workspace = true }
+# A test's directory, removed when the test ends (§5d rule 31, decision
+# 0052).
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

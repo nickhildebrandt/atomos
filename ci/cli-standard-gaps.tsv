@@ -16,8 +16,6 @@
 cli-gap-003	CLI-002 atomos restore	Q-501	until: 2027-01-31	row: M3.41	not in the top-level list: the verb of the noun `backup` (`backup restore`, and `backup accept` for `--confirm`)
 cli-gap-005	CLI-003 atomos ssh	decision 0268; Q-501	until: 2027-01-31	row: M3.44	decision 0268 named the SSH host authority's commands the day the standard was written; `ssh` is no noun of its list -- the noun the standard asks is the thing, as the configuration names it -- and the standard's verb or the noun's place is the owner's to settle with M3.44's renames
 cli-gap-006	CLI-004 --config	Q-422	until: 2027-01-31	row: M3.41	`config` is no word of the vocabulary, and the project is `-p/--project`: `approve -p <PATH>`
-cli-gap-014	CLI-010 atomos ssh admit	decision 0268; Q-501	until: 2027-01-31	row: M3.44	`admit` is no verb of the list: recording a machine's host key is `add` of it, or `set` of the machine's
-cli-gap-015	CLI-010 atomos ssh revoke	decision 0268; Q-501	until: 2027-01-31	row: M3.44	`revoke` is no verb of the list: a host key revoked is `remove`d from those trusted, or `retire`d
 cli-gap-016	CLI-010 atomos ssh trust	decision 0268; Q-501	until: 2027-01-31	row: M3.44	`trust` is no verb of the list: writing the client's `known_hosts` and `config` is `write`
 cli-gap-021	CLI-020 atomos cache keep <FILE>	Q-501	until: 2027-01-31	row: M3.41	the object is a build's manifest: `<MANIFEST>`
 cli-gap-022	CLI-020 atomos installer write <DESTINATION>	Q-501	until: 2027-01-31	row: M3.41	the object is a device: `<DEVICE>`, and `destination` a word the glossary refuses

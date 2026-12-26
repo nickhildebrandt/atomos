@@ -92,6 +92,24 @@ names and mail are never in it. It replaces the approval list (roadmap
 M18.8), the device directory's decisions (Q-486) and the administrator
 list's grants (Q-491); Identity shows it.
 
+> **Amended 2026-12-25** (the coordinator's rulings on the review of the
+> block register, its findings 2 and 3): two acts more. **The recovery
+> key** (Q-384) is named by an act of the register's own -- at its
+> founding, and in place of the one before at every replacement -- so that
+> the history replays from the log alone, whatever key the project's file
+> names later; four eyes holding `full` sign it (the lone administrator, or
+> the recovery key before), and the brake counts it as an administrator
+> added (0097's table of consent). **A renewal** (Q-389) is one act: the
+> same person's new key, with the same rights, granted and the key it
+> replaces removed together, signed by that key alone while it is admitted
+> and within the days it renews itself in (its expiry and the 30 days of
+> grace after); anything beyond -- another person, a right more or less, a
+> key suspended, removed or past its grace -- is four eyes'. Every grant
+> names the day its key expires on, as the administrator's entry does. A
+> project without a plane has exactly one administrator (D-20261225-0852):
+> its register takes no grant of another person, the recovery key's path
+> included; the one administrator's second key is the same person's.
+
 **2. One identity id per subject**: SHA-256 over the project, the kind and
 the subject's public identity (an atomos device: its EK's public area; a
 foreign WireGuard device: its key; an administrator: the key). A relying

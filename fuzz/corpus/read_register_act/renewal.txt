@@ -1,0 +1,18 @@
+atomos-register-act
+project office
+kind renewal
+id 6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b
+subject administrator 82f6e4ff36f41cd35f2d0c364bf211da4ddc4a00a09410647e7c87c6be0bf7b2
+replaces 5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c
+person 0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a
+key ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAgQ4hb7a0mY94tYtWAlfnAN43t177N+I42gO37UwMl+
+expires 2028-12-25
+right enrol machines gw nas
+right lock sites berlin
+signature ed25519
+-----BEGIN SSH SIGNATURE-----
+U1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgOiDfJGsx/GZKXz2SBaJ6g6X4oE
+epo+P3fk3wR5BKMOIAAAAXYXRvbW9zLXJlZ2lzdGVyLXJlbmV3YWwAAAAAAAAABnNoYTUx
+MgAAAFMAAAALc3NoLWVkMjU1MTkAAABAFtVuW4AJ0A3XZXvOsoBlROmNy5m/0cx+0JBbRa
+VntGkTUfESYHqrqDI3HHPnXajRuV+31tVgaAY1HAQJSpMdCQ==
+-----END SSH SIGNATURE-----

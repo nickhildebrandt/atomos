@@ -1,0 +1,19 @@
+atomos-register-act
+project office
+kind admit
+id 6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b
+subject device f29814ce205b08151677bb7fd614a028337796ea8075a525f5ddc6abbd5781f4
+identity AAEACwADBHIAAQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyAhIiMkJSYn
+name laptop-7
+site berlin
+class laptops
+owner ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBOY9ixtGkV8UbpqS189vS9p/KkyFiGNyJl+QWvRfZPK
+role endpoint
+key 2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c
+signature ed25519
+-----BEGIN SSH SIGNATURE-----
+U1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAg6kpsY+KcUgq+9VB7Ey7F+ZVHdq
+6+vnuSQh7qaRRG0iwAAAAVYXRvbW9zLXJlZ2lzdGVyLWFkbWl0AAAAAAAAAAZzaGE1MTIA
+AABTAAAAC3NzaC1lZDI1NTE5AAAAQA8KSvJzpv2Vhxw6Nzs4PW0X+D9oVmJ8laea4uPn6O
+zcZEyYiW+Riz37Pg+Jd6SBMXRExyVlE5hZpohRDxh1RAY=
+-----END SSH SIGNATURE-----
