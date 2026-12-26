@@ -48,7 +48,7 @@ impl Kernel for Clock {
     }
 
     fn marked_synchronised(&mut self) -> Result<bool, i32> {
-        synchronisation()
+        atomos_time_record::waiting::synchronisation()
             .map(|(unsynchronised, _)| !unsynchronised)
             .map_err(Errno::raw_os_error)
     }
@@ -61,20 +61,9 @@ impl Kernel for Clock {
     }
 }
 
-/// What the kernel says of the clock's synchronisation: whether it is
-/// marked unsynchronised, and its maximum error in microseconds.
-///
-/// # Errors
-///
-/// The kernel's error, where it would not say.
-pub fn synchronisation() -> Result<(bool, i64), Errno> {
-    let (_, read) = clock_adjtime(&Timex::READ)?;
-    Ok((read.status.contains(TimexStatus::UNSYNC), read.maxerror))
-}
-
 impl crate::program::Clocks for Clock {
     fn synchronisation(&mut self) -> Result<(bool, i64), Errno> {
-        synchronisation()
+        atomos_time_record::waiting::synchronisation()
     }
 
     fn reading(&mut self) -> Result<crate::program::Reading, Errno> {
@@ -168,8 +157,9 @@ pub fn timex(change: Change, status: TimexStatus) -> Vec<Timex> {
 #[cfg(test)]
 mod tests {
     use atomos_syscall::time::{Timespec, TimexModes, TimexStatus};
+    use atomos_time_record::waiting::synchronisation;
 
-    use super::{Clock, moment, synchronisation, timex};
+    use super::{Clock, moment, timex};
     use crate::steering::{Change, Kernel, Leap, Moment};
 
     /// What `change` asks of the kernel, in the one call it is.

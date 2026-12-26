@@ -47,10 +47,18 @@
 //! record the world's time servers, `atomos-time serve` itself, answer from
 //! (decision 0132) -- and a program's library is no other program's
 //! dependency (CONTRIBUTING.md §5d rule 4). So its one definition is a leaf
-//! that depends on nothing of this project, as the network plan's is: who
-//! reads or writes the record inherits nothing through it.
+//! that depends on nothing of this project but the kernel's calls, as the
+//! network plan's is: who reads or writes the record inherits nothing
+//! through it. So is the wait for the clock the time service says of beside
+//! it ([`waiting`]), which the time service's `wait` and the updater's
+//! check of the minimum version both wait by.
+//!
+//! - [`waiting`]: whether the kernel says the clock is synchronised, and
+//!   the one wait for it.
 
 #![forbid(unsafe_code)]
+
+pub mod waiting;
 
 use std::fmt::Write as _;
 use std::io::Write as _;

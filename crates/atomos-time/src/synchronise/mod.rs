@@ -967,7 +967,7 @@ pub fn synchronise(
         frequency(),
     );
     synchroniser.started(
-        crate::kernel::synchronisation(),
+        atomos_time_record::waiting::synchronisation(),
         (
             saved::read(&context.saved),
             saved::moment(SystemTime::now()),
@@ -1005,7 +1005,7 @@ pub fn synchronise(
     synchroniser.kept(
         hypervisor,
         &mut saver,
-        &mut crate::kernel::synchronisation,
+        &mut atomos_time_record::waiting::synchronisation,
         journal,
     );
     ExitCode::SUCCESS
