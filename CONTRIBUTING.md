@@ -4019,7 +4019,29 @@ again to write it (`atomos_syscall_process::file::openat2`,
     withheld, in the run's evidence; what the harness cannot tell is a
     phase a test marks itself, `evidence::phase`. A QEMU test takes its
     workspace first, before it fetches its parts or does anything else
-    that takes time, so that the record holds it.
+    that takes time, so that the record holds it. A QEMU test acts on a
+    machine's session -- a desktop's or a kiosk's: an app started, the
+    screen read for what the session shows, input driven, a login over
+    SSH -- only once the claims the machine runs at boot are told: one of
+    them, `layers:lower_layers_serve` (decision 0152), stops the session
+    and starts it anew, and a test that acted before would fail as if the
+    session were at fault (roadmap M0.455). The wait is
+    `Machine::claims_told`, which fails naming that claim and answers
+    `atomos_testkit::qemu::ClaimsTold`, a proof nothing else makes; every
+    session value the desktop's and the kiosks' constructors hand out
+    (`DesktopMachine`, `alarms::Desktop`, `realtime::Seated`,
+    `OneProgram`, `session_scope::Kiosk`) holds one. A test that watches
+    the boot from power-on holds the machine as `qemu::PoweredOn`, which
+    hands the session out through that wait alone (`PoweredOn::session`)
+    and the machine meanwhile as `qemu::Watched` alone: what it said, its
+    screen and QEMU's process, read, never driven. `compile_fail` doc
+    tests hold that no test makes the proof, takes the machine out of
+    `PoweredOn` without it, or presses a key through `Watched`. Not held
+    by the types: a session's machine a test starts by `Machine::start`
+    of its own (the kiosk page test waits through `claims_told` all the
+    same), the login fixture's machines (`login::a_machine_to_log_in_to`,
+    which waits for the summary itself), and the helpers that act on a
+    session, which take its machine, port and key.
 32. **A test's inputs are in `tests/fixtures/<topic>/`; its goldens in
     `tests/golden/<id>/`** (C-HELPERS-4), blessed only by `ATOMOS_BLESS=1` -- but for a
     golden the manual shows, which is its listing's file under

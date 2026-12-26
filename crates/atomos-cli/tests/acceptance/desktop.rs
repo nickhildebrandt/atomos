@@ -17,7 +17,9 @@ use std::time::{Duration, Instant};
 
 use atomos_palette::BACKGROUND;
 use atomos_qemu::machine;
-use atomos_testkit::qemu::{Machine, asked, booted_from, card, described, plain};
+use atomos_testkit::qemu::{
+    ClaimsTold, Machine, PoweredOn, Watched, asked, booted_from, card, described, plain,
+};
 use atomos_testkit::screen::{Picture, Recent};
 use atomos_testkit::timeout::Timeout;
 
@@ -40,14 +42,28 @@ use crate::common::fixtures::edited;
 /// on; nothing a person sees differs by this much.
 pub(crate) const SLACK: u8 = 8;
 
+/// A desktop machine whose claims run at boot are told
+/// ([`ClaimsTold`]): what a test acts on its person's session through.
+#[derive(Debug)]
+pub(crate) struct DesktopMachine {
+    /// The machine.
+    pub(crate) machine: Machine,
+    /// The port its SSH is forwarded to.
+    pub(crate) port: u16,
+    /// The key `ada` is logged in with.
+    pub(crate) key: PathBuf,
+    /// What it said up to its claims' summary.
+    pub(crate) told: ClaimsTold,
+}
+
 /// The machine: the bounded fixture -- `ada` a person with a key the test
 /// makes, logged in to over SSH -- with a desktop session for her, and
 /// `socat`, which joins a hostile client the test speaks to the session's
 /// compositor
-/// ([`hostile_clients_end_alone`](super::desktop_hostile::hostile_clients_end_alone)), built and started in `at`.
-/// Answers the machine, booted, the port its SSH is forwarded to, and the
-/// key.
-pub(crate) fn a_desktop_machine(at: &Path) -> (Machine, u16, PathBuf) {
+/// ([`hostile_clients_end_alone`](super::desktop_hostile::hostile_clients_end_alone)), built and started in `at`:
+/// watched from power-on, its session handed out once its claims are told
+/// ([`PoweredOn::session`]).
+pub(crate) fn a_desktop_machine(at: &Path) -> PoweredOn<DesktopMachine> {
     a_desktop_machine_showing(at, machine::Display::Vga)
 }
 
@@ -57,7 +73,7 @@ pub(crate) fn a_desktop_machine(at: &Path) -> (Machine, u16, PathBuf) {
 /// the state directory at the mark that is none --
 /// so that no variable of the run, `ATOMOS_BLESS` among them, reaches the
 /// machine or what it draws.
-pub(crate) fn the_machine_has_nothing_of_the_test_s_environment(machine: &Machine) {
+pub(crate) fn the_machine_has_nothing_of_the_test_s_environment(machine: Watched<'_>) {
     use atomos_testkit::bus::{CLOSED, SESSION_BUS, SYSTEM_BUS};
     use atomos_testkit::run::{NO_STATE, STATE_HOME};
     let file = format!("/proc/{}/environ", machine.pid());
@@ -84,25 +100,24 @@ pub(crate) fn the_machine_has_nothing_of_the_test_s_environment(machine: &Machin
 pub(crate) fn a_desktop_machine_showing(
     at: &Path,
     display: machine::Display,
-) -> (Machine, u16, PathBuf) {
+) -> PoweredOn<DesktopMachine> {
     let key = a_desktop_built(at);
-    let (machine, port) = a_desktop_started_showing(at, at, (display, Vec::new()));
-    (machine, port, key)
+    a_desktop_started_showing(at, at, (display, Vec::new()), key)
 }
 
 /// [`a_desktop_machine`], its start asking the attack round as well
 /// (decision 0152): the desktop's effect test of the attacks.
-pub(crate) fn a_desktop_machine_attacked(at: &Path) -> (Machine, u16, PathBuf) {
+pub(crate) fn a_desktop_machine_attacked(at: &Path) -> PoweredOn<DesktopMachine> {
     let key = a_desktop_built(at);
-    let (machine, port) = a_desktop_started_showing(
+    a_desktop_started_showing(
         at,
         at,
         (
             machine::Display::Vga,
             vec![atomos_testkit::qemu::attacked()],
         ),
-    );
-    (machine, port, key)
+        key,
+    )
 }
 
 /// The machine of [`a_desktop_machine`] built in `at` and not started: its
@@ -151,20 +166,30 @@ pub(crate) fn a_desktop_project(at: &Path, public: &str, choice: &str) -> PathBu
 /// workspace is one machine, started the first time where its TPM is not
 /// yet there, and again where it is, its disk and TPM as the start before
 /// left them and its firmware's variables made anew, as at every start of
-/// a test's machine. Answers the machine, booted, and the port its SSH is
-/// forwarded to.
-pub(crate) fn a_desktop_started(at: &Path, workspace: &Path) -> (Machine, u16) {
-    a_desktop_started_showing(at, workspace, (machine::Display::Vga, Vec::new()))
+/// a test's machine. Answers it watched from power-on, `ada` logging in by
+/// `key`, the one [`a_desktop_built`] made.
+pub(crate) fn a_desktop_started(
+    at: &Path,
+    workspace: &Path,
+    key: &Path,
+) -> PoweredOn<DesktopMachine> {
+    a_desktop_started_showing(
+        at,
+        workspace,
+        (machine::Display::Vga, Vec::new()),
+        key.to_owned(),
+    )
 }
 
 /// [`a_desktop_started`], its screen on `display` and `handed` handed to
-/// it.
+/// it, `ada` logging in by `key`.
 fn a_desktop_started_showing(
     at: &Path,
     workspace: &Path,
     (display, handed): (machine::Display, Vec<machine::Credential>),
-) -> (Machine, u16) {
-    with_ssh_forwarded(|network| {
+    key: PathBuf,
+) -> PoweredOn<DesktopMachine> {
+    let (machine, port) = with_ssh_forwarded(|network| {
         Machine::start(
             &enrolled_firmware(&at.join("keys"), workspace),
             workspace,
@@ -176,6 +201,12 @@ fn a_desktop_started_showing(
                 ..its_hardware(workspace, network)
             },
         )
+    });
+    PoweredOn::new(machine, move |machine, told| DesktopMachine {
+        machine,
+        port,
+        key,
+        told,
     })
 }
 
@@ -356,7 +387,7 @@ pub(crate) fn timed_by_fences(said: &str) {
 /// the test shares (CONTRIBUTING.md §5d rule 45): the wait ends only a boot
 /// that hangs, at its liveness bound, `Timeout::Boot`, saying the guest's
 /// whole journal as its console carried it.
-pub(crate) fn served(machine: &Machine) -> Duration {
+pub(crate) fn served(machine: Watched<'_>) -> Duration {
     atomos_testkit::timed::reached(|| machine.said(), SERVING, Timeout::Boot).unwrap_or_else(
         |unreached| {
             panic!(
@@ -428,7 +459,7 @@ pub(crate) fn spread(times: &[Duration]) -> String {
 /// host's since, past which a boot that hangs fails with its slowest
 /// stretch and the load it met.
 pub(crate) fn first_app_frame(
-    machine: &Machine,
+    machine: Watched<'_>,
     powered_on: Instant,
     served: Duration,
 ) -> Duration {
@@ -705,7 +736,7 @@ fn the_session_s_lines(said: &str) -> String {
 /// session. Each picture that differs in kind from the one before -- black
 /// or not, how many cells differ, revealed or not -- is kept in `at`, the
 /// test's directory, named by its time, for a failure's reader.
-pub(crate) fn from_power_on(machine: &Machine, started: Instant, at: &Path) -> FromPowerOn {
+pub(crate) fn from_power_on(machine: Watched<'_>, started: Instant, at: &Path) -> FromPowerOn {
     let deadline = started + Timeout::Boot.duration();
     let mut logo: Option<(Picture, Duration)> = None;
     let mut taken = Vec::new();
@@ -1060,37 +1091,26 @@ pub(crate) fn handed_over_from_the_firmware(watched: &FromPowerOn, display: mach
 /// 100 on every x86 kernel, which a process's start time is counted in.
 const USER_HZ: f64 = 100.0;
 
-/// What the compositor costs on the reference VM, from what the machine
-/// says of it (decision 0269, measurement 0187): the time from its
-/// process's start to its first frame -- its serving line, said once the
-/// handover frame was drawn and flipped, by the kernel's clock --, which
-/// holds its EGL display's and context's creation, its renderer's shaders
-/// and the logo's read, not told apart; and its proportional set size once
-/// the session is revealed, read from `/proc` by root, whose key the build
-/// made (`root`): the compositor is undumpable, so its `/proc/<pid>` is
-/// closed to `ada`'s other processes (`atomos_compositor::lock_record`).
-/// Said for the record, and held to be there -- of the process that served
-/// first, never of a start after it: a session started again has a start of
-/// its own, which its first frame does not follow (the effect run of
-/// 2026-12-25, the session stopped by a claim and started again).
-pub(crate) fn the_compositor_s_cost(watched: &FromPowerOn, port: u16, root: &Path) {
-    let first = watched
-        .said
-        .lines()
-        .find(|line| line.contains(SERVING))
-        .and_then(|line| line.split_once("atomos-compositor[")?.1.split_once(']'))
-        .and_then(|(pid, _)| pid.parse::<u32>().ok())
-        .unwrap_or_else(|| panic!("never said {SERVING:?}\n{}", tail(&watched.said)));
+/// What the compositor that serves now costs on the reference VM, from
+/// what the machine says of it (decision 0269, measurement 0187): the time
+/// from its process's start to its first frame -- its serving line, said
+/// once its first frame was drawn and flipped, by the kernel's clock, found
+/// on `machine`'s console by the process's own ID, as a compositor before
+/// it, stopped as a claim at boot stopped the workload, said its own --,
+/// which holds its EGL display's and context's creation, its renderer's
+/// shaders and the logo's read, not told apart; and its proportional set
+/// size once the session is revealed, read from `/proc` by root, whose key
+/// the build made (`root`): the compositor is undumpable, so its
+/// `/proc/<pid>` is closed to `ada`'s other processes
+/// (`atomos_compositor::lock_record`). Said for the record, and held to be
+/// there.
+pub(crate) fn the_compositor_s_cost(machine: &Machine, port: u16, root: &Path) {
     let (ran, read) = logged_in_as(
         "root",
         port,
         root,
-        &format!(
-            "pid=$(systemctl show -p MainPID --value atomos-desktop.service) && {{ [ \"$pid\" = \
-             {first} ] || {{ echo \"the session's compositor is $pid now, not {first}, which \
-             served first\"; exit 1; }}; }} && cat /proc/$pid/stat && grep '^Pss:' \
-             /proc/$pid/smaps_rollup"
-        ),
+        "pid=$(systemctl show -p MainPID --value atomos-desktop.service) && \
+         cat /proc/$pid/stat && grep '^Pss:' /proc/$pid/smaps_rollup",
     );
     assert!(ran, "the compositor's process read from /proc: {read}");
     // The start time is the 22nd field, the 20th after the command's name
@@ -1113,18 +1133,43 @@ pub(crate) fn the_compositor_s_cost(watched: &FromPowerOn, port: u16, root: &Pat
                 .ok()
         })
         .unwrap_or_else(|| panic!("no Pss in {read:?}"));
-    let served = said_at(&watched.said, SERVING)
-        .unwrap_or_else(|| panic!("never said {SERVING:?}\n{}", tail(&watched.said)));
+    // `/proc/<pid>/stat` begins with the process's ID.
+    let process = read.split_whitespace().next().map_or_else(
+        || panic!("no process ID in {read:?}"),
+        |pid| format!("atomos-compositor[{pid}]: "),
+    );
+    let said = plain(&machine.said());
+    let serving = said
+        .lines()
+        .find(|line| line.contains(&process) && line.contains(SERVING))
+        .unwrap_or_else(|| panic!("{process}never said {SERVING:?}\n{}", tail(&said)));
+    let served = atomos_testkit::timed::kernel_time(serving)
+        .unwrap_or_else(|| panic!("no kernel's time on {serving:?}"));
     assert!(
         served > started,
         "served at {served:?}, started at {started:?}"
     );
     println!(
-        "the compositor: started {started:?} after the kernel, its first frame {:?} later \
+        "the compositor ({}): started {started:?} after the kernel, its first frame {:?} later \
          (EGL's display and context within it), {pss} KiB proportional set size once the \
          session is revealed",
+        which_start(&said, serving),
         served.saturating_sub(started)
     );
+}
+
+/// Which start of the session's compositor `serving`, its serving line in
+/// what the machine `said`, is: the boot's first, cold, as measurement 0187
+/// records it, or one started again as a claim at boot stopped the
+/// workload, whose libraries and caches the first left warm -- a smaller
+/// figure, not the same quantity.
+fn which_start(said: &str, serving: &str) -> &'static str {
+    if said.lines().find(|line| line.contains(SERVING)) == Some(serving) {
+        "the boot's first, cold, as measurement 0187 records it"
+    } else {
+        "started again as a claim at boot stopped the workload: warm, not measurement 0187's \
+         cold start"
+    }
 }
 
 /// What the compositor says once its content was concealed, before how
@@ -1151,20 +1196,22 @@ pub(crate) fn a_stopped_session_leaves_its_handover_frame(
     port: u16,
     key: &Path,
 ) {
+    let from = console_end(machine);
     as_ada(
         port,
         key,
         "kill -TERM \"$(systemctl show -p MainPID --value atomos-desktop.service)\"",
         "the compositor asked to stop",
     );
-    let said = plain(&machine.waiting_for(
-        "whether the handover frame was left",
-        Timeout::Boot.duration(),
-        |said| {
-            let said = plain(said);
-            said.contains(LEFT) || said.contains(NOT_LEFT)
-        },
-    ));
+    let said = console_past(
+        machine,
+        from,
+        (
+            "whether the handover frame was left",
+            Timeout::Boot.duration(),
+        ),
+        |said| said.contains(LEFT) || said.contains(NOT_LEFT),
+    );
     let lines = the_session_s_lines(&said);
     for (line, what) in [(CONCEALED, "concealed"), (LEFT, "left the handover frame")] {
         assert!(
@@ -1180,6 +1227,29 @@ pub(crate) fn a_stopped_session_leaves_its_handover_frame(
             .find_map(|line| Some(line.split_once(CONCEALED)?.1.trim()))
             .unwrap_or_default()
     );
+}
+
+/// Where `machine`'s console stands now: the end of its last whole line,
+/// past which what its programs say from now on is read
+/// ([`console_past`]) -- a byte offset of what it said as it was said,
+/// which always falls between two characters.
+pub(crate) fn console_end(machine: &Machine) -> usize {
+    machine.said().rfind('\n').map_or(0, |at| at + 1)
+}
+
+/// What `machine`'s console said past `from` ([`console_end`]), escape
+/// sequences gone, once that is `enough`, waited for within `patience`,
+/// `awaited` saying what: a program's lines read of the run a step started,
+/// stopped or killed, never of one before it -- a compositor stopped as a
+/// claim at boot stopped the workload said the same lines.
+pub(crate) fn console_past(
+    machine: &Machine,
+    from: usize,
+    (awaited, patience): (&str, Duration),
+    enough: impl Fn(&str) -> bool,
+) -> String {
+    let since = |said: &str| plain(said.get(from..).unwrap_or_default());
+    since(&machine.waiting_for(awaited, patience, |said| enough(&since(said))))
 }
 
 /// What `ada` reads of the session's unit: what systemd keeps for its
@@ -1232,17 +1302,19 @@ pub(crate) fn a_killed_compositor_takes_its_lock_s_record_back(
             .unwrap_or_else(|| panic!("no restarts said: {said}"))
     };
     let first = restarts(&kept);
+    let from = console_end(machine);
     as_ada(
         port,
         key,
         "kill -KILL \"$(systemctl show -p MainPID --value atomos-desktop.service)\"",
         "the compositor killed",
     );
-    let said = plain(&machine.waiting_for(
-        &format!("{UNLOCKED_AGAIN:?}"),
-        Timeout::Boot.duration(),
-        |said| plain(said).contains(UNLOCKED_AGAIN),
-    ));
+    let said = console_past(
+        machine,
+        from,
+        (&format!("{UNLOCKED_AGAIN:?}"), Timeout::Boot.duration()),
+        |said| said.contains(UNLOCKED_AGAIN),
+    );
     let lines = the_session_s_lines(&said);
     assert!(said.contains(UNLOCKED_AGAIN), "{lines}");
     let again = as_ada(port, key, THE_UNIT_S_STORE, "the unit's store read again");
@@ -1577,21 +1649,12 @@ pub(crate) fn app_units() -> Vec<String> {
 /// Every app of the kit the session started, each running once it came
 /// up after the compositor that serves now started -- an app still active
 /// from a compositor before it is none of this one's (roadmap M0.203) --
-/// and still the same run a second later, the image's claims answered and
-/// `ada` logged in to over SSH first: their units. An app is active once it
-/// owns its name on the session bus, which GLib takes before GTK opens the
-/// display; one that then failed to connect has ended, or runs again, by
-/// the read after.
+/// and still the same run a second later, `ada` logged in to over SSH
+/// first: their units. An app is active once it owns its name on the
+/// session bus, which GLib takes before GTK opens the display; one that
+/// then failed to connect has ended, or runs again, by the read after. The
+/// machine's claims are told before (a [`DesktopMachine`]'s are).
 pub(crate) fn the_session_s_apps_run(machine: &Machine, port: u16, key: &Path) -> Vec<String> {
-    // The image's claims answered first: one of them kills the workload and
-    // starts it again (`layers:lower_layers_serve`), the person's session
-    // among it, which a screen read meanwhile would see go.
-    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
-    assert!(
-        said.contains("TESTD summary"),
-        "the image's claims were not all answered:\n{}",
-        tail(&said)
-    );
     until_logged_in(machine, port, key);
     let units = app_units();
     // The session started every one: each is running, once it has come
@@ -2825,6 +2888,28 @@ const ARRANGED: &str = "tests/golden/desktop/arranged.ppm.gz";
 /// Verifies: R22.35. Technique: example. Oracle: the shell itself --
 /// each name `words` gives a command line reaches the program as the one
 /// writer of an app's unit wrote it, its `\x2d` whole.
+#[test]
+fn the_compositor_s_cost_names_the_cold_start_or_the_warm_one_started_again() {
+    // Requirement: the compositor's cost is said of the boot's first,
+    // cold compositor as measurement 0187 records it, or named as a warm
+    // one where a claim at boot started the session again (review of
+    // desktopafterclaims, finding 4). Technique: equivalence classes --
+    // the serving line the boot's first, a later one. Oracle: the words
+    // that tell the reader which.
+    let said = "[    7.10] atomos-compositor[611]: serving wayland-1 on Virtual-1, 1280x800\n\
+                [   25.98] atomos-compositor[2619]: serving wayland-1 on Virtual-1, 1280x800\n";
+    let (first, again) = said.split_once('\n').expect("two lines");
+    assert_eq!(
+        which_start(said, first),
+        "the boot's first, cold, as measurement 0187 records it"
+    );
+    assert!(
+        which_start(said, again.trim_end()).starts_with("started again as a claim at boot"),
+        "{}",
+        which_start(said, again.trim_end())
+    );
+}
+
 #[test]
 fn a_unit_s_name_reaches_a_command_as_written() {
     let names = [
