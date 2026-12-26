@@ -882,7 +882,7 @@ fn stopping(out: &mut String, service: &Service) {
         });
     let lines: &[&str] = match service.program.stopped {
         Stopped::AsAnything if first && answered.is_none() => &["KillSignal=SIGKILL"],
-        Stopped::AsAnything => &[],
+        Stopped::AsAnything | Stopped::HeldOff => &[],
         Stopped::AsAnSshAgent => &["SuccessExitStatus=2"],
         Stopped::WithinSeconds => &["TimeoutStopSec=5s"],
     };
