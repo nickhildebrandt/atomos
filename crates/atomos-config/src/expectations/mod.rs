@@ -93,14 +93,14 @@ pub use hardening::{
     GREETER_SESSION_CLASS, GREETER_SESSION_RUNS, GREETER_SESSION_UNIT, GREETER_UNIT,
     HARDENING_DROP_IN, KERNEL_COMMAND_LINE, LOGIN_PROMPTS, MASKED_GENERATORS, MASKED_UNITS,
     MESSAGE_DROP_IN, NAMING, NOTHING_DENIED, PARSER_RUN_BY_LOADERS_ALONE, PERSON_UNITS,
-    POLKIT_PACKAGE, POWER_UNIT, REALTIME_UNIT, RESCUE_RUNS, RESEARCHED, RESOLVER_NOT_UNPACKED,
-    Researched, SERIAL_PASSWORD_AGENT, SERIAL_PASSWORD_AGENT_RUNS, SESSION_MANAGER_UNIT,
-    SYSTEMD_READ_AT, SessionKind, UDF_SIGNATURES, UDISKS_BESIDE_POLKIT, UDISKS_MOUNT_OPTIONS,
-    UDISKS_PACKAGE, UNDRIVEN_GRAPHICS_RULES, UNPROFILED, UNPROFILED_SERVICES, UnitHolding,
-    VARLINK_DROP_IN, VARLINK_FOR_ROOT, VarlinkSocket, claimed, console_session, enforced_on,
-    graphics_device_rules, holding, parser_on, pattern_matches, profile_loader_unit, researched,
-    resolver_unit_file, udisks_declared, udisks_mount_options, under_its_ceiling,
-    undriven_graphics_rules, unprofiled_on,
+    POLKIT_PACKAGE, POWER_UNIT, REALTIME_UNIT, RESCUE_RUNS, RESEARCHED,
+    RESOLVER_CONTROL_NOT_UNPACKED, RESOLVER_NOT_UNPACKED, Researched, SERIAL_PASSWORD_AGENT,
+    SERIAL_PASSWORD_AGENT_RUNS, SESSION_MANAGER_UNIT, SYSTEMD_READ_AT, SessionKind, UDF_SIGNATURES,
+    UDISKS_BESIDE_POLKIT, UDISKS_MOUNT_OPTIONS, UDISKS_PACKAGE, UNDRIVEN_GRAPHICS_RULES,
+    UNPROFILED, UNPROFILED_SERVICES, UnitHolding, VARLINK_DROP_IN, VARLINK_FOR_ROOT, VarlinkSocket,
+    claimed, console_session, enforced_on, graphics_device_rules, holding, parser_on,
+    pattern_matches, profile_loader_unit, researched, resolver_unit_file, udisks_declared,
+    udisks_mount_options, under_its_ceiling, undriven_graphics_rules, unprofiled_on,
 };
 pub use health::{CRASH_STORE, SMARTD_WATCHES};
 pub use k3s::CLUSTER_COMMAND_LINE;
@@ -2225,8 +2225,9 @@ const BROKEN_RESOLVER: &str = "/etc/unbound/atomos.d/zz-atomos-broken.conf";
 /// remembered and what it was told of the leases' names, told it again
 /// within seconds by the service that reads Kea's leases. Readable by
 /// all, whatever the breaker's mask: Unbound reads its configuration again as
-/// its own user, and one it cannot read is a reload refused, which leaves
-/// the claim unbroken.
+/// its own user, and one it cannot read ends it at the reload (decision
+/// 0313, its amendment of 2026-12-26) -- every name unanswered until it is
+/// mended, not the one claim the breaker asks of it.
 fn told_the_resolver(lines: &[&str]) -> Breaker {
     let words: Vec<String> = lines.iter().map(|line| quoted(line)).collect();
     Breaker::Commands {
