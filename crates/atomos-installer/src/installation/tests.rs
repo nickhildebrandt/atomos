@@ -154,12 +154,15 @@ fn a_machine_is_held_to_what_its_image_needs_before_anything_is_written() {
     let image = [1; 4096];
     let held_by = |declared: &Declared| {
         hardware_held(
-            &Image {
-                declared,
-                needs: &Needs::declared(declared, &Level::default(), &built, Running::TheImage),
-                uki: (Path::new("/srv/gw.efi"), &built),
-                system: system(&held, &image),
-            },
+            (
+                &Image {
+                    declared,
+                    needs: &Needs::declared(declared, &Level::default(), &built, Running::TheImage),
+                    uki: (Path::new("/srv/gw.efi"), &built),
+                    system: system(&held, &image),
+                },
+                &[],
+            ),
             &Destination::This,
             &Here {
                 root: &root,
@@ -176,12 +179,20 @@ fn a_machine_is_held_to_what_its_image_needs_before_anything_is_written() {
     // Another machine's disks: nothing here holds its hardware.
     assert_eq!(
         hardware_held(
-            &Image {
-                declared: &declared,
-                needs: &Needs::declared(&declared, &Level::default(), &built, Running::TheImage),
-                uki: (Path::new("/srv/gw.efi"), &built),
-                system: system(&held, &image),
-            },
+            (
+                &Image {
+                    declared: &declared,
+                    needs: &Needs::declared(
+                        &declared,
+                        &Level::default(),
+                        &built,
+                        Running::TheImage
+                    ),
+                    uki: (Path::new("/srv/gw.efi"), &built),
+                    system: system(&held, &image),
+                },
+                &[]
+            ),
             &Destination::Another("a disk is a file".to_owned()),
             &Here {
                 root: &root,
@@ -255,12 +266,15 @@ fn a_finding_acknowledged_is_said_and_a_flaw_list_that_does_not_read_is_warned_o
     let image = [1; 4096];
     let held_by = |declared: &Declared| {
         hardware_held(
-            &Image {
-                declared,
-                needs: &Needs::declared(declared, &Level::default(), &built, Running::TheImage),
-                uki: (Path::new("/srv/gw.efi"), &built),
-                system: system(&held, &image),
-            },
+            (
+                &Image {
+                    declared,
+                    needs: &Needs::declared(declared, &Level::default(), &built, Running::TheImage),
+                    uki: (Path::new("/srv/gw.efi"), &built),
+                    system: system(&held, &image),
+                },
+                &[],
+            ),
             &Destination::This,
             &Here {
                 root: &root,
@@ -355,12 +369,15 @@ fn a_machine_below_the_floor_its_image_carries_is_refused_before_anything_is_wri
     assert_eq!(needs.requirements.minimum.memory, 16 << 30);
     let held_here = || {
         hardware_held(
-            &Image {
-                declared: &declared,
-                needs: &needs,
-                uki: (Path::new("/srv/gw.efi"), &built),
-                system: system(&held, &image),
-            },
+            (
+                &Image {
+                    declared: &declared,
+                    needs: &needs,
+                    uki: (Path::new("/srv/gw.efi"), &built),
+                    system: system(&held, &image),
+                },
+                &[],
+            ),
             &Destination::This,
             &Here {
                 root: &root,

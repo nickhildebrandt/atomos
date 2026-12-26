@@ -35,7 +35,10 @@
 //! hardware-kept <parts> <bytes>
 //! hardware-above <bytes> <bytes>
 //! acknowledged <dimension|rule>
+//! acknowledged <rule> <subject>
 //! microcode
+//! uses <function,...>
+//! socket <name>
 //! pool <name> <disks> <least> <internal|external>
 //! ```
 //!
@@ -71,10 +74,20 @@
 //!   [`atomos_hardware::judged::Dimension::ALL`], none twice; then one for
 //!   each rule of the hardware's whose finding it acknowledges, by the
 //!   rule's identifier, in the order of [`atomos_hardware::fitness::RULES`],
-//!   none twice ([`atomos_hardware::judged::Acknowledged`]);
-//! - `microcode` where the image takes the processors' microcode: what the
-//!   hardware's rules judge a machine by
-//!   ([`atomos_hardware::fitness::Configuration`]);
+//!   none twice, each followed by one for each finding of that rule about a
+//!   subject it acknowledges, by the rule's identifier and the subject -- a
+//!   device by its slot, `acknowledged device-without-driver 0000:03:00.0`
+//!   -- one word of printable ASCII, in the order of the subjects' bytes
+//!   ([`atomos_hardware::judged::Acknowledged`]);
+//! - what the hardware's rules judge a machine by
+//!   ([`atomos_hardware::fitness::Configuration`]): `microcode` where the
+//!   image takes the processors' microcode; `uses` and the functions of a
+//!   machine's devices the configuration uses beyond its disks and sockets,
+//!   of `wireless`, `display`, `sound`, `camera` and `bluetooth`, each once
+//!   and in that order, parted by commas, where it uses one
+//!   ([`atomos_hardware::fitness::Uses`]); and a `socket` line for each
+//!   socket it binds a wired network to, as it names it -- one word of
+//!   printable ASCII -- in its order, none twice (M8.46);
 //! - a `pool` line for each pool, in the order the configuration declares
 //!   them: its `<name>`, by the one grammar of the configuration's names --
 //!   lower-case letters, digits and hyphens, a letter first and no hyphen
@@ -94,7 +107,7 @@
 use std::fmt::Write as _;
 
 use atomos_hardware::asked::Asked;
-use atomos_hardware::fitness::{Configuration, RULES};
+use atomos_hardware::fitness::{Configuration, RULES, Uses};
 use atomos_hardware::judged::{Acknowledged, Dimension};
 use atomos_settings::Naming;
 
@@ -174,14 +187,32 @@ impl Declared {
         for dimension in &self.acknowledged.dimensions {
             let _ = writeln!(out, "acknowledged {}", dimension.word());
         }
-        for rule in RULES
-            .iter()
-            .filter(|rule| self.acknowledged.rules.contains(rule.id))
-        {
-            let _ = writeln!(out, "acknowledged {}", rule.id);
+        for rule in RULES {
+            if self.acknowledged.rules.contains(rule.id) {
+                let _ = writeln!(out, "acknowledged {}", rule.id);
+            }
+            for (_, subject) in self
+                .acknowledged
+                .subjects
+                .iter()
+                .filter(|(id, _)| *id == rule.id)
+            {
+                let _ = writeln!(out, "acknowledged {} {subject}", rule.id);
+            }
         }
         if self.configuration.microcode {
             out.push_str("microcode\n");
+        }
+        let used: Vec<&str> = USES
+            .iter()
+            .zip(used(self.configuration.uses))
+            .filter_map(|(word, used)| used.then_some(*word))
+            .collect();
+        if !used.is_empty() {
+            let _ = writeln!(out, "uses {}", used.join(","));
+        }
+        for socket in &self.configuration.sockets {
+            let _ = writeln!(out, "socket {socket}");
         }
         for pool in &self.pools {
             let _ = writeln!(
@@ -199,6 +230,28 @@ impl Declared {
         }
         out
     }
+}
+
+/// The functions of a machine's devices a configuration may use beyond its
+/// disks and sockets, by the words the file names them with, in their
+/// order.
+const USES: [&str; 5] = ["wireless", "display", "sound", "camera", "bluetooth"];
+
+/// Whether `uses` uses each function of [`USES`], in its order.
+const fn used(uses: Uses) -> [bool; 5] {
+    [
+        uses.wireless,
+        uses.display,
+        uses.sound,
+        uses.camera,
+        uses.bluetooth,
+    ]
+}
+
+/// Whether `word` is one word of printable ASCII, as a subject and a socket
+/// are written.
+fn one_word(word: &str) -> bool {
+    !word.is_empty() && word.bytes().all(|byte| byte.is_ascii_graphic())
 }
 
 /// Why a file of what an image declares was refused.
@@ -310,9 +363,41 @@ pub fn read(text: &str) -> Result<Declared, Unread> {
         lines.next()?;
     }
     let hardware = hardware(&mut lines)?;
+    let acknowledged = acknowledged(&mut lines)?;
+    let microcode = lines.peek() == Some("microcode");
+    if microcode {
+        lines.next()?;
+    }
+    let uses = uses(&mut lines)?;
+    let sockets = sockets(&mut lines)?;
+    let pools = pools(&mut lines)?;
+    Ok(Declared {
+        machine,
+        naming,
+        sessions,
+        keyed,
+        hardware,
+        acknowledged,
+        configuration: Configuration {
+            microcode,
+            uses,
+            sockets,
+        },
+        pools,
+    })
+}
+
+/// What the configuration acknowledges, an `acknowledged` line each.
+///
+/// # Errors
+///
+/// A line that names no dimension or rule, a subject that is not one word,
+/// or a line out of its order or twice.
+fn acknowledged(lines: &mut Lines<'_>) -> Result<Acknowledged, Unread> {
     let mut acknowledged = Acknowledged::default();
-    // Where the last rule acknowledged stands among the rules.
-    let mut last_rule = None;
+    // Where the last rule acknowledged stands among the rules, and the
+    // subject it acknowledged, where it was about one.
+    let mut last_rule: Option<(usize, Option<&str>)> = None;
     while let Some(word) = lines
         .peek()
         .and_then(|line| line.strip_prefix("acknowledged "))
@@ -320,7 +405,8 @@ pub fn read(text: &str) -> Result<Declared, Unread> {
         lines.next()?;
         let in_order = "the dimensions acknowledged are each once, in the order memory, \
                         processors, capabilities, disks, ports, and then the rules, each once, \
-                        in their order";
+                        in their order, each followed by its subjects in the order of their \
+                        bytes";
         if let Some(dimension) = Dimension::named(word) {
             if last_rule.is_some()
                 || acknowledged
@@ -333,33 +419,92 @@ pub fn read(text: &str) -> Result<Declared, Unread> {
             acknowledged.dimensions.insert(dimension);
             continue;
         }
-        let Some((at, rule)) = RULES.iter().enumerate().find(|(_, rule)| rule.id == word) else {
+        let (id, subject) = word
+            .split_once(' ')
+            .map_or((word, None), |(id, subject)| (id, Some(subject)));
+        let Some((at, rule)) = RULES.iter().enumerate().find(|(_, rule)| rule.id == id) else {
             return Err(lines.refused(
-                "not `acknowledged <dimension|rule>`: memory, processors, capabilities, disks or \
-                 ports, or a rule of the hardware's",
+                "not `acknowledged <dimension|rule>` or `acknowledged <rule> <subject>`: memory, \
+                 processors, capabilities, disks or ports, or a rule of the hardware's",
             ));
         };
-        if last_rule.is_some_and(|last| last >= at) {
+        if subject.is_some_and(|subject| !one_word(subject)) {
+            return Err(lines.refused(
+                "a subject acknowledged is one word of printable ASCII, parted from its rule by \
+                 one space",
+            ));
+        }
+        if last_rule.is_some_and(|last| last >= (at, subject)) {
             return Err(lines.refused(in_order));
         }
-        last_rule = Some(at);
-        acknowledged.rules.insert(rule.id);
+        last_rule = Some((at, subject));
+        match subject {
+            None => {
+                acknowledged.rules.insert(rule.id);
+            }
+            Some(subject) => {
+                acknowledged.subjects.insert((rule.id, subject.to_owned()));
+            }
+        }
     }
-    let microcode = lines.peek() == Some("microcode");
-    if microcode {
-        lines.next()?;
+    Ok(acknowledged)
+}
+
+/// The functions the configuration uses, its `uses` line, where it has one.
+///
+/// # Errors
+///
+/// A word of no function, one twice or out of its order, or a line of none.
+fn uses(lines: &mut Lines<'_>) -> Result<Uses, Unread> {
+    let Some(words) = lines.peek().and_then(|line| line.strip_prefix("uses ")) else {
+        return Ok(Uses::NONE);
+    };
+    lines.next()?;
+    let mut flags = [false; 5];
+    let mut last = None;
+    for word in words.split(',') {
+        match USES.iter().position(|known| *known == word) {
+            Some(at) if last.is_none_or(|last| last < at) => {
+                flags[at] = true;
+                last = Some(at);
+            }
+            _ => {
+                return Err(lines.refused(
+                    "not `uses <function,...>`: wireless, display, sound, camera or bluetooth, \
+                     each once, in that order, parted by commas",
+                ));
+            }
+        }
     }
-    let pools = pools(&mut lines)?;
-    Ok(Declared {
-        machine,
-        naming,
-        sessions,
-        keyed,
-        hardware,
-        acknowledged,
-        configuration: Configuration { microcode },
-        pools,
+    let [wireless, display, sound, camera, bluetooth] = flags;
+    Ok(Uses {
+        wireless,
+        display,
+        sound,
+        camera,
+        bluetooth,
     })
+}
+
+/// The sockets the configuration binds its wired networks to, a `socket`
+/// line each.
+///
+/// # Errors
+///
+/// A socket that is not one word, or one twice.
+fn sockets(lines: &mut Lines<'_>) -> Result<Vec<String>, Unread> {
+    let mut sockets: Vec<String> = Vec::new();
+    while let Some(socket) = lines.peek().and_then(|line| line.strip_prefix("socket ")) {
+        lines.next()?;
+        if !one_word(socket) {
+            return Err(lines.refused("a socket is one word of printable ASCII"));
+        }
+        if sockets.iter().any(|known| known == socket) {
+            return Err(lines.refused("the socket is declared twice"));
+        }
+        sockets.push(socket.to_owned());
+    }
+    Ok(sockets)
 }
 
 /// The record of the hardware the configuration asks for: every line
@@ -487,7 +632,7 @@ fn decimal(digits: &str) -> Option<u64> {
 #[cfg(test)]
 pub(crate) mod tests {
     use atomos_hardware::asked::{Above, Asked, InPhase};
-    use atomos_hardware::fitness::{Configuration, RULES};
+    use atomos_hardware::fitness::{Configuration, RULES, Uses};
     use atomos_hardware::judged::{Acknowledged, Dimension};
     use atomos_hardware::requirements::Level;
     use atomos_settings::Naming;
@@ -562,8 +707,24 @@ pub(crate) mod tests {
             acknowledged: Acknowledged {
                 dimensions: [Dimension::Ports, Dimension::Memory].into(),
                 rules: ["processor-vulnerable"].into(),
+                subjects: [
+                    ("device-without-driver", "0000:04:00.0".to_owned()),
+                    ("device-without-driver", "0000:03:00.0".to_owned()),
+                ]
+                .into(),
             },
-            configuration: Configuration { microcode: true },
+            configuration: Configuration {
+                microcode: true,
+                uses: Uses {
+                    wireless: true,
+                    sound: true,
+                    ..Uses::NONE
+                },
+                sockets: vec![
+                    "pci-0000:04:00.0".to_owned(),
+                    "a4:bb:6d:00:1f:02".to_owned(),
+                ],
+            },
             ..declared(
                 "gw01",
                 vec![
@@ -575,7 +736,10 @@ pub(crate) mod tests {
         let text = format!(
             "machine gw01\nnaming by-its-image\nsession wan\nsession wan2\nkeyed\n{HARDWARE}\
              acknowledged memory\nacknowledged ports\nacknowledged processor-vulnerable\n\
-             microcode\npool state 2 21474836480 internal\npool backup 1 536870912 external\n"
+             acknowledged device-without-driver 0000:03:00.0\nacknowledged device-without-driver \
+             0000:04:00.0\nmicrocode\nuses wireless,sound\nsocket pci-0000:04:00.0\nsocket \
+             a4:bb:6d:00:1f:02\npool state 2 21474836480 internal\npool backup 1 536870912 \
+             external\n"
         );
         assert_eq!(declared.written(), text);
         assert_eq!(read(&text), Ok(declared.clone()));
@@ -756,6 +920,94 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn the_subjects_uses_and_sockets_are_refused_out_of_their_order_or_form() {
+        // Requirement: an acknowledged subject, the functions used and the
+        // sockets named each in their one place and form (M8.46).
+        // Technique: partition -- each line out of its order, twice, of
+        // another form or of an unknown word. Oracle: the format's
+        // specification above.
+        for (text, line, problem) in [
+            (
+                format!(
+                    "machine gw01\nnaming itself\n{HARDWARE}acknowledged \
+                     device-without-driver 0000:04:00.0\nacknowledged device-without-driver \
+                     0000:03:00.0\n"
+                ),
+                8,
+                "followed by its subjects in the order of their bytes",
+            ),
+            (
+                format!(
+                    "machine gw01\nnaming itself\n{HARDWARE}acknowledged \
+                     device-without-driver 0000:03:00.0\nacknowledged processor-vulnerable\n"
+                ),
+                8,
+                "each once, in the order",
+            ),
+            (
+                format!(
+                    "machine gw01\nnaming itself\n{HARDWARE}acknowledged device-without-driver \
+                     two words\n"
+                ),
+                7,
+                "one word of printable ASCII",
+            ),
+            (
+                format!(
+                    "machine gw01\nnaming itself\n{HARDWARE}acknowledged memory 0000:03:00.0\n"
+                ),
+                7,
+                "`acknowledged <rule> <subject>`",
+            ),
+            (
+                format!("machine gw01\nnaming itself\n{HARDWARE}uses sound,wireless\n"),
+                7,
+                "each once, in that order",
+            ),
+            (
+                format!("machine gw01\nnaming itself\n{HARDWARE}uses sound,sound\n"),
+                7,
+                "each once, in that order",
+            ),
+            (
+                format!("machine gw01\nnaming itself\n{HARDWARE}uses radio\n"),
+                7,
+                "not `uses <function,...>`",
+            ),
+            (
+                format!("machine gw01\nnaming itself\n{HARDWARE}uses \n"),
+                7,
+                "not `uses <function,...>`",
+            ),
+            (
+                format!("machine gw01\nnaming itself\n{HARDWARE}uses camera\nmicrocode\n"),
+                8,
+                "five fields",
+            ),
+            (
+                format!("machine gw01\nnaming itself\n{HARDWARE}socket a\u{e9}\n"),
+                7,
+                "one word of printable ASCII",
+            ),
+            (
+                format!("machine gw01\nnaming itself\n{HARDWARE}socket lan0\nsocket lan0\n"),
+                8,
+                "the socket is declared twice",
+            ),
+        ] {
+            let Err(Unread {
+                line: at,
+                problem: said,
+            }) = read(&text)
+            else {
+                panic!("{text:?} was read");
+            };
+            assert_eq!(at, line, "{text:?}: {said}");
+            assert!(said.contains(problem), "{text:?}: {said}");
+        }
+    }
+
+    #[test]
     fn the_hardware_record_is_read_whole_or_refused_at_its_line() {
         // Requirement: M8.29 and decision 0099, what the configuration asks
         // read in its one place and form, or nothing installed; the floor is
@@ -867,7 +1119,13 @@ pub(crate) mod tests {
             (copies, phases) in (any::<u32>(), prop::collection::vec((any::<u64>(), any::<u32>()), 0..3)),
             dimensions in prop::collection::btree_set(prop::sample::select(Dimension::ALL.to_vec()), 0..5),
             rules in prop::collection::btree_set(prop::sample::select(RULES.iter().map(|rule| rule.id).collect::<Vec<_>>()), 0..2),
+            subjects in prop::collection::btree_set(
+                (prop::sample::select(RULES.iter().map(|rule| rule.id).collect::<Vec<_>>()), "[!-~]{1,12}"),
+                0..4,
+            ),
             microcode in any::<bool>(),
+            used in any::<[bool; 5]>(),
+            sockets in prop::collection::btree_set("[!-~]{1,17}", 0..3),
             pools in prop::collection::btree_map(
                 a_name(),
                 (1..=u32::MAX, atomos_pools_model::SMALLEST..=u64::MAX, any::<bool>()),
@@ -892,8 +1150,18 @@ pub(crate) mod tests {
                         .collect(),
                     ..asked()
                 },
-                acknowledged: Acknowledged { dimensions, rules },
-                configuration: Configuration { microcode },
+                acknowledged: Acknowledged { dimensions, rules, subjects },
+                configuration: Configuration {
+                    microcode,
+                    uses: Uses {
+                        wireless: used[0],
+                        display: used[1],
+                        sound: used[2],
+                        camera: used[3],
+                        bluetooth: used[4],
+                    },
+                    sockets: sockets.into_iter().collect(),
+                },
                 ..declared(
                     &machine,
                     pools
