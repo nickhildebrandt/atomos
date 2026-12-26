@@ -27,10 +27,13 @@ use atomos_qemu::machine;
 use atomos_testkit::qemu::{Machine, asked, booted_from, credential};
 use atomos_testkit::timeout::Timeout;
 
+use super::alarms::CALL;
 use super::building::{
     built_with_its_desktop_answering, enrolled_firmware, its_raw_disk, signing_keys, started_from,
 };
-use super::desktop::{as_ada, as_ada_until, every_app_stopped, its_hardware, settled};
+use super::desktop::{
+    as_ada, as_ada_until, every_app_stopped, its_hardware, settled, unit_property,
+};
 use super::kept::{vault_secret, with_ssh_forwarded};
 use super::login::{BOUNDED_CONFIGURATION, EXAMPLE_KEY};
 use super::pooled::as_root;
@@ -133,12 +136,8 @@ pub(crate) fn earlier_versions_of_a_person_s_files(
     port: u16,
     (key, root): (&Path, &Path),
 ) {
-    // The dataset given to ada as a home a mount holds is given to its
-    // person at every start (`HOMES_OWNED`: hers, 0700). No rule of the
-    // image's does so for a dataset yet -- home datasets are M6.27's --
-    // so root does it here, and the case measures Files on the home that
-    // row is to make.
-    as_root(port, root, "chown ada: /home/ada && chmod 0700 /home/ada");
+    // Her home is hers as the image gave it at the start
+    // ([`her_home_is_hers`]): nothing here gives it to her.
     as_ada(
         port,
         key,
@@ -214,6 +213,155 @@ pub(crate) fn earlier_versions_of_a_person_s_files(
     );
     boundaries_hold(port, (key, root));
     thinned_while_open(port, (key, root));
+}
+
+/// The units of `ada`'s session that keep what is hers in her home, each
+/// with whether it ends by itself once idle: the Secret Service, whose
+/// store is there, and the Clocks' alarm service, which ends with no alarm
+/// or timer set (`atomos-clocks-alarms`'s engine).
+const HOME_KEEPERS: [(&str, bool); 2] = [
+    ("atomos-secret-service.service", false),
+    ("atomos-clocks-alarms.service", true),
+];
+
+/// Where the Clocks' alarm service keeps its alarms and timers in a
+/// person's home: `$XDG_STATE_HOME/atomos-clocks/alarms`
+/// (`atomos_clocks_interface::files`, decision 0138), written whole after
+/// every change.
+const ALARMS_STORE: &str = "~/.local/state/atomos-clocks/alarms";
+
+/// The timer the alarm service is asked to keep in [`ALARMS_STORE`], and
+/// then to remove: an identifier as its records take one, 32 lowercase
+/// hexadecimal digits.
+const KEPT_TIMER: &str = "0a1b2c3d4e5f60718293a4b5c6d7e8f9";
+
+/// `ada`'s home on the machine of [`a_desktop_whose_home_is_a_dataset`]
+/// is hers, as the image makes a home a dataset holds at every start
+/// ([`atomos_config::schema::mounts::HOMES_OWNED`]): the dataset's top,
+/// root's as ZFS made it at the machine's first start, given to her before
+/// her session. Held four ways. Its claim, `storage:home/home/ada`, held
+/// in the boot's round `said`: hers, `0700`. The units of her session
+/// that keep their own there ([`HOME_KEEPERS`]) have started -- each
+/// `active`, or started and ended with success where it ends by itself
+/// once idle -- within an answer's bound, and the Secret Service's store
+/// is a directory of hers in her home. The alarm service, which writes
+/// nothing until it is asked to keep something, keeps a timer set and
+/// removed over her session bus, as the Clocks ask it, in a file of hers
+/// in her home ([`ALARMS_STORE`]). And a breaker: the top given back to
+/// root and opened, as a filesystem made by root leaves it, is read so by
+/// the claim's own question, and the image's rule, applied as the start
+/// applies it, gives it back to her, and she writes in it again.
+pub(crate) fn her_home_is_hers(said: &str, port: u16, (key, root): (&Path, &Path)) {
+    assert!(
+        said.lines()
+            .any(|line| line.contains("TESTD ok storage:home/home/ada ")),
+        "her home's claim did not hold: {}",
+        said.lines()
+            .filter(|line| line.contains("storage:home"))
+            .collect::<Vec<_>>()
+            .join("\n")
+    );
+    let properties = "-p Id -p ActiveState -p Result -p ExecMainStartTimestampMonotonic";
+    let script = format!(
+        "systemctl --user show {properties} {}",
+        HOME_KEEPERS.map(|(unit, _)| unit).join(" ")
+    );
+    let held = |said: &str| {
+        let states = unit_states(said);
+        states.len() == HOME_KEEPERS.len()
+            && HOME_KEEPERS
+                .iter()
+                .all(|(unit, ends)| states.iter().any(|state| state.runs(unit, *ends)))
+    };
+    // Asked until it holds, within an answer's bound, past which the wait
+    // fails the test with what was said.
+    as_ada_until(
+        port,
+        key,
+        &script,
+        "the session's units that keep their own in her home did not run",
+        held,
+    );
+    let store = as_ada(
+        port,
+        key,
+        "stat -c '%U %F' ~/.local/share/atomos-secret-service",
+        "the Secret Service's store is not in her home",
+    );
+    assert_eq!(store.trim(), "ada directory", "{store}");
+    let alarms = as_ada(
+        port,
+        key,
+        &format!(
+            "{CALL} SetTimer 'a{{sv}}' 4 id s {KEPT_TIMER} duration x 60 name s '' state s \
+             stopped && {CALL} RemoveTimer s {KEPT_TIMER} && stat -c '%U %F' {ALARMS_STORE}"
+        ),
+        "the alarm service kept no timer in her home",
+    );
+    assert_eq!(alarms.trim(), "ada regular file", "{alarms}");
+
+    let asked = "stat -c '%U:%G %a' /home/ada";
+    as_root(
+        port,
+        root,
+        "chown root:root /home/ada && chmod 0755 /home/ada",
+    );
+    assert_eq!(as_root(port, root, asked).trim(), "root:root 755");
+    as_root(
+        port,
+        root,
+        &format!(
+            "systemd-tmpfiles --create {}",
+            atomos_config::schema::mounts::HOMES_OWNED
+        ),
+    );
+    assert_eq!(as_root(port, root, asked).trim(), "ada:ada 700");
+    as_ada(
+        port,
+        key,
+        "mkdir ~/Given && rmdir ~/Given",
+        "she could not write in her home given back to her",
+    );
+}
+
+/// What `systemctl show` said of one unit: its `Id`, `ActiveState`,
+/// `Result` and `ExecMainStartTimestampMonotonic`, each empty where the
+/// unit has none.
+#[derive(Debug)]
+struct UnitState<'a> {
+    id: &'a str,
+    state: &'a str,
+    result: &'a str,
+    started: &'a str,
+}
+
+impl UnitState<'_> {
+    /// Whether it is `unit` and runs: `active`, or -- where it `ends` by
+    /// itself once idle -- started and ended with success.
+    fn runs(&self, unit: &str, ends: bool) -> bool {
+        self.id == unit
+            && (self.state == "active"
+                || (ends
+                    && self.state == "inactive"
+                    && self.result == "success"
+                    && !matches!(self.started, "" | "0")))
+    }
+}
+
+/// The units `said` names, one for each of `systemctl show`'s blocks, each
+/// property read by its key ([`unit_property`]).
+fn unit_states(said: &str) -> Vec<UnitState<'_>> {
+    said.split("\n\n")
+        .filter_map(|block| {
+            Some(UnitState {
+                id: unit_property(block, "Id")?,
+                state: unit_property(block, "ActiveState").unwrap_or_default(),
+                result: unit_property(block, "Result").unwrap_or_default(),
+                started: unit_property(block, "ExecMainStartTimestampMonotonic")
+                    .unwrap_or_default(),
+            })
+        })
+        .collect()
 }
 
 /// The breakers of the boundaries: what ada may not do with a snapshot,
@@ -341,4 +489,41 @@ fn thinned_while_open(port: u16, (key, root): (&Path, &Path)) {
         "ada's snapshots after the thinning",
     );
     assert_eq!(gone, format!("atomos-{}\n", MOMENTS[0]));
+}
+
+#[test]
+fn the_session_s_units_are_read_by_their_properties_keys_in_systemctl_s_own_order() {
+    // In the order `systemctl --user show -p Id -p ActiveState -p Result
+    // -p ExecMainStartTimestampMonotonic` said it on the versions machine
+    // (2026-12-26, block homedataset's first run): a service's `Result`
+    // and its start first, the unit's `Id` and `ActiveState` after them, a
+    // block each.
+    let said = "Result=success\nExecMainStartTimestampMonotonic=86260646\n\
+                Id=atomos-secret-service.service\nActiveState=active\n\n\
+                Result=success\nExecMainStartTimestampMonotonic=86259267\n\
+                Id=atomos-clocks-alarms.service\nActiveState=inactive\n";
+    let states = unit_states(said);
+    assert_eq!(states.len(), HOME_KEEPERS.len(), "{states:?}");
+    for (unit, ends) in HOME_KEEPERS {
+        assert!(
+            states.iter().any(|state| state.runs(unit, ends)),
+            "{unit}: {states:?}"
+        );
+    }
+    // Never started: no start, and so not run, whatever its result.
+    let never = "Result=success\nExecMainStartTimestampMonotonic=0\n\
+                 Id=atomos-clocks-alarms.service\nActiveState=inactive\n";
+    assert!(
+        !unit_states(never)
+            .iter()
+            .any(|state| state.runs("atomos-clocks-alarms.service", true))
+    );
+    // Failed: not run.
+    let failed = "Result=exit-code\nExecMainStartTimestampMonotonic=8123456\n\
+                  Id=atomos-secret-service.service\nActiveState=failed\n";
+    assert!(
+        !unit_states(failed)
+            .iter()
+            .any(|state| state.runs("atomos-secret-service.service", false))
+    );
 }
