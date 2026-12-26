@@ -295,8 +295,38 @@ msgstr "Выход"
 msgid "_Output Device"
 msgstr "Устройство в_ыхода"
 
+msgid "_Configuration"
+msgstr "Ко_нфигурация"
+
 msgid "O_utput Volume"
 msgstr "Выхо_дная громкость"
+
+msgid "_Balance"
+msgstr "_Баланс"
+
+msgid "Fad_e"
+msgstr "За_тухание"
+
+msgid "_Subwoofer"
+msgstr "_Сабвуфер"
+
+msgid "Balance"
+msgstr "Баланс"
+
+msgid "Fade"
+msgstr "Затухание"
+
+msgid "Subwoofer"
+msgstr "Сабвуфер"
+
+msgid "_Test"
+msgstr "Пр_оверить"
+
+msgid "Test Speakers"
+msgstr "Проверка динамиков"
+
+msgid "Select a Speaker"
+msgstr "Выберите динамик"
 
 msgid "Output Device"
 msgstr "Устройство выхода"
@@ -309,6 +339,9 @@ msgstr "Вход"
 
 msgid "_Input Device"
 msgstr "Устройство _входа"
+
+msgid "Con_figuration"
+msgstr "Кон_фигурация"
 
 msgid "I_nput Volume"
 msgstr "В_ходная громкость"
@@ -327,6 +360,51 @@ msgstr "Включить звук"
 
 msgid "Volume"
 msgstr "Громкость"
+
+msgid "Volume Levels"
+msgstr "Уровни громкости"
+
+msgid "No Sound Playing"
+msgstr "Нет воспроизведения звука"
+
+msgid "The level meter could not start"
+msgstr ""
+
+msgid "The speaker test could not start"
+msgstr ""
+
+msgid "Front Left"
+msgstr ""
+
+msgid "Front Left-of-center"
+msgstr ""
+
+msgid "Front Center"
+msgstr ""
+
+msgid "Mono"
+msgstr ""
+
+msgid "Front Right-of-center"
+msgstr ""
+
+msgid "Front Right"
+msgstr ""
+
+msgid "Side Left"
+msgstr ""
+
+msgid "Side Right"
+msgstr ""
+
+msgid "Rear Left"
+msgstr ""
+
+msgid "Rear Center"
+msgstr ""
+
+msgid "Rear Right"
+msgstr ""
 
 msgid "_Name"
 msgstr "_Имя"

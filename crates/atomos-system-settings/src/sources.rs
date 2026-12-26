@@ -55,6 +55,12 @@ pub struct Sources {
     pub decode_helper: PathBuf,
     /// How long a service, or the decode helper, is given to answer.
     pub answer: std::time::Duration,
+    /// How long the sound server is given to start one of the Sound page's
+    /// own streams -- a meter, the speaker test's sound -- or to say the
+    /// test's sound has played: what PipeWire answers once its session
+    /// manager has linked the stream, which the page holds to this bound of
+    /// its own rather than to the connection's (decision 0241).
+    pub linked: std::time::Duration,
     /// The time now, in the machine's zone.
     pub clock: fn() -> Result<glib::DateTime, glib::BoolError>,
     /// The machine's time zone, as its configuration names it.
@@ -76,6 +82,7 @@ impl Sources {
             layouts: PathBuf::from(atomos_system_settings_model::keyboard::LIST),
             decode_helper: PathBuf::from(atomos_picture::client::PROGRAM),
             answer: ANSWER,
+            linked: ANSWER,
             clock: glib::DateTime::now_local,
             zone: local_zone,
             release: machine_release,
@@ -137,6 +144,7 @@ mod tests {
         assert_eq!((machine.release)(), machine_release());
         assert_eq!((machine.zone)(), local_zone());
         assert_eq!(machine.answer, ANSWER);
+        assert_eq!(machine.linked, ANSWER);
         assert_eq!(machine.bus, gio::BusType::System);
         assert!(machine.sound.ends_with("pulse/native"));
         assert!(

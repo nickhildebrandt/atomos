@@ -14,7 +14,7 @@
 use atomos_desktop_kit::label::Label;
 use atomos_desktop_kit::translation;
 use atomos_gettext::Message;
-use atomos_system_settings_model::{datetime, power};
+use atomos_system_settings_model::{datetime, power, sound};
 
 /// The program's translation domain.
 pub const DOMAIN: &str = "atomos-system-settings";
@@ -29,6 +29,10 @@ pub const SETTINGS: Message = Message::new("Settings");
 pub const SUMMARY: Message = Message::new("Configure your system");
 /// The primary menu's item that shows the about dialog.
 pub const ABOUT: Label = Label::new("_About Settings");
+/// The Sound page's button that opens the speaker test: the model's
+/// message, made a label here, where a model's message with an ellipsis
+/// would not compile.
+pub const SOUND_TEST: Label = Label::of(sound::messages::TEST);
 
 /// `--list`'s description.
 pub const OPTION_LIST: Message = Message::new("List possible panel names and exit");
@@ -58,7 +62,7 @@ pub const SHORTCUT_CANCEL_SEARCH: Label = Label::in_context(SHORTCUTS, "Cancel s
 /// translations, whose catalogues end it in no ellipsis in any language
 /// (the desktop's rulebook, R23.6); the shortcuts' names are
 /// [`crate::application::PROGRAM`]'s.
-pub const LABELS: [Label; 1] = [ABOUT];
+pub const LABELS: [Label; 2] = [ABOUT, SOUND_TEST];
 
 /// Every message of the program's own code.
 #[must_use]
