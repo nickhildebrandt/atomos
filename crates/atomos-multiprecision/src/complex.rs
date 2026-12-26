@@ -104,6 +104,12 @@ impl Complex {
     /// `tan z`.
     /// Accuracy: correctly rounded (nearest, ties to even), each part, as MPC
     /// rounds it.
+    ///
+    /// Its time grows with the imaginary part, in one call no flag reaches:
+    /// on MPC 1.3.1, 11 s at `10^6 i` and a minute at `10^7 i`, whatever
+    /// the precision (measurement 0233); the hyperbolic tangent's likewise
+    /// with the real part. A caller that takes operands from a person
+    /// bounds the part first, as the Calculator does.
     #[must_use]
     pub fn tangent(&self, precision: u32) -> Self {
         self.applied(ComplexFunction::Tangent, precision)
@@ -240,6 +246,16 @@ impl Complex {
     /// `z \u{f7} w`.
     /// Accuracy: correctly rounded (nearest, ties to even), each part, as MPC
     /// rounds it.
+    ///
+    /// Where both parts of `w` are numbers other than zero, its time grows
+    /// with the binades between the parts of `z` and between those of `w`,
+    /// in one call no flag reaches: MPC widens its working precision until
+    /// it decides each part's rounding, which takes about as many bits as
+    /// the parts lie apart where the exact quotient lies that close to a
+    /// float. On MPC 1.3.1 `(1 + i) / (2^(10^9) + i)` took 111 s at 2,000
+    /// bits (archreview-r53; measurement 0233). A caller that takes
+    /// operands from a person bounds the spread first, as the Calculator
+    /// does; [`Complex::reciprocal`] is such a quotient.
     #[must_use]
     pub fn quotient(&self, other: &Self, precision: u32) -> Self {
         self.combined(ComplexOperation::Quotient, other, precision)

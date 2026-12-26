@@ -302,10 +302,52 @@ impl Float {
     /// rounding to the nearest of `precision` bits, ties to even: Ziv's
     /// test (`mpfr_can_round`), which every loop of MPFR's own functions
     /// ends on. Never for zero, an infinity or NaN, which say nothing of
-    /// a value beside them.
+    /// a value beside them. To one bit it is answered by the test's
+    /// definition rather than by MPFR: `L = b - c` and `U = b + c`, `c =
+    /// 2^(EXP(b) - err)`, decide exactly when both round to the same
+    /// float; MPFR 4.2.2's `mpfr_can_round` answers otherwise there both
+    /// ways -- that `1.25` within a half decides it, where `L = 0.75` and
+    /// `U = 1.75` round apart, and that no power of two within any error
+    /// does -- while it answered by the definition at two and three bits on
+    /// every case probed (found by the combine fuzz target on 2026-12-25;
+    /// the table of `tests/float.rs` holds the definition, and `raw`'s
+    /// tests pin MPFR's own answers). As MPFR's test, it assumes an
+    /// unbounded exponent range: at the range's ends too it answers as the
+    /// definition does.
     #[must_use]
     pub fn decides_rounding(&self, error: i64, precision: u32) -> bool {
-        raw::float_can_round(self, error, precision)
+        if precision > 1 {
+            return raw::float_can_round(self, error, precision);
+        }
+        self.decides_one_bit(error)
+    }
+
+    /// [`Float::decides_rounding`] to one bit, by the definition. An error
+    /// of one bit or less reaches across the binade below and the one
+    /// above, which round apart. Below two bits more than the wider of the
+    /// approximation's precision and two, the interval's ends round as
+    /// those of any smaller interval do: every boundary of a rounding to
+    /// one bit -- a power of two, a midpoint `3 * 2^k` -- is a float of two
+    /// bits, so it lies within the interval only where it is the
+    /// approximation itself. The ends are then exact at two bits more. A
+    /// rounding to one bit is the same at every scale of a power of two,
+    /// so the approximation is first scaled to the exponent zero, exactly:
+    /// no end then lies beyond the exponent range, whatever the
+    /// approximation's own exponent.
+    fn decides_one_bit(&self, error: i64) -> bool {
+        let Some(exponent) = self.exponent() else {
+            return false;
+        };
+        if error <= 1 {
+            return false;
+        }
+        let own = self.precision().max(2);
+        let error = error.min(i64::from(own) + 2);
+        let width = own.saturating_add(4);
+        let scaled = self.scaled_by_power_of_two(-exponent, self.precision());
+        let bound = Self::power_of_two(1, -error);
+        let (low, high) = (scaled.difference(&bound, width), scaled.sum(&bound, width));
+        low.rounded(1) == high.rounded(1)
     }
 
     /// `\u{393}(x)`; NaN at a negative integer.

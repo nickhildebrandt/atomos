@@ -47,7 +47,7 @@ use atomos_multiprecision::{Complex, Float, Integer, Rational};
 
 use crate::budget::Budget;
 use crate::error::Error;
-use crate::number::Number;
+use crate::number::{Number, check_quotient};
 use crate::text;
 
 /// The guard bits of Ziv's first round beyond the precision asked.
@@ -374,7 +374,13 @@ fn rounded_quotient(
 /// as in [`rounded_quotient`] up to [`LAST_GUARD_BITS`] beyond the
 /// precision, where a part still undecided -- an exact zero, a tie at the
 /// lowest precisions, a part too small beside the other -- is taken as its
-/// last approximation rounded.
+/// last approximation rounded. A quotient whose logarithms' parts spread
+/// beyond [`crate::budget::QUOTIENT_SPREAD`] -- the base or the argument
+/// itself spread that far -- is refused before MPC divides them.
+///
+/// # Errors
+///
+/// The budget spent; the logarithms' spread beyond the bound.
 fn rounded_complex_quotient(
     precision: u32,
     budget: &mut Budget,
@@ -388,6 +394,7 @@ fn rounded_complex_quotient(
         let (above, above_bits) = complex_logarithm(numerator, working);
         let (below, below_bits) = complex_logarithm(denominator, working);
         let rounding = above_bits.max(below_bits);
+        check_quotient(&above, &below)?;
         let quotient = above.quotient(&below, working);
         let largest = [quotient.real(), quotient.imaginary()]
             .iter()
@@ -430,7 +437,9 @@ impl Number {
     /// # Errors
     ///
     /// The logarithm of zero, and to the base 0 or 1, are undefined; the
-    /// budget spent or cancelled.
+    /// budget spent or cancelled; a complex logarithm whose parts spread
+    /// beyond [`crate::budget::QUOTIENT_SPREAD`], refused before MPC
+    /// divides it.
     pub fn logarithm(&self, base: &Self, budget: &mut Budget) -> Result<Self, Error> {
         budget.charge(1)?;
         if self.is_zero() {

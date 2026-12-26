@@ -79,10 +79,16 @@
 //!   `mpq_canonicalize`, and every other is made by a function that keeps
 //!   it so.
 //!
-//! What no precondition can hold is said here, not hidden: GMP aborts the
-//! process when an integer would outgrow the sizes its structure counts in
-//! (about 2^37 bits) or memory runs out. That is no undefined behaviour,
-//! and a caller that takes sizes from a person bounds them first, as the
+//! What no precondition can hold is said here, not hidden, each end as GMP
+//! 6.3.0 makes it: where an integer would outgrow the sizes its structure
+//! counts in (2^31 limbs, 2^37 bits), GMP raises `SIGFPE`, which ends the
+//! process, and aborts only if that returns (`mpz/realloc.c`'s
+//! `MPZ_OVERFLOW`, `errno.c`'s `__gmp_exception`); where memory runs out,
+//! its default allocator prints a line and aborts (`memory.c`). Neither is
+//! undefined behaviour. The crate's sized operations refuse a result past
+//! `Integer::MOST_BITS` before the call; the size of an operand made
+//! another way -- a text read, an operator's result -- and the memory it
+//! takes are bounded by the caller that takes them from a person, as the
 //! Calculator's budget does.
 
 // The one place this crate lifts the lint, and the reason §3 names this file.
@@ -1922,7 +1928,7 @@ mod tests {
     /// Verifies: MP-6, REQ-NUM-6. Technique: boundary. Oracle: specification.
     #[test]
     fn a_text_is_read_to_its_nul_and_written_within_its_buffer_mp_6() {
-        let huge = Integer::from(1).shifted_left(4_000).unwrap_or_default();
+        let huge = Integer::power_of_two(4_000);
         let negative = -&huge;
         for radix in 2..=36u8 {
             // `mpz_sizeinbase` is exact for a power of two and may be one
@@ -2147,6 +2153,37 @@ mod tests {
         let sum = &Rational::fraction(1, 6) + &Rational::fraction(1, 3);
         assert_eq!(sum.numerator().to_i64(), Some(1));
         assert_eq!(sum.denominator().to_i64(), Some(2));
+    }
+
+    /// MPFR 4.2.2's `mpfr_can_round` to one bit, asked with `MPFR_RNDN` for
+    /// both directions, answers against its definition both ways, which is
+    /// why `Float::decides_rounding` answers to one bit by the definition
+    /// instead: `1.25` and `1.3125` within a half say yes, though the
+    /// interval's upper end rounds to `2` and its lower end below it; `1`
+    /// and `2` within `2^(EXP - 4)` and `2^(EXP - 7)` say no, though both
+    /// ends round back to them. The
+    /// answers are pinned as MPFR gives them: a failure here means the MPFR
+    /// linked changed, and the override is to be looked at again -- dropped
+    /// where MPFR now answers by the definition (decision 0131, its
+    /// amendment of 2026-12-25).
+    ///
+    /// Verifies: REQ-NUM-6. Technique: boundary. Oracle: reference.
+    #[test]
+    fn mpfr_s_ziv_test_answers_against_its_definition_at_one_bit() {
+        let yes_where_the_ends_round_apart = [(1.25, 2), (1.3125, 2)];
+        for (value, accuracy) in yes_where_the_ends_round_apart {
+            assert!(
+                super::float_can_round(&Float::from(value), accuracy, 1),
+                "{value} within 2^(EXP - {accuracy}) at one bit"
+            );
+        }
+        let no_where_the_ends_round_alike = [(1.0, 4), (1.0, 7), (2.0, 4), (2.0, 7)];
+        for (value, accuracy) in no_where_the_ends_round_alike {
+            assert!(
+                !super::float_can_round(&Float::from(value), accuracy, 1),
+                "{value} within 2^(EXP - {accuracy}) at one bit"
+            );
+        }
     }
 
     /// Verifies: REQ-NUM-1. Technique: differential, boundary. Oracle: reference.
