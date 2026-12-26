@@ -107,6 +107,11 @@ the [firewall](firewall.md)'s, `NetworkManager.service.d/20-atomos-firewall.conf
 makes it require `nftables.service` and start after it: a ruleset that fails to
 load leaves the machine on no network, rather than on every network with
 nothing in front of it ([measurement 0043](../measurements/0043-firewall.md)).
+The services that listen on a card are safe for that reason alone, so the
+build holds it: it refuses an image whose NetworkManager unit lost either
+line, one with any other unit that brings a card up without both, and one
+in which a bus's file or a udev rule brings one up
+([the image's audit](../build/modules.md)).
 
 **It waits for nothing above the network.** NetworkManager asks the
 [keyring](keyring.md) for a network's secrets (Q-120) as its secret agent,

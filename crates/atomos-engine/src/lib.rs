@@ -58,6 +58,7 @@ pub(crate) mod supply;
 mod threads;
 pub mod tooling;
 mod tree;
+mod udev;
 mod units;
 pub mod upstream;
 pub mod variables;

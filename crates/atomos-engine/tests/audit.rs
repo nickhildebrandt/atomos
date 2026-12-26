@@ -7,6 +7,11 @@
 //! key a secret would be a check somebody switches off, and then the image with
 //! the real key in it ships.
 
+// The rule of the cards -- what brings a network card up, and whether it
+// waits for the firewall: a seam of its own.
+#[path = "audit/cards.rs"]
+mod cards;
+
 use atomos_engine::audit;
 use atomos_modulekit::rootfs::{Entry, Owner, Rootfs};
 

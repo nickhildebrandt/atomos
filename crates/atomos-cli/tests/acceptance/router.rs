@@ -35,7 +35,7 @@ pub(crate) const WIRED_FILES: [&str; 3] = [
 
 /// The network of [`WIRED`] the router goes out by, which the internet
 /// reaches into.
-const WAY_OUT: &str = "uplink";
+pub(crate) const WAY_OUT: &str = "uplink";
 
 /// The router's cards and the client's, by the addresses their settings bind:
 /// the router's way out, and two wires between the two machines, which each
@@ -121,10 +121,7 @@ pub(crate) fn router_client_and_world_built(
 ) -> (PathBuf, String) {
     let (project, settings) = the_router_s_project(router_at);
     let router = std::thread::scope(|all| {
-        let world = all.spawn(|| {
-            let prober = alone_in_a_project(world_at, PROBER_CONFIGURATION);
-            built(world_at, &prober.display().to_string(), true, None);
-        });
+        let world = all.spawn(|| the_prober_built(world_at));
         let router = all.spawn(|| router_building(router_at, &project, &settings));
         // The root is the router build's first step after reading: within
         // the time a program takes to start, or the build ended without it.
@@ -152,6 +149,27 @@ pub(crate) fn router_client_and_world_built(
         router.join().expect("the router built")
     });
     (router, vault_secret(&project, "passphrase_router"))
+}
+
+/// The router built in `router_at` and the prober in `world_at`, at once,
+/// as [`router_client_and_world_built`] builds them, and no client: the
+/// router's file, and its own passphrase, which its hypervisor hands it.
+pub(crate) fn router_and_world_built(router_at: &Path, world_at: &Path) -> (PathBuf, String) {
+    let (project, settings) = the_router_s_project(router_at);
+    let router = std::thread::scope(|all| {
+        let world = all.spawn(|| the_prober_built(world_at));
+        let router = router_building(router_at, &project, &settings);
+        world.join().expect("the prober built");
+        router
+    });
+    (router, vault_secret(&project, "passphrase_router"))
+}
+
+/// The image every test with a world builds for the prober, built in
+/// `world_at`.
+fn the_prober_built(world_at: &Path) {
+    let prober = alone_in_a_project(world_at, PROBER_CONFIGURATION);
+    built(world_at, &prober.display().to_string(), true, None);
 }
 
 /// The router of `at`, opened by `own`, its way out on `way_out` and its
