@@ -49,6 +49,7 @@ use atomos_yaml::Spanned;
 use serde::Deserialize;
 
 use crate::error::Error;
+use crate::schema::registry::{Absence, Block, Described, Field, Kind, Shape, Shaped, Value};
 
 /// Where the atomos Manual's HTML is on a machine with a desktop session: the
 /// path Debian's package lays it at too (Q-407), and the one every app's Help
@@ -240,6 +241,12 @@ impl Desktop {
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub struct Application(pub &'static Program);
 
+/// An application's name is a word of the one table of programs, read by
+/// its own reader against the applications there are.
+impl Shaped for Application {
+    const SHAPE: Shape = Shape::Value(Value::Text);
+}
+
 impl std::fmt::Debug for Application {
     /// By the name a configuration writes, which a refusal shows.
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -287,6 +294,62 @@ fn unknown(word: &str) -> String {
          are never named",
         atomos_yaml::near::either(&words)
     )
+}
+
+impl Described for Desktop {
+    const BLOCK: &'static Block = {
+        let (users, applications, without) = match None::<&Self> {
+            Some(Self {
+                users,
+                applications,
+                without,
+            }) => (Some(users), Some(applications), Some(without)),
+            None => (None, None, None),
+        };
+        &Block {
+            name: "Desktop",
+            help: "The desktop session.",
+            closed: true,
+            fields: &[
+                Field::of(
+                    users,
+                    "users",
+                    Kind::Fact,
+                    Absence::Refused(
+                        "the people who sit at the machine, persons `users` declares; nobody is \
+                            guessed to, and a session for nobody is refused",
+                    ),
+                    "The people who sit at the machine: persons' accounts `users` declares, each \
+                        once -- one, until the login screen exists. Required: a desktop session \
+                        is for the people it names.",
+                ),
+                Field::of(
+                    applications,
+                    "applications",
+                    Kind::Standard,
+                    Absence::Standard(
+                        "every application of the atomos Desktop Utilities, one atomos adds later \
+                            too",
+                    ),
+                    "The applications the desktop takes, these alone, each once: `[]` for the \
+                        session alone. Not beside `without`; absent, with it absent too, every \
+                        application.",
+                ),
+                Field::of(
+                    without,
+                    "without",
+                    Kind::Standard,
+                    Absence::Standard(
+                        "every application of the atomos Desktop Utilities, one atomos adds later \
+                            too",
+                    ),
+                    "The applications the desktop leaves out, each once, of every one it would \
+                        take: an application atomos adds later comes all the same. Not beside \
+                        `applications`.",
+                ),
+            ],
+        }
+    };
 }
 
 /// The HTML pages of the manual's desktop part, relative to [`MANUAL`],

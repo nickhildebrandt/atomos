@@ -19,6 +19,7 @@ use serde::Deserialize;
 
 use super::at;
 use crate::error::Error;
+use crate::schema::registry::{Absence, Block, Described, Field, Kind, Shape, Shaped, Value, Word};
 
 /// `WireGuard`'s own port, which a client expects where nobody says otherwise.
 pub const DEFAULT_PORT: u16 = 51_820;
@@ -80,6 +81,62 @@ pub struct Peer {
     pub made: Option<String>,
 }
 
+impl Described for Peer {
+    const BLOCK: &'static Block = {
+        let (name, address, key, tunnel) = match None::<&Self> {
+            Some(Self {
+                name,
+                address,
+                key,
+                tunnel,
+                made: _,
+            }) => (Some(name), Some(address), Some(key), Some(tunnel)),
+            None => (None, None, None, None),
+        };
+        &Block {
+            name: "Peer",
+            help: "One device that may join.",
+            closed: true,
+            fields: &[
+                Field::of(
+                    name,
+                    "name",
+                    Kind::Identity,
+                    Absence::Refused("the device's name, which the files made for it carry"),
+                    "What it is called, in the files the build writes for it and in what the \
+                        machine says about it.",
+                ),
+                Field::of(
+                    address,
+                    "address",
+                    Kind::Fact,
+                    Absence::Refused("the device's address in the tunnel"),
+                    "Its address on the network: the one it sends from, and the one the network's \
+                        rules know it by.",
+                ),
+                Field::of(
+                    key,
+                    "key",
+                    Kind::Fact,
+                    Absence::Refused(
+                        "its public key, or `generate`: which of the two is the operator's to say",
+                    ),
+                    "Its key: the public half, as `wg pubkey` prints it, or `generate`.",
+                ),
+                Field::of(
+                    tunnel,
+                    "tunnel",
+                    Kind::Choice,
+                    Absence::Unwritten("choice-not-written: on every peer; split is recommended"),
+                    "What it sends through the tunnel: the network alone, unless written (Q-158, \
+                        Q-197).",
+                )
+                .recommending(crate::choices::recommended_tunnel),
+            ],
+        }
+    };
+}
+
 /// What a peer sends through the tunnel.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -88,6 +145,22 @@ pub enum Tunnel {
     Split,
     /// Everything, the machine its way out (Q-197).
     Full,
+}
+
+impl Shaped for Tunnel {
+    const SHAPE: Shape = {
+        let (Some(Self::Split | Self::Full) | None) = None::<Self>;
+        Shape::Value(Value::Word(&[
+            Word {
+                word: "split",
+                help: "The network it joins, and nothing else.",
+            },
+            Word {
+                word: "full",
+                help: "Everything, the machine its way out (Q-197).",
+            },
+        ]))
+    };
 }
 
 impl Peer {
