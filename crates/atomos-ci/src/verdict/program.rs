@@ -51,6 +51,9 @@ pub struct Judgement {
     /// The tests in quarantine that failed, where the job comes out
     /// quarantined by them.
     pub quarantined: Option<Vec<String>>,
+    /// The failed tests that are the base's red, each said with its
+    /// evidence: said and counted, the job failed all the same.
+    pub foreign: Vec<String>,
 }
 
 /// What the judging was asked.
@@ -173,6 +176,10 @@ pub fn judging(asked: &Asked) -> Result<(Verdict, Option<Signal>), Unjudged> {
         stop: Arc::new(AtomicBool::new(false)),
         until: Instant::now() + asked.share,
         entries: entries(&asked.root, asked.base.as_deref()),
+        job: &asked.job,
+        base: crate::repository::base(&asked.root, asked.base.as_deref())
+            .ok()
+            .and_then(|base| crate::repository::named_commit(&asked.root, &base)),
     });
     let ended = noted_signal();
     // Written only where no signal ended a repetition early.
@@ -197,6 +204,7 @@ fn written(path: &Path, verdict: &Verdict) -> Result<(), Unjudged> {
     serde_json::to_vec(&Judgement {
         found: verdict.found,
         quarantined: verdict.quarantined.clone(),
+        foreign: verdict.foreign.clone(),
     })
     .map_err(std::io::Error::other)
     .and_then(|bytes| std::fs::write(path, bytes))
@@ -226,14 +234,21 @@ pub fn entries(root: &Path, named: Option<&str>) -> Vec<Entry> {
     honoured(tree.as_deref(), base.as_ref().and_then(text).as_deref())
 }
 
-/// The line the judging says of `verdict` in the job's log.
+/// The lines the judging says of `verdict` in the job's log: what it
+/// judged, and the evidence of each red asked of the base.
 fn said(verdict: &Verdict) -> String {
     let again: Vec<_> = verdict.tests.iter().filter(|test| test.runs > 1).collect();
     // Summed from nought: an empty sum of floats is -0.0.
     let took = again
         .iter()
         .fold(0.0, |took, test| took + test.repeated_for);
-    format!(
+    let asked: Vec<_> = verdict
+        .tests
+        .iter()
+        .filter(|test| test.evidence.is_some())
+        .collect();
+    let based = asked.iter().fold(0.0, |took, test| took + test.based_for);
+    let mut lines = vec![format!(
         "the job's tests judged: {} named, {} run again in {took:.1} s (decision 0259 \u{a7}9){}",
         verdict.tests.len(),
         again.len(),
@@ -244,7 +259,29 @@ fn said(verdict: &Verdict) -> String {
                 "; in quarantine: {}",
                 said.join("; ")
             ))
-    )
+    )];
+    if !asked.is_empty() {
+        lines.push(format!(
+            "{} red(s) asked of the base in {based:.1} s, {} of them the base's",
+            asked.len(),
+            verdict.foreign.len()
+        ));
+    }
+    lines.extend(asked.iter().map(|test| {
+        format!(
+            "  {} {} {}: {}{}",
+            test.krate.as_deref().unwrap_or("-"),
+            test.program,
+            test.test.as_deref().unwrap_or("-"),
+            if test.class == Some(super::Class::Foreign) {
+                "the base's red: "
+            } else {
+                "the change's red: "
+            },
+            test.evidence.as_deref().unwrap_or_default()
+        )
+    }));
+    lines.join("\n")
 }
 
 #[cfg(test)]
@@ -455,6 +492,7 @@ echo 'test closes ... ok'
                 tests: verdict.tests.clone(),
                 quarantined: None,
                 found: true,
+                foreign: Vec::new(),
             }),
             format!(
                 "the job's tests judged: 2 named, 1 run again in {took:.1} s (decision 0259 \u{a7}9)"
@@ -467,6 +505,7 @@ echo 'test closes ... ok'
                 tests: Vec::new(),
                 quarantined: None,
                 found: false,
+                foreign: Vec::new(),
             }),
             "the job's tests judged: 0 named, 0 run again in 0.0 s (decision 0259 \u{a7}9)"
         );
@@ -487,8 +526,49 @@ echo 'test closes ... ok'
             written,
             Some(Judgement {
                 found: true,
-                quarantined: None
+                quarantined: None,
+                foreign: Vec::new(),
             })
+        );
+    }
+
+    /// Verifies: REQ-CI-801. Technique: scenario -- a judging that asked
+    /// the base of two reds, one the base's and one the change's. Oracle:
+    /// the rule that each red asked of the base is said in the job's log
+    /// with its evidence, the base's counted apart.
+    #[test]
+    fn each_red_asked_of_the_base_is_said_with_its_evidence() {
+        let judged = |test: &str, class: Class, evidence: &str| crate::verdict::Judged {
+            krate: Some("atomos-files".to_owned()),
+            program: "window".to_owned(),
+            file: "/w/window-01".to_owned(),
+            test: Some(test.to_owned()),
+            outcome: "failed".to_owned(),
+            signature: None,
+            causes: Vec::new(),
+            class: Some(class),
+            runs: 5,
+            failures: 5,
+            quarantine: None,
+            repeated_for: 1.0,
+            evidence: Some(evidence.to_owned()),
+            based_for: 2.0,
+        };
+        let verdict = Verdict {
+            tests: vec![
+                judged("closes", Class::Foreign, "on the base it failed 5 of 5"),
+                judged("opens", Class::Broken, "on the base it failed 0 of 5"),
+            ],
+            quarantined: None,
+            found: true,
+            foreign: vec!["atomos-files window closes: the base's".to_owned()],
+        };
+        assert_eq!(
+            super::said(&verdict),
+            "the job's tests judged: 2 named, 2 run again in 2.0 s (decision 0259 \u{a7}9)\n\
+             2 red(s) asked of the base in 4.0 s, 1 of them the base's\n\
+             \x20 atomos-files window closes: the base's red: on the base it failed 5 of 5\n\
+             \x20 atomos-files window opens: the change's red: on the base it failed 0 of 5"
         );
     }
 

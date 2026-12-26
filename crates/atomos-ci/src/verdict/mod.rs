@@ -8,7 +8,11 @@
 //! **broken**, failing only sometimes it is **flaky**, a program that
 //! failed without naming a test that failed in it is **unnamed** (a class
 //! of its own, never foreign), and a flaky test that `ci/quarantine.tsv`
-//! holds in force, for the cause it failed of, is **quarantined**. A
+//! holds in force, for the cause it failed of, is **quarantined**. A test
+//! broken or flaky so is run again on the base's own build ([`base`]): where
+//! the base fails it of the same cause, and that failure accounts for the
+//! change's, it is **foreign** -- the base's red, said and counted with the
+//! evidence, the job failed all the same. A
 //! repetition never turns a red green: a job whose every failure is a
 //! quarantined test's ends [`crate::run::Outcome::Quarantined`], and the run
 //! exits 2, never 0; any other failure leaves it failed. The judging is a
@@ -21,6 +25,7 @@
 //! rules C-QUARANTINE-1 and C-QUARANTINE-2 hold: proven, owned, seven days
 //! at most, never a test of security.
 
+pub mod base;
 pub mod log;
 pub mod program;
 pub mod rerun;
@@ -205,6 +210,10 @@ pub enum Class {
     Unrepeated,
     /// A program failed and named no test that failed in it.
     Unnamed,
+    /// It is broken or flaky, and the base's own build fails it of the same
+    /// cause, as [`base::of_the_base`] says: the base's red, said and
+    /// counted, the job failed all the same.
+    Foreign,
 }
 
 /// One test of a job, judged: what the judging reads and decides of it.
@@ -226,6 +235,8 @@ pub struct Judged {
     /// Its failure's cause in its normal form
     /// ([`atomos_conformance::quarantine::signature`]).
     pub signature: Option<String>,
+    /// The cause of each of its runs that failed, the stage's first.
+    pub causes: Vec<String>,
     /// What its failure was judged.
     pub class: Option<Class>,
     /// How many times it ran in all, and how many of them it failed.
@@ -237,6 +248,12 @@ pub struct Judged {
     pub quarantine: Option<String>,
     /// How long its repetitions took, in seconds: the judging's cost.
     pub repeated_for: f64,
+    /// What its red was judged by, where it was asked of the base: what
+    /// the change reaches of its crate, and how it came out there.
+    pub evidence: Option<String>,
+    /// How long the base's evidence took, in seconds: the base laid out and
+    /// built where it was first asked, and its runs there.
+    pub based_for: f64,
 }
 
 impl Judged {
@@ -256,11 +273,14 @@ impl Judged {
             }
             .to_owned(),
             signature: None,
+            causes: Vec::new(),
             class: None,
             runs: 1,
             failures: u32::from(failed),
             quarantine: None,
             repeated_for: 0.0,
+            evidence: None,
+            based_for: 0.0,
         }
     }
 }
@@ -276,6 +296,9 @@ pub struct Verdict {
     /// Whether the stage's log found something: a failed job is
     /// quarantined only where it did, a passed one only where it did not.
     pub found: bool,
+    /// The failed tests that are the base's red ([`Class::Foreign`]), each
+    /// said with its evidence and its two captures.
+    pub foreign: Vec<String>,
 }
 
 /// The day now, UTC.
@@ -328,6 +351,11 @@ pub struct Judging<'a> {
     /// change does ([`honoured`]), so that no change quarantines its own
     /// reds.
     pub entries: Vec<Entry>,
+    /// The job, by its id: the base's place is its own.
+    pub job: &'a str,
+    /// The base's commit, which a failed test is run again on; none where
+    /// the run's base names no commit.
+    pub base: Option<String>,
 }
 
 /// The quarantine's rows of `tree`, the change's list, that `base`, the
@@ -400,6 +428,19 @@ pub fn judged(judging: &Judging<'_>) -> Verdict {
         }
         again
     };
+    let base = judging.base.clone().map(|commit| {
+        base::Base::of(base::Request {
+            root: judging.root,
+            commit,
+            job: judging.job,
+            run: judging.run,
+            stop: Arc::clone(&judging.stop),
+            until: judging.until,
+        })
+    });
+    let evidence = |start: &Start, name: &str, causes: &[String]| {
+        base.as_ref().map(|base| base.evidence(start, name, causes))
+    };
     let listed = |start: &Start| -> Option<BTreeSet<String>> {
         let _ = std::fs::create_dir_all(&profiles);
         start
@@ -418,6 +459,7 @@ pub fn judged(judging: &Judging<'_>) -> Verdict {
         &Asking {
             repeated: &repeated,
             listed: &listed,
+            evidence: &evidence,
         },
     )
 }
@@ -483,6 +525,10 @@ impl<'a> Said<'a> {
     }
 }
 
+/// What asks the base of a failed test, by its start, its name and the
+/// causes it failed of: none where the run has no base.
+type Evidencing<'a> = dyn Fn(&Start, &str, &[String]) -> Option<base::Evidence> + 'a;
+
 /// What a judging asks a program it has the start of.
 struct Asking<'a> {
     /// How each of a test's repetitions beyond its first run came out:
@@ -490,6 +536,9 @@ struct Asking<'a> {
     repeated: &'a dyn Fn(&Start, &str) -> Vec<Option<String>>,
     /// The tests the program lists, where it could say them.
     listed: &'a dyn Fn(&Start) -> Option<BTreeSet<String>>,
+    /// What a test that failed of a cause is judged by on the base, where
+    /// the run has one ([`base::Base::evidence`]).
+    evidence: &'a Evidencing<'a>,
 }
 
 /// Whether the quarantine's row `entry` holds test `test` of the program
@@ -609,9 +658,11 @@ fn judge(
             other = true;
         }
         judged.signature = signature;
+        judged.causes = causes;
         judged.class = class;
         tests.push(judged);
     }
+    let foreign = based(&mut tests, judging, starts, asking);
     for (program, _) in read.unnamed() {
         let program = &read.programs[program];
         let mut judged = Judged::first(program, None);
@@ -622,7 +673,50 @@ fn judge(
         tests,
         quarantined: (!quarantined.is_empty() && !other).then_some(quarantined),
         found: said.found,
+        foreign,
     }
+}
+
+/// Each broken or flaky test of `tests` judged on the base, as `asking`
+/// asks it, by its start of `starts`: classed foreign where the evidence
+/// makes its red the base's ([`base::Evidence::of_the_base`]), the
+/// evidence said beside every one asked. What is said of each foreign red,
+/// with the job's log and the base's capture.
+fn based(
+    tests: &mut [Judged],
+    judging: &Judging<'_>,
+    starts: &BTreeMap<String, Start>,
+    asking: &Asking<'_>,
+) -> Vec<String> {
+    let mut foreign = Vec::new();
+    for judged in tests
+        .iter_mut()
+        .filter(|judged| matches!(judged.class, Some(Class::Broken | Class::Flaky)))
+    {
+        let (Some(start), Some(name)) = (starts.get(&judged.file), judged.test.clone()) else {
+            continue;
+        };
+        let began = Instant::now();
+        let Some(evidence) = (asking.evidence)(start, &name, &judged.causes) else {
+            continue;
+        };
+        judged.based_for = began.elapsed().as_secs_f64();
+        if evidence.of_the_base(judged.runs, judged.failures) {
+            judged.class = Some(Class::Foreign);
+            foreign.push(format!(
+                "{} {} {}: failed {} of {} runs here ({}); {}",
+                judged.krate.as_deref().unwrap_or("-"),
+                judged.program,
+                name,
+                judged.failures,
+                judged.runs,
+                judging.log.display(),
+                evidence.said()
+            ));
+        }
+        judged.evidence = Some(evidence.said());
+    }
+    foreign
 }
 
 #[cfg(test)]
@@ -707,6 +801,8 @@ mod tests {
             // The share a test's programs start and run through within.
             until: Instant::now() + atomos_testkit::timeout::Timeout::Start.duration(),
             entries: Vec::new(),
+            job: "affected/legacy",
+            base: None,
         }
     }
 
@@ -745,6 +841,7 @@ mod tests {
             &Asking {
                 repeated: &|_, _| failing(again, &signature(SITE, MESSAGE)),
                 listed: &|_| None,
+                evidence: &|_, _, _| None,
             },
         )
     }
@@ -859,6 +956,7 @@ mod tests {
             &Asking {
                 repeated: &|_, _| failing(1, "src/else.rs:1: another"),
                 listed: &|_| None,
+                evidence: &|_, _, _| None,
             },
         );
         assert_eq!(other.tests[0].class, Some(Class::Flaky));
@@ -922,6 +1020,7 @@ mod tests {
                 &Asking {
                     repeated: &|_, _| failing(1, &signature(SITE, MESSAGE)),
                     listed,
+                    evidence: &|_, _, _| None,
                 },
             )
         };
