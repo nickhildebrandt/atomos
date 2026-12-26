@@ -807,6 +807,7 @@ dependencies = [
  "atomos-doc-model",
  "atomos-error",
  "atomos-feeds",
+ "atomos-grafana",
  "atomos-graph",
  "atomos-hardware",
  "atomos-image",
@@ -1496,6 +1497,21 @@ dependencies = [
  "atomos-error",
  "atomos-testkit",
  "proptest",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-grafana"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-error",
+ "atomos-jsonpath",
+ "atomos-testkit",
+ "hex",
+ "proptest",
+ "serde",
+ "serde_json",
  "thiserror",
 ]
 

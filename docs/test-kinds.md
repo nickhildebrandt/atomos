@@ -117,6 +117,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-png | yes | yes | yes | yes |
 | atomos-jsonpath | yes | yes | yes | yes |
 | atomos-graph | yes | yes | yes | yes |
+| atomos-grafana | yes | yes | yes | yes |
 | atomos-migrate | yes | no -- the contract is held module by module in `src/`, and whole by atomos-migrate-simulator's runs, which drive a reconciler through it | yes | no -- it reads no input: what it is handed is typed, and drive_migrations fuzzes the simulation it is driven through |
 | atomos-migrate-simulator | yes | yes | yes | yes |
 | atomos-composition | yes | yes | yes | yes |

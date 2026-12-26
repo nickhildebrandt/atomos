@@ -1,0 +1,41 @@
+[package]
+name = "atomos-grafana"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "Grafana's formats as atomos writes and reads them (roadmap M5.167): the uids atomos gives, file provisioning of data sources and dashboards, the settings people's dashboards rely on, dashboards of schema v2 written as Grafana 13's resource files, and a person's dashboard file of the classic model or of schema v2 read as hostile input, checked against what it may name and rewritten -- the one generator of Grafana's formats, which the plane's pages (M7.23) extend"
+
+[package.metadata.atomos]
+domain = "config"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+# The SHA-256 a uid is taken from, framed (decision 0074, §13).
+atomos-cryptography = { workspace = true }
+# An error made text with every cause under it (§5d rule 39): a file that
+# is no JSON is refused with what serde_json said, whole.
+atomos-error = { workspace = true }
+# A refused node named by its Normalized Path (RFC 9535), as atomos names
+# a node of a JSON document everywhere (decision 0288).
+atomos-jsonpath = { workspace = true }
+# A uid's digits, the workspace's one writer of hexadecimal (decision 0053).
+hex = { workspace = true }
+# The typed files written by derive, and a dashboard file read into a tree
+# of atomos's own by serde_json's reader, the workspace's one of JSON.
+serde = { features = ["derive"], workspace = true }
+serde_json = { workspace = true }
+# A refusal, an error of the crate's own.
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# Generated files and dashboards checked for every input (§7).
+atomos-testkit = { workspace = true }
+proptest = { workspace = true }
+
+[lints]
+workspace = true

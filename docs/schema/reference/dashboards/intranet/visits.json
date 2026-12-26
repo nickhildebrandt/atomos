@@ -1,0 +1,19 @@
+{
+  "title": "Visits",
+  "description": "A dashboard a person made in Grafana and exported: checked as input from a person, and given the workload's folder and a uid of atomos's.",
+  "editable": true,
+  "schemaVersion": 41,
+  "time": { "from": "now-24h", "to": "now" },
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "Requests a second",
+      "gridPos": { "x": 0, "y": 0, "w": 24, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "intranet metrics" },
+      "targets": [
+        { "refId": "A", "expr": "sum(rate(nginx_http_requests_total[5m]))" }
+      ]
+    }
+  ]
+}

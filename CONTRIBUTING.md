@@ -1531,6 +1531,7 @@ can test.
 | `atomos-yaml` | atomos's own YAML reader: the subset every configuration and settings file is written in, read by one grammar into events with their places for the editor and the substitution of variables, and through serde into typed values, every refusal at its line and column in the file's terms |
 | `atomos-jsonpath` | RFC 9535 JSONPath over a JSON value: a query read and held to its type system, the nodes it selects with their Normalized Paths within a bounded amount of work, and RFC 9485 I-Regexp matched in linear time |
 | `atomos-code-coverage` | Code coverage of the software a project brings: line, function, branch and condition counts by source file, read from LCOV's tracefile and V8's coverage, joined, and written as LCOV and as Cobertura's XML |
+| `atomos-grafana` | Grafana's formats as atomos writes and reads them (roadmap M5.167): the uids atomos gives, file provisioning of data sources and dashboards, the settings people's dashboards rely on, dashboards of schema v2 written as Grafana 13's resource files, and a person's dashboard file of the classic model or of schema v2 read as hostile input, checked against what it may name and rewritten -- the one generator of Grafana's formats, which the plane's pages (M7.23) extend |
 | `atomos-output` | How every atomos tool shows what it does: the route, its steps, the log and the summary (§6b) |
 | `atomos-terminal-text` | Text as a terminal shows it: what others wrote, as its bytes, classified and escaped so that it cannot drive the terminal, and the columns every character takes, from a table generated from the Unicode Character Database |
 | `atomos-catalogue` | The shape of the catalogue of findings and the one severity (§6a, decision 0154): the leaf beneath atomos-output every diagnostic is said as an entry of |
@@ -2406,6 +2407,13 @@ inherited from the workspace, each by the crate it is:
   A language as well, read on both sides: the configuration refuses at its
   line a query the prober could not ask, and the prober asks it of a page's
   answer, by one reader (decision 0288).
+- `atomos-grafana` depends of this project on `atomos-cryptography`, whose
+  framed SHA-256 a uid is taken from, `atomos-error`, whose text of every
+  cause a file that is no JSON is refused with, and `atomos-jsonpath`, whose
+  Normalized Path names a node of a person's dashboard the check refuses, and
+  of the libraries on `hex`, `serde`, `serde_json` and `thiserror`. It does no input or
+  output: the configuration hands it a workload's declaration and a file's
+  bytes, and writes what it answers (roadmap M5.167).
 - `atomos-xml` depends on `atomos-yaml` alone of this project, for the one
   place type of every text format, `Location`, and the lines a place is
   counted over. It is a language as YAML is, read by `atomos-escl`,

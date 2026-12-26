@@ -1,0 +1,74 @@
+{
+ "apiVersion": "dashboard.grafana.app/v2",
+ "kind": "Dashboard",
+ "metadata": {
+  "name": "theirs"
+ },
+ "spec": {
+  "title": "Energy",
+  "elements": {
+   "panel-1": {
+    "kind": "Panel",
+    "spec": {
+     "id": 1,
+     "title": "Power",
+     "links": [],
+     "data": {
+      "kind": "QueryGroup",
+      "spec": {
+       "queries": [
+        {
+         "kind": "PanelQuery",
+         "spec": {
+          "refId": "A",
+          "query": {
+           "kind": "DataQuery",
+           "group": "prometheus",
+           "version": "v0",
+           "datasource": {
+            "name": "-- Mixed --"
+           },
+           "spec": {
+            "expr": "homeassistant_sensor_power_w"
+           }
+          }
+         }
+        }
+       ],
+       "transformations": [
+        {
+         "kind": "Transformation",
+         "group": "fieldLookup",
+         "spec": {
+          "options": {}
+         }
+        }
+       ]
+      }
+     },
+     "vizConfig": {
+      "kind": "VizConfig",
+      "group": "timeseries",
+      "spec": {
+       "fieldConfig": {
+        "defaults": {
+         "actions": []
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "variables": [
+   {
+    "kind": "CustomVariable",
+    "spec": {
+     "name": "room",
+     "query": "kitchen,hall"
+    }
+   }
+  ],
+  "annotations": []
+ }
+}
