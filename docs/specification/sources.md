@@ -2117,7 +2117,7 @@ entered by the block that adds it.
 | M18.13 | - | in force | REQ-CLUSTER-251, REQ-IDENTITY-120, REQ-IDENTITY-239 |
 | M18.14 | amended 2026-12-16 | in force in part; superseded in part by Q-487 | REQ-CONFIG-361, REQ-IDENTITY-76, REQ-IDENTITY-77, REQ-IDENTITY-240, REQ-IDENTITY-241, REQ-IDENTITY-242 |
 | M18.15 | - | in force | REQ-IDENTITY-243, REQ-IDENTITY-244 |
-| M18.16 | amended 2026-12-20 | in force in part; superseded in part by Q-487 | REQ-IDENTITY-91, REQ-IDENTITY-245, REQ-NET-478, REQ-NET-491, REQ-NET-646, REQ-NET-647, REQ-NET-648 |
+| M18.16 | amended 2026-12-25 | in force in part; superseded in part by Q-487 | REQ-IDENTITY-91, REQ-IDENTITY-245, REQ-NET-478, REQ-NET-491, REQ-NET-646, REQ-NET-647, REQ-NET-648 |
 | M18.17 | amended 2026-12-12 | superseded by M18.24 | REQ-IDENTITY-246, REQ-SIGN-153 |
 | M18.18 | amended 2026-12-12 | superseded by M18.24 | REQ-IDENTITY-247, REQ-LOGIN-128 |
 | M18.19 | amended 2026-12-20 | superseded by M18.25 | REQ-VAULT-188 |
