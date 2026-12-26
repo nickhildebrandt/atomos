@@ -2856,8 +2856,9 @@ test_step_said() {
 # (machine_program_times), as many at once as the cores each kept busy leave
 # room for. Each program runs to a deadline of its own from its own start,
 # the rule above over its own runs in this tree (PROGRAM_TIMES) -- where it
-# has none, STEP_UNMEASURED, or three times the most the machine's runs of
-# it took where that is more, never past its step's (roadmap M0.465) --
+# has none, STEP_UNMEASURED, or three times the most its runs kept elsewhere
+# took where that is more -- the machine's, the tree's own of other tiers and
+# of other machines -- never past its step's (roadmap M0.465) --
 # and its DEADLINE line says what it was drawn from; the steps
 # together to the sum of theirs; a step's time is its programs' together,
 # what they took one after another, as cargo ran them, so that the times
@@ -2932,8 +2933,9 @@ test_steps_end() {
 # (atomos_ci::programs::schedule::shared_out), not the whole of it, so that such a
 # run is side by side too (measurement 0133's addendum of 2026-12-23). A
 # program's deadline, a verdict, is drawn from its own tree's runs
-# (PROGRAM_TIMES), which no other tree's runs shorten; the machine's only
-# lengthen the half hour of a program the tree never ran (roadmap M0.465).
+# (PROGRAM_TIMES), which no other tree's runs shorten; its runs kept
+# elsewhere only lengthen the half hour of a program the tree never ran
+# (roadmap M0.465).
 machine_program_times() {
     printf '%s/programs.tsv' "$TIMES"
 }
