@@ -15,6 +15,8 @@
 //! given a name nobody may take (decision 0076): one never given, a project
 //! machine's but by its card, or one another lease holds.
 
+use atomos_journal::message::keyring::{KEYRING_DIAL_LET, KEYRING_NETWORK_SECRET_GIVEN};
+
 use super::{
     Breaker, Check, Expectation, Level, Origin, Why, answers, as_nmcli_prints, quoted, unreachable,
 };
@@ -232,9 +234,14 @@ fn secret_from_vault(config: &Config, network: &Network) -> Option<Expectation> 
             ]
             .map(str::to_owned)
             .to_vec(),
-            // The line ends where the setting does: `external` is not
-            // `external2`, which the comma after the name already says.
-            needle: format!("NetworkManager was given the secret of {name}, {setting}\n"),
+            // The keyring's stream names the message, then the network and
+            // the setting (decision 0256): `external` is not `external2`,
+            // which the comma after the name says, and the colon after the
+            // setting ends it.
+            needle: format!(
+                "[{}] {name}, {setting}: ",
+                KEYRING_NETWORK_SECRET_GIVEN.name
+            ),
         },
     })
 }
@@ -244,10 +251,11 @@ fn secret_from_vault(config: &Config, network: &Network) -> Option<Expectation> 
 /// image reads to hold its keyring back, so that the vault opens late.
 pub const DIALS_WITH_ITS_PASSWORD: &str = "networks:pppoe_dials_with_its_password/";
 
-/// What the keyring says once it let a `PPPoE` session dial, its password
-/// there: `atomos-keyring`'s `networkmanager` module says it so.
+/// How the keyring's entry that it let a `PPPoE` session dial, its password
+/// there, begins: the message's name and the network's, as `atomos-keyring`'s
+/// `networkmanager` module says it on its stream (decision 0256).
 fn let_dial(name: &str) -> String {
-    format!("NetworkManager dials {name} now: its password is there")
+    format!("[{}] {name}: ", KEYRING_DIAL_LET.name)
 }
 
 /// How long a session may take to come up once its password is there, in

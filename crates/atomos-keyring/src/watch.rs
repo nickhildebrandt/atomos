@@ -38,7 +38,12 @@ use std::time::{Duration, SystemTime};
 use atomos_dbus::address::SYSTEM_BUS;
 use atomos_dbus::connection::{Connection, Error, REPLY_TIMEOUT};
 use atomos_dbus::message::Message;
-use atomos_journal::Priority;
+use atomos_journal::message::keyring::{
+    KEYRING_INTERMEDIATE_NOT_ISSUED, KEYRING_ISSUED_AGAIN, KEYRING_PAIR_CERTIFICATE_FROM_BEFORE,
+    KEYRING_PAIR_CERTIFICATE_NOT_KEPT, KEYRING_ROOT_ENDED, KEYRING_ROOT_ENDING,
+    KEYRING_UNIT_NOT_RESTARTED, KEYRING_UNIT_RESTARTED,
+};
+use atomos_journal::{Priority, Said};
 use atomos_vault::Vault;
 use atomos_vault::authority::{SERVERS_CERTIFICATE, SERVERS_KEY, written};
 
@@ -131,8 +136,8 @@ impl Watch {
     }
 
     /// Looks once, at `now`: what there is to say, each line for the journal
-    /// with its priority -- nothing where all is well.
-    pub fn look(&mut self, now: SystemTime) -> Vec<(Priority, String)> {
+    /// with its priority and its message -- nothing where all is well.
+    pub fn look(&mut self, now: SystemTime) -> Vec<Said> {
         let (validity, kept_one, ending) = {
             let issued = self.issued.read().unwrap_or_else(PoisonError::into_inner);
             (
@@ -146,7 +151,7 @@ impl Watch {
             .ok()
             .and_then(|since| i64::try_from(since.as_secs()).ok())
             .unwrap_or_default();
-        let mut said: Vec<(Priority, String)> = validity
+        let mut said: Vec<Said> = validity
             .and_then(|validity| {
                 root(
                     validity.root_ends,
@@ -154,7 +159,7 @@ impl Watch {
                     ending.as_deref().unwrap_or(atomos_vault::authority::ENTRY),
                 )
             })
-            .map(|line| (Priority::Critical, line))
+            .map(|(message, line)| (Priority::Critical, message, line))
             .into_iter()
             .collect();
         let because = if kept_one {
@@ -169,6 +174,7 @@ impl Watch {
             match restart(self.bus.as_deref(), &unit) {
                 Ok(()) => said.push((
                     Priority::Notice,
+                    &KEYRING_UNIT_RESTARTED,
                     format!(
                         "asked systemd to restart {unit}, which takes the new intermediate as it \
                          starts"
@@ -177,6 +183,7 @@ impl Watch {
                 Err(error) => {
                     said.push((
                         Priority::Critical,
+                        &KEYRING_UNIT_NOT_RESTARTED,
                         format!(
                             "{unit} was not restarted to take the new intermediate ({}): it \
                              serves {} until it is, and is asked for again tomorrow",
@@ -204,7 +211,7 @@ impl Watch {
         because: &str,
         kept_one: bool,
         validity: Option<Validity>,
-    ) -> Vec<(Priority, String)> {
+    ) -> Vec<Said> {
         let mut said = Vec::new();
         match issue::issued_lasting(&self.table, &self.vault, now, self.periods.lasts) {
             Ok(again) => {
@@ -217,6 +224,7 @@ impl Watch {
                 {
                     said.push((
                         Priority::Warning,
+                        &KEYRING_PAIR_CERTIFICATE_NOT_KEPT,
                         format!(
                             "a router pair member's certificate was issued again and could not \
                              be kept, and an older one is given where a later one cannot be \
@@ -233,6 +241,7 @@ impl Watch {
                 };
                 said.push((
                     Priority::Notice,
+                    &KEYRING_ISSUED_AGAIN,
                     format!("issued {what} again, as the one before {because}"),
                 ));
                 for unit in self.table.units_given(intermediate) {
@@ -240,20 +249,25 @@ impl Watch {
                         .insert(unit.to_owned(), validity.map(|validity| validity.ends));
                 }
             }
-            Err(why) => said.push((
-                Priority::Critical,
-                if kept_one {
+            Err(why) => said.push(if kept_one {
+                (
+                    Priority::Critical,
+                    &KEYRING_PAIR_CERTIFICATE_FROM_BEFORE,
                     format!(
                         "a router pair member is still given the certificate kept from before, \
                          and another could not be issued again: {why}"
-                    )
-                } else {
+                    ),
+                )
+            } else {
+                (
+                    Priority::Critical,
+                    &KEYRING_INTERMEDIATE_NOT_ISSUED,
                     format!(
                         "the internal CA's servers' intermediate {because}, and another could \
                          not be issued: {why}"
-                    )
-                },
-            )),
+                    ),
+                )
+            }),
         }
         said
     }
@@ -264,8 +278,8 @@ impl Watch {
 /// it sees in the journal.
 pub fn keep(mut watch: Watch) -> ! {
     loop {
-        for (priority, line) in watch.look(SystemTime::now()) {
-            crate::say(priority, line);
+        for (priority, message, line) in watch.look(SystemTime::now()) {
+            atomos_journal::say(priority, message, line);
         }
         #[expect(
             clippy::disallowed_methods,
@@ -278,8 +292,13 @@ pub fn keep(mut watch: Watch) -> ! {
 
 /// What is said of the root in the vault entry `entry` -- the internal CA's,
 /// or a router pair's authority -- that ends at `ends`, at `now`, as
-/// critical: nothing until [`WARNED`] days before.
-fn root(ends: i64, now: i64, entry: &str) -> Option<String> {
+/// critical, with the message it is an instance of: nothing until
+/// [`WARNED`] days before.
+fn root(
+    ends: i64,
+    now: i64,
+    entry: &str,
+) -> Option<(&'static atomos_journal::message::Message, String)> {
     let left = ends - now;
     if left > WARNED * DAY {
         return None;
@@ -306,15 +325,21 @@ fn root(ends: i64, now: i64, entry: &str) -> Option<String> {
         } else {
             "neither member takes the other's certificate"
         };
-        format!("{what} ended on {}, and {unheld}: {renew}", written(ends))
+        (
+            &KEYRING_ROOT_ENDED,
+            format!("{what} ended on {}, and {unheld}: {renew}", written(ends)),
+        )
     } else {
         let days = match (left + DAY - 1) / DAY {
             1 => "a day".to_owned(),
             days => format!("{days} days"),
         };
-        format!(
-            "{what} ends on {}, in {days}: {renew}, before then",
-            written(ends)
+        (
+            &KEYRING_ROOT_ENDING,
+            format!(
+                "{what} ends on {}, in {days}: {renew}, before then",
+                written(ends)
+            ),
         )
     })
 }
@@ -361,6 +386,8 @@ fn restart(bus: Option<&str>, unit: &str) -> Result<(), Error> {
 
 #[cfg(test)]
 mod tests {
+    use atomos_journal::message::keyring::{KEYRING_ROOT_ENDED, KEYRING_ROOT_ENDING};
+
     use super::{DAY, Validity, due, root};
     use crate::periods::Periods;
 
@@ -369,16 +396,19 @@ mod tests {
         let ends = 2_118_132_000;
         let ca = atomos_vault::authority::ENTRY;
         assert_eq!(root(ends, ends - 61 * DAY, ca), None);
-        let said = root(ends, ends - 60 * DAY, ca).expect("said");
+        let (message, said) = root(ends, ends - 60 * DAY, ca).expect("said");
+        assert_eq!(message, &KEYRING_ROOT_ENDING);
         assert!(said.starts_with("the internal CA's root ends on"), "{said}");
         assert!(
             said.contains("Feb 13 10:00:00 2037 GMT, in 60 days"),
             "{said}"
         );
         assert!(said.contains("`atomos vault rotate ca_root`"), "{said}");
-        let said = root(ends, ends - DAY / 2, ca).expect("said");
+        let (message, said) = root(ends, ends - DAY / 2, ca).expect("said");
+        assert_eq!(message, &KEYRING_ROOT_ENDING);
         assert!(said.contains("in a day:"), "{said}");
-        let said = root(ends, ends + DAY, ca).expect("said");
+        let (message, said) = root(ends, ends + DAY, ca).expect("said");
+        assert_eq!(message, &KEYRING_ROOT_ENDED);
         assert!(said.contains("ended on"), "{said}");
     }
 
@@ -387,7 +417,8 @@ mod tests {
         // A pair member given nothing of the internal CA's: its pair's
         // authority is the root that ends, and the remedy rotates it.
         let ends = 2_118_132_000;
-        let said = root(ends, ends - 60 * DAY, "pair_gw").expect("said");
+        let (message, said) = root(ends, ends - 60 * DAY, "pair_gw").expect("said");
+        assert_eq!(message, &KEYRING_ROOT_ENDING);
         assert!(
             said.starts_with("the router pair's authority pair_gw ends on"),
             "{said}"
@@ -399,7 +430,8 @@ mod tests {
                 && !said.contains("ca_root"),
             "{said}"
         );
-        let said = root(ends, ends + DAY, "pair_gw").expect("said");
+        let (message, said) = root(ends, ends + DAY, "pair_gw").expect("said");
+        assert_eq!(message, &KEYRING_ROOT_ENDED);
         assert!(
             said.contains("ended on") && said.contains("neither member takes the other's"),
             "{said}"

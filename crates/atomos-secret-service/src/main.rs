@@ -12,19 +12,22 @@
 use std::path::Path;
 use std::process::ExitCode;
 
-use atomos_journal::Priority;
-use atomos_secret_service::program::{Places, say, serve};
+use atomos_journal::message::secret_service::{
+    SECRET_SERVICE_ARGUMENTS_REFUSED, SECRET_SERVICE_NOT_STARTED,
+};
+use atomos_journal::{Journal, Priority};
+use atomos_secret_service::program::{Places, serve};
 
 fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     if let Some(status) = atomos_version::answered(&arguments, env!("CARGO_BIN_NAME")) {
         return ExitCode::from(status);
     }
-    let journal = &mut atomos_journal::Process;
+    let journal: &mut dyn Journal = &mut atomos_journal::Process;
     if !arguments.is_empty() {
-        say(
-            journal,
+        journal.say(
             Priority::Error,
+            &SECRET_SERVICE_ARGUMENTS_REFUSED,
             format!(
                 "it takes no argument but --version, and was given {}",
                 arguments.join(" ")
@@ -35,7 +38,7 @@ fn main() -> ExitCode {
     match Places::of_the_session(&|name| std::env::var(name).ok()) {
         Ok(places) => ExitCode::from(serve(&places, Path::new("/proc"), journal)),
         Err(error) => {
-            say(journal, Priority::Error, error);
+            journal.say(Priority::Error, &SECRET_SERVICE_NOT_STARTED, error);
             ExitCode::from(1)
         }
     }

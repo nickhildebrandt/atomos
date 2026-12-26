@@ -7,6 +7,7 @@
 use std::path::Path;
 use std::time::Duration;
 
+use atomos_journal::message::keyring::{KEYRING_PASSPHRASE_REFUSED, KEYRING_STOPPED};
 use atomos_provider_simulator::{Concentrator, Proof};
 use atomos_qemu::machine::{self, Card, Credential};
 use atomos_testkit::qemu::{self, Machine, booted_from, credential, described, plain, workspace};
@@ -109,6 +110,8 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
 /// The vaulted machine of `at`'s disk booted with a credential that is not
 /// its passphrase: it runs on without its secrets, and hands none out.
 fn runs_on_without_its_secrets(at: &Path) {
+    // The keyring's entry of its stopping, as its stream names it.
+    let stopped = format!("[{}] ", KEYRING_STOPPED.name);
     // The same disk, and a credential that is not the passphrase.
     let wrong = at.join("wrong");
     std::fs::create_dir_all(&wrong).expect("a directory for the second machine");
@@ -136,7 +139,7 @@ fn runs_on_without_its_secrets(at: &Path) {
     // the WireGuard tunnel and the line fail so).
     let said = plain(&machine.until(
         &[
-            "atomos-keyring: the vault does not open",
+            stopped.as_str(),
             "(reason 'no-secrets'",
             "Reached target multi-user.target",
         ],
@@ -153,12 +156,18 @@ fn runs_on_without_its_secrets(at: &Path) {
          secret reached the console:\n{}",
         tail(&said)
     );
-    // The reason, as a person at the console reads it: the line's priority
-    // is the journal's to keep, not the screen's to show.
+    // The reason, as a person at the console reads it: the keyring's entry
+    // of its stopping (its stream carries the message's name, decision
+    // 0256), naming its cause as the vault gives it -- the passphrase
+    // refused, not another way to stop; the line's priority is the
+    // journal's to keep, not the screen's to show.
+    let refused = atomos_error::said(&atomos_vault::Error::Passphrase);
     assert!(
-        said.lines()
-            .any(|line| line.contains("atomos-keyring: the vault does not open"))
-            && !said.contains("<2>atomos-keyring"),
+        said.lines().any(|line| {
+            line.contains("atomos-keyring")
+                && line.contains(stopped.as_str())
+                && line.contains(&refused)
+        }) && !said.contains(&format!("<2>{stopped}")),
         "{}",
         tail(&said)
     );
@@ -237,7 +246,7 @@ fn a_machine_asks_for_its_vault_s_passphrase_until_it_is_the_one() {
     // there yet (the effect run of 2026-12-25).
     let said = said_times(&machine, question, 2, Timeout::Boot.duration());
     assert!(
-        said.contains("that passphrase does not open the vault; asked again")
+        said.contains(&format!("[{}] ", KEYRING_PASSPHRASE_REFUSED.name))
             && said.matches(question).count() >= 2,
         "a wrong passphrase was not asked again:\n{}",
         tail(&said)

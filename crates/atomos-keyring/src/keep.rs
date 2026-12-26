@@ -13,6 +13,7 @@
 //! says which unit may keep which entry. An entry is kept once: a machine's
 //! key is made once, and nothing replaces it.
 
+use std::cell::RefCell;
 use std::io::{Read as _, Write as _};
 use std::net::Shutdown;
 use std::os::unix::net::{UnixListener, UnixStream};
@@ -21,13 +22,14 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use atomos_cryptography::tls::Uninterrupted;
-use atomos_journal::Priority;
+use atomos_journal::entry::Entry;
+use atomos_journal::message::keyring::{KEYRING_ENTRY_KEPT, KEYRING_ENTRY_NOT_KEPT};
+use atomos_journal::{Journal, Priority};
 use atomos_secret::SecretBox;
 use atomos_vault::Vault;
 
 use crate::credentials::Table;
 use crate::runtime::Kept;
-use crate::say;
 
 /// Where a unit hands the keyring something to keep.
 pub const SOCKET: &str = "/run/atomos-keyring/keep";
@@ -57,9 +59,11 @@ pub struct Keeper {
 
 /// Answers whoever connects to `listener` for as long as it is there, each
 /// in turn, each read and write waiting no longer than `PATIENCE`, which
-/// no signal ends sooner. A connection that could not be accepted is waited
-/// out and said as [`atomos_journal::accepting`] has it.
-pub fn serve(listener: &UnixListener, keeper: &Keeper) {
+/// no signal ends sooner. What it keeps is said in `journal` as an audit
+/// record, and what it refuses as a warning; a connection that could not be
+/// accepted is waited out and said as [`atomos_journal::accepting`] has it.
+pub fn serve(listener: &UnixListener, keeper: &Keeper, journal: &mut dyn Journal) {
+    let journal = RefCell::new(journal);
     #[expect(
         clippy::disallowed_methods,
         reason = "a failed accept's backoff (atomos_journal::accepting): the descriptor or the \
@@ -69,35 +73,42 @@ pub fn serve(listener: &UnixListener, keeper: &Keeper) {
         listener
             .incoming()
             .map(|stream| stream.map(|stream| Uninterrupted::new(stream, PATIENCE))),
-        |mut stream| answer(&mut stream, keeper),
+        |mut stream| answer(&mut stream, keeper, &mut **journal.borrow_mut()),
         std::thread::sleep,
+        &journal,
     );
 }
 
 /// [`serve`]: each of `connections` answered by `answer`, and one that could
-/// not be accepted waited out by `pause` and said.
+/// not be accepted waited out by `pause` and said in `journal`.
 fn serve_from<S>(
     connections: impl IntoIterator<Item = Result<S, std::io::Error>>,
     answer: impl FnMut(S),
     pause: impl FnMut(Duration),
+    journal: &RefCell<&mut dyn Journal>,
 ) {
-    atomos_journal::accepting::serve(connections, SOCKET, answer, pause, |priority, _, line| {
-        crate::say(priority, line);
-    });
+    atomos_journal::accepting::serve(
+        connections,
+        SOCKET,
+        answer,
+        pause,
+        |priority, message, line| journal.borrow_mut().say(priority, message, line),
+    );
 }
 
-/// What `stream` is answered: kept, or refused and why.
-fn answer(stream: &mut Uninterrupted<UnixStream>, keeper: &Keeper) {
+/// What `stream` is answered: kept, or refused and why -- said in
+/// `journal`.
+fn answer(stream: &mut Uninterrupted<UnixStream>, keeper: &Keeper, journal: &mut dyn Journal) {
     let answer = match keep(stream, keeper) {
         Ok(said) => {
-            crate::audit(said);
+            journal.record(&Entry::new(Priority::Info, &KEYRING_ENTRY_KEPT, &said).audited());
             "kept\n".to_owned()
         }
         Err(error) => {
-            say!(
+            journal.say(
                 Priority::Warning,
-                "something was not kept: {}",
-                atomos_error::said(&error)
+                &KEYRING_ENTRY_NOT_KEPT,
+                format_args!("something was not kept: {}", atomos_error::said(&error)),
             );
             format!("refused: {}\n", atomos_error::said(&error))
         }
@@ -299,11 +310,14 @@ fn handed_over(
 
 #[cfg(test)]
 mod tests {
+    use std::cell::RefCell;
     use std::io::ErrorKind;
     use std::os::unix::net::UnixStream;
     use std::time::Duration;
 
     use atomos_cryptography::tls::Uninterrupted;
+    use atomos_journal::message::journal::{ACCEPTING_AGAIN, CONNECTION_NOT_ACCEPTED};
+    use atomos_journal::{Journal, Recording};
 
     use super::{handed_over, serve_from};
 
@@ -339,12 +353,25 @@ mod tests {
             Err(std::io::Error::from_raw_os_error(24)),
         ];
         let (mut answered, mut paused) = (Vec::new(), Vec::new());
+        let mut said = Recording::default();
         serve_from(
             connections,
             |stream| answered.push(stream),
             |pause: std::time::Duration| paused.push(pause.as_millis()),
+            &RefCell::new(&mut said as &mut dyn Journal),
         );
         assert_eq!(answered, ["asked"]);
         assert_eq!(paused, [10, 20, 10]);
+        // Each failure of a run said at its first and second, the run's end
+        // when the connection came, each by its message.
+        assert_eq!(
+            said.said(),
+            [
+                CONNECTION_NOT_ACCEPTED.name,
+                CONNECTION_NOT_ACCEPTED.name,
+                ACCEPTING_AGAIN.name,
+                CONNECTION_NOT_ACCEPTED.name
+            ]
+        );
     }
 }

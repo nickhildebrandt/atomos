@@ -218,7 +218,7 @@ fn a_network_s_secret_is_claimed_given_by_the_vault_where_it_opens_at_boot() {
     );
     assert_eq!(
         needle,
-        "NetworkManager was given the secret of wan, pppoe.password\n"
+        "[keyring-network-secret-given] wan, pppoe.password: "
     );
 
     let wireless = claims_on(
@@ -249,7 +249,7 @@ fn a_network_s_secret_is_claimed_given_by_the_vault_where_it_opens_at_boot() {
     };
     assert_eq!(
         needle,
-        "NetworkManager was given the secret of office, 802-11-wireless-security.psk\n"
+        "[keyring-network-secret-given] office, 802-11-wireless-security.psk: "
     );
 
     // The TPM's vault gives the secret as every other way's does, and a

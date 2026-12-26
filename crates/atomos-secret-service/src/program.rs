@@ -49,7 +49,13 @@ use atomos_dbus::message::{self, Kind, Message};
 use atomos_dbus::peer_to_peer::PeerConnection;
 use atomos_dbus::value::Value;
 use atomos_error::said;
-use atomos_journal::Priority;
+use atomos_journal::entry::{Entry, FieldName};
+use atomos_journal::message::secret_service::{
+    SECRET_SERVICE_CHANGE_UNDONE, SECRET_SERVICE_CONNECTION_NOT_AUTHENTICATED,
+    SECRET_SERVICE_CONNECTION_REFUSED, SECRET_SERVICE_ENDED, SECRET_SERVICE_NOT_STARTED,
+    SECRET_SERVICE_SERVING,
+};
+use atomos_journal::{Journal, Priority};
 use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_peer::unit::Placement;
 use atomos_syscall::event::{PollFd, PollFlags};
@@ -243,52 +249,26 @@ impl Places {
     }
 }
 
-/// Says `text` to the journal at `priority`, from the line that calls it:
-/// the one place the provider says an entry (§5d rule 27, decision 0256).
-#[track_caller]
-#[expect(
-    clippy::disallowed_methods,
-    reason = "free text of a program not yet converted to the journal's catalogue: a debt of ci/journal-unidentified.tsv (CONTRIBUTING.md §5d rule 27)"
-)]
-pub fn say(
-    journal: &mut dyn atomos_journal::Journal,
-    priority: Priority,
-    text: impl std::fmt::Display,
-) {
-    journal.record(&atomos_journal::entry::Entry::unidentified(
-        priority,
-        &format!("atomos-secret-service: {text}"),
-    ));
-}
-
 /// What an answer says, said to the journal before the answer is sent: a
 /// change that could not be kept as an error, and every secret handed out
-/// or kept.
-fn said_of(outcome: &Outcome, journal: &mut dyn atomos_journal::Journal) {
-    if let Some(failed) = &outcome.failed {
-        say(journal, Priority::Error, failed);
-    }
-    for line in &outcome.said {
-        audit(journal, line);
-    }
-}
-
-/// Says `line` at info in `journal` as an audit record (decision 0256 §3),
-/// from the line that calls it: a secret handed out or kept, said whole
+/// or kept as an audit record (decision 0256 §3), at info, said whole
 /// however often a client asks, never left out for its number.
-#[track_caller]
-#[expect(
-    clippy::disallowed_methods,
-    reason = "free text of a program not yet converted to the journal's catalogue: a debt of ci/journal-unidentified.tsv (CONTRIBUTING.md §5d rule 27)"
-)]
-fn audit(journal: &mut dyn atomos_journal::Journal, line: &str) {
-    journal.record(
-        &atomos_journal::entry::Entry::unidentified(
-            Priority::Info,
-            &format!("atomos-secret-service: {line}"),
-        )
-        .audited(),
-    );
+fn said_of(outcome: &Outcome, journal: &mut dyn Journal) {
+    if let Some(failed) = &outcome.failed {
+        journal.say(Priority::Error, &SECRET_SERVICE_CHANGE_UNDONE, failed);
+    }
+    for audit in &outcome.said {
+        let fields: Vec<(FieldName, &str)> = audit
+            .fields
+            .iter()
+            .map(|(name, value)| (name.clone(), value.as_str()))
+            .collect();
+        journal.record(
+            &Entry::new(Priority::Info, audit.message, &audit.text)
+                .with(&fields)
+                .audited(),
+        );
+    }
 }
 
 /// The seconds since the epoch.
@@ -303,9 +283,17 @@ fn now() -> u64 {
 /// had at the start -- either said.
 ///
 /// Every caller's process is read under `processes`: `/proc` on a machine.
-pub fn serve(places: &Places, processes: &Path, journal: &mut dyn atomos_journal::Journal) -> u8 {
+pub fn serve(places: &Places, processes: &Path, journal: &mut dyn Journal) -> u8 {
     let Err(why) = serving(places, processes, journal);
-    say(journal, Priority::Error, said(&why));
+    // The session bus gone is how the provider ends at the session's end,
+    // and a loop that cannot wait ends it too; anything else kept it from
+    // starting.
+    let message = if matches!(why, Error::Gone(_) | Error::Unwaited(_)) {
+        &SECRET_SERVICE_ENDED
+    } else {
+        &SECRET_SERVICE_NOT_STARTED
+    };
+    journal.say(Priority::Error, message, said(&why));
     1
 }
 
@@ -328,7 +316,7 @@ struct Serving<'a> {
 fn serving(
     places: &Places,
     processes: &Path,
-    journal: &mut dyn atomos_journal::Journal,
+    journal: &mut dyn Journal,
 ) -> Result<Infallible, Error> {
     // No core of the person's secrets is ever written, and no other process
     // of the person's may trace the provider or read its memory.
@@ -376,9 +364,9 @@ fn serving(
         uid: atomos_syscall::process::getuid().as_raw(),
     };
     let store = serving.service.store();
-    say(
-        journal,
+    journal.say(
         Priority::Info,
+        &SECRET_SERVICE_SERVING,
         format!(
             "serves the person's {} secrets in {} collections, as {NAME} on the session bus and \
              on {}",
@@ -426,7 +414,7 @@ impl Serving<'_> {
     fn run(
         &mut self,
         listener: &UnixListener,
-        journal: &mut dyn atomos_journal::Journal,
+        journal: &mut dyn Journal,
     ) -> Result<Infallible, Error> {
         loop {
             // What came while a call waited, or in the bytes last read,
@@ -480,7 +468,7 @@ impl Serving<'_> {
     }
 
     /// The next message on the bus, handled: the end where the bus went.
-    fn heard_on_the_bus(&mut self, journal: &mut dyn atomos_journal::Journal) -> Result<(), Error> {
+    fn heard_on_the_bus(&mut self, journal: &mut dyn Journal) -> Result<(), Error> {
         // Nothing whole yet, where the bus has written part of a message.
         let received = self.bus.receive(Duration::ZERO).map_err(Error::Gone)?;
         received.map_or(Ok(()), |message| {
@@ -493,7 +481,7 @@ impl Serving<'_> {
     fn on_the_bus(
         &mut self,
         mut message: Message,
-        journal: &mut dyn atomos_journal::Journal,
+        journal: &mut dyn Journal,
     ) -> Result<(), connection::Error> {
         match message.kind() {
             Kind::Signal if self.changes.matches(&message) => {
@@ -565,16 +553,16 @@ impl Serving<'_> {
     }
 
     /// A connection to the socket taken, where it is the person's.
-    fn accept(&mut self, listener: &UnixListener, journal: &mut dyn atomos_journal::Journal) {
+    fn accept(&mut self, listener: &UnixListener, journal: &mut dyn Journal) {
         while let Ok((stream, _)) = listener.accept() {
             // Named once, as it is accepted (decision 0216): its user is
             // refused or admitted, its process then placed.
             let caller = atomos_peer::Caller::of(&stream);
             let user = caller.as_ref().map(|caller| caller.user().uid());
             if let Some(why) = refusal(user, self.uid, self.peers.len()) {
-                say(
-                    journal,
+                journal.say(
                     Priority::Warning,
+                    &SECRET_SERVICE_CONNECTION_REFUSED,
                     format!("a connection to the socket was refused: {why}"),
                 );
                 continue;
@@ -585,9 +573,9 @@ impl Serving<'_> {
                     self.peers.push((self.next_peer, peer, program));
                     self.next_peer += 1;
                 }
-                Err(error) => say(
-                    journal,
+                Err(error) => journal.say(
                     Priority::Warning,
+                    &SECRET_SERVICE_CONNECTION_NOT_AUTHENTICATED,
                     format!(
                         "a connection to the socket did not authenticate: {}",
                         said(&error)
@@ -599,11 +587,7 @@ impl Serving<'_> {
 
     /// What peer `number` sent, handled: it is let go where it hung up or
     /// broke the protocol.
-    fn heard_from_a_peer(
-        &mut self,
-        number: u64,
-        journal: &mut dyn atomos_journal::Journal,
-    ) -> Result<(), Error> {
+    fn heard_from_a_peer(&mut self, number: u64, journal: &mut dyn Journal) -> Result<(), Error> {
         // Each message whole already read is answered in turn: a peer may
         // send several in one write.
         let mut more = true;

@@ -24,7 +24,8 @@
 //! refuses beyond the debts
 //! `ci/journal-unidentified.tsv` lists, a list that only shrinks; a test
 //! reads what a program said by its messages' identities through a
-//! [`Recording`]. `atomos-init` alone writes the kernel's log, before
+//! [`Recording`], or a [`SharedRecording`] where the program's threads
+//! say. `atomos-init` alone writes the kernel's log, before
 //! journald runs. The
 //! crate depends on nothing of this project but atomos-error, whose `said` a
 //! serving loop's failure is said by; besides the entries it writes only
@@ -53,7 +54,7 @@ pub mod reader;
 mod recording;
 mod system;
 
-pub use recording::{Recorded, Recording};
+pub use recording::{Recorded, Recording, SharedRecording};
 pub use system::{Journal, Process, SOCKET, System, keep_the_stream, record, say};
 
 /// An entry to say, held until it is said: its priority, the message of the

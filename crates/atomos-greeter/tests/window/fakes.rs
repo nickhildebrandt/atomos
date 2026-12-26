@@ -565,6 +565,7 @@ impl Daemon {
             identify: Box::new(|_, _, _| Caller::Greeter),
             served: AtomicUsize::new(0),
             running: Arc::default(),
+            journal: Mutex::new(Box::new(atomos_journal::Recording::default())),
         });
         let listener = UnixListener::bind(root.join("socket"))
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));

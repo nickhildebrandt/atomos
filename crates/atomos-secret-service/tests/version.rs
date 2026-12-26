@@ -4,9 +4,21 @@
 //! program says, through `atomos_version::Identity` (decision 0068) -- and
 //! what it says of an argument it does not take.
 
+use atomos_journal::message::Message;
+use atomos_journal::message::secret_service::{
+    SECRET_SERVICE_ARGUMENTS_REFUSED, SECRET_SERVICE_NOT_STARTED,
+};
 use atomos_testkit::run::Run;
 
 const PROGRAM: &str = env!("CARGO_BIN_EXE_atomos-secret-service");
+
+/// Whether `stderr`, what the program wrote where no journal listens, is
+/// one entry of `message` at error: the message's name on the stream, as
+/// a person or a test reads it (decision 0256).
+fn said_once_at_error(stderr: &[u8], message: &Message) -> bool {
+    let said = String::from_utf8_lossy(stderr);
+    said.lines().count() == 1 && said.starts_with(&format!("<3>[{}] ", message.name))
+}
 
 #[test]
 fn the_program_says_its_version_and_the_commit_it_was_built_from() {
@@ -33,7 +45,8 @@ fn an_argument_the_program_does_not_take_is_refused() {
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(out.status.code(), Some(2), "{out:?}");
     assert!(
-        String::from_utf8_lossy(&out.stderr).contains("it takes no argument but --version"),
+        said_once_at_error(&out.stderr, &SECRET_SERVICE_ARGUMENTS_REFUSED)
+            && String::from_utf8_lossy(&out.stderr).contains("--serve"),
         "{out:?}"
     );
 }
@@ -46,7 +59,8 @@ fn a_session_that_names_no_runtime_directory_or_no_bus_is_said_and_left() {
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(out.status.code(), Some(1), "{out:?}");
     assert!(
-        String::from_utf8_lossy(&out.stderr).contains("the session names no runtime directory"),
+        said_once_at_error(&out.stderr, &SECRET_SERVICE_NOT_STARTED)
+            && String::from_utf8_lossy(&out.stderr).contains("XDG_RUNTIME_DIR"),
         "{out:?}"
     );
 
@@ -59,7 +73,8 @@ fn a_session_that_names_no_runtime_directory_or_no_bus_is_said_and_left() {
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(out.status.code(), Some(1), "{out:?}");
     assert!(
-        String::from_utf8_lossy(&out.stderr).contains("could not be reached"),
+        said_once_at_error(&out.stderr, &SECRET_SERVICE_NOT_STARTED)
+            && String::from_utf8_lossy(&out.stderr).contains("unix:path=/nonexistent"),
         "{out:?}"
     );
 }

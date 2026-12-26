@@ -18,6 +18,7 @@
 //! given nothing. A pool's key is no entry: it is derived from the vault for
 //! the pool the table names, each time it is asked for (Q-131).
 
+use std::cell::RefCell;
 use std::io::Write as _;
 use std::os::linux::net::SocketAddrExt as _;
 use std::os::unix::net::{UnixListener, UnixStream};
@@ -26,13 +27,14 @@ use std::sync::{Arc, Mutex, PoisonError, RwLock};
 use std::time::Duration;
 
 use atomos_cryptography::tls::Uninterrupted;
-use atomos_journal::Priority;
+use atomos_journal::entry::Entry;
+use atomos_journal::message::keyring::{KEYRING_CREDENTIAL_GIVEN, KEYRING_CREDENTIAL_NOT_GIVEN};
+use atomos_journal::{Journal, Priority};
 use atomos_secret::SecretBox;
 use atomos_vault::Vault;
 
 use crate::credentials::Table;
 use crate::runtime::Kept;
-use crate::say;
 
 /// Where systemd asks.
 pub const SOCKET: &str = "/run/atomos-keyring/give";
@@ -72,9 +74,11 @@ pub const ROOT: u32 = 0;
 /// in turn: the credential, or nothing -- each write waiting no longer than
 /// `PATIENCE`, which no signal ends sooner.
 ///
-/// A connection that could not be accepted is waited out and said as
-/// [`atomos_journal::accepting`] has it.
-pub fn serve(listener: &UnixListener, giver: &Giver) {
+/// What it gives is said in `journal` as an audit record, and what it
+/// refuses as a warning; a connection that could not be accepted is waited
+/// out and said as [`atomos_journal::accepting`] has it.
+pub fn serve(listener: &UnixListener, giver: &Giver, journal: &mut dyn Journal) {
+    let journal = RefCell::new(journal);
     #[expect(
         clippy::disallowed_methods,
         reason = "a failed accept's backoff (atomos_journal::accepting): the descriptor or the \
@@ -85,29 +89,37 @@ pub fn serve(listener: &UnixListener, giver: &Giver) {
             .incoming()
             .map(|stream| stream.map(|stream| Uninterrupted::new(stream, PATIENCE))),
         |mut stream| match give(&mut stream, giver) {
-            Ok(said) => crate::audit(said),
+            Ok(said) => journal
+                .borrow_mut()
+                .record(&Entry::new(Priority::Info, &KEYRING_CREDENTIAL_GIVEN, &said).audited()),
             // Closed with nothing written: the unit's credential is empty,
             // never somebody else's.
-            Err(why) => say!(
+            Err(why) => journal.borrow_mut().say(
                 Priority::Warning,
-                "a credential was not given: {}",
-                atomos_error::said(&why)
+                &KEYRING_CREDENTIAL_NOT_GIVEN,
+                format_args!("a credential was not given: {}", atomos_error::said(&why)),
             ),
         },
         std::thread::sleep,
+        &journal,
     );
 }
 
 /// [`serve`]: each of `connections` answered by `answer`, and one that could
-/// not be accepted waited out by `pause` and said.
+/// not be accepted waited out by `pause` and said in `journal`.
 fn serve_from<S>(
     connections: impl IntoIterator<Item = Result<S, std::io::Error>>,
     answer: impl FnMut(S),
     pause: impl FnMut(std::time::Duration),
+    journal: &RefCell<&mut dyn Journal>,
 ) {
-    atomos_journal::accepting::serve(connections, SOCKET, answer, pause, |priority, _, line| {
-        crate::say(priority, line);
-    });
+    atomos_journal::accepting::serve(
+        connections,
+        SOCKET,
+        answer,
+        pause,
+        |priority, message, line| journal.borrow_mut().say(priority, message, line),
+    );
 }
 
 /// The unit and the credential it asks for, in the name systemd gives its end
@@ -305,6 +317,11 @@ fn handed(
 
 #[cfg(test)]
 mod tests {
+    use std::cell::RefCell;
+
+    use atomos_journal::message::journal::{ACCEPTING_AGAIN, CONNECTION_NOT_ACCEPTED};
+    use atomos_journal::{Journal, Recording};
+
     use super::{asked, serve_from};
 
     #[test]
@@ -319,13 +336,26 @@ mod tests {
             Err(std::io::Error::from_raw_os_error(24)),
         ];
         let (mut answered, mut paused) = (Vec::new(), Vec::new());
+        let mut said = Recording::default();
         serve_from(
             connections,
             |stream| answered.push(stream),
             |pause: std::time::Duration| paused.push(pause.as_millis()),
+            &RefCell::new(&mut said as &mut dyn Journal),
         );
         assert_eq!(answered, ["asked"]);
         assert_eq!(paused, [10, 20, 10]);
+        // Each failure of a run said at its first and second, the run's end
+        // when the connection came, each by its message.
+        assert_eq!(
+            said.said(),
+            [
+                CONNECTION_NOT_ACCEPTED.name,
+                CONNECTION_NOT_ACCEPTED.name,
+                ACCEPTING_AGAIN.name,
+                CONNECTION_NOT_ACCEPTED.name
+            ]
+        );
     }
 
     #[test]

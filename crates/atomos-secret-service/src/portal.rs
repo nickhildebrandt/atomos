@@ -44,12 +44,16 @@ use std::time::{Duration, Instant};
 use atomos_cryptography::random;
 use atomos_dbus::message::Message;
 use atomos_dbus::value::{Array, Value};
+use atomos_journal::message::secret_service::{
+    APP, SECRET_SERVICE_PORTAL_REFUSED, SECRET_SERVICE_PORTAL_SECRET_HANDED,
+    SECRET_SERVICE_PORTAL_SECRET_MADE, SECRET_SERVICE_PORTAL_SECRET_NOT_HANDED,
+};
 use atomos_secret::{Bytes, SecretBox};
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::fs::OFlags;
 use atomos_syscall::time::Timespec;
 
-use crate::service::{Caller, Outcome, Refusal};
+use crate::service::{Audit, Caller, Outcome, Refusal};
 use crate::store::{APP_SECRET, MOST_APPS, Store, app_id};
 
 /// The interface.
@@ -107,8 +111,10 @@ pub fn retrieve(
     outcome: &mut Outcome,
 ) -> Result<Retrieved, Refusal> {
     if !caller.is_front_end() {
-        outcome.said.push(format!(
-            "refused {caller} the Secret portal's back end: it is not its front end"
+        outcome.said.push(Audit::new(
+            &SECRET_SERVICE_PORTAL_REFUSED,
+            format!("refused {caller} the Secret portal's back end: it is not its front end"),
+            caller.fields(),
         ));
         return Err(Refusal::AccessDenied(format!(
             "{INTERFACE} answers the portal's front end alone, the process of {}/{}",
@@ -147,9 +153,11 @@ pub fn retrieve(
         let kept: Bytes = SecretBox::new(Box::from(&secret.expose_secret()[..]));
         store.apps.insert(app.clone(), kept);
         outcome.changed = true;
-        outcome
-            .said
-            .push(format!("made the Secret portal's secret of {app}"));
+        outcome.said.push(Audit::new(
+            &SECRET_SERVICE_PORTAL_SECRET_MADE,
+            format!("made the Secret portal's secret of {app}"),
+            vec![(APP, app.clone())],
+        ));
         secret.expose_secret().to_vec()
     };
     Ok(Retrieved {
@@ -169,15 +177,21 @@ pub fn hand_out(retrieved: Retrieved, outcome: &mut Outcome) -> Vec<Value> {
     } = retrieved;
     let response = match hand(descriptor, secret.expose_secret()) {
         Ok(()) => {
-            outcome
-                .said
-                .push(format!("handed {app} its secret through the Secret portal"));
+            outcome.said.push(Audit::new(
+                &SECRET_SERVICE_PORTAL_SECRET_HANDED,
+                format!("handed {app} its secret through the Secret portal"),
+                vec![(APP, app)],
+            ));
             ANSWERED
         }
         Err(error) => {
-            outcome.said.push(format!(
-                "{app}'s secret could not be written into its descriptor: {}",
-                atomos_error::said(&error)
+            outcome.said.push(Audit::new(
+                &SECRET_SERVICE_PORTAL_SECRET_NOT_HANDED,
+                format!(
+                    "{app}'s secret could not be written into its descriptor: {}",
+                    atomos_error::said(&error)
+                ),
+                vec![(APP, app)],
             ));
             FAILED
         }

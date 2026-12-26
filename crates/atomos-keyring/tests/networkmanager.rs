@@ -31,8 +31,12 @@ use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::names::ObjectPath;
 use atomos_dbus::signature::Type;
 use atomos_dbus::value::{Array, Value};
-use atomos_journal::Priority;
+use atomos_journal::message::keyring::{
+    KEYRING_AGENT_ENDED, KEYRING_AGENT_NOT_TAKEN, KEYRING_BUS_MESSAGES_LET_GO, KEYRING_DIAL_LET,
+    KEYRING_DIAL_NOT_LET, KEYRING_NETWORK_SECRET_GIVEN,
+};
 use atomos_journal::notify::Supervisor;
+use atomos_journal::{Priority, Recording, SharedRecording};
 use atomos_keyring::credentials;
 use atomos_keyring::give::{self, Giver};
 use atomos_keyring::issue::Issued;
@@ -311,6 +315,15 @@ impl Watching {
 /// The keyring, answering on `bus` from its own thread; `known` is told each
 /// time NetworkManager took it. What ended it, once it ended.
 fn agent(bus: &Bus, known: mpsc::Sender<()>) -> JoinHandle<Error> {
+    heard_agent(bus, known, SharedRecording::default())
+}
+
+/// [`agent`], saying what it says into `heard`.
+fn heard_agent(
+    bus: &Bus,
+    known: mpsc::Sender<()>,
+    mut heard: SharedRecording,
+) -> JoinHandle<Error> {
     let address = bus.address().to_owned();
     std::thread::spawn(move || {
         let Err(ended) = networkmanager::answer(
@@ -320,6 +333,7 @@ fn agent(bus: &Bus, known: mpsc::Sender<()>) -> JoinHandle<Error> {
             &mut || {
                 let _ = known.send(());
             },
+            &mut heard,
         );
         ended
     })
@@ -449,7 +463,8 @@ fn network_manager_is_answered_for_the_secrets_the_table_names() {
     // The keyring is there before NetworkManager, as at boot: it asked who
     // holds the name, nobody did, and it waits.
     let mut watching = Watching::who_holds(&bus);
-    agent(&bus, known);
+    let heard = SharedRecording::default();
+    heard_agent(&bus, known, heard.clone());
     watching.asked(NETWORK_MANAGER);
     let mut nm = NetworkManager::start(&bus);
     let (agent_name, identifier) = nm.registration();
@@ -500,6 +515,53 @@ fn network_manager_is_answered_for_the_secrets_the_table_names() {
         ask(&mut nm, &agent_name, BROKEN, "pppoe").expect_err("not text"),
         FAILED
     );
+    // Said, in the table's order: the two sessions of no profile this
+    // NetworkManager holds not let dial, the one it holds let dial, and
+    // each secret given as an audit record that names the network and the
+    // setting, never the secret; nothing of what was refused.
+    let said = heard.recording();
+    assert_eq!(
+        said.said(),
+        [
+            KEYRING_DIAL_NOT_LET.name,
+            KEYRING_DIAL_NOT_LET.name,
+            KEYRING_DIAL_LET.name,
+            KEYRING_NETWORK_SECRET_GIVEN.name,
+            KEYRING_NETWORK_SECRET_GIVEN.name
+        ],
+        "{said:?}"
+    );
+    for (record, network) in said
+        .of(&KEYRING_DIAL_NOT_LET)
+        .iter()
+        .zip(["broken", "gone"])
+    {
+        assert_eq!(record.priority, Priority::Error);
+        assert!(
+            record.text.starts_with(&format!("{network}: ")),
+            "{record:?}"
+        );
+    }
+    // The network's name first, after the message's on the keyring's
+    // stream: what the claim `networks:pppoe_dials_with_its_password` finds.
+    let dialled = &said.of(&KEYRING_DIAL_LET)[0];
+    assert_eq!(dialled.priority, Priority::Info);
+    assert!(dialled.text.starts_with("external: "), "{dialled:?}");
+    let given = said.of(&KEYRING_NETWORK_SECRET_GIVEN);
+    for (record, (network, setting)) in given.iter().zip([
+        ("external", "pppoe.password"),
+        ("office", "802-11-wireless-security.psk"),
+    ]) {
+        assert_eq!(record.priority, Priority::Info);
+        assert!(record.audit, "{record:?}");
+        // The network and the setting first: what the claim
+        // `networks:secret_from_vault` finds; never the secret.
+        assert!(
+            record.text.starts_with(&format!("{network}, {setting}: ")),
+            "{record:?}"
+        );
+        assert!(!record.text.contains("the ISP's") && !record.text.contains("a wireless"));
+    }
 }
 
 #[test]
@@ -681,7 +743,8 @@ fn a_stranger_s_flood_during_the_registration_is_let_go_and_the_bus_asked_again(
     let mut watching = Watching::who_holds(&bus);
     let mut nm = NetworkManager::start(&bus);
     let (known, taken) = mpsc::channel();
-    agent(&bus, known);
+    let heard = SharedRecording::default();
+    heard_agent(&bus, known, heard.clone());
     watching.asked(NETWORK_MANAGER);
     // While NetworkManager holds back its answer, a stranger sends the
     // keyring more than it keeps -- asking the bus something after, so that
@@ -735,8 +798,12 @@ fn a_stranger_s_flood_during_the_registration_is_let_go_and_the_bus_asked_again(
         secret(&answer.expect("answered"), "pppoe", "password"),
         "the ISP's password"
     );
-    // What was let go is asked again of the bus.
+    // What was let go is asked again of the bus, and said, counted.
     watching.asked(NETWORK_MANAGER);
+    let said = heard.recording();
+    let let_go = said.of(&KEYRING_BUS_MESSAGES_LET_GO);
+    assert!(!let_go.is_empty(), "{said:?}");
+    assert_eq!(let_go[0].priority, Priority::Warning);
 }
 
 #[test]
@@ -765,7 +832,8 @@ fn network_manager_coming_back_is_registered_with_again() {
 fn a_registration_refused_is_said_and_the_next_network_manager_asked_again() {
     let bus = network_manager_s_bus("refused");
     let (known, taken) = mpsc::channel();
-    agent(&bus, known);
+    let heard = SharedRecording::default();
+    heard_agent(&bus, known, heard.clone());
     let mut first = NetworkManager::start(&bus);
     first.registration_answered(|call| {
         Some(
@@ -780,9 +848,13 @@ fn a_registration_refused_is_said_and_the_next_network_manager_asked_again() {
     drop(first);
     let mut second = NetworkManager::start(&bus);
     second.registration();
-    // Told once: the refusal was no taking.
+    // Told once: the refusal was no taking, and said, at error.
     taken.recv_timeout(PATIENCE).expect("taken by the second");
     assert!(taken.try_recv().is_err());
+    let said = heard.recording();
+    let refused = said.of(&KEYRING_AGENT_NOT_TAKEN);
+    assert_eq!(refused.len(), 1, "{said:?}");
+    assert_eq!(refused[0].priority, Priority::Error);
 }
 
 #[test]
@@ -902,7 +974,7 @@ fn giving(at: &Path, vault: &Arc<Vault>) -> PathBuf {
         user: atomos_syscall::process::getuid().as_raw(),
         processes,
     };
-    std::thread::spawn(move || give::serve(&listener, &giver));
+    std::thread::spawn(move || give::serve(&listener, &giver, &mut Recording::default()));
     socket
 }
 
@@ -962,14 +1034,14 @@ fn the_bus_going_ends_the_agent_once_said_and_the_vault_still_gives_on_its_socke
     let agent = {
         let vault = Arc::clone(&vault);
         std::thread::spawn(move || {
-            let mut said = Vec::new();
+            let mut said = Recording::default();
             networkmanager::agent(
                 Some(&address),
                 vault,
                 secrets_table(),
                 "The vault is open, 3 entries",
                 &mut Told(told),
-                &mut |priority, line| said.push((priority, line.to_owned())),
+                &mut said,
             );
             said
         })
@@ -984,15 +1056,24 @@ fn the_bus_going_ends_the_agent_once_said_and_the_vault_still_gives_on_its_socke
     // Ended by the bus's end, and said once, at error, with its cause and
     // what answers NetworkManager again.
     let ended = "NetworkManager is no longer answered: the bus closed the connection";
+    let said = agent.join().expect("the agent's thread");
     assert_eq!(
-        agent.join().expect("the agent's thread"),
-        [(
-            Priority::Error,
-            format!(
-                "{ended}; the keyring does not ask the bus again, and a restart of the machine \
-                 (`systemctl reboot`) answers NetworkManager again"
-            )
-        )]
+        said.said(),
+        [
+            KEYRING_DIAL_NOT_LET.name,
+            KEYRING_DIAL_NOT_LET.name,
+            KEYRING_DIAL_LET.name,
+            KEYRING_NETWORK_SECRET_GIVEN.name,
+            KEYRING_AGENT_ENDED.name
+        ],
+        "{said:?}"
+    );
+    let end = &said.of(&KEYRING_AGENT_ENDED)[0];
+    assert_eq!(end.priority, Priority::Error);
+    // The cause, and what answers NetworkManager again.
+    assert!(
+        end.text.starts_with(ended) && end.text.contains("`systemctl reboot`"),
+        "{end:?}"
     );
     // The unit's status: taken by NetworkManager, then the end, once each.
     assert_eq!(

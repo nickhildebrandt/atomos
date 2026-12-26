@@ -54,15 +54,20 @@ use std::process::ExitCode;
 use std::sync::{Arc, Mutex, RwLock};
 
 use atomos_cryptography::password::Cost;
-use atomos_journal::Priority;
+use atomos_journal::message::keyring::{
+    KEYRING_EARLY_KEY_FAILED, KEYRING_EARLY_PASSPHRASE_OPENS_NO_VAULT, KEYRING_HANDED_OVER,
+    KEYRING_HANDED_OVER_LEFT_BEHIND, KEYRING_NOT_HANDED_OVER, KEYRING_PASSPHRASE_LEFT_TO_SEAL,
+    KEYRING_PASSPHRASE_NOT_LEFT_TO_SEAL, KEYRING_PASSPHRASE_REFUSED,
+    KEYRING_RUNTIME_VAULT_IN_MEMORY, KEYRING_STOPPED, KEYRING_TPM_PASSPHRASE_UNREAD,
+    KEYRING_VAULT_OPENED_BY_STAGED_SEAL, KEYRING_VAULT_OPENED_BY_TPM,
+};
 use atomos_journal::notify::{Supervisor, Systemd};
+use atomos_journal::{Journal, Priority};
 use atomos_keyring::credentials;
 use atomos_keyring::periods::Periods;
 use atomos_keyring::runtime::{self, Kept, MARKS, Place};
 use atomos_keyring::secrets::{self, TABLE};
-use atomos_keyring::{
-    PROCESSES, VAULT, early, give, issue, keep, networkmanager, say, sealed, watch,
-};
+use atomos_keyring::{PROCESSES, VAULT, early, give, issue, keep, networkmanager, sealed, watch};
 use atomos_secret::SecretBox;
 use atomos_vault::CREDENTIAL_TABLES as TABLES;
 use atomos_vault::Vault;
@@ -153,6 +158,7 @@ fn main() -> ExitCode {
     // Its unit hands its standard error to the console as well, which only
     // the stream reaches (decision 0256).
     let _ = atomos_journal::keep_the_stream();
+    let journal: &mut dyn Journal = &mut atomos_journal::Process;
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     if let Some(status) = atomos_version::answered(&arguments, env!("CARGO_BIN_NAME")) {
         return ExitCode::from(status);
@@ -160,38 +166,48 @@ fn main() -> ExitCode {
     if let [command, entry, file] = arguments.as_slice()
         && command == "keep"
     {
-        return hand_over(Path::new(keep::SOCKET), entry, Path::new(file));
+        return hand_over(Path::new(keep::SOCKET), entry, Path::new(file), journal);
     }
     // systemd as the unit names it: told through this one value alone.
     let mut systemd = Systemd::of_the_process();
     if let [command, way, sealed] = arguments.as_slice()
         && command == "early"
     {
-        return early_at_boot(way, Path::new(sealed), &mut systemd);
+        return early_at_boot(way, Path::new(sealed), &mut systemd, journal);
     }
     let runtime = arguments.get(1).map(PathBuf::from);
-    let held = open(arguments.first().map(String::as_str), &mut systemd)
-        .and_then(|(vault, entries)| answer(vault, entries, runtime.as_deref(), &mut systemd))
-        .and_then(|(vault, status)| hold(&vault, &status, &mut systemd));
+    let held = open(arguments.first().map(String::as_str), &mut systemd, journal)
+        .and_then(|(vault, entries)| {
+            answer(vault, entries, runtime.as_deref(), &mut systemd, journal)
+        })
+        .and_then(|(vault, status)| hold(&vault, &status, &mut systemd, journal));
     let Err(failure) = held;
     // To the console as well as the journal, as the unit sets it up: this is
     // the reason the machine stops, and the journal has it as critical.
-    say!(Priority::Critical, "{}", atomos_error::said(&failure));
+    journal.say(
+        Priority::Critical,
+        &KEYRING_STOPPED,
+        atomos_error::said(&failure),
+    );
     ExitCode::FAILURE
 }
 
 /// Hands `file` to the keyring at `socket` to keep as `entry`, and takes it
 /// -- and its public half beside it, where there is one -- from where it was
 /// once it is kept: what a unit that makes something the vault keeps runs.
-fn hand_over(socket: &Path, entry: &str, file: &Path) -> ExitCode {
+/// What became of it is said in `journal`.
+fn hand_over(socket: &Path, entry: &str, file: &Path, journal: &mut dyn Journal) -> ExitCode {
     let secret = match std::fs::read(file) {
         Ok(secret) => atomos_secret::Bytes::from(secret),
         Err(error) => {
-            say!(
+            journal.say(
                 Priority::Error,
-                "{} cannot be read: {}",
-                file.display(),
-                atomos_error::said(&error)
+                &KEYRING_NOT_HANDED_OVER,
+                format_args!(
+                    "{} cannot be read: {}",
+                    file.display(),
+                    atomos_error::said(&error)
+                ),
             );
             return ExitCode::FAILURE;
         }
@@ -203,36 +219,42 @@ fn hand_over(socket: &Path, entry: &str, file: &Path) -> ExitCode {
                 if let Err(error) = std::fs::remove_file(taken)
                     && error.kind() != std::io::ErrorKind::NotFound
                 {
-                    say!(
+                    journal.say(
                         Priority::Error,
-                        "{entry} was kept, and {} could not be taken away: {}",
-                        taken.display(),
-                        atomos_error::said(&error)
+                        &KEYRING_HANDED_OVER_LEFT_BEHIND,
+                        format_args!(
+                            "{entry} was kept, and {} could not be taken away: {}",
+                            taken.display(),
+                            atomos_error::said(&error)
+                        ),
                     );
                     return ExitCode::FAILURE;
                 }
             }
-            say!(
+            journal.say(
                 Priority::Info,
-                "{entry} is kept, and taken from {}",
-                file.display()
+                &KEYRING_HANDED_OVER,
+                format_args!("{entry} is kept, and taken from {}", file.display()),
             );
             ExitCode::SUCCESS
         }
         Ok(Err(error)) => {
-            say!(
+            journal.say(
                 Priority::Error,
-                "{entry} was not kept: {}",
-                atomos_error::said(&error)
+                &KEYRING_NOT_HANDED_OVER,
+                format_args!("{entry} was not kept: {}", atomos_error::said(&error)),
             );
             ExitCode::FAILURE
         }
         Err(error) => {
-            say!(
+            journal.say(
                 Priority::Error,
-                "the keyring at {} did not answer: {}",
-                socket.display(),
-                atomos_error::said(&error)
+                &KEYRING_NOT_HANDED_OVER,
+                format_args!(
+                    "the keyring at {} did not answer: {}",
+                    socket.display(),
+                    atomos_error::said(&error)
+                ),
             );
             ExitCode::FAILURE
         }
@@ -241,7 +263,11 @@ fn hand_over(socket: &Path, entry: &str, file: &Path) -> ExitCode {
 
 /// Opens the vault the way `way` names: the vault, and how many entries it
 /// holds.
-fn open(way: Option<&str>, systemd: &mut dyn Supervisor) -> Result<(Vault, usize), Failure> {
+fn open(
+    way: Option<&str>,
+    systemd: &mut dyn Supervisor,
+    journal: &mut dyn Journal,
+) -> Result<(Vault, usize), Failure> {
     let systemd = std::cell::RefCell::new(systemd);
     let status = |status: &str| systemd.borrow_mut().tell(&format!("STATUS={status}"));
     let written = std::fs::read_to_string(VAULT).map_err(Failure::Unreadable)?;
@@ -256,6 +282,7 @@ fn open(way: Option<&str>, systemd: &mut dyn Supervisor) -> Result<(Vault, usize
         },
         || asked(Path::new(ask::QUESTIONS), Path::new(PRIVATE)),
         &status,
+        journal,
     )?;
     let entries = Vault::names(&written).map_or_default(|names| names.len());
     Ok((vault, entries))
@@ -302,6 +329,7 @@ fn opened_by(
     ways: &Ways<'_>,
     next: impl FnMut() -> Result<Option<SecretBox<str>>, std::io::Error>,
     status: &dyn Fn(&str),
+    journal: &mut dyn Journal,
 ) -> Result<Vault, Failure> {
     Ok(match way {
         Some("hypervisor") => {
@@ -311,24 +339,29 @@ fn opened_by(
         }
         Some("passphrase") => {
             status("Asking for the vault's passphrase");
-            by_passphrase(written, early::fetch(ways.early), next, status)?
+            by_passphrase(written, early::fetch(ways.early), next, status, journal)?
         }
         Some("tpm") => {
             status("Opening the vault with the passphrase its TPM keeps");
-            let kept = from_the_tpm(ways.tpm.opened, sealed::opened);
-            let (vault, to_seal) = by_the_tpm(written, (kept, ways.tpm.staged.exists()))?;
+            let kept = from_the_tpm(ways.tpm.opened, sealed::opened, journal);
+            let (vault, to_seal) = by_the_tpm(written, (kept, ways.tpm.staged.exists()), journal)?;
             if let Some(passphrase) = to_seal {
                 match sealed::left_to_seal(ways.tpm.to_seal, &passphrase) {
-                    Ok(()) => say!(
+                    Ok(()) => journal.say(
                         Priority::Notice,
-                        "the vault's passphrase is left to be sealed to the TPM in full"
+                        &KEYRING_PASSPHRASE_LEFT_TO_SEAL,
+                        "the vault's passphrase is left to be sealed to the TPM in full",
                     ),
-                    Err(error) => say!(
+                    Err(error) => journal.say(
                         Priority::Error,
-                        "the vault's passphrase could not be left at {} to be sealed to the TPM in \
-                         full, so the next start opens it by what Setup staged again: {}",
-                        ways.tpm.to_seal.display(),
-                        atomos_error::said(&error)
+                        &KEYRING_PASSPHRASE_NOT_LEFT_TO_SEAL,
+                        format_args!(
+                            "the vault's passphrase could not be left at {} to be sealed to the \
+                             TPM in full, so the next start opens it by what Setup staged \
+                             again: {}",
+                            ways.tpm.to_seal.display(),
+                            atomos_error::said(&error)
+                        ),
                     ),
                 }
             }
@@ -344,13 +377,17 @@ fn opened_by(
 fn from_the_tpm(
     path: &Path,
     read: fn(&Path) -> Result<Option<SecretBox<str>>, std::io::Error>,
+    journal: &mut dyn Journal,
 ) -> Option<SecretBox<str>> {
     read(path).unwrap_or_else(|error| {
-        say!(
+        journal.say(
             Priority::Error,
-            "the passphrase the TPM opened at {} could not be read: {}",
-            path.display(),
-            atomos_error::said(&error)
+            &KEYRING_TPM_PASSPHRASE_UNREAD,
+            format_args!(
+                "the passphrase the TPM opened at {} could not be read: {}",
+                path.display(),
+                atomos_error::said(&error)
+            ),
         );
         None
     })
@@ -374,20 +411,23 @@ fn asked(questions: &Path, private: &Path) -> Result<Option<SecretBox<str>>, std
 fn by_the_tpm(
     written: &str,
     (kept, staged): (Option<SecretBox<str>>, bool),
+    journal: &mut dyn Journal,
 ) -> Result<(Vault, Option<SecretBox<str>>), Failure> {
     let passphrase = kept.ok_or(Failure::Unsealed)?;
     let vault = Vault::open(written, &passphrase)?;
     if staged {
-        say!(
+        journal.say(
             Priority::Notice,
+            &KEYRING_VAULT_OPENED_BY_STAGED_SEAL,
             "the vault is opened by the passphrase atomos Setup sealed to the TPM, and is sealed \
-             again in full now"
+             again in full now",
         );
         return Ok((vault, Some(passphrase)));
     }
-    say!(
+    journal.say(
         Priority::Info,
-        "the vault is opened by the passphrase its TPM keeps"
+        &KEYRING_VAULT_OPENED_BY_TPM,
+        "the vault is opened by the passphrase its TPM keeps",
     );
     Ok((vault, None))
 }
@@ -401,14 +441,16 @@ fn by_passphrase(
     handed: Option<SecretBox<str>>,
     mut next: impl FnMut() -> Result<Option<SecretBox<str>>, std::io::Error>,
     status: &dyn Fn(&str),
+    journal: &mut dyn Journal,
 ) -> Result<Vault, Failure> {
     if let Some(passphrase) = handed {
         status("Opening the vault with the passphrase the early key opened with");
         match Vault::open(written, &passphrase) {
             Ok(vault) => return Ok(vault),
-            Err(atomos_vault::Error::Passphrase) => say!(
+            Err(atomos_vault::Error::Passphrase) => journal.say(
                 Priority::Warning,
-                "the passphrase the early key opened with does not open the vault; asked again"
+                &KEYRING_EARLY_PASSPHRASE_OPENS_NO_VAULT,
+                "the passphrase the early key opened with does not open the vault; asked again",
             ),
             Err(other) => return Err(Failure::Vault(other)),
         }
@@ -418,9 +460,10 @@ fn by_passphrase(
         status("Opening the vault");
         match Vault::open(written, &passphrase) {
             Ok(vault) => return Ok(vault),
-            Err(atomos_vault::Error::Passphrase) => say!(
+            Err(atomos_vault::Error::Passphrase) => journal.say(
                 Priority::Warning,
-                "that passphrase does not open the vault; asked again"
+                &KEYRING_PASSPHRASE_REFUSED,
+                "that passphrase does not open the vault; asked again",
             ),
             Err(other) => return Err(Failure::Vault(other)),
         }
@@ -430,7 +473,12 @@ fn by_passphrase(
 /// The early unit as systemd starts it: the hypervisor's credential where
 /// systemd put it, the socket the units it gives to connect to, and
 /// [`early::PATIENCE`] from now.
-fn early_at_boot(way: &str, sealed: &Path, systemd: &mut dyn Supervisor) -> ExitCode {
+fn early_at_boot(
+    way: &str,
+    sealed: &Path,
+    systemd: &mut dyn Supervisor,
+    journal: &mut dyn Journal,
+) -> ExitCode {
     let credentials = atomos_secret::credential::directory();
     let until = std::time::Instant::now() + early::PATIENCE;
     early_unlocked(
@@ -438,6 +486,7 @@ fn early_at_boot(way: &str, sealed: &Path, systemd: &mut dyn Supervisor) -> Exit
         systemd,
         credentials.as_deref(),
         (Path::new(early::SOCKET), until),
+        journal,
     )
 }
 
@@ -447,20 +496,29 @@ fn early_at_boot(way: &str, sealed: &Path, systemd: &mut dyn Supervisor) -> Exit
 /// carried at `carried` (Q-370); gives it, sealed, and the passphrase each
 /// once at `socket`, and ends, by `until` at the latest; or says why not,
 /// and fails, which stops the machine as a vault that does not open does.
+/// What it does is said in `journal`.
 fn early_unlocked(
     (way, sealed, carried, opened): (&str, &Path, &Path, &Path),
     systemd: &mut dyn Supervisor,
     credentials: Option<&Path>,
     (socket, until): (&Path, std::time::Instant),
+    journal: &mut dyn Journal,
 ) -> ExitCode {
-    let given = early_giving((way, sealed, carried), (credentials, opened), || {
-        asked(Path::new(ask::QUESTIONS), Path::new(EARLY_PRIVATE))
-    })
-    .and_then(|giving| early_given(giving, socket, systemd, until));
+    let given = early_giving(
+        (way, sealed, carried),
+        (credentials, opened),
+        || asked(Path::new(ask::QUESTIONS), Path::new(EARLY_PRIVATE)),
+        journal,
+    )
+    .and_then(|giving| early_given(giving, socket, systemd, until, journal));
     match given {
         Ok(()) => ExitCode::SUCCESS,
         Err(failure) => {
-            say!(Priority::Critical, "{}", atomos_error::said(&failure));
+            journal.say(
+                Priority::Critical,
+                &KEYRING_EARLY_KEY_FAILED,
+                atomos_error::said(&failure),
+            );
             ExitCode::FAILURE
         }
     }
@@ -477,13 +535,14 @@ fn early_giving(
     (way, sealed, carried): (&str, &Path, &Path),
     (credentials, opened): (Option<&Path>, &Path),
     next: impl FnMut() -> Result<Option<SecretBox<str>>, std::io::Error>,
+    journal: &mut dyn Journal,
 ) -> Result<early::Giving, Failure> {
     let read = std::fs::read_to_string(sealed)
         .map_err(|error| Failure::Sealed(sealed.display().to_string(), error))?;
     let kept = early::kept(&read);
     // Read and left there: the keyring reads it again, and takes it away.
     let from_the_tpm = if way == "tpm" {
-        from_the_tpm(opened, sealed::kept)
+        from_the_tpm(opened, sealed::kept, journal)
     } else {
         None
     };
@@ -514,11 +573,12 @@ fn early_giving(
         }
         ("tpm", None, _) => return Err(Failure::Unsealed),
         ("passphrase", _, Some(kept)) => {
-            let (key, passphrase) = early::opened(kept, next)?;
+            let (key, passphrase) = early::opened(kept, next, journal)?;
             (key, Some(passphrase), kept.to_owned())
         }
         ("passphrase", _, None) => {
-            let (key, passphrase, sealed) = early::first(&written()?, next, Cost::DEFAULT)?;
+            let (key, passphrase, sealed) =
+                early::first(&written()?, next, Cost::DEFAULT, journal)?;
             (key, Some(passphrase), sealed)
         }
         (other, _, _) => return Err(Failure::Way(other.to_owned())),
@@ -539,23 +599,27 @@ fn early_given(
     socket: &Path,
     systemd: &mut dyn Supervisor,
     until: std::time::Instant,
+    journal: &mut dyn Journal,
 ) -> Result<(), Failure> {
     let listener =
         UnixListener::bind(socket).map_err(|error| Failure::Socket(early::SOCKET, error))?;
     systemd.tell("READY=1\nSTATUS=The early key is open, and given to the unit that loads it");
-    early::serve(&listener, giving, until).map_err(Failure::Giving)
+    early::serve(&listener, giving, until, journal).map_err(Failure::Giving)
 }
 
 /// Opens the machine's runtime vault in `runtime` -- or in memory, where
 /// there is none -- and makes the sockets that give and keep its entries,
 /// then says it is ready: the vault, and what the keyring's status says now.
+/// What it says is said in `journal`; what the sockets' threads say, in
+/// the process's.
 fn answer(
     vault: Vault,
     entries: usize,
     runtime: Option<&Path>,
     systemd: &mut dyn Supervisor,
+    journal: &mut dyn Journal,
 ) -> Result<(Arc<Vault>, String), Failure> {
-    let place = place(runtime, on_a_pool);
+    let place = place(runtime, on_a_pool, journal);
     let mut kept = Kept::open(
         place,
         vault.runtime_key()?,
@@ -578,8 +642,8 @@ fn answer(
     // environment says -- short only in the long run (Q-266).
     let (periods, now) = (Periods::running(), std::time::SystemTime::now());
     let (issued, said) = issue::issued_or_kept(&table, &vault, &mut kept, now, periods.lasts);
-    for (priority, line) in said {
-        say!(priority, "{line}");
+    for (priority, message, line) in said {
+        journal.say(priority, message, line);
     }
     let watching = issued.watched();
     let vault = Arc::new(vault);
@@ -610,25 +674,32 @@ fn answer(
         kept,
         processes: PathBuf::from(PROCESSES),
     };
-    std::thread::spawn(move || give::serve(&giving, &giver));
-    std::thread::spawn(move || keep::serve(&keeping, &keeper));
+    std::thread::spawn(move || give::serve(&giving, &giver, &mut atomos_journal::Process));
+    std::thread::spawn(move || keep::serve(&keeping, &keeper, &mut atomos_journal::Process));
     systemd.tell(&format!("READY=1\nSTATUS={open}"));
     Ok((vault, open))
 }
 
 /// Where the runtime vault is kept: in `runtime`, where that is on a pool
-/// as `pooled` finds, else in memory.
-fn place(runtime: Option<&Path>, pooled: impl Fn(&Path) -> bool) -> Place {
+/// as `pooled` finds, else in memory -- which is said in `journal`.
+fn place(
+    runtime: Option<&Path>,
+    pooled: impl Fn(&Path) -> bool,
+    journal: &mut dyn Journal,
+) -> Place {
     match runtime {
         // A machine with no pool keeps nothing, as it is meant to (Q-114).
         None => Place::Memory,
         Some(directory) if pooled(directory) => Place::File(directory.join(runtime::FILE)),
         Some(directory) => {
-            say!(
+            journal.say(
                 Priority::Warning,
-                "the runtime vault's pool is not mounted at {}: what this machine keeps -- its SSH \
-                 host key -- is kept in memory, and is gone when it stops",
-                directory.display()
+                &KEYRING_RUNTIME_VAULT_IN_MEMORY,
+                format_args!(
+                    "the runtime vault's pool is not mounted at {}: what this machine keeps -- \
+                     its SSH host key -- is kept in memory, and is gone when it stops",
+                    directory.display()
+                ),
             );
             Place::Memory
         }
@@ -672,6 +743,7 @@ fn hold(
     vault: &Arc<Vault>,
     open: &str,
     systemd: &mut dyn Supervisor,
+    journal: &mut dyn Journal,
 ) -> Result<Infallible, Failure> {
     let table = match std::fs::read_to_string(TABLE) {
         Ok(text) => secrets::read(&text)?,
@@ -685,14 +757,7 @@ fn hold(
         return Err(Failure::NotHeld(missing.entry.clone()));
     }
     if !table.is_empty() {
-        networkmanager::agent(
-            None,
-            Arc::clone(vault),
-            table,
-            open,
-            systemd,
-            &mut |priority, line: &str| atomos_keyring::say(priority, line),
-        );
+        networkmanager::agent(None, Arc::clone(vault), table, open, systemd, journal);
     }
     loop {
         std::thread::park();
@@ -707,6 +772,16 @@ mod tests {
     use std::process::ExitCode;
     use std::sync::Mutex;
 
+    use atomos_journal::message::keyring::{
+        KEYRING_EARLY_GIVEN, KEYRING_EARLY_KEY_FAILED, KEYRING_EARLY_NOT_ASKED_FOR,
+        KEYRING_EARLY_PASSPHRASE_OPENS_NO_VAULT, KEYRING_EARLY_PASSPHRASE_REFUSED,
+        KEYRING_EARLY_REFUSED, KEYRING_HANDED_OVER, KEYRING_HANDED_OVER_LEFT_BEHIND,
+        KEYRING_NOT_HANDED_OVER, KEYRING_PASSPHRASE_LEFT_TO_SEAL,
+        KEYRING_PASSPHRASE_NOT_LEFT_TO_SEAL, KEYRING_PASSPHRASE_REFUSED,
+        KEYRING_RUNTIME_VAULT_IN_MEMORY, KEYRING_TPM_PASSPHRASE_UNREAD,
+        KEYRING_VAULT_OPENED_BY_STAGED_SEAL, KEYRING_VAULT_OPENED_BY_TPM,
+    };
+    use atomos_journal::{Priority, Recording};
     use atomos_keyring::early;
     use atomos_keyring::runtime::{self, Place};
     use atomos_secret::{SecretBox, SecretString};
@@ -747,18 +822,25 @@ mod tests {
 
     #[test]
     fn a_kept_file_and_its_public_half_are_taken_from_where_they_were() {
+        let mut heard = Recording::default();
         let at = directory();
         let socket = at.path().join("keep");
         let answered = keyring(&socket, "kept\n");
         let (file, public) = made(at.path());
-        assert_eq!(hand_over(&socket, "ssh_host_key", &file), ExitCode::SUCCESS);
+        assert_eq!(
+            hand_over(&socket, "ssh_host_key", &file, &mut heard),
+            ExitCode::SUCCESS
+        );
         assert_eq!(answered.join().expect("answered"), b"ssh_host_key\nprivate");
         assert!(!file.exists() && !public.exists());
+        assert_eq!(heard.said(), [KEYRING_HANDED_OVER.name]);
+        assert_eq!(heard.entries[0].priority, Priority::Info);
     }
 
     #[test]
     fn a_kept_file_that_cannot_be_taken_away_fails_the_hand_over() {
         use std::os::unix::fs::PermissionsExt as _;
+        let mut heard = Recording::default();
         let at = directory();
         let socket = at.path().join("keep");
         let answered = keyring(&socket, "kept\n");
@@ -767,47 +849,82 @@ mod tests {
         let (file, public) = made(&made_in);
         std::fs::set_permissions(&made_in, std::fs::Permissions::from_mode(0o500))
             .expect("read-only");
-        assert_eq!(hand_over(&socket, "ssh_host_key", &file), ExitCode::FAILURE);
+        assert_eq!(
+            hand_over(&socket, "ssh_host_key", &file, &mut heard),
+            ExitCode::FAILURE
+        );
         assert_eq!(answered.join().expect("answered"), b"ssh_host_key\nprivate");
         assert!(file.exists() && public.exists(), "nothing was taken away");
+        // Kept, and said at error that the file is still there, naming it.
+        assert_eq!(heard.said(), [KEYRING_HANDED_OVER_LEFT_BEHIND.name]);
+        assert_eq!(heard.entries[0].priority, Priority::Error);
+        assert!(heard.entries[0].text.contains(&file.display().to_string()));
         std::fs::set_permissions(&made_in, std::fs::Permissions::from_mode(0o700))
             .expect("its own again, to be removed");
     }
 
     #[test]
     fn a_refused_file_stays_and_the_hand_over_fails() {
+        let mut heard = Recording::default();
         let at = directory();
         let socket = at.path().join("keep");
         let answered = keyring(&socket, "refused: no unit keeps it\n");
         let (file, public) = made(at.path());
-        assert_eq!(hand_over(&socket, "ssh_host_key", &file), ExitCode::FAILURE);
+        assert_eq!(
+            hand_over(&socket, "ssh_host_key", &file, &mut heard),
+            ExitCode::FAILURE
+        );
         answered.join().expect("answered");
         assert!(file.exists() && public.exists());
+        // Said at error, with the keyring's refusal.
+        assert_eq!(heard.said(), [KEYRING_NOT_HANDED_OVER.name]);
+        assert_eq!(heard.entries[0].priority, Priority::Error);
+        assert!(heard.entries[0].text.contains("no unit keeps it"));
     }
 
     #[test]
     fn nothing_is_handed_over_from_a_file_that_is_not_there_or_to_a_keyring_that_is_not() {
+        let mut heard = Recording::default();
         let at = directory();
         let socket = at.path().join("keep");
         let absent = at.path().join("absent");
         assert_eq!(
-            hand_over(&socket, "ssh_host_key", &absent),
+            hand_over(&socket, "ssh_host_key", &absent, &mut heard),
             ExitCode::FAILURE
         );
         let (file, _) = made(at.path());
-        assert_eq!(hand_over(&socket, "ssh_host_key", &file), ExitCode::FAILURE);
+        assert_eq!(
+            hand_over(&socket, "ssh_host_key", &file, &mut heard),
+            ExitCode::FAILURE
+        );
         assert!(file.exists());
+        // Each said at error: the file unread, the keyring unanswering.
+        assert_eq!(
+            heard.said(),
+            [KEYRING_NOT_HANDED_OVER.name, KEYRING_NOT_HANDED_OVER.name]
+        );
+        assert!(
+            heard
+                .entries
+                .iter()
+                .all(|entry| entry.priority == Priority::Error)
+        );
     }
 
     #[test]
     fn the_runtime_vault_is_kept_on_its_pool_and_in_memory_without_one() {
+        let mut heard = Recording::default();
         let at = Path::new("/var/lib/atomos/runtime");
-        assert_eq!(place(None, |_| true), Place::Memory);
+        assert_eq!(place(None, |_| true, &mut heard), Place::Memory);
         assert_eq!(
-            place(Some(at), |_| true),
+            place(Some(at), |_| true, &mut heard),
             Place::File(at.join(runtime::FILE))
         );
-        assert_eq!(place(Some(at), |_| false), Place::Memory);
+        assert_eq!(place(Some(at), |_| false, &mut heard), Place::Memory);
+        // Only a pool not mounted is said, as a warning naming its place.
+        assert_eq!(heard.said(), [KEYRING_RUNTIME_VAULT_IN_MEMORY.name]);
+        assert_eq!(heard.entries[0].priority, Priority::Warning);
+        assert!(heard.entries[0].text.contains("/var/lib/atomos/runtime"));
     }
 
     #[test]
@@ -842,20 +959,28 @@ mod tests {
 
     #[test]
     fn the_vault_opens_with_the_passphrase_the_early_key_opened_with_or_asks() {
+        let mut heard = Recording::default();
         let written = Vault::create(&phrase("right"), Cost::FLOOR)
             .and_then(|vault| vault.written())
             .expect("a vault");
         let statuses = Mutex::new(Vec::new());
         let status = |said: &str| statuses.lock().expect("held").push(said.to_owned());
         // Handed over: opened with it, and nobody asked.
-        by_passphrase(&written, Some(phrase("right")), || panic!("asked"), &status)
-            .expect("opened");
+        by_passphrase(
+            &written,
+            Some(phrase("right")),
+            || panic!("asked"),
+            &status,
+            &mut heard,
+        )
+        .expect("opened");
         // Handed over and not the vault's: asked, until one opens it.
         by_passphrase(
             &written,
             Some(phrase("old")),
             answers(&["wrong", "right"]),
             &status,
+            &mut heard,
         )
         .expect("opened");
         assert!(
@@ -865,9 +990,24 @@ mod tests {
                 .iter()
                 .any(|said| said.contains("the early key opened with"))
         );
+        // The handed passphrase that is not the vault's said, then the wrong
+        // one typed, each as a warning.
+        assert_eq!(
+            heard.said(),
+            [
+                KEYRING_EARLY_PASSPHRASE_OPENS_NO_VAULT.name,
+                KEYRING_PASSPHRASE_REFUSED.name
+            ]
+        );
+        assert!(
+            heard
+                .entries
+                .iter()
+                .all(|entry| entry.priority == Priority::Warning)
+        );
         // Asking given up, or failing; and a file that is no vault.
         assert!(matches!(
-            by_passphrase(&written, None, answers(&[]), &status),
+            by_passphrase(&written, None, answers(&[]), &status, &mut heard),
             Err(Failure::Withdrawn)
         ));
         assert!(matches!(
@@ -875,13 +1015,20 @@ mod tests {
                 &written,
                 None,
                 || Err(std::io::Error::other("no agent")),
-                &status
+                &status,
+                &mut heard
             ),
             Err(Failure::Asking(_))
         ));
         for handed in [Some(phrase("right")), None] {
             assert!(matches!(
-                by_passphrase("not a vault", handed, answers(&["right"]), &status),
+                by_passphrase(
+                    "not a vault",
+                    handed,
+                    answers(&["right"]),
+                    &status,
+                    &mut heard
+                ),
                 Err(Failure::Vault(atomos_vault::Error::Damaged { .. }))
             ));
         }
@@ -904,6 +1051,7 @@ mod tests {
 
     #[test]
     fn the_tpm_s_passphrase_opens_the_vault_and_a_staged_one_is_sealed_again() {
+        let mut heard = Recording::default();
         // Decision 0258: the full seal opens it and nothing is left to seal;
         // the credential Setup staged opens it and is left to be sealed again
         // in full; nothing else opens it, and nobody is asked (Q-484).
@@ -925,20 +1073,29 @@ mod tests {
                 to_seal: &to_seal,
             },
         };
-        let status = |_: &str| {};
+        // The TPM's way, nobody asked.
+        let by_tpm = |ways: &Ways<'_>, heard: &mut Recording| {
+            opened_by(
+                Some("tpm"),
+                &written,
+                ways,
+                || panic!("asked"),
+                &|_| {},
+                heard,
+            )
+        };
         // The full seal.
         std::fs::write(&opened, "right").expect("written");
-        opened_by(Some("tpm"), &written, &ways, || panic!("asked"), &status).expect("opened");
+        by_tpm(&ways, &mut heard).expect("opened");
         assert!(!opened.exists(), "taken away once read");
         assert!(!to_seal.exists());
         // Staged by Setup.
         std::fs::write(&opened, "right").expect("written");
         std::fs::write(&staged, "staged\n").expect("written");
-        opened_by(Some("tpm"), &written, &ways, || panic!("asked"), &status).expect("opened");
+        by_tpm(&ways, &mut heard).expect("opened");
         assert_eq!(std::fs::read_to_string(&to_seal).expect("left"), "right");
         // None opened, a wrong one, and one unreadable: refused, nobody asked.
-        let refused =
-            opened_by(Some("tpm"), &written, &ways, || panic!("asked"), &status).expect_err("none");
+        let refused = by_tpm(&ways, &mut heard).expect_err("none");
         assert!(matches!(refused, Failure::Unsealed));
         let said = atomos_error::said(&refused);
         assert!(
@@ -947,14 +1104,11 @@ mod tests {
         );
         std::fs::write(&opened, "old").expect("written");
         assert!(matches!(
-            opened_by(Some("tpm"), &written, &ways, || panic!("asked"), &status),
+            by_tpm(&ways, &mut heard),
             Err(Failure::Vault(atomos_vault::Error::Passphrase))
         ));
         std::fs::write(&opened, [0xff]).expect("written");
-        assert!(matches!(
-            opened_by(Some("tpm"), &written, &ways, || panic!("asked"), &status),
-            Err(Failure::Unsealed)
-        ));
+        assert!(matches!(by_tpm(&ways, &mut heard), Err(Failure::Unsealed)));
         // Where the passphrase cannot be left: said, and the vault open.
         let blocked = at.path().join("blocked");
         std::fs::write(&blocked, "a file").expect("written");
@@ -966,11 +1120,42 @@ mod tests {
             },
             ..ways
         };
-        opened_by(Some("tpm"), &written, &ways, || panic!("asked"), &status).expect("opened");
+        by_tpm(&ways, &mut heard).expect("opened");
+        // Said, in turn: opened by the full seal; by Setup's, and left to be
+        // sealed in full; the passphrase left unreadable; by Setup's again,
+        // and not left -- the next start opens it by Setup's once more.
+        assert_eq!(
+            heard.said(),
+            [
+                KEYRING_VAULT_OPENED_BY_TPM.name,
+                KEYRING_VAULT_OPENED_BY_STAGED_SEAL.name,
+                KEYRING_PASSPHRASE_LEFT_TO_SEAL.name,
+                KEYRING_TPM_PASSPHRASE_UNREAD.name,
+                KEYRING_VAULT_OPENED_BY_STAGED_SEAL.name,
+                KEYRING_PASSPHRASE_NOT_LEFT_TO_SEAL.name
+            ],
+            "{heard:?}"
+        );
+        assert_eq!(
+            heard
+                .entries
+                .iter()
+                .map(|entry| entry.priority)
+                .collect::<Vec<_>>(),
+            [
+                Priority::Info,
+                Priority::Notice,
+                Priority::Notice,
+                Priority::Error,
+                Priority::Notice,
+                Priority::Error
+            ]
+        );
     }
 
     #[test]
     fn the_vault_opens_by_the_one_way_its_unit_names() {
+        let mut heard = Recording::default();
         let at = directory();
         let written = Vault::create(&phrase("right"), Cost::FLOOR)
             .and_then(|vault| vault.written())
@@ -989,18 +1174,27 @@ mod tests {
             },
         };
         let status = |_: &str| {};
-        opened_by(Some("hypervisor"), &written, &ways, answers(&[]), &status).expect("opened");
+        opened_by(
+            Some("hypervisor"),
+            &written,
+            &ways,
+            answers(&[]),
+            &status,
+            &mut heard,
+        )
+        .expect("opened");
         opened_by(
             Some("passphrase"),
             &written,
             &ways,
             answers(&["right"]),
             &status,
+            &mut heard,
         )
         .expect("opened");
         for way in [Some("pin"), None] {
             assert!(matches!(
-                opened_by(way, &written, &ways, answers(&[]), &status),
+                opened_by(way, &written, &ways, answers(&[]), &status, &mut heard),
                 Err(Failure::Way(_))
             ));
         }
@@ -1010,7 +1204,8 @@ mod tests {
                 "not a vault",
                 &ways,
                 answers(&[]),
-                &status
+                &status,
+                &mut heard
             ),
             Err(Failure::Vault(_))
         ));
@@ -1018,6 +1213,7 @@ mod tests {
 
     #[test]
     fn the_early_unit_opens_the_sealed_key_the_way_the_vault_opens() {
+        let mut heard = Recording::default();
         let at = directory();
         // Never read: the pool keeps its key.
         let vault = at.path().join("vault");
@@ -1036,14 +1232,14 @@ mod tests {
         std::fs::write(credentials.join("atomos.vault"), "right\n").expect("written");
         // Where the TPM's passphrase is left, and where none is.
         let (opened, none) = (at.path().join("opened"), at.path().join("none"));
+        // The way, the credentials and the TPM's passphrase, and what a
+        // person types when asked.
+        let mut give = |way: &str, ways: (Option<&Path>, &Path), typed: &[&str]| {
+            early_giving((way, &sealed, &vault), ways, answers(typed), &mut heard)
+        };
 
         // The hypervisor's: opened, and the keyring takes it itself.
-        let giving = early_giving(
-            ("hypervisor", &sealed, &vault),
-            (Some(&credentials), &none),
-            answers(&[]),
-        )
-        .expect("opened");
+        let giving = give("hypervisor", (Some(&credentials), &none), &[]).expect("opened");
         assert_eq!(
             giving.key.as_ref().map(EarlyKey::expose_secret),
             Some(key.expose_secret())
@@ -1055,12 +1251,7 @@ mod tests {
         let kept = std::fs::read_to_string(&sealed).expect("read");
         assert_eq!(giving.sealed.as_deref(), Some(kept.trim_end()));
         // A person's: asked until it opens, and handed to the keyring.
-        let giving = early_giving(
-            ("passphrase", &sealed, &vault),
-            (None, &none),
-            answers(&["wrong", "right"]),
-        )
-        .expect("opened");
+        let giving = give("passphrase", (None, &none), &["wrong", "right"]).expect("opened");
         assert_eq!(
             giving.passphrase.as_ref().map(SecretString::expose_secret),
             Some("right")
@@ -1068,29 +1259,24 @@ mod tests {
         // A credential that does not open it is never asked again.
         std::fs::write(credentials.join("atomos.vault"), "wrong").expect("written");
         assert!(matches!(
-            early_giving(
-                ("hypervisor", &sealed, &vault),
-                (Some(&credentials), &none),
-                answers(&["right"])
-            ),
+            give("hypervisor", (Some(&credentials), &none), &["right"]),
             Err(Failure::Early(early::Unopened::Sealed(
                 atomos_vault::Error::Passphrase
             )))
         ));
         assert!(matches!(
-            early_giving(("hypervisor", &sealed, &vault), (None, &none), answers(&[])),
+            give("hypervisor", (None, &none), &[]),
             Err(Failure::Credential(_))
         ));
         assert!(matches!(
-            early_giving(("passphrase", &sealed, &vault), (None, &none), answers(&[])),
+            give("passphrase", (None, &none), &[]),
             Err(Failure::Early(early::Unopened::Withdrawn))
         ));
         // The TPM's: opened with what it kept, which the keyring takes
         // itself; where it kept nothing, nobody asked (decision 0258,
         // Q-484).
         std::fs::write(&opened, "right").expect("written");
-        let giving =
-            early_giving(("tpm", &sealed, &vault), (None, &opened), answers(&[])).expect("opened");
+        let giving = give("tpm", (None, &opened), &[]).expect("opened");
         assert_eq!(
             giving.key.as_ref().map(EarlyKey::expose_secret),
             Some(key.expose_secret())
@@ -1098,35 +1284,51 @@ mod tests {
         assert!(giving.passphrase.is_none());
         assert!(opened.exists(), "left for the keyring");
         assert!(matches!(
-            early_giving(("tpm", &sealed, &vault), (None, &none), || panic!("asked")),
+            early_giving(
+                ("tpm", &sealed, &vault),
+                (None, &none),
+                || panic!("asked"),
+                &mut Recording::default()
+            ),
             Err(Failure::Unsealed)
         ));
         // What it left no text: said, and as if none.
         std::fs::write(&opened, [0xff]).expect("written");
         assert!(matches!(
-            early_giving(("tpm", &sealed, &vault), (None, &opened), answers(&[])),
+            give("tpm", (None, &opened), &[]),
             Err(Failure::Unsealed)
         ));
         std::fs::write(&opened, "wrong").expect("written");
         assert!(matches!(
-            early_giving(("tpm", &sealed, &vault), (None, &opened), answers(&[])),
+            give("tpm", (None, &opened), &[]),
             Err(Failure::Early(early::Unopened::Sealed(
                 atomos_vault::Error::Passphrase
             )))
         ));
         // A way it does not know, and a key the pool does not keep.
         assert!(matches!(
-            early_giving(("pin", &sealed, &vault), (None, &none), answers(&[])),
+            give("pin", (None, &none), &[]),
             Err(Failure::Way(way)) if way == "pin"
         ));
         assert!(matches!(
             early_giving(
                 ("passphrase", &at.path().join("absent"), &vault),
                 (None, &none),
-                answers(&[])
+                answers(&[]),
+                &mut Recording::default()
             ),
             Err(Failure::Sealed(..))
         ));
+        // Said: the wrong passphrase a person typed, and what the TPM left
+        // that was no text.
+        assert_eq!(
+            heard.said(),
+            [
+                KEYRING_EARLY_PASSPHRASE_REFUSED.name,
+                KEYRING_TPM_PASSPHRASE_UNREAD.name
+            ],
+            "{heard:?}"
+        );
     }
 
     #[test]
@@ -1154,6 +1356,7 @@ mod tests {
 
     #[test]
     fn the_early_unit_ends_once_its_time_is_up_and_fails_where_the_key_does_not_open() {
+        let mut heard = Recording::default();
         let at = directory();
         let vault = at.path().join("vault");
         let key = EarlyKey::create().expect("a key");
@@ -1175,7 +1378,8 @@ mod tests {
                 ("hypervisor", &sealed, &vault, &at.path().join("opened")),
                 &mut Systemd::default(),
                 Some(&credentials),
-                (&socket, now)
+                (&socket, now),
+                &mut heard
             ),
             ExitCode::SUCCESS
         );
@@ -1189,7 +1393,8 @@ mod tests {
                 ("tpm", &sealed, &vault, &opened),
                 &mut Systemd::default(),
                 None,
-                (&socket, now)
+                (&socket, now),
+                &mut heard
             ),
             ExitCode::SUCCESS
         );
@@ -1200,7 +1405,8 @@ mod tests {
                 ("tpm", &sealed, &vault, &opened),
                 &mut Systemd::default(),
                 None,
-                (&at.path().join("give-unread"), now)
+                (&at.path().join("give-unread"), now),
+                &mut heard
             ),
             ExitCode::FAILURE
         );
@@ -1210,20 +1416,42 @@ mod tests {
                 ("pin", &sealed, &vault, &opened),
                 &mut Systemd::default(),
                 Some(&credentials),
-                (&at.path().join("give-pin"), now)
+                (&at.path().join("give-pin"), now),
+                &mut heard
             ),
             ExitCode::FAILURE
         );
         // As systemd starts it: a way it does not know fails before any
         // socket is made.
         assert_eq!(
-            early_at_boot("pin", &sealed, &mut Systemd::default()),
+            early_at_boot("pin", &sealed, &mut Systemd::default(), &mut heard),
             ExitCode::FAILURE
+        );
+        // Said, in turn: each key given to nobody once its time was up, the
+        // TPM's passphrase unread, and each failure critical.
+        assert_eq!(
+            heard.said(),
+            [
+                KEYRING_EARLY_NOT_ASKED_FOR.name,
+                KEYRING_EARLY_NOT_ASKED_FOR.name,
+                KEYRING_TPM_PASSPHRASE_UNREAD.name,
+                KEYRING_EARLY_KEY_FAILED.name,
+                KEYRING_EARLY_KEY_FAILED.name,
+                KEYRING_EARLY_KEY_FAILED.name
+            ],
+            "{heard:?}"
+        );
+        assert!(
+            heard
+                .of(&KEYRING_EARLY_KEY_FAILED)
+                .iter()
+                .all(|entry| entry.priority == Priority::Critical)
         );
     }
 
     #[test]
     fn at_the_first_start_the_early_unit_makes_the_key_beside_the_vault_it_opens() {
+        let mut heard = Recording::default();
         // Q-370: the pool is new and keeps no key -- `zfs get` says `-`. A
         // new one, sealed with the passphrase once it opens the vault the
         // image carries, given with the key sealed for the pool to keep.
@@ -1252,6 +1480,7 @@ mod tests {
                 (way, &sealed, &vault),
                 (Some(&credentials), &opened),
                 answered,
+                &mut heard,
             )
             .expect("made");
             let key = giving.key.as_ref().expect("a key");
@@ -1266,7 +1495,8 @@ mod tests {
             early_giving(
                 ("hypervisor", &sealed, &vault),
                 (Some(&credentials), &none),
-                answers(&[])
+                answers(&[]),
+                &mut heard
             ),
             Err(Failure::Early(early::Unopened::Vault(
                 atomos_vault::Error::Passphrase
@@ -1277,14 +1507,51 @@ mod tests {
             early_giving(
                 ("passphrase", &sealed, &at.path().join("absent")),
                 (None, &none),
-                answers(&["right"])
+                answers(&["right"]),
+                &mut heard
             ),
             Err(Failure::Unreadable(_))
         ));
     }
 
+    /// What the early unit's socket at `socket` gives systemd's end for
+    /// the unit that loads the key, the credential `name`: its end named
+    /// as systemd names it.
+    fn credential_from(socket: &Path, name: &str) -> Vec<u8> {
+        let end = atomos_syscall::net::socket(
+            atomos_syscall::net::AddressFamily::UNIX,
+            atomos_syscall::net::SocketType::STREAM,
+            None,
+        )
+        .expect("a socket");
+        atomos_syscall::net::bind(
+            &end,
+            &atomos_syscall::net::SocketAddrUnix::new_abstract_name(
+                format!(
+                    "{:016x}/unit/{}/{name}",
+                    std::process::id(),
+                    early::KEY_UNIT
+                )
+                .as_bytes(),
+            )
+            .expect("a name"),
+        )
+        .expect("bound");
+        atomos_syscall::net::connect(
+            &end,
+            &atomos_syscall::net::SocketAddrUnix::new(socket).expect("a path"),
+        )
+        .expect("connected");
+        let mut given = Vec::new();
+        std::os::unix::net::UnixStream::from(end)
+            .read_to_end(&mut given)
+            .expect("read");
+        given
+    }
+
     #[test]
     fn the_early_unit_gives_the_key_and_the_passphrase_once_each_and_ends() {
+        let mut heard = Recording::default();
         let at = directory();
         let socket = at.path().join("give");
         let key = EarlyKey::create().expect("a key");
@@ -1320,7 +1587,9 @@ mod tests {
                     socket: Some(notify),
                     watchdog: None,
                 };
-                early_given(giving, &socket, &mut systemd, until)
+                let mut heard = Recording::default();
+                let given = early_given(giving, &socket, &mut systemd, until, &mut heard);
+                (given, heard)
             })
         };
         let mut said = [0_u8; 256];
@@ -1335,37 +1604,7 @@ mod tests {
         // systemd, for the unit that loads it, its end named as it names it:
         // the key, and the key sealed.
         asking_as(early::KEY_UNIT);
-        let credential = |name: &str| {
-            let end = atomos_syscall::net::socket(
-                atomos_syscall::net::AddressFamily::UNIX,
-                atomos_syscall::net::SocketType::STREAM,
-                None,
-            )
-            .expect("a socket");
-            atomos_syscall::net::bind(
-                &end,
-                &atomos_syscall::net::SocketAddrUnix::new_abstract_name(
-                    format!(
-                        "{:016x}/unit/{}/{name}",
-                        std::process::id(),
-                        early::KEY_UNIT
-                    )
-                    .as_bytes(),
-                )
-                .expect("a name"),
-            )
-            .expect("bound");
-            atomos_syscall::net::connect(
-                &end,
-                &atomos_syscall::net::SocketAddrUnix::new(&*socket).expect("a path"),
-            )
-            .expect("connected");
-            let mut given = Vec::new();
-            std::os::unix::net::UnixStream::from(end)
-                .read_to_end(&mut given)
-                .expect("read");
-            given
-        };
+        let credential = |name: &str| credential_from(&socket, name);
         assert_eq!(credential(early::KEY), expected);
         assert_eq!(credential(early::SEALED), b"$sealed$");
         // Once each, and nothing of another name.
@@ -1375,9 +1614,28 @@ mod tests {
         asking_as(early::KEYRING_UNIT);
         let handed = early::fetch(&socket).expect("the passphrase");
         assert_eq!(handed.expose_secret(), "right");
-        // Both given, it ends.
-        served.join().expect("served").expect("given");
+        // Both given, it ends: each given said as an audit record, each
+        // asker given nothing as a warning.
+        let (given, said) = served.join().expect("served");
+        given.expect("given");
         assert!(early::fetch(&socket).is_none());
+        assert_eq!(
+            said.said(),
+            [
+                KEYRING_EARLY_GIVEN.name,
+                KEYRING_EARLY_GIVEN.name,
+                KEYRING_EARLY_REFUSED.name,
+                KEYRING_EARLY_REFUSED.name,
+                KEYRING_EARLY_GIVEN.name
+            ],
+            "{said:?}"
+        );
+        for given in said.of(&KEYRING_EARLY_GIVEN) {
+            assert!(given.audit && given.priority == Priority::Info, "{given:?}");
+        }
+        for refused in said.of(&KEYRING_EARLY_REFUSED) {
+            assert!(!refused.audit && refused.priority == Priority::Warning);
+        }
         // And where its socket cannot be made, it says so.
         let giving = early::Giving {
             key: None,
@@ -1391,7 +1649,8 @@ mod tests {
                 giving,
                 &at.path().join("absent/give"),
                 &mut Systemd::default(),
-                until
+                until,
+                &mut heard
             ),
             Err(Failure::Socket(..))
         ));

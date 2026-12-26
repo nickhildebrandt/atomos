@@ -18,6 +18,13 @@ use atomos_cryptography::certificate::{self, Certificate};
 use atomos_cryptography::key::PrivateKey;
 use atomos_cryptography::password::Cost;
 use atomos_cryptography::tls::Uninterrupted;
+use atomos_journal::message::keyring::{
+    KEYRING_CREDENTIAL_GIVEN, KEYRING_CREDENTIAL_NOT_GIVEN, KEYRING_EARLY_NOT_ASKED_FOR,
+    KEYRING_ENTRY_NOT_KEPT, KEYRING_INTERMEDIATE_ISSUED, KEYRING_INTERMEDIATE_NOT_ISSUED,
+    KEYRING_PAIR_CERTIFICATE_FROM_BEFORE, KEYRING_PAIR_CERTIFICATE_NONE,
+    KEYRING_PAIR_CERTIFICATE_NOT_KEPT,
+};
+use atomos_journal::{Priority, Recording, Said, SharedRecording};
 use atomos_keyring::credentials::Table;
 use atomos_keyring::early::{self, Giving};
 use atomos_keyring::give::{self, Giver};
@@ -278,6 +285,7 @@ fn what_cannot_be_kept_is_refused_and_says_why() {
         )
         .expect("a runtime vault"),
     ));
+    let heard = SharedRecording::default();
     let serving = |name: &str, unit: Option<&str>| {
         let socket = socket_in(&open, name);
         let listener = UnixListener::bind(&socket).expect("bound");
@@ -287,7 +295,8 @@ fn what_cannot_be_kept_is_refused_and_says_why() {
             kept: Arc::clone(&kept),
             processes: processes(&at.join(format!("{name}-processes")), unit),
         };
-        std::thread::spawn(move || keep::serve(&listener, &keeper));
+        let mut journal = heard.clone();
+        std::thread::spawn(move || keep::serve(&listener, &keeper, &mut journal));
         socket
     };
     // What the keyring answers a request as written, not as `hand_over`
@@ -343,6 +352,14 @@ fn what_cannot_be_kept_is_refused_and_says_why() {
             .expect("not poisoned")
             .holds("ssh_host_ed25519_key")
     );
+    // Each refusal said as a warning, before the answer: never as kept.
+    let said = heard.recording();
+    assert_eq!(said.said(), [KEYRING_ENTRY_NOT_KEPT.name; 4], "{said:?}");
+    assert!(
+        said.entries
+            .iter()
+            .all(|entry| entry.priority == Priority::Warning && !entry.audit)
+    );
 }
 
 #[test]
@@ -370,6 +387,38 @@ fn a_name_in_both_halves_is_refused_when_the_machine_starts() {
     );
 }
 
+/// Asserts that `said` holds what ssh.service was given and refused: each
+/// credential given said as an audit record naming the unit and the
+/// credential, each refused as a warning.
+fn given_and_refused(said: &Recording) {
+    assert_eq!(
+        said.said(),
+        [
+            KEYRING_CREDENTIAL_GIVEN.name,
+            KEYRING_CREDENTIAL_GIVEN.name,
+            KEYRING_CREDENTIAL_NOT_GIVEN.name,
+            KEYRING_CREDENTIAL_NOT_GIVEN.name,
+            KEYRING_CREDENTIAL_NOT_GIVEN.name,
+            KEYRING_CREDENTIAL_NOT_GIVEN.name
+        ],
+        "{said:?}"
+    );
+    for (given, credential) in said
+        .of(&KEYRING_CREDENTIAL_GIVEN)
+        .into_iter()
+        .zip(["ssh_host_ed25519_key", "token"])
+    {
+        assert!(given.audit && given.priority == Priority::Info, "{given:?}");
+        assert!(
+            given.text.contains("ssh.service") && given.text.contains(credential),
+            "{given:?}"
+        );
+    }
+    for refused in said.of(&KEYRING_CREDENTIAL_NOT_GIVEN) {
+        assert!(!refused.audit && refused.priority == Priority::Warning);
+    }
+}
+
 #[test]
 fn systemd_is_given_a_unit_s_credential_and_nobody_else_is() {
     let temporary = directory("give");
@@ -390,6 +439,7 @@ fn systemd_is_given_a_unit_s_credential_and_nobody_else_is() {
     .expect("kept");
     let kept = Arc::new(Mutex::new(kept));
     let me = atomos_syscall::process::getuid().as_raw();
+    let heard = SharedRecording::default();
     let giving = |user: u32, unit: Option<&str>| {
         let _ = std::fs::remove_file(&socket);
         let listener = UnixListener::bind(&socket).expect("bound");
@@ -417,7 +467,8 @@ fn systemd_is_given_a_unit_s_credential_and_nobody_else_is() {
             user,
             processes: processes.clone(),
         };
-        std::thread::spawn(move || give::serve(&listener, &giver));
+        let mut journal = heard.clone();
+        std::thread::spawn(move || give::serve(&listener, &giver, &mut journal));
         processes
     };
 
@@ -440,6 +491,8 @@ fn systemd_is_given_a_unit_s_credential_and_nobody_else_is() {
     assert_eq!(asked_as_systemd(&socket, "ssh.service", "gone"), b"");
     assert_eq!(asked_as_systemd(&socket, "ssh.service", "nts.pem"), b"");
     assert_eq!(asked_as_systemd(&socket, "ssh.service", "nts.key"), b"");
+    // Each said before the connection ends.
+    given_and_refused(&heard.recording());
 
     // A unit the table gives nothing, asking from within itself: nothing --
     // and naming its end for ssh.service, nothing either: the name is the
@@ -601,7 +654,7 @@ fn no_credential_goes_to_a_connection_whose_process_ended_though_its_number_is_t
         user: atomos_syscall::process::getuid().as_raw(),
         processes,
     };
-    std::thread::spawn(move || give::serve(&listener, &giver));
+    std::thread::spawn(move || give::serve(&listener, &giver, &mut Recording::default()));
     let mut handed = Vec::new();
     std::io::Read::read_to_end(&mut connection, &mut handed).expect("read");
     assert_eq!(handed, b"");
@@ -644,7 +697,7 @@ fn nothing_is_kept_from_a_connection_whose_process_ended_though_its_number_is_th
         kept: Arc::clone(&kept),
         processes,
     };
-    std::thread::spawn(move || keep::serve(&listener, &keeper));
+    std::thread::spawn(move || keep::serve(&listener, &keeper, &mut Recording::default()));
     // Refused before anything it hands over is read: asked with nothing,
     // which leaves nothing unread to reset the connection before the
     // answer.
@@ -702,7 +755,7 @@ fn the_unit_that_loads_a_pool_s_key_is_given_it_derived_and_nobody_else_is() {
         user: atomos_syscall::process::getuid().as_raw(),
         processes: processes(temporary.path(), Some("atomos-pool-key-data.service")),
     };
-    std::thread::spawn(move || give::serve(&listener, &giver));
+    std::thread::spawn(move || give::serve(&listener, &giver, &mut Recording::default()));
 
     let derived = vault.pool_key("data").expect("a key");
     for _ in 0..2 {
@@ -745,7 +798,7 @@ fn a_unit_the_table_names_hands_over_what_is_kept_once() {
         kept: Arc::clone(&kept),
         processes: processes(at, Some(KEEPER)),
     };
-    std::thread::spawn(move || keep::serve(&listener, &keeper));
+    std::thread::spawn(move || keep::serve(&listener, &keeper, &mut Recording::default()));
 
     let handed = |entry: &str, secret: &[u8]| {
         keep::hand_over(&socket, entry, secret).expect("the keyring answered")
@@ -847,7 +900,7 @@ fn a_unit_the_table_names_is_given_the_intermediate_issued_at_start() {
         user: atomos_syscall::process::getuid().as_raw(),
         processes: processes(temporary.path(), Some("signer.service")),
     };
-    std::thread::spawn(move || give::serve(&listener, &giver));
+    std::thread::spawn(move || give::serve(&listener, &giver, &mut Recording::default()));
     let signer_has = |credential: &str| {
         String::from_utf8(asked_as_systemd(&socket, "signer.service", credential)).expect("text")
     };
@@ -908,7 +961,7 @@ fn a_unit_the_table_names_is_given_a_server_s_certificate_for_its_names() {
         user: atomos_syscall::process::getuid().as_raw(),
         processes: processes(temporary.path(), Some("atomos-time-serve.service")),
     };
-    std::thread::spawn(move || give::serve(&listener, &giver));
+    std::thread::spawn(move || give::serve(&listener, &giver, &mut Recording::default()));
     let server_has = |credential: &str| {
         String::from_utf8(asked_as_systemd(
             &socket,
@@ -990,7 +1043,7 @@ fn a_pair_member_is_given_its_certificate_and_its_pair_s_authority_alone() {
         user: atomos_syscall::process::getuid().as_raw(),
         processes: processes(temporary.path(), Some("atomos-kea@lan.service")),
     };
-    std::thread::spawn(move || give::serve(&listener, &giver));
+    std::thread::spawn(move || give::serve(&listener, &giver, &mut Recording::default()));
     let kea_has = |credential: &str| {
         String::from_utf8(asked_as_systemd(&socket, unit, credential)).expect("text")
     };
@@ -1172,7 +1225,7 @@ fn early_unit(
         user,
         processes: processes.to_owned(),
     };
-    std::thread::spawn(move || early::serve(&listener, giving, until))
+    std::thread::spawn(move || early::serve(&listener, giving, until, &mut Recording::default()))
 }
 
 /// Asked of the early unit as `unit` -- in no unit for none --, in the
@@ -1321,7 +1374,9 @@ fn the_early_key_goes_to_no_connection_whose_process_ended_though_its_number_is_
         processes,
     };
     let until = std::time::Instant::now() + Timeout::Answer.duration();
-    let served = std::thread::spawn(move || early::serve(&listener, giving, until));
+    let served = std::thread::spawn(move || {
+        early::serve(&listener, giving, until, &mut Recording::default())
+    });
     let mut given = Vec::new();
     std::io::Read::read_to_end(&mut connection, &mut given).expect("read");
     assert_eq!(given, b"");
@@ -1361,7 +1416,8 @@ fn a_socket_that_takes_no_connection_ends_the_early_unit_with_what_it_said() {
         early::serve(
             &UnixListener::from(end),
             giving,
-            std::time::Instant::now() + Timeout::Answer.duration()
+            std::time::Instant::now() + Timeout::Answer.duration(),
+            &mut Recording::default()
         )
         .is_err()
     );
@@ -1374,7 +1430,14 @@ fn a_socket_that_takes_no_connection_ends_the_early_unit_with_what_it_said() {
         user: 0,
         processes: PathBuf::from("/nonexistent"),
     };
-    assert!(early::serve(&listener, giving, std::time::Instant::now()).is_ok());
+    let mut said = Recording::default();
+    assert!(early::serve(&listener, giving, std::time::Instant::now(), &mut said).is_ok());
+    assert_eq!(said.said(), [KEYRING_EARLY_NOT_ASKED_FOR.name]);
+    assert_eq!(said.entries[0].priority, Priority::Warning);
+    assert!(
+        said.entries[0].text.starts_with("the early key sealed "),
+        "{said:?}"
+    );
 }
 
 #[test]
@@ -1384,7 +1447,6 @@ fn a_pair_member_is_given_the_certificate_kept_from_its_last_issue_where_another
     // certificate it fails over with. The one issued last is kept in the
     // runtime vault, across a boot, and given then, said as critical; the
     // internal CA's are issued all the same, and the other way round.
-    use atomos_journal::Priority;
     use atomos_vault::authority::{ENTRY, Root};
 
     let now = std::time::SystemTime::now();
@@ -1433,16 +1495,15 @@ fn a_pair_member_is_given_the_certificate_kept_from_its_last_issue_where_another
     let mut kept = open(&vault);
     let (first, said) = issue::issued_or_kept(&table, &vault, &mut kept, now, 86_400);
     assert_eq!(
-        said,
-        [(
-            Priority::Info,
-            "issued the internal CA's servers' intermediate for this boot".to_owned()
-        )]
+        said.iter()
+            .map(|&(priority, message, _)| (priority, message.name))
+            .collect::<Vec<_>>(),
+        [(Priority::Info, KEYRING_INTERMEDIATE_ISSUED.name)]
     );
     assert!(!first.holds_a_kept_one() && first.watched());
-    let loud = |said: Vec<(Priority, String)>| -> Vec<(Priority, String)> {
+    let loud = |said: Vec<Said>| -> Vec<Said> {
         said.into_iter()
-            .filter(|(priority, _)| *priority != Priority::Info)
+            .filter(|(priority, ..)| *priority != Priority::Info)
             .collect()
     };
     for entry in [&certificate, &key, &anchor] {
@@ -1468,11 +1529,10 @@ fn a_pair_member_is_given_the_certificate_kept_from_its_last_issue_where_another
     let said = loud(said);
     assert_eq!(said.len(), 1, "{said:?}");
     assert_eq!(said[0].0, Priority::Critical);
+    assert_eq!(said[0].1, &KEYRING_PAIR_CERTIFICATE_FROM_BEFORE);
+    // The unit and the authority it could not be issued from.
     assert!(
-        said[0].1.starts_with(
-            "atomos-kea@lan.service is given the certificate for its router pair kept from when \
-             it was last issued"
-        ) && said[0].1.contains("pair_gw"),
+        said[0].2.starts_with("atomos-kea@lan.service ") && said[0].2.contains("pair_gw"),
         "{said:?}"
     );
     assert!(second.holds_a_kept_one());
@@ -1541,7 +1601,6 @@ fn a_pair_member_s_certificate_is_issued_and_kept_where_the_project_s_root_is_no
     // Each part on its own: the project's root gone and the pair's there,
     // the member's issued and kept anew, and the internal CA's said as an
     // error, given to nobody.
-    use atomos_journal::Priority;
     use atomos_vault::authority::{ENTRY, Root};
 
     let now = std::time::SystemTime::now();
@@ -1577,7 +1636,8 @@ fn a_pair_member_s_certificate_is_issued_and_kept_where_the_project_s_root_is_no
     let (issued, said) = issue::issued_or_kept(&table, &vault, &mut fresh, now, 86_400);
     assert_eq!(said.len(), 1, "{said:?}");
     assert_eq!(said[0].0, Priority::Error);
-    assert!(said[0].1.contains(ENTRY), "{said:?}");
+    assert_eq!(said[0].1, &KEYRING_INTERMEDIATE_NOT_ISSUED);
+    assert!(said[0].2.contains(ENTRY), "{said:?}");
     assert!(issued.get(&certificate).is_some() && issued.get(&nts).is_none());
     assert!(!issued.holds_a_kept_one());
     assert!(fresh.holds(&issue::kept_as(&certificate)));
@@ -1588,7 +1648,6 @@ fn a_pair_member_s_certificate_that_cannot_be_kept_is_given_all_the_same_and_sai
     // The runtime vault's file cannot be written -- its directory gone --
     // as a member's certificate is issued: given, and said as a warning,
     // since a later failure to issue finds an older one kept, or none.
-    use atomos_journal::Priority;
     use atomos_vault::authority::Root;
 
     let now = std::time::SystemTime::now();
@@ -1623,11 +1682,9 @@ fn a_pair_member_s_certificate_that_cannot_be_kept_is_given_all_the_same_and_sai
     let (issued, said) = issue::issued_or_kept(&table, &vault, &mut kept, now, 86_400);
     assert_eq!(said.len(), 1, "{said:?}");
     assert_eq!(said[0].0, Priority::Warning);
+    assert_eq!(said[0].1, &KEYRING_PAIR_CERTIFICATE_NOT_KEPT);
     assert!(
-        said[0].1.starts_with(
-            "atomos-kea@lan.service's certificate for its router pair was issued and could not \
-             be kept"
-        ),
+        said[0].2.starts_with("atomos-kea@lan.service's "),
         "{said:?}"
     );
     assert!(issued.get(&certificate).is_some() && issued.watched());
@@ -1639,7 +1696,6 @@ fn a_pair_member_is_given_no_certificate_where_none_is_issued_or_kept() {
     // Nothing kept -- a runtime vault in memory, this boot's alone -- and
     // no pair's authority in the vault: nothing given, said as critical,
     // and the internal CA's issued all the same.
-    use atomos_journal::Priority;
     use atomos_vault::authority::{ENTRY, Root};
 
     let now = std::time::SystemTime::now();
@@ -1673,15 +1729,14 @@ fn a_pair_member_is_given_no_certificate_where_none_is_issued_or_kept() {
     )
     .expect("made");
     let (issued, said) = issue::issued_or_kept(&table, &vault, &mut nothing, now, 86_400);
-    let critical: Vec<&String> = said
+    let critical: Vec<&Said> = said
         .iter()
-        .filter(|(priority, _)| *priority == Priority::Critical)
-        .map(|(_, line)| line)
+        .filter(|(priority, ..)| *priority == Priority::Critical)
         .collect();
     assert_eq!(critical.len(), 1, "{said:?}");
+    assert_eq!(critical[0].1, &KEYRING_PAIR_CERTIFICATE_NONE);
     assert!(
-        critical[0].contains("is given no certificate for its router pair")
-            && critical[0].contains("none is kept from before"),
+        critical[0].2.starts_with("atomos-kea@lan.service "),
         "{said:?}"
     );
     assert!(!issued.holds_a_kept_one() && issued.get(&certificate).is_none());

@@ -17,7 +17,12 @@ use atomos_cryptography::password::Cost;
 use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::names::ObjectPath;
 use atomos_dbus::value::Value;
-use atomos_journal::Priority;
+use atomos_journal::message::keyring::{
+    KEYRING_INTERMEDIATE_NOT_ISSUED, KEYRING_ISSUED_AGAIN, KEYRING_PAIR_CERTIFICATE_FROM_BEFORE,
+    KEYRING_PAIR_CERTIFICATE_NOT_KEPT, KEYRING_ROOT_ENDED, KEYRING_ROOT_ENDING,
+    KEYRING_UNIT_NOT_RESTARTED, KEYRING_UNIT_RESTARTED,
+};
+use atomos_journal::{Priority, Said};
 use atomos_keyring::credentials::Table;
 use atomos_keyring::issue::{self, Issued};
 use atomos_keyring::periods::Periods;
@@ -27,7 +32,7 @@ use atomos_secret::SecretBox;
 use atomos_testkit::bus::Configuration;
 use atomos_testkit::timeout::Timeout;
 use atomos_vault::Vault;
-use atomos_vault::authority::{ENTRY, Root, SERVERS_CERTIFICATE, SERVERS_KEY};
+use atomos_vault::authority::{ENTRY, Root, SERVERS_CERTIFICATE, SERVERS_KEY, written};
 
 use common::Bus;
 
@@ -40,12 +45,17 @@ fn systemd_s_bus(topic: &str) -> Bus {
     )
 }
 
-/// What the watch says, each line as the keyring writes it to the journal.
-fn lines(said: Vec<(Priority, String)>) -> Vec<String> {
-    said.into_iter()
-        .map(|(priority, text)| format!("<{}>atomos-keyring: {text}", priority.level()))
+/// What the watch said, each entry by its priority and its message's
+/// name (decision 0256): what a reader of the journal selects it by. The
+/// data an entry names -- a unit, a date -- is read from its text.
+fn heard(said: &[Said]) -> Vec<(Priority, &'static str)> {
+    said.iter()
+        .map(|(priority, message, _)| (*priority, message.name))
         .collect()
 }
+
+/// What a look that has nothing to say says.
+const NOTHING: [(Priority, &str); 0] = [];
 
 /// How long a restart is waited for.
 const PATIENCE: Duration = Timeout::Answer.duration();
@@ -178,26 +188,23 @@ fn the_intermediate_is_issued_again_before_it_ends_and_its_units_restarted() {
 
     // At start, and through the year until thirty days before: nothing.
     for day in [0, 1, 300, 334] {
-        assert_eq!(
-            lines(watch.look(after(made, day))),
-            Vec::<String>::new(),
-            "day {day}"
-        );
+        let said = watch.look(after(made, day));
+        assert!(said.is_empty(), "day {day}: {said:?}");
     }
     assert_eq!(given(&issued).1, first_key, "the same as at start");
 
     // Thirty days before, with no systemd on the bus: issued and given, and
     // the restart said not to have happened, as critical.
-    let said = lines(watch.look(after(made, 336)));
-    assert_eq!(said.len(), 2, "{said:?}");
-    assert!(
-        said[0].starts_with("<5>atomos-keyring: issued the internal CA's servers' intermediate"),
+    let said = watch.look(after(made, 336));
+    assert_eq!(
+        heard(&said),
+        [
+            (Priority::Notice, KEYRING_ISSUED_AGAIN.name),
+            (Priority::Critical, KEYRING_UNIT_NOT_RESTARTED.name)
+        ],
         "{said:?}"
     );
-    assert!(
-        said[1].starts_with("<2>atomos-keyring: signer.service was not restarted"),
-        "{said:?}"
-    );
+    assert!(said[1].2.contains("signer.service"), "{said:?}");
     let (second, second_key) = given(&issued);
     assert_ne!(second_key, first_key, "a new key");
     assert!(
@@ -229,15 +236,13 @@ fn the_intermediate_is_issued_again_before_it_ends_and_its_units_restarted() {
     // alone, which did not change.
     let (restarted, restarts) = mpsc::channel();
     systemd(&bus, restarted);
-    let said = lines(watch.look(after(made, 337)));
+    let said = watch.look(after(made, 337));
     assert_eq!(
-        said,
-        vec![
-            "<5>atomos-keyring: asked systemd to restart signer.service, which takes the new \
-             intermediate as it starts"
-                .to_owned()
-        ]
+        heard(&said),
+        [(Priority::Notice, KEYRING_UNIT_RESTARTED.name)],
+        "{said:?}"
     );
+    assert!(said[0].2.contains("signer.service"), "{said:?}");
     assert_eq!(
         restarts.recv_timeout(PATIENCE).expect("asked"),
         ("signer.service".to_owned(), "replace".to_owned())
@@ -248,7 +253,7 @@ fn the_intermediate_is_issued_again_before_it_ends_and_its_units_restarted() {
     );
 
     // And then nothing, until the new one is thirty days from its end.
-    assert_eq!(lines(watch.look(after(made, 338))), Vec::<String>::new());
+    assert_eq!(heard(&watch.look(after(made, 338))), NOTHING);
     assert!(restarts.try_recv().is_err());
 }
 
@@ -268,27 +273,27 @@ fn the_root_is_said_to_end_every_day_from_sixty_days_before() {
         ends
     );
     let mut watch = Watch::new(watched_table(), vault, issued, Some(NO_BUS.to_owned()));
-    assert_eq!(
-        lines(watch.look(after(made, ten_years - 61))),
-        Vec::<String>::new()
-    );
-    for (day, says) in [
-        (ten_years - 60, "in 60 days"),
-        (ten_years - 59, "in 59 days"),
-        (ten_years - 10, "in 10 days"),
-        (ten_years + 1, "ended on"),
+    assert_eq!(heard(&watch.look(after(made, ten_years - 61))), NOTHING);
+    // Each day as critical, naming the root's end, the days left while it
+    // has not ended, and the command that renews it.
+    for (day, message, left) in [
+        (ten_years - 60, &KEYRING_ROOT_ENDING, Some(60)),
+        (ten_years - 59, &KEYRING_ROOT_ENDING, Some(59)),
+        (ten_years - 10, &KEYRING_ROOT_ENDING, Some(10)),
+        (ten_years + 1, &KEYRING_ROOT_ENDED, None),
     ] {
-        let said = lines(watch.look(after(made, day)));
-        assert_eq!(said.len(), 1, "day {day}: {said:?}");
-        assert!(
-            said[0].starts_with("<2>atomos-keyring: the internal CA's root"),
-            "{said:?}"
+        let said = watch.look(after(made, day));
+        assert_eq!(
+            heard(&said),
+            [(Priority::Critical, message.name)],
+            "day {day}: {said:?}"
         );
-        assert!(said[0].contains(says), "{says}: {said:?}");
-        assert!(
-            said[0].contains("`atomos vault rotate ca_root`"),
-            "{said:?}"
-        );
+        let text = &said[0].2;
+        assert!(text.contains(&written(ends)), "{said:?}");
+        if let Some(left) = left {
+            assert!(text.contains(&format!("{left} days")), "{said:?}");
+        }
+        assert!(text.contains("`atomos vault rotate ca_root`"), "{said:?}");
     }
 }
 
@@ -312,7 +317,7 @@ fn a_machine_given_nothing_of_the_ca_s_is_not_watched() {
         issue::issued(&table, &vault, made).expect("nothing to issue"),
     ));
     let mut watch = Watch::new(table, vault, issued, Some(NO_BUS.to_owned()));
-    assert_eq!(lines(watch.look(after(made, 3_700))), Vec::<String>::new());
+    assert_eq!(heard(&watch.look(after(made, 3_700))), NOTHING);
 }
 
 #[test]
@@ -327,7 +332,12 @@ fn the_long_run_s_periods_issue_again_within_the_hour_and_not_before() {
         ))
     };
     let minutes = |minutes: u64| made + Duration::from_secs(minutes * 60);
-    let again = "<5>atomos-keyring: issued the internal CA's servers' intermediate again";
+    // Issued again, and -- no systemd on this bus -- its unit said not
+    // restarted.
+    let again = [
+        (Priority::Notice, KEYRING_ISSUED_AGAIN.name),
+        (Priority::Critical, KEYRING_UNIT_NOT_RESTARTED.name),
+    ];
 
     // An intermediate that ends an hour after it is issued: kept by the long
     // run's periods, nothing ten minutes in -- by an image's, which issue
@@ -341,19 +351,19 @@ fn the_long_run_s_periods_issue_again_within_the_hour_and_not_before() {
         Some(bus.address().to_owned()),
     )
     .keeping(Periods::SHORT);
-    assert_eq!(lines(watch.look(minutes(10))), Vec::<String>::new());
+    assert_eq!(heard(&watch.look(minutes(10))), NOTHING);
     let mut shipped = Watch::new(
         watched_table(),
         Arc::clone(&vault),
         lasting(&vault),
         Some(bus.address().to_owned()),
     );
-    let said = lines(shipped.look(minutes(10)));
-    assert!(said[0].starts_with(again), "{said:?}");
+    let said = shipped.look(minutes(10));
+    assert_eq!(heard(&said), again, "{said:?}");
 
     // Five minutes before it ends, the long run's issue again too.
-    let said = lines(watch.look(minutes(56)));
-    assert!(said[0].starts_with(again), "{said:?}");
+    let said = watch.look(minutes(56));
+    assert_eq!(heard(&said), again, "{said:?}");
     let second = issued.read().expect("read").validity().expect("valid");
     assert!(second.ends > first.ends);
 }
@@ -392,7 +402,7 @@ fn an_intermediate_issued_by_a_clock_since_set_back_is_issued_again_and_its_unit
     .keeping(Periods::SHORT);
 
     // By the clock it was issued by, it serves on.
-    assert_eq!(lines(watch.look(ahead)), Vec::<String>::new());
+    assert_eq!(heard(&watch.look(ahead)), NOTHING);
 
     // Set back, with no root to issue from: said as critical, and the one
     // there given on.
@@ -405,36 +415,29 @@ fn an_intermediate_issued_by_a_clock_since_set_back_is_issued_again_and_its_unit
         Some(NO_BUS.to_owned()),
     )
     .keeping(Periods::SHORT);
-    let said = lines(unissuing.look(set));
-    assert_eq!(said.len(), 1, "{said:?}");
-    assert!(
-        said[0].starts_with(&format!(
-            "<2>atomos-keyring: the internal CA's servers' intermediate begins only on {}: this \
-             machine's clock was set back before it since it was issued, and another could not \
-             be issued: ",
-            atomos_vault::authority::written(first.begins)
-        )),
+    // The date it begins on tells the clock set back from an end near.
+    let said = unissuing.look(set);
+    assert_eq!(
+        heard(&said),
+        [(Priority::Critical, KEYRING_INTERMEDIATE_NOT_ISSUED.name)],
         "{said:?}"
     );
+    assert!(said[0].2.contains(&written(first.begins)), "{said:?}");
     assert_eq!(issued.read().expect("read").validity(), Some(first));
 
     // Set back three hours, the clock finds it beginning in two: issued
     // again, by the clock as it is, and the unit given it restarted.
-    let said = lines(watch.look(set));
+    let said = watch.look(set);
     assert_eq!(
-        said,
-        vec![
-            format!(
-                "<5>atomos-keyring: issued the internal CA's servers' intermediate again, as the \
-                 one before begins only on {}: this machine's clock was set back before it since \
-                 it was issued",
-                atomos_vault::authority::written(first.begins)
-            ),
-            "<5>atomos-keyring: asked systemd to restart signer.service, which takes the new \
-             intermediate as it starts"
-                .to_owned(),
-        ]
+        heard(&said),
+        [
+            (Priority::Notice, KEYRING_ISSUED_AGAIN.name),
+            (Priority::Notice, KEYRING_UNIT_RESTARTED.name)
+        ],
+        "{said:?}"
     );
+    assert!(said[0].2.contains(&written(first.begins)), "{said:?}");
+    assert!(said[1].2.contains("signer.service"), "{said:?}");
     assert_eq!(
         restarts.recv_timeout(PATIENCE).expect("asked"),
         ("signer.service".to_owned(), "replace".to_owned())
@@ -448,10 +451,7 @@ fn an_intermediate_issued_by_a_clock_since_set_back_is_issued_again_and_its_unit
     );
 
     // And a minute on, nothing.
-    assert_eq!(
-        lines(watch.look(set + Duration::from_mins(1))),
-        Vec::<String>::new()
-    );
+    assert_eq!(heard(&watch.look(set + Duration::from_mins(1))), NOTHING);
     assert!(restarts.try_recv().is_err());
 }
 
@@ -463,6 +463,7 @@ fn an_intermediate_not_issued_again_is_said_to_end_as_critical() {
         issue::issued(&watched_table(), &vault, made).expect("issued"),
     ));
     let (first, first_key) = given(&issued);
+    let ends = issued.read().expect("read").validity().expect("valid").ends;
     // The vault the watch issues from holds no root.
     let passphrase: SecretBox<str> = SecretBox::new(Box::from("a long passphrase"));
     let rootless = Arc::new(Vault::create(&passphrase, Cost::FLOOR).expect("a vault"));
@@ -472,14 +473,14 @@ fn an_intermediate_not_issued_again_is_said_to_end_as_critical() {
         Arc::clone(&issued),
         Some(NO_BUS.to_owned()),
     );
-    let said = lines(watch.look(after(made, 336)));
-    assert_eq!(said.len(), 1, "{said:?}");
-    assert!(
-        said[0].starts_with("<2>atomos-keyring: the internal CA's servers' intermediate ends on ")
-            && said[0].contains("another could not be issued")
-            && said[0].contains("the build of a machine that needs one makes it"),
+    // The date it ends on tells an end near from the clock set back.
+    let said = watch.look(after(made, 336));
+    assert_eq!(
+        heard(&said),
+        [(Priority::Critical, KEYRING_INTERMEDIATE_NOT_ISSUED.name)],
         "{said:?}"
     );
+    assert!(said[0].2.contains(&written(ends)), "{said:?}");
     // The one there is is given on, unchanged.
     let (still, still_key) = given(&issued);
     assert_eq!(still.der().expect("der"), first.der().expect("der"));
@@ -560,13 +561,13 @@ fn a_pair_member_given_a_kept_certificate_is_issued_another_at_the_next_look_and
         Some(bus.address().to_owned()),
     )
     .kept_in(Arc::clone(&kept));
-    let said = lines(watch.look(made));
-    assert_eq!(said.len(), 1, "{said:?}");
-    assert!(
-        said[0].starts_with(
-            "<2>atomos-keyring: a router pair member is still given the certificate kept from \
-             before, and another could not be issued again"
-        ),
+    let said = watch.look(made);
+    assert_eq!(
+        heard(&said),
+        [(
+            Priority::Critical,
+            KEYRING_PAIR_CERTIFICATE_FROM_BEFORE.name
+        )],
         "{said:?}"
     );
     assert!(restarts.try_recv().is_err());
@@ -579,18 +580,16 @@ fn a_pair_member_given_a_kept_certificate_is_issued_another_at_the_next_look_and
         Some(bus.address().to_owned()),
     )
     .kept_in(Arc::clone(&kept));
-    let said = lines(watch.look(after(made, 1)));
+    let said = watch.look(after(made, 1));
     assert_eq!(
-        said,
-        vec![
-            "<5>atomos-keyring: issued a router pair member's certificate again, as the one \
-             before was the one kept, given as another could not be issued"
-                .to_owned(),
-            "<5>atomos-keyring: asked systemd to restart atomos-kea@lan.service, which takes the \
-             new intermediate as it starts"
-                .to_owned(),
-        ]
+        heard(&said),
+        [
+            (Priority::Notice, KEYRING_ISSUED_AGAIN.name),
+            (Priority::Notice, KEYRING_UNIT_RESTARTED.name)
+        ],
+        "{said:?}"
     );
+    assert!(said[1].2.contains("atomos-kea@lan.service"), "{said:?}");
     assert_eq!(
         restarts.recv_timeout(PATIENCE).expect("asked"),
         ("atomos-kea@lan.service".to_owned(), "replace".to_owned())
@@ -614,7 +613,7 @@ fn a_pair_member_given_a_kept_certificate_is_issued_another_at_the_next_look_and
     );
     drop(again);
     // And then nothing: the one given now is the one issued.
-    assert_eq!(lines(watch.look(after(made, 2))), Vec::<String>::new());
+    assert_eq!(heard(&watch.look(after(made, 2))), NOTHING);
 }
 
 #[test]
@@ -662,24 +661,17 @@ fn a_pair_member_s_certificate_issued_again_that_cannot_be_kept_or_restarted_is_
         Some(bus.address().to_owned()),
     )
     .kept_in(Arc::new(Mutex::new(kept)));
-    let said = lines(watch.look(after(made, 1)));
-    assert_eq!(said.len(), 3, "{said:?}");
-    assert!(
-        said[0].starts_with(
-            "<4>atomos-keyring: a router pair member's certificate was issued again and could \
-             not be kept"
-        ),
+    let said = watch.look(after(made, 1));
+    assert_eq!(
+        heard(&said),
+        [
+            (Priority::Warning, KEYRING_PAIR_CERTIFICATE_NOT_KEPT.name),
+            (Priority::Notice, KEYRING_ISSUED_AGAIN.name),
+            (Priority::Critical, KEYRING_UNIT_NOT_RESTARTED.name)
+        ],
         "{said:?}"
     );
-    assert!(
-        said[1].starts_with("<5>atomos-keyring: issued a router pair member's certificate again"),
-        "{said:?}"
-    );
-    assert!(
-        said[2].starts_with("<2>atomos-keyring: atomos-kea@lan.service was not restarted")
-            && said[2].contains("it serves the certificate kept from before until it is"),
-        "{said:?}"
-    );
+    assert!(said[2].2.contains("atomos-kea@lan.service"), "{said:?}");
     let again = issued.read().expect("read");
     assert!(!again.holds_a_kept_one() && again.get(&certificate).is_some());
 }

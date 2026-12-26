@@ -3,7 +3,8 @@
 //! What the daemon's tests share: a bed -- the accounts, a PAM stack of the
 //! test's own, the attempts' file and the socket, in a directory of the
 //! test's -- with the daemon served on it from a thread, each connection
-//! taken for the caller the test names; and a client that speaks Varlink.
+//! taken for the caller the test names, what it says kept for the test to
+//! read by the messages' identities; and a client that speaks Varlink.
 
 use std::collections::VecDeque;
 use std::io::{BufRead as _, BufReader, Write as _};
@@ -14,6 +15,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use atomos_dbus::connection::Error;
+use atomos_journal::{Recording, SharedRecording};
 use atomos_login::caller::Caller;
 use atomos_login::protocol;
 use atomos_login::server::{self, Daemon};
@@ -89,6 +91,8 @@ pub(crate) struct Bed {
     pub(crate) callers: Arc<Mutex<VecDeque<Caller>>>,
     pub(crate) started: Arc<Started>,
     pub(crate) daemon: Arc<Daemon>,
+    /// The daemon's journal, shared with the test: every entry kept.
+    pub(crate) heard: SharedRecording,
 }
 
 /// What a bed is made with.
@@ -145,6 +149,7 @@ impl Bed {
             refuse: made.refuse,
         });
         let taken = Arc::clone(&callers);
+        let heard = SharedRecording::default();
         let daemon = Arc::new(Daemon {
             passwd: root.join("passwd"),
             confdir: Some(pam),
@@ -163,6 +168,7 @@ impl Bed {
             }),
             served: AtomicUsize::new(0),
             running: Arc::default(),
+            journal: Mutex::new(Box::new(heard.clone())),
         });
         let listener = UnixListener::bind(&socket).expect("bound");
         let serving = Arc::clone(&daemon);
@@ -173,7 +179,13 @@ impl Bed {
             callers,
             started,
             daemon,
+            heard,
         }
+    }
+
+    /// What the daemon said so far, each entry whole and in order.
+    pub(crate) fn said(&self) -> Recording {
+        self.heard.recording()
     }
 
     /// A connection, as `caller`.

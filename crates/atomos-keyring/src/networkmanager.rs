@@ -44,11 +44,15 @@ use atomos_dbus::matching::MatchRule;
 use atomos_dbus::message::{self, Kind, Message};
 use atomos_dbus::signature::Type;
 use atomos_dbus::value::{Array, Value};
-use atomos_journal::Priority;
+use atomos_journal::entry::Entry;
+use atomos_journal::message::keyring::{
+    KEYRING_AGENT_ENDED, KEYRING_AGENT_NOT_TAKEN, KEYRING_BUS_MESSAGES_LET_GO, KEYRING_DIAL_LET,
+    KEYRING_DIAL_NOT_LET, KEYRING_NETWORK_SECRET_GIVEN,
+};
 use atomos_journal::notify::Supervisor;
+use atomos_journal::{Journal, Priority};
 use atomos_vault::Vault;
 
-use crate::say;
 use crate::secrets::Table;
 
 /// NetworkManager's name on the bus.
@@ -135,7 +139,11 @@ impl Agent {
     /// interface from anybody, as every connection answers it; the secret
     /// agent's methods from NetworkManager alone; anything else as no
     /// method the keyring has.
-    fn answer(&self, question: &Message) -> Result<Message, message::Error> {
+    fn answer(
+        &self,
+        question: &Message,
+        journal: &mut dyn Journal,
+    ) -> Result<Message, message::Error> {
         let ours = question.path().is_some_and(|path| *path == AGENT)
             && question
                 .interface()
@@ -149,7 +157,7 @@ impl Agent {
             (false, false) => Err(Refusal::UnknownMethod),
             (false, true) => self
                 .only_network_manager(question)
-                .and_then(|()| self.agent(question)),
+                .and_then(|()| self.agent(question, journal)),
         };
         match answered {
             Ok(body) => Message::method_return(question)?.with_body(body),
@@ -158,9 +166,9 @@ impl Agent {
     }
 
     /// A method of the secret agent's interface, asked by NetworkManager.
-    fn agent(&self, question: &Message) -> Result<Vec<Value>, Refusal> {
+    fn agent(&self, question: &Message, journal: &mut dyn Journal) -> Result<Vec<Value>, Refusal> {
         match question.member().map(AsRef::as_ref) {
-            Some("GetSecrets") => self.get_secrets(question),
+            Some("GetSecrets") => self.get_secrets(question, journal),
             // Nothing is waiting to be cancelled: every question is
             // answered at once.
             Some("CancelGetSecrets") => Ok(Vec::new()),
@@ -180,8 +188,13 @@ impl Agent {
     ///
     /// Asked again with `REQUEST_NEW` -- the secret given was refused -- it
     /// answers the same: the vault holds the one there is, and how often a
-    /// refused password is tried again is NetworkManager's to say.
-    fn get_secrets(&self, question: &Message) -> Result<Vec<Value>, Refusal> {
+    /// refused password is tried again is NetworkManager's to say. What
+    /// it gives is said in `journal` as an audit record, never the secret.
+    fn get_secrets(
+        &self,
+        question: &Message,
+        journal: &mut dyn Journal,
+    ) -> Result<Vec<Value>, Refusal> {
         // a{sa{sv}} the connection, o its path, s the setting, as hints,
         // u flags: of that signature, and a body that reads as it.
         let shaped = question.signature().as_ref() == GET_SECRETS;
@@ -228,12 +241,15 @@ impl Agent {
         let text = String::from_utf8(held.expose_secret().clone()).map_err(|_| {
             Refusal::Failed(format!("the vault entry {} is not text", secret.entry))
         })?;
-        say!(
-            Priority::Info,
-            "NetworkManager was given the secret of {}, {setting_name}.{}",
-            secret.network,
-            secret.key
+        // The network and the setting first, as the stream's reader -- the
+        // claim that the secret came from the vault -- finds them after the
+        // message's name.
+        let given = format!(
+            "{}, {setting_name}.{}: NetworkManager was given its secret",
+            secret.network, secret.key
         );
+        journal
+            .record(&Entry::new(Priority::Info, &KEYRING_NETWORK_SECRET_GIVEN, &given).audited());
         // a{sa{sv}}: the setting, and its one secret.
         let keys = Value::from(Array::dictionary(
             Type::String,
@@ -266,11 +282,12 @@ impl Agent {
         connection: &mut Connection,
         changes: &MatchRule,
         message: &Message,
+        journal: &mut dyn Journal,
     ) -> Result<bool, Error> {
         match message.kind() {
             Kind::Signal if changes.matches(message) => Ok(self.follow(message)),
             Kind::MethodCall => {
-                connection.send(&self.answer(message)?, PATIENCE)?;
+                connection.send(&self.answer(message, journal)?, PATIENCE)?;
                 Ok(false)
             }
             _ => Ok(false),
@@ -280,10 +297,19 @@ impl Agent {
     /// Who holds NetworkManager's name now, asked of the bus on
     /// `connection` after `lost` messages were let go: whether somebody
     /// new does. Nobody, where the bus does not say in time.
-    fn ask_again(&mut self, connection: &mut Connection, lost: u64) -> bool {
-        say!(
+    fn ask_again(
+        &mut self,
+        connection: &mut Connection,
+        lost: u64,
+        journal: &mut dyn Journal,
+    ) -> bool {
+        journal.say(
             Priority::Warning,
-            "{lost} messages that came while the keyring waited were let go; who holds NetworkManager's name is asked again"
+            &KEYRING_BUS_MESSAGES_LET_GO,
+            format_args!(
+                "{lost} messages that came while the keyring waited were let go; who holds \
+                 NetworkManager's name is asked again"
+            ),
         );
         let holder = connection
             .name_owner(NETWORK_MANAGER, PATIENCE)
@@ -328,8 +354,9 @@ struct Unanswered(#[source] Error);
 /// `address` -- the system bus where none is named -- with `systemd` told,
 /// each time NetworkManager took the keyring, the unit's status after
 /// `open`, what it said before; and, once it ended, why: told `systemd`
-/// after `open`, and said once through `say` at [`Priority::Error`], with
-/// what answers NetworkManager again.
+/// after `open`, and said once in `journal` at [`Priority::Error`], with
+/// what answers NetworkManager again. What it says while it answers goes
+/// to `journal` too.
 ///
 /// Asked once: an end is a fault to be warned of, not mended by the keyring
 /// (the module's documentation). NetworkManager's own restarts are followed
@@ -340,18 +367,25 @@ pub fn agent(
     table: Table,
     open: &str,
     systemd: &mut dyn Supervisor,
-    say: &mut dyn FnMut(Priority, &str),
+    journal: &mut dyn Journal,
 ) {
-    let Err(ended) = answer(address, vault, table, &mut || {
-        systemd.tell(&format!(
-            "STATUS={open}; NetworkManager asks it for its networks' secrets"
-        ));
-    });
+    let Err(ended) = answer(
+        address,
+        vault,
+        table,
+        &mut || {
+            systemd.tell(&format!(
+                "STATUS={open}; NetworkManager asks it for its networks' secrets"
+            ));
+        },
+        journal,
+    );
     let unanswered = atomos_error::said(&Unanswered(ended));
     systemd.tell(&format!("STATUS={open}; {unanswered}"));
-    say(
+    journal.say(
         Priority::Error,
-        &format!(
+        &KEYRING_AGENT_ENDED,
+        format_args!(
             "{unanswered}; the keyring does not ask the bus again, and a restart of the \
              machine (`systemctl reboot`) answers NetworkManager again"
         ),
@@ -361,7 +395,7 @@ pub fn agent(
 /// Answers NetworkManager on the bus at `address` -- the system bus where
 /// none is named -- for as long as that bus is there: makes the keyring known
 /// to NetworkManager when it is there, and again each time it comes back,
-/// calling `known` each time it was.
+/// calling `known` each time it was; what it says, in `journal`.
 ///
 /// # Errors
 ///
@@ -371,6 +405,7 @@ pub fn answer(
     vault: Arc<Vault>,
     table: Table,
     known: &mut dyn FnMut(),
+    journal: &mut dyn Journal,
 ) -> Result<Infallible, Error> {
     let mut connection = Connection::open(address.unwrap_or(SYSTEM_BUS), PATIENCE)?;
     // Listened for before asking who holds the name now, so that nothing
@@ -399,7 +434,7 @@ pub fn answer(
     let mut lost = 0;
     loop {
         if std::mem::take(&mut arrived) {
-            register(&mut connection, &agent.table, known)?;
+            register(&mut connection, &agent.table, known, journal)?;
         }
         // Messages let go while a call waited -- a stranger's flood -- may
         // have said NetworkManager went or came: the bus is asked again,
@@ -407,12 +442,13 @@ pub fn answer(
         // behind a full queue and lose more.
         lost += connection.let_go();
         if lost > 0 && !connection.pending() {
-            arrived = agent.ask_again(&mut connection, std::mem::take(&mut lost));
+            arrived = agent.ask_again(&mut connection, std::mem::take(&mut lost), journal);
             continue;
         }
         // Nothing, where nothing came within IDLE: the loop looks again.
         let received = connection.receive(IDLE)?;
-        let handled = received.map(|message| agent.handle(&mut connection, &changes, &message));
+        let handled =
+            received.map(|message| agent.handle(&mut connection, &changes, &message, journal));
         arrived = handled.transpose()?.unwrap_or(false);
     }
 }
@@ -430,6 +466,7 @@ fn register(
     connection: &mut Connection,
     table: &Table,
     known: &mut dyn FnMut(),
+    journal: &mut dyn Journal,
 ) -> Result<(), Error> {
     let register = Message::method_call(AGENT_MANAGER, "RegisterWithCapabilities")?
         .with_interface(AGENT_MANAGER_INTERFACE)?
@@ -438,10 +475,13 @@ fn register(
     match connection.call(&register, PATIENCE) {
         Ok(_) => known(),
         Err(error @ (Error::Refused { .. } | Error::TimedOut(_))) => {
-            say!(
+            journal.say(
                 Priority::Error,
-                "NetworkManager did not take the keyring: {}",
-                atomos_error::said(&error)
+                &KEYRING_AGENT_NOT_TAKEN,
+                format_args!(
+                    "NetworkManager did not take the keyring: {}",
+                    atomos_error::said(&error)
+                ),
             );
             return Ok(());
         }
@@ -452,19 +492,25 @@ fn register(
             continue;
         }
         match dialled(connection, uuid) {
-            Ok(()) => say!(
+            Ok(()) => journal.say(
                 Priority::Info,
-                "NetworkManager dials {} now: its password is there",
-                secret.network
+                &KEYRING_DIAL_LET,
+                format_args!(
+                    "{}: NetworkManager dials it now, its password being there",
+                    secret.network
+                ),
             ),
             Err(
                 error @ (Error::Refused { .. } | Error::TimedOut(_) | Error::Unexpected { .. }),
             ) => {
-                say!(
+                journal.say(
                     Priority::Error,
-                    "NetworkManager was not let dial {}, whose password is there: {}",
-                    secret.network,
-                    atomos_error::said(&error)
+                    &KEYRING_DIAL_NOT_LET,
+                    format_args!(
+                        "{}: NetworkManager was not let dial it, whose password is there: {}",
+                        secret.network,
+                        atomos_error::said(&error)
+                    ),
                 );
             }
             Err(error) => return Err(error),

@@ -6,6 +6,7 @@
 
 use std::path::Path;
 
+use atomos_journal::message::keyring::KEYRING_STOPPED;
 use atomos_testkit::run::Run;
 
 #[test]
@@ -27,11 +28,10 @@ fn the_keyring_with_no_vault_stops_at_once_and_says_why() {
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let said = String::from_utf8_lossy(&out.stderr);
         assert!(!out.status.success(), "{words:?}: {said}");
+        // Said as the keyring's stopping, critical, naming the vault.
         assert!(
-            said.starts_with(&format!(
-                "<2>atomos-keyring: the vault at {} cannot be read",
-                atomos_keyring::VAULT
-            )),
+            said.starts_with(&format!("<2>[{}] ", KEYRING_STOPPED.name))
+                && said.contains(atomos_keyring::VAULT),
             "{words:?}: {said}"
         );
         assert_eq!(String::from_utf8_lossy(&out.stdout), "", "{words:?}");

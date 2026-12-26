@@ -246,6 +246,43 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`lease-holders-told`](#lease-holders-told) | `atomos-ingress` | The ingress program knows the clients that hold a lease |
 | [`lease-holders-not-told`](#lease-holders-not-told) | `atomos-ingress` | The ingress program is not told every client that holds a lease |
 | [`leases-not-watched`](#leases-not-watched) | `atomos-ingress` | Kea's leases cannot be watched |
+| [`keyring-stopped`](#keyring-stopped) | `atomos-keyring` | The keyring stopped, and gives no secret |
+| [`keyring-early-key-failed`](#keyring-early-key-failed) | `atomos-keyring` | The early key was not opened or given |
+| [`keyring-handed-over`](#keyring-handed-over) | `atomos-keyring` | A secret a unit made is kept, and taken from its file |
+| [`keyring-handed-over-left-behind`](#keyring-handed-over-left-behind) | `atomos-keyring` | A secret a unit made is kept, and its file is still there |
+| [`keyring-not-handed-over`](#keyring-not-handed-over) | `atomos-keyring` | A secret a unit made was not handed to the keyring |
+| [`keyring-passphrase-left-to-seal`](#keyring-passphrase-left-to-seal) | `atomos-keyring` | The vault's passphrase is left to be sealed to the TPM in full |
+| [`keyring-passphrase-not-left-to-seal`](#keyring-passphrase-not-left-to-seal) | `atomos-keyring` | The vault's passphrase could not be left to be sealed in full |
+| [`keyring-tpm-passphrase-unread`](#keyring-tpm-passphrase-unread) | `atomos-keyring` | The passphrase the TPM opened could not be read |
+| [`keyring-vault-opened-by-staged-seal`](#keyring-vault-opened-by-staged-seal) | `atomos-keyring` | The vault is opened by the passphrase atomos Setup sealed |
+| [`keyring-vault-opened-by-tpm`](#keyring-vault-opened-by-tpm) | `atomos-keyring` | The vault is opened by the passphrase its TPM keeps |
+| [`keyring-passphrase-refused`](#keyring-passphrase-refused) | `atomos-keyring` | A passphrase typed does not open the vault |
+| [`keyring-early-passphrase-refused`](#keyring-early-passphrase-refused) | `atomos-keyring` | A passphrase typed does not open the early key |
+| [`keyring-early-passphrase-opens-no-vault`](#keyring-early-passphrase-opens-no-vault) | `atomos-keyring` | The passphrase the early key opened with does not open the vault |
+| [`keyring-early-not-asked-for`](#keyring-early-not-asked-for) | `atomos-keyring` | The early key was not asked for in time, and is given to nobody |
+| [`keyring-early-given`](#keyring-early-given) | `atomos-keyring` | The early key or its passphrase was given to a unit |
+| [`keyring-early-refused`](#keyring-early-refused) | `atomos-keyring` | Nothing of the early key was given to who asked |
+| [`keyring-credential-given`](#keyring-credential-given) | `atomos-keyring` | A unit was given its credential |
+| [`keyring-credential-not-given`](#keyring-credential-not-given) | `atomos-keyring` | A credential was not given |
+| [`keyring-entry-kept`](#keyring-entry-kept) | `atomos-keyring` | An entry a unit handed over is kept |
+| [`keyring-entry-not-kept`](#keyring-entry-not-kept) | `atomos-keyring` | Something a unit handed over was not kept |
+| [`keyring-runtime-vault-in-memory`](#keyring-runtime-vault-in-memory) | `atomos-keyring` | The runtime vault is kept in memory, as its pool is not mounted |
+| [`keyring-network-secret-given`](#keyring-network-secret-given) | `atomos-keyring` | NetworkManager was given a network's secret |
+| [`keyring-bus-messages-let-go`](#keyring-bus-messages-let-go) | `atomos-keyring` | Messages of the system bus were let go, and NetworkManager is asked for again |
+| [`keyring-agent-not-taken`](#keyring-agent-not-taken) | `atomos-keyring` | NetworkManager did not take the keyring as its secret agent |
+| [`keyring-dial-let`](#keyring-dial-let) | `atomos-keyring` | A PPPoE session is let dial, its password being there |
+| [`keyring-dial-not-let`](#keyring-dial-not-let) | `atomos-keyring` | A PPPoE session could not be let dial |
+| [`keyring-agent-ended`](#keyring-agent-ended) | `atomos-keyring` | NetworkManager is no longer answered |
+| [`keyring-intermediate-issued`](#keyring-intermediate-issued) | `atomos-keyring` | The internal CA's servers' intermediate is issued |
+| [`keyring-intermediate-not-issued`](#keyring-intermediate-not-issued) | `atomos-keyring` | The internal CA's servers' intermediate could not be issued |
+| [`keyring-pair-certificate-not-kept`](#keyring-pair-certificate-not-kept) | `atomos-keyring` | A router pair member's certificate was issued and could not be kept |
+| [`keyring-pair-certificate-from-before`](#keyring-pair-certificate-from-before) | `atomos-keyring` | A router pair member is given its certificate kept from before |
+| [`keyring-pair-certificate-none`](#keyring-pair-certificate-none) | `atomos-keyring` | A router pair member is given no certificate |
+| [`keyring-issued-again`](#keyring-issued-again) | `atomos-keyring` | A certificate is issued again |
+| [`keyring-unit-restarted`](#keyring-unit-restarted) | `atomos-keyring` | A unit is restarted to take a certificate issued again |
+| [`keyring-unit-not-restarted`](#keyring-unit-not-restarted) | `atomos-keyring` | A unit was not restarted to take a certificate issued again |
+| [`keyring-root-ending`](#keyring-root-ending) | `atomos-keyring` | A root of the machine's certificates ends soon |
+| [`keyring-root-ended`](#keyring-root-ended) | `atomos-keyring` | A root of the machine's certificates has ended |
 | [`location-service-not-started`](#location-service-not-started) | `atomos-location` | The location service could not start |
 | [`location-service-started`](#location-service-started) | `atomos-location` | The location service started |
 | [`location-offset-drawn-afresh`](#location-offset-drawn-afresh) | `atomos-location` | The location service drew its offset afresh |
@@ -255,6 +292,24 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`location-caller-refused`](#location-caller-refused) | `atomos-location` | A caller of the location service was refused |
 | [`location-session-started`](#location-session-started) | `atomos-location` | An application asks where the machine is |
 | [`location-session-unmeasured`](#location-session-unmeasured) | `atomos-location` | An application was told that nothing measures the position |
+| [`login-serving`](#login-serving) | `atomos-login` | The login daemon serves its socket |
+| [`login-ending`](#login-ending) | `atomos-login` | The login daemon ends on a signal |
+| [`login-not-serving`](#login-not-serving) | `atomos-login` | The login daemon could not serve |
+| [`login-attempts-unread`](#login-attempts-unread) | `atomos-login` | The failed attempts did not read, and every account waits an hour |
+| [`login-attempts-unread-unwritten`](#login-attempts-unread-unwritten) | `atomos-login` | The failed attempts did not read, nor could they be written anew |
+| [`login-connection-not-answered`](#login-connection-not-answered) | `atomos-login` | A connection to the login daemon is not answered |
+| [`login-connections-full`](#login-connections-full) | `atomos-login` | A connection to the login daemon is refused, every place taken |
+| [`login-attempt-not-counted`](#login-attempt-not-counted) | `atomos-login` | An attempt to log in is not made, as it could not be counted |
+| [`login-attempt-not-settled`](#login-attempt-not-settled) | `atomos-login` | An attempt's verdict could not be kept |
+| [`login-transactions-full`](#login-transactions-full) | `atomos-login` | An authentication is not begun, as many run already |
+| [`login-locked-out`](#login-locked-out) | `atomos-login` | An attempt to log in waits after failures in a row |
+| [`login-authenticated`](#login-authenticated) | `atomos-login` | A person was authenticated |
+| [`login-guess-failed`](#login-guess-failed) | `atomos-login` | An attempt to log in failed, and counts against the account |
+| [`login-refused`](#login-refused) | `atomos-login` | An account may not log in now |
+| [`login-failed-closed`](#login-failed-closed) | `atomos-login` | An attempt to log in failed closed |
+| [`login-password-compromised`](#login-password-compromised) | `atomos-login` | A person's password is on the list of compromised passwords |
+| [`login-session-started`](#login-session-started) | `atomos-login` | A person's session is started |
+| [`login-session-not-started`](#login-session-not-started) | `atomos-login` | A person's session could not be started |
 | [`isolation-leak`](#isolation-leak) | `atomos-node` | A device reaches this machine directly on a network kept apart |
 | [`isolation-leak-cleared`](#isolation-leak-cleared) | `atomos-node` | No device reaches this machine directly on a network kept apart |
 | [`notifications-serving`](#notifications-serving) | `atomos-notifications` | The notification daemon serves |
@@ -313,6 +368,19 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`reflector-counts`](#reflector-counts) | `atomos-reflect` | What the reflector heard and sent |
 | [`search-feed-not-started`](#search-feed-not-started) | `atomos-search-feed` | The search feed was started with an argument and ended |
 | [`search-feed-connection-not-served`](#search-feed-connection-not-served) | `atomos-search-feed` | The search feed did not serve its connection |
+| [`secret-service-arguments-refused`](#secret-service-arguments-refused) | `atomos-secret-service` | The Secret Service was started with arguments it does not take |
+| [`secret-service-not-started`](#secret-service-not-started) | `atomos-secret-service` | The person's Secret Service could not start |
+| [`secret-service-serving`](#secret-service-serving) | `atomos-secret-service` | The person's Secret Service serves their secrets |
+| [`secret-service-ended`](#secret-service-ended) | `atomos-secret-service` | The person's Secret Service stopped serving |
+| [`secret-service-connection-refused`](#secret-service-connection-refused) | `atomos-secret-service` | A connection to the Secret Service's socket was refused |
+| [`secret-service-connection-not-authenticated`](#secret-service-connection-not-authenticated) | `atomos-secret-service` | A connection to the Secret Service's socket did not authenticate |
+| [`secret-service-change-undone`](#secret-service-change-undone) | `atomos-secret-service` | A change of the person's secrets could not be kept, and was undone |
+| [`secret-service-secret-given`](#secret-service-secret-given) | `atomos-secret-service` | A secret of the person's was given to a program |
+| [`secret-service-secret-kept`](#secret-service-secret-kept) | `atomos-secret-service` | A secret was kept for a program |
+| [`secret-service-portal-refused`](#secret-service-portal-refused) | `atomos-secret-service` | The Secret portal's back end refused a program that is not its front end |
+| [`secret-service-portal-secret-made`](#secret-service-portal-secret-made) | `atomos-secret-service` | The Secret portal made an app's secret |
+| [`secret-service-portal-secret-handed`](#secret-service-portal-secret-handed) | `atomos-secret-service` | The Secret portal handed an app its secret |
+| [`secret-service-portal-secret-not-handed`](#secret-service-portal-secret-not-handed) | `atomos-secret-service` | The Secret portal could not hand an app its secret |
 | [`session-manager-serving`](#session-manager-serving) | `atomos-session-manager` | The session manager serves the person's session |
 | [`session-manager-ended`](#session-manager-ended) | `atomos-session-manager` | The session manager ended |
 | [`session-inhibition-held`](#session-inhibition-held) | `atomos-session-manager` | An app's inhibition is held |
@@ -3418,6 +3486,450 @@ The writer of the ingress program's clients could not watch Kea's state director
 
 Read the cause. Kea's state directory, /var/lib/kea, has to be readable by Kea's group, _kea, which the writer is a member of.
 
+## keyring-stopped
+
+**The keyring stopped, and gives no secret.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=67891fcd152c4dc89d4f7d905a8bf98a`
+
+### What it says
+
+The keyring could not open the machine's vault, or could not serve what it holds, and stopped: the entry says why -- the vault the image carries could not be read, the passphrase did not open it or asking for one was given up, the passphrase the TPM keeps was not there, a socket could not be made, a table of credentials could not be read, or an entry a table names is not in the vault. The machine runs on without its secrets: every unit that needs one fails and says why, and nothing the vault holds is handed out. The unit hands this entry to the console as well.
+
+### What to do
+
+Mend what the entry names. A vault the TPM no longer opens is recovered through atomos Setup; a passphrase that was given up is typed at the next start. Start the machine again once it is mended.
+
+## keyring-early-key-failed
+
+**The early key was not opened or given.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=fbd906c4bfef4bd1bbdeec81737acd67`
+
+### What it says
+
+The early unit opens the key that unlocks the datasets the vault itself needs first, or makes it on a pool's first start, and gives it to the unit that loads it. It could not: the entry says why -- the key the pool keeps could not be read or opened, the vault a new one is made beside did not open, asking for the passphrase was given up, the passphrase the TPM keeps was not there, or the socket it gives on could not be made. The unit fails, and what the early key opens stays locked.
+
+### What to do
+
+Mend what the entry names and start the machine again. A key the pool keeps that no passphrase opens is damaged: recover the machine through atomos Setup.
+
+## keyring-handed-over
+
+**A secret a unit made is kept, and taken from its file.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=4bb170953833464c912c98418ed1cf75`
+
+### What it says
+
+A unit that makes something the vault keeps -- a host key, a certificate -- ran `atomos-keyring keep`, which handed the file to the keyring: the keyring kept it as the entry the entry names, and the file and its public half beside it were taken away, so that the secret lies in the runtime vault alone.
+
+### What to do
+
+Nothing.
+
+## keyring-handed-over-left-behind
+
+**A secret a unit made is kept, and its file is still there.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=e67a1f6021bb4b75a390136da13a9aaf`
+
+### What it says
+
+`atomos-keyring keep` handed a file a unit made to the keyring, which kept it, and the file -- or its public half -- could not be taken away: the secret lies on the disk beside the runtime vault, unsealed, where the unit left it. The entry names the file and why it stayed. The unit that ran it fails.
+
+### What to do
+
+Take the file the entry names away by hand, and mend what kept it there.
+
+## keyring-not-handed-over
+
+**A secret a unit made was not handed to the keyring.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=2b10f155f2664a9f9e776fa361c504db`
+
+### What it says
+
+`atomos-keyring keep` was to hand a file a unit made to the keyring, and could not: the file could not be read, the keyring refused to keep it, or the keyring did not answer. The entry says which, and why. The file stays where it is, and the unit that ran it fails: what it made is not kept, and is made again at its next start.
+
+### What to do
+
+Read the entries of atomos-keyring before this one, which say why the keyring refused or did not answer, and mend that.
+
+## keyring-passphrase-left-to-seal
+
+**The vault's passphrase is left to be sealed to the TPM in full.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=a8857564c02448b595e6017b5e3caa92`
+
+### What it says
+
+The vault was opened by the passphrase atomos Setup sealed to the TPM, and the keyring left it where the unit that seals it again takes it, so that from the next start on the TPM opens the vault by a seal of the machine's own.
+
+### What to do
+
+Nothing.
+
+## keyring-passphrase-not-left-to-seal
+
+**The vault's passphrase could not be left to be sealed in full.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=ed1546b230ec487aaf9cca7b98703577`
+
+### What it says
+
+The vault was opened by the passphrase atomos Setup sealed to the TPM, and the keyring could not leave it where the unit that seals it again takes it: the next start opens the vault by what Setup staged once more. The entry names the place and why.
+
+### What to do
+
+Mend what the entry names -- the place is a directory of the machine's runtime -- and start the machine again.
+
+## keyring-tpm-passphrase-unread
+
+**The passphrase the TPM opened could not be read.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=9c341757bf7d4acfaeb4d603e03e5e79`
+
+### What it says
+
+The unit that opens the vault's passphrase with the TPM left it where the keyring takes it, and the keyring could not read what it left. Nothing else opens a vault the TPM opens: the keyring stops after this entry, or the early key stays closed. The entry names the place and why.
+
+### What to do
+
+Read the entries of the unit that opens the passphrase, which say what it left, and start the machine again.
+
+## keyring-vault-opened-by-staged-seal
+
+**The vault is opened by the passphrase atomos Setup sealed.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=8470925a8e114f828dec67530f920592`
+
+### What it says
+
+The TPM opened the vault's passphrase by the seal atomos Setup staged when it installed the machine, and the vault is open; the passphrase is sealed again in full now, by the machine's own seal.
+
+### What to do
+
+Nothing, after an installation. Later, it means the machine's own seal was not kept: read the entries of the unit that seals it.
+
+## keyring-vault-opened-by-tpm
+
+**The vault is opened by the passphrase its TPM keeps.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=87d168fe0dc042fd9576c72c98b6da43`
+
+### What it says
+
+The TPM opened the vault's passphrase by the machine's own seal, and the vault is open.
+
+### What to do
+
+Nothing.
+
+## keyring-passphrase-refused
+
+**A passphrase typed does not open the vault.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=98f9c97289f340f38d794da66f4af6ed`
+
+### What it says
+
+A person was asked for the vault's passphrase, and the one typed does not open it; it is asked for again. Each try costs the derivation's time, which is the delay a guesser meets. Many of these in a row, at a machine nobody should be at, are somebody guessing.
+
+### What to do
+
+Type the vault's passphrase. Where nobody typed one, find who is at the machine.
+
+## keyring-early-passphrase-refused
+
+**A passphrase typed does not open the early key.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=a1667e1666054fa2abf01bb521bd16a6`
+
+### What it says
+
+A person was asked for the passphrase that opens the machine's early key, and the one typed does not open it; it is asked for again. Each try costs the derivation's time. Many of these in a row, at a machine nobody should be at, are somebody guessing.
+
+### What to do
+
+Type the vault's passphrase. Where nobody typed one, find who is at the machine.
+
+## keyring-early-passphrase-opens-no-vault
+
+**The passphrase the early key opened with does not open the vault.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=557b86cadcb5416993586221b9b4cc5c`
+
+### What it says
+
+The early unit handed the keyring the passphrase a person typed for the early key, so that nobody types it twice, and it does not open the vault: the early key was sealed with a passphrase the vault no longer has. The vault's passphrase is asked for again.
+
+### What to do
+
+Type the vault's passphrase. Seal the early key again with it, by building the machine's image anew, so that one passphrase opens both.
+
+## keyring-early-not-asked-for
+
+**The early key was not asked for in time, and is given to nobody.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=f3ee33d661e844a795b054485c6446a4`
+
+### What it says
+
+The early unit gives the early key, the key sealed and the passphrase each once, to the units that ask for them, and waits for them a few minutes at most: the entry names what was not asked for in that time. It is wiped and given to nobody now, and what needed it waits until the machine starts again.
+
+### What to do
+
+Read the entries of the unit that loads the early key, or of the keyring, which say why they did not ask.
+
+## keyring-early-given
+
+**The early key or its passphrase was given to a unit.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=5d06f5ffd0ab49879180a35463a16c84`
+
+### What it says
+
+An audit record: the early unit gave the unit the entry names what it asked for -- the early key, the key sealed, or the passphrase it was opened with -- once, as the unit is the one that may have it. Said whole however many there are.
+
+### What to do
+
+Nothing.
+
+## keyring-early-refused
+
+**Nothing of the early key was given to who asked.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=2433573aff68471495c55178fc83aa60`
+
+### What it says
+
+A process connected to the early unit's socket and was given nothing: it is not the unit that may have what it asked for, it asked for something given already, it could not be told apart, or it left before it took it. The entry says which.
+
+### What to do
+
+Where the entry names a process that is no unit of atomos, find what started it: something on the machine asked for the early key.
+
+## keyring-credential-given
+
+**A unit was given its credential.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=6a24e9dae143412296627698aa0ee164`
+
+### What it says
+
+An audit record: systemd asked, for the unit the entry names, the credential its configuration gives it, and the keyring gave it. Said whole however many a unit asks for.
+
+### What to do
+
+Nothing.
+
+## keyring-credential-not-given
+
+**A credential was not given.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=bcb984669cff40b0b15c9289721a3ee7`
+
+### What it says
+
+A process asked the keyring for a credential and was given nothing: it is not systemd starting a unit, the unit is given no such credential, the vault holds no such entry, or it could not be written to it. The entry says which. A unit refused so starts with its credential empty, and fails where it needs it.
+
+### What to do
+
+Where the entry names a unit of the machine, give it the credential in the configuration, or take it from the unit. Where it names a process that is no unit, find what started it.
+
+## keyring-entry-kept
+
+**An entry a unit handed over is kept.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=e1915f5ade9c4ee89fb7c83cbfe19f83`
+
+### What it says
+
+An audit record: the unit the entry names handed the keyring something it made, as the entry the configuration lets it keep, and the keyring kept it in the machine's runtime vault. Said whole however many there are.
+
+### What to do
+
+Nothing.
+
+## keyring-entry-not-kept
+
+**Something a unit handed over was not kept.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=1aa0d79ed0a3461282a86fbad266188c`
+
+### What it says
+
+A process handed the keyring something to keep and it was not kept: the process is in no unit, its unit may keep no such entry, it handed nothing over, or the runtime vault could not keep it. The entry says which; the process is told the same.
+
+### What to do
+
+Where the entry names a unit of the machine, let it keep the entry in the configuration. Where it names a process that is no unit, find what started it.
+
+## keyring-runtime-vault-in-memory
+
+**The runtime vault is kept in memory, as its pool is not mounted.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=1614050878704f539a3ca3320079ad56`
+
+### What it says
+
+The machine keeps what it makes -- its SSH host key among it -- in a runtime vault on a pool, and the pool is not mounted where the entry names: what it makes now is kept in memory and is gone when it stops, so that its SSH host key changes at the next start.
+
+### What to do
+
+Read the entries of the pool's units, which say why it was not mounted, mend that, and start the machine again.
+
+## keyring-network-secret-given
+
+**NetworkManager was given a network's secret.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=161683e3dc394cecb5904c7c47a6a116`
+
+### What it says
+
+An audit record: NetworkManager asked the keyring for a secret of a network's connection -- a PPPoE session's password, a Wi-Fi network's passphrase -- and was given it. The entry names the network and the setting, never the secret. Said whole however many times it asks.
+
+### What to do
+
+Nothing.
+
+## keyring-bus-messages-let-go
+
+**Messages of the system bus were let go, and NetworkManager is asked for again.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=834c1cd44bca4e66906251bc6c0c1495`
+
+### What it says
+
+More messages came on the system bus while the keyring waited for an answer than it keeps, and the rest were let go; one of them may have said that NetworkManager went or came, so the keyring asks the bus again who holds its name. The entry counts them. Something on the bus sends the keyring more than NetworkManager does.
+
+### What to do
+
+Where this is said often, find what floods the keyring on the system bus.
+
+## keyring-agent-not-taken
+
+**NetworkManager did not take the keyring as its secret agent.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=803b74c841ac43cbb23559a34594ca5e`
+
+### What it says
+
+The keyring asked NetworkManager to take it as the agent that gives its networks' secrets, and NetworkManager refused or did not answer in time: until it starts again, it asks nobody, and a connection that needs a secret fails. The keyring asks again when NetworkManager comes back.
+
+### What to do
+
+Read NetworkManager's entries, and restart it (`systemctl restart NetworkManager`).
+
+## keyring-dial-let
+
+**A PPPoE session is let dial, its password being there.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=9b6dec90a0d7496e895507d18e106e86`
+
+### What it says
+
+A PPPoE session's profile waits, never dialling, until its password is there: now that NetworkManager took the keyring, which holds it, the keyring let the session the entry names dial.
+
+### What to do
+
+Nothing.
+
+## keyring-dial-not-let
+
+**A PPPoE session could not be let dial.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=b1f9f5e9a4754a5198ccbc1311cc6f53`
+
+### What it says
+
+A PPPoE session's profile waits, never dialling, until its password is there, and the keyring, which holds it, could not let it dial: NetworkManager refused to change the profile or did not answer. The session the entry names stays down.
+
+### What to do
+
+Read NetworkManager's entries, and bring the connection up by hand (`nmcli connection up` and its name).
+
+## keyring-agent-ended
+
+**NetworkManager is no longer answered.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=65f027ba720e418a9db5578598fcc13c`
+
+### What it says
+
+The keyring's connection to the system bus could not be made, or ended: NetworkManager is given no network's secret any more, and a connection that needs one fails when it next asks. The keyring does not ask the bus again; what gives units their credentials and keeps what they make answers on.
+
+### What to do
+
+Read why in the entry, and start the machine again (`systemctl reboot`), which answers NetworkManager again.
+
+## keyring-intermediate-issued
+
+**The internal CA's servers' intermediate is issued.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=e73a401d173e4baa8a40665c7cdd2a7b`
+
+### What it says
+
+The keyring issued the internal CA's intermediate for servers, and the servers' certificates under it, from the root the vault holds, as it does at every start: the units given them serve with them.
+
+### What to do
+
+Nothing.
+
+## keyring-intermediate-not-issued
+
+**The internal CA's servers' intermediate could not be issued.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=6e308a97f65742ee9d4f8ca35c751621`
+
+### What it says
+
+The keyring could not issue the internal CA's intermediate for servers, or a server's certificate under it, from the root the vault holds: the entry says why. At a start, the units it is for are given none, and fail where they need it; later, the one issued before is given until it ends, which the entry names.
+
+### What to do
+
+Mend what the entry names -- a root the vault does not hold is made by `atomos vault rotate ca_root` where the configuration is -- and build the image again.
+
+## keyring-pair-certificate-not-kept
+
+**A router pair member's certificate was issued and could not be kept.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=c7ad9f52c837476d9e5a74f641c3c2b1`
+
+### What it says
+
+The keyring issued a router pair member's certificate and could not keep it in the runtime vault: it is given now, and where a later one cannot be issued, an older one kept before is given in its place. The entry says why it was not kept.
+
+### What to do
+
+Read the entries before this one, which say why the runtime vault could not keep it -- its pool full, or not mounted -- and mend that.
+
+## keyring-pair-certificate-from-before
+
+**A router pair member is given its certificate kept from before.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=41287778e3044ea0bf61f16127042855`
+
+### What it says
+
+The keyring could not issue a router pair member's certificate, and gives it the one kept from when it was last issued: the pair serves on, and the member's partner refuses that certificate once it has ended. Another is issued at the keyring's next look. The entry names the unit and why none could be issued.
+
+### What to do
+
+Mend what the entry names -- the pair's authority the vault holds -- before the certificate kept ends.
+
+## keyring-pair-certificate-none
+
+**A router pair member is given no certificate.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=3a495eb665f34b4880e5632f36ff9ff1`
+
+### What it says
+
+The keyring could not issue a router pair member's certificate, and keeps none from before: the member's partner serves alone -- the pair's primary without its partner, its standby not at all. The entry names the unit and why none could be issued.
+
+### What to do
+
+Mend what the entry names -- the pair's authority the vault holds -- and start the machine again.
+
+## keyring-issued-again
+
+**A certificate is issued again.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=65135910107d4367bcf5840b279454e6`
+
+### What it says
+
+The keyring's watch issued again the internal CA's servers' intermediate, or a router pair member's certificate: the one before ends soon, begins only after the machine's clock, or was the one kept from before. The entry says which. The units given it are restarted to take the new one.
+
+### What to do
+
+Nothing.
+
+## keyring-unit-restarted
+
+**A unit is restarted to take a certificate issued again.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=a3469865f584471691f46baf68829067`
+
+### What it says
+
+The keyring asked systemd to restart the unit the entry names, which takes the certificate issued again as it starts; a unit that does not run takes it when it next starts.
+
+### What to do
+
+Nothing.
+
+## keyring-unit-not-restarted
+
+**A unit was not restarted to take a certificate issued again.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=a4943c37c8c44bebabd9e20004aad17d`
+
+### What it says
+
+The keyring issued a certificate again and could not have systemd restart the unit the entry names: it serves the certificate before until it is restarted, which the entry says ends when, and the keyring asks again the next day.
+
+### What to do
+
+Restart the unit the entry names by hand (`systemctl restart` and its name).
+
+## keyring-root-ending
+
+**A root of the machine's certificates ends soon.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=98329fae6fe94163a578d328d6681768`
+
+### What it says
+
+The internal CA's root, or a router pair's authority, ends within two months: the entry names it, the day and how many days are left, and is said every day until another is made. What is issued from it ends with it, and nothing issued again outlives it.
+
+### What to do
+
+Make another as the entry says -- `atomos vault rotate` and the entry's name where the configuration is -- build the images with it, and give every device that trusts the old one the new one, before the day the entry names.
+
+## keyring-root-ended
+
+**A root of the machine's certificates has ended.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=d85174f001c84fcfaa5713fc2ff3a68a`
+
+### What it says
+
+The internal CA's root, or a router pair's authority, ended on the day the entry names: no device trusts what is served with the internal CA's certificates, or neither member of the router pair takes the other's. Said every day until another is made.
+
+### What to do
+
+Make another as the entry says -- `atomos vault rotate` and the entry's name where the configuration is -- build the images with it, and give every device that trusted the old one the new one.
+
 ## location-service-not-started
 
 **The location service could not start.** · Said by `atomos-location` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=cd3c535bcebf48b9bcabb4f8933ee1f1`
@@ -3525,6 +4037,222 @@ An application the entry names asked where the machine is, and the project chose
 ### What to do
 
 Nothing, where the project means its machines to give no position. Otherwise choose a lookup service in the project's location.lookup.
+
+## login-serving
+
+**The login daemon serves its socket.** · Said by `atomos-login` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=16d3cb3e053246399a5f0382cace37cd`
+
+### What it says
+
+The login daemon bound its socket and answers the greeter, the lock screens and the machine's services that ask a person's password through PAM. The entry names the interface and the socket.
+
+### What to do
+
+Nothing.
+
+## login-ending
+
+**The login daemon ends on a signal.** · Said by `atomos-login` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=70b85919c6474a5da82753652fb34abb`
+
+### What it says
+
+The login daemon was told to end -- systemd stops it, or the machine stops -- and ends: nobody can log in or unlock a screen until it is started again. The entry names the signal.
+
+### What to do
+
+Nothing, where the machine or the unit was stopped on purpose; otherwise start the daemon's unit again.
+
+## login-not-serving
+
+**The login daemon could not serve.** · Said by `atomos-login` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=834be05a5a764337873421c7c3456f98`
+
+### What it says
+
+The login daemon could not start or stopped serving: its command line was not as its unit writes it, the list of compromised passwords the release ships did not read, its socket could not be bound, or a signal or a thread could not be had. Nobody can log in on the screen or unlock it until it serves. The entry says why, with every cause.
+
+### What to do
+
+Mend what the entry names and start the daemon's unit again; a list that does not read is a damaged image, which an update or a rollback replaces.
+
+## login-attempts-unread
+
+**The failed attempts did not read, and every account waits an hour.** · Said by `atomos-login` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=fe6a15a32bd74ce89e56a7b68cb3c170`
+
+### What it says
+
+The file that keeps every account's failed attempts to log in held something it never writes, or could not be read. The throttle fails closed: every account waits the longest wait, an hour, from now, and the file was written anew so, so that the machine opens again an hour later rather than at no start. The entry names the file.
+
+### What to do
+
+Wait the hour, or log in through another way an administrator has. Where it comes again, the state directory's disk is failing: look at the kernel's messages about it.
+
+## login-attempts-unread-unwritten
+
+**The failed attempts did not read, nor could they be written anew.** · Said by `atomos-login` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=a30af160b3c040c18f3eaec90968c13c`
+
+### What it says
+
+The file that keeps every account's failed attempts to log in could not be read, and the throttle, failing closed, holds every account at the longest wait, an hour, from now; the file could not be written anew either, so every start of the daemon holds every account again, and no attempt can be counted. The entry names the file and why it could not be written.
+
+### What to do
+
+Mend the daemon's state directory -- its disk, its room, its owner -- and start the daemon's unit again.
+
+## login-connection-not-answered
+
+**A connection to the login daemon is not answered.** · Said by `atomos-login` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=181aa1b8e8cf4016a5dbc0766c42950b`
+
+### What it says
+
+A process connected to the login daemon that it could not judge to be the greeter, a lock screen or root: it is in no session the daemon answers, ended while it was judged, or lies outside the daemon's namespace. The connection is closed unanswered and holds no place. Said once a minute at most: the entry counts the connections not said since the last.
+
+### What to do
+
+Nothing, where no program of the machine is meant to ask the daemon; many of them are a process trying to reach it, whose unit the journal names by its other entries.
+
+## login-connections-full
+
+**A connection to the login daemon is refused, every place taken.** · Said by `atomos-login` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=cd5cb92b47e4494d9a4797aef6ca9b10`
+
+### What it says
+
+The greeter, a lock screen or a service of the machine's that asks through PAM as root -- the console's login, polkit's helper -- connected while the daemon served as many connections as it serves at once; the last place is the greeter's alone. The connection is closed unanswered. The entry names the caller.
+
+### What to do
+
+Nothing, where it passes; where it stays, lock screens or services that never close their connections hold the places: log the persons out and in again, or restart the service the entry's caller names.
+
+## login-attempt-not-counted
+
+**An attempt to log in is not made, as it could not be counted.** · Said by `atomos-login` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=cdb1c4586a5b4931ae29c57394bad08d`
+
+### What it says
+
+Every attempt is counted as a failure on the disk before PAM judges it, so that no guess is ever free; this one could not be written, so it was not made, and the caller told the daemon is unavailable. The entry names the account and why the file could not be written.
+
+### What to do
+
+Mend the daemon's state directory -- its disk, its room -- and log in again.
+
+## login-attempt-not-settled
+
+**An attempt's verdict could not be kept.** · Said by `atomos-login` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=b5725eb037b148f7b850cdf96798d729`
+
+### What it says
+
+An attempt to log in was judged -- right, ending the account's run of failures, or ended for a reason that spends no guess, taking its failure back -- and the file that keeps the failures could not be written. While the daemon runs the verdict holds; after a restart the failure counts again, the side that fails closed. The entry names the account and why.
+
+### What to do
+
+Mend the daemon's state directory -- its disk, its room.
+
+## login-transactions-full
+
+**An authentication is not begun, as many run already.** · Said by `atomos-login` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=d10d9387e9984a90bc64560d8d3fd7d0`
+
+### What it says
+
+A caller asked to authenticate an account while the most authentications the daemon runs at once were under way: PAM's modules wait on something, or callers begin and never answer. The caller is told the daemon is unavailable, and no guess is spent. The entry names the account and the caller.
+
+### What to do
+
+Nothing, where it passes; where it stays, read the entries of the PAM modules before it, which say what they wait on.
+
+## login-locked-out
+
+**An attempt to log in waits after failures in a row.** · Said by `atomos-login` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=83ad9a000a8341558df4c8b6c611983a`
+
+### What it says
+
+An account's last failures in a row make its next attempt wait -- from the fifth, thirty seconds doubling to an hour at most, never a lock that lasts -- and an attempt came before the wait was over: it was refused, and its caller told how long. The entry names the account, the caller, the seconds left and the failures in a row. Many of them for one account are somebody guessing its password.
+
+### What to do
+
+Nothing, where the person mistyped and waits; where nobody of the machine tried, somebody guesses the account's password: find the caller's way to the machine, and give the person a stronger password.
+
+## login-authenticated
+
+**A person was authenticated.** · Said by `atomos-login` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=e9424f7b27cf4759a6b6d0303319d2bf`
+
+### What it says
+
+The answers given for an account were right, and its run of failures ends. The entry names the account and the caller: the greeter, before a session, a lock screen, before it unlocks, or a service of the machine's through PAM.
+
+### What to do
+
+Nothing.
+
+## login-guess-failed
+
+**An attempt to log in failed, and counts against the account.** · Said by `atomos-login` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=31180b407b7f487a9a9964ae8a3ad348`
+
+### What it says
+
+The answer given for an account was wrong, or a module's own limit was reached: the failure counts against the account's run, and from the fifth in a row its next attempt waits. The entry names the account, the caller, PAM's verdict and the failures in a row now.
+
+### What to do
+
+Nothing, where the person mistyped; many in a row on one account, that nobody of the machine made, are somebody guessing its password.
+
+## login-refused
+
+**An account may not log in now.** · Said by `atomos-login` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=137eb5408a1449e0a1fe3caafd4edf42`
+
+### What it says
+
+PAM refused the account for a reason that is no wrong answer: it expired, it is refused, a new password was refused, or a module changed the account asked for. No guess was spent. The entry names the account, the caller, PAM's verdict and the failures in a row.
+
+### What to do
+
+Where the person is to log in, an administrator renews the account in the project's configuration, as PAM's verdict names.
+
+## login-failed-closed
+
+**An attempt to log in failed closed.** · Said by `atomos-login` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=ec384962883c4eef80652197a3d0268d`
+
+### What it says
+
+The attempt failed for a reason of the system's -- a module that could not reach what it needs, or took too long -- or its caller abandoned it: nobody was authenticated, and no guess was spent. The entry names the account, the caller, PAM's verdict and the failures in a row.
+
+### What to do
+
+Read the entries of the PAM modules before it, which say what they could not reach.
+
+## login-password-compromised
+
+**A person's password is on the list of compromised passwords.** · Said by `atomos-login` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=49e7bf546cd94891bb3aa80acdba1a3a`
+
+### What it says
+
+A person was authenticated with a password that is on the list of passwords known from breaches, which are guessed first. The person was told to change it; nothing else changes. The entry names the account, never the password.
+
+### What to do
+
+Have the person change the password now.
+
+## login-session-started
+
+**A person's session is started.** · Said by `atomos-login` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=f2c60e22bca84ccf88f3703ca4eb8be6`
+
+### What it says
+
+The greeter asked for the session of the person it authenticated, and systemd took the session's unit. The entry names the account.
+
+### What to do
+
+Nothing.
+
+## login-session-not-started
+
+**A person's session could not be started.** · Said by `atomos-login` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=d5783681de764806bb130132e8e661ba`
+
+### What it says
+
+The greeter asked for the session of the person it authenticated, and systemd did not take the session's unit, or could not be asked: the person stays at the greeter. The entry names the account and what systemd said.
+
+### What to do
+
+Read the entries of systemd and of the person's session unit about it, mend what they name, and log in again.
 
 ## isolation-leak
 
@@ -4223,6 +4951,162 @@ An instance of the search feed serves the one connection on its standard input: 
 ### What to do
 
 Nothing, where the entry names a peer or a home the feed refuses by design. Where the kernel refused a step, or the mount table could not be read, read the cause; it is a fault of the version or of the machine.
+
+## secret-service-arguments-refused
+
+**The Secret Service was started with arguments it does not take.** · Said by `atomos-secret-service` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=fadc5fb25c7d4215971c91c03de7c643`
+
+### What it says
+
+The person's Secret Service takes no argument but `--version`, and was given others: it did not start, and no program of the person's session can keep or read a secret. The entry names the arguments.
+
+### What to do
+
+Start it as its unit does, without arguments; where its unit was changed, give it back the one the image ships.
+
+## secret-service-not-started
+
+**The person's Secret Service could not start.** · Said by `atomos-secret-service` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=0b85bf25be694f4f8def10e7d7a6313a`
+
+### What it says
+
+The provider of the person's secrets did not start, and no program of the session can keep or read a secret until it does. The entry says why: the session names no runtime or data directory, a directory of the provider's could not be made the person's, the store's key or the store could not be read, the session bus could not be reached, another program holds `org.freedesktop.secrets` on it, or the provider's socket could not be made.
+
+### What to do
+
+Mend what the entry names -- a full or read-only home, a key or store that is no longer the provider's, another keyring started in the session -- and log in again; the person's service manager starts the provider with the session.
+
+## secret-service-serving
+
+**The person's Secret Service serves their secrets.** · Said by `atomos-secret-service` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=5b477ea469634d0286672843bea13922`
+
+### What it says
+
+The provider opened the person's store with the session's key, took `org.freedesktop.secrets` on the session bus and listens on its own socket in the person's runtime directory. The entry says how many secrets in how many collections it serves.
+
+### What to do
+
+Nothing.
+
+## secret-service-ended
+
+**The person's Secret Service stopped serving.** · Said by `atomos-secret-service` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=86d22dd272124e8ca7942df46676edfc`
+
+### What it says
+
+The provider ended: the session bus it served on went away, or its loop could not wait on the bus and its socket. No secret can be kept or read until it starts again. At the end of the person's session this is how it ends, the bus gone; at any other time the bus or the loop failed, which the entry says.
+
+### What to do
+
+Nothing, where the person logged out. Otherwise read the entries of the session bus before this one, which say why it went, and log in again.
+
+## secret-service-connection-refused
+
+**A connection to the Secret Service's socket was refused.** · Said by `atomos-secret-service` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=c05576eefa52413494700e6e503e47ce`
+
+### What it says
+
+A process connected to the provider's own socket and was refused before it was answered: it runs as another user than the person, the kernel could not say who it is, or as many connections are open as there may be. Nothing was handed out. The entry says which.
+
+### What to do
+
+Nothing, where a program of the person's opened that many connections at once and closes them. A process of another user that reaches the socket was given a way into the person's runtime directory: find which, and take it away.
+
+## secret-service-connection-not-authenticated
+
+**A connection to the Secret Service's socket did not authenticate.** · Said by `atomos-secret-service` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=7677af1c9a9648699342b22f71d331ac`
+
+### What it says
+
+A process of the person's connected to the provider's own socket and did not complete D-Bus's authentication in time, or said something else: it was let go, and nothing was handed out. The entry says what failed.
+
+### What to do
+
+Nothing, where it does not come again. Where it does, the program that connects speaks no D-Bus on the socket: report it to whoever made it.
+
+## secret-service-change-undone
+
+**A change of the person's secrets could not be kept, and was undone.** · Said by `atomos-secret-service` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=6e111f0a26af44e1a5a1f2657e9a2788`
+
+### What it says
+
+A program asked the provider to change the person's store -- keep a secret, delete one, make a collection -- and the store could not be written on disk: the change was undone, the store again what the disk holds, and the program was answered that it failed. Nothing it was told of is lost. The entry names the program and what the file system said.
+
+### What to do
+
+Make room in the person's home, or mend what the file system said, and have the program keep its secret again.
+
+## secret-service-secret-given
+
+**A secret of the person's was given to a program.** · Said by `atomos-secret-service` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=b92c82de40424b4ea687d6ac72689436`
+
+### What it says
+
+The provider handed a secret out of the person's store to the program the entry names, told by the unit its process runs in, on the connection it names. The entry names the item by its collection and its label, never the secret; a program that asks for several at once has an entry for each. It is an audit record, said however often a program asks.
+
+### What to do
+
+Nothing, where the program is one the person keeps the secret for. Where it is not, it may read every secret of the person's: find it by its unit and take it away, then change the secrets it read.
+
+## secret-service-secret-kept
+
+**A secret was kept for a program.** · Said by `atomos-secret-service` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=3ac4be189a2748b9accdff08de85b6cc`
+
+### What it says
+
+The provider kept a secret in the person's store -- a new item, or a new secret of one -- for the program the entry names, told by the unit its process runs in, on the connection it names, and kept it on disk before it answered. The entry names the item by its collection and its label, never the secret. It is an audit record, said however often a program asks.
+
+### What to do
+
+Nothing, where the program is one the person keeps the secret for.
+
+## secret-service-portal-refused
+
+**The Secret portal's back end refused a program that is not its front end.** · Said by `atomos-secret-service` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=864fe0515b3f43d19be1b665f95b2881`
+
+### What it says
+
+A program asked the provider's back end of the Secret portal for an app's secret, and is not the portal's front end, `atomos-portal.service`: it was refused, and given nothing. The entry names the program, told by the unit its process runs in, and its connection. It is an audit record, said however often it asks.
+
+### What to do
+
+Find the program by its unit: it asked for another app's secret past the portal, which no app has a reason to do.
+
+## secret-service-portal-secret-made
+
+**The Secret portal made an app's secret.** · Said by `atomos-secret-service` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=d075c2d340ec423ead88939cb49a823a`
+
+### What it says
+
+The portal's front end asked for the secret of the app the entry names, which had none: the provider made one at random and kept it in the person's store, to give that app alone from now on. It is an audit record.
+
+### What to do
+
+Nothing.
+
+## secret-service-portal-secret-handed
+
+**The Secret portal handed an app its secret.** · Said by `atomos-secret-service` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=e27289cea8eb4ff58b20f3cd8c5d21c0`
+
+### What it says
+
+The provider wrote the secret of the app the entry names into the descriptor the portal's front end handed over, for that app to read. It is an audit record, said however often the app asks.
+
+### What to do
+
+Nothing.
+
+## secret-service-portal-secret-not-handed
+
+**The Secret portal could not hand an app its secret.** · Said by `atomos-secret-service` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=2e479cc6333d4906a56af1d3930dd741`
+
+### What it says
+
+The provider could not write the secret of the app the entry names into the descriptor the portal's front end handed over -- the app closed its end, or did not read in time -- and answered that it failed. The entry says what the descriptor said. It is an audit record.
+
+### What to do
+
+Nothing, where the app asks again. Where it never gets its secret, start the app again.
 
 ## session-manager-serving
 

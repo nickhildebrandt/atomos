@@ -2,7 +2,9 @@
 
 //! The program: its command line, the socket it binds and opens to every
 //! account, a connection of a process that is neither the greeter nor a
-//! lock screen closed unanswered, and its end on SIGTERM.
+//! lock screen closed unanswered, and its end on SIGTERM. What it says on
+//! its standard error -- text, as no journal listens -- is read by each
+//! line's priority and its message's name, and the data it names.
 
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::os::unix::fs::PermissionsExt as _;
@@ -11,11 +13,24 @@ use std::process::Stdio;
 use std::sync::mpsc;
 
 use atomos_cryptography::tls::Uninterrupted;
+use atomos_journal::message::Message;
+use atomos_journal::message::login::{
+    LOGIN_ATTEMPTS_UNREAD, LOGIN_ATTEMPTS_UNREAD_UNWRITTEN, LOGIN_CONNECTION_NOT_ANSWERED,
+    LOGIN_ENDING, LOGIN_NOT_SERVING, LOGIN_SERVING,
+};
 use atomos_syscall_process::process::{Pid, Signal, kill_process};
 use atomos_testkit::run::{self, Run};
 use atomos_testkit::timeout::Timeout;
 
 const PROGRAM: &str = env!("CARGO_BIN_EXE_atomos-login");
+
+/// `line`, as atomos-journal writes an entry on a stream, read: the text
+/// after its priority and its message's name, where it is an entry of
+/// `message` at `level`; a failure naming the line otherwise.
+fn text_of<'a>(line: &'a str, level: u8, message: &Message) -> &'a str {
+    line.strip_prefix(&format!("<{level}>[{}] ", message.name))
+        .unwrap_or_else(|| panic!("not an entry of {} at {level}: {line}", message.name))
+}
 
 /// What the attempts' file is when the program starts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -78,30 +93,22 @@ fn served(failures: Failures) {
         let first = said
             .recv_timeout(Timeout::Start.duration())
             .expect("a line");
-        let (priority, end) = if failures == Failures::Broken {
-            (
-                4,
-                "every account waits an hour, and the file is written anew so",
-            )
+        let (level, message) = if failures == Failures::Broken {
+            (4, &LOGIN_ATTEMPTS_UNREAD)
         } else {
-            (3, "Is a directory (os error 21)")
+            (3, &LOGIN_ATTEMPTS_UNREAD_UNWRITTEN)
         };
-        assert!(
-            first.starts_with(&format!(
-                "<{priority}>atomos-login: the failed attempts in "
-            )) && first.ends_with(end),
-            "{first}"
-        );
+        let text = text_of(&first, level, message);
+        assert!(text.contains(&kept.display().to_string()), "{first}");
     }
     let serving = said
         .recv_timeout(Timeout::Start.duration())
         .expect("a line");
-    assert_eq!(
-        serving,
-        format!(
-            "<6>atomos-login: serving de.ts13.atomos.Login on {}",
-            socket.display()
-        )
+    let text = text_of(&serving, 6, &LOGIN_SERVING);
+    assert!(
+        text.contains(atomos_login::protocol::INTERFACE)
+            && text.ends_with(&socket.display().to_string()),
+        "{serving}"
     );
     // Ready once serving, and not before.
     let mut ready = [0; 64];
@@ -131,9 +138,9 @@ fn served(failures: Failures) {
     let why = said
         .recv_timeout(Timeout::Answer.duration())
         .expect("a line");
+    let text = text_of(&why, 6, &LOGIN_CONNECTION_NOT_ANSWERED);
     assert!(
-        why.starts_with("<6>atomos-login: a connection is not answered: process ")
-            && why.ends_with(" is in none of the sessions that may ask"),
+        text.contains(&format!("process {} ", std::process::id())),
         "{why}"
     );
     let pid = Pid::from_child(child.id()).expect("its id");
@@ -147,7 +154,10 @@ fn served(failures: Failures) {
     let ending = said
         .recv_timeout(Timeout::Answer.duration())
         .expect("a line");
-    assert_eq!(ending, "<6>atomos-login: ending on signal 15");
+    assert!(
+        text_of(&ending, 6, &LOGIN_ENDING).ends_with(" 15"),
+        "{ending}"
+    );
 }
 
 #[test]
@@ -164,10 +174,14 @@ fn a_command_line_not_as_it_is_to_be_is_refused() {
             .output()
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert_eq!(out.status.code(), Some(1), "{arguments:?}");
-        assert_eq!(
-            String::from_utf8_lossy(&out.stderr),
-            "<3>atomos-login: usage: atomos-login --socket PATH --attempts PATH | atomos-login \
-             verify --socket PATH\n"
+        let said = String::from_utf8_lossy(&out.stderr);
+        let lines: Vec<&str> = said.lines().collect();
+        assert_eq!(lines.len(), 1, "{said}");
+        // The usage, which names both ways it is run.
+        let text = text_of(lines[0], 3, &LOGIN_NOT_SERVING);
+        assert!(
+            text.contains("--attempts PATH") && text.contains("verify --socket PATH"),
+            "{said}"
         );
     }
 }
@@ -194,12 +208,7 @@ fn a_socket_that_cannot_be_bound_is_said() {
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert_eq!(out.status.code(), Some(1));
         let said = String::from_utf8_lossy(&out.stderr);
-        assert!(
-            said.starts_with(&format!(
-                "<3>atomos-login: the socket {} could not be bound",
-                socket.display()
-            )),
-            "{said}"
-        );
+        let text = text_of(said.trim_end(), 3, &LOGIN_NOT_SERVING);
+        assert!(text.contains(&socket.display().to_string()), "{said}");
     }
 }

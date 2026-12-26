@@ -12,13 +12,12 @@
 
 mod common;
 
-use std::io::{Read as _, Write};
+use std::io::{Read as _, Write as _};
 use std::num::NonZeroU32;
 use std::os::fd::{AsFd as _, OwnedFd};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
-use std::sync::{Arc, Mutex};
 
 use atomos_cryptography::secret_service::{Exchange, TransferKey};
 use atomos_dbus::connection::{BUS, BUS_PATH, Connection, Error};
@@ -26,9 +25,18 @@ use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::peer_to_peer::PeerConnection;
 use atomos_dbus::signature::Type;
 use atomos_dbus::value::{Array, Value};
+use atomos_journal::entry::FieldName;
+use atomos_journal::message::secret_service::{
+    APP, COLLECTION as COLLECTION_FIELD, CONNECTION, LABEL, PROGRAM, SECRET_SERVICE_CHANGE_UNDONE,
+    SECRET_SERVICE_CONNECTION_NOT_AUTHENTICATED, SECRET_SERVICE_CONNECTION_REFUSED,
+    SECRET_SERVICE_ENDED, SECRET_SERVICE_NOT_STARTED, SECRET_SERVICE_PORTAL_REFUSED,
+    SECRET_SERVICE_PORTAL_SECRET_HANDED, SECRET_SERVICE_PORTAL_SECRET_MADE,
+    SECRET_SERVICE_SECRET_GIVEN, SECRET_SERVICE_SECRET_KEPT, SECRET_SERVICE_SERVING,
+};
+use atomos_journal::{Priority, Recorded, Recording, SharedRecording};
 use atomos_peer::unit::Placement;
 use atomos_secret_service::program::{
-    MOST_CONNECTIONS, NAME, Places, SOCKET, identified, identified_peer, refusal, serve, told,
+    self, MOST_CONNECTIONS, NAME, Places, SOCKET, identified, identified_peer, refusal, serve, told,
 };
 use atomos_secret_service::service::Program;
 use atomos_secret_service::store::{FILE, MAGIC};
@@ -45,25 +53,25 @@ const COLLECTION: &str = "org.freedesktop.Secret.Collection";
 const PORTAL: &str = "org.freedesktop.impl.portal.Secret";
 const PORTAL_PATH: &str = "/org/freedesktop/portal/desktop";
 
-/// What the provider says, as the journal would read it.
-#[derive(Clone, Default)]
-struct Lines(Arc<Mutex<Vec<u8>>>);
-
-impl Write for Lines {
-    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-        self.0.lock().expect("the lines").extend_from_slice(bytes);
-        Ok(bytes.len())
-    }
-
-    fn flush(&mut self) -> std::io::Result<()> {
-        Ok(())
-    }
+/// The value of `entry`'s field `name`, where it has it.
+fn field<'a>(entry: &'a Recorded, name: &FieldName) -> Option<&'a str> {
+    entry
+        .fields
+        .iter()
+        .find(|(field, _)| field == name.word())
+        .map(|(_, value)| value.as_str())
 }
 
-impl Lines {
-    fn text(&self) -> String {
-        String::from_utf8(self.0.lock().expect("the lines").clone()).expect("text")
-    }
+/// Whether `entry` is an audit record of the item `label` in `login` --
+/// said at info, as an audit record -- for the program `program` on the
+/// connection `connection`.
+fn of_the_item(entry: &Recorded, label: &str, program: &str, connection: &str) -> bool {
+    entry.audit
+        && entry.priority == Priority::Info
+        && field(entry, &PROGRAM) == Some(program)
+        && field(entry, &CONNECTION) == Some(connection)
+        && field(entry, &COLLECTION_FIELD) == Some("login")
+        && field(entry, &LABEL) == Some(label)
 }
 
 /// A monitor of a bus: everything it carries, copied.
@@ -125,7 +133,7 @@ impl Monitor {
 
 /// The provider, serving on its own thread.
 struct Provider {
-    lines: Lines,
+    said: SharedRecording,
     ended: mpsc::Receiver<u8>,
     socket: PathBuf,
 }
@@ -167,8 +175,8 @@ impl Provider {
     /// taken, and a call answered -- which the loop does once the socket
     /// listens.
     fn start(places: Places, processes: PathBuf, bus: &Bus, monitor: &mut Monitor) -> Self {
-        let lines = Lines::default();
-        let mut journal = lines.clone();
+        let said = SharedRecording::default();
+        let mut journal = said.clone();
         let socket = places.runtime.join(SOCKET);
         let (sender, ended) = mpsc::channel();
         std::thread::spawn(move || {
@@ -182,7 +190,7 @@ impl Provider {
             .expect("a call");
         client.call(&ping, PATIENCE).expect("the provider answers");
         Self {
-            lines,
+            said,
             ended,
             socket,
         }
@@ -386,23 +394,21 @@ fn a_secret_stored_on_the_socket_and_read_on_the_bus_never_crosses_the_bus_unenc
     );
     assert!(!carries(SECRET), "the secret crossed the bus unencrypted");
 
-    let said = provider.lines.text();
-    // Each caller named by the unit its process runs in.
-    assert!(
-        said.contains(&format!(
-            "gave the secret of \"Breaker\" in login to \
-             app.slice/app-org.example.Breaker.service as {unique} on the session bus"
-        )),
-        "{said}"
-    );
-    assert!(
-        said.contains(
-            "kept the secret of \"Breaker\" in login for \
-             app.slice/app-org.example.Breaker.service as connection 1 to the \
-             provider's socket"
-        ),
-        "{said}"
-    );
+    // Each caller named by the unit its process runs in, and each item by
+    // its collection and its label.
+    let breaker = "app.slice/app-org.example.Breaker.service";
+    for (message, connection) in [
+        (&SECRET_SERVICE_SECRET_GIVEN, unique.clone()),
+        (&SECRET_SERVICE_SECRET_KEPT, "1".to_owned()),
+    ] {
+        let recording = provider.said.recording();
+        let said = recording.of(message);
+        assert!(
+            said.iter()
+                .any(|entry| of_the_item(entry, "Breaker", breaker, &connection)),
+            "{said:?}"
+        );
+    }
 }
 
 #[test]
@@ -453,16 +459,20 @@ fn the_secret_portal_s_back_end_answers_its_front_end_alone() {
         retrieve(&mut client),
         Err("org.freedesktop.DBus.Error.AccessDenied".to_owned())
     );
-    let said = provider.lines.text();
+    // Told as a process that could not be told -- `untold`, and why in the
+    // text.
+    let recording = provider.said.recording();
+    let refused = recording.of(&SECRET_SERVICE_PORTAL_REFUSED);
     assert!(
-        said.contains(
-            "refused a process that could not be told (where its process runs could not be \
-             read: "
-        ) && said.contains(&format!(
-            "as {} on the session bus the Secret portal's back end",
-            client.unique_name()
-        )),
-        "{said}"
+        refused.len() == 1
+            && refused[0].audit
+            && refused[0].priority == Priority::Info
+            && field(refused[0], &PROGRAM) == Some("untold")
+            && refused[0]
+                .text
+                .contains("where its process runs could not be read: ")
+            && field(refused[0], &CONNECTION) == Some(client.unique_name().to_string().as_str()),
+        "{refused:?}"
     );
     // The test's process is the front end: the bus hands over its pidfd,
     // and it runs in the front end's unit -- the same connection, asked
@@ -475,6 +485,28 @@ fn the_secret_portal_s_back_end_answers_its_front_end_alone() {
         first,
         "an app's secret is kept"
     );
+    // Made once, and handed each time, each said by the app's id.
+    let apps = |message| -> Vec<Option<String>> {
+        provider
+            .said
+            .recording()
+            .of(message)
+            .iter()
+            .map(|entry| {
+                assert!(entry.audit && entry.priority == Priority::Info, "{entry:?}");
+                field(entry, &APP).map(str::to_owned)
+            })
+            .collect()
+    };
+    let app = Some("org.example.App".to_owned());
+    assert_eq!(
+        apps(&SECRET_SERVICE_PORTAL_SECRET_MADE),
+        std::slice::from_ref(&app)
+    );
+    assert_eq!(
+        apps(&SECRET_SERVICE_PORTAL_SECRET_HANDED),
+        [app.clone(), app]
+    );
 
     // The control: a caller in an app's unit -- a connection of its own,
     // as a sender is told once.
@@ -484,14 +516,14 @@ fn the_secret_portal_s_back_end_answers_its_front_end_alone() {
         retrieve(&mut app),
         Err("org.freedesktop.DBus.Error.AccessDenied".to_owned())
     );
-    let said = provider.lines.text();
+    let recording = provider.said.recording();
+    let refused = recording.of(&SECRET_SERVICE_PORTAL_REFUSED);
     assert!(
-        said.contains(&format!(
-            "refused app.slice/app-org.example.App.service as {} on the session bus \
-             the Secret portal's back end: it is not its front end",
-            app.unique_name()
-        )),
-        "{said}"
+        refused.len() == 2
+            && refused[1].audit
+            && field(refused[1], &PROGRAM) == Some("app.slice/app-org.example.App.service")
+            && field(refused[1], &CONNECTION) == Some(app.unique_name().to_string().as_str()),
+        "{refused:?}"
     );
     // The front end, told when it first called, is answered still.
     assert_eq!(retrieve(&mut client).expect("again"), first);
@@ -516,24 +548,27 @@ fn the_secrets_are_kept_sealed_across_a_restart_and_one_provider_serves_at_a_tim
 
         // A second provider on the same bus starts not.
         let other = directory.path().join("other");
-        let mut journal = Lines::default();
+        let mut journal = Recording::default();
         assert_eq!(serve(&places(&other, &bus), &machine(), &mut journal), 1);
-        assert!(
-            journal
-                .text()
-                .contains("another program holds org.freedesktop.secrets"),
-            "{}",
-            journal.text()
+        assert_eq!(
+            journal.said(),
+            [SECRET_SERVICE_NOT_STARTED.name],
+            "{journal:?}"
+        );
+        assert_eq!(
+            journal.entries[0].text,
+            atomos_error::said(&program::Error::Taken)
         );
 
         bus.stop();
         assert_eq!(provider.ended(), 1);
+        let recording = provider.said.recording();
+        let ended = recording.of(&SECRET_SERVICE_ENDED);
         assert!(
-            provider.lines.text().contains("the session bus went away"),
-            "{}",
-            provider.lines.text()
+            ended.len() == 1 && ended[0].priority == Priority::Error,
+            "{recording:?}"
         );
-        (item, provider.lines.text())
+        (item, format!("{recording:?}"))
     };
 
     // Sealed on disk: the secret is not in the file, and the key is the
@@ -583,11 +618,11 @@ fn the_secrets_are_kept_sealed_across_a_restart_and_one_provider_serves_at_a_tim
     );
     let fields = read[0].fields().expect("a secret");
     assert_eq!(byte_array(&fields[2]).expect("its value"), SECRET);
+    let recording = provider.said.recording();
+    let serving = recording.of(&SECRET_SERVICE_SERVING);
     assert!(
-        provider
-            .lines
-            .text()
-            .contains("serves the person's 1 secrets in 1 collections")
+        serving.len() == 1 && serving[0].priority == Priority::Info,
+        "{serving:?}"
     );
 }
 
@@ -657,16 +692,26 @@ fn a_caller_that_leaves_takes_its_sessions_and_the_socket_takes_so_many_people()
     }
     hung_up(UnixStream::connect(&provider.socket).expect("connected"));
     on_the_bus(&mut staying, &dh);
-    let said = provider.lines.text();
+    let recording = provider.said.recording();
+    let unauthenticated = recording.of(&SECRET_SERVICE_CONNECTION_NOT_AUTHENTICATED);
     assert!(
-        said.contains("a connection to the socket did not authenticate"),
-        "{said}"
+        !unauthenticated.is_empty()
+            && unauthenticated
+                .iter()
+                .all(|entry| entry.priority == Priority::Warning),
+        "{recording:?}"
     );
+    // The one past the most there may be, refused for that reason: the
+    // reason as the program gives it.
+    let uid = own_uid();
+    let full = refusal(Ok(uid), uid, MOST_CONNECTIONS).expect("refused");
+    let recording = provider.said.recording();
+    let refused = recording.of(&SECRET_SERVICE_CONNECTION_REFUSED);
     assert!(
-        said.contains(&format!(
-            "{MOST_CONNECTIONS} are open, the most there may be"
-        )),
-        "{said}"
+        refused
+            .iter()
+            .any(|entry| entry.priority == Priority::Warning && entry.text.ends_with(&full)),
+        "{refused:?}"
     );
 }
 
@@ -789,11 +834,11 @@ fn a_peer_s_messages_are_answered_however_they_arrive_and_one_that_hears_no_more
         }
         other => panic!("a refusal, not {other:?}"),
     }
-    let said = provider.lines.text();
+    let recording = provider.said.recording();
+    let undone = recording.of(&SECRET_SERVICE_CHANGE_UNDONE);
     assert!(
-        said.contains("<3>atomos-secret-service: the change ")
-            && said.contains("asked for could not be kept on disk, and was undone: "),
-        "{said}"
+        undone.len() == 1 && undone[0].priority == Priority::Error,
+        "{recording:?}"
     );
     let found = on_the_socket(
         &mut direct,
@@ -838,29 +883,35 @@ fn a_connection_is_refused_to_a_stranger_an_untold_user_and_a_full_socket() {
 fn a_start_that_cannot_be_says_why() {
     let directory = atomos_testkit::shallow::directory("secrets").expect("a directory");
     let base = directory.path();
+    // Each said once, as the start's failure, naming what failed.
     let started = |places: &Places| {
-        let mut journal = Lines::default();
+        let mut journal = Recording::default();
         assert_eq!(serve(places, &machine(), &mut journal), 1);
-        journal.text()
+        assert_eq!(
+            journal.said(),
+            [SECRET_SERVICE_NOT_STARTED.name],
+            "{journal:?}"
+        );
+        assert_eq!(journal.entries[0].priority, Priority::Error);
+        journal.entries[0].text.clone()
     };
+    let names = |text: String, path: &Path| text.contains(&path.display().to_string());
     std::fs::write(base.join("file"), "a file").expect("a file");
     let nowhere = Places {
         data: base.join("file/data"),
         runtime: base.join("run"),
         bus: "unix:path=/nonexistent".to_owned(),
     };
-    assert!(started(&nowhere).contains("could not be made"));
+    assert!(names(started(&nowhere), &base.join("file/data")));
 
     let unbussed = Places {
         data: base.join("data"),
         ..nowhere.clone()
     };
-    assert!(
-        started(&unbussed).contains("the session bus unix:path=/nonexistent could not be reached")
-    );
+    assert!(started(&unbussed).contains("unix:path=/nonexistent"));
 
     std::fs::write(base.join("data/key"), "short").expect("a short key");
-    assert!(started(&unbussed).contains("key"));
+    assert!(names(started(&unbussed), &base.join("data/key")));
     std::fs::remove_file(base.join("data/key")).expect("removed");
 
     std::fs::write(base.join("data/key"), [7_u8; 32]).expect("a key");
@@ -870,7 +921,7 @@ fn a_start_that_cannot_be_says_why() {
     )
     .expect("the person's alone");
     std::fs::write(base.join("data").join(FILE), "no store").expect("no store");
-    assert!(started(&unbussed).contains("is no secret store of the provider's"));
+    assert!(names(started(&unbussed), &base.join("data").join(FILE)));
     std::fs::remove_file(base.join("data").join(FILE)).expect("removed");
 
     // Each on a bus of its own: the name an earlier start took is the
@@ -881,7 +932,7 @@ fn a_start_that_cannot_be_says_why() {
         bus: bus.address().to_owned(),
         ..unbussed.clone()
     };
-    assert!(started(&unrun).contains("could not be made"));
+    assert!(names(started(&unrun), &base.join("file/run")));
     std::fs::create_dir_all(base.join("run").join(SOCKET).join("full")).expect("a directory");
     let bus = Bus::start("secrets");
     let blocked = Places {
@@ -889,7 +940,7 @@ fn a_start_that_cannot_be_says_why() {
         bus: bus.address().to_owned(),
         ..unrun
     };
-    assert!(started(&blocked).contains("could not be taken away"));
+    assert!(names(started(&blocked), &base.join("run").join(SOCKET)));
 
     // A runtime directory so deep that no socket's address holds the path
     // of one in it (108 bytes): no socket bound, whoever runs the test --
@@ -897,11 +948,11 @@ fn a_start_that_cannot_be_says_why() {
     let deep = base.join("d".repeat(120));
     let bus = Bus::start("secrets");
     let unbound = Places {
-        runtime: deep,
+        runtime: deep.clone(),
         bus: bus.address().to_owned(),
         ..blocked
     };
-    assert!(started(&unbound).contains("could not be bound"));
+    assert!(names(started(&unbound), &deep.join(SOCKET)));
 }
 
 #[test]

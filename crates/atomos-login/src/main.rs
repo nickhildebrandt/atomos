@@ -36,10 +36,13 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 
 use atomos_dbus::address::SYSTEM_BUS;
-use atomos_journal::Priority;
+use atomos_journal::message::login::{
+    LOGIN_ATTEMPTS_UNREAD, LOGIN_ATTEMPTS_UNREAD_UNWRITTEN, LOGIN_ENDING, LOGIN_NOT_SERVING,
+    LOGIN_SERVING,
+};
 use atomos_journal::notify::{Supervisor as _, Systemd};
+use atomos_journal::{Priority, say};
 use atomos_login::caller;
-use atomos_login::say;
 use atomos_login::server::{self, Daemon};
 use atomos_login::session::Systemd as Sessions;
 use atomos_login::verify;
@@ -186,17 +189,23 @@ fn run(socket: &PathBuf, attempts: &std::path::Path) -> Result<(), Error> {
     let (throttle, unread) = Throttle::open(attempts, now());
     match unread {
         None => {}
-        Some(Unread::Rewritten) => say!(
+        Some(Unread::Rewritten) => say(
             Priority::Warning,
-            "the failed attempts in {} could not be read: every account waits an hour, \
-             and the file is written anew so",
-            attempts.display()
+            &LOGIN_ATTEMPTS_UNREAD,
+            format_args!(
+                "the failed attempts in {} could not be read: every account waits an hour, \
+                 and the file is written anew so",
+                attempts.display()
+            ),
         ),
-        Some(Unread::Unwritten(unkept)) => say!(
+        Some(Unread::Unwritten(unkept)) => say(
             Priority::Error,
-            "the failed attempts in {} could not be read: every account waits an hour; {}",
-            attempts.display(),
-            atomos_error::said(&unkept)
+            &LOGIN_ATTEMPTS_UNREAD_UNWRITTEN,
+            format_args!(
+                "the failed attempts in {} could not be read: every account waits an hour; {}",
+                attempts.display(),
+                atomos_error::said(&unkept)
+            ),
         ),
     }
     let hush = server::Hush::default();
@@ -218,26 +227,35 @@ fn run(socket: &PathBuf, attempts: &std::path::Path) -> Result<(), Error> {
                 greeter,
                 (&Roots::machine(), caller::ROOT),
                 &hush,
+                &mut atomos_journal::Process,
             )
         }),
         served: AtomicUsize::new(0),
         running: Arc::default(),
+        journal: Mutex::new(Box::new(atomos_journal::Process)),
     });
     std::thread::Builder::new()
         .name("accept".to_owned())
         .spawn(move || server::serve(&listener, &daemon))
         .map_err(Error::Spawn)?;
-    say!(
+    say(
         Priority::Info,
-        "serving {} on {}",
-        atomos_login::protocol::INTERFACE,
-        socket.display()
+        &LOGIN_SERVING,
+        format_args!(
+            "serving {} on {}",
+            atomos_login::protocol::INTERFACE,
+            socket.display()
+        ),
     );
     // Ready once the socket is bound and served, and not before: the
     // greeter's unit is ordered after this one, and connects at once.
     Systemd::of_the_process().tell("READY=1");
     let signal = process::sigwait(&ending).map_err(Error::Signals)?;
-    say!(Priority::Info, "ending on signal {}", signal.as_raw());
+    say(
+        Priority::Info,
+        &LOGIN_ENDING,
+        format_args!("ending on signal {}", signal.as_raw()),
+    );
     Ok(())
 }
 
@@ -254,7 +272,11 @@ fn main() -> ExitCode {
     match served {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            say!(Priority::Error, "{}", atomos_error::said(&error));
+            say(
+                Priority::Error,
+                &LOGIN_NOT_SERVING,
+                atomos_error::said(&error),
+            );
             ExitCode::FAILURE
         }
     }
