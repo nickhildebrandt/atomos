@@ -1358,8 +1358,10 @@ mod tests {
         std::fs::write(
             configuration.join("unbound.conf"),
             atomos_modules::unbound::configuration(&atomos_modules::unbound::Upstream {
-                resolvers: vec![format!("127.0.0.1@{upstream}")],
-                tls: None,
+                resolvers: atomos_modules::unbound::Resolvers {
+                    addresses: vec![format!("127.0.0.1@{upstream}")],
+                    tls: None,
+                },
                 refuse_rebinding: true,
                 validate: true,
                 protected: true,
