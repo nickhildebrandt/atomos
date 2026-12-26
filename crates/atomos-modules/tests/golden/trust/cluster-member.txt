@@ -1,0 +1,2 @@
+== /etc/atomos/roots.pem  file, 0644, 0:0
+== /etc/ssl/certs/ca-certificates.crt  file, 0644, 0:0
