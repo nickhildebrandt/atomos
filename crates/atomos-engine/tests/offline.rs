@@ -23,11 +23,11 @@ use atomos_cache::collection::{Collected, GRACE, Policy};
 use atomos_cache::roots::{Anchor, Registration, Root, Roots};
 use atomos_engine::build::{self, Built, Delivery};
 use atomos_engine::lock::{Lock, Locking, Mode};
+use atomos_engine::manifest::Variable;
 use atomos_engine::progress::{Ended, Progress};
 use atomos_engine::sandbox::Sandbox;
 use atomos_engine::store::Cache;
 use atomos_engine::upstream::Asked;
-use atomos_engine::variables::Filled;
 use atomos_engine::{deliver, material, outputs};
 use atomos_modulekit::module::Module;
 use atomos_modulekit::rootfs::{Content, Entry};
@@ -258,12 +258,14 @@ impl Building {
     }
 }
 
-/// The variable every build here is rendered with, for its record.
-fn site() -> Filled {
-    Filled {
+/// The variable every build here is read with, as its record writes it.
+fn site() -> Variable {
+    Variable {
+        file: "gw.atomos.yaml".to_owned(),
         name: "site".to_owned(),
         from: "a literal".to_owned(),
-        value: "office".to_owned(),
+        value: serde_json::json!("office"),
+        sha256: None,
     }
 }
 
@@ -391,7 +393,13 @@ fn a_whole_build(work: &Path, cache: &Cache, asked: Building) -> Outcome {
             vault: asked.vault,
             variables: &[site()],
             file: "gw.atomos.yaml",
-            commit: Some("0123456789abcdef0123456789abcdef01234567"),
+            builder: &atomos_engine::manifest::Builder {
+                commit: Some("0123456789abcdef0123456789abcdef01234567-dirty".to_owned()),
+                toolchain: Some(atomos_engine::manifest::Toolchain {
+                    release: "1.101.0".to_owned(),
+                    commit: "fedcba9876543210fedcba9876543210fedcba98".to_owned(),
+                }),
+            },
             version: asked.version,
             progress: &watching,
             signer: common::db_signer(),
@@ -639,17 +647,29 @@ fn installs_and_says(work: &Path) {
     assert_eq!(served.fetched(RESCUE.file), 1);
     assert_eq!(served.fetched("dists/trixie/InRelease"), 1);
 
-    // The variable it was rendered with, in its record.
-    let variables: Vec<(&str, &str, &str)> = built
-        .manifest
-        .variables
-        .iter()
-        .map(|one| (one.name.as_str(), one.from.as_str(), one.value.as_str()))
-        .collect();
-    assert_eq!(variables, [("site", "a literal", "office")]);
+    // The variable it was read with, and the atomos that built it.
+    recorded_as_read_and_by_whom(built);
 
     // And what the log was told.
     the_log_said(&logged, built);
+}
+
+/// The record of `built`: the variable it was read with, exactly, and
+/// the atomos that built it -- its commit and its compiler -- as
+/// the build was told it (Q-328).
+fn recorded_as_read_and_by_whom(built: &Built) {
+    assert_eq!(built.manifest.variables, [site()]);
+    // And the atomos that built it, as it said itself.
+    assert_eq!(
+        (
+            built.manifest.commit.as_deref(),
+            built.manifest.toolchain.as_ref().map(ToString::to_string)
+        ),
+        (
+            Some("0123456789abcdef0123456789abcdef01234567-dirty"),
+            Some("rustc 1.101.0 (fedcba9876543210fedcba9876543210fedcba98)".to_owned())
+        )
+    );
 }
 
 /// Each file `built` wrote, `uki` its UKI, recorded by the SHA-256 of its
