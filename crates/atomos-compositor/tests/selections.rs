@@ -6,19 +6,27 @@
 //! one client to the other through the receiver's pipe; a drag granted for
 //! a button still held, following the pointer to another client's window,
 //! dropped there, its icon drawn at the pointer, and cancelled where it
-//! may not go on; and both selections emptied when the session locks,
-//! none set while it is locked, and a drag under way cancelled (decision
-//! 0303).
+//! may not go on; both selections emptied when the session locks, none
+//! set while it is locked, and a drag under way cancelled (decision
+//! 0303); and the clipboard history told every copy but a sensitive one,
+//! told none at the lock and refused while locked (decision 0303, items 6
+//! and 7).
 
 mod common;
 
 use std::os::fd::{AsFd as _, BorrowedFd};
 
+use atomos_wayland_protocols::ext_data_control::client::ext_data_control_device_v1::ExtDataControlDeviceV1;
+use atomos_wayland_protocols::ext_data_control::client::ext_data_control_manager_v1::ExtDataControlManagerV1;
 use atomos_wayland_protocols::primary_selection::client::{
     zwp_primary_selection_device_manager_v1::ZwpPrimarySelectionDeviceManagerV1,
     zwp_primary_selection_device_v1::ZwpPrimarySelectionDeviceV1,
 };
 use atomos_wayland_protocols::role::ShellRole;
+use atomos_wayland_protocols::text_input::client::zwp_text_input_manager_v3::ZwpTextInputManagerV3;
+use atomos_wayland_protocols::text_input::client::zwp_text_input_v3::{
+    ContentHint, ContentPurpose,
+};
 use wayland_client::protocol::wl_data_device::WlDataDevice;
 use wayland_client::protocol::wl_data_device_manager::{DndAction, WlDataDeviceManager};
 use wayland_client::protocol::wl_seat::WlSeat;
@@ -1043,4 +1051,180 @@ fn a_drag_under_way_when_the_session_locks_is_cancelled_and_dropped_nowhere() {
     world.button(BTN_LEFT, false);
     assert_eq!(guest_heard(&mut world, &mut guest), Vec::<String>::new());
     assert_eq!(host_heard(&mut world), Vec::<String>::new());
+}
+
+/// The clipboard history: a client of its role with its seat and a
+/// data-control device, what it was told of that taken.
+struct History {
+    guest: Guest,
+    _seat: WlSeat,
+    manager: ExtDataControlManagerV1,
+    device: ExtDataControlDeviceV1,
+}
+
+fn history(world: &mut World) -> History {
+    let mut guest = world.shell(ShellRole::ClipboardHistory);
+    let (seat, manager, device) = world.as_guest(&mut guest, |world| {
+        let (seat, _keyboard, _pointer) = world.seat();
+        let manager: ExtDataControlManagerV1 = world.bind("ext_data_control_manager_v1", 1);
+        let device = manager.get_data_device(&seat, &world.handle(), ());
+        world.until(
+            |told| told.heard.iter().any(|line| line == "control primary none"),
+            "the history told both selections",
+        );
+        world.told.take_heard();
+        (seat, manager, device)
+    });
+    History {
+        guest,
+        _seat: seat,
+        manager,
+        device,
+    }
+}
+
+/// The data-control lines the history heard since the last call.
+fn history_heard(world: &mut World, history: &mut History) -> Vec<String> {
+    heard_by(world, &mut history.guest)
+        .into_iter()
+        .filter(|line| line.starts_with("control "))
+        .collect()
+}
+
+/// The host copies [`TEXT`] for its own key: its source.
+fn copy(
+    world: &mut World,
+    host: &Devices,
+) -> wayland_client::protocol::wl_data_source::WlDataSource {
+    world.tap(KEY_C);
+    let serial = world.told.pressed.expect("the key's serial");
+    let source = host.manager.create_data_source(&world.handle(), ());
+    source.offer(TEXT.to_owned());
+    host.device.set_selection(Some(&source), serial);
+    world.pump();
+    source
+}
+
+/// Verifies: decision 0303, items 1, 3 and 6 (the QEMU claim's protocol
+/// half: "a locked session reads nothing"). Technique: state-transition.
+/// Oracle: specification.
+///
+/// The history is told the copy; the lock tells it none in the step that
+/// empties the seat; while locked its own `set_selection` is answered with
+/// `cancelled`; after the unlock nothing is restored, and its request sets
+/// the selection the app with the keyboard is offered.
+#[test]
+fn a_lock_tells_the_history_none_and_refuses_its_selection_until_the_unlock() {
+    let mut world = World::new(60_000);
+    let host = devices(&mut world);
+    let mut history = history(&mut world);
+    let _window = world.shown(100, 80, RED);
+    let _source = copy(&mut world, &host);
+    let told = history_heard(&mut world, &mut history);
+    assert_eq!(told.len(), 3, "{told:?}");
+    assert!(told[1].ends_with(&format!(" {TEXT}")), "{told:?}");
+    assert!(told[2].starts_with("control selection ") && told[2] != "control selection none");
+    let _ = host_heard(&mut world);
+    let mut locker = lock_client(&mut world);
+    assert_eq!(
+        history_heard(&mut world, &mut history),
+        ["control selection none"]
+    );
+    // The app's own lines of the lock are the lock tests' (above).
+    let _ = host_heard(&mut world);
+    let refused = world.as_guest(&mut history.guest, |world| {
+        let source = history.manager.create_data_source(&world.handle(), ());
+        source.offer(common::wire(TEXT));
+        history.device.set_selection(Some(&source));
+        world.until(
+            |told| told.heard.iter().any(|line| line == "control cancelled"),
+            "the history's source cancelled",
+        );
+        source
+    });
+    assert_eq!(
+        history_heard(&mut world, &mut history),
+        ["control cancelled"]
+    );
+    let _surface = lock_screen(&mut world, &mut locker);
+    unlock(&mut world, &mut locker);
+    // Nothing restored: the app is told none, the history nothing anew.
+    assert!(
+        host_heard(&mut world)
+            .iter()
+            .all(|line| line == "selection none" || line == "primary selection none")
+    );
+    assert_eq!(
+        history_heard(&mut world, &mut history),
+        Vec::<String>::new()
+    );
+    drop(refused);
+    world.as_guest(&mut history.guest, |world| {
+        let source = history.manager.create_data_source(&world.handle(), ());
+        source.offer(common::wire(TEXT));
+        history.device.set_selection(Some(&source));
+        world.pump();
+    });
+    world.until(
+        |told| {
+            told.heard
+                .iter()
+                .any(|line| line.starts_with("selection ") && line != "selection none")
+        },
+        "the app offered the history's selection",
+    );
+}
+
+/// Verifies: decision 0303, item 7 (the breaker "a secret is never kept":
+/// a copy from a sensitive field). Technique: partition, state-transition.
+/// Oracle: specification (`TextState::is_sensitive`, decision 0222).
+///
+/// A copy made while the app's enabled field is a password is offered to
+/// the app with the keyboard -- a password pastes -- and told to the
+/// history as none; the same app's copy from a plain field is told.
+#[test]
+fn a_copy_from_a_password_field_is_pasted_but_never_told_to_the_history() {
+    let mut world = World::new(60_000);
+    let (seat, _keyboard, _pointer) = world.seat();
+    let host = devices_on(&mut world, seat.clone());
+    let mut history = history(&mut world);
+    let _window = world.shown(100, 80, RED);
+    let manager: ZwpTextInputManagerV3 = world.bind("zwp_text_input_manager_v3", 1);
+    let input = manager.get_text_input(&seat, &world.handle(), ());
+    world.until(
+        |told| {
+            told.heard
+                .iter()
+                .any(|line| line.starts_with("text enter "))
+        },
+        "the text input entered",
+    );
+    input.enable();
+    input.set_content_type(ContentHint::NONE, ContentPurpose::Password);
+    input.commit();
+    world.pump();
+    world.told.take_heard();
+    let _secret = copy(&mut world, &host);
+    // Pasted: the app with the keyboard is offered it.
+    assert!(
+        host_heard(&mut world)
+            .iter()
+            .any(|line| line.starts_with("selection ") && line != "selection none")
+    );
+    assert_eq!(
+        history_heard(&mut world, &mut history),
+        ["control selection none"]
+    );
+    // The field a plain one: the next copy is told.
+    input.set_content_type(ContentHint::NONE, ContentPurpose::Normal);
+    input.commit();
+    world.pump();
+    let _plain = copy(&mut world, &host);
+    let told = history_heard(&mut world, &mut history);
+    assert!(
+        told.last().is_some_and(
+            |line| line.starts_with("control selection ") && line != "control selection none"
+        ),
+        "{told:?}"
+    );
 }
