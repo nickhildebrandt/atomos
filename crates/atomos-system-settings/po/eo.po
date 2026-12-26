@@ -296,8 +296,38 @@ msgstr "Eligo"
 msgid "_Output Device"
 msgstr "_Eliga aparato"
 
+msgid "_Configuration"
+msgstr "_Agordo"
+
 msgid "O_utput Volume"
 msgstr "Eliga laŭte_co"
+
+msgid "_Balance"
+msgstr "_Ekvilibro"
+
+msgid "Fad_e"
+msgstr "Dissi_ĝi"
+
+msgid "_Subwoofer"
+msgstr "_Bas-laŭtparolilo"
+
+msgid "Balance"
+msgstr "Ekvilibro"
+
+msgid "Fade"
+msgstr "Dissolvo"
+
+msgid "Subwoofer"
+msgstr "Bas-laŭtparolilo"
+
+msgid "_Test"
+msgstr "_Testi"
+
+msgid "Test Speakers"
+msgstr "Testi laŭtparolilojn"
+
+msgid "Select a Speaker"
+msgstr "Elekti laŭtparolilon"
 
 msgid "Output Device"
 msgstr "Eliga aparato"
@@ -310,6 +340,9 @@ msgstr "Enigo"
 
 msgid "_Input Device"
 msgstr "_Eniga aparato"
+
+msgid "Con_figuration"
+msgstr "A_gordo"
 
 msgid "I_nput Volume"
 msgstr "En_iga laŭteco"
@@ -328,6 +361,51 @@ msgstr "Malsilentigi"
 
 msgid "Volume"
 msgstr "Laŭteco"
+
+msgid "Volume Levels"
+msgstr "Laŭtecaj niveloj"
+
+msgid "No Sound Playing"
+msgstr "Neniu sono ludas"
+
+msgid "The level meter could not start"
+msgstr ""
+
+msgid "The speaker test could not start"
+msgstr ""
+
+msgid "Front Left"
+msgstr ""
+
+msgid "Front Left-of-center"
+msgstr ""
+
+msgid "Front Center"
+msgstr ""
+
+msgid "Mono"
+msgstr ""
+
+msgid "Front Right-of-center"
+msgstr ""
+
+msgid "Front Right"
+msgstr ""
+
+msgid "Side Left"
+msgstr ""
+
+msgid "Side Right"
+msgstr ""
+
+msgid "Rear Left"
+msgstr ""
+
+msgid "Rear Center"
+msgstr ""
+
+msgid "Rear Right"
+msgstr ""
 
 msgid "_Name"
 msgstr "_Nomo"

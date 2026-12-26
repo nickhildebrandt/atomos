@@ -294,8 +294,38 @@ msgstr "ສຽງອອກ"
 msgid "_Output Device"
 msgstr "_ອຸປະກອນສຽງອອກ"
 
+msgid "_Configuration"
+msgstr "_ການຕັ້ງຄ່າ"
+
 msgid "O_utput Volume"
 msgstr "ລະດັບສຽງ_ອອກ"
+
+msgid "_Balance"
+msgstr "_ສົມດຸນ"
+
+msgid "Fad_e"
+msgstr "_ເຟດ"
+
+msgid "_Subwoofer"
+msgstr "_ຊັບວູຟເຟີ"
+
+msgid "Balance"
+msgstr "ສົມດຸນ"
+
+msgid "Fade"
+msgstr "ເຟດ"
+
+msgid "Subwoofer"
+msgstr "ຊັບວູຟເຟີ"
+
+msgid "_Test"
+msgstr "_ທົດສອບ"
+
+msgid "Test Speakers"
+msgstr "ທົດສອບລຳໂພງ"
+
+msgid "Select a Speaker"
+msgstr "ເລືອກລຳໂພງ"
 
 msgid "Output Device"
 msgstr "ອຸປະກອນສຽງອອກ"
@@ -308,6 +338,9 @@ msgstr "ສຽງເຂົ້າ"
 
 msgid "_Input Device"
 msgstr "_ອຸປະກອນສຽງເຂົ້າ"
+
+msgid "Con_figuration"
+msgstr "_ການຕັ້ງຄ່າ"
 
 msgid "I_nput Volume"
 msgstr "ລະດັບສຽງ_ເຂົ້າ"
@@ -326,6 +359,51 @@ msgstr "ເປີດສຽງ"
 
 msgid "Volume"
 msgstr "ລະດັບສຽງ"
+
+msgid "Volume Levels"
+msgstr "ລະດັບສຽງ"
+
+msgid "No Sound Playing"
+msgstr "ບໍ່ມີສຽງກຳລັງຫຼິ້ນ"
+
+msgid "The level meter could not start"
+msgstr ""
+
+msgid "The speaker test could not start"
+msgstr ""
+
+msgid "Front Left"
+msgstr ""
+
+msgid "Front Left-of-center"
+msgstr ""
+
+msgid "Front Center"
+msgstr ""
+
+msgid "Mono"
+msgstr ""
+
+msgid "Front Right-of-center"
+msgstr ""
+
+msgid "Front Right"
+msgstr ""
+
+msgid "Side Left"
+msgstr ""
+
+msgid "Side Right"
+msgstr ""
+
+msgid "Rear Left"
+msgstr ""
+
+msgid "Rear Center"
+msgstr ""
+
+msgid "Rear Right"
+msgstr ""
 
 msgid "_Name"
 msgstr "_ຊື່"

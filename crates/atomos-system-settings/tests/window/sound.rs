@@ -130,8 +130,15 @@ fn devices() {
         .into_iter()
         .filter_map(|widget| widget.downcast::<gtk::Scale>().ok())
         .collect();
-    assert_eq!(scales.len(), 2);
+    // The output's volume and balance -- a stereo sink leans left and
+    // right, not back and forth -- and the input's volume.
+    assert_eq!(scales.len(), 3);
     assert!((scales[0].value() - 100.0).abs() < f64::EPSILON);
+    assert!(scales[1].value().abs() < f64::EPSILON, "balanced");
+    assert!(
+        shown.iter().any(|text| text == "No Sound Playing"),
+        "{shown:?}"
+    );
     drawn_and_named(&window, "sound");
     window.destroy();
 }
@@ -300,7 +307,7 @@ fn server_absent() {
 }
 
 /// A packet of `words`, each a 32-bit number, as a server writes one.
-fn packet(words: &[u32]) -> Vec<u8> {
+pub(super) fn packet(words: &[u32]) -> Vec<u8> {
     let mut values = Vec::new();
     for word in words {
         values.push(b'L');
@@ -315,7 +322,7 @@ fn packet(words: &[u32]) -> Vec<u8> {
 }
 
 /// A reply to `tag`, of `words`.
-fn answer_to(tag: u32, words: &[u32]) -> Vec<u8> {
+pub(super) fn answer_to(tag: u32, words: &[u32]) -> Vec<u8> {
     packet(&[[pulse::command::REPLY, tag].as_slice(), words].concat())
 }
 
@@ -599,6 +606,7 @@ fn shown_at(level: u8, muted: bool) -> View {
             key: "output",
             title: None,
             description: None,
+            header: Vec::new(),
             rows: vec![
                 Row::new(
                     "volume",
