@@ -11,6 +11,7 @@ pub mod animation;
 pub mod app_memory;
 pub mod camera;
 pub mod cursor;
+pub mod gestures;
 pub mod gpu;
 pub mod idle;
 pub mod latency;
@@ -49,6 +50,7 @@ fn asked(claim: Claim, machine: &Machine, settings: &Settings) -> Record {
         Claim::TouchpadLatency => {
             latency::run(crate::injection::Device::Touchpad, machine, settings)
         }
+        Claim::Gestures => gestures::run(machine, settings),
         Claim::Overview => animation::run(animation::Animation::Overview, machine, settings),
         Claim::WindowSwitcher => {
             animation::run(animation::Animation::WindowSwitcher, machine, settings)
@@ -86,6 +88,7 @@ mod tests {
             (Claim::CursorPlane, include_str!("cursor.rs")),
             (Claim::PointerLatency, include_str!("latency.rs")),
             (Claim::TouchpadLatency, include_str!("latency.rs")),
+            (Claim::Gestures, include_str!("gestures.rs")),
             (Claim::Overview, include_str!("animation.rs")),
             (Claim::WindowSwitcher, include_str!("animation.rs")),
             (Claim::Lid, include_str!("lid.rs")),
