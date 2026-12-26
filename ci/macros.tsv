@@ -53,6 +53,7 @@ crates/atomos-wayland/src/linux_dmabuf/mod.rs	1	generated: the dispatch delegati
 crates/atomos-wayland/src/output.rs	1	generated: the dispatch delegations of wayland-server's delegate_dispatch! for wl_output
 crates/atomos-wayland/src/presentation.rs	1	generated: the dispatch delegations of wayland-server's delegate_dispatch! for presentation-time's interfaces
 crates/atomos-wayland/src/primary_selection.rs	1	generated: the dispatch delegations of wayland-server's delegate_dispatch! for the primary selection's interfaces
+crates/atomos-wayland/src/seat/gestures.rs	1	generated: the dispatch delegations of wayland-server's delegate_dispatch! for pointer-gestures' interfaces
 crates/atomos-wayland/src/seat/mod.rs	1	generated: the dispatch delegations of wayland-server's delegate_dispatch! for the seat's interfaces
 crates/atomos-wayland/src/security_context.rs	1	generated: the dispatch delegations of wayland-server's delegate_dispatch! for security-context's interfaces
 crates/atomos-wayland/src/session_lock.rs	1	generated: the dispatch delegations of wayland-server's delegate_dispatch! for ext-session-lock's interfaces

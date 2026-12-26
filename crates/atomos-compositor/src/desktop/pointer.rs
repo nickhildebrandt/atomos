@@ -23,16 +23,18 @@
 //! (`meta-window-drag.c`). A window is resized from the edges its client
 //! asks for (`xdg_toplevel.resize`), the opposite edges standing still.
 //! While the overview shows, a press that reaches no shell surface is the
-//! overview's. While a drag goes on (`transfer`), the pointer is the drag's:
-//! it goes to the surface under the pointer, the buttons reach no client,
-//! and the last let go drops it; the session locked or away cancels it.
+//! overview's. A touchpad's gesture goes to the surface with the pointer's
+//! focus, and ends for it, cancelled, when the focus leaves it. While a
+//! drag goes on (`transfer`), the pointer is the drag's: it goes to the
+//! surface under the pointer, the buttons reach no client, and the last let
+//! go drops it; the session locked or away cancels it.
 
 use atomos_graphics::{Format, Renderer, Texture};
 use atomos_journal::Priority;
 use atomos_wayland::compositor::{Role, parent, role, surface_tree, with_state};
 use atomos_wayland::geometry::{Logical, Point, Rectangle, Size};
 use atomos_wayland::output::Scale;
-use atomos_wayland::seat::{AxisFrame, CursorImage};
+use atomos_wayland::seat::{AxisFrame, CursorImage, Gesture, GestureUpdate};
 use atomos_wayland::serial::Serial;
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
 use atomos_wayland_protocols::xdg_shell::server::xdg_toplevel;
@@ -824,6 +826,27 @@ impl Desktop {
         }
     }
 
+    /// A touchpad's gesture of the kind `gesture`, with `fingers`, began at
+    /// `time`: told to the surface with the pointer's focus, which none has
+    /// while a window is moved or resized or a drag goes on. Which gestures
+    /// are the desktop's own and reach no client is decided before
+    /// ([`crate::input::is_desktop_gesture`]).
+    pub fn gesture_begin(&self, time: u32, gesture: Gesture, fingers: u32) {
+        self.seat.gesture_begin(gesture, time, fingers);
+    }
+
+    /// A step of the gesture under way at `time`, told where its begin
+    /// was.
+    pub fn gesture_update(&self, time: u32, update: GestureUpdate) {
+        self.seat.gesture_update(time, update);
+    }
+
+    /// The gesture under way ended at `time`, `cancelled` or not, told
+    /// where its begin was.
+    pub fn gesture_end(&self, time: u32, cancelled: bool) {
+        self.seat.gesture_end(time, cancelled);
+    }
+
     /// The client of the window of `toplevel` asks for it to follow the
     /// pointer, for its press of `serial`: granted while that press is the
     /// last button's press its client was told of, and a button is still
@@ -1148,7 +1171,7 @@ impl Desktop {
 
     /// The surface `surface` went: where the pointer showed it, it shows
     /// the theme's cursor; where it had the pointer's focus or grab, it no
-    /// longer does.
+    /// longer does, and a gesture told to its client ends.
     pub(super) fn pointer_lost(&mut self, surface: &WlSurface) {
         if self.pointer.cursor_surface().as_ref() == Some(surface) {
             self.show(Shown::Theme);
@@ -1163,6 +1186,10 @@ impl Desktop {
             .is_some_and(|(focused, ..)| focused == surface)
         {
             self.pointer.focus = None;
+            // A gesture under way ends for its client, cancelled, at once,
+            // even where no surface is under the pointer for the next pick
+            // to give the focus to.
+            self.seat.gesture_focus_gone(0);
         }
         self.pointer.stale = true;
     }

@@ -4,10 +4,11 @@
 // the Smithay contributors, under the MIT licence, whose notice is in this
 // crate's ATTRIBUTION.md; rewritten for atomos as decision 0112 records.
 
-//! `wl_seat`, `wl_keyboard` and `wl_pointer`: the person at the screen as
-//! clients are told of them -- a seat with a keyboard and a pointer, the
-//! surface each one's focus is on, and every key, motion, button and
-//! scroll delivered to the client whose surface has that focus.
+//! `wl_seat`, `wl_keyboard`, `wl_pointer` and its gestures: the person at
+//! the screen as clients are told of them -- a seat with a keyboard and a
+//! pointer, the surface each one's focus is on, and every key, motion,
+//! button, scroll and touchpad gesture delivered to the client whose
+//! surface has that focus.
 //!
 //! This module is the protocol alone. Which surface has the focus, what a
 //! key means and which keys the compositor keeps for itself are the
@@ -31,6 +32,10 @@
 //!   every event is sent to.
 //! - **No touch.** The seat never had the capability, so `get_touch` is the
 //!   protocol's `missing_capability` error.
+//! - **A touchpad's gestures are the pointer's**
+//!   ([`PointerGesturesState`]): a swipe, a pinch or a hold goes to the
+//!   client the pointer's focus is on, and ends for it, cancelled, when the
+//!   focus leaves, before it is told the pointer left.
 //! - **The selections and a drag are the seat's**
 //!   ([`crate::selection`], [`crate::data_device`]): the clipboard and the
 //!   primary selection are offered by the same move of the keyboard's
@@ -39,6 +44,7 @@
 //!   surface under the pointer the compositor names
 //!   ([`SeatState::drag_to`]).
 
+mod gestures;
 mod keyboard;
 mod pointer;
 mod touch;
@@ -60,6 +66,10 @@ use crate::quota;
 use crate::selection::Selections;
 use crate::serial::{Serial, SerialCounter};
 
+pub use gestures::{
+    Gesture, GestureData, GestureUpdate, POINTER_GESTURES_VERSION, PointerGesturesData,
+    PointerGesturesState,
+};
 pub use keyboard::{KeyboardData, KeymapFile, Modifiers, Repeat};
 pub use pointer::{AxisFrame, AxisValue, CursorImage, PointerData};
 
@@ -108,6 +118,8 @@ pub(crate) struct Inner {
     repeat: Repeat,
     keyboard: KeyboardFocus,
     pointer: PointerFocus,
+    /// The swipe, pinch and hold objects, and the gesture under way.
+    gestures: gestures::Gestures,
     /// The clipboard, the primary selection and a drag.
     pub(crate) selections: Selections,
 }
@@ -164,6 +176,7 @@ impl SeatState {
             repeat,
             keyboard: KeyboardFocus::default(),
             pointer: PointerFocus::default(),
+            gestures: gestures::Gestures::default(),
             selections: Selections::default(),
         }));
         let _global = display.create_global::<D, WlSeat, SeatData>(
@@ -259,11 +272,12 @@ fn of_client<'a, R: Resource>(
 }
 
 /// Whether `client` holds as many of the seat's objects as it may: seats,
-/// keyboards and pointers together.
+/// keyboards, pointers and their gesture objects together.
 fn is_full(inner: &Inner, client: &ClientId) -> bool {
     of_client(&inner.seats, client).count()
         + of_client(&inner.keyboards, client).count()
         + of_client(&inner.pointers, client).count()
+        + inner.gestures.of_client(client)
         >= quota::SEAT_OBJECTS
 }
 

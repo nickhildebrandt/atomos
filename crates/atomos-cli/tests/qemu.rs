@@ -114,6 +114,10 @@ mod warmed;
 // A machine something shows on the screen of, tested with a screen (M0.190).
 #[path = "qemu/screen.rs"]
 mod screen;
+// Kiosks touched: a touchpad's gestures heard by a GTK program and a page
+// pinched (roadmap M22.425).
+#[path = "qemu/touched.rs"]
+mod touched;
 // Every topology of the protection matrix booted, by construction (Q-494).
 #[path = "qemu/protection.rs"]
 mod protection;

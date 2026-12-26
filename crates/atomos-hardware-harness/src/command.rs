@@ -65,6 +65,9 @@ pub enum Claim {
     PointerLatency,
     /// A touchpad's motion reaches the screen within its budget.
     TouchpadLatency,
+    /// A touchpad's gestures -- scrolling, a pinch, a hold, swipes of three
+    /// and four fingers -- played through libinput.
+    Gestures,
     /// The overview opens at the display rate.
     Overview,
     /// The window switcher's popup fades out at the display rate.
@@ -87,7 +90,7 @@ pub enum Claim {
 
 impl Claim {
     /// Every claim, in the order `list` says them.
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 16] = [
         Self::Suspend,
         Self::Power,
         Self::Thermal,
@@ -95,6 +98,7 @@ impl Claim {
         Self::Renderer,
         Self::PointerLatency,
         Self::TouchpadLatency,
+        Self::Gestures,
         Self::Overview,
         Self::WindowSwitcher,
         Self::Lid,
@@ -116,6 +120,7 @@ impl Claim {
             Self::Renderer => "renderer",
             Self::PointerLatency => "pointer-latency",
             Self::TouchpadLatency => "touchpad-latency",
+            Self::Gestures => "gestures",
             Self::Overview => "overview",
             Self::WindowSwitcher => "window-switcher",
             Self::Lid => "lid",
@@ -142,6 +147,7 @@ impl Claim {
             Self::Gpu => &["render-engine-grown", "render-cycles-grown"],
             Self::Renderer => &["shader-cache-lines"],
             Self::PointerLatency | Self::TouchpadLatency => &["latency-p95"],
+            Self::Gestures => &["gestures-played"],
             Self::Overview | Self::WindowSwitcher => &["dropped"],
             Self::Lid => &["resume"],
             Self::Camera => &["capture-nodes"],

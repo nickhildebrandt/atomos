@@ -12,10 +12,12 @@
 //! fingers on it, and is quiet while keys are typed; a mouse scrolls the
 //! traditional way. A keyboard is lit as the locks are. Its events become
 //! [`super::Event`]s: a key or a button only where it changes the seat --
-//! the first of two keyboards to press a key, the last to let it go -- and
+//! the first of two keyboards to press a key, the last to let it go --,
 //! scrolling as Mutter tells it to clients, ten pixels and 120 parts to a
-//! wheel's click. A device found the first time is said, and one logind
-//! does not open is said with logind's reason.
+//! wheel's click, and a touchpad's swipe, pinch and hold as libinput
+//! recognises them, with the accelerated motion of their centre that
+//! Mutter tells clients. A device found the first time is said, and one
+//! logind does not open is said with logind's reason.
 //!
 //! The session reads the context ([`super::Devices`]): when its descriptor
 //! is readable, and after each call that queues events of libinput's own.
@@ -34,11 +36,15 @@ use std::path::Path;
 use std::rc::Rc;
 
 use atomos_journal::Priority;
-use atomos_wayland::seat::{AxisFrame, AxisValue};
+use atomos_wayland::seat::{AxisFrame, AxisValue, Gesture, GestureUpdate};
 use atomos_wayland_protocols::wayland::server::wl_pointer::AxisSource;
+use input::event::gesture::{
+    GestureEndEvent as _, GestureEventCoordinates as _, GestureEventTrait as _, GestureHoldEvent,
+    GesturePinchEvent, GesturePinchEventTrait as _, GestureSwipeEvent,
+};
 use input::event::keyboard::{KeyState, KeyboardEventTrait};
 use input::event::pointer::{Axis, ButtonState, PointerEvent, PointerScrollEvent};
-use input::event::{DeviceEvent, EventTrait, KeyboardEvent};
+use input::event::{DeviceEvent, EventTrait, GestureEvent, KeyboardEvent};
 use input::{ClickMethod, DeviceCapability, Led, Libinput, LibinputInterface, ScrollMethod};
 
 use super::keyboard::Leds;
@@ -126,6 +132,50 @@ pub fn glide(value: Option<f64>, natural: bool) -> AxisValue {
             inverted: natural,
         },
     }
+}
+
+/// A gesture's begin at `time_us`: of the kind `gesture`, with `fingers` as
+/// libinput counts them, as nought where the count is below nought, which
+/// libinput's never is.
+#[must_use]
+pub fn begun(time_us: i64, gesture: Gesture, fingers: i32) -> Event {
+    Event::GestureBegin {
+        time_us,
+        gesture,
+        fingers: u32::try_from(fingers).unwrap_or_default(),
+    }
+}
+
+/// A swipe's step at `time_us`: its centre moved by `dx`, `dy`, the
+/// accelerated motion Mutter tells clients.
+#[must_use]
+pub const fn swiped(time_us: i64, dx: f64, dy: f64) -> Event {
+    Event::GestureUpdate {
+        time_us,
+        update: GestureUpdate::Swipe { dx, dy },
+    }
+}
+
+/// A pinch's step at `time_us`: its centre moved by `delta`, the fingers'
+/// spread `scale` times the one at its begin, turned by `rotation` degrees
+/// clockwise since the last step.
+#[must_use]
+pub const fn pinched(time_us: i64, delta: (f64, f64), scale: f64, rotation: f64) -> Event {
+    Event::GestureUpdate {
+        time_us,
+        update: GestureUpdate::Pinch {
+            dx: delta.0,
+            dy: delta.1,
+            scale,
+            rotation,
+        },
+    }
+}
+
+/// A gesture's end at `time_us`, `cancelled` where libinput says so.
+#[must_use]
+pub const fn ended(time_us: i64, cancelled: bool) -> Event {
+    Event::GestureEnd { time_us, cancelled }
 }
 
 /// The line said of the device at `path`, which logind did not open for
@@ -273,6 +323,7 @@ impl Devices for Context {
                 input::Event::Pointer(pointer) => {
                     events.extend(pointer_event(&pointer, width, height));
                 }
+                input::Event::Gesture(gesture) => events.extend(gesture_event(&gesture)),
                 _ => {}
             }
         }
@@ -356,6 +407,32 @@ fn pointer_event(event: &PointerEvent, width: u32, height: u32) -> Option<Event>
         }
         _ => None,
     }
+}
+
+/// A touchpad's gesture as the desktop takes it, where it is one: read off
+/// libinput's event alone, every value made into the desktop's event by
+/// the pure functions above.
+fn gesture_event(event: &GestureEvent) -> Option<Event> {
+    let time_us = microseconds(event.time_usec());
+    let fingers = event.finger_count();
+    Some(match event {
+        GestureEvent::Swipe(GestureSwipeEvent::Begin(_)) => begun(time_us, Gesture::Swipe, fingers),
+        GestureEvent::Swipe(GestureSwipeEvent::Update(step)) => {
+            swiped(time_us, step.dx(), step.dy())
+        }
+        GestureEvent::Swipe(GestureSwipeEvent::End(end)) => ended(time_us, end.cancelled()),
+        GestureEvent::Pinch(GesturePinchEvent::Begin(_)) => begun(time_us, Gesture::Pinch, fingers),
+        GestureEvent::Pinch(GesturePinchEvent::Update(step)) => pinched(
+            time_us,
+            (step.dx(), step.dy()),
+            step.scale(),
+            step.angle_delta(),
+        ),
+        GestureEvent::Pinch(GesturePinchEvent::End(end)) => ended(time_us, end.cancelled()),
+        GestureEvent::Hold(GestureHoldEvent::Begin(_)) => begun(time_us, Gesture::Hold, fingers),
+        GestureEvent::Hold(GestureHoldEvent::End(end)) => ended(time_us, end.cancelled()),
+        _ => return None,
+    })
 }
 
 /// A frame of scrolling of fingers or a continuous source.
@@ -481,6 +558,54 @@ mod tests {
         assert_eq!(half.value120, -60);
         assert!(half.inverted);
         assert_eq!(wheel(None, true), super::AxisValue::default());
+    }
+
+    /// Verifies: M22.425. Technique: partition. Oracle: libinput's gesture
+    /// events (`libinput_event_gesture_get_*`).
+    #[test]
+    fn a_gesture_s_begin_steps_and_end_are_the_desktop_s_events() {
+        use atomos_wayland::seat::{Gesture, GestureUpdate};
+
+        use super::{Event, begun, ended, pinched, swiped};
+        assert_eq!(
+            begun(7, Gesture::Pinch, 2),
+            Event::GestureBegin {
+                time_us: 7,
+                gesture: Gesture::Pinch,
+                fingers: 2,
+            }
+        );
+        // A count libinput never gives below nought is none.
+        assert!(matches!(
+            begun(7, Gesture::Hold, -1),
+            Event::GestureBegin { fingers: 0, .. }
+        ));
+        assert_eq!(
+            swiped(8, 1.5, -2.0),
+            Event::GestureUpdate {
+                time_us: 8,
+                update: GestureUpdate::Swipe { dx: 1.5, dy: -2.0 },
+            }
+        );
+        assert_eq!(
+            pinched(9, (0.5, 0.25), 1.25, -3.0),
+            Event::GestureUpdate {
+                time_us: 9,
+                update: GestureUpdate::Pinch {
+                    dx: 0.5,
+                    dy: 0.25,
+                    scale: 1.25,
+                    rotation: -3.0,
+                },
+            }
+        );
+        assert_eq!(
+            ended(10, true),
+            Event::GestureEnd {
+                time_us: 10,
+                cancelled: true,
+            }
+        );
     }
 
     #[test]
