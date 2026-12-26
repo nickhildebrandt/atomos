@@ -115,7 +115,7 @@ fn failed_across(said: &str) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
-    use std::time::Duration;
+    use std::time::{Duration, Instant};
 
     use anyhow::{Error, bail};
 
@@ -164,6 +164,14 @@ mod tests {
             assert!(!answered("TESTD network tracked 3 131072"));
             Ok("TESTD network done".to_owned())
         }
+
+        fn now(&self) -> Instant {
+            Instant::now()
+        }
+
+        /// Asking the prober's state leaves the machine no while, so a
+        /// scripted line has none to let pass.
+        fn pause(&mut self, _: Duration) {}
     }
 
     #[test]
