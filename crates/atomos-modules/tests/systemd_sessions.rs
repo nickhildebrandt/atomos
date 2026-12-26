@@ -359,20 +359,26 @@ fn a_compositor_s_confinement_says_how_mesa_draws_in_it() {
 /// Requirement: REQ-LOGIN-169 -- a login session on a console is opened
 /// only by the units the image's audit lets hold one (D-20261226-1715).
 /// Technique: equivalence partitioning of a session's unit by its name --
-/// each of the set's, the kiosk's and the desktop's as their modules name
-/// them, and one of another name. Oracle:
+/// each of the set's, the kiosk's, the desktop's and the login screen's
+/// compositor's as their modules name them, and one of another name.
+/// Oracle:
 /// `atomos_config::expectations::CONSOLE_SESSIONS`.
 #[test]
 fn a_session_is_written_only_for_the_units_the_audit_lets_hold_a_console() {
     let kiosk = format!("{}.service", atomos_config::schema::kiosk::UNIT);
     let desktop = format!("{}.service", atomos_modules::desktop::SESSION);
+    let greeter = format!("{}.service", atomos_modules::desktop::GREETER_SESSION);
     assert_eq!(
-        atomos_config::expectations::CONSOLE_SESSIONS,
-        [kiosk.as_str(), desktop.as_str()]
+        atomos_config::expectations::CONSOLE_SESSIONS
+            .iter()
+            .map(|session| session.unit)
+            .collect::<Vec<_>>(),
+        [kiosk.as_str(), desktop.as_str(), greeter.as_str()]
     );
     for name in [
         atomos_config::schema::kiosk::UNIT,
         atomos_modules::desktop::SESSION,
+        atomos_modules::desktop::GREETER_SESSION,
     ] {
         let unit = unit_of(&Service::declared(ProgramManifest {
             name: name.to_owned(),

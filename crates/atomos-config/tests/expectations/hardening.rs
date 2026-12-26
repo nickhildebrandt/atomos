@@ -1433,12 +1433,16 @@ fn the_declared_consoles_name_their_units_and_what_each_carries() {
     use atomos_config::expectations::{
         CONSOLE_HOLDER_RUNS, CONSOLE_SESSIONS, CONSOLES, SERIAL_PASSWORD_AGENT,
     };
+    // The sessions on a console are the kiosk's, the desktop's and the
+    // login screen's compositor's alone, each of its kind.
+    use atomos_config::expectations::{SessionKind, console_session};
+
     let agent = format!("{SERIAL_PASSWORD_AGENT}.service");
     // A session's holder is named after its session, as the unit builder
     // names it, and runs the init's holding of the console.
     let holders: Vec<String> = CONSOLE_SESSIONS
         .iter()
-        .map(|session| session.replace(".service", "-console.service"))
+        .map(|session| session.unit.replace(".service", "-console.service"))
         .collect();
     let of_a_module: Vec<&str> = CONSOLES
         .iter()
@@ -1484,10 +1488,14 @@ fn the_declared_consoles_name_their_units_and_what_each_carries() {
             "systemd-ask-password-console.service",
         ])
     );
-    // The sessions on a console are the kiosk's and the desktop's alone.
-    assert!(
-        atomos_config::expectations::CONSOLE_SESSIONS
-            .contains(&format!("{}.service", atomos_config::schema::kiosk::UNIT).as_str())
+    let kind = |unit: &str| console_session(unit).map(|session| session.kind);
+    assert_eq!(
+        kind(&format!("{}.service", atomos_config::schema::kiosk::UNIT)),
+        Some(SessionKind::Kiosk)
     );
-    assert_eq!(atomos_config::expectations::CONSOLE_SESSIONS.len(), 2);
+    assert_eq!(
+        kind(atomos_config::expectations::GREETER_SESSION_UNIT),
+        Some(SessionKind::Greeter)
+    );
+    assert_eq!(atomos_config::expectations::CONSOLE_SESSIONS.len(), 3);
 }
