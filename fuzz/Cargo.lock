@@ -1343,6 +1343,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-cyclonedx-form",
  "atomos-error",
+ "atomos-kernel-modules",
  "hex",
  "serde",
  "thiserror",
@@ -1469,6 +1470,7 @@ name = "atomos-init"
 version = "0.1.0"
 dependencies = [
  "atomos-error",
+ "atomos-hardware",
  "atomos-image-names",
  "atomos-journal",
  "atomos-kernel-modules",
