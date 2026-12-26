@@ -113,11 +113,18 @@ fn keyboard_writes_its_goldens() {
 #[test]
 fn sleep_writes_its_goldens() {
     built("sleep: never\n").golden("sleep", "sleep/never");
-    // Allowed, the default, said or not: nothing of atomos's about it.
+    // Allowed, the default, said or not: nothing of atomos's about sleep --
+    // the module lays the power service alone, as on every machine
+    // (tests/power.rs).
     for source in ["", "sleep: allowed\n"] {
         let built = built(source);
-        assert!(!built.writers().contains(&"sleep"), "{source}");
-        assert!(built.written_by("sleep").is_empty(), "{source}");
+        for file in [
+            atomos_config::expectations::SLEEP_LOGIND,
+            atomos_config::expectations::SLEEP_CONFIGURATION,
+        ] {
+            let path = file.trim_start_matches('/');
+            assert!(built.writers_of(path).is_empty(), "{source}: {file}");
+        }
     }
 }
 
