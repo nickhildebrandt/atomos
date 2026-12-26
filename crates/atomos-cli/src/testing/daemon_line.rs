@@ -225,6 +225,22 @@ impl Line {
     }
 }
 
+/// A line let go is closed, at whatever point its thread has come: an end
+/// handed over -- taken or still in the channel -- is shut down, which ends
+/// the thread's read of it; a thread that hands over after the line was let
+/// go finds nobody to hand to, and closes its end itself. Never a
+/// connection left open and read for ever beside a machine nobody holds.
+impl Drop for Line {
+    fn drop(&mut self) {
+        if self.end.is_none() {
+            self.end = self.handed.try_recv().ok();
+        }
+        if let Some(Ok(stream)) = &self.end {
+            let _ = stream.shutdown(std::net::Shutdown::Both);
+        }
+    }
+}
+
 #[cfg(test)]
 pub(super) mod tests {
     use std::path::{Path, PathBuf};
@@ -582,19 +598,61 @@ pub(super) mod tests {
         read.recv_timeout(Timeout::Answer.duration()).ok().flatten()
     }
 
+    /// The connection the line's thread makes on `listener`, accepted within
+    /// a bound: none where nothing connected.
+    fn accepted(
+        listener: std::os::unix::net::UnixListener,
+    ) -> Option<std::os::unix::net::UnixStream> {
+        let (done, accepted) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = done.send(listener.accept().map(|(stream, _)| stream).ok());
+        });
+        accepted
+            .recv_timeout(Timeout::Answer.duration())
+            .ok()
+            .flatten()
+    }
+
     /// Verifies: REQ-TEST-3. Technique: scenario. Oracle: observation (the port's end closed unread, never read for ever).
     #[test]
     fn a_line_let_go_before_it_was_connected_is_closed_once_it_is() {
-        // State transition: the machine dropped before QEMU listened, its
-        // line's thread connecting after. Oracle: the thread hands its end
-        // to no one and closes it, rather than reading it for ever.
+        // State transition: the machine let go while its line's thread may
+        // not have connected yet -- the socket listening, as QEMU's does
+        // before the line is made, and nothing accepted. Whichever comes
+        // first, the thread's hand-over or the let-go, the port's end is
+        // closed unread, rather than read for ever. The orders are not the
+        // test's to choose: each is the line's to hold, and both are held.
+        for _ in 0..64 {
+            let temporary = tempfile::tempdir().expect("a directory of the test's own");
+            let at = temporary.path();
+            let socket = at.join("gw.asked.sock");
+            let listener = std::os::unix::net::UnixListener::bind(&socket).expect("the line");
+            drop(Line::connected(at, socket, at.join("testd.log")).expect("connecting"));
+            let stream = accepted(listener).expect("connected, the socket listening");
+            assert_eq!(read_to_its_end(stream), Some(Vec::new()), "closed unread");
+        }
+    }
+
+    /// Verifies: REQ-TEST-3. Technique: scenario. Oracle: observation (the port's end closed once the line is let go).
+    #[test]
+    fn a_line_let_go_after_its_end_was_handed_over_is_closed() {
+        // State transition: connected, its end handed over and used, then
+        // the machine let go. Oracle: the port's end reads to its end --
+        // what was said, then nothing more -- not held open by the
+        // thread's read.
         let temporary = tempfile::tempdir().expect("a directory of the test's own");
         let at = temporary.path();
         let socket = at.join("gw.asked.sock");
-        drop(Line::connected(at, socket.clone(), at.join("testd.log")).expect("connecting"));
         let listener = std::os::unix::net::UnixListener::bind(&socket).expect("the line");
-        let (stream, _) = listener.accept().expect("connected once it listens");
-        assert_eq!(read_to_its_end(stream), Some(Vec::new()), "closed unread");
+        let mut line = Line::connected(at, socket, at.join("testd.log")).expect("connecting");
+        let stream = accepted(listener).expect("connected");
+        line.tell("gw", "ask").expect("said while it is open");
+        drop(line);
+        assert_eq!(
+            read_to_its_end(stream),
+            Some(b"ask\n".to_vec()),
+            "what was said, and closed"
+        );
     }
 
     /// Verifies: REQ-TEST-3. Technique: partition. Oracle: observation (the system's word for a closed port, with what was said and to whom).
