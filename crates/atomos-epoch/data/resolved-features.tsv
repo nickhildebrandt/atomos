@@ -202,6 +202,8 @@ workspace	atomos-publicsuffix 0.1.0	-
 workspace	atomos-pulseaudio 0.1.0	-
 workspace	atomos-qemu 0.1.0	-
 workspace	atomos-qr 0.1.0	-
+workspace	atomos-radius 0.1.0	-
+workspace	atomos-radiusd 0.1.0	-
 workspace	atomos-reactor 0.1.0	-
 workspace	atomos-realtime 0.1.0	-
 workspace	atomos-recipe 0.1.0	-
@@ -786,6 +788,8 @@ workspace-tests	atomos-publicsuffix 0.1.0	-
 workspace-tests	atomos-pulseaudio 0.1.0	-
 workspace-tests	atomos-qemu 0.1.0	-
 workspace-tests	atomos-qr 0.1.0	-
+workspace-tests	atomos-radius 0.1.0	-
+workspace-tests	atomos-radiusd 0.1.0	-
 workspace-tests	atomos-reactor 0.1.0	-
 workspace-tests	atomos-realtime 0.1.0	-
 workspace-tests	atomos-recipe 0.1.0	-
