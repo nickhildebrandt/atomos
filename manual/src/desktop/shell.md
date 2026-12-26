@@ -269,6 +269,21 @@ driver crash while it is asked, your session does not start, and the
 screen shows the text consoles, never a picture that does not answer. The
 journal of `atomos-drawing.service` says what it found, and why.
 
+Where the screen stutters and you want to know why, the compositor says
+what each frame cost. As root,
+
+```text
+systemctl kill --kill-whom=main --signal=SIGRTMIN+22 atomos-desktop.service
+```
+
+switches its debug detail on: each frame's record, and each app whose
+connection ended, in the journal of `atomos-desktop.service` at debug
+priority -- never a window's title or what a window shows.
+`--signal=SIGRTMIN+23` switches it off again. Off, as every session
+starts, the compositor works out none of it. While the screen is locked
+or the login screen shows, no frame is recorded: the times between its
+frames would tell the rhythm of a password.
+
 The shell draws with the fonts the image brings and reads nothing of
 your home but your settings: no font cache of yours. Fonts you install in
 your home are not used by the shell; your apps use them. The image
