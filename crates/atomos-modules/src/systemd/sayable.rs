@@ -6,8 +6,8 @@
 
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_program_manifest::{
-    AddressFamily, Device, Exception, Kind, MESA_ENVIRONMENT, Mounting, Network, Pids, Restart, Root,
-    SESSION_UNSET, Screen, Slice, Succeeding, SystemCalls, User,
+    AddressFamily, Device, Exception, Kind, MESA_ENVIRONMENT, Mounting, Network, Pids, Restart,
+    Root, SESSION_UNSET, Screen, Slice, Succeeding, SystemCalls, User,
 };
 
 use super::{Service, families, literal, unloadable};

@@ -297,7 +297,7 @@ fn root_with_a_socket_its_case_does_not_argue_or_running_on_in_a_namespace_is_re
         ),
         // The power service hears the kernel, and reaches no network.
         (
-            Service {
+            ProgramManifest {
                 netlink: true,
                 ..root(Root::Power, Kind::Notify, Network::Internet)
             },
@@ -320,7 +320,7 @@ fn root_with_a_socket_its_case_does_not_argue_or_running_on_in_a_namespace_is_re
         root(Root::PasswordAgent, Kind::Notify, Network::None),
         root(Root::PasswordAgent, Kind::Notify, Network::Unix),
         // Its own namespace, and running on: its program ends at SIGTERM.
-        Service {
+        ProgramManifest {
             netlink: true,
             ..root(Root::Power, Kind::Notify, Network::Unix)
         },
@@ -428,12 +428,14 @@ fn a_service_account_that_reads_its_callers_sees_the_machine_s_processes_and_say
 /// namespace aside), systemd.service(5)'s `WatchdogSignal=`.
 #[test]
 fn a_watched_service_first_of_its_own_namespace_is_killed_by_its_watchdog_with_sigkill() {
-    let watched = |user: User, pids: Pids| Service {
-        user,
-        pids,
-        kind: Kind::Notify,
-        watchdog: Some("1min".to_owned()),
-        ..plain()
+    let watched = |user: User, pids: Pids| {
+        Service::declared(ProgramManifest {
+            user,
+            pids,
+            kind: Kind::Notify,
+            watchdog: Some("1min".to_owned()),
+            ..plain()
+        })
     };
     let cases: [(Service, &[&str]); 4] = [
         (
