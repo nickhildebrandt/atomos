@@ -1939,7 +1939,14 @@ reader each block of a section would have written for itself, and the ID
 it is of a leaf on nothing of this project, `atomos-app-id`, taken out of
 `atomos-peer` so that a reader of a profile links no kernel interface for
 one validated string (the coordinator, 2026-12-26, granting the change of
-`atomos-peer`).
+`atomos-peer`);
+and [decision 0390](docs/decisions/0390-radius-eap-tls-alone-over-radius-tls-1-3-with-radius-1-1.md),
+which made RADIUS's packets one pure leaf, `atomos-radius`, read and
+written once and fuzzed, and atomos's RADIUS server a program of its own,
+`atomos-radiusd` -- to run unprivileged and with no capability, by a unit
+still owed (roadmap M18.16, part 2), reading what every authenticator of a
+site sends it -- so that no process that holds a key of the CA's or a
+machine's reads a RADIUS packet.
 That is the bar: a crate is added because a responsibility is genuinely new, not
 because something was convenient to put somewhere. `atomos-dyndns` is the
 example — it could have gone into `atomos-keyring`, and did not, so that the keyring
@@ -2186,7 +2193,7 @@ can test.
 | `atomos-syscall-process` | A process's own system calls, beneath atomos-syscall, which each caller names here: the error number, the signals it notes and sends, the process groups and children it ends and waits for, the orphans it reaps, the parent whose end it hears, its limits, its mask and its terminal, the namespaces it leaves, a network card's index and flags, what the kernel says under `/proc` of a process group's processes and their threads, `openat2(2)`, a file opened beneath a directory through no symbolic link, and the control groups its processes are measured in, the one reader of their `cpu.stat` and `memory.peak`; secret memory, `memfd_secret(2)`'s, in guarded regions cut into parts -- the one place a secret's memory is made -- and the page size; and the one way a file's content is replaced and a name moved, with the temporary directory; moved there so that the CI's driver builds while atomos-syscall does not, and replaces as every program does (§3, decision 0200) |
 | `atomos-graphics` | The one place atomos talks to Mesa: EGL displays and contexts, GLES textures, clients' DMA-BUFs imported as textures, frames and their pixels read back, and GBM surfaces for scanout, behind a safe interface |
 | `atomos-event-loop` | atomos's event loop -- the compositor's, atomos-wayland's, atomos-notifications', atomos-reflect's, the reactor's and, through atomos-serving, the socket services': descriptors waited for until readable or writable, timers, signals and wakeups from other threads waited for on epoll, each source's events handed to its callback in the order they came, and a run to its end that a stop ends (adopted from calloop) |
-| `atomos-serving` | The serving loop of atomos's socket services (decision 0136 point 2, on atomos-event-loop): a listening socket's connections accepted, its failures to accept waited out by the one doubling backoff and said at each doubling, the connections held at once capped in all and per user by typed caps, each counted for the user the kernel names, a service's own stop signals and its readiness told to the service manager |
+| `atomos-serving` | The serving loop of atomos's socket services (decision 0136 point 2, on atomos-event-loop): a listening socket's connections accepted, its failures to accept waited out by the one doubling backoff and said at each doubling, the connections held at once capped in all and per user or per address by typed caps, each counted for the user the kernel names or the address it came from, a service's own stop signals and its readiness told to the service manager |
 | `atomos-wayland` | The Wayland protocol as the atomos compositor serves it: Smithay's protocol frontend, adopted and trimmed |
 | `atomos-wayland-scanner` | Rust code generated from the XML of Wayland protocols, read strictly and laid out as one file an interface and side: wayland-scanner adopted, run by cargo xtask, never at build time |
 | `atomos-wayland-protocols` | The Wayland protocols the atomos Desktop speaks: each interface's table, and its server and client side behind the feature of the side's name, generated from their pinned XML and checked in; the wire's string and the desktop's roles written beside them |
@@ -2267,6 +2274,8 @@ can test.
 | `atomos-program-manifest` | One manifest per program (decision 0323): identity -- one of atomos's own programs by its entry in their one table --, start and end, paths, devices, network and its address families, capabilities, system calls and the helpers that confine themselves, resources and credentials, the baseline, the facts a unit and its claims share, and the compiler that writes from it at build the unit's walls -- a leaf but for that table and the one vocabulary of an address's prefix (decision 0364), nothing of it on the machine |
 | `atomos-recovery` | The one engine for every recovery code of atomos: its kinds as types, the one format -- 24 words of a list of 2,048 and three Reed-Solomon check words over GF(2048) bound to a header -- the one reader, the derivation of a code's keys, the ceremony that makes one, and the words of every passphrase atomos proposes |
 | `atomos-intake` | The intake rule of the one upstream watch (roadmap M24.9): an upstream's version read and ordered, its cadence class, whether a release is taken now, held until a day, passed over or put to a person, and the dated work item it makes -- one pure function, for the CI's driver and the product alike |
+| `atomos-radius` | RADIUS as atomos speaks it inside TLS, read and written once (decision 0390): RADIUS/1.1's packets (RFC 9765) with RFC 2865's attributes, EAP carried in them (RFC 3579), Status-Server (RFC 5997) and Protocol-Error (RFC 7930), and a stream's packets told apart by their Length (RFC 6614), with no input or output of its own |
+| `atomos-radiusd` | The atomos RADIUS server (decision 0390): RADIUS/TLS on the stream sockets systemd hands it, TLS 1.3 alone with RADIUS/1.1 agreed, each authenticator admitted by the certificate the project's authority for authenticators issued it, every connection bounded, and each request answered or handed to the authentication it is built with |
 | `atomos-user-database` | systemd's user database, asked over Varlink through its multiplexer: a user's and a group's JSON record read and held to systemd's rules, by number, by name or all of them, each answer bounded -- the one way atomos's programs find an account |
 | `atomos-statistics` | The statistics every measurement atomos judges is said in: a sample of finite values, one definition of a quantile (Hyndman and Fan's eighth), the robust spread, the shift between two versions with its exact distribution-free interval, and a quantile's confidence sequence, valid at whatever sample a run stops; a leaf |
 | `atomos-system-clock` | The machine's clocks as the atomos Desktop watches them, on GLib without GTK: the wall clock's ticks and instants, the time since boot and its deadlines, and the zone, each a kernel timer or a file monitor rather than a poll, and a fixed clock a test moves (decision 0331) |
@@ -2345,8 +2354,8 @@ inherited from the workspace, each by the crate it is:
   `atomos-device-plugin`, `atomos-kubernetes`, `atomos-exchange-rates`,
   `atomos-installer`, `atomos-lease-names`, `atomos-lease-names-definition`,
   `atomos-setup`, `atomos-test-setup`, `atomos-unbound-reload`,
-  `atomos-instance-channel` and `atomos-instance-listener` depend on
-  nothing from the build side.
+  `atomos-instance-channel`, `atomos-instance-listener` and
+  `atomos-radiusd` depend on nothing from the build side.
   They run on the target
   system and must stay small and independently auditable.
 - `atomos-init-interface` depends on nothing of this project: what PID 1
@@ -3306,6 +3315,23 @@ inherited from the workspace, each by the crate it is:
   configuration's probe of a resolver ask through -- a crate above the
   codec, so that the codec opens no socket and keeps no clock (decision
   0271, amended 2026-12-27).
+- `atomos-radius` depends on nothing of this project. It reads and writes
+  RADIUS's packets and finds where each ends in a stream, and does nothing
+  else -- no socket, no TLS, and no MD5: RADIUS/1.1 has none, and no
+  packet of RADIUS's older versions is read (decision 0390) -- so that the
+  server, and every program of atomos's that comes to speak RADIUS, reads
+  with one reader.
+- `atomos-radiusd` depends on `atomos-cryptography`, whose RADIUS/TLS
+  server makes every connection -- TLS 1.3, `radius/1.1` agreed and the
+  authenticator admitted in the handshake -- on `atomos-radius`, which
+  reads and writes the packets, on `atomos-secret`, the one reader of the
+  credentials its certificate and key come as, on `atomos-syscall`, whose
+  descriptors systemd handed it it takes, and `atomos-syscall-process`, the
+  error number they fail with, on `atomos-error`, which says an error
+  whole, on `atomos-journal` and on `atomos-version`, whose line it says
+  to `--version` (decision 0390). It is to run on the target, unprivileged
+  and with no capability, by a unit roadmap M18.16's second part owes;
+  until that unit is laid it is in no image. Nothing depends on it.
 - `atomos-cbor` depends on nothing of this project. It reads and writes
   CBOR and does nothing else -- no input or output, no cryptography: a
   signature over what it writes is its caller's (decision 0322) -- so
