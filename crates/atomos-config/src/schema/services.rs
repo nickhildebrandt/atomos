@@ -33,12 +33,13 @@
 //! carries, and nothing here can loosen it (§12, §5b). Its own configuration
 //! file comes through `files`, as every file the operator ships does.
 
+use atomos_brake::kept::NAME;
 use atomos_yaml::Spanned;
 use serde::Deserialize;
 
 use super::firewall::Port;
 use super::removed::{Removed, ServicePorts};
-use super::units::{NAME, Program, named};
+use super::units::{Program, named};
 use super::{at, once, validate_absolute_path};
 use crate::error::Error;
 use crate::protocols::Spoken;

@@ -1291,8 +1291,8 @@ of its facts:
 [`local-state`](../warnings/local-state.md),
 [`database-migrates-at-start`](../warnings/database-migrates-at-start.md),
 [`database-password`](../warnings/database-password.md),
-[`not-backed-up`](../warnings/not-backed-up.md) -- and, while nothing runs
-them, [`unbuilt-workloads`](../warnings/unbuilt-workloads.md). An entry's
+[`not-backed-up`](../warnings/not-backed-up.md) -- and, while what runs
+them is not all built, [`unbuilt-workloads`](../warnings/unbuilt-workloads.md). An entry's
 size, the study's `size`, is not read yet: the word is the project cache's
 already, of another kind, which the one-kind rule refuses until the
 language decides it ([S-WORD-4](rules.md#words)).

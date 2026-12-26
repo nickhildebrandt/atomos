@@ -1826,6 +1826,7 @@ mod tests {
             administrators: Vec::new(),
             recovery: None,
             brake: atomos_brake::limits::Limits::default(),
+            entries: atomos_brake::kept::Kept::default(),
         });
         let proof = proven(&config, Some(&Proving))
             .expect("proven")

@@ -1,0 +1,8 @@
+# Written by atomos: updates: the entries that keep the workloads' data.
+# Changes here are replaced on the next build; change the configuration instead.
+database_cluster shop-db
+database shop-db/shop
+key_value_store shop-jobs
+bucket shop-media
+volume search-index
+mount search/search-index

@@ -9,10 +9,14 @@
 //! - [`DATABASE_MIGRATES_AT_START`]: `migrations: { at_start: true }`.
 //! - [`DATABASE_PASSWORD`]: `password_authentication: scram-sha-256`.
 //! - [`NOT_BACKED_UP`]: `backed_up: false`.
-//! - [`UNBUILT_WORKLOADS`]: anything declared at all, while nothing runs
-//!   it (§6a: a field accepted and not acted on is said).
+//! - [`UNBUILT_WORKLOADS`]: anything declared at all, while what runs it is
+//!   not built (§6a: a field accepted and not acted on is said) -- the
+//!   images' delivery (roadmap M5.35), each kind of entry's provider
+//!   ([`super::objects::PROVIDERS`]), and a cluster, where no site has
+//!   one. Its facts name each, so that what is built changes them.
 
-use super::Platform;
+use super::objects::PROVIDERS;
+use super::{Platform, Trust};
 use crate::schema::at;
 use crate::warnings::{
     DATABASE_MIGRATES_AT_START, DATABASE_PASSWORD, LOCAL_STATE, NOT_BACKED_UP, UNBUILT_WORKLOADS,
@@ -110,18 +114,62 @@ fn first_declared(platform: &Platform<'_>) -> Option<(&'static str, crate::error
     names.min_by_key(|(_, location)| (location.line, location.column))
 }
 
+/// What runs the project's workloads and entries that is not there: a
+/// cluster, where no site has one; the images' delivery, where it declares
+/// a workload; each kind of entry's provider, where it declares one.
+fn unbuilt(platform: &Platform<'_>) -> Vec<String> {
+    let project = |trust: Trust| trust == Trust::Project;
+    let mut unbuilt = Vec::new();
+    if platform.cluster.is_none() {
+        unbuilt.push("a cluster: no site writes one (sites.cluster)".to_owned());
+    }
+    if platform
+        .workloads
+        .iter()
+        .any(|running| project(running.declaration.trust))
+    {
+        unbuilt.push(
+            "the images on the cluster's machines, which nothing pulls (roadmap M5.35)".to_owned(),
+        );
+    }
+    let declared = [
+        platform
+            .database_clusters
+            .iter()
+            .any(|cluster| project(cluster.trust)),
+        platform
+            .key_value_stores
+            .iter()
+            .any(|store| project(store.trust)),
+        platform.buckets.iter().any(|bucket| project(bucket.trust)),
+        platform.volumes.iter().any(|volume| project(volume.trust)),
+    ];
+    for (provider, declared) in PROVIDERS.iter().zip(declared) {
+        if declared {
+            unbuilt.push(format!(
+                "each {}'s objects, from {} (roadmap {})",
+                provider.kind, provider.by, provider.row
+            ));
+        }
+    }
+    unbuilt
+}
+
 /// Every finding `platform`'s lines raise, each for its facts -- what an
 /// acknowledgement's digest binds -- and not yet weighed ([`weighed`]).
 #[must_use]
 pub fn raised(platform: &Platform<'_>) -> Vec<Warning> {
     let mut raised: Vec<Warning> = first_declared(platform)
         .map(|(field, location)| {
+            let unbuilt = unbuilt(platform);
             Warning::held(
                 &UNBUILT_WORKLOADS,
-                "workloads and their entries: run",
-                "the project's workloads and the entries that keep their data are read, \
-                 checked and printed, and nothing runs them yet: the cluster that runs them \
-                 is roadmap M5.87's second part",
+                unbuilt.join("; "),
+                format!(
+                    "the project's workloads are given to its cluster as objects derived from \
+                     their lines, and what runs them is not there yet: {}",
+                    unbuilt.join("; ")
+                ),
             )
             .at(field, location)
         })

@@ -30,8 +30,9 @@
 //!    a newer version's name beside that version's manifest starts another
 //!    system;
 //! 6. what it declares is what the image carries ([`crate::manifest::Declared`]):
-//!    the administrators, in their order, the recovery key and the velocity
-//!    brake's limits. The brake counted a publish's acts from what its
+//!    the administrators, in their order, the recovery key, the velocity
+//!    brake's limits and the entries that keep the workloads' data. The
+//!    brake counted a publish's acts from what its
 //!    manifest declared before a byte was written, and judged them by the
 //!    limits it declared (decision 0097); a manifest that declared one thing
 //!    over an image of another proves no version -- on trial, the machine
@@ -281,8 +282,8 @@ pub enum Unproven {
         /// The root hash the manifest names.
         named: String,
     },
-    /// The manifest declares other administrators, another recovery key or
-    /// other limits than the image carries.
+    /// The manifest declares other administrators, another recovery key,
+    /// other limits or other entries than the image carries.
     #[error(
         "the manifest signed for {version} declares {declared}, and the image carries \
          {carried}: the velocity brake counted the acts and held them to the limits the \
@@ -446,7 +447,10 @@ fn names_the_system(
 
 /// Check 6: `manifest`, signed for `version`, declares exactly what the
 /// image carries, `carried`: the administrators in their order, the
-/// recovery key and the brake's limits -- the first that differs said.
+/// recovery key, the brake's limits and the entries that keep the
+/// workloads' data -- the first that differs said: a manifest that declared
+/// entries its image does not carry would hide their removal from the next
+/// update's count.
 fn declares_what_it_carries(
     manifest: &crate::manifest::Manifest,
     version: &str,
@@ -478,6 +482,10 @@ fn declares_what_it_carries(
             format!("the brake's limits {:?}", limits.text().trim_end())
         };
         (limits(&declared.limits), limits(&carried.limits))
+    } else if declared.entries != carried.entries {
+        let entries =
+            |kept: &atomos_brake::kept::Kept| format!("the entries {:?}", kept.text().trim_end());
+        (entries(&declared.entries), entries(&carried.entries))
     } else {
         return Ok(());
     };

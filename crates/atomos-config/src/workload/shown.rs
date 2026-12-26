@@ -3,12 +3,15 @@
 //! What `atomos validate` prints of a project's workloads and entries:
 //! each, with what this part derives of it, each line with the line of the
 //! project file it follows from (decision 0100: "derived, and printed with
-//! the line it follows from"). What other rows derive -- the ingress, the
-//! login, the mail, the objectives -- is said where they are built, and is
-//! absent here rather than a placeholder.
+//! the line it follows from"), the cluster that runs each workload and the
+//! objects it is given among them. What other rows derive -- the ingress,
+//! the login, the mail, the objectives, an entry's objects -- is said where
+//! they are built, and is absent here rather than a placeholder.
 
 use std::collections::BTreeMap;
 use std::fmt;
+
+use atomos_brake::kept::{Kept, Kind as KeptKind};
 
 use super::derivation::Answer;
 use super::entry::Entry;
@@ -114,8 +117,15 @@ pub fn of(
                 .map(|volume| (volume as &dyn Entry, at(&volume.declared.name))),
         )
         .collect();
+    let kept = super::kept::of(&platform);
     for (entry, named) in entries {
         let subject = format!("{} {}", entry.kind().word(), entry.name());
+        said.push(line(
+            &subject,
+            "kept",
+            kept_said(&kept, entry.kind(), entry.name()),
+            Some(named),
+        ));
         let placement = entry.placement(scope);
         let from = placement.derived().and_then(Placement::from);
         said.push(line(&subject, "placement", said_of(&placement), from));
@@ -148,8 +158,47 @@ pub fn of(
     })
 }
 
-/// What `platform`'s workloads say: how and where each runs, its identity
-/// and each reference's six derivations.
+/// What the version keeps of the entry `name` of the kind `kind`, among
+/// `kept` (decision 0097 as amended 2026-12-25): taking out what it keeps is
+/// a deletion the velocity brake counts -- a cluster with its databases, a
+/// volume with each workload's mount of it; a store that evicts keeps
+/// nothing.
+fn kept_said(kept: &Kept, kind: super::registry::EntryKind, name: &str) -> String {
+    use super::registry::EntryKind;
+    let word = match kind {
+        EntryKind::DatabaseCluster => KeptKind::DatabaseCluster,
+        EntryKind::KeyValueStore => KeptKind::KeyValueStore,
+        EntryKind::Bucket => KeptKind::Bucket,
+        EntryKind::Volume => KeptKind::Volume,
+    };
+    let (within, mounted) = (format!("{name}/"), format!("/{name}"));
+    let named: Vec<String> = kept
+        .entries()
+        .filter(|entry| {
+            (entry.kind == word && entry.name == name)
+                || (word == KeptKind::DatabaseCluster
+                    && entry.kind == KeptKind::Database
+                    && entry.name.starts_with(&within))
+                || (word == KeptKind::Volume
+                    && entry.kind == KeptKind::Mount
+                    && entry.name.ends_with(&mounted))
+        })
+        .map(ToString::to_string)
+        .collect();
+    if named.is_empty() {
+        return "nothing: a store that evicts keeps nothing, and taking it out loses nothing"
+            .to_owned();
+    }
+    format!(
+        "{} by the version; taking it out is a deletion the velocity brake counts (decision \
+         0097)",
+        named.join(", ")
+    )
+}
+
+/// What `platform`'s workloads say: how and where each runs, the cluster
+/// and the objects it is given, its identity and each reference's six
+/// derivations.
 fn workloads_said(platform: &Platform<'_>, domain: &str) -> Vec<Said> {
     let mut said = Vec::new();
     for running in &platform.workloads {
@@ -165,6 +214,49 @@ fn workloads_said(platform: &Platform<'_>, domain: &str) -> Vec<Said> {
             Copies::Unwritten => ("copies not written".to_owned(), None),
         };
         said.push(line(&subject, "runs", copies.0, copies.1));
+        said.push(match &platform.cluster {
+            Some(site) => line(
+                &subject,
+                "cluster",
+                format!("the cluster of the site {}", site.name),
+                Some(site.at),
+            ),
+            None => line(
+                &subject,
+                "cluster",
+                "none: no site writes one (sites.cluster), and nothing runs it",
+                Some(at(&workload.name)),
+            ),
+        });
+        // Its copies and its memory not written are said as such by the
+        // choices, which hold the file: no objects follow until they are.
+        // A workload that mounts a volume is given none until the volume's
+        // claim is built.
+        let bound = if running.declaration.placement.machines().is_some() {
+            "; its pods on the nodes of its placement"
+        } else {
+            ""
+        };
+        let objects = super::objects::of(running).map_or_else(
+            |_| "none until its copies and its memory are written".to_owned(),
+            |objects| {
+                if objects.is_empty() {
+                    return "none until the claims of the volumes it mounts are built (roadmap \
+                            M19.29)"
+                        .to_owned();
+                }
+                let named: Vec<String> = objects
+                    .iter()
+                    .map(|object| format!("{} {}", object.kind(), object.named()))
+                    .collect();
+                format!(
+                    "{}; its image by its digest, never pulled; its memory its request and \
+                     its limit{bound}",
+                    named.join(", ")
+                )
+            },
+        );
+        said.push(line(&subject, "objects", objects, Some(at(&workload.name))));
         said.push(line(
             &subject,
             "placement",

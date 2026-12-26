@@ -82,8 +82,8 @@ networks:
 # What this file's lines raise, acknowledged here.
 acknowledge:
   - warning: unbuilt-workloads
-    digest: 982bf28cc0918e00e9b18ea4a93622e978c92f17a883e229c6cf1d376b05382d
-    because: the wiki's lines are checked now and run once the cluster is built (M5.87)
+    digest: d45c97711437e4f3cd846dcf109b969b06e786bcf6cf301dee0c3094de5c3640
+    because: the wiki's lines are checked now and run once its images and providers are (M5.35, M5.9, M23)
 
 proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: proprietary-left-out
 retention:

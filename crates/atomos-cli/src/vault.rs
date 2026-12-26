@@ -875,14 +875,14 @@ pub(crate) fn set(
 /// all three for nothing.
 fn ours(entry: &str) -> Result<(), Error> {
     use atomos_config::schema::units;
-    if units::is_name(entry, units::NAME) {
+    if atomos_brake::kept::is_name(entry, atomos_brake::kept::NAME) {
         return Ok(());
     }
     anyhow::bail!(
         "{entry:?} is not a name an entry can have: {}. An underscore is in the names atomos \
          keeps itself -- the internal CA's root and the WireGuard keys, which the build makes \
          and `atomos vault rotate` makes anew",
-        units::name_expected(units::NAME)
+        units::name_expected(atomos_brake::kept::NAME)
     )
 }
 

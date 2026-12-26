@@ -85,7 +85,8 @@ pub(crate) fn of(
 }
 
 /// What a version of a machine `published` declares (decision 0097): what
-/// its image carries in `/etc/atomos` of whom it trusts and how it brakes.
+/// its image carries in `/etc/atomos` of whom it trusts and how it brakes,
+/// and the entries that keep its workloads' data.
 #[must_use]
 pub(crate) fn declared(published: &Published) -> atomos_update::manifest::Declared {
     atomos_update::manifest::Declared {
@@ -95,6 +96,7 @@ pub(crate) fn declared(published: &Published) -> atomos_update::manifest::Declar
             .as_ref()
             .map(|recovery| recovery.key.clone()),
         limits: published.brake.clone(),
+        entries: published.entries.clone(),
     }
 }
 
@@ -171,6 +173,7 @@ mod tests {
             administrators,
             recovery: None,
             brake: atomos_brake::limits::Limits::default(),
+            entries: atomos_brake::kept::Kept::default(),
         });
         config
     }

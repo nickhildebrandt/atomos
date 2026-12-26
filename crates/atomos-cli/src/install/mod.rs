@@ -1906,6 +1906,7 @@ mod tests {
             administrators: vec![nick],
             recovery: None,
             brake: atomos_brake::limits::Limits::default(),
+            entries: atomos_brake::kept::Kept::default(),
         });
         // None beside it: refused, naming where it was looked for.
         let missing = super::proof_beside(&config, &built, &uki, slot(None)).expect_err("none");

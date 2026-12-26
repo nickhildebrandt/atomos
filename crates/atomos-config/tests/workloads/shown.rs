@@ -228,3 +228,58 @@ workloads:
         "{lines:#?}"
     );
 }
+
+/// Technique: equivalence partitioning of the entries -- a cluster with a
+/// database, a volume a workload mounts, a store that evicts. Oracle:
+/// decision 0097 as amended 2026-12-25 and the brief's "`validate` prints
+/// the destructive change": each entry says at its line what the version
+/// keeps of it and that taking it out is a deletion the velocity brake
+/// counts; a store that evicts says it keeps nothing.
+#[test]
+fn every_entry_says_what_the_version_keeps_of_it() {
+    let lines = said_lines(&project_of_machines(
+        1,
+        &format!(
+            "database_clusters:
+  - name: shop-db
+    memory: 1GiB
+    databases:
+      - name: shop
+key_value_stores:
+  - name: cache
+    memory: 64MiB
+    evicting: true
+volumes:
+  - name: files
+workloads:
+  - name: shop
+    image: {IMAGE}
+    replicas: 2
+    memory: 64MiB
+    database: shop
+    migrations: {{ command: [/app/migrate] }}
+    key_value_stores: [cache]
+  - name: indexer
+    image: {IMAGE}
+    memory: 64MiB
+    mounts:
+      - volume: files
+        path: /srv/files
+"
+        ),
+    ));
+    let has = |text: &str| lines.iter().any(|line| line.contains(text));
+    let counted = "by the version; taking it out is a deletion the velocity brake counts \
+                   (decision 0097)";
+    for said in [
+        format!(
+            "database cluster shop-db  kept  database_cluster shop-db, database shop-db/shop {counted}"
+        ),
+        format!("volume files  kept  volume files, mount indexer/files {counted}"),
+        "key-value store cache  kept  nothing: a store that evicts keeps nothing, and taking it \
+         out loses nothing"
+            .to_owned(),
+    ] {
+        assert!(has(&said), "{said}\n{lines:#?}");
+    }
+}

@@ -50,6 +50,7 @@
 //! `acknowledge` would silence the next use, unread, and one written by hand
 //! is anyone's.
 
+use atomos_brake::kept::NAME;
 use atomos_vault::administrator::{
     self, Acknowledgement, Day, PublicKey, RecoveryUse, Rotation, Signature,
 };
@@ -58,7 +59,7 @@ use serde::Deserialize;
 
 use super::administrators::{Administrator, Admission, invalid};
 use super::at;
-use super::units::{self, NAME};
+use super::units;
 use crate::error::Error;
 use crate::warnings::{self, Warning};
 

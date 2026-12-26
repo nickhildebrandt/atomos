@@ -38,6 +38,12 @@ What the build writes for a member:
   `atomos-k3s-authorities.service` and `k3s.service`.
 - **The keyring's table** for it: the authorities' unit given the site's
   entry `k3s_<site>`, and nothing else.
+- **The workloads' objects**, `/etc/rancher/k3s/workloads.yaml`: a
+  namespace and a Deployment for each workload the cluster runs, derived
+  from its lines (roadmap M5.87; [the workloads](../../manual/src/concepts/workloads.md)),
+  the file with no object where the project declares none; laid by
+  `atomos-node cluster-join` at every start as
+  `server/manifests/atomos-workloads.yaml`, beside the policy.
 - **A dataset** of the member's pool, `atomos-k3s` at
   `/var/lib/rancher/k3s`, root's alone, in the early key's domain, with
   1 GiB reserved ([storage](storage.md)); `/etc/rancher/node`, where k3s
@@ -219,7 +225,9 @@ machines:
 ```
 
 - **No pod runs yet**: no image is pulled until the cluster's images are
-  built (M5.9), so CoreDNS, Traefik and the rest are off.
+  built (M5.9), so CoreDNS, Traefik and the rest are off; a workload's
+  Deployment is in the cluster, and its pods wait for its image to reach
+  the member by its digest (M5.35).
 - **A member that lost its data** -- its disk replaced -- is refused under
   its old name, as the cluster holds its node's password and its etcd
   member: remove it first (`k3s kubectl delete node <name>`), then start

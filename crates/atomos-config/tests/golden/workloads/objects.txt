@@ -1,0 +1,153 @@
+---
+{
+  "apiVersion": "v1",
+  "kind": "Namespace",
+  "metadata": {
+    "name": "workload-search",
+    "labels": {
+      "app.kubernetes.io/name": "search",
+      "app.kubernetes.io/managed-by": "atomos"
+    }
+  }
+}
+---
+{
+  "apiVersion": "apps/v1",
+  "kind": "Deployment",
+  "metadata": {
+    "name": "search",
+    "namespace": "workload-search",
+    "labels": {
+      "app.kubernetes.io/name": "search",
+      "app.kubernetes.io/managed-by": "atomos"
+    }
+  },
+  "spec": {
+    "replicas": 1,
+    "selector": {
+      "matchLabels": {
+        "app.kubernetes.io/name": "search"
+      }
+    },
+    "template": {
+      "metadata": {
+        "labels": {
+          "app.kubernetes.io/name": "search",
+          "app.kubernetes.io/managed-by": "atomos"
+        }
+      },
+      "spec": {
+        "automountServiceAccountToken": false,
+        "enableServiceLinks": false,
+        "securityContext": {
+          "runAsNonRoot": true,
+          "seccompProfile": {
+            "type": "RuntimeDefault"
+          }
+        },
+        "containers": [
+          {
+            "name": "search",
+            "image": "registry.example.org/shop@sha256:4f1c0e5b0d6a2f3e4c5b6a7d8e9f00112233445566778899aabbccddeeff0011",
+            "imagePullPolicy": "Never",
+            "resources": {
+              "requests": {
+                "memory": "1073741824"
+              },
+              "limits": {
+                "memory": "1073741824"
+              }
+            },
+            "securityContext": {
+              "allowPrivilegeEscalation": false,
+              "capabilities": {
+                "drop": [
+                  "ALL"
+                ]
+              }
+            }
+          }
+        ]
+      }
+    }
+  }
+}
+---
+{
+  "apiVersion": "v1",
+  "kind": "Namespace",
+  "metadata": {
+    "name": "workload-shop",
+    "labels": {
+      "app.kubernetes.io/name": "shop",
+      "app.kubernetes.io/managed-by": "atomos"
+    }
+  }
+}
+---
+{
+  "apiVersion": "apps/v1",
+  "kind": "Deployment",
+  "metadata": {
+    "name": "shop",
+    "namespace": "workload-shop",
+    "labels": {
+      "app.kubernetes.io/name": "shop",
+      "app.kubernetes.io/managed-by": "atomos"
+    }
+  },
+  "spec": {
+    "replicas": 2,
+    "selector": {
+      "matchLabels": {
+        "app.kubernetes.io/name": "shop"
+      }
+    },
+    "template": {
+      "metadata": {
+        "labels": {
+          "app.kubernetes.io/name": "shop",
+          "app.kubernetes.io/managed-by": "atomos"
+        }
+      },
+      "spec": {
+        "automountServiceAccountToken": false,
+        "enableServiceLinks": false,
+        "securityContext": {
+          "runAsNonRoot": true,
+          "seccompProfile": {
+            "type": "RuntimeDefault"
+          }
+        },
+        "containers": [
+          {
+            "name": "shop",
+            "image": "registry.example.org/shop@sha256:4f1c0e5b0d6a2f3e4c5b6a7d8e9f00112233445566778899aabbccddeeff0011",
+            "imagePullPolicy": "Never",
+            "command": [
+              "/app/bin/serve",
+              "--port",
+              "8080"
+            ],
+            "resources": {
+              "requests": {
+                "memory": "536870912"
+              },
+              "limits": {
+                "memory": "536870912"
+              }
+            },
+            "securityContext": {
+              "allowPrivilegeEscalation": false,
+              "capabilities": {
+                "drop": [
+                  "ALL"
+                ]
+              }
+            }
+          }
+        ]
+      }
+    }
+  }
+}

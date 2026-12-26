@@ -607,7 +607,7 @@ fn pieces(text: &str) -> Result<Pieces<'_>, Malformed> {
         } else if let Some(inner) = rest.strip_prefix("${") {
             let name = inner.find('}').map(|end| &inner[..end]);
             match name {
-                Some(name) if crate::schema::units::is_name(name, crate::schema::units::NAME) => {
+                Some(name) if atomos_brake::kept::is_name(name, atomos_brake::kept::NAME) => {
                     if from < dollar {
                         pieces.push(Piece::Text(&text[from..dollar]));
                     }
@@ -621,7 +621,7 @@ fn pieces(text: &str) -> Result<Pieces<'_>, Malformed> {
                         index: openings,
                         written: name
                             .filter(|name| {
-                                name.len() <= 2 * crate::schema::units::NAME
+                                name.len() <= 2 * atomos_brake::kept::NAME
                                     && name.bytes().all(|byte| {
                                         byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_')
                                     })
@@ -711,7 +711,7 @@ fn malformed_at(
         problem: "a `${` that begins no variable".to_owned(),
         expected: format!(
             "`${{name}}` -- {} -- or `$${{` for the characters `${{` themselves",
-            crate::schema::units::name_expected(crate::schema::units::NAME)
+            crate::schema::units::name_expected(atomos_brake::kept::NAME)
         ),
         found: malformed.written.as_ref().map_or_else(
             || "`${` with no name and `}` after it".to_owned(),

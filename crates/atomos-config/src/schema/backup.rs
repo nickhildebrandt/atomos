@@ -27,13 +27,14 @@ use std::fmt;
 use std::num::NonZeroU64;
 use std::str::FromStr;
 
+use atomos_brake::kept::{NAME, is_name};
 use atomos_yaml::Spanned;
 use jiff::civil::Date;
 use serde::Deserialize;
 
 use super::at;
 use super::storage::LONGEST_POOL_NAME;
-use super::units::{Duration, Malformed, NAME, is_name};
+use super::units::{Duration, Malformed};
 use crate::error::{Error, Location};
 
 /// How often atomos recommends a machine is backed up, in days: every day

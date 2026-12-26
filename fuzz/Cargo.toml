@@ -21,7 +21,7 @@ atomos-archive = { path = "../crates/atomos-archive" }
 atomos-bluetooth = { path = "../crates/atomos-bluetooth" }
 # The velocity brake's ledger, approvals, limits and clock readings
 # (`read_brake_ledger`, `read_brake_approval`, `read_brake_limits`,
-# `read_brake_clock`).
+# `read_brake_clock`, `read_brake_kept`).
 atomos-brake = { path = "../crates/atomos-brake" }
 # The workspace's `.cargo/config.toml`, read by the one reader of Cargo's
 # configuration (`read_cargo_config`).
@@ -903,6 +903,10 @@ path = "targets/read_brake_approval.rs"
 [[bin]]
 name = "read_brake_limits"
 path = "targets/read_brake_limits.rs"
+
+[[bin]]
+name = "read_brake_kept"
+path = "targets/read_brake_kept.rs"
 
 [[bin]]
 name = "read_brake_clock"
