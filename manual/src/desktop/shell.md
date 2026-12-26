@@ -41,8 +41,9 @@ settings, laid out as in GNOME:
   Where there is more than one output -- speakers and a headset, say --
   the arrow at its end opens a list of them, and the one chosen plays
   from then on.
-- **The microphone's slider**, shown only while an app records, with the
-  same icon, list and muting.
+- **The microphone's slider**, shown only while an app records -- the
+  level meter of Settings' Sound page too, which listens to the
+  microphone while it shows -- with the same icon, list and muting.
 - **The brightness slider**, on a machine whose screen has a backlight.
   Dragging it sets the brightness as you go; the arrow keys move it by
   the same steps as the brightness keys, twenty from the darkest to the

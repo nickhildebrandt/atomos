@@ -10,6 +10,19 @@
 	Synchronised	new in the port (decision 0241): the clock synchronised, as timedated reports the kernel's word, where upstream had a switch
 	Not synchronised	new in the port (decision 0241): the clock not synchronised, as timedated reports the kernel's word, where upstream had a switch
 	The keyboard layouts are part of the system configuration.	new in the port (decision 0217): the layouts are the system configuration's and only read here, where upstream added and removed input sources
+	The level meter could not start	new in the port (decision 0241): a meter whose stream the sound server refused, answered unreadably or did not start within the page's bound; upstream's level bar stays empty unsaid
+	The speaker test could not start	new in the port (decision 0241): the speaker test's sound the sound server refused, answered unreadably or did not start within the page's bound; upstream's test stays silent unsaid
+	Front Left	new in the port (roadmap M22.137): a speaker of the speaker test, libpulse's words (pa_channel_position_to_pretty_string), whose catalogues are not upstream's
+	Front Left-of-center	new in the port (roadmap M22.137): a speaker of the speaker test, libpulse's words (pa_channel_position_to_pretty_string), whose catalogues are not upstream's
+	Front Center	new in the port (roadmap M22.137): a speaker of the speaker test, libpulse's words (pa_channel_position_to_pretty_string), whose catalogues are not upstream's
+	Mono	new in the port (roadmap M22.137): a speaker of the speaker test, libpulse's words (pa_channel_position_to_pretty_string), whose catalogues are not upstream's
+	Front Right-of-center	new in the port (roadmap M22.137): a speaker of the speaker test, libpulse's words (pa_channel_position_to_pretty_string), whose catalogues are not upstream's
+	Front Right	new in the port (roadmap M22.137): a speaker of the speaker test, libpulse's words (pa_channel_position_to_pretty_string), whose catalogues are not upstream's
+	Side Left	new in the port (roadmap M22.137): a speaker of the speaker test, libpulse's words (pa_channel_position_to_pretty_string), whose catalogues are not upstream's
+	Side Right	new in the port (roadmap M22.137): a speaker of the speaker test, libpulse's words (pa_channel_position_to_pretty_string), whose catalogues are not upstream's
+	Rear Left	new in the port (roadmap M22.137): a speaker of the speaker test, libpulse's words (pa_channel_position_to_pretty_string), whose catalogues are not upstream's
+	Rear Center	new in the port (roadmap M22.137): a speaker of the speaker test, libpulse's words (pa_channel_position_to_pretty_string), whose catalogues are not upstream's
+	Rear Right	new in the port (roadmap M22.137): a speaker of the speaker test, libpulse's words (pa_channel_position_to_pretty_string), whose catalogues are not upstream's
 	Set by the system configuration or the organisation's identity service	new in the port (decision 0241): a person's name is the configuration's or Identity's and only read here, where upstream edited it
 	Turn on to connect devices	new in the port (decision 0226): the Bluetooth radio off; upstream's says "… and receive file transfers", which atomos does not serve
 	Searching for devices…	new in the port (decision 0226): the search while the Bluetooth page is open, gnome-bluetooth's words, whose catalogues are not upstream's
