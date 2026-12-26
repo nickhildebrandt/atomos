@@ -35,6 +35,8 @@ use std::fmt::Write as _;
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use atomos_journal::Priority;
+use atomos_journal::message::desktop::APP_SETTING_NOT_WRITTEN;
+use atomos_journal::message::text_editor::TEXT_EDITOR_FONT_NOT_CHOSEN;
 use gtk::pango;
 use sourceview5::prelude::*;
 
@@ -306,10 +308,14 @@ impl Preferences {
         );
         imp.changing_indent_width.set(true);
         if let Err(error) = settings.set_int(keys::INDENT_WIDTH, stored) {
-            atomos_desktop_kit::journal::failed(
+            atomos_journal::say(
                 Priority::Warning,
-                "writing the indent width",
-                &error,
+                &APP_SETTING_NOT_WRITTEN,
+                format_args!(
+                    "the indent width, {}, could not be written: {}",
+                    keys::INDENT_WIDTH,
+                    atomos_error::said(&error)
+                ),
             );
         }
         imp.changing_indent_width.set(false);
@@ -333,10 +339,14 @@ impl Preferences {
             {
                 Ok(font) => {
                     if let Err(error) = settings.set_string(keys::CUSTOM_FONT, &font.to_str()) {
-                        atomos_desktop_kit::journal::failed(
+                        atomos_journal::say(
                             Priority::Warning,
-                            "writing the font",
-                            &error,
+                            &APP_SETTING_NOT_WRITTEN,
+                            format_args!(
+                                "the font, {}, could not be written: {}",
+                                keys::CUSTOM_FONT,
+                                atomos_error::said(&error)
+                            ),
                         );
                     }
                 }
@@ -344,10 +354,10 @@ impl Preferences {
                     if error.matches(gtk::DialogError::Dismissed)
                         || error.matches(gtk::DialogError::Cancelled) => {}
                 Err(error) => {
-                    atomos_desktop_kit::journal::failed(
+                    atomos_journal::say(
                         Priority::Warning,
-                        "choosing a font",
-                        &error,
+                        &TEXT_EDITOR_FONT_NOT_CHOSEN,
+                        format_args!("a font could not be chosen: {}", atomos_error::said(&error)),
                     );
                 }
             }

@@ -41,11 +41,12 @@ use atomos_etcd::quorum::{Clock, Monotonic};
 use atomos_etcd::turn::{
     Admission as Admitting, Rejoin as Rejoining, Renewal, WITHIN, taken_at_once, waited,
 };
-use atomos_journal::Priority;
+use atomos_journal::message::update;
+use atomos_journal::{Priority, say};
 use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 
 use crate::machine::{Machine, RESTART, Restart};
-use crate::program::{Context, say};
+use crate::program::Context;
 use crate::report::{Admission, Rejoin};
 
 /// Where the admission says how it stands, under the machine's root: its
@@ -130,6 +131,7 @@ fn stands(machine: &Machine, at: &str, value: &str) {
     ) {
         say(
             Priority::Warning,
+            &update::QUORUM_STANDING_NOT_WRITTEN,
             format_args!(
                 "{} could not be written: {}",
                 path.display(),
@@ -166,7 +168,11 @@ fn admitted_by(machine: &Machine, etcd: Result<&dyn Keys, &str>, clock: &dyn Clo
                 atomos_error::said(&error)
             );
             said(&Admission::Held(why.clone()));
-            say(Priority::Error, format_args!("{why} -- {WHAT_TO_DO}"));
+            say(
+                Priority::Error,
+                &update::RESTART_NOT_ADMITTED,
+                format_args!("{why} -- {WHAT_TO_DO}"),
+            );
             return 1;
         }
     };
@@ -191,7 +197,7 @@ fn admitted_by(machine: &Machine, etcd: Result<&dyn Keys, &str>, clock: &dyn Clo
              it, {turn}"
         );
         said(&Admission::Admitted(why.clone()));
-        say(Priority::Warning, why);
+        say(Priority::Warning, &update::QUORUM_RISKED, why);
         return 0;
     }
     said(&Admission::Admitting(
@@ -202,7 +208,11 @@ fn admitted_by(machine: &Machine, etcd: Result<&dyn Keys, &str>, clock: &dyn Clo
         Err(why) => {
             let why = format!("no client of the cluster's etcd: {why}");
             said(&Admission::Held(why.clone()));
-            say(Priority::Error, format_args!("{why} -- {what_to_do}"));
+            say(
+                Priority::Error,
+                &update::RESTART_NOT_ADMITTED,
+                format_args!("{why} -- {what_to_do}"),
+            );
             return 1;
         }
     };
@@ -215,6 +225,7 @@ fn admitted_by(machine: &Machine, etcd: Result<&dyn Keys, &str>, clock: &dyn Clo
             said(&Admission::Admitting(waiting.to_owned()));
             say(
                 Priority::Notice,
+                &update::RESTART_WAITS,
                 format_args!("the restart waits: {waiting}"),
             );
         }),
@@ -224,6 +235,7 @@ fn admitted_by(machine: &Machine, etcd: Result<&dyn Keys, &str>, clock: &dyn Clo
             said(&Admission::Admitted(admitted.said().to_owned()));
             say(
                 Priority::Notice,
+                &update::RESTART_ADMITTED,
                 format_args!("the restart is admitted: {}", admitted.said()),
             );
             0
@@ -232,6 +244,7 @@ fn admitted_by(machine: &Machine, etcd: Result<&dyn Keys, &str>, clock: &dyn Clo
             if let Err(error) = admitting.given_back(etcd) {
                 say(
                     Priority::Warning,
+                    &update::TURN_NOT_GIVEN_BACK,
                     format_args!(
                         "the cluster's turn was not given back, and lapses with its lease: \
                          {error}"
@@ -240,7 +253,11 @@ fn admitted_by(machine: &Machine, etcd: Result<&dyn Keys, &str>, clock: &dyn Clo
             }
             let why = format!("the restart was not admitted: {why}");
             said(&Admission::Held(why.clone()));
-            say(Priority::Error, format_args!("{why} -- {what_to_do}"));
+            say(
+                Priority::Error,
+                &update::RESTART_NOT_ADMITTED,
+                format_args!("{why} -- {what_to_do}"),
+            );
             1
         }
     }
@@ -270,6 +287,7 @@ fn renewed_by(etcd: Result<&dyn Keys, &str>, clock: &dyn Clock) {
         Err(why) => {
             say(
                 Priority::Warning,
+                &update::TURN_NOT_RENEWED,
                 format_args!("the cluster's turn was not renewed: no client of its etcd: {why}"),
             );
             return;
@@ -282,14 +300,16 @@ fn renewed_by(etcd: Result<&dyn Keys, &str>, clock: &dyn Clock) {
         (WITHIN, &mut |waiting: &str| {
             say(
                 Priority::Info,
+                &update::TURN_RENEWAL_WAITS,
                 format_args!("the cluster's turn: waits, {waiting}"),
             );
         }),
     );
     match renewed {
-        Ok(renewed) => say(Priority::Notice, renewed.said()),
+        Ok(renewed) => say(Priority::Notice, &update::TURN_RENEWED, renewed.said()),
         Err(why) => say(
             Priority::Warning,
+            &update::TURN_NOT_RENEWED,
             format_args!("the cluster's turn was not renewed: {why}"),
         ),
     }
@@ -322,7 +342,7 @@ fn rejoined_by(machine: &Machine, etcd: Result<&dyn Keys, &str>, clock: &dyn Clo
         Err(why) => {
             let why = format!("no client of the cluster's etcd: {why}");
             said(&Rejoin::Short(why.clone()));
-            say(Priority::Warning, why);
+            say(Priority::Warning, &update::REJOIN_SHORT, why);
             return;
         }
     };
@@ -334,6 +354,7 @@ fn rejoined_by(machine: &Machine, etcd: Result<&dyn Keys, &str>, clock: &dyn Clo
             said(&Rejoin::Rejoining(waiting.to_owned()));
             say(
                 Priority::Info,
+                &update::REJOIN_WAITS,
                 format_args!("back in the cluster: waits, {waiting}"),
             );
         }),
@@ -343,13 +364,14 @@ fn rejoined_by(machine: &Machine, etcd: Result<&dyn Keys, &str>, clock: &dyn Clo
             said(&Rejoin::Whole);
             say(
                 Priority::Notice,
+                &update::REJOINED,
                 "back in the cluster, its quorum whole: the cluster's turn given back",
             );
         }
         Err(why) => {
             let why = format!("the cluster's quorum was not whole: {why}");
             said(&Rejoin::Short(why.clone()));
-            say(Priority::Warning, why);
+            say(Priority::Warning, &update::REJOIN_SHORT, why);
         }
     }
 }

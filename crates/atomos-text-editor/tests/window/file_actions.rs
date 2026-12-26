@@ -19,6 +19,7 @@ use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::journal::{self, Sought};
 use atomos_desktop_testkit::{accessibility, picture};
 use atomos_journal::Priority;
+use atomos_journal::message::desktop::APP_FILE_ACTION_NOT_RUN;
 use atomos_text_editor::file_actions::ACTION;
 use atomos_text_editor::messages::{self, filled};
 use atomos_text_editor::window::Window;
@@ -197,7 +198,7 @@ fn refused_drawn() {
             .filter_map(|widget| widget.downcast::<gtk::Label>().ok())
             .any(|label| label.label().contains(&words))
     });
-    let refused = journal::awaited(Sought::Failure("a file action did not run"));
+    let refused = journal::awaited(Sought::Message(&APP_FILE_ACTION_NOT_RUN));
     assert_eq!(refused.priority, Priority::Warning);
     assert_eq!(shown.title(), "shopping.txt");
     assert_eq!(shown.subtitle(), "~/Lists");

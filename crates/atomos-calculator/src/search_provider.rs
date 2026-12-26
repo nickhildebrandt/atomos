@@ -52,8 +52,11 @@ use adw::prelude::*;
 use atomos_calculator_model::answers::answer::Answer;
 use atomos_calculator_model::answers::answerer::{Answerer, Failure};
 use atomos_calculator_model::answers::question::Question;
-use atomos_desktop_kit::journal;
 use atomos_journal::Priority;
+use atomos_journal::message::calculator::{
+    CALCULATOR_SEARCH_NOT_ANSWERED, CALCULATOR_SEARCH_NOT_ASKABLE,
+};
+use atomos_journal::message::desktop::APP_SEARCH_PROVIDER_NOT_SERVED;
 use atomos_shell_interface::search::{
     self, Activate, Answer as Answered, Call, Initial, Launch, Subsearch,
 };
@@ -135,7 +138,13 @@ impl Answers {
                 }
             });
         let asking = started.is_ok().then_some(asking);
-        journal::failed_if(started, Priority::Error, UNASKED);
+        if let Err(error) = &started {
+            atomos_journal::say(
+                Priority::Error,
+                &CALCULATOR_SEARCH_NOT_ASKABLE,
+                format_args!("{UNASKED}: {}", atomos_error::said(error)),
+            );
+        }
         Self {
             asking,
             remembered: Arc::default(),
@@ -158,10 +167,13 @@ impl Answers {
             }
             Ok(Answer::Echo | Answer::None(_)) => None,
             Err(failure) => {
-                journal::failed(
+                atomos_journal::say(
                     Priority::Info,
-                    "a search's calculation was not answered",
-                    &failure,
+                    &CALCULATOR_SEARCH_NOT_ANSWERED,
+                    format_args!(
+                        "a search's calculation was not answered: {}",
+                        atomos_error::said(&failure)
+                    ),
                 );
                 None
             }
@@ -226,10 +238,13 @@ pub fn registered(
 ) -> Option<gio::RegistrationId> {
     register(connection?, application, answers)
         .inspect_err(|error| {
-            journal::failed(
+            atomos_journal::say(
                 Priority::Error,
-                "the search provider could not be served",
-                error,
+                &APP_SEARCH_PROVIDER_NOT_SERVED,
+                format_args!(
+                    "the search provider could not be served: {}",
+                    atomos_error::said(error)
+                ),
             );
         })
         .ok()
