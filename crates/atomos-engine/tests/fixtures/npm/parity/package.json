@@ -1,0 +1,13 @@
+{
+  "name": "parity",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A project built with npm from the packages its lock pins: it writes which of the numbers it is given are odd.",
+  "scripts": {
+    "build": "node build.js"
+  },
+  "dependencies": {
+    "is-number": "7.0.0",
+    "is-odd": "3.0.1"
+  }
+}
