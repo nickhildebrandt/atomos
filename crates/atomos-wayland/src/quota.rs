@@ -105,9 +105,10 @@ pub const MIME_TYPES: usize = 64;
 /// `wl_display.invalid_method`, a malformed request.
 pub const MIME_TYPE_BYTES: usize = 255;
 
-/// Seats, keyboards and pointers one client may bind or make, together:
-/// each is told of every key and motion its client is, so the bound is one
-/// of the work a single event makes. GTK makes one of each.
+/// Seats, keyboards, pointers and their swipe, pinch and hold objects one
+/// client may bind or make, together: each is told of every key, motion
+/// and gesture its client is, so the bound is one of the work a single
+/// event makes. GTK makes one of each.
 pub const SEAT_OBJECTS: usize = 64;
 
 /// Bytes of a keymap the compositor hands its clients, its NUL among them.
@@ -359,8 +360,8 @@ pub const HELD_DESCRIPTORS: usize = CONNECTIONS
 mod tests {
     use atomos_wayland_protocols::{
         atomos_shell, ext_idle_notify, ext_session_lock, fractional_scale, input_method,
-        linux_dmabuf, presentation_time, primary_selection, security_context, text_input,
-        viewporter, virtual_keyboard, wayland, xdg_activation, xdg_shell,
+        linux_dmabuf, pointer_gestures, presentation_time, primary_selection, security_context,
+        text_input, viewporter, virtual_keyboard, wayland, xdg_activation, xdg_shell,
     };
     use wayland_server::backend::protocol::{AllowNull, ArgumentType, Interface};
 
@@ -373,7 +374,7 @@ mod tests {
     /// Every interface of every protocol atomos generates, the compositor's
     /// among them: every one their XML declares, which
     /// [`every_interface_of_the_protocols_is_judged`] holds it to.
-    const INTERFACES: [&Interface; 59] = [
+    const INTERFACES: [&Interface; 63] = [
         &atomos_shell::interfaces::ATOMOS_SHELL_V1_INTERFACE,
         &ext_idle_notify::interfaces::EXT_IDLE_NOTIFIER_V1_INTERFACE,
         &ext_idle_notify::interfaces::EXT_IDLE_NOTIFICATION_V1_INTERFACE,
@@ -389,6 +390,10 @@ mod tests {
         &linux_dmabuf::interfaces::ZWP_LINUX_DMABUF_V1_INTERFACE,
         &linux_dmabuf::interfaces::ZWP_LINUX_BUFFER_PARAMS_V1_INTERFACE,
         &linux_dmabuf::interfaces::ZWP_LINUX_DMABUF_FEEDBACK_V1_INTERFACE,
+        &pointer_gestures::interfaces::ZWP_POINTER_GESTURES_V1_INTERFACE,
+        &pointer_gestures::interfaces::ZWP_POINTER_GESTURE_SWIPE_V1_INTERFACE,
+        &pointer_gestures::interfaces::ZWP_POINTER_GESTURE_PINCH_V1_INTERFACE,
+        &pointer_gestures::interfaces::ZWP_POINTER_GESTURE_HOLD_V1_INTERFACE,
         &presentation_time::interfaces::WP_PRESENTATION_INTERFACE,
         &presentation_time::interfaces::WP_PRESENTATION_FEEDBACK_INTERFACE,
         &primary_selection::interfaces::ZWP_PRIMARY_SELECTION_DEVICE_MANAGER_V1_INTERFACE,
