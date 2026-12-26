@@ -67,7 +67,9 @@ unpacked (`path-exclude`).
 > all"). That chain stays for good, and with it the build sandbox's
 > subordinate ids, under which dpkg installs in an environment's root
 > (§15's fourth exception; `atomos_engine::environment` lays its roots in
-> that sandbox, as `atomos_engine::programs` does); what serves an image
+> that sandbox, as `atomos_engine::programs` did until it went on
+> 2026-12-26, the base line's Cargo recipe (roadmap M2.2) compiling the
+> image programs since); what serves an image
 > alone leaves at stage B5 as written
 > ([0300](0300-the-exit-from-debian.md) point 13 as amended). Q-400's rule
 > below, that no root starts from an OCI image, now holds for the
