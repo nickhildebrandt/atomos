@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use atomos_image::sector::Size;
-use atomos_pools::Machine;
+use atomos_pools_model::Machine;
 use atomos_syscall_process::replacement::{Existing, Name, moved};
 use proptest::prelude::*;
 

@@ -407,11 +407,11 @@ pub fn installed(
 }
 
 /// The machine whose root is `root`, as the pools find its disks: every
-/// path of [`atomos_pools::Machine::this`] under it.
-fn under(root: &Path) -> atomos_pools::Machine {
-    let this = atomos_pools::Machine::this();
+/// path of [`atomos_pools_model::Machine::this`] under it.
+fn under(root: &Path) -> atomos_pools_model::Machine {
+    let this = atomos_pools_model::Machine::this();
     let at = |path: &Path| root.join(path.strip_prefix("/").unwrap_or(path));
-    atomos_pools::Machine {
+    atomos_pools_model::Machine {
         block: at(&this.block),
         dev: at(&this.dev),
         hostid: at(&this.hostid),

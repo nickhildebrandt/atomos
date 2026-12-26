@@ -28,7 +28,7 @@
 //! `sealed_labels`.
 
 use atomos_init::esp;
-use atomos_pools as pools;
+use atomos_pools_model as pools;
 
 /// Where a label's configuration lies, `vl_vdev_phys`.
 const CONFIGURATION: std::ops::Range<usize> = (16 << 10)..(128 << 10);
@@ -151,7 +151,7 @@ fn exercise(data: &[u8]) {
         let _ = pools::member_of(text);
         let arguments: Vec<String> = text.split(' ').map(str::to_owned).collect();
         if let Ok(pool) = pools::Pool::of(&arguments) {
-            let _ = pools::laid_out(
+            let _ = pools::layout(
                 &arguments,
                 atomos_hardware::redundancy::Layout::of(pool.disks, pool.survives),
             );
