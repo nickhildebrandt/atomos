@@ -4,7 +4,20 @@
 port of GNOME Clocks 51.0; rule R10.3 asks for this decision) ·
 **Paragraphs:** §3, §5d rules 7 and 32, §11 ·
 [the desktop's rulebook](../desktop/rules.md) ·
-[the Clocks' porting specification](../desktop/ports/clocks.md)
+[the Clocks' porting specification](../desktop/ports/clocks.md) ·
+**Amended by:**
+[0393](0393-atomos-s-own-user-interface-library-replaces-gtk-libadwaita-and-glib.md),
+2026-12-26: the GResource ends with each port
+
+> **Amended 2026-12-26** by
+> [0393](0393-atomos-s-own-user-interface-library-replaces-gtk-libadwaita-and-glib.md)
+> (the owner's order of 2026-12-26 12:11, D-20261226-1736): an application on atomos's own
+> user interface library has no GResource. Its symbolic and full-colour
+> icons are compiled into the icon pack (`atomos-icon-pack`, written by
+> `cargo xtask icons`, block uiiconpack), and its sounds into the
+> application. This record holds for each GTK application until its port
+> lands; the record the block uirulebook2
+> writes supersedes it when the last one is gone.
 
 ## Context
 
