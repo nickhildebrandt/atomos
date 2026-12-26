@@ -9785,6 +9785,8 @@ the helpers only they run, where a module runs the service under a unit of
 its own: one description per program makes its unit, and an image holds
 one unit of it (the owner, 2026-12-23 07:20) -- Unbound's today, its
 System V script with them ([unbound](docs/modules/unbound.md#hardening));
+units no module runs, of work atomos does another way (the coordinator,
+2026-12-23) -- man-db's, OpenZFS's scrub and trim;
 and the scripts of packages that stay which no atomos machine runs: the
 SysV init scripts, the message of the day's and the X session's (no shell
 program ships, the owner, D-20261223-0745). One exception waits: Kea's own
@@ -9792,7 +9794,12 @@ units, still unpacked and left disabled beside the unit of each network's
 Kea that atomos writes, until atomos's own DHCP server takes Kea's place
 (roadmap M4.147, M21.41). Nor are the set-user-ID and set-group-ID
 programs no caller on any image has, with their manual pages and PAM
-services (decision 0325). Every package's translations are kept (the
+services (decision 0325). One item waits for the owner's word (Q-598, a
+single item proposed, never removed by anyone else): alsa-utils' udev rule
+and its two units of a stored mixer state an atomos machine never keeps,
+whose work the drivers module's own rule does
+([drivers](docs/modules/drivers.md#sound-cards-set-to-their-initial-state-as-they-appear),
+roadmap M4.165, measurement 0405) -- built, and landed only on his yes. Every package's translations are kept (the
 owner, 2026-12-20).
 
 One property of a shipped file is never kept: **a set-user-ID or

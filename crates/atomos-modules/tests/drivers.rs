@@ -196,6 +196,55 @@ fn audio_names_what_recommends_would_have_brought() {
     }
 }
 
+/// Verifies: REQ-IMAGE-341. Technique: decision-table. Oracle:
+/// specification -- the rule's lines written out from the requirement's
+/// two rows, a card's control device and an AMD ACP digital microphone's,
+/// each with the program udev runs for it; how udev reads them is the
+/// QEMU media test's (`the_card_is_initialised_by_the_drivers_rule`).
+#[test]
+fn a_sound_card_is_set_to_its_initial_state_by_alsactl_as_it_appears() {
+    use atomos_modules::drivers::ALSA_INIT;
+
+    let (image, _) = build_asking("hardware: [audio]\n");
+    let rule = text_of(&image, ALSA_INIT);
+    let mut lines = rule.lines();
+    assert_eq!(
+        lines.next(),
+        Some(
+            "# Written by atomos: each sound card set to its initial state as it appears, by \
+             alsactl init, in place of alsa-utils' rule (M4.165)."
+        ),
+        "{rule}"
+    );
+    assert!(
+        lines.next().is_some_and(|line| line.starts_with('#')),
+        "{rule}"
+    );
+    let init = "/usr/sbin/alsactl -E HOME=/run/alsa -E XDG_RUNTIME_DIR=/run/alsa/runtime init";
+    let every_card = "GOTO=\"atomos_alsa_init_every_card\"";
+    assert_eq!(
+        lines.collect::<Vec<_>>(),
+        [
+            "ACTION!=\"add\", GOTO=\"atomos_alsa_init_end\"".to_owned(),
+            "SUBSYSTEM!=\"sound\", GOTO=\"atomos_alsa_init_end\"".to_owned(),
+            "KERNEL!=\"controlC*\", GOTO=\"atomos_alsa_init_end\"".to_owned(),
+            format!("TEST==\"device/device/acp3x-dmic-capture\", {every_card}"),
+            format!("TEST==\"device/device/acp6x-dmic-capture\", {every_card}"),
+            format!("TEST==\"device/device/acp63-dmic-capture\", {every_card}"),
+            format!("TEST==\"device/device/acp-dmic-codec\", {every_card}"),
+            format!("RUN+=\"{init} $attr{{device/number}}\""),
+            "GOTO=\"atomos_alsa_init_end\"".to_owned(),
+            "LABEL=\"atomos_alsa_init_every_card\"".to_owned(),
+            format!("RUN+=\"{init}\""),
+            "LABEL=\"atomos_alsa_init_end\"".to_owned(),
+        ],
+        "{rule}"
+    );
+    // A machine without a sound card has no rule for one.
+    let (none, _) = build_asking("hardware: [bluetooth]\n");
+    assert!(!none.exists(ALSA_INIT));
+}
+
 #[test]
 fn wifi_names_the_two_pieces_the_backend_only_recommends() {
     // Same trap, and this one is what makes a wireless network work at all:
