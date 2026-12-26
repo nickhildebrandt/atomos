@@ -561,8 +561,7 @@ impl ProcessFiles for ProcessDirectories {
         let descriptors = atomos_syscall::fs::openat(&directory, "fd", DIRECTORY, Mode::empty())
             .map_err(refused)?;
         let listing = self.root.join(format!("proc/{pid}/fd"));
-        let (numbers, _) = numbered(descriptors.as_fd(), DESCRIPTORS)
-            .map_err(|error| entry_error(error, listing, refused))?;
+        let (numbers, _) = entries(numbered(descriptors.as_fd(), DESCRIPTORS), listing, refused)?;
         let links = descriptor_links(descriptors.as_fd(), &numbers).map_err(refused)?;
         let sockets = links.iter().any(|(_, link)| link.starts_with(b"socket:["));
         let (inet, local) = if sockets {
@@ -661,6 +660,19 @@ fn entry_error(error: Unreadable, path: PathBuf, refused: impl FnOnce(Errno) -> 
     }
 }
 
+/// What the listing at `path` read: what it holds, or why not, as
+/// [`entry_error`] says it.
+fn entries<T>(
+    read: Result<T, Unreadable>,
+    path: PathBuf,
+    refused: impl FnOnce(Errno) -> Error,
+) -> Result<T, Error> {
+    match read {
+        Ok(read) => Ok(read),
+        Err(error) => Err(entry_error(error, path, refused)),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::os::fd::AsFd as _;
@@ -670,7 +682,7 @@ mod tests {
     use atomos_syscall::malformed::{Malformed, Unreadable};
     use atomos_syscall_process::Errno;
 
-    use super::{Error, descriptor_links, entry_error, passed_over};
+    use super::{Error, descriptor_links, entries, entry_error, passed_over};
 
     /// Technique: partition (a refusal of the kernel's; bytes that are no
     /// record, which no kernel writes and the reader cannot be handed);
@@ -688,6 +700,18 @@ mod tests {
                 refused
             ),
             Error::Gone { pid: 1 }
+        ));
+        assert!(matches!(
+            entries::<()>(
+                Err(Unreadable::Kernel(Errno::SRCH)),
+                PathBuf::from("/proc"),
+                refused
+            ),
+            Err(Error::Gone { pid: 1 })
+        ));
+        assert!(matches!(
+            entries(Ok(7), PathBuf::from("/proc"), refused),
+            Ok(7)
         ));
         let malformed = Malformed::Record { at: 24, length: 4 };
         match entry_error(

@@ -267,6 +267,15 @@ fn what_is_not_kept_is_not_held_and_says_where() {
         atomos_error::said(&refused)
     );
     assert!(!in_file.holds("token"));
+    // Nowhere to make it -- neither the file nor its directory there:
+    // refused, naming the file, and nothing made.
+    let refused = open(Place::File(file.clone()), None).expect_err("no directory");
+    assert!(
+        matches!(&refused, runtime::Failure::File { path, .. } if *path == file),
+        "{}",
+        atomos_error::said(&refused)
+    );
+    assert!(!at.exists());
 
     // A file it cannot read, and marks it cannot make: refused, not made
     // afresh over it -- nothing is written, beside it either: a runtime

@@ -102,21 +102,10 @@ fn engine(handed: Option<Vec<(String, std::os::fd::OwnedFd)>>) -> ExitCode {
     // Taken, the connection is a copy at the lowest number free then, and
     // the number systemd handed it at is free again: put back there, where
     // the engine's filter knows it ([`slot::CONNECTION`]).
-    let placed = atomos_syscall::io::dup_at_slot(&connection, slot::CONNECTION);
-    drop(connection);
-    match placed {
-        Ok(connection) => ExitCode::from(serve::serve(connection, &mut journal)),
-        Err(errno) => {
-            serve::say(
-                &mut journal,
-                Priority::Error,
-                &format!(
-                    "the connection could not be put at descriptor {}: {}",
-                    slot::CONNECTION,
-                    atomos_error::said(&errno)
-                ),
-            );
-            ExitCode::from(1)
-        }
-    }
+    ExitCode::from(serve::placed(
+        connection,
+        slot::CONNECTION,
+        &mut journal,
+        serve::serve,
+    ))
 }
