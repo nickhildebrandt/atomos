@@ -668,7 +668,17 @@ fi
 /// moved below [`REPLACED`] -- never mounted -- and the fetched one renamed
 /// into its place, refused while an earlier restore's replaced datasets are
 /// kept unconfirmed; for a confirmation, what that restore replaced
-/// destroyed. Taken up again where a start cut short left it.
+/// destroyed. Taken up again where a start cut short left it: each step is
+/// one ZFS command, and the order is recorded carried out ([`RESTORED`])
+/// before the check's mark and the fetch's moment are taken away, so that a
+/// stop at any step leaves either an order not yet recorded, whose next
+/// start takes it up where it was and records it, or one recorded, which
+/// [`PENDING`] reads alone. A mark left beside the record is read only
+/// behind [`PENDING`], once a later order is pending, whose order it does
+/// not name, and the next check marks anew. A moment left beside it is
+/// read only by a check a person starts ([`CHECK`] given `asked`, which
+/// reads no [`PENDING`]), which finds nothing below the staging as of it
+/// and fails saying so; the release at the next start takes it away.
 const RESTORE: &str = r#"#!/bin/sh
 # Written by atomos: carries out a pool's restore order before its datasets
 # are mounted (Q-300, Q-454).
@@ -733,14 +743,19 @@ for name in $(restored "$pool"); do
             zfs set "$property=$value" "$staged/$name"
         done
         zfs rename "$live" "$replaced/$name"
+    fi
+    # Never mounted, where a stop came between its rename and this too.
+    if zfs list -H -o name "$replaced/$name" >/dev/null 2>&1; then
         zfs set canmount=off "$replaced/$name"
     fi
     zfs rename "$staged/$name" "$live"
     echo "the dataset $name of $pool is its backup as of ${moment#@PREFIX@} now"
 done
+# Recorded carried out first: a stop after it leaves the order done, one
+# before it the order taken up again at the next start, and recorded then.
+zfs set "@RESTORED@=$order" "$pool"
 zfs inherit @ORDERED@ "$pool"
 zfs inherit @MOMENT@ "$staged"
-zfs set "@RESTORED@=$order" "$pool"
 echo "the restore $order of $pool is in place; what it replaced is kept in $replaced until it is confirmed"
 "#;
 
@@ -1673,7 +1688,10 @@ mod tests {
     }
 
     mod restores {
-        use super::{Machine, backed_up, fetched, told};
+        use atomos_config::schema::backup::{MOMENT, ORDERED, RESTORED};
+
+        use super::super::RESTORE;
+        use super::{Machine, backed_up, fetched, program, told};
 
         /// The file of the order `line` -- a pool's line, as `atomos restore`
         /// writes it -- as the build lays it in the image, which the programs
@@ -2266,6 +2284,221 @@ mod tests {
                 !machine.holds("data/atomos-restore/srv")
                     && !machine.holds("data/atomos-restore/notes")
             );
+        }
+
+        /// One of the restore's last records, before it says it is in place.
+        #[derive(Clone, Copy)]
+        enum Record {
+            /// The order recorded carried out on the pool.
+            Restored,
+            /// The check's mark taken away from the pool.
+            Ordered,
+            /// The fetch's moment taken away from the pool's staging.
+            Moment,
+        }
+
+        /// The restore's lines of `records`, in their order.
+        fn lines(records: &[Record]) -> String {
+            records
+                .iter()
+                .map(|record| match record {
+                    Record::Restored => format!("zfs set \"{RESTORED}=$order\" \"$pool\"\n"),
+                    Record::Ordered => format!("zfs inherit {ORDERED} \"$pool\"\n"),
+                    Record::Moment => format!("zfs inherit {MOMENT} \"$staged\"\n"),
+                })
+                .collect()
+        }
+
+        /// The restore's own order of its last records: carried out first,
+        /// then the check's mark and the fetch's moment taken away.
+        const RECORDED_FIRST: [Record; 3] = [Record::Restored, Record::Ordered, Record::Moment];
+
+        /// The order of the same records until 2026-12-26: the mark and the
+        /// moment taken away before the order is recorded carried out.
+        const RECORDED_LAST: [Record; 3] = [Record::Ordered, Record::Moment, Record::Restored];
+
+        /// A machine whose restore of `data` as of Monday was fetched and
+        /// checked, then stopped at the call `stopped`, as a stop ends the
+        /// unit, by SIGKILL: what it had done stays, and nothing after it is
+        /// done. The machine, its hub, and the GUIDs of the live dataset and
+        /// of the snapshot the check read whole.
+        fn stopped_at(stopped: &str) -> (Machine, Machine, String, String) {
+            let (machine, hub) = checked();
+            let live = machine.property("data/srv", "guid");
+            let read_whole =
+                machine.property("data/atomos-restore/srv@atomos-20261215T020000Z", "guid");
+            machine.fails(stopped, "the machine stopped");
+            let cut = machine.run("restore-a-pool", &["data"], None);
+            assert_eq!(cut.status.code(), Some(1), "{}", told(&cut));
+            assert!(told(&cut).contains("the machine stopped"), "{}", told(&cut));
+            std::fs::remove_dir_all(machine.at().join("fails")).expect("removed");
+            (machine, hub, live, read_whole)
+        }
+
+        #[test]
+        fn a_restore_stopped_once_it_is_recorded_is_found_carried_out_and_left_alone_at_the_next_start()
+         {
+            let (machine, _hub, live, read_whole) = stopped_at("inherit atomos:restore-order data");
+            // Stopped right after the record: the check's mark and the
+            // fetch's moment are left beside it.
+            assert_eq!(
+                machine.property("data", "atomos:restored"),
+                "20261216T100000Z"
+            );
+            assert!(
+                machine
+                    .property("data", "atomos:restore-order")
+                    .starts_with("20261216T100000Z atomos-20261215T020000Z "),
+                "{}",
+                machine.property("data", "atomos:restore-order")
+            );
+            assert_eq!(
+                machine.property("data/atomos-restore", "atomos:restore-moment"),
+                "atomos-20261215T020000Z"
+            );
+            // The next start: the order is carried out, and the restore says
+            // nothing and does nothing.
+            let next = machine.run("restore-a-pool", &["data"], None);
+            assert!(next.status.success(), "{}", told(&next));
+            assert_eq!(told(&next), "");
+            assert_eq!(
+                machine.property("data/srv@atomos-20261215T020000Z", "guid"),
+                read_whole
+            );
+            assert_eq!(machine.property("data/atomos-replaced/srv", "guid"), live);
+            // Nor are the order's fetch and check started for it again, and
+            // the release takes the fetch's moment away.
+            for program in ["fetch-a-restore", "check-a-restore"] {
+                let ran = machine.run(program, &["data", "ordered"], None);
+                assert!(
+                    ran.status.success() && told(&ran).contains("has no restore order"),
+                    "{}",
+                    told(&ran)
+                );
+            }
+            let release = machine.run("release-a-restore", &["data"], None);
+            assert!(release.status.success(), "{}", told(&release));
+            assert_eq!(
+                machine.property("data/atomos-restore", "atomos:restore-moment"),
+                "-"
+            );
+        }
+
+        #[test]
+        fn a_restore_stopped_right_before_its_record_is_taken_up_and_recorded_at_the_next_start() {
+            let (machine, _hub, live, read_whole) =
+                stopped_at("set atomos:restored=20261216T100000Z data");
+            // Stopped right before the record: in place, and not recorded.
+            assert_eq!(
+                machine.property("data/srv@atomos-20261215T020000Z", "guid"),
+                read_whole
+            );
+            assert_eq!(machine.property("data", "atomos:restored"), "-");
+            // The next start runs it again from its first step, moves
+            // nothing twice, and records it.
+            let again = machine.run("restore-a-pool", &["data"], None);
+            assert!(again.status.success(), "{}", told(&again));
+            assert_eq!(
+                told(&again),
+                "the restore 20261216T100000Z of data is in place; what it replaced is kept in \
+                 data/atomos-replaced until it is confirmed\n"
+            );
+            assert_eq!(
+                machine.property("data", "atomos:restored"),
+                "20261216T100000Z"
+            );
+            assert_eq!(
+                machine.property("data/srv@atomos-20261215T020000Z", "guid"),
+                read_whole
+            );
+            assert_eq!(machine.property("data/atomos-replaced/srv", "guid"), live);
+            assert_eq!(machine.property("data", "atomos:restore-order"), "-");
+            assert_eq!(
+                machine.property("data/atomos-restore", "atomos:restore-moment"),
+                "-"
+            );
+        }
+
+        #[test]
+        fn a_dataset_kept_aside_by_a_restore_stopped_right_after_its_move_is_never_mounted() {
+            let (machine, _hub, live, read_whole) =
+                stopped_at("set canmount=off data/atomos-replaced/srv");
+            // Stopped between the live dataset's move aside and its
+            // `canmount`: moved, with no `canmount` of its own yet, and the
+            // backup not yet in its place.
+            assert_eq!(machine.property("data/atomos-replaced/srv", "guid"), live);
+            assert!(!machine.holds("data/srv"));
+            assert_eq!(
+                machine.property("data/atomos-restore/srv@atomos-20261215T020000Z", "guid"),
+                read_whole
+            );
+            // The next start takes it up there: never mounted, and the
+            // backup in its place.
+            let again = machine.run("restore-a-pool", &["data"], None);
+            assert!(again.status.success(), "{}", told(&again));
+            assert_eq!(
+                machine.property("data/atomos-replaced/srv", "canmount"),
+                "off"
+            );
+            assert_eq!(
+                machine.property("data/srv@atomos-20261215T020000Z", "guid"),
+                read_whole
+            );
+            assert_eq!(
+                machine.property("data", "atomos:restored"),
+                "20261216T100000Z"
+            );
+        }
+
+        #[test]
+        fn the_former_order_of_the_records_leaves_a_restore_stopped_between_them_never_recorded() {
+            // The breaker: the check's mark and the fetch's moment taken
+            // away before the order is recorded carried out, as the restore
+            // did until 2026-12-26, and the same stop -- right before the
+            // record -- lands between them.
+            let (machine, _hub) = checked();
+            let own = program(RESTORE);
+            let recorded_first = lines(&RECORDED_FIRST);
+            assert!(own.contains(&recorded_first), "{own}");
+            let former = own.replace(&recorded_first, &lines(&RECORDED_LAST));
+            atomos_testkit::executable::write(
+                machine.at().join("bin/restore-a-pool"),
+                machine.moved(&former),
+                0o755,
+            );
+            machine.fails(
+                "set atomos:restored=20261216T100000Z data",
+                "the machine stopped",
+            );
+            let cut = machine.run("restore-a-pool", &["data"], None);
+            assert_eq!(cut.status.code(), Some(1), "{}", told(&cut));
+            std::fs::remove_dir_all(machine.at().join("fails")).expect("removed");
+            // At every start after it the restore waits for a check it had
+            // taken the mark of away.
+            for _ in 0..2 {
+                let waits = machine.run("restore-a-pool", &["data"], None);
+                assert!(waits.status.success(), "{}", told(&waits));
+                assert_eq!(
+                    told(&waits),
+                    "<5>the restore 20261216T100000Z of data waits: its backups are not \
+                     fetched and checked for it yet\n"
+                );
+            }
+            // Fetched and checked for it again, it is refused at every start
+            // after: what it would keep aside is kept aside already.
+            fetched(&machine, "ordered");
+            let check = machine.run("check-a-restore", &["data", "ordered"], None);
+            assert!(check.status.success(), "{}", told(&check));
+            for _ in 0..2 {
+                let refused = machine.run("restore-a-pool", &["data"], None);
+                assert_eq!(refused.status.code(), Some(1), "{}", told(&refused));
+                assert!(
+                    told(&refused).contains("dataset already exists"),
+                    "{}",
+                    told(&refused)
+                );
+            }
+            assert_eq!(machine.property("data", "atomos:restored"), "-");
         }
 
         #[test]

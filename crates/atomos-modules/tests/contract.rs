@@ -549,8 +549,15 @@ const ROWS: &[Row] = &[
         // or GUID, a link where a moment marker's directory belongs, and on
         // a machine booted with its hub an order of a moment the hub never
         // held and one of an older backup under a newer moment's name, each
-        // of which restarts nothing.
+        // of which restarts nothing; and a restore stopped by SIGKILL right
+        // after its record, right before it, and between moving a dataset
+        // aside and making it unmountable, each carried out exactly once.
         faults: Tests(&[
+            "a_restore_stopped_right_after_its_record_is_left_alone_at_the_next_start_and_one_stopped_right_before_it_is_recorded_then",
+            "a_restore_stopped_once_it_is_recorded_is_found_carried_out_and_left_alone_at_the_next_start",
+            "a_restore_stopped_right_before_its_record_is_taken_up_and_recorded_at_the_next_start",
+            "a_dataset_kept_aside_by_a_restore_stopped_right_after_its_move_is_never_mounted",
+            "the_former_order_of_the_records_leaves_a_restore_stopped_between_them_never_recorded",
             "a_hub_pulls_its_machine_raw_and_the_machine_restores_from_it_read_whole",
             "a_pool_made_anew_is_restored_by_its_signature_and_an_order_the_hub_cannot_carry_restarts_nothing",
             "an_older_backup_handed_back_under_a_newer_name_or_guid_is_refused_by_its_moment_marker",
