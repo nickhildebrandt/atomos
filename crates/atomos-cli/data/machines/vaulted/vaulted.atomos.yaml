@@ -7,8 +7,8 @@
 # office's wire, which the keyring hands NetworkManager as it does the
 # password -- and the key its domain is kept with (Q-135), which the keyring
 # gives atomos-dyndns, which learns its address from the PPPoE session -- and
-# the internal CA's root (Q-201), whose servers' intermediate the keyring
-# issues at every boot and signs the certificate of the clock the machine
+# the machine's issuing intermediate of the internal CA (Q-485), from which
+# the keyring issues at every boot the certificate of the clock the machine
 # serves over NTS with (Q-263).
 #
 # A machine of a project (round 15): the vault it carries is its own, made
