@@ -17,7 +17,11 @@
 //! [`ReverseDomainName`] too, made by [`ReverseDomainName::standard`],
 //! which names the standard and holds the name to its namespace. So an
 //! interface atomos serves, and a name it asks a bus for, is within one of
-//! the two by construction: there is no third way to make one.
+//! the two by construction: there is no third way to make one. A name
+//! Kubernetes qualifies by a prefix -- an extended resource, a label's key
+//! -- is the forward domain, a slash and the name, made by
+//! [`qualified_name!`] and held to Kubernetes' grammar as it is compiled
+//! (decision 0386).
 //!
 //! ```
 //! use atomos_namespace::{REVERSE_DOMAIN, ReverseDomainName, Standard};
@@ -52,7 +56,7 @@ use std::fmt;
 
 /// The project's domain, where its website is: the namespace of a name a
 /// format writes forward, a URI's host or a mailbox's domain.
-pub const DOMAIN: &str = "atomos.ts13.de";
+pub const DOMAIN: &str = crate::domain!();
 
 /// [`DOMAIN`] in reverse-domain notation, its labels in the other order:
 /// the namespace of a D-Bus name, a Varlink interface, a virtual machine's
@@ -81,6 +85,83 @@ macro_rules! reverse_domain {
     ($($part:literal),* $(,)?) => {
         concat!("de.ts13.atomos" $(, ".", $part)*)
     };
+}
+
+/// The text of [`DOMAIN`], the forward spelling's one place: a literal
+/// `concat!` takes, as [`qualified_name!`] builds a name from it.
+///
+/// ```
+/// assert_eq!(atomos_namespace::domain!(), atomos_namespace::DOMAIN);
+/// ```
+#[macro_export]
+macro_rules! domain {
+    () => {
+        "atomos.ts13.de"
+    };
+}
+
+/// A name of atomos's own that Kubernetes qualifies by a prefix -- an
+/// extended resource a device plugin advertises, a label's or an
+/// annotation's key: [`DOMAIN`], a slash and the name, a `&'static str`
+/// made and checked by [`qualified`] as the program is compiled, so
+/// that a name Kubernetes' grammar refuses is no program.
+///
+/// ```
+/// assert_eq!(atomos_namespace::qualified_name!("kvm"), "atomos.ts13.de/kvm");
+/// ```
+///
+/// ```compile_fail
+/// const BROKEN: &str = atomos_namespace::qualified_name!("-kvm");
+/// ```
+#[macro_export]
+macro_rules! qualified_name {
+    ($name:literal) => {
+        const { $crate::qualified(concat!($crate::domain!(), "/", $name)) }
+    };
+}
+
+/// The longest name after a qualified name's prefix, in bytes: Kubernetes'
+/// bound (`validation.IsQualifiedName`, `qualifiedNameMaxLength`).
+pub const LONGEST_QUALIFIED: usize = 63;
+
+/// `text`, where it is [`DOMAIN`], a slash and a name of Kubernetes'
+/// grammar of a qualified name's name part: 1 to [`LONGEST_QUALIFIED`]
+/// bytes, ASCII letters and digits at both ends, and letters, digits, `-`,
+/// `_` and `.` between (`validation.IsQualifiedName`). [`qualified_name!`]
+/// makes `text` from [`DOMAIN`] and calls this in a constant.
+///
+/// # Panics
+///
+/// Where `text` is not such a name: a programming error, which in a
+/// constant is the compiler's error.
+#[must_use]
+pub const fn qualified(text: &'static str) -> &'static str {
+    let bytes = text.as_bytes();
+    let prefix = DOMAIN.as_bytes();
+    assert!(
+        bytes.len() > prefix.len()
+            && bytes[prefix.len()] == b'/'
+            && same(bytes.split_at(prefix.len()).0, prefix),
+        "a qualified name begins with atomos's domain and a slash"
+    );
+    let start = prefix.len() + 1;
+    let length = bytes.len() - start;
+    assert!(
+        length >= 1 && length <= LONGEST_QUALIFIED,
+        "a qualified name's name is 1 to 63 bytes long"
+    );
+    let mut index = start;
+    while index < bytes.len() {
+        let byte = bytes[index];
+        let end = index == start || index == bytes.len() - 1;
+        assert!(
+            byte.is_ascii_alphanumeric() || (!end && matches!(byte, b'-' | b'_' | b'.')),
+            "a qualified name's name is letters and digits, with `-`, `_` and `.` only between \
+             them"
+        );
+        index += 1;
+    }
+    text
 }
 
 /// A [`ReverseDomainName`] of atomos's own: [`REVERSE_DOMAIN`] and each
@@ -430,7 +511,8 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        DOMAIN, LONGEST, REVERSE_DOMAIN, Refusal, ReverseDomainName, Standard, check, is_within,
+        DOMAIN, LONGEST, LONGEST_QUALIFIED, REVERSE_DOMAIN, Refusal, ReverseDomainName, Standard,
+        check, is_within, qualified,
     };
 
     /// An element of the grammar: a letter or an underscore, then
@@ -565,6 +647,49 @@ mod tests {
             varlink_socket!("atomos-scand", "Scanner", "Printer"),
             "/run/atomos-scand/de.ts13.atomos.Scanner.Printer"
         );
+    }
+
+    /// Verifies: REQ-NAMESPACE-15. Technique: partition, boundary, the one
+    /// valid class at its shortest and longest and every refused class.
+    /// Oracle: specification, Kubernetes' `validation.IsQualifiedName`.
+    #[test]
+    fn a_qualified_name_is_the_domain_a_slash_and_a_name_of_kubernetes_grammar() {
+        assert_eq!(domain!(), DOMAIN);
+        assert_eq!(qualified_name!("kvm"), "atomos.ts13.de/kvm");
+        let longest = format!("{DOMAIN}/a{}b", "-_.9".repeat(16).get(..61).expect("61"));
+        for taken in [
+            "atomos.ts13.de/k",
+            "atomos.ts13.de/k8.s-v_1",
+            longest.as_str(),
+        ] {
+            let leaked: &'static str = Box::leak(taken.to_owned().into_boxed_str());
+            assert_eq!(qualified(leaked), taken);
+        }
+        let long = format!("{DOMAIN}/{}", "a".repeat(LONGEST_QUALIFIED + 1));
+        let prefix = "a qualified name begins with atomos's domain and a slash";
+        let length = "a qualified name's name is 1 to 63 bytes long";
+        let grammar = "a qualified name's name is letters and digits, with `-`, `_` and `.` only \
+                       between them";
+        for (text, said) in [
+            ("atomos.ts13.de", prefix),
+            ("atomos.ts13.dekvm", prefix),
+            ("atomos.ts13.org/kvm", prefix),
+            ("kubevirt.io/kvm", prefix),
+            ("atomos.ts13.de/", length),
+            (long.as_str(), length),
+            ("atomos.ts13.de/-kvm", grammar),
+            ("atomos.ts13.de/kvm.", grammar),
+            ("atomos.ts13.de/k/vm", grammar),
+            ("atomos.ts13.de/k vm", grammar),
+        ] {
+            let leaked: &'static str = Box::leak(text.to_owned().into_boxed_str());
+            let refused = std::panic::catch_unwind(|| qualified(leaked)).expect_err(text);
+            let message = refused
+                .downcast_ref::<String>()
+                .map(String::as_str)
+                .or_else(|| refused.downcast_ref::<&str>().copied());
+            assert_eq!(message, Some(said), "{text}");
+        }
     }
 
     /// Verifies: REQ-NAMESPACE-2. Technique: partition, a name read where
