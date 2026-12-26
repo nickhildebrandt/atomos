@@ -411,7 +411,9 @@ mod tests {
         fn new(scheme: SignatureScheme) -> Self {
             let (key, digest) = match scheme {
                 SignatureScheme::EcdsaP384Sha384 => {
-                    let key = PrivateKey::generate(Kind::EcdsaP384).expect("a key");
+                    let key =
+                        PrivateKey::made(crate::policy::keys::KeyKind::probe(Kind::EcdsaP384))
+                            .expect("a key");
                     (key.key, crate::policy::Digest::Sha384.message_digest())
                 }
                 SignatureScheme::EcdsaP256Sha256 => {
