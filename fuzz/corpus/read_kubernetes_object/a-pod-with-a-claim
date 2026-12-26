@@ -1,0 +1,1 @@
+{"kind":"Pod","apiVersion":"v1","metadata":{"name":"db-0","namespace":"shop","uid":"7c9d1e5a-0b6f-4c3a-9a51-2f7e0c1d2b3a","resourceVersion":"3","labels":{"app.kubernetes.io/name":"db"}},"spec":{"nodeName":"node2","containers":[{"name":"db","image":"db"}],"volumes":[{"name":"data","persistentVolumeClaim":{"claimName":"data"}}]},"status":{"phase":"Running"}}

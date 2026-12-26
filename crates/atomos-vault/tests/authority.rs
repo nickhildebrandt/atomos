@@ -16,6 +16,9 @@ use atomos_vault::authority::{
 
 const DOMAIN: &str = "office.example.com";
 
+/// The program a cluster's user certificate is issued for in these tests.
+const PROGRAM: atomos_namespace::ReverseDomainName = atomos_namespace::name!("KubernetesTest");
+
 fn made() -> Root {
     Root::made("gateway", DOMAIN, SystemTime::now()).expect("a root")
 }
@@ -881,6 +884,68 @@ fn a_cluster_s_authorities_are_every_file_k3s_takes_kept_whole_and_read_back() {
     assert!(!format!("{made:?}").contains("PRIVATE KEY"));
     assert!(!format!("{made:?}").contains(token));
     assert_eq!(format!("{made:?}"), "Cluster { .. }");
+}
+
+/// Verifies: REQ-KUBERNETES-7. Technique: partition -- the clients'
+/// authority against the servers'. Oracle: OpenSSL's verification of the
+/// chain, and RFC 5280's validity. A user of the cluster's API server is
+/// issued a client certificate of the clients' authority alone, named as
+/// the user, with a key of its own (decision 0389).
+#[test]
+fn a_user_s_certificate_is_the_clients_authority_s_for_a_year_named_as_the_user() {
+    let now = SystemTime::now();
+    let made = Cluster::made("office", now).expect("made");
+    let since = i64::try_from(
+        now.duration_since(SystemTime::UNIX_EPOCH)
+            .expect("after 1970")
+            .as_secs(),
+    )
+    .expect("seconds");
+    let user = made.user(PROGRAM, now).expect("issued");
+    let pem = user.expose_secret();
+    let leaf = Certificate::read_pem(pem.as_bytes()).expect("the certificate first");
+    let key = PrivateKey::read_pem(pem.as_bytes()).expect("its key after it");
+    assert!(leaf.certifies(&key), "the key is the certificate's");
+    assert_eq!(
+        leaf.subject_common_name().as_deref(),
+        Some("de.ts13.atomos.KubernetesTest")
+    );
+    let clients = Certificate::read_pem(held(&made, ClusterFile::ClientCertificate).as_bytes())
+        .expect("the clients' authority");
+    let servers = Certificate::read_pem(held(&made, ClusterFile::ServerCertificate).as_bytes())
+        .expect("the servers' authority");
+    certificate::verify(&leaf, &[], &[clients], None).expect("the clients' authority's");
+    assert!(certificate::verify(&leaf, &[], &[servers], None).is_err());
+    assert_eq!(
+        atomos_vault::authority::ends_of(pem.as_bytes()).expect("read"),
+        since - 60 * 60 + INTERMEDIATE_DAYS * 24 * 60 * 60
+    );
+    // Each issue a key of its own.
+    let again = made.user(PROGRAM, now).expect("issued");
+    let other = PrivateKey::read_pem(again.expose_secret().as_bytes()).expect("a key");
+    assert!(!leaf.certifies(&other));
+}
+
+/// Verifies: REQ-KUBERNETES-7. Technique: partition -- a program's name
+/// within atomos's namespace, and a name a standard defines. Oracle:
+/// specification (decision 0319: every name atomos coins is built from its
+/// one namespace, which no user Kubernetes or k3s binds a role to is named
+/// within).
+#[test]
+fn a_user_s_certificate_is_issued_for_a_program_of_atomos_s_alone() {
+    let now = SystemTime::now();
+    let made = Cluster::made("office", now).expect("made");
+    assert!(made.user(PROGRAM, now).is_ok());
+    let standard = atomos_namespace::ReverseDomainName::standard(
+        atomos_namespace::Standard::Varlink,
+        "org.varlink.service",
+    );
+    assert_eq!(
+        made.user(standard, now).expect_err("refused").to_string(),
+        "the internal CA: issuing a user's certificate of the cluster's: org.varlink.service is a \
+         standard's name: a user of the cluster's is a program of atomos's, named within \
+         de.ts13.atomos"
+    );
 }
 
 #[test]

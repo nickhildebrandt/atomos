@@ -1695,6 +1695,7 @@ can test.
 | `atomos-register` | The admission register (decision 0379): one append-only log of signed acts per project -- admit, supersede, lock, unlock, revoke, lift, wipe, suspend, release and the administrator list's grants, renewals, scopes and removals and the recovery key it names -- judged by one rule of who signs, which reads the register alone, braked by its writer, and kept on the one log engine |
 | `atomos-machine-ledger` | The ledger per machine (roadmap M16.2, update-compatibility §2.5): the path a machine took -- each version written with its manifest's digest, its leaving service, its trial, its blessing or fallback, each conversion with its snapshot and result -- one line an event in one form, appended to a log of the one engine (decision 0307) only where the path takes it, read back by the planner and the plane; nothing from the build side, so that the machine's updater writes it |
 | `atomos-replication` | The decisions of atomos's own replication of the volumes that do not replicate themselves (decision 0127): the fencing token, the node agent's Lease held on the boot clock with its self-fence, the takeover and the drain's handover, whom a copy is pulled from and how, the snapshots' thinning grid and the interval a recovery point asks; model-checked against every fault of three machines |
+| `atomos-kubernetes` | The one client of Kubernetes' API (decision 0389): synchronous, over the one HTTPS client by its caller's policy, with the cluster's servers' authority as its only anchor and a client certificate the cluster's clients' authority issued, no redirect followed and every request bounded; the API's Status read as the refusal it is, and the objects atomos reads -- a Lease, a node, a pod -- each a view of its own on the one reader, and an object written back whole as it was read |
 | `atomos-pgwire` | PostgreSQL's frontend and backend protocol as the atomos pooler speaks it (decision 0158): the messages of protocols 3.0 and 3.2 read and written without any input or output, the startup packets and cancel keys, and the SQL a client sends lexed and classified by what it leaves behind in a session |
 | `atomos-pooler` | The atomos pooler for PostgreSQL (decision 0158): sessions lent a server connection a transaction at a time, their settings and prepared statements carried to the next, state that cannot be carried pinned by what the classifier and the database's catalogue say, and the fence that resolves a commit in flight when its primary failed |
 | `atomos-reactor` | The one engine that moves bytes for atomos's servers and proxies: a thread per processor, each with its own listener and event loop, every connection's buffers and deadlines bounded, TLS without blocking, and datagrams steered to the thread that holds their connection |
@@ -1852,8 +1853,9 @@ inherited from the workspace, each by the crate it is:
   `atomos-vault`, `atomos-keyring`, `atomos-secret-service`,
   `atomos-dyndns`, `atomos-login`, `atomos-node`, `atomos-forecasts`,
   `atomos-tpm`, `atomos-signer`, `atomos-device-signer`,
-  `atomos-device-plugin`, `atomos-exchange-rates`, `atomos-installer` and
-  `atomos-setup` depend on nothing from the build side.
+  `atomos-device-plugin`, `atomos-kubernetes`, `atomos-exchange-rates`,
+  `atomos-installer` and `atomos-setup` depend on nothing from the build
+  side.
   They run on the target
   system and must stay small and independently auditable.
 - `atomos-pools` depends on `atomos-init`, whose reader of a partition table
@@ -1987,6 +1989,15 @@ inherited from the workspace, each by the crate it is:
   pulled by and the model check that holds both to their properties run
   one function each, and a successor, the holder and a copy weigh a
   generation alike (decision 0127).
+- `atomos-kubernetes` depends on `atomos-https`, the one HTTPS client its
+  requests go over by its caller's policy, and `atomos-cryptography`,
+  whose TLS holds the cluster's servers' authority as the only anchor and
+  the client's certificate and key; on `serde` and `serde_json`, the API's
+  JSON, on `jiff`, the one calendar (decision 0107), whose instants a
+  Lease's times are written in, and on `thiserror`. It is the one client
+  of Kubernetes' API in the workspace (decision 0389): synchronous, every
+  request bounded, no redirect followed, and an object written back whole
+  as it was read. It runs on the target.
 - `atomos-dbus` depends on `atomos-syscall`, whose sockets carry its
   messages and their descriptors, on `atomos-syscall-process`, whose
   error number they fail with, and on `atomos-namespace`, whose typed
@@ -2735,8 +2746,9 @@ inherited from the workspace, each by the crate it is:
   (decision 0107), whose days an HTTP date is counted in, and on nothing
   else. Both sides ask over it --
   `atomos-oci` and `atomos-scan` on the build machine, `atomos-dyndns`,
-  `atomos-node`, `atomos-forecasts` and `atomos-exchange-rates` on the
-  machine built -- so it carries nothing either side could not.
+  `atomos-node`, `atomos-forecasts`, `atomos-exchange-rates` and
+  `atomos-kubernetes` on the machine built -- so it carries nothing either
+  side could not.
 - `atomos-etcd` depends on `atomos-https`, whose one client it asks its
   own member of etcd on the loopback with, under the register's policy
   for it (`QUORUM`), showing k3s's client certificate and taking the

@@ -1,0 +1,48 @@
+[package]
+name = "atomos-kubernetes"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The one client of Kubernetes' API (decision 0389): synchronous, over the one HTTPS client by its caller's policy, with the cluster's servers' authority as its only anchor and a client certificate the cluster's clients' authority issued, no redirect followed and every request bounded; the API's Status read as the refusal it is, and the objects atomos reads -- a Lease, a node, a pod -- each a view of its own on the one reader, and an object written back whole as it was read"
+
+[package.metadata.atomos]
+domain = "foundation"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+# The client's certificate and key, presented to the API server (§12f).
+atomos-cryptography = { workspace = true }
+# Every request over the one HTTPS client, by its caller's policy, its
+# answer's body read by its one bounded read (Q-237, §5d rule 38).
+atomos-https = { workspace = true }
+# A Lease's `renewTime` and `acquireTime` written, by the calendar every
+# moment is counted in (decision 0107).
+jiff = { workspace = true }
+# Kubernetes' objects read as the API writes them, and written back whole.
+serde = { features = ["derive"], workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The name of the test's program, which its user certificate is issued for
+# (decision 0319).
+atomos-namespace = { workspace = true }
+# The test client's certificate and key, held as a program's credential
+# holds them.
+atomos-secret = { workspace = true }
+# The tests' timeouts, and the configuration every property test runs by.
+atomos-testkit = { workspace = true }
+# The certificates of a test's API server and its client, issued as the
+# project's and the cluster's authorities issue them.
+atomos-vault = { workspace = true }
+# Its readers held to any input (§7); the afl targets are
+# fuzz/targets/read_kubernetes_*.rs.
+proptest = { workspace = true }
+
+[lints]
+workspace = true
