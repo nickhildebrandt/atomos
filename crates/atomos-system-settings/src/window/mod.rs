@@ -259,6 +259,15 @@ impl Window {
             .add_toast(adw::Toast::new(&messages::translated(messages::REFUSED)));
     }
 
+    /// Says `message` to the person: at once where `priority` is high --
+    /// what follows from what they just did -- or after the toasts said
+    /// before it.
+    pub fn said(&self, message: atomos_gettext::Message, priority: adw::ToastPriority) {
+        let toast = adw::Toast::new(&messages::translated(message));
+        toast.set_priority(priority);
+        self.imp().toasts.add_toast(toast);
+    }
+
     /// Takes the power service's word on the profile in force: the
     /// property set without asking the service again.
     pub fn follow_profile(&self, profile: &str) {
