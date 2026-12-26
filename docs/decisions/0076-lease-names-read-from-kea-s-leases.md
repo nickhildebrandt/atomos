@@ -176,7 +176,10 @@ itself.**
   are all answered again (a claim asks it on every booted router). A reload
   past systemd (`unbound-control reload`) is propagated to nobody: the
   names stay gone until the reader's next start or reload, which is why
-  `unbound-control` is to leave the image (decision 0313's departure). A
+  `unbound-control` is to leave the image (decision 0313's departure;
+  amended 2026-12-26: it has left every image, and Unbound's reload is
+  atomos's own `atomos-unbound-reload`, which only its unit runs -- decision
+  0313, its amendment of 2026-12-26). A
   telling Unbound does not take ends the reader, which systemd starts again
   after a wait that grows (`Restart=on-failure`), started after Unbound is
   ready: no loop of its own. Each refusal is the catalogue's message
