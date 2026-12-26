@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The hypervisor a machine under test runs on: QEMU, its firmware and swtpm, where Debian installs them, the virtual PC described once and told to QEMU by one function, every machine's TPM, manufactured as a PC's, the firmware's variables with a project's Secure Boot certificate enrolled, QMP, the protocol it is asked over, and the one launch that starts a described machine and its TPM and the one wait for what its serial line says, for `atomos test` and the acceptance tests"
+description = "The hypervisor a machine under test runs on: QEMU, its firmware and swtpm, where Debian installs them, the virtual PC described once and told to QEMU by one function, every machine's TPM, manufactured as a PC's, the firmware's variables with a project's Secure Boot certificate enrolled, QMP, the protocol it is asked over, the one launch that starts a described machine and its TPM and the one wait for what its serial line says, and the world's clock kept to a machine's on the virtual clock and answered on the prober's port, for `atomos test` and the acceptance tests"
 
 [package.metadata.atomos]
 domain = "test"
@@ -18,6 +18,9 @@ kind = "own"
 # A monitors' bus's socket written as a D-Bus address, by the writer every
 # program of the workspace writes one with.
 atomos-dbus = { workspace = true }
+# Why the world's time was not read, answered on the prober's port with
+# every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
 # The one wait on a running QEMU (decision 0149, roadmap M22.622): its
 # serial line's log and its daemon's transcript watched by the loop's one
 # watch of the file system, FileWatch, as QEMU writes them, its end on its
@@ -40,15 +43,15 @@ atomos-syscall = { workspace = true }
 # QEMU is held by its pidfd by, and a log replaced under its name the one
 # way a file is (§5d rule 52).
 atomos-syscall-process = { workspace = true }
+# The clock port's line, written and read by one definition for both its
+# sides (decision 0132).
+atomos-test-world = { workspace = true }
 # The one calendar (decision 0107): a machine's clock is set to a moment
 # of a day it has, with no month table here.
 jiff = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
-# An error a test reports, said with every cause under it
-# (§5d rule 39).
-atomos-error = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }
