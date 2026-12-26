@@ -168,7 +168,7 @@ cargo build --locked --release \
     -p atomos-keyring -p atomos-dyndns -p atomos-pools \
     -p atomos-update -p atomos-feeds -p atomos-ingress \
     -p atomos-node -p atomos-reflect -p atomos-time -p atomos-trial-generator -p atomos-connection-table \
-    -p atomos-setup -p atomos-lease-names
+    -p atomos-setup -p atomos-lease-names -p atomos-unbound-reload
 target/release/atomos --version
 ```
 
