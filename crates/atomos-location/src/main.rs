@@ -13,7 +13,8 @@
 use std::process::ExitCode;
 
 use atomos_journal::Priority;
-use atomos_location::program::{IDLE, Places, handed, run, say};
+use atomos_journal::message::location::LOCATION_SERVICE_NOT_STARTED;
+use atomos_location::program::{IDLE, Places, handed, run};
 
 fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
@@ -22,10 +23,10 @@ fn main() -> ExitCode {
     }
     let journal = &mut atomos_journal::Process;
     if !arguments.is_empty() {
-        say(
-            journal,
+        atomos_journal::say(
             Priority::Error,
-            format!(
+            &LOCATION_SERVICE_NOT_STARTED,
+            format_args!(
                 "it takes no argument but --version, and was given {}",
                 arguments.join(" ")
             ),

@@ -26,6 +26,10 @@ use atomos_compositor::session::{Session, watch_questions};
 use atomos_compositor::time::now_us;
 use atomos_event_loop::EventLoop;
 use atomos_journal::Priority;
+use atomos_journal::message::compositor::{
+    COMPOSITOR_CLIENT_NOT_SERVED, COMPOSITOR_QUESTION_REFUSED, COMPOSITOR_QUESTIONS_GIVEN_UP,
+    COMPOSITOR_SESSION_AWAY, COMPOSITOR_SESSION_IN_FRONT, COMPOSITOR_SWITCH_NOT_MADE,
+};
 use atomos_json::{Value, json};
 use atomos_testkit::timeout::Timeout;
 use atomos_varlink::connection::{Connection, Descriptors, Filled};
@@ -429,8 +433,10 @@ fn a_connection_without_a_live_question_of_this_session_is_refused() {
         .session
         .take_said()
         .into_iter()
-        .filter(|(priority, _)| *priority == Priority::Warning)
-        .map(|(_, line)| line)
+        .filter(|(priority, message, _)| {
+            *priority == Priority::Warning && message.name == COMPOSITOR_QUESTION_REFUSED.name
+        })
+        .map(|(_, _, line)| line)
         .collect();
     for reason in [
         "refused a connection of the question q0: it is for another session",
@@ -489,7 +495,10 @@ fn an_ended_question_and_a_daemon_gone_end_its_connection_and_its_windows() {
             .session
             .take_said()
             .iter()
-            .any(|(_, line)| line.starts_with("the protected dialog's questions are given up: ")),
+            .any(
+                |(_, message, line)| message.name == COMPOSITOR_QUESTIONS_GIVEN_UP.name
+                    && line.starts_with("the protected dialog's questions are given up: ")
+            ),
     );
 }
 
@@ -526,8 +535,12 @@ fn the_loop_reads_the_daemon_until_it_is_gone_and_a_connection_not_served_is_ref
         assert!(started.elapsed() < Timeout::Answer.duration(), "never read");
     };
     assert_eq!(said.len(), 1, "{said:?}");
+    assert_eq!(
+        said[0].1.name, COMPOSITOR_CLIENT_NOT_SERVED.name,
+        "{said:?}"
+    );
     assert!(
-        said[0].1.starts_with("a client could not be served: "),
+        said[0].2.starts_with("a client could not be served: "),
         "{said:?}"
     );
     let (refused, _) = daemon.next_of(&mut world, "Refused");
@@ -541,9 +554,13 @@ fn the_loop_reads_the_daemon_until_it_is_gone_and_a_connection_not_served_is_ref
     assert!(world.session.questions_descriptor().is_none());
     let said = world.session.take_said();
     assert_eq!(said.len(), 1, "{said:?}");
+    assert_eq!(
+        said[0].1.name, COMPOSITOR_QUESTIONS_GIVEN_UP.name,
+        "{said:?}"
+    );
     assert!(
         said[0]
-            .1
+            .2
             .starts_with("the protected dialog's questions are given up: "),
         "{said:?}"
     );
@@ -568,9 +585,13 @@ fn a_daemon_that_reads_nothing_more_is_given_up_at_the_first_word() {
     let said = world.session.take_said();
     assert_eq!(said.len(), 1, "{said:?}");
     assert_eq!(said[0].0, Priority::Warning);
+    assert_eq!(
+        said[0].1.name, COMPOSITOR_QUESTIONS_GIVEN_UP.name,
+        "{said:?}"
+    );
     assert!(
         said[0]
-            .1
+            .2
             .starts_with("the protected dialog's questions are given up: "),
         "{said:?}"
     );
@@ -1103,7 +1124,7 @@ fn leaving_the_front_ends_every_question_and_is_told() {
     let stream = daemon.open(&mut world, "q1");
     let (mut dialog, _window) = question(&mut world, stream);
     fake.say(Say::Active(false, true));
-    let _said = said_by_logind_until(&mut world.session, "the session left the front");
+    let _said = said_by_logind_until(&mut world.session, &COMPOSITOR_SESSION_AWAY);
     assert!(!world.session.desktop().is_prompting());
     let (cancelled, _) = daemon.next_of(&mut world, "Cancelled");
     assert_eq!(text(&cancelled, "cookie"), "q1");
@@ -1121,6 +1142,7 @@ fn leaving_the_front_ends_every_question_and_is_told() {
     assert!(
         world.session.take_said().contains(&(
             Priority::Warning,
+            &COMPOSITOR_QUESTION_REFUSED,
             "refused a connection of the question q2: the session is not in front of its seat"
                 .to_owned()
         )),
@@ -1189,7 +1211,10 @@ fn the_switch_to_a_terminal_is_the_one_key_of_the_compositor_s_a_question_leaves
             .session
             .take_said()
             .iter()
-            .any(|(_, line)| line == "no switch to virtual terminal 2: the session has no seat"),
+            .any(
+                |(_, message, line)| message.name == COMPOSITOR_SWITCH_NOT_MADE.name
+                    && line == "no switch to virtual terminal 2: the session has no seat"
+            ),
     );
 }
 
@@ -1318,7 +1343,7 @@ proptest! {
                     if !away {
                         fake.say(Say::Active(false, true));
                         let _said =
-                            said_by_logind_until(&mut world.session, "the session left the front");
+                            said_by_logind_until(&mut world.session, &COMPOSITOR_SESSION_AWAY);
                         away = true;
                         cancelled.extend(
                             open.drain(..).map(|(cookie, _, _)| (cookie, "switched".to_owned())),
@@ -1332,7 +1357,7 @@ proptest! {
                         // it said before it: a question refused while away
                         // (measurement 0476).
                         let _said =
-                            said_by_logind_until(&mut world.session, "the session is in front again");
+                            said_by_logind_until(&mut world.session, &COMPOSITOR_SESSION_IN_FRONT);
                         away = false;
                     }
                 }
