@@ -81,7 +81,8 @@ impl Holder {
     }
 
     /// Whether it is a role of the shell's.
-    const fn is_role(&self) -> bool {
+    #[must_use]
+    pub const fn is_role(&self) -> bool {
         matches!(self, Self::Role(_))
     }
 }
@@ -102,9 +103,9 @@ impl fmt::Display for Holder {
     }
 }
 
-/// Which bound refused a connection, and whose it was.
+/// The bound that refused a connection, and whose connection it was.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Refusal {
+pub enum Bound {
     /// Its holder held [`quota::CONNECTIONS_PER_PROCESS`] already.
     Holder(Holder),
     /// The connections not the shell's were at [`quota::CONNECTIONS`] less
@@ -114,7 +115,7 @@ pub enum Refusal {
     Full(Holder),
 }
 
-impl fmt::Display for Refusal {
+impl fmt::Display for Bound {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Holder(holder) => write!(
@@ -142,7 +143,7 @@ impl fmt::Display for Refusal {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Refused {
     /// The bound that refused it.
-    pub refusal: Refusal,
+    pub bound: Bound,
     /// Whether this refusal is said: a role's always, an app's where none
     /// was said within [`REFUSALS_SAID_EVERY`].
     pub said: bool,
@@ -153,7 +154,7 @@ pub struct Refused {
 
 impl fmt::Display for Refused {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(formatter, "{}", self.refusal)?;
+        write!(formatter, "{}", self.bound)?;
         if self.unsaid.total() == 0 {
             return Ok(());
         }
@@ -182,12 +183,12 @@ impl Unsaid {
         self.holder + self.shared + self.full
     }
 
-    /// One more, refused by `refusal`'s bound.
-    const fn count(&mut self, refusal: &Refusal) {
-        match refusal {
-            Refusal::Holder(_) => self.holder += 1,
-            Refusal::Shared(_) => self.shared += 1,
-            Refusal::Full(_) => self.full += 1,
+    /// One more, refused by `bound`.
+    const fn count(&mut self, bound: &Bound) {
+        match bound {
+            Bound::Holder(_) => self.holder += 1,
+            Bound::Shared(_) => self.shared += 1,
+            Bound::Full(_) => self.full += 1,
         }
     }
 }
@@ -231,26 +232,26 @@ struct Ledger {
 
 impl Ledger {
     /// The bound that refuses a connection of `holder` now, where one does.
-    fn refusal(&self, holder: &Holder) -> Option<Refusal> {
+    fn bound(&self, holder: &Holder) -> Option<Bound> {
         let held = self.by_holder.get(holder).copied().unwrap_or(0);
         if self.total >= quota::CONNECTIONS {
-            Some(Refusal::Full(holder.clone()))
+            Some(Bound::Full(holder.clone()))
         } else if holder.is_role() {
             None
         } else if held >= quota::CONNECTIONS_PER_PROCESS {
-            Some(Refusal::Holder(holder.clone()))
+            Some(Bound::Holder(holder.clone()))
         } else if self.shared >= quota::CONNECTIONS - quota::ROLE_CONNECTIONS {
-            Some(Refusal::Shared(holder.clone()))
+            Some(Bound::Shared(holder.clone()))
         } else {
             None
         }
     }
 
-    /// `refusal` of `holder` at `now`, said where it is to be.
-    fn refused(&mut self, holder: &Holder, refusal: Refusal, now: Instant) -> Refused {
+    /// A refusal of `holder` by `bound` at `now`, said where it is to be.
+    fn refused(&mut self, holder: &Holder, bound: Bound, now: Instant) -> Refused {
         if holder.is_role() {
             return Refused {
-                refusal,
+                bound,
                 said: true,
                 unsaid: Unsaid::default(),
             };
@@ -258,14 +259,14 @@ impl Ledger {
         if self.due(now) {
             self.last_said = Some(now);
             Refused {
-                refusal,
+                bound,
                 said: true,
                 unsaid: std::mem::take(&mut self.unsaid),
             }
         } else {
-            self.unsaid.count(&refusal);
+            self.unsaid.count(&bound);
             Refused {
-                refusal,
+                bound,
                 said: false,
                 unsaid: Unsaid::default(),
             }
@@ -312,8 +313,8 @@ impl Connections {
     /// [`Refused`], naming the bound and whether to say it.
     pub fn admit(&self, holder: Holder, now: Instant) -> Result<Admission, Refused> {
         let mut ledger = locked(&self.ledger);
-        if let Some(refusal) = ledger.refusal(&holder) {
-            return Err(ledger.refused(&holder, refusal, now));
+        if let Some(bound) = ledger.bound(&holder) {
+            return Err(ledger.refused(&holder, bound, now));
         }
         ledger.total += 1;
         if !holder.is_role() {
@@ -369,7 +370,7 @@ mod tests {
 
     use atomos_wayland_protocols::role::ShellRole;
 
-    use super::{Connections, Holder, REFUSALS_SAID_EVERY, Refusal, Refused, Unsaid};
+    use super::{Bound, Connections, Holder, REFUSALS_SAID_EVERY, Refused, Unsaid};
     use crate::access::{Access, SandboxIdentity};
     use crate::locking::locked;
     use crate::quota;
@@ -436,7 +437,7 @@ mod tests {
                 .admit(first.clone(), now)
                 .expect_err("past its bound"),
             Refused {
-                refusal: Refusal::Holder(first.clone()),
+                bound: Bound::Holder(first.clone()),
                 said: true,
                 unsaid: Unsaid::default(),
             }
@@ -454,7 +455,7 @@ mod tests {
         assert!(matches!(
             connections.admit(first.clone(), now),
             Err(Refused {
-                refusal: Refusal::Holder(_),
+                bound: Bound::Holder(_),
                 ..
             })
         ));
@@ -530,7 +531,7 @@ mod tests {
                 full.admit(Holder::Role(ShellRole::Lock), start)
                     .expect_err("full"),
                 Refused {
-                    refusal: Refusal::Full(Holder::Role(ShellRole::Lock)),
+                    bound: Bound::Full(Holder::Role(ShellRole::Lock)),
                     said: true,
                     unsaid: Unsaid::default(),
                 }
@@ -661,7 +662,7 @@ mod tests {
                 .admit(late.clone(), now)
                 .expect_err("the shared are taken"),
             Refused {
-                refusal: Refusal::Shared(late.clone()),
+                bound: Bound::Shared(late.clone()),
                 said: true,
                 unsaid: Unsaid::default(),
             }
@@ -682,7 +683,7 @@ mod tests {
         assert!(matches!(
             connections.admit(lock, now),
             Err(Refused {
-                refusal: Refusal::Full(Holder::Role(ShellRole::Lock)),
+                bound: Bound::Full(Holder::Role(ShellRole::Lock)),
                 said: true,
                 ..
             })
@@ -692,7 +693,7 @@ mod tests {
         assert!(matches!(
             connections.admit(late, now),
             Err(Refused {
-                refusal: Refusal::Shared(_),
+                bound: Bound::Shared(_),
                 ..
             })
         ));
@@ -708,16 +709,16 @@ mod tests {
     #[test]
     fn each_refusal_says_its_holder_and_its_bound() {
         assert_eq!(
-            Refusal::Holder(Holder::Process(Some(9))).to_string(),
+            Bound::Holder(Holder::Process(Some(9))).to_string(),
             "a connection of process 9 was refused: it holds 16 connections, the most one may"
         );
         assert_eq!(
-            Refusal::Shared(instance("org.example.App", 3)).to_string(),
+            Bound::Shared(instance("org.example.App", 3)).to_string(),
             "a connection of the sandboxed app org.example.App's instance 3 was refused: the \
              compositor serves 212 connections besides the shell's, the most it serves"
         );
         assert_eq!(
-            Refusal::Full(Holder::Role(ShellRole::Lock)).to_string(),
+            Bound::Full(Holder::Role(ShellRole::Lock)).to_string(),
             "a connection of the shell's lock was refused: the compositor serves 256 \
              connections, the most it serves"
         );
@@ -744,7 +745,7 @@ mod tests {
         use proptest::prelude::*;
 
         use super::{held, instance};
-        use crate::clients::connections::{Admission, Connections, Holder, Refusal};
+        use crate::clients::connections::{Admission, Bound, Connections, Holder};
         use crate::locking::locked;
         use crate::quota;
 
@@ -778,13 +779,13 @@ mod tests {
                         let shared = served.len() - roles;
                         match connections.admit(holder.clone(), now) {
                             Ok(admitted) => served.push(admitted),
-                            Err(refused) => match refused.refusal {
-                                Refusal::Full(_) => prop_assert_eq!(served.len(), quota::CONNECTIONS),
-                                Refusal::Holder(_) => {
+                            Err(refused) => match refused.bound {
+                                Bound::Full(_) => prop_assert_eq!(served.len(), quota::CONNECTIONS),
+                                Bound::Holder(_) => {
                                     prop_assert!(!holder.is_role());
                                     prop_assert_eq!(of_holder, quota::CONNECTIONS_PER_PROCESS);
                                 }
-                                Refusal::Shared(_) => {
+                                Bound::Shared(_) => {
                                     prop_assert!(!holder.is_role());
                                     prop_assert_eq!(shared, quota::CONNECTIONS - quota::ROLE_CONNECTIONS);
                                 }

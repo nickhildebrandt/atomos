@@ -1025,6 +1025,20 @@ mod tests {
         .expect("the harness")
     }
 
+    /// A token the compositor made itself, with the public access it chose,
+    /// for no serial, app or surface.
+    fn a_public_token() -> TokenData {
+        TokenData {
+            serial: None,
+            app_id: None,
+            surface: None,
+            access: Access::Public,
+            client: None,
+            holder: None,
+            created_us: 0,
+        }
+    }
+
     /// Verifies: R22.37. Technique: scenario. Oracle: specification
     /// (xdg-shell and xdg-activation as the harness serves them).
     ///
@@ -1129,15 +1143,9 @@ mod tests {
         assert!(driver.is_still_serving());
         // A token used: its surface is given the keyboard.
         let first = driver.harness.surfaces[0].clone();
-        let data = TokenData {
-            serial: None,
-            app_id: None,
-            surface: None,
-            access: Access::Public,
-            client: None,
-            created_us: 0,
-        };
-        driver.harness.activation_requested(data, first.clone());
+        driver
+            .harness
+            .activation_requested(a_public_token(), first.clone());
         assert_eq!(driver.harness().seat.keyboard_focus(), Some(first));
     }
 

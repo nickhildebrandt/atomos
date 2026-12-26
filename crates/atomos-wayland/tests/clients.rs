@@ -362,14 +362,21 @@ impl Dispatch<WlDataSource, (), Hostile> for Handlers {
     fn request(
         state: &mut Hostile,
         _: &Client,
-        _: &WlDataSource,
+        source: &WlDataSource,
         request: wl_data_source::Request,
         (): &(),
         _: &DisplayHandle,
         _: &mut DataInit<'_, Hostile>,
     ) {
-        if let wl_data_source::Request::Offer { .. } = request {
-            state.offered += 1;
+        match request {
+            wl_data_source::Request::Offer { .. } => state.offered += 1,
+            // Every mask refused, as a handler refuses what the protocol
+            // forbids.
+            wl_data_source::Request::SetActions { .. } => source.post_error(
+                wl_data_source::Error::InvalidActionMask,
+                "the actions are refused",
+            ),
+            wl_data_source::Request::Destroy => {}
         }
     }
 }
@@ -640,8 +647,11 @@ fn a_null_string_where_the_protocol_allows_none_ends_its_client_and_no_handler_r
     served.turn().expect("a turn");
     assert!(closed(&mut hostile));
     assert_eq!(served.state.offered, 0);
-    let dropped = served.clients.take_dropped();
-    assert!(matches!(dropped.as_slice(), []), "{dropped:?}");
+    assert_eq!(
+        served.clients.take_dropped(),
+        [malformed(FIRST, 0)],
+        "said as the request's parse refused it"
+    );
     assert_eq!(served.clients.len(), 1);
     // A type that is one is taken, and the other client served as before.
     let mut offering = served.connect();
@@ -651,6 +661,80 @@ fn a_null_string_where_the_protocol_allows_none_ends_its_client_and_no_handler_r
     offering.write_all(&offer).expect("written");
     served.turn().expect("a turn");
     assert_eq!(served.state.offered, 1);
+    assert!(still_served(&mut served, &mut well, NEXT));
+}
+
+/// What a client the request's parse refused is said with: ended by the
+/// backend with `wl_display.invalid_method`, naming the object and the
+/// opcode of the request.
+fn malformed(object: u32, opcode: u16) -> Dropped {
+    Dropped::Refused {
+        pid: Some(i32::try_from(std::process::id()).expect("a pid")),
+        interface: "wl_display".to_owned(),
+        code: 1,
+        message: format!("Malformed request received for id {object} and opcode {opcode}."),
+    }
+}
+
+/// Verifies: R22.32, 0122 (a client's ending is said). Technique: state
+/// transition -- served, refused, gone. Oracle: the protocol's XML, which
+/// names the error, and the rule that a component never fails silently.
+#[test]
+fn a_client_ended_for_a_protocol_error_is_said_once_with_its_process_and_the_error_s_name() {
+    let mut served = Served::new(Hostile::default());
+    let mut well = served.connect();
+    let mut hostile = served.connect();
+    let mut sent = bind(DATA, "wl_data_device_manager", 3);
+    sent.extend(wire::message(BOUND, 0, &[FIRST]));
+    // `wl_data_source.set_actions`, which the handler refuses, twice.
+    sent.extend(wire::message(FIRST, 2, &[1]));
+    sent.extend(wire::message(FIRST, 2, &[1]));
+    hostile.write_all(&sent).expect("written");
+    served.turn().expect("a turn");
+    assert_eq!(
+        error(&mut hostile),
+        Some((0, "the actions are refused".to_owned()))
+    );
+    let dropped = served.clients.take_dropped();
+    assert_eq!(
+        dropped,
+        [Dropped::Refused {
+            pid: Some(i32::try_from(std::process::id()).expect("a pid")),
+            interface: "wl_data_source".to_owned(),
+            code: 0,
+            message: "the actions are refused".to_owned(),
+        }]
+    );
+    assert_eq!(
+        dropped[0].to_string(),
+        format!(
+            "the client of process {} was disconnected for a protocol error: \
+             wl_data_source.invalid_action_mask (0); it was told \"the actions are refused\"",
+            std::process::id()
+        )
+    );
+    // Gone, said once however many turns follow, and the other served.
+    assert!(still_served(&mut served, &mut well, NEXT));
+    assert_eq!(served.clients.take_dropped(), Vec::<Dropped>::new());
+    assert_eq!(served.clients.len(), 1);
+}
+
+/// Verifies: CONTRIBUTING §6a (no silent repair), the porting record's
+/// F-16 beside it. Technique: partition -- a string of bytes that are no
+/// UTF-8. Oracle: the protocol's string, UTF-8 by its definition.
+#[test]
+fn a_string_that_is_not_utf8_ends_its_client_and_no_handler_runs() {
+    let mut served = Served::new(Hostile::default());
+    let mut well = served.connect();
+    let mut hostile = served.connect();
+    let mut offer = bind(DATA, "wl_data_device_manager", 3);
+    offer.extend(wire::message(BOUND, 0, &[FIRST]));
+    offer.extend(wire::message(FIRST, 0, &wire::string(b"text/\xffplain")));
+    hostile.write_all(&offer).expect("written");
+    served.turn().expect("a turn");
+    assert!(closed(&mut hostile));
+    assert_eq!(served.state.offered, 0, "no handler ran");
+    assert_eq!(served.clients.take_dropped(), [malformed(FIRST, 0)]);
     assert!(still_served(&mut served, &mut well, NEXT));
 }
 
