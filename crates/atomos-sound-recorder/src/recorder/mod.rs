@@ -4,11 +4,17 @@
 //! pipeline it records with (upstream's `Recorder`, `src/recorder.ts`).
 //!
 //! A recording is captured by `<source> ! audioconvert ! audio/x-raw !
-//! level ! encodebin ! filesink`, made anew for each recording, from the
-//! microphone the preferences chose, in their profile, quality and
-//! channels, into a file named with its profile's extension (the port's
-//! D3). The quality is the encoder's settings, which `encodebin` gives the
-//! encoder it makes (the profile's element properties). Its status
+//! level ! queue ! audiorate ! audioconvert ! audioresample !
+//! audio/x-raw,channels=N ! <encoder> [! <muxer>] ! filesink`, an explicit
+//! graph (decision 0296 point 6: no `encodebin`), made anew for each
+//! recording, from the microphone the preferences chose, in their profile,
+//! quality and channels, into a file named with its profile's extension
+//! (the port's D3). The encoder and the muxer are the profile's, and the quality is the
+//! encoder's settings ([`Profile::encoder`], [`Profile::muxer`]). Nothing
+//! stands between the encoder and the file but the profile's muxer: FLAC's
+//! encoder finishes its `STREAMINFO` by seeking back to the file's head,
+//! which the parser and the tagger `encodebin` put behind it took for
+//! their own, so that no FLAC recording said how long it was. Its status
 //! follows the model's [`State`]; its `duration` and each new peak come
 //! from the `level` element's messages -- a peak every tenth of a second,
 //! and the time the measured interval ends -- where upstream polled the
@@ -28,7 +34,6 @@
 mod imp;
 
 use std::path::{Path, PathBuf};
-use std::str::FromStr;
 use std::time::Duration;
 
 use atomos_sound_recorder_model::naming;
@@ -38,7 +43,6 @@ use atomos_sound_recorder_model::recorder::{Command, State};
 use gio::prelude::*;
 use glib::subclass::prelude::*;
 use gstreamer::prelude::*;
-use gstreamer_pbutils::prelude::*;
 
 use crate::devices::Devices;
 
@@ -124,7 +128,17 @@ pub enum Error {
         #[source]
         source: glib::BoolError,
     },
-    /// A caps or a profile could not be read or linked.
+    /// An encoder has no setting of the name and type the profile gives.
+    #[error("the encoder {element} takes no setting {name} of the value {value:?}")]
+    Setting {
+        /// The encoder's factory.
+        element: &'static str,
+        /// The setting's name.
+        name: &'static str,
+        /// The value the profile gives it.
+        value: Value,
+    },
+    /// The pipeline's elements could not be added or linked.
     #[error("the recording's pipeline could not be built")]
     Pipeline {
         /// What `GStreamer` said.
@@ -575,45 +589,46 @@ fn named(
     made.map_err(|source| Error::Element { element, source })
 }
 
-/// The encoding profile of `encoding`: its codec with its channels, and
-/// its encoder's settings at its quality, which `encodebin` gives the
-/// encoder of the profile's factory.
-fn profile(encoding: Encoding) -> Result<gstreamer_pbutils::EncodingContainerProfile, Error> {
-    let Encoding {
-        profile,
-        quality,
-        channels,
-    } = encoding;
-    let mut audio = gstreamer::Caps::from_str(profile.audio_caps())?;
-    for structure in audio.make_mut().iter_mut() {
-        structure.set("channels", channels.count());
+/// The encoder of `encoding`: the profile's element, given its settings at
+/// the quality chosen, each of the type its property is -- an enumeration's
+/// by its number.
+fn encoder(encoding: Encoding) -> Result<gstreamer::Element, Error> {
+    let chosen = encoding.profile.encoder(encoding.quality);
+    let encoder = element(chosen.element)?;
+    for &(name, value) in chosen.settings {
+        set(&encoder, chosen.element, name, value)?;
     }
-    // The settings go to the encoder of the factory named, on the audio
-    // profile: on the container's they reach no encoder (measurement 0132).
-    let encoder = profile.encoder(quality);
-    let mut item = gstreamer_pbutils::ElementPropertiesMapItem::builder(encoder.element);
-    for &(name, value) in encoder.settings {
-        item = match value {
-            Value::Integer(integer) => item.field(name, integer),
-            Value::Real(real) => item.field(name, real),
-        };
+    Ok(encoder)
+}
+
+/// Gives `encoder`, which the factory `element` made, its setting `name`
+/// of `value`, of the type its property is -- an enumeration's by its
+/// number: refused where it has no such setting, or none it can be given
+/// so.
+fn set(
+    encoder: &gstreamer::Element,
+    element: &'static str,
+    name: &'static str,
+    value: Value,
+) -> Result<(), Error> {
+    let refused = || Error::Setting {
+        element,
+        name,
+        value,
+    };
+    let property = encoder.find_property(name).ok_or_else(refused)?;
+    let given = match value {
+        Value::Integer(integer) => glib::EnumClass::with_type(property.value_type())
+            .map_or_else(|| Some(integer.to_value()), |class| class.to_value(integer)),
+        Value::Real(real) => Some(real.to_value()),
     }
-    let audio = gstreamer_pbutils::EncodingAudioProfile::builder(&audio)
-        .presence(1)
-        .element_properties(
-            gstreamer_pbutils::ElementProperties::builder_map()
-                .item(item.build())
-                .build(),
-        )
-        .build();
-    Ok(
-        gstreamer_pbutils::EncodingContainerProfile::builder(&gstreamer::Caps::from_str(
-            profile.container_caps(),
-        )?)
-        .name("record")
-        .add_profile(audio)
-        .build(),
-    )
+    .filter(|given| {
+        given.type_().is_a(property.value_type())
+            && property.flags().contains(glib::ParamFlags::WRITABLE)
+    })
+    .ok_or_else(refused)?;
+    encoder.set_property_from_value(name, &given);
+    Ok(())
 }
 
 /// The pipeline that records from `devices`' source -- the microphone
@@ -629,18 +644,75 @@ fn pipeline(
     let source = named("source", (devices.source)(device))?;
     let convert = element("audioconvert")?;
     let level = element("level")?;
-    let encode = element("encodebin")?;
-    encode.set_property("profile", profile(encoding)?);
+    // In front of the encoder what `encodebin` put there: a queue, so that
+    // the encoder runs on a thread of its own, apart from the capture's,
+    // the stream made whole, and the format, the rate and the channels the
+    // encoder takes.
+    let queue = element("queue")?;
+    let whole = element("audiorate")?;
+    let mix = element("audioconvert")?;
+    let resample = element("audioresample")?;
+    let encoder = encoder(encoding)?;
+    let muxer = encoding.profile.muxer().map(element).transpose()?;
     let sink = element("filesink")?;
     sink.set_property("location", path);
+    let channels = gstreamer::Caps::builder("audio/x-raw")
+        .field("channels", encoding.channels.count())
+        .build();
     let pipeline = gstreamer::Pipeline::new();
     pipeline
-        .add_many([&source, &convert, &level, &encode, &sink])
+        .add_many([
+            &source, &convert, &level, &queue, &whole, &mix, &resample, &encoder, &sink,
+        ])
+        .and_then(|()| muxer.as_ref().map_or(Ok(()), |muxer| pipeline.add(muxer)))
         .and_then(|()| source.link(&convert))
         .and_then(|()| {
             convert.link_filtered(&level, &gstreamer::Caps::new_empty_simple("audio/x-raw"))
         })
-        .and_then(|()| level.link(&encode))
-        .and_then(|()| encode.link(&sink))?;
+        .and_then(|()| gstreamer::Element::link_many([&level, &queue, &whole, &mix, &resample]))
+        .and_then(|()| resample.link_filtered(&encoder, &channels))
+        .and_then(|()| match &muxer {
+            Some(muxer) => encoder.link(muxer).and_then(|()| muxer.link(&sink)),
+            None => encoder.link(&sink),
+        })?;
     Ok(pipeline)
+}
+
+#[cfg(test)]
+mod tests {
+    use atomos_sound_recorder_model::profile::Value;
+    use gstreamer::prelude::*;
+
+    use super::{Error, set};
+
+    /// Technique: equivalence classes of a setting -- one the element has
+    /// of the value's type, an enumeration's by its number, one of another
+    /// type, one it has not. Oracle: the property read back, and the
+    /// refusal naming the element and the setting.
+    #[test]
+    fn a_setting_is_given_by_its_type_and_one_the_element_cannot_take_is_refused() {
+        gstreamer::init().expect("GStreamer");
+        let identity = gstreamer::ElementFactory::make("identity")
+            .build()
+            .expect("identity, of GStreamer's own elements");
+        set(&identity, "identity", "error-after", Value::Integer(7)).expect("an integer's");
+        assert_eq!(identity.property::<i32>("error-after"), 7);
+        let source = gstreamer::ElementFactory::make("audiotestsrc")
+            .build()
+            .expect("audiotestsrc, of the base plugins");
+        set(&source, "audiotestsrc", "wave", Value::Integer(1)).expect("an enumeration's");
+        let wave = source.property_value("wave");
+        let (_, given) = glib::EnumValue::from_value(&wave).expect("an enumeration's value");
+        assert_eq!(given.value(), 1);
+        for (name, value) in [
+            ("error-after", Value::Real(0.5)),
+            ("atomos-no-such-setting", Value::Integer(1)),
+        ] {
+            let refused = set(&identity, "identity", name, value);
+            assert!(
+                matches!(refused, Err(Error::Setting { element: "identity", name: said, .. }) if said == name),
+                "{refused:?}"
+            );
+        }
+    }
 }

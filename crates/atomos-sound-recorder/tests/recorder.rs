@@ -135,6 +135,35 @@ fn every_profile_records_a_file_of_its_type() {
     });
 }
 
+#[test]
+fn a_flac_recording_says_its_length_in_its_head() {
+    on_context(|context| {
+        let place = recordings_place();
+        let recorder = Recorder::new();
+        let kept = recorded(context, &recorder, place.path(), Profile::Flac, 5);
+        let file = std::fs::read(&kept.path)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        // RFC 9639, section 8.2: "fLaC", the STREAMINFO block's header,
+        // then its body, whose 36 bits of the count of samples end at its
+        // 18th byte, and whose MD5 signature of the samples follows.
+        assert_eq!(file.get(..5), Some(&b"fLaC\0"[..]), "STREAMINFO first");
+        let body = file
+            .get(8..42)
+            .unwrap_or_else(|| panic!("a STREAMINFO of {} bytes", file.len()));
+        let samples = body[14..18]
+            .iter()
+            .fold(u64::from(body[13] & 0x0f), |count, &byte| {
+                (count << 8) | u64::from(byte)
+            });
+        assert!(samples > 0, "the file says how many samples it holds");
+        assert!(
+            body[18..].iter().any(|&byte| byte != 0),
+            "the file says the MD5 signature of its samples"
+        );
+        assert!(recorder.take_failure().is_none());
+    });
+}
+
 /// The value `element`'s property `name` has, as the model writes it: an
 /// enumeration's by its number.
 fn setting(element: &gstreamer::Element, name: &str) -> Value {
@@ -186,10 +215,11 @@ fn every_step_of_every_profile_reaches_its_encoder() {
                     for &(name, value) in expected.settings {
                         assert_eq!(setting(&encoder, name), value, "{encoding:?}: {name}");
                     }
-                    // The caps reach the encoder on the thread of encodebin's
-                    // queue, the level on the source's, ahead of it: a level
-                    // heard says nothing of them. The pad's notification of
-                    // its caps, on the queue's thread, wakes the wait.
+                    // The caps reach the encoder on the thread of the queue
+                    // in front of it, the level on the source's, ahead of it:
+                    // a level heard says nothing of them. The pad's
+                    // notification of its caps, on the queue's thread, wakes
+                    // the wait.
                     let sink = encoder
                         .static_pad("sink")
                         .unwrap_or_else(|| panic!("{encoding:?}: the encoder has no sink"));

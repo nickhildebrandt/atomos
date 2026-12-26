@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! What a recording is encoded as: its [`Profile`] -- the container and
-//! the codec, as `GStreamer`'s caps name them -- its [`Quality`], the step
+//! the codec, as `GStreamer`'s elements make them -- its [`Quality`], the step
 //! of its encoder's settings, and its [`Channels`] (upstream's
 //! `EncodingProfiles` and `AudioChannels`, `src/recorder.ts`).
 //!
@@ -46,25 +46,22 @@ impl Profile {
     /// Every profile, in the schema's order.
     pub const ALL: [Self; 4] = [Self::Vorbis, Self::Opus, Self::Flac, Self::Mp3];
 
-    /// The container's caps, which `encodebin` chooses a muxer by.
+    /// The muxer that puts the encoder's stream into the profile's
+    /// container -- Ogg for Vorbis and Opus, the Xing frame ahead of
+    /// MP3's -- and none for FLAC, whose encoder writes the file itself.
+    /// `flacenc` finishes its `STREAMINFO` -- the count of samples, the
+    /// MD5 signature, the sizes of the frames -- at the end of the stream,
+    /// by seeking back to the file's head; an element between it and the
+    /// file takes that seek and those bytes as its own. `encodebin`, which
+    /// chose the elements before, put `flacparse` and `flactag` there for
+    /// FLAC's caps, with or without a container, and every recording's
+    /// `STREAMINFO` said no length: a player guessed it.
     #[must_use]
-    pub const fn container_caps(self) -> &'static str {
+    pub const fn muxer(self) -> Option<&'static str> {
         match self {
-            Self::Vorbis => "application/ogg;audio/ogg;video/ogg",
-            Self::Opus => "application/ogg",
-            Self::Flac => "audio/x-flac",
-            Self::Mp3 => "audio/mpeg,mpegversion=(int)1,layer=(int)3",
-        }
-    }
-
-    /// The codec's caps, which `encodebin` chooses an encoder by.
-    #[must_use]
-    pub const fn audio_caps(self) -> &'static str {
-        match self {
-            Self::Vorbis => "audio/x-vorbis",
-            Self::Opus => "audio/x-opus",
-            Self::Flac => "audio/x-flac",
-            Self::Mp3 => "audio/mpeg,mpegversion=(int)1,layer=(int)3",
+            Self::Vorbis | Self::Opus => Some("oggmux"),
+            Self::Flac => None,
+            Self::Mp3 => Some("xingmux"),
         }
     }
 
@@ -102,7 +99,7 @@ impl Profile {
     }
 
     /// The encoder a recording of the profile is made by and its settings
-    /// at `quality`, which `encodebin` gives the encoder it makes
+    /// at `quality`, which the recorder gives the encoder it makes
     /// (measurement 0132):
     ///
     /// - Opus: the bit rate, 32, 96 and 160 kbit/s, constrained-variable
