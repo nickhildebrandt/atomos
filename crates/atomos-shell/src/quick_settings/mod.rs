@@ -35,12 +35,26 @@
 //!   locked and did not would leave a machine open.
 //! - **Settings** is the desktop's Settings app, started by D-Bus
 //!   activation (decision 0238) as the dock starts an app.
+//! - **Keep awake** (roadmap M12.41) is the person's own, held by the shell
+//!   itself as every app holds the session off: one inhibition of the
+//!   kit's (`inhibit::Inhibitor`, decision 0209) with the reason
+//!   `KeptAwake` -- the screen's blanking and the machine's sleep -- in the
+//!   top bar's application and with no window, which the session holds
+//!   and forwards to logind. The inhibitor held is the toggle's state, so
+//!   it shows on only while the shell holds one -- whether the session
+//!   took it, GTK does not say beyond a warning of its own. It is let go
+//!   as the toggle is turned off and as the `ViewModel` ends; the
+//!   process's end -- the shell's restart, the session's end -- closes its
+//!   connection to the bus, and the session manager lets go of what that
+//!   connection held. A component started anew starts it off, as GNOME's
+//!   Caffeine starts a session.
 //!
 //! A call refused or unanswered is said to the journal and changes nothing
 //! shown: what is shown is what the owners said.
 
 mod imp;
 
+use atomos_desktop_kit::inhibit::{Inhibitor, Reason};
 use atomos_desktop_kit::journal;
 use atomos_gettext::filled;
 use atomos_journal::Priority;
@@ -470,6 +484,54 @@ impl QuickSettings {
             }
             model.answered_do_not_disturb(ticket, on, answer.is_ok());
         });
+    }
+
+    /// The application keeping awake is held in: the top bar's, whose
+    /// system area shows it. A keeping awake held in another application is
+    /// let go; the same application named again keeps what it holds.
+    pub fn set_application(&self, application: &impl IsA<gtk::Application>) {
+        let application = application.upcast_ref::<gtk::Application>();
+        let imp = self.imp();
+        if imp.application.upgrade().as_ref() == Some(application) {
+            return;
+        }
+        self.ask_keep_awake(false);
+        imp.application.set(Some(application));
+    }
+
+    /// Keeps the machine awake where `on`, or lets it sleep: on, the
+    /// session is asked to hold the screen's blanking and the machine's
+    /// sleep off, saying why in the person's language, in the application
+    /// [`Self::set_application`] named and with no window -- the person's
+    /// choice is the session's, not a window's --; off, that is let go.
+    /// Without a registered application -- none named, gone, or one GTK
+    /// has no session for -- nothing is held and it stays off, said to the
+    /// journal.
+    pub fn ask_keep_awake(&self, on: bool) {
+        let imp = self.imp();
+        if imp.awake.borrow().is_some() == on {
+            return;
+        }
+        if on {
+            let registered = imp
+                .application
+                .upgrade()
+                .filter(gio::prelude::ApplicationExt::is_registered);
+            let Some(application) = registered else {
+                journal::say(
+                    Priority::Warning,
+                    "keeping awake was asked with no registered application to hold it in: \
+                     nothing is held",
+                );
+                return;
+            };
+            let why = messages::text(&messages::KEPT_AWAKE);
+            let held = Inhibitor::hold(&application, None::<&gtk::Window>, Reason::KeptAwake, &why);
+            imp.awake.replace(Some(held));
+        } else {
+            drop(imp.awake.take());
+        }
+        self.notify_keep_awake();
     }
 
     /// The session bus, once reached: the one apps are started over.

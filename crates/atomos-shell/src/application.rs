@@ -193,11 +193,26 @@ pub fn role_of(arguments: &[String]) -> Result<Role, Usage> {
     }
 }
 
+/// The shell's own icons in the displays' icon themes, where their
+/// resource was `registered`; where it was not, the journal is told, GTK
+/// draws its own image of an icon it does not find, and the shell goes on.
+pub fn own_icons(registered: Result<(), glib::Error>) {
+    match registered {
+        Ok(()) => crate::resources::icons(),
+        Err(error) => journal::failed(
+            Priority::Warning,
+            "the shell's own icons could not be loaded",
+            &error,
+        ),
+    }
+}
+
 /// The shell's stylesheet on every display open, above libadwaita's, and
 /// the dark style, as gnome-shell's is; beneath it the kit's label
 /// colours, which a live item is marked with as its app's row is (decision
-/// 0267).
+/// 0267); and the shell's own icons in the displays' icon themes.
 pub fn styled() {
+    own_icons(crate::resources::register());
     adw::StyleManager::default().set_color_scheme(adw::ColorScheme::ForceDark);
     let provider = gtk::CssProvider::new();
     provider.load_from_string(&format!(

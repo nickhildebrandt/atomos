@@ -34,11 +34,12 @@ use atomos_shell::quick_settings::{
     POWER_PATH, QuickSettings, SETTINGS_DAEMON, SHELL,
 };
 use atomos_shell::quick_settings_menu::{
-    self, DO_NOT_DISTURB, LOG_OUT, POWER_OFF, QuickSettingsMenu, RESTART, SETTINGS, SUSPEND,
+    self, DO_NOT_DISTURB, KEEP_AWAKE, LOG_OUT, POWER_OFF, QuickSettingsMenu, RESTART, SETTINGS,
+    SUSPEND,
 };
 use atomos_shell::role::Role;
 use atomos_shell::state::State;
-use atomos_shell_model::quick_settings::Item;
+use atomos_shell_model::quick_settings::{COLUMNS, Item, Span};
 use atomos_testkit::timeout::Timeout;
 use glib::translate::IntoGlib;
 
@@ -96,7 +97,38 @@ pub(crate) fn quick_settings_tests() -> Vec<Test> {
             "quick_settings::the_top_bar_starts_the_quick_settings",
             the_top_bar_starts_the_quick_settings,
         ),
+        test(
+            "quick_settings::every_half_toggle_is_shown_whatever_its_owners_say_and_they_pair",
+            every_half_toggle_is_shown_whatever_its_owners_say_and_they_pair,
+        ),
     ]
+}
+
+fn every_half_toggle_is_shown_whatever_its_owners_say_and_they_pair() {
+    // Technique: invariant over the item set, at the boundary where no
+    // owner has said anything. Oracle: the menu's layout -- it lays every
+    // row across the whole width and has no empty half beside a toggle
+    // alone in its row (ports/shell.md 3b, the coordinator's ruling of
+    // 2026-12-25) -- which holds only while every half toggle is shown and
+    // they pair. A toggle shown only sometimes (the power profile, M12.51;
+    // Bluetooth, M22.20) turns this red: it brings the empty half back,
+    // with a test of the odd count, in place of this one.
+    let model = QuickSettings::new();
+    let halves: Vec<Item> = Item::ALL
+        .into_iter()
+        .filter(|item| item.span() == Span::Half)
+        .collect();
+    for item in &halves {
+        assert!(
+            quick_settings_menu::shown(*item, &model),
+            "{item:?} is shown only sometimes: the menu needs its empty half again"
+        );
+    }
+    assert_eq!(
+        halves.len() % usize::from(COLUMNS),
+        0,
+        "an odd count of toggles: the last one is alone in its row"
+    );
 }
 
 /// What an owner answers a call: its reply's body, or the bus's error.
@@ -557,7 +589,7 @@ fn pressed(menu: &QuickSettingsMenu, item: Item) {
 }
 
 /// Runs `action` of `menu`, as a person's click or key does.
-fn activated(menu: &QuickSettingsMenu, action: &str) {
+pub(crate) fn activated(menu: &QuickSettingsMenu, action: &str) {
     menu.activate_action(action, None)
         .unwrap_or_else(|error| panic!("{action}: {}", said(&error)));
     settled();
@@ -581,7 +613,7 @@ fn the_menu_shows_what_its_owners_say() {
         [
             vec![Item::System],
             vec![Item::Brightness],
-            vec![Item::DoNotDisturb]
+            vec![Item::DoNotDisturb, Item::KeepAwake]
         ]
     );
     assert!(
@@ -666,7 +698,13 @@ fn a_desktop_without_battery_or_backlight() {
     let (panel, _, _) = panel(&state);
     looks(&panel.quick_settings_button(), "panel-quick-settings");
     let (window, menu) = quick_settings_window(&model, &state);
-    assert_eq!(menu.laid(), [vec![Item::System], vec![Item::DoNotDisturb]]);
+    assert_eq!(
+        menu.laid(),
+        [
+            vec![Item::System],
+            vec![Item::DoNotDisturb, Item::KeepAwake]
+        ]
+    );
     looks(&window, "quick-settings-desktop");
     window.destroy();
     panel.destroy();
@@ -746,7 +784,13 @@ fn the_brightness_is_the_settings_daemon_s() {
         &[("Brightness", 101_i32.to_variant())],
     );
     until("no brightness", || model.brightness() == -1);
-    assert_eq!(menu.laid(), [vec![Item::System], vec![Item::DoNotDisturb]]);
+    assert_eq!(
+        menu.laid(),
+        [
+            vec![Item::System],
+            vec![Item::DoNotDisturb, Item::KeepAwake]
+        ]
+    );
     // The daemon gone: neither brightness nor battery.
     properties_changed(
         &owners.power.0.connection,
@@ -758,7 +802,7 @@ fn the_brightness_is_the_settings_daemon_s() {
         [
             vec![Item::System],
             vec![Item::Brightness],
-            vec![Item::DoNotDisturb]
+            vec![Item::DoNotDisturb, Item::KeepAwake]
         ]
     );
     // The daemon gone while a write runs: the write refused, neither
@@ -1062,8 +1106,8 @@ fn the_menu_by_keyboard_alone() {
     let (window, menu) = quick_settings_window(&model, &state);
     let focused = || gtk::prelude::GtkWindowExt::focus(&window);
     // Tab walks the battery, the Settings, the power menu's toggle, the
-    // slider and Do Not Disturb, in that order; the spacers and the closed
-    // power menu take nothing.
+    // slider, Do Not Disturb and keep awake, in that order; the spacers and
+    // the closed power menu take nothing.
     let controls = descendants(menu.upcast_ref());
     let settings_buttons: Vec<gtk::Widget> = controls
         .iter()
@@ -1076,12 +1120,18 @@ fn the_menu_by_keyboard_alone() {
         .find(|widget| action_of(widget).as_deref() == Some(DO_NOT_DISTURB))
         .cloned()
         .unwrap_or_else(|| panic!("no Do Not Disturb toggle"));
+    let keep_awake = controls
+        .iter()
+        .find(|widget| action_of(widget).as_deref() == Some(KEEP_AWAKE))
+        .cloned()
+        .unwrap_or_else(|| panic!("no keep-awake toggle"));
     let chain = [
         settings_buttons[0].clone(),
         settings_buttons[1].clone(),
         opener.clone().upcast(),
         menu.brightness_scale().upcast(),
         do_not_disturb.clone(),
+        keep_awake,
     ];
     assert!(chain[0].grab_focus());
     for next in &chain[1..] {
@@ -1279,7 +1329,13 @@ fn without_its_buses_the_menu_shows_nothing_of_theirs() {
     model.refresh();
     settled();
     assert!(!model.do_not_disturb(), "an asking with no bus is no state");
-    assert_eq!(menu.laid(), [vec![Item::System], vec![Item::DoNotDisturb]]);
+    assert_eq!(
+        menu.laid(),
+        [
+            vec![Item::System],
+            vec![Item::DoNotDisturb, Item::KeepAwake]
+        ]
+    );
     window.destroy();
     // The session bus without the system bus: the session's owners only.
     let (state, _) = state();

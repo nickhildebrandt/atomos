@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- The shell's own icons, which the Adwaita icon theme has not (the
+     rulebook, R10.3), compiled into shell.gresource (decision 0109): the
+     keep-awake toggle's and indicator's coffee cup (roadmap M12.41), drawn
+     for the port on Adwaita's 16-pixel symbolic grid, where gnome-shell has
+     no such toggle and GNOME's Caffeine extension draws its own.
+     `cargo xtask bless --ignored atomos-shell lib` compiles it again, by the
+     oracle the_compiled_resource_is_glib_s. -->
+<gresources>
+  <gresource prefix="/de/ts13/atomos/Shell">
+    <file preprocess="xml-stripblanks">icons/scalable/status/keep-awake-symbolic.svg</file>
+  </gresource>
+</gresources>
