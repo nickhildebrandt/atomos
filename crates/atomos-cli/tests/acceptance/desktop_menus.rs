@@ -18,6 +18,7 @@ use atomos_testkit::qemu::Machine;
 use atomos_testkit::screen::Picture;
 
 use super::desktop::{SCREEN, SLACK, as_ada, first_screen_that, settled};
+use super::desktop_apps::opened;
 use super::login::logged_in_as;
 
 /// Where the Calculator, alone on the screen as its reference shows it,
@@ -93,7 +94,8 @@ fn the_menu_after_a_drag(machine: &Machine, before: &Picture) {
 
 /// Verifies: R23.2. Technique: scenario. Oracle: observation. Escape: ESC-4.
 ///
-/// The Calculator's primary menu opened by F10, the key let go at once --
+/// The Calculator, opened by its name on the session bus as a launcher
+/// opens it: its primary menu opened by F10, the key let go at once --
 /// before GTK shows the menu, as a quick hand or a test harness does --
 /// and closed by Escape, three times: it shows each time; then the window
 /// dragged by its header bar follows the drag, a click on its menu's
@@ -105,19 +107,13 @@ pub(crate) fn a_menu_opened_by_its_key_leaves_its_window_taking_clicks(
     port: u16,
     (key, root): (&Path, &Path),
 ) {
-    let unit = format!(
-        "app-{}.service",
-        atomos_programs::CALCULATOR
-            .identifier
-            .expect("the Calculator's application id")
-    );
+    let identifier = atomos_programs::CALCULATOR
+        .identifier
+        .expect("the Calculator's application id");
+    let unit = atomos_peer::unit::app_unit(identifier);
     let refused_before = refused_grabs(port, root);
-    as_ada(
-        port,
-        key,
-        &format!("systemctl --user start {unit}"),
-        "the Calculator could not be started",
-    );
+    // Opened by its name on the session bus, as a launcher opens it.
+    opened(port, key, &[identifier]);
     let _drawn = first_screen_that(machine, "the Calculator drawn", |now| {
         now.share_of(BACKGROUND, 2) < 0.95
     });

@@ -229,7 +229,11 @@ fn walked_history() {
     until("the place read", || unread.state() != State::Loading);
     assert_eq!(unread.place(), Location::Folder(root.join("docs")));
     assert_eq!(unread.state(), State::Items);
-    assert!(unread.untouched(), "no place before it");
+    let history = unread.navigation();
+    assert!(
+        !history.can_go_back() && !history.can_go_forward(),
+        "no place before it"
+    );
 }
 
 /// The path bar's crumbs go below the root the place shows; a typed

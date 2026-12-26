@@ -34,9 +34,10 @@ use atomos_testkit::timeout::Timeout;
 
 use super::booted::tail;
 use super::desktop::{
-    SCREEN, as_ada, console_end, console_past, every_app_stopped, first_screen_that, served,
-    settled, the_session_s_apps_run, timeless,
+    SCREEN, app_identifiers, as_ada, console_end, console_past, every_app_stopped,
+    first_screen_that, served, settled, timeless, until_logged_in,
 };
+use super::desktop_apps::opened;
 use super::frames::{COMMAND, statistics_line};
 
 /// Where the pointer is moved to, one after another: a grid over the
@@ -145,15 +146,16 @@ fn stopped(port: u16, key: &Path) {
 }
 
 /// The pointer on `machine`'s cursor plane, `ada` logged in over SSH at
-/// `port` with `key`: moved over the bare background, no picture of the
-/// screen changes but for the panel's clock ([`timeless`]); moved again
+/// `port` with `key` ([`until_logged_in`]): moved over the bare
+/// background, no picture of the screen changes but for the panel's clock ([`timeless`]); moved again
 /// across a window -- whose toolkit gives the pointer images of its own as
-/// it enters, which the compositor draws into the plane's buffer -- and the
+/// it enters, which the compositor draws into the plane's buffer; the
+/// first app of the kit's, opened by its name on the session bus -- and the
 /// compositor, stopped and waited for until it ended, says it showed at
 /// least the first moves on the plane, and it never gave the plane up.
 pub(crate) fn the_pointer_moves_on_its_plane(machine: &Machine, port: u16, key: &Path) {
     served(machine.watched());
-    let units = the_session_s_apps_run(machine, port, key);
+    until_logged_in(machine, port, key);
     let bare = every_app_stopped(machine, port, key);
     let still = timeless(&bare);
     let mut changed = Vec::new();
@@ -173,24 +175,21 @@ pub(crate) fn the_pointer_moves_on_its_plane(machine: &Machine, port: u16, key: 
         }
     });
 
-    // A window under the pointer's path: the first app of the kit.
-    let unit = units.first().expect("the kit has apps");
-    as_ada(
-        port,
-        key,
-        &format!("systemctl --user start {unit}"),
-        &format!("{unit} could not be started"),
-    );
+    // A window under the pointer's path: the first app of the kit, opened
+    // by its name on the session bus as a launcher opens it.
+    let identifiers = app_identifiers();
+    let app = *identifiers.first().expect("the kit has apps");
+    opened(port, key, &[app]);
     // The window waited for as every app's is, by the screen that first
     // shows it; the points are read from the screen once it is still, the
     // window drawn whole.
-    first_screen_that(machine, &format!("{unit}'s window"), |shown| {
+    first_screen_that(machine, &format!("{app}'s window"), |shown| {
         shown.share_of(BACKGROUND, 2) < 0.95
     });
-    let drawn = settled(machine, unit);
+    let drawn = settled(machine, app);
     assert!(
         drawn.share_of(BACKGROUND, 2) < 0.95,
-        "{unit}'s window is gone from the still screen\n{}",
+        "{app}'s window is gone from the still screen\n{}",
         tail(&plain(&machine.said()))
     );
     let over_it = POINTS
@@ -199,10 +198,10 @@ pub(crate) fn the_pointer_moves_on_its_plane(machine: &Machine, port: u16, key: 
         .count();
     assert!(
         over_it > 0,
-        "no point of the pointer's path is on {unit}'s window"
+        "no point of the pointer's path is on {app}'s window"
     );
     moved_through(machine, |_, _| {});
-    println!("the pointer moved across {unit}: {over_it} of its points on its window");
+    println!("the pointer moved across {app}: {over_it} of its points on its window");
 
     // The statistics of the compositor stopped here: an earlier one of the
     // boot -- stopped as a claim killed the workload -- said its own.

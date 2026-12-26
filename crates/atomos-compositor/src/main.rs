@@ -658,7 +658,7 @@ fn handed_bus(
         .map(|()| address)
         .map_err(|unfit| NotHers {
             started: target.map_or_else(String::new, |target| {
-                format!(", and does not start {target}: none of the session's apps starts")
+                format!(", and does not start {target}: the graphical session does not start")
             }),
             path,
             unfit,
@@ -668,7 +668,8 @@ fn handed_bus(
 /// A bus the unit was handed that is not the person's own: said as an
 /// error, as the compositor then serves its privileged interfaces on no
 /// bus, and the session's target, where it was to start one, is not
-/// started -- so that none of the session's apps is.
+/// started -- so that the person's graphical session, and the session's
+/// infrastructure with it, is not.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error(
     "the bus handed at {} is not the person's own socket, so the compositor serves its \
@@ -1279,7 +1280,7 @@ mod tests {
             Err(format!(
                 "the bus handed at {} is not the person's own socket, so the compositor serves \
                  its privileged interfaces on no bus, and does not start atomos-desktop.target: \
-                 none of the session's apps starts: it is a Directory, not a Socket",
+                 the graphical session does not start: it is a Directory, not a Socket",
                 place.display()
             ))
         );

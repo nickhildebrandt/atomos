@@ -751,8 +751,8 @@ fn a_bus_handed_that_is_no_socket_of_hers_is_said_and_neither_served_nor_started
     assert!(succeeded, "{said}");
     let line = format!(
         "<3>the bus handed at {} is not the person's own socket, so the compositor serves its \
-         privileged interfaces on no bus, and does not start graphical-session.target: none of \
-         the session's apps starts",
+         privileged interfaces on no bus, and does not start graphical-session.target: the \
+         graphical session does not start",
         planted.display()
     );
     assert!(before.contains(&line), "{before}");

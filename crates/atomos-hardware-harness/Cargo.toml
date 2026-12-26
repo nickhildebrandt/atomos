@@ -58,6 +58,10 @@ atomos-mounts = { workspace = true }
 # journald's compressed fields need, as every machine running Debian 13
 # has them (decision 0263).
 atomos-node = { workspace = true }
+# The app slice and the one reader of an app's unit's name (decisions 0227
+# and 0239): the apps that run while the `power` claim leaves the machine
+# alone, which an idle machine runs none of (rulebook R22.63).
+atomos-peer = { workspace = true }
 # The passphrase `capture kdf` derives, held as every secret is.
 atomos-secret = { workspace = true }
 # The statistics every measure is said in, defined once (decision 0343):

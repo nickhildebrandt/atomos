@@ -383,7 +383,8 @@ fn own_process<'a>(all: &[&'a Process], main_pid: &str, app: &str) -> Result<&'a
     Ok(main)
 }
 
-/// `app`, started alone by its `unit` and idle once it has drawn: the
+/// `app`, opened alone -- its `unit` started by the session bus for the
+/// call that opened it -- and idle once it has drawn: the
 /// proportional set size of every process of the unit, held to the app's
 /// budget, and what its own process -- the unit's main process -- draws
 /// with. Says each process's memory, threads, DRM devices and largest

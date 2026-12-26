@@ -1667,6 +1667,16 @@ test laptop, the owner's answer to DQ-8 of 2026-12-18.)*
   spike showing that a `PAMName=` system unit gets the logind session
   `TakeDevice` needs). The user manager reads units only from the image, and
   trusted units inherit no loader or module paths (SE-4, SE-14).
+- **R22.63** *(decisions 0238 and 0239, D-20261224-0540; block
+  appsondemand)* No app starts at login: the session's target wants no
+  unit, and an app's unit is started by the session bus when the app is
+  used -- by a launcher, a file opened in it, another program's
+  activation -- running the app as a `GApplication` service
+  (`--gapplication-service`), which shows the window its call asks and no
+  other. An app the person closed stays closed: no unit starts an app
+  again once it ended, and an end by a fault is said in the journal by
+  its service manager (D-20261223-0423-2) until the session's one restart
+  form is decided.
 
 **Tests**
 

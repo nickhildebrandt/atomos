@@ -612,7 +612,7 @@ an order of magnitude, not a benchmark.
 | Its verity tree | 4,816,896 bytes | 7,925,760 bytes |
 | Kernel start to the compositor serving (its journal line's stamp) | — | 8.5 s and 6.8 s (two boots) |
 | Kernel start to the first app's frame (the kiosk compositor's journal line's stamp) | 8.2 s, 8.8 s and 10.2 s (three boots) | — |
-| Power-on to the first app's frame | 11.5 s, 12.0 s and 13.6 s (the same boots; the compositor's line read off the console) | 16.6 s and 13.2 s (the same boots; the first app's window read off the screen) |
+| Power-on to the first app's frame | 11.5 s, 12.0 s and 13.6 s (the same boots; the compositor's line read off the console) | 16.6 s and 13.2 s (the same boots; the first app's window read off the screen, while the session started every app) |
 
 The kiosk carries two fifths fewer packages and a root two fifths smaller
 than the desktop: no shell, no app, no toolkit, theme, sound or app library
@@ -630,6 +630,12 @@ atomos-build8, atomos-build12) put the same lines from 8 s to 25 s after
 the kernel's start: the times are the VMs' more than the images'. The UKIs
 are not compared: the kiosk's is an installer's (`target: installation`),
 the desktop's a disk's.
+
+Since 2026-12-25 (rulebook R22.63) the desktop starts no app at login, and
+its test reads power-on to the session's first screen instead: the
+compositor's line that it reveals the session, off the console, as the
+kiosk's first frame is read. The desktop column above is of the session
+that still started every app, and is to be measured again in that form.
 
 ## Pitfalls
 
