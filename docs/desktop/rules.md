@@ -1747,7 +1747,18 @@ first (R15.3). For each language the app's `po/LINGUAS` names, its
 catalogue is compiled and bound to the program's domain, and each of
 `views` -- a view's name and what makes its window, its long work over --
 is made, held at 360×294 by `layout::fits` and destroyed before the next
-is made; the image's catalogues are bound again at the end.
+is made; the image's catalogues are bound again at the end. A view whose
+states are shown in one window -- a bar a document's state shows, a
+page of a stack -- is held in each of them by
+`conformance::every_language_in_states(&PROGRAM, crate_directory, under,
+&made, &states)`: one window a language, each of `states` -- a state's
+name and what shows it in the window -- shown in turn and held at
+360×294, the window destroyed before the next language's is made (the
+Text Editor's five info bars, 2026-12-26: a window a state made 230
+windows where this makes 46, 475 to 524 seconds of the target's fifteen
+minutes). What the states leave in the app is taken away after them --
+the Text Editor's history, which the states' files and drafts enter,
+cleared -- so that the target's later tests do not pay for it.
 
 - **R23.1 Window layout and header bars.**
   - `AdwApplicationWindow`, its content an `AdwToastOverlay` at the root
@@ -2012,6 +2023,25 @@ is made; the image's catalogues are bound again at the end.
     `conformance::every_language`, which the contract stage asks of every
     app on the kit (R15.3). A header's labels give way to icons at the
     compact width instead.
+    - A bar of words and buttons over a view (an info bar) is laid out
+      as `AdwBanner` lays out its title and button: its words and its
+      buttons in an `AdwWrapBox`, side by side where they fit and the
+      buttons below the words where they do not, the buttons in a wrap
+      box of their own at the bar's end, and each button's label
+      wrapping where one alone is wider than the window (the Text
+      Editor's five bars were wider than 360 in 39 of its 46 languages,
+      2026-12-26). An app shows `AdwBanner` itself where a bar holds one
+      title and one button; the wrap box is for the bars it cannot hold.
+    - Words that name a scale's ends stand under the scale in labels of
+      their own, each wrapping within its half (a mark's label cannot
+      wrap), and the scale's marks at its ends are bare; a scale whose
+      ends are named spans its row under its title, as GNOME Settings'
+      Color Temperature row is laid out (the Document Scanner's Compression row was wider than
+      360 in 13 of its 44 languages, 2026-12-26).
+    - A view whose state changes what it shows (a bar shown, a page of a
+      stack) is held in each state: a stack as wide as its widest page
+      measures its hidden pages too, and one made as wide as the page
+      shown would hide a page that clips.
   - libadwaita lays a window out once more in the layout it leaves, at
     the size the next breakpoint takes over at, to draw the change: a
     pane hidden there -- an `AdwOverlaySplitView`'s sidebar is given

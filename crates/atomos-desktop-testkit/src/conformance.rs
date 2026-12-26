@@ -31,6 +31,9 @@
 //! the app's main views at the smallest size in each language it ships:
 //! words differ in length from language to language, and a row of them
 //! that fits in English may be wider than the window in another (R23.7).
+//! [`every_language_in_states`] holds one window in several states the
+//! same way, where a view's states (a bar shown, a page of a stack) are
+//! shown in one window rather than each made in a window of its own.
 
 use std::path::Path;
 
@@ -131,6 +134,59 @@ pub fn every_language<W: IsA<gtk::Window>, F: Fn() -> W>(
     if views.is_empty() {
         return vec!["no view was given: name the app's main views".to_owned()];
     }
+    in_every_language(program, crate_directory, under, |language, found| {
+        for (view, made) in views {
+            let window = made();
+            held(&window, language, view, found);
+            window.destroy();
+        }
+    })
+}
+
+/// A state of a window as [`every_language_in_states`] takes it: the
+/// state's name, and what shows it in the window.
+pub type State<'a, W> = (&'a str, &'a dyn Fn(&W));
+
+/// What breaks the rulebook's smallest size in the languages the app
+/// `program` describes ships, as [`every_language`] says it, where what is
+/// held is one window in several states rather than several windows: for
+/// each language, the window `made` makes is made once, each of `states`,
+/// a state's name and what shows it in the window, is shown in turn and
+/// the window given 360 by 294 in each ([`layout::fits`]), and the window
+/// is destroyed before the next language's is made. Each state is shown
+/// in the window as the states before it left it. No state given is said
+/// as well.
+#[must_use]
+pub fn every_language_in_states<W: IsA<gtk::Window>>(
+    program: &Program,
+    crate_directory: &Path,
+    under: &Path,
+    made: &dyn Fn() -> W,
+    states: &[State<'_, W>],
+) -> Vec<String> {
+    if states.is_empty() {
+        return vec!["no state was given: name the states the window is held in".to_owned()];
+    }
+    in_every_language(program, crate_directory, under, |language, found| {
+        let window = made();
+        for (state, shown) in states {
+            shown(&window);
+            held(&window, language, state, found);
+        }
+        window.destroy();
+    })
+}
+
+/// Runs `each` for each language the app `program` describes ships, as
+/// [`every_language`] reads, compiles and binds them, with the language
+/// and the list it adds to; the program's domain is bound to the image's
+/// catalogues again at the end.
+fn in_every_language(
+    program: &Program,
+    crate_directory: &Path,
+    under: &Path,
+    mut each: impl FnMut(&str, &mut Vec<String>),
+) -> Vec<String> {
     let po = crate_directory.join("po");
     let languages = match translations::shipped(&po) {
         Ok(languages) => languages,
@@ -150,23 +206,30 @@ pub fn every_language<W: IsA<gtk::Window>, F: Fn() -> W>(
             found.push(format!("{language}: {}", atomos_error::said(&error)));
             continue;
         }
-        for (view, made) in views {
-            let window = made();
-            for broken in layout::fits(&window, MINIMUM_WIDTH, MINIMUM_HEIGHT) {
-                let said = format!("{language}, {view}: {}", without_addresses(&broken));
-                if !found.contains(&said) {
-                    found.push(said);
-                }
-            }
-            window.destroy();
-        }
+        each(language, &mut found);
     }
+    // A sentence once, where it was first said: two objects of one type
+    // that GTK warned of alike are one sentence without their addresses.
+    let mut said = std::collections::HashSet::new();
+    found.retain(|sentence| said.insert(sentence.clone()));
     found.extend(
         translation::bind(program.domain, Path::new(LOCALE_DIRECTORY))
             .err()
             .map(|error| format!("the image's catalogues: {}", atomos_error::said(&error))),
     );
     found
+}
+
+/// Adds to `found` what breaks the smallest size in `window`, which shows
+/// `what` in `language`: one sentence each, the language and `what` before
+/// it, and without the addresses of the objects a warning names; a
+/// sentence said again is left out once every language is held.
+fn held(window: &impl IsA<gtk::Window>, language: &str, what: &str, found: &mut Vec<String>) {
+    found.extend(
+        layout::fits(window, MINIMUM_WIDTH, MINIMUM_HEIGHT)
+            .iter()
+            .map(|broken| format!("{language}, {what}: {}", without_addresses(broken))),
+    );
 }
 
 /// `warning` without the addresses of the objects it names, which differ

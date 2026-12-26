@@ -54,7 +54,7 @@ msgstr "Resolução do _texto"
 msgid "_Image Resolution"
 msgstr "Resolução da _imagem"
 
-#. Label beside compression scale
+#. Title above the compression scale
 msgid "Compression"
 msgstr "Compressão"
 

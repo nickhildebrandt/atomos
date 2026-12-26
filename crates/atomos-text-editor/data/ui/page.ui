@@ -4,11 +4,20 @@
      src/editor-info-bar.ui. The info bar is a revealed box of its own (GtkInfoBar
      is deprecated), one page of a stack for each state upstream relabels its
      bars for; its labels wrap between any characters where a word is too
-     long, so that a long path in a message never widens the window. The
-     source view, its map and the position label are made in code
-     (src/page/imp.rs). -->
+     long, so that a long path in a message never widens the window. Each
+     bar is laid out as libadwaita's AdwBanner lays out its title and
+     button, which cannot hold a bar's message, its second button or its
+     close button: its words and its buttons side by side where they fit,
+     the buttons below the words where they do not, and the buttons one
+     above the other where they do not fit side by side either. In a row
+     that could not wrap, the bars were wider than 360 in 39 of the 46
+     shipped languages (R23.7). The wrap boxes keep the role of the boxes
+     they replaced, generic, so that a screen reader meets each bar as
+     before. The source view, its map and the position label are
+     made in code (src/page/imp.rs). -->
 <interface domain="atomos-text-editor">
   <requires lib="gtk" version="4.18"/>
+  <requires lib="libadwaita" version="1.7"/>
   <template class="AtomosTextEditorPage" parent="GtkWidget">
     <property name="layout-manager">
       <object class="GtkBinLayout"/>
@@ -27,8 +36,12 @@
                   <object class="AdwViewStackPage">
                     <property name="name">failed</property>
                     <property name="child">
-                      <object class="GtkBox">
-                        <property name="spacing">12</property>
+                      <object class="AdwWrapBox">
+                        <property name="accessible-role">generic</property>
+                        <property name="child-spacing">12</property>
+                        <property name="line-spacing">6</property>
+                        <property name="justify">spread</property>
+                        <property name="justify-last-line">true</property>
                         <style>
                           <class name="info-bar"/>
                           <class name="error"/>
@@ -39,7 +52,6 @@
                         <child>
                           <object class="GtkBox">
                             <property name="orientation">vertical</property>
-                            <property name="hexpand">true</property>
                             <property name="valign">center</property>
                             <child>
                               <object class="GtkLabel">
@@ -63,22 +75,49 @@
                           </object>
                         </child>
                         <child>
-                          <object class="GtkButton" id="retry_button">
-                            <property name="label" translatable="yes">_Retry</property>
-                            <property name="use-underline">true</property>
+                          <object class="AdwWrapBox">
+                            <property name="accessible-role">generic</property>
+                            <property name="child-spacing">12</property>
+                            <property name="line-spacing">6</property>
+                            <property name="align">1</property>
                             <property name="valign">center</property>
-                            <property name="action-name">page.retry</property>
-                          </object>
-                        </child>
-                        <child>
-                          <object class="GtkButton" id="administrator_button">
-                            <property name="label" translatable="yes">Open As _Administrator</property>
-                            <property name="use-underline">true</property>
-                            <property name="valign">center</property>
-                            <property name="action-name">page.open-as-administrator</property>
-                            <style>
-                              <class name="suggested-action"/>
-                            </style>
+                            <child>
+                              <object class="GtkButton" id="retry_button">
+                                <accessibility>
+                                  <relation name="labelled-by">retry_label</relation>
+                                </accessibility>
+                                <property name="child">
+                                  <object class="GtkLabel" id="retry_label">
+                                    <property name="label" translatable="yes">_Retry</property>
+                                    <property name="use-underline">true</property>
+                                    <property name="wrap">true</property>
+                                    <property name="wrap-mode">word-char</property>
+                                    <property name="justify">center</property>
+                                  </object>
+                                </property>
+                                <property name="action-name">page.retry</property>
+                              </object>
+                            </child>
+                            <child>
+                              <object class="GtkButton" id="administrator_button">
+                                <accessibility>
+                                  <relation name="labelled-by">administrator_label</relation>
+                                </accessibility>
+                                <property name="child">
+                                  <object class="GtkLabel" id="administrator_label">
+                                    <property name="label" translatable="yes">Open As _Administrator</property>
+                                    <property name="use-underline">true</property>
+                                    <property name="wrap">true</property>
+                                    <property name="wrap-mode">word-char</property>
+                                    <property name="justify">center</property>
+                                  </object>
+                                </property>
+                                <property name="action-name">page.open-as-administrator</property>
+                                <style>
+                                  <class name="suggested-action"/>
+                                </style>
+                              </object>
+                            </child>
                           </object>
                         </child>
                       </object>
@@ -89,8 +128,12 @@
                   <object class="AdwViewStackPage">
                     <property name="name">encoding</property>
                     <property name="child">
-                      <object class="GtkBox">
-                        <property name="spacing">12</property>
+                      <object class="AdwWrapBox">
+                        <property name="accessible-role">generic</property>
+                        <property name="child-spacing">12</property>
+                        <property name="line-spacing">6</property>
+                        <property name="justify">spread</property>
+                        <property name="justify-last-line">true</property>
                         <style>
                           <class name="info-bar"/>
                           <class name="warning"/>
@@ -101,7 +144,6 @@
                         <child>
                           <object class="GtkBox">
                             <property name="orientation">vertical</property>
-                            <property name="hexpand">true</property>
                             <property name="valign">center</property>
                             <child>
                               <object class="GtkLabel">
@@ -126,8 +168,19 @@
                         </child>
                         <child>
                           <object class="GtkButton">
-                            <property name="label" translatable="yes">Change _Encoding…</property>
-                            <property name="use-underline">true</property>
+                            <accessibility>
+                              <relation name="labelled-by">change_encoding_label</relation>
+                            </accessibility>
+                            <property name="child">
+                              <object class="GtkLabel" id="change_encoding_label">
+                                <property name="label" translatable="yes">Change _Encoding…</property>
+                                <property name="use-underline">true</property>
+                                <property name="wrap">true</property>
+                                <property name="wrap-mode">word-char</property>
+                                <property name="justify">center</property>
+                              </object>
+                            </property>
+                            <property name="halign">end</property>
                             <property name="valign">center</property>
                             <property name="action-name">page.change-encoding</property>
                           </object>
@@ -140,8 +193,12 @@
                   <object class="AdwViewStackPage">
                     <property name="name">changed</property>
                     <property name="child">
-                      <object class="GtkBox">
-                        <property name="spacing">12</property>
+                      <object class="AdwWrapBox">
+                        <property name="accessible-role">generic</property>
+                        <property name="child-spacing">12</property>
+                        <property name="line-spacing">6</property>
+                        <property name="justify">spread</property>
+                        <property name="justify-last-line">true</property>
                         <style>
                           <class name="info-bar"/>
                           <class name="warning"/>
@@ -152,7 +209,6 @@
                         <child>
                           <object class="GtkBox">
                             <property name="orientation">vertical</property>
-                            <property name="hexpand">true</property>
                             <property name="valign">center</property>
                             <child>
                               <object class="GtkLabel">
@@ -177,8 +233,19 @@
                         </child>
                         <child>
                           <object class="GtkButton">
-                            <property name="label" translatable="yes">_Discard Changes and Reload</property>
-                            <property name="use-underline">true</property>
+                            <accessibility>
+                              <relation name="labelled-by">reload_label</relation>
+                            </accessibility>
+                            <property name="child">
+                              <object class="GtkLabel" id="reload_label">
+                                <property name="label" translatable="yes">_Discard Changes and Reload</property>
+                                <property name="use-underline">true</property>
+                                <property name="wrap">true</property>
+                                <property name="wrap-mode">word-char</property>
+                                <property name="justify">center</property>
+                              </object>
+                            </property>
+                            <property name="halign">end</property>
                             <property name="valign">center</property>
                             <property name="action-name">page.reload</property>
                           </object>
@@ -191,8 +258,12 @@
                   <object class="AdwViewStackPage">
                     <property name="name">restored-draft</property>
                     <property name="child">
-                      <object class="GtkBox">
-                        <property name="spacing">12</property>
+                      <object class="AdwWrapBox">
+                        <property name="accessible-role">generic</property>
+                        <property name="child-spacing">12</property>
+                        <property name="line-spacing">6</property>
+                        <property name="justify">spread</property>
+                        <property name="justify-last-line">true</property>
                         <style>
                           <class name="info-bar"/>
                         </style>
@@ -202,7 +273,6 @@
                         <child>
                           <object class="GtkBox">
                             <property name="orientation">vertical</property>
-                            <property name="hexpand">true</property>
                             <property name="valign">center</property>
                             <child>
                               <object class="GtkLabel">
@@ -226,26 +296,43 @@
                           </object>
                         </child>
                         <child>
-                          <object class="GtkButton">
-                            <property name="label" translatable="yes">Save _As…</property>
-                            <property name="use-underline">true</property>
+                          <object class="AdwWrapBox">
+                            <property name="accessible-role">generic</property>
+                            <property name="child-spacing">12</property>
+                            <property name="line-spacing">6</property>
+                            <property name="align">1</property>
                             <property name="valign">center</property>
-                            <property name="action-name">page.save-as</property>
-                          </object>
-                        </child>
-                        <child>
-                          <object class="GtkButton">
-                            <property name="icon-name">window-close-symbolic</property>
-                            <property name="valign">center</property>
-                            <property name="tooltip-text" translatable="yes">Close</property>
-                            <property name="action-name">page.dismiss-info</property>
-                            <accessibility>
-                              <property name="label" translatable="yes">Close</property>
-                            </accessibility>
-                            <style>
-                              <class name="flat"/>
-                              <class name="circular"/>
-                            </style>
+                            <child>
+                              <object class="GtkButton">
+                                <accessibility>
+                                  <relation name="labelled-by">save_as_label</relation>
+                                </accessibility>
+                                <property name="child">
+                                  <object class="GtkLabel" id="save_as_label">
+                                    <property name="label" translatable="yes">Save _As…</property>
+                                    <property name="use-underline">true</property>
+                                    <property name="wrap">true</property>
+                                    <property name="wrap-mode">word-char</property>
+                                    <property name="justify">center</property>
+                                  </object>
+                                </property>
+                                <property name="action-name">page.save-as</property>
+                              </object>
+                            </child>
+                            <child>
+                              <object class="GtkButton">
+                                <property name="icon-name">window-close-symbolic</property>
+                                <property name="tooltip-text" translatable="yes">Close</property>
+                                <property name="action-name">page.dismiss-info</property>
+                                <accessibility>
+                                  <property name="label" translatable="yes">Close</property>
+                                </accessibility>
+                                <style>
+                                  <class name="flat"/>
+                                  <class name="circular"/>
+                                </style>
+                              </object>
+                            </child>
                           </object>
                         </child>
                       </object>
@@ -256,8 +343,12 @@
                   <object class="AdwViewStackPage">
                     <property name="name">restored-file</property>
                     <property name="child">
-                      <object class="GtkBox">
-                        <property name="spacing">12</property>
+                      <object class="AdwWrapBox">
+                        <property name="accessible-role">generic</property>
+                        <property name="child-spacing">12</property>
+                        <property name="line-spacing">6</property>
+                        <property name="justify">spread</property>
+                        <property name="justify-last-line">true</property>
                         <style>
                           <class name="info-bar"/>
                         </style>
@@ -267,7 +358,6 @@
                         <child>
                           <object class="GtkBox">
                             <property name="orientation">vertical</property>
-                            <property name="hexpand">true</property>
                             <property name="valign">center</property>
                             <child>
                               <object class="GtkLabel">
@@ -291,37 +381,63 @@
                           </object>
                         </child>
                         <child>
-                          <object class="GtkButton">
-                            <property name="label" translatable="yes">_Discard…</property>
-                            <property name="use-underline">true</property>
+                          <object class="AdwWrapBox">
+                            <property name="accessible-role">generic</property>
+                            <property name="child-spacing">12</property>
+                            <property name="line-spacing">6</property>
+                            <property name="align">1</property>
                             <property name="valign">center</property>
-                            <property name="action-name">page.discard-changes</property>
-                          </object>
-                        </child>
-                        <child>
-                          <object class="GtkButton">
-                            <property name="label" translatable="yes">_Save…</property>
-                            <property name="use-underline">true</property>
-                            <property name="valign">center</property>
-                            <property name="action-name">page.save</property>
-                            <style>
-                              <class name="suggested-action"/>
-                            </style>
-                          </object>
-                        </child>
-                        <child>
-                          <object class="GtkButton">
-                            <property name="icon-name">window-close-symbolic</property>
-                            <property name="valign">center</property>
-                            <property name="tooltip-text" translatable="yes">Close</property>
-                            <property name="action-name">page.dismiss-info</property>
-                            <accessibility>
-                              <property name="label" translatable="yes">Close</property>
-                            </accessibility>
-                            <style>
-                              <class name="flat"/>
-                              <class name="circular"/>
-                            </style>
+                            <child>
+                              <object class="GtkButton">
+                                <accessibility>
+                                  <relation name="labelled-by">discard_label</relation>
+                                </accessibility>
+                                <property name="child">
+                                  <object class="GtkLabel" id="discard_label">
+                                    <property name="label" translatable="yes">_Discard…</property>
+                                    <property name="use-underline">true</property>
+                                    <property name="wrap">true</property>
+                                    <property name="wrap-mode">word-char</property>
+                                    <property name="justify">center</property>
+                                  </object>
+                                </property>
+                                <property name="action-name">page.discard-changes</property>
+                              </object>
+                            </child>
+                            <child>
+                              <object class="GtkButton">
+                                <accessibility>
+                                  <relation name="labelled-by">save_label</relation>
+                                </accessibility>
+                                <property name="child">
+                                  <object class="GtkLabel" id="save_label">
+                                    <property name="label" translatable="yes">_Save…</property>
+                                    <property name="use-underline">true</property>
+                                    <property name="wrap">true</property>
+                                    <property name="wrap-mode">word-char</property>
+                                    <property name="justify">center</property>
+                                  </object>
+                                </property>
+                                <property name="action-name">page.save</property>
+                                <style>
+                                  <class name="suggested-action"/>
+                                </style>
+                              </object>
+                            </child>
+                            <child>
+                              <object class="GtkButton">
+                                <property name="icon-name">window-close-symbolic</property>
+                                <property name="tooltip-text" translatable="yes">Close</property>
+                                <property name="action-name">page.dismiss-info</property>
+                                <accessibility>
+                                  <property name="label" translatable="yes">Close</property>
+                                </accessibility>
+                                <style>
+                                  <class name="flat"/>
+                                  <class name="circular"/>
+                                </style>
+                              </object>
+                            </child>
                           </object>
                         </child>
                       </object>

@@ -168,22 +168,21 @@ Window AtomosDocumentScannerWindow [named]
                                                                       Label GtkLabel "300 dpi (default)" [named]
                                                                 Generic GtkBox
                                                                   Presentation GtkImage
-                                                          ListItem AdwActionRow [named] [described]
+                                                          ListItem AdwPreferencesRow [named]
                                                             Generic GtkBox
+                                                              Label GtkLabel "Compression" [named]
+                                                              Slider GtkScale [named]
+                                                                None GtkGizmo
+                                                                  Generic GtkGizmo
+                                                                    Generic GtkGizmo
+                                                                  Generic GtkGizmo
+                                                                    Generic GtkGizmo
+                                                                None GtkGizmo
+                                                                  Generic GtkGizmo
+                                                                  Generic GtkGizmo
                                                               Generic GtkBox
-                                                                Label GtkLabel "Compression" [named]
-                                                              Generic GtkBox
-                                                                Slider GtkScale [named]
-                                                                  None GtkGizmo
-                                                                    Generic GtkGizmo
-                                                                      Generic GtkGizmo
-                                                                      Label GtkLabel "Minimum size" [named]
-                                                                    Generic GtkGizmo
-                                                                      Generic GtkGizmo
-                                                                      Label GtkLabel "Full detail" [named]
-                                                                  None GtkGizmo
-                                                                    Generic GtkGizmo
-                                                                    Generic GtkGizmo
+                                                                Label GtkLabel "Minimum size" [named]
+                                                                Label GtkLabel "Full detail" [named]
                                             Scrollbar GtkScrollbar
                                               Generic GtkRange
                                                 None GtkGizmo

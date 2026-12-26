@@ -36,6 +36,12 @@ pub struct Preferences {
     /// The JPEG quality.
     #[template_child]
     pub(super) quality: TemplateChild<gtk::Scale>,
+    /// The word under its smallest end.
+    #[template_child]
+    pub(super) minimum_size: TemplateChild<gtk::Label>,
+    /// The word under its largest end.
+    #[template_child]
+    pub(super) full_detail: TemplateChild<gtk::Label>,
     /// The settings the rows write.
     #[property(get, set, construct_only)]
     pub(super) settings: OnceCell<gio::Settings>,

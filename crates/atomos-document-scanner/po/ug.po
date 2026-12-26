@@ -53,7 +53,7 @@ msgstr "تېكىست ئېنىقلىقى(_T)"
 msgid "_Image Resolution"
 msgstr "سۈرەت ئېنىقلىقى(_I)"
 
-#. Label beside compression scale
+#. Title above the compression scale
 msgid "Compression"
 msgstr "پىرېسلاش"
 

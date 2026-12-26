@@ -51,6 +51,10 @@ pub(crate) fn drawn_tests() -> Vec<Test> {
         ),
         Test::new("the_preferences_are_drawn_and_named", preferences),
         Test::new("the_window_is_drawn_and_named_in_german", german),
+        Test::new(
+            "the_compression_s_words_wrap_under_its_ends_in_polish",
+            compression_wrapped,
+        ),
         Test::new("the_dark_style_is_drawn", dark),
         Test::new("the_high_contrast_style_is_drawn", high_contrast),
         Test::new("every_view_fits_the_smallest_window", smallest),
@@ -244,7 +248,7 @@ fn preferences() {
     window.destroy();
 }
 
-/// The document and the key's confirmation, in German.
+/// The document, the key's confirmation and the preferences, in German.
 fn german() {
     let compiled = translations::compiled(
         &Path::new(env!("CARGO_MANIFEST_DIR")).join("po/de.po"),
@@ -268,6 +272,40 @@ fn german() {
         act(&window, "win.scan", Some(&"single".to_variant()));
         let _ = dialog_of::<adw::AlertDialog>(&window);
         compared(&window, "german", "confirm");
+        window.destroy();
+        let window = opened(&service);
+        registered().activate_action("preferences", None);
+        let _ = dialog_of::<Preferences>(&window);
+        compared(&window, "german", "preferences");
+        window.destroy();
+    });
+    application::translate_from(Path::new(program::LOCALE_DIRECTORY));
+    if let Err(panic) = drawn {
+        std::panic::resume_unwind(panic);
+    }
+}
+
+/// Verifies: R23.7. Technique: scenario, the language whose words for the
+/// compression's ends are the longest the Document Scanner ships. Oracle:
+/// reference picture. The preferences in Polish at the smallest width,
+/// tall enough to show the Compression row: the scale across the row under
+/// its title, and the Polish words for its ends, the longest shipped,
+/// each wrapping under its end.
+fn compression_wrapped() {
+    let compiled = translations::compiled(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("po/pl.po"),
+        messages::DOMAIN,
+        Path::new(env!("CARGO_TARGET_TMPDIR")),
+    )
+    .unwrap_or_else(|error| panic!("{}", said(&error)));
+    application::translate_from(compiled.path());
+    let drawn = std::panic::catch_unwind(|| {
+        let service = ScanService::serving(Script::one_scanner());
+        let window = opened(&service);
+        registered().activate_action("preferences", None);
+        let _ = dialog_of::<Preferences>(&window);
+        assert_eq!(layout::fits(&window, 360, 640), Vec::<String>::new());
+        compared(&window, "polish", "preferences");
         window.destroy();
     });
     application::translate_from(Path::new(program::LOCALE_DIRECTORY));
@@ -360,10 +398,10 @@ fn smallest() {
 /// Verifies: R23.7. Technique: partition. Oracle: specification.
 /// Every view at 360 by 294 in every language the Document Scanner ships
 /// -- ready to scan from a feeder, a document of two pages, and its
-/// preferences over it -- held by the test kit's
-/// `conformance::every_language`: its exact departures, which a later step
-/// removes ([`TOO_WIDE`]). Each window keeps its scanner's service until
-/// the test ends.
+/// preferences over it, the Compression row's words under its scale's
+/// ends wrapping where a language makes them long -- held by the test
+/// kit's `conformance::every_language`, which finds nothing too wide. Each
+/// window keeps its scanner's service until the test ends.
 fn every_language() {
     let services = std::cell::RefCell::new(Vec::new());
     let kept = |service: ScanService, window: Window| {
@@ -399,38 +437,8 @@ fn every_language() {
         Path::new(env!("CARGO_TARGET_TMPDIR")),
         &views,
     );
-    let departures: Vec<String> = TOO_WIDE
-        .iter()
-        .map(|(language, width)| {
-            format!(
-                "{language}, the preferences: Adwaita-WARNING: AdwToolbarView exceeds \
-                 AdwBreakpointBin width: requested {width} px, 360 px available"
-            )
-        })
-        .collect();
-    assert_eq!(found, departures);
+    assert_eq!(found, Vec::<String>::new());
 }
-
-/// The languages in which the preferences ask for more than 360 pixels,
-/// each with the width it asks: the Compression row (`data/ui/
-/// preferences.ui`), whose scale's two marks' labels, "Minimum size" and
-/// "Full detail", stand side by side and cannot shrink. Roadmap M22.436
-/// mends it, and this list then is empty.
-const TOO_WIDE: [(&str, u32); 13] = [
-    ("be", 361),
-    ("bg", 396),
-    ("el", 384),
-    ("es", 361),
-    ("eu", 381),
-    ("fi", 372),
-    ("gl", 379),
-    ("is", 362),
-    ("it", 375),
-    ("kk", 369),
-    ("pl", 452),
-    ("ru", 426),
-    ("sr", 374),
-];
 
 /// The Document Scanner keeps every rule the test kit checks: its menu,
 /// its key table with every common key and F10, its widths, its page of

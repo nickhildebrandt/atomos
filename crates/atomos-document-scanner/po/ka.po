@@ -54,7 +54,7 @@ msgstr "_ტექსტის გაფართოება"
 msgid "_Image Resolution"
 msgstr "_გამოსახულების გაფართოება"
 
-#. Label beside compression scale
+#. Title above the compression scale
 msgid "Compression"
 msgstr "შეკუმშვა"
 

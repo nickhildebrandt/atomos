@@ -54,7 +54,7 @@ msgstr "_Tekstoppløysing"
 msgid "_Image Resolution"
 msgstr "_Biletoppløysing"
 
-#. Label beside compression scale
+#. Title above the compression scale
 msgid "Compression"
 msgstr "Komprimering"
 

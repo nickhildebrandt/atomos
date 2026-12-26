@@ -54,7 +54,7 @@ msgstr "_تفکیک‌پذیری متن"
 msgid "_Image Resolution"
 msgstr "تفکیک‌پذیری _تصور"
 
-#. Label beside compression scale
+#. Title above the compression scale
 msgid "Compression"
 msgstr "فشرده‌سازی"
 

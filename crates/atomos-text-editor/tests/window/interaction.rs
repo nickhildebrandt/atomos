@@ -7,18 +7,23 @@
 //! about dialog, and the window at the smallest size and wide, with one
 //! document and with two and the search bar: the tab bar giving way to the
 //! tab button below the narrow width, and New Tab and the properties'
-//! toggle leaving the header below the compact width.
+//! toggle leaving the header below the compact width; and the window at
+//! the smallest size in every language it ships, a new document shown and
+//! the info bar in each of its states, whose buttons stand below its words
+//! where they do not fit beside them.
 
 use std::path::Path;
 
 use adw::prelude::*;
-use atomos_desktop_kit::help;
 use atomos_desktop_kit::layout::{MINIMUM_HEIGHT, MINIMUM_WIDTH};
+use atomos_desktop_kit::{help, program};
 use atomos_desktop_testkit::harness::Test;
-use atomos_desktop_testkit::{conformance, layout, picture, warnings};
-use atomos_text_editor::application::PROGRAM;
+use atomos_desktop_testkit::{conformance, layout, picture, translations, warnings};
+use atomos_text_editor::application::{self, PROGRAM};
+use atomos_text_editor::open_popover::OpenPopover;
 use atomos_text_editor::window::Window;
 
+use super::pages::InfoBars;
 use super::{
     activate, descendants, golden, of_type, page, registered, said, scratch, settled, until, window,
 };
@@ -28,8 +33,16 @@ pub(super) fn interaction_tests() -> Vec<Test> {
     vec![
         Test::new("the_text_editor_keeps_every_interaction_pattern", conforms),
         Test::new(
+            "a_window_laid_out_at_each_width_frees_its_page_once_destroyed",
+            pages_freed,
+        ),
+        Test::new(
             "the_window_at_its_narrowest_fits_in_every_shipped_language",
             every_language,
+        ),
+        Test::new(
+            "the_info_bar_s_states_are_drawn_at_the_smallest_size_and_wide",
+            info_bars_drawn,
         ),
         Test::new("a_manual_not_installed_is_said_in_the_window", help_said),
         Test::new(
@@ -93,58 +106,16 @@ fn conforms() {
     window.destroy();
 }
 
-/// The languages in which a new document's window asks for more than 360
-/// pixels, each with the width it asks: its page's info bars
-/// (`data/ui/page.ui`, `info_stack`), whose buttons stand beside their
-/// words and cannot shrink, the widest of them counted while none is
-/// shown, as the stack is as wide as its widest page. Roadmap M22.436
-/// mends them, and this list then is empty.
-const TOO_WIDE: [(&str, u32); 39] = [
-    ("be", 492),
-    ("bg", 486),
-    ("ca", 475),
-    ("cs", 383),
-    ("da", 377),
-    ("de", 438),
-    ("el", 457),
-    ("eo", 399),
-    ("es", 408),
-    ("eu", 428),
-    ("fa", 364),
-    ("fr", 462),
-    ("fur", 411),
-    ("gl", 408),
-    ("hu", 485),
-    ("id", 394),
-    ("it", 387),
-    ("ka", 495),
-    ("kk", 404),
-    ("lt", 416),
-    ("nb", 395),
-    ("nl", 464),
-    ("nn", 392),
-    ("oc", 445),
-    ("pl", 384),
-    ("pt", 386),
-    ("pt_BR", 464),
-    ("ro", 414),
-    ("ru", 439),
-    ("sk", 377),
-    ("sl", 374),
-    ("sr", 457),
-    ("sr@latin", 432),
-    ("sv", 413),
-    ("th", 496),
-    ("tr", 423),
-    ("ug", 421),
-    ("uk", 483),
-    ("vi", 399),
-];
-
-/// Verifies: R23.7. Technique: partition. Oracle: specification.
-/// The window at 360 by 294 in every language the Text Editor ships, a new
-/// document shown, held by the test kit's `conformance::every_language`:
-/// its exact departures, which a later step removes ([`TOO_WIDE`]).
+/// Verifies: R23.7. Technique: partition, by what the window shows: a new
+/// document, and the info bar in each of its five states. Oracle:
+/// specification. The window at 360 by 294 in every language the Text
+/// Editor ships, held by the test kit: a new document by
+/// `conformance::every_language`, and each state of the info bar shown in
+/// turn by `conformance::every_language_in_states`, one window a language
+/// with a page for each state raised -- not counted in a stack as wide as
+/// its widest page, so that no bar can clip while another is shown. The
+/// kit finds nothing too wide: a bar's buttons stand below its words, and
+/// one above the other, where a language makes them too wide side by side.
 fn every_language() {
     let found = conformance::every_language(
         &PROGRAM,
@@ -152,16 +123,141 @@ fn every_language() {
         Path::new(env!("CARGO_TARGET_TMPDIR")),
         &[("a new document", window)],
     );
-    let departures: Vec<String> = TOO_WIDE
-        .iter()
-        .map(|(language, width)| {
-            format!(
-                "{language}, a new document: Adwaita-WARNING: AdwTabOverview exceeds \
-                 AtomosTextEditorWindow width: requested {width} px, 360 px available"
-            )
+    assert_eq!(found, Vec::<String>::new());
+    let bars = InfoBars::new();
+    let failed = |window: &Window| bars.failed(window);
+    let encoding = |window: &Window| bars.encoding(window);
+    let changed = |window: &Window| bars.changed(window);
+    let restored_draft = |window: &Window| bars.restored_draft(window);
+    let restored_file = |window: &Window| bars.restored_file(window);
+    let states: [conformance::State<'_, Window>; 5] = [
+        ("a file whose reading was denied", &failed),
+        ("characters its encoding cannot read", &encoding),
+        ("a file changed on disk", &changed),
+        ("a draft restored", &restored_draft),
+        ("changes of a file restored", &restored_file),
+    ];
+    let found = conformance::every_language_in_states(
+        &PROGRAM,
+        Path::new(env!("CARGO_MANIFEST_DIR")),
+        Path::new(env!("CARGO_TARGET_TMPDIR")),
+        &window,
+        &states,
+    );
+    assert_eq!(found, Vec::<String>::new());
+}
+
+/// What shows one state of the info bar in a window.
+type Shows = fn(&InfoBars, &Window);
+
+/// The info bar's states as [`InfoBars`] shows them, each with its golden
+/// name.
+const STATES: [(&str, Shows); 5] = [
+    ("failed", InfoBars::failed),
+    ("encoding", InfoBars::encoding),
+    ("changed", InfoBars::changed),
+    ("restored-draft", InfoBars::restored_draft),
+    ("restored-file", InfoBars::restored_file),
+];
+
+/// A window of its own that shows the info bar's `state`, which `shown`
+/// shows, a denied read's message as [`DENIED`] says it.
+fn state_shown(bars: &InfoBars, state: &str, shown: Shows) -> Window {
+    let window = window();
+    shown(bars, &window);
+    if state == "failed" {
+        denied_said(&window, DENIED);
+    }
+    // Each document from its start, where a read puts the cursor: a read
+    // with a conversion fallback leaves it at the text's end (roadmap
+    // M22.454), and the view was drawn one line or none below the start
+    // by the run.
+    let page = page(&window);
+    let document = page.document();
+    document.place_cursor(&document.start_iter());
+    page.view().jump_to_insert();
+    settled();
+    window
+}
+
+/// The message of a denied read as it is drawn: GIO names the file by its
+/// whole path, which lies in a folder each run makes anew, so that the
+/// picture shows it by a path alike on every machine.
+const DENIED: &str = "Error opening file \u{201c}/home/person/Notes/secret.txt\u{201d}: \
+                      Permission denied";
+
+/// A denied read's message that names a long path, alike on every machine.
+const DENIED_LONG: &str = "Error opening file \u{201c}/home/person/Documents/Correspondence/\
+                           2026/Insurance and Contracts/Household/Renewals/\
+                           Building and Contents/Policy Documents/secret.txt\u{201d}: \
+                           Permission denied";
+
+/// Shows `message` where `window`'s info bar says why a read failed.
+fn denied_said(window: &Window, message: &str) {
+    let said = of_type::<gtk::Label>(window)
+        .into_iter()
+        .find(gtk::Label::is_selectable)
+        .unwrap_or_else(|| panic!("the info bar does not say why the read failed"));
+    assert!(
+        said.label().ends_with(": Permission denied"),
+        "{}",
+        said.label()
+    );
+    said.set_label(message);
+}
+
+/// Verifies: R23.7. Technique: scenario, each state of the info bar.
+/// Oracle: reference pictures, looked at one by one. Each state at 360 by
+/// 294 and wide in English, and at 360 by 294 in German, whose words are
+/// among the longest: narrow, its buttons stand below its words, and one
+/// above the other where they do not fit side by side; wide, they stand
+/// beside its words, at the bar's end -- and below them where the words
+/// name a long path and do not fit beside them, as `AdwBanner` places its
+/// button below a title too long to stand beside it (R5.5).
+fn info_bars_drawn() {
+    let bars = InfoBars::new();
+    for (state, shown) in STATES {
+        let window = state_shown(&bars, state, shown);
+        let narrow = drawn_at(&window, MINIMUM_WIDTH, MINIMUM_HEIGHT);
+        held(&narrow, "info-bar", &format!("{state}-narrowest.png"));
+        held(
+            &drawn_at(&window, 1280, 800),
+            "info-bar",
+            &format!("{state}-wide.png"),
+        );
+        if state == "failed" {
+            denied_said(&window, DENIED_LONG);
+            held(
+                &drawn_at(&window, 1280, 800),
+                "info-bar",
+                "failed-long-path-wide.png",
+            );
+        }
+        window.destroy();
+    }
+    let compiled = translations::compiled(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("po/de.po"),
+        atomos_text_editor::messages::DOMAIN,
+        Path::new(env!("CARGO_TARGET_TMPDIR")),
+    )
+    .unwrap_or_else(|error| panic!("{}", said(&error)));
+    application::translate_from(compiled.path());
+    // Drawn first and held after the image's catalogues are bound again,
+    // so that a failed picture leaves no later test in German; a failure
+    // in the drawing has the harness bind them again.
+    let german: Vec<(&str, (Vec<String>, gtk::gdk::Texture))> = STATES
+        .into_iter()
+        .map(|(state, shown)| {
+            let window = state_shown(&bars, state, shown);
+            let narrow = drawn_at(&window, MINIMUM_WIDTH, MINIMUM_HEIGHT);
+            window.destroy();
+            (state, narrow)
         })
         .collect();
-    assert_eq!(found, departures);
+    application::translate_from(Path::new(program::LOCALE_DIRECTORY));
+    for (state, narrow) in &german {
+        held(narrow, "info-bar", &format!("{state}-german.png"));
+    }
 }
 
 /// Help where the manual is not installed says so in a toast of the
@@ -320,29 +416,34 @@ fn fullscreen_offered(window: &Window) -> bool {
 /// nothing warned of -- and its picture to the golden
 /// `<topic>/narrowest.png`.
 fn narrowest(window: &Window, topic: &str) {
-    assert_eq!(
-        layout::fits(window, MINIMUM_WIDTH, MINIMUM_HEIGHT),
-        Vec::<String>::new(),
-        "{topic}"
+    held(
+        &drawn_at(window, MINIMUM_WIDTH, MINIMUM_HEIGHT),
+        topic,
+        "narrowest.png",
     );
-    settled();
-    let drawn = picture::rendered(window).unwrap_or_else(|error| panic!("{}", said(&error)));
-    picture::compare(&drawn, &golden(topic, "narrowest.png"))
-        .unwrap_or_else(|error| panic!("{topic}: {}", said(&error)));
 }
 
 /// Holds `window`, given 1280 by 800 pixels, to the golden
 /// `<topic>/wide.png`.
 fn wide(window: &Window, topic: &str) {
-    assert_eq!(
-        layout::fits(window, 1280, 800),
-        Vec::<String>::new(),
-        "{topic}"
-    );
+    held(&drawn_at(window, 1280, 800), topic, "wide.png");
+}
+
+/// `window` given `width` by `height` pixels: what breaks that size
+/// ([`layout::fits`]), and its picture there.
+fn drawn_at(window: &Window, width: i32, height: i32) -> (Vec<String>, gtk::gdk::Texture) {
+    let found = layout::fits(window, width, height);
     settled();
     let drawn = picture::rendered(window).unwrap_or_else(|error| panic!("{}", said(&error)));
-    picture::compare(&drawn, &golden(topic, "wide.png"))
-        .unwrap_or_else(|error| panic!("{topic}: {}", said(&error)));
+    (found, drawn)
+}
+
+/// Holds what [`drawn_at`] gave: nothing breaks the size, and the picture
+/// is the golden `<topic>/<file>`.
+fn held((found, drawn): &(Vec<String>, gtk::gdk::Texture), topic: &str, file: &str) {
+    assert_eq!(found, &Vec::<String>::new(), "{topic}/{file}");
+    picture::compare(drawn, &golden(topic, file))
+        .unwrap_or_else(|error| panic!("{topic}/{file}: {}", said(&error)));
 }
 
 /// Whether `widget` is shown where it stands: visible, and every widget
@@ -476,4 +577,50 @@ fn compact_header() {
         document.set_modified(false);
     }
     window.destroy();
+}
+
+/// Verifies: R23.7. Technique: partition, by the layout the width
+/// takes: compact and narrow (360), narrow (500), wide (800). Oracle: the
+/// page's weak reference, empty once the window went; the open popover's
+/// model and the folder pane's folder, where they outlive it. A window
+/// laid out at each width, a folder open, then destroyed, frees its page
+/// with it: the narrow layouts', where libadwaita keeps the tab view and
+/// the window's bars after a window that moved it (roadmap M22.450), as
+/// the wide one's; and what it keeps follows nothing.
+fn pages_freed() {
+    let folder = scratch();
+    for width in [MINIMUM_WIDTH, 500, 800] {
+        let window = window();
+        window.open_folder(&gio::File::for_path(folder.path()));
+        window.set_default_size(width, MINIMUM_HEIGHT);
+        picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
+        settled();
+        let page = page(&window).downgrade();
+        let popover = of_type::<gtk::MenuButton>(&window)
+            .into_iter()
+            .find_map(|button| button.popover().and_downcast::<OpenPopover>())
+            .unwrap_or_else(|| panic!("the window has no open popover"))
+            .downgrade();
+        let folder_pane = window.folder_pane().downgrade();
+        window.destroy();
+        drop(window);
+        until(
+            &format!("the page of the window {width} wide freed"),
+            || page.upgrade().is_none(),
+        );
+        // What libadwaita keeps of the window follows nothing of the
+        // session's and watches no folder.
+        assert!(
+            popover
+                .upgrade()
+                .is_none_or(|popover| popover.model().is_none()),
+            "the open popover of the window {width} wide follows the session"
+        );
+        assert!(
+            folder_pane
+                .upgrade()
+                .is_none_or(|pane| pane.folder().is_none()),
+            "the folder pane of the window {width} wide keeps its folder"
+        );
+    }
 }

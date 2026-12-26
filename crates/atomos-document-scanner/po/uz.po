@@ -54,7 +54,7 @@ msgstr "_Matn ravshanligi"
 msgid "_Image Resolution"
 msgstr "_Tasvir ravshanligi"
 
-#. Label beside compression scale
+#. Title above the compression scale
 msgid "Compression"
 msgstr "Siqish"
 

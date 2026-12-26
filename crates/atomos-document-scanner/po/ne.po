@@ -54,7 +54,7 @@ msgstr "पाठ रिजोल्युसन"
 msgid "_Image Resolution"
 msgstr "फोटो रिजोल्युसन"
 
-#. Label beside compression scale
+#. Title above the compression scale
 msgid "Compression"
 msgstr "सङ्कुचन"
 

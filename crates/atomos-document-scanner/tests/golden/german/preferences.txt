@@ -1,0 +1,212 @@
+Window AtomosDocumentScannerWindow [named]
+  Generic AdwDialogHost
+    Generic AdwBin
+      Generic AdwBreakpointBin
+        Group AdwToolbarView
+          Group AdwToastOverlay
+            Group AdwViewStack
+              TabPanel AdwViewStackPage
+                Group AdwStatusPage [named] [described]
+                  Generic GtkScrolledWindow
+                    Generic GtkViewport
+                      Generic GtkBox
+                        Group AdwClamp
+                          Generic GtkBox
+                            Presentation GtkImage
+                            Label GtkLabel "Bereit zum Scannen" [named]
+                        Generic GtkBox
+                          Generic GtkBox
+                            ComboBox GtkDropDown [named]
+                              ToggleButton GtkToggleButton
+                                Generic GtkBox
+                                  Generic GtkStack
+                                    TabPanel GtkStackPage
+                                    TabPanel GtkStackPage
+                                      Generic GtkListItemWidget
+                                        Generic GtkBox
+                                          Label GtkLabel "Office Scanner" [named]
+                                  Presentation GtkBuiltinIcon
+                            Button GtkButton [named]
+                              Presentation GtkImage
+              TabPanel AdwViewStackPage
+          Group GtkRevealer
+            Generic GtkWindowHandle
+              Generic GtkBox
+                Group AdwHeaderBar
+                  Generic GtkWindowHandle
+                    Generic GtkCenterBox
+                      Generic AdwGizmo
+                        Generic GtkBox
+                          Group AdwSplitButton
+                            Button GtkButton [named] [described]
+                              Group AdwButtonContent
+                                Generic GtkBox
+                                  Presentation GtkImage
+                                  Label GtkLabel "_Scannen" [named]
+                            Separator GtkSeparator
+                            Button GtkMenuButton [named] [described]
+                              ToggleButton GtkToggleButton [named]
+                                Generic GtkBuiltinIcon
+                      Generic AdwBin
+                        Label GtkLabel "Dokumentenscanner" [named]
+                      Generic AdwGizmo
+                        Generic GtkBox
+                          Button GtkButton [named]
+                            Presentation GtkImage
+                          Button GtkMenuButton [named]
+                            ToggleButton GtkToggleButton [named]
+                              Generic GtkBox
+                                Presentation GtkImage
+                          Group GtkWindowControls
+                            Button GtkButton [named] [described]
+                              Presentation GtkImage
+                Group AdwBanner [named]
+                  Group GtkRevealer
+          Group GtkRevealer
+            Generic GtkWindowHandle
+              Generic GtkBox
+    Dialog AtomosDocumentScannerPreferences [named]
+      Generic AdwBreakpointBin
+        Generic AdwFloatingSheet
+          Generic GtkWindowHandle
+          Generic AdwGizmo
+            Generic AdwBreakpointBin
+              Group AdwToastOverlay
+                Group AdwNavigationView
+                  Group AdwNavigationPage [named]
+                    Generic AdwBreakpointBin
+                      Group AdwToolbarView
+                        Group GtkStack
+                          TabPanel GtkStackPage
+                            Group AdwToolbarView
+                              Group AdwViewStack
+                                TabPanel AdwViewStackPage [named]
+                                  Group AdwPreferencesPage [described]
+                                    Generic GtkScrolledWindow
+                                      Generic GtkViewport
+                                        Group AdwClamp
+                                          Generic GtkBox
+                                            Group AdwPreferencesGroup
+                                              Generic GtkBox
+                                                Generic GtkBox
+                                                  Generic GtkBox
+                                                    Label GtkLabel "Scannen" [named]
+                                                Generic GtkBox
+                                                  List GtkListBox [named] [described]
+                                                    ComboBox AdwComboRow [named] [described]
+                                                      Generic GtkBox
+                                                        Generic GtkBox
+                                                          Label GtkLabel "Zu scannende _Seiten" [named]
+                                                        Generic GtkBox
+                                                          List GtkListView
+                                                            ListItem GtkListItemWidget
+                                                              Generic GtkBox
+                                                                Label GtkLabel "Both" [named]
+                                                          Generic GtkBox
+                                                            Presentation GtkImage
+                                                    ComboBox AdwComboRow [named] [described]
+                                                      Generic GtkBox
+                                                        Generic GtkBox
+                                                          Label GtkLabel "Seiten_gr\u{f6}\u{df}e" [named]
+                                                        Generic GtkBox
+                                                          List GtkListView
+                                                            ListItem GtkListItemWidget
+                                                              Generic GtkBox
+                                                                Label GtkLabel "Automatisch" [named]
+                                                          Generic GtkBox
+                                                            Presentation GtkImage
+                                                    ComboBox AdwComboRow [named] [described]
+                                                      Generic GtkBox
+                                                        Generic GtkBox
+                                                          Label GtkLabel "_Verz\u{f6}gerung in Sekunden" [named]
+                                                          Label GtkLabel "Intervall zum Scannen mehrerer Seiten" [named]
+                                                        Generic GtkBox
+                                                          List GtkListView
+                                                            ListItem GtkListItemWidget
+                                                              Generic GtkBox
+                                                                Label GtkLabel "3" [named]
+                                                          Generic GtkBox
+                                                            Presentation GtkImage
+                                            Group AdwPreferencesGroup
+                                              Generic GtkBox
+                                                Generic GtkBox
+                                                  Generic GtkBox
+                                                    Label GtkLabel "Qualit\u{e4}t" [named]
+                                                Generic GtkBox
+                                                  List GtkListBox [named] [described]
+                                                    ComboBox AdwComboRow [named] [described]
+                                                      Generic GtkBox
+                                                        Generic GtkBox
+                                                          Label GtkLabel "_Textaufl\u{f6}sung" [named]
+                                                        Generic GtkBox
+                                                          List GtkListView
+                                                            ListItem GtkListItemWidget
+                                                              Generic GtkBox
+                                                                Label GtkLabel "150 dpi (Vorgabe)" [named]
+                                                          Generic GtkBox
+                                                            Presentation GtkImage
+                                                    ComboBox AdwComboRow [named] [described]
+                                                      Generic GtkBox
+                                                        Generic GtkBox
+                                                          Label GtkLabel "_Bildaufl\u{f6}sung" [named]
+                                                        Generic GtkBox
+                                                          List GtkListView
+                                                            ListItem GtkListItemWidget
+                                                              Generic GtkBox
+                                                                Label GtkLabel "300 dpi (Vorgabe)" [named]
+                                                          Generic GtkBox
+                                                            Presentation GtkImage
+                                                    ListItem AdwPreferencesRow [named]
+                                                      Generic GtkBox
+                                                        Label GtkLabel "Kompression" [named]
+                                                        Slider GtkScale [named]
+                                                          None GtkGizmo
+                                                            Generic GtkGizmo
+                                                              Generic GtkGizmo
+                                                            Generic GtkGizmo
+                                                              Generic GtkGizmo
+                                                          None GtkGizmo
+                                                            Generic GtkGizmo
+                                                            Generic GtkGizmo
+                                                        Generic GtkBox
+                                                          Label GtkLabel "Minimale Gr\u{f6}\u{df}e" [named]
+                                                          Label GtkLabel "Alle Details" [named]
+                                      Scrollbar GtkScrollbar
+                                        Generic GtkRange
+                                          None GtkGizmo
+                                            Generic GtkGizmo
+                              Group GtkRevealer
+                                Generic GtkWindowHandle
+                                  Generic GtkBox
+                              Group GtkRevealer
+                                Generic GtkWindowHandle
+                                  Generic GtkBox
+                                    Generic AdwViewSwitcherBar
+                                      Generic GtkActionBar
+                                        Group GtkRevealer
+                          TabPanel GtkStackPage
+                        Group GtkRevealer
+                          Generic GtkWindowHandle
+                            Generic GtkBox
+                              Group AdwHeaderBar
+                                Generic GtkWindowHandle
+                                  Generic GtkCenterBox
+                                    Generic AdwGizmo
+                                    Generic AdwBin
+                                      Group GtkStack
+                                        TabPanel GtkStackPage
+                                          Group GtkStack
+                                            TabPanel GtkStackPage
+                                            TabPanel GtkStackPage
+                                              Generic AdwWindowTitle
+                                                Generic GtkBox
+                                                  Label GtkLabel "Preferences" [named]
+                                        TabPanel GtkStackPage
+                                    Generic AdwGizmo
+                                      Generic GtkBox
+                                        Group AdwSheetControls
+                                          Button GtkButton [named] [described]
+                                            Presentation GtkImage
+                        Group GtkRevealer
+                          Generic GtkWindowHandle
+                            Generic GtkBox

@@ -282,6 +282,136 @@ pub(super) fn info_shown(page: &Page) -> Option<String> {
     })
 }
 
+/// The info bar in each of its states, each shown in a window by a page
+/// of its own, raised, as a person meets it: a file whose reading was
+/// denied, so that both its buttons are offered; characters its encoding
+/// cannot read; a file changed on disk; a draft restored; changes of a
+/// file restored. Its files lie in a folder of the home folder, so that
+/// the header names their folder alike on every machine, and the folder
+/// is removed when it ends; the file whose reading is denied is denied by
+/// its own permissions, so that the folder can be removed however the test
+/// ends. The session's history, which the files and drafts shown enter, is
+/// cleared as it begins and as it ends: each document the history lists
+/// makes every new window and document slower (roadmap M22.455; 46
+/// languages of the states made a new document take 400 ms in place of
+/// 7), so the states pay for no file the target's earlier tests opened,
+/// and its later tests for none the states opened.
+pub(super) struct InfoBars {
+    /// The folder its files lie in.
+    folder: PathBuf,
+    /// Where its drafts are kept.
+    drafts: PathBuf,
+    /// The files changed on disk so far: each change is to a file of its own.
+    changes: Cell<u32>,
+}
+
+impl InfoBars {
+    /// The info bar's states, their files in `Notes` of the home folder.
+    pub(super) fn new() -> Self {
+        session().clear_history();
+        let folder = glib::home_dir().join("Notes");
+        std::fs::create_dir_all(&folder).unwrap_or_else(|error| panic!("{}", said(&error)));
+        let secret = folder.join("secret.txt");
+        std::fs::write(&secret, "secret\n").unwrap_or_else(|error| panic!("{}", said(&error)));
+        set_mode(&secret, 0o000);
+        // Past the block the encoding is guessed from.
+        let mut mixed = b"plain words\n".repeat(2000);
+        mixed.extend_from_slice(b"caf\xe9\n");
+        std::fs::write(folder.join("mixed.txt"), &mixed)
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
+        std::fs::write(folder.join("kept.txt"), "on disk\n")
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
+        Self {
+            drafts: folder.join("drafts"),
+            folder,
+            changes: Cell::new(0),
+        }
+    }
+
+    /// Opens `file` in `window` and waits until its info bar shows `state`.
+    fn opening(window: &Window, file: &Path, state: &str) {
+        let file = gio::File::for_path(file);
+        windows().open(window, &file, None);
+        until("the document opened", || {
+            window.visible_page().is_some_and(|page| {
+                page.document()
+                    .file()
+                    .is_some_and(|shown| shown.equal(&file))
+            })
+        });
+        showing(window, state);
+    }
+
+    /// A file whose reading was denied: Retry, and Open As Administrator.
+    pub(super) fn failed(&self, window: &Window) {
+        Self::opening(window, &self.folder.join("secret.txt"), "failed");
+        assert!(page(window).document().suggest_admin());
+    }
+
+    /// A file with characters its encoding cannot read: Change Encoding.
+    pub(super) fn encoding(&self, window: &Window) {
+        Self::opening(window, &self.folder.join("mixed.txt"), "encoding");
+    }
+
+    /// A file another program changed: Discard Changes and Reload.
+    pub(super) fn changed(&self, window: &Window) {
+        let change = self.changes.get() + 1;
+        self.changes.set(change);
+        let name = format!("watched-{change}.txt");
+        opened(window, &self.folder, &name, b"before\n");
+        // Another program's write, its time set apart from the time read.
+        let mut changed = std::fs::File::create(self.folder.join(&name))
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
+        std::io::Write::write_all(&mut changed, b"after\n")
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
+        changed
+            .set_modified(std::time::SystemTime::UNIX_EPOCH)
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
+        drop(changed);
+        showing(window, "changed");
+    }
+
+    /// A draft restored without a file: Save As, and Close.
+    pub(super) fn restored_draft(&self, window: &Window) {
+        self.restored(window, None, "restored-draft");
+    }
+
+    /// Changes of a file restored: Discard, Save, and Close.
+    pub(super) fn restored_file(&self, window: &Window) {
+        self.restored(
+            window,
+            Some(&gio::File::for_path(self.folder.join("kept.txt"))),
+            "restored-file",
+        );
+    }
+
+    /// Restores in `window` a draft of `file`, or of none, and waits until
+    /// its info bar shows `state`.
+    fn restored(&self, window: &Window, file: Option<&gio::File>, state: &str) {
+        let id = draft_of(&self.drafts, "draft text\n");
+        let document = Document::restored(&self.drafts, &id, file);
+        added(window, &document);
+        loaded(&document);
+        showing(window, state);
+    }
+}
+
+/// Waits until the page `window` shows has read its document and its info
+/// bar shows `state`.
+fn showing(window: &Window, state: &str) {
+    let page = page(window);
+    until(&format!("the info bar's {state}"), || {
+        !page.document().busy() && info_shown(&page).as_deref() == Some(state)
+    });
+}
+
+impl Drop for InfoBars {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.folder);
+        session().clear_history();
+    }
+}
+
 /// The button of the info bar's shown state that activates `action`.
 fn info_button(page: &Page, action: &str) -> gtk::Button {
     let shown = info_stack(page)

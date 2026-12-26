@@ -18,6 +18,7 @@ use crate::application::Windows;
 use crate::folder_pane::FolderPane;
 use crate::open_popover::OpenPopover;
 use crate::page::Page;
+use crate::properties::Panel;
 use crate::statusbar::Statusbar;
 
 /// The window's subclass.
@@ -188,6 +189,33 @@ impl ObjectImpl for Window {
             page.disconnect(handler);
         }
         self.inhibition.replace(None);
+        // Once the window has laid its tab view out in its other layout,
+        // with the tab overview following it, libadwaita (1.7) keeps the
+        // view after the window, and with it the window's bars and panels
+        // (roadmap M22.450). What they hold or follow is let go here: the
+        // pages, each with its view and document, move to a tab view of
+        // their own, which goes with them -- each after those moved before
+        // it, so that a pinned page stays among the pinned ones, as
+        // libadwaita asks; the properties' panel, whose binding to the
+        // visible page ended as the window began to go, is told the window
+        // shows none; the open popover no longer follows the session's
+        // recent documents, which it would rank again at every change; and
+        // the folder pane closes its folder, whose watches would follow
+        // every change below it.
+        let tab_view = &*self.tab_view;
+        let released = adw::TabView::new();
+        for _ in 0..tab_view.n_pages() {
+            tab_view.transfer_page(&tab_view.nth_page(0), &released, released.n_pages());
+        }
+        self.visible_page.replace(None);
+        // The panel and the popover are made with the window (`set_up`).
+        self.properties_box
+            .first_child()
+            .and_downcast::<Panel>()
+            .iter()
+            .for_each(|panel| panel.set_page(None::<&Page>));
+        self.open_popover().set_model(None::<&gio::ListModel>);
+        self.folder_pane.set_folder(None::<&gio::File>);
         self.dispose_template();
     }
 }

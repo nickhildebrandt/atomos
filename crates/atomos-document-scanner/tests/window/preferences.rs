@@ -223,22 +223,31 @@ fn labelled() {
 }
 
 /// The application's preferences action shows them over the scanner's
-/// window, its scale marked at both ends; over any other window, nothing
-/// is shown.
+/// window, the compression's ends worded under its scale, the smallest
+/// end's first, each in a label that wraps where a language makes it
+/// long; over any other window, nothing is shown.
 fn shown() {
     let service = ScanService::serving(Script::one_scanner());
     let window = opened(&service);
     registered().activate_action("preferences", None);
     let dialog = dialog_of::<Preferences>(&window);
     assert_eq!(dialog.settings(), window.settings());
-    let marked: Vec<String> = super::descendants(dialog.upcast_ref())
-        .into_iter()
-        .filter_map(|widget| widget.downcast::<gtk::Label>().ok())
-        .map(|label| label.label().to_string())
-        .collect();
-    for end in [messages::MINIMUM_SIZE, messages::FULL_DETAIL] {
-        assert!(marked.contains(&text(end)), "{marked:?}");
-    }
+    let under = dialog
+        .quality()
+        .next_sibling()
+        .unwrap_or_else(|| panic!("nothing stands under the compression's scale"));
+    let ends: Vec<(String, bool)> =
+        std::iter::successors(under.first_child(), gtk::Widget::next_sibling)
+            .filter_map(|widget| widget.downcast::<gtk::Label>().ok())
+            .map(|label| (label.label().to_string(), label.wraps()))
+            .collect();
+    assert_eq!(
+        ends,
+        [
+            (text(messages::MINIMUM_SIZE), true),
+            (text(messages::FULL_DETAIL), true)
+        ]
+    );
     dialog.close();
     settled();
     let other = gtk::Window::new();

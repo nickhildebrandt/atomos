@@ -261,7 +261,13 @@ is touched.
   A4, A3, Letter, Legal, 4×6), Delay in Seconds (0, 3, 6, 10, 15) -- and
   **Quality** -- Text Resolution and Image Resolution (75 to 2400 dpi,
   upstream's list and labels), and Compression, a scale from "Minimum size"
-  to "Full detail". Upstream's toggle groups are combo rows here.
+  to "Full detail". Upstream's toggle groups are combo rows here. The
+  Compression row is laid out as GNOME Settings' Color Temperature row:
+  its scale across the row under its title, and the ends' words under the
+  scale's ends in labels that wrap, where upstream sets the scale beside
+  its title with the words as its marks' labels, which cannot wrap; so set,
+  the row was wider than 360 in 13 of the 44 shipped languages (rulebook
+  R23.7, roadmap M22.436).
 - **About, Help, Keyboard Shortcuts**: the kit's (R23.2).
 
 ## 5. Settings

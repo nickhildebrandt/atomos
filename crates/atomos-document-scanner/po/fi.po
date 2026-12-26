@@ -54,7 +54,7 @@ msgstr "_Tekstin tarkkuus"
 msgid "_Image Resolution"
 msgstr "_Kuvan tarkkuus"
 
-#. Label beside compression scale
+#. Title above the compression scale
 msgid "Compression"
 msgstr "Pakkaus"
 

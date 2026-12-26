@@ -6,14 +6,15 @@ Group AtomosTextEditorPage
         TabPanel AdwViewStackPage
         TabPanel AdwViewStackPage
         TabPanel AdwViewStackPage
-          Generic GtkBox [named]
+          Generic AdwWrapBox [named]
             Generic GtkBox
               Label GtkLabel "Document Restored" [named]
               Label GtkLabel "Unsaved document has been restored." [named]
-            Button GtkButton "Save _As\u{2026}" [named]
-              Label GtkLabel "Save _As\u{2026}" [named]
-            Button GtkButton [named]
-              Presentation GtkImage
+            Generic AdwWrapBox
+              Button GtkButton [named]
+                Label GtkLabel "Save _As\u{2026}" [named]
+              Button GtkButton [named]
+                Presentation GtkImage
         TabPanel AdwViewStackPage
     Group AdwToolbarView
       Generic GtkOverlay

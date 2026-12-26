@@ -76,7 +76,7 @@ per rules §4):
 | editor-session.c (2688) | documents, drafts, restore, autosave, recents | `session` (`mod`, `imp`, `window_state`; ViewModel over the model's `session`, holding no widget, R4.2) | ported; the windows and pages are the view's (`application::windows`, the next row); section 2.2 |
 | editor-session.c (2688), the window half | making windows and pages, restoring windows, opening files, recents and closed pages into a window, the quit's alert | `application::windows` (`Windows`, the view's coordinator) | ported; split from the session so that the ViewModel holds no widget (section 2.2) |
 | editor-window.c (1397), editor-window-actions.c (820), editor-window-dnd.c (68), editor-window.ui (457), editor-fullscreen-box.c (592), editor-joined-menu.c (325) | the window, its tab view, header bar, menus, drag and drop, fullscreen bars | `window` (`mod`, `imp`, `actions`), `data/ui/window.ui` | ported; the fullscreen box is replaced by `AdwToolbarView`'s reveal properties (`Window::fullscreen_changed`), the joined menu by one menu model with the zoom row as its one custom item; below the narrow width the tab bar gives way to `AdwTabButton` and `AdwTabOverview`, the window's content (section 13) |
-| editor-page.c (1850), editor-page-actions.c (266), editor-page.ui (144), editor-info-bar.c/.ui | one tab: view, map, go-to-line, search revealer, info bar | `page` (`mod`, `imp`, `actions`), `data/ui/page.ui` | ported; the info bar is a `GtkRevealer` around a `GtkStack` of boxes styled `info-bar`, one page per state, in `page.ui` (item 109); there is no `page::banner`. Every `page.*` action is in one `GSimpleActionGroup` of the page's own, inserted into the page as `page` and by the window for its visible page, where upstream's window installed `page.*` actions of its own that forwarded to the page (`page::actions`) |
+| editor-page.c (1850), editor-page-actions.c (266), editor-page.ui (144), editor-info-bar.c/.ui | one tab: view, map, go-to-line, search revealer, info bar | `page` (`mod`, `imp`, `actions`), `data/ui/page.ui` | ported; the info bar is a `GtkRevealer` around an `AdwViewStack` of wrap boxes styled `info-bar`, one page per state, in `page.ui` (item 109); there is no `page::banner`. Every `page.*` action is in one `GSimpleActionGroup` of the page's own, inserted into the page as `page` and by the window for its visible page, where upstream's window installed `page.*` actions of its own that forwarded to the page (`page::actions`) |
 | editor-position-label.c/.ui | the position shown after a jump | `position_label` | ported; its fade is `AdwTimedAnimation` |
 | editor-page-gsettings.c, editor-page-settings.c (the GObject) | a page's settings bound to its view | `page_settings` | ported; the layering is the model's `settings` |
 | editor-page-vim.c (187) | the Vim input method of a page | `source_view` (Vim input), `statusbar` | ported |
@@ -371,15 +371,32 @@ noted:
   file's type, guessed from its name as Files types its items, three
   shown and the rest under "More Actions", none for a draft; one chosen
   hands the app that file alone, checked as the action declares, and a
-  failure is a toast. Upstream offered no app's action on its file.
+  failure is a toast. Upstream offered no app's action on its file. As
+  the window goes, it moves its pages to a tab view of its own and tells
+  the properties' panel it shows none: libadwaita 1.7 keeps the tab view
+  of a window whose narrow layout once took it in, with the tab overview
+  following it, and the panel's binding to the visible page ends as the
+  window begins to go, so a window narrowed once kept every page, view
+  and document it showed (roadmap M22.450). Its open popover stops
+  following the session's recent documents as well, which the window's
+  kept bars would otherwise rank again at every change.
 - **Page** (`page.ui`): the source view in a scrolled window with the map,
   the go-to-line bar (its entry named by its label, item 78), the search
   bar in a revealer, the progress bar, the position label, and the info
-  bar. `GtkInfoBar` is deprecated; the info bar is a `GtkRevealer` around a
-  `GtkStack` of boxes styled `info-bar` (`data/style.css`), one for each
+  bar. `GtkInfoBar` is deprecated; the info bar is a `GtkRevealer` around an
+  `AdwViewStack` of wrap boxes styled `info-bar` (`data/style.css`), one for each
   state upstream relabels its bars for: could not open (with Retry and Open
   As Administrator), invalid characters, changed on disk, draft restored,
-  draft changes restored.
+  draft changes restored. Each bar is an `AdwWrapBox`, laid out as
+  `AdwBanner` lays out its title and button (rulebook R23.7): its words and
+  buttons side by side where they fit, the buttons below the words where
+  they do not, one above the other where they do not fit side by side
+  either, and each button's label wrapping where it alone is wider than
+  the window. Upstream's `GtkInfoBar` keeps its buttons beside its words
+  in a row that cannot wrap; so did the port until 2026-12-26, when the
+  bars were wider than 360 in 39 of the 46 shipped languages (roadmap
+  M22.436). `AdwBanner` itself holds one title and one button, not a
+  bar's message, second button or close button.
 - **Search bar**: search and replace entries, previous/next, replace mode,
   options menu (case, whole word, regular expression), close; the
   occurrence count in the entry.

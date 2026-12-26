@@ -91,30 +91,80 @@
                 </property>
               </object>
             </child>
+            <!-- The scale under its title across the row, as GNOME Settings' Color
+                 Temperature row is laid out, and its ends' words under its ends, each
+                 wrapping within its half (src/preferences): beside its title, with
+                 the words as its marks' labels, which cannot wrap, the row was wider
+                 than 360 in 13 of the 44 shipped languages (R23.7). -->
             <child>
-              <object class="AdwActionRow">
-                <property name="title" translatable="yes" comments="Label beside compression scale">Compression</property>
-                <child type="suffix">
-                  <object class="GtkScale" id="quality">
-                    <property name="hexpand">True</property>
-                    <!-- Room for the marks' labels, which are centred on the track's ends. -->
+              <object class="AdwPreferencesRow">
+                <property name="activatable">False</property>
+                <accessibility>
+                  <relation name="labelled-by">compression_title</relation>
+                </accessibility>
+                <property name="child">
+                  <object class="GtkBox">
+                    <property name="orientation">vertical</property>
+                    <property name="spacing">6</property>
                     <property name="margin-start">12</property>
                     <property name="margin-end">12</property>
-                    <property name="valign">center</property>
-                    <property name="draw-value">False</property>
-                    <property name="adjustment">
-                      <object class="GtkAdjustment">
-                        <property name="lower">0</property>
-                        <property name="upper">100</property>
-                        <property name="step-increment">1</property>
-                        <property name="page-increment">10</property>
+                    <property name="margin-top">12</property>
+                    <property name="margin-bottom">12</property>
+                    <child>
+                      <object class="GtkLabel" id="compression_title">
+                        <property name="label" translatable="yes" comments="Title above the compression scale">Compression</property>
+                        <property name="xalign">0</property>
+                        <property name="wrap">True</property>
+                        <property name="wrap-mode">word-char</property>
                       </object>
-                    </property>
-                    <accessibility>
-                      <property name="label" translatable="yes" comments="Label beside compression scale">Compression</property>
-                    </accessibility>
+                    </child>
+                    <child>
+                      <object class="GtkScale" id="quality">
+                        <property name="hexpand">True</property>
+                        <property name="draw-value">False</property>
+                        <property name="adjustment">
+                          <object class="GtkAdjustment">
+                            <property name="lower">0</property>
+                            <property name="upper">100</property>
+                            <property name="step-increment">1</property>
+                            <property name="page-increment">10</property>
+                          </object>
+                        </property>
+                        <accessibility>
+                          <property name="label" translatable="yes" comments="Title above the compression scale">Compression</property>
+                        </accessibility>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkBox">
+                        <property name="spacing">12</property>
+                        <property name="homogeneous">True</property>
+                        <child>
+                          <object class="GtkLabel" id="minimum_size">
+                            <property name="xalign">0</property>
+                            <property name="justify">left</property>
+                            <property name="wrap">True</property>
+                            <property name="wrap-mode">word-char</property>
+                            <style>
+                              <class name="dimmed"/>
+                            </style>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkLabel" id="full_detail">
+                            <property name="xalign">1</property>
+                            <property name="justify">right</property>
+                            <property name="wrap">True</property>
+                            <property name="wrap-mode">word-char</property>
+                            <style>
+                              <class name="dimmed"/>
+                            </style>
+                          </object>
+                        </child>
+                      </object>
+                    </child>
                   </object>
-                </child>
+                </property>
               </object>
             </child>
           </object>

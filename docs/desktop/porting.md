@@ -210,7 +210,8 @@ icons the about dialog shows:
    second, `conformance::every_language`, with the app's main views, which
    holds each at 360×294 in every language the app ships, asserted empty
    (or, for either call, the exact departures a later step removes, with
-   the step named);
+   the step named), and `conformance::every_language_in_states` for a
+   view's states shown in one window (a bar, a page of a stack);
    the contract stage fails an app on the kit whose tests lack either
    call. Every other main view and mode is held by `layout::fits` at
    360×294, and every one has a reference picture at that size.

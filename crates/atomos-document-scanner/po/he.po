@@ -54,7 +54,7 @@ msgstr "הבחנת ה_טקסט"
 msgid "_Image Resolution"
 msgstr "הבחנת ה_תמונה"
 
-#. Label beside compression scale
+#. Title above the compression scale
 msgid "Compression"
 msgstr "דחיסה"
 

@@ -156,6 +156,18 @@ fn layout_tests() -> Vec<Test> {
             "a_languages_check_given_no_view_is_said",
             every_language_viewless,
         ),
+        Test::new(
+            "each_language_s_window_is_held_at_the_smallest_size_in_each_state",
+            every_language_in_states,
+        ),
+        Test::new(
+            "a_sentence_said_again_is_said_once",
+            every_language_said_once,
+        ),
+        Test::new(
+            "a_languages_check_given_no_state_is_said",
+            every_language_stateless,
+        ),
     ]
 }
 
@@ -949,6 +961,152 @@ fn every_language_viewless() {
         ),
         ["no view was given: name the app's main views"]
     );
+}
+
+/// Verifies: R23.7. Technique: partition. Oracle: specification.
+/// One window in each language the app ships, in its list's order, made
+/// once and held at the smallest size in each state in turn, each state
+/// shown as the one before left the window: the state whose words make it
+/// too wide is said once with its language and its state, without the
+/// addresses GTK names objects by; the state that fits is not said; each
+/// language's window is destroyed before the next is made; and the domain
+/// speaks the image's catalogues again after.
+fn every_language_in_states() {
+    let wide = "W".repeat(60);
+    let directory = languages_written(Some("de\nfr\n"), &[("de", &wide), ("fr", "Passt")]);
+    let made: std::cell::RefCell<Vec<adw::ApplicationWindow>> = std::cell::RefCell::new(Vec::new());
+    let shown = std::cell::RefCell::new(Vec::new());
+    // Held to its smallest size by a breakpoint, as an app's window is.
+    let window = || {
+        let open = application().windows();
+        assert!(
+            made.borrow()
+                .iter()
+                .all(|before| !open.contains(before.upcast_ref())),
+            "a window made before is destroyed"
+        );
+        let window = adw::ApplicationWindow::builder()
+            .application(&application())
+            .width_request(360)
+            .height_request(294)
+            .content(&gtk::Label::new(None))
+            .build();
+        window.add_breakpoint(adw::Breakpoint::new(
+            adw::BreakpointCondition::parse("max-width: 600sp")
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
+        ));
+        made.borrow_mut().push(window.clone());
+        window
+    };
+    let labelled = |window: &adw::ApplicationWindow, words: &str| {
+        shown.borrow_mut().push(words.to_owned());
+        window
+            .content()
+            .and_downcast::<gtk::Label>()
+            .unwrap_or_else(|| panic!("the window shows no label"))
+            .set_label(words);
+    };
+    let translated = |window: &adw::ApplicationWindow| {
+        labelled(window, &translation::text(TRANSLATED.domain, FITS));
+    };
+    let short = |window: &adw::ApplicationWindow| labelled(window, "Kurz");
+    let found = conformance::every_language_in_states(
+        &TRANSLATED,
+        directory.path(),
+        Path::new(env!("CARGO_TARGET_TMPDIR")),
+        &window,
+        &[
+            ("the translated words", &translated),
+            ("short words", &short),
+        ],
+    );
+    assert_eq!(made.borrow().len(), 2, "one window a language");
+    assert_eq!(
+        *shown.borrow(),
+        [
+            wide,
+            "Kurz".to_owned(),
+            "Passt".to_owned(),
+            "Kurz".to_owned()
+        ]
+    );
+    assert!(
+        matches!(found.as_slice(), [only] if only.starts_with(
+            "de, the translated words: Adwaita-WARNING: GtkLabel exceeds AdwApplicationWindow width: requested "
+        ) && only.ends_with(" px, 360 px available")),
+        "{found:?}"
+    );
+    let open = application().windows();
+    assert!(
+        made.borrow()
+            .iter()
+            .all(|window| !open.contains(window.upcast_ref())),
+        "the last window is destroyed too"
+    );
+    assert_eq!(translation::text(TRANSLATED.domain, FITS), FITS);
+}
+
+/// Verifies: R23.7. Technique: boundary. Oracle: specification.
+/// What breaks the smallest size alike twice -- here a state held twice
+/// under one name -- is said once, where it was first said.
+fn every_language_said_once() {
+    let wide = "W".repeat(60);
+    let directory = languages_written(Some("de\n"), &[("de", &wide)]);
+    let window = || {
+        let window = adw::ApplicationWindow::builder()
+            .application(&application())
+            .width_request(360)
+            .height_request(294)
+            .content(&gtk::Label::new(None))
+            .build();
+        window.add_breakpoint(adw::Breakpoint::new(
+            adw::BreakpointCondition::parse("max-width: 600sp")
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
+        ));
+        window
+    };
+    let translated = |window: &adw::ApplicationWindow| {
+        window
+            .content()
+            .and_downcast::<gtk::Label>()
+            .unwrap_or_else(|| panic!("the window shows no label"))
+            .set_label(&translation::text(TRANSLATED.domain, FITS));
+    };
+    let found = conformance::every_language_in_states(
+        &TRANSLATED,
+        directory.path(),
+        Path::new(env!("CARGO_TARGET_TMPDIR")),
+        &window,
+        &[("the words", &translated), ("the words", &translated)],
+    );
+    assert!(
+        matches!(found.as_slice(), [only] if only.starts_with("de, the words: Adwaita-WARNING: ")),
+        "{found:?}"
+    );
+}
+
+/// Verifies: R23.7. Technique: boundary. Oracle: specification.
+/// No state given holds no window: it is said, not passed, and no window
+/// is made.
+fn every_language_stateless() {
+    let directory = languages_written(Some("fr\n"), &[("fr", "Passt")]);
+    let made = std::cell::Cell::new(0);
+    let window = || {
+        made.set(made.get() + 1);
+        showing(&gtk::Label::new(Some(FITS)), 360)
+    };
+    let states: [conformance::State<'_, adw::ApplicationWindow>; 0] = [];
+    assert_eq!(
+        conformance::every_language_in_states(
+            &TRANSLATED,
+            directory.path(),
+            Path::new(env!("CARGO_TARGET_TMPDIR")),
+            &window,
+            &states,
+        ),
+        ["no state was given: name the states the window is held in"]
+    );
+    assert_eq!(made.get(), 0);
 }
 
 /// Verifies: R23.7. Technique: error guessing. Oracle: specification.

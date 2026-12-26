@@ -603,7 +603,7 @@ pictures:
   - id: document-scanner-preferences
     source: crates/atomos-document-scanner/tests/golden/preferences/window.png
     alt: "Preferences: Scan Sides Both, Page Size Automatic, Delay in Seconds 3, Text Resolution 150 dpi, Image Resolution 300 dpi, and a Compression slider."
-    caption: "Each setting shows the value it has at first; the resolutions are marked (default)."
+    caption: "Each setting shows the value it has at first; the resolutions are marked (default). Minimum size and Full detail stand under the slider's ends."
   - id: document-scanner-lossy
     source: crates/atomos-document-scanner/tests/golden/lossy/window.png
     alt: "A grey banner under the header bar saying This scanner sends compressed pages only: fine detail may be lost, over the Ready to Scan page."

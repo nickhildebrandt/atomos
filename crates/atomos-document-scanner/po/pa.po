@@ -54,7 +54,7 @@ msgstr "ਟੈਕਸਟ ਰੈਜ਼ੋਲੂਸ਼ਨ(_T)"
 msgid "_Image Resolution"
 msgstr "ਚਿੱਤਰ ਰੈਜ਼ੋਲੂਸ਼ਨ(_I)"
 
-#. Label beside compression scale
+#. Title above the compression scale
 msgid "Compression"
 msgstr "ਕੰਪਰੈੱਸ਼ਨ"
 

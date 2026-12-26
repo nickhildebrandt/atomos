@@ -54,7 +54,7 @@ msgstr "_Teksta distingo"
 msgid "_Image Resolution"
 msgstr "_Bilda distingo"
 
-#. Label beside compression scale
+#. Title above the compression scale
 msgid "Compression"
 msgstr "Densigo"
 

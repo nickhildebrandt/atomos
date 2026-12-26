@@ -54,7 +54,7 @@ msgstr "ความละเอียด_ข้อความ"
 msgid "_Image Resolution"
 msgstr "ความละเอียด_ภาพ"
 
-#. Label beside compression scale
+#. Title above the compression scale
 msgid "Compression"
 msgstr "การบีบอัด"
 

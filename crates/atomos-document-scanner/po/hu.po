@@ -54,7 +54,7 @@ msgstr "Szöveg _felbontása"
 msgid "_Image Resolution"
 msgstr "Kép fel_bontása"
 
-#. Label beside compression scale
+#. Title above the compression scale
 msgid "Compression"
 msgstr "Tömörítés"
 

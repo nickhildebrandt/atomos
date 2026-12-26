@@ -2486,6 +2486,11 @@ fn restored_page(window: &Window, drafts: &Path, text: &str, file: Option<&gio::
         })
         .unwrap_or_else(|| panic!("the page has no info bar"));
     until("the info bar revealed", || revealer.is_child_revealed());
+    // Laid out before its tree is read: a page added and not yet laid out
+    // has a scrolled window of no size, whose scrollbars show, and whether
+    // the window's next frame came before the tree was read decided
+    // whether the tree held them.
+    picture::presented(window).unwrap_or_else(|error| panic!("{}", said(&error)));
     page
 }
 

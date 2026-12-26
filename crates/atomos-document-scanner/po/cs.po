@@ -54,7 +54,7 @@ msgstr "Rozlišení _textu"
 msgid "_Image Resolution"
 msgstr "Rozlišení o_brázku"
 
-#. Label beside compression scale
+#. Title above the compression scale
 msgid "Compression"
 msgstr "Komprimace"
 
