@@ -1598,30 +1598,38 @@ pub(crate) fn the_session_s_apps_run(machine: &Machine, port: u16, key: &Path) -
     }
 }
 
+/// The value of the property `key` in `block`, one unit's block of what
+/// `systemctl show` says: a `key=value` line each, in an order of its own
+/// -- a service's `Result` and `ExecMainStartTimestampMonotonic` before
+/// the unit's `Id` and `ActiveState`, whatever order they were asked in --
+/// so read by its key, never by its place. Each unit's block is apart from
+/// the next by an empty line.
+pub(crate) fn unit_property<'a>(block: &'a str, key: &str) -> Option<&'a str> {
+    block
+        .lines()
+        .find_map(|line| line.strip_prefix(key)?.strip_prefix('='))
+        .map(str::trim)
+}
+
 /// The units `said` names active since after the compositor's process
 /// started: `said` is `systemctl show`'s `ExecMainStartTimestampMonotonic`
 /// of the session's unit, then the person's manager's `Id`, `ActiveState`
-/// and `ActiveEnterTimestampMonotonic` of each unit, a block each.
+/// and `ActiveEnterTimestampMonotonic` of each unit, a block each
+/// ([`unit_property`]).
 fn came_up_after_the_compositor(said: &str) -> Vec<&str> {
-    fn value<'a>(block: &'a str, key: &str) -> Option<&'a str> {
-        block
-            .lines()
-            .find_map(|line| line.strip_prefix(key)?.strip_prefix('='))
-            .map(str::trim)
-    }
-    let Some(compositor) =
-        value(said, "ExecMainStartTimestampMonotonic").and_then(|at| at.parse::<u64>().ok())
+    let Some(compositor) = unit_property(said, "ExecMainStartTimestampMonotonic")
+        .and_then(|at| at.parse::<u64>().ok())
     else {
         return Vec::new();
     };
     said.split("\n\n")
-        .filter(|block| value(block, "ActiveState") == Some("active"))
+        .filter(|block| unit_property(block, "ActiveState") == Some("active"))
         .filter(|block| {
-            value(block, "ActiveEnterTimestampMonotonic")
+            unit_property(block, "ActiveEnterTimestampMonotonic")
                 .and_then(|at| at.parse::<u64>().ok())
                 .is_some_and(|at| at > compositor)
         })
-        .filter_map(|block| value(block, "Id"))
+        .filter_map(|block| unit_property(block, "Id"))
         .collect()
 }
 

@@ -38,23 +38,41 @@ already — a disk a hypervisor attaches, a cloud's volume, a stick — found by
 its UUID or its label, a subvolume of it for btrfs, mounted the same way on
 **every** target. It is the one storage a machine without pools has; nothing
 is installed for it, because the kernel finds the filesystem's type itself.
-A mount that holds a person's home -- `/home/<person>`, as a laptop's home on
-its work disk -- is the person's and closed at every start, whoever made the
-filesystem: a `tmpfiles.d` rule gives its top to them, `0700`, once the local
-filesystems are mounted.
+A person's home that a filesystem other than the image's holds -- a mount at
+`/home/<person>`, as a laptop's home on its work disk, or a pool's dataset
+there or above it, as one at `/home` holds every home -- is the person's and
+closed at every start, whoever made the filesystem: the home the image makes
+is hidden under it, and a dataset's top is root's as ZFS makes it for the
+pool's units, so a `tmpfiles.d` rule gives the home to its person, `0700` --
+made where it is not there yet -- once the local filesystems are mounted,
+before any session. It holds however the filesystem came to be: made at the
+machine's first start, received from a backup, or declared since. Without it
+the person's session writes nothing of its own: on the versions machine
+(2026-12-25) the Secret Service could not make its store under
+`~/.local/share` and failed, and the Clocks' alarm service, which writes
+nothing until an alarm is set, would have failed at its first write. A
+dataset of an encrypted pool is not among the local filesystems -- it is
+mounted once the vault gives its key, after the rules are applied -- so a
+home there stays root's, which its claim says on the booted machine, and
+`atomos validate` holds it as
+[`unbuilt-encrypted-home`](../warnings/unbuilt-encrypted-home.md) until the
+home is given to its person after the key (roadmap M6.39's open item).
 
 ## Parameters
 
 None of its own. It reads [`pools`](../schema/README.md#storage-says-how-many-disks-never-which):
 each pool's `name`, `disks`, `mirrored`, `encrypted`, `external` and `capacity`,
 and each dataset's `name` and `path`. And [`mounts`](../schema/README.md#a-filesystem-that-exists-already-is-mounted-by-what-it-is):
-each one's `path`, its `uuid` or `label`, and its `subvolume`.
+each one's `path`, its `uuid` or `label`, and its `subvolume`. And
+`users`: each person's name, whose home a mount or a
+dataset may hold.
 
 | Target | What it writes |
 | --- | --- |
 | `installation`, `vm` | `/etc/modules-load.d/atomos-zfs.conf`, the module's options, `/etc/modprobe.d/atomos-zfs.conf`, the ARC's share, `/etc/atomos/zfs-arc-share`, and `atomos-zfs-arc.service`, which writes its most at every start; `atomos-pools` at `/usr/lib/atomos/atomos-pools`, written by the build; per pool `atomos-pool-create-<pool>`, `atomos-pool-import-<pool>`, `atomos-pool-key-<pool>` where it is encrypted, and `atomos-scrub-<pool>`, `atomos-trim-<pool>`, `atomos-device-errors-<pool>` and `atomos-pool-room-<pool>`, each a service and its timer; a mount unit per dataset; `zed` enabled, with two drop-ins; the keyring's table `/etc/atomos/credentials.d/storage` where a pool is encrypted |
 | any, with `desktop` | `/etc/tmpfiles.d/atomos-session.conf`: for each person of `desktop.users`, each place of the home the shell's parts see -- `~/.config/dconf`, the one, from `atomos_programs::SHELL_HOME_PLACES`, the list their units bind them from -- and its base directory, `d <path> :0700 :<person> :<person> -`: the person's, made before the session at every start, and left as it is where it is there; a link the person put in its way is not followed out of the home (systemd-tmpfiles' "unsafe path transition") |
-| any, with `mounts` | A mount unit per mount, from `/dev/disk/by-uuid/<uuid>` or `/dev/disk/by-label/<label>`, with no `Type=` — or `btrfs` and `subvol=/<path>` for a subvolume — and nothing installed; where one holds a person's home, `/etc/tmpfiles.d/atomos-homes.conf`, `d /home/<person> 0700 <person> <person> -` |
+| any, with `mounts` | A mount unit per mount, from `/dev/disk/by-uuid/<uuid>` or `/dev/disk/by-label/<label>`, with no `Type=` — or `btrfs` and `subvol=/<path>` for a subvolume — and nothing installed |
+| any, where a mount or a dataset holds a person's home | `/etc/tmpfiles.d/atomos-homes.conf`: for each person whose home a mount or a pool's dataset holds, at the home or above it, `d /home/<person> 0700 <person> <person> -`, from the one list `Config::held_homes` |
 
 ## Prerequisites
 
@@ -835,7 +853,7 @@ What was decided:
 | A machine without pools has no mount unit, no import, nothing of ZFS's | Nothing that could fail |
 | A step the planner does not make — no pool, a pool said without its disks and layout, no share or one of nought, a mount said in fewer parts — is refused | Nothing is guessed |
 | A runner VM's two `mounts` — one by UUID, one a subvolume by label — are units from `/dev/disk/by-uuid/…` with no type, and from `/dev/disk/by-label/…` as `btrfs` with `subvol=`, `nodev,nosuid`, enabled, their devices waited for ten seconds | Q-114: on any target, with nothing installed |
-| A mount at a person's home writes the one rule that gives it to them; a mount elsewhere writes none (`a_person_s_home_a_mount_holds_is_given_to_them_at_every_start`) | A home that outlives a start is its person's |
+| A mount or a dataset at a person's home, or a dataset above the homes, writes the one rule for each home that gives it to its person; a service account's and a filesystem elsewhere write none (`a_person_s_home_a_mount_or_a_dataset_holds_is_given_to_them_at_every_start`). Applied by systemd-tmpfiles in a root of the test's own with the session's places' rule in one run, as `systemd-tmpfiles-setup.service` applies them: a home opened as ZFS makes a dataset's top made `0700` and the person's, a home not there below a dataset at `/home` made so, and the session's places made in it (`systemd_tmpfiles_makes_a_held_home_hers_and_her_session_s_places_in_it`). On the booted versions machine, her home a dataset of the pool: its claim holds, the Secret Service and the Clocks' alarms run and the Secret Service's store is hers, and the home given back to root and opened is given to her again by the rule (`a_person_s_earlier_versions_are_read_from_her_home_s_snapshots_and_restored_in_files`) | A home that outlives a start is its person's, however its filesystem came to be |
 
 **Behaviour (L2).** The first start's scripts in their order — the creation,
 the import, the early key's, the pool key's and the reservations' — run by
@@ -903,9 +921,16 @@ and the runtime vault's — `storage:owned<path>`: the dataset seen at its place
 its root's owner, group and mode as `stat -c '%U:%G %a'` says them, what its
 module makes them — `root:root 755` as ZFS makes it for the root that makes
 it, `root:systemd-journal 2755` for the journal's, as systemd's own
-`tmpfiles.d` rule makes it. Broken by giving it to uid 61184, the first a user
+`tmpfiles.d` rule makes it -- but a declared dataset at a person's home,
+which is asked as a home. Broken by giving it to uid 61184, the first a user
 of the moment is given, as one that made it would have; mended by giving it
-back to its owner at its mode (`chown`, `chmod`). And
+back to its owner at its mode (`chown`, `chmod`). Per person's home a
+filesystem other than the image's holds -- a mount or a dataset, at the
+home or above it, from the list the rules of `atomos-homes.conf` are made
+from -- `storage:home<home>`: its owner, group and mode as `stat` says them,
+`<person>:<person> 700`, broken by giving it to root and opening it, as ZFS
+makes a dataset's top, and mended by `systemd-tmpfiles --create` over the
+rules themselves, as the start applies them. And
 once, `storage:hostid` (the C library's host ID is the machine ID's last group
 of eight digits that is not nought, broken by another in `/etc/hostid`),
 `storage:arc` (the cache's own `c_max` in `arcstats` as the ARC's unit works
@@ -934,9 +959,8 @@ Per mount of `mounts`: `mounts:mounted<path>` (something is mounted there,
 broken by unmounting it), `mounts:filesystem<path>` (the UUID or label the
 kernel reads off it), `mounts:subvolume<path>` (where one is named) and
 `mounts:confined<path>` (`nodev` and `nosuid`). Where it holds a person's
-home, `mounts:home<path>`: its owner, group and mode as `stat` says them,
-`<person>:<person> 700` -- broken by giving it to root and opening it, and
-mended by `systemd-tmpfiles --create` over the rule itself.
+home, the home is asked as every home a filesystem holds is,
+`storage:home<home>`.
 
 **The state model's claims** (decision 0094). Every kept place gets a reboot
 claim (CONTRIBUTING §7), beside the storage claim of its dataset

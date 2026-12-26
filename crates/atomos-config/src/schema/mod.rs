@@ -70,7 +70,7 @@ pub use ssh::{GENERATE, Ssh, SshUser};
 pub use system::Sleep;
 pub(crate) use users::SECURITY_KEY;
 pub use users::SHORTEST_RSA;
-pub use users::{HOMES, NOLOGIN, User, home_of};
+pub use users::{HOME_MODE, HOMES, NOLOGIN, User, home_of};
 pub use vault_ref::VaultRef;
 
 /// A complete system description: one machine, as everything after the
@@ -359,21 +359,74 @@ pub struct Config {
     pub cluster: Option<crate::project::Cluster>,
 }
 
+/// Whether a filesystem mounted at one of `paths` holds `person`'s home: at
+/// the home or at a directory above it -- `/home/ad` is none above
+/// `/home/ada`. A person without a home, a service account, has none held.
+fn holds(paths: &[&str], person: &User) -> bool {
+    person.home().is_some_and(|home| {
+        paths.iter().any(|path| {
+            home.strip_prefix(path)
+                .is_some_and(|below| below.is_empty() || below.starts_with('/'))
+        })
+    })
+}
+
 impl Config {
-    /// The person whose home a mount of `mounts` holds, with the mount: a
-    /// home that outlives a start on a machine that keeps nothing of its
-    /// own, as a laptop's on its work disk.
+    /// The person whose home is `path`, where it is one: a person `users`
+    /// declares, whose home is under [`HOMES`].
     #[must_use]
-    pub fn mounted_homes(&self) -> Vec<(&Mount, &User)> {
-        self.mounts
+    pub fn person_at(&self, path: &str) -> Option<&User> {
+        self.users
             .iter()
-            .filter_map(|mount| {
+            .find(|user| user.home().as_deref() == Some(path))
+    }
+
+    /// Each person whose home a filesystem other than the image's holds,
+    /// in the order `users` declares them: a mount of `mounts` or a dataset
+    /// a pool declares, at the home or at a directory above it, as a
+    /// dataset at `/home` holds every home. The home the image makes is
+    /// hidden under it, and the filesystem's top -- or the home in it, where
+    /// it is not there yet -- is whoever made it, root as often as not: the
+    /// storage module gives each to its person at every start
+    /// ([`mounts::HOMES_OWNED`]), however the filesystem came to be --
+    /// made at the machine's first start, received from a backup, or
+    /// declared since.
+    #[must_use]
+    pub fn held_homes(&self) -> Vec<&User> {
+        let held: Vec<&str> = self
+            .mounts
+            .iter()
+            .map(|mount| mount.path.value.as_str())
+            .chain(
+                self.pools
+                    .iter()
+                    .flat_map(|pool| &pool.datasets)
+                    .map(|dataset| dataset.path.value.as_str()),
+            )
+            .collect();
+        self.users
+            .iter()
+            .filter(|user| holds(&held, user))
+            .collect()
+    }
+
+    /// The first dataset of an encrypted pool that holds a person's home
+    /// ([`Self::held_homes`]), in the order the pools and their datasets
+    /// are declared: mounted once the pool has its key, after the start's
+    /// rules gave each home to its person, so the home stays root's until
+    /// roadmap M6.39's open item is built -- the finding
+    /// `unbuilt-encrypted-home` ([`crate::unbuilt`]).
+    #[must_use]
+    pub fn encrypted_home(&self) -> Option<&storage::Dataset> {
+        self.pools
+            .iter()
+            .filter(|pool| pool.is_encrypted())
+            .flat_map(|pool| &pool.datasets)
+            .find(|dataset| {
                 self.users
                     .iter()
-                    .find(|user| user.home().as_deref() == Some(mount.path.value.as_str()))
-                    .map(|user| (mount, user))
+                    .any(|user| holds(&[dataset.path.value.as_str()], user))
             })
-            .collect()
     }
 
     /// The share of the memory its file cache may take, as a whole number

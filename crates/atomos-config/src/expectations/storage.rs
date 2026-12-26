@@ -35,14 +35,14 @@ use super::{
     Breaker, Check, Expectation, Level, Origin, Section, Why, answers, covered, dropped_in, quoted,
 };
 use crate::accounts::OF_THE_MOMENT;
-use crate::schema::Config;
-use crate::schema::mounts::escaped_path;
+use crate::schema::mounts::{HOMES_OWNED, escaped_path};
 use crate::schema::storage::{
     CHECKER, COMPATIBILITY, EARLY_KEY_PROPERTY, EARLY_KEY_UNIT, ENCRYPTION, Key, Made, Mounted,
-    Pool, RECORD, ZED, ZED_RUNTIME, dataset, key_unit, reserve_unit,
+    Owner, Pool, RECORD, ZED, ZED_RUNTIME, dataset, key_unit, reserve_unit,
 };
 use crate::schema::units::Share;
 use crate::schema::vault::{EARLY_DIRECTORY, EARLY_UNIT, RUNTIME_MOUNT};
+use crate::schema::{Config, User, home_of};
 
 /// Why a pool's being imported is not broken: everything mounted from it is
 /// mounted from what is imported. Imported is the pool of its name whose GUID
@@ -70,7 +70,8 @@ const ZED_STARTED: &str = "ZFS Event Daemon";
 /// Per pool: imported, its disks, its integrity, its encryption, its key
 /// written nowhere where it has one, and eight of its health; per dataset it
 /// declares, two -- each where it is mounted; per dataset atomos makes, its
-/// root's owner and mode; and once, its host ID, its ARC and `zed`.
+/// root's owner and mode, and per person's home a filesystem holds, that it
+/// is theirs; and once, its host ID, its ARC and `zed`.
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     let mut out = Vec::new();
     let datasets = config.datasets();
@@ -92,7 +93,16 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         out.extend(early_claims(config, pool));
     }
     out.extend(config.mounted().iter().flat_map(dataset_claims));
-    out.extend(config.made().iter().map(owned));
+    // A dataset at a person's home is asked as every home a filesystem
+    // holds is, by the rules that give it.
+    out.extend(
+        config
+            .made()
+            .iter()
+            .filter(|made| config.person_at(made.path).is_none())
+            .map(owned),
+    );
+    out.extend(config.held_homes().into_iter().map(home));
     if let (Some(first), Some(share)) = (config.pools.first(), &config.file_cache) {
         out.extend(machine_claims(first, share));
     }
@@ -583,6 +593,32 @@ fn dataset_claims(one: &Mounted<'_>) -> Vec<Expectation> {
             ),
         },
     ]
+}
+
+/// A person's home that a filesystem other than the image's holds -- a mount
+/// or a pool's dataset, at the home or above it
+/// ([`Config::held_homes`]) -- is the person's and closed, `0700`, on the
+/// running machine, whoever made the filesystem: given to them at every
+/// start by the rules of [`HOMES_OWNED`], made from the same list. Broken by
+/// the home given to root and opened, as ZFS makes a dataset's top for the
+/// pools' units; mended by the rules themselves, as the start applies them.
+fn home(person: &User) -> Expectation {
+    let name = &person.name.value;
+    let path = home_of(name);
+    let owner = Owner::person(name);
+    Expectation {
+        breaker: Breaker::Commands {
+            breaks: format!("chown root:root {0} && chmod 0755 {0}", quoted(&path)),
+            mends: format!("systemd-tmpfiles --create {HOMES_OWNED}"),
+        },
+        id: format!("storage:home{path}"),
+        level: Level::Three,
+        origin: Origin::declared("users.name", person.name.defined.line()),
+        check: answers(
+            &format!("stat --format '%U:%G %a' {}", quoted(&path)),
+            &format!("{}:{} {:o}", owner.user, owner.group, owner.mode),
+        ),
+    }
 }
 
 /// A dataset atomos makes, its root directory owned as its module says and
