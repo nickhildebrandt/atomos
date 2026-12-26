@@ -5,11 +5,11 @@
 //! ([`crate::ending`]). It asks the person's service manager, on the
 //! session's bus, to start the session's target that its command line
 //! names (`StartUnit`, mode `replace`) -- the desktop's
-//! `atomos-desktop.target`, which starts every app of the session and binds
-//! `graphical-session.target` -- as its end asks the manager to stop the
-//! graphical session. One program starts and ends the person's graphical
-//! session, each by its own word to the manager, and nothing watches a
-//! file for it.
+//! `atomos-desktop.target`, which binds `graphical-session.target` and so
+//! starts the session's infrastructure, never an app -- as its end asks
+//! the manager to stop the graphical session. One program starts and ends
+//! the person's graphical session, each by its own word to the manager,
+//! and nothing watches a file for it.
 //!
 //! A file watched for was the start before: a path unit of the person's
 //! manager that waited for the compositor's socket. It missed the socket of
@@ -26,15 +26,16 @@
 //!   the shell's parts, ordered after it --; then, once every monitor on
 //!   has presented the compositor's first frame after the mode set
 //!   ([`Session::once_shown`]), the start is asked on a thread of its own,
-//!   so that the loop serves its first clients while the bus answers. The
-//!   apps it starts connect to a compositor that serves and shows its
-//!   handover frame: started together, a dozen of them took the
-//!   processors from that frame while a mode set had left the screen
-//!   black, and kept it black 650 ms on a loaded machine of two
-//!   processors (2026-12-25). With no monitor on, or the session away from
-//!   the front, it is asked at once; a monitor gone before it presented is
-//!   waited for no longer, one that joins later delays nothing, and a
-//!   compositor started again in a session asks in the same order.
+//!   so that the loop serves its first clients while the bus answers. What
+//!   it starts connects to a compositor that serves and shows its handover
+//!   frame: when the session's target still started every app, a dozen of
+//!   them started together took the processors from that frame while a
+//!   mode set had left the screen black, and kept it black 650 ms on a
+//!   loaded machine of two processors (2026-12-25). With no monitor on, or
+//!   the session away from the front, it is asked at once; a monitor gone
+//!   before it presented is waited for no longer, one that joins later
+//!   delays nothing, and a compositor started again in a session asks in
+//!   the same order.
 //! - **The manager waited for, never polled.** The bus's word that the
 //!   manager holds its name (`NameOwnerChanged`) is listened for before
 //!   the manager is first asked for, so that its coming is never missed
@@ -44,10 +45,10 @@
 //!   said, and the start is asked once the manager came, within
 //!   [`MANAGER_COMES`]. A start asked of a session already started (its
 //!   target still active: the compositor before this one killed without
-//!   ending it) starts nothing twice: each app the target wants that does
-//!   not run is started -- one that lost its display by its own unit
-//!   (`Restart=always`) or by this start, whichever comes first -- and one
-//!   that runs is left as it is.
+//!   ending it) starts nothing twice: what the target holds that runs is
+//!   left as it is. An app is none of it: the target wants no app, and one
+//!   that lost its display with the compositor before stays closed until
+//!   it is opened again (rulebook R22.63).
 //! - **Before the end** ([`Interlock`]): the session's end closes the
 //!   start before it asks the manager to stop the graphical session; a
 //!   start in flight is answered first, and none is asked after, so that a
@@ -209,7 +210,8 @@ pub fn start(
         Err(error) => say(
             Priority::Error,
             &format!(
-                "the person's graphical session could not be started, and none of its apps runs: \
+                "the person's graphical session could not be started, and \
+                 none of its services runs: \
                  {target} was not started: {}",
                 atomos_error::said(&error)
             ),
@@ -297,7 +299,8 @@ pub fn begin<S: Screen>(
 }
 
 /// Says that the session's start was not asked where its `thread` could
-/// not be started: none of its apps runs, and the compositor serves on.
+/// not be started: none of its services runs, and the compositor serves
+/// on.
 fn spawned(
     thread: Result<std::thread::JoinHandle<()>, std::io::Error>,
     mut say: impl FnMut(Priority, &str),
@@ -306,7 +309,8 @@ fn spawned(
         say(
             Priority::Error,
             &format!(
-                "the person's graphical session could not be started, and none of its apps runs: \
+                "the person's graphical session could not be started, and \
+                 none of its services runs: \
                  its start could not be asked on a thread of its own: {}",
                 atomos_error::said(&error)
             ),
@@ -391,7 +395,8 @@ mod tests {
         assert_eq!(said[0].0, Priority::Error);
         assert!(
             said[0].1.starts_with(
-                "the person's graphical session could not be started, and none of its apps runs: \
+                "the person's graphical session could not be started, and \
+                 none of its services runs: \
                  its start could not be asked on a thread of its own: "
             ),
             "{said:?}"
