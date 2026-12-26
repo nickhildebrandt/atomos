@@ -479,7 +479,7 @@ const FAILED_ONCE: &str = "TESTD ok nss:installed [nss:-]\t\ttook=2\n\
 /// start (Q-091); and each network's Kea that is there, which starts and
 /// serves it.
 pub(crate) fn nothing_failed_to_start(said: &str) {
-    nothing_failed(said, &Transcript::default(), &[]);
+    nothing_failed(said, &Transcript::default(), &[], &[]);
 }
 
 /// [`nothing_failed_to_start`], on a machine whose test declared the claims
@@ -490,14 +490,28 @@ pub(crate) fn nothing_failed_to_start(said: &str) {
 /// where the claims are, as the daemon's own unit's is. An instance whose
 /// claim gave no verdict, or one the test did not declare, is a unit that
 /// failed.
-pub(crate) fn nothing_failed_to_start_but(said: &Said, declared: &[(&str, &str)]) {
-    nothing_failed(said, said.transcript(), declared);
+///
+/// `lacking`: the networks whose card the machine has not, as its test
+/// declares them -- what is bound to such a card is not started with it
+/// ([`failed_to_start`]); every other network's units are held as any.
+pub(crate) fn nothing_failed_to_start_but(
+    said: &Said,
+    declared: &[(&str, &str)],
+    lacking: &[&str],
+) {
+    nothing_failed(said, said.transcript(), declared, lacking);
 }
 
 /// [`nothing_failed_to_start_but`] of the console `said`, the instances of
-/// the claims `declared` as the daemon's `transcript` names them.
-fn nothing_failed(said: &str, transcript: &Transcript, declared: &[(&str, &str)]) {
-    let failures = failed_to_start(said, transcript, declared);
+/// the claims `declared` as the daemon's `transcript` names them, the
+/// networks `lacking` their card.
+fn nothing_failed(
+    said: &str,
+    transcript: &Transcript,
+    declared: &[(&str, &str)],
+    lacking: &[&str],
+) {
+    let failures = failed_to_start(said, transcript, declared, lacking);
     assert!(
         failures.is_empty(),
         "something failed to start: {failures:?}"
@@ -517,8 +531,22 @@ fn failed_to_start<'a>(
     said: &'a str,
     transcript: &Transcript,
     declared: &[(&str, &str)],
+    lacking: &[&str],
 ) -> Vec<&'a str> {
     let instances = declared_instances(transcript, declared);
+    // The units bound to a card the machine lacks, each whole as the
+    // journal names it: never a unit of another network.
+    let uncarded: Vec<String> = lacking
+        .iter()
+        .flat_map(|network| {
+            [
+                format!("atomos-ingress@{network}.service"),
+                format!("atomos-kea@{network}.service"),
+                format!("atomos-update-receive@{network}.socket"),
+            ]
+        })
+        .map(|unit| format!("Dependency failed for {unit} - "))
+        .collect();
     // Each instance as systemd's journal says it failed, whole -- its name
     // and its description -- which the console's own line shortens in the
     // middle.
@@ -552,11 +580,14 @@ fn failed_to_start<'a>(
         // start says it at the journal's critical level, which
         // `ingress:served/<network>` asserts where the claims are. The
         // network's own Kea, bound to that unit (decision 0086), is not
-        // started with it, and says so the same way.
-        .filter(|line| {
-            !line.contains("Dependency failed for atomos-ingress@")
-                && !line.contains("Dependency failed for atomos-kea@")
-        })
+        // started with it, and says so the same way. So is the update
+        // receiver's socket on that card (roadmap M9.61): the device's start
+        // job, which the ingress unit asks at boot, pulls in what the device
+        // upholds, and the socket, bound to the device, is not started with
+        // it -- once the card is there, its device starts it. Only for the
+        // networks the test declares the machine lacks the card of: the
+        // same unit of another network is a failed boot.
+        .filter(|line| !uncarded.iter().any(|said| line.contains(said.as_str())))
         // A declared claim's own instance, whole or shortened.
         .filter(|line| {
             let Some((_, what)) = line.split_once("Failed to start ") else {
@@ -605,31 +636,77 @@ fn a_declared_claim_s_own_instance_failing_is_its_report_and_no_other_unit_is() 
     let declared = [("updates:writer_clock", "no network bound")];
     let (console, transcript) = an_instance_failed(true);
     assert_eq!(
-        failed_to_start(&console, &transcript, &declared),
+        failed_to_start(&console, &transcript, &declared, &[]),
         Vec::<&str>::new()
     );
     // An instance whose claim gave no verdict: a unit that failed, both
     // of its lines.
     let (console, unanswered) = an_instance_failed(false);
-    assert_eq!(failed_to_start(&console, &unanswered, &declared).len(), 2);
+    assert_eq!(
+        failed_to_start(&console, &unanswered, &declared, &[]).len(),
+        2
+    );
     // A verdict the test did not declare: the same.
     let (console, undeclared) = an_instance_failed(true);
-    assert_eq!(failed_to_start(&console, &undeclared, &[]).len(), 2);
+    assert_eq!(failed_to_start(&console, &undeclared, &[], &[]).len(), 2);
     // A verdict on the console alone, not in the transcript, names no
     // instance: the daemon's lines are its transcript's.
     let (console, answered) = an_instance_failed(true);
     let on_the_console = format!("{console}{answered}");
     assert_eq!(
-        failed_to_start(&on_the_console, &Transcript::default(), &declared).len(),
+        failed_to_start(&on_the_console, &Transcript::default(), &declared, &[]).len(),
         2
     );
     // The daemon's own unit failing is its report; a unit beside it is not.
     let beside = "[  9.1] systemd[1]: Failed to start atomos-testd.service - The test daemon.\n\
                   [  9.2] systemd[1]: Failed to start unbound.service - Unbound.\n";
     assert_eq!(
-        failed_to_start(beside, &Transcript::default(), &declared),
+        failed_to_start(beside, &Transcript::default(), &declared, &[]),
         ["[  9.2] systemd[1]: Failed to start unbound.service - Unbound."]
     );
+}
+
+#[test]
+fn a_unit_bound_to_a_card_is_excused_for_a_network_the_machine_lacks_alone() {
+    // Requirement: a network's units bound to its card -- the ingress
+    // program's, its Kea, the update receiver's socket -- not started
+    // because the card is not there fail no boot (decision 0086) where the
+    // test declares the machine lacks it, and are a failed boot for every
+    // other network. Technique: decision table over the unit's kind and
+    // whether its network is declared lacking, a name that only begins
+    // like a lacking one among them. Oracle: the lines systemd 257 says
+    // (the effect run of 2026-12-26, booted.rs's gateway).
+    let said =
+        |unit: &str| format!("[   93.23] systemd[1]: Dependency failed for {unit} - What it is.\n");
+    let none = Transcript::default();
+    let lacking = ["admin", "private"];
+    for unit in [
+        "atomos-ingress@admin.service",
+        "atomos-kea@private.service",
+        "atomos-update-receive@admin.socket",
+    ] {
+        assert_eq!(
+            failed_to_start(&said(unit), &none, &[], &lacking),
+            Vec::<&str>::new(),
+            "{unit}"
+        );
+        assert_eq!(
+            failed_to_start(&said(unit), &none, &[], &[]).len(),
+            1,
+            "{unit}"
+        );
+    }
+    for unit in [
+        "atomos-update-receive@office.socket",
+        "atomos-update-receive@admin2.socket",
+        "atomos-ingress@lan.service",
+    ] {
+        assert_eq!(
+            failed_to_start(&said(unit), &none, &[], &lacking).len(),
+            1,
+            "{unit}"
+        );
+    }
 }
 
 /// The units whose transient instances the claims `declared` were asked
