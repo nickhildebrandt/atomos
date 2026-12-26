@@ -50,8 +50,9 @@ use std::rc::{Rc, Weak};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use atomos_desktop_kit::journal;
-use atomos_journal::Priority;
+use atomos_journal::message::desktop::APP_WORK_PANICKED;
+use atomos_journal::message::text_editor::TEXT_EDITOR_IGNORE_RULES_NOT_READ;
+use atomos_journal::{Journal, Priority};
 use atomos_text_editor_model::gitignore::{self, Ignores, Rules};
 use gtk::prelude::*;
 
@@ -290,7 +291,7 @@ impl Directory {
         glib::spawn_future_local(async move {
             let weighed =
                 gio::spawn_blocking(move || decided(&ignores, entries, &latest, weighing)).await;
-            if let Some(decisions) = answered(weighed)
+            if let Some(decisions) = answered(weighed, &mut atomos_journal::Process)
                 && let Some(directory) = directory
                     .upgrade()
                     .filter(|directory| directory.weighings.load(Ordering::Relaxed) == weighing)
@@ -323,6 +324,7 @@ impl Directory {
         let read = self.reads.get().wrapping_add(1);
         self.reads.set(read);
         let path = self.file.child(gitignore::FILE_NAME).path();
+        let uri = self.file.uri();
         let directory = Rc::downgrade(self);
         glib::spawn_future_local(async move {
             let text = match path {
@@ -338,7 +340,7 @@ impl Directory {
                 ),
                 None => Ok(None),
             };
-            let rules = rules_of(text);
+            let rules = rules_of(text, &uri, &mut atomos_journal::Process);
             directory
                 .upgrade()
                 .filter(|directory| directory.reads.get() == read)
@@ -387,7 +389,7 @@ impl Directory {
                 decided(&ignores, entries, &latest, weighing).map(|decisions| (ignores, decisions))
             })
             .await;
-            if let Some((ignores, decisions)) = answered(weighed)
+            if let Some((ignores, decisions)) = answered(weighed, &mut atomos_journal::Process)
                 && let Some(directory) = directory
                     .upgrade()
                     .filter(|directory| directory.weighings.load(Ordering::Relaxed) == weighing)
@@ -412,10 +414,14 @@ impl Directory {
         if let Some(error) = ignores.refusal()
             && self.ignores.borrow().refusal() != Some(error)
         {
-            journal::failed(
+            atomos_journal::say(
                 Priority::Warning,
-                "a .gitignore file was not taken into the rules in force",
-                error,
+                &TEXT_EDITOR_IGNORE_RULES_NOT_READ,
+                format_args!(
+                    "the .gitignore file of {} was not taken into the rules in force: {}",
+                    self.file.uri(),
+                    atomos_error::said(error)
+                ),
             );
         }
         self.ignores.replace(ignores);
@@ -481,13 +487,17 @@ fn decided(
 }
 
 /// What a weighing on GIO's pool answered: its decisions, or none where
-/// it was overtaken; none, said in the journal, where it panicked -- its
+/// it was overtaken; none, said in `journal`, where it panicked -- its
 /// entries then stay as they were filtered, those not yet weighed shown
 /// (R12.2).
-fn answered<T>(weighed: Result<Option<T>, Box<dyn std::any::Any + Send>>) -> Option<T> {
+fn answered<T>(
+    weighed: Result<Option<T>, Box<dyn std::any::Any + Send>>,
+    journal: &mut dyn Journal,
+) -> Option<T> {
     weighed.unwrap_or_else(|_| {
-        journal::say(
+        journal.say(
             Priority::Error,
+            &APP_WORK_PANICKED,
             "a weighing of a folder's entries against its .gitignore files panicked",
         );
         None
@@ -531,27 +541,38 @@ fn added(
     }
 }
 
-/// The rules of a `.gitignore` whose bytes were read as `text`: none
-/// where there is no such file; none, said in the journal, where it could
-/// not be read or read as rules -- a directory whose rules cannot be known
-/// shows what they would have hidden rather than hiding it all.
-fn rules_of(text: Result<Option<Vec<u8>>, std::io::Error>) -> Option<Rules> {
+/// The rules of a `.gitignore` of the directory `directory` whose bytes
+/// were read as `text`: none where there is no such file; none, said in
+/// `journal`, where it could not be read or read as rules -- a directory
+/// whose rules cannot be known shows what they would have hidden rather
+/// than hiding it all.
+fn rules_of(
+    text: Result<Option<Vec<u8>>, std::io::Error>,
+    directory: &str,
+    journal: &mut dyn Journal,
+) -> Option<Rules> {
     match text.map(|text| text.map(|text| gitignore::read(&text))) {
         Ok(Some(Ok(rules))) => Some(rules),
         Ok(None) => None,
         Ok(Some(Err(error))) => {
-            journal::failed(
+            journal.say(
                 Priority::Warning,
-                "a .gitignore file was not read as rules",
-                &error,
+                &TEXT_EDITOR_IGNORE_RULES_NOT_READ,
+                format_args!(
+                    "the .gitignore file of {directory} was not read as rules: {}",
+                    atomos_error::said(&error)
+                ),
             );
             None
         }
         Err(error) => {
-            journal::failed(
+            journal.say(
                 Priority::Warning,
-                "a .gitignore file could not be read",
-                &error,
+                &TEXT_EDITOR_IGNORE_RULES_NOT_READ,
+                format_args!(
+                    "the .gitignore file of {directory} could not be read: {}",
+                    atomos_error::said(&error)
+                ),
             );
             None
         }
@@ -592,9 +613,15 @@ mod tests {
     use std::os::unix::ffi::OsStringExt as _;
     use std::sync::atomic::AtomicU64;
 
+    use atomos_journal::message::desktop::APP_WORK_PANICKED;
+    use atomos_journal::message::text_editor::TEXT_EDITOR_IGNORE_RULES_NOT_READ;
+    use atomos_journal::{Priority, Recording};
     use atomos_text_editor_model::gitignore;
 
     use super::{added, answered, decided, rules_of};
+
+    /// The folder a test's `.gitignore` is of, as its failure names it.
+    const FOLDER: &str = "file:///home/person/project";
 
     /// A `.gitignore` read is its rules, whatever its bytes; none where
     /// there is none, where it holds what is no rule within the matcher's
@@ -605,22 +632,37 @@ mod tests {
     /// for a refusal).
     #[test]
     fn a_rules_file_is_its_rules_or_none_and_a_failure_is_said() {
-        let rules = rules_of(Ok(Some(b"# \xfcber Latin-1\n*.log\n".to_vec())))
-            .unwrap_or_else(|| panic!("a rule read was not taken"));
+        let mut journal = Recording::default();
+        let rules = rules_of(
+            Ok(Some(b"# \xfcber Latin-1\n*.log\n".to_vec())),
+            FOLDER,
+            &mut journal,
+        )
+        .unwrap_or_else(|| panic!("a rule read was not taken"));
         let ignores = gitignore::Ignores::root(Some(rules));
         assert!(ignores.is_ignored("debug.log", false));
         assert!(!ignores.is_ignored("debug.txt", false));
-        assert!(rules_of(Ok(None)).is_none(), "no file is no rules");
+        assert!(
+            rules_of(Ok(None), FOLDER, &mut journal).is_none(),
+            "no file is no rules"
+        );
+        assert_eq!(journal.said(), Vec::<&str>::new(), "rules or none, unsaid");
         let beyond = vec![b'x'; gitignore::MAXIMUM_PATTERN_LENGTH + 1];
         assert!(
-            rules_of(Ok(Some(beyond))).is_none(),
+            rules_of(Ok(Some(beyond)), FOLDER, &mut journal).is_none(),
             "a pattern beyond the bound is no rule"
         );
         let unread = std::io::Error::from(std::io::ErrorKind::PermissionDenied);
         assert!(
-            rules_of(Err(unread)).is_none(),
+            rules_of(Err(unread), FOLDER, &mut journal).is_none(),
             "an unread file is no rules"
         );
+        let said = journal.of(&TEXT_EDITOR_IGNORE_RULES_NOT_READ);
+        assert_eq!(said.len(), 2, "each failure said once");
+        for entry in said {
+            assert_eq!(entry.priority, Priority::Warning);
+            assert!(entry.text.contains(FOLDER), "{}", entry.text);
+        }
     }
 
     /// A weighing answers for each entry by the bytes of its name and by
@@ -734,8 +776,20 @@ mod tests {
     /// oracle: R12.2).
     #[test]
     fn a_weighing_that_panicked_answers_nothing() {
-        assert_eq!(answered::<u8>(Ok(Some(1))), Some(1), "decisions");
-        assert_eq!(answered::<u8>(Ok(None)), None, "overtaken");
-        assert_eq!(answered::<u8>(Err(Box::new("lost"))), None, "panicked");
+        let mut journal = Recording::default();
+        assert_eq!(
+            answered::<u8>(Ok(Some(1)), &mut journal),
+            Some(1),
+            "decisions"
+        );
+        assert_eq!(answered::<u8>(Ok(None), &mut journal), None, "overtaken");
+        assert_eq!(journal.said(), Vec::<&str>::new(), "an answer is unsaid");
+        assert_eq!(
+            answered::<u8>(Err(Box::new("lost")), &mut journal),
+            None,
+            "panicked"
+        );
+        assert_eq!(journal.said(), [APP_WORK_PANICKED.name]);
+        assert_eq!(journal.entries[0].priority, Priority::Error);
     }
 }

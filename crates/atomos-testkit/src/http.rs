@@ -648,7 +648,7 @@ impl<O: Origin> Serving<O> {
                     threads.push(scope.spawn(move || self.connected(connection, stop)));
                 },
                 pause,
-                |_, line| self.noted(|record| record.unaccepted.push(line.to_owned())),
+                |_, _, line| self.noted(|record| record.unaccepted.push(line.to_owned())),
             );
         });
     }

@@ -26,12 +26,12 @@ use std::time::Duration;
 use atomos_clocks_interface::files;
 use atomos_clocks_model::moment::Moment;
 use atomos_clocks_model::schedule::Reading;
-use atomos_journal::Priority;
-use atomos_system_clock::{Deadline, Event, SystemClock, Wall};
+use atomos_journal::message::clocks_alarms::{ALARMS_CLOCKS_REFUSED, ALARMS_ZONE_NOT_FOLLOWED};
+use atomos_journal::message::desktop::APP_WORK_PANICKED;
+use atomos_journal::{Journal, Priority};
+use atomos_system_clock::{Deadline, Event, Fault, SystemClock, Wall};
 use jiff::tz::TimeZone;
 use jiff::{SignedDuration, Timestamp};
-
-use crate::journal;
 
 /// Why the clocks could not be watched or read.
 #[derive(Debug, thiserror::Error)]
@@ -206,15 +206,27 @@ impl Clocks {
 }
 
 /// What the system clock tells, told to `listener` as what fired; a fault
-/// said to the journal.
+/// said to the journal ([`fault_said`]).
 fn told(listener: &Listener) -> impl Fn(Event) + 'static {
     let listener = Rc::clone(listener);
     move |event| match event {
         Event::Wall => tell(&listener, Fired::Time),
         Event::WallSet => tell(&listener, Fired::WallSet),
         Event::Zone => tell(&listener, Fired::Zone),
-        Event::Fault(fault) => journal::say(Priority::Warning, &atomos_error::said(&fault)),
+        Event::Fault(fault) => fault_said(&mut atomos_journal::Process, &fault),
     }
+}
+
+/// Says the system clock's `fault` to `journal`, as the message of what
+/// failed: a timer the kernel refused, the zone not followed, or the zone's
+/// reader's panic, as every app's work's.
+fn fault_said(journal: &mut dyn Journal, fault: &Fault) {
+    let (priority, message) = match fault {
+        Fault::Arm(_) | Fault::Read(_) => (Priority::Warning, &ALARMS_CLOCKS_REFUSED),
+        Fault::Unwatched(_) | Fault::Zone(_) => (Priority::Warning, &ALARMS_ZONE_NOT_FOLLOWED),
+        Fault::Panicked => (Priority::Error, &APP_WORK_PANICKED),
+    };
+    journal.say(priority, message, atomos_error::said(fault));
 }
 
 /// Tells `listener` what fired, outside any borrow of it.
@@ -243,11 +255,14 @@ mod tests {
     use std::time::Duration;
 
     use atomos_desktop_testkit::wait::until;
-    use atomos_system_clock::Event;
+    use atomos_journal::message::clocks_alarms::{ALARMS_CLOCKS_REFUSED, ALARMS_ZONE_NOT_FOLLOWED};
+    use atomos_journal::message::desktop::APP_WORK_PANICKED;
+    use atomos_journal::{Priority, Recording};
+    use atomos_system_clock::{Event, Fault};
     use jiff::tz::TimeZone;
     use jiff::{SignedDuration, Timestamp};
 
-    use super::{Clocks, Error, Fired, Listener, boot, told};
+    use super::{Clocks, Error, Fired, Listener, boot, fault_said, told};
 
     /// A second, the unit the tests move their clocks and spans by.
     const SECOND: Duration = Duration::from_secs(1);
@@ -375,11 +390,49 @@ mod tests {
         tell(Event::Wall);
         tell(Event::WallSet);
         tell(Event::Zone);
-        tell(Event::Fault(atomos_system_clock::Fault::Panicked));
+        tell(Event::Fault(Fault::Panicked));
         assert_eq!(
             *told_events.borrow(),
             [Fired::Time, Fired::WallSet, Fired::Zone]
         );
+    }
+
+    /// Requirement: each fault of the system clock is said as the message
+    /// of what failed, with its cause: a timer refused and the zone not
+    /// followed at a warning, the zone's reader's panic as every app's
+    /// work's, at an error. Technique: one fault of each kind said to a
+    /// recording. Oracle: the service's catalogue.
+    #[test]
+    fn each_fault_of_the_clock_is_said_as_the_message_of_what_failed() {
+        let refused = || std::io::Error::from_raw_os_error(22);
+        let unread = || "no zone".parse::<Timestamp>().expect_err("no instant");
+        let mut journal = Recording::default();
+        for fault in [
+            Fault::Arm(refused()),
+            Fault::Read(refused()),
+            Fault::Zone(unread()),
+            Fault::Panicked,
+        ] {
+            fault_said(&mut journal, &fault);
+        }
+        assert_eq!(
+            journal.said(),
+            [
+                ALARMS_CLOCKS_REFUSED.name,
+                ALARMS_CLOCKS_REFUSED.name,
+                ALARMS_ZONE_NOT_FOLLOWED.name,
+                APP_WORK_PANICKED.name
+            ]
+        );
+        let cause = refused().to_string();
+        for entry in journal.of(&ALARMS_CLOCKS_REFUSED) {
+            assert_eq!(entry.priority, Priority::Warning);
+            assert!(entry.text.contains(&cause), "{}", entry.text);
+        }
+        let zone = &journal.of(&ALARMS_ZONE_NOT_FOLLOWED)[0];
+        assert_eq!(zone.priority, Priority::Warning);
+        assert!(zone.text.contains(&unread().to_string()), "{}", zone.text);
+        assert_eq!(journal.of(&APP_WORK_PANICKED)[0].priority, Priority::Error);
     }
 
     #[test]

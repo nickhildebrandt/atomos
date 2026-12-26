@@ -24,6 +24,7 @@ use atomos_compositor::time::Monotonic;
 use atomos_display_scale::Scale;
 use atomos_event_loop::EventLoop;
 use atomos_journal::Priority;
+use atomos_journal::message::compositor::COMPOSITOR_CONNECTION_CLOSED_UNREAD;
 use atomos_testkit::timeout::Timeout;
 use atomos_wayland::socket::ListeningSocketSource;
 use atomos_wayland_protocols::xdg_shell::client::xdg_wm_base::XdgWmBase;
@@ -108,8 +109,10 @@ fn a_greeter_s_compositor_closes_a_connection_of_no_login_screen_s_unit_unread()
     let deadline = std::time::Instant::now() + Timeout::Answer.duration();
     let said = loop {
         session::turn(&mut event_loop, &mut session, Timeout::Answer.duration()).expect("a turn");
-        let said = session.take_said();
-        if said.iter().any(|(_, line)| line == GREETER_ALONE) {
+        let said = common::named(session.take_said());
+        if said.iter().any(|(_, message, line)| {
+            *message == COMPOSITOR_CONNECTION_CLOSED_UNREAD.name && line == GREETER_ALONE
+        }) {
             break said;
         }
         assert!(
@@ -118,7 +121,11 @@ fn a_greeter_s_compositor_closes_a_connection_of_no_login_screen_s_unit_unread()
         );
     };
     assert!(
-        said.contains(&(Priority::Notice, GREETER_ALONE.to_owned())),
+        said.contains(&(
+            Priority::Notice,
+            COMPOSITOR_CONNECTION_CLOSED_UNREAD.name,
+            GREETER_ALONE.to_owned()
+        )),
         "{said:?}"
     );
     assert_eq!(session.client_count(), 0);

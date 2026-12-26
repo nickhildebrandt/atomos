@@ -6,6 +6,9 @@
 use std::path::Path;
 
 use atomos_journal::Priority;
+use atomos_journal::message::compositor::{
+    COMPOSITOR_DRAWS_IN_SOFTWARE, COMPOSITOR_DRAWS_ON_THE_GPU,
+};
 use atomos_syscall_process::Errno;
 
 use super::{all_or_none, drawn_with, refusal, still_there};
@@ -13,28 +16,30 @@ use crate::session;
 
 #[test]
 fn the_renderer_is_named_with_its_node_and_whether_it_draws_in_software() {
-    // The two forms the hardware harness's driver reads (DRAWS_WITH): a
-    // GPU's driver as information, a software rasteriser as a warning,
-    // each naming the node the frames are drawn on.
-    assert_eq!(
-        drawn_with(
-            "Mesa Intel(R) Graphics (ADL GT2)",
-            false,
-            Path::new("/dev/dri/renderD128")
-        ),
-        (
-            Priority::Info,
-            "draws with Mesa Intel(R) Graphics (ADL GT2) on /dev/dri/renderD128, on the GPU"
-                .to_owned()
-        )
+    // The two messages the hardware harness's driver reads: a GPU's
+    // driver as information, a software rasteriser as a warning, each
+    // naming the renderer and the node the frames are drawn on.
+    let (priority, message, line) = drawn_with(
+        "Mesa Intel(R) Graphics (ADL GT2)",
+        false,
+        Path::new("/dev/dri/renderD128"),
     );
     assert_eq!(
-        drawn_with("softpipe", true, Path::new("/dev/dri/card1")),
-        (
-            Priority::Warning,
-            "draws with softpipe on /dev/dri/card1, in software: every frame costs the processor"
-                .to_owned()
-        )
+        (priority, message.name),
+        (Priority::Info, COMPOSITOR_DRAWS_ON_THE_GPU.name)
+    );
+    assert_eq!(
+        line,
+        "draws with Mesa Intel(R) Graphics (ADL GT2) on /dev/dri/renderD128, on the GPU"
+    );
+    let (priority, message, line) = drawn_with("softpipe", true, Path::new("/dev/dri/card1"));
+    assert_eq!(
+        (priority, message.name),
+        (Priority::Warning, COMPOSITOR_DRAWS_IN_SOFTWARE.name)
+    );
+    assert_eq!(
+        line,
+        "draws with softpipe on /dev/dri/card1, in software: every frame costs the processor"
     );
 }
 
@@ -645,6 +650,7 @@ pub(crate) mod card {
 /// heads of the tests' card.
 mod mode_set {
     use atomos_journal::Priority;
+    use atomos_journal::message::compositor::COMPOSITOR_FIRST_FRAME_AFTER_MODE_SET;
     use atomos_syscall::drm::Flip;
 
     use super::card::{screen, set};
@@ -687,6 +693,7 @@ mod mode_set {
         assert_eq!(shown.time_us, 10_789_601, "the first frame's flip");
         let line = (
             Priority::Info,
+            &COMPOSITOR_FIRST_FRAME_AFTER_MODE_SET,
             String::from(
                 "Virtual-1 flipped to its first frame since its mode set 601 ms after the \
                  mode set's commit returned, which took 190 ms",

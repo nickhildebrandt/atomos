@@ -23,6 +23,10 @@ use std::time::{Duration, Instant};
 use atomos_desktop_testkit::harness::Test;
 use atomos_greeter::program::{self, LOGIN_SOCKET, Settings};
 use atomos_journal::Priority;
+use atomos_journal::message::desktop::APP_TOOLKIT_NOT_STARTED;
+use atomos_journal::message::greeter::{
+    GREETER_CONNECTION_LOST, GREETER_NOT_CONNECTED, GREETER_POWER_MENU_NOT_OFFERED,
+};
 use atomos_login_client::connection::{self, REPLY_WITHIN};
 use atomos_syscall::net::sockopt::socket_peercred;
 use atomos_syscall::process::{ChildStatus, pidfd_send_signal, waitid_pidfd};
@@ -130,16 +134,17 @@ fn the_greeter_serves_until_it_is_ended() {
             frame,
             b"{\"method\":\"de.ts13.atomos.Login.ListPeople\",\"parameters\":{}}\0"
         );
+        // Without the bus, the power menu offers nothing, which is said,
+        // first, with the bus's error.
+        let entries = said.entries();
         assert_eq!(
-            said.holds(
-                "the power menu offers nothing: the system bus cannot be reached: no bus here"
-            ),
+            said.holds(&GREETER_POWER_MENU_NOT_OFFERED, "no bus here"),
             !bus,
-            "{:?}",
-            said.lines()
+            "{entries:?}"
         );
         if !bus {
-            assert_eq!(said.lines()[0].0, Priority::Notice);
+            assert_eq!(said.said()[0], GREETER_POWER_MENU_NOT_OFFERED.name);
+            assert_eq!(entries[0].priority, Priority::Notice);
         }
     }
 }
@@ -155,9 +160,12 @@ fn a_lost_connection_ends_the_greeter_unavailable() {
     // "Authentication error" was read first.
     assert!(started.elapsed() >= atomos_greeter_model::conversation::SHORTEST_READING);
     assert!(
-        said.holds("the login daemon's connection failed"),
+        said.holds(
+            &GREETER_CONNECTION_LOST,
+            "the login daemon's connection failed"
+        ),
         "{:?}",
-        said.lines()
+        said.entries()
     );
 }
 
@@ -334,6 +342,22 @@ fn run(arguments: &[&str]) -> (Option<i32>, String) {
     )
 }
 
+/// Whether `said`, what the program said on its standard error, holds an
+/// entry of `message` at `priority` that names `datum`: a line that begins
+/// with the entry's priority and its message's name, `<3>[name] `, as a
+/// stream shows an entry -- read by its identity, never by its prose
+/// (decision 0256).
+fn said_as(
+    said: &str,
+    priority: Priority,
+    message: &atomos_journal::message::Message,
+    datum: &str,
+) -> bool {
+    let entry = format!("<{}>[{}] ", priority.level(), message.name);
+    said.lines()
+        .any(|line| line.starts_with(&entry) && line.contains(datum))
+}
+
 /// Requirement: a greeter whose command line names no absolute path of
 /// the login daemon's socket, or whose daemon cannot be reached there,
 /// says why to the journal and ends unavailable (69), before GTK opens
@@ -341,7 +365,8 @@ fn run(arguments: &[&str]) -> (Option<i32>, String) {
 /// partitioning of the command line -- no option, the option without its
 /// path, a relative path, an option it does not know, an argument after
 /// the path -- and error guessing: an absolute path nobody listens at.
-/// Oracle: the exit code, and the journal's line word for word.
+/// Oracle: the exit code, and the journal's entry by its message and
+/// the reason it names.
 fn the_built_program_ends_saying_why() {
     let (_directory, nobody) = daemon_s_socket();
     let nobody = nobody
@@ -383,9 +408,7 @@ fn the_built_program_ends_saying_why() {
             "{arguments:?}: {said}"
         );
         assert!(
-            said.contains(&format!(
-                "<3>the greeter has no connection to the login daemon: {why}"
-            )),
+            said_as(&said, Priority::Error, &GREETER_NOT_CONNECTED, &why),
             "{arguments:?}: {said}"
         );
     }
@@ -424,7 +447,10 @@ fn the_built_program_connects_to_the_socket_named() {
         ChildStatus::Exited(i32::from(program::SOFTWARE)),
         "{said}"
     );
-    assert!(said.contains("<2>GTK could not start"), "{said}");
+    assert!(
+        said_as(&said, Priority::Critical, &APP_TOOLKIT_NOT_STARTED, ""),
+        "{said}"
+    );
 }
 
 /// `--version` says the program and its version, as every atomos program

@@ -6,7 +6,7 @@
 //! entry of the catalogue's `frames-attributed`.
 
 use atomos_journal::entry::{Entry, FieldName};
-use atomos_journal::message::FRAMES_ATTRIBUTED;
+use atomos_journal::message::compositor::{COMPOSITOR_FRAME_ATTRIBUTION, FRAMES_ATTRIBUTED};
 use atomos_journal::{Journal, Priority};
 
 use super::{Screen, Session};
@@ -21,6 +21,7 @@ impl<S: Screen> Session<S> {
         let now = if on { "on" } else { "off" };
         self.said.push((
             Priority::Notice,
+            &COMPOSITOR_FRAME_ATTRIBUTION,
             format!("the attribution of frames to whom they are for is {now}"),
         ));
     }
@@ -48,11 +49,7 @@ fn record(journal: &mut dyn Journal, summary: &Summary) {
         .iter()
         .map(|(name, value)| (name.clone(), value.as_str()))
         .collect();
-    journal.record(
-        &Entry::new(Priority::Debug, &message)
-            .of(&FRAMES_ATTRIBUTED)
-            .with(&fields),
-    );
+    journal.record(&Entry::new(Priority::Debug, &FRAMES_ATTRIBUTED, &message).with(&fields));
 }
 
 #[cfg(test)]

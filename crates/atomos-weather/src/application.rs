@@ -18,9 +18,9 @@
 //! GLib aborting it.
 
 use adw::prelude::*;
-use atomos_desktop_kit::journal;
 use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program, Source};
 use atomos_journal::Priority;
+use atomos_journal::message::desktop::APP_RESOURCES_NOT_REGISTERED;
 use atomos_weather_model::search::Found;
 
 use crate::clock::Clock;
@@ -170,7 +170,14 @@ pub fn application(sources: &Sources) -> adw::Application {
 pub fn started(registered: Result<(), glib::Error>) {
     match registered {
         Ok(()) => resources::icons(),
-        Err(error) => journal::failed(Priority::Error, "the icons could not be registered", &error),
+        Err(error) => atomos_journal::say(
+            Priority::Error,
+            &APP_RESOURCES_NOT_REGISTERED,
+            format_args!(
+                "the icons could not be registered: {}",
+                atomos_error::said(&error)
+            ),
+        ),
     }
 }
 

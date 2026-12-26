@@ -5,8 +5,8 @@
 //! the window's first frame (R12.4, R16.2) -- and each place's name as a
 //! person reads it.
 
-use atomos_desktop_kit::journal;
 use atomos_journal::Priority;
+use atomos_journal::message::weather::WEATHER_PLACES_UNREAD;
 use atomos_places::{Error as TableError, Place, Table};
 
 use crate::messages;
@@ -28,10 +28,13 @@ pub fn place(identifier: &str) -> Option<&'static Place> {
 fn read(table: Result<&'static Table, TableError>) -> Option<&'static Table> {
     table
         .inspect_err(|error| {
-            journal::failed(
+            atomos_journal::say(
                 Priority::Error,
-                "the table of places could not be read",
-                error,
+                &WEATHER_PLACES_UNREAD,
+                format_args!(
+                    "the table of places could not be read: {}",
+                    atomos_error::said(error)
+                ),
             );
         })
         .ok()

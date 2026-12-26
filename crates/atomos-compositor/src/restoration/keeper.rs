@@ -43,7 +43,10 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use atomos_journal::Priority;
+use atomos_journal::message::compositor::{
+    COMPOSITOR_LAYOUTS_NOT_READ, COMPOSITOR_LAYOUTS_NOT_WRITTEN,
+};
+use atomos_journal::{Priority, Said};
 use atomos_syscall::fs::OFlags;
 use atomos_syscall_process::replacement::{self, Attributes, Existing, Name, Replacement};
 
@@ -90,7 +93,7 @@ type Writer = Box<dyn FnOnce() + Send + 'static>;
 #[derive(Debug)]
 enum Told {
     /// A line to say.
-    Said(Priority, String),
+    Said(Said),
     /// A record written.
     Written,
 }
@@ -103,7 +106,7 @@ pub struct Keeper {
     /// What the thread told.
     told: Receiver<Told>,
     /// The lines said, here and by the thread, not taken yet.
-    said: Vec<(Priority, String)>,
+    said: Vec<Said>,
     /// How many records the thread wrote.
     written: u64,
     writer: Option<JoinHandle<()>>,
@@ -142,6 +145,7 @@ impl Keeper {
             Err(error) => {
                 said.push((
                     Priority::Warning,
+                    &COMPOSITOR_LAYOUTS_NOT_WRITTEN,
                     format!(
                         "the windows' layouts are kept for this session alone: no thread could \
                          be started to write them to {}: {}",
@@ -174,7 +178,7 @@ impl Keeper {
     }
 
     /// The lines said since the last call, taken.
-    pub fn take_said(&mut self) -> Vec<(Priority, String)> {
+    pub fn take_said(&mut self) -> Vec<Said> {
         self.take_told();
         std::mem::take(&mut self.said)
     }
@@ -189,7 +193,7 @@ impl Keeper {
     fn take_told(&mut self) {
         for told in self.told.try_iter() {
             match told {
-                Told::Said(priority, line) => self.said.push((priority, line)),
+                Told::Said(said) => self.said.push(said),
                 Told::Written => self.written += 1,
             }
         }
@@ -209,7 +213,7 @@ impl Drop for Keeper {
 
 /// The record in `directory`, saying in `said` what became of one that
 /// could not be read.
-fn read(directory: &Path, said: &mut Vec<(Priority, String)>) -> Record {
+fn read(directory: &Path, said: &mut Vec<Said>) -> Record {
     let path = directory.join(FILE);
     let bytes = match read_bounded(&path) {
         Ok(bytes) => bytes,
@@ -217,6 +221,7 @@ fn read(directory: &Path, said: &mut Vec<(Priority, String)>) -> Record {
         Err(error) => {
             said.push((
                 Priority::Warning,
+                &COMPOSITOR_LAYOUTS_NOT_READ,
                 format!(
                     "the windows open as new ones: their layouts could not be read from {}: {}",
                     path.display(),
@@ -237,6 +242,7 @@ fn read(directory: &Path, said: &mut Vec<(Priority, String)>) -> Record {
                 );
             said.push((
                 Priority::Warning,
+                &COMPOSITOR_LAYOUTS_NOT_READ,
                 format!(
                     "the windows open as new ones: the record of their layouts, {}, could not be \
                      read, {set}: {}",
@@ -296,8 +302,9 @@ fn write_each(
             Err((step, _)) if failed.contains(&step) => Ok(()),
             Err((step, error)) => {
                 failed.push(step);
-                teller.send(Told::Said(
+                teller.send(Told::Said((
                     Priority::Warning,
+                    &COMPOSITOR_LAYOUTS_NOT_WRITTEN,
                     format!(
                         "the windows' layouts are kept for this session alone: their record, \
                          {}, could not be written, as {}: {}",
@@ -305,7 +312,7 @@ fn write_each(
                         step.said(),
                         atomos_error::said(&error)
                     ),
-                ))
+                )))
             }
         };
         // The records handed within the interval wait, the newest kept;
@@ -345,11 +352,20 @@ mod tests {
     use std::path::Path;
     use std::time::Duration;
 
-    use atomos_journal::Priority;
+    use atomos_journal::message::Message;
+    use atomos_journal::message::compositor::{
+        COMPOSITOR_LAYOUTS_NOT_READ, COMPOSITOR_LAYOUTS_NOT_WRITTEN,
+    };
+    use atomos_journal::{Priority, Said};
     use atomos_testkit::timeout::Timeout;
 
     use super::{FILE, Keeper, SET_ASIDE, Step, Told};
     use crate::restoration::{Arrangement, Display, Identity, Layout, MOST_BYTES, Record};
+
+    /// Whether `said` is one entry or more, each an instance of `message`.
+    fn all_of(said: &[Said], message: &Message) -> bool {
+        !said.is_empty() && said.iter().all(|(_, of, _)| of.id == message.id)
+    }
 
     /// The keeper of `directory`, writing each record as it comes.
     fn opened_writing_at_once(directory: &Path) -> (Record, Keeper) {
@@ -442,7 +458,8 @@ mod tests {
         let (read, mut keeper) = Keeper::open(directory.path());
         assert_eq!(read, Record::default());
         let said = keeper.take_said();
-        assert!(said[0].1.contains("it is no file"), "{said:?}");
+        assert!(all_of(&said, &COMPOSITOR_LAYOUTS_NOT_READ), "{said:?}");
+        assert!(said[0].2.contains("it is no file"), "{said:?}");
         keeper.write(record().write());
         drop(keeper);
         let (read, _) = Keeper::open(directory.path());
@@ -455,7 +472,8 @@ mod tests {
         let (read, mut keeper) = Keeper::open(linked.path());
         assert_eq!(read, Record::default(), "a link is not followed");
         let said = keeper.take_said();
-        assert!(said[0].1.contains("could not be read from"), "{said:?}");
+        assert!(all_of(&said, &COMPOSITOR_LAYOUTS_NOT_READ), "{said:?}");
+        assert!(said[0].2.contains("could not be read from"), "{said:?}");
         drop(keeper);
         assert_eq!(
             std::fs::read(&elsewhere).expect("left"),
@@ -474,9 +492,10 @@ mod tests {
         keeper.write(record().write());
         let mut keeper = ended(keeper);
         let said = keeper.take_said();
+        assert!(all_of(&said, &COMPOSITOR_LAYOUTS_NOT_WRITTEN), "{said:?}");
         assert_eq!(said.len(), 1, "{said:?}");
         assert!(
-            said[0].1.contains("a new file could not be made beside it"),
+            said[0].2.contains("a new file could not be made beside it"),
             "{said:?}"
         );
     }
@@ -534,11 +553,12 @@ mod tests {
         let (read, mut keeper) = Keeper::open(directory.path());
         assert_eq!(read, Record::default());
         let said = keeper.take_said();
+        assert!(all_of(&said, &COMPOSITOR_LAYOUTS_NOT_READ), "{said:?}");
         assert_eq!(said.len(), 1, "{said:?}");
         assert_eq!(said[0].0, Priority::Warning);
-        assert!(said[0].1.contains("is set aside as"), "{said:?}");
+        assert!(said[0].2.contains("is set aside as"), "{said:?}");
         assert!(
-            said[0].1.contains("not a record of windows' layouts"),
+            said[0].2.contains("not a record of windows' layouts"),
             "{said:?}"
         );
         assert_eq!(
@@ -555,8 +575,9 @@ mod tests {
         let (read, mut keeper) = Keeper::open(directory.path());
         assert_eq!(read, Record::default());
         let said = keeper.take_said();
+        assert!(all_of(&said, &COMPOSITOR_LAYOUTS_NOT_READ), "{said:?}");
         assert!(
-            said[0].1.contains(&format!("{} bytes", MOST_BYTES + 1)),
+            said[0].2.contains(&format!("{} bytes", MOST_BYTES + 1)),
             "read no further than one past the bound: {said:?}"
         );
     }
@@ -570,8 +591,9 @@ mod tests {
         let (read, mut keeper) = opened_writing_at_once(directory.path());
         assert_eq!(read, Record::default());
         let said = keeper.take_said();
+        assert!(all_of(&said, &COMPOSITOR_LAYOUTS_NOT_READ), "{said:?}");
         assert_eq!(said.len(), 1, "{said:?}");
-        assert!(said[0].1.contains("could not be read from"), "{said:?}");
+        assert!(said[0].2.contains("could not be read from"), "{said:?}");
         // The first failure said; then the same failure again, once the
         // thread has written the first, said no more.
         keeper.write(record().write());
@@ -580,7 +602,8 @@ mod tests {
             .recv_timeout(Timeout::Answer.duration())
             .expect("the failure said");
         assert!(
-            matches!(&first, Told::Said(_, line) if line.contains("it could not be put in place of the last one")),
+            matches!(&first, Told::Said((_, message, line)) if *message == &COMPOSITOR_LAYOUTS_NOT_WRITTEN
+                && line.contains("it could not be put in place of the last one")),
             "{first:?}"
         );
         for _ in 0..3 {
@@ -607,9 +630,10 @@ mod tests {
             writer.join().expect("ended");
         }
         let said = keeper.take_said();
+        assert!(all_of(&said, &COMPOSITOR_LAYOUTS_NOT_WRITTEN), "{said:?}");
         assert_eq!(said.len(), 1, "{said:?}");
         assert!(
-            said[0].1.contains("a new file could not be made beside it"),
+            said[0].2.contains("a new file could not be made beside it"),
             "{said:?}"
         );
     }
@@ -625,8 +649,9 @@ mod tests {
         let (read, mut keeper) = Keeper::open(directory.path());
         assert_eq!(read, Record::default());
         let said = keeper.take_said();
+        assert!(all_of(&said, &COMPOSITOR_LAYOUTS_NOT_READ), "{said:?}");
         assert!(
-            said[0].1.contains("and could not be set aside:"),
+            said[0].2.contains("and could not be set aside:"),
             "{said:?}"
         );
         assert_eq!(
@@ -648,8 +673,9 @@ mod tests {
             Err(std::io::Error::from(std::io::ErrorKind::WouldBlock))
         });
         let said = keeper.take_said();
+        assert!(all_of(&said, &COMPOSITOR_LAYOUTS_NOT_WRITTEN), "{said:?}");
         assert_eq!(said.len(), 1, "{said:?}");
-        assert!(said[0].1.contains("no thread could be started"), "{said:?}");
+        assert!(said[0].2.contains("no thread could be started"), "{said:?}");
         drop(keeper);
     }
 

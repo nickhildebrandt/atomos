@@ -28,8 +28,10 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use adw::prelude::*;
-use atomos_desktop_kit::journal;
 use atomos_journal::Priority;
+use atomos_journal::message::weather::{
+    WEATHER_DATE_MENU_NOT_SERVED, WEATHER_DATE_MENU_NOT_UPDATED,
+};
 use atomos_shell_interface::interface::Interface;
 use atomos_shell_interface::serving::Served;
 use atomos_shell_model::provided::{Action, Item};
@@ -76,10 +78,13 @@ pub fn registered(
 ) -> Option<Rc<DateMenu>> {
     DateMenu::on(connection?, application, sources, places)
         .inspect_err(|error| {
-            journal::failed(
+            atomos_journal::say(
                 Priority::Error,
-                "the date menu's entry could not be served",
-                error,
+                &WEATHER_DATE_MENU_NOT_SERVED,
+                format_args!(
+                    "the date menu's entry could not be served: {}",
+                    atomos_error::said(error)
+                ),
             );
         })
         .ok()
@@ -203,10 +208,13 @@ impl DateMenu {
     /// so, and `GetItems` answers them all the same.
     fn serve(&self, items: Vec<Item>) {
         if let Err(error) = self.served.set(items) {
-            journal::failed(
+            atomos_journal::say(
                 Priority::Warning,
-                "the date menu's entry could not be said",
-                &error,
+                &WEATHER_DATE_MENU_NOT_UPDATED,
+                format_args!(
+                    "the date menu's entry could not be said: {}",
+                    atomos_error::said(&error)
+                ),
             );
         }
     }
