@@ -1575,7 +1575,7 @@ can test.
 | `atomos-catalogue` | The shape of the catalogue of findings and of runtime checks, the one severity, and the verdicts and categories a machine's status is said in (§6a, decisions 0154 and 0302): the leaf beneath atomos-output every diagnostic is said as an entry of |
 | `atomos-tui` | Everything an atomos tool asks a person: a secret, a confirmation, and the installer's screens (§6b) |
 | `atomos-https` | One HTTPS client over atomos-cryptography's TLS, with the machine's own trust store and no list of roots compiled in (Q-237): what `atomos-oci`, `atomos-dyndns`, `atomos-node`, `atomos-scan` and `atomos-forecasts` ask over |
-| `atomos-http` | HTTP/1.1's message heads (RFC 9112) read and written without any input or output: a request's line and fields, a response's status line and fields, every length bounded, a line feed alone and a field folded over lines refused, and a request's body framed (decision 0336) |
+| `atomos-http` | HTTP/1.1's messages (RFC 9112) read and written without any input or output: heads by one reader (decision 0336), contents framed by length, chunks or close, and a client's, a server's and an intermediary's state machines adopted from ureq-proto, every length bounded by the caller and every ambiguous framing refused (decision 0395) |
 | `atomos-pppoe` | PPPoE and PPP, the protocol both ends of a provider's line speak (decision 0145): the codec of every layer and RFC 1661's option negotiation automaton with its timers, pure, written once for both |
 | `atomos-network-pppoe` | The atomos Network Manager's PPPoE client (M21.9, decision 0145): discovery, LCP, the method the owner's policy admits (A-7), IPCP for IPv4 alone, the line watched, renewed and dialled again -- a pure automaton on `atomos-pppoe` |
 | `atomos-provider-simulator` | The provider a machine under test dials, simulated: a PPPoE access concentrator and the world beyond it, on `atomos-pppoe`, run on the host by `atomos test` and the acceptance tests (Q-157) -- test code, never shipped |
@@ -2449,11 +2449,13 @@ inherited from the workspace, each by the crate it is:
   `atomos-oci` and `atomos-scan` on the build machine, `atomos-dyndns` and
   `atomos-node` on the machine built -- so it carries nothing either side could not.
 - `atomos-http` depends on nothing of this project; of the libraries, on
-  `thiserror` alone. It reads and writes HTTP/1.1's heads and does no input
-  or output -- but for `receive`, which takes a head off any reader a byte
-  at a time -- so that the HTTPS client's proxy, the test daemon's checker,
-  page and provider and the harness's servers read a head alike, strictly,
-  as no two readers of one request may differ (decision 0336). Its tests
+  `thiserror` alone. It reads and writes HTTP/1.1's messages and does no
+  input or output -- but for `receive`, which takes a head off any reader a
+  byte at a time -- so that the HTTPS client's proxy, the test daemon's
+  checker, page and provider and the harness's servers read a head alike,
+  strictly, as no two readers of one request may differ (decision 0336);
+  its client's, server's and intermediary's state machines, adopted from
+  ureq-proto, frame every content by one table (decision 0395). Its tests
   hold it to `httparse`, the reader hyper and `ureq` read by, which no
   crate links.
 - `atomos-cryptography` depends on nothing of this project but
@@ -3769,8 +3771,9 @@ it.
     private rest, jsonpath's `iregexp` beside its query's private modules, device-simulator's `usb` beside its
     server at the root, cache's `arriving`, `collection`, `lease`, `roots` and
     `usage` beside its store at the root, reactor's `counts`, `sockets`
-    and `steering` beside its engine at the root and its private rest
-    -- and escl-simulator, https, revision, tui and version are one file each.
+    and `steering` beside its engine at the root and its private rest,
+    http's `client`, `server` and `forwarding` machines beside its messages
+    at the root -- and escl-simulator, https, revision, tui and version are one file each.
 12. **A struct's fields are all public — a record — or all private — a type
     with an invariant.**
 13. **Every item visible beyond its module** (C-RUSTDOC-2) (`pub`, `pub(crate)`,

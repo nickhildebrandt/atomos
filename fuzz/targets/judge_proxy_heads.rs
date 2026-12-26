@@ -5,7 +5,7 @@
 //! the TCP step reads it by the one reader of heads (decision 0336) and
 //! judges it before it takes the tunnel, and a request as it is rewritten
 //! for a forward proxy. A tunnel opens only where the status line is
-//! `HTTP/1.0` or `HTTP/1.1`, a space and a `2xx`; a request is forwarded
+//! `HTTP/1.1`, a space and a `2xx`; a request is forwarded
 //! only as a GET or HEAD of a path, its line in absolute form and the rest
 //! of it as it was; and neither the judgement nor the refusal ever says the
 //! proxy's credentials.
@@ -49,7 +49,7 @@ fn exercise(data: &[u8]) {
         };
         match proxy.opened(&answer.head) {
             Ok(()) => assert!(
-                head.starts_with(b"HTTP/1.1 2") || head.starts_with(b"HTTP/1.0 2"),
+                head.starts_with(b"HTTP/1.1 2"),
                 "a tunnel opened on {head:?}"
             ),
             Err(refused) => {

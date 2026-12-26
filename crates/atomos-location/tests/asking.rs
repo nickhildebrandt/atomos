@@ -5,7 +5,6 @@
 //! the query, a position read, "not found" taken as an answer, and every
 //! failure said with the host alone -- never with the key.
 
-use atomos_http::Version;
 use atomos_location::asking::{Asker, Error};
 use atomos_location::lookup::{Answer, LARGEST_ANSWER, Query, request};
 use atomos_testkit::http::{self, Asked, Exchange, Origin, Server, Settings};
@@ -64,12 +63,8 @@ fn a_position_is_asked_with_the_program_s_name_and_the_key_in_the_query() {
     assert!(!by_address);
     let heard = heard(&service);
     assert_eq!(
-        (
-            heard.request.method(),
-            heard.request.target(),
-            heard.request.version()
-        ),
-        ("POST", "/v1/geolocate?key=a-key_1", Version::Http11)
+        (heard.request.method(), heard.request.target()),
+        ("POST", "/v1/geolocate?key=a-key_1")
     );
     assert_eq!(
         heard.request.fields().text("User-Agent"),
@@ -90,12 +85,8 @@ fn not_found_is_an_answer_and_a_service_without_a_key_is_asked_without_one() {
     assert_eq!(answer, Answer::NotFound);
     let heard = heard(&service);
     assert_eq!(
-        (
-            heard.request.method(),
-            heard.request.target(),
-            heard.request.version()
-        ),
-        ("POST", "/v1/geolocate", Version::Http11)
+        (heard.request.method(), heard.request.target()),
+        ("POST", "/v1/geolocate")
     );
 }
 

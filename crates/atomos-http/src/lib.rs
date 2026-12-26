@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! HTTP/1.1's message heads (RFC 9112), read and written without any input
-//! or output: a request's line and fields, a response's status line and
-//! fields, every length bounded ([`Limits`]), and a request's framing of
-//! its body (RFC 9112 section 6.3). The one reader of a head in atomos
-//! (decision 0336): the HTTPS client's proxy, the test daemon's servers and
-//! checkers, and the harness's servers read and write by it.
+//! HTTP/1.1 (RFC 9112) read and written without any input or output: its
+//! heads -- a request's line and fields, a response's status line and
+//! fields -- every length bounded ([`Limits`]); its messages' framing and
+//! content -- a length, chunks with their extensions and trailers, a
+//! response read to the connection's close ([`Framing`], [`Decoder`],
+//! [`Encoder`]); the request's authority ([`Authority`]); and the two
+//! parties' state machines, the [`server`]'s and the [`client`]'s, with an
+//! intermediary's rules ([`forwarding`]), adopted from ureq-proto (its
+//! `ATTRIBUTION.md`). The one reader of HTTP/1.1 in atomos (decisions 0336
+//! and 0395): every client, server and proxy reads and writes by it.
 //!
 //! A head is read strictly, as RFC 9112 lets a recipient read it and as a
 //! server that must not be told one request for another reads it: a line
@@ -14,34 +18,48 @@
 //! return that no line feed follows must be; a field folded over lines
 //! (`obs-fold`, section 5.2) is refused, and so is white space after the
 //! start line or before a field's colon; a method and a field's name are
-//! tokens, a request target visible ASCII, a value text. Two parties that
-//! read a head differently are how one request is smuggled inside another
-//! (RFC 9112 section 11.2); the strict reading is the one every reader
-//! agrees with.
+//! tokens, a request target a URI's characters, a value text. HTTP/1.1 is the
+//! only version read and the only one written: a head of HTTP/1.0 is
+//! refused, and a server answers it `505` (the owner, D-20261226-1648). Two
+//! parties that read a message differently are how one request is smuggled
+//! inside another (RFC 9112 section 11.2); the strict reading is the one
+//! every reader agrees with.
 //!
 //! Every reader is total -- each input is read, refused, or waited for
 //! more of -- and a reading is judged only on lines that have ended, so
-//! that any beginning of a head that reads is waited for, never refused.
-//! A value built here is a head that reads: the constructors hold what
-//! they are given to the grammar the readers hold what they read to, and
-//! what is written reads back as itself within limits that hold its
+//! that any beginning of a message that reads is waited for, never
+//! refused. A value built here is one that reads: the constructors hold
+//! what they are given to the grammar the readers hold what they read to,
+//! and what is written reads back as itself within limits that hold its
 //! length. The limits are a reader's, not a value's: a field is written
-//! with a space after its colon, so a head read at the edge of a limit
-//! may be written a few bytes past it.
+//! with a space after its colon, so a head read at the edge of a limit may
+//! be written a few bytes past it.
 //!
-//! [`receive`] takes a head off any stream, a byte at a time, so that what
-//! follows it -- a body, a tunnel, the next request -- is left in the
-//! stream for whoever reads it.
+//! Nothing here reads a socket, keeps a clock or starts a thread: the
+//! machines take the bytes their driver read and say how many they used,
+//! and write into a buffer their driver sends. [`receive`] alone takes a
+//! head off any stream, a byte at a time, so that what follows it -- a
+//! body, a tunnel, the next request -- is left in the stream for whoever
+//! reads it.
 
 #![forbid(unsafe_code)]
 
+mod authority;
+pub mod client;
+mod content;
+pub mod forwarding;
+mod framing;
 mod grammar;
 mod request;
 mod response;
+pub mod server;
 
 use std::fmt;
 
-pub use request::{Body, Request, RequestLine, Unframed};
+pub use authority::{Authority, Hostless, Scheme, Target};
+pub use content::{Decoder, Encoder, Malformed, Piece, Unwritten};
+pub use framing::{Delimitation, Framing, Unframed};
+pub use request::{Request, RequestLine};
 pub use response::{Response, StatusLine};
 
 /// How long a head may be, and of how many fields: what a reader takes
@@ -74,49 +92,31 @@ impl Default for Limits {
     }
 }
 
-/// The version of HTTP a head names: 1.0 or 1.1, the two RFC 9112 reads.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum Version {
-    /// `HTTP/1.0`.
-    Http10,
-    /// `HTTP/1.1`.
-    Http11,
-}
-
-impl Version {
-    /// The word a head writes it with.
-    #[must_use]
-    pub fn word(self) -> &'static str {
-        match self {
-            Self::Http10 => "HTTP/1.0",
-            Self::Http11 => "HTTP/1.1",
-        }
-    }
-
-    /// The version `bytes` names: `HTTP/1.0` or `HTTP/1.1`; none where
-    /// they are no `HTTP-version` at all (RFC 9112 section 2.3).
-    ///
-    /// # Errors
-    ///
-    /// [`Error::Version`] for an `HTTP-version` of another number.
-    fn read(bytes: &[u8]) -> Result<Option<Self>, Error> {
-        match bytes {
-            b"HTTP/1.0" => Ok(Some(Self::Http10)),
-            b"HTTP/1.1" => Ok(Some(Self::Http11)),
-            [b'H', b'T', b'T', b'P', b'/', major, b'.', minor]
-                if major.is_ascii_digit() && minor.is_ascii_digit() =>
-            {
-                Err(Error::Version)
-            }
-            _ => Ok(None),
-        }
-    }
-}
-
-impl fmt::Display for Version {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(self.word())
-    }
+/// How much of a message a party takes before it refuses: its head's
+/// [`Limits`], and the bounds of its content, each the caller's value --
+/// there is no default but [`Limits::STANDARD`] for a head, since what a
+/// server of uploads and a client of small answers take differ by orders.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MessageLimits {
+    /// The head's, and the trailers' number of fields.
+    pub head: Limits,
+    /// The most bytes of content: a `Content-Length` above it is refused
+    /// before a byte of the content is read, chunks that add up past it as
+    /// the chunk that would pass it is announced, a content to the close
+    /// as the bytes that pass it come.
+    pub length: u64,
+    /// The most bytes chunk extensions may hold over a whole content, each
+    /// chunk's counted from its size's last digit to its line's end, the
+    /// white space before its first `;` included: a peer that
+    /// sends chunks of one byte, each with a long extension, would
+    /// otherwise make a small content cost a large reading (hyper's bound).
+    pub extension: usize,
+    /// The most bytes the trailer section may hold, the empty line that
+    /// ends it included.
+    pub trailers: usize,
+    /// The most interim responses (`1xx`) a client reads before the final
+    /// one.
+    pub interim: usize,
 }
 
 /// Why what was read is no head, named by the line it fails at, the first
@@ -179,13 +179,14 @@ pub enum Error {
     /// A method that is no token.
     #[error("the method is no token (RFC 9110 section 9.1)")]
     Method,
-    /// A request target that is not visible ASCII.
+    /// A request target that holds a character no request target holds.
     #[error(
-        "the request target is empty or holds a byte that is not visible ASCII (RFC 9112 section 3.2)"
+        "the request target is empty or holds a character no request target holds (RFC 9112 section 3.2, RFC 3986 section 2)"
     )]
     Target,
-    /// A version of HTTP other than 1.0 and 1.1.
-    #[error("the version is neither HTTP/1.0 nor HTTP/1.1")]
+    /// A version of HTTP other than 1.1: HTTP/1.0 among them, which atomos
+    /// neither reads nor writes (the owner, D-20261226-1648).
+    #[error("the version is not HTTP/1.1, the one version atomos speaks over HTTP/1's syntax")]
     Version,
     /// A status that is not three digits from 100 to 599.
     #[error("the status is not three digits from 100 to 599 (RFC 9110 section 15)")]
@@ -217,14 +218,17 @@ pub enum Error {
     },
 }
 
-/// Why a part of a head cannot be built as it was given: it would not read.
+/// Why a part of a message cannot be built as it was given: it would not
+/// read, or would say what its machine says itself.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum Invalid {
     /// A method that is no token.
     #[error("a method is a token (RFC 9110 section 9.1)")]
     Method,
-    /// A request target that is not visible ASCII.
-    #[error("a request target is visible ASCII, one character or more (RFC 9112 section 3.2)")]
+    /// A request target that holds a character no request target holds.
+    #[error(
+        "a request target is one character or more of those a URI holds, no fragment's (RFC 9112 section 3.2)"
+    )]
     Target,
     /// A status that is not from 100 to 599.
     #[error("a status is from 100 to 599 (RFC 9110 section 15)")]
@@ -240,14 +244,54 @@ pub enum Invalid {
         "a field's value holds no control character and no white space before or after it (RFC 9110 section 5.5)"
     )]
     FieldValue,
+    /// A field that frames the message or rules its connection --
+    /// `Content-Length`, `Transfer-Encoding`, `Connection`, `Upgrade`,
+    /// `Expect`, `TE`, `Trailer`, `Keep-Alive`, `Proxy-Connection` --
+    /// given by a caller: the machine that sends the message writes them
+    /// from what it is told, so that what is said and what is sent cannot
+    /// differ.
+    #[error(
+        "the field {name} frames the message or rules its connection, and the machine that sends it writes it"
+    )]
+    Framing {
+        /// The field, as RFC 9110 spells it.
+        name: &'static str,
+    },
+    /// A field that says whom a forwarded request asks or which proxies
+    /// it came through -- `Host`, `Via` -- given by a caller: the
+    /// forwarding machine writes them from what the server read and the
+    /// proxy's pseudonym, so that the next hop is told no other host and
+    /// no other path than the proxy judged.
+    #[error(
+        "the field {name} says whom a forwarded request asks or which proxies it came through, and the forwarding machine writes it"
+    )]
+    Forwarding {
+        /// The field, as RFC 9110 spells it.
+        name: &'static str,
+    },
+    /// A proxy's pseudonym in `Via` that is no token.
+    #[error("a proxy's pseudonym in Via is a token (RFC 9110 section 7.6.3)")]
+    Pseudonym,
 }
 
 /// A field of a head: its name, a token, and its value, without the white
-/// space around it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// space around it -- held in one allocation, the name's bytes before the
+/// value's.
+#[derive(Clone, PartialEq, Eq)]
 pub struct Field {
-    name: String,
-    value: Vec<u8>,
+    bytes: Box<[u8]>,
+    /// The name's length: where the value begins.
+    name: usize,
+}
+
+impl fmt::Debug for Field {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("Field")
+            .field("name", &self.name())
+            .field("value", &String::from_utf8_lossy(self.value()))
+            .finish()
+    }
 }
 
 impl Field {
@@ -266,41 +310,49 @@ impl Field {
         if !grammar::value(value) {
             return Err(Invalid::FieldValue);
         }
-        Ok(Self::trusted(name.to_owned(), value.to_vec()))
+        Ok(Self::trusted(name.as_bytes(), value))
     }
 
     /// The field `name: value`, both held to the grammar already.
-    fn trusted(name: String, value: Vec<u8>) -> Self {
-        Self { name, value }
+    fn trusted(name: &[u8], value: &[u8]) -> Self {
+        let mut bytes = Vec::with_capacity(name.len() + value.len());
+        bytes.extend_from_slice(name);
+        bytes.extend_from_slice(value);
+        Self {
+            bytes: bytes.into_boxed_slice(),
+            name: name.len(),
+        }
     }
 
     /// Its name, as it was written.
     #[must_use]
     pub fn name(&self) -> &str {
-        &self.name
+        // A token is ASCII, and so UTF-8.
+        std::str::from_utf8(&self.bytes[..self.name]).unwrap_or_default()
     }
 
     /// Its value.
     #[must_use]
     pub fn value(&self) -> &[u8] {
-        &self.value
+        &self.bytes[self.name..]
     }
 
     /// Its value as text, where it is UTF-8.
     #[must_use]
     pub fn text(&self) -> Option<&str> {
-        std::str::from_utf8(&self.value).ok()
+        std::str::from_utf8(self.value()).ok()
     }
 
     /// Whether it is named `name`: a field's name is matched without
     /// regard to case (RFC 9110 section 5.1).
     #[must_use]
     pub fn named(&self, name: &str) -> bool {
-        self.name.eq_ignore_ascii_case(name)
+        self.bytes[..self.name].eq_ignore_ascii_case(name.as_bytes())
     }
 }
 
-/// The fields of a head, in the order they were written.
+/// The fields of a head, or of a trailer section, in the order they were
+/// written.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Fields(Vec<Field>);
 
@@ -313,6 +365,17 @@ impl Fields {
     /// `field` after the others.
     fn push(&mut self, field: Field) {
         self.0.push(field);
+    }
+
+    /// The same, with the field `name: value` after its others: how a
+    /// trailer section is built.
+    ///
+    /// # Errors
+    ///
+    /// [`Invalid`]: the field would not read ([`Field::new`]).
+    pub fn with(mut self, name: &str, value: impl AsRef<[u8]>) -> Result<Self, Invalid> {
+        self.push(Field::new(name, value)?);
+        Ok(self)
     }
 
     /// Each field, in order.
@@ -357,13 +420,34 @@ impl Fields {
             .map(Field::value)
     }
 
+    /// How many fields are named `name`, in any case.
+    #[must_use]
+    pub fn count(&self, name: &str) -> usize {
+        self.0.iter().filter(|field| field.named(name)).count()
+    }
+
+    /// Whether a field named `name` lists `element` (RFC 9110 section
+    /// 5.6.1): its values cut at their commas, each element without the
+    /// white space around it, matched without regard to case.
+    #[must_use]
+    pub fn lists(&self, name: &str, element: &str) -> bool {
+        self.elements(name)
+            .any(|listed| listed.eq_ignore_ascii_case(element.as_bytes()))
+    }
+
+    /// The elements of every field named `name` (RFC 9110 section 5.6.1),
+    /// the empty ones passed over.
+    fn elements<'fields>(&'fields self, name: &'fields str) -> impl Iterator<Item = &'fields [u8]> {
+        self.all(name)
+            .flat_map(|value| value.split(|&byte| byte == b','))
+            .map(<[u8]>::trim_ascii)
+            .filter(|element| !element.is_empty())
+    }
+
     /// The fields written, each `name: value` and its line's end.
     fn write(&self, out: &mut Vec<u8>) {
         for field in &self.0 {
-            out.extend_from_slice(field.name.as_bytes());
-            out.extend_from_slice(b": ");
-            out.extend_from_slice(&field.value);
-            out.extend_from_slice(b"\r\n");
+            write_field(out, &field.bytes[..field.name], field.value());
         }
     }
 }
@@ -375,6 +459,15 @@ impl<'fields> IntoIterator for &'fields Fields {
     fn into_iter(self) -> Self::IntoIter {
         self.iter()
     }
+}
+
+/// The field line `name: value` and its end, written after `out`.
+fn write_field(out: &mut Vec<u8>, name: &[u8], value: &[u8]) {
+    out.reserve(name.len() + value.len() + 4);
+    out.extend_from_slice(name);
+    out.extend_from_slice(b": ");
+    out.extend_from_slice(value);
+    out.extend_from_slice(b"\r\n");
 }
 
 /// A head read whole, and how many bytes of the input it took, the empty
@@ -446,7 +539,7 @@ pub fn receive<H: Head>(
             Err(error) => return Err(Unreceived::Unread(error)),
         }
         let ended = byte[0] == b'\n';
-        if (ended || head.len() - line > limits.line + 1 || head.len() >= limits.head)
+        if (ended || head.len() - line > limits.line.saturating_add(1) || head.len() >= limits.head)
             && let Some(whole) = H::read(&head, limits).map_err(Unreceived::Malformed)?
         {
             return Ok(Some(whole.head));
@@ -461,21 +554,10 @@ pub fn receive<H: Head>(
 mod tests {
     use std::io::Read;
 
-    use super::{
-        Error, Field, Fields, Invalid, Limits, Request, Response, Unreceived, Version, receive,
-    };
+    use super::{Error, Field, Fields, Invalid, Limits, Request, Response, Unreceived, receive};
 
     #[test]
-    fn a_version_is_read_as_one_of_two_and_named_by_its_word() {
-        // Partition: the two versions, another number, no version at all.
-        assert_eq!(Version::read(b"HTTP/1.0"), Ok(Some(Version::Http10)));
-        assert_eq!(Version::read(b"HTTP/1.1"), Ok(Some(Version::Http11)));
-        assert_eq!(Version::read(b"HTTP/2.0"), Err(Error::Version));
-        assert_eq!(Version::read(b"HTTP/0.9"), Err(Error::Version));
-        assert_eq!(Version::read(b"HTTP/1.10"), Ok(None));
-        assert_eq!(Version::read(b"http/1.1"), Ok(None));
-        assert_eq!(Version::Http11.to_string(), "HTTP/1.1");
-        assert_eq!(Version::Http10.word(), "HTTP/1.0");
+    fn the_standard_limits_are_the_default() {
         assert_eq!(Limits::default(), Limits::STANDARD);
     }
 
@@ -492,6 +574,15 @@ mod tests {
         assert!(field.named("content-TYPE"));
         let opaque = Field::new("X", b"\xff").expect("obs-text is a value");
         assert_eq!(opaque.text(), None);
+        // Shown as its name and value, not its one allocation's bytes.
+        assert_eq!(
+            format!("{field:?}"),
+            r#"Field { name: "Content-Type", value: "text/plain" }"#
+        );
+        assert_eq!(
+            format!("{opaque:?}"),
+            "Field { name: \"X\", value: \"\u{fffd}\" }"
+        );
 
         let mut fields = Fields::default();
         assert!(fields.is_empty());
@@ -499,6 +590,7 @@ mod tests {
         fields.push(Field::new("content-type", "second").expect("a field"));
         fields.push(Field::new("X", b"\xff").expect("a field"));
         assert_eq!(fields.len(), 3);
+        assert_eq!(fields.count("Content-type"), 2);
         assert_eq!(fields.get("CONTENT-TYPE"), Some(&b"text/plain"[..]));
         assert_eq!(fields.text("x"), None);
         assert_eq!(fields.text("absent"), None);
@@ -507,6 +599,26 @@ mod tests {
             [&b"text/plain"[..], b"second"]
         );
         assert_eq!((&fields).into_iter().count(), 3);
+        assert!(Fields::default().with("Bad Name", "x").is_err());
+    }
+
+    #[test]
+    fn a_listed_element_is_found_in_any_field_of_the_name_in_any_case() {
+        // Partition of RFC 9110 section 5.6.1's lists: one element, several
+        // in one field, several fields, empty elements, a near miss.
+        let fields = Fields::default()
+            .with("Connection", "keep-alive, , Upgrade")
+            .and_then(|fields| fields.with("connection", "Close"))
+            .expect("fields");
+        assert!(fields.lists("Connection", "upgrade"));
+        assert!(fields.lists("CONNECTION", "close"));
+        assert!(fields.lists("Connection", "keep-alive"));
+        assert!(!fields.lists("Connection", "clos"));
+        assert!(!fields.lists("Upgrade", "upgrade"));
+        assert_eq!(
+            fields.elements("connection").collect::<Vec<_>>(),
+            [&b"keep-alive"[..], b"Upgrade", b"Close"]
+        );
     }
 
     #[test]
@@ -524,6 +636,13 @@ mod tests {
             (
                 Error::Crowded { most: 1 }.to_string(),
                 "the head holds more than 1 fields",
+            ),
+            (
+                Invalid::Framing {
+                    name: "Content-Length",
+                }
+                .to_string(),
+                "the field Content-Length frames the message or rules its connection, and the machine that sends it writes it",
             ),
         ];
         for (said, expected) in said {
