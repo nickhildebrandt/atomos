@@ -7662,7 +7662,13 @@ requirements' ISO/IEC/IEEE 29148's and EARS's, the quality model ISO/IEC
     classify it -- never retried until it passes -- and a job whose every
     failure is a test in quarantine failing sometimes comes out
     quarantined, counted apart from a skip, the run exiting 2
-    (`cargo xtask rerun` runs a test a run's logs name again).
+    (`cargo xtask rerun` runs a test a run's logs name again). A test
+    broken or flaky so is run five times more on the base's own build
+    (`verdict::base`): where the base fails it of the same cause, and that
+    accounts for the change's failure -- every run there, or some there
+    while it passed in some here and the change reaches nothing of its
+    crate -- it is foreign, the base's red, said with its evidence and its
+    two captures and counted in the run's summary; its job stays failed.
 16. **A review holds the requirements and the tests of a block to a
     checklist**: every requirement necessary, unambiguous, singular and
     verifiable, in an EARS pattern, with its source, status and level;
