@@ -38,6 +38,8 @@ use crate::test_code::CRATES;
 use crate::unsafety::{attribute, links, unread};
 use crate::{Finding, Rule, Tree};
 
+pub(crate) use self::gates::is_oracle_reason;
+
 /// §5d rule 21: a test is named as the sentence it proves, in three words
 /// at the least.
 pub(crate) const NAMES: Rule = names::RULE;

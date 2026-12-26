@@ -1,5 +1,6 @@
 # The Debian packages the oracle tests ask (CONTRIBUTING 7, decision 0077):
-# pinned with what they need in packages.lock by `cargo xtask oracles pin`,
+# pinned with what they need in packages.lock by `cargo xtask oracles pin`
+# (the lint stage's C-ORACLES-1 finds a name the lock does not pin),
 # laid out by `cargo xtask oracles lay`, and laid over the machine's own
 # /usr and /etc in a namespace of each test's own. Nothing of it is
 # installed on the machine the tests run on.

@@ -6,7 +6,8 @@
 //! rules can read a finding of its own -- a test of a crate's `tests/`, a
 //! crate's manifest and the workspace's, the lists the rules read (the
 //! gtk-rs macros, the hand-written errors, the string errors, the tests'
-//! helpers, the ignore reasons, the oracle groups, the core paths, the
+//! helpers, the ignore reasons, the oracle groups, the oracles' list of
+//! packages and its lock list (C-ORACLES-1), the core paths, the
 //! macros, the exceptions and names of §5d rules 10 to 19 and §10, the
 //! digests a build computes itself, the crates' direction, the data's
 //! places and the text formats' readers), the configuration's rulebook as
@@ -64,6 +65,8 @@ const PATHS: [&str; 42] = [
     "ci/test-helpers.tsv",
     "ci/ignore-reasons.tsv",
     "ci/oracles.tsv",
+    "ci/oracles/packages",
+    "ci/oracles/packages.lock",
     "ci/core-paths.tsv",
     "docs/test-kinds.md",
     "ci/macros.tsv",

@@ -148,6 +148,10 @@ fn file<'p>(doing: &'static str, path: &'p Path) -> impl FnOnce(std::io::Error) 
 /// The packages `list` names: a name a line, without the white space around
 /// it; an empty line and one that starts with `#` name none.
 ///
+/// atomos-conformance's C-ORACLES-1 reads the list a second time, as this
+/// reads it (`oracles/pins.rs`): a change of the form is made in both,
+/// until the one reader roadmap M0.444 holds open.
+///
 /// # Errors
 ///
 /// [`Error::Name`] for a line that is not a package's name, as Debian's
