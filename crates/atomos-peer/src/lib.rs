@@ -218,6 +218,15 @@ pub enum Rule<'a> {
     AnyUser,
     /// The user of this ID: root, or an account of the image's.
     User(u32),
+    /// A process of the group of this ID: the effective group the kernel
+    /// named at `connect(2)` (`SO_PEERCRED`), never a supplementary one nor
+    /// one the caller says -- for a service whose one peer is an account of
+    /// the image's whose group holds it alone (CONTRIBUTING §12b), the USB
+    /// admission service's relay (decision 0310). Never root's user, which
+    /// takes any group it likes; nobody where the kernel named no group, as
+    /// for a pidfd a bus hands over ([`admitted_pidfd`]) or a process's
+    /// number ([`judged_process`]).
+    Group(u32),
     /// A process of this unit of its person's own service manager, the
     /// person logged in.
     PersonUnit(UserUnit<'a>),
@@ -241,10 +250,13 @@ pub enum Rule<'a> {
 
 impl Rule<'_> {
     /// Whether the rule asks about the caller's process, not only its
-    /// user.
+    /// user or its group.
     #[must_use]
     pub fn reads_the_process(&self) -> bool {
-        !matches!(self, Self::AnyUser | Self::User(_) | Self::ActiveLocalUser)
+        !matches!(
+            self,
+            Self::AnyUser | Self::User(_) | Self::Group(_) | Self::ActiveLocalUser
+        )
     }
 }
 
@@ -368,6 +380,8 @@ pub fn group_of(uid: u32, unit: &UserUnit<'_>) -> String {
 pub struct User {
     /// The user's ID.
     uid: u32,
+    /// The group its process ran in when it connected.
+    gid: u32,
 }
 
 impl User {
@@ -381,6 +395,7 @@ impl User {
         let credentials = atomos_syscall::net::sockopt::socket_peercred(stream).map_err(untold)?;
         Ok(Self {
             uid: credentials.uid.as_raw(),
+            gid: credentials.gid.as_raw(),
         })
     }
 
@@ -388,6 +403,17 @@ impl User {
     #[must_use]
     pub fn uid(self) -> u32 {
         self.uid
+    }
+
+    /// The group its process ran in when it connected, by its ID: the
+    /// effective group the kernel names (`SO_PEERCRED`), never one of its
+    /// supplementary groups. What a [`Rule::Group`] judges, where one
+    /// group's processes alone may ask a service, whichever user they run
+    /// as -- the USB admission service, which runs in its relay's group and
+    /// takes a peer of that group for the relay (decision 0310).
+    #[must_use]
+    pub fn gid(self) -> u32 {
+        self.gid
     }
 }
 
@@ -490,7 +516,13 @@ impl Caller {
     /// cannot be read or does not read; [`Refusal::Unadmitted`] for a
     /// caller no rule admits.
     pub fn admitted(&self, roots: &Roots, rules: &[Rule<'_>]) -> Result<Admitted, Refusal> {
-        let (rule, pid) = admitted(self.user.uid, || self.pidfd(), roots, rules)?;
+        let (rule, pid) = admitted(
+            self.user.uid,
+            Some(self.user.gid),
+            || self.pidfd(),
+            roots,
+            rules,
+        )?;
         Ok(Admitted {
             user: self.user,
             pid,
@@ -611,7 +643,8 @@ impl Admitted {
 /// socket -- one a bus hands over as a message's sender's
 /// (`GetConnectionCredentials`' `ProcessFD`), with the user the bus names
 /// (`UnixUserID`), the bus's word for who sent it. The verdict is the
-/// index of the first rule that admits the process.
+/// index of the first rule that admits the process; a [`Rule::Group`]
+/// admits none here, as the kernel named no group at a connection.
 ///
 /// # Errors
 ///
@@ -623,12 +656,13 @@ pub fn admitted_pidfd(
     roots: &Roots,
     rules: &[Rule<'_>],
 ) -> Result<usize, Refusal> {
-    admitted(uid, || Ok(pidfd.as_fd()), roots, rules).map(|(index, _)| index)
+    admitted(uid, None, || Ok(pidfd.as_fd()), roots, rules).map(|(index, _)| index)
 }
 
 /// Whether process `pid`, running as user `uid`, may ask by `rules`, as
 /// the files under `roots` say: the verdict [`Caller::admitted`] reaches,
-/// for a process number a test names. A service judges a caller by its
+/// for a process number a test names, of no group the kernel named
+/// ([`Rule::Group`] admits it not). A service judges a caller by its
 /// pidfd, never by a number another process may have taken.
 ///
 /// # Errors
@@ -640,20 +674,22 @@ pub fn judged_process(
     roots: &Roots,
     rules: &[Rule<'_>],
 ) -> Result<usize, Refusal> {
-    admission::judge(uid, || Ok(pid), roots, rules).map(|(index, _)| index)
+    admission::judge(uid, None, || Ok(pid), roots, rules).map(|(index, _)| index)
 }
 
-/// What `rules` say of a caller of user `uid` whose pidfd `pidfd` gives,
-/// asked only once a rule reads the process: the index of the rule that
-/// admits it and the process's number where it was read -- the process
-/// still there where the rule read it.
+/// What `rules` say of a caller of user `uid`, in the group `gid` where
+/// the kernel named one, whose pidfd `pidfd` gives, asked only once a rule
+/// reads the process: the index of the rule that admits it and the
+/// process's number where it was read -- the process still there where the
+/// rule read it.
 fn admitted<'f>(
     uid: u32,
+    gid: Option<u32>,
     pidfd: impl Fn() -> Result<BorrowedFd<'f>, Refusal>,
     roots: &Roots,
     rules: &[Rule<'_>],
 ) -> Result<(usize, Option<u32>), Refusal> {
-    let (index, pid) = admission::judge(uid, || number(&pidfd()?), roots, rules)?;
+    let (index, pid) = admission::judge(uid, gid, || number(&pidfd()?), roots, rules)?;
     if rules.get(index).is_some_and(Rule::reads_the_process) && ended(&pidfd()?)? {
         return Err(Refusal::Gone);
     }
@@ -1301,7 +1337,10 @@ mod tests {
             (Errno::NODATA, false),
         ] {
             let caller = Caller {
-                user: User { uid: 1000 },
+                user: User {
+                    uid: 1000,
+                    gid: 1000,
+                },
                 process: Err(errno),
             };
             assert_eq!(caller.user().uid(), 1000);
