@@ -15,7 +15,7 @@
 //!     tee. ! queue ! atomoscameradmadrm ! converter ! gtk4paintablesink      the viewfinder
 //!     tee. ! queue ! vapostproc ! vah264lpenc ! h264parse ! mp4mux               a video on the graphics processor
 //!     tee. ! queue ! [vapostproc] ! videoconvert ! videoflip ! vp9enc ! webmmux   or on the processor
-//!     microphone ! audioconvert ! avenc_aac or opusenc ! the muxer               its sound, where it records any
+//!     microphone ! queue ! audioconvert ! avenc_aac or opusenc ! the muxer       its sound, from the first frame, where it records any
 //!     tee. ! valve ! queue ! videorate ! [vapostproc] ! videoconvert ! videoscale ! GRAY8 ! fakesink   QR codes
 //! ```
 //!
@@ -73,7 +73,10 @@
 //!   frames go to the encoder by VA-API's post-processor, which uploads
 //!   them where they lie in system memory and turns them there; on the
 //!   processor they are brought to system memory and turned by
-//!   `videoflip` ([`captured`]). A `WebM`
+//!   `videoflip` ([`captured`]). Its time and its sound begin with the
+//!   first frame the encoder takes ([`Pipeline::recorded`], `Beginning`):
+//!   the frames the branch dropped while the encoder started are no part
+//!   of it. A `WebM`
 //!   muxer offsets its streams to begin at zero and carries the file's
 //!   name as its title (upstream's videos were titled "Audio", #150). It
 //!   ends by an end of stream through the branch, which the muxer finishes
@@ -421,9 +424,12 @@ struct Recording {
     path: PathBuf,
     /// The media type its file is written as.
     media_type: &'static str,
-    /// The frames that entered the branch: none before the first, which
-    /// begins it whatever it carries.
+    /// The frames its encoder took: none before the first, which begins
+    /// it whatever it carries.
     span: Arc<Mutex<Option<Span>>>,
+    /// Whether it was stopped before its encoder took a frame: set with
+    /// `span` held, and its encoder takes none after it.
+    closed: Arc<AtomicBool>,
     /// Whether its end of stream is on its way.
     ending: bool,
     /// Whether a buffer reached its file: a failure before it is
@@ -431,8 +437,8 @@ struct Recording {
     written: Arc<AtomicBool>,
 }
 
-/// The frames a recording took, begun by the first that entered its
-/// branch: a frame is recorded whether or not it carries a presentation
+/// The frames a recording took, begun by the first its encoder took: a
+/// frame is recorded whether or not it carries a presentation
 /// time, and its video is finished at its stop, while only the frames
 /// that carry one say how long it runs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -952,31 +958,31 @@ impl Pipeline {
             .static_pad("sink")
             .and_then(|pad| pad.current_caps())
             .ok_or(Error::NoFrame)?;
+        // The video's time is its frames': a camera that sends none
+        // records nothing, and its time stands at nought for the person
+        // to see, where the pipeline's clock would count on (2026-12-23:
+        // a stalled source, and a video "stopped before its first frame"
+        // after two seconds of a counter that ran). They are counted as
+        // the encoder takes them (`branch`), behind the queue that
+        // drops what the branch cannot keep up with: a frame dropped
+        // there is no frame of the file (2026-12-25: a video of two
+        // seconds by its time held 0.87 s, its first frames dropped
+        // while the encoder started). The probes are in place before the
+        // tee feeds the branch, so that no frame passes uncounted.
+        let span = Arc::new(Mutex::new(None));
+        let closed = Arc::new(AtomicBool::new(false));
         let (bin, ghost, written) = branch(
             path,
             microphone.as_ref(),
             video,
             captured(&caps, self.orientation, video.encoder.library.unit())?,
+            Arc::clone(&span),
+            Arc::clone(&closed),
         )?;
         let pad = self
             .tee
             .request_pad_simple("src_%u")
             .ok_or(Error::Malformed("camera's tee"))?;
-        // The video's time is its frames': a camera that sends none
-        // records nothing, and its time stands at nought for the person
-        // to see, where the pipeline's clock would count on (2026-12-23:
-        // a stalled source, and a video "stopped before its first frame"
-        // after two seconds of a counter that ran). The probe is in place
-        // before the tee feeds the branch, so that no frame enters
-        // uncounted.
-        let span = Arc::new(Mutex::new(None));
-        let taken = Arc::clone(&span);
-        ghost.add_probe(gstreamer::PadProbeType::BUFFER, move |_, info| {
-            let at = info.buffer().and_then(|frame| frame.pts());
-            let mut span = taken.lock().unwrap_or_else(PoisonError::into_inner);
-            *span = Some(Span::with(*span, at));
-            gstreamer::PadProbeReturn::Ok
-        });
         // The branch plays before the tee feeds it (an unlinked pad of the
         // tee is passed over); a branch that does not start or link is
         // taken away again, and nothing is recorded. The microphone is
@@ -1008,6 +1014,7 @@ impl Pipeline {
             path: path.to_owned(),
             media_type: video.container().media_type(),
             span,
+            closed,
             ending: false,
             written,
         }));
@@ -1015,8 +1022,8 @@ impl Pipeline {
     }
 
     /// How long the frames of the video being recorded run, from its
-    /// first frame to its last: none where no video is recorded, or no
-    /// frame has come yet.
+    /// first frame to its last, as its encoder took them: none where no
+    /// video is recorded, or no frame has come yet.
     #[must_use]
     pub fn recorded(&self) -> Option<gstreamer::ClockTime> {
         let recording = self.recording.borrow();
@@ -1049,13 +1056,23 @@ impl Pipeline {
             // pass back to the camera. The end of stream then enters the
             // branch after its last frame.
             self.detach(recording);
-            // A branch no frame has entered holds nothing, and its end
-            // would finish no file.
-            let begun = recording
-                .span
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .is_some();
+            // A video whose encoder took no frame is none: it is closed,
+            // so that none is taken after its time stood at nought for
+            // the person to see, and its end would finish a file without
+            // a picture -- the frames still on their way to its encoder,
+            // or held there until the sound began (`taken`), with them
+            // (2026-12-25: a microphone silent for its first seconds).
+            let begun = {
+                let span = recording
+                    .span
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner);
+                let begun = span.is_some();
+                if !begun {
+                    recording.closed.store(true, Ordering::SeqCst);
+                }
+                begun
+            };
             if begun {
                 recording.entry.send_event(gstreamer::event::Eos::new());
                 if let Some(microphone) = &recording.microphone {
@@ -1268,13 +1285,16 @@ pub(crate) fn played(
 
 /// The branch that records a video to `path` with the sound of
 /// `microphone`, where there is one, in `video`'s profile, its frames
-/// brought to the encoder by `captured` ([`captured`]), and the pad the
-/// tee feeds it on: built, not yet in the pipeline.
+/// brought to the encoder by `captured` ([`captured`]), each frame the
+/// encoder takes added to `span` until the recording is `closed`, and the
+/// pad the tee feeds it on: built, not yet in the pipeline.
 fn branch(
     path: &Path,
     microphone: Option<&gstreamer::Element>,
     video: &Video,
     captured: Vec<gstreamer::Element>,
+    span: Arc<Mutex<Option<Span>>>,
+    closed: Arc<AtomicBool>,
 ) -> Result<(gstreamer::Bin, gstreamer::GhostPad, Arc<AtomicBool>), Error> {
     let bin = gstreamer::Bin::with_name("recording");
     // A branch that cannot keep up -- an encoder too slow, a microphone
@@ -1319,6 +1339,9 @@ fn branch(
     let holding = gstreamer::ElementFactory::make("capsfilter")
         .property("caps", held(video.encoder.library.unit()))
         .build()?;
+    let beginning = Arc::default();
+    let picture = Arc::clone(&span);
+    taken(&encoder, span, closed, &beginning)?;
     let mut frames = vec![queue.clone()];
     frames.extend(captured);
     frames.extend([holding, encoder]);
@@ -1327,12 +1350,11 @@ fn branch(
     bin.add_many(&frames)?;
     gstreamer::Element::link_many(&frames)?;
     if let Some(microphone) = microphone {
-        let sound = gstreamer::ElementFactory::make("audioconvert").build()?;
-        let resample = gstreamer::ElementFactory::make("audioresample").build()?;
-        let voiced = configured(video.sound.encoder(), &[])?;
-        let sounded = gstreamer::ElementFactory::make("queue").build()?;
-        bin.add_many([microphone, &sound, &resample, &voiced, &sounded])?;
-        gstreamer::Element::link_many([microphone, &sound, &resample, &voiced, &sounded, &muxer])?;
+        let held = sound_branch(&bin, microphone, video, &muxer, picture, &beginning)?;
+        beginning
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .blocked = Some(held);
     }
     let entry = queue
         .static_pad("sink")
@@ -1368,6 +1390,230 @@ fn branch(
             gstreamer::PadProbeReturn::Ok
         });
     Ok((bin, ghost, written))
+}
+
+/// How a recording's sound and picture begin together: the sound is held
+/// until the picture begins, and the picture begins no earlier than the
+/// sound's first sample. A frame reaches the branch a while after it was
+/// taken, so that the first can be older than the microphone's first
+/// sample, and `WebM`'s muxer counts its time from the first buffer it is
+/// handed, the sound's: a picture begun before its sound lost its first
+/// frames from the file (2026-12-25, a fifth of a second). A microphone
+/// that sends nothing for [`STALL_FLOOR`] of the picture's time is taken
+/// for one that sends nothing at all: the picture begins without it, as a
+/// branch never waits for its sound.
+#[derive(Debug, Default)]
+struct Beginning {
+    /// The time of the microphone's first sample, once it sent one.
+    sound: Option<gstreamer::ClockTime>,
+    /// The time of the first frame the encoder was handed, taken or not.
+    offered: Option<gstreamer::ClockTime>,
+    /// The pad the sound is blocked at until the picture begins, and its
+    /// block: none for a video without sound, or once the picture began.
+    blocked: Option<(gstreamer::Pad, gstreamer::PadProbeId)>,
+}
+
+/// Counts the video's frames in `span` as `encoder` takes them
+/// ([`Pipeline::recorded`]): the queue before it drops frames. Where the
+/// video records sound, the frames that end before its first sample are
+/// dropped uncounted, and the first counted lets the sound go on
+/// ([`Beginning`]), as does the end of a picture that took none. A
+/// recording `closed` before its first frame takes none.
+fn taken(
+    encoder: &gstreamer::Element,
+    span: Arc<Mutex<Option<Span>>>,
+    closed: Arc<AtomicBool>,
+    beginning: &Arc<Mutex<Beginning>>,
+) -> Result<(), Error> {
+    let taking = encoder
+        .static_pad("sink")
+        .ok_or(Error::Malformed("recording's encoder"))?;
+    let begins = Arc::clone(beginning);
+    taking.add_probe(gstreamer::PadProbeType::BUFFER, move |_, info| {
+        let frame = info.buffer();
+        let at = frame.and_then(|frame| frame.pts());
+        let ends = at.map(|at| {
+            at + frame
+                .and_then(|frame| frame.duration())
+                .unwrap_or(gstreamer::ClockTime::ZERO)
+        });
+        let mut beginning = begins.lock().unwrap_or_else(PoisonError::into_inner);
+        let (blocked, sound) = (beginning.blocked.is_some(), beginning.sound);
+        if withheld(blocked, &mut beginning.offered, sound, at, ends)
+            || !counted(&span, &closed, at)
+        {
+            return gstreamer::PadProbeReturn::Drop;
+        }
+        let blocked = beginning.blocked.take();
+        drop(beginning);
+        sound_begun(blocked);
+        gstreamer::PadProbeReturn::Ok
+    });
+    let ends = Arc::clone(beginning);
+    taking.add_probe(gstreamer::PadProbeType::EVENT_DOWNSTREAM, move |_, info| {
+        if let Some(gstreamer::PadProbeData::Event(event)) = &info.data
+            && event.type_() == gstreamer::EventType::Eos
+        {
+            let blocked = ends
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .blocked
+                .take();
+            sound_begun(blocked);
+        }
+        gstreamer::PadProbeReturn::Ok
+    });
+    Ok(())
+}
+
+/// Whether the frame from `at` to `ends` is withheld from the encoder
+/// while the sound is `blocked` ([`Beginning`]): one that ends before the
+/// sound's first sample, at `sound`, or any before that sample came --
+/// unless the microphone sent nothing for [`STALL_FLOOR`] of the picture's
+/// time since the first frame `offered`, which a frame with a time sets.
+fn withheld(
+    blocked: bool,
+    offered: &mut Option<gstreamer::ClockTime>,
+    sound: Option<gstreamer::ClockTime>,
+    at: Option<gstreamer::ClockTime>,
+    ends: Option<gstreamer::ClockTime>,
+) -> bool {
+    let (true, Some(at)) = (blocked, at) else {
+        return false;
+    };
+    let first = *offered.get_or_insert(at);
+    let floor = gstreamer::ClockTime::from_nseconds(
+        u64::try_from(STALL_FLOOR.as_nanos()).unwrap_or(u64::MAX),
+    );
+    match (sound, ends) {
+        (None, Some(_)) => at.saturating_sub(first) < floor,
+        (Some(sound), Some(ends)) => ends <= sound,
+        (_, None) => false,
+    }
+}
+
+/// Counts the frame `at` in `span`, unless the recording was `closed`
+/// before its first ([`Pipeline::stop_recording`]): whether it is counted.
+fn counted(
+    span: &Mutex<Option<Span>>,
+    closed: &AtomicBool,
+    at: Option<gstreamer::ClockTime>,
+) -> bool {
+    let mut span = span.lock().unwrap_or_else(PoisonError::into_inner);
+    let refused = span.is_none() && closed.load(Ordering::SeqCst);
+    if !refused {
+        *span = Some(Span::with(*span, at));
+    }
+    !refused
+}
+
+/// The sound of `microphone` in `bin`, encoded in `video`'s profile for
+/// `muxer`, begun with the picture `picture` counts ([`Beginning`]): its
+/// first sample's time told to `beginning`, held behind its queue's pad
+/// until the picture begins, and what came before the picture's first
+/// frame dropped then (2026-12-25: a video whose encoder started for
+/// 0.9 s while its queue dropped the frames it was fed began its sound
+/// 0.9 s before its picture). The queue gives up its oldest sound only
+/// beyond its bytes (`GStreamer`'s 10 MB, half a minute of a microphone's
+/// sound), so that the microphone is never held back; a bound of time
+/// would count from the pipeline's start until the first sample left it.
+/// The pad and its block are returned.
+fn sound_branch(
+    bin: &gstreamer::Bin,
+    microphone: &gstreamer::Element,
+    video: &Video,
+    muxer: &gstreamer::Element,
+    picture: Arc<Mutex<Option<Span>>>,
+    beginning: &Arc<Mutex<Beginning>>,
+) -> Result<(gstreamer::Pad, gstreamer::PadProbeId), Error> {
+    let heard = gstreamer::ElementFactory::make("queue")
+        .property_from_str("leaky", "downstream")
+        .property("max-size-buffers", 0_u32)
+        .property("max-size-time", 0_u64)
+        .build()?;
+    let sound = gstreamer::ElementFactory::make("audioconvert").build()?;
+    let resample = gstreamer::ElementFactory::make("audioresample").build()?;
+    let voiced = configured(video.sound.encoder(), &[])?;
+    let sounded = gstreamer::ElementFactory::make("queue").build()?;
+    bin.add_many([microphone, &heard, &sound, &resample, &voiced, &sounded])?;
+    gstreamer::Element::link_many([
+        microphone, &heard, &sound, &resample, &voiced, &sounded, muxer,
+    ])?;
+    let first = Arc::clone(beginning);
+    heard
+        .static_pad("sink")
+        .ok_or(Error::Malformed("recording's sound queue"))?
+        .add_probe(gstreamer::PadProbeType::BUFFER, move |_, info| {
+            let at = info
+                .buffer()
+                .and_then(|heard| heard.pts())
+                .unwrap_or(gstreamer::ClockTime::ZERO);
+            first
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .sound
+                .get_or_insert(at);
+            gstreamer::PadProbeReturn::Remove
+        });
+    let held = heard
+        .static_pad("src")
+        .ok_or(Error::Malformed("recording's sound queue"))?;
+    // Its samples are held, not its events: a microphone whose stream's
+    // first events were held sent no sample until they went on
+    // (2026-12-25: none within 30 s once the picture waited for the
+    // sound), as what it asks of the elements after it before its first
+    // sample waits behind them in the queue.
+    let block = held
+        .add_probe(
+            gstreamer::PadProbeType::BLOCK | gstreamer::PadProbeType::BUFFER,
+            |_, _| gstreamer::PadProbeReturn::Ok,
+        )
+        .ok_or(Error::Malformed("recording's sound queue"))?;
+    sound
+        .static_pad("sink")
+        .ok_or(Error::Malformed("recording's sound"))?
+        .add_probe(gstreamer::PadProbeType::BUFFER, move |_, info| {
+            let heard = info.buffer().map(|heard| (heard.pts(), heard.duration()));
+            let begun = *picture.lock().unwrap_or_else(PoisonError::into_inner);
+            sample_taken(heard, begun)
+        });
+    Ok((held, block))
+}
+
+/// What becomes of a sample `heard` -- its time and how long it lasts --
+/// once the sound went on, the picture `begun` with the frames its encoder
+/// took: of a picture that ended without a frame (none), dropped; one that
+/// ends before the picture's first frame's time, dropped; one without a
+/// time, passed; the first after the picture's beginning passed, and the
+/// probe removed with it.
+fn sample_taken(
+    heard: Option<(Option<gstreamer::ClockTime>, Option<gstreamer::ClockTime>)>,
+    begun: Option<Span>,
+) -> gstreamer::PadProbeReturn {
+    let Some((at, lasting)) = heard else {
+        return gstreamer::PadProbeReturn::Ok;
+    };
+    let first = begun.map(|span| span.times.map(|(first, _)| first));
+    match (first, at) {
+        (None, _) => gstreamer::PadProbeReturn::Drop,
+        (Some(Some(first)), Some(at))
+            if at + lasting.unwrap_or(gstreamer::ClockTime::ZERO) <= first =>
+        {
+            gstreamer::PadProbeReturn::Drop
+        }
+        (Some(_), None) => gstreamer::PadProbeReturn::Ok,
+        (Some(_), Some(_)) => gstreamer::PadProbeReturn::Remove,
+    }
+}
+
+/// Lets a recording's sound go on, `blocked` at its pad until the picture
+/// began or ended -- nothing where it went on already, or the video
+/// records none. A sound taken away before blocks no more either: a pad
+/// that is deactivated lets its blocked thread go.
+fn sound_begun(blocked: Option<(gstreamer::Pad, gstreamer::PadProbeId)>) {
+    if let Some((pad, block)) = blocked {
+        pad.remove_probe(block);
+    }
 }
 
 /// The caps the frames are held in on their way to a recording's encoder

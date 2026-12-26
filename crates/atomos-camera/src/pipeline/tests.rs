@@ -19,12 +19,105 @@ use gstreamer::prelude::*;
 
 use super::{
     CODE, Error, Kept, LONGEST_SIDE_READ, PART_INDEX, PART_PARITY, PART_TOTAL, Read, STALL_FLOOR,
-    Span, TEXT, captured, codes_branch, codes_of, configured, conversion, decoder, downloader,
-    drawn, held, linked, made, needs_parser, played, plays, priority, shielded, shown, stall_bound,
-    stalled, turns_by, turns_on_card, withdrawn,
+    Span, TEXT, captured, codes_branch, codes_of, configured, conversion, counted, decoder,
+    downloader, drawn, held, linked, made, needs_parser, played, plays, priority, sample_taken,
+    shielded, shown, stall_bound, stalled, turns_by, turns_on_card, withdrawn, withheld,
 };
 use crate::codes::tests::{drawn as picture, symbol};
 use crate::codes::{Reasons, Unread};
+
+/// Technique: decision table of the frame's time, the sound's first
+/// sample and the microphone's silence. Oracle: the rule of
+/// [`super::Beginning`] -- a picture begins no earlier than its sound, and
+/// a microphone silent for `STALL_FLOOR` of the picture is not waited for.
+#[test]
+fn a_frame_is_withheld_until_the_sound_begins_unless_the_microphone_stays_silent() {
+    let at = |milliseconds| Some(gstreamer::ClockTime::from_mseconds(milliseconds));
+    let mut offered = None;
+    // The sound not blocked -- no microphone, or it went on: never.
+    assert!(!withheld(false, &mut offered, None, at(0), at(33)));
+    assert_eq!(offered, None);
+    // A frame without a time is never held, and sets no first frame.
+    assert!(!withheld(true, &mut offered, None, None, None));
+    assert_eq!(offered, None);
+    // Before the first sample: held, the first frame's time kept.
+    assert!(withheld(true, &mut offered, None, at(1_000), at(1_033)));
+    assert_eq!(offered, at(1_000));
+    assert!(withheld(true, &mut offered, None, at(5_999), at(6_032)));
+    // Silent for the floor of the picture's time: taken without it.
+    let silent = 1_000 + u64::try_from(STALL_FLOOR.as_millis()).unwrap_or(u64::MAX);
+    assert!(!withheld(
+        true,
+        &mut offered,
+        None,
+        at(silent),
+        at(silent + 33)
+    ));
+    // After the first sample: held only while it ends no later than it.
+    let mut offered = None;
+    assert!(withheld(true, &mut offered, at(500), at(400), at(500)));
+    assert!(!withheld(true, &mut offered, at(500), at(480), at(513)));
+    // A frame with a time but none of its end is taken.
+    assert!(!withheld(true, &mut offered, at(500), at(480), None));
+}
+
+/// Technique: state transition of a recording, open and closed, before
+/// and after its first frame. Oracle: [`super::Pipeline::stop_recording`]'s
+/// rule -- a recording closed before its first frame takes none, one
+/// begun counts on.
+#[test]
+fn a_recording_closed_before_its_first_frame_counts_none_and_one_begun_counts_on() {
+    let at = |seconds| Some(gstreamer::ClockTime::from_seconds(seconds));
+    let open = std::sync::atomic::AtomicBool::new(false);
+    let closed = std::sync::atomic::AtomicBool::new(true);
+    let span = Mutex::new(None);
+    assert!(!counted(&span, &closed, at(1)));
+    assert_eq!(*span.lock().expect("the span"), None);
+    assert!(counted(&span, &open, at(1)));
+    assert!(counted(&span, &closed, at(3)));
+    assert_eq!(
+        span.lock().expect("the span").map(Span::length),
+        Some(gstreamer::ClockTime::from_seconds(2))
+    );
+}
+
+/// Technique: decision table of the picture's beginning and the sample's
+/// time. Oracle: the sound begins with the picture's first frame
+/// ([`super::Beginning`]).
+#[test]
+fn a_sample_before_the_picture_s_first_frame_is_dropped_and_the_first_after_it_passes() {
+    let at = |milliseconds| Some(gstreamer::ClockTime::from_mseconds(milliseconds));
+    let lasting = at(20);
+    // The picture begun with a frame at 1 s.
+    let begun = Some(Span::with(None, at(1_000)));
+    // No sample: passed on untouched.
+    assert_eq!(sample_taken(None, begun), gstreamer::PadProbeReturn::Ok);
+    // A picture that ended without a frame has no sound.
+    assert_eq!(
+        sample_taken(Some((at(0), lasting)), None),
+        gstreamer::PadProbeReturn::Drop
+    );
+    // Before the first frame, ending no later than it: dropped.
+    assert_eq!(
+        sample_taken(Some((at(980), lasting)), begun),
+        gstreamer::PadProbeReturn::Drop
+    );
+    // One without a time: passed, the probe kept.
+    assert_eq!(
+        sample_taken(Some((None, lasting)), begun),
+        gstreamer::PadProbeReturn::Ok
+    );
+    // The first reaching into the picture: passed, the probe removed; so
+    // is a picture whose frames carry no time.
+    assert_eq!(
+        sample_taken(Some((at(990), lasting)), begun),
+        gstreamer::PadProbeReturn::Remove
+    );
+    assert_eq!(
+        sample_taken(Some((at(0), None)), Some(Span::with(None, None))),
+        gstreamer::PadProbeReturn::Remove
+    );
+}
 
 #[test]
 fn a_recording_runs_from_its_first_frame_to_its_last() {
