@@ -8,12 +8,14 @@
 //! out against the real hub -- and carried out exactly once where a stop
 //! cut it around its record.
 
+use atomos_config::expectations::{quoted, reading};
 use atomos_config::schema::backup::{
-    MOMENT, ORDERED, REPLACED, RESTORED, SNAPSHOT_PREFIX, STAGING, order_check_unit,
-    order_fetch_unit, order_restart_unit, release_unit, restore_unit,
+    MOMENT, ORDERED, READ_WHOLE, REPLACED, RESTORED, SNAPSHOT_PREFIX, STAGING, check_unit,
+    fetch_unit, order_check_unit, order_fetch_unit, order_restart_unit, release_unit, restore_unit,
 };
-use atomos_modules::backup::programs::RESTORE_PROGRAM;
+use atomos_modules::backup::programs::{CHECK_PROGRAM, RESTORE_PROGRAM, UNLOADED_FIRST};
 use atomos_testkit::qemu::workspace;
+use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::atomos_test::{atomos_test_told, broken_because, held_when_first_told};
 use crate::acceptance::projects::{BACKED_UP, with_its_vault};
@@ -22,6 +24,7 @@ use crate::acceptance::restored::{
 };
 use crate::acceptance::slots::starting;
 use crate::acceptance::vaulted::PASSPHRASE;
+use crate::common::value_of;
 
 /// The restart's condition in a start that has nothing marked: checked, and
 /// not held.
@@ -490,4 +493,248 @@ fn a_pool_made_anew_is_restored_by_its_signature_and_an_order_the_hub_cannot_car
         "nothing was replaced: {}",
         site.held()
     );
+}
+
+/// Where the test lays the restore's check as it writes it, beside the two
+/// pipes its stop is placed by: `mounted`, which the check writes once its
+/// first snapshot is mounted, and `held`, which it then waits to read and
+/// nobody writes.
+const CUT: &str = "/run/atomos-check-cut";
+
+/// The check's program as the image carries it, a wait for its stop
+/// written right after its first mount: it says so through [`CUT`]'s
+/// `mounted`, and waits on its `held` -- which nobody writes -- until it
+/// is stopped, or for a scenario's time at most, after which it fails.
+fn stopped_while_mounted(program: &str) -> String {
+    let mounted = "    mounted=$at\n";
+    let limit = Timeout::Scenario.duration().as_secs();
+    assert_eq!(program.matches(mounted).count(), 1, "{program}");
+    program.replacen(
+        mounted,
+        &format!(
+            "{mounted}    echo mounted > {CUT}/mounted\n    timeout {limit} cat {CUT}/held \
+             >/dev/null\n"
+        ),
+        1,
+    )
+}
+
+/// The check's program as the image carries it without its first step,
+/// the letting go of what a check cut short left loaded
+/// ([`UNLOADED_FIRST`]).
+fn without_the_first_unload(program: &str) -> String {
+    let first = format!("{UNLOADED_FIRST}\n");
+    assert_eq!(program.matches(&first).count(), 1, "{program}");
+    program.replacen(&first, "", 1)
+}
+
+/// The check of what a fetch left below [`POOL`]'s staging, as `files`
+/// runs it by its unit ([`check_unit`]): the image's program, or one the
+/// test lays in its place by a drop-in of the unit.
+struct Checked<'a> {
+    /// The site, `files` among it.
+    site: &'a Site,
+    /// The check's unit.
+    unit: String,
+    /// The staging, `<pool>/atomos-restore`.
+    staging: String,
+    /// The drop-in that runs the program the test lays.
+    drop_in: String,
+    /// The check's program as the image carries it.
+    own: String,
+}
+
+impl<'a> Checked<'a> {
+    /// The check of `site`, its program read from the image.
+    fn of(site: &'a Site) -> Self {
+        let unit = check_unit(POOL);
+        Self {
+            drop_in: format!("/run/systemd/system/{unit}.d/atomos-check-cut.conf"),
+            unit,
+            staging: format!("{POOL}/{STAGING}"),
+            own: site.root(&format!("cat {CHECK_PROGRAM}")),
+            site,
+        }
+    }
+
+    /// `program` run by the check's unit in the place of the image's.
+    fn laid(&self, program: &str) {
+        let directory = self.drop_in.rsplit_once('/').map_or("", |(at, _)| at);
+        self.site.root(&format!("mkdir -p {CUT} {directory}"));
+        self.site
+            .written(&format!("{CUT}/check-a-restore"), program);
+        self.site.root(&format!(
+            "printf '[Service]\\nExecStart=\\nExecStart=/bin/sh {CUT}/check-a-restore {POOL} \
+             asked\\n' > {} && systemctl daemon-reload",
+            self.drop_in
+        ));
+    }
+
+    /// The image's program run by the check's unit again.
+    fn as_the_image_carries_it(&self) {
+        self.site.root(&format!(
+            "rm -f {} && systemctl daemon-reload",
+            self.drop_in
+        ));
+    }
+
+    /// The datasets below the staging whose key is loaded: each an
+    /// encryption root's.
+    fn loaded(&self) -> Vec<String> {
+        self.site
+            .root(&format!(
+                "zfs list -H -o name,encryptionroot,keystatus -t filesystem -r {}",
+                self.staging
+            ))
+            .lines()
+            .filter_map(|line| {
+                let mut columns = line.split('\t');
+                let (name, root, status) = (columns.next()?, columns.next()?, columns.next()?);
+                (name == root && status == "available").then(|| name.to_owned())
+            })
+            .collect()
+    }
+
+    /// The image's check started by its unit and stopped once its first
+    /// snapshot is mounted: what it mounted seen in its own mount namespace
+    /// and not in the machine's, root's own unload of that key refused while
+    /// it stands, and the check ended by the stop's `SIGKILL`, the key left
+    /// loaded. The dataset it had mounted.
+    fn stopped_while_mounted(&self) -> String {
+        let (unit, staging) = (&self.unit, &self.staging);
+        let limit = Timeout::Scenario.duration().as_secs();
+        self.laid(&stopped_while_mounted(&self.own));
+        let said = self.site.root(&format!(
+            "rm -f {CUT}/mounted {CUT}/held && mkfifo {CUT}/mounted {CUT}/held && \
+             systemctl start --no-block {unit} && {{ timeout {limit} cat {CUT}/mounted || \
+             {{ journalctl -b -q --no-pager -o cat -u {unit}; exit 1; }}; }} && \
+             pid=$(systemctl show -P MainPID {unit}) && \
+             echo \"own=$(grep -cF ' - zfs {staging}/' /proc/$pid/mountinfo)\" && \
+             echo \"machine=$(grep -cF ' - zfs {staging}/' /proc/1/mountinfo)\" && \
+             dataset=$(sed -n 's|.* - zfs \\({staging}/[^@]*\\)@.*|\\1|p' /proc/$pid/mountinfo) && \
+             echo \"dataset=$dataset\" && {{ refused=$(zfs unload-key \"$dataset\" 2>&1); \
+             echo \"unload=$? $refused\"; }} && systemctl stop {unit} && \
+             systemctl show -p KillSignal -p ExecMainCode -p ExecMainStatus {unit}"
+        ));
+        self.site.kept("the check stopped while mounted", &said);
+        assert_eq!(value_of(&said, "own"), "1", "{said}");
+        assert_eq!(value_of(&said, "machine"), "0", "{said}");
+        let dataset = value_of(&said, "dataset");
+        assert!(dataset.starts_with(&format!("{staging}/")), "{said}");
+        let unload = value_of(&said, "unload");
+        assert!(
+            !unload.starts_with("0 ") && unload.contains("is busy"),
+            "root let the key of {dataset} go while the check had it mounted: {said}"
+        );
+        // Stopped by SIGKILL (CLD_KILLED, 9), the key it loaded left so.
+        assert_eq!(value_of(&said, "KillSignal"), "9", "{said}");
+        assert_eq!(value_of(&said, "ExecMainCode"), "2", "{said}");
+        assert_eq!(value_of(&said, "ExecMainStatus"), "9", "{said}");
+        assert_eq!(self.loaded(), [dataset], "{}", self.site.held());
+        dataset.to_owned()
+    }
+
+    /// The check started by its unit, `then` run after it, with `$cursor`
+    /// where the journal ended before it started: what `then` said.
+    fn started(&self, then: &str) -> String {
+        self.site.root(&format!(
+            "cursor=$({}) && systemctl start {} && {then}",
+            reading::cursor(),
+            self.unit
+        ))
+    }
+
+    /// The check started by its unit and failing, `then` run after it, with
+    /// `$cursor` where the journal ended before it started: what `then`
+    /// said.
+    fn refused(&self, then: &str) -> String {
+        self.site.root(&format!(
+            "cursor=$({}) && if systemctl start {unit}; then echo '{unit} passed'; exit 1; fi \
+             && {then}",
+            reading::cursor(),
+            unit = self.unit
+        ))
+    }
+
+    /// A command that holds where the check's own lines after `$cursor`
+    /// hold `line`, read again for [`reading::LATE`] seconds at most.
+    fn says(&self, line: &str) -> String {
+        reading::says(&self.after(), &[&quoted(line)], reading::LATE)
+    }
+
+    /// A command that prints the check's own lines after `$cursor`.
+    fn read(&self) -> String {
+        reading::read(&self.after())
+    }
+
+    /// The check's own lines after `$cursor`, as `journalctl` asks them.
+    fn after(&self) -> String {
+        format!(
+            "--quiet --output=cat _SYSTEMD_UNIT={} --after-cursor=\"$cursor\"",
+            self.unit
+        )
+    }
+}
+
+#[test]
+fn a_check_stopped_while_its_snapshot_is_mounted_leaves_no_key_that_stops_the_next() {
+    // Requirement: a check of what a restore fetched never stays stopped by
+    // one cut short (docs/modules/backup.md, "A key loaded while a check
+    // reads"): its unit's stop is SIGKILL (its program is the first
+    // process of a PID namespace of its own), which runs no trap, so the
+    // key of what it read stays loaded; the next check lets go of every key
+    // loaded below the staging before it loads one, and what it mounted
+    // ended with its mount namespace. Technique: fault injection on real
+    // ZFS, under the check's own unit -- its confinement, its mount
+    // namespace and its key: the image's own check program, laid by a
+    // drop-in of the unit, a wait written right after its first mount,
+    // stopped there by `systemctl stop`, the stop landing at the same place
+    // every run. The breaker: the image's program without its first step,
+    // run after the same stop. Oracle: OpenZFS itself, which refuses to let
+    // a key go while a mount of its dataset stands ("is busy") and to load
+    // a key loaded already ("Key already loaded").
+    let at = workspace();
+    let (site, _) = Site::backed_up(&at);
+    // What the hub holds of the pool, fetched below the staging by the
+    // fetch's own unit.
+    site.root(&format!("systemctl start {}", fetch_unit(POOL)));
+    let check = Checked::of(&site);
+
+    // The next check, the image's own, lets go of the key first -- which
+    // OpenZFS does, as nothing mounts the dataset any more -- reads every
+    // dataset whole, and leaves no key loaded.
+    let dataset = check.stopped_while_mounted();
+    check.as_the_image_carries_it();
+    let said = check.started(&format!(
+        "{} && {} && {}",
+        check.says(&format!(
+            "the key of {dataset}, loaded before this check began, is let go of"
+        )),
+        check.says(READ_WHOLE),
+        check.read()
+    ));
+    site.kept("the check after the stop", &said);
+    assert_eq!(check.loaded(), Vec::<String>::new(), "{}", site.held());
+
+    // The breaker: the same stop, then the image's program without its
+    // first step, which fails at its load, as OpenZFS loads no key twice.
+    let dataset = check.stopped_while_mounted();
+    check.laid(&without_the_first_unload(&check.own));
+    let said = check.refused(&format!(
+        "{} && {}",
+        check.says(&format!("Key already loaded for '{dataset}'")),
+        check.read()
+    ));
+    site.kept("the check without its first step", &said);
+    assert!(!said.contains(READ_WHOLE), "{said}");
+
+    // Mended: the image's own check again, which leaves no key loaded;
+    // then what the fetch left taken away by its release.
+    check.as_the_image_carries_it();
+    check.started(&check.says(READ_WHOLE));
+    assert_eq!(check.loaded(), Vec::<String>::new(), "{}", site.held());
+    site.root(&format!(
+        "systemctl start {} && rm -rf {CUT}",
+        release_unit(POOL)
+    ));
 }
