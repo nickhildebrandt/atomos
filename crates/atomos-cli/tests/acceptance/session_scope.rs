@@ -330,7 +330,7 @@ pub(crate) fn logind_read_both_ways(kiosk: &Kiosk) -> (usize, usize) {
     // start` of its service manager returns once the start job is done,
     // and logind has started the account before it answers
     // `SetUserLinger` (its `user_start`).
-    let lingering = kiosk.as_root(&format!(
+    let lingering = kiosk.value(&format!(
         "loginctl enable-linger {LINGERING} && \
          systemctl start \"user@$(id -u {LINGERING}).service\" && \
          loginctl show-user {LINGERING} -p State --value"
