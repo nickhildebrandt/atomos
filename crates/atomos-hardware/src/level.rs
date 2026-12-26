@@ -2,8 +2,8 @@
 
 //! The microarchitecture level of the x86-64 psABI everything atomos
 //! compiles assumes, [`BASELINE`] (decision 0301): the one value the
-//! processor's capability, the image programs' build, the oldest processor
-//! its tests boot and `.cargo/config.toml` follow.
+//! processor's capability, the oldest processor its tests boot and
+//! `.cargo/config.toml` follow.
 //!
 //! A level is a set of instruction sets, each level holding the one below
 //! (System V ABI, AMD64 supplement, §3.1.1). Its name is the one rustc's
@@ -26,9 +26,8 @@ pub enum Level {
 
 /// The level everything atomos compiles assumes (decision 0301): what
 /// `.cargo/config.toml` builds for, what every image's requirements name at
-/// their minimum and the installer holds a machine to, the only processor
-/// the image programs' build passes on, and the level of the oldest
-/// processor the tests boot.
+/// their minimum and the installer holds a machine to, and the level of
+/// the oldest processor the tests boot.
 pub const BASELINE: Level = Level::V3;
 
 /// A processor below the baseline as a hypervisor presents it, refused in

@@ -148,8 +148,10 @@ to what is free.
 
 ## Bounded, not measured
 
-The image programs' compile (`atomos_engine::programs`) no build runs yet:
-the release packs the effect stage's programs (decision 0069). What it
+The image programs' compile -- the base line's Cargo recipe (roadmap
+M2.2), since decision 0045's builder, `atomos_engine::programs`, went
+(amended 2026-12-26) -- no build runs yet: the release packs the effect
+stage's programs (decision 0069). What it
 writes is cargo's target directory -- the toolchain, the crates and the
 source are laid below the programs, not written by them -- so a release
 build of the whole workspace, of which the image programs are a part,
