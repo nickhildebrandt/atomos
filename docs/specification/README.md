@@ -1337,6 +1337,7 @@ at the rates that measurement assumes.
 | crates/atomos-hardware-harness/src/input.rs | major | [0263](../decisions/0263-the-hardware-test-harness.md); M22.102 | virtual input devices through /dev/uinput |
 | crates/atomos-hardware-harness/src/interrupts.rs | major | [0263](../decisions/0263-the-hardware-test-harness.md) | /proc/interrupts read for wakeups |
 | crates/atomos-hardware-harness/src/journal.rs | major | [0263](../decisions/0263-the-hardware-test-harness.md) | each record said to the machine's journal |
+| crates/atomos-hardware-harness/src/journal_reader.rs | major | [0263](../decisions/0263-the-hardware-test-harness.md), amended 2026-12-26; M22.425 | the machine's journal in this boot read by the shipper's reader of its format, waited on by inotify for at most its bound |
 | crates/atomos-hardware-harness/src/lib.rs | major | [0263](../decisions/0263-the-hardware-test-harness.md) | the crate's surface |
 | crates/atomos-hardware-harness/src/machine.rs | major | [0263](../decisions/0263-the-hardware-test-harness.md) | the kernel's files under one root |
 | crates/atomos-hardware-harness/src/main.rs | critical | [0263](../decisions/0263-the-hardware-test-harness.md); REQ-TEST-100 | the program's entry; it implements critical requirements |
