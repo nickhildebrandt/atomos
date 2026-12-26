@@ -31,7 +31,7 @@ atomos-mounts = { workspace = true }
 # How every atomos tool shows what it does (§6b): an installation's route.
 atomos-output = { workspace = true }
 # The rules a pool's name and a member's size are held to.
-atomos-pools = { workspace = true }
+atomos-pools-model = { workspace = true }
 # The machine's settings, which name its disks by their serials.
 atomos-settings = { workspace = true }
 # A device opened by its descriptor, its sectors and its zeroing (decision
