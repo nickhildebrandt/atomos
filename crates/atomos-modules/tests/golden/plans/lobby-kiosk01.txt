@@ -24,3 +24,4 @@ timezone	Set timezone: Europe/Berlin
 users	Create service account: kiosk
 kiosk	Hold kiosk's account to what the logins of a seat session may hold
 layers	Place the base and the workload in slices of their own
+sleep	Install the power service: the power profiles and the empty battery's power-off
