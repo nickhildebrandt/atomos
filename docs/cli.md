@@ -2110,7 +2110,11 @@ What is asked travels in the image — its UKI carries the claims, its networks
 and what it expects of the world in sections of their own ([the
 UKI](output/uki.md#reading-a-section-back)), and a disk's UKI is read off its
 ESP ([read back](output/disks.md#read-back)). A disk's format is what the file
-is, never what its name ends in. **Nothing is written to the image**: a disk is
+is, never what its name ends in. Every image is held to the record beside it,
+`<image>.manifest.json` -- the one its build writes, or the one `atomos
+install` lays beside a disk that is a file -- for the libraries the test's
+daemon is linked against: refused where there is none, or where it says the
+image keeps no package of one (REQ-TESTIMAGE-11). **Nothing is written to the image**: a disk is
 booted beneath a snapshot QEMU throws away, and a UKI from a disk laid out
 around it -- a virtual machine's pools as partitions of that disk, as the
 installer lays them out.
@@ -3372,6 +3376,10 @@ $ sudo atomos install laptop.atomos.yaml --settings laptop.settings.yaml --image
     with every serial its bridge and udev's links show, and so does the
     summary. Under `--yes`, where nobody reads that, a disk a serial shows
     of is refused instead.
+- **A disk that is a file is given the build's record beside it**,
+  `<disk>.manifest.json`, once it is read back: [`atomos
+  test`](#atomos-test-file) holds an installed disk to what its version
+  keeps by it, as it holds a build's image by the record beside it.
 - **The machine the disks are for is held to what the image needs of its
   hardware** before anything is written ([decision
   0099](decisions/0099-hardware-requirements-per-image.md)): refused below

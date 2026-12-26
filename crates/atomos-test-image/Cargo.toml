@@ -21,7 +21,8 @@ atomos-config = { workspace = true }
 # The one way every UKI is laid out, the world's key and authority, and the
 # test's own WireGuard device (decisions 0065, 0260; Q-151, Q-251).
 atomos-engine = { workspace = true }
-# The initramfs the test's layer is written as, and the UKI read.
+# The initramfs the test's layer is written as, and the UKI read; and what a
+# test hands a machine, packed as a squashfs block is (`handed`).
 atomos-image = { workspace = true }
 # The test's layer, the test's line and the parameters of the rescue shell
 # and the breaking run, written once for the fitting and their readers.
@@ -52,6 +53,8 @@ atomos-testkit = { workspace = true }
 hex = { workspace = true }
 # A test's files of any number, depth and mode (roadmap M3.151).
 proptest = { workspace = true }
+# A directory of a test's own, to hand files from.
+tempfile = { workspace = true }
 
 [build-dependencies]
 # The kept test image's epoch, worked out from the source that fits it

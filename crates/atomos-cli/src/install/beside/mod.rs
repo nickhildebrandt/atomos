@@ -311,7 +311,8 @@ fn told(device: bool, yes: bool, machine: &str, at: &Path) -> Result<(), Error> 
 /// The machine `prepared` installed from the UKI at `built` and the system
 /// its build wrote beside it: what will be written tried, said, confirmed,
 /// written and read back -- what each write wrote over kept in `spools`, a
-/// directory of the cache's, while it is written.
+/// directory of the cache's, while it is written. What it wrote, for the
+/// record beside a disk that is a file ([`super::Installed`]).
 ///
 /// # Errors
 ///
@@ -323,7 +324,7 @@ pub(super) fn finished(
     built: &Path,
     (yes, spools): (bool, &Path),
     output: &Output,
-) -> Result<(), Error> {
+) -> Result<super::Installed, Error> {
     let Prepared {
         machine,
         at,
@@ -396,7 +397,10 @@ pub(super) fn finished(
         (&ours, starting.entry.as_ref(), number),
         &at,
     ));
-    Ok(())
+    Ok(super::Installed {
+        built: built.to_path_buf(),
+        files: if device { Vec::new() } else { vec![at] },
+    })
 }
 
 /// A file in `directory` for what writes write over, its own and nobody
@@ -1477,7 +1481,14 @@ pub(crate) mod tests {
             ]);
         assert_eq!(installed("laptop", (&ours, None, None), &disk), expected);
         let spools = directory.path().join("spools");
-        finished(ready, &uki_at, (true, &spools), &Output::new(false)).expect("installed");
+        let wrote =
+            finished(ready, &uki_at, (true, &spools), &Output::new(false)).expect("installed");
+        // A disk that is a file, which the command lays the build's record
+        // beside, as every way of installing does.
+        assert_eq!(
+            (wrote.built, wrote.files),
+            (uki_at.clone(), vec![disk.clone()])
+        );
         let file = File::open(&disk).expect("opened");
         let esp = Shared::open(&file, ESP.0 * 512, ESP.1 * 512).expect("FAT32");
         let read = |path: &str| esp.file(path, WHOLE).expect("read");

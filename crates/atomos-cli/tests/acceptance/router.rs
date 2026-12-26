@@ -208,10 +208,10 @@ pub(crate) fn the_world(world_at: &Path, router: &Path) -> machine::Machine {
     let config = assembled(router);
     let ([world, zone, clock], _) = the_world_handed(world_at, &config);
     let handed: Vec<Handed> = [
-        ("claims", handed(world_at, "claims", String::new())),
+        ("claims", handed(world_at, "claims", "")),
         (
             "networks",
-            handed(world_at, "networks", wire::networks(&config)),
+            handed(world_at, "networks", &wire::networks(&config)),
         ),
         ("world", world),
         (
@@ -219,7 +219,7 @@ pub(crate) fn the_world(world_at: &Path, router: &Path) -> machine::Machine {
             handed(
                 world_at,
                 "wires",
-                format!("{WAY_OUT}\t{WORLD_CARD}\tuntagged\n"),
+                &format!("{WAY_OUT}\t{WORLD_CARD}\tuntagged\n"),
             ),
         ),
         ("zone", zone),
