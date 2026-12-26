@@ -213,6 +213,7 @@ atomos-vault	openssl	filter: openssl_	The internal CA's root and the intermediat
 atomos-cryptography	openssl	filter: openssl_s_commands	The composite signature's key from its seed and each of its halves, held to what OpenSSL's own commands derive and verify (M4.16, decision 0307).
 atomos-engine	openssl sbverify	filter: sbverify_	A UKI signed for Secure Boot, checked by sbverify as firmware checks it, against a db key OpenSSL makes for the occasion (Q-137).
 atomos-engine	systemd-sysusers	filter: what_systemd_sysusers_writes_from_the_base	The base's account databases as layer zero writes them from the sysusers.d(5) declarations, held byte for byte and mode for mode to what systemd-sysusers --root writes into an empty tree (M24.3).
+atomos-engine	udevadm	filter: udevadm_verify_reads	The udev rules the image audit reads for what they run (REQ-FIREWALL-216): a line read whole where systemd's udevadm verify reads it whole, and skipped where udev skips it.
 atomos-dyndns	nsupdate	filter: nsupdate_	The update atomos-dyndns signs, and the answers it believes, held to BIND's nsupdate (decision 0038).
 atomos-dyndns	unshare ip python3	filter: namespace_	And the program itself in a network of its own, following an address the kernel announces (measurement 0044).
 atomos-mdns	unshare ip timeout	filter: every_card_is_asked_by_both_families_and_each_answers	A browse of the scan service asks every card of the machine, over IPv4 and IPv6, in a network of two dummy cards of its own (decision 0224).

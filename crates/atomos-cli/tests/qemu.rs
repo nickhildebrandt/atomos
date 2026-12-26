@@ -130,6 +130,10 @@ mod carried;
 // A router that serves its network in a world the test serves.
 #[path = "qemu/routed.rs"]
 mod routed;
+// A router whose ruleset does not load brings no card up and answers
+// nothing (REQ-FIREWALL-17, REQ-FIREWALL-216).
+#[path = "qemu/unloaded.rs"]
+mod unloaded;
 // The names a router answers of its neighbour, broken from its network
 // (round 15, Q-230).
 #[path = "qemu/answered.rs"]

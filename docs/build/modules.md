@@ -515,3 +515,78 @@ with every drop-in over it. A socket's default dependencies order it before
 `sockets.target`, so a socket bound to a card writes them out without that
 order (`DefaultDependencies=no`), and its card's device starts it once the
 card is there.
+
+**Every card waits for the firewall.** The services that listen on a
+card -- the clock's, SSH, the resolver, each network's DHCP server -- are
+ordered after no firewall, and need not be: a card stays down until a unit
+brings it up, and every unit that does requires `nftables.service` and
+starts after it -- NetworkManager by the firewall's drop-in -- so that a
+ruleset that fails to load leaves every card down and every such service
+unanswered ([measurement 0043](../measurements/0043-firewall.md)). That
+holds only while every unit that brings a card up says so, so the build
+holds it: every service and socket the image starts that runs a program
+that brings a card up, its unit read with every drop-in over it, says both,
+in a `[Unit]` section (`BindsTo=` counts as requiring; an empty value takes
+back no dependency, as systemd reads it). NetworkManager's is the unit
+atomos ships so; a hotspot's `hostapd` (roadmap M21.30) and atomos's own
+network manager (M21.27) are held to the same. The firewall's unit is what
+they all stand on, so it fails where its ruleset does and is done only once
+it is loaded: `Type=oneshot`; a command that runs `nft`, with neither a `-`
+before it, which takes a failure for success, nor a `|`, which hands the
+line to a shell whose script decides its exit; no `SuccessExitStatus=`; and
+no condition that skips it rather than failing it (`Condition*=`,
+`ExecCondition=`, an empty value taking back those before it). What the
+image starts is followed as systemd follows it: a link in a `.wants`,
+`.requires` or `.upholds` directory, an alias, a dependency (`Wants=`,
+`Requires=`, `BindsTo=`, `Upholds=`, `OnFailure=`, `OnSuccess=`), a socket,
+timer or path unit, a bus's file of its system services, `systemctl` in
+another's command, and the units a udev rule has systemd start with a
+device (`ENV{SYSTEMD_WANTS}`). What runs outside any unit is ordered after
+nothing, so it may bring no card up at all: no bus's file that runs its
+own program (`Exec=`, in every directory the bus reads its system services
+from), and no udev rule by `RUN`, `PROGRAM` or `IMPORT{program}`. A bus's
+`Exec=` is read as a shell reads a script, which parts commands at `;`,
+`&` and `|` where the bus parts none: more commands judged, never fewer.
+What brings a card up is a manager of links -- NetworkManager, atomos's own
+network manager, `systemd-networkd`, ifupdown's `ifup` and its hot-plug
+helper, ConnMan, iwd -- a DHCP client, `wpa_supplicant` given a card,
+`hostapd`, `pppd`, `wg-quick up`, or a command that sets a link up (`ip
+link set ... up`, `ifconfig`, `networkctl up`), in a shell's script too,
+and behind what only runs it (`env`, `nice`, `timeout`, `exec`, `sudo`,
+`su -c`, `systemd-run`, a shell's `if`); an `ip -batch` cannot be judged
+by its command and is refused. A shell's script is split one way wherever
+it is read, for what it runs and for the units it asks `systemctl` to
+start. What only reads, sets a card down, or acts in another network
+namespace (`ip -n`) is not. udev's rules are read as udev reads them,
+which `udevadm verify` checks the reader against. The initramfs carries no
+network card's driver: a driver of the boot storage that needs one refuses
+the build, since the system is read from a disk and a network up there
+would come before the firewall.
+
+Who brings up what is no card of its own, each after NetworkManager: a
+PPPoE session is `pppd`, which NetworkManager starts for the network's
+profile; a WireGuard tunnel is NetworkManager's own profile; a VLAN and a
+bond are NetworkManager's profiles over their card; a WLAN's station is
+`wpa_supplicant`, which NetworkManager asks over the bus and which takes no
+card of its own (no `-i`). An access point is refused by the configuration
+(`wifi.ssid`, joined and never provided) -- a hotspot's `hostapd` is to be
+a unit of its own that requires the firewall's and starts after it, as
+NetworkManager does (roadmap M21.30) -- and no module makes a bridge
+(roadmap M4.55). A cluster member's k3s makes its pods' bridge and `veth`
+links, which are no cards: nothing reaches them but through a card, and
+the cards stay down. (`network-online.target`, which k3s waits for, is
+reached even where NetworkManager failed.)
+
+What the rule reads is what the image's files say. It does not see a
+program that sets a link up through netlink itself under another name, a
+generator's units, a script a command runs from a file, NetworkManager's
+dispatcher scripts, a kernel's `ip=` on the command line, a netconsole
+(`netconsole=`, or the module's options), which the kernel brings its card
+up for, or a write to a card's `flags` in `/sys`; a unit started only by
+the `Wants=` of a `.mount`, `.swap` or `.slice` unit, whose dependencies it
+does not read; a unit put in place by `systemctl link`, from outside the
+directories of units; a drop-in for one instance alone
+(`name@instance.service.d/`), where it reads the template's; nor what an
+administrator does by hand. The gateway's QEMU test looks once, when
+NetworkManager's start is over: a card brought up after that moment is not
+seen there.
