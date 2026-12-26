@@ -393,6 +393,7 @@ Every row of the [roadmap](roadmap.md) of 2026-12-23 that belongs in a project's
 - M5.144: Reads from replicas declared per app
 - M5.149: Every database connection through pooler, enforced
 - M5.160: Host-or-k3s placement of every service
+- M5.233: The ingress's certificates: checked before served, no OCSP
 - M6.9: Identity on PostgreSQL in its own cluster
 - M6.24: Identity container image built and hardened by atomos
 - M9.14: atomos CLI on a machine as a YAML switch
@@ -588,6 +589,7 @@ Every row of the [roadmap](roadmap.md) of 2026-12-23 that belongs in a project's
 - M5.132: DNS over TLS from clients to router
 - M5.133: ntpd-rs with NTS replaces chrony
 - M5.140: Pooler identity: per-role certificates, pg_hba poolers only
+- M5.233: The ingress's certificates: checked before served, no OCSP
 - M8.5: Secure Boot keys, systemd-boot, own key enrolment
 - M8.10: db certificate on every ESP with enrolment instructions
 - M9.6: Transparency log; inclusion proofs; key rollover
@@ -604,7 +606,7 @@ Every row of the [roadmap](roadmap.md) of 2026-12-23 that belongs in a project's
 - M18.10: Certificate renewal on the device
 - M18.11: The SSH CA
 - M18.12: Host service certificates
-- M18.13: cert-manager as ACME issuer against atomos CA
+- M18.13: cert-manager through atomos's external issuer, approval by derivation
 - M18.14: External clients
 - M18.15: Revocation and CA rollover
 - M18.24: Administrators' personal keys
