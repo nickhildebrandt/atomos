@@ -53,15 +53,19 @@
 //! - [`toast`]: a toast in the window's own overlay;
 //! - [`worker`]: work on a worker thread that tells the main thread as it
 //!   goes, which holds no GObject of the app's, strong or weak;
-//! - [`journal`]: a line for the journal, as every atomos program says one.
+//! - [`journal`]: a line for the journal, as every atomos program says one;
+//! - [`credentials`]: who sent a message on the bus, as the bus says --
+//!   the user and a pidfd of the process --, asked through GDBus.
 //!
 //! What they carry out is the rulebook's §23, "Interaction patterns".
 //!
 //! The kit is atomos's own work and derives from no GNOME code, so it is
 //! Apache-2.0 while the apps that port GNOME are GPL-3.0-or-later (decision
-//! 0103); it depends on nothing of this project but `atomos-version`,
-//! `atomos-journal` and `atomos-gettext`, whose [`Message`] names every
-//! message of the desktop.
+//! 0103); of this project it depends on `atomos-version`,
+//! `atomos-journal`, `atomos-error`, `atomos-gettext`, whose [`Message`]
+//! names every message of the desktop, `atomos-textdomain`, the motion's
+//! and the label colours' models, and `atomos-dbus`, whose answer of who a
+//! sender is [`credentials`] reads into the same type.
 //!
 //! [`Message`]: atomos_gettext::Message
 
@@ -70,6 +74,7 @@
 pub mod about;
 pub mod accessible;
 pub mod colour;
+pub mod credentials;
 pub mod empty_state;
 pub mod help;
 pub mod inhibit;

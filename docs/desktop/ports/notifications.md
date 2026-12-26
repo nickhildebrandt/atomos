@@ -200,9 +200,16 @@ byte now writes five at the most.
 
 ## Waiting for
 
-- The broker (Q-629 b): a sender's bus name is taken as the app's identity
-  until the broker verifies it, and refuses confined apps the names under
-  `de.ts13.atomos`, `de.ts13.atomos.Shell` among them.
+- The broker (Q-629 b) refusing confined apps the names under
+  `de.ts13.atomos`, `de.ts13.atomos.Shell` among them. A notification's
+  app is its sender's already (roadmap M22.385): the bus hands the
+  sender's pidfd (`GetConnectionCredentials`' `ProcessFD`), `atomos-peer`
+  reads the unit its process runs in, and a process of an app's own unit
+  notifies as that app alone -- a `Notify` whose `desktop-entry` or an
+  `AddNotification` whose `app_id` names another is refused with
+  `AccessDenied`; a process of the person's outside every app's unit names
+  its own app, as it may run as any (decision 0227: within one user the
+  group is a hurdle, not a boundary).
 - A machine with a desktop session: D-Bus activation of the daemon
   (`org.freedesktop.Notifications.service`) and its place in the bundle.
 - The shell's banner and list (R21.2's second point), Settings' per-app

@@ -120,7 +120,7 @@ pub fn items(
 mod tests {
     use super::{App, Item, app_id, items};
     use crate::desktop::{Client, Event};
-    use crate::launcher::{Launchers, Value};
+    use crate::launcher::{Heard, Identity, Launchers, Value};
 
     fn app(id: &str, name: &str) -> App {
         App {
@@ -171,16 +171,21 @@ mod tests {
         ];
         let client = desktop(&[(1, "de.ts13.atomos.Clocks"), (2, "xterm"), (3, "")], 2);
         let mut launchers = Launchers::new();
-        launchers
-            .update(
+        assert_eq!(
+            launchers.heard(
                 ":1.42",
                 "application://de.ts13.atomos.Clocks.desktop",
                 &[
                     ("progress", Value::Double(0.5)),
                     ("progress-visible", Value::Boolean(true)),
                 ],
-            )
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+            ),
+            Heard::Ask
+        );
+        assert_eq!(
+            launchers.told(":1.42", Identity::App("de.ts13.atomos.Clocks".to_owned())),
+            [Ok("de.ts13.atomos.Clocks.desktop".to_owned())]
+        );
         let shown = items(&installed, &favourites, client.desktop(), &launchers);
         assert_eq!(
             named(&shown),

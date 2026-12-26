@@ -58,9 +58,18 @@ struct Daemon {
 
 impl Daemon {
     fn start(bus: &Bus, state: &Path) -> (Self, String) {
+        Self::start_at_home(bus, state, None)
+    }
+
+    /// [`Daemon::start`], with `HOME` set to `home` where one is given.
+    fn start_at_home(bus: &Bus, state: &Path, home: Option<&Path>) -> (Self, String) {
         // The test's environment, so a measured run's profile is written
-        // where it is read; the two variables the daemon reads, its own.
-        let mut child = atomos_testkit::run::command(PROGRAM)
+        // where it is read; the variables the daemon reads, its own.
+        let mut command = atomos_testkit::run::command(PROGRAM);
+        if let Some(home) = home {
+            command.env("HOME", home);
+        }
+        let mut child = command
             .env(atomos_testkit::bus::SESSION_BUS, bus.address())
             .env("XDG_STATE_HOME", state)
             .stdin(Stdio::null())
@@ -574,7 +583,8 @@ fn without_a_bus_or_a_place_for_its_state_it_says_why_and_ends() {
     assert!(!no_state.status.success(), "{no_state:?}");
     assert_eq!(
         String::from_utf8_lossy(&no_state.stderr),
-        "<3>neither XDG_STATE_HOME nor HOME is set: there is no place to keep the notifications\n"
+        "<3>neither an absolute XDG_STATE_HOME nor HOME is set: there is no place to keep the \
+         notifications\n"
     );
     // A bus that is not there: the client's failure, said whole.
     let home = tempfile::tempdir().expect("a home");
@@ -589,6 +599,27 @@ fn without_a_bus_or_a_place_for_its_state_it_says_why_and_ends() {
         String::from_utf8_lossy(&gone.stderr).starts_with("<3>"),
         "{gone:?}"
     );
+}
+
+/// Verifies: R21.2. Technique: example. Oracle: specification -- the XDG
+/// Base Directory Specification: a relative path in `XDG_STATE_HOME` is
+/// invalid and ignored, and the default under `HOME` is used.
+#[test]
+fn a_relative_state_home_is_ignored_for_the_one_in_the_home() {
+    let home = tempfile::tempdir().expect("a home");
+    let bus = Bus::start("notifications");
+    let (daemon, line) =
+        Daemon::start_at_home(&bus, Path::new("relative/state"), Some(home.path()));
+    assert_eq!(
+        line,
+        format!(
+            "<6>serving 0 notification(s) from {}",
+            home.path()
+                .join(".local/state/atomos/notifications")
+                .display()
+        )
+    );
+    assert_eq!(daemon.end(bus), BUS_GONE);
 }
 
 #[test]

@@ -11,6 +11,7 @@ use atomos_dbus::connection::{BUS, BUS_PATH};
 use atomos_dbus::message::{Flags, Kind, Message};
 use atomos_dbus::signature::Type;
 use atomos_dbus::value::{Array, Value};
+use atomos_notifications::caller::Caller;
 use atomos_notifications::record;
 use atomos_notifications::service::{
     self, Answer, CAPABILITIES, FREEDESKTOP, FREEDESKTOP_PATH, GTK, GTK_PATH, INTERFACE, PATH,
@@ -32,8 +33,22 @@ fn incoming(path: &str, interface: &str, member: &str, sender: &str, body: Vec<V
 /// The connection that owns the shell's name in these tests.
 const SHELL_OWNER: &str = ":1.9";
 
+/// `message` answered, its sender a process of the person's outside every
+/// app's unit, as the tests' callers are unless one says otherwise.
 fn answered(store: &mut Store, message: &Message) -> Answer {
-    service::answer(store, message, Some(SHELL_OWNER), 1_000, "0.1.0 (test)")
+    answered_as(store, message, Some(Caller::Host))
+}
+
+/// `message` answered, its sender told as `caller` (`None`: untold).
+fn answered_as(store: &mut Store, message: &Message, caller: Option<Caller>) -> Answer {
+    service::answer(
+        store,
+        message,
+        Some(SHELL_OWNER),
+        || caller,
+        1_000,
+        "0.1.0 (test)",
+    )
 }
 
 /// A message as a line: its kind, member or error, destination and body.
@@ -575,7 +590,14 @@ fn the_shell_s_interface_refuses_every_other_connection_and_changes_nothing() {
     ] {
         for (member, body) in shell_calls() {
             let call = incoming(PATH, INTERFACE, member, sender, body);
-            let answer = service::answer(&mut store, &call, shell, 1_000, "0.1.0 (test)");
+            let answer = service::answer(
+                &mut store,
+                &call,
+                shell,
+                || Some(Caller::Host),
+                1_000,
+                "0.1.0 (test)",
+            );
             assert!(!answer.changed, "{member}");
             assert_eq!(
                 lines(&answer),
@@ -609,6 +631,7 @@ fn the_shell_s_signals_go_to_its_owner_alone_and_to_nobody_without_one() {
         &mut store,
         &notify_call(":1.5", 0, &[], Vec::new()),
         None,
+        || Some(Caller::Host),
         1_000,
         "0.1.0 (test)",
     );
@@ -624,6 +647,7 @@ fn the_shell_s_signals_go_to_its_owner_alone_and_to_nobody_without_one() {
             vec![1_u32.into()],
         ),
         None,
+        || Some(Caller::Host),
         1_000,
         "0.1.0 (test)",
     );
@@ -796,4 +820,132 @@ fn a_gtk_notification_s_long_names_find_it_again() {
     let removed = answered(&mut store, &call("RemoveNotification", None));
     assert!(removed.changed);
     assert_eq!(store.notifications(), []);
+}
+
+/// The app `id`, as a unit names it.
+fn app(id: &str) -> Caller {
+    Caller::App(id.parse().expect("an app's id"))
+}
+
+/// GLib's `AddNotification` of the application `app_id`, named `alarm`.
+fn add_as(app_id: &str) -> Message {
+    incoming(
+        GTK_PATH,
+        GTK,
+        "AddNotification",
+        ":1.7",
+        vec![
+            app_id.into(),
+            "alarm".into(),
+            dictionary(vec![("title", "Ring".into())]),
+        ],
+    )
+}
+
+/// The ids of the apps the notifications held are of.
+fn apps(store: &Store) -> Vec<String> {
+    store
+        .notifications()
+        .iter()
+        .map(|notification| notification.app_id.clone())
+        .collect()
+}
+
+/// Verifies: R22.35, R21.2. Technique: partition -- the app the call names
+/// its sender's, none, another, and a sender not told. Oracle:
+/// specification -- decision 0227 and the brief's rule: a caller whose
+/// unit is app X notifies as X alone; a call that names another app or
+/// whose sender cannot be told is refused and changes nothing.
+#[test]
+fn a_caller_whose_unit_is_app_x_cannot_post_as_app_y() {
+    let mut store = Store::default();
+    let maps = || Some(app("org.gnome.Maps"));
+    for (call, named) in [
+        (add_as("org.gnome.Clocks"), "an app's id by GLib's"),
+        (
+            notify_call(
+                ":1.7",
+                0,
+                &[],
+                vec![("desktop-entry", "org.gnome.Clocks.desktop".into())],
+            ),
+            "the specification's desktop-entry",
+        ),
+    ] {
+        let member = call.member().map_or_default(ToString::to_string);
+        let interface = call.interface().map_or_default(ToString::to_string);
+        let refused = answered_as(&mut store, &call, maps());
+        assert!(!refused.changed, "{named}");
+        assert_eq!(
+            lines(&refused),
+            [format!(
+                "error org.freedesktop.DBus.Error.AccessDenied >:1.7 \
+                 [String(\"{interface}.{member} may name the app its sender runs as, and no other\")]"
+            )],
+            "{named}"
+        );
+        assert_eq!(apps(&store), Vec::<String>::new(), "{named}");
+        // Untold, the same call changes nothing either.
+        let untold = answered_as(&mut store, &call, None);
+        assert_eq!(
+            lines(&untold),
+            [format!(
+                "error org.freedesktop.DBus.Error.AccessDenied >:1.7 \
+                 [String(\"{interface}.{member} is taken from a sender the bus and the kernel \
+                 tell alone\")]"
+            )],
+            "{named}"
+        );
+        assert_eq!(apps(&store), Vec::<String>::new(), "{named}");
+    }
+    // Its own app's id, or none, is that app's.
+    assert!(answered_as(&mut store, &add_as("org.gnome.Maps"), maps()).changed);
+    assert!(answered_as(&mut store, &notify_call(":1.7", 0, &[], Vec::new()), maps()).changed);
+    let own = notify_call(
+        ":1.7",
+        0,
+        &[],
+        vec![("desktop-entry", "org.gnome.Maps.desktop".into())],
+    );
+    assert!(answered_as(&mut store, &own, maps()).changed);
+    assert_eq!(apps(&store), ["org.gnome.Maps"; 3]);
+}
+
+/// Verifies: R22.35, R21.2. Technique: example. Oracle: specification --
+/// decision 0227: every other process of the person's is the host, and
+/// within one user the group is a hurdle, not a boundary -- a process
+/// outside every app's unit may run as any app, so the app it names is
+/// taken (a
+/// session's service, the Clocks' alarms, notifies by its application's
+/// id, whose actions it serves).
+#[test]
+fn the_host_notifies_as_the_app_it_names() {
+    let mut store = Store::default();
+    assert!(
+        answered_as(
+            &mut store,
+            &add_as("de.ts13.atomos.Clocks.Alarms"),
+            Some(Caller::Host)
+        )
+        .changed
+    );
+    let hinted = notify_call(
+        ":1.7",
+        0,
+        &[],
+        vec![("desktop-entry", "org.gnome.Maps.desktop".into())],
+    );
+    assert!(answered_as(&mut store, &hinted, Some(Caller::Host)).changed);
+    assert!(
+        answered_as(
+            &mut store,
+            &notify_call(":1.7", 0, &[], Vec::new()),
+            Some(Caller::Host)
+        )
+        .changed
+    );
+    assert_eq!(
+        apps(&store),
+        ["de.ts13.atomos.Clocks.Alarms", "org.gnome.Maps", ""]
+    );
 }

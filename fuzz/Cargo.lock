@@ -1455,6 +1455,8 @@ dependencies = [
  "atomos-event-loop",
  "atomos-journal",
  "atomos-namespace",
+ "atomos-peer",
+ "atomos-syscall",
  "atomos-syscall-process",
  "atomos-version",
  "thiserror",

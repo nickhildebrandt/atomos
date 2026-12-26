@@ -349,6 +349,31 @@ fn a_desktop_app_s_unsaved_work_holds_the_session_s_end() {
     nothing_failed_to_start(&plain(&machine.said()));
 }
 
+/// Verifies: REQ-PERM-97. Technique: scenario. Oracle: specification --
+/// the owner's Q-629 b and decision 0227, amended 2026-12-26: the dock
+/// takes an app's progress from the app's own unit alone, and none from
+/// the host.
+#[test]
+fn a_desktop_app_s_progress_is_told_as_its_own_and_the_host_s_sets_nothing() {
+    // Roadmap M22.385: on the image as built -- the shell a system unit of
+    // ada's session slice, the apps in the apps' slice of her own manager
+    // -- the shell reads who sent a launcher entry's update by the pidfd
+    // the bus hands and the unit its process runs in. The Archive
+    // Manager's batch, run from a unit of her session's, sets nothing; run
+    // in an app's own unit of the Archive Manager's, its sender is told as
+    // the app; and no sender is left one the shell could not tell.
+    use acceptance::dock_progress::an_app_s_progress_is_told_as_its_own_and_the_host_s_sets_nothing;
+
+    let at = workspace();
+    let (machine, port, key) = a_desktop_machine(&at);
+    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    it_handed_over(&said);
+    nothing_failed_to_start(&said);
+    let root = at.join("keys/ssh-root");
+    an_app_s_progress_is_told_as_its_own_and_the_host_s_sets_nothing(port, &key, &root);
+    nothing_failed_to_start(&plain(&machine.said()));
+}
+
 #[test]
 fn a_desktop_s_scan_service_finds_ten_scanners_scans_cancels_and_outlives_a_lost_network() {
     // Roadmap M22.96, decision 0224; desktop-quality SC-2, SC-7, SC-8,

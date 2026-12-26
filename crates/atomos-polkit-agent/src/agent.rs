@@ -362,16 +362,15 @@ impl Inner {
     async fn sent_by_authority(&self, sender: Option<&str>) -> bool {
         // A bus names the sender of every call; none is nobody's.
         let sender = sender.unwrap_or_default();
-        let user = self
-            .bus("GetConnectionUnixUser", sender)
+        // The agent judges polkitd by its user, its name and its
+        // registration; the one way to ask the bus who a sender is hands
+        // its process's pidfd too, which is closed at once. Within
+        // GDBus's default wait, as the agent's other questions to the bus.
+        let user = atomos_desktop_kit::credentials::of(&self.connection, sender, -1)
             .await
-            .and_then(|answer| answer.get::<(u32,)>())
-            .map(|(user,)| user);
-        let owner = self
-            .bus("GetNameOwner", interface::AUTHORITY)
-            .await
-            .and_then(|answer| answer.get::<(String,)>())
-            .map(|(owner,)| owner);
+            .ok()
+            .map(|told| told.uid);
+        let owner = self.owner_of(interface::AUTHORITY).await;
         let passwd = std::fs::read_to_string(&self.settings.accounts).unwrap_or_default();
         let authority = accounts::uid(&passwd, &self.settings.authority);
         user.is_some()
@@ -380,14 +379,15 @@ impl Inner {
             && self.registered_with.borrow().as_deref() == Some(sender)
     }
 
-    /// The bus's answer to `member` of a name, none where it gave none.
-    async fn bus(&self, member: &str, name: &str) -> Option<glib::Variant> {
+    /// The unique name of the connection that owns `name` now, as the bus
+    /// says (`GetNameOwner`); none where it names none.
+    async fn owner_of(&self, name: &str) -> Option<String> {
         self.connection
             .call_future(
                 Some("org.freedesktop.DBus"),
                 "/org/freedesktop/DBus",
                 "org.freedesktop.DBus",
-                member,
+                "GetNameOwner",
                 Some(&(name,).to_variant()),
                 None,
                 gio::DBusCallFlags::NONE,
@@ -395,6 +395,8 @@ impl Inner {
             )
             .await
             .ok()
+            .and_then(|answer| answer.get::<(String,)>())
+            .map(|(owner,)| owner)
     }
 
     /// Carries out a call of `sender`'s.

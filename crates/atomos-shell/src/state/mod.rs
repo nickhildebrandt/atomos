@@ -14,7 +14,7 @@ mod imp;
 use atomos_gettext::filled;
 use atomos_shell_model::desktop::{Changes, Desktop};
 use atomos_shell_model::dock::{self, App};
-use atomos_shell_model::launcher::{Refused, Value};
+use atomos_shell_model::launcher::{Heard, Identity, Refused, Value};
 use atomos_shell_model::workspaces;
 use gio::prelude::*;
 use glib::subclass::prelude::*;
@@ -148,23 +148,44 @@ impl State {
         self.close_dialog_changed();
     }
 
-    /// Merges a launcher entry's update, which the bus name `sender` sent.
-    ///
-    /// # Errors
-    ///
-    /// The engine's refusal, which changes nothing.
-    pub fn launcher_update(
-        &self,
-        sender: &str,
-        uri: &str,
-        properties: &[(&str, Value)],
-    ) -> Result<(), Refused> {
-        self.imp()
+    /// A launcher entry's update, which the bus name `sender` sent: merged
+    /// where the sender is told and runs as the entry's app, waiting where
+    /// it is being told, and [`Heard::Ask`] where it is not told yet --
+    /// the caller asks who it is and says so ([`State::launcher_told`]).
+    #[must_use]
+    pub fn launcher_heard(&self, sender: &str, uri: &str, properties: &[(&str, Value)]) -> Heard {
+        let heard = self
+            .imp()
             .launchers
             .borrow_mut()
-            .update(sender, uri, properties)?;
-        self.refresh_dock();
-        Ok(())
+            .heard(sender, uri, properties);
+        if matches!(heard, Heard::Merged(Ok(_))) {
+            self.refresh_dock();
+        }
+        heard
+    }
+
+    /// Who the bus name `sender` is, as the bus and the kernel told it:
+    /// its updates that waited, each merged or refused in their order.
+    pub fn launcher_told(&self, sender: &str, identity: Identity) -> Vec<Result<String, Refused>> {
+        let merged = self.imp().launchers.borrow_mut().told(sender, identity);
+        if merged.iter().any(Result::is_ok) {
+            self.refresh_dock();
+        }
+        merged
+    }
+
+    /// Where the processes' files are read: a launcher entry's sender's,
+    /// which tell the app it runs as.
+    #[must_use]
+    pub fn processes(&self) -> std::path::PathBuf {
+        self.imp().processes.borrow().clone()
+    }
+
+    /// Reads the processes' files under `processes` from now on, in place
+    /// of `/proc`: a test's own, which say where its processes run.
+    pub fn set_processes(&self, processes: std::path::PathBuf) {
+        self.imp().processes.replace(processes);
     }
 
     /// Drops the launcher entries the bus name `sender` last updated, which

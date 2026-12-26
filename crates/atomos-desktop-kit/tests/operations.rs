@@ -901,37 +901,36 @@ fn listening_dock() -> (gio::SignalSubscription, Told) {
     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let told: Told = Told::default();
     let held = told.clone();
-    let subscription =
-        connection.subscribe_to_signal(
-            None,
-            Some(launcher::INTERFACE),
-            Some(launcher::SIGNAL),
-            None,
-            None,
-            gio::DBusSignalFlags::NONE,
-            move |signal| {
-                // A panic cannot cross GLib's callback: what is wrong is told,
-                // and the test fails on it.
-                let read = signal.parameters.get::<(String, glib::Variant)>().map(
-                    |(entry, properties)| {
-                        let properties = glib::VariantDict::new(Some(&properties));
-                        let progress = properties.lookup::<f64>(launcher::PROGRESS).ok().flatten();
-                        let shown = properties
-                            .lookup::<bool>(launcher::PROGRESS_VISIBLE)
-                            .ok()
-                            .flatten();
-                        (entry, progress, shown)
-                    },
-                );
-                let told = match read {
-                    Some((entry, Some(progress), Some(shown))) => {
-                        (signal.object_path.to_owned(), entry, progress, shown)
-                    }
-                    _ => (signal.parameters.to_string(), String::new(), -1.0, false),
-                };
-                held.borrow_mut().push(told);
-            },
-        );
+    let subscription = connection.subscribe_to_signal(
+        None,
+        Some(launcher::INTERFACE),
+        Some(launcher::SIGNAL),
+        None,
+        None,
+        gio::DBusSignalFlags::NONE,
+        move |signal| {
+            // A panic cannot cross GLib's callback: what is wrong is told,
+            // and the test fails on it. Read as the API's `(sa{sv})`
+            // alone, as the shell's dock reads it.
+            let read = signal.parameters.get::<(String, glib::VariantDict)>().map(
+                |(entry, properties)| {
+                    let progress = properties.lookup::<f64>(launcher::PROGRESS).ok().flatten();
+                    let shown = properties
+                        .lookup::<bool>(launcher::PROGRESS_VISIBLE)
+                        .ok()
+                        .flatten();
+                    (entry, progress, shown)
+                },
+            );
+            let told = match read {
+                Some((entry, Some(progress), Some(shown))) => {
+                    (signal.object_path.to_owned(), entry, progress, shown)
+                }
+                _ => (signal.parameters.to_string(), String::new(), -1.0, false),
+            };
+            held.borrow_mut().push(told);
+        },
+    );
     // The bus has the match rule once a round trip on the connection has
     // been answered.
     connection
