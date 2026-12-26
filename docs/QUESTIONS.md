@@ -42,6 +42,33 @@ costs more than software decoding of two formats on a consenting machine.
 No recipe builds either variant until this is answered (03-chromiumbuild,
 05-mesarecipe).
 
+## Q-707 -- How may the compositor read libinput's log, to say that the kernel dropped a device's events?
+
+The owner's, open (2026-12-26, block lostkeys). A reader of an input
+device that falls 64 events behind loses them in the kernel
+(`EVDEV_MIN_BUFFER_SIZE`); libinput notices (`SYN_DROPPED event - some
+input events have been lost`) and says so only in its own log, at the
+priority `info`. Its default handler prints errors alone, and the `input`
+crate offers neither a handler nor a priority. Reading the log is a call
+into C: `libinput_log_set_priority`, and `libinput_log_set_handler` with a
+callback that takes a `va_list`. That is `unsafe` outside the six
+exceptions of CONTRIBUTING §3. Since the seat's devices are read on a
+thread of their own (porting record D-46, roadmap M22.440), a drop needs
+that thread itself held for 64 events; until this is answered the
+compositor says nothing of one (`atomos-compositor::input::reader`).
+
+- **(a) A seventh exception, for libinput's log alone.** A `raw` module
+  with the handler, the priority and the formatting of the `va_list`, its
+  preconditions held by tests. The compositor then says a drop as a
+  warning with a count per device, never a key, as wlroots and KWin
+  forward libinput's log. Half a day to a day.
+- **(b) Adopt `input` as an atomos crate**, its `unsafe` in a `raw` module
+  as `atomos-syscall` took rustix's. Two to three days; the `unsafe`
+  stays.
+- **(c) None.** A drop stays unsaid.
+
+Recommended: (a). Nothing waits on it.
+
 ## Settled
 
 | | Decision, and where it now lives |

@@ -17,8 +17,11 @@
 //! wheel's click. A device found the first time is said, and one logind
 //! does not open is said with logind's reason.
 //!
-//! The session reads the context ([`super::Devices`]): when its descriptor
-//! is readable, and after each call that queues events of libinput's own.
+//! The context lives on the thread that reads the seat
+//! ([`super::reader`], the [`Source`] it reads): read when its descriptor is
+//! readable, and after each call that queues events of libinput's own.
+//! Each device it opens is opened by the session's loop, which holds the
+//! connection to logind ([`Opening`]), and given back to it.
 //!
 //! What only a machine with input devices runs -- the context, the devices'
 //! setting, the reading of their events -- is measured in the desktop
@@ -26,12 +29,9 @@
 //! (`ci/coverage-machines.tsv`, roadmap M0.101); what it computes is in the
 //! pure functions below, tested here.
 
-use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
-use std::io;
-use std::os::fd::{AsFd, AsRawFd, OwnedFd, RawFd};
+use std::os::fd::{AsFd, AsRawFd, BorrowedFd, OwnedFd, RawFd};
 use std::path::Path;
-use std::rc::Rc;
 
 use atomos_journal::Priority;
 use atomos_wayland::seat::{AxisFrame, AxisValue};
@@ -42,8 +42,9 @@ use input::event::{DeviceEvent, EventTrait, KeyboardEvent};
 use input::{ClickMethod, DeviceCapability, Led, Libinput, LibinputInterface, ScrollMethod};
 
 use super::keyboard::Leds;
-use super::{Devices, Error, Event};
-use crate::logind::{self, DeviceNumber, Logind};
+use super::reader::{Opening, Source};
+use super::{Error, Event};
+use crate::logind::{self, DeviceNumber};
 
 /// How far a wheel's click scrolls, in logical pixels: Mutter's
 /// `DEFAULT_AXIS_STEP_DISTANCE`.
@@ -149,13 +150,10 @@ pub fn lights(leds: Leds) -> Led {
     lights
 }
 
-/// The lines said, shared by the context and the opener inside it.
-type Said = Rc<RefCell<Vec<(Priority, String)>>>;
-
 /// The devices of the seat, read through libinput.
 pub struct Context {
     libinput: Libinput,
-    said: Said,
+    said: Vec<(Priority, String)>,
     keyboards: Vec<input::Device>,
     leds: Leds,
     seen: HashSet<String>,
@@ -170,25 +168,22 @@ impl std::fmt::Debug for Context {
     }
 }
 
-/// What opens and closes a device for libinput: logind, which gives the
-/// session the device and takes it back.
+/// What opens and closes a device for libinput: the session's loop, which
+/// asks logind, which gives the session the device and takes it back; the
+/// loop says a device logind refused.
 struct Opener {
-    logind: Rc<RefCell<Logind>>,
+    opening: Opening,
     taken: HashMap<RawFd, DeviceNumber>,
-    said: Said,
 }
 
 impl LibinputInterface for Opener {
     fn open_restricted(&mut self, path: &Path, _flags: i32) -> Result<OwnedFd, i32> {
         // logind opens it as it opens every device: read and write,
         // non-blocking, no controlling terminal.
-        let taken = self.logind.borrow_mut().take_device(path);
-        let (fd, device) = taken.map_err(|error| {
-            self.said
-                .borrow_mut()
-                .push((Priority::Warning, refused(path, &error)));
-            atomos_syscall_process::Errno::PERM.raw_os_error()
-        })?;
+        let (fd, device) = self
+            .opening
+            .open(path)
+            .ok_or_else(|| atomos_syscall_process::Errno::PERM.raw_os_error())?;
         self.taken.insert(fd.as_raw_fd(), device);
         Ok(fd)
     }
@@ -196,32 +191,30 @@ impl LibinputInterface for Opener {
     fn close_restricted(&mut self, fd: OwnedFd) {
         if let Some(device) = self.taken.remove(&fd.as_raw_fd()) {
             // A device logind no longer gives is given back all the same.
-            let _given = self.logind.borrow_mut().release_device(device);
+            self.opening.close(device);
         }
     }
 }
 
 impl Context {
-    /// The devices of the seat `seat`, each opened through `logind`. The
+    /// The devices of the seat `seat`, each opened through `opening`. The
     /// devices found wait in the context's queue, to be read
-    /// ([`Devices::events`]).
+    /// ([`Source::read`]).
     ///
     /// # Errors
     ///
     /// When libinput cannot take the seat.
-    pub fn new(logind: Rc<RefCell<Logind>>, seat: &str) -> Result<Self, Error> {
-        let said = Said::default();
+    pub fn new(opening: Opening, seat: &str) -> Result<Self, Error> {
         let mut libinput = Libinput::new_with_udev(Opener {
-            logind,
+            opening,
             taken: HashMap::new(),
-            said: Rc::clone(&said),
         });
         libinput
             .udev_assign_seat(seat)
             .map_err(|()| Error::Seat(seat.to_owned()))?;
         Ok(Self {
             libinput,
-            said,
+            said: Vec::new(),
             keyboards: Vec::new(),
             leds: Leds::default(),
             seen: HashSet::new(),
@@ -237,7 +230,7 @@ impl Context {
             self.keyboards.push(device.clone());
         }
         if self.seen.insert(device.sysname().to_owned()) {
-            self.said.borrow_mut().push((
+            self.said.push((
                 Priority::Info,
                 format!(
                     "the input device {} ({}) is the session's",
@@ -249,10 +242,19 @@ impl Context {
     }
 }
 
-impl Devices for Context {
-    fn events(&mut self, width: u32, height: u32) -> Result<Vec<Event>, Error> {
-        self.libinput.dispatch().map_err(Error::Read)?;
-        let mut events = Vec::new();
+impl AsFd for Context {
+    fn as_fd(&self) -> BorrowedFd<'_> {
+        self.libinput.as_fd()
+    }
+}
+
+impl Source for Context {
+    fn read(
+        &mut self,
+        events: &mut Vec<Event>,
+        said: &mut Vec<(Priority, String)>,
+    ) -> Result<(), Error> {
+        let dispatched = self.libinput.dispatch().map_err(Error::Read);
         while let Some(event) = self.libinput.next() {
             match event {
                 input::Event::Device(DeviceEvent::Added(added)) => self.added(added.device()),
@@ -270,13 +272,12 @@ impl Devices for Context {
                         });
                     }
                 }
-                input::Event::Pointer(pointer) => {
-                    events.extend(pointer_event(&pointer, width, height));
-                }
+                input::Event::Pointer(pointer) => events.extend(pointer_event(&pointer)),
                 _ => {}
             }
         }
-        Ok(events)
+        said.append(&mut self.said);
+        dispatched
     }
 
     fn suspend(&mut self) {
@@ -295,14 +296,6 @@ impl Devices for Context {
             keyboard.led_update(lights(leds));
         }
     }
-
-    fn descriptor(&self) -> Result<OwnedFd, io::Error> {
-        self.libinput.as_fd().try_clone_to_owned()
-    }
-
-    fn take_said(&mut self) -> Vec<(Priority, String)> {
-        std::mem::take(&mut self.said.borrow_mut())
-    }
 }
 
 /// libinput's time, in microseconds of `CLOCK_MONOTONIC`, as the
@@ -311,8 +304,10 @@ fn microseconds(time: u64) -> i64 {
     i64::try_from(time).unwrap_or(i64::MAX)
 }
 
-/// A pointer's event as the desktop takes it, where it is one.
-fn pointer_event(event: &PointerEvent, width: u32, height: u32) -> Option<Event> {
+/// A pointer's event as the desktop takes it, where it is one; a position
+/// as a share of the output, which the loop counts on the output it has
+/// when it takes it.
+fn pointer_event(event: &PointerEvent) -> Option<Event> {
     use input::event::pointer::PointerEventTrait as _;
     let time_us = microseconds(event.time_usec());
     match event {
@@ -323,8 +318,8 @@ fn pointer_event(event: &PointerEvent, width: u32, height: u32) -> Option<Event>
         }),
         PointerEvent::MotionAbsolute(motion) => Some(Event::Position {
             time_us,
-            x: motion.absolute_x_transformed(width),
-            y: motion.absolute_y_transformed(height),
+            x: motion.absolute_x_transformed(1),
+            y: motion.absolute_y_transformed(1),
         }),
         PointerEvent::Button(button) => {
             let pressed = button.button_state() == ButtonState::Pressed;
