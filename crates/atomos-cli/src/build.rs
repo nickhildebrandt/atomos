@@ -116,6 +116,8 @@ struct Ready {
     crates: atomos_engine::sbom::crates::Lists,
     /// What the project derives that this build made, the vault lacking it.
     derived: Vec<crate::derived::Made>,
+    /// The anchors this build made for the organisation's authorities.
+    held: Vec<PathBuf>,
     named: placing::Named,
     registry: atomos_modulekit::registry::Registry,
     /// The cache the build keeps its results in, where it is, how much it
@@ -398,9 +400,14 @@ fn ready(
     // function, so that what the image claims, and the build report's
     // matrix, are what they say of the same files. Between the SSH host
     // authority's binding and the sockets', what the build makes of its own.
-    let (claimed, (wants, made, handed)) =
+    let (claimed, (wants, made, handed, held)) =
         crate::claiming::bound(&display, &mut read, &binding, |read| {
             ending_root_said(output, &read.lagging);
+            // The anchors that hold the organisation's authorities to the
+            // project's domain where none is kept yet, made by the first
+            // build that needs them and kept beside the project
+            // (D-20261224-1413-11); those kept the binding bound.
+            let held = crate::authorities::made(&mut read.config, &place.shared_keys())?;
             // The machine's certificate of the authority just bound, issued
             // where none that holds is kept (decision 0268). What is said of
             // it -- a certificate that ends soon, shipped by a build no
@@ -424,7 +431,7 @@ fn ready(
             // writes (Q-158).
             let wants = atomos_engine::material::Material::wanted(&read.config);
             let (made, handed) = key_material(route, &kept_in, &wants, &mut read.config)?;
-            Ok((wants, made, handed))
+            Ok((wants, made, handed, held))
         })?;
     let config = &read.config;
     let (opens, own) = own_vault(place, config, (route, asking))?;
@@ -476,6 +483,7 @@ fn ready(
         vaulted,
         crates,
         derived,
+        held,
         named,
         registry,
         cache,
@@ -728,6 +736,7 @@ pub(crate) fn build(
         vaulted,
         crates,
         derived,
+        held,
         named,
         registry,
         cache,
@@ -803,22 +812,13 @@ pub(crate) fn build(
     )?;
     let cached = cache.used();
     if afterwards == Afterwards::Told {
-        told(
-            output,
-            &Done {
-                path: place.home(),
-                display: &display,
-                named: &named,
-                read: (&read, &claimed),
-                built: &built,
-                kept_in: &kept_in,
-                derived: &derived,
-                written: &written,
-                why: ran_because(earlier.as_ref(), &built),
-                lock,
-            },
-            &route,
+        let done = finished(
+            (place.home(), &display, &named),
+            ((&read, &claimed), &built),
+            (&kept_in, &derived, &held, &written),
+            (earlier.as_ref(), lock),
         );
+        told(output, &done, &route);
     }
     Ok(Made::of((config, place), &named, (built, cached)).carrying(vaulted, output))
 }
@@ -891,11 +891,46 @@ struct Done<'a> {
     kept_in: &'a Path,
     /// What the project derives that the build made.
     derived: &'a [crate::derived::Made],
+    /// The anchors the build made for the organisation's authorities.
+    held: &'a [PathBuf],
     written: &'a [PathBuf],
     /// Why the steps that ran did, when any did.
     why: Option<Summary>,
     /// What the build changed in the project's lock list, when it did.
     lock: Option<Summary>,
+}
+
+/// What a finished build says, made from what it holds: where it was asked
+/// and what it read, what it built and where it keeps its key material,
+/// what it made for the project, and why its steps ran, as the record of
+/// the build before explains it ([`told`] says it).
+fn finished<'a>(
+    (path, display, named): (&'a Path, &'a str, &'a placing::Named),
+    (read, built): (
+        (&'a Read, &'a crate::claiming::Claimed),
+        &'a atomos_engine::build::Built,
+    ),
+    (kept_in, derived, held, written): (
+        &'a Path,
+        &'a [crate::derived::Made],
+        &'a [PathBuf],
+        &'a [PathBuf],
+    ),
+    (earlier, lock): (Option<&atomos_engine::recorded::Recorded>, Option<Summary>),
+) -> Done<'a> {
+    Done {
+        path,
+        display,
+        named,
+        read,
+        built,
+        kept_in,
+        derived,
+        held,
+        written,
+        why: ran_because(earlier, built),
+        lock,
+    }
 }
 
 /// The files [`beside_the_images`] names, written whole before the images
@@ -1018,6 +1053,7 @@ fn tables(done: &Done<'_>, route: &Route) -> Vec<Summary> {
         built,
         kept_in,
         derived,
+        held,
         written,
         why,
         lock,
@@ -1025,6 +1061,7 @@ fn tables(done: &Done<'_>, route: &Route) -> Vec<Summary> {
     } = done;
     let mut said = summary(display, named, *read, built, kept_in, route);
     crate::derived::told(derived, &mut said);
+    crate::authorities::told(held, !derived.is_empty(), &mut said);
     let mut tables = vec![said];
     tables.extend([why, lock].into_iter().flatten().cloned());
     if !built.material.is_empty() {
@@ -1547,24 +1584,35 @@ mod tests {
                 )
                 .expect("a key");
             }
-            let done = super::Done {
-                path: &file,
-                display: &display,
-                named: &named,
-                read: (&read, &claimed),
-                built: &built,
-                kept_in: std::path::Path::new("keys"),
-                derived: &[],
-                written: &[],
-                why: None,
-                lock: None,
+            // An anchor held where the build made key material, none where
+            // it made none.
+            let held = if material {
+                vec![std::path::PathBuf::from("authorities/example.pem")]
+            } else {
+                Vec::new()
             };
+            let done = super::finished(
+                (&file, &display, &named),
+                ((&read, &claimed), &built),
+                (std::path::Path::new("keys"), &[], &held, &[]),
+                (None, None),
+            );
             let tables = super::tables(&done, &route);
-            // The summary, the key material where it was made, and what a
-            // machine needs last.
-            assert_eq!(tables.len(), 2 + usize::from(material));
+            // The summary, why its step ran -- no build before it -- the key
+            // material where it was made, and what a machine needs last.
+            assert_eq!(tables.len(), 3 + usize::from(material));
+            assert!(format!("{:?}", tables[1]).contains("\"Why steps ran\""));
             assert_eq!(tables.last(), Some(&expected));
-            assert!(!format!("{:?}", tables[0]).contains("\"Processors\""));
+            let summary = format!("{:?}", tables[0]);
+            assert!(!summary.contains("\"Processors\""));
+            assert_eq!(
+                summary.contains(
+                    "an anchor holding an organisation's authority to the project's domain and \
+                     its cross-certificate, made now and kept in authorities/example.pem"
+                ),
+                material,
+                "{summary}"
+            );
         }
     }
 
