@@ -9,6 +9,16 @@ context.properties = {
     # Where no client asks for another: at most some 47 cycles a second.
     default.clock.quantum       = 1024
 }
+== /etc/wireplumber/wireplumber.conf.d/60-atomos-media.conf  file, 0644, 0:0
+# Written by atomos: what WirePlumber is told of the image: no portal's permission store, and Bluetooth where PipeWire's plugin is (media).
+# Changes here are replaced on the next build; change the configuration instead.
+wireplumber.profiles = {
+  main = {
+    support.portal-permissionstore = disabled
+    script.client.access-portal = disabled
+    hardware.bluetooth = disabled
+  }
+}
 == /etc/wireplumber/wireplumber.conf.d/61-atomos-silence.conf  file, 0644, 0:0
 # Written by atomos: a card's node suspended after its seconds of silence, so that nothing of the sound stack wakes for silence (media, measurement 0447).
 # Changes here are replaced on the next build; change the configuration instead.
