@@ -398,19 +398,17 @@ impl fmt::Display for Dropped {
                 code,
                 message,
             } => {
+                let error = match atomos_wayland_protocols::error_word(interface, *code) {
+                    Some(word) => format!("{interface}.{word} ({code})"),
+                    None => {
+                        format!("{interface}'s error {code}, which its protocol does not define")
+                    }
+                };
                 write!(
                     formatter,
-                    "{} was disconnected for a protocol error: ",
+                    "{} was disconnected for a protocol error: {error}; it was told {message:?}",
                     who(*pid)
-                )?;
-                match atomos_wayland_protocols::error_word(interface, *code) {
-                    Some(word) => write!(formatter, "{interface}.{word} ({code})")?,
-                    None => write!(
-                        formatter,
-                        "{interface}'s error {code}, which its protocol does not define"
-                    )?,
-                }
-                write!(formatter, "; it was told {message:?}")
+                )
             }
         }
     }
