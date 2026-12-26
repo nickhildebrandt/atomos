@@ -249,6 +249,16 @@ impl Throttle {
             .map(|&(_, run)| run)
     }
 
+    /// The failures in a row kept for `account`, its own run's: 0 where it
+    /// has none. The wait every account is held at after a file that could
+    /// not be read is no failure of any account's, and is not counted here
+    /// ([`Self::waits`] says it). What the login daemon says beside each
+    /// attempt, for whoever reads the journal after an attack.
+    #[must_use]
+    pub fn failures(&self, account: &str) -> u32 {
+        self.run(account).map_or(0, |run| run.failures)
+    }
+
     /// Whether an attempt for `account` could begin at `now`, without
     /// taking a place: `None` where it may, or the seconds it waits.
     #[must_use]
@@ -458,6 +468,30 @@ mod tests {
         // A refund for an account with no run changes nothing.
         throttle.refund("grace").expect("written");
         assert_eq!(file(&directory), "");
+    }
+
+    /// Equivalence: an account with no run, one with a run, the run taken
+    /// back and ended, and every account held after a file that could not
+    /// be read -- which counts as no account's failure.
+    #[test]
+    fn an_account_s_failures_are_its_own_run_s() {
+        let (_directory, mut throttle) = fresh();
+        assert_eq!(throttle.failures("ada"), 0);
+        for _ in 0..3 {
+            assert_eq!(throttle.begin("ada", NOW).expect("kept"), Place::Taken);
+        }
+        assert_eq!(throttle.failures("ada"), 3);
+        assert_eq!(throttle.failures("grace"), 0);
+        throttle.refund("ada").expect("written");
+        assert_eq!(throttle.failures("ada"), 2);
+        throttle.succeeded("ada").expect("written");
+        assert_eq!(throttle.failures("ada"), 0);
+        let directory = tempfile::tempdir().expect("a directory");
+        let path = directory.path().join("attempts");
+        std::fs::write(&path, "unreadable\n").expect("the file");
+        let (mut held, _) = Throttle::open(&path, NOW);
+        assert_eq!(held.waits("ada", NOW), Some(LONGEST_WAIT));
+        assert_eq!(held.failures("ada"), 0);
     }
 
     #[test]
