@@ -224,3 +224,15 @@ for T2 in March 2023.
   where the newest are held.
 - **`If-Modified-Since`**: the request is made only when a newer day is
   due, and the document is 1.5 KB; a condition would save nothing.
+
+## Amendment (2026-12-26, block appproviders): the search's currencies by this interface alone
+
+The central search's brief (roadmap M22.52, block appproviders) had the
+Calculator's answers helper read the rates from "a published file". That
+gives way to this decision: the rates reach the search as the Varlink
+answer of `de.ts13.atomos.ExchangeRates` alone (point 6), which the
+Calculator's front asks and hands its confined helper over the helper's
+one channel; no file of rates is published for apps ("A file the apps
+read directly" under Alternatives). The search's currencies wait for the
+block exchangecalculator, which carries M22.53's Calculator part; the
+coordinator ruled so on 2026-12-26, on the review of block appproviders.

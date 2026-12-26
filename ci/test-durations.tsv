@@ -718,3 +718,5 @@ crates/atomos-testkit/src/qemu/tests.rs	Duration::from_millis(500)	the patience 
 crates/atomos-device-signer/src/serving.rs	Duration::from_millis(100)	the signer's idle time, after which it ends: its end is the test's subject, each test waiting it out once, never a bound that fails it
 crates/atomos-exchange-rates/tests/answering.rs	Duration::from_millis(50)	how long the answerer lets a quiet caller be in the test, the bound whose end the test expects
 crates/atomos-exchange-rates/tests/answering.rs	Duration::from_secs(10)	the answerer's patience, PATIENCE, held to the 10 s decision 0369 gives it: a value compared, never waited on
+crates/atomos-calculator-answers/tests/confined.rs	Duration::from_millis(250)	the deadline under test, the Calculator's own wait, which a silent helper outlasts: its running out the test's subject
+crates/atomos-calculator/tests/window/provider.rs	Duration::from_secs(1)	the shell's deadline for a provider's answer (decision 0262 point 6), which the provider's own wait is held under; nothing waits for it

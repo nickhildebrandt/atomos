@@ -8,12 +8,13 @@
 //! Upstream served it from a second process, `org.gnome.Weather.
 //! BackgroundService`, which fetched the weather of every kept place for
 //! each search; here the application serves it itself, from the moment it
-//! starts -- the shell starts it with `--gapplication-service` -- and a
-//! result's description is the forecast the service holds, asked with
-//! `Held`, never `Forecast`: nothing leaves the machine while a person
-//! types. Every description of a call is waited for `Held`'s deadline
-//! ([`Method::deadline`]) at most, together; a place without a forecast held is named without one.
-//! The matching is the engine's ([`atomos_weather_model::search`]), each
+//! registers on the bus -- the bus starts it for the shell's call, as it
+//! starts every app (decision 0239) -- and a result's description is the
+//! forecast the service holds, asked with `Held`, never `Forecast`:
+//! nothing leaves the machine while a person types. Every description of
+//! a call is waited for `Held`'s deadline ([`Method::deadline`]) at most,
+//! together; a place without a forecast held is named without one. The
+//! matching is the engine's ([`atomos_weather_model::search`]), each
 //! result named by what it is (gw#209, gw#539, gw#110: upstream named them
 //! by an index).
 //!
@@ -21,17 +22,19 @@
 //! service-only instance does not end in the middle of one, and ends its
 //! inactivity timeout after the last ([`crate::application::INACTIVITY`]).
 
-use std::collections::HashMap;
 use std::time::Instant;
 
 use adw::prelude::*;
 use atomos_desktop_kit::{journal, settings};
 use atomos_journal::Priority;
 use atomos_places::{Coordinates, Place, Table};
+use atomos_shell_interface::search::{
+    self as interface, Activate, Answer, Call, Initial, Launch, Metas, Subsearch,
+};
+use atomos_shell_model::provided::Meta;
 use atomos_weather_model::forecast::Forecast;
 use atomos_weather_model::kept::Kept;
 use atomos_weather_model::search::{self, Candidate, Found, Searched};
-use gio::prelude::DBusMethodCall;
 
 use crate::application::{Sources, open_window};
 use crate::forecasts::{Method, Service};
@@ -41,137 +44,12 @@ use crate::places;
 use crate::settings::{SCHEMA, keys};
 use crate::window::Location;
 
-/// The interface.
-pub const INTERFACE: &str = "org.gnome.Shell.SearchProvider2";
-
 /// The provider's object: the application's own path, where its
 /// `org.freedesktop.Application` is, as the Desktop Entry Specification
 /// asks of an interface the desktop entry declares by `Implements=`
 /// (decision 0262). The date menu's entry is served there too
 /// ([`crate::date_menu`]).
 pub const OBJECT: &str = "/de/ts13/atomos/Weather";
-
-/// The interface's introspection, GNOME Shell's
-/// `data/dbus-interfaces/org.gnome.Shell.SearchProvider2.xml`.
-pub const INTROSPECTION: &str = r#"<node>
-  <interface name="org.gnome.Shell.SearchProvider2">
-    <method name="GetInitialResultSet">
-      <arg type="as" name="terms" direction="in"/>
-      <arg type="as" name="results" direction="out"/>
-    </method>
-    <method name="GetSubsearchResultSet">
-      <arg type="as" name="previous_results" direction="in"/>
-      <arg type="as" name="terms" direction="in"/>
-      <arg type="as" name="results" direction="out"/>
-    </method>
-    <method name="GetResultMetas">
-      <arg type="as" name="identifiers" direction="in"/>
-      <arg type="aa{sv}" name="metas" direction="out"/>
-    </method>
-    <method name="ActivateResult">
-      <arg type="s" name="identifier" direction="in"/>
-      <arg type="as" name="terms" direction="in"/>
-      <arg type="u" name="timestamp" direction="in"/>
-    </method>
-    <method name="LaunchSearch">
-      <arg type="as" name="terms" direction="in"/>
-      <arg type="u" name="timestamp" direction="in"/>
-    </method>
-  </interface>
-</node>"#;
-
-/// `GetInitialResultSet`'s arguments.
-#[derive(Debug, Clone, PartialEq, Eq, glib::Variant)]
-pub struct Initial {
-    /// The query's terms.
-    pub terms: Vec<String>,
-}
-
-/// `GetSubsearchResultSet`'s arguments.
-#[derive(Debug, Clone, PartialEq, Eq, glib::Variant)]
-pub struct Subsearch {
-    /// The results of the wider query.
-    pub previous: Vec<String>,
-    /// The narrower query's terms.
-    pub terms: Vec<String>,
-}
-
-/// `GetResultMetas`' arguments.
-#[derive(Debug, Clone, PartialEq, Eq, glib::Variant)]
-pub struct Metas {
-    /// The results to describe.
-    pub identifiers: Vec<String>,
-}
-
-/// `ActivateResult`'s arguments.
-#[derive(Debug, Clone, PartialEq, Eq, glib::Variant)]
-pub struct Activate {
-    /// The result.
-    pub identifier: String,
-    /// The query's terms.
-    pub terms: Vec<String>,
-    /// The time of the person's action.
-    pub timestamp: u32,
-}
-
-/// `LaunchSearch`'s arguments.
-#[derive(Debug, Clone, PartialEq, Eq, glib::Variant)]
-pub struct Launch {
-    /// The query's terms.
-    pub terms: Vec<String>,
-    /// The time of the person's action.
-    pub timestamp: u32,
-}
-
-/// A call of the interface.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Call {
-    /// `GetInitialResultSet`.
-    Initial(Initial),
-    /// `GetSubsearchResultSet`.
-    Subsearch(Subsearch),
-    /// `GetResultMetas`.
-    Metas(Metas),
-    /// `ActivateResult`.
-    Activate(Activate),
-    /// `LaunchSearch`.
-    Launch(Launch),
-}
-
-/// The arguments of `method`, read from `parameters`.
-fn arguments<T: FromVariant>(method: &str, parameters: &glib::Variant) -> Result<T, glib::Error> {
-    parameters.get::<T>().ok_or_else(|| {
-        glib::Error::new(
-            gio::DBusError::InvalidArgs,
-            &format!(
-                "{method} takes {}, not {}",
-                T::static_variant_type(),
-                parameters.type_()
-            ),
-        )
-    })
-}
-
-impl DBusMethodCall for Call {
-    fn parse_call(
-        _object: &str,
-        _interface: Option<&str>,
-        method: &str,
-        parameters: glib::Variant,
-    ) -> Result<Self, glib::Error> {
-        match method {
-            "GetInitialResultSet" => arguments(method, &parameters).map(Self::Initial),
-            "GetSubsearchResultSet" => arguments(method, &parameters).map(Self::Subsearch),
-            "GetResultMetas" => arguments(method, &parameters).map(Self::Metas),
-            "ActivateResult" => arguments(method, &parameters).map(Self::Activate),
-            "LaunchSearch" => arguments(method, &parameters).map(Self::Launch),
-            _ => Err(glib::Error::new(
-                gio::DBusError::UnknownMethod,
-                &format!("{INTERFACE} has no method {method}"),
-            )),
-        }
-    }
-}
 
 /// What the provider answers from: the Weather's settings, which hold the
 /// places kept, and the table the places are found in. Each may be
@@ -222,19 +100,6 @@ pub fn registered(
         .ok()
 }
 
-/// The interface's description in the introspection `xml`.
-///
-/// # Errors
-///
-/// GIO's, where `xml` does not read, and
-/// `org.freedesktop.DBus.Error.UnknownInterface` where it does not
-/// describe [`INTERFACE`].
-pub fn interface(xml: &str) -> Result<gio::DBusInterfaceInfo, glib::Error> {
-    gio::DBusNodeInfo::for_xml(xml)?
-        .lookup_interface(INTERFACE)
-        .ok_or_else(|| glib::Error::new(gio::DBusError::UnknownInterface, INTERFACE))
-}
-
 /// Serves the search provider at [`OBJECT`] on `connection`, the places
 /// kept read from `places` at each call.
 ///
@@ -248,23 +113,17 @@ pub fn register(
     sources: &Sources,
     places: Places,
 ) -> Result<gio::RegistrationId, glib::Error> {
-    let interface = interface(INTROSPECTION)?;
     // The registration holds the application: both last as long as the
     // process.
     let application = application.clone();
     let sources = sources.clone();
-    connection
-        .register_object(OBJECT, &interface)
-        .typed_method_call::<Call>()
-        .invoke_and_return_future_local(move |_, _, call| {
-            let (application, sources, places) =
-                (application.clone(), sources.clone(), places.clone());
-            async move {
-                let _held = application.hold();
-                answered(&application, &sources, &places, call).await
-            }
-        })
-        .build()
+    interface::register(connection, OBJECT, move |call| {
+        let (application, sources, places) = (application.clone(), sources.clone(), places.clone());
+        async move {
+            let _held = application.hold();
+            answered(&application, &sources, &places, call).await
+        }
+    })
 }
 
 /// The answer to `call`.
@@ -273,7 +132,7 @@ async fn answered(
     sources: &Sources,
     places: &Places,
     call: Call,
-) -> Result<Option<glib::Variant>, glib::Error> {
+) -> Result<Answer, glib::Error> {
     match call {
         Call::Initial(Initial { terms }) => {
             let results = searched(application, places, &|searched| {
@@ -283,13 +142,13 @@ async fn answered(
                     .map(Found::word)
                     .collect::<Vec<String>>()
             })?;
-            Ok(Some((results,).to_variant()))
+            Ok(Answer::Results(results))
         }
         Call::Subsearch(Subsearch { previous, terms }) => {
             let results = searched(application, places, &|searched| {
                 searched.subsearch(&previous, &terms, &messages::place_name)
             })?;
-            Ok(Some((results,).to_variant()))
+            Ok(Answer::Results(results))
         }
         Call::Metas(Metas { identifiers }) => {
             let table = (places.table)();
@@ -301,15 +160,15 @@ async fn answered(
                 .into_iter()
                 .map(|word| Wanted::of(word, table, located))
                 .collect();
-            Ok(Some((metas(sources, wanted).await,).to_variant()))
+            Ok(Answer::Metas(metas(sources, wanted).await))
         }
         Call::Activate(Activate { identifier, .. }) => {
             application.activate_action("show-place", Some(&identifier.to_variant()));
-            Ok(None)
+            Ok(Answer::Done)
         }
         Call::Launch(Launch { terms, .. }) => {
             application.activate_action("show-search", Some(&terms.join(" ").to_variant()));
-            Ok(None)
+            Ok(Answer::Done)
         }
     }
 }
@@ -422,7 +281,7 @@ impl Wanted {
 /// The metas of `wanted`, one for each in its order: its name, and the
 /// forecast the service holds for it as its description and picture,
 /// waited for `Held`'s deadline at most together.
-async fn metas(sources: &Sources, wanted: Vec<Wanted>) -> Vec<HashMap<String, glib::Variant>> {
+async fn metas(sources: &Sources, wanted: Vec<Wanted>) -> Vec<Meta> {
     let held = held(sources, wanted.iter().map(|wanted| wanted.at).collect()).await;
     let now = sources.clock.now();
     let units = locale::units();
@@ -436,18 +295,12 @@ async fn metas(sources: &Sources, wanted: Vec<Wanted>) -> Vec<HashMap<String, gl
             // A place without a forecast held shows the Weather's own
             // picture, as upstream's did.
             let icon = described.as_ref().map_or(SCHEMA, |(_, icon)| icon);
-            let mut meta = HashMap::new();
-            meta.insert("id".to_owned(), word.to_variant());
-            meta.insert("name".to_owned(), name.to_variant());
-            if let Some((text, _)) = &described {
-                meta.insert("description".to_owned(), messages::text(text).to_variant());
+            Meta {
+                id: word,
+                name,
+                description: described.as_ref().map(|(text, _)| messages::text(text)),
+                icon: Some(icon.to_owned()),
             }
-            meta.extend(
-                gio::ThemedIcon::new(icon)
-                    .serialize()
-                    .map(|icon| ("icon".to_owned(), icon)),
-            );
-            meta
         })
         .collect()
 }

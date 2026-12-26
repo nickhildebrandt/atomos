@@ -900,6 +900,11 @@ msgstr "Ny timer"
 msgid "time;timer;alarm;world clock;stopwatch;time zone;"
 msgstr "tid;timer;äggklocka;alarm:världsklocka;världsur;stoppur;tidszon;"
 
+#. Translators: the word that joins a time to its place in a search of the desktop, as in "time in Berlin"; one word, no spaces.
+msgctxt "search"
+msgid "in"
+msgstr "i"
+
 msgid "Keep track of time"
 msgstr "Håll koll på tiden"
 

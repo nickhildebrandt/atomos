@@ -925,6 +925,11 @@ msgstr "Nov časomer"
 msgid "time;timer;alarm;world clock;stopwatch;time zone;"
 msgstr "čas;časomer;alarm;svetovne ure;štoparica;stoparica;časovni pas;clock;"
 
+#. Translators: the word that joins a time to its place in a search of the desktop, as in "time in Berlin"; one word, no spaces.
+msgctxt "search"
+msgid "in"
+msgstr "v"
+
 msgid "Keep track of time"
 msgstr "Sledite času"
 

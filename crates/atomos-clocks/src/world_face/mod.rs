@@ -125,6 +125,9 @@ impl WorldFace {
         let imp = self.imp();
         let _ = imp.clocks.set(clocks.clone());
         imp.pending.set(imp.pending.get().saturating_sub(1));
+        if let Some(asked) = imp.asked.take() {
+            self.locate(&asked);
+        }
         clocks.connect_items_changed(glib::clone!(
             #[weak(rename_to = face)]
             self,
@@ -169,6 +172,29 @@ impl WorldFace {
     /// Adds a clock of the place `identifier`, unless there is one, once its
     /// zone is read off the main thread; nothing before the face is ready.
     pub fn add(&self, identifier: &str) {
+        self.added(identifier, false);
+    }
+
+    /// Shows the clock of the place `identifier` on the standalone page,
+    /// added first where the face has none -- upstream's `app.add-location`,
+    /// which its search provider ran, and what a result of the shell's
+    /// search opens (decision 0262, [`crate::search_provider`]). Asked
+    /// before the clocks kept are read, it is done once they are; a place
+    /// the table does not hold shows nothing.
+    pub fn locate(&self, identifier: &str) {
+        let imp = self.imp();
+        if imp.clocks.get().is_none() {
+            imp.asked.replace(Some(identifier.to_owned()));
+        } else if self.item(identifier).is_some() {
+            self.show(identifier);
+        } else {
+            self.added(identifier, true);
+        }
+    }
+
+    /// Adds a clock of the place `identifier`, unless there is one, once its
+    /// zone is read, and shows it where `shown`.
+    fn added(&self, identifier: &str, shown: bool) {
         let imp = self.imp();
         let (Some(clocks), Some(clock)) = (imp.clocks.get().cloned(), imp.clock.get().cloned())
         else {
@@ -193,6 +219,9 @@ impl WorldFace {
                         // Added twice while the zone was read: once.
                         if face.item(&item.identifier()).is_none() {
                             clocks.append(&item);
+                        }
+                        if shown {
+                            face.show(&item.identifier());
                         }
                     }
                 }

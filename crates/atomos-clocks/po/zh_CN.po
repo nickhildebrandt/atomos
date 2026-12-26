@@ -887,6 +887,11 @@ msgstr "新建定时"
 msgid "time;timer;alarm;world clock;stopwatch;time zone;"
 msgstr "time;timer;alarm;world clock;stopwatch;time zone;钟;表;定时;计时;时间;时区;"
 
+#. Translators: the word that joins a time to its place in a search of the desktop, as in "time in Berlin"; one word, no spaces.
+msgctxt "search"
+msgid "in"
+msgstr ""
+
 msgid "Keep track of time"
 msgstr "保持时间追踪"
 

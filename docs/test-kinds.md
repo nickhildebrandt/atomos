@@ -36,6 +36,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-brake | yes | no -- pure over what its executor hands it, held executed by atomos-update's tests of the brake and read from a project by atomos-config's | yes | yes |
 | atomos-cache | yes | yes | yes | yes |
 | atomos-calculator | yes | yes | no -- what a person types is the model's to read, held by the model's property tests | no -- no target under fuzz/targets/ names its library; they fuzz atomos-calculator-model |
+| atomos-calculator-answers | no -- its work is the helper confined in a process of its own, run whole by its integration tests, the reference trace and the breakers | yes | no -- the questions and answers it reads and writes are the model's, held by the model's property tests | no -- no target under fuzz/targets/ names its library; read_calculator_question and read_calculator_answer fuzz atomos-calculator-model's reading of them |
 | atomos-calculator-model | yes | yes | yes | yes |
 | atomos-camera | yes | yes | no -- what a camera, the portal and PipeWire hand it is GStreamer's and the model's to read, held by the model's property tests | no -- no target under fuzz/targets/ names its library; they fuzz atomos-camera-model |
 | atomos-camera-model | yes | yes | yes | yes |

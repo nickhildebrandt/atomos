@@ -40,12 +40,13 @@ use atomos_desktop_kit::journal;
 use atomos_files_model::listing::{self, Kind};
 use atomos_files_model::search::{self, Hit, Query, SearchBounds};
 use atomos_journal::Priority;
-use gio::prelude::{DBusMethodCall, IconExt};
+use atomos_shell_interface::search::{
+    self as interface, Activate, Answer, Call, Initial, Launch, Metas, Subsearch,
+};
+use atomos_shell_model::provided::Meta;
+use gio::prelude::IconExt;
 
 use crate::browser;
-
-/// The interface.
-pub const INTERFACE: &str = "org.gnome.Shell.SearchProvider2";
 
 /// The provider's object: the application's own path.
 pub const OBJECT: &str = "/de/ts13/atomos/Files";
@@ -62,128 +63,6 @@ pub const RESULTS: usize = 64;
 /// The application's action `LaunchSearch` runs: a window of the home
 /// folder searching for its string.
 pub const SEARCH: &str = "search";
-
-/// The interface's introspection, GNOME Shell's
-/// `data/dbus-interfaces/org.gnome.Shell.SearchProvider2.xml`.
-pub const INTROSPECTION: &str = r#"<node>
-  <interface name="org.gnome.Shell.SearchProvider2">
-    <method name="GetInitialResultSet">
-      <arg type="as" name="terms" direction="in"/>
-      <arg type="as" name="results" direction="out"/>
-    </method>
-    <method name="GetSubsearchResultSet">
-      <arg type="as" name="previous_results" direction="in"/>
-      <arg type="as" name="terms" direction="in"/>
-      <arg type="as" name="results" direction="out"/>
-    </method>
-    <method name="GetResultMetas">
-      <arg type="as" name="identifiers" direction="in"/>
-      <arg type="aa{sv}" name="metas" direction="out"/>
-    </method>
-    <method name="ActivateResult">
-      <arg type="s" name="identifier" direction="in"/>
-      <arg type="as" name="terms" direction="in"/>
-      <arg type="u" name="timestamp" direction="in"/>
-    </method>
-    <method name="LaunchSearch">
-      <arg type="as" name="terms" direction="in"/>
-      <arg type="u" name="timestamp" direction="in"/>
-    </method>
-  </interface>
-</node>"#;
-
-/// `GetInitialResultSet`'s arguments.
-#[derive(Debug, Clone, PartialEq, Eq, glib::Variant)]
-pub struct Initial {
-    /// The query's terms.
-    pub terms: Vec<String>,
-}
-
-/// `GetSubsearchResultSet`'s arguments.
-#[derive(Debug, Clone, PartialEq, Eq, glib::Variant)]
-pub struct Subsearch {
-    /// The results of the wider query.
-    pub previous: Vec<String>,
-    /// The narrower query's terms.
-    pub terms: Vec<String>,
-}
-
-/// `GetResultMetas`' arguments.
-#[derive(Debug, Clone, PartialEq, Eq, glib::Variant)]
-pub struct Metas {
-    /// The results to describe.
-    pub identifiers: Vec<String>,
-}
-
-/// `ActivateResult`'s arguments.
-#[derive(Debug, Clone, PartialEq, Eq, glib::Variant)]
-pub struct Activate {
-    /// The result.
-    pub identifier: String,
-    /// The query's terms.
-    pub terms: Vec<String>,
-    /// The time of the person's action.
-    pub timestamp: u32,
-}
-
-/// `LaunchSearch`'s arguments.
-#[derive(Debug, Clone, PartialEq, Eq, glib::Variant)]
-pub struct Launch {
-    /// The query's terms.
-    pub terms: Vec<String>,
-    /// The time of the person's action.
-    pub timestamp: u32,
-}
-
-/// A call of the interface.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Call {
-    /// `GetInitialResultSet`.
-    Initial(Initial),
-    /// `GetSubsearchResultSet`.
-    Subsearch(Subsearch),
-    /// `GetResultMetas`.
-    Metas(Metas),
-    /// `ActivateResult`.
-    Activate(Activate),
-    /// `LaunchSearch`.
-    Launch(Launch),
-}
-
-/// The arguments of `method`, read from `parameters`.
-fn arguments<T: FromVariant>(method: &str, parameters: &glib::Variant) -> Result<T, glib::Error> {
-    parameters.get::<T>().ok_or_else(|| {
-        glib::Error::new(
-            gio::DBusError::InvalidArgs,
-            &format!(
-                "{method} takes {}, not {}",
-                T::static_variant_type(),
-                parameters.type_()
-            ),
-        )
-    })
-}
-
-impl DBusMethodCall for Call {
-    fn parse_call(
-        _object: &str,
-        _interface: Option<&str>,
-        method: &str,
-        parameters: glib::Variant,
-    ) -> Result<Self, glib::Error> {
-        match method {
-            "GetInitialResultSet" => arguments(method, &parameters).map(Self::Initial),
-            "GetSubsearchResultSet" => arguments(method, &parameters).map(Self::Subsearch),
-            "GetResultMetas" => arguments(method, &parameters).map(Self::Metas),
-            "ActivateResult" => arguments(method, &parameters).map(Self::Activate),
-            "LaunchSearch" => arguments(method, &parameters).map(Self::Launch),
-            _ => Err(glib::Error::new(
-                gio::DBusError::UnknownMethod,
-                &format!("{INTERFACE} has no method {method}"),
-            )),
-        }
-    }
-}
 
 /// Serves the search provider on `connection`, `application`'s, searching
 /// beneath `home`, and its registration; none where the application is on
@@ -206,19 +85,6 @@ pub fn registered(
         .ok()
 }
 
-/// The interface's description in the introspection `xml`.
-///
-/// # Errors
-///
-/// GIO's, where `xml` does not read, and
-/// `org.freedesktop.DBus.Error.UnknownInterface` where it does not
-/// describe [`INTERFACE`].
-pub fn interface(xml: &str) -> Result<gio::DBusInterfaceInfo, glib::Error> {
-    gio::DBusNodeInfo::for_xml(xml)?
-        .lookup_interface(INTERFACE)
-        .ok_or_else(|| glib::Error::new(gio::DBusError::UnknownInterface, INTERFACE))
-}
-
 /// Serves the search provider at [`OBJECT`] on `connection`, searching
 /// beneath `home`.
 ///
@@ -231,22 +97,17 @@ pub fn register(
     application: &adw::Application,
     home: &Path,
 ) -> Result<gio::RegistrationId, glib::Error> {
-    let interface = interface(INTROSPECTION)?;
     // The registration holds the application: both last as long as the
     // process.
     let application = application.clone();
     let home = home.to_path_buf();
-    connection
-        .register_object(OBJECT, &interface)
-        .typed_method_call::<Call>()
-        .invoke_and_return_future_local(move |_, _, call| {
-            let (application, home) = (application.clone(), home.clone());
-            async move {
-                let _held = application.hold();
-                answered(&application, home, call).await
-            }
-        })
-        .build()
+    interface::register(connection, OBJECT, move |call| {
+        let (application, home) = (application.clone(), home.clone());
+        async move {
+            let _held = application.hold();
+            answered(&application, home, call).await
+        }
+    })
 }
 
 /// The answer to `call`.
@@ -254,21 +115,19 @@ async fn answered(
     application: &adw::Application,
     home: PathBuf,
     call: Call,
-) -> Result<Option<glib::Variant>, glib::Error> {
+) -> Result<Answer, glib::Error> {
     match call {
         Call::Initial(Initial { terms }) | Call::Subsearch(Subsearch { terms, .. }) => {
-            Ok(Some((found(home, &terms).await?,).to_variant()))
+            Ok(Answer::Results(found(home, &terms).await?))
         }
-        Call::Metas(Metas { identifiers }) => {
-            Ok(Some((metas(home, identifiers).await?,).to_variant()))
-        }
+        Call::Metas(Metas { identifiers }) => Ok(Answer::Metas(metas(home, identifiers).await?)),
         Call::Activate(Activate { identifier, .. }) => {
             activated(application, home, &identifier).await;
-            Ok(None)
+            Ok(Answer::Done)
         }
         Call::Launch(Launch { terms, .. }) => {
             application.activate_action(SEARCH, Some(&terms.join(" ").to_variant()));
-            Ok(None)
+            Ok(Answer::Done)
         }
     }
 }
@@ -395,10 +254,7 @@ fn described(home: &Path, path: &Path) -> Described {
 /// # Errors
 ///
 /// D-Bus's `Failed` where the look at the files ended in a panic.
-async fn metas(
-    home: PathBuf,
-    identifiers: Vec<String>,
-) -> Result<Vec<std::collections::HashMap<String, glib::Variant>>, glib::Error> {
+async fn metas(home: PathBuf, identifiers: Vec<String>) -> Result<Vec<Meta>, glib::Error> {
     let looking = gio::spawn_blocking(move || {
         Ok(identifiers
             .into_iter()
@@ -411,27 +267,24 @@ async fn metas(
     let looked = walked::<_, std::convert::Infallible>(looking.await)?;
     Ok(looked
         .into_iter()
-        .map(|(identifier, described)| {
-            let mut meta = std::collections::HashMap::new();
-            meta.insert("id".to_owned(), identifier.to_variant());
-            match described {
-                Some(Described {
-                    name,
-                    folder,
-                    content_type,
-                }) => {
-                    meta.insert("name".to_owned(), name.to_variant());
-                    meta.insert("description".to_owned(), folder.to_variant());
-                    meta.extend(
-                        IconExt::to_string(&gio::content_type_get_icon(&content_type))
-                            .map(|icon| ("gicon".to_owned(), icon.to_variant())),
-                    );
-                }
-                None => {
-                    meta.insert("name".to_owned(), identifier.to_variant());
-                }
-            }
-            meta
+        .map(|(identifier, described)| match described {
+            Some(Described {
+                name,
+                folder,
+                content_type,
+            }) => Meta {
+                id: identifier,
+                name,
+                description: Some(folder),
+                icon: IconExt::to_string(&gio::content_type_get_icon(&content_type))
+                    .map(|icon| icon.to_string()),
+            },
+            None => Meta {
+                name: identifier.clone(),
+                id: identifier,
+                description: None,
+                icon: None,
+            },
         })
         .collect())
 }

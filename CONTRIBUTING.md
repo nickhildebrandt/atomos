@@ -1097,6 +1097,12 @@ and the owner's amendment of decision 0114 on
 the Archive Manager's process into `atomos-archive-reader`, a helper of its
 own per open archive, confined as decision 0139 asks of every reader of
 what an app must not trust;
+and the owner's word of 2026-12-20 (~23:42; roadmap M22.52, decision 0262)
+that the Calculator answers the shell's search with its own engine, which
+made `atomos-calculator-answers` a helper of its own, kept running while
+questions come and confined as decision 0139 asks, so that what any
+process of the person's types into the search is evaluated where a
+misread reaches nothing;
 and [decision 0307](docs/decisions/0307-atomos-ledger-the-one-log-engine.md),
 which made every evidence path of atomos -- the brake's decisions, the
 journal's checkpoints, the project's acts, backups' provenance, the
@@ -1280,6 +1286,7 @@ can test.
 | `atomos-giac` | Giac, Debian's computer algebra, behind a safe interface: one session per process, a text in and Giac's answer out, its watchdog never armed -- linked only by the Calculator's helper process and the model's tests (decision 0204) |
 | `atomos-calculator-model` | The Calculator's engine, without a screen: GNOME Calculator's language, numbers, units, functions and editing ported, every evaluation bounded in work |
 | `atomos-calculator` | The Calculator of the atomos Desktop: GNOME Calculator ported to Rust on GTK 4 and libadwaita |
+| `atomos-calculator-answers` | The helper that answers the shell's search for the Calculator: a calculation or a conversion of units evaluated by the Calculator's engine under the search's budget, in a confinement it lays before it reads a question, over one channel it was handed |
 | `atomos-clocks-model` | The Clocks' engine, without a screen: GNOME Clocks' world clocks, times, alarms, timers and stopwatch ported, every place's time computed over the system's tz database |
 | `atomos-clocks-interface` | What the atomos Clocks and their alarm service share: the service's interface on the session bus, the engine's records as GVariants, and the files of a person's state |
 | `atomos-clocks-alarms` | The Clocks' alarm service of the atomos Desktop: a person's alarms and timers kept and rung with a sound and a notification while Clocks is closed, and the machine woken for them through atomos-wake |

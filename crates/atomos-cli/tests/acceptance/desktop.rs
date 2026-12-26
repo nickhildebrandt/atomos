@@ -1579,6 +1579,133 @@ pub(crate) fn every_app_stopped(machine: &Machine, port: u16, key: &Path) -> Pic
     empty
 }
 
+/// Verifies: R21.6, R22.52. Technique: scenario. Oracle: observation --
+/// each app's answers over the session bus, the Clocks' world clocks
+/// through their date-menu entries, and the kernel's `/proc/<pid>/status`
+/// of the answers helper.
+///
+/// The apps' search providers in ada's session (decision 0262, roadmap
+/// M22.52), every app stopped first so that each call starts its app by
+/// D-Bus activation, as the shell's search does: the Calculator answers a
+/// calculation through its confined answers helper -- no new privileges
+/// and its system call filter on, a child of the Calculator's unit -- the
+/// Clocks a place asked in words, the Settings a page by its name; each
+/// result activated over the bus, the app's unit active after it, and the
+/// Clocks' place among her world clocks then, as its activation adds it.
+/// The Clocks are started first by the reading of her world clocks, which
+/// the activation's effect is read against. What the Calculator's and the
+/// Settings' windows show of an activation -- the expression's tab, the
+/// page -- is their window tests'; the screen is read by no words here (no
+/// OCR). The apps are stopped again at the end, as the next steps find
+/// them.
+pub(crate) fn the_apps_answer_the_search(machine: &Machine, port: u16, key: &Path) {
+    const INTERFACE: &str = "org.gnome.Shell.SearchProvider2";
+    let _ = every_app_stopped(machine, port, key);
+    let call = |name: &str, method: &str, arguments: &str| {
+        format!(
+            "busctl --user --timeout={} call {name} {} {INTERFACE} {method} {arguments}",
+            Timeout::Start.duration().as_secs(),
+            atomos_activation::object_path(name)
+        )
+    };
+    let world_clocks = || {
+        as_ada(
+            port,
+            key,
+            &format!(
+                "busctl --user --timeout={} call de.ts13.atomos.Clocks {} \
+                 de.ts13.atomos.Shell.DateMenu1 GetItems",
+                Timeout::Start.duration().as_secs(),
+                atomos_activation::object_path("de.ts13.atomos.Clocks")
+            ),
+            "the Clocks' world clocks could not be read",
+        )
+    };
+    let before = world_clocks();
+    assert!(
+        !before.contains("Honolulu"),
+        "Honolulu among ada's world clocks before its search: {before}"
+    );
+    for (name, terms, result) in [
+        ("de.ts13.atomos.Calculator", "3 2 '+' 3", "\"2 + 3\""),
+        (
+            "de.ts13.atomos.Clocks",
+            "3 time in honolulu",
+            "\"US/Hawaii/Honolulu\"",
+        ),
+        ("de.ts13.atomos.SystemSettings", "1 sound", "\"sound\""),
+    ] {
+        let found = as_ada(
+            port,
+            key,
+            &call(name, "GetInitialResultSet", &format!("as {terms}")),
+            &format!("{name} answered no search"),
+        );
+        println!("{name} found: {}", found.trim());
+        assert!(
+            found.trim().starts_with("as ") && found.contains(result),
+            "{name} did not find {result}: {found}"
+        );
+        let unit = format!("app-{name}.service");
+        let activated = call(name, "ActivateResult", &format!("sasu {result} {terms} 0"));
+        // The Clocks add the place to the world clocks once their window
+        // has read its places, which may be after the call's answer: the
+        // date menu's own word of the change is waited for, listened to
+        // before the call; where it came before the listener, the wait
+        // ends at its bound and the reading below decides all the same.
+        let activated = if name == "de.ts13.atomos.Clocks" {
+            format!(
+                "busctl --user --timeout={} wait {name} {} de.ts13.atomos.Shell.DateMenu1 \
+                 ItemsChanged >/dev/null & listener=$!; {activated} && \
+                 {{ wait $listener || true; }}",
+                Timeout::Start.duration().as_secs(),
+                atomos_activation::object_path(name)
+            )
+        } else {
+            activated
+        };
+        as_ada(
+            port,
+            key,
+            &activated,
+            &format!("{name}'s result was not activated"),
+        );
+        let state = as_ada(
+            port,
+            key,
+            &format!("systemctl --user is-active '{unit}' || true"),
+            &format!("{unit}'s state could not be read"),
+        );
+        assert_eq!(state.trim(), "active", "{unit} after its result");
+    }
+    let after = world_clocks();
+    println!(
+        "ada's world clocks after the Clocks' result: {}",
+        after.trim()
+    );
+    assert!(
+        after.contains("Honolulu"),
+        "the Clocks' result did not add Honolulu to ada's world clocks: {after}"
+    );
+    let helper = as_ada(
+        port,
+        key,
+        "group=$(systemctl --user show -p ControlGroup --value 'app-de.ts13.atomos.Calculator.service') && \
+         for process in $(cat \"/sys/fs/cgroup$group/cgroup.procs\"); do \
+           if [ \"$(tr '\\0' ' ' < /proc/$process/cmdline)\" = '/usr/libexec/atomos/atomos-calculator-answers ' ]; then \
+             grep -E '^(NoNewPrivs|Seccomp):' /proc/$process/status; \
+           fi; \
+         done",
+        "the answers helper could not be read",
+    );
+    println!("the Calculator's answers helper:\n{}", helper.trim());
+    assert!(
+        helper.contains("NoNewPrivs:\t1") && helper.contains("Seccomp:\t2"),
+        "the answers helper runs unconfined, or not at all: {helper}"
+    );
+    let _ = every_app_stopped(machine, port, key);
+}
+
 /// The rows the top bar takes, the work area's top: the bar's own height,
 /// at the Desktop's 11 pt Cantarell.
 pub(crate) const BAR_HEIGHT: usize = 32;

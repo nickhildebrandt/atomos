@@ -14,6 +14,7 @@ description = "The Calculator of the atomos Desktop: GNOME Calculator ported to 
 [package.metadata.atomos]
 data = ["entry", "icons", "schema", "catalogue"]
 identifier = "de.ts13.atomos.Calculator"
+needs = ["atomos-calculator-answers"]
 role = "app"
 
 # The window, its panels and dialogs on a headless display: GTK on one
@@ -37,6 +38,14 @@ atomos-error = { workspace = true }
 atomos-gettext = { workspace = true }
 # A failure said whole, with every cause under it (§5d rule 39).
 atomos-journal = { workspace = true }
+# Where the image lays the answers helper the search provider starts
+# (decision 0139).
+atomos-programs = { workspace = true }
+# The search's interface, its calls read and its answers written in the
+# shell's one shape (decision 0262).
+atomos-shell-interface = { workspace = true }
+# A search result's description, as the shell reads it (decision 0262).
+atomos-shell-model = { workspace = true }
 # An unreadable session set aside, never over a file of the name it takes
 # (atomos_syscall_process::replacement::moved).
 atomos-syscall-process = { workspace = true }
@@ -52,6 +61,10 @@ thiserror = { workspace = true }
 [dev-dependencies]
 # A launcher's calls of the program on the tests' bus (decision 0239).
 atomos-activation = { workspace = true }
+# The answers helper's own work, which this test binary does when it is
+# started under the helper's name: the provider's tests start it as the
+# image does (decision 0139).
+atomos-calculator-answers = { workspace = true }
 # The headless display, the harness, the reference pictures and the
 # accessibility trees of the UI tests (decision 0104).
 atomos-desktop-testkit = { workspace = true }

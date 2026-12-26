@@ -39,6 +39,8 @@ mod bluetooth;
 mod daemon;
 #[path = "window/pages.rs"]
 mod pages;
+#[path = "window/provider.rs"]
+mod provider;
 #[path = "window/search.rs"]
 mod search;
 #[path = "window/services.rs"]
@@ -55,6 +57,7 @@ fn main() -> ExitCode {
     tests.extend(sound::sound_tests());
     tests.extend(users::users_tests());
     tests.extend(search::search_tests());
+    tests.extend(provider::provider_tests());
     tests.extend(application_run::application_tests());
     // The app's own data first, where its icons are found.
     Harness::new(tests)

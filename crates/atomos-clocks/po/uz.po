@@ -893,6 +893,11 @@ msgstr "Yangi taymer"
 msgid "time;timer;alarm;world clock;stopwatch;time zone;"
 msgstr "vaqt;taymer;signal;jahon soati;sekundomer;vaqt zonasi;"
 
+#. Translators: the word that joins a time to its place in a search of the desktop, as in "time in Berlin"; one word, no spaces.
+msgctxt "search"
+msgid "in"
+msgstr ""
+
 msgid "Keep track of time"
 msgstr "Vaqtni kuzatib boring"
 

@@ -344,7 +344,8 @@ atomos-https = { path = "../crates/atomos-https" }
 atomos-gettext = { path = "../crates/atomos-gettext" }
 # An expression typed into the Calculator, the store's files and the
 # display's presses (`evaluate_expression`); an answer of Giac's read back
-# (`read_giac_answer`).
+# (`read_giac_answer`); a question to the search's answers helper and its
+# answer (`read_calculator_question`, `read_calculator_answer`).
 atomos-calculator-model = { path = "../crates/atomos-calculator-model" }
 # The text safe code may hand Giac (`check_giac_input`); it links Debian's
 # libgiac, which ci/host-setup.sh installs on every machine that fuzzes.
@@ -1401,6 +1402,14 @@ path = "targets/read_position.rs"
 [[bin]]
 name = "read_reference_rates"
 path = "targets/read_reference_rates.rs"
+
+[[bin]]
+name = "read_calculator_question"
+path = "targets/read_calculator_question.rs"
+
+[[bin]]
+name = "read_calculator_answer"
+path = "targets/read_calculator_answer.rs"
 
 [[bin]]
 name = "read_forecasts_answer"

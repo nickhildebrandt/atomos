@@ -927,6 +927,11 @@ msgstr "Нови одбројавач"
 msgid "time;timer;alarm;world clock;stopwatch;time zone;"
 msgstr "време;одбројавач;аларм;будилник;светски сат;штоперица;временска зона;time;timer;alarm;world clock;stopwatch;time zone;"
 
+#. Translators: the word that joins a time to its place in a search of the desktop, as in "time in Berlin"; one word, no spaces.
+msgctxt "search"
+msgid "in"
+msgstr "у"
+
 msgid "Keep track of time"
 msgstr "Пратите време"
 

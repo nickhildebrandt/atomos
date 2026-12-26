@@ -878,6 +878,11 @@ msgstr "Thêm đồng hồ đếm ngược"
 msgid "time;timer;alarm;world clock;stopwatch;time zone;"
 msgstr "time;thời gian;thoi gian;timer;bấm ngược;bam nguoc;alarm;hẹn giờ;hen gio;world clock;đồng hồ;dong ho;stopwatch;bấm giờ;bam gio;time zone;múi giờ;mui gio;"
 
+#. Translators: the word that joins a time to its place in a search of the desktop, as in "time in Berlin"; one word, no spaces.
+msgctxt "search"
+msgid "in"
+msgstr "ở"
+
 msgid "Keep track of time"
 msgstr ""
 

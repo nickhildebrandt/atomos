@@ -45,6 +45,21 @@ pub const CALCULATOR: Program = Program {
     identifier: Some("de.ts13.atomos.Calculator"),
     data: &[Datum::Entry, Datum::Icons, Datum::Schema, Datum::Catalogue],
     desktop: false,
+    needs: &[&CALCULATOR_ANSWERS],
+    carried: true,
+    tested_on_machines: false,
+    profile: "release",
+};
+
+/// `atomos-calculator-answers`, built by `crates/atomos-calculator-answers`.
+pub const CALCULATOR_ANSWERS: Program = Program {
+    name: "atomos-calculator-answers",
+    package: "atomos-calculator-answers",
+    role: Role::Helper,
+    path: "/usr/libexec/atomos/atomos-calculator-answers",
+    identifier: None,
+    data: &[],
+    desktop: false,
     needs: &[],
     carried: true,
     tested_on_machines: false,
@@ -791,6 +806,7 @@ pub const PROGRAMS: &[Program] = &[
     ARCHIVE_MANAGER,
     ARCHIVE_READER,
     CALCULATOR,
+    CALCULATOR_ANSWERS,
     CAMERA,
     CLOCKS,
     CLOCKS_ALARMS,

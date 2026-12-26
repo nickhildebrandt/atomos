@@ -16,14 +16,11 @@ use std::rc::Rc;
 use adw::prelude::*;
 use atomos_desktop_testkit::activation::App;
 use atomos_desktop_testkit::harness::Test;
-use atomos_files::search_provider::{
-    self, Activate, Call, INTERFACE, INTROSPECTION, Initial, Launch, Metas, OBJECT, Subsearch,
-    path_of,
-};
+use atomos_files::search_provider::{self, OBJECT, path_of};
 use atomos_files::settings::SCHEMA;
 use atomos_files::window::Window;
 use atomos_files_model::location::Location;
-use gio::prelude::DBusMethodCall;
+use atomos_shell_model::provided::SEARCH as INTERFACE;
 
 use super::operations::{VIEWER, apps};
 use super::{AtHome, registered, said, settled, until};
@@ -40,7 +37,6 @@ pub(crate) fn provider_tests() -> Vec<Test> {
             "provider_opens_a_file_a_folder_and_a_search",
             results_opened,
         ),
-        Test::new("provider_reads_every_method_to_its_arguments", calls),
         Test::new("provider_is_served_once_at_the_application_s_path", served),
     ]
 }
@@ -317,80 +313,6 @@ fn results_opened() {
     }
     settled();
     let _ = shell.close_sync(gio::Cancellable::NONE);
-}
-
-/// Each method is read to its arguments; arguments of another type, and a
-/// method the interface does not have, are errors of D-Bus's own; the
-/// introspection declares each method the enumeration reads.
-fn calls() {
-    let parse = |method: &str, parameters: glib::Variant| {
-        <Call as DBusMethodCall>::parse_call(OBJECT, Some(INTERFACE), method, parameters)
-    };
-    let terms = vec!["notes".to_owned()];
-    assert_eq!(
-        parse("GetInitialResultSet", (terms.clone(),).to_variant()).ok(),
-        Some(Call::Initial(Initial {
-            terms: terms.clone()
-        }))
-    );
-    assert_eq!(
-        parse(
-            "GetSubsearchResultSet",
-            (terms.clone(), terms.clone()).to_variant()
-        )
-        .ok(),
-        Some(Call::Subsearch(Subsearch {
-            previous: terms.clone(),
-            terms: terms.clone()
-        }))
-    );
-    assert_eq!(
-        parse("GetResultMetas", (terms.clone(),).to_variant()).ok(),
-        Some(Call::Metas(Metas {
-            identifiers: terms.clone()
-        }))
-    );
-    assert_eq!(
-        parse("ActivateResult", ("x", terms.clone(), 7_u32).to_variant()).ok(),
-        Some(Call::Activate(Activate {
-            identifier: "x".to_owned(),
-            terms: terms.clone(),
-            timestamp: 7
-        }))
-    );
-    assert_eq!(
-        parse("LaunchSearch", (terms.clone(), 7_u32).to_variant()).ok(),
-        Some(Call::Launch(Launch {
-            terms,
-            timestamp: 7
-        }))
-    );
-    let wrong = parse("LaunchSearch", ("notes",).to_variant()).err();
-    assert!(
-        wrong.is_some_and(|error| error.matches(gio::DBusError::InvalidArgs)),
-        "arguments of another type"
-    );
-    let unknown = parse("Search", ().to_variant()).err();
-    assert!(
-        unknown.is_some_and(|error| error.matches(gio::DBusError::UnknownMethod)),
-        "a method of no interface"
-    );
-    let interface = search_provider::interface(INTROSPECTION)
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
-    let none = search_provider::interface("<node/>").err();
-    assert!(
-        none.is_some_and(|error| error.matches(gio::DBusError::UnknownInterface)),
-        "an introspection without the interface"
-    );
-    for method in [
-        "GetInitialResultSet",
-        "GetSubsearchResultSet",
-        "GetResultMetas",
-        "ActivateResult",
-        "LaunchSearch",
-    ] {
-        assert!(interface.lookup_method(method).is_some(), "{method}");
-    }
 }
 
 /// The provider is served where the application's

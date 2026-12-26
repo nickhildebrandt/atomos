@@ -81,6 +81,7 @@ members = [
     "crates/atomos-giac",
     "crates/atomos-calculator-model",
     "crates/atomos-calculator",
+    "crates/atomos-calculator-answers",
     "crates/atomos-clocks-model",
     "crates/atomos-clocks-interface",
     "crates/atomos-clocks-alarms",
@@ -448,6 +449,7 @@ atomos-error = { path = "crates/atomos-error", version = "0.1.0" }
 atomos-catalogue = { path = "crates/atomos-catalogue", version = "0.1.0" }
 atomos-event-loop = { path = "crates/atomos-event-loop", version = "0.1.0" }
 atomos-calculator-model = { path = "crates/atomos-calculator-model", version = "0.1.0" }
+atomos-calculator-answers = { path = "crates/atomos-calculator-answers", version = "0.1.0" }
 atomos-clocks-model = { path = "crates/atomos-clocks-model", version = "0.1.0" }
 atomos-clocks-interface = { path = "crates/atomos-clocks-interface", version = "0.1.0" }
 atomos-clocks-alarms = { path = "crates/atomos-clocks-alarms", version = "0.1.0" }

@@ -35,6 +35,10 @@ atomos-gettext = { workspace = true }
 # The desktop's label colours, each measured as drawn against libadwaita's
 # accent colour of its word (decision 0267).
 atomos-label-colour = { workspace = true }
+# GLib's option an app's unit runs the app with, named once beside the
+# name of an app's unit (decision 0239): an app's program started as its
+# unit starts it.
+atomos-peer = { workspace = true }
 # A harness built on the harness (§5d rule 3): how long the harness waits
 # for its display and for its tests, the categories every test of atomos
 # waits by, never a literal (§5d rule 35).

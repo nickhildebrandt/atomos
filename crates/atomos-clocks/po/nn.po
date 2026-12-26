@@ -893,6 +893,11 @@ msgstr "Ny nedteljing"
 msgid "time;timer;alarm;world clock;stopwatch;time zone;"
 msgstr "timer;tid;nedteljing;alarm;verdsklokke;stoppeklokke;tidssone;"
 
+#. Translators: the word that joins a time to its place in a search of the desktop, as in "time in Berlin"; one word, no spaces.
+msgctxt "search"
+msgid "in"
+msgstr "i"
+
 msgid "Keep track of time"
 msgstr "Hald styr på tida"
 

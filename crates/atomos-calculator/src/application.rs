@@ -38,6 +38,7 @@ use atomos_journal::Priority;
 use crate::command_line;
 use crate::keys;
 use crate::messages::{self, DOMAIN, translated};
+use crate::search_provider::{self, SHOW_EQUATION};
 use crate::session::{self, Restored, Session};
 use crate::settings::{SCHEMA, View};
 use crate::window::Window;
@@ -170,6 +171,17 @@ fn made(flags: gio::ApplicationFlags, session: Session) -> adw::Application {
         let launch = launch.clone();
         move |_, options| local_options(options, &launch)
     });
+    // Served as the application registers on the bus, before its name is
+    // asked for, so that the search the bus starts it for finds it
+    // (`program::on_registration`); nothing unregisters it.
+    program::on_registration(&application, |application, connection, _| {
+        let _ = search_provider::registered(
+            Some(connection),
+            application,
+            search_provider::Answers::system(),
+        );
+    });
+    program::ends_idle_as_a_service(&application, search_provider::IDLE);
     application.connect_startup(|_| {
         sourceview5::init();
         crate::resources::loaded(crate::resources::register());
@@ -351,10 +363,24 @@ pub fn reopened(
     (newest, was_kept)
 }
 
-/// The application's actions beyond the kit's: a new window, and quitting,
-/// which has the session keep every window first. The kit installed its
-/// own `app.quit` as the application was made; this one replaces it.
+/// The application's actions beyond the kit's: a new window; an
+/// expression opened in a tab of its own, what the shell's search opens
+/// (`show-equation`, as `--equation` does); and quitting, which has the
+/// session keep every window first. The kit installed its own `app.quit`
+/// as the application was made; this one replaces it.
 fn actions(application: &adw::Application, launch: &Rc<Launch>) {
+    let entering = launch.clone();
+    let equation = gio::ActionEntry::builder(SHOW_EQUATION)
+        .parameter_type(Some(glib::VariantTy::STRING))
+        .activate(move |application: &adw::Application, _, expression| {
+            // No window where none can be shown: the settings did not open.
+            shown(application, &entering, true).map_or_default(|window| {
+                window.enter(expression.and_then(glib::Variant::str));
+                window.present();
+            });
+        })
+        .build();
+    application.add_action_entries([equation]);
     let opening = launch.clone();
     let new_window = gio::ActionEntry::builder("new-window")
         .activate(move |application: &adw::Application, _, _| {

@@ -40,6 +40,7 @@ pub mod popover;
 pub mod preferences;
 pub mod programming_panel;
 pub mod resources;
+pub mod search_provider;
 pub mod session;
 pub mod settings;
 pub mod sheet;

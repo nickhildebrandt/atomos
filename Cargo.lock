@@ -288,12 +288,16 @@ name = "atomos-calculator"
 version = "0.1.0"
 dependencies = [
  "atomos-activation",
+ "atomos-calculator-answers",
  "atomos-calculator-model",
  "atomos-desktop-kit",
  "atomos-desktop-testkit",
  "atomos-error",
  "atomos-gettext",
  "atomos-journal",
+ "atomos-programs",
+ "atomos-shell-interface",
+ "atomos-shell-model",
  "atomos-syscall-process",
  "atomos-testkit",
  "atomos-version",
@@ -307,14 +311,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-calculator-answers"
+version = "0.1.0"
+dependencies = [
+ "atomos-calculator-model",
+ "atomos-confinement",
+ "atomos-error",
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "atomos-testkit",
+ "atomos-version",
+ "libtest-mimic",
+ "tempfile",
+]
+
+[[package]]
 name = "atomos-calculator-model"
 version = "0.1.0"
 dependencies = [
+ "atomos-confinement",
  "atomos-error",
  "atomos-gettext",
  "atomos-giac",
  "atomos-matching",
  "atomos-multiprecision",
+ "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",
  "proptest",
@@ -503,6 +524,7 @@ dependencies = [
 name = "atomos-clocks"
 version = "0.1.0"
 dependencies = [
+ "atomos-activation",
  "atomos-clocks-alarms",
  "atomos-clocks-interface",
  "atomos-clocks-model",
@@ -579,6 +601,7 @@ dependencies = [
  "atomos-error",
  "atomos-gettext",
  "atomos-label-colour",
+ "atomos-matching",
  "atomos-places",
  "atomos-testkit",
  "jiff",
@@ -886,6 +909,7 @@ dependencies = [
  "atomos-error",
  "atomos-gettext",
  "atomos-label-colour",
+ "atomos-peer",
  "atomos-testkit",
  "atomos-xml",
  "gtk4",
@@ -2974,6 +2998,7 @@ dependencies = [
 name = "atomos-system-settings"
 version = "0.1.0"
 dependencies = [
+ "atomos-activation",
  "atomos-cryptography",
  "atomos-desktop-kit",
  "atomos-desktop-testkit",
@@ -2982,6 +3007,8 @@ dependencies = [
  "atomos-journal",
  "atomos-namespace",
  "atomos-pulseaudio",
+ "atomos-shell-interface",
+ "atomos-shell-model",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-system-settings-model",

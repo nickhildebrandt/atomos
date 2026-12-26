@@ -209,9 +209,11 @@ dependencies = [
 name = "atomos-calculator-model"
 version = "0.1.0"
 dependencies = [
+ "atomos-confinement",
  "atomos-gettext",
  "atomos-matching",
  "atomos-multiprecision",
+ "atomos-syscall",
  "atomos-syscall-process",
  "thiserror",
 ]
@@ -278,6 +280,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-gettext",
  "atomos-label-colour",
+ "atomos-matching",
  "atomos-places",
  "jiff",
  "thiserror",

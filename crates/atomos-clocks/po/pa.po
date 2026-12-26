@@ -895,6 +895,11 @@ msgstr "ਨਵਾਂ ਟਾਈਮਰ"
 msgid "time;timer;alarm;world clock;stopwatch;time zone;"
 msgstr "ਸਮਾਂ;ਵਕਤ;ਟਾਈਮ;ਟਾਈਮਰ;ਅਲਾਰਮ;ਸੰਸਾਰ ਘੜੀ;ਸਟਾਪਵਾਚ;ਸਮਾਂ ਖੇਤਰ;ਟਾਈਮ ਜ਼ੋਨ;ਵੇਲਾ;"
 
+#. Translators: the word that joins a time to its place in a search of the desktop, as in "time in Berlin"; one word, no spaces.
+msgctxt "search"
+msgid "in"
+msgstr ""
+
 msgid "Keep track of time"
 msgstr "ਸਮਾਂ ਦਾ ਟਰੈਕ ਰੱਖੋ"
 

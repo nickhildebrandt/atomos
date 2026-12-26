@@ -14,6 +14,9 @@
 //!   their one call;
 //! - [`items`]: a provider's items as `GVariant`s and back, and a search
 //!   result's descriptions read;
+//! - [`search`]: the search's interface, `org.gnome.Shell.SearchProvider2`,
+//!   as a provider serves it: its calls read and its answers written in
+//!   the one shape the shell reads;
 //! - [`serving`]: a provider's list served on its connection, said whole
 //!   after every change.
 //!
@@ -26,4 +29,5 @@ pub mod declaration;
 pub mod file_actions;
 pub mod interface;
 pub mod items;
+pub mod search;
 pub mod serving;

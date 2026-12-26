@@ -94,6 +94,14 @@ use crate::Refusal;
 /// The slice every app of the person's runs in (roadmap M22.3).
 pub const APP_SLICE: &str = "app.slice";
 
+/// GLib's option an app's unit runs the app with (decision 0239): a
+/// `GApplication` service, registered on the session bus without
+/// activating itself, which waits for the call that started it, shows the
+/// window that call asks and no other, and ends once nothing uses it. Named
+/// once, beside [`app_unit`], for the unit's writer and for the tests that
+/// start an app's program as its unit starts it.
+pub const APP_SERVICE_OPTION: &str = "--gapplication-service";
+
 /// What the unit of a shell a terminal starts begins with; 32 lowercase
 /// hexadecimal digits and `.service` follow ([`is_terminal`]).
 pub const TERMINAL_PREFIX: &str = "app-atomos-console-shell-";

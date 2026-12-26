@@ -4,7 +4,11 @@
 //! window (upstream's `CcApplication`, `shell/cc-application.c`). Its
 //! actions are the kit's: `app.quit`, `app.about`, `app.shortcuts` and
 //! `app.help`, with their keys and the primary menu's standard group (the
-//! rulebook, R7.1 and R23.2).
+//! rulebook, R7.1 and R23.2); and the two the shell's search runs
+//! (decision 0262 point 5): `app.show-panel`, a page by its word, and
+//! `app.show-search`, the window searching a text (upstream's
+//! `launch-panel` and `--search`), the search provider's
+//! ([`crate::search_provider`]).
 //!
 //! The Settings are unique, as upstream: a second launch shows the window
 //! of the first, at the panel its command line names -- the way the shell's
@@ -30,6 +34,7 @@ use atomos_system_settings_model::panel::{ALL, Panel};
 use crate::keys;
 use crate::messages::{self, DOMAIN, translated};
 use crate::resources;
+use crate::search_provider::{self, SHOW_PANEL, SHOW_SEARCH};
 use crate::settings::{DESKTOP_INTERFACE, SCHEMA, keys as settings_keys};
 use crate::sources::Sources;
 use crate::window::Window;
@@ -128,6 +133,14 @@ pub fn application(sources: Sources) -> adw::Application {
         resources::registered(resources::register());
         resources::icons();
     });
+    // Served as the application registers on the bus, before its name is
+    // asked for, so that the search the bus starts it for finds it
+    // (`program::on_registration`); nothing unregisters it.
+    program::on_registration(&application, |application, connection, _| {
+        let _ = search_provider::registered(Some(connection), application);
+    });
+    program::ends_idle_as_a_service(&application, search_provider::IDLE);
+    actions(&application, &sources);
     application.connect_activate({
         let sources = sources.clone();
         move |application| shown(window(application, &sources))
@@ -147,6 +160,40 @@ pub fn shown(window: Result<Window, settings::Error>) {
         Ok(window) => window.present(),
         Err(error) => journal::failed(Priority::Error, "the Settings could not be shown", &error),
     }
+}
+
+/// The actions the shell's search runs: `show-panel`, the window at the
+/// page a word names -- a word that names none shows nothing, which the
+/// journal says ([`search_provider::panel_of`]) -- and `show-search`, the
+/// window searching a text; each window presented.
+fn actions(application: &adw::Application, sources: &Sources) {
+    let panel = gio::ActionEntry::builder(SHOW_PANEL)
+        .parameter_type(Some(glib::VariantTy::STRING))
+        .activate({
+            let sources = sources.clone();
+            move |application: &adw::Application, _, parameter| {
+                let Some(panel) = parameter
+                    .and_then(glib::Variant::str)
+                    .and_then(search_provider::panel_of)
+                else {
+                    return;
+                };
+                shown(window(application, &sources).inspect(|window| window.show_panel(panel)));
+            }
+        })
+        .build();
+    let search = gio::ActionEntry::builder(SHOW_SEARCH)
+        .parameter_type(Some(glib::VariantTy::STRING))
+        .activate({
+            let sources = sources.clone();
+            move |application: &adw::Application, _, parameter| {
+                // The action's parameter is a string: GIO refuses any other.
+                let text = parameter.and_then(glib::Variant::str).unwrap_or_default();
+                shown(window(application, &sources).inspect(|window| window.search(text)));
+            }
+        })
+        .build();
+    application.add_action_entries([panel, search]);
 }
 
 /// What the options ask before the application starts: the version, or

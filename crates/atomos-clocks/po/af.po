@@ -895,6 +895,11 @@ msgstr ""
 msgid "time;timer;alarm;world clock;stopwatch;time zone;"
 msgstr "tyd;tydteller;wekker;wêreldhorlosie;stophorlosie;tydsone;"
 
+#. Translators: the word that joins a time to its place in a search of the desktop, as in "time in Berlin"; one word, no spaces.
+msgctxt "search"
+msgid "in"
+msgstr "in"
+
 msgid "Keep track of time"
 msgstr ""
 

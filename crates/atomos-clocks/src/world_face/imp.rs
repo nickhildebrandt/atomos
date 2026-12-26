@@ -33,6 +33,9 @@ pub struct WorldFace {
     pub(super) reading: RefCell<Vec<glib::JoinHandle<()>>>,
     /// How many of them have not answered yet.
     pub(super) pending: Cell<u32>,
+    /// The place asked to be shown before the clocks kept were read
+    /// ([`super::WorldFace::locate`]), by its identifier.
+    pub(super) asked: RefCell<Option<String>>,
     /// Whether it selects, and how many of its items are selected.
     pub(super) selection: Selection,
 }

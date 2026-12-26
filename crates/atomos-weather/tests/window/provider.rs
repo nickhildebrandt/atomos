@@ -10,14 +10,11 @@ use std::collections::HashMap;
 
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::Test;
+use atomos_shell_model::provided::SEARCH as INTERFACE;
 use atomos_weather::forecasts::Method;
-use atomos_weather::search_provider::{
-    self, Activate, Call, INTERFACE, INTROSPECTION, Initial, Launch, Metas, OBJECT, Places,
-    Subsearch, UNREAD,
-};
+use atomos_weather::search_provider::{self, OBJECT, Places, UNREAD};
 use atomos_weather::settings::SCHEMA;
 use atomos_weather::window::{Location, Shown, Window};
-use gio::prelude::DBusMethodCall;
 use serde_json::json;
 
 use crate::service::{Answer, fake};
@@ -29,7 +26,6 @@ pub(crate) fn provider_tests() -> Vec<Test> {
         test("the_provider_finds_the_places_kept", results),
         test("the_provider_describes_from_what_is_held", metas),
         test("the_provider_opens_a_place_and_a_search", activated),
-        test("every_method_is_read_to_its_arguments", calls),
         test("the_provider_is_served_once", served_once),
         test(
             "the_provider_is_served_at_the_application_s_path",
@@ -199,7 +195,9 @@ fn metas() {
     assert_eq!(meta["name"].str(), Some("Oslo"));
     let description = meta["description"].str().unwrap_or_default().to_owned();
     assert!(description.contains("\u{b0}C"), "{description}");
-    assert!(meta.contains_key("icon"));
+    // The icon as the shell reads it, `gicon` (decision 0262): the
+    // weather's own symbol.
+    assert!(meta.contains_key("gicon"));
     assert_eq!(fake().seen(), vec!["de.ts13.atomos.Forecasts.Held"]);
     // Nothing held: the name alone, and the Weather's own picture.
     fake().answer(Answer::CURRENT, Answer::Error("NotHeld", json!({})));
@@ -303,84 +301,6 @@ fn activated() {
     assert_eq!(window.shown(), Shown::Current);
     window.destroy();
     let _ = shell.close_sync(gio::Cancellable::NONE);
-}
-
-/// Each method is read to its arguments; arguments of another type, and a
-/// method the interface does not have, are errors of D-Bus's own.
-fn calls() {
-    let parse = |method: &str, parameters: glib::Variant| {
-        <Call as DBusMethodCall>::parse_call(OBJECT, Some(INTERFACE), method, parameters)
-    };
-    let terms = vec!["oslo".to_owned()];
-    assert_eq!(
-        parse("GetInitialResultSet", (terms.clone(),).to_variant()).ok(),
-        Some(Call::Initial(Initial {
-            terms: terms.clone()
-        }))
-    );
-    assert_eq!(
-        parse(
-            "GetSubsearchResultSet",
-            (terms.clone(), terms.clone()).to_variant()
-        )
-        .ok(),
-        Some(Call::Subsearch(Subsearch {
-            previous: terms.clone(),
-            terms: terms.clone()
-        }))
-    );
-    assert_eq!(
-        parse("GetResultMetas", (terms.clone(),).to_variant()).ok(),
-        Some(Call::Metas(Metas {
-            identifiers: terms.clone()
-        }))
-    );
-    assert_eq!(
-        parse(
-            "ActivateResult",
-            ("current", terms.clone(), 7_u32).to_variant()
-        )
-        .ok(),
-        Some(Call::Activate(Activate {
-            identifier: "current".to_owned(),
-            terms: terms.clone(),
-            timestamp: 7
-        }))
-    );
-    assert_eq!(
-        parse("LaunchSearch", (terms.clone(), 7_u32).to_variant()).ok(),
-        Some(Call::Launch(Launch {
-            terms,
-            timestamp: 7
-        }))
-    );
-    let wrong = parse("LaunchSearch", ("oslo",).to_variant()).err();
-    assert!(
-        wrong.is_some_and(|error| error.matches(gio::DBusError::InvalidArgs)),
-        "arguments of another type"
-    );
-    let unknown = parse("Fetch", ().to_variant()).err();
-    assert!(
-        unknown.is_some_and(|error| error.matches(gio::DBusError::UnknownMethod)),
-        "a method of no interface"
-    );
-    // The introspection declares each method the enumeration reads.
-    let interface = search_provider::interface(INTROSPECTION)
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
-    let none = search_provider::interface("<node/>").err();
-    assert!(
-        none.is_some_and(|error| error.matches(gio::DBusError::UnknownInterface)),
-        "an introspection without the interface"
-    );
-    for method in [
-        "GetInitialResultSet",
-        "GetSubsearchResultSet",
-        "GetResultMetas",
-        "ActivateResult",
-        "LaunchSearch",
-    ] {
-        assert!(interface.lookup_method(method).is_some(), "{method}");
-    }
 }
 
 /// The object is served once: a second registration is refused, and said;

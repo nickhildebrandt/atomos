@@ -908,6 +908,11 @@ msgstr "ᱱᱟᱶᱟ ᱴᱟᱭᱢᱚᱨ"
 msgid "time;timer;alarm;world clock;stopwatch;time zone;"
 msgstr "ᱚᱠᱛᱚ; ᱴᱟᱭᱢᱚᱨ; ᱟᱞᱟᱨᱟᱢ; ᱡᱮᱜᱮᱫ ᱜᱷᱚᱲᱤ; ᱥᱴᱚᱯ ᱣᱟᱪ; ᱚᱠᱛᱚ ᱴᱚᱴᱷᱟ;"
 
+#. Translators: the word that joins a time to its place in a search of the desktop, as in "time in Berlin"; one word, no spaces.
+msgctxt "search"
+msgid "in"
+msgstr ""
+
 msgid "Keep track of time"
 msgstr "ᱚᱠᱛᱚ ᱨᱮᱭᱟᱜ ᱴᱨᱮᱠ ᱫᱚᱦᱚᱭ ᱢᱮ"
 
