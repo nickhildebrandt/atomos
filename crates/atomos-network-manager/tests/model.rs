@@ -676,6 +676,7 @@ fn a_learnt_table_s_routes_are_what_the_kernel_holds_never_what_is_intended() {
             metric: 7,
             protocol: 4,
             kind: UNICAST,
+            congestion: None,
         },
         KernelRoute {
             table: 1001,
@@ -685,6 +686,7 @@ fn a_learnt_table_s_routes_are_what_the_kernel_holds_never_what_is_intended() {
             metric: 7,
             protocol: 4,
             kind: UNICAST,
+            congestion: None,
         },
         KernelRoute {
             table: MAIN,
@@ -694,6 +696,7 @@ fn a_learnt_table_s_routes_are_what_the_kernel_holds_never_what_is_intended() {
             metric: 7,
             protocol: 4,
             kind: UNICAST,
+            congestion: None,
         },
     ]);
     let objects = objects_of(&observed, &facts, &Enforcement::default());

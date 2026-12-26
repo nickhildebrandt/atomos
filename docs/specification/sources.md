@@ -1338,9 +1338,9 @@ entered by the block that adds it.
 | M5.23 | 2026-12-22 | in force | owed: CLUSTER, CONFIG |
 | M5.24 | 2026-12-22 | in force | owed: CONFIG, CLUSTER |
 | M5.25 | - | in force | owed: CONFIG, CLUSTER |
-| M5.26 | 2026-12-20 | in force | owed: IMAGE, MODULE |
+| M5.26 | 2026-12-25 | in force | REQ-NET-811; owed: IMAGE, MODULE |
 | M5.27 | 2026-12-20 | in force | owed: IMAGE |
-| M5.28 | 2026-12-22 | in force | owed: NET |
+| M5.28 | 2026-12-25 | in force | owed: NET |
 | M5.29 | 2026-12-21 | in force | owed: DATABASE, CLUSTER, IDENTITY |
 | M5.30 | 2026-12-20 | in force | owed: CLUSTER |
 | M5.31 | 2026-12-20 | in force | owed: NET |
@@ -2089,7 +2089,7 @@ entered by the block that adds it.
 | M21.7 | amended 2026-12-20 | in force | REQ-SYSCALL-1, REQ-SYSCALL-2, REQ-SYSCALL-3, REQ-SYSCALL-4; owed: NET |
 | M21.8 | amended 2026-12-20 | in force | owed: NET |
 | M21.9 | amended 2026-12-22 | in force | REQ-SYSCALL-4; owed: NET, CRYPTO |
-| M21.10 | - | in force | owed: NET |
+| M21.10 | 2026-12-25 | in force | REQ-NET-811; owed: NET |
 | M21.11 | amended 2026-12-20 | in force | owed: NET, CLUSTER |
 | M21.12 | amended 2026-12-22 | in force | owed: NET |
 | M21.13 | - | in force | owed: NET, IDENTITY |
