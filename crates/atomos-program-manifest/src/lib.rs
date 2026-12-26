@@ -215,6 +215,11 @@ pub struct ProgramManifest {
     /// read or reach of another service's, by that service's group -- a
     /// positive act, as a capability is.
     pub groups: Vec<String>,
+    /// The group a case of root's runs in (`Group=`) in place of root's own,
+    /// that of the one account it serves a local socket to: what it makes is
+    /// that group's, and it judges each peer by it (§12b; decision 0310, "The
+    /// unit"). Refused but for that group of a case of root's that has one.
+    pub peer_group: Option<String>,
     /// A login session on a console of the machine's, for a program that
     /// puts something on its screen.
     pub session: Option<Session>,
@@ -355,6 +360,7 @@ impl ProgramManifest {
             oom_score_adjust: None,
             leaves_nothing: None,
             groups: Vec::new(),
+            peer_group: None,
             session: None,
             person_bus: None,
             console: None,
