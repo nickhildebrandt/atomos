@@ -45,6 +45,10 @@ pub enum Reason {
     /// A document has changes not yet saved: the session's end asks first,
     /// as GNOME Text Editor's does.
     Unsaved,
+    /// The person asked the machine to stay awake -- the quick settings'
+    /// keep-awake toggle (roadmap M12.41): the screen stays on and the
+    /// machine awake until they turn it off, as GNOME's Caffeine holds them.
+    KeptAwake,
 }
 
 impl Reason {
@@ -55,7 +59,7 @@ impl Reason {
             Self::Writing => {
                 gtk::ApplicationInhibitFlags::LOGOUT.union(gtk::ApplicationInhibitFlags::SUSPEND)
             }
-            Self::Playing => {
+            Self::Playing | Self::KeptAwake => {
                 gtk::ApplicationInhibitFlags::IDLE.union(gtk::ApplicationInhibitFlags::SUSPEND)
             }
             Self::Unsaved => gtk::ApplicationInhibitFlags::LOGOUT,
@@ -133,6 +137,16 @@ mod tests {
     fn playing_holds_off_the_screen_s_blanking_and_sleep() {
         assert_eq!(
             Reason::Playing.flags(),
+            gtk::ApplicationInhibitFlags::IDLE | gtk::ApplicationInhibitFlags::SUSPEND
+        );
+    }
+
+    #[test]
+    fn a_person_s_keep_awake_holds_off_the_screen_s_blanking_and_sleep() {
+        // Requirement: M12.41, the keep-awake toggle turns idle and suspend
+        // off (the owner, 2026-12-20). Oracle: decision 0209's table.
+        assert_eq!(
+            Reason::KeptAwake.flags(),
             gtk::ApplicationInhibitFlags::IDLE | gtk::ApplicationInhibitFlags::SUSPEND
         );
     }

@@ -120,14 +120,18 @@ fn held_and_dropped() {
         (Reason::Writing, "A recording is in progress"),
         (Reason::Playing, "A video is playing"),
         (Reason::Unsaved, "There are unsaved documents"),
+        (
+            Reason::KeptAwake,
+            "Keep awake turned on in the quick settings",
+        ),
     ] {
         let inhibitor = Inhibitor::hold(&application, None::<&gtk::Window>, reason, why);
         assert_eq!(services.held(), [seen(reason, why)]);
         drop(inhibitor);
         awaited("the session lets it go", || services.held().is_empty());
     }
-    assert_eq!(services.inhibited().len(), 3);
-    assert_eq!(services.uninhibited().len(), 3);
+    assert_eq!(services.inhibited().len(), 4);
+    assert_eq!(services.uninhibited().len(), 4);
 }
 
 fn windowed() {

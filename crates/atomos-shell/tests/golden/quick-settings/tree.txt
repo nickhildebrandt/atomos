@@ -24,4 +24,7 @@ Window GtkWindow
           Generic GtkBox
             Img GtkImage
             Label GtkLabel "Do Not Disturb" [named]
-        Generic GtkBox
+        ToggleButton GtkToggleButton
+          Generic GtkBox
+            Img GtkImage
+            Label GtkLabel "Keep Awake" [named]

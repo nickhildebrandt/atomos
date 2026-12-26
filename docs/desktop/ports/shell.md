@@ -171,21 +171,44 @@ the bus. gnome-shell's `g_app_info_launch` activates an entry that says
 
 The system area's button opens the quick settings menu, a popover of the
 top bar's window, as the date menu is: no role and no protocol of its
-own. Its button shows Do Not Disturb's icon while it is on, then the
-battery's icon -- the power icon where there is no battery -- and the
-charge where `org.gnome.desktop.interface show-battery-percentage` says
-so, gnome-shell's order.
+own. Its button shows Do Not Disturb's icon while it is on, then keep
+awake's coffee cup while it is on (M12.41), then the battery's icon --
+the power icon where there is no battery -- and the charge where
+`org.gnome.desktop.interface show-battery-percentage` says so,
+gnome-shell's order.
 
 - **The items.** `atomos-shell-model::quick_settings::Item` is every item
   the menu can hold, in gnome-shell's order; `rows` lays those shown into
   two columns (`QuickSettingsLayout._getRows`), a whole-width item alone
-  in its row, a toggle alone in its column. A later row adds its toggle or
+  in its row, toggles two to a row. The menu lays each row across the
+  whole width and has no empty half beside a toggle alone in its row:
+  every half toggle is shown today and they pair, so none is ever alone;
+  the first toggle shown only sometimes -- the power profile (M12.51),
+  Bluetooth (M22.20) -- brings that empty half back, as gnome-shell's
+  grid keeps a lone toggle to its column, with a window test of the odd
+  count (noted at both rows, 2026-12-25). A later row adds its toggle or
   slider as a variant, and the compiler then asks for its arm in
   `quick_settings_menu::shown`, the menu's `widget_of`, `Item::has_submenu`
   and, for a menu toggle, `QuickSettingsMenu::submenu_of`: the volume's
   sliders (the second part), the network and airplane mode (the third),
-  keep-awake (M12.41), the power profile (M12.51), Bluetooth (M22.20) and
-  the location (M12.67).
+  the power profile (M12.51), Bluetooth (M22.20) and the location
+  (M12.67). Keep awake (M12.41) is the first such toggle: `Item::KeepAwake`
+  after Do Not Disturb, the power profile's place before it.
+- **Keep awake** (M12.41; the owner, 2026-12-20; new in the port, GNOME's
+  Caffeine extension as a quick toggle) is the person's own, not an
+  owner's: the `ViewModel` holds one inhibition of the kit's
+  (`inhibit::Inhibitor`, decision 0209's `KeptAwake`: IDLE and SUSPEND)
+  in the top bar's application and with no window -- the person's choice
+  is the session's, as Caffeine's is, not a window's surface's -- as every
+  app holds the session off (R23.15), and the session holds it and
+  forwards it to logind. The inhibitor held is the toggle's state -- there
+  is no second record of it --, taken only in a registered application,
+  let go as the toggle is turned off and as the `ViewModel` ends; the
+  process's end -- the shell's restart, the session's end -- closes its
+  bus connection, and the session manager lets go of what it held. A
+  component started anew starts it off, as Caffeine starts each session.
+  Its icon, a coffee cup, is the shell's own in its GResource (R10.3,
+  decision 0109): Adwaita has none.
 - **Each setting from its one owner** (decision 0217), over the buses
   (Q-629): the brightness and the battery from the settings daemon
   (`de.ts13.atomos.SettingsDaemon.Power`, decision 0215; `GetAll` as its

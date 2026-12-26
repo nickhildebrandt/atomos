@@ -25,6 +25,7 @@ use std::path::Path;
 use std::time::Instant;
 
 use atomos_testkit::qemu::{Machine, plain};
+use atomos_testkit::screen::Picture;
 use atomos_testkit::timeout::Timeout;
 
 use super::desktop::{
@@ -273,6 +274,276 @@ pub(crate) fn unsaved_work_holds_the_end(machine: &Machine, port: u16, key: &Pat
         key,
         &format!("systemctl --user stop app-{EDITOR}.service"),
         "the Text Editor could not be stopped",
+    );
+}
+
+/// The shell's identifier: its name at the session manager.
+const SHELL: &str = "de.ts13.atomos.Shell";
+
+/// The bar's system area, where the quick settings' indicators are, `[left,
+/// top, right, bottom)` on the 1280x800 screen: right of the clock, wide
+/// of the live items' first places.
+const SYSTEM_STRIP: [usize; 4] = [1000, 0, 1280, super::desktop_shell::BAR_ROWS];
+
+/// Whether the session holds `flag` off (gnome-session's `IsInhibited`),
+/// as the shell asks it.
+fn inhibited(port: u16, key: &Path, flag: u32) -> bool {
+    as_ada(
+        port,
+        key,
+        &manager(&format!("IsInhibited u {flag}")),
+        "whether the session holds it off",
+    )
+    .trim()
+        == "b true"
+}
+
+/// The part of the screen the quick settings and their focus ring are drawn
+/// in, `[left, top, right, bottom)` on the 1280x800 screen: below the bar,
+/// at its right end, with room for the menu's toggles.
+const MENU_AREA: [usize; 4] = [800, 40, 1280, 400];
+
+/// What the session manager says as it holds the shell's keeping awake.
+const KEPT_AWAKE_HELD: &str = "(0xc, \"Keep awake turned on in the quick settings\"): held";
+
+/// How many times the session manager has said, in `said`, that it holds
+/// the shell's keeping awake.
+fn kept_awake_held(said: &str) -> usize {
+    let held = format!("of {SHELL} {KEPT_AWAKE_HELD}");
+    whole_lines(said)
+        .lines()
+        .filter(|line| line.contains(&held))
+        .count()
+}
+
+/// Space pressed on the focused keep-awake toggle, the session manager
+/// having said `count` times that it holds the shell's keeping awake:
+/// waited until it says so once more, on the console, where the journal
+/// forwards each line.
+fn kept_awake_by_space(machine: &Machine, port: u16, root: &Path, count: usize) {
+    machine
+        .press(&["spc"])
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let on = machine
+        .try_waiting_for(Timeout::Answer.duration(), |said| {
+            kept_awake_held(&plain(said)) > count
+        })
+        .is_ok();
+    assert!(
+        on,
+        "the toggle held nothing:\n{}",
+        as_root(port, root, MANAGER_SAID)
+    );
+}
+
+/// The pointer moved below the bar, where it hovers over nothing: a bar
+/// compared with another is drawn without the pointer's hover.
+fn pointer_away(machine: &Machine) {
+    atomos_testkit::screen::point(
+        &mut machine.monitor().expect("QMP"),
+        (640, 700),
+        super::desktop::SCREEN,
+    )
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+}
+
+/// That the session holds neither the screen's blanking nor the
+/// machine's sleep off, waited for where it still does, `why` said where
+/// it does not come.
+fn nothing_kept_awake(port: u16, key: &Path, why: &str) {
+    as_ada_until(port, key, &manager("IsInhibited u 8"), why, |said| {
+        said.trim() == "b false"
+    });
+    assert!(!inhibited(port, key, 4), "{why}: sleep is still held off");
+}
+
+/// The keep-awake toggle of the quick settings (roadmap M12.41), turned on
+/// and off by the keyboard alone, as ada would: Shift+Tab from the menu's
+/// opening reaches its last control, the toggle -- its focus ring drawn
+/// before a key presses it --, and Space presses it. While it is on the
+/// session holds the shell's inhibition of the screen's blanking and the
+/// machine's sleep (decision 0209's `KeptAwake`, IDLE and SUSPEND, 0xc) in
+/// the shell's name, saying why, and the bar shows its cup; turned off, the
+/// session lets it go and the cup is gone. Turned on again, the top bar's
+/// unit restarted -- the shell's restart -- lets it go with the connection
+/// that held it, and the new bar starts with it off. Turned on once more,
+/// a logout is not held off by it, and the session opened anew holds
+/// nothing and shows no cup. logind's half is read and printed, not
+/// claimed: without polkit it refuses the session's `block` inhibitor
+/// (D-20261222-2233).
+#[expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
+pub(crate) fn keep_awake_is_held_while_it_is_on(
+    machine: &Machine,
+    port: u16,
+    key: &Path,
+    root: &Path,
+) {
+    use super::desktop_shell::{bar_drawn, differing_in};
+
+    every_app_stopped(machine, port, key);
+    pointer_away(machine);
+    let desktop = bar_drawn(machine, "the desktop with its bar");
+    assert!(
+        !inhibited(port, key, 8) && !inhibited(port, key, 4),
+        "something holds the session off before the toggle:\n{}",
+        holders(port, key)
+    );
+    let open = kept_awake_by_keyboard(machine, port, root, &desktop);
+    assert!(
+        inhibited(port, key, 8),
+        "the screen's blanking is not held off"
+    );
+    assert!(
+        inhibited(port, key, 4),
+        "the machine's sleep is not held off"
+    );
+    let holders = holders(port, key);
+    assert!(
+        holders
+            .lines()
+            .any(|said| said.trim() == format!("s \"{SHELL}\"")),
+        "not held in the shell's name: {holders}"
+    );
+    let shown = super::desktop::first_screen_that(machine, "the cup in the bar", |now| {
+        differing_in(&open, now, SYSTEM_STRIP).0 > 40
+    });
+    println!(
+        "READ keep awake on: {} pixels of the system area changed; the session manager said:\n{}\nlogind holds:\n{}",
+        differing_in(&open, &shown, SYSTEM_STRIP).0,
+        as_root(port, root, MANAGER_SAID),
+        as_ada(port, key, LISTED, "logind's inhibitors")
+    );
+    // Off: the focus still on the toggle.
+    machine
+        .press(&["spc"])
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    nothing_kept_awake(port, key, "turned off, the session still holds it");
+    let gone = super::desktop::first_screen_that(machine, "the cup gone from the bar", |now| {
+        differing_in(&open, now, SYSTEM_STRIP).0 < 10
+    });
+    println!(
+        "READ keep awake off: {} pixels of the system area differ from before",
+        differing_in(&open, &gone, SYSTEM_STRIP).0
+    );
+    // On again, then the top bar's unit restarted: the shell's restart.
+    kept_awake_by_space(machine, port, root, kept_awake_held(&machine.said()));
+    machine
+        .press(&["esc"])
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let panel = super::desktop_shell::unit("panel");
+    as_root(port, root, &format!("systemctl restart {panel}"));
+    nothing_kept_awake(port, key, "the shell restarted, the session still holds it");
+    // The click that opened the menu left the pointer over the system area.
+    pointer_away(machine);
+    let restarted =
+        super::desktop::first_screen_that(machine, "the new bar without its cup", |now| {
+            differing_in(&desktop, now, SYSTEM_STRIP).0 < 10
+        });
+    println!(
+        "READ keep awake: the top bar restarted, {} pixels of its system area differ from the \
+         first bar's; the session manager said:\n{}",
+        differing_in(&desktop, &restarted, SYSTEM_STRIP).0,
+        as_root(port, root, MANAGER_SAID)
+    );
+    kept_awake_until_the_logout(machine, (port, key, root), &desktop, &restarted);
+}
+
+/// The quick settings opened on `bar`, a screen with the bar drawn and the
+/// menu closed, and the keep-awake toggle turned on by the keyboard alone:
+/// Shift+Tab from the menu's opening reaches its last control, the toggle,
+/// its focus ring drawn before Space presses it. The menu open, drawn
+/// whole and still, before the toggle took the focus.
+#[expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
+fn kept_awake_by_keyboard(machine: &Machine, port: u16, root: &Path, bar: &Picture) -> Picture {
+    use super::desktop_shell::{differing_in, quick_settings_opened};
+
+    let _opening = quick_settings_opened(machine, bar);
+    // The menu drawn whole and still: a frame of its opening is no focus
+    // ring.
+    let open = settled(machine, "the quick settings drawn whole");
+    let before = kept_awake_held(&machine.said());
+    machine
+        .press_together(&["shift", "tab"])
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    // The focus ring drawn on the toggle: the key was taken.
+    let focused = super::desktop::first_screen_that(machine, "the toggle focused", |now| {
+        differing_in(&open, now, MENU_AREA).0 > 100
+    });
+    println!(
+        "READ keep awake: {} pixels of the menu changed as the toggle took the focus",
+        differing_in(&open, &focused, MENU_AREA).0
+    );
+    kept_awake_by_space(machine, port, root, before);
+    open
+}
+
+/// Kept awake once more on the restarted bar, `restarted`, then ada logs
+/// out: the keeping awake does not hold the session's end off -- decision
+/// 0209's `KeptAwake` has no LOGOUT --, the logout ends the graphical
+/// session with the shell that held it, and the session opened anew holds
+/// nothing and shows no cup, its bar as the first one, `desktop`, was.
+#[expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
+fn kept_awake_until_the_logout(
+    machine: &Machine,
+    (port, key, root): (u16, &Path, &Path),
+    desktop: &Picture,
+    restarted: &Picture,
+) {
+    use super::desktop_shell::{bar_drawn, differing_in};
+
+    let _open = kept_awake_by_keyboard(machine, port, root, restarted);
+    machine
+        .press(&["esc"])
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert!(
+        inhibited(port, key, 8) && inhibited(port, key, 4),
+        "kept awake again, the session holds nothing off"
+    );
+    assert!(
+        !end_held(port, key),
+        "keeping awake holds the session's end off:\n{}",
+        holders(port, key)
+    );
+    let session = graphical_session(port, key);
+    as_ada(
+        port,
+        key,
+        &logout(1),
+        "the logout was refused while kept awake",
+    );
+    let renewed = as_ada_until(
+        port,
+        key,
+        "loginctl show-user ada -p Display --value",
+        "no new graphical session after the logout",
+        |said| {
+            let said = said.trim();
+            !said.is_empty() && said != session
+        },
+    );
+    nothing_kept_awake(port, key, "logged out, the new session holds it");
+    pointer_away(machine);
+    let _bar = bar_drawn(machine, "the new session's bar");
+    let anew = super::desktop::first_screen_that(
+        machine,
+        "the new session's bar without its cup",
+        |now| differing_in(desktop, now, SYSTEM_STRIP).0 < 10,
+    );
+    println!(
+        "READ keep awake: logged out of {session}, {} opened; {} pixels of its bar's system area \
+         differ from the first bar's; the session manager said:\n{}",
+        renewed.trim(),
+        differing_in(desktop, &anew, SYSTEM_STRIP).0,
+        as_root(port, root, MANAGER_SAID)
     );
 }
 

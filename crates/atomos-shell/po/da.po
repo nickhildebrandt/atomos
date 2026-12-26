@@ -64,6 +64,9 @@ msgctxt "System menu in the top bar"
 msgid "System"
 msgstr "System"
 
+msgid "Keep Awake is on"
+msgstr ""
+
 msgid "Power Off Menu"
 msgstr "Slukmenu"
 
@@ -88,6 +91,9 @@ msgstr "Lysstyrke"
 
 msgid "Do Not Disturb"
 msgstr "Forstyr ikke"
+
+msgid "Keep Awake"
+msgstr ""
 
 #. Translators: This is the time format with full date
 #. plus day used in 24-hour mode. Please keep the under-
@@ -271,3 +277,6 @@ msgstr ""
 #. Translators: %s is an application name
 msgid "“%s” Is Not Responding"
 msgstr "“%s” svarer ikke"
+
+msgid "Keep awake turned on in the quick settings"
+msgstr ""

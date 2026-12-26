@@ -5,7 +5,9 @@
 //! (`js/ui/quickSettings.js`), the system row and its power menu
 //! (`js/ui/status/system.js`, `js/misc/systemActions.js`), the brightness
 //! slider (`status/brightness.js`) and Do Not Disturb
-//! (`status/doNotDisturb.js`), gnome-shell main at 119761e.
+//! (`status/doNotDisturb.js`), gnome-shell main at 119761e, and the
+//! keep-awake toggle (roadmap M12.41), new in the port, which GNOME has as
+//! the Caffeine extension.
 //!
 //! - [`Item`] is every item the menu can hold, in the menu's order: the
 //!   one place a later row adds its toggle or slider, as a variant, and
@@ -24,7 +26,8 @@
 //! Every source is the one owner of its setting (decision 0217): the
 //! brightness and the battery the settings daemon's (decision 0215), Do Not
 //! Disturb the notification daemon's, suspending logind's, and the session's
-//! end the session manager's.
+//! end the session manager's. Keeping awake is the person's own, held by the
+//! shell as an inhibition of the session's (decision 0209).
 
 /// The grid's columns (`N_QUICK_SETTINGS_COLUMNS`, `js/ui/panel.js`).
 pub const COLUMNS: u8 = 2;
@@ -36,8 +39,8 @@ pub const COLUMNS: u8 = 2;
 /// sliders after [`Item::System`] (roadmap M22.12's second part), the
 /// network's toggle before [`Item::DoNotDisturb`] and airplane mode after
 /// it (its third), Bluetooth after the network (M22.20), the location
-/// before the network (M12.67), the power profile after Bluetooth (M12.51)
-/// and the keep-awake toggle beside it (M12.41).
+/// before the network (M12.67) and the power profile after Bluetooth and
+/// before [`Item::KeepAwake`] (M12.51), which is beside it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Item {
     /// The system row: the battery, Settings, Lock and the power menu.
@@ -46,6 +49,9 @@ pub enum Item {
     Brightness,
     /// Do Not Disturb, a toggle.
     DoNotDisturb,
+    /// Keep awake, a toggle: the screen not blanked and the machine not
+    /// suspended for the person's absence while it is on (roadmap M12.41).
+    KeepAwake,
 }
 
 /// How wide an item is in the grid.
@@ -70,7 +76,12 @@ impl Span {
 
 impl Item {
     /// Every item, in the menu's order.
-    pub const ALL: [Self; 3] = [Self::System, Self::Brightness, Self::DoNotDisturb];
+    pub const ALL: [Self; 4] = [
+        Self::System,
+        Self::Brightness,
+        Self::DoNotDisturb,
+        Self::KeepAwake,
+    ];
 
     /// How wide it is: the system row and the sliders take the whole width
     /// (`_addItemsBefore(..., N_QUICK_SETTINGS_COLUMNS)`), a toggle one
@@ -79,7 +90,7 @@ impl Item {
     pub const fn span(self) -> Span {
         match self {
             Self::System | Self::Brightness => Span::Whole,
-            Self::DoNotDisturb => Span::Half,
+            Self::DoNotDisturb | Self::KeepAwake => Span::Half,
         }
     }
 
@@ -90,7 +101,7 @@ impl Item {
     pub const fn has_submenu(self) -> bool {
         match self {
             Self::System => true,
-            Self::Brightness | Self::DoNotDisturb => false,
+            Self::Brightness | Self::DoNotDisturb | Self::KeepAwake => false,
         }
     }
 }
@@ -434,8 +445,14 @@ mod tests {
             [
                 vec![Item::System],
                 vec![Item::Brightness],
-                vec![Item::DoNotDisturb]
+                vec![Item::DoNotDisturb, Item::KeepAwake]
             ]
+        );
+        assert_eq!(
+            rows(&[Item::System, Item::KeepAwake]),
+            [vec![Item::System], vec![Item::KeepAwake]],
+            "a toggle alone in its row: the model's row of one, which the menu has no empty \
+             half beside until a toggle shown only sometimes comes (M12.51, M22.20)"
         );
         assert_eq!(rows(&[]), Vec::<Vec<Item>>::new());
         assert_eq!(Span::Whole.columns(), 2);
@@ -453,6 +470,13 @@ mod tests {
         assert_eq!(
             rows(&[Item::DoNotDisturb, Item::Brightness]),
             [vec![Item::Brightness], vec![Item::DoNotDisturb]]
+        );
+        assert_eq!(
+            rows(&[Item::KeepAwake, Item::DoNotDisturb, Item::System]),
+            [
+                vec![Item::System],
+                vec![Item::DoNotDisturb, Item::KeepAwake]
+            ]
         );
     }
 
@@ -619,7 +643,11 @@ mod tests {
         // and closed. Oracle: quickSettings.js -- one overlay, one menu
         // open; an item without a menu opens none.
         assert!(Item::System.has_submenu());
-        assert!(!Item::Brightness.has_submenu() && !Item::DoNotDisturb.has_submenu());
+        assert!(
+            !Item::Brightness.has_submenu()
+                && !Item::DoNotDisturb.has_submenu()
+                && !Item::KeepAwake.has_submenu()
+        );
         assert_eq!(submenu(None, Item::System, true), Some(Item::System));
         assert_eq!(submenu(None, Item::DoNotDisturb, true), None);
         assert_eq!(
