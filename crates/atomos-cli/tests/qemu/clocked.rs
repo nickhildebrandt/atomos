@@ -173,9 +173,10 @@ fn entries_of(port: u16, root: &Path, selected: &str, message: &Message) -> Vec<
         .collect()
 }
 
-/// The words of each entry of `message` in what a unit that keeps its
-/// standard error said (`atomos_journal::keep_the_stream`): a stream
-/// carries no identity, and names the message in brackets before them.
+/// The words of each entry of `message` in what a unit that withholds
+/// `JOURNAL_STREAM` said on its standard error, as one whose program ends
+/// by itself does (`atomos_journal::STREAM`): a stream carries no
+/// identity, and names the message in brackets before them.
 fn kept_on_the_stream<'a>(said: &'a str, message: &Message) -> Vec<&'a str> {
     let named = format!("[{}] ", message.name);
     said.lines()
