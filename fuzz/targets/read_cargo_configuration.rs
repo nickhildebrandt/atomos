@@ -3,19 +3,20 @@
 //! The workspace's `.cargo/config.toml`, as the one reader of Cargo's
 //! configuration, `atomos-cargo`'s `configuration`, reads it -- for the
 //! CI's deps stage, which holds every such file of the tree to it, and for
-//! the build of the image programs, which passes what of it reaches the
-//! compile (§7: every parser boundary): the target's rustflags and the C
-//! compiler's flags for it, the repository's `[alias] xtask`, as it is
-//! written, and nothing else.
+//! the repository's processor rule (`atomos-conformance`), which holds the
+//! workspace's to the baseline (§7: every parser boundary): the target's
+//! rustflags and the C compiler's flags for it, the repository's `[alias]
+//! xtask`, as it is written, and nothing else.
 //!
 //! The reader answers or refuses, never panics, and stops. Held to the
-//! baseline, as the build reads, what it answers chooses the processor and
-//! nothing more -- rustc's flags in pairs of `-C` and `target-cpu=`, C's
-//! each `-march=` or `-mtune=` -- the processor named, for both compilers,
-//! and named the baseline, no target feature beside it (decision 0301), and
-//! what it writes for cargo's home reads back as the same. Held to the keys
-//! alone, as the deps stage reads, it reads all the build reads, alike, and
-//! refuses nothing the build reads. A seed is the workspace's own file.
+//! baseline, as the processor rule reads, what it answers chooses the
+//! processor and nothing more -- rustc's flags in pairs of `-C` and
+//! `target-cpu=`, C's each `-march=` or `-mtune=` -- the processor named,
+//! for both compilers, and named the baseline, no target feature beside it
+//! (decision 0301), and what it writes for cargo's home reads back as the
+//! same. Held to the keys alone, as the deps stage reads, it reads all the
+//! processor rule reads, alike, and refuses nothing the processor rule
+//! takes. A seed is the workspace's own file.
 //!
 //! Checksums: none.
 

@@ -18,15 +18,15 @@
 //! every compile, a linker, a source or a `[patch]` that replaces crates.io,
 //! a `paths` override, an `include` of another file that says any of these,
 //! variables for every build script. So the repository's configuration may
-//! hold what it uses and nothing else, and both of its readers read it here:
-//!
-//! - the `deps` stage of the CI's driver holds every configuration of
-//!   Cargo's the index holds to it, wherever it stands, since any cargo run
-//!   below it would take it (`atomos-ci`, decision 0149);
-//! - the build of the image programs passes what it says to the compile,
-//!   which runs from `/` where cargo never reads the workspace's file, by
-//!   writing it into the one file cargo does read, its home's `config.toml`
-//!   ([`Settings::written`]; `atomos-engine`, decision 0045).
+//! hold what it uses and nothing else, and its readers read it here: the
+//! `deps` stage of the CI's driver holds every configuration of Cargo's the
+//! index holds to it, wherever it stands, since any cargo run below it would
+//! take it (`atomos-ci`, decision 0149), and the repository's rules hold its
+//! processor (`atomos-conformance`). What a build that runs cargo from `/`
+//! hands the compile is written into the one file cargo then reads, its
+//! home's `config.toml` ([`Settings::written`]); decision 0045's builder of
+//! the image programs, its one caller, is gone (2026-12-26), and the recipe
+//! form that replaces it (roadmap M2.2) takes it up.
 //!
 //! What it reads is an allow-list, line by line -- every line one this
 //! reader knows, in the one spelling the repository writes it -- never a
@@ -43,17 +43,17 @@
 //!   would run whatever it says; and its words are cargo's command line,
 //!   where a `--config` says anything a configuration could.
 //!
-//! The build holds the processor named to atomos's baseline
-//! (`atomos_hardware::level::BASELINE`, decision 0301), which it hands the
-//! reader ([`Processor::Baseline`]), for both compilers, and nothing beside
-//! it: a `target-cpu` or `-march` of a newer
+//! The repository's rules (`atomos-conformance`) hold the processor named
+//! to atomos's baseline (`atomos_hardware::level::BASELINE`, decision
+//! 0301), which they hand the reader ([`Processor::Baseline`]), for both
+//! compilers, and nothing beside it: a `target-cpu` or `-march` of a newer
 //! level, or a `target-feature` that adds an instruction set, would build
 //! programs that stop with an illegal instruction on a machine the
 //! installer admits; an older one, a feature taken away, or no processor
 //! named at all -- the oldest x86-64 -- builds programs other than those
-//! the tests hold. Such a file fails the build, which says why, rather than
-//! the machine. Only the tuning (`-mtune`) is chosen freely: it adds no
-//! instruction and takes none away. The deps stage holds a configuration to
+//! the tests hold. Such a file is refused before anything is built, saying
+//! why, rather than failing on the machine. Only the tuning (`-mtune`) is
+//! chosen freely: it adds no instruction and takes none away. The deps stage holds a configuration to
 //! the keys and their forms alone ([`Processor::Any`]): which processor is
 //! named takes no crate from elsewhere and runs nothing, and the CI's
 //! driver links nothing of the product (decision 0200), the baseline's
@@ -72,9 +72,8 @@
 //!
 //! [`basic_string`] is the line readers' reading of TOML's basic string,
 //! and [`strings`] of an array of them: this module's, and those of
-//! `atomos-toolchain-file`, the one reader of the toolchain's pin, and of
-//! `atomos-engine`'s readers of the lock and the members' manifest, which
-//! take them from here.
+//! `atomos-toolchain-file`, the one reader of the toolchain's pin, which
+//! takes them from here.
 
 /// The table of the target's settings, as the file heads it.
 const TARGET_TABLE: &str = "[target.x86_64-unknown-linux-gnu]";
@@ -134,8 +133,8 @@ pub enum Processor {
     Any,
     /// The baseline, by the word both compilers name it with
     /// (`atomos_hardware::level::Level::word`, decision 0301): named for
-    /// both compilers, and nothing beside it but the tuning -- the build's
-    /// reading.
+    /// both compilers, and nothing beside it but the tuning -- the
+    /// repository's rules' reading (`atomos-conformance`).
     Baseline(&'static str),
 }
 
