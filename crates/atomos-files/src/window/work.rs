@@ -32,7 +32,7 @@ use atomos_gettext::Message;
 use atomos_journal::Priority;
 
 use super::Window;
-use crate::browser::starred_file;
+use crate::browser::{Browser, starred_file};
 use crate::item::Item;
 use crate::messages::{self, counted, filled, said, translated};
 use crate::slot::Slot;
@@ -82,12 +82,9 @@ impl Window {
         let _ = self.clipboard().set_content(Some(&provider));
     }
 
-    /// Pastes the clipboard's files into the folder shown: moved where
-    /// they were cut, copied otherwise.
-    pub(super) fn paste(&self) {
-        let Some(browser) = self.browser() else {
-            return;
-        };
+    /// Pastes the clipboard's files into the folder `browser` shows, the
+    /// tab shown's: moved where they were cut, copied otherwise.
+    pub(super) fn paste(&self, browser: &Browser) {
         let Some(folder) = browser.folder() else {
             let reason = match browser.place() {
                 Location::Starred => messages::PASTE_INTO_STARRED,
