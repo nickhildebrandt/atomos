@@ -35,14 +35,24 @@ use std::time::Instant;
 /// knows, and where a capture answers otherwise the two answers make
 /// "sometimes": each line asks the log of the thread it is said on. Held by
 /// `tests/heard_alone.rs`, whose one capture is the only one its process
-/// knows.
+/// knows, and by `tests/own_subscriber_alone.rs` for a test's own
+/// subscriber ([`unheard_known`]).
 static UNHEARD: OnceLock<tracing::Dispatch> = OnceLock::new();
+
+/// Make `UNHEARD`, the log nobody speaks to, known to `tracing`, once for
+/// the process: what [`listen`] does first, and what a test with a
+/// subscriber of its own -- set by `tracing::subscriber::with_default` or
+/// `set_default` rather than by [`listen`] -- calls before it sets it, so
+/// that its subscriber hears a statement whichever thread reached it first.
+pub fn unheard_known() {
+    UNHEARD.get_or_init(|| tracing::Dispatch::new(tracing::subscriber::NoSubscriber::default()));
+}
 
 /// Listen to the log of this thread, and of every thread its log is handed
 /// to, for as long as the answer is held.
 #[must_use = "a capture hears only while it is held"]
 pub fn listen() -> Heard {
-    UNHEARD.get_or_init(|| tracing::Dispatch::new(tracing::subscriber::NoSubscriber::default()));
+    unheard_known();
     let enclosing = tracing::dispatcher::get_default(|current| {
         current
             .downcast_ref::<Listener>()

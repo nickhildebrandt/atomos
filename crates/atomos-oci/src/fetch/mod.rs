@@ -2263,6 +2263,9 @@ mod tests {
             fn exit(&self, _: &tracing::span::Id) {}
         }
         let lines: &'static Lines = Box::leak(Box::default());
+        // Heard whichever test of the process reached a line first
+        // (`atomos_testkit::heard::unheard_known`).
+        atomos_testkit::heard::unheard_known();
         tracing::subscriber::with_default(lines, run);
         lines.0.lock().expect("the lines").clone()
     }
