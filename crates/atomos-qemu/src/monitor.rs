@@ -374,7 +374,7 @@ impl Qmp {
     /// The connection cannot be set up, or QEMU does not greet.
     #[expect(
         clippy::disallowed_methods,
-        reason = "atomos-qemu depends on nothing of this project; QMP is read by the standard library's read_line, which makes an interrupted read again (CONTRIBUTING.md §5d rule 38)"
+        reason = "atomos-qemu takes no crate of this project that reads a socket again; QMP is read by the standard library's read_line, which makes an interrupted read again (CONTRIBUTING.md §5d rule 38)"
     )]
     fn greeted(stream: UnixStream) -> Result<Self, Error> {
         let unusable = |why| Error::Unusable { why };
@@ -491,7 +491,7 @@ impl Qmp {
     /// read, [`Error::Ended`] when QEMU closes it first.
     #[expect(
         clippy::disallowed_methods,
-        reason = "atomos-qemu depends on nothing of this project; QMP is read by the standard library's read_line, which makes an interrupted read again (CONTRIBUTING.md §5d rule 38)"
+        reason = "atomos-qemu takes no crate of this project that reads a socket again; QMP is read by the standard library's read_line, which makes an interrupted read again (CONTRIBUTING.md §5d rule 38)"
     )]
     pub fn awaited(&mut self, event: &str, within: Duration) -> Result<String, Error> {
         let deadline = Instant::now() + within;
@@ -640,6 +640,40 @@ fn behind_in(answer: &str) -> Option<i64> {
     let (_, after) = answer.split_once("Host - Guest clock")?;
     let (number, _) = after.trim_start().split_once(" ms")?;
     number.parse().ok()
+}
+
+/// A hypervisor played on `listener` for a test of a module that asks QMP
+/// ([`crate::timekeeping`]): each of `answers` given to a connection of its
+/// own, the only one, after QMP's greeting and the negotiation answered.
+#[cfg(test)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own server accepts its own client (decision 0381)"
+)]
+pub(crate) fn played(
+    listener: std::os::unix::net::UnixListener,
+    answers: &[&'static str],
+) -> std::thread::JoinHandle<()> {
+    use std::io::{BufRead as _, BufReader, Write as _};
+
+    let answers = answers.to_vec();
+    std::thread::spawn(move || {
+        for answer in answers {
+            let (stream, _) = listener.accept().expect("connected");
+            let mut writer = stream.try_clone().expect("cloned");
+            let mut reader = BufReader::new(stream);
+            writer
+                .write_all(b"{\"QMP\": {\"version\": {}}}\n")
+                .expect("greeted");
+            for said in ["{\"return\": {}}", answer] {
+                let mut line = String::new();
+                reader.read_line(&mut line).expect("heard");
+                writer
+                    .write_all(format!("{said}\n").as_bytes())
+                    .expect("said");
+            }
+        }
+    })
 }
 
 #[cfg(test)]

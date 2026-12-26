@@ -48,6 +48,13 @@
 //! breaking run on the pooled machine's daemon line, leaves the clock
 //! where it found it. Oracle: the time service's offset to the
 //! hypervisor's clock, before and after.
+//!
+//! And a measurement (measurement 0401, roadmap M5.198 and M5.239), ignored
+//! but by hand: the router of the long run on QEMU's virtual clock, its time
+//! from the world's servers over NTS, the world's clock kept to the
+//! machine's as `atomos test` keeps it (`atomos_qemu::timekeeping`), its
+//! offset and its memory read every 15 s of its own beside chrony's
+//! figures, which are cited, never run again (D-20261222-1959): `measured`.
 
 #![expect(
     clippy::print_stderr,
@@ -2691,6 +2698,11 @@ mod trial;
 // §5d rule 10).
 #[path = "clocked_said.rs"]
 mod said;
+
+// The measurement of the time service on the virtual clock beside chrony's
+// figures (measurement 0401), with what measurement 0414 reads of it.
+#[path = "clocked_measured.rs"]
+mod measured;
 
 #[cfg(test)]
 #[path = "clocked_tests.rs"]
