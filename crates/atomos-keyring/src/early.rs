@@ -71,9 +71,11 @@ pub const PATIENCE: Duration = Duration::from_mins(5);
 /// its vault's mount have, 2.3 s after the early unit was ready on a QEMU
 /// machine of the tests (the encrypted pool's console, 2026-12-26), so a
 /// minute leaves a slow machine twenty-five times that. The key is held for
-/// as short as the keyring needs: a keyring that failed, or never started,
-/// takes it from nobody, and a slower one opens the vault the way it opens
-/// without it.
+/// as short as the keyring needs: a keyring that fails or is stopped ends
+/// the early unit at once, bound to it (`BindsTo=`), and this bound is the
+/// last line for the ways systemd says nothing of -- a keyring whose start
+/// never comes, a dependency of its failed, or one that runs and does not
+/// ask; a slower one opens the vault the way it opens without the key.
 pub const HELD_FOR_THE_KEYRING: Duration = Duration::from_mins(1);
 
 /// How long a read of one connection may wait, which no signal ends sooner:

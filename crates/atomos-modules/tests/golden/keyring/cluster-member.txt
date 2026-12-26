@@ -7,6 +7,7 @@ DefaultDependencies=no
 FailureAction=halt
 Requires=atomos-pool-import-data.service
 Conflicts=shutdown.target
+BindsTo=atomos-keyring.service
 After=atomos-pool-import-data.service
 Before=atomos-early-key.service shutdown.target
 
