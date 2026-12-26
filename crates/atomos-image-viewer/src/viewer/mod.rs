@@ -25,12 +25,12 @@ use std::path::{Path, PathBuf};
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use atomos_desktop_kit::journal;
-use atomos_metadata::Orientation;
 use atomos_image_viewer_model::view::folder::{Folder, Step};
 use atomos_image_viewer_model::view::viewport::{
     BUTTON_FACTOR, Placement, Point, Scroll, Viewport,
 };
 use atomos_journal::Priority;
+use atomos_metadata::Orientation;
 use gtk::gdk;
 
 use crate::decoding::{Decoded, Failure, Source};
