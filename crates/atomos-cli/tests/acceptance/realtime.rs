@@ -20,11 +20,11 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Stdio};
 use std::time::{Duration, Instant};
 
-use atomos_testkit::qemu::{Machine, plain};
+use atomos_testkit::qemu::{ClaimsTold, Machine, plain};
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::{every_claim_it_makes_about_itself, it_handed_over, tail};
-use super::desktop::a_desktop_machine;
+use super::desktop::{DesktopMachine, a_desktop_machine};
 use super::login::logged_in_as;
 
 /// What starts every line that names a part of the readout.
@@ -49,6 +49,9 @@ pub(crate) struct Seated {
     key: PathBuf,
     /// root's key, which the build made.
     root: PathBuf,
+    /// The proof that the machine's claims were told before the value was
+    /// made, as one of them restarts the session: held, never read.
+    _told: ClaimsTold,
 }
 
 impl Seated {
@@ -175,8 +178,13 @@ fn threads_of(seated: &Seated, unit: &str) -> (u32, Vec<Thread>, String) {
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
 pub(crate) fn a_seated_desktop(at: &Path) -> Seated {
-    let (machine, port, key) = a_desktop_machine(at);
-    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    let DesktopMachine {
+        machine,
+        port,
+        key,
+        told,
+    } = a_desktop_machine(at).session();
+    let said = plain(told.said());
     it_handed_over(&said);
     every_claim_it_makes_about_itself(&said, &[], 30);
     let seated = Seated {
@@ -184,6 +192,7 @@ pub(crate) fn a_seated_desktop(at: &Path) -> Seated {
         port,
         key,
         root: at.join("keys/ssh-root"),
+        _told: told,
     };
     let until = Instant::now() + Timeout::Boot.duration();
     while !logged_in_as("ada", port, &seated.key, "true").0 {
