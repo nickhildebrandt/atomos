@@ -260,7 +260,9 @@ atomos-frametrace = { workspace = true }
 # GPU, in the desktop's memory budgets (measurement 0186).
 atomos-hardware-harness = { workspace = true }
 # The catalogue's identifier of the keyring's start entry, which the long
-# run asks of the router's journal (REQ-VAULT-147).
+# run asks of the router's journal (REQ-VAULT-147); and the message an app
+# that hangs is said with, and its fields, which the desktop's acceptance
+# follows in a booted machine's journal (roadmap M7.81).
 atomos-journal = { workspace = true }
 # The login daemon's sessions held against a real session's records read
 # from a booted kiosk (the DQ-3 spike).

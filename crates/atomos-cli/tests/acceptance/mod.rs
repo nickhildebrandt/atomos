@@ -21,6 +21,7 @@ pub(crate) mod desktop_overview;
 pub(crate) mod desktop_shell;
 pub(crate) mod frames;
 pub(crate) mod graphics_device;
+pub(crate) mod hangs;
 pub(crate) mod help;
 pub(crate) mod inhibitions;
 pub(crate) mod kept;

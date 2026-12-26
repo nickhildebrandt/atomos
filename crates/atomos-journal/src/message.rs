@@ -15,6 +15,9 @@
 //! identifier, never by their prose, which may be reworded (M0.112).
 
 use std::fmt::Write as _;
+use std::time::Duration;
+
+use crate::entry::FieldName;
 
 /// One message of the catalogue.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -39,6 +42,100 @@ impl Message {
         format!("{:032x}", self.id)
     }
 }
+
+/// An application of the desktop did not answer for [`UNANSWERED`] or
+/// longer (roadmap M7.81; the desktop's rulebook, R16.4 and R16.5): said by
+/// the compositor of any client it waited for, and by an app of atomos's
+/// own of its main loop, in the same terms. Under [`UNANSWERED_LONG`] it is
+/// a notice, from there on a warning.
+pub static APP_DID_NOT_ANSWER: Message = Message {
+    id: 0x0dd7_789f_5e93_40a3_8930_a412_3a8c_a00b,
+    name: "app-did-not-answer",
+    subject: "An application did not answer for a quarter of a second or longer",
+    explanation: "An application kept the person waiting: for 250 ms or \
+                  longer it did not take what it was given. Under 100 ms an \
+                  answer feels instant; from 250 ms on a person sees the \
+                  application hang (the thresholds Apple measures hangs by). \
+                  The compositor says it of any client, atomos's or \
+                  another's, that it pinged -- as it sent it a press of a \
+                  key or a button, asked it to close a window, or, a part \
+                  of the shell, asked it to show -- and that answered late \
+                  or not at all: ATOMOS_AWAITED names what it was asked for \
+                  meanwhile (input, close, show) and ATOMOS_VISIBLE whether \
+                  a window of it was shown. An app of atomos's own says it \
+                  of its main loop, from a thread of its own: \
+                  ATOMOS_HANDLER names the work the loop was doing (key, \
+                  button, scroll, touch, frame or worker-report), \
+                  ATOMOS_SYSTEM_CALL the system call its main thread waited \
+                  in (none where it was computing), ATOMOS_WAIT_CHANNEL the \
+                  kernel's function it slept in, and ATOMOS_FILE_KIND and \
+                  ATOMOS_FILE_SYSTEM the kind of the file the call was made \
+                  on and its file system -- never its path or name. \
+                  ATOMOS_APP_ID names the application, unknown where no \
+                  window of it gave an identifier (a part of the shell that \
+                  hangs before it shows one), ATOMOS_UNANSWERED_MS how long \
+                  it did not answer, and ATOMOS_ANSWERED whether it \
+                  answered at last (yes) or the entry was said before it \
+                  did (no). Each says an entry as the quarter second passes, \
+                  while it still hangs, so that it is there however the \
+                  hang ends, and another as it answers -- the compositor \
+                  also as the client goes unanswered, its ATOMOS_ANSWERED \
+                  no. No entry holds a window's title or contents, a file's \
+                  path or name, or what was typed.",
+    remedy: "Where it happens again, read what the application was doing: \
+             a system call on a file is work its main loop should hand to a \
+             worker thread (the desktop's rulebook, R12.4); a futex is a \
+             lock another thread held; none is a long computation. Report \
+             it to the application's maintainers with the entry.",
+};
+
+/// How long an application may not answer before
+/// [`APP_DID_NOT_ANSWER`] is said of it: 250 ms, from which on a person sees
+/// it hang.
+pub const UNANSWERED: Duration = Duration::from_millis(250);
+
+/// How long an application may not answer before [`APP_DID_NOT_ANSWER`] is
+/// a warning rather than a notice: a second.
+pub const UNANSWERED_LONG: Duration = Duration::from_secs(1);
+
+/// The application an entry is about, by its application identifier.
+pub const APP_ID: FieldName = FieldName::new("ATOMOS_APP_ID");
+
+/// How long, in milliseconds, an application did not answer.
+pub const UNANSWERED_MS: FieldName = FieldName::new("ATOMOS_UNANSWERED_MS");
+
+/// Whether the application answered at last: `yes`, or `no` where the entry
+/// is said before it did.
+pub const ANSWERED: FieldName = FieldName::new("ATOMOS_ANSWERED");
+
+/// What the compositor asked an application's answer for while it waited
+/// for it: `input`, `close` and `show`, those asked for, in that order.
+pub const AWAITED: FieldName = FieldName::new("ATOMOS_AWAITED");
+
+/// Whether a window of the application was shown while the compositor
+/// waited: `yes` or `no`.
+pub const VISIBLE: FieldName = FieldName::new("ATOMOS_VISIBLE");
+
+/// The work an app's main loop was doing as it did not answer.
+pub const HANDLER: FieldName = FieldName::new("ATOMOS_HANDLER");
+
+/// The system call an app's main thread waited in, by its name; `none`
+/// where it was computing.
+pub const SYSTEM_CALL: FieldName = FieldName::new("ATOMOS_SYSTEM_CALL");
+
+/// The kernel's function an app's main thread slept in, as `proc(5)`'s
+/// `wchan` names it.
+pub const WAIT_CHANNEL: FieldName = FieldName::new("ATOMOS_WAIT_CHANNEL");
+
+/// The kind of the file the system call an app's main thread waited in was
+/// made on: `regular file`, `directory`, `pipe`, `socket`, `character
+/// device`, `block device`, or the kernel's name of an anonymous inode --
+/// never the file's path or name.
+pub const FILE_KIND: FieldName = FieldName::new("ATOMOS_FILE_KIND");
+
+/// The type of the file system that holds that file, as `proc(5)`'s
+/// `mountinfo` names it; absent where it is on no mount: a pipe, a socket.
+pub const FILE_SYSTEM: FieldName = FieldName::new("ATOMOS_FILE_SYSTEM");
 
 /// A program left out entries of one line of its source, for their number:
 /// [`crate::limit`].
@@ -100,7 +197,12 @@ pub static KEYRING_PERIODS: Message = Message {
 };
 
 /// Every message of the catalogue, in the order of their names.
-pub static MESSAGES: &[&Message] = &[&ENTRIES_LEFT_OUT, &HARDWARE_CLAIM, &KEYRING_PERIODS];
+pub static MESSAGES: &[&Message] = &[
+    &APP_DID_NOT_ANSWER,
+    &ENTRIES_LEFT_OUT,
+    &HARDWARE_CLAIM,
+    &KEYRING_PERIODS,
+];
 
 /// The catalogue as systemd's message catalogue writes it: for each
 /// message, `-- ` and its identifier, its headers, an empty line and its

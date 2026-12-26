@@ -93,6 +93,12 @@ static PROGRAM: Program = Program {
     keyboard: Keyboard::Application,
 };
 
+/// The program whose app the test shuts down.
+static QUITTING: Program = Program {
+    identifier: "de.ts13.atomos.KitTest.Quitting",
+    ..PROGRAM
+};
+
 /// The program without preferences.
 static PLAIN: Program = Program {
     identifier: "de.ts13.atomos.KitTest.Plain",
@@ -194,8 +200,18 @@ fn main() -> ExitCode {
         ),
         Test::new("the_breakpoints_are_three_named_widths", widths),
         Test::new(
+            "the_watchdog_hears_a_window_s_input_first_and_lets_it_go_on",
+            watched,
+        ),
+        Test::new("an_app_s_watchdog_stops_as_the_app_shuts_down", shut_down),
+        Test::new(
             "a_domain_the_c_library_cannot_take_is_refused",
             refused_domain,
+        ),
+        Test::ignored(
+            "the_watchdog_s_thread_wakes_at_rest_and_under_a_window_drawing_every_frame",
+            "a measurement: run it with --ignored when the watchdog's cost in wakeups is in question (roadmap M7.81)",
+            watchdog_wakeups,
         ),
         Test::ignored(
             "the_compiled_schema_fixture_is_glib_s",
@@ -255,6 +271,353 @@ fn shown(
         .unwrap_or_else(|| panic!("app.{action} showed no dialog over the window"));
     picture::presented(window).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     dialog
+}
+
+/// Verifies: R16.5. Technique: scenario. Oracle: specification.
+///
+/// Every window of an app of the kit carries its watchdog's controllers --
+/// keys, presses and scrolls -- in the capture phase, before any widget of
+/// the app's hears what they hear. On a window watched by a watchdog that
+/// says to the test, once it drew a frame, each lets a key pressed and
+/// released, a press and its release, and a scroll go on to the app, and
+/// each names its work: the main loop held past a quarter second in it --
+/// the test's main thread blocking there --, the watchdog says the
+/// handler it was marked with, as it hangs and again as it answers; a
+/// frame held in its layout, `frame`; a worker's report held in its
+/// receiving, the watchdog the main loop's, `worker-report`. A press made
+/// by no touch is a button's.
+fn watched() {
+    use std::rc::Rc;
+
+    use atomos_desktop_kit::watchdog::{self, Watchdog};
+    use gtk::gdk::{Key, ModifierType};
+
+    let application = registered();
+    let its = window(&application);
+    assert_eq!(watching(its.upcast_ref()).len(), 3, "the app's window's");
+    its.destroy();
+    let (said, heard) = std::sync::mpsc::channel();
+    let heard = Rc::new(heard);
+    let main = atomos_syscall::thread::gettid().expect("the main thread's ID");
+    let watchdog = Rc::new(
+        Watchdog::start("org.example.Watched", main, Heard(said)).expect("its watchdog started"),
+    );
+    let window = gtk::Window::builder()
+        .default_width(320)
+        .default_height(240)
+        .build();
+    watchdog::watch_window(&window, &watchdog);
+    picture::presented(&window).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let controllers = watching(&window);
+    assert_eq!(controllers.len(), 3, "the watchdog's controllers");
+    assert!(
+        controllers
+            .iter()
+            .all(|controller| controller.propagation_phase() == gtk::PropagationPhase::Capture),
+        "in the capture phase"
+    );
+    // Each of them, held past a quarter second in what it was given.
+    let keys = controllers
+        .iter()
+        .find_map(|controller| controller.downcast_ref::<gtk::EventControllerKey>())
+        .expect("the keys' controller");
+    let key = [&Key::a as &dyn ToValue, &0_u32, &ModifierType::empty()];
+    let handled = keys.emit_by_name::<bool>("key-pressed", &key);
+    assert!(!handled, "a key pressed goes on to the app");
+    said_doing(&heard, "key", "a key pressed");
+    keys.emit_by_name::<()>("key-released", &key);
+    said_doing(&heard, "key", "a key released");
+    let presses = controllers
+        .iter()
+        .find_map(|controller| controller.downcast_ref::<gtk::GestureClick>())
+        .expect("the presses' controller");
+    assert_eq!(presses.button(), 0, "every button's press");
+    for signal in ["pressed", "released"] {
+        presses.emit_by_name::<()>(signal, &[&1_i32, &10.0_f64, &10.0_f64]);
+        said_doing(&heard, "button", signal);
+    }
+    let scrolls = controllers
+        .iter()
+        .find_map(|controller| controller.downcast_ref::<gtk::EventControllerScroll>())
+        .expect("the scrolls' controller");
+    let handled = scrolls.emit_by_name::<bool>("scroll", &[&0.0_f64, &1.0_f64]);
+    assert!(!handled, "a scroll goes on to the app");
+    said_doing(&heard, "scroll", "a scroll");
+    a_frame_held(&window, &heard);
+    a_report_held(&watchdog, &heard);
+    window.destroy();
+    watchdog.stop();
+}
+
+/// The threads of this process, by their IDs.
+fn threads() -> Vec<String> {
+    std::fs::read_dir("/proc/self/task")
+        .expect("the process's threads")
+        .filter_map(Result::ok)
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .collect()
+}
+
+/// How often the thread `thread` of this process was switched out, by its
+/// own wait or by the scheduler: `proc(5)`'s `voluntary_ctxt_switches` and
+/// `nonvoluntary_ctxt_switches`, together -- each a wakeup it had.
+fn switches(thread: &str) -> u64 {
+    std::fs::read_to_string(format!("/proc/self/task/{thread}/status"))
+        .expect("the thread's status")
+        .lines()
+        .filter_map(|line| {
+            line.strip_prefix("voluntary_ctxt_switches:")
+                .or_else(|| line.strip_prefix("nonvoluntary_ctxt_switches:"))
+        })
+        .map(|count| count.trim().parse::<u64>().expect("a count"))
+        .sum()
+}
+
+/// Verifies: R16.5, R22.5. Technique: scenario. Oracle: observation.
+///
+/// A measurement (roadmap M7.81; the coordinator's ruling on hangmeasure2's
+/// review, finding 4): how often the watchdog's own thread wakes, read from
+/// the kernel's count of its switches, while its window is shown and
+/// nothing happens -- ten seconds by the main loop's own timer -- and while
+/// the window draws every frame its display asks for -- Weston's headless
+/// display, at its 60 Hz -- for 600 frames, each a wait the watchdog marks.
+/// Said, never judged: the numbers go into the roadmap's row.
+#[expect(
+    clippy::print_stdout,
+    reason = "a measurement's own lines, which the test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
+fn watchdog_wakeups() {
+    use std::cell::Cell;
+    use std::rc::Rc;
+    use std::time::Instant;
+
+    use atomos_desktop_kit::watchdog::{self, Watchdog};
+
+    let _application = registered();
+    let (said, _heard) = std::sync::mpsc::channel();
+    let main = atomos_syscall::thread::gettid().expect("the main thread's ID");
+    let before = threads();
+    let watchdog = Rc::new(
+        Watchdog::start("org.example.Measured", main, Heard(said)).expect("its watchdog started"),
+    );
+    let thread = threads()
+        .into_iter()
+        .find(|thread| !before.contains(thread))
+        .expect("the watchdog's thread");
+    let window = gtk::Window::builder()
+        .default_width(320)
+        .default_height(240)
+        .build();
+    watchdog::watch_window(&window, &watchdog);
+    picture::presented(&window).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let context = glib::MainContext::default();
+    // At rest: the window shown, nothing asked of it.
+    let rested = Rc::new(Cell::new(false));
+    let resting = Rc::clone(&rested);
+    let _rest = glib::timeout_add_local_once(std::time::Duration::from_secs(10), move || {
+        resting.set(true);
+    });
+    let (from, started) = (switches(&thread), Instant::now());
+    while !rested.get() {
+        let _dispatched = context.iteration(true);
+    }
+    let at_rest = (switches(&thread) - from, started.elapsed());
+    // Drawing every frame: a tick callback asks for the next one.
+    let clock = window.frame_clock().expect("the window's frame clock");
+    let first = clock.frame_counter();
+    let _ticking = window.add_tick_callback(|window, _| {
+        window.queue_draw();
+        glib::ControlFlow::Continue
+    });
+    let (from, started) = (switches(&thread), Instant::now());
+    while clock.frame_counter() < first + 600 {
+        let _dispatched = context.iteration(true);
+    }
+    let drawing = (switches(&thread) - from, started.elapsed());
+    let frames = clock.frame_counter() - first;
+    // A count a second, in hundredths, over `took`.
+    let per_second = |count: u128, took: std::time::Duration| {
+        let hundredths = count * 100_000 / took.as_millis().max(1);
+        format!("{}.{:02} a second", hundredths / 100, hundredths % 100)
+    };
+    for (what, (woken, took), frames) in [
+        ("at rest", at_rest, None),
+        ("drawing every frame", drawing, Some(frames)),
+    ] {
+        let rate = frames.map_or_default(|frames| {
+            let frames = u128::try_from(frames).unwrap_or_default();
+            format!(", {frames} frames, {}", per_second(frames, took))
+        });
+        println!(
+            "the watchdog's thread {what}: {woken} wakeups in {} ms, {}{rate}",
+            took.as_millis(),
+            per_second(u128::from(woken), took)
+        );
+    }
+    assert!(frames >= 600, "the frames drawn: {frames}");
+    window.destroy();
+    watchdog.stop();
+}
+
+/// A frame of `window` held in its layout: its watchdog, saying to
+/// `heard`, says it drew a frame.
+fn a_frame_held(window: &gtk::Window, heard: &std::rc::Rc<std::sync::mpsc::Receiver<Said>>) {
+    use std::cell::Cell;
+    use std::rc::Rc;
+
+    let held = Rc::new(Cell::new(None));
+    let holding = Rc::new(Cell::new(true));
+    let clock = window.frame_clock().expect("the window's frame clock");
+    {
+        let (heard, held, holding) = (Rc::clone(heard), Rc::clone(&held), Rc::clone(&holding));
+        clock.connect_layout(move |_| {
+            if holding.replace(false) {
+                held.set(Some(held_doing(&heard, "frame")));
+            }
+        });
+    }
+    clock.request_phase(gtk::gdk::FrameClockPhase::LAYOUT);
+    assert!(until(|| held.get().is_some()), "a frame drawn");
+    assert_eq!(held.get(), Some(true), "a frame: said as it hangs");
+    assert!(
+        answered_doing(heard, "frame"),
+        "a frame: said as it answers"
+    );
+}
+
+/// A worker's report held in its receiving, `watchdog` the main loop's,
+/// saying to `heard`: it says it handled a worker's report.
+fn a_report_held(
+    watchdog: &std::rc::Rc<atomos_desktop_kit::watchdog::Watchdog>,
+    heard: &std::rc::Rc<std::sync::mpsc::Receiver<Said>>,
+) {
+    use std::cell::Cell;
+    use std::rc::Rc;
+    use std::sync::Arc;
+    use std::sync::atomic::AtomicBool;
+
+    use atomos_desktop_kit::watchdog;
+
+    let before = watchdog::watch_main_loop(Some(Rc::clone(watchdog)));
+    let held = Rc::new(Cell::new(None));
+    let receiving = (Rc::clone(heard), Rc::clone(&held));
+    let ran = glib::MainContext::default().block_on(atomos_desktop_kit::worker::run(
+        Arc::new(AtomicBool::new(false)),
+        |sender| sender.send(1_u32),
+        move |_report| {
+            receiving
+                .1
+                .set(Some(held_doing(&receiving.0, "worker-report")));
+            std::ops::ControlFlow::Continue(())
+        },
+    ));
+    let _ours = watchdog::watch_main_loop(before);
+    assert!(ran.is_ok(), "the work ran");
+    assert_eq!(
+        held.get(),
+        Some(true),
+        "a worker's report: said as it hangs"
+    );
+    assert!(
+        answered_doing(heard, "worker-report"),
+        "a worker's report: said as it answers"
+    );
+}
+
+/// The main loop held past a quarter second in what it was just given,
+/// then let answer: its watchdog, saying to `heard`, says `handler`'s
+/// work as it hangs and as it answers; `what` named where it does not.
+fn said_doing(heard: &std::sync::mpsc::Receiver<Said>, handler: &str, what: &str) {
+    assert!(held_doing(heard, handler), "{what}: said as it hangs");
+    assert!(answered_doing(heard, handler), "{what}: said as it answers");
+}
+
+/// The watchdog's controllers among `window`'s.
+fn watching(window: &gtk::Window) -> Vec<gtk::EventController> {
+    use atomos_desktop_kit::watchdog::CONTROLLER;
+
+    let controllers = window.observe_controllers();
+    (0..controllers.n_items())
+        .filter_map(|position| {
+            controllers
+                .item(position)
+                .and_downcast::<gtk::EventController>()
+        })
+        .filter(|controller| controller.name().as_deref() == Some(CONTROLLER))
+        .collect()
+}
+
+/// An entry a watchdog said, as the test reads it back: its fields, by
+/// name.
+type Said = Vec<(String, String)>;
+
+/// A journal that hands each entry's fields to the test.
+struct Heard(std::sync::mpsc::Sender<Said>);
+
+impl atomos_journal::Journal for Heard {
+    fn record(&mut self, entry: &atomos_journal::entry::Entry<'_>) {
+        let _ = self.0.send(
+            entry
+                .fields
+                .iter()
+                .map(|(name, value)| (name.word().to_owned(), (*value).to_owned()))
+                .collect(),
+        );
+    }
+}
+
+/// Whether `said` says the main loop did not answer doing `handler`'s
+/// work, `answered` at last (`yes`) or not yet (`no`).
+fn says(said: &Said, handler: &str, answered: &str) -> bool {
+    let field = |name: &str| {
+        said.iter()
+            .find(|(field, _)| field == name)
+            .map(|(_, value)| value.as_str())
+    };
+    field("ATOMOS_HANDLER") == Some(handler) && field("ATOMOS_ANSWERED") == Some(answered)
+}
+
+/// Holds the main loop -- the main thread blocks here, in what the loop
+/// dispatches -- until its watchdog says, as a quarter second passes, that
+/// it has not answered yet doing `handler`'s work: whether it said so, each
+/// entry heard within the time something running here answers in.
+fn held_doing(heard: &std::sync::mpsc::Receiver<Said>, handler: &str) -> bool {
+    std::iter::from_fn(|| heard.recv_timeout(Timeout::Answer.duration()).ok())
+        .any(|said| says(&said, handler, "no"))
+}
+
+/// Lets the main loop answer -- what is pending dispatched, its answer
+/// first, at `G_PRIORITY_HIGH` -- and waits until its watchdog says, from
+/// its own thread, that it answered at last doing `handler`'s work:
+/// whether it did, each entry heard within the time something running
+/// here answers in.
+fn answered_doing(heard: &std::sync::mpsc::Receiver<Said>, handler: &str) -> bool {
+    atomos_desktop_testkit::main_loop::settled();
+    std::iter::from_fn(|| heard.recv_timeout(Timeout::Answer.duration()).ok())
+        .any(|said| says(&said, handler, "yes"))
+}
+
+/// Verifies: R16.5. Technique: scenario. Oracle: specification.
+///
+/// An app's watchdog stops as the app shuts down, before its quitting's
+/// work: run -- quitting at once, with no window --, its watchdog, the
+/// main loop's from its start on, opens no wait any more once the run
+/// ended, though it would have once a frame was drawn, and the app still
+/// lives.
+fn shut_down() {
+    use atomos_desktop_kit::watchdog::{self, Handler};
+
+    let application = program::application(&QUITTING, gio::ApplicationFlags::NON_UNIQUE);
+    let before = watchdog::watch_main_loop(None);
+    let ended = application.run_with_args::<&str>(&[]);
+    assert_eq!(ended, glib::ExitCode::SUCCESS, "its run");
+    let its = watchdog::watch_main_loop(before).expect("its watchdog, started with it");
+    its.drawn();
+    assert!(
+        !its.dispatching(Handler::Key),
+        "its watchdog stopped as it shut down"
+    );
+    drop(application);
 }
 
 fn tabbed() {

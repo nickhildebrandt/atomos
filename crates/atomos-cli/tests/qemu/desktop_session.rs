@@ -25,7 +25,9 @@
 //! monitor whose density asks for a scale of 1.5, drawn at it on the KMS
 //! path and clicked where it is drawn (roadmap M22.9). In the person's
 //! session, a change of the machine's zone followed by the Clocks and their
-//! alarm service (decision 0331).
+//! alarm service (decision 0331); and an app that hangs, said in the
+//! journal by the compositor and by the app's own watchdog (roadmap
+//! M7.81).
 
 use std::path::Path;
 use std::time::Duration;
@@ -769,6 +771,23 @@ fn on_a_monitor_asking_for_1_5_an_app_is_drawn_at_its_logical_size_and_meets_its
     machine
         .power_off(Timeout::Boot.duration())
         .unwrap_or_else(|why| panic!("{why}"));
+}
+
+/// Verifies: R16.4, R16.5. Technique: scenario. Oracle: observation.
+#[test]
+fn an_app_that_hangs_is_recorded() {
+    // Roadmap M7.81, the desktop's rulebook R16.4 and R16.5: an app of the
+    // kit, alone in ada's session, stopped while a key reaches it, is said
+    // by the compositor not to have answered yet at the quarter second,
+    // and, continued a second later, to have answered late, as a warning,
+    // with no title, contents or key; held to a hundredth of the processor
+    // and maximised, its own watchdog says what its main loop was doing and
+    // where its main thread waited; stopped again and killed, the
+    // compositor says it never answered.
+    let at = workspace();
+    let (machine, port, key) = a_desktop_machine(&at);
+    let root = at.join("keys/ssh-root");
+    acceptance::hangs::an_app_that_hangs_is_recorded(&machine, port, (&key, &root));
 }
 
 /// The most the host's processors may have been wanted, in per cent of the

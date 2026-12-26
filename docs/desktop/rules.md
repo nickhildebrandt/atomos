@@ -869,6 +869,43 @@ Every test kind that applies is written (CONTRIBUTING §7, the owner's
   ≤ 220 ms, cold ≤ 320 ms, PSS with a typical document ≤ 150 MiB. The
   stricter of R16.1 and R22.9 governs; R22.7 makes each a gate with its
   noise model.
+- **R16.4** *(the owner, 2026-12-24, D-20261224-1434-10; roadmap M7.81;
+  one asker, the coordinator's ruling of 2026-12-26)* When the compositor
+  pings a client (`xdg_wm_base.ping`) -- which only its liveness does,
+  never on a timer (R22.5), on the events the compositor's porting record
+  names in its §8: a press of a key or a button sent to it, a request to
+  close a window of it, a part of the shell's surface due to show -- and
+  the client has not answered 250 ms after the ping, the compositor shall
+  say `app-did-not-answer` then, once, its answer pending, and again as
+  it answers or goes -- unless it was asked to close and asked nothing
+  else, which it then did before it was ever marked unanswered --; each
+  entry the app's identifier (`unknown` where no window of it gave one:
+  a part of the shell that hangs before it shows a window), how long it
+  owed the answer from the ping, what it was asked for meanwhile and
+  whether a window of it was shown, never a title, a window's contents or
+  what was typed; a notice, a warning from one second. The record reads
+  the wait liveness keeps and sends no ping of its own; the only time it
+  keeps is the one deadline the ping arms, 250 ms on, so that a hang that
+  never ends is said all the same. Whatever the client is, atomos's or
+  another's. 250 ms is the threshold from which a person sees a hang,
+  Apple's; under 100 ms an answer feels instant.
+- **R16.5** [A] *(the owner, 2026-12-24, D-20261224-1434-10; roadmap
+  M7.81)* When an app's main loop has not returned for 250 ms after the
+  kit marked work of it -- input reaching a window, a frame's drawing, a
+  worker's report --, the kit's watchdog shall say `app-did-not-answer`
+  from a thread of its own, at once, with the work's name, the system
+  call and the kernel function the main thread waits in, and the kind of
+  the file the call is made on and its file system -- never its path or
+  name, which are a person's (decision 0160) --; and again as the loop
+  returns, with how long it did not answer. The watchdog's thread is
+  woken from idle and at a hung wait's end alone, never once a frame,
+  and sleeps until the wait open reaches 250 ms, never longer. Until a
+  window of the app has drawn its first frame, the app is starting,
+  which is measured as its start and not as a hang. The watchdog is the kit's, started with every app and stopped
+  first as the app shuts down, so that its quitting is no hang; an app
+  adds none of its own. The window tests' bound of 100 ms waits for
+  the frame-timing assert (M22.103), measured on hardware: a speed bound
+  in QEMU and on the gate machines is liveness alone.
 
 ## 17. Names
 

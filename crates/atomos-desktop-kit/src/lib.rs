@@ -55,15 +55,20 @@
 //! - [`toast`]: a toast in the window's own overlay;
 //! - [`worker`]: work on a worker thread that tells the main thread as it
 //!   goes, which holds no GObject of the app's, strong or weak;
-//! - [`journal`]: a line for the journal, as every atomos program says one.
+//! - [`journal`]: a line for the journal, as every atomos program says one;
+//! - [`watchdog`]: the watchdog of the app's main loop, which says what the
+//!   loop was doing where it did not answer for a quarter of a second.
 //!
 //! What they carry out is the rulebook's §23, "Interaction patterns".
 //!
 //! The kit is atomos's own work and derives from no GNOME code, so it is
 //! Apache-2.0 while the apps that port GNOME are GPL-3.0-or-later (decision
 //! 0103); it depends on nothing of this project but `atomos-version`,
-//! `atomos-journal` and `atomos-gettext`, whose [`Message`] names every
-//! message of the desktop.
+//! `atomos-journal`, `atomos-syscall` (the watchdog's reading of its main
+//! thread: its thread ID, and the names of the system calls it waits in),
+//! `atomos-syscall-process` (the main thread's `Pid`, by which the
+//! watchdog reads it in `/proc`) and `atomos-gettext`, whose [`Message`]
+//! names every message of the desktop.
 //!
 //! [`Message`]: atomos_gettext::Message
 
@@ -91,6 +96,7 @@ pub mod shortcuts;
 pub mod sidebar;
 pub mod toast;
 pub mod translation;
+pub mod watchdog;
 pub mod window_state;
 pub mod worker;
 

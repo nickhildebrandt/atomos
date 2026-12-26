@@ -25,6 +25,7 @@ use atomos_wayland_protocols::xdg_shell::server::xdg_toplevel;
 use wayland_server::Resource;
 use wayland_server::backend::ObjectId;
 
+use super::responsiveness::Awaited;
 use super::{Changed, Desktop, Press, Suspension, Window, WindowNumber};
 
 /// What is kept of a window no longer shown, to say it went: its surface,
@@ -222,7 +223,7 @@ impl Desktop {
             .map(|client| client.id());
         if let Some((serial, client)) = self.seat.key(time, code, pressed).zip(client) {
             if pressed {
-                self.want_answer(client.clone());
+                self.want_answer(client.clone(), Awaited::Input);
                 self.pressed = Some(Press {
                     serial,
                     released: None,

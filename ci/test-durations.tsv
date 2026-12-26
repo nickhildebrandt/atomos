@@ -732,3 +732,12 @@ crates/atomos-system-clock/src/timer.rs	Duration::from_secs(1)	the time since bo
 crates/atomos-system-clock/tests/fixed.rs	Duration::from_secs(1)	a second, the unit the tests move their clocks by
 crates/atomos-system-clock/tests/fixed.rs	Duration::from_secs(10)	the step after which a listener arms the next instant
 crates/atomos-system-clock/src/timer.rs	Duration::from_secs(7)	the time since boot a kernel read is made to say, which the clock hands on
+crates/atomos-compositor/src/desktop/responsiveness.rs	Duration::from_millis(250)	how long a client owed its answer, as the entry the test expects says it: the quarter second from which it is said (R16.4)
+crates/atomos-compositor/src/desktop/responsiveness.rs	Duration::from_micros(1_500_900)	how long a client owed its answer, a fraction of a millisecond over, which the entry says in whole milliseconds (R16.4)
+crates/atomos-compositor/src/desktop/responsiveness.rs	Duration::from_millis(300)	how long a client owed its answer, as the entry the test expects says it (R16.4)
+crates/atomos-compositor/src/desktop/responsiveness.rs	Duration::from_millis(5000)	how long a client said open owed its answer before it gave it, as the entry the test expects says it (R16.4)
+crates/atomos-compositor/src/desktop/liveness.rs	Duration::from_millis(250)	how long a client owed its answer as its record reached the quarter second, as the entry the test expects says it (R16.4)
+crates/atomos-compositor/src/desktop/liveness.rs	Duration::from_secs(8)	how long a client owed its answer from its first ping, the person's Wait between, as the entry the test expects says it (R16.4)
+crates/atomos-compositor/src/desktop/liveness.rs	Duration::from_millis(400)	how long a client owed its answer before it went, as the entry the test expects says it (R16.4)
+crates/atomos-compositor/src/desktop/liveness.rs	Duration::from_secs(12)	how long a client owed its answer from its first ping, the person's Wait between, before it went, as the entry the test expects says it (R16.4)
+crates/atomos-desktop-kit/tests/kit.rs	Duration::from_secs(10)	the span the watchdog's thread is measured at rest over, by the main loop's own timer: what the measurement counts in, never a bound that fails it

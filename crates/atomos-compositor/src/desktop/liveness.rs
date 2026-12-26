@@ -78,6 +78,7 @@ use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
 use wayland_server::backend::{ClientId, DisconnectReason};
 use wayland_server::{Client, Resource as _};
 
+use super::responsiveness::{Asked, Awaited, Awaits, Overdue, Record};
 use super::{Changed, Desktop, Placed, ShellSurface, WindowNumber, translucent};
 
 /// How long a client has to answer a ping, in microseconds: 5 s, mutter's
@@ -95,13 +96,17 @@ pub const ANSWER_BOUND_US: i64 = 5_000_000;
 pub const DIMMED: f64 = 0.3;
 
 /// Where a client's last ping stands.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Wait {
-    /// Sent at this time, in microseconds of `CLOCK_MONOTONIC`, and not
-    /// answered yet: the bound runs from it.
-    Awaiting(i64),
-    /// Sent at this time, and unanswered past the bound.
-    Unanswered(i64),
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Wait {
+    /// When the bound runs from, in microseconds of `CLOCK_MONOTONIC`: the
+    /// ping, or the person's last Wait.
+    asked_us: i64,
+    /// Whether it went past the bound unanswered.
+    unanswered: bool,
+    /// What is recorded of the answer the client owes, from its first ping
+    /// on, until it answers or goes ([`Record`]): the person's Wait asks
+    /// again, but the answer is owed all the same.
+    record: Record,
 }
 
 /// How a client answered.
@@ -115,51 +120,70 @@ pub(super) enum Answer {
 }
 
 /// Each client's last ping, by its identity: the bookkeeping alone, which
-/// the desktop sends the pings for and acts on.
+/// the desktop sends the pings for and acts on -- and what is recorded of
+/// each answer owed, read from the same waits ([`Record`]).
 #[derive(Debug)]
 pub(super) struct Liveness<K> {
     waits: HashMap<K, Wait>,
+    /// What was recorded of the answers owed since the last
+    /// [`Self::take_overdue`].
+    overdue: Vec<Overdue>,
 }
 
 impl<K> Default for Liveness<K> {
     fn default() -> Self {
         Self {
             waits: HashMap::new(),
+            overdue: Vec::new(),
         }
     }
 }
 
 impl<K: Eq + Hash + Clone> Liveness<K> {
-    /// Whether `client` is to be pinged at `now_us`: where no ping of it is
-    /// out, one is from now on, and the answer is true; where one is, its
-    /// deadline stands, and the answer is false.
-    pub(super) fn ping(&mut self, client: K, now_us: i64) -> bool {
-        if self.waits.contains_key(&client) {
+    /// Whether `client`, `asked` for an answer, is to be pinged at
+    /// `now_us`: where no ping of it is out, one is from now on, and the
+    /// answer is true; where one is, its deadline stands, what it was asked
+    /// for is added to its record, and the answer is false.
+    pub(super) fn ping(&mut self, client: K, now_us: i64, asked: Asked) -> bool {
+        if let Some(wait) = self.waits.get_mut(&client) {
+            wait.record.add(asked);
             return false;
         }
-        self.waits.insert(client, Wait::Awaiting(now_us));
+        self.waits.insert(
+            client,
+            Wait {
+                asked_us: now_us,
+                unanswered: false,
+                record: Record::new(now_us, asked),
+            },
+        );
         true
     }
 
     /// `client` answered its last ping, at `now_us`: how, where a ping was
-    /// out.
+    /// out; its record ends answered.
     pub(super) fn answered(&mut self, client: &K, now_us: i64) -> Option<Answer> {
-        Some(match self.waits.remove(client)? {
-            Wait::Awaiting(_) => Answer::InTime,
-            Wait::Unanswered(sent_us) => Answer::Late(now_us.saturating_sub(sent_us)),
+        let wait = self.waits.remove(client)?;
+        self.overdue.extend(wait.record.end(now_us, true));
+        Some(if wait.unanswered {
+            Answer::Late(now_us.saturating_sub(wait.asked_us))
+        } else {
+            Answer::InTime
         })
     }
 
     /// The person chose to wait for `client`, at `now_us`: where it is
     /// unanswered, it is asked again from now, and the answer is true -- the
-    /// caller sends the ping.
+    /// caller sends the ping. Its record goes on: the answer is owed from
+    /// the first ping.
     pub(super) fn wait(&mut self, client: &K, now_us: i64) -> bool {
         match self.waits.get_mut(client) {
-            Some(wait @ Wait::Unanswered(_)) => {
-                *wait = Wait::Awaiting(now_us);
+            Some(wait) if wait.unanswered => {
+                wait.asked_us = now_us;
+                wait.unanswered = false;
                 true
             }
-            Some(Wait::Awaiting(_)) | None => false,
+            Some(_) | None => false,
         }
     }
 
@@ -168,11 +192,31 @@ impl<K: Eq + Hash + Clone> Liveness<K> {
     pub(super) fn deadline(&self) -> Option<i64> {
         self.waits
             .values()
-            .filter_map(|wait| match wait {
-                Wait::Awaiting(sent_us) => Some(sent_us.saturating_add(ANSWER_BOUND_US)),
-                Wait::Unanswered(_) => None,
-            })
+            .filter(|wait| !wait.unanswered)
+            .map(|wait| wait.asked_us.saturating_add(ANSWER_BOUND_US))
             .min()
+    }
+
+    /// When the first answer owed reaches a quarter second unrecorded
+    /// ([`UNANSWERED`](atomos_journal::message::UNANSWERED)), where one is
+    /// owed ([`Record::due_us`]).
+    #[must_use]
+    pub(super) fn record_deadline(&self) -> Option<i64> {
+        self.waits
+            .values()
+            .filter_map(|wait| wait.record.due_us())
+            .min()
+    }
+
+    /// Records, at `now_us`, each answer owed that reached a quarter second
+    /// ([`UNANSWERED`](atomos_journal::message::UNANSWERED)) unrecorded,
+    /// once: the client has not answered yet.
+    pub(super) fn sample(&mut self, now_us: i64) {
+        let due = self
+            .waits
+            .values_mut()
+            .filter_map(|wait| wait.record.sample(now_us));
+        self.overdue.extend(due);
     }
 
     /// Every client whose ping went unanswered for the bound by `now_us`,
@@ -180,26 +224,50 @@ impl<K: Eq + Hash + Clone> Liveness<K> {
     pub(super) fn expire(&mut self, now_us: i64) -> Vec<K> {
         let mut expired: Vec<(i64, K)> = Vec::new();
         for (client, wait) in &mut self.waits {
-            if let Wait::Awaiting(sent_us) = *wait
-                && now_us.saturating_sub(sent_us) >= ANSWER_BOUND_US
-            {
-                *wait = Wait::Unanswered(sent_us);
-                expired.push((sent_us, client.clone()));
+            if !wait.unanswered && now_us.saturating_sub(wait.asked_us) >= ANSWER_BOUND_US {
+                wait.unanswered = true;
+                wait.record.mark();
+                expired.push((wait.asked_us, client.clone()));
             }
         }
-        expired.sort_by_key(|(sent_us, _)| *sent_us);
+        expired.sort_by_key(|(asked_us, _)| *asked_us);
         expired.into_iter().map(|(_, client)| client).collect()
     }
 
     /// Whether `client` is unanswered: its last ping went past the bound.
     #[must_use]
     pub(super) fn is_unanswered(&self, client: &K) -> bool {
-        matches!(self.waits.get(client), Some(Wait::Unanswered(_)))
+        self.waits.get(client).is_some_and(|wait| wait.unanswered)
     }
 
-    /// Forgets every client `kept` does not keep: the ones gone.
-    pub(super) fn retain(&mut self, mut kept: impl FnMut(&K) -> bool) {
-        self.waits.retain(|client, _| kept(client));
+    /// Forgets every client `kept` does not keep, at `now_us`: the ones
+    /// gone, whose records end unanswered.
+    pub(super) fn retain(&mut self, now_us: i64, mut kept: impl FnMut(&K) -> bool) {
+        let gone: Vec<K> = self
+            .waits
+            .keys()
+            .filter(|client| !kept(client))
+            .cloned()
+            .collect();
+        for client in gone {
+            let ended = self
+                .waits
+                .remove(&client)
+                .and_then(|wait| wait.record.end(now_us, false));
+            self.overdue.extend(ended);
+        }
+    }
+
+    /// Lets `client` go unrecorded, to be asked again at its next input:
+    /// one that could not be pinged, or a privileged client past the bound,
+    /// whose record said it open already.
+    pub(super) fn release(&mut self, client: &K) {
+        self.waits.remove(client);
+    }
+
+    /// What was recorded of the answers owed since the last call, taken.
+    pub(super) fn take_overdue(&mut self) -> Vec<Overdue> {
+        std::mem::take(&mut self.overdue)
     }
 }
 
@@ -238,18 +306,19 @@ fn kind_of_access(access: &Access) -> Kind {
 impl Desktop {
     /// `client` is to be asked whether it answers, with the next pings sent
     /// ([`Self::send_pings`]): it was sent a press, or asked to close a
-    /// window.
-    pub(super) fn want_answer(&mut self, client: ClientId) {
-        let new = Some(client).filter(|client| !self.unanswered.wanted.contains(client));
-        self.unanswered.wanted.extend(new);
+    /// window, or its surface is due to show -- `awaited`, which its record
+    /// names.
+    pub(super) fn want_answer(&mut self, client: ClientId, awaited: Awaited) {
+        self.unanswered.wanted.push((client, awaited));
     }
 
-    /// The client of `surface` is to be asked whether it answers
-    /// ([`Self::want_answer`]).
-    pub(super) fn want_answer_of(&mut self, surface: &WlSurface) {
+    /// The client of `surface` is to be asked whether it answers, for
+    /// `awaited` ([`Self::want_answer`]).
+    pub(super) fn want_answer_of(&mut self, surface: &WlSurface, awaited: Awaited) {
         let client = surface.client().map(|client| client.id());
-        let new = client.filter(|client| !self.unanswered.wanted.contains(client));
-        self.unanswered.wanted.extend(new);
+        self.unanswered
+            .wanted
+            .extend(client.map(|client| (client, awaited)));
     }
 
     /// The component playing `part` is to be asked whether it answers: its
@@ -263,21 +332,51 @@ impl Desktop {
             .map(|client| client.id())
             .collect();
         for client in clients {
-            self.want_answer(client);
+            self.want_answer(client, Awaited::Show);
         }
     }
 
     /// Sends, at `now_us`, a ping to every client asked for since the last
-    /// call that has no ping out, on the `xdg_wm_base` it bound, whether or
-    /// not a window of it is shown. A client that bound none cannot be
-    /// asked, and is not.
+    /// call that has no ping out, once, on the `xdg_wm_base` it bound,
+    /// whether or not a window of it is shown; one with a ping out -- sent
+    /// now for an earlier want, or before -- has what it was asked for
+    /// added to its record. A client that bound none cannot be asked, and
+    /// is not.
     pub fn send_pings(&mut self, now_us: i64) {
-        for client in std::mem::take(&mut self.unanswered.wanted) {
-            if self.unanswered.liveness.ping(client.clone(), now_us)
+        for (client, awaited) in std::mem::take(&mut self.unanswered.wanted) {
+            let asked = self.asked(&client, awaited);
+            if self.unanswered.liveness.ping(client.clone(), now_us, asked)
                 && self.xdg.ping_client(&client).is_none()
             {
-                self.unanswered.liveness.retain(|its| *its != client);
+                self.unanswered.liveness.release(&client);
             }
+        }
+    }
+
+    /// What `client` is asked for, `awaited`, as its record holds it: with
+    /// its application's identifier, read from a window of it, and whether a
+    /// window of it is shown on the workspace shown.
+    fn asked(&self, client: &ClientId, awaited: Awaited) -> Asked {
+        let active = self.management.workspaces.active();
+        let of_client = |window: &&super::Window| {
+            window
+                .toplevel
+                .wl_surface()
+                .client()
+                .is_some_and(|its| its.id() == *client)
+        };
+        Asked {
+            awaits: Awaits::default().with(awaited),
+            visible: self
+                .windows
+                .iter()
+                .filter(of_client)
+                .any(|window| window.is_shown_on(active)),
+            app_id: self
+                .window_of_client(client)
+                .and_then(|window| window.toplevel.app_id())
+                .map(|app_id| app_id.as_str().to_owned())
+                .filter(|app_id| !app_id.is_empty()),
         }
     }
 
@@ -287,13 +386,31 @@ impl Desktop {
         self.unanswered.liveness.deadline()
     }
 
-    /// Marks, at `now_us`, every client whose ping went unanswered for the
-    /// bound, and says each: an application is shown as not responding, a
+    /// When the first answer owed reaches a quarter second unrecorded
+    /// ([`UNANSWERED`](atomos_journal::message::UNANSWERED)), where one is
+    /// owed: the deadline its ping armed, sampled at
+    /// [`Self::expire_pings`].
+    #[must_use]
+    pub fn record_deadline(&self) -> Option<i64> {
+        self.unanswered.liveness.record_deadline()
+    }
+
+    /// What was recorded of the answers owed since the last call, taken
+    /// ([`Overdue`]).
+    pub fn take_overdue(&mut self) -> Vec<Overdue> {
+        self.unanswered.liveness.take_overdue()
+    }
+
+    /// Records, at `now_us`, the clients gone and the answers owed for a
+    /// quarter second ([`UNANSWERED`](atomos_journal::message::UNANSWERED));
+    /// then marks every client whose ping went unanswered for the bound,
+    /// and says each: an application is shown as not responding, a
     /// component of the shell is ended through the pidfd its connection
     /// carries.
     pub fn expire_pings(&mut self, now_us: i64) {
         let bound_ms = ANSWER_BOUND_US / 1000;
-        self.forget_gone_clients();
+        self.forget_gone_clients(now_us);
+        self.unanswered.liveness.sample(now_us);
         let expired: Vec<(ClientId, Client, String)> = self
             .unanswered
             .liveness
@@ -326,7 +443,7 @@ impl Desktop {
                             role.word()
                         ),
                     ));
-                    self.unanswered.liveness.retain(|its| *its != client);
+                    self.unanswered.liveness.release(&client);
                 }
                 Kind::Application if self.is_kiosk() => self.said.push((
                     Priority::Warning,
@@ -401,7 +518,7 @@ impl Desktop {
         if self.close_dialog_window().is_none() {
             return;
         }
-        self.want_answer_of(surface);
+        self.want_answer_of(surface, Awaited::Show);
         self.focus_keyboard();
     }
 
@@ -563,13 +680,14 @@ impl Desktop {
             .then_some((client, window))
     }
 
-    /// Forgets the clients gone: disconnected, or with no `xdg_wm_base`
-    /// left to ask them on.
-    pub(super) fn forget_gone_clients(&mut self) {
+    /// Forgets the clients gone at `now_us`: disconnected, or with no
+    /// `xdg_wm_base` left to ask them on; an answer one owed is recorded as
+    /// never given.
+    pub(super) fn forget_gone_clients(&mut self, now_us: i64) {
         let clients: Vec<ClientId> = self.xdg.bound_clients().map(|client| client.id()).collect();
         self.unanswered
             .liveness
-            .retain(|client| clients.contains(client));
+            .retain(now_us, |client| clients.contains(client));
     }
 
     /// The client of the identity `client`, where it is connected with an
@@ -635,8 +753,10 @@ pub fn dimming() -> Colour {
 pub(super) struct Unanswered {
     /// Each client's last ping.
     pub(super) liveness: Liveness<ClientId>,
-    /// The clients to be asked with the next pings sent.
-    pub(super) wanted: Vec<ClientId>,
+    /// The clients to be asked with the next pings sent, each with what it
+    /// is asked for, in the order wanted: a client wanted twice is pinged
+    /// once ([`Liveness::ping`]).
+    pub(super) wanted: Vec<(ClientId, Awaited)>,
 }
 
 /// How a client that does not answer was ended ([`Desktop::end_client`]).
@@ -703,7 +823,10 @@ mod tests {
     use atomos_wayland_protocols::role::ShellRole;
     use proptest::prelude::*;
 
-    use super::{ANSWER_BOUND_US, Answer, Ended, Kind, Liveness, kind_of_access};
+    use super::{
+        ANSWER_BOUND_US, Answer, Asked, Awaited, Awaits, Ended, Kind, Liveness, kind_of_access,
+    };
+    use crate::desktop::responsiveness::Outcome;
 
     /// Requirement: only a client the grant judged a part of the shell --
     /// one of `atomos_programs::SHELL_PARTS` -- is ever ended for not
@@ -772,7 +895,7 @@ mod tests {
         // State transition (xdg-shell's ping and pong, the bound of 5 s):
         // none -> awaiting -> unanswered -> answered late -> none.
         let mut liveness = Liveness::default();
-        assert!(liveness.ping("app", 1_000));
+        assert!(liveness.ping("app", 1_000, Asked::default()));
         assert_eq!(liveness.deadline(), Some(1_000 + ANSWER_BOUND_US));
         assert!(!liveness.is_unanswered(&"app"));
         // Boundary: one microsecond before the bound it is still awaited;
@@ -802,13 +925,13 @@ mod tests {
         // A hung client sent more input is not asked again: the first
         // ping's deadline stands, so that input cannot push it back.
         let mut liveness = Liveness::default();
-        assert!(liveness.ping("app", 0));
-        assert!(!liveness.ping("app", 4_000_000));
+        assert!(liveness.ping("app", 0, Asked::default()));
+        assert!(!liveness.ping("app", 4_000_000, Asked::default()));
         assert_eq!(liveness.deadline(), Some(ANSWER_BOUND_US));
         assert_eq!(liveness.expire(ANSWER_BOUND_US), ["app"]);
         // Unanswered, it is not asked again either: only the person's wait
         // asks again.
-        assert!(!liveness.ping("app", 6_000_000));
+        assert!(!liveness.ping("app", 6_000_000, Asked::default()));
         assert!(liveness.is_unanswered(&"app"));
     }
 
@@ -817,7 +940,7 @@ mod tests {
         // Breaker of the bound: a client answering late, but before the
         // bound, is never marked.
         let mut liveness = Liveness::default();
-        assert!(liveness.ping("slow", 0));
+        assert!(liveness.ping("slow", 0, Asked::default()));
         assert_eq!(
             liveness.answered(&"slow", ANSWER_BOUND_US - 1),
             Some(Answer::InTime)
@@ -825,7 +948,7 @@ mod tests {
         assert_eq!(liveness.expire(10 * ANSWER_BOUND_US), Vec::<&str>::new());
         assert!(!liveness.is_unanswered(&"slow"));
         // Asked again afterwards, the bound runs from the new ping.
-        assert!(liveness.ping("slow", 20_000_000));
+        assert!(liveness.ping("slow", 20_000_000, Asked::default()));
         assert_eq!(liveness.deadline(), Some(20_000_000 + ANSWER_BOUND_US));
     }
 
@@ -835,7 +958,7 @@ mod tests {
         // the wait; a client awaited or not asked is not waited for.
         let mut liveness = Liveness::default();
         assert!(!liveness.wait(&"app", 0));
-        assert!(liveness.ping("app", 0));
+        assert!(liveness.ping("app", 0, Asked::default()));
         assert!(!liveness.wait(&"app", 1));
         assert_eq!(liveness.expire(ANSWER_BOUND_US), ["app"]);
         assert!(liveness.wait(&"app", 7_000_000));
@@ -851,18 +974,137 @@ mod tests {
     #[test]
     fn clients_expire_oldest_ping_first_and_the_gone_are_forgotten() {
         let mut liveness = Liveness::default();
-        assert!(liveness.ping("second", 2));
-        assert!(liveness.ping("first", 1));
-        assert!(liveness.ping("third", 3));
+        assert!(liveness.ping("second", 2, Asked::default()));
+        assert!(liveness.ping("first", 1, Asked::default()));
+        assert!(liveness.ping("third", 3, Asked::default()));
         assert_eq!(liveness.deadline(), Some(1 + ANSWER_BOUND_US));
         assert_eq!(
             liveness.expire(3 + ANSWER_BOUND_US),
             ["first", "second", "third"]
         );
-        liveness.retain(|client| *client != "second");
+        liveness.retain(10, |client| *client != "second");
         assert!(liveness.is_unanswered(&"first"));
         assert!(!liveness.is_unanswered(&"second"));
         assert_eq!(liveness.answered(&"second", 10), None);
+    }
+
+    /// What the record of a wait is asked for in these tests: a key.
+    fn a_key() -> Asked {
+        Asked {
+            awaits: Awaits::default().with(Awaited::Input),
+            visible: true,
+            app_id: Some("org.example.App".to_owned()),
+        }
+    }
+
+    /// Verifies: R16.4, R22.5. Technique: state-transition. Oracle: specification.
+    ///
+    /// One asker (the coordinator's ruling of 2026-12-26): what is
+    /// recorded of an answer owed and what marks a client unanswered are
+    /// read from one wait, counted from one ping -- recorded open at a
+    /// quarter second, marked at the bound, and, the person's Wait asking
+    /// again, the record goes on from the first ping: the answer, in time
+    /// for the bound of the Wait, is owed eight seconds.
+    #[test]
+    fn a_wait_is_recorded_and_marked_from_its_one_ping() {
+        let mut liveness = Liveness::default();
+        assert!(liveness.ping("app", 1_000, a_key()));
+        // Asked again while it owes the answer: no ping; added to the record.
+        let closing = Asked {
+            awaits: Awaits::default().with(Awaited::Close),
+            visible: false,
+            app_id: None,
+        };
+        assert!(!liveness.ping("app", 100_000, closing));
+        assert_eq!(liveness.record_deadline(), Some(251_000));
+        liveness.sample(250_999);
+        assert_eq!(liveness.take_overdue(), []);
+        liveness.sample(251_000);
+        let open = liveness.take_overdue();
+        assert_eq!(open.len(), 1, "{open:?}");
+        assert_eq!(open[0].outcome, Outcome::Pending);
+        assert_eq!(open[0].unanswered, std::time::Duration::from_millis(250));
+        assert_eq!(open[0].awaits.to_string(), "input close");
+        assert_eq!(open[0].app_id, "org.example.App");
+        assert_eq!(liveness.record_deadline(), None, "recorded once");
+        // Marked at the bound, from the same ping.
+        assert_eq!(liveness.deadline(), Some(1_000 + ANSWER_BOUND_US));
+        assert_eq!(liveness.expire(1_000 + ANSWER_BOUND_US), ["app"]);
+        // The person waits: asked again, the bound from now, the record on.
+        assert!(liveness.wait(&"app", 7_001_000));
+        liveness.sample(7_001_000);
+        assert_eq!(liveness.take_overdue(), []);
+        assert_eq!(
+            liveness.answered(&"app", 8_001_000),
+            Some(Answer::InTime),
+            "within the Wait's bound"
+        );
+        let late = liveness.take_overdue();
+        assert_eq!(late.len(), 1, "{late:?}");
+        assert_eq!(
+            (late[0].outcome, late[0].unanswered),
+            (Outcome::Late, std::time::Duration::from_secs(8))
+        );
+        assert_eq!(liveness.take_overdue(), [], "taken");
+    }
+
+    /// Verifies: R16.4. Technique: partition. Oracle: specification.
+    ///
+    /// How a wait ends: a client gone owing its answer is recorded as
+    /// never answering -- but for one asked to close alone and gone before
+    /// it was ever marked, which did as it was asked; marked first, the
+    /// person's Wait after it or not, it is --; one let go to be asked
+    /// again (a privileged client past the bound, or one that could not be
+    /// pinged) is not recorded again.
+    #[test]
+    fn a_client_gone_owing_its_answer_is_recorded_as_never_answering() {
+        let mut liveness = Liveness::default();
+        let close = Asked {
+            awaits: Awaits::default().with(Awaited::Close),
+            visible: true,
+            app_id: None,
+        };
+        assert!(liveness.ping("gone", 0, a_key()));
+        assert!(liveness.ping("closed", 0, close.clone()));
+        assert!(liveness.ping("released", 0, a_key()));
+        liveness.release(&"released");
+        liveness.retain(400_000, |client| *client == "kept");
+        let gone = liveness.take_overdue();
+        assert_eq!(gone.len(), 1, "{gone:?}");
+        assert_eq!(
+            (gone[0].outcome, gone[0].unanswered, gone[0].awaits),
+            (
+                Outcome::Never,
+                std::time::Duration::from_millis(400),
+                Awaits::default().with(Awaited::Input)
+            )
+        );
+        // Asked to close alone, marked hung at the bound, and gone only as
+        // it was ended: recorded.
+        assert!(liveness.ping("hung", 0, close.clone()));
+        assert_eq!(liveness.expire(ANSWER_BOUND_US), ["hung"]);
+        liveness.retain(6_000_000, |_| false);
+        let ended = liveness.take_overdue();
+        assert_eq!(ended.len(), 1, "{ended:?}");
+        assert_eq!(
+            (ended[0].outcome, ended[0].awaits),
+            (Outcome::Never, Awaits::default().with(Awaited::Close))
+        );
+        // Asked to close alone, marked, waited for by the person -- asked
+        // again, unmarked now -- and gone at last: marked once, recorded.
+        assert!(liveness.ping("saving", 0, close));
+        assert_eq!(liveness.expire(ANSWER_BOUND_US), ["saving"]);
+        assert!(liveness.wait(&"saving", 6_000_000));
+        assert!(!liveness.is_unanswered(&"saving"));
+        liveness.retain(12_000_000, |_| false);
+        let waited = liveness.take_overdue();
+        assert_eq!(waited.len(), 1, "{waited:?}");
+        assert_eq!(
+            (waited[0].outcome, waited[0].unanswered),
+            (Outcome::Never, std::time::Duration::from_secs(12))
+        );
+        assert_eq!(liveness.answered(&"released", 500_000), None);
+        assert_eq!(liveness.take_overdue(), []);
     }
 
     /// An event of the bookkeeping, as a property test drives it.
@@ -872,6 +1114,17 @@ mod tests {
         Answer,
         Wait,
         Expire,
+    }
+
+    /// An event of a wait's record, as a property test drives it.
+    #[derive(Debug, Clone, Copy)]
+    enum Turn {
+        Ping,
+        Answer,
+        Wait,
+        Expire,
+        Sample,
+        Gone,
     }
 
     proptest! {
@@ -901,7 +1154,7 @@ mod tests {
                 now += step;
                 match event {
                     Event::Ping => {
-                        let sent = liveness.ping(0_u8, now);
+                        let sent = liveness.ping(0_u8, now, Asked::default());
                         prop_assert_eq!(sent, out.is_none());
                         if sent {
                             out = Some(now);
@@ -935,6 +1188,98 @@ mod tests {
                 prop_assert_eq!(liveness.is_unanswered(&0), marked);
                 let deadline = out.filter(|_| !marked).map(|sent| sent + ANSWER_BOUND_US);
                 prop_assert_eq!(liveness.deadline(), deadline);
+            }
+        }
+
+        /// Verifies: R16.4. Technique: property. Oracle: invariant.
+        #[test]
+        fn a_record_counts_from_the_first_ping_of_its_wait_and_ends_with_it(
+            events in proptest::collection::vec(
+                (prop_oneof![
+                    Just(Turn::Ping),
+                    Just(Turn::Answer),
+                    Just(Turn::Wait),
+                    Just(Turn::Expire),
+                    Just(Turn::Sample),
+                    Just(Turn::Gone),
+                ], 0_i64..400_000),
+                1..80,
+            ),
+        ) {
+            // Invariant (the oracle, R16.4 on liveness's waits): a record is
+            // said open once, a quarter second after the first ping of its
+            // wait, and as the wait ends -- answered or gone -- where the
+            // answer was owed a quarter second or more, however often the
+            // client was asked or waited for meanwhile -- tracked here by a
+            // model of the wait's first ping and whether it was said open.
+            let quarter = 250_000_i64;
+            let mut liveness = Liveness::default();
+            let mut now = 0_i64;
+            let mut first: Option<i64> = None;
+            let mut said = false;
+            for (event, step) in events {
+                now += step;
+                let ended = match event {
+                    Turn::Ping => {
+                        let sent = liveness.ping(0_u8, now, a_key());
+                        if sent {
+                            first = Some(now);
+                            said = false;
+                        }
+                        false
+                    }
+                    Turn::Answer => liveness.answered(&0, now).is_some(),
+                    Turn::Wait => {
+                        let _asked = liveness.wait(&0, now);
+                        false
+                    }
+                    Turn::Expire => {
+                        let _expired = liveness.expire(now);
+                        false
+                    }
+                    Turn::Sample => {
+                        liveness.sample(now);
+                        false
+                    }
+                    Turn::Gone => {
+                        let owed = first.is_some();
+                        liveness.retain(now, |_| false);
+                        owed
+                    }
+                };
+                let overdue = liveness.take_overdue();
+                let expected = match (event, first) {
+                    (Turn::Sample, Some(since)) if !said && now - since >= quarter => {
+                        said = true;
+                        vec![(Outcome::Pending, now - since)]
+                    }
+                    (Turn::Answer | Turn::Gone, Some(since)) if ended => {
+                        first = None;
+                        let outcome = if matches!(event, Turn::Answer) {
+                            Outcome::Late
+                        } else {
+                            Outcome::Never
+                        };
+                        if now - since >= quarter {
+                            vec![(outcome, now - since)]
+                        } else {
+                            vec![]
+                        }
+                    }
+                    _ => vec![],
+                };
+                let got: Vec<(Outcome, i64)> = overdue
+                    .iter()
+                    .map(|said| {
+                        (
+                            said.outcome,
+                            i64::try_from(said.unanswered.as_micros()).unwrap_or(i64::MAX),
+                        )
+                    })
+                    .collect();
+                prop_assert_eq!(got, expected);
+                let due = first.filter(|_| !said).map(|since| since + quarter);
+                prop_assert_eq!(liveness.record_deadline(), due);
             }
         }
     }

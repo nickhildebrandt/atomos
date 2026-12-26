@@ -4,7 +4,9 @@
 //! on an idle timer (R22.5), marked at the bound, darkened and named to the
 //! close dialog, which waits for it or ends it through the pidfd its
 //! connection names -- and a client that answers within the bound, however
-//! late, never marked.
+//! late, never marked. What is recorded of an answer owed (R16.4) is read
+//! from the same wait: one ping, recorded at the quarter second and marked
+//! at the bound.
 
 mod common;
 
@@ -16,6 +18,7 @@ use std::process::Stdio;
 use std::sync::Arc;
 
 use atomos_compositor::desktop::ANSWER_BOUND_US;
+use atomos_compositor::desktop::responsiveness::Outcome;
 use atomos_compositor::shell::HandedRole;
 use atomos_journal::Priority;
 use atomos_syscall::process::PidfdFlags;
@@ -761,4 +764,193 @@ fn a_privileged_client_or_a_kiosk_s_program_that_does_not_answer_is_said_alone()
     let (x, y) = location(&kiosk, &window).expect("placed");
     let [x, y] = [x, y].map(|at| u32::try_from(at + 2).expect("on the screen"));
     assert_eq!(kiosk.pixel(x, y), [u8::MAX; 4]);
+}
+
+/// What the session recorded of the answers owed since the last call,
+/// taken (R16.4): each one's outcome, its milliseconds owed, what it was
+/// asked for and whether its window was shown.
+fn overdue(world: &mut World) -> Vec<(Outcome, u128, String, bool)> {
+    world
+        .session
+        .desktop_mut()
+        .take_overdue()
+        .into_iter()
+        .map(|said| {
+            (
+                said.outcome,
+                said.unanswered.as_millis(),
+                said.awaits.to_string(),
+                said.visible,
+            )
+        })
+        .collect()
+}
+
+/// The quarter second from which an answer owed is recorded, in
+/// microseconds (R16.4; `atomos_journal::message::UNANSWERED`).
+const QUARTER_US: i64 = 250_000;
+
+/// Verifies: R16.4, R22.5. Technique: state-transition. Oracle: specification.
+#[test]
+fn a_client_is_asked_once_an_event_with_the_answer_both_recorded_and_awaited() {
+    // One asker (the coordinator's ruling of 2026-12-26): with the record
+    // and liveness both present, a press of a key, a press of a button and
+    // a request to close each ask a client that owes no answer once -- one
+    // ping, counted at the client --, and while it owes one, none asks
+    // again, each added to its record instead (xdg-shell's ping, one per
+    // wait).
+    let mut world = World::new(60_000);
+    let window = application(&mut world);
+    world.told.silent = true;
+    let (serial, due) = pressed(&mut world);
+    let asked_us = due - ANSWER_BOUND_US;
+    // A button pressed over it and a request to close it, while it owes the
+    // answer: no ping.
+    let (x, y) = location(&world, &window).expect("placed");
+    world.point(f64::from(x + 5), f64::from(y + 5));
+    world.button(BTN_LEFT, true);
+    world.button(BTN_LEFT, false);
+    let id = {
+        use wayland_server::Resource as _;
+        world.session.desktop().windows()[0]
+            .toplevel
+            .wl_surface()
+            .id()
+    };
+    world.session.desktop_mut().close(&id);
+    world.pump();
+    assert_eq!(world.told.pings.len(), 1, "one ping a wait");
+    // Answered 300 ms after its ping: recorded open at the quarter second,
+    // and late at its answer, with all it was asked for.
+    reached(&mut world, asked_us + QUARTER_US);
+    reached(&mut world, asked_us + 300_000);
+    world.told.pings[0].0.pong(serial);
+    world.pump();
+    assert_eq!(
+        overdue(&mut world),
+        [
+            (Outcome::Pending, 250, "input close".to_owned(), true),
+            (Outcome::Late, 300, "input close".to_owned(), true),
+        ]
+    );
+    // Its answer read: each event asks once again, and only once.
+    let pings = world.told.pings.len();
+    world.button(BTN_LEFT, true);
+    world.button(BTN_LEFT, false);
+    assert_eq!(world.told.pings.len(), pings + 1, "a button, one ping");
+    let (wm_base, serial) = world.told.pings[pings].clone();
+    wm_base.pong(serial);
+    world.pump();
+    world.session.desktop_mut().close(&id);
+    world.pump();
+    assert_eq!(world.told.pings.len(), pings + 2, "a close, one ping");
+    let (wm_base, serial) = world.told.pings[pings + 1].clone();
+    wm_base.pong(serial);
+    world.pump();
+    let _next = pressed(&mut world);
+    assert_eq!(world.told.pings.len(), pings + 3, "a key, one ping");
+    assert_eq!(overdue(&mut world), [], "answered at once");
+}
+
+/// Verifies: R16.4, R22.5. Technique: state-transition, boundary. Oracle: specification.
+#[test]
+fn a_stalled_client_is_recorded_and_marked_from_the_same_wait() {
+    // A client that stops answering is recorded open a quarter second
+    // after the ping liveness sent, marked unanswered at the bound of that
+    // same ping, and, answering at last, recorded late for exactly as long
+    // as liveness says it was waited for -- one wait, one ping, two
+    // readings, on the session's stepped clock. Breaker: not a microsecond
+    // before the quarter second.
+    let mut world = World::new(60_000);
+    let _window = application(&mut world);
+    world.told.silent = true;
+    let (serial, due) = pressed(&mut world);
+    let asked_us = due - ANSWER_BOUND_US;
+    assert_eq!(
+        world.session.desktop().record_deadline(),
+        Some(asked_us + QUARTER_US)
+    );
+    reached(&mut world, asked_us + QUARTER_US - 1);
+    assert_eq!(overdue(&mut world), []);
+    reached(&mut world, asked_us + QUARTER_US);
+    assert_eq!(
+        overdue(&mut world),
+        [(Outcome::Pending, 250, "input".to_owned(), true)]
+    );
+    assert_eq!(world.session.desktop().record_deadline(), None, "once");
+    assert_eq!(world.session.desktop().close_dialog_window(), None);
+    reached(&mut world, due);
+    assert!(world.session.desktop().close_dialog_window().is_some());
+    let said = liveness_said(&mut world);
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert_eq!(overdue(&mut world), [], "marked, not recorded again");
+    // It answers a second after the bound.
+    reached(&mut world, due + 1_000_000);
+    world.told.pings[0].0.pong(serial);
+    world.pump();
+    let said = liveness_said(&mut world);
+    assert_eq!(said.len(), 1, "{said:?}");
+    let waited_ms: u128 = said[0]
+        .1
+        .rsplit_once(", ")
+        .and_then(|(_, rest)| rest.strip_suffix(" ms after its ping"))
+        .and_then(|ms| ms.parse().ok())
+        .unwrap_or_else(|| panic!("{said:?}"));
+    assert_eq!(waited_ms, 6000);
+    assert_eq!(
+        overdue(&mut world),
+        [(Outcome::Late, waited_ms, "input".to_owned(), true)]
+    );
+    // Said, a record is the journal's entry of the catalogue, never a plain
+    // line of the session's: taken as the session says its lines, and none
+    // of them.
+    let (_serial, due) = pressed(&mut world);
+    reached(&mut world, due - ANSWER_BOUND_US + QUARTER_US);
+    assert_eq!(
+        world.session.desktop().record_deadline(),
+        None,
+        "recorded open, to be said"
+    );
+    let _earlier = world.session.take_said();
+    let mut lines = Vec::new();
+    world
+        .session
+        .say_said(&mut |priority, line: &str| lines.push((priority, line.to_owned())));
+    assert_eq!(lines, []);
+    assert_eq!(overdue(&mut world), [], "said to the journal, taken");
+}
+
+/// Verifies: R16.4, R22.38. Technique: state-transition. Oracle: specification.
+#[test]
+fn a_part_ended_for_not_answering_is_recorded_as_never_answering() {
+    // A part of the shell asked as its surface is due to show -- the
+    // overview's, hidden -- and ended at the bound is recorded open at the
+    // quarter second, and, its connection closed, as never answering for
+    // the whole bound, asked to show, with no window shown.
+    let mut world = World::new(60_000);
+    let _window = application(&mut world);
+    let mut overview = hidden_component(&mut world, ShellRole::Overview, None);
+    world.tap(KEY_LEFTMETA);
+    let due = asked(&mut world, &mut overview, "the hidden overview asked");
+    reached(&mut world, due - ANSWER_BOUND_US + QUARTER_US);
+    assert_eq!(
+        overdue(&mut world),
+        [(Outcome::Pending, 250, "show".to_owned(), false)]
+    );
+    reached(&mut world, due);
+    assert_eq!(parts_said(&mut world).len(), 1);
+    world.as_guest(&mut overview, |world| {
+        world.until(|told| told.ended, "the connection closed");
+    });
+    // Recorded in the turn that reads the connection closed: the bound and
+    // the few frames' deadlines the wait for the close stepped on to.
+    reached(&mut world, due + 1);
+    let gone = overdue(&mut world);
+    assert_eq!(gone.len(), 1, "{gone:?}");
+    let (outcome, owed_ms, awaits, visible) = gone[0].clone();
+    assert_eq!(
+        (outcome, awaits, visible),
+        (Outcome::Never, "show".to_owned(), false)
+    );
+    assert!((5000..5100).contains(&owed_ms), "{owed_ms} ms");
 }
