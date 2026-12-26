@@ -42,7 +42,6 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use atomos_openssl::ssl::{SslConnector, SslVerifyMode, SslVersion};
 use atomos_openssl::x509::X509StoreContextRef;
-use atomos_openssl::x509::store::X509StoreBuilder;
 
 use super::{Error, Stream, builder, failed, unmade};
 
@@ -171,15 +170,13 @@ impl Device {
     ///
     /// [`Error::Unmade`] where OpenSSL would not make it.
     pub fn new() -> Result<Self, Error> {
-        let mut builder = builder(None)?;
-        // TLS 1.3 alone, outward as the standard asks (O10): TLS 1.2 to a
-        // scanner is an exception the configuration declares for a named
-        // peer (DQ-14), never a client's default.
-        builder
-            .set_min_proto_version(Some(SslVersion::TLS1_3))
-            .map_err(unmade)?;
-        // No authority is trusted: a device is taken by its key alone.
-        builder.set_cert_store(X509StoreBuilder::new().map_err(unmade)?.build());
+        // TLS 1.3 alone, as every client's builder is, outward as the
+        // standard asks (O10): TLS 1.2 to a scanner is an exception the
+        // configuration declares for a named peer (DQ-14), never a client's
+        // default.
+        let builder = builder(None)?;
+        // No authority is trusted -- the connector's store is empty, and
+        // nothing is put in it: a device is taken by its key alone.
         Ok(Self {
             connector: builder.build(),
         })
