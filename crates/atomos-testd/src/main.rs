@@ -36,7 +36,9 @@
 //! `send-syn`, `watch-segments` and `flood-syns` ([`probe::forged`]). And
 //! on the machine itself it runs the ingress program in a process of its
 //! own as `xdp-stopped`, which it stops and continues as the runs go on
-//! (`xdp-verdicts`). And, run by an operator's test of a measurement's, it
+//! (`xdp-verdicts`), and marks its clock unsynchronised where it stands, for
+//! a claim that needs the clock not set, as `mark-unsynchronised`
+//! ([`unsynchronised`]). And, run by an operator's test of a measurement's, it
 //! times what reading the system from its slot costs, as `read-cost`
 //! ([`read_cost`]).
 //!
@@ -84,6 +86,7 @@ mod systemd;
 mod threads;
 mod tls;
 mod tracked;
+mod unsynchronised;
 mod way;
 
 use std::process::ExitCode;
@@ -384,6 +387,10 @@ fn subcommand(arguments: &[String]) -> Option<ExitCode> {
         // the attack of `exhaustion:memory_bomb` and `memory_files`
         // (decision 0152).
         Some("fill-memory") => fill::fill_memory(rest),
+        // The kernel's clock marked unsynchronised where it stands, never
+        // stepped: what `updates:clock_wait_unprivileged` makes the
+        // updater's raise wait by.
+        Some(unsynchronised::VERB) => unsynchronised::mark_unsynchronised(rest),
         Some("flood-syns") => probe::forged::flood_syns(
             rest,
             (probe::forged::raw_sender, probe::forged::packet_receiver),

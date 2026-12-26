@@ -41,6 +41,12 @@
 //! within the image's dates, then stepped once by the hypervisor's clock.
 //! Oracles: the steerer's lines, the boot's whole journal read back in
 //! order, and the claims.
+//!
+//! And a claim's own mark on the clock: `updates:clock_wait_unprivileged`,
+//! which needs the clock not set while it looks, taken through its
+//! breaking run on the pooled machine's daemon line, leaves the clock
+//! where it found it. Oracle: the time service's offset to the
+//! hypervisor's clock, before and after.
 
 #![expect(
     clippy::print_stderr,
@@ -537,7 +543,7 @@ fn stepped_by_what_it_was_off(
 /// What the wall clock of the machine behind `port`, its clock set, gains
 /// on its log's clock over [`SLEWING`], read as root by `key`: the drift it
 /// is corrected by, which a slew is added to. Read only once the time
-/// service says it has slewed away what the claims before left
+/// service says it has slewed away what the boot left
 /// ([`slewed_away`]): read while a slew still ran, it holds the slew, and a
 /// slew judged against it is taken off as drift (atomos-build22,
 /// 2026-12-26: the 15 ms `updates:clock_wait_unprivileged` left were slewed
@@ -549,34 +555,36 @@ fn drift_while_kept(port: u16, key: &Path) -> Watched {
     let waited = Instant::now();
     let status = slewed_away(
         || as_root(port, key, THE_TIME_SERVICE_S_STATUS),
-        LEFT_BY_A_CLAIM / CONTROLLER_SLEW,
-        || {
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "no event reaches the host when the time service's offset falls: its status is asked over ssh every second until it shows it, as often as the controller's slew needs seconds"
-            )]
-            std::thread::sleep(Duration::from_secs(1));
-        },
+        LEFT_BY_THE_BOOT / CONTROLLER_SLEW,
+        a_second_s_pause,
     );
     eprintln!(
         "the time service, settled after {:?} before the drift is read:\n{status}",
         waited.elapsed()
     );
     let kept = watched_beside_the_log(port, key, 0);
+    // The service's offset as the control begins and as it ends tells
+    // whose clock moved where the two windows differ: the machine's wall
+    // clock follows the host's through the hypervisor's clock, and its
+    // log's clock runs at the host's processor's pace -- a share the
+    // service steered shows as an offset grown by it over the control, one
+    // of the host's own discipline as none.
+    let began = as_root(port, key, THE_TIME_SERVICE_S_STATUS);
     let control = watched_beside_the_log(port, key, 2);
+    let ended = as_root(port, key, THE_TIME_SERVICE_S_STATUS);
     let (unslewed, unslewed_within) = slewed_over(&kept, &control);
     eprintln!(
         "set, the wall clock ran {:e} faster than the log's clock, within {:e}; over a second \
-         window it moved {unslewed} ns past that, within {unslewed_within} ns",
+         window it moved {unslewed} ns past that, within {unslewed_within} ns; the time service \
+         as it began:\n{began}\nas it ended:\n{ended}",
         kept.rate(),
         kept.within_rate()
     );
     assert!(
         drift_held(unslewed, unslewed_within, &control),
         "the drift moved by {unslewed} ns within {unslewed_within} ns between two windows of \
-         {} ns: a slew ran while it was read:\n{}",
+         {} ns: a slew ran while it was read:\n{began}\n{ended}",
         control.logged,
-        as_root(port, key, THE_TIME_SERVICE_S_STATUS)
     );
     kept
 }
@@ -721,15 +729,19 @@ const THE_TIME_SERVICE_S_STATUS: &str = "/usr/lib/atomos/atomos-time status";
 /// [`SLEWED_AT_LEAST`].
 const SETTLED: i64 = 100_000;
 
-/// The most a claim answered before the test leaves the clock off the
-/// hypervisor's, in nanoseconds: `updates:clock_wait_unprivileged` steps the clock to the
-/// time a `date` read before the process that steps it started, so behind
-/// by that start, and the time service, started again on a set clock,
-/// slews it away -- on atomos-build22 under a gate's load 17.7 ms at most
-/// as it was marked synchronised again and 15.2 ms in its status ten
-/// seconds later (2026-12-26), 16.8 ms in its status on 2026-12-24. A tenth
-/// of a second: some six times the most measured.
-const LEFT_BY_A_CLAIM: i64 = 100_000_000;
+/// The most the boot leaves the clock off the hypervisor's once it is set,
+/// in nanoseconds: the time service's one step lands within its error,
+/// which it marked 515 to 538 us in five boots of 2026-12-26
+/// (atomos-build8, -build15 and -build18), and slews away in the
+/// controller's 8 s. No claim moves the clock: until
+/// 2026-12-26 `updates:clock_wait_unprivileged` stepped it, to the time a
+/// `date` read before the process that stepped it started, and left it
+/// 3.2 to 17.7 ms behind (the time service's status, 2026-12-24 and
+/// 2026-12-26); since then it marks the clock unsynchronised where it
+/// stands ([`a_claim_that_needs_the_clock_unset_leaves_it_where_it_found_it`]).
+/// A hundredth of a second: some twenty times the most measured, slewed
+/// away at the controller's rate ([`CONTROLLER_SLEW`]) in 50 s.
+const LEFT_BY_THE_BOOT: i64 = 10_000_000;
 
 /// How fast the controller slews an offset of 1.6 ms or more, in
 /// nanoseconds a second: 200 parts per million (`atomos_ntp`'s
@@ -741,8 +753,8 @@ const CONTROLLER_SLEW: i64 = 200_000;
 
 /// What `ask` -- the time service's status -- says once the hypervisor's
 /// offset in it is within [`SETTLED`], asked `times` at most, with a `pause`
-/// after each answer that is not: the service's own word that what a claim
-/// left is slewed away. A status that names no such offset, or one never
+/// after each answer that is not: the service's own word that what the
+/// boot left is slewed away. A status that names no such offset, or one never
 /// within it, fails after the last, with what was said.
 fn slewed_away(mut ask: impl FnMut() -> String, times: i64, mut pause: impl FnMut()) -> String {
     let mut said = String::new();
@@ -757,6 +769,17 @@ fn slewed_away(mut ask: impl FnMut() -> String, times: i64, mut pause: impl FnMu
         "the time service had not slewed the clock to within {SETTLED} ns of the hypervisor's, \
          asked {times} times:\n{said}"
     );
+}
+
+/// The pause between two askings of the time service's status
+/// ([`slewed_away`]): a second, as often as the controller's slew needs
+/// seconds.
+fn a_second_s_pause() {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "no event reaches the host when the time service's offset falls: its status is asked over ssh every second until it shows it, as often as the controller's slew needs seconds"
+    )]
+    std::thread::sleep(Duration::from_secs(1));
 }
 
 /// Whether a share `moved` within `within` over `window` is no slew, either
@@ -1052,6 +1075,78 @@ fn a_machine_started_with_its_clock_a_year_behind_is_stepped_forward_once_and_sl
     // before the step, with the clock as it was.
     let at = workspace();
     set_once_and_slewed_after(&at, Off::Behind(Duration::from_hours(8760)));
+}
+
+/// The claim that has the clock marked unsynchronised while it looks at
+/// what waits for it.
+const ASKS_THE_CLOCK_UNSET: &str = "updates:clock_wait_unprivileged";
+
+#[test]
+fn a_claim_that_needs_the_clock_unset_leaves_it_where_it_found_it() {
+    // Requirement (clockclaimstep, 2026-12-26): a claim leaves the
+    // machine's clock as it found it. `updates:clock_wait_unprivileged`
+    // needs the clock not set while it looks at the updater's wait for it;
+    // until then it stepped the clock to have it so, and left it 3.2 to
+    // 17.7 ms behind, which the time service slewed away for minutes,
+    // through what other claims and tests measured.
+    // Technique: scenario -- the pooled machine, its clock days ahead and
+    // stepped once as above, settled; then the claim taken through its
+    // breaking run on its daemon's line: broken, asked, mended, asked
+    // again -- run twice, the time service stopped and started again by
+    // each. Oracle: the time service's own offset to the hypervisor's
+    // clock, before and after, within what the test takes for settled
+    // ([`SETTLED`]) -- a step of the old claim's is at least thirty times
+    // that; one under the controller's 1.6 ms, which it slews away in 8 s,
+    // could be gone by the time the claim's own waits end and the offset
+    // is read, so a step of the old claim's size is what this catches (4.6
+    // ms with the old step put back, atomos-build15, 2026-12-26) -- and the
+    // claim's verdicts: failed while broken, held once mended.
+    let at = workspace();
+    let starts_at = Off::Ahead(Duration::from_hours(72)).of_now();
+    let (mut machine, port, root, said) =
+        started_on_its_pool(&at, Some(&as_the_clock_starts(starts_at)));
+    every_claim_it_makes_about_itself(&said, &[], 20);
+    let status = || as_root(port, &root, THE_TIME_SERVICE_S_STATUS);
+    let before = slewed_away(status, LEFT_BY_THE_BOOT / CONTROLLER_SLEW, a_second_s_pause);
+    eprintln!("the time service, settled before the claim:\n{before}");
+    let patience = Timeout::Scenario.duration();
+    let broke = machine.broke(ASKS_THE_CLOCK_UNSET, patience);
+    assert_eq!(
+        broke.trim_end(),
+        format!("TESTD broke {ASKS_THE_CLOCK_UNSET}")
+    );
+    let broken = machine.asked_once(ASKS_THE_CLOCK_UNSET, patience);
+    assert!(
+        broken.starts_with(&format!("TESTD failed {ASKS_THE_CLOCK_UNSET} ")),
+        "the claim held while broken: {broken}"
+    );
+    let mended = machine.mended(ASKS_THE_CLOCK_UNSET, patience);
+    assert_eq!(
+        mended.trim_end(),
+        format!("TESTD mended {ASKS_THE_CLOCK_UNSET}")
+    );
+    let held = machine.asked_once(ASKS_THE_CLOCK_UNSET, patience);
+    assert!(
+        held.starts_with(&format!("TESTD ok {ASKS_THE_CLOCK_UNSET} ")),
+        "the claim failed once mended: {held}"
+    );
+    let after = status();
+    eprintln!(
+        "the claim broken: {broken}the claim mended: {held}the time service after them:\n{after}\n\
+         its journal:\n{}",
+        as_root(
+            port,
+            &root,
+            &format!("journalctl --boot --no-pager --output=short-monotonic {UNITS}")
+        )
+    );
+    let offset = the_hypervisor_s_offset(&after)
+        .unwrap_or_else(|| panic!("the time service names no hypervisor's offset:\n{after}"));
+    assert!(
+        offset.abs() <= SETTLED,
+        "the claim left the clock {offset} ns off the hypervisor's, past {SETTLED} ns:\n\
+         before it:\n{before}\nafter it:\n{after}"
+    );
 }
 
 /// Where the time service keeps the time it last knew the clock at:

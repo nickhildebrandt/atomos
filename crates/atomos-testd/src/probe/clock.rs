@@ -636,13 +636,16 @@ fn set(time: u128) -> Result<(), String> {
     settled(time, |at| clock_settime(ClockId::Realtime, at), adjusted)
 }
 
-/// `asked` made of the wall clock's discipline, `clock_adjtime(2)`.
+/// `asked` made of the wall clock's discipline, `clock_adjtime(2)`: the
+/// discipline as the call left it. The daemon's one call of it: the
+/// prober's clock marked synchronised here, a machine's marked
+/// unsynchronised by `mark-unsynchronised` (`crate::unsynchronised`).
 ///
 /// # Errors
 ///
 /// The kernel's: `EPERM` for a write without `CAP_SYS_TIME`.
-fn adjusted(asked: &Timex) -> Result<(), Errno> {
-    clock_adjtime(asked).map(drop)
+pub(crate) fn adjusted(asked: &Timex) -> Result<Timex, Errno> {
+    clock_adjtime(asked).map(|(_, now)| now)
 }
 
 /// The wall clock set to `time`, nanoseconds since the Unix epoch, by
@@ -658,7 +661,7 @@ fn adjusted(asked: &Timex) -> Result<(), Errno> {
 fn settled(
     time: u128,
     setting: impl FnOnce(Timespec) -> Result<(), Errno>,
-    adjusting: impl FnOnce(&Timex) -> Result<(), Errno>,
+    adjusting: impl FnOnce(&Timex) -> Result<Timex, Errno>,
 ) -> Result<(), String> {
     let seconds = i64::try_from(time / NANOSECONDS)
         .map_err(|_| format!("setting the prober's clock to {time} ns: beyond the clock"))?;
@@ -668,7 +671,7 @@ fn settled(
     };
     let refused = |error: Errno| format!("setting the prober's clock: {}", said(&error));
     setting(at).map_err(refused)?;
-    adjusting(&marked()).map_err(refused)
+    adjusting(&marked()).map(drop).map_err(refused)
 }
 
 /// What marks the wall clock synchronised: its status rewritten whole and
@@ -1681,7 +1684,7 @@ mod tests {
                 },
                 |timex| {
                     asked = Some(*timex);
-                    Ok(())
+                    Ok(*timex)
                 },
             ),
             Ok(())
@@ -1757,7 +1760,7 @@ mod tests {
         assert!(set(now).is_err_and(|why| why.starts_with("setting the prober's clock: ")));
         // The discipline asked of the kernel: a record that writes nothing
         // is a read, which needs no privilege.
-        assert_eq!(super::adjusted(&Timex::READ), Ok(()));
+        assert!(super::adjusted(&Timex::READ).is_ok_and(|read| read.maxerror >= 0));
     }
 
     #[test]

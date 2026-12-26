@@ -578,24 +578,50 @@ impl Machine {
         self.told("full", |said| filled_in(said).map(str::to_owned), patience)
     }
 
-    /// One claim broken, mended or asked once, as `line` tells the daemon
-    /// on its line -- `break <id>`, `mend <id>`, `ask <id>`
+    /// The claim `id` broken by its daemon, as its breaking run breaks it
     /// (docs/boot/testd.md, "Asked on its line"): the daemon's line that
-    /// answers it, `TESTD broke <id>`, `TESTD mended <id>`, `TESTD ok <id>
-    /// [...]` or `TESTD failed <id> [...]`, and why after a tab where it
-    /// says -- the first of them about the claim `line` names.
+    /// says so, `TESTD broke <id>`, with why after a tab where it was not.
     ///
     /// # Panics
     ///
     /// Where it was not started to be asked again ([`asked`]), or the
-    /// daemon did not answer within `patience`.
-    pub fn told_of_one(&mut self, line: &str, patience: Duration) -> String {
-        let id = line
-            .split_whitespace()
-            .nth(1)
-            .unwrap_or_default()
-            .to_owned();
-        self.told(line, |said| one_in(said, &id).map(str::to_owned), patience)
+    /// daemon said nothing of it within `patience`.
+    pub fn broke(&mut self, id: &str, patience: Duration) -> String {
+        self.told(
+            &format!("break {id}"),
+            |said| of_the_claim(said, Some("broke"), id).map(str::to_owned),
+            patience,
+        )
+    }
+
+    /// The claim `id` mended by its daemon, once [`Self::broke`] broke it:
+    /// the daemon's line that says so, `TESTD mended <id>`, with why after
+    /// a tab where it was not.
+    ///
+    /// # Panics
+    ///
+    /// As [`Self::broke`].
+    pub fn mended(&mut self, id: &str, patience: Duration) -> String {
+        self.told(
+            &format!("mend {id}"),
+            |said| of_the_claim(said, Some("mended"), id).map(str::to_owned),
+            patience,
+        )
+    }
+
+    /// The claim `id` asked once by its daemon, as a round asks it: its
+    /// answer, `TESTD <verdict> <id> [<origin>]` and what follows it on its
+    /// line.
+    ///
+    /// # Panics
+    ///
+    /// As [`Self::broke`].
+    pub fn asked_once(&mut self, id: &str, patience: Duration) -> String {
+        self.told(
+            &format!("ask {id}"),
+            |said| of_the_claim(said, None, id).map(str::to_owned),
+            patience,
+        )
     }
 
     /// `line` told the daemon on its line (docs/boot/testd.md, "Asked on its
@@ -1529,28 +1555,26 @@ fn filled_in(said: &str) -> Option<&str> {
     between(said, "TESTD full ", "TESTD full done")
 }
 
-/// The daemon's first whole line in `said` that answers a line about the
-/// claim `id`: what it broke, mended or found of it -- none of another
-/// claim, whose id `id` begins. A serial console ends its lines with a
-/// carriage return before the line feed.
-fn one_in<'s>(said: &'s str, id: &str) -> Option<&'s str> {
-    let from = [
-        "TESTD broke ",
-        "TESTD mended ",
-        "TESTD ok ",
-        "TESTD failed ",
-    ]
-    .iter()
-    .filter_map(|start| {
-        said.match_indices(start).map(|(at, _)| at).find(|at| {
-            said[at + start.len()..]
-                .strip_prefix(id)
-                .is_some_and(|after| after.starts_with([' ', '\t', '\r', '\n']))
+/// The first whole line of `said` on which the daemon speaks of the claim
+/// `id`, from its `TESTD ` to the line's end: `TESTD <word> <id>`, alone or
+/// with why after a tab, where `word` is given -- a claim broken or mended;
+/// where it is not, any word, the claim's id and its origin in brackets --
+/// an answer to the claim (docs/boot/testd.md, "What it says"). The line
+/// stands anywhere on a line of a console, after what the kernel or the
+/// journal put before it.
+fn of_the_claim<'a>(said: &'a str, word: Option<&str>, id: &str) -> Option<&'a str> {
+    said.split_inclusive('\n')
+        .filter(|line| line.ends_with('\n'))
+        .find_map(|line| {
+            let spoken = &line[line.find("TESTD ")?..];
+            let (said_word, rest) = spoken["TESTD ".len()..].split_once(' ')?;
+            let after = rest.strip_prefix(id)?.trim_end_matches(['\r', '\n']);
+            let of_it = match word {
+                Some(word) => said_word == word && (after.is_empty() || after.starts_with('\t')),
+                None => after.starts_with(" ["),
+            };
+            of_it.then_some(spoken)
         })
-    })
-    .min()?;
-    let to = from + said[from..].find('\n')? + 1;
-    Some(&said[from..to])
 }
 
 /// The first round of answers in `said` that has ended: from the line that
