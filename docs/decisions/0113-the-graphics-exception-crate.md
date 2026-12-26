@@ -7,7 +7,27 @@ exception of 2026-12-18 for the desktop's compositor, DESK-2) ·
 buffer's dmabuf and modifier gone, and `libdrm-dev`; on 2026-12-22, clients'
 DMA-BUFs imported ([below](#amended-2026-12-22-clients-dma-bufs-imported)),
 and libgbm declared by hand as EGL is, the `gbm` crate gone
-([below](#amended-2026-12-22-libgbm-declared-by-hand-the-gbm-crate-gone))
+([below](#amended-2026-12-22-libgbm-declared-by-hand-the-gbm-crate-gone));
+[0393](0393-atomos-s-own-user-interface-library-replaces-gtk-libadwaita-and-glib.md),
+2026-12-26: the exception serves every program that draws
+
+> **Amended 2026-12-26** by
+> [0393](0393-atomos-s-own-user-interface-library-replaces-gtk-libadwaita-and-glib.md)
+> (the owner, 2026-12-26 16:51, D-20261226-1651, answering the design's
+> question F1 (a)): `atomos-graphics` serves every program that draws, not
+> only the compositor -- one crate, one place for the calls into Mesa. The
+> applications' renderer (`atomos-renderer`) reaches Mesa through it alone,
+> with about 17 entry points more in `src/raw.rs`: GBM's buffers with
+> modifiers and their export as DMA-BUFs, rendering into them, GLES 3's
+> instancing and texture storage, the render fence, a robust context's
+> reset status, waits on DRM syncobj descriptors, and timer queries -- each
+> one function making one foreign call, each with its precondition pinned
+> by a test (C-UNSAFE-2), as the rest of `raw.rs`. The owner asks for
+> excellent graphics performance and complete support on every modern card
+> the kernel supports, Intel, AMD and NVIDIA, each with its open-source
+> driver. Applications draw on the graphics card alone; there is no
+> processor renderer (D-20261226-1714, D-20261226-1715-2). The compositor
+> still interprets nothing rich from an application.
 
 ## Context
 

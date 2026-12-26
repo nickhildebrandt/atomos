@@ -6,10 +6,22 @@ and gnome-shell ported on top, no X11 session) · **Amended by:** [decision
 0157](0157-kernel-mode-setting-through-atomos-syscall.md), the `drm` crate
 replaced by atomos-syscall's KMS calls, and on 2026-12-21 hot plug heard
 from udev's monitor group (below);
-[0149](0149-the-event-loop-adopted-from-calloop.md) · **Paragraphs:** §3,
-§4, §5, §11 · [the porting record](../desktop/ports/compositor.md) ·
-**amended 2026-12-20** by [decision
-0149](0149-the-event-loop-adopted-from-calloop.md)
+[0149](0149-the-event-loop-adopted-from-calloop.md);
+[0393](0393-atomos-s-own-user-interface-library-replaces-gtk-libadwaita-and-glib.md),
+2026-12-26: GTK's own libwayland connection ends with each port ·
+**Paragraphs:** §3, §4, §5, §11 · [the porting
+record](../desktop/ports/compositor.md) · **amended 2026-12-20** by
+[decision 0149](0149-the-event-loop-adopted-from-calloop.md)
+
+> **Amended 2026-12-26** by
+> [0393](0393-atomos-s-own-user-interface-library-replaces-gtk-libadwaita-and-glib.md)
+> (the owner's order of 2026-12-26 12:11, D-20261226-1736): atomos's applications leave GTK
+> for atomos's own user interface library, whose `atomos-display` speaks
+> Wayland through the generated client of `atomos-wayland-protocols`
+> (04-coreclient, block uidisplay1). The clause of point 4 below that GTK
+> keeps its own libwayland connection holds for each GTK application until
+> its port lands. Debian's Mesa still maps libwayland-client into a
+> process; our code calls none of it.
 
 > **Amendment of 2026-12-20** (decision 0149, Q-596). Superseded in its
 > words and its point 5 by the owner's rule on adopted code (voice,
