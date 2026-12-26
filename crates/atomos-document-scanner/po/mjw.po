@@ -56,7 +56,7 @@ msgstr "Amek apun"
 msgid "_Image Resolution"
 msgstr "Amek apun"
 
-#. Label beside compression scale
+#. Title above the compression scale
 msgid "Compression"
 msgstr ""
 
