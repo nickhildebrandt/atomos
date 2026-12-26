@@ -149,6 +149,12 @@ mod routed;
 // (rootleak).
 #[path = "qemu/cut_off.rs"]
 mod cut_off;
+
+// A router whose ruleset does not load brings no card up and answers
+// nothing (REQ-FIREWALL-17, REQ-FIREWALL-216).
+#[path = "qemu/unloaded.rs"]
+mod unloaded;
+
 // The names a router answers of its neighbour, broken from its network
 // (round 15, Q-230).
 #[path = "qemu/answered.rs"]
