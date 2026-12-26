@@ -12,6 +12,7 @@ use super::write;
 use crate::error::Error;
 use crate::recommended::on;
 use crate::schema::Config;
+use crate::schema::networks::Role;
 
 /// The machine `gw`'s file `source`, as the one machine of a project
 /// that declares nothing else.
@@ -1572,12 +1573,15 @@ fn the_sockets_claims_are_their_tunnels_and_networks_with_their_ports() {
     );
     let written = write(&[claim(Check::ListenersDeclared {
         networks: vec![
-            ("lan".to_owned(), vec![22, 53]),
-            ("guests".to_owned(), Vec::new()),
+            ("lan".to_owned(), Role::Provider, vec![22, 53]),
+            ("guests".to_owned(), Role::Provider, Vec::new()),
+            ("uplink".to_owned(), Role::Consumer, vec![8443]),
         ],
     })]);
     assert!(
-        written.ends_with("\tlisteners-declared\tlan\t22,53\tguests\t-\n"),
+        written.ends_with(
+            "\tlisteners-declared\tlan\tprovider\t22,53\tguests\tprovider\t-\tuplink\tconsumer\t8443\n"
+        ),
         "{written}"
     );
 }
