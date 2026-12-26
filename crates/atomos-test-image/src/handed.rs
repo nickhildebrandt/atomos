@@ -13,7 +13,7 @@
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
-use atomos_image::squashfs::{Compressor as _, Zstd};
+use atomos_image::squashfs::{Compressor, Zstd};
 use atomos_test_world::handed::{MOST, packed_name};
 
 /// A text that could not be handed.
@@ -51,6 +51,17 @@ pub enum Unhandable {
 /// [`Unhandable`]: a text longer than [`MOST`], or a file that could not be
 /// written -- the packed one where the compressor refused what it packs.
 pub fn written(directory: &Path, name: &str, text: &str) -> Result<PathBuf, Unhandable> {
+    packed_by(directory, name, text, &Zstd::default())
+}
+
+/// [`written`], packed by `compressor`: what ships hands in
+/// [`Zstd::default`], a test one that refuses.
+fn packed_by(
+    directory: &Path,
+    name: &str,
+    text: &str,
+    compressor: &impl Compressor,
+) -> Result<PathBuf, Unhandable> {
     if text.len() > MOST {
         return Err(Unhandable::Overlong {
             name: name.to_owned(),
@@ -61,7 +72,7 @@ pub fn written(directory: &Path, name: &str, text: &str) -> Result<PathBuf, Unha
         file.write_all(text.as_bytes())
     })?;
     let file = directory.join(packed_name(name));
-    let packed = Zstd::default()
+    let packed = compressor
         .compress(text.as_bytes())
         .map_err(|refused| Unhandable::Unwritten {
             path: file.clone(),
@@ -102,7 +113,7 @@ mod tests {
 
     use atomos_test_world::handed::{MOST, packed_name, unpacked};
 
-    use super::{Unhandable, written};
+    use super::{Unhandable, packed_by, written};
 
     fn scratch() -> tempfile::TempDir {
         tempfile::Builder::new()
@@ -195,6 +206,39 @@ mod tests {
         let file = written(directory.path(), "claims", &at_most).expect("handed");
         let packed = std::fs::read(file).expect("the packed file");
         assert_eq!(unpacked("claims", &packed).expect("read").len(), MOST);
+    }
+
+    /// Requirement: the packed file the compressor refused is said by its
+    /// path and the compressor's word, and is not left behind. Technique:
+    /// error guessing, by a compressor that refuses. Oracle: the error's
+    /// path, its source, and the directory's files.
+    #[test]
+    fn a_text_the_compressor_refuses_is_said_by_its_packed_file() {
+        struct Refusing;
+        impl atomos_image::squashfs::Compressor for Refusing {
+            fn compress(&self, _: &[u8]) -> Result<Vec<u8>, atomos_image::squashfs::Uncompressed> {
+                Err(atomos_image::squashfs::Uncompressed {
+                    why: std::io::Error::other("the compressor refuses"),
+                })
+            }
+            fn id(&self) -> u16 {
+                6
+            }
+        }
+        let directory = scratch();
+        let Err(why) = packed_by(directory.path(), "claims", "x", &Refusing) else {
+            panic!("packed by a compressor that refuses");
+        };
+        let Unhandable::Unwritten { path, .. } = &why else {
+            panic!("{why:?}");
+        };
+        assert_eq!(path, &directory.path().join(packed_name("claims")));
+        let said = atomos_error::said(&why);
+        assert!(
+            said.ends_with("could not be written: the compressor refuses"),
+            "{said}"
+        );
+        assert!(!directory.path().join(packed_name("claims")).exists());
     }
 
     #[test]
