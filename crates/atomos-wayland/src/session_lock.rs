@@ -261,12 +261,6 @@ impl SessionLocker {
         locked(&self.session).holder.as_ref() == Some(&self.lock)
     }
 
-    /// Whether it was told `locked`.
-    #[must_use]
-    pub fn is_locked_sent(&self) -> bool {
-        locked(&self.inner).phase == Phase::Locked
-    }
-
     /// Its lock surfaces, alive, oldest first.
     #[must_use]
     pub fn surfaces(&self) -> Vec<LockSurface> {

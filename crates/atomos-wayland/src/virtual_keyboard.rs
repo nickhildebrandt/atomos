@@ -23,10 +23,12 @@
 //! ([`crate::input_method`]): a virtual keyboard types into whatever field
 //! has the focus.
 //!
-//! **What a keyboard holds when it goes is let go**: the keys it pressed
-//! and never released are handed to the compositor
-//! ([`VirtualKeyboardHandler::virtual_keyboard_destroyed`]), which releases
-//! them, so that an input method that ends mid-key leaves no key held. And
+//! **What a keyboard holds when it can type no release of it is let go**:
+//! the keys it pressed and never released are handed to the compositor
+//! ([`VirtualKeyboardHandler::virtual_keys_let_go`]), which releases them,
+//! as the keyboard goes -- so that an input method that ends mid-key leaves
+//! no key held -- and as it names a keymap other than the seat's, by which
+//! it types nothing, a release no more than a press. And
 //! only what a keyboard holds is released: fcitx5 types back the release of
 //! each key it composed with, whose press it kept, and a field is never
 //! handed a key going up that it never saw go down. A code above the
@@ -73,8 +75,10 @@ pub trait VirtualKeyboardHandler {
     /// nothing until it names the seat's.
     fn keymap_refused(&mut self);
 
-    /// A virtual keyboard went, `held` its keys pressed and not released.
-    fn virtual_keyboard_destroyed(&mut self, held: Vec<u32>);
+    /// A virtual keyboard let go of `held`, its keys pressed and not
+    /// released: it went, or named a keymap other than the seat's, by
+    /// which it can type no release of them.
+    fn virtual_keys_let_go(&mut self, held: Vec<u32>);
 }
 
 /// The `zwp_virtual_keyboard_manager_v1` global.
@@ -267,7 +271,17 @@ where
                 let keymap = named(&data.seat_keymap, format, &File::from(fd), size);
                 let refused = keymap == Keymap::Foreign && instance.keymap != Keymap::Foreign;
                 instance.keymap = keymap;
+                // A keymap that is not the seat's types nothing, the release
+                // of a key held no more than a press: what it held is let go.
+                let let_go = if keymap == Keymap::Seat {
+                    Vec::new()
+                } else {
+                    std::mem::take(&mut instance.held)
+                };
                 drop(instance);
+                if !let_go.is_empty() {
+                    state.virtual_keys_let_go(let_go);
+                }
                 if refused {
                     state.keymap_refused();
                 }
@@ -340,7 +354,7 @@ where
     ) {
         locked(&data.keyboards).retain(|held| held.id() != keyboard.id());
         let held = std::mem::take(&mut locked(&data.instance).held);
-        state.virtual_keyboard_destroyed(held);
+        state.virtual_keys_let_go(held);
     }
 }
 

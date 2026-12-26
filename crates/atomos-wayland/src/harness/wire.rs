@@ -1135,6 +1135,7 @@ mod tests {
             surface: None,
             access: Access::Public,
             client: None,
+            holder: None,
             created_us: 0,
         };
         driver.harness.activation_requested(data, first.clone());

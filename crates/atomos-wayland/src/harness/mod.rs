@@ -40,6 +40,7 @@ use crate::descriptors::{DescriptorHandler, Descriptors};
 use crate::geometry::{Point, Size, Transform};
 use crate::output::{Identity, Mode, Output, State};
 use crate::primary_selection::PrimarySelectionState;
+use crate::retained::{Retained, RetainedHandler};
 use crate::seat::{CursorImage, KeymapFile, Repeat, SeatHandler, SeatState};
 use crate::security_context::{SecurityContext, SecurityContextState};
 use crate::selection::SelectionHandler;
@@ -106,6 +107,8 @@ pub struct Harness {
     pub shm: ShmState,
     /// The descriptors its clients have it keep, counted.
     pub descriptors: Descriptors,
+    /// The bytes of what its clients say that it keeps, counted.
+    pub retained: Retained,
     /// xdg-shell.
     pub xdg: XdgShellState,
     /// `wl_data_device_manager`.
@@ -185,6 +188,7 @@ impl Harness {
             compositor: CompositorState::new::<Self>(handle),
             shm: ShmState::new::<Self>(handle),
             descriptors: Descriptors::new(),
+            retained: Retained::new(),
             xdg: XdgShellState::new::<Self>(handle, serials.clone()),
             data_device: DataDeviceState::new::<Self>(handle),
             primary_selection: PrimarySelectionState::new::<Self>(handle),
@@ -413,6 +417,12 @@ impl DataDeviceHandler for Harness {
 impl DescriptorHandler for Harness {
     fn descriptors(&self) -> &Descriptors {
         &self.descriptors
+    }
+}
+
+impl RetainedHandler for Harness {
+    fn retained(&self) -> &Retained {
+        &self.retained
     }
 }
 
