@@ -416,8 +416,25 @@ fn binding_held_where_zfs_is(at: &Path, port: u16, root: &Path) {
         "",
     );
     assert!(
-        ran && said.contains("ZFS DEVICE") && said.contains("test result: ok. 7 passed"),
+        ran && said.contains("ZFS DEVICE") && said.contains("test result: ok. 8 passed"),
         "atomos-zfs's tests on pools of their own did not pass where /dev/zfs is:\n{said}"
+    );
+    // The pools' own look before every write, on a real disk: nothing
+    // written on it since it was looked at is ever written over.
+    let looked = handed_tests(at, "atomos-pools-model", &["--lib"], "atomos_pools_model");
+    let real =
+        "labels::tests::a_real_disk_holding_anything_since_it_was_looked_at_is_never_written_over";
+    let (ran, said) = run_where_zfs_is(
+        (port, root),
+        &looked,
+        &format!("ATOMOS_ZFS_SCRATCH='{}' ", scratch_named()),
+        &format!("--exact {real}"),
+    );
+    assert!(
+        ran && said.contains("ZFS DEVICE")
+            && said.contains(&format!("test {real} ... ok"))
+            && said.contains("test result: ok. 1 passed"),
+        "the pools' look before a write did not hold on a real disk:\n{said}"
     );
 }
 

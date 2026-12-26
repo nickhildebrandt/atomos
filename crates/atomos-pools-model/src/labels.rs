@@ -636,6 +636,7 @@ pub(crate) fn elsewhere(
 
 #[cfg(test)]
 pub(crate) mod tests {
+    use std::io::{Seek as _, SeekFrom, Write as _};
     use std::path::Path;
     use std::time::Instant;
 
@@ -1272,5 +1273,146 @@ pub(crate) mod tests {
             }
             prop_assert_ne!(holds(&labels), Content::Unfinished);
         }
+    }
+
+    /// The variable a machine where ZFS is hands its scratch disks in, as
+    /// `atomos-zfs`'s tests on pools of their own are handed them: paths a
+    /// space between, which nothing keeps.
+    const SCRATCH: &str = "ATOMOS_ZFS_SCRATCH";
+
+    /// What `zpool` says to `arguments`, and whether it did it: the test's
+    /// setting up of an exported pool's member, and its clearing away.
+    fn zpool(arguments: &[&str]) -> (bool, String) {
+        let output = atomos_testkit::run::Run::new("zpool")
+            .args(arguments)
+            .timeout(atomos_testkit::timeout::Timeout::Scenario)
+            .stderr_to_stdout()
+            .output()
+            .unwrap_or_else(|why| panic!("zpool {arguments:?}: {}", atomos_error::said(&why)));
+        (
+            output.status.success(),
+            String::from_utf8_lossy(&output.stdout).into_owned(),
+        )
+    }
+
+    /// The four places of the device at `device`, noughts.
+    fn emptied(device: &Path, places: [u64; 4]) {
+        let mut file = std::fs::OpenOptions::new()
+            .write(true)
+            .open(device)
+            .expect("opened");
+        for at in places {
+            file.seek(SeekFrom::Start(at)).expect("sought");
+            file.write_all(&vec![0u8; usize::try_from(LABEL).expect("small")])
+                .expect("written");
+        }
+        file.sync_all().expect("flushed");
+    }
+
+    /// `bytes` written at `at` of the device at `device`.
+    fn written_on(device: &Path, at: u64, bytes: &[u8]) {
+        let mut file = std::fs::OpenOptions::new()
+            .write(true)
+            .open(device)
+            .expect("opened");
+        file.seek(SeekFrom::Start(at)).expect("sought");
+        file.write_all(bytes).expect("written");
+        file.sync_all().expect("flushed");
+    }
+
+    /// The four places of the device at `device`, as they are.
+    fn places_of(device: &Path, places: [u64; 4]) -> Vec<Vec<u8>> {
+        let mut file = std::fs::File::open(device).expect("opened");
+        super::read(&mut file, device, places).expect("read")
+    }
+
+    /// Verifies: REQ-ZFS-2. Technique: equivalence partitioning on a real
+    /// disk of the pooled machine's: one as the marking left it, taken; one
+    /// whose pad a format was written over from byte 512 on, every marker
+    /// kept; one carrying an ext4 superblock's magic; the member of a pool
+    /// imported, held by ZFS; the member of a pool exported. Oracle:
+    /// specification (decision 0054, the owner's of 2026-12-26: nothing is
+    /// written over without a check) and the kernel's own `O_EXCL`: each
+    /// but the first refused before any write, naming what it holds, and
+    /// nothing of it written. On a machine without scratch disks it returns
+    /// at once, having asked nothing, once it held that ZFS is not there.
+    #[test]
+    fn a_real_disk_holding_anything_since_it_was_looked_at_is_never_written_over() {
+        let Some(handed) = std::env::var_os(SCRATCH) else {
+            assert!(
+                !Path::new("/dev/zfs").exists(),
+                "this machine has ZFS: hand scratch disks, which nothing keeps, in {SCRATCH}"
+            );
+            return;
+        };
+        let handed = handed.to_string_lossy().into_owned();
+        let disk = handed.split(' ').next().expect("a scratch disk").to_owned();
+        let device = Path::new(&disk);
+        let bytes = std::fs::File::open(device)
+            .and_then(|mut file| file.seek(SeekFrom::End(0)))
+            .expect("its size");
+        let places = label_places(bytes).expect("room for four");
+        let machine = crate::Machine::this();
+        let tree = Tree {
+            top: vec![Top::Partition(disk.clone())],
+        };
+        let refused = |result: Result<(), crate::Unread>, holds: &str| {
+            let before = places_of(device, places);
+            let why = atomos_error::said(&result.expect_err("refused"));
+            assert!(why.contains(holds), "{why}");
+            assert!(places_of(device, places) == before, "written over: {why}");
+        };
+        // Emptied, marked through the look, and taken as marked.
+        emptied(device, places);
+        super::written(device, super::Holding::Nothing, &[marking(places)]).expect("marked");
+        crate::readied(&machine, &tree).expect("as the marking left it");
+        // A format from byte 512 on, the markers kept.
+        written_on(device, places[0] + 512, &[0x5a; 4096]);
+        refused(
+            crate::readied(&machine, &tree),
+            "holds something that is no pool at its labels' places now",
+        );
+        // An ext4 superblock's magic.
+        emptied(device, places);
+        written_on(device, 1080, &[0x53, 0xef]);
+        refused(
+            super::written(device, super::Holding::Nothing, &[marking(places)]),
+            "holds an ext2, ext3 or ext4 file system now, by its signature",
+        );
+        // A pool imported on it, held by ZFS: the kernel refuses it alone;
+        // exported, its labels are a pool's.
+        emptied(device, places);
+        let pool = "atomos-scratch-looked-at";
+        let (made, said) = zpool(&["create", "-o", "cachefile=none", pool, &disk]);
+        assert!(made, "{said}");
+        let member = format!("{disk}-part1");
+        let member = Path::new(&member);
+        let member_places = label_places(
+            std::fs::File::open(member)
+                .and_then(|mut file| file.seek(SeekFrom::End(0)))
+                .expect("its size"),
+        )
+        .expect("room for four");
+        let held = super::written(member, super::Holding::Nothing, &[marking(member_places)]);
+        let (exported, said) = zpool(&["export", pool]);
+        assert!(exported, "{said}");
+        let why = atomos_error::said(&held.expect_err("held"));
+        assert!(why.contains("is in use"), "{why}");
+        let before = places_of(member, member_places);
+        let why = atomos_error::said(
+            &super::written(member, super::Holding::Nothing, &[marking(member_places)])
+                .expect_err("refused"),
+        );
+        assert!(
+            why.contains(&format!("holds the pool {pool} at its labels' places now")),
+            "{why}"
+        );
+        assert!(
+            places_of(member, member_places) == before,
+            "written over: {why}"
+        );
+        // Cleared away: the pool's labels, and the disk's table.
+        zpool(&["labelclear", "-f", &member.display().to_string()]);
+        emptied(device, places);
     }
 }
