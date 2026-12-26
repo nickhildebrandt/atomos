@@ -552,10 +552,10 @@ fn holds(length: Result<u64, std::io::Error>, size: u64) -> Result<(), Unheld> {
 #[macro_export]
 macro_rules! delegate_shm {
     ($state:ty) => {
-        wayland_server::delegate_global_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_shm::WlShm: ()] => $crate::shm::ShmState);
-        wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_shm::WlShm: ()] => $crate::shm::ShmState);
-        wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_shm_pool::WlShmPool: std::sync::Arc<$crate::shm::PoolData>] => $crate::shm::ShmState);
-        wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_buffer::WlBuffer: $crate::shm::BufferData] => $crate::compositor::Inert);
+        $crate::delegate_global_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_shm::WlShm: ()] => $crate::shm::ShmState);
+        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_shm::WlShm: ()] => $crate::shm::ShmState);
+        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_shm_pool::WlShmPool: std::sync::Arc<$crate::shm::PoolData>] => $crate::shm::ShmState);
+        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_buffer::WlBuffer: $crate::shm::BufferData] => $crate::compositor::Inert);
     };
 }
 

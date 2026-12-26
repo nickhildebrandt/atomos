@@ -1033,11 +1033,11 @@ fn is_drag_source(source: &WlDataSource) -> bool {
 #[macro_export]
 macro_rules! delegate_data_device {
     ($state:ty) => {
-        wayland_server::delegate_global_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_data_device_manager::WlDataDeviceManager: ()] => $crate::data_device::DataDeviceState);
-        wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_data_device_manager::WlDataDeviceManager: ()] => $crate::data_device::DataDeviceState);
-        wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_data_source::WlDataSource: $crate::data_device::DataSourceData] => $crate::data_device::DataDeviceState);
-        wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_data_device::WlDataDevice: $crate::data_device::DataDeviceData] => $crate::data_device::DataDeviceState);
-        wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_data_offer::WlDataOffer: $crate::data_device::DataOfferData] => $crate::data_device::DataDeviceState);
+        $crate::delegate_global_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_data_device_manager::WlDataDeviceManager: ()] => $crate::data_device::DataDeviceState);
+        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_data_device_manager::WlDataDeviceManager: ()] => $crate::data_device::DataDeviceState);
+        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_data_source::WlDataSource: $crate::data_device::DataSourceData] => $crate::data_device::DataDeviceState);
+        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_data_device::WlDataDevice: $crate::data_device::DataDeviceData] => $crate::data_device::DataDeviceState);
+        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_data_offer::WlDataOffer: $crate::data_device::DataOfferData] => $crate::data_device::DataDeviceState);
     };
 }
 

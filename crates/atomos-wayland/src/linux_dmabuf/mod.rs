@@ -326,10 +326,10 @@ where
 #[macro_export]
 macro_rules! delegate_linux_dmabuf {
     ($state:ty) => {
-        wayland_server::delegate_global_dispatch!($state: [atomos_wayland_protocols::linux_dmabuf::server::zwp_linux_dmabuf_v1::ZwpLinuxDmabufV1: std::sync::Arc<$crate::linux_dmabuf::Served>] => $crate::linux_dmabuf::DmabufState);
-        wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::linux_dmabuf::server::zwp_linux_dmabuf_v1::ZwpLinuxDmabufV1: std::sync::Arc<$crate::linux_dmabuf::Served>] => $crate::linux_dmabuf::DmabufState);
-        wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::linux_dmabuf::server::zwp_linux_buffer_params_v1::ZwpLinuxBufferParamsV1: $crate::linux_dmabuf::ParamsData] => $crate::linux_dmabuf::DmabufState);
-        wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::linux_dmabuf::server::zwp_linux_dmabuf_feedback_v1::ZwpLinuxDmabufFeedbackV1: ()] => $crate::compositor::Inert);
-        wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_buffer::WlBuffer: $crate::linux_dmabuf::Dmabuf] => $crate::linux_dmabuf::DmabufState);
+        $crate::delegate_global_dispatch!($state: [atomos_wayland_protocols::linux_dmabuf::server::zwp_linux_dmabuf_v1::ZwpLinuxDmabufV1: std::sync::Arc<$crate::linux_dmabuf::Served>] => $crate::linux_dmabuf::DmabufState);
+        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::linux_dmabuf::server::zwp_linux_dmabuf_v1::ZwpLinuxDmabufV1: std::sync::Arc<$crate::linux_dmabuf::Served>] => $crate::linux_dmabuf::DmabufState);
+        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::linux_dmabuf::server::zwp_linux_buffer_params_v1::ZwpLinuxBufferParamsV1: $crate::linux_dmabuf::ParamsData] => $crate::linux_dmabuf::DmabufState);
+        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::linux_dmabuf::server::zwp_linux_dmabuf_feedback_v1::ZwpLinuxDmabufFeedbackV1: ()] => $crate::compositor::Inert);
+        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_buffer::WlBuffer: $crate::linux_dmabuf::Dmabuf] => $crate::linux_dmabuf::DmabufState);
     };
 }
