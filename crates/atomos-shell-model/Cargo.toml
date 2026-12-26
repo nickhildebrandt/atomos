@@ -31,6 +31,10 @@ source = "git+https://gitlab.gnome.org/GNOME/gnome-desktop"
 version = "44.1"
 
 [dependencies]
+# The power menu's answers read as the session manager gives them: the
+# D-Bus Specification's errors and gnome-session's availability, each
+# defined once (roadmap M22.377).
+atomos-dbus = { workspace = true }
 # The desktop's one message type, which the engine names gnome-shell's and
 # gnome-desktop's messages by (§5d rule 28).
 atomos-gettext = { workspace = true }
