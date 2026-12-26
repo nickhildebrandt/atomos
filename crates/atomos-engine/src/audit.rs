@@ -131,8 +131,20 @@
 //! the same on every machine, so this is asked here, once, of the file --
 //! not of each running machine, where a template is only ever its instances.
 //!
+//! **A boot that waits for a card** (decision 0086: a missing card fails no
+//! boot). Every later unit of the boot waits for `basic.target` and the
+//! targets before it, and every network for `network-pre.target`. A unit
+//! ordered before one of them that waits for the device of
+//! a network's interface -- after it, bound to it, or a socket listening on
+//! it, itself or through the units it waits for -- holds the whole boot for
+//! the device's job to time out where the card is not there, a minute and a
+//! half before the machine serves its other networks. No such service or
+//! socket, of any writer's, with every drop-in over it, is in an image.
+//!
 //! **It refuses rather than warns.** §12: an image that carries a secret is not
 //! an image to ship with a note attached.
+
+use std::collections::{BTreeMap, BTreeSet};
 
 use atomos_accounts::{Database, passwd};
 use atomos_config::accounts::{LEAVES_NOTHING, MACHINE_PIDS, WHOLE_PROC};
@@ -140,7 +152,7 @@ use atomos_config::schema::vault::{EARLY_GIVE, EARLY_UNIT, GIVE, KEYRING_UNIT};
 use atomos_debian::status;
 use atomos_modulekit::rootfs::{Content, Owner, Rootfs};
 
-use crate::units::{Loaded, SHIPPED, WRITTEN, services};
+use crate::units::{Loaded, SHIPPED, WRITTEN, services, sockets};
 
 /// What the beginning of a private key looks like, whoever wrote it.
 ///
@@ -436,6 +448,25 @@ pub enum Carries {
         giver: &'static str,
     },
 
+    /// A unit the boot's targets wait for that waits for a network's card.
+    #[error(
+        "{unit:?} in the finished image is ordered before {target}, and waits for the card of a \
+         network ({device}): on a machine where that card is not there -- dead, or not plugged \
+         in -- its start waits until the device's job times out, and {target}, and the whole boot \
+         behind it, wait with it, a minute and a half before the machine serves its other \
+         networks. A unit bound to a card is ordered before no target of the boot or the \
+         networks: DefaultDependencies=no, its own dependencies written out without \
+         Before={target}; its card's device starts it once the card is there"
+    )]
+    HoldsTheBoot {
+        /// The unit, as the image keys its file.
+        unit: String,
+        /// The target of the boot it is ordered before.
+        target: &'static str,
+        /// The device it waits for, first or through the units between.
+        device: String,
+    },
+
     /// An identity the build machine or its sandbox decided.
     #[error(
         "{path:?} in the finished image says who this machine is, and it was written where the \
@@ -507,7 +538,154 @@ pub fn fit_to_ship(image: &Rootfs) -> Result<(), Carries> {
     who_the_services_run_as(image)?;
     the_kiosk_logs_in_alone(image)?;
     every_state_is_classified(image)?;
-    every_credential_after_its_giver(image)
+    every_credential_after_its_giver(image)?;
+    no_boot_target_waits_for_a_card(image)
+}
+
+/// The targets every later unit of the boot waits for -- `basic.target`
+/// and what it is ordered after (bootup(7)) -- and those the networks of
+/// every other card wait for (`network-pre.target`, before
+/// systemd-networkd; `network.target`, before what serves on them): a
+/// unit ordered before one holds them all until it has started.
+const THE_BOOT: [&str; 11] = [
+    "local-fs-pre.target",
+    "local-fs.target",
+    "swap.target",
+    "cryptsetup.target",
+    "sysinit.target",
+    "sockets.target",
+    "paths.target",
+    "slices.target",
+    "basic.target",
+    "network-pre.target",
+    "network.target",
+];
+
+/// The prefix and the suffix of the device unit of a network's interface
+/// (systemd.device(5): `/sys/subsystem/net/devices/<interface>`).
+const A_CARD: (&str, &str) = ("sys-subsystem-net-devices-", ".device");
+
+/// The thirteenth rule, alone: no service or socket of `image` -- of any
+/// writer's, with every drop-in over it -- is ordered before a target the
+/// boot or the networks wait for (`basic.target` and the targets before
+/// it, `network-pre.target` and `network.target`) and waits for the device
+/// of a network's interface, itself or through the units it is ordered
+/// after. A unit waits for a device it is ordered after (`After=`), bound
+/// to (`BindsTo=`, read as waiting though systemd orders it only with
+/// `After=`), or, a socket, listens on (`BindToDevice=`, which systemd
+/// orders after its device). `Upholds=` and `Wants=` start another unit
+/// and wait for none, so a chain runs through ordering and binding alone.
+/// A socket is ordered before `sockets.target` unless
+/// `DefaultDependencies=no` (systemd.socket(5)). Where the card is
+/// missing, its device's job runs until it times out -- and the boot
+/// behind such a unit with it (the booted tests of 2026-12-26: the update
+/// receiver's socket held `basic.target` 90 s).
+///
+/// # Errors
+///
+/// [`Carries::HoldsTheBoot`], naming the first such unit in the order of
+/// their names.
+pub fn no_boot_target_waits_for_a_card(image: &Rootfs) -> Result<(), Carries> {
+    // A dependency setting as systemd reads one: every word of every
+    // assignment, which an empty one does not take back.
+    let every = |section: &crate::units::Section, key: &str| -> Vec<String> {
+        section
+            .assigned(key)
+            .flat_map(str::split_whitespace)
+            .map(str::to_owned)
+            .collect()
+    };
+    let a_card = |name: &str| name.starts_with(A_CARD.0) && name.ends_with(A_CARD.1);
+    let units: Vec<(String, Loaded, bool)> = services(image)
+        .into_iter()
+        .map(|unit| (unit, false))
+        .chain(sockets(image).into_iter().map(|unit| (unit, true)))
+        .map(|(unit, socket)| {
+            let name = crate::units::reader::file_name(&unit.path).to_owned();
+            (name, unit, socket)
+        })
+        .collect();
+    // Each unit's later ones, as systemd reads `Before=` and the other
+    // side's `After=` and `BindsTo=`, and the card each waits for itself.
+    let mut later: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    let mut waits: BTreeMap<String, String> = BTreeMap::new();
+    for (name, unit, socket) in &units {
+        let mut before = every(&unit.unit, "Before");
+        if *socket
+            && unit
+                .unit
+                .last("DefaultDependencies")
+                .is_none_or(crate::units::yes)
+        {
+            before.push("sockets.target".to_owned());
+        }
+        later.entry(name.clone()).or_default().extend(before);
+        let mut earlier = every(&unit.unit, "After");
+        earlier.extend(every(&unit.unit, "BindsTo"));
+        if *socket
+            && let Some(interface) = unit.service.last("BindToDevice")
+            && !interface.trim().is_empty()
+        {
+            let escaped = interface.trim().replace('-', "\\x2d");
+            earlier.push(format!("{}{escaped}{}", A_CARD.0, A_CARD.1));
+        }
+        for first in earlier {
+            if a_card(&first) {
+                waits.entry(name.clone()).or_insert_with(|| first.clone());
+            }
+            later.entry(first).or_default().insert(name.clone());
+        }
+    }
+    // What waits for a card through the units it waits for, to a fixed
+    // point.
+    loop {
+        let more: Vec<(String, String)> = waits
+            .iter()
+            .flat_map(|(name, device)| {
+                later
+                    .get(name)
+                    .into_iter()
+                    .flatten()
+                    .filter(|next| !waits.contains_key(*next))
+                    .map(|next| (next.clone(), device.clone()))
+            })
+            .collect();
+        if more.is_empty() {
+            break;
+        }
+        for (next, device) in more {
+            waits.entry(next).or_insert(device);
+        }
+    }
+    // The target of the boot a unit is ordered before, through the units
+    // after it.
+    let holds = |start: &str| -> Option<&'static str> {
+        let mut seen = BTreeSet::new();
+        let mut next = vec![start.to_owned()];
+        while let Some(name) = next.pop() {
+            for after in later.get(&name).into_iter().flatten() {
+                if let Some(target) = THE_BOOT.into_iter().find(|target| after == target) {
+                    return Some(target);
+                }
+                if seen.insert(after.clone()) {
+                    next.push(after.clone());
+                }
+            }
+        }
+        None
+    };
+    let mut found: Vec<&(String, Loaded, bool)> = units.iter().collect();
+    found.sort_by(|one, other| one.0.cmp(&other.0));
+    for (name, unit, _) in found {
+        if let (Some(device), Some(target)) = (waits.get(name), holds(name)) {
+            return Err(Carries::HoldsTheBoot {
+                unit: unit.path.clone(),
+                target,
+                device: device.clone(),
+            });
+        }
+    }
+    Ok(())
 }
 
 /// The keyrings that give a unit its credentials: where each answers, and

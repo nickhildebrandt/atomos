@@ -211,6 +211,20 @@ impl Accepting {
     /// `description`: at a path, `<name>.socket`, which `sockets.target`
     /// wants; at a port, `<name>@<interface>.socket` on each interface,
     /// which its interface's device upholds ([`super::SocketUnit::upheld_by`]).
+    ///
+    /// A port's socket is ordered before no target: systemd's default
+    /// dependencies, written out but for `Before=sockets.target`
+    /// (`DefaultDependencies=no`, systemd.socket(5)). Where its card is not
+    /// there, the device's start job at boot -- which a unit bound to the
+    /// device asks, the ingress program's -- pulls the socket in, which waits
+    /// for the device until that job times out; ordered before
+    /// `sockets.target`, it held `basic.target`, and the whole boot, those 90
+    /// seconds (the booted tests of 2026-12-26). Nothing waits for it there:
+    /// a connection starts each instance, and the device starts the socket.
+    /// It starts after the firewall's rule set is loaded
+    /// ([`super::FIREWALL`]), by an order of its own: that unit is
+    /// wanted by `sysinit.target` without being ordered before it, so
+    /// following `sysinit.target` never promised it.
     pub(super) fn units(&self, name: &str, description: &str) -> Vec<super::SocketUnit> {
         let described = description.replace('%', "%%");
         match &self.at {
@@ -225,6 +239,11 @@ impl Accepting {
                     contents: format!(
                         "[Unit]\n\
                          Description=The socket of: {described}, on {interface}\n\
+                         DefaultDependencies=no\n\
+                         Requires=sysinit.target\n\
+                         After=sysinit.target {firewall}\n\
+                         Conflicts=shutdown.target\n\
+                         Before=shutdown.target\n\
                          \n\
                          [Socket]\n\
                          ListenStream={port}\n\
@@ -234,7 +253,8 @@ impl Accepting {
                          MaxConnectionsPerSource={per_source}\n\
                          NoDelay=yes\n\
                          KeepAlive=yes\n",
-                        self.connections
+                        self.connections,
+                        firewall = super::FIREWALL,
                     ),
                     upheld_by: Some(atomos_ingress::program::device(interface)),
                 })
@@ -494,14 +514,19 @@ mod tests {
     /// address, the port's on two interfaces. Oracle: systemd.socket(5)'s
     /// directives -- `BindToDevice=`, `Accept=yes`, `SocketUser=`,
     /// `SocketGroup=`, `SocketMode=`, `DirectoryMode=`, `NoDelay=`,
-    /// `KeepAlive=` -- systemd.unit(5)'s `%%` for a percent sign, and
-    /// systemd.device(5)'s escaping of a path's `-` in a device's unit.
+    /// `KeepAlive=` -- systemd.unit(5)'s `%%` for a percent sign,
+    /// systemd.device(5)'s escaping of a path's `-` in a device's unit, and
+    /// systemd.socket(5)'s default dependencies, a port's written out but
+    /// for `Before=sockets.target`, and after the firewall's unit.
     #[test]
     fn the_socket_unit_says_where_it_listens_whose_it_is_and_how_many_it_serves() {
         let on = |interface: &str, device: &str| SocketUnit {
             name: format!("thing@{interface}.socket"),
             contents: format!(
-                "[Unit]\nDescription=The socket of: A thing at 100%%, on {interface}\n\n\
+                "[Unit]\nDescription=The socket of: A thing at 100%%, on {interface}\n\
+                 DefaultDependencies=no\nRequires=sysinit.target\n\
+                 After=sysinit.target nftables.service\nConflicts=shutdown.target\n\
+                 Before=shutdown.target\n\n\
                  [Socket]\nListenStream=9999\nBindToDevice={interface}\nAccept=yes\n\
                  MaxConnections=4\nMaxConnectionsPerSource=2\nNoDelay=yes\nKeepAlive=yes\n"
             ),

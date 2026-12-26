@@ -502,3 +502,16 @@ drop-in over it, says `After=` the unit that answers there --
 section, where systemd reads it. A unit file is the same on every machine, so
 this is asked of the file, once, here; the modules' test asks it of every
 example's machines as well.
+
+**No boot that waits for a card.** A missing card fails no boot (decision
+0086), and holds none. Every later unit of the boot waits for `basic.target`
+and the targets before it, and every network for `network-pre.target` and
+`network.target`. A service or socket ordered before one of them that waits
+for the device of a network's interface -- `After=` or `BindsTo=` it, or a
+socket's `BindToDevice=`, itself or through the units it waits for -- holds
+them all where the card is not there, until the device's job times out a
+minute and a half later. The build refuses such a unit, of any writer's,
+with every drop-in over it. A socket's default dependencies order it before
+`sockets.target`, so a socket bound to a card writes them out without that
+order (`DefaultDependencies=no`), and its card's device starts it once the
+card is there.

@@ -43,16 +43,17 @@ pub(crate) const SEARCHED: &[&str] = &[
     "bin",
 ];
 
-/// A service unit as systemd loads it: the file that takes precedence, then
-/// every drop-in over it in the order systemd reads them, the `[Unit]` and
-/// the `[Service]` sections' assignments of each, a line continued with a
-/// backslash joined.
+/// A unit as systemd loads it -- a service, or a socket ([`sockets`]): the
+/// file that takes precedence, then every drop-in over it in the order
+/// systemd reads them, the `[Unit]` section's assignments of each and its
+/// type's own, a line continued with a backslash joined.
 pub(crate) struct Loaded {
     /// The unit's file, as the image keys it.
     pub(crate) path: String,
     /// Each assignment of its `[Unit]` sections, in order.
     pub(crate) unit: Section,
-    /// Each assignment of its `[Service]` sections, in order.
+    /// Each assignment of its type's own sections, in order: a service's
+    /// `[Service]`, a socket's `[Socket]`.
     pub(crate) service: Section,
 }
 
@@ -188,14 +189,15 @@ fn words(value: &str) -> Vec<String> {
 }
 
 /// The directories systemd reads a unit's drop-ins from, beside its own:
-/// the type's, `service.d`, and one for each prefix of its name that ends
-/// in a dash -- `a-.service.d` for `a-b.service` -- least specific first.
-fn drop_in_directories(name: &str) -> Vec<String> {
-    let stem = name.trim_end_matches(".service");
-    let mut out = vec!["service.d".to_owned()];
+/// the type's, `service.d` for a `.service`, and one for each prefix of its
+/// name that ends in a dash -- `a-.service.d` for `a-b.service` -- least
+/// specific first.
+fn drop_in_directories(name: &str, kind: &str) -> Vec<String> {
+    let stem = name.trim_end_matches(&format!(".{kind}"));
+    let mut out = vec![format!("{kind}.d")];
     out.extend(
         stem.match_indices('-')
-            .map(|(at, _)| format!("{}-.service.d", &stem[..at])),
+            .map(|(at, _)| format!("{}-.{kind}.d", &stem[..at])),
     );
     out.push(format!("{name}.d"));
     out
@@ -207,6 +209,20 @@ fn drop_in_directories(name: &str) -> Vec<String> {
 /// directories, the one in `/etc` before a package's of the same name, read
 /// in the order of their names.
 pub(crate) fn services(image: &Rootfs) -> Vec<Loaded> {
+    loaded(image, "service", "Service")
+}
+
+/// Every socket unit of the image as systemd loads it, read as
+/// [`services`] reads a service, its `[Socket]` sections its own.
+pub(crate) fn sockets(image: &Rootfs) -> Vec<Loaded> {
+    loaded(image, "socket", "Socket")
+}
+
+/// Every unit of the type `kind` -- `service`, `socket` -- of the image as
+/// systemd loads it ([`services`]), its type's own sections those named
+/// `section`.
+fn loaded(image: &Rootfs, kind: &str, section: &str) -> Vec<Loaded> {
+    let suffix = format!(".{kind}");
     let entries = image.entries();
     let text = |path: &str| match entries.get(path).map(|entry| &entry.content) {
         Some(Content::File(contents)) => Some(String::from_utf8_lossy(contents).into_owned()),
@@ -219,7 +235,7 @@ pub(crate) fn services(image: &Rootfs) -> Vec<Loaded> {
         for path in entries.keys() {
             if let Some(name) = path.strip_prefix(directory)
                 && !name.contains('/')
-                && name.ends_with(".service")
+                && name.ends_with(&suffix)
             {
                 units.entry(name).or_insert(path);
             }
@@ -231,7 +247,7 @@ pub(crate) fn services(image: &Rootfs) -> Vec<Loaded> {
         .map(|(name, path)| {
             let mut drop_ins: BTreeMap<&str, String> = BTreeMap::new();
             for directory in [SHIPPED, WRITTEN] {
-                for within in drop_in_directories(name) {
+                for within in drop_in_directories(name, kind) {
                     let prefix = format!("{directory}{within}/");
                     for (file, _) in entries.range(prefix.clone()..) {
                         let Some(own) = file.strip_prefix(&prefix) else {
@@ -263,7 +279,7 @@ pub(crate) fn services(image: &Rootfs) -> Vec<Loaded> {
             Loaded {
                 path: format!("/{path}"),
                 unit: of("Unit"),
-                service: of("Service"),
+                service: of(section),
             }
         })
         .collect()

@@ -134,7 +134,7 @@ pub const ID: ModuleId = ModuleId::new("firewall");
 const RULES: &str = "/etc/nftables.conf";
 
 /// What reads it at boot, which comes with the package.
-const UNIT: &str = "nftables.service";
+const UNIT: &str = crate::systemd::FIREWALL;
 
 /// What a step says brings the networks up on a machine that has none.
 const NO_NETWORK: &str = "none";
