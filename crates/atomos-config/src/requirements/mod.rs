@@ -48,11 +48,12 @@ use std::num::{NonZeroU32, NonZeroU64};
 
 use atomos_hardware::asked::{Above, Asked, BOOT_COPIES, InPhase, Kept, MEMORY_STEP};
 use atomos_hardware::capability::Capability;
-use atomos_hardware::fitness::{Configuration, Finding, RULES};
+use atomos_hardware::fitness::{Configuration, Finding, RULES, Uses};
 use atomos_hardware::judged::{Dimension, Judgement, Shortfall};
 use atomos_hardware::requirements::{Bound, Level, Requirements};
 use atomos_ingress_definition::attachment::Protection;
 
+use crate::schema::hardware::Hardware;
 use crate::schema::networks::Role;
 use crate::schema::update;
 use crate::schema::{Config, Target};
@@ -1288,8 +1289,10 @@ pub fn disk(fixed: u64, members: u64) -> u64 {
 /// as the installer does.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Acknowledged {
-    /// Each `below-recommended-*` the configuration acknowledges, by its
-    /// identifier, with its reason.
+    /// Each finding of the hardware's the configuration acknowledges, with
+    /// its reason: by its identifier, and one with a subject by its
+    /// identifier, ` of ` and the subject -- `device-without-driver of
+    /// 0000:02:00.0`.
     pub reasons: BTreeMap<String, String>,
 }
 
@@ -1318,25 +1321,115 @@ fn of_rule(id: &str) -> Option<&'static atomos_catalogue::Entry> {
 pub fn configuration(config: &Config) -> Configuration {
     Configuration {
         microcode: crate::proprietary::parts(config).microcode_and_firmware,
+        uses: uses(config),
+        sockets: sockets(config).into_iter().map(str::to_owned).collect(),
+    }
+}
+
+/// The sockets `config` binds its wired networks to, as it names them --
+/// a hardware address, a PCI slot, a bond's own each -- in order, each
+/// once; a wired network whose socket the machine's settings say names
+/// none here.
+fn sockets(config: &Config) -> Vec<&str> {
+    let mut named: Vec<&str> = Vec::new();
+    for socket in config
+        .networks
+        .iter()
+        .filter(|network| network.wifi.is_none())
+        .filter_map(|network| network.socket.as_ref())
+    {
+        let bundled = config
+            .bonds
+            .iter()
+            .find(|bond| bond.name.value == socket.value)
+            .map_or_else(
+                || vec![socket.value.as_str()],
+                |bond| {
+                    bond.sockets
+                        .iter()
+                        .map(|socket| socket.value.as_str())
+                        .collect()
+                },
+            );
+        for socket in bundled {
+            if !named.contains(&socket) {
+                named.push(socket);
+            }
+        }
+    }
+    named
+}
+
+/// The functions of a machine's devices `config` uses beyond its disks and
+/// its wired sockets (M8.46), derived from what it contains as the firmware
+/// and drivers an image carries are (Q-466): a screen where a person's
+/// session or a kiosk draws on one; sound and a camera where a person's
+/// session is; and each hardware category it names -- until roadmap M3.51
+/// derives the categories, they are what decides (M3.51 as changed
+/// 2026-12-20): Wi-Fi by its category, which a wireless network joined
+/// needs (the coherence of networks), and Bluetooth only by its category,
+/// which a session does not derive (decision 0226). The categories read
+/// are those the drivers module carries drivers for; once M3.51's
+/// derivation of them lands (M24.15), this is a call of it, never a second
+/// derivation beside it.
+#[must_use]
+pub fn uses(config: &Config) -> Uses {
+    let named = |category: Hardware| config.hardware.iter().any(|named| named.value == category);
+    let session = config.desktop.is_some();
+    Uses {
+        wireless: named(Hardware::Wifi),
+        display: session
+            || config.kiosk.is_some()
+            || config
+                .hardware
+                .iter()
+                .any(|named| named.value.is_graphics()),
+        sound: session || named(Hardware::Audio),
+        camera: session,
+        bluetooth: named(Hardware::Bluetooth),
     }
 }
 
 /// The reasons the configuration `config` acknowledges its hardware's
 /// findings with: of each dimension below its recommended level, and of
-/// each rule's finding.
+/// each rule's finding -- of an entry with subjects, each subject the
+/// configuration acknowledges, one acknowledgement a subject (decision
+/// 0154).
 #[must_use]
 pub fn acknowledged(config: &Config) -> Acknowledged {
+    let subjects = |entry: &'static atomos_catalogue::Entry| -> Vec<Warning> {
+        if entry.subject.is_none() {
+            return vec![Warning::new(entry, String::new())];
+        }
+        config
+            .acknowledge
+            .iter()
+            .filter(|acknowledged| acknowledged.warning.value == entry.id)
+            .filter_map(|acknowledged| acknowledged.subject.as_ref())
+            .map(|subject| Warning::new(entry, String::new()).of(subject.value.clone()))
+            .collect()
+    };
     let raised = Dimension::ALL
         .into_iter()
         .map(entry)
         .chain(RULES.iter().filter_map(|rule| of_rule(rule.id)))
-        .map(|entry| Warning::new(entry, String::new()))
+        .flat_map(subjects)
         .collect();
     Acknowledged {
         reasons: warnings::said(config, raised, None)
             .into_iter()
-            .filter_map(|said| Some((said.warning.id().to_owned(), said.because?)))
+            .filter_map(|said| Some((reason_key(&said.warning), said.because?)))
             .collect(),
+    }
+}
+
+/// Where [`Acknowledged::reasons`] keeps the reason of `warning`: its
+/// identifier, and where it is about a subject, ` of ` and the subject
+/// ([`atomos_hardware::judged::Acknowledged::of`] reads it so).
+fn reason_key(warning: &Warning) -> String {
+    match &warning.subject {
+        None => warning.id().to_owned(),
+        Some(subject) => format!("{} of {subject}", warning.id()),
     }
 }
 
@@ -1353,7 +1446,13 @@ pub fn below_recommended(shortfall: &Shortfall) -> Warning {
 /// [`RULES`] is.
 #[must_use]
 pub fn of_finding(finding: &Finding) -> Option<Warning> {
-    of_rule(finding.rule().id).map(|entry| Warning::new(entry, finding.said()))
+    of_rule(finding.rule().id).map(|entry| {
+        let warning = Warning::new(entry, finding.said());
+        match finding.subject() {
+            Some(subject) => warning.of(subject),
+            None => warning,
+        }
+    })
 }
 
 /// What of a machine's hardware `judgement` needed and could not read: one
@@ -1384,7 +1483,7 @@ pub fn said(acknowledged: &Acknowledged, judgement: &Judgement) -> Vec<Said> {
         .chain(unread(judgement))
         .map(|warning| {
             Said {
-                because: acknowledged.reasons.get(warning.id()).cloned(),
+                because: acknowledged.reasons.get(&reason_key(&warning)).cloned(),
                 // What lapsed was left out of the reasons as they were read
                 // (`warnings::said`).
                 lapsed: None,
@@ -1468,31 +1567,11 @@ fn storage(config: &Config, fixed: u64) -> Contribution {
     }
 }
 
-/// The wired ports the machine's networks are on.
+/// The wired ports the machine's networks are on: each socket the
+/// configuration names, and one at least where a wired network is.
 fn networks(config: &Config, _: u64) -> Contribution {
-    let mut named = std::collections::BTreeSet::new();
-    let mut wired = false;
-    for network in config
-        .networks
-        .iter()
-        .filter(|network| network.wifi.is_none())
-    {
-        wired = true;
-        let Some(socket) = &network.socket else {
-            continue;
-        };
-        match config
-            .bonds
-            .iter()
-            .find(|bond| bond.name.value == socket.value)
-        {
-            Some(bond) => named.extend(bond.sockets.iter().map(|socket| socket.value.as_str())),
-            None => {
-                named.insert(socket.value.as_str());
-            }
-        }
-    }
-    let ports = u32::try_from(named.len())
+    let wired = config.networks.iter().any(|network| network.wifi.is_none());
+    let ports = u32::try_from(sockets(config).len())
         .unwrap_or(u32::MAX)
         .max(u32::from(wired));
     Contribution {

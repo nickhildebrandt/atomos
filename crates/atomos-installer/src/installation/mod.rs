@@ -100,8 +100,12 @@ pub struct Needs {
     /// The dimensions acknowledged below the recommended level, and the
     /// rules whose findings are acknowledged.
     pub acknowledged: Acknowledged,
-    /// What the hardware's rules judge the machine by.
-    pub image: atomos_hardware::fitness::Image,
+    /// What the configuration says the hardware's rules judge the machine
+    /// by.
+    pub configuration: atomos_hardware::fitness::Configuration,
+    /// Whether the image is what runs where the installation runs: where it
+    /// is, the drivers of the system that runs are its own (M8.46).
+    pub running: atomos_hardware::fitness::Running,
 }
 
 impl Needs {
@@ -123,10 +127,8 @@ impl Needs {
         Self {
             requirements: declared.hardware.needs(floor, uki.len() as u64),
             acknowledged: declared.acknowledged.clone(),
-            image: atomos_hardware::fitness::Image {
-                configuration: declared.configuration,
-                running,
-            },
+            configuration: declared.configuration.clone(),
+            running,
         }
     }
 }
@@ -444,14 +446,14 @@ pub fn installed(
 ) -> Result<Installed, Error> {
     let declared = image.declared;
     let Admitted {
+        settings,
         text,
         machine,
         targets,
         disks,
         whose,
-        ..
     } = admitted;
-    hardware_held(image, &whose, here, output)?;
+    hardware_held((image, &settings.sockets_named()), &whose, here, output)?;
     let machines = under(here.root);
     let devices = here.root.join(install::DEVICES.trim_start_matches('/'));
     let id = install::machine_id()?;
@@ -678,7 +680,12 @@ pub fn located(
 /// shortfall and finding the configuration acknowledges is said, what could
 /// not be read warned of, and what could not be judged said once,
 /// neutrally; where the disks are another machine's, that nothing here
-/// holds its hardware, and what does.
+/// holds its hardware, and what does. The devices are judged by what the
+/// drivers of the system that runs make of them ([`atomos_hardware::devices`]),
+/// and a socket the settings name, `named`, whose Ethernet controller the
+/// image has no driver for is short of the minimum where the image runs:
+/// the network bound to it cannot come up (M8.46,
+/// [`atomos_hardware::judged::Judgement::with_named_sockets`]).
 ///
 /// # Errors
 ///
@@ -686,7 +693,7 @@ pub fn located(
 /// or an acknowledgement this machine is known not to answer: nothing
 /// written.
 pub fn hardware_held(
-    image: &Image<'_>,
+    (image, named): (&Image<'_>, &[String]),
     whose: &Destination,
     here: &Here<'_>,
     output: &Output,
@@ -704,11 +711,15 @@ pub fn hardware_held(
                 "reading this machine's hardware, which the image is held to before anything is \
          written: nothing has been written",
             )?;
-    let judgement = atomos_hardware::judged::judged(
-        &image.needs.requirements,
-        Some(&image.needs.image),
-        &inventory,
-    );
+    let drivers = atomos_hardware::devices::read(here.root);
+    let judged_for = atomos_hardware::fitness::Image {
+        configuration: &image.needs.configuration,
+        running: image.needs.running,
+        drivers: &drivers,
+    };
+    let judgement =
+        atomos_hardware::judged::judged(&image.needs.requirements, Some(&judged_for), &inventory)
+            .with_named_sockets(named, &judged_for);
     let acknowledged =
         atomos_hardware::judged::held(&judgement, &inventory, &image.needs.acknowledged)
             .said("this machine does not carry the image, and nothing has been written")?;
