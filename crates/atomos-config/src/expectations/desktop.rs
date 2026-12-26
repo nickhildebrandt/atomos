@@ -38,12 +38,8 @@
 //! the kernel's own word for it: no virtual console's driver is the
 //! framebuffer console's.
 //!
-//! **The power service answers on systemd's socket** (decision 0202,
-//! roadmap M12.50), wherever the Desktop root takes a program that needs it:
-//! `de.ts13.atomos.Power` says its state to a call on [`POWER_SOCKET`], the
-//! socket systemd holds from `sockets.target` on and starts the service
-//! for, so that the Settings' and the settings daemon's first call is
-//! answered whenever it comes.
+//! The power service the Settings and the settings daemon ask is every
+//! machine's, and so are its claims (`power`).
 //!
 //! **The session runs, and each app it carries** (19-sessioncompose's
 //! claims, written here first, roadmap M22.298): the session's
@@ -127,11 +123,6 @@ fn lays_its_own_defaults(files: &[FileCopy]) -> bool {
     })
 }
 
-/// The power service's socket, `atomos-power.socket`'s (decision 0202),
-/// which the power service's own crate names as its program's; the desktop
-/// module's tests hold the two equal.
-pub const POWER_SOCKET: &str = "/run/atomos-power/de.ts13.atomos.Power";
-
 /// What a desktop session's machine claims.
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     let Some(desktop) = &config.desktop else {
@@ -190,13 +181,6 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         },
     });
     out.push(no_kiosk_login(origin()));
-    // Where the power service is laid: wherever the Desktop root takes a
-    // program that needs it.
-    out.extend(
-        atomos_programs::desktop_of(desktop.value.chosen())
-            .contains(&&atomos_programs::POWER)
-            .then(|| power_answers(origin())),
-    );
     // An application chosen is claimed at the line that chose it; the
     // Settings, which every desktop carries, at the block's. The session
     // opens for the block's first person.
@@ -233,37 +217,6 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         },
     });
     out
-}
-
-/// The power service says its state to a call on its socket: Varlink's
-/// `GetState`, asked by systemd's own client, its answer the state's
-/// profile. Broken by stopping the socket and the service with it, which
-/// leaves the socket's file with nothing listening, so that the call is
-/// refused.
-fn power_answers(origin: Origin) -> Expectation {
-    let units = "atomos-power.socket atomos-power.service";
-    Expectation {
-        breaker: Breaker::Commands {
-            breaks: format!("systemctl stop {units}"),
-            mends: format!("systemctl start {units}"),
-        },
-        id: "desktop:power/answers".to_owned(),
-        level: Level::Three,
-        origin,
-        check: Check::CommandOutputContains {
-            argv: [
-                "varlinkctl",
-                "call",
-                POWER_SOCKET,
-                "de.ts13.atomos.Power.GetState",
-                "{}",
-            ]
-            .into_iter()
-            .map(str::to_owned)
-            .collect(),
-            needle: "\"profile\"".to_owned(),
-        },
-    }
 }
 
 /// The session's unit is active: the person logged in on the first
