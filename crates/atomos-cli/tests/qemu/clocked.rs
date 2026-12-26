@@ -217,7 +217,12 @@ fn set_once_and_slewed_after(at: &Path, off: Off) {
         .filter(|line| line.contains(" time:"))
         .collect();
     eprintln!("the claims about the clock:\n{}", claims.join("\n"));
-    for claim in ["time:kept", "time:synchronised", "time:sync_target"] {
+    for claim in [
+        "time:kept",
+        "time:synchronised",
+        "time:sync_target",
+        "time:synchronised_target",
+    ] {
         assert!(
             claims
                 .iter()
@@ -226,6 +231,7 @@ fn set_once_and_slewed_after(at: &Path, off: Off) {
             tail(&said)
         );
     }
+    crate::never_said_outstanding(&said);
     let told: Vec<&str> = said
         .lines()
         .filter(|line| line.contains("atomos-time: "))
@@ -1168,8 +1174,22 @@ fn saved_started(
     (at, prober_at, workspace): (&Path, &Path, &Path),
     clock: &Moment,
 ) -> (Machine, u16, PathBuf, String) {
+    let (machine, port) = saved_machine((at, prober_at, workspace), clock);
+    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    let root = at.join("keys/ssh-root");
+    root_logs_in(&machine, port, &root);
+    (machine, port, root, said)
+}
+
+/// [`saved_started`]'s machine as QEMU starts it, before anything of it is
+/// waited for: the machine, and the port forwarded to its SSH. Its card on
+/// the prober's wire is its first ([`ITS_CARD`], QEMU's `card0`).
+fn saved_machine(
+    (at, prober_at, workspace): (&Path, &Path, &Path),
+    clock: &Moment,
+) -> (Machine, u16) {
     let own = vault_secret(at, "passphrase_saved");
-    let (machine, port) = with_ssh_forwarded(|network| {
+    with_ssh_forwarded(|network| {
         Machine::start(
             &enrolled_firmware(&at.join("keys"), at),
             workspace,
@@ -1191,11 +1211,7 @@ fn saved_started(
                 ..described(workspace)
             },
         )
-    });
-    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
-    let root = at.join("keys/ssh-root");
-    root_logs_in(&machine, port, &root);
-    (machine, port, root, said)
+    })
 }
 
 /// The host's time now, moved `ahead`: the world's, in nanoseconds since
@@ -1339,8 +1355,14 @@ fn saved_and_moved(
     );
     each_held(
         &said,
-        &["time:kept", "time:synchronised", "time:sync_target"],
+        &[
+            "time:kept",
+            "time:synchronised",
+            "time:sync_target",
+            "time:synchronised_target",
+        ],
     );
+    crate::never_said_outstanding(&said);
     // The time saved by the service itself, once the clock was set: a
     // time between the first start and now, in the world's time.
     let written_by = Instant::now() + SAVED_WITHIN.duration();
@@ -1641,6 +1663,114 @@ fn a_machine_whose_saved_time_is_a_day_ahead_is_raised_to_it_and_stepped_back_on
     started_again_with_its_battery_dead(Off::Ahead(Duration::from_hours(24)));
 }
 
+/// What systemd says as the raise of the minimum ran to its end: a pass its
+/// condition let through, not one it skipped.
+const RAISE_RAN: &str = "Finished atomos-update-raise.service";
+
+/// Where the raise of the minimum leaves the count the TPM's counter was
+/// last read at, as `od` prints it: the counter's day.
+const COUNTED: &str = "od -An -tu8 --endian=big /run/atomos-update-floor/count | tr -d ' '";
+
+#[test]
+fn a_clock_that_comes_after_the_raise_s_wait_raises_the_minimum_in_the_same_start() {
+    // Requirement: the brief raiseunsaid, "clock late: raised, sentence
+    // gone", and the review of 2026-12-26 (1) -- a machine that takes
+    // updates, whose clock its world's time servers alone set, started with
+    // its cable to them pulled: its raise's five minutes for the clock run
+    // out and the raise is said outstanding; the cable plugged in, the
+    // servers answer, the time service marks the clock synchronised, its
+    // target starts the raise again in the same start, and the minimum is
+    // raised to the version's day, nothing said outstanding after it.
+    // Technique: state transition of the clock under PID 1 of the image --
+    // what measurement 0415 measured in a user's manager. Oracles: the
+    // console's lines, systemd's of the raise among them, the TPM's counter
+    // as the raise last read it, and the raise's unit's journal.
+    let workspace = workspace();
+    let at = workspace.directory("machine");
+    let configuration = changed_in_its_project(&at, SAVED_CONFIGURATION, |fixture| fixture);
+    admitted(at.as_os_str());
+    signing_keys(&at.join("keys"));
+    built_answering(
+        &at,
+        &configuration.display().to_string(),
+        (true, None),
+        &[PASSPHRASE],
+    );
+    let ahead = world_ahead(Duration::ZERO, the_image_s_date(&at), SystemTime::now());
+    let prober_at = workspace.directory("prober");
+    let prober = started_as_the_world(&prober_at, &configuration, ahead);
+    let (machine, port) = saved_machine(
+        (&at, &prober_at, &at),
+        &as_the_clock_starts(SystemTime::now() + ahead),
+    );
+    // Pulled before its firmware ends: no server answers its first start.
+    machine.cable(0, false).expect("the cable pulled");
+    let first = atomos_update::floor::day(atomos_image::floor::Floor { count: 1 });
+    let unraised = format!("{}{first}, not yet raised to ", crate::OUTSTANDING);
+    // The minimum's read waits two minutes, the raise five more.
+    let said = plain(&machine.waiting_for(
+        &format!("{unraised:?}"),
+        Timeout::Scenario.duration(),
+        |said| plain(said).contains(&unraised),
+    ));
+    let line = said
+        .lines()
+        .find(|line| line.contains(&unraised))
+        .unwrap_or_else(|| panic!("{unraised} unsaid:\n{}", tail(&said)));
+    let version = line
+        .split(crate::OUTSTANDING)
+        .next()
+        .and_then(|before| before.rsplit(' ').next())
+        .unwrap_or_else(|| panic!("no version said: {line}"));
+    let built = atomos_update::floor::day_of(version)
+        .unwrap_or_else(|| panic!("{version} is of no day: {line}"));
+    assert!(
+        line.contains(&format!("{unraised}{built}: the clock is not synchronised")),
+        "{line}"
+    );
+    let skipped = said.len();
+    machine.cable(0, true).expect("the cable plugged in again");
+    // The servers asked again as the time service's pause ends -- at most
+    // its longest after its last refusal, 1024 s
+    // (`atomos_time::synchronise::LAST_RETRY`), under twice a scenario's
+    // patience -- the clock set and marked, and the raise run.
+    let raised = plain(
+        &machine.waiting_for(RAISE_RAN, Timeout::Scenario.duration() * 2, |said| {
+            plain(said)
+                .get(skipped..)
+                .is_some_and(|later| later.contains(RAISE_RAN))
+        }),
+    );
+    let root = at.join("keys/ssh-root");
+    root_logs_in(&machine, port, &root);
+    let counted = as_root(port, &root, COUNTED);
+    assert_eq!(
+        counted.trim(),
+        atomos_image::floor::count(built.number()).to_string(),
+        "the minimum, raised to {built}:\n{}",
+        tail(&raised)
+    );
+    // Nothing said outstanding after the raise that ran.
+    let journal = as_root(
+        port,
+        &root,
+        "journalctl --boot --no-pager -o cat --unit=atomos-update-raise.service",
+    );
+    let ran = journal
+        .rfind(RAISE_RAN)
+        .unwrap_or_else(|| panic!("the raise's journal holds no run:\n{journal}"));
+    assert!(
+        journal.contains(crate::OUTSTANDING),
+        "said outstanding before the clock came:\n{journal}"
+    );
+    assert!(
+        !journal[ran..].contains(crate::OUTSTANDING),
+        "said outstanding after the minimum was raised:\n{journal}"
+    );
+    drop(machine);
+    drop(prober);
+}
+
 /// The machine whose clock the world's time servers alone set: on one
 /// network the internet is behind, two operators' servers in its project.
 const SKEWED_CONFIGURATION: &str = "data/machines/skewed/skewed.atomos.yaml";
@@ -1838,8 +1968,14 @@ fn a_clock_ahead_past_its_servers_certificates_is_set_back_where_two_operators_a
     );
     each_held(
         &said,
-        &["time:kept", "time:synchronised", "time:sync_target"],
+        &[
+            "time:kept",
+            "time:synchronised",
+            "time:sync_target",
+            "time:synchronised_target",
+        ],
     );
+    crate::never_said_outstanding(&said);
 }
 
 #[test]
@@ -1887,8 +2023,14 @@ fn a_clock_a_year_before_its_servers_certificates_began_is_set_forward_by_them()
     stepped_by_what_it_was_off(step, off, starts_at, around);
     each_held(
         &said,
-        &["time:kept", "time:synchronised", "time:sync_target"],
+        &[
+            "time:kept",
+            "time:synchronised",
+            "time:sync_target",
+            "time:synchronised_target",
+        ],
     );
+    crate::never_said_outstanding(&said);
 }
 
 #[cfg(test)]

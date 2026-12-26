@@ -33,9 +33,13 @@
 //!   the machine reaches can set the clock, that it is not: answered either
 //!   way, never refused. Asked the same way, and broken by a drop-in that
 //!   gives it `ProtectClock=` again, which refuses the reading, so that it
-//!   would refuse every push.
+//!   would refuse every push. Where the clock is expected set, the kernel
+//!   is asked first, and a clock not set fails the claim at once: the
+//!   writer would hear the same, and its start waits behind the raise of
+//!   the minimum, which waits five minutes for the clock.
 //!
-//!   Each of these four starts an instance of the writer, which starts
+//!   Each of these four starts an instance of the writer -- the clock's
+//!   where its first question let it -- which starts
 //!   after the minimum's units and the velocity brake's clock. So they are
 //!   claimed after `updates:units`, which waits for the clock to be set
 //!   and says where it is not, and after the claims of the minimum, which
@@ -256,14 +260,21 @@ pub(super) fn writer_claims(origin: &Origin, settable: bool) -> Vec<Expectation>
     ] {
         out.push(in_the_sandbox(
             id,
-            (&the_writer(&template), instance, script),
+            (&the_writer(&template, None), instance, script),
             undone,
             origin.clone(),
         ));
     }
+    // Where the clock is expected set, an unset one fails the claim at
+    // once: where nothing can set it, the writer is asked as it is.
+    let ready = settable.then(clock_set_first);
     out.push(in_the_sandbox(
         "updates:writer_clock",
-        (&the_writer(&template), "clock", &clock_asked(settable)),
+        (
+            &the_writer(&template, ready.as_deref()),
+            "clock",
+            &clock_asked(settable),
+        ),
         "ProtectClock=yes\n",
         origin.clone(),
     ));
@@ -485,17 +496,38 @@ const WRITER_START: u32 = 240;
 /// Slot A's writer, standing for both: a oneshot, what held ending as a
 /// refusal does -- a success, which leaves no reason to start the machine
 /// again, so that the reboot the writer's success starts is skipped by its
-/// condition. Nothing asked first: it waits for no clock.
-fn the_writer(template: &str) -> Sandboxed<'_> {
+/// condition. What is asked first, `ready`: nothing, where what the claim
+/// asks in the sandbox does not depend on the clock.
+fn the_writer<'a>(template: &'a str, ready: Option<&'a str>) -> Sandboxed<'a> {
     Sandboxed {
         template,
         started: "StandardInput=null\nStandardOutput=journal\n",
         held: TAKE_REFUSED,
         waits: Some(Waits {
-            ready: None,
+            ready,
             seconds: WRITER_START,
         }),
     }
+}
+
+/// What `updates:writer_clock` asks first on a machine whose clock
+/// something can set: the kernel, once, whether the clock is set -- the
+/// time service's own command -- the claim failing at once where it does
+/// not say so: not set, status 3 (`atomos_time::waiting::NOT_YET`), or not
+/// said, status 1. Asked by the coordinator on 2026-12-26 (roadmap M9.95).
+/// The writer it starts would hear the same in its sandbox and fail the
+/// claim all the same; but its start waits for the raise of
+/// the minimum, which waits five minutes for the clock
+/// (`atomos_image::floor::RAISE_CLOCK_PATIENCE`): on a machine whose
+/// servers do not answer, that wait held the claim for 114 s of a round's
+/// 600 (foldtrain4's starts, 2026-12-26) to learn nothing more.
+fn clock_set_first() -> String {
+    format!(
+        "{} || {{ echo 'the kernel does not say that the clock is set, so the writer, which \
+         starts after the raise of the minimum that waits for it, would not hear it either: it \
+         is not started to be asked' >&2; exit 1; }}",
+        crate::schema::time::waited(0)
+    )
 }
 
 /// The receiver: started by hand as a oneshot, so that its start ends
@@ -1074,6 +1106,99 @@ mod tests {
                 "{settable} {status}"
             );
         }
+    }
+
+    #[test]
+    #[ignore = "an oracle: needs the pinned bash, and the mechanism stage runs it"]
+    fn an_unset_clock_fails_the_writer_s_clock_claim_before_the_writer_is_started() {
+        // What `updates:writer_clock` asks first where the clock is
+        // expected set, the time service's command a stand-in of the test's
+        // own that ends `status`. Technique: equivalence partitioning over
+        // its three answers. Oracle: roadmap M9.95, as the coordinator
+        // asked it on 2026-12-26 -- a clock not set fails the claim at once,
+        // said, as the writer would hear it; a clock set asks the writer as
+        // before.
+        let asked = |status: u8| {
+            let at = tempfile::tempdir().expect("a directory of the test's own");
+            let program = at.path().join("atomos-time");
+            atomos_testkit::executable::write(
+                &program,
+                format!("#!/bin/sh\nexit {status}\n"),
+                0o755,
+            );
+            let out = atomos_testkit::run::pinned("bash")
+                .args([
+                    "-c",
+                    &format!(
+                        "{}; echo asked",
+                        super::clock_set_first()
+                            .replace(crate::schema::time::PROGRAM, &program.display().to_string())
+                    ),
+                ])
+                .output()
+                .expect("bash runs");
+            (
+                out.status.code(),
+                String::from_utf8_lossy(&out.stdout).into_owned(),
+                String::from_utf8_lossy(&out.stderr).into_owned(),
+            )
+        };
+        assert_eq!(asked(0), (Some(0), "asked\n".to_owned(), String::new()));
+        for status in [3, 1] {
+            assert_eq!(
+                asked(status),
+                (
+                    Some(1),
+                    String::new(),
+                    "the kernel does not say that the clock is set, so the writer, which starts \
+                     after the raise of the minimum that waits for it, would not hear it either: \
+                     it is not started to be asked\n"
+                        .to_owned()
+                ),
+                "{status}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_writer_s_clock_is_asked_first_where_it_is_expected_set_and_nothing_else_is() {
+        // Requirement: roadmap M9.95, as the coordinator asked it on
+        // 2026-12-26 -- on a machine
+        // whose clock something can set, `updates:writer_clock` asks the
+        // kernel first and fails at once where the clock is not set,
+        // rather than wait for the writer's start behind the raise's five
+        // minutes for the clock; the writer's other claims, whose answers
+        // do not depend on the clock, start it as before. Technique:
+        // specification-based, each claim's script's start. Oracle: the
+        // first question's own oracle above.
+        let claims = super::super::derive(&receiving());
+        for id in [
+            "updates:writer_unreached",
+            "updates:writer_alone",
+            "updates:writer_dev_read_only",
+        ] {
+            let Check::CommandSucceeds { argv } = &claimed(&claims, id).check else {
+                panic!("{id}");
+            };
+            assert!(
+                argv[4].starts_with("mkdir -p '/run/systemd/system/"),
+                "{id}: {}",
+                argv[4]
+            );
+        }
+        let Check::CommandSucceeds { argv } = &claimed(&claims, "updates:writer_clock").check
+        else {
+            panic!("a command");
+        };
+        assert_eq!(argv[..2], ["timeout", "270"]);
+        assert!(
+            argv[4].starts_with(&format!(
+                "{}; mkdir -p '/run/systemd/system/atomos-update-push-a@clock.service.d'",
+                super::clock_set_first()
+            )),
+            "{}",
+            argv[4]
+        );
     }
 
     #[test]

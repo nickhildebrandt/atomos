@@ -536,16 +536,89 @@ fn starts_holding_every_claim_it_can_unbound(at: &Path, processor: Processor) {
         );
     }
     nothing_failed_to_start_but(&started, &UNSET_WITHOUT_ITS_NETWORKS);
+    the_raise_the_clock_holds_back_is_said(&machine);
+    // Its writer's claim asks the kernel first whether the clock is set,
+    // and fails at once where it is not, the writer never started: it would
+    // hear the same, and its start waits behind the raise's five minutes
+    // for the clock (roadmap M9.95, asked by the coordinator on
+    // 2026-12-26). That a writer refuses a push while the clock is not set
+    // is `atomos-update/tests/pushed.rs`'s (`UNSET_CLOCK`).
+    let writer_clock = reported(said)
+        .into_iter()
+        .find(|line| line.starts_with("TESTD failed updates:writer_clock "))
+        .unwrap_or_else(|| panic!("updates:writer_clock not answered:\n{}", tail(said)));
+    assert!(
+        writer_clock.contains(
+            "the kernel does not say that the clock is set, so the writer, which starts after"
+        ),
+        "{writer_clock}"
+    );
+}
+
+/// What the minimum's raise says after its pass skipped for the clock,
+/// [`atomos_update::floor::Outstanding`]: the start of the sentence, and the
+/// minimum it names.
+const OUTSTANDING: &str =
+    " is marked good, and this machine's TPM still holds a minimum version of ";
+
+/// That a machine whose clock was set from its start, by what it `said`,
+/// never said the raise of its minimum outstanding: the judge after the
+/// raise's pass reads the clock the kernel keeps, and a raise that ran
+/// leaves nothing to say (the brief raiseunsaid, "clock from the start:
+/// never said"; the review of 2026-12-26, 2).
+fn never_said_outstanding(said: &str) {
+    assert!(
+        !said.contains(OUTSTANDING),
+        "the raise of the minimum said outstanding with the clock set:\n{}",
+        said.lines()
+            .filter(|line| line.contains(OUTSTANDING))
+            .collect::<Vec<_>>()
+            .join("\n")
+    );
+}
+
+/// That `machine` -- the gateway built without its settings, whose clock
+/// no server sets -- says, once its raise's wait for the clock ran out
+/// after the staging's start, that the minimum version is not raised: the
+/// minimum its TPM's counter was first counted to, the epoch's day,
+/// unchanged, said with why and what raises it (the brief raiseunsaid).
+fn the_raise_the_clock_holds_back_is_said(machine: &Machine) {
+    let first = atomos_update::floor::day(atomos_image::floor::Floor { count: 1 });
+    let unraised = format!("{OUTSTANDING}{first}, not yet raised to ");
+    // The raise starts once the boot completed and waits five minutes for
+    // the clock; the daemon's round may end before it does.
+    let said = plain(&machine.waiting_for(
+        &format!("{unraised:?} after the staging"),
+        Timeout::Scenario.duration(),
+        |said| after_staging(&plain(said)).contains(&unraised),
+    ));
+    let later = after_staging(&said);
+    let line = later
+        .lines()
+        .find(|line| line.contains(&unraised))
+        .unwrap_or_else(|| panic!("{unraised} unsaid:\n{}", tail(later)));
+    assert!(
+        line.contains(
+            ": the clock is not synchronised by a source that proved who it is \
+             (`atomos-time status` says why), and the minimum is raised as soon as it is"
+        ),
+        "{line}"
+    );
 }
 
 /// What the gateway built without its settings claims untrue: no network
 /// of it bound, it reaches no time server, so its clock is never set --
 /// the service says so, the updater's units wait for it in vain, and its
-/// writer hears so of the kernel.
-const UNSET_WITHOUT_ITS_NETWORKS: [(&str, &str); 3] = [
+/// writer hears so of the kernel; and no mark of the clock synchronised
+/// reaches the target that would start the raise of the minimum.
+const UNSET_WITHOUT_ITS_NETWORKS: [(&str, &str); 4] = [
     (
         "time:synchronised",
         "no network of it is bound, and it reaches no time server",
+    ),
+    (
+        "time:synchronised_target",
+        "no server sets the clock, so no mark of it reaches the target",
     ),
     (
         "updates:units",

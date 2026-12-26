@@ -424,8 +424,9 @@ fn on_the_machine(index: u32) -> String {
 /// The command that holds where the half of the minimum `half` names -- the
 /// TPM's counter, or the record beside it of the last version marked good (decision 0094) -- is the count of the day of the version that runs,
 /// days since [`FLOOR_EPOCH_DAY`], the epoch a count of 1: read again until it
-/// is, or until the unit that raises the minimum ended -- or the unit that
-/// reads it failed, which the raise needs -- and read once more after; no time
+/// is, or until the unit that raises the minimum ended -- inactive again, or
+/// active, as it stays once it ran -- or the unit that reads it failed,
+/// which the raise needs, and read once more after; no time
 /// of its own waited out, but the raise's whole timeout at the most, where
 /// neither is seen, counted on the boot clock ([`waited_at_most`]). Otherwise
 /// it says what it found of both halves and what the units did.
@@ -489,7 +490,8 @@ fn floor_held(asked: &Floored<'_>) -> Vec<String> {
          while :; do \
          ended=; \
          {{ [ \"$(systemctl show -P InactiveEnterTimestampMonotonic {RAISE} 2>/dev/null)\" \
-         != 0 ] || systemctl -q is-failed {FLOOR} 2>/dev/null; }} && ended=1; \
+         != 0 ] || [ \"$(systemctl show -P ActiveState {RAISE} 2>/dev/null)\" = active ] || \
+         systemctl -q is-failed {FLOOR} 2>/dev/null; }} && ended=1; \
          count=$({counted} 2>/dev/null | od -An -tu8 --endian=big | tr -d ' '); \
          record=$({recorded} 2>/dev/null | od -An -tu8 --endian=big | tr -d ' '); \
          [ \"${held}\" = \"$want\" ] && exit 0; \
@@ -1041,6 +1043,9 @@ mod tests {
     enum Raise {
         /// Ended well before the claim asked.
         Done,
+        /// Ran before the claim asked and stays active, as the raise does
+        /// once it ran (`RemainAfterExit=yes`): never inactive since.
+        Remained,
         /// Failed before the claim asked.
         Failed,
         /// Never started this boot, the unit that reads the minimum
@@ -1071,6 +1076,7 @@ mod tests {
         fn says(self) -> (u64, u64, &'static str, &'static str, &'static str, u8) {
             match self {
                 Self::Done => (2_000_000, 1_000_000, "inactive", "success", "success", 1),
+                Self::Remained => (0, 1_000_000, "active", "success", "success", 1),
                 Self::Failed => (2_000_000, 1_000_000, "failed", "exit-code", "success", 1),
                 Self::NeverStarted => (0, 0, "inactive", "success", "success", 1),
                 Self::Unread => (0, 0, "inactive", "success", "exit-code", 0),
@@ -1320,6 +1326,8 @@ mod tests {
                 "want=$((day - 20454 + 1))",
                 &format!("[ \"{held}\" = \"$want\" ] && exit 0"),
                 "systemctl show -P InactiveEnterTimestampMonotonic atomos-update-raise.service",
+                "[ \"$(systemctl show -P ActiveState atomos-update-raise.service 2>/dev/null)\" = \
+                 active ]",
                 "systemctl -q is-failed atomos-update-floor.service",
                 "[ -z \"$ended\" ] && [ -z \"$past\" ] || break",
                 "sleep 1; boot_clock; [ \"$now\" -lt \"$bound\" ] 2>/dev/null || past=1; done",
@@ -1438,8 +1446,12 @@ mod tests {
         } = asked(Raise::Done, 347, 600);
         assert!(held, "{told}");
         assert_eq!((questions.len(), told.as_str()), (1, ""));
+        // And where it stays active once it ran, as the raise does since
+        // the review of 2026-12-26: ended all the same, judged at once and
+        // never waited out to the bound.
         for (raise, floor, ending) in [
             (Raise::Done, "success", "inactive success"),
+            (Raise::Remained, "success", "active success"),
             (Raise::Failed, "success", "failed exit-code"),
             (
                 Raise::Unread,

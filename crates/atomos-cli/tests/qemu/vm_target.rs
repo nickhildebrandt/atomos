@@ -24,11 +24,19 @@ use crate::acceptance::vm::{
 /// a bench: its clock synchronised, where the bench gives it no
 /// hypervisor's clock and nothing else can set it. Its waiter, told so by
 /// the time service, ends at once, so that `time-sync.target` and the
-/// calendar timers behind it hold (decision 0207).
-const UNSET_ON_A_BENCH: [(&str, &str); 1] = [(
-    "time:synchronised",
-    "a bench has no hypervisor's clock, and the image no server to ask",
-)];
+/// calendar timers behind it hold (decision 0207); and nothing marks its
+/// clock synchronised, so the target of the clock synchronised, which waits
+/// for no wait to run out, is never reached (the brief raiseunsaid).
+const UNSET_ON_A_BENCH: [(&str, &str); 2] = [
+    (
+        "time:synchronised",
+        "a bench has no hypervisor's clock, and the image no server to ask",
+    ),
+    (
+        "time:synchronised_target",
+        "nothing sets the clock on a bench, so no mark of it reaches the target",
+    ),
+];
 
 /// What a virtual machine's image claims on a bench that no breaker can
 /// take away there: that it reads its hypervisor's clock where that is KVM,
@@ -109,7 +117,7 @@ fn a_virtual_machine_boots_from_the_disk_the_installer_wrote() {
         &machine::Machine {
             memory: atomos_qemu::machine::mebibytes(2048),
             identity: bench(&at),
-            credentials: qemu::failing(&[UNSET_ON_A_BENCH[0].0])
+            credentials: qemu::failing(&UNSET_ON_A_BENCH.map(|(claim, _)| claim))
                 .into_iter()
                 .collect(),
             disks: [vec![booted_from(&started_from(&at))], beside.to_vec()].concat(),
