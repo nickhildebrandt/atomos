@@ -295,7 +295,37 @@ msgstr "Eixida"
 msgid "_Output Device"
 msgstr ""
 
+msgid "_Configuration"
+msgstr ""
+
 msgid "O_utput Volume"
+msgstr ""
+
+msgid "_Balance"
+msgstr ""
+
+msgid "Fad_e"
+msgstr ""
+
+msgid "_Subwoofer"
+msgstr ""
+
+msgid "Balance"
+msgstr ""
+
+msgid "Fade"
+msgstr ""
+
+msgid "Subwoofer"
+msgstr "Altaveu de greus"
+
+msgid "_Test"
+msgstr ""
+
+msgid "Test Speakers"
+msgstr ""
+
+msgid "Select a Speaker"
 msgstr ""
 
 msgid "Output Device"
@@ -308,6 +338,9 @@ msgid "Input"
 msgstr "Entrada"
 
 msgid "_Input Device"
+msgstr ""
+
+msgid "Con_figuration"
 msgstr ""
 
 msgid "I_nput Volume"
@@ -326,6 +359,51 @@ msgid "Unmute"
 msgstr ""
 
 msgid "Volume"
+msgstr ""
+
+msgid "Volume Levels"
+msgstr ""
+
+msgid "No Sound Playing"
+msgstr ""
+
+msgid "The level meter could not start"
+msgstr ""
+
+msgid "The speaker test could not start"
+msgstr ""
+
+msgid "Front Left"
+msgstr ""
+
+msgid "Front Left-of-center"
+msgstr ""
+
+msgid "Front Center"
+msgstr ""
+
+msgid "Mono"
+msgstr ""
+
+msgid "Front Right-of-center"
+msgstr ""
+
+msgid "Front Right"
+msgstr ""
+
+msgid "Side Left"
+msgstr ""
+
+msgid "Side Right"
+msgstr ""
+
+msgid "Rear Left"
+msgstr ""
+
+msgid "Rear Center"
+msgstr ""
+
+msgid "Rear Right"
 msgstr ""
 
 msgid "_Name"
