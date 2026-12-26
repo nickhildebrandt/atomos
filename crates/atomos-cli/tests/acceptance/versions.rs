@@ -31,9 +31,8 @@ use super::alarms::CALL;
 use super::building::{
     built_with_its_desktop_answering, enrolled_firmware, its_raw_disk, signing_keys, started_from,
 };
-use super::desktop::{
-    as_ada, as_ada_until, every_app_stopped, its_hardware, settled, unit_property,
-};
+use super::desktop::{as_ada, as_ada_until, every_app_stopped, its_hardware, settled};
+use super::desktop_apps::{UnitState, unit_states};
 use super::kept::{vault_secret, with_ssh_forwarded};
 use super::login::{BOUNDED_CONFIGURATION, EXAMPLE_KEY};
 use super::pooled::as_root;
@@ -324,17 +323,8 @@ pub(crate) fn her_home_is_hers(said: &str, port: u16, (key, root): (&Path, &Path
     );
 }
 
-/// What `systemctl show` said of one unit: its `Id`, `ActiveState`,
-/// `Result` and `ExecMainStartTimestampMonotonic`, each empty where the
-/// unit has none.
-#[derive(Debug)]
-struct UnitState<'a> {
-    id: &'a str,
-    state: &'a str,
-    result: &'a str,
-    started: &'a str,
-}
-
+/// What a unit's manager said of it ([`unit_states`]), read for what
+/// [`a_desktop_whose_home_is_a_dataset`]'s session runs.
 impl UnitState<'_> {
     /// Whether it is `unit` and runs: `active`, or -- where it `ends` by
     /// itself once idle -- started and ended with success.
@@ -346,22 +336,6 @@ impl UnitState<'_> {
                     && self.result == "success"
                     && !matches!(self.started, "" | "0")))
     }
-}
-
-/// The units `said` names, one for each of `systemctl show`'s blocks, each
-/// property read by its key ([`unit_property`]).
-fn unit_states(said: &str) -> Vec<UnitState<'_>> {
-    said.split("\n\n")
-        .filter_map(|block| {
-            Some(UnitState {
-                id: unit_property(block, "Id")?,
-                state: unit_property(block, "ActiveState").unwrap_or_default(),
-                result: unit_property(block, "Result").unwrap_or_default(),
-                started: unit_property(block, "ExecMainStartTimestampMonotonic")
-                    .unwrap_or_default(),
-            })
-        })
-        .collect()
 }
 
 /// The breakers of the boundaries: what ada may not do with a snapshot,
