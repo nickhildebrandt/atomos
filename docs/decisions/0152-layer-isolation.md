@@ -129,7 +129,16 @@ third of its pace beside a busy workload at equal shares and all of it at
    which the kernel applies before its first program, where systemd's own
    `50-pid-max.conf` raised it only after systemd had made its first
    groups, so that on 16 GiB a unit started early held 4,915 tasks against
-   a later one's 19,078 (the claim `layers:tasks_from_the_start`). The bound half the room above
+   a later one's 19,078. The claim `layers:tasks_from_the_start` holds
+   what lasts the whole boot -- the word on the command line, the
+   kernel's silence about it, its present value, and systemd's file
+   setting the same -- since the kernel applies the word before PID 1 and
+   systemd works every share out anew from it at each group it makes;
+   no unit's own bound is its witness, which any claim that starts the
+   unit again takes away (A's effect of 2026-12-26: the journal started
+   again failed it in every later round). It does not prove that an
+   early unit really had the bound: no round reads a group early enough
+   (roadmap M4.231). The bound half the room above
    the throttle, as first set, let a workload holding the kernel's memory in
    sockets run the whole machine out of memory in two runs of three.
 5. **Derived per machine, at every start, with no field** -- and **one rule

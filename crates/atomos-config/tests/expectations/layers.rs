@@ -1787,27 +1787,26 @@ fn at_rest(
 
 /// What the claim `layers:tasks_from_the_start`'s own words say of a
 /// machine whose files under `at` read `figures` -- the kernel's command
-/// line's `pid_max`, systemd's file's, the journal's group's `pids.max`,
-/// when the journal's run began and when `systemd-sysctl`'s, and the
-/// kernel's lines of this boot -- with systemd and the test daemon's reader
-/// of the journal stood in for: whether they held, and why not.
-fn tasks_asked(at: &std::path::Path, figures: [&str; 6]) -> (bool, String) {
+/// line's `pid_max`, systemd's file's, the kernel's present one, and the
+/// kernel's lines of this boot -- with the test daemon's reader of the
+/// journal stood in for, and systemd one that fails the claim where it is
+/// asked anything: whether they held, and why not.
+fn tasks_asked(at: &std::path::Path, figures: [&str; 4]) -> (bool, String) {
     let claims = layered("");
     let script = script_in(&claims, "layers:tasks_from_the_start");
     let own = script
         .split_once(PRELUDE_ENDS)
         .map(|(_, own)| own)
         .expect("the prelude's words");
-    let [line, conf, early, began, sysctl, kernel] = figures;
+    let [line, conf, now, kernel] = figures;
     let files = [
         ("cmdline", format!("quiet {line} ro\n")),
         (
             "pid-max.conf",
             format!("# systemd's\nkernel.pid_max = {conf}\n"),
         ),
-        ("early", format!("{early}\n")),
         ("kernel", kernel.to_owned()),
-        ("pid_max", "4194304\n".to_owned()),
+        ("pid_max", format!("{now}\n")),
     ];
     for (name, text) in &files {
         std::fs::write(at.join(name), text).expect("a file");
@@ -1819,19 +1818,14 @@ fn tasks_asked(at: &std::path::Path, figures: [&str; 6]) -> (bool, String) {
             "/usr/lib/sysctl.d/50-pid-max.conf",
             &format!("{root}/pid-max.conf"),
         )
-        .replace("/sys/fs/cgroup$group/pids.max", &format!("{root}$group"))
         .replace("/proc/sys/kernel/pid_max", &format!("{root}/pid_max"))
         .replace("/usr/lib/atomos/atomos-testd read-journal", "read_journal");
-    // systemd stood in for by a function of the shell's, its default
-    // 19,078 and the journal's group `/early`; the test daemon's reader by
-    // one that prints the kernel's lines, or fails where they are `-`.
+    // systemd stood in for by a function that fails the claim at any
+    // question: no unit's state, which another claim may change, is the
+    // claim's witness; the test daemon's reader by one that prints the
+    // kernel's lines, or fails where they are `-`.
     let stood_in = format!(
-        "systemctl() {{ case \"$*\" in \
-         \"show -P DefaultTasksMax\") echo 19078 ;; \
-         \"show -P ControlGroup systemd-journald.service\") echo /early ;; \
-         \"show -P InactiveExitTimestampMonotonic systemd-journald.service\") echo {began} ;; \
-         \"show -P ExecMainStartTimestampMonotonic systemd-sysctl.service\") echo {sysctl} ;; \
-         *) return 1 ;; esac; }}; \
+        "systemctl() {{ fail \"systemd was asked $*\"; }}; \
          read_journal() {{ [ \"$*\" = \"-k -b -o cat --no-pager\" ] && \
          [ \"$(cat {root}/kernel)\" != - ] && cat {root}/kernel; }}; "
     );
@@ -1856,17 +1850,15 @@ fn tasks_asked(at: &std::path::Path, figures: [&str; 6]) -> (bool, String) {
 /// specification, the kernel's own words (`process_sysctl_arg`, 6.12).
 #[test]
 fn the_bounds_of_tasks_are_asked_of_one_figure_from_the_start() {
-    // Moves each figure of a 16 GiB kiosk that holds -- the breakwaits
-    // review's of 2026-12-26 -- off it alone, among them the journal's
-    // 4,915 that pid_max raised only by systemd-sysctl gave it from boot
-    // against systemd's later 19,078, and the kernel's every refusal of
-    // the word, and asks the claim's own words of each.
+    // Moves each figure that holds off it alone -- the command line's word,
+    // systemd's file, the kernel's present value, and the kernel's every
+    // refusal of the word -- and asks the claim's own words of each, with
+    // systemd failing the claim where it is asked: the journal started
+    // again in a later round (A's effect of 2026-12-26) cannot move it.
     let held = [
         "sysctl.kernel.pid_max=4194304",
         "4194304",
-        "19078",
-        "1200000",
-        "1900000",
+        "4194304",
         "Linux version 6.12\nCommand line: quiet sysctl.kernel.pid_max=4194304 ro\n\
          Run /init as init process\n",
     ];
@@ -1885,33 +1877,27 @@ fn the_bounds_of_tasks_are_asked_of_one_figure_from_the_start() {
             "32768",
             "pid-max.conf sets pid_max to '32768', not the command line's",
         ),
-        (2, "4915", "bounded at 4915 tasks, not the default 19078"),
+        (2, "32768", "the kernel holds pid_max at 32768, not 4194304"),
         (
             3,
-            "2000000",
-            "run began at 2000000 us, after systemd-sysctl's at 1900000 us",
-        ),
-        (
-            5,
             "Command line: sysctl.kernel.pid_max=4194304\nFailed to set sysctl parameter 'kernel.pid_max=4194304': invalid value\n",
             "did not take the command line's pid_max: Failed to set",
         ),
         (
-            5,
+            3,
             "Command line: sysctl.kernel.pid_max=4194304\nError -ENOMEM opening proc file to set sysctl parameter 'kernel.pid_max=4194304'\n",
             "did not take the command line's pid_max: Error -ENOMEM",
         ),
         (
-            5,
+            3,
             "Command line: sysctl.kernel.pid_max=4194304\nFailed to mount procfs to set sysctl from command line\n",
             "did not take the command line's pid_max: Failed to mount",
         ),
         (
-            5,
+            3,
             "-",
             "the kernel's lines of this boot could not be read whole",
         ),
-        (4, "0", "systemd-sysctl has not run"),
     ] {
         let mut figures = held;
         figures[at] = moved;

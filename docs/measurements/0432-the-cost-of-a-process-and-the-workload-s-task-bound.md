@@ -90,9 +90,29 @@ At 16 GiB, the kernel's first `pid_max` 32,768, the default 19,078 once
 | without it, after `systemctl daemon-reload` | 19,078 | 4,915 |
 
 A reload makes `init.scope`'s bound anew; the journal's unit keeps the one
-it was made with until it is started again. So
-`layers:tasks_from_the_start` judges by the journal's, where its run began
-before `systemd-sysctl`'s.
+it was made with until it is started again -- which other claims do, so
+that its bound is no witness of the start in any round after one that
+started the journal again (A's effect of 2026-12-26 on da2d046caf: the
+vault's copy opened, the installer, the keeper, the gateway and a member
+of the cluster). So `layers:tasks_from_the_start` holds what lasts the
+whole boot: the command line's word, the kernel's lines saying no refusal
+of it, the kernel's present `pid_max`, and systemd's file setting the
+same. The kernel applies the word before it starts the first program,
+and systemd works out every share from `pid_max` and `threads-max` anew
+each time it applies a unit's group (`system_tasks_max`,
+src/basic/limits-util.c:113-160, read through `cgroup_tasks_max_resolve`,
+src/core/cgroup.c:59 and :2316, systemd v257.13). The claim does not
+prove that an early unit really had the bound. No round reads a group
+early enough: the test daemon reloads systemd for its own claims first,
+and after a reload the next unit started in a slice makes its siblings'
+bounds anew -- a reload makes every unit's runtime with each mask
+invalidated (src/core/cgroup.c:5245), an empty mask is not carried over
+(:5323), and a start enqueues every sibling not realized (:3445-3465).
+An operator's test that held the journal's `pids.max` to
+`DefaultTasksMax` on 8 GiB held with the word taken off the command line
+as well (the breakwaits breaker of 2026-12-26). The table's last row read
+the group right after the reload, before anything started. A reading of
+the early groups before the daemon's first reload is roadmap M4.231.
 
 ### The workloads' own tasks
 
