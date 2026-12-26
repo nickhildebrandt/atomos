@@ -12,6 +12,15 @@
 //! without a reason is left -- a service is on demand ([`Activation::default`]) unless it
 //! says otherwise.
 //!
+//! A oneshot may run before every sleep of the machine ([`BeforeSleep`]),
+//! again with its reason: `sleep.target` wants it and waits for it
+//! (`WantedBy=` and `Before=`, said together and never apart), the one
+//! target of systemd's that a unit is started with outside the boot. A
+//! oneshot alone: one that remains after its exit (`RemainAfterExit=`)
+//! would stay active after the first sleep, and the second's `WantedBy=`
+//! would start nothing; a plain oneshot ends inactive and is started again
+//! at each sleep.
+//!
 //! A service may also start with units of atomos's own ([`Activation::with`]),
 //! each again with its reason ([`With`]): with a service, as a part of it,
 //! or with a target of atomos's own that its units reach when something has
@@ -55,6 +64,9 @@ pub struct Activation {
     /// At every start of the machine, with its reason; none where the boot
     /// does not start it.
     pub at_boot: Option<AtBoot>,
+    /// Before every sleep of the machine, with its reason; none where no
+    /// sleep starts it.
+    pub before_sleep: Option<BeforeSleep>,
     /// The units of atomos's own it starts with, as a part of each
     /// (`WantedBy=`), each with its reason.
     pub with: Vec<With>,
@@ -83,6 +95,21 @@ pub struct AtBoot {
     /// [`STARTED_BECAUSE`].
     pub because: &'static str,
 }
+
+/// A oneshot run before every sleep of the machine, for the reason
+/// `because`: `sleep.target` wants it and waits for its end (`WantedBy=`
+/// and `Before=`, [`SLEEP`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BeforeSleep {
+    /// Why it has to run before every sleep: one line, in the unit as
+    /// [`STARTED_BECAUSE`].
+    pub because: &'static str,
+}
+
+/// The target every sleep of the machine passes through
+/// (`systemd.special(7)`), which a [`BeforeSleep`] unit is wanted by and
+/// ordered before.
+pub const SLEEP: &str = "sleep.target";
 
 /// The point of the boot an [`AtBoot`] service is started at: a target of
 /// systemd's start (`systemd.special(7)`, `bootup(7)`).
@@ -122,16 +149,25 @@ impl Activation {
     /// with.
     #[must_use]
     pub fn is_on_demand(&self) -> bool {
-        self.at_boot.is_none() && self.with.is_empty()
+        self.at_boot.is_none() && self.before_sleep.is_none() && self.with.is_empty()
+    }
+
+    /// The target it is ordered before (`Before=`), said with `WantedBy=`
+    /// and never apart from it: [`SLEEP`] for a [`BeforeSleep`] unit.
+    #[must_use]
+    pub fn ordered_before(&self) -> Option<&'static str> {
+        self.before_sleep.map(|_| SLEEP)
     }
 
     /// The units that want it (`WantedBy=`), in the order the unit says
-    /// them: the target of the boot first, then the units it starts with.
+    /// them: the target of the boot first, then the sleep's, then the units
+    /// it starts with.
     #[must_use]
     pub fn wanted_by(&self) -> Vec<&str> {
         self.at_boot
             .iter()
             .map(|boot| boot.stage.target())
+            .chain(self.before_sleep.iter().map(|_| SLEEP))
             .chain(self.with.iter().map(|with| with.unit.as_str()))
             .collect()
     }
@@ -143,6 +179,7 @@ impl Activation {
         self.at_boot
             .iter()
             .map(|boot| boot.because)
+            .chain(self.before_sleep.iter().map(|sleep| sleep.because))
             .chain(self.with.iter().map(|with| with.because))
             .collect()
     }
@@ -219,7 +256,7 @@ pub fn is_reason(because: &str) -> bool {
 mod tests {
     //! How a service starts, as its unit says it.
 
-    use super::{Activation, AtBoot, STARTED_BECAUSE, Stage, With};
+    use super::{Activation, AtBoot, BeforeSleep, SLEEP, STARTED_BECAUSE, Stage, With};
 
     /// Started with each of `units`, for the reason `because`.
     fn with(units: &[&str], because: &'static str) -> Vec<With> {
@@ -236,6 +273,7 @@ mod tests {
     /// with `units`, for "a part".
     fn at_boot(stage: Stage, because: &'static str, units: &[&str]) -> Activation {
         Activation {
+            before_sleep: None,
             at_boot: Some(AtBoot { stage, because }),
             with: with(units, "a part"),
         }
@@ -256,6 +294,7 @@ mod tests {
         assert_eq!(on_demand.install_section(), "");
         assert_eq!(on_demand.wanted_by(), Vec::<&str>::new());
         let started_with = Activation {
+            before_sleep: None,
             at_boot: None,
             with: with(&["nftables.service", "unbound.service"], "a part"),
         };
@@ -306,6 +345,22 @@ mod tests {
             )
         );
         assert_eq!(both.unsayable(), None);
+        let before_sleep = Activation {
+            at_boot: None,
+            before_sleep: Some(BeforeSleep {
+                because: "a reason",
+            }),
+            with: Vec::new(),
+        };
+        assert!(!before_sleep.is_on_demand());
+        assert_eq!(before_sleep.wanted_by(), [SLEEP]);
+        assert_eq!(before_sleep.ordered_before(), Some("sleep.target"));
+        assert_eq!(
+            before_sleep.install_section(),
+            format!("\n[Install]\nWantedBy=sleep.target\n{STARTED_BECAUSE}=a reason\n")
+        );
+        assert_eq!(before_sleep.unsayable(), None);
+        assert_eq!(Activation::default().ordered_before(), None);
     }
 
     /// Requirement: STD-PERF-13 -- no service is started at every boot, or
@@ -328,12 +383,22 @@ mod tests {
                 (
                     Activation {
                         at_boot: None,
+                        before_sleep: Some(BeforeSleep { because }),
+                        with: Vec::new(),
+                    },
+                    "sleep.target",
+                ),
+                (
+                    Activation {
+                        before_sleep: None,
+                        at_boot: None,
                         with: with(&["nftables.service"], because),
                     },
                     "nftables.service",
                 ),
                 (
                     Activation {
+                        before_sleep: None,
                         at_boot: Some(AtBoot {
                             stage: Stage::MultiUser,
                             because: "a reason",
@@ -362,6 +427,7 @@ mod tests {
         ] {
             for units in [vec![unit], vec!["nftables.service", unit]] {
                 let said = Activation {
+                    before_sleep: None,
                     at_boot: None,
                     with: with(&units, "a part"),
                 }
@@ -382,6 +448,7 @@ mod tests {
         ];
         assert_eq!(
             Activation {
+                before_sleep: None,
                 at_boot: None,
                 with: with(&fine, "a part"),
             }

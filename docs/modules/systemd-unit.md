@@ -218,8 +218,8 @@ a share of memory of none or more than all of it.
 
 ### How each service starts
 
-A service of atomos's own starts in one of three ways, or the last two at
-once, and says which by its `activation` (`systemd::Activation`;
+A service of atomos's own starts in one of four ways, or with units and at
+every boot at once, and says which by its `activation` (`systemd::Activation`;
 STD-PERF-13, nothing resident without need):
 
 - **on demand** (the default, what `Service::declared` gives): when
@@ -249,6 +249,11 @@ STD-PERF-13, nothing resident without need):
   besides names the boot's target first; the boot starts it, and the
   unit's start starts it again only if it is not running then
   (`WantedBy=` of a running unit starts nothing).
+- **before every sleep** (`before_sleep: Some(BeforeSleep { because })`,
+  `Service::before_sleep`): a oneshot alone, wanted by `sleep.target` and
+  ordered before it at once (`WantedBy=` and `Before=`, never one without
+  the other), for its reason; a plain oneshot ends inactive, so every sleep
+  starts it again, and one that remains after its exit is refused.
 
 A timed service is on demand, or started with the timers for its reason as
 well (`First::WithTheTimers(because)`). A deadline (`Deadline`) runs its
@@ -678,8 +683,9 @@ What is **deliberately absent** ([§12](../../CONTRIBUTING.md#two-directives-dec
     driver are files of root's, which the kernel checks by owner and no
     capability, so it holds no capability and no device and sees a `/dev`
     of its own (`Root::holds_nothing`); it hears the kernel's announcements
-    on netlink and logind on the system bus, in a network namespace of its
-    own; it reads the kernel's module tables (`ProtectKernelModules=` is
+    on netlink and the relay's word of logind on a socket of its own, never
+    the system bus (roadmap M4.176), in a network namespace of its own; it
+    reads the kernel's module tables (`ProtectKernelModules=` is
     lifted for it alone); it makes Landlock's three calls and no other
     beyond the baseline's; and it is the one case of root's that keeps
     running as the first of a PID namespace of its own, reading systemd's
