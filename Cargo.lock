@@ -2513,6 +2513,33 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-radius"
+version = "0.1.0"
+dependencies = [
+ "atomos-testkit",
+ "proptest",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-radiusd"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-error",
+ "atomos-journal",
+ "atomos-pki",
+ "atomos-radius",
+ "atomos-secret",
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "atomos-testkit",
+ "atomos-version",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-realtime"
 version = "0.1.0"
 dependencies = [

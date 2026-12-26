@@ -23,7 +23,9 @@
 //! what a service tells systemd: [`notify`], of the same `sd-daemon(3)`.
 //!
 //! A serving loop's failures to accept are said the same way in every
-//! program that serves a socket, and waited out the same way: [`accepting`].
+//! program that serves a socket, and waited out the same way, its
+//! connections bounded the same way: [`accepting`]. A program whose threads
+//! share its journal shares one [`shared::Shared`].
 //!
 //! The journal's files are read by one reader of their format,
 //! [`file`](mod@file), held to the checks systemd makes before it trusts a
@@ -42,6 +44,7 @@ pub mod limit;
 pub mod message;
 pub mod notify;
 pub mod reader;
+pub mod shared;
 mod system;
 
 pub use system::{Journal, Process, SOCKET, System, keep_the_stream, record, say};

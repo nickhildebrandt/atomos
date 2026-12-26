@@ -531,6 +531,21 @@ pub const PRINTD: Program = Program {
     profile: "release",
 };
 
+/// `atomos-radiusd`, built by `crates/atomos-radiusd`.
+pub const RADIUSD: Program = Program {
+    name: "atomos-radiusd",
+    package: "atomos-radiusd",
+    role: Role::Service,
+    path: "/usr/lib/atomos/atomos-radiusd",
+    identifier: None,
+    data: &[],
+    desktop: false,
+    needs: &[],
+    carried: false,
+    tested_on_machines: false,
+    profile: "release",
+};
+
 /// `atomos-realtime`, built by `crates/atomos-realtime`.
 pub const REALTIME: Program = Program {
     name: "atomos-realtime",
@@ -838,6 +853,7 @@ pub const PROGRAMS: &[Program] = &[
     PORTAL,
     POWER,
     PRINTD,
+    RADIUSD,
     REALTIME,
     REFLECT,
     SCAND,

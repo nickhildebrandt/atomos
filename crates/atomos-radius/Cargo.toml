@@ -1,0 +1,24 @@
+[package]
+name = "atomos-radius"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "RADIUS as atomos speaks it inside TLS, read and written once (decision 0390): RADIUS/1.1's packets (RFC 9765) with RFC 2865's attributes, EAP carried in them (RFC 3579), Status-Server (RFC 5997) and Protocol-Error (RFC 7930), and a stream's packets told apart by their Length (RFC 6614), with no input or output of its own"
+
+[dependencies]
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# Whether the run compares with its golden files or blesses them: the one
+# reading of `ATOMOS_BLESS` (§5d rule 32); and the configuration every
+# property test runs by, its failing cases kept beside the test (§5d rule
+# 51).
+atomos-testkit = { workspace = true }
+# Packets written and read back, and any bytes read without a panic (§7).
+proptest = { workspace = true }
+
+[lints]
+workspace = true

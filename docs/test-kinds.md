@@ -226,5 +226,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-trial-generator | yes | yes | no -- a decision over a few files, each state of it enumerated by the unit tests; what it parses -- the boot counter's variable, the ESP's names, a unit's `FailureAction=` -- atomos-init's `slot` and `esp` read, and their own tests hold | no -- it parses nothing of its own: the boot counter's variable, the ESP's names and a unit's `FailureAction=` are read by atomos-init's `slot` and `esp`, the boot count fuzzed there (`read_boot_count`, `read_esp`) |
 | atomos-cbor | yes | yes | yes | yes |
 | atomos-pki | yes | yes | yes | yes |
+| atomos-radius | yes | yes | yes | yes |
+| atomos-radiusd | yes | yes | no -- every packet and stream it reads is atomos-radius's to read, held by that crate's property tests | no -- no target under fuzz/targets/ names its library; they fuzz atomos-radius, its one reader of packets and of the stream |
 | atomos-security-documents | yes | yes | yes | yes |
 | atomos-user-database | yes | yes | yes | yes |

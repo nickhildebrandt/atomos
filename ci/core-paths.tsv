@@ -146,6 +146,10 @@ crates/atomos-dns/src/lib.rs	DNS's wire format, read and written once (decision 
 crates/atomos-dns/src/name.rs	A domain name (RFC 1035 section 3.1) -- read from outside (M0.17)
 crates/atomos-dns/src/message.rs	A DNS message (RFC 1035 section 4.1) -- read from outside (M0.17)
 crates/atomos-dns/src/tsig.rs	A transaction signature's framing (RFC 8945) -- read from outside (M0.17)
+crates/atomos-radius/src/lib.rs	RADIUS's packets read and written once (decision 0390; RFC 2865 section 3, RFC 9765 section 4) -- read from outside (M0.17)
+crates/atomos-radius/src/packet.rs	A RADIUS/1.1 packet (RFC 9765 section 4) -- read from outside (M0.17)
+crates/atomos-radius/src/attribute.rs	A RADIUS attribute (RFC 2865 section 5) -- read from outside (M0.17)
+crates/atomos-radius/src/framing.rs	Where a packet ends in RADIUS/TLS's stream (RFC 6614 section 2.5) -- read from outside (M0.17)
 crates/atomos-reflect/src/mdns.rs	Multicast DNS reflected between a client network's responders and the networks the table lets reach them (RFC 6762, decision 0284) -- read from outside (M0.17)
 crates/atomos-reflect/src/ssdp.rs	An SSDP message the reflector reads -- an announcement, a search and its answer (UPnP Device Architecture 2.0, decision 0284) -- read from outside (M0.17)
 

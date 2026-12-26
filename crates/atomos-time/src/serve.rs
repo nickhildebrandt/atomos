@@ -48,7 +48,7 @@ use std::collections::HashMap;
 use std::convert::Infallible;
 use std::fmt::Display;
 use std::io::{Read, Write};
-use std::net::{IpAddr, SocketAddr, TcpListener, TcpStream, UdpSocket};
+use std::net::{SocketAddr, TcpListener, TcpStream, UdpSocket};
 use std::os::fd::OwnedFd;
 use std::path::Path;
 use std::process::ExitCode;
@@ -59,6 +59,7 @@ use std::time::{Duration, Instant};
 use atomos_cryptography::tls::{self, NtsServer, Stream, Uninterrupted};
 use atomos_error::said;
 use atomos_journal::Priority;
+use atomos_journal::accepting::{Active, Bounds, Slot};
 use atomos_ntp::identifiers::ReferenceId;
 use atomos_ntp::key_exchange;
 use atomos_ntp::packet::{Answer, LeapIndicator};
@@ -95,6 +96,12 @@ pub const CONNECTIONS: usize = 32;
 /// few addresses, or a network behind one, holds no more than its share of
 /// the [`CONNECTIONS`].
 pub const PER_PEER: usize = 4;
+
+/// [`CONNECTIONS`] and [`PER_PEER`], as a slot is taken under them.
+const BOUNDS: Bounds = Bounds {
+    all: CONNECTIONS,
+    per_peer: PER_PEER,
+};
 
 /// How long a key exchange may take, its handshake and request together:
 /// RFC 8915 sets no bound, and a client's TLS over a slow link takes some
@@ -1003,7 +1010,7 @@ fn listening(
                 continue;
             }
         };
-        let slot = match Slot::taken(&exchanges.active, peer.ip()) {
+        let slot = match Slot::taken(&exchanges.active, peer.ip(), BOUNDS) {
             Ok(slot) => slot,
             Err(crowded) => {
                 journal.flood(
@@ -1036,70 +1043,6 @@ fn listening(
                     said(&error)
                 ),
             );
-        }
-    }
-}
-
-/// The key exchanges running: in all, and of each address.
-#[derive(Debug, Default)]
-struct Active {
-    /// In all.
-    all: usize,
-    /// Of each address that runs any.
-    of: HashMap<IpAddr, usize>,
-}
-
-/// Why a key exchange found no slot.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-enum Crowded {
-    /// [`CONNECTIONS`] run already.
-    #[error("{CONNECTIONS} run already")]
-    All,
-    /// [`PER_PEER`] of its address run already.
-    #[error("{PER_PEER} from {0} run already")]
-    Peer(IpAddr),
-}
-
-/// One of the key exchanges at once, given back as it ends.
-struct Slot {
-    /// Those running.
-    active: Arc<Mutex<Active>>,
-    /// The address it is of.
-    peer: IpAddr,
-}
-
-impl Slot {
-    /// A slot of `active`'s for a key exchange of `peer`, where one is
-    /// free: fewer than [`CONNECTIONS`] run, and fewer than [`PER_PEER`] of
-    /// `peer`.
-    fn taken(active: &Arc<Mutex<Active>>, peer: IpAddr) -> Result<Self, Crowded> {
-        let mut running = active.lock().unwrap_or_else(PoisonError::into_inner);
-        if running.all >= CONNECTIONS {
-            return Err(Crowded::All);
-        }
-        let of_peer = running.of.entry(peer).or_insert(0);
-        if *of_peer >= PER_PEER {
-            return Err(Crowded::Peer(peer));
-        }
-        *of_peer += 1;
-        running.all += 1;
-        Ok(Self {
-            active: Arc::clone(active),
-            peer,
-        })
-    }
-}
-
-impl Drop for Slot {
-    fn drop(&mut self) {
-        let mut running = self.active.lock().unwrap_or_else(PoisonError::into_inner);
-        running.all -= 1;
-        // A slot taken counted its address once: at least one is there.
-        let left = running.of.get(&self.peer).map_or(0, |of_peer| of_peer - 1);
-        if left == 0 {
-            running.of.remove(&self.peer);
-        } else {
-            running.of.insert(self.peer, left);
         }
     }
 }
@@ -1203,6 +1146,7 @@ mod tests {
 
     use atomos_cryptography::tls::NtsServer;
     use atomos_journal::Priority;
+    use atomos_journal::accepting::{Active, Crowded, Slot};
     use atomos_ntp::identifiers::ReferenceId;
     use atomos_ntp::packet::LeapIndicator;
     use atomos_ntp::server::cookie::{self, KeySet, ROTATED_EVERY, Rotated};
@@ -1216,10 +1160,10 @@ mod tests {
     use atomos_time_interface::{INTERFACE, LeapSecond, Standing, Synchronisation};
 
     use super::{
-        Accepted, Accepting, CERTIFICATE, CONNECTIONS, Crowded, Ended, Error, Exchanges, Followed,
+        Accepted, Accepting, BOUNDS, CERTIFICATE, CONNECTIONS, Ended, Error, Exchanges, Followed,
         Journal, KEY, Kind, MAXDIST, NANOSECONDS, PER_PEER, ROTATION_RETRY, Refused, SAID_EVERY,
-        Slot, answer_of, asked, closing, credentialed, duration, following, handed, listening,
-        local, ntp, precision, precision_of, sorted, told, turned,
+        answer_of, asked, closing, credentialed, duration, following, handed, listening, local,
+        ntp, precision, precision_of, sorted, told, turned,
     };
 
     /// A writer whose bytes a test reads back.
@@ -1608,33 +1552,36 @@ mod tests {
 
     #[test]
     fn at_most_the_connections_allowed_run_at_once_and_the_share_of_one_address() {
-        let active = Arc::default();
+        let active = Arc::new(Mutex::new(Active::default()));
         // One address holds its share and no more; others still find slots.
         let one: Vec<Slot> = (0..PER_PEER)
-            .map(|_| Slot::taken(&active, address(1)).expect("free"))
+            .map(|_| Slot::taken(&active, address(1), BOUNDS).expect("free"))
             .collect();
         assert!(matches!(
-            Slot::taken(&active, address(1)),
-            Err(Crowded::Peer(peer)) if peer == address(1)
+            Slot::taken(&active, address(1), BOUNDS),
+            Err(Crowded::Peer { peer, .. }) if peer == address(1)
         ));
         let others: Vec<Slot> = (2..)
             .take(CONNECTIONS - PER_PEER)
-            .map(|last| Slot::taken(&active, address(last)).expect("free"))
+            .map(|last| Slot::taken(&active, address(last), BOUNDS).expect("free"))
             .collect();
         assert_eq!(
-            Slot::taken(&active, address(200)).map(drop),
-            Err(Crowded::All)
+            Slot::taken(&active, address(200), BOUNDS).map(drop),
+            Err(Crowded::All(CONNECTIONS))
         );
-        assert_eq!(Crowded::All.to_string(), "32 run already");
+        assert_eq!(Crowded::All(CONNECTIONS).to_string(), "32 run already");
         assert_eq!(
-            Crowded::Peer(address(1)).to_string(),
+            Crowded::Peer {
+                most: PER_PEER,
+                peer: address(1)
+            }
+            .to_string(),
             "4 from 10.0.0.1 run already"
         );
         drop(one);
-        assert!(Slot::taken(&active, address(1)).is_ok());
+        assert!(Slot::taken(&active, address(1), BOUNDS).is_ok());
         drop(others);
-        let running = active.lock().expect("the count");
-        assert_eq!((running.all, running.of.len()), (0, 0));
+        assert_eq!(active.lock().expect("the count").running(), (0, 0));
     }
 
     /// What the key exchanges share, with a self-certified server.
