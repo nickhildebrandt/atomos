@@ -246,6 +246,13 @@ pub const OPENING_UNIT: &str = "atomos-hotplug-open";
 /// USB devices.
 pub const RELAY_UNIT: &str = "atomos-hotplug-relay";
 
+/// The relay's account, which its unit and the sleep's run as: a service
+/// account atomos makes for itself, whose group -- made with it -- the
+/// admission service runs in and takes a peer of for the relay, so it holds
+/// that account alone (decision 0310, "The unit"; CONTRIBUTING §12b). No
+/// configuration declares it or joins its group ([`crate::accounts::ATOMOS`]).
+pub const RELAY_ACCOUNT: &str = "atomos-hotplug-relay";
+
 /// The unit that asks the admission service for the round of the sleep
 /// before the machine sleeps, without `.service` (roadmap M4.176; the
 /// coordinator's ruling of 2026-12-26 on the review's finding 1): written

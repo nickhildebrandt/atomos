@@ -60,8 +60,9 @@ use crate::presence::{Heard, Session};
 use crate::program::{Stop, Unstarted};
 use crate::say;
 
-/// The relay's account: a system account of its own, which the service
-/// names before the relay starts and judges each connection by.
+/// The relay's account: a system account of its own, whose group -- made
+/// with it, holding nobody else (CONTRIBUTING §12b) -- the service runs in
+/// and judges each connection by.
 pub const ACCOUNT: &str = "atomos-hotplug-relay";
 
 /// How many calls the relay tells ahead of their answers at most: what
@@ -145,7 +146,42 @@ struct Relay<'a> {
     /// The state last told on this connection; none before the first.
     last: Option<(Option<Session>, bool)>,
     /// Whether the service could not be told, said once.
-    untold: bool,
+    untold: Untold,
+}
+
+/// Whether the service could not be told: said once, and again only after
+/// it was told since.
+#[derive(Debug, Default)]
+struct Untold {
+    said: bool,
+}
+
+impl Untold {
+    /// That the service cannot be told, for `why`, said where it was not
+    /// since the service was last told.
+    fn say(&mut self, why: &str, journal: &mut dyn Write) {
+        if !std::mem::replace(&mut self.said, true) {
+            say(
+                journal,
+                Priority::Warning,
+                format_args!(
+                    "the USB admission service cannot be told logind's state, so it counts \
+                     nobody present until it can: {why}"
+                ),
+            );
+        }
+    }
+
+    /// The service told again: said where it could not be before.
+    fn told(&mut self, journal: &mut dyn Write) {
+        if std::mem::take(&mut self.said) {
+            say(
+                journal,
+                Priority::Info,
+                "the USB admission service is told logind's state again",
+            );
+        }
+    }
 }
 
 /// The relay for the seat `seat` at `places`, until `stop` asks it to end:
@@ -188,55 +224,71 @@ pub fn relay(places: &Places, seat: &str, stop: &impl Stop, journal: &mut dyn Wr
         unanswered: VecDeque::new(),
         pending: Vec::new(),
         last: None,
-        untold: false,
+        untold: Untold::default(),
     };
-    relay.reach(&places.socket, journal);
-    loop {
-        let (session, sleeping) = match relay.logind.state(&mut relay.pending) {
-            Ok(state) => state,
-            Err(error) => {
-                say(
-                    journal,
-                    Priority::Error,
-                    format_args!(
-                        "logind cannot be heard, so the USB admission service counts nobody \
-                         present until the relay starts again: {}",
-                        said(&error)
-                    ),
-                );
-                return Ended::Failed;
-            }
-        };
-        bound(&mut relay.pending);
-        // What logind sent while the state was asked is read already by
-        // [`Logind::state`], which asks again until nothing came meanwhile.
-        relay.tell(&(session, sleeping), journal);
-        let woke = match wait(stop, &relay.logind, &watches, relay.service.as_ref()) {
-            Ok(woke) => woke,
-            Err(error) => {
-                say(
-                    journal,
-                    Priority::Error,
-                    format_args!("the relay cannot wait: {error}"),
-                );
-                return Ended::Failed;
-            }
-        };
-        if woke.stopped && stop.asked() {
-            return Ended::Stopped;
-        }
-        // The service's end read before its socket made again: a service
-        // started again is reached by the watch that woke with it.
-        if woke.service {
-            relay.answered(journal);
-        }
-        if woke.watched && watches.drained() {
-            relay.reach(&places.socket, journal);
+    match relay.relayed(places, stop, &watches, journal) {
+        Ok(()) => Ended::Stopped,
+        Err(why) => {
+            say(journal, Priority::Error, said(&why));
+            Ended::Failed
         }
     }
 }
 
+/// Why a relay that started could not go on.
+#[derive(Debug, thiserror::Error)]
+enum Unrelayed {
+    /// logind's state could not be asked.
+    #[error(
+        "logind cannot be heard, so the USB admission service counts nobody present until the \
+         relay starts again"
+    )]
+    Unheard(#[source] crate::presence::logind::Error),
+    /// The wait for what wakes it failed.
+    #[error("the relay cannot wait")]
+    Unwaited(#[source] Errno),
+}
+
 impl Relay<'_> {
+    /// The relay's run at `places` until `stop` asks it to end, watching
+    /// `watches`: logind asked at every wake and told the service.
+    fn relayed(
+        &mut self,
+        places: &Places,
+        stop: &impl Stop,
+        watches: &Watches,
+        journal: &mut dyn Write,
+    ) -> Result<(), Unrelayed> {
+        self.reach(&places.socket, journal);
+        loop {
+            // What logind sent while the state was asked is read already by
+            // [`Logind::state`], which asks again until nothing came
+            // meanwhile.
+            let now = self
+                .logind
+                .state(&mut self.pending)
+                .map_err(Unrelayed::Unheard)?;
+            bound(&mut self.pending);
+            self.tell(&now, journal);
+            let woke = wait(stop, &self.logind, watches, self.service.as_ref())
+                .map_err(Unrelayed::Unwaited)?;
+            if woke.stopped && stop.asked() {
+                return Ok(());
+            }
+            // The service's end read before its socket made again: a
+            // service started again is reached by the watch that woke with
+            // it.
+            if woke.service
+                && let Some(service) = self.service.take()
+            {
+                self.answered(service, journal);
+            }
+            if woke.watched && watches.drained() {
+                self.reach(&places.socket, journal);
+            }
+        }
+    }
+
     /// The service's socket at `socket` connected to, where the service is
     /// not told yet: nothing where it listens on none -- its socket made
     /// again wakes the relay.
@@ -247,30 +299,9 @@ impl Relay<'_> {
         match UnixStream::connect(socket) {
             Ok(stream) => {
                 self.service = Some(Connection::new(stream, LONGEST, Descriptors::Refused));
-                if std::mem::take(&mut self.untold) {
-                    say(
-                        journal,
-                        Priority::Info,
-                        "the USB admission service is told logind's state again",
-                    );
-                }
+                self.untold.told(journal);
             }
-            Err(error) => self.untold(&error.to_string(), journal),
-        }
-    }
-
-    /// That the service cannot be told, for `why`, said once until it is
-    /// told again.
-    fn untold(&mut self, why: &str, journal: &mut dyn Write) {
-        if !std::mem::replace(&mut self.untold, true) {
-            say(
-                journal,
-                Priority::Warning,
-                format_args!(
-                    "the USB admission service cannot be told logind's state, so it counts \
-                     nobody present until it can: {why}"
-                ),
-            );
+            Err(error) => self.untold.say(&error.to_string(), journal),
         }
     }
 
@@ -302,32 +333,34 @@ impl Relay<'_> {
         }
     }
 
-    /// The service's answers read: each answers the oldest call told.
-    fn answered(&mut self, journal: &mut dyn Write) {
-        let Some(service) = self.service.as_mut() else {
-            return;
-        };
-        let mut read = || -> Result<Vec<Option<String>>, atomos_varlink::connection::Error> {
-            let mut answers = Vec::new();
-            loop {
-                match service.fill()? {
-                    Filled::Read => {}
-                    Filled::Waiting => break,
-                    Filled::Ended => {
-                        while let Some(received) = service.received()? {
-                            answers.push(answer(received.message)?);
+    /// The service's answers read on `service`, its connection: each
+    /// answers the oldest call told. The connection is kept where it goes
+    /// on.
+    fn answered(&mut self, mut service: Connection, journal: &mut dyn Write) {
+        let mut read =
+            || -> Result<(Vec<Option<String>>, bool), atomos_varlink::connection::Error> {
+                let mut ended = false;
+                loop {
+                    match service.fill()? {
+                        Filled::Read => {}
+                        Filled::Waiting => break,
+                        Filled::Ended => {
+                            ended = true;
+                            break;
                         }
-                        return Err(atomos_varlink::connection::Error::Ended);
                     }
                 }
-            }
-            while let Some(received) = service.received()? {
-                answers.push(answer(received.message)?);
-            }
-            Ok(answers)
-        };
+                let mut answers = Vec::new();
+                while let Some(received) = service.received()? {
+                    answers.push(answer(received.message)?);
+                }
+                Ok((answers, ended))
+            };
         let (answers, ended) = match read() {
-            Ok(answers) => (answers, None),
+            Ok((answers, ended)) => (
+                answers,
+                ended.then(|| said(&atomos_varlink::connection::Error::Ended)),
+            ),
             Err(error) => (Vec::new(), Some(said(&error))),
         };
         for refusal in answers {
@@ -343,8 +376,9 @@ impl Relay<'_> {
                 );
             }
         }
-        if let Some(ended) = ended {
-            self.lose(&ended, journal);
+        match ended {
+            Some(why) => self.lose(&why, journal),
+            None => self.service = Some(service),
         }
     }
 
@@ -361,7 +395,7 @@ impl Relay<'_> {
         held.append(&mut self.pending);
         self.pending = held;
         bound(&mut self.pending);
-        self.untold(why, journal);
+        self.untold.say(why, journal);
     }
 }
 
@@ -418,10 +452,9 @@ impl Watches {
     fn drained(&self) -> bool {
         let mut buffer = [0_u8; 4096];
         let mut told = false;
-        while let Ok(events) = inotify::read_events(&self.inotify, &mut buffer) {
-            if events.is_empty() {
-                break;
-            }
+        while inotify::read_events(&self.inotify, &mut buffer)
+            .is_ok_and(|events| !events.is_empty())
+        {
             told = true;
         }
         told
@@ -448,12 +481,7 @@ fn wait(
         PollFd::new(&watches.inotify, PollFlags::IN),
     ];
     if let Some(service) = service {
-        let flags = if service.queued() > 0 {
-            PollFlags::IN | PollFlags::OUT
-        } else {
-            PollFlags::IN
-        };
-        fds.push(PollFd::new(service, flags));
+        fds.push(PollFd::new(service, service.interest()));
     }
     atomos_syscall::io::retry_on_intr(|| atomos_syscall::event::poll(&mut fds, None))?;
     let woke = |at: usize| fds.get(at).is_some_and(|fd| !fd.revents().is_empty());
@@ -491,7 +519,7 @@ mod tests {
 
     use proptest::prelude::*;
 
-    use super::{HELD, bound};
+    use super::{HELD, Untold, bound};
     use crate::presence::Heard;
 
     /// How many signals of logind's `heard` stands for: a loss its count,
@@ -527,6 +555,30 @@ mod tests {
             Some(&Heard::Lost(NonZeroU64::new(6).expect("six")))
         );
         assert_eq!(held.last(), Some(&Heard::Lock(session)));
+    }
+
+    /// Verifies: REQ-PERIPHERAL-132. Technique: state transition -- untold
+    /// twice, told, untold again. Oracle: the relay's description: that the
+    /// service cannot be told is said once until it is told again, and that
+    /// it is told again only where it could not be before.
+    #[test]
+    fn that_the_service_cannot_be_told_is_said_once_until_it_is_told_again() {
+        let mut untold = Untold::default();
+        let mut journal = Vec::new();
+        untold.told(&mut journal);
+        untold.say("first", &mut journal);
+        untold.say("second", &mut journal);
+        untold.told(&mut journal);
+        untold.say("third", &mut journal);
+        let cannot = "<4>atomos-hotplug: the USB admission service cannot be told logind's \
+                      state, so it counts nobody present until it can: ";
+        assert_eq!(
+            String::from_utf8(journal).expect("text"),
+            format!(
+                "{cannot}first\n<6>atomos-hotplug: the USB admission service is told logind's \
+                 state again\n{cannot}third\n"
+            )
+        );
     }
 
     fn heard_strategy() -> impl Strategy<Value = Heard> {

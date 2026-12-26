@@ -68,7 +68,7 @@ fn a_run_decides_what_it_started_with_and_each_device_announced() {
         let machine = Machine::new();
         machine.plug("1-1", KEYBOARD, false);
         let places = if seat {
-            seated(&machine, Some(common::run::own(&machine)))
+            seated(&machine, Some(common::run::own_group()))
         } else {
             places(&machine)
         };
@@ -275,62 +275,171 @@ fn started_apart(
     .expect("the program ended")
 }
 
-/// Verifies: decision 0317 (programs find an account in systemd's user
-/// database). Technique: partition of the database's answer -- none, no
-/// such account, the account. Oracle: the records the test's multiplexer
-/// holds. The relay's account is the uid systemd's user database names it
-/// by; where the database cannot be reached or names no such account, it
-/// is none, said at error.
+/// Verifies: REQ-PERIPHERAL-132, decision 0310 ("The unit"). Technique:
+/// boundary values of the group the service runs in -- root's, and
+/// another. Oracle: the coordinator's ruling of 2026-12-26 on train P: the
+/// relay's group is the one the service runs in, which systemd names from
+/// its unit's `Group=` -- no account asked of anybody; root's names no
+/// relay, said, and then nobody counts as present.
 #[test]
-fn the_relay_s_account_is_the_uid_systemd_s_user_database_names() {
-    use atomos_hotplug::relay::ACCOUNT;
-    use atomos_user_database::Database;
-    use atomos_user_database::multiplexer::{Multiplexer, Records, user};
-
-    // Short, as the client reaches the socket by its path, which must fit
-    // an address (CONTRIBUTING.md §5d rule 31).
-    let directory = atomos_testkit::shallow::directory("hotplug").expect("a directory");
-    let socket = directory.path().join("io.systemd.Multiplexer");
-    let database = Database::at(socket.clone(), Timeout::Answer.duration());
-    let asked = || {
+fn the_relay_s_group_is_the_one_the_service_runs_in_and_never_root_s() {
+    let asked = |gid| {
         let mut journal = Vec::new();
-        let account = program::account(&database, &mut journal);
-        (account, String::from_utf8(journal).expect("text"))
+        let group = program::relay_group(gid, &mut journal);
+        (group, String::from_utf8(journal).expect("text"))
     };
-    let (account, said) = asked();
-    assert_eq!(account, None);
-    assert!(
-        said.starts_with(&format!(
-            "<3>atomos-hotplug: the relay's account is not known -- the user database at {} \
-             cannot be reached",
-            socket.display()
-        )) && said
-            .ends_with(" -- so no relay can tell logind's state and nobody counts as present\n"),
-        "{said}"
-    );
-    let multiplexer = Multiplexer::serving(
-        &socket,
-        Records {
-            users: vec![user("someone", 1000)],
-            ..Records::default()
-        },
-    )
-    .expect("the multiplexer serving");
+    assert_eq!(asked(940), (Some(940), String::new()));
+    assert_eq!(asked(1), (Some(1), String::new()));
     assert_eq!(
-        asked(),
+        asked(0),
         (
             None,
             format!(
-                "<3>atomos-hotplug: the relay's account is not known -- it names no account \
-                 {ACCOUNT} -- so no relay can tell logind's state and nobody counts as present\n"
+                "<3>atomos-hotplug: the service runs in root's group, not in the relay's, {}, so \
+                 no relay can tell logind's state and nobody counts as present\n",
+                atomos_hotplug::relay::ACCOUNT
             )
         )
     );
-    multiplexer.answer(Records {
-        users: vec![user("someone", 1000), user(ACCOUNT, 991)],
-        ..Records::default()
-    });
-    assert_eq!(asked(), (Some(991), String::new()));
+}
+
+/// Verifies: REQ-PERIPHERAL-132, decision 0310 ("The unit"; the threat
+/// model's row of any process at the relay's socket). Technique:
+/// equivalence partitioning of a peer's user and group as the kernel names
+/// them -- the relay; root in root's group and in the relay's; another
+/// service; the person's session; the relay's user in another group; and
+/// any peer where the service runs in no relay's group. Oracle: the
+/// coordinator's ruling of 2026-12-26 on train P: `SO_PEERCRED`'s group
+/// the service's own, and its user not root.
+#[test]
+fn a_peer_is_the_relay_by_the_relay_s_group_and_never_as_root() {
+    let relay = Some(940);
+    assert!(program::judged(940, 940, relay).is_ok());
+    let root = "root is never the relay, whatever its group".to_owned();
+    let other = |uid: u32, gid: u32| {
+        format!(
+            "the account {uid}, in the group {gid}, is not in the relay's group, {}",
+            atomos_hotplug::relay::ACCOUNT
+        )
+    };
+    for (uid, gid, group, said) in [
+        (0, 0, relay, root.clone()),
+        (0, 940, relay, root),
+        (950, 950, relay, other(950, 950)),
+        (1000, 1000, relay, other(1000, 1000)),
+        (940, 1000, relay, other(940, 1000)),
+        (940, 940, None, other(940, 940)),
+    ] {
+        let refused = program::judged(uid, gid, group).expect_err("refused");
+        assert_eq!(atomos_error::said(&refused), said, "{uid} {gid} {group:?}");
+    }
+}
+
+/// Verifies: REQ-PERIPHERAL-132, decision 0310 ("The unit"). Technique:
+/// state transition of the socket's place -- nothing there, then a
+/// directory everybody may enter and a socket planted in its place before
+/// the start. Oracle: the coordinator's ruling of 2026-12-26 on train P:
+/// the directory root's -- the service's -- and the relay's group's to
+/// enter alone, `0750`, the socket theirs to connect to alone, `0660`, both
+/// in the group the service runs in; what was planted is replaced, and
+/// what connects reaches the service's socket, never the planted one.
+#[test]
+fn the_relay_s_socket_is_its_group_s_alone_whatever_was_planted_before() {
+    use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
+
+    let machine = Machine::new();
+    let socket = common::run::socket(&machine);
+    let directory = socket.parent().expect("its directory").to_path_buf();
+    let group = common::run::own_group();
+    let held = |path: &std::path::Path| {
+        let metadata = std::fs::symlink_metadata(path).expect("there");
+        (metadata.permissions().mode() & 0o7777, metadata.gid())
+    };
+    let _first = program::Listener::bound(&socket).expect("bound");
+    assert_eq!(held(&directory), (program::DIRECTORY_MODE, group));
+    assert_eq!(held(&socket), (program::SOCKET_MODE, group));
+    assert_eq!(
+        (program::DIRECTORY_MODE, program::SOCKET_MODE),
+        (0o750, 0o660)
+    );
+    std::fs::set_permissions(&directory, std::fs::Permissions::from_mode(0o777))
+        .expect("opened to everybody");
+    std::fs::remove_file(&socket).expect("the socket taken away");
+    let planted = std::os::unix::net::UnixListener::bind(&socket).expect("a socket planted");
+    planted.set_nonblocking(true).expect("not waited on");
+    let listener = program::Listener::bound(&socket).expect("bound over it");
+    assert_eq!(held(&directory), (program::DIRECTORY_MODE, group));
+    assert_eq!(held(&socket), (program::SOCKET_MODE, group));
+    let (said, heard) = mpsc::channel();
+    let places = seated(&machine, Some(common::run::own_group()));
+    let run = common::run::serving_on(places, listener, said);
+    let mut caller = UnixStream::connect(&socket).expect("connected");
+    caller
+        .write_all(b"{\"method\":\"org.example.Nothing\"}\0")
+        .expect("a call");
+    let mut journal = String::new();
+    assert!(
+        heard_until(
+            &heard,
+            &mut journal,
+            "<3>atomos-hotplug: a call on the relay's socket is refused: "
+        ),
+        "{journal}"
+    );
+    assert_eq!(
+        planted.accept().map(drop).map_err(|error| error.kind()),
+        Err(std::io::ErrorKind::WouldBlock),
+        "what was planted hears nothing"
+    );
+    run.end();
+}
+
+/// Verifies: REQ-PERIPHERAL-132, decision 0310 ("The unit"). Technique:
+/// fault injection -- the socket's directory cannot be made, a file in its
+/// place. Oracle: the service's description: a socket that cannot be bound
+/// is said, nobody counts as present, and the run goes on deciding.
+#[test]
+fn a_socket_that_cannot_be_bound_is_said_and_the_run_goes_on_with_nobody_present() {
+    let machine = Machine::new();
+    machine.plug("1-1", KEYBOARD, false);
+    let socket = common::run::socket(&machine);
+    let directory = socket.parent().expect("its directory");
+    std::fs::create_dir_all(directory.parent().expect("the runtime directory"))
+        .expect("the runtime directory");
+    std::fs::write(directory, "").expect("a file in the directory's place");
+    let places = seated(&machine, Some(common::run::own_group()));
+    // On a thread of its own: the run confines the thread it runs on.
+    let (ended, journal) = std::thread::spawn(move || {
+        let (wake, told) = UnixStream::pair().expect("a pair");
+        let (_ask, stop) = UnixStream::pair().expect("a pair");
+        let mut journal = Vec::new();
+        let mut woken = Some(wake);
+        let ended = program::serving(
+            &places,
+            Ok((Asked(stop), Told(told))),
+            // Ready once the first round decided: the announcements end
+            // then.
+            &mut || drop(woken.take()),
+            &mut journal,
+        );
+        (ended, String::from_utf8(journal).expect("text"))
+    })
+    .join()
+    .expect("the run ended");
+    assert_eq!(ended, Ended::Failed);
+    assert!(
+        journal.starts_with(&format!(
+            "<3>atomos-hotplug: the relay's socket {} cannot be bound, so nobody counts as \
+             present: ",
+            socket.display()
+        )),
+        "{journal}"
+    );
+    assert!(
+        journal.contains("<6>atomos-hotplug: the machine is locked\n"),
+        "{journal}"
+    );
+    assert_eq!(machine.switch("1-1", "1-1"), "1", "{journal}");
 }
 
 /// Verifies: REQ-PERIPHERAL-14, REQ-PERIPHERAL-20. Technique: partition. Oracle: specification.

@@ -6,8 +6,10 @@
 //! device makes no round. Where a person sits at the machine, the relay
 //! says whether they are present ([`crate::relay`], roadmap M4.176): on a
 //! socket of the service's runtime directory it binds before it confines
-//! itself, each connection judged by its peer's account -- the relay's
-//! alone -- and each call answered once the round it made due ran. While
+//! itself, in a directory and with a mode that let the relay's group alone
+//! reach it, each connection judged by its peer's group -- the relay's,
+//! which the service runs in, and never root's user -- and each call
+//! answered once the round it made due ran. While
 //! no relay is connected nobody is present, and it says so: stopping the
 //! relay never opens a gate (decision 0310, "The service dies" is the
 //! service's own end). The latch is kept in the runtime directory, so a
@@ -42,7 +44,6 @@ use atomos_syscall::signal::{
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::Signal;
 use atomos_syscall_process::replacement::{Existing, Name, moved};
-use atomos_user_database::Database;
 use atomos_varlink::connection::{Connection, Descriptors, Filled};
 use atomos_varlink::message::{Message, Reply};
 use atomos_varlink::service::Failure;
@@ -82,9 +83,11 @@ pub struct Relayed {
     pub seat: String,
     /// The socket the service listens on.
     pub socket: PathBuf,
-    /// The relay's account, by its uid; none where the machine's accounts
-    /// do not name it, and then nobody tells.
-    pub account: Option<u32>,
+    /// The relay's group, by its ID, which a peer must be of to be the
+    /// relay ([`judged`]): the group the service runs in, its unit's
+    /// `Group=` ([`relay_group`]); none where the service runs in root's,
+    /// and then nobody tells.
+    pub group: Option<u32>,
 }
 
 /// What wakes the service: the kernel's announcements, or a test's.
@@ -109,11 +112,6 @@ const MODULES: &str = "usr/lib/modules";
 /// The service's runtime directory below the root, which its unit keeps
 /// until the machine stops.
 const RUNTIME: &str = "run/atomos-hotplug";
-
-/// systemd's user database, which names the relay's account (decision
-/// 0317): its multiplexer's socket on the machine, below the root a test
-/// gives it.
-pub const USER_DATABASE: &str = atomos_user_database::MULTIPLEXER;
 
 /// The program started with `words` on the machine whose root is `root`
 /// (`/` on a machine): `open`, every gate opened, confined to the switches
@@ -168,13 +166,7 @@ pub fn started<S: Stop, A: Announcements>(
         relayed: seat.map(|seat| Relayed {
             seat: seat.to_owned(),
             socket: root.join("run").join(interface::SOCKET),
-            account: account(
-                &Database::at(
-                    root.join(USER_DATABASE.trim_start_matches('/')),
-                    atomos_user_database::WITHIN,
-                ),
-                journal,
-            ),
+            group: relay_group(atomos_syscall::process::getegid().as_raw(), journal),
         }),
     };
     // Nobody to tell where systemd did not start it.
@@ -186,32 +178,72 @@ pub fn started<S: Stop, A: Announcements>(
     }
 }
 
-/// The uid of the relay's account, [`crate::relay::ACCOUNT`], as systemd's
-/// user database `database` names it (decision 0317), asked once at the
-/// start (§14b): none, said, where it cannot be asked or names no such
-/// account -- then no connection is the relay's, and nobody counts as
-/// present.
+/// The relay's group, by its ID: `gid`, the group the service runs in --
+/// its unit's `Group=`, the relay's account's own group (decision 0310,
+/// "The unit"), which systemd names as it starts the service, so that the
+/// service asks nobody for an account and starts whether or not a user
+/// database answers. None, said, where it is root's, as a unit that names
+/// no group runs it: then no connection is the relay's, and nobody counts
+/// as present.
 #[must_use]
-pub fn account(database: &Database, journal: &mut dyn Write) -> Option<u32> {
-    let account = database
-        .user_by_name(crate::relay::ACCOUNT)
-        .map(|record| record.map(|record| record.uid));
-    if let Ok(Some(uid)) = account {
-        return Some(uid);
+pub fn relay_group(gid: u32, journal: &mut dyn Write) -> Option<u32> {
+    if gid != 0 {
+        return Some(gid);
     }
-    let why = match account {
-        Err(error) => said(&error),
-        Ok(_) => format!("it names no account {}", crate::relay::ACCOUNT),
-    };
     say(
         journal,
         Priority::Error,
         format_args!(
-            "the relay's account is not known -- {why} -- so no relay can tell logind's state and \
-             nobody counts as present"
+            "the service runs in root's group, not in the relay's, {}, so no relay can tell \
+             logind's state and nobody counts as present",
+            crate::relay::ACCOUNT
         ),
     );
     None
+}
+
+/// Why a connection to the relay's socket is not the relay's.
+#[derive(Debug, thiserror::Error)]
+pub enum Stranger {
+    /// The kernel could not say who connected.
+    #[error(transparent)]
+    Untold(atomos_peer::Refusal),
+    /// Root, in whichever group: the service itself is root in the relay's
+    /// group, and root may take any group it likes.
+    #[error("root is never the relay, whatever its group")]
+    Root,
+    /// A user in another group than the relay's, or in any where the
+    /// service runs in none.
+    #[error(
+        "the account {uid}, in the group {gid}, is not in the relay's group, {}",
+        crate::relay::ACCOUNT
+    )]
+    Group {
+        /// The peer's user.
+        uid: u32,
+        /// The peer's group.
+        gid: u32,
+    },
+}
+
+/// Whether the peer of a connection to the relay's socket, the user `uid`
+/// in the group `gid` as the kernel named them when it connected
+/// (`SO_PEERCRED`, its effective group, never a supplementary one), is the
+/// relay: in the relay's group `group`, the service's own, and not root --
+/// the one account whose group it is, made with it and holding nobody else
+/// (CONTRIBUTING §12b), or a process of root's, which is refused.
+///
+/// # Errors
+///
+/// [`Stranger::Root`] for root, [`Stranger::Group`] for any other group.
+pub fn judged(uid: u32, gid: u32, group: Option<u32>) -> Result<(), Stranger> {
+    if uid == 0 {
+        return Err(Stranger::Root);
+    }
+    if group != Some(gid) {
+        return Err(Stranger::Group { uid, gid });
+    }
+    Ok(())
 }
 
 /// What asks the service to stop: systemd's `SIGTERM`, or a test's.
@@ -362,20 +394,29 @@ pub struct Listener {
 }
 
 impl Listener {
-    /// The socket at `socket` bound and listened to, made in a directory of
-    /// its own that everybody may enter -- the unit shows it to the relay
-    /// alone -- and connected to by everybody -- the service judges each
-    /// peer: bound under a name of its own beside it, then moved to its
-    /// name in one step, so that it is there only once it listens, and a
-    /// relay that hears it made connects at once.
+    /// The socket at `socket` bound and listened to, in the group the
+    /// service runs in -- the relay's -- alone: made in a directory of its
+    /// own, the service's and the group's to enter and nobody else's
+    /// ([`DIRECTORY_MODE`], its group set to the service's own whoever made
+    /// it), and connected to by the group alone ([`SOCKET_MODE`]) -- and
+    /// the service judges each peer all the same ([`judged`]). Bound under
+    /// a name of its own beside it, then moved to its name in one step, over
+    /// whatever was there: it is there only once it listens, and a relay
+    /// that hears it made connects at once.
     ///
     /// # Errors
     ///
-    /// Where the directory, the socket or the move was refused.
+    /// Where the directory, its group or mode, the socket or the move was
+    /// refused.
     pub fn bound(socket: &Path) -> Result<Self, std::io::Error> {
         let directory = socket.parent().unwrap_or(socket);
         std::fs::create_dir_all(directory)?;
-        std::fs::set_permissions(directory, std::fs::Permissions::from_mode(0o755))?;
+        std::os::unix::fs::chown(
+            directory,
+            None,
+            Some(atomos_syscall::process::getegid().as_raw()),
+        )?;
+        std::fs::set_permissions(directory, std::fs::Permissions::from_mode(DIRECTORY_MODE))?;
         let mut binding = socket.as_os_str().to_owned();
         binding.push(".binding");
         let binding = PathBuf::from(binding);
@@ -385,11 +426,19 @@ impl Listener {
         }
         let listener = UnixListener::bind(&binding)?;
         listener.set_nonblocking(true)?;
-        std::fs::set_permissions(&binding, std::fs::Permissions::from_mode(0o666))?;
+        std::fs::set_permissions(&binding, std::fs::Permissions::from_mode(SOCKET_MODE))?;
         moved(Name::path(&binding), Name::path(socket), Existing::Replaced)?;
         Ok(Self { listener })
     }
 }
+
+/// The mode of the relay's socket's directory: its owner's -- root's, the
+/// service's -- to make the socket in, and the relay's group's to enter.
+pub const DIRECTORY_MODE: u32 = 0o750;
+
+/// The mode of the relay's socket: its owner's and the relay's group's to
+/// connect to, which `connect(2)` asks as a write.
+pub const SOCKET_MODE: u32 = 0o660;
 
 impl AsFd for Listener {
     fn as_fd(&self) -> BorrowedFd<'_> {
@@ -549,7 +598,7 @@ pub fn serve(
         );
         Relaying {
             seat: relayed.seat.clone(),
-            account: relayed.account,
+            group: relayed.group,
             listener,
             relay: None,
             callers: Vec::new(),
@@ -672,17 +721,17 @@ impl Run {
 }
 
 /// The relay's way into a run: its socket, its connection, the
-/// connections of its account not told on yet, and what it last told.
+/// connections of its group not told on yet, and what it last told.
 struct Relaying {
     /// The seat whose presence is told.
     seat: String,
-    /// The relay's account; none where the machine names none.
-    account: Option<u32>,
+    /// The relay's group; none where the service runs in root's.
+    group: Option<u32>,
     /// The socket, where it could be bound.
     listener: Option<Listener>,
-    /// The relay's connection: the one of its account that told last.
+    /// The relay's connection: the one of its group that told last.
     relay: Option<Caller>,
-    /// The account's other connections: each new one, until it tells and
+    /// The group's other connections: each new one, until it tells and
     /// takes the relay's place, and the sleep's unit's, until it ends; at
     /// most [`CALLERS`].
     callers: Vec<Caller>,
@@ -696,7 +745,7 @@ struct Relaying {
     refused: u64,
 }
 
-/// A connection of the relay's account, and the calls read on it and not
+/// A connection of the relay's group, and the calls read on it and not
 /// answered yet, in order: each answered once the round that heard it is
 /// done, or refused.
 struct Caller {
@@ -704,10 +753,10 @@ struct Caller {
     answers: VecDeque<Option<Failure>>,
 }
 
-/// How many connections of the relay's account wait at most beside the
+/// How many connections of the relay's group wait at most beside the
 /// relay's: a relay started again and the sleep's unit, with room to
 /// spare.
-const CALLERS: usize = 4;
+pub const CALLERS: usize = 4;
 
 /// What one connection's calls did.
 struct Read {
@@ -718,10 +767,10 @@ struct Read {
 }
 
 impl Relaying {
-    /// Every connection waiting accepted: the relay's account's, beside the
-    /// relay's until it tells, at most [`CALLERS`]; each other refused and
-    /// said at each doubling. Whether one was accepted, which makes a round
-    /// due.
+    /// Every connection waiting accepted: the relay's group's ([`judged`]),
+    /// beside the relay's until it tells, at most [`CALLERS`]; each other
+    /// refused and said at each doubling. Whether one was accepted, which
+    /// makes a round due.
     fn accept(&mut self, journal: &mut dyn Write) -> bool {
         let Some(listener) = &self.listener else {
             return false;
@@ -740,40 +789,39 @@ impl Relaying {
                     break;
                 }
             };
-            let uid = atomos_peer::User::of(&stream).map(atomos_peer::User::uid);
-            if uid.as_ref().is_ok_and(|uid| Some(*uid) == self.account) {
-                if self.callers.len() >= CALLERS {
-                    say(
-                        journal,
-                        Priority::Warning,
-                        format_args!(
-                            "a connection of the relay's account is let go: {CALLERS} wait \
-                             already to be told"
-                        ),
-                    );
-                    continue;
-                }
-                self.callers.push(Caller {
-                    connection: Connection::new(stream, LONGEST, Descriptors::Refused),
-                    answers: VecDeque::new(),
-                });
-                accepted = true;
-                continue;
-            }
-            self.refused = self.refused.saturating_add(1);
-            if self.refused.is_power_of_two() {
-                let who =
-                    uid.map_or_else(|refusal| said(&refusal), |uid| format!("the account {uid}"));
-                say(
+            let peer = atomos_peer::User::of(&stream)
+                .map_err(Stranger::Untold)
+                .and_then(|user| judged(user.uid(), user.gid(), self.group));
+            match peer {
+                Ok(()) if self.callers.len() >= CALLERS => say(
                     journal,
                     Priority::Warning,
                     format_args!(
-                        "a connection to the relay's socket is refused, {} so far: {who} is not \
-                         the relay's, {}",
-                        self.refused,
-                        crate::relay::ACCOUNT
+                        "a connection of the relay's group is let go: {CALLERS} wait already to \
+                         be told"
                     ),
-                );
+                ),
+                Ok(()) => {
+                    self.callers.push(Caller {
+                        connection: Connection::new(stream, LONGEST, Descriptors::Refused),
+                        answers: VecDeque::new(),
+                    });
+                    accepted = true;
+                }
+                Err(stranger) => {
+                    self.refused = self.refused.saturating_add(1);
+                    if self.refused.is_power_of_two() {
+                        say(
+                            journal,
+                            Priority::Warning,
+                            format_args!(
+                                "a connection to the relay's socket is refused, {} so far: {}",
+                                self.refused,
+                                said(&stranger)
+                            ),
+                        );
+                    }
+                }
             }
         }
         accepted
@@ -793,7 +841,7 @@ impl Relaying {
     }
 
     /// Every call that came on the relay's connection and on the others of
-    /// its account, told to `latch`: the relay's first, then each other's,
+    /// its group, told to `latch`: the relay's first, then each other's,
     /// the first of them to tell taking the relay's place.
     fn heard(&mut self, latch: &mut Latch, lines: &mut Vec<(Priority, String)>) {
         if let Some(mut relay) = self.relay.take() {
@@ -823,7 +871,7 @@ impl Relaying {
                 Err(why) => lines.push((
                     Priority::Warning,
                     format!(
-                        "a connection of the relay's account is let go: {}",
+                        "a connection of the relay's group is let go: {}",
                         said(&why)
                     ),
                 )),
@@ -959,7 +1007,7 @@ impl Relaying {
                         journal,
                         Priority::Warning,
                         format_args!(
-                            "a connection of the relay's account is let go: {}",
+                            "a connection of the relay's group is let go: {}",
                             said(&why)
                         ),
                     );
@@ -1045,12 +1093,7 @@ fn wait(
     let connections: Vec<&Connection> =
         relaying.map_or_default(|relaying| relaying.connections().collect());
     for connection in &connections {
-        let flags = if connection.queued() > 0 {
-            PollFlags::IN | PollFlags::OUT
-        } else {
-            PollFlags::IN
-        };
-        watched.push(PollFd::new(*connection, flags));
+        watched.push(PollFd::new(*connection, connection.interest()));
     }
     atomos_syscall::io::retry_on_intr(|| atomos_syscall::event::poll(&mut watched, None))
         .map_err(kernel::Error::Read)?;
@@ -1068,4 +1111,64 @@ fn wait(
     });
     let announced = announcements.drained()?;
     Ok(Some(announced || spoke))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::os::fd::OwnedFd;
+    use std::os::unix::net::{UnixListener, UnixStream};
+
+    use super::{Listener, Relaying};
+
+    /// Verifies: REQ-PERIPHERAL-132. Technique: fault injection -- a socket
+    /// that listens on nothing, where `accept(2)` fails otherwise than for
+    /// nothing waiting. Oracle: accept(2)'s `EINVAL`: the failure is said,
+    /// nothing is accepted, and the run goes on.
+    #[test]
+    fn a_connection_the_socket_cannot_accept_is_said_and_nothing_is_accepted() {
+        let (connected, _peer) = UnixStream::pair().expect("a pair");
+        connected.set_nonblocking(true).expect("not waited on");
+        let mut relaying = relaying(Some(Listener {
+            listener: UnixListener::from(OwnedFd::from(connected)),
+        }));
+        let mut journal = Vec::new();
+        assert!(!relaying.accept(&mut journal));
+        assert!(relaying.callers.is_empty());
+        assert_eq!(
+            String::from_utf8(journal).expect("text"),
+            format!(
+                "<4>atomos-hotplug: a connection to the relay's socket failed: {}\n",
+                std::io::Error::from_raw_os_error(
+                    atomos_syscall_process::Errno::INVAL.raw_os_error()
+                )
+            )
+        );
+    }
+
+    /// Verifies: REQ-PERIPHERAL-132, decision 0310 ("The unit").
+    /// Technique: boundary -- a run whose socket could not be bound. Oracle:
+    /// the service's description: no socket, so no connection is accepted,
+    /// none makes a round due, and nothing more is said.
+    #[test]
+    fn a_run_without_its_socket_accepts_nothing_and_says_nothing() {
+        let mut relaying = relaying(None);
+        let mut journal = Vec::new();
+        assert!(!relaying.accept(&mut journal));
+        assert!(relaying.callers.is_empty());
+        assert_eq!(String::from_utf8(journal).expect("text"), "");
+    }
+
+    /// The relaying of seat0's relay, of the group 940, on `listener`.
+    fn relaying(listener: Option<Listener>) -> Relaying {
+        Relaying {
+            seat: "seat0".to_owned(),
+            group: Some(940),
+            listener,
+            relay: None,
+            callers: Vec::new(),
+            state: None,
+            first: None,
+            refused: 0,
+        }
+    }
 }
