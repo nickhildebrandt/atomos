@@ -62,7 +62,9 @@ atomos-namespace = { workspace = true }
 # has them (decision 0263).
 atomos-node = { workspace = true }
 # An app's unit named by the one function that names it (decision 0239),
-# for `app-memory` to start each app as its desktop entry does.
+# for `app-memory` to start each app as its desktop entry does; and the app
+# slice (decision 0227): the apps that run while the `power` claim leaves
+# the machine alone, which an idle machine runs none of (rulebook R22.63).
 atomos-peer = { workspace = true }
 # The kit's apps, their programs and identifiers, from atomos's one table
 # of programs, for `app-memory`.
