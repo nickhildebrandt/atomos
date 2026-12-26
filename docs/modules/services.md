@@ -405,7 +405,7 @@ network finds answering (`firewall:answers/<network>`), the service's TCP
 ports among it.
 
 **Booted.** The threat protection's gateway serves a page narrowed to
-countries as a service (`a_router_refuses_what_its_threat_feed_lists_and_keeps_the_version_before`),
+countries as a service (`a_router_refuses_what_its_threat_feed_lists`),
 every claim of it held, broken and mended. On a machine with a pool, each
 service opens the devices its words grant and no other, refused by the
 kernel where a lock says so

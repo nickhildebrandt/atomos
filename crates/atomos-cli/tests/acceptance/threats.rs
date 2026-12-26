@@ -15,7 +15,14 @@
 //! list loaded into the firewall's set, a DROP fetch that fails keeping the
 //! set as it was, and the ruleset loading the floor's 177,000 prefixes in
 //! time -- asked beside every claim, each broken and mended, the world
-//! serving the feeds and the collection. And the
+//! serving the feeds and the collection. Two tests of one gateway, beside
+//! each other, as they share nothing but what every acceptance test
+//! shares: the feeds' own claims and every claim broken, its tests of steps
+//! left out ([`refused_and_let_through`]); and the operator's tests of
+//! steps, each in a world of its own and its last check broken there
+//! ([`steps_taken`]). Each builds its own gateway and boots every world from
+//! its own disk, the feeds fetched in it from the world the prober stands
+//! for: no world of one holds a version the other's steps read. And the
 //! same gateway on a pool, rebooted: its leases and the feeds' zones outlive
 //! the reboot (decision 0094).
 
@@ -29,6 +36,63 @@ use super::vaulted::{PASSPHRASE, admitted, atomos_typed};
 use super::vm::{assembled, changed_in_its_project};
 use crate::common::fixtures;
 use crate::common::guarding::COLLECTION_ENTRY;
+
+/// The claims of the feeds, the firewall's lists and the narrowed page the
+/// test of the feeds asks to hold ([`refused_and_let_through`]), every
+/// claim broken and mended beside them.
+const FEEDS: [&str; 21] = [
+    "dns:threats/feodo",
+    "dns:threats/feodo/version",
+    "dns:threats/collection",
+    "dns:threats/collection/version",
+    "firewall:blocked/collection",
+    "firewall:blocked/collection/dropped",
+    "tests:an-allowed-name-is-answered",
+    "tests:the-drop-list-is-in-the-firewall",
+    "tests:the-ruleset-loads-the-floor-in-time",
+    "firewall:blocked/feodo",
+    "firewall:blocked/feodo/dropped",
+    "firewall:blocked/drop",
+    "firewall:blocked/drop/dropped",
+    "hardening:confined/atomos-feeds.service",
+    "hardening:confined/atomos-feeds-load.service",
+    "hardening:confined/atomos-feeds-sets.service",
+    "dns:threats/allows/allowed.example",
+    "firewall:countries/page",
+    "firewall:countries/page/floor",
+    "firewall:countries/page/narrowed",
+    "services:narrowed/page/uplink/tcp/8443",
+];
+
+/// The operator's tests of steps (decision 0277 §3) the test of the steps
+/// asks to hold ([`steps_taken`]), each in a world of its own and broken by its
+/// last check there: every test of steps the gateway carries
+/// ([`tests_of_steps`]), which the test of the feeds leaves out.
+const STEPS: [&str; 8] = [
+    "tests:a-collected-name-is-refused",
+    "tests:a-failed-collection-fetch-keeps-the-version-before",
+    "tests:a-failed-fetch-keeps-the-firewall-s-set",
+    "tests:a-failed-fetch-keeps-the-version-before",
+    "tests:a-listed-answer-is-refused",
+    "tests:a-needed-address-is-taken-out-of-a-version",
+    "tests:a-vanished-collection-is-refused",
+    "tests:a-vanished-version-is-refused",
+];
+
+/// The operator's tests of steps of the gateway `gateway` -- of its project
+/// -- by their ids, in their order: each held to be [`STEPS`], so that no
+/// test of steps is asked by neither of the gateway's two tests.
+fn tests_of_steps(gateway: &Path) -> Vec<String> {
+    use atomos_config::expectations::{Check, derive};
+    let mut steps: Vec<String> = derive(&assembled(gateway))
+        .into_iter()
+        .filter(|claim| matches!(claim.check, Check::Steps(_)))
+        .map(|claim| claim.id)
+        .collect();
+    steps.sort();
+    assert_eq!(steps, STEPS, "the gateway's tests of steps");
+    steps
+}
 
 /// The gateway as it ships, a name let through and the tests of the threat
 /// protection added, built in `at` as the project of one machine as
@@ -69,74 +133,92 @@ fn guarding_gateway(at: &Path) -> (PathBuf, String) {
     (gateway, vault_secret(at, "passphrase_gateway"))
 }
 
-/// The guarding gateway built in `at` and tested beside the prober, whose
-/// world serves Feodo Tracker's and Spamhaus DROP's lists at their
+/// The guarding gateway's image built in `at` tested beside the prober,
+/// whose world serves Feodo Tracker's and Spamhaus DROP's lists at their
 /// addresses -- one entry, the address the world answers `listed.example`
-/// with -- the disturbances left out, every claim broken and mended: every
-/// claim holds, the feed's canary refused and its kept version said, a
-/// listed answer refused and logged, the name let through answered at that
-/// very address, the version before kept when the next fetch fails, a
-/// version refused where it would empty a large zone, an address the
-/// machine needs taken out of a version, the collection's own name refused
-/// under its word and its version before kept on a failed fetch and on one
-/// that would empty it, its canary refused and its firewall's set filled,
-/// and a page narrowed to fifteen
-/// countries by the database the image carries -- which every load of the
-/// ruleset fills the set from, in time -- refused to the prober, which
-/// stands at an address no country holds.
-pub(crate) fn refused_and_let_through(at: &Path) {
-    let (_, own) = guarding_gateway(at);
+/// with -- with its vault, opened by its own passphrase `own`, and its keys,
+/// the disturbances left out and `more` said: what the run said, and whether
+/// it passed.
+fn tested(at: &Path, own: &str, more: &[&str]) -> (String, bool) {
     let image = output(at, "img");
     let (vault, keys) = (
         at.join("keys").join("vault").display().to_string(),
         at.join("atomos.project.keys").display().to_string(),
     );
-    let (said, passed) = atomos_test_told(
-        &image,
-        at,
-        &[
-            "--yes",
-            "--vault",
-            &vault,
-            "--keys",
-            &keys,
-            "--leave-out",
-            "disturbing",
-        ],
-        &[&own],
-    );
+    let mut arguments = vec![
+        "--yes",
+        "--vault",
+        &vault,
+        "--keys",
+        &keys,
+        "--leave-out",
+        "disturbing",
+    ];
+    arguments.extend_from_slice(more);
+    atomos_test_told(&image, at, &arguments, &[own])
+}
+
+/// The guarding gateway built in `at` and tested beside the prober
+/// ([`tested`]), its operator's tests of steps left out -- [`steps_taken`]'s --
+/// every other claim broken and mended: every claim holds, the feed's
+/// canary refused and its kept version said, the name let through answered
+/// at the very address the feed lists, the collection's canary refused and
+/// its firewall's set filled, DROP's list in the firewall's set, and a page
+/// narrowed to fifteen countries by the database the image carries --
+/// which every load of the ruleset fills the set from, in time -- refused
+/// to the prober, which stands at an address no country holds.
+pub(crate) fn refused_and_let_through(at: &Path) {
+    let (gateway, own) = guarding_gateway(at);
+    let mut more = Vec::new();
+    for id in tests_of_steps(&gateway) {
+        more.extend(["--leave-out".to_owned(), id]);
+    }
+    let more: Vec<&str> = more.iter().map(String::as_str).collect();
+    let (said, passed) = tested(at, &own, &more);
     assert!(passed, "the gateway's claims did not all hold:\n{said}");
-    for claim in [
-        "dns:threats/feodo",
-        "dns:threats/feodo/version",
-        "tests:a-listed-answer-is-refused",
-        "tests:a-collected-name-is-refused",
-        "tests:a-failed-collection-fetch-keeps-the-version-before",
-        "tests:a-vanished-collection-is-refused",
-        "dns:threats/collection",
-        "dns:threats/collection/version",
-        "firewall:blocked/collection",
-        "firewall:blocked/collection/dropped",
-        "tests:a-vanished-version-is-refused",
-        "tests:a-needed-address-is-taken-out-of-a-version",
-        "tests:an-allowed-name-is-answered",
-        "tests:a-failed-fetch-keeps-the-version-before",
-        "tests:the-drop-list-is-in-the-firewall",
-        "tests:a-failed-fetch-keeps-the-firewall-s-set",
-        "tests:the-ruleset-loads-the-floor-in-time",
-        "firewall:blocked/feodo",
-        "firewall:blocked/feodo/dropped",
-        "firewall:blocked/drop",
-        "firewall:blocked/drop/dropped",
-        "hardening:confined/atomos-feeds.service",
-        "hardening:confined/atomos-feeds-load.service",
-        "hardening:confined/atomos-feeds-sets.service",
-        "dns:threats/allows/allowed.example",
-        "firewall:countries/page",
-        "firewall:countries/page/floor",
-        "firewall:countries/page/narrowed",
-        "services:narrowed/page/uplink/tcp/8443",
-    ] {
+    for claim in FEEDS {
+        assert!(
+            said.contains(&format!("\u{2713} {claim} ")),
+            "{claim}:\n{said}"
+        );
+    }
+}
+
+/// The guarding gateway built in `at` and tested beside the prober
+/// ([`tested`]), every claim asked in its first boot and none broken but
+/// its operator's tests of steps, each taken in a world of its own and
+/// broken by its last check there -- [`refused_and_let_through`] breaks
+/// every other: every claim holds, a listed answer refused and logged, the
+/// version before kept when the next fetch fails, a version refused where
+/// it would empty a large zone, an address the machine needs taken out of
+/// a version, the collection's own name refused under its word and its
+/// version before kept on a failed fetch and on one that would empty it,
+/// and the firewall's set kept as it was when DROP's fetch fails.
+pub(crate) fn steps_taken(at: &Path) {
+    let (gateway, own) = guarding_gateway(at);
+    let steps = tests_of_steps(&gateway);
+    // Every family of claims but the operator's tests left unbroken, and
+    // every operator's test but those of steps: the breaking run breaks
+    // nothing more than each test of steps' last check, in its own world.
+    let mut unbroken: Vec<String> = atomos_config::expectations::derive(&assembled(&gateway))
+        .into_iter()
+        .filter_map(|claim| {
+            let (family, rest) = claim.id.split_once(':')?;
+            if family != "tests" {
+                return Some(format!("{family}:"));
+            }
+            (!rest.contains('/') && !steps.contains(&claim.id)).then_some(claim.id)
+        })
+        .collect();
+    unbroken.sort();
+    unbroken.dedup();
+    let mut more = Vec::new();
+    for selector in &unbroken {
+        more.extend(["--unbroken", selector.as_str()]);
+    }
+    let (said, passed) = tested(at, &own, &more);
+    assert!(passed, "the gateway's claims did not all hold:\n{said}");
+    for claim in STEPS {
         assert!(
             said.contains(&format!("\u{2713} {claim} ")),
             "{claim}:\n{said}"

@@ -175,15 +175,14 @@ const ROWS: &[Row] = &[
             "systemd_analyze_scores_the_fetcher_and_the_loader_under_their_ceilings",
         ]),
         scenario: Tests(&[
-            "a_router_refuses_what_its_threat_feed_lists_and_keeps_the_version_before",
+            "a_router_refuses_what_its_threat_feed_lists",
+            "a_router_keeps_the_version_before_where_its_threat_feed_fails",
         ]),
         // The feed's host unreachable for a fetch, and the version before
-        // kept and refusing; a version that does not read, that would
-        // empty a large zone or that is too large, refused by the fetcher's
-        // own tests.
-        faults: Tests(&[
-            "a_router_refuses_what_its_threat_feed_lists_and_keeps_the_version_before",
-        ]),
+        // kept and refusing -- the operator's tests of steps; a version that
+        // does not read, that would empty a large zone or that is too
+        // large, refused by the fetcher's own tests.
+        faults: Tests(&["a_router_keeps_the_version_before_where_its_threat_feed_fails"]),
     },
     Row {
         id: "drivers",
@@ -650,12 +649,12 @@ const ROWS: &[Row] = &[
         // kernel, nothing written but its own places, and what it keeps
         // through an update the atomos way.
         scenario: Tests(&[
-            "a_router_refuses_what_its_threat_feed_lists_and_keeps_the_version_before",
+            "a_router_refuses_what_its_threat_feed_lists",
             "a_service_opens_the_devices_its_words_grant_and_writes_its_own_places_alone",
             "a_service_keeps_what_it_wrote_on_its_dataset_through_an_update",
         ]),
         faults: Tests(&[
-            "a_router_refuses_what_its_threat_feed_lists_and_keeps_the_version_before",
+            "a_router_refuses_what_its_threat_feed_lists",
             "a_service_opens_the_devices_its_words_grant_and_writes_its_own_places_alone",
         ]),
     },

@@ -238,7 +238,7 @@ use acceptance::rights::{
     RETIRED_PRINCIPAL, admitted_to_diagnose, refused_by_key, refused_through_a_relay,
 };
 use acceptance::slots::on_the_esp;
-use acceptance::threats::refused_and_let_through;
+use acceptance::threats::{refused_and_let_through, steps_taken};
 use acceptance::variants::{VARIANTS_AT_ONCE, booted, to_boot};
 use acceptance::vaulted::{PASSPHRASE, RADIO_CONFIGURATION, admitted, atomos_typed};
 use acceptance::vm::{alone_in_a_project, changed_in_its_project, root_logs_in};
@@ -1428,10 +1428,19 @@ fn a_signed_image_boots_under_secure_boot_and_one_changed_byte_does_not() {
 // --- a router's threat feeds ----------------------------------------------
 
 #[test]
-fn a_router_refuses_what_its_threat_feed_lists_and_keeps_the_version_before() {
+fn a_router_refuses_what_its_threat_feed_lists() {
     // Decisions 0089 and 0092: every claim holds and is broken, the
-    // feeds', the countries' and the operator's tests.
+    // feeds', the countries' and the operator's tests but those of steps,
+    // which the test beside it takes.
     refused_and_let_through(&workspace());
+}
+
+#[test]
+fn a_router_keeps_the_version_before_where_its_threat_feed_fails() {
+    // Decisions 0089 and 0277 §3: the operator's tests of steps, each in a
+    // world of its own, held and broken by their last checks there; beside
+    // the test of the feeds, as they share nothing.
+    steps_taken(&workspace());
 }
 
 // --- the flagship, bound ----------------------------------------------------

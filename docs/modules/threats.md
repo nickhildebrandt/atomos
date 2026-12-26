@@ -634,18 +634,21 @@ needs `/var/lib/atomos-feeds/* r` beside what it allows.
   (`crates/atomos-modules/tests/reputation.rs`).
 - **Scenario and fault**: the gateway tested beside the prober, every
   claim broken and mended, whose world serves Feodo Tracker's and DROP's
-  lists: the canary refused, a listed answer refused and logged, an allowed
-  name answered, the versions' TXT answered, a clock's address that a
-  version lists taken out of it -- said, out of the firewall's set, the
-  clock still answered -- a version that would empty a large zone refused,
-  a fetch that fails keeping the version before and the set as it was, and
-  a page narrowed to the fifteen countries of the largest networks by the
-  database the image carries refused to the prober, which stands at an
-  address no country holds, and answered once the set is the whole
-  internet's -- the ruleset loading the floor's 176,827 prefixes alone, as
-  at a start or a reload, three times within systemd's 90 s, each load's
-  time said on the console
-  (`a_router_refuses_what_its_threat_feed_lists_and_keeps_the_version_before`).
+  lists, in two tests run beside each other, each of its own gateway. The
+  feeds: the canary refused, an allowed name answered, the versions' TXT
+  answered, and a page narrowed to the fifteen countries of the largest
+  networks by the database the image carries refused to the prober, which
+  stands at an address no country holds, and answered once the set is the
+  whole internet's -- the ruleset loading the floor's 176,827 prefixes
+  alone, as at a start or a reload, three times within systemd's 90 s, each
+  load's time said on the console
+  (`a_router_refuses_what_its_threat_feed_lists`). The operator's tests of
+  steps, each in a world of its own: a listed answer refused and logged, a
+  clock's address that a version lists taken out of it -- said, out of the
+  firewall's set, the clock still answered -- a version that would empty a
+  large zone refused, and a fetch that fails keeping the version before and
+  the set as it was
+  (`a_router_keeps_the_version_before_where_its_threat_feed_fails`).
 - **Claims of the firewall**: `firewall:blocked/<feed>` (the feed's
   canary in its set), `firewall:blocked/<feed>/dropped` (the forward
   chain's rule, by its counter), `firewall:countries/<service>` (filled
