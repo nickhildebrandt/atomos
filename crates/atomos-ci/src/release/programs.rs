@@ -99,8 +99,8 @@ pub const GATHERER: &str = "atomos-manual-build";
 /// How a settings schema's file is named (GIO's `GSettings` schemas).
 pub const SCHEMA_SUFFIX: &str = ".gschema.xml";
 
-/// The file of neutral paths, under the checkout, which the engine's build
-/// of the programs in their own environment reads too.
+/// The file of neutral paths, under the checkout, which the release
+/// programs' recipe (roadmap M2.2) is to build at too.
 pub const PLACES: &str = "crates/atomos-engine/data/release-paths";
 
 /// The longest one cargo build of the set may take: the router's VM built
