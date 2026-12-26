@@ -853,7 +853,7 @@ impl Cards {
     fn dumped(&mut self) -> Result<(Vec<KernelLink>, Answer), std::io::Error> {
         let request = self.requests.framed(
             RouteNetlinkMessage::GetLink(LinkMessage::default()),
-            netlink_packet_core::NLM_F_DUMP,
+            atomos_netlink::NLM_F_DUMP,
         );
         net::sendto(&self.kernel, request.bytes(), &SocketAddrNetlink::new(0, 0))?;
         let mut answer = request.answer();

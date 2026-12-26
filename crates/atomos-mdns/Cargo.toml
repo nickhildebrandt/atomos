@@ -44,8 +44,6 @@ atomos-syscall = { workspace = true }
 # The error number a call fails with, and a process's ID and signals
 # (decision 0200).
 atomos-syscall-process = { workspace = true }
-# The dump's flag, netlink's own (decision 0121).
-netlink-packet-core = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

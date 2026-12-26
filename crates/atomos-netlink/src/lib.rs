@@ -77,6 +77,10 @@ use netlink_packet_core::{
 // (decision 0121): a caller frames and reads whatever implements its
 // traits, so it names the very traits this crate was built against.
 pub use netlink_packet_core::{NetlinkDeserializable, NetlinkSerializable};
+// The flag a request for every object of a kind is framed with, so that a
+// caller asks a dump of this crate and of no other reader of netlink's
+// (C-FORMATS-1).
+pub use netlink_packet_core::NLM_F_DUMP;
 // The route family's messages, which `route` reads into its objects and a
 // caller asks the kernel in, are `netlink-packet-route`'s (decision 0121).
 pub use netlink_packet_route::RouteNetlinkMessage;

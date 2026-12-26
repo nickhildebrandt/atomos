@@ -1282,7 +1282,6 @@ dependencies = [
  "atomos-netlink",
  "atomos-syscall",
  "atomos-syscall-process",
- "netlink-packet-core",
  "thiserror",
 ]
 
