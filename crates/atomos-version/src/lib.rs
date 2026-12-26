@@ -22,6 +22,10 @@
 //! the moment it ran, so that a build of the same commit says the same on
 //! any machine.
 //!
+//! Beside the line, and said by no program, is what a build from a record
+//! holds the atomos that builds to beside its commit (Q-328, roadmap M2.7):
+//! [`TOOLCHAIN`], the compiler, where the tooling stated it.
+//!
 //! What a release expects of the line is one pattern,
 //! `ci/release-identity.ere`, which the pipeline holds the built program to.
 //! It depends on nothing of this project, so that every program may say it.
@@ -55,6 +59,26 @@ pub const COMMIT: Option<&str> = {
 pub const DAY: Option<&str> = {
     let day = env!("ATOMOS_VERSION_DAY");
     if day.is_empty() { None } else { Some(day) }
+};
+
+/// The compiler a build is made with, as `rustc -vV` says it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Toolchain {
+    /// The stable Rust release, `1.101.0`.
+    pub release: &'static str,
+    /// The compiler's own commit, forty hexadecimal digits.
+    pub commit: &'static str,
+}
+
+/// The compiler this build is made with, where it is stated.
+pub const TOOLCHAIN: Option<Toolchain> = {
+    let release = env!("ATOMOS_VERSION_TOOLCHAIN_RELEASE");
+    let commit = env!("ATOMOS_VERSION_TOOLCHAIN_COMMIT");
+    if release.is_empty() {
+        None
+    } else {
+        Some(Toolchain { release, commit })
+    }
 };
 
 /// Whether a program was asked for its version: `--version`, its one

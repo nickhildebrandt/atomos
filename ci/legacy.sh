@@ -2591,7 +2591,9 @@ check_version_identity() {
     [ "$wrong" -eq 0 ] && note "${#programs[@]} programs name $ATOMOS_COMMIT of $ATOMOS_COMMIT_DATE, as Git does, and the release pattern takes only a clean build's"
     # What the build script tells Cargo it depends on, from the output Cargo
     # keeps of its run -- beside its out directory, as cargo 1.100 lays a
-    # unit out, run/stdout: the statement's two variables, and no file.
+    # unit out, run/stdout: the statement's three variables -- the revision's
+    # two and the compiler's (Q-328), which changes only with the compiler --
+    # and no file.
     local output watched
     output="$(python3 -I -c '
 import json, os, sys
@@ -2606,12 +2608,12 @@ for line in sys.stdin:
         return
     fi
     watched="$(grep -E '^cargo::?rerun-if' "$output" | sort | paste -sd' ')"
-    if [ "$watched" != "cargo:rerun-if-env-changed=ATOMOS_COMMIT cargo:rerun-if-env-changed=ATOMOS_COMMIT_DATE" ]; then
-        fail "the build script of atomos-version depends on more than the revision stated (decision 0068)"
+    if [ "$watched" != "cargo:rerun-if-env-changed=ATOMOS_COMMIT cargo:rerun-if-env-changed=ATOMOS_COMMIT_DATE cargo:rerun-if-env-changed=ATOMOS_TOOLCHAIN" ]; then
+        fail "the build script of atomos-version depends on more than the revision and the compiler stated (decision 0068)"
         note "  $watched"
-        action "it reads ATOMOS_COMMIT and ATOMOS_COMMIT_DATE, and watches no file: an edit to one would build every program anew"
+        action "it reads ATOMOS_COMMIT, ATOMOS_COMMIT_DATE and ATOMOS_TOOLCHAIN, and watches no file: an edit to one would build every program anew"
     else
-        note "the build script of atomos-version depends on ATOMOS_COMMIT and ATOMOS_COMMIT_DATE alone"
+        note "the build script of atomos-version depends on ATOMOS_COMMIT, ATOMOS_COMMIT_DATE and ATOMOS_TOOLCHAIN alone"
     fi
 }
 

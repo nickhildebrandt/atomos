@@ -10770,6 +10770,33 @@ other**: the same list, the same packages. Everything atomos itself produces —
 files, the squashfs, the UKI — stays byte-identical from identical inputs,
 with the one exception named next.
 
+**A build's record names the atomos that built it by its source state and
+its compiler, and a build from the record takes what it names as it names
+it** (Q-328, roadmap M2.7). The source state is named by what the build
+already states: the commit (decision 0068), `-dirty` after it for a tree
+that was not that commit. A dirty tree's own Git tree would tell two dirty
+trees of one commit apart, and is not stated: every edit would change it
+and build every program anew, which decision 0068 rules out, so a record of
+a dirty build is taken by the same dirty atomos with a warning. The
+compiler is the Rust release and the compiler's own commit, as `rustc -vV`
+says them, which `ci/release-flags.sh` states as `ATOMOS_TOOLCHAIN` for the
+release's build; stated, never read (decision 0068's rule;
+`atomos-revision` holds its form), and carried in the record as
+`toolchain`. The project's own source -- the configuration and every file
+it names -- is held by every step's key and by no second mechanism. The
+record names every variable the build filled, of every file of the
+project, with the file that declares it: a literal's and a command's by
+its value, a file's by the file's SHA-256 alone -- a file is the project's
+source, a key as like as not, and travels with no image -- and a literal's
+or a command's value with a private key's form is refused by every build,
+naming the vault; no line says a variable's value. A build from a record
+takes a command's value from the record, exactly, running no command, and
+reads a file again, held to its SHA-256: a lookup is an input, and the
+record is the list of the inputs. A machine's configuration, the check of
+what the project's machines need of each other and the record are of one
+resolution of every file of the project, so that the record holds the
+answers the image was built with.
+
 **Cryptographic material is the exception, and it is there for a reason of
 its own.** A key two builds agree on is a key that was derived from
 something both builds had, and anything both builds had is in the repository or
@@ -10779,14 +10806,23 @@ randomness, and two builds from the same YAML differ in exactly those bytes and
 no others. Reproducibility is not a reason to reuse a key. It is the reason not
 to.
 
-**Enforcement:** the `effect` stage builds the flagship example twice as it
-ships, each time in a store of its own so that every step runs, both from
+**Enforcement:** the `effect` stage builds the flagship example twice,
+each time in a store of its own so that every step runs, both from
 the one machine's keys directory -- a key is an input, and what it signs (the
 UKI, the loader, the OpenZFS modules) is part of the image, as is the vault of
 the machine's own that the directory keeps and the image carries, made once
-and sealed again only where what it holds changed -- and fails when the two
-images differ in one byte or their records in anything but when they were
-built: `built`, and `version`, the minute the system was packed (Q-325).
+and sealed again only where what it holds changed -- the second **from the
+first's record** (`--from-record`, Q-328: a second build uses that list
+alone), and fails when the two images differ in one byte or their records in
+anything but when they were built: `built`, and `version`, the minute the
+system was packed (Q-325), and where the second took its release files from.
+The first is built on a state of Debian's archive snapshot.debian.org holds
+already, which its lock list names, so that the second never waits on an
+import. The first's record with one package's SHA-256 changed is refused,
+naming the package, before any step runs. The engine's and the command's
+tests hold the variables: a command not run and a file held to its digest
+in a build from a record, of every file of the project, and a key's form
+refused (REQ-BUILD-708, REQ-BUILD-717).
 
 ### The builder's umask reaches nothing
 
@@ -11441,7 +11477,9 @@ build would say which one the machine got.
 - **The file as read, with the values substituted, is what is checked,
   planned, cached and built.** The check step, the plan, the cache key and
   the manifest all see the same configuration, and `atomos validate` shows
-  the operator each variable's value and where it came from.
+  the operator each variable and where its value came from -- never the
+  value, which no line says (REQ-BUILD-717; decision 0282, T5 as amended
+  2026-12-26).
 
 **Enforcement:** the `contract` stage fails on a module that resolves anything
 — no process, no file read outside the declared inputs — and the resolution
