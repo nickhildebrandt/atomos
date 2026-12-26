@@ -3,11 +3,16 @@
 //! The application's subclass.
 
 use std::cell::{OnceCell, RefCell};
+use std::rc::Rc;
 
+use adw::prelude::*;
 use adw::subclass::prelude::*;
+use atomos_journal::Priority;
 
+use crate::journal;
 use crate::operations::Operations;
 use crate::program::Program;
+use crate::watchdog::{self, Watchdog};
 
 /// The application's subclass: what it was made of, set once as it is
 /// made.
@@ -23,6 +28,8 @@ pub struct Application {
     /// Its settings, opened as it was launched, or given by a caller that
     /// opened them itself.
     pub(super) settings: RefCell<Option<gio::Settings>>,
+    /// The watchdog of its main loop, started as it starts up.
+    pub(super) watchdog: OnceCell<Rc<Watchdog>>,
 }
 
 #[glib::object_subclass]
@@ -35,6 +42,38 @@ impl ObjectSubclass for Application {
 impl ObjectImpl for Application {}
 
 impl ApplicationImpl for Application {
+    fn startup(&self) {
+        self.parent_startup();
+        // The thread that starts the application up is the one its main
+        // loop runs on.
+        let started = atomos_syscall::thread::gettid()
+            .map_err(std::io::Error::from)
+            .and_then(|main| {
+                let identifier = self.obj().application_id().unwrap_or_default();
+                Watchdog::start(&identifier, main, atomos_journal::Process)
+            });
+        journal::failed_if(
+            started.map(|started| {
+                let started = Rc::new(started);
+                let _before = watchdog::watch_main_loop(Some(Rc::clone(&started)));
+                let _ = self.watchdog.set(started);
+            }),
+            Priority::Warning,
+            "the main loop's watchdog could not be started",
+        );
+    }
+
+    fn shutdown(&self) {
+        // Its loop answers no more from here on: the watchdog stops first,
+        // so that the work of quitting -- its last windows closed, its
+        // state saved -- is no wait it says.
+        self.watchdog
+            .get()
+            .iter()
+            .for_each(|watching| watching.stop());
+        self.parent_shutdown();
+    }
+
     fn dbus_register(
         &self,
         connection: &gio::DBusConnection,
@@ -47,6 +86,15 @@ impl ApplicationImpl for Application {
     }
 }
 
-impl GtkApplicationImpl for Application {}
+impl GtkApplicationImpl for Application {
+    fn window_added(&self, window: &gtk::Window) {
+        self.parent_window_added(window);
+        // Each window of an app whose watchdog started.
+        self.watchdog
+            .get()
+            .iter()
+            .for_each(|watching| watchdog::watch_window(window, watching));
+    }
+}
 
 impl AdwApplicationImpl for Application {}
