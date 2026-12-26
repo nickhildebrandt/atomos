@@ -5290,16 +5290,18 @@ machine_host_ready() {
     # (roadmap M0.47): no machine starts on any other (decision 0063).
     # Each is read wherever atomos-qemu keeps it: the crate's modules move
     # (B1 moved QEMU into machine.rs), and the check follows the constant,
-    # not a file. Exactly one definition each, or the stage says which.
+    # not a file -- public or the module's own, as QEMU is since the machine
+    # alone names the program it starts (roadmap M0.265). Exactly one
+    # definition each, or the stage says which.
     local qemu_sources=() hypervisor=() constant values value entry
     while IFS= read -r entry; do
         qemu_sources+=("$entry")
     done < <(tracked_files 'crates/atomos-qemu/src/*.rs' | sort)
     for constant in "QEMU:QEMU" "SECURE_FIRMWARE:OVMF built for Secure Boot" "VARIABLES:OVMF's empty variables, to enrol a db key in"; do
-        values="$(sed -n "s/^pub const ${constant%%:*}: &str = \"\(.*\)\";$/\1/p" "${qemu_sources[@]}" 2>/dev/null)"
+        values="$(sed -n "s/^\(pub \)\{0,1\}const ${constant%%:*}: &str = \"\(.*\)\";$/\2/p" "${qemu_sources[@]}" 2>/dev/null)"
         if [ -z "$values" ] || [ "$(printf '%s\n' "$values" | wc -l)" -ne 1 ]; then
             fail "$who: atomos-qemu's src/ names the path ${constant%%:*} $(printf '%s\n' "$values" | grep -c .) times, where the effect stage needs it once"
-            action "keep each of QEMU, SECURE_FIRMWARE and VARIABLES one \`pub const NAME: &str = \"/path\";\` line in crates/atomos-qemu/src/, or change this check with it"
+            action "keep each of QEMU, SECURE_FIRMWARE and VARIABLES one \`const NAME: &str = \"/path\";\` line, \`pub\` or not, in crates/atomos-qemu/src/, or change this check with it"
             return 1
         fi
         value="$values"
