@@ -204,6 +204,7 @@ What of its upstream's `src/` the crate did not take, a unit each, and why
 - own -> `src/clients/mod.rs`
 - own -> `src/clients/room.rs` -- room on a client's connection: whether what is sent it now is taken without waiting
 - own -> `src/clients/spent.rs`
+- own -> `src/data_control.rs` -- the clipboard history's view of the seat's two selections, its role alone
 - own -> `src/descriptors.rs` -- the descriptors a client has the compositor keep, counted against one bound
 - own -> `src/fractional_scale.rs`
 - own -> `src/harness/lock.rs`
