@@ -5,8 +5,9 @@
 //! started on it, the [`variables`] its firmware starts with, the [`tpm`]
 //! every machine has, the [`monitor`] it is asked over, QMP, its
 //! [`serial`] line followed as QEMU writes it, the [`directory`] it is
-//! started in, which its sockets are named in, and the [`verdict`] its
-//! kernel says of Secure Boot, held to what its variables say.
+//! started in, which its sockets are named in, the [`verdict`] its
+//! kernel says of Secure Boot, held to what its variables say, and, on the
+//! virtual clock, the world's clock kept to its own ([`timekeeping`]).
 //!
 //! ## Why it is a crate of its own
 //!
@@ -36,6 +37,7 @@ pub mod directory;
 pub mod machine;
 pub mod monitor;
 pub mod serial;
+pub mod timekeeping;
 pub mod tpm;
 pub mod variables;
 pub mod verdict;
