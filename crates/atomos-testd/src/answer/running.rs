@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! Running a program a claim asks: how long it is given, what it printed
-//! and what it complained of beside it, and a program kept running to be
-//! talked to; and `date`, asked of a zone.
+//! Running a program a claim asks: what it printed and what it complained
+//! of beside it, within how long it is given ([`super::patience`]), and a
+//! program kept running to be talked to; and `date`, asked of a zone.
 
 use std::process::Command;
 
 use atomos_error::said;
+
+use super::patience::patience_of;
 
 /// How long a command a claim runs may take.
 ///
@@ -24,22 +26,6 @@ pub(crate) const PATIENCE: std::time::Duration = std::time::Duration::from_secs(
 /// profile that was not there. What it complained of is what a failure says.
 pub(super) fn output_of(argv: &[&str]) -> Result<Ran, String> {
     output_within(argv, patience_of(argv))
-}
-
-/// How long `argv` is given: [`PATIENCE`] -- or, where it runs what it runs
-/// under a `timeout` of its own, as an operator's test does for as long as
-/// the test says (Q-186, up to ten minutes), that and ten seconds more, for
-/// `timeout` to end it and say so.
-pub(crate) fn patience_of(argv: &[&str]) -> std::time::Duration {
-    argv.windows(2)
-        .find_map(|pair| {
-            (pair[0] == "timeout")
-                .then(|| pair[1].parse::<u64>().ok())
-                .flatten()
-        })
-        .map_or(PATIENCE, |seconds| {
-            PATIENCE.max(std::time::Duration::from_secs(seconds + 10))
-        })
 }
 
 /// A program that runs until it is dropped: what the prober keeps going while

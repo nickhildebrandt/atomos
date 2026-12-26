@@ -50,12 +50,22 @@ pub(super) const REFAULT_BUDGET: u64 = 256;
 /// - `cleanup` kills every attacker at once -- by its group, which a fork
 ///   bomb cannot outrun as it outruns a signal sent to each of its
 ///   processes -- stops what a claim started, thaws the workload and takes
-///   away what an attack wrote in memory; `fail` says why and cleans up,
-///   and so does every end of the claim -- it held, it failed, or its time
-///   ran out (`TERM` from its `timeout`) -- so that no claim leaves what it
-///   started to the claims after it, and no red one hides its cause behind
-///   theirs (the wlan's QEMU run of 2026-12-25: the stand-in a holding
-///   claim left running failed three claims of hardening after it);
+///   away what an attack wrote in memory; `fail` says why and ends the
+///   claim, and every end of it -- it held, it failed, or its time ran out
+///   (`TERM` from its `timeout`) -- cleans up, once, on its exit (`fail` in
+///   a subshell, which runs no trap of the claim's, cleans up itself), so
+///   that no claim leaves what it started to the claims after it, and no
+///   red one hides its cause behind theirs (the wlan's QEMU run of
+///   2026-12-25: the stand-in a holding claim left running failed three
+///   claims of hardening after it). Each of its asks of systemd is given
+///   five seconds, and a `TERM` that comes while it runs does not cut it
+///   short, so that a stop systemd is slow to finish neither keeps the
+///   claim past its time ([`KILLED_AFTER`]) nor leaves the attack running;
+///   a `timeout` inside a claim runs in the claim's own process group
+///   (`--foreground`), where the `TERM` of the claim's `timeout` reaches it
+///   at once (pairwise v1 of 2026-12-25 on build11: `exhaustion:fork_bomb`'s
+///   cleanup began twenty-three seconds after its `TERM`, and the test
+///   daemon gave the claim up while it ran);
 /// - `held` lists the base's running services by their invocation, and
 ///   `kept` names those of a list `held` gave that are not the same run,
 ///   ended well -- but for one made to end by itself, `ended_itself`: one
@@ -106,13 +116,14 @@ pub(super) const PRELUDE: &str = "set -u; \
     cleanup() { for group in /sys/fs/cgroup/*/atomos-attack-*.service \
     /sys/fs/cgroup/*/*/atomos-attack-*.service; do [ ! -e \"$group/cgroup.kill\" ] || echo 1 > \
     \"$group/cgroup.kill\"; done; \
-    systemctl stop 'atomos-attack-*' atomos-layers-sentinel atomos-layers-upper \
-    atomos-layers-spawn >/dev/null 2>&1; systemctl reset-failed 'atomos-attack-*' \
-    atomos-layers-sentinel atomos-layers-upper atomos-layers-spawn >/dev/null 2>&1; \
-    systemctl thaw workload.slice >/dev/null 2>&1; rm -f /tmp/atomos-attack-* \
+    timeout --foreground 5 systemctl stop 'atomos-attack-*' atomos-layers-sentinel \
+    atomos-layers-upper atomos-layers-spawn >/dev/null 2>&1; timeout --foreground 5 systemctl \
+    reset-failed 'atomos-attack-*' atomos-layers-sentinel atomos-layers-upper \
+    atomos-layers-spawn >/dev/null 2>&1; timeout --foreground 5 systemctl thaw workload.slice \
+    >/dev/null 2>&1; rm -f /tmp/atomos-attack-* \
     /dev/shm/atomos-attack-*; return 0; }; \
-    fail() { echo \"$*\"; noted \"failed: $*\"; cleanup; exit 1; }; \
-    trap cleanup EXIT; trap 'exit 124' TERM; \
+    fail() { echo \"$*\"; noted \"failed: $*\"; [ \"$BASHPID\" = \"$$\" ] || cleanup; exit 1; }; \
+    trap 'trap : TERM; cleanup' EXIT; trap 'exit 124' TERM; \
     running() { find \"$base\" -name '*.service' -type d -printf '%f\\n' | sort -u; }; \
     held() { for unit in $(running); do printf '%s %s\\n' \"$unit\" \"$(systemctl show -P \
     InvocationID \"$unit\")\"; done; }; \
@@ -133,7 +144,7 @@ pub(super) const PRELUDE: &str = "set -u; \
     refaulted() { awk '$1 == \"workingset_refault_file\" || $1 == \"workingset_refault_anon\" { \
     sum += $2 } END { print sum + 0 }' \"$base/memory.stat\"; }; \
     counted() { awk -v key=\"$2\" '$1 == key { print $2 }' \"$1\"; }; \
-    spawns() { timeout 20 systemd-run --quiet --wait --collect --slice=base-agent.slice \
+    spawns() { timeout --foreground 20 systemd-run --quiet --wait --collect --slice=base-agent.slice \
     --unit=atomos-layers-spawn /bin/true; }; \
     sentinel() { systemd-run --quiet --collect --slice=base-agent.slice \
     --unit=atomos-layers-sentinel sleep infinity; }; \
@@ -181,11 +192,22 @@ pub(super) const MEASURED: &str = "cleanup; sentinel || fail \"the base's sentin
                                    [ -n \"$stall\" ] || fail \"the base's stall for memory \
                                    could not be read: no pressure stall information\"; ";
 
+/// How long after the `TERM` of its `timeout` a claim's script, and every
+/// process of its group, is killed: what its cleanup -- run once, on its
+/// exit -- may take, its three asks of systemd five seconds each, and five
+/// seconds besides for the rest. `timeout(1)` sends both to the whole group it made, so a process
+/// that outlived the `TERM` -- one that ignores it, or one the machine
+/// could not run in time -- is ended all the same, and the claim answers
+/// within the time the test daemon gives it (`patience_of`, which counts
+/// this as well).
+pub(super) const KILLED_AFTER: u32 = 20;
+
 /// The argument vector a claim's script runs as, under a timeout of
-/// `seconds` of its own.
+/// `seconds` of its own, killed [`KILLED_AFTER`] seconds after that.
 pub(super) fn bash(seconds: u32, script: &str) -> Vec<String> {
     vec![
         "timeout".to_owned(),
+        format!("--kill-after={KILLED_AFTER}"),
         seconds.to_string(),
         "bash".to_owned(),
         "-c".to_owned(),

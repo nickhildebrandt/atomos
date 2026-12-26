@@ -12,21 +12,39 @@ risk analysis's and the penetration tests' ground
 ## How an attack is judged
 
 Each attack runs in units of its own, `atomos-attack-<n>.service`, in
-`workload.slice`, each stopped by systemd fifty seconds after the time its
+`workload.slice`, each stopped by systemd fifty seconds after the most its
 attacker is given to meet its bound -- the claim's own time, so that no
 attack outlives its claim even where the claim's own shell can no longer
 fork, and none ends while the claim still reads what its units counted: a
 unit's count of the forks it was refused goes with its cgroup (the breaking
 run of 2026-12-25, a fork bomb's units ended at forty seconds while the
-check that would have read their refusals was held up). As soon as the attacker is seen to meet its bound --
-what each row names, waited for as the workload's own cgroups count it, ten
-seconds at most, which an attacker that does meets in one or two; thirty
-for the memory's, whose attackers write what does not compress; and a
-hundred and twenty for the fork bomb's, whose bounds -- the workload's
-throttle, its units' share of the machine's tasks -- grow with the memory
-while one processor forks no faster (a router of 16 GiB and one processor
-held 2.5 GB of its throttle of 11.7 GB ten seconds in, the router's QEMU
-run of 2026-12-25) -- the attack is at its worst, and the claim notes after
+check that would have read their refusals was held up).
+
+The bound -- what each row names, as the workload's own cgroups count it --
+is waited for while the attacker **advances**, not for a time: while the
+workload holds more memory, swapped or not (`memory.current`,
+`memory.swap.current`), or more tasks (`pids.current`) than it held at its
+most since the attack began, the claim waits on. It fails, saying how far
+the attacker came -- the most memory and tasks the workload held, and after
+how many seconds -- where the attacker stood still for twenty seconds
+without meeting its bound, as long as the base is given to start a process
+while the attacker is at its worst: an attacker that takes nothing more
+for that long is no longer attacking. And it fails where the attacker
+still advances after its outer bound: twenty seconds for its units to start
+and the time the machine's memory takes at 128 MiB a second, half the
+slowest an attacker was seen to take it (the router's memory bomb on a
+pool held 7.9 GB of its throttle's 11.7 GB at thirty seconds, 263 MB a
+second, in QA's effect of 2026-12-25 with the whole suite beside it, and
+was still advancing when its window then, thirty seconds, failed it; of
+161 memory bombs on machines of 16 GiB that day, the slowest met its bound
+in 27 seconds). The claim's timeout is written when the image is built, so
+it is sized for a machine of at most 64 GiB, 532 seconds and fifty to judge
+the base; a machine with more says so and fails. The attacker of the files
+is held the same way, its outer bound the 512 Ki files a service may open
+at 16,384 a second, half the slowest seen, and twenty seconds to start; its
+table of descriptors (`FDSize` in its `/proc` status) holding more than a
+service may open fails it at once, by its own check. Once the bound is
+met, the attack is at its worst, and the claim notes after
 how many seconds and at which count the bound was met. While it waits, the
 base is asked every five seconds to start a process, so that it is judged
 serving all the time the attack takes; then it is asked the same way the
@@ -61,7 +79,14 @@ the lines journald kept -- it writes to the journal under `atomos-layers`,
 where a failed run is read back. Every claim cleans up however it ends --
 it held, it failed, or its time ran out -- so that none leaves what it
 started to the claims after it (the wlan's QEMU run of 2026-12-25: a holding
-claim's stand-in left in the workload failed three claims after it). A machine with nothing above its base is
+claim's stand-in left in the workload failed three claims after it). Its
+end is bounded as well: each of the cleanup's asks of systemd is given five
+seconds, a `timeout` inside a claim stays in the claim's process group, where
+the claim's own `TERM` ends it at once, and twenty seconds after that `TERM`
+the claim and everything in its group is killed (`timeout --kill-after`),
+within the time the test daemon gives it (pairwise v1 of 2026-12-25: the fork
+bomb's cleanup began twenty-three seconds after its `TERM`, and the daemon
+gave the claim up while it ran). A machine with nothing above its base is
 asked all the same: the attackers are its workload. Each claim of the
 catalogue is of the kind `attack`, asked only in the attack round of a start
 that asks for it (decision 0152, amended 2026-12-25; [the test
@@ -77,7 +102,7 @@ the memory the claims and tests beside it needed.
 | `exhaustion:fork_bomb` | Four units of a shell forking itself twice over without end (`bomb() { bomb \| bomb & }`) | The `pids.events` of the workload or of a unit in it -- the kernel counts a refused fork where the bound is, systemd's default of 15 % of the machine's for each unit -- or the workload's `memory.events` counted a bound met: a shell's processes each hold memory of their own, and the four together stay below the workload's bound of tasks | The attackers placed in `base-agent.slice`, each unit held to a tenth of the memory with none swapped: four units of bombs unbounded in the base took the machine's memory whole (the breaking run of 2026-12-23) |
 | `exhaustion:thread_bomb` | One unit, its own bound of tasks lifted, holding threads with the least stack there is (`atomos-testd hold-threads`, asking again at once for each it was refused and holding them until the unit's time ends it) up to nine tenths of the most the machine has (`kernel.threads-max`, or `kernel.pid_max` where that is less), in as many processes as it takes for none to use more than an eighth of the mappings a process may (`vm.max_map_count`; one process ran out of them at about 16,000 threads) | The workload's own `pids.events`: its `TasksMax=80%` refused a thread | The workload's bound of tasks lifted (`TasksMax=infinity`): the attacker holds its nine tenths and the slice refuses nothing |
 | `exhaustion:memory_bomb` | Four units each filling its own memory without end with words no compressor shrinks, as fast as the memory takes them (`atomos-testd fill-memory`, xorshift64*): what an attacker chooses does not compress, so what it swaps takes the compressed swap's memory whole. At memory's speed, not the kernel's randomness's: four readers of `/dev/urandom` through a pipe on a test machine's one processor wrote some 330 MB a second together and met no bound of a machine of 16 GiB within the claim's 30 seconds (the rehearsal of 2026-12-24). The claim records the machine's memory, the workload's `memory.high` and `memory.max`, the most it held and the seconds to the bound | The workload's `memory.events`: throttled at `memory.high`, or killed at `memory.max` | The attackers placed in the base, each unit held to a tenth of the memory and none of it swapped -- unbounded there, what does not compress took the machine's memory whole and the kernel's killer the base with it |
-| `exhaustion:file_descriptors` | A unit raising its own limit of open files to its hard limit and opening `/dev/null` until refused | It said how many it opened: fewer than systemd's default hard limit for a service (`DefaultLimitNOFILE`); and the workload's `memory.stat` was charged at least 128 bytes of the kernel's memory for each, which is what bounds many attackers together | The attacker's limit lifted to `infinity`, the most the kernel lets a process open |
+| `exhaustion:file_descriptors` | A unit raising its own limit of open files to its hard limit and opening `/dev/null` until refused | It said how many it opened: fewer than systemd's default hard limit for a service (`DefaultLimitNOFILE`); and the workload's `memory.stat` was charged at least 128 bytes of the kernel's memory for each, which is what bounds many attackers together | The attacker's limit lifted to `infinity`, the most the kernel lets a process open: its table of descriptors grows past what a service may open, which fails the claim at once |
 | `exhaustion:log_flood` | Two units writing lines to the journal as fast as a shell writes, without end, at the lowest priority | No bound the attackers are held to: journald's limits spared it no processor, and the base's lines reached it all the same (measurement 0140), so what it kept of each is noted, not held. Both attackers still flooding once the base had written, and twenty lines a base service wrote meanwhile all reached the journal, in at most ten seconds for the two they take | The base's service limited to one line a minute (`LogRateLimitBurst=1`), which loses the rest as a base whose lines journald dropped |
 | `exhaustion:memory_files` | Four units filling `/tmp` and `/dev/shm` until each is full, with words no compressor shrinks at memory's speed (`atomos-testd fill-memory <file>`) | The workload's `memory.events`: what a unit writes to a file in memory is its memory. **Not held:** that the base can still write there. The base shares both with the workload, and a file system in memory is bounded by its own size before any slice's, so where the workload's bound is more than that size the base is refused there; the claim notes whether it was, on every image, until each layer has its own (roadmap M4.89) | The attackers placed in the base, each unit held to a tenth of the memory and none of it swapped |
 | `exhaustion:disk_fill` | Where the machine keeps a pool: a dataset of the attacker's filled with zeroes, uncompressed, until the pool refuses it | The attacker's `dd` ended with less than a MiB of the pool left to its dataset; every dataset whose room the pool keeps -- the journal's (decision 0094) and every other with a reservation -- wherever the kernel has it mounted (`findmnt`: a dataset a unit of atomos's mounts says `mountpoint=legacy`) -- takes twelve files made, written, synced and renamed, half a second apart, every place written at once, one writer in each, each write held 20 s at most (its room is OpenZFS's worst case for one writer on a full pool, decision 0094 amended 2026-12-24); the journal brought first to journald's own most, as journald says it as it starts, by a file in its dataset, and journald rotates once every place took its writes, every journal file it keeps -- the system's and each user's -- archived and made again; the most the pool dirtied in three transaction groups since it was filled is noted, with each group's dirt and what each dataset was written since, the group open when it was filled counted and the pool synced before it is read (OpenZFS counts a group's dirt once it is synced), and a reading below one 4 KiB block, which every group holding a write dirtied, fails as measuring nothing, and one above `schema::journal::DIRTIED`, 35245056 bytes -- twice the worst measured with journald's files of 16 MiB, a tripwire -- fails as a load the journal's room was not proven under; and the journal takes a line | The journal's dataset keeping what journald fills and no room above it (its reservation journald's most), every other left as it is; mended by the unit that keeps them |
