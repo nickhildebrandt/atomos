@@ -516,8 +516,19 @@ fn what_the_machine_draws_with_is_found_before_each_start_of_the_session_by_an_a
     assert!(!bare.exists(&format!("/etc/systemd/system/{DRAWING}.service")));
 }
 
+/// Verifies: R22.63. Technique: partition. Oracle: specification.
+///
+/// No app starts at login (M22.430): the session's target binds the
+/// graphical session and wants no unit, so that the person's service
+/// manager starts the session's infrastructure alone as the compositor
+/// serves; each app of the kit is a unit the session bus starts by its
+/// name when it is used, run as a `GApplication` service (decision 0239),
+/// and never started again once it ended -- the image's units and links
+/// read back against systemd.unit(5)'s `Wants=` and `.wants/` links,
+/// systemd.service(5)'s `Restart=` and GIO's `--gapplication-service`.
 #[test]
-fn every_app_of_the_kit_starts_in_the_person_s_service_manager_once_the_compositor_serves() {
+fn the_person_s_session_starts_no_app_and_each_app_is_started_by_the_bus_when_used() {
+    use atomos_config::expectations::PERSON_UNITS;
     use atomos_config::schema::desktop::SCHEMAS;
 
     let image = build(&desktop(""), &Recording::default());
@@ -536,37 +547,56 @@ fn every_app_of_the_kit_starts_in_the_person_s_service_manager_once_the_composit
         session.contains(" --session-target atomos-desktop.target\n"),
         "{session}"
     );
-    let target = text(&image, "/usr/lib/systemd/user/atomos-desktop.target");
     // Every service manager reads /usr/lib/systemd/user -- root's at an
-    // SSH login, nobody's for a probe -- and each unit is ada's alone.
+    // SSH login, nobody's for a probe -- and each unit is ada's alone. The
+    // session's target binds the graphical session and wants nothing.
+    let target = text(&image, "/usr/lib/systemd/user/atomos-desktop.target");
     assert!(
-        target.contains("BindsTo=graphical-session.target\n"),
+        target.ends_with(
+            "[Unit]\nDescription=The atomos Desktop's session\nConditionUser=ada\n\
+             BindsTo=graphical-session.target\n"
+        ),
         "{target}"
     );
-    assert!(target.contains("ConditionUser=ada\n"), "{target}");
-    // No order to the graphical session, on either side: the target is
-    // ordered after the apps it wants, and with an order to the graphical
-    // session as well, systemd breaks the cycle by dropping the apps.
-    assert!(!target.contains("Before="), "{target}");
+    // What starts with the graphical session: the session's
+    // infrastructure, each linked to it, and nothing else of the image's.
+    let wanted = format!("{PERSON_UNITS}/graphical-session.target.wants/");
+    let mut started: Vec<String> = image
+        .entries()
+        .keys()
+        .map(|key| format!("/{key}"))
+        .filter_map(|path| path.strip_prefix(&wanted).map(str::to_owned))
+        .collect();
+    started.sort();
+    assert_eq!(
+        started,
+        [
+            "atomos-clocks-alarms.service",
+            "atomos-search.service",
+            "atomos-secret-service.service"
+        ]
+    );
     let apps = atomos_programs::desktop()
         .into_iter()
         .filter(|program| program.role == atomos_programs::Role::App);
     for app in apps {
         let identifier = app.identifier.expect("an identifier");
         let unit = format!("app-{identifier}.service");
-        assert!(target.contains(&unit), "{unit} in {target}");
         // Under /usr, which only the image writes: a service judging an
         // app by its unit takes the unit's file for the image's (R22.35).
         let service = text(&image, &format!("/usr/lib/systemd/user/{unit}"));
         for line in [
-            format!("ExecStart=/usr/bin/{}\n", app.name),
+            // Its program as a GApplication service: started by the bus,
+            // it shows the window the call asks, and no other.
+            format!("ExecStart=/usr/bin/{} --gapplication-service\n", app.name),
             "ConditionUser=ada\n".to_owned(),
             "PartOf=graphical-session.target\n".to_owned(),
             // A D-Bus service of its identifier, which the bus starts for
             // a launcher (decision 0239).
             format!("Type=dbus\nBusName={identifier}\n"),
             "Slice=app.slice\n".to_owned(),
-            "Restart=always\nRestartSec=2s\n".to_owned(),
+            // Closed stays closed.
+            "Restart=no\n".to_owned(),
             // All an unprivileged service manager can lay on it.
             "NoNewPrivileges=yes\n".to_owned(),
             "RestrictSUIDSGID=yes\n".to_owned(),
@@ -1907,11 +1937,12 @@ fn a_desktop_without_a_choice_carries_every_application_and_with_none_the_sessio
     // Requirement: the desktop alone gives the complete desktop, every
     // application (the coordinator's ruling: the default is the best); an
     // empty list gives the session alone -- the compositor, the Secret
-    // Service, the grant of realtime scheduling and the Settings, and no
-    // alarm service and no broker that wakes the machine, which are the
-    // Clocks' (decision 0138). Technique: boundary values of the choice.
-    // Oracle: the table's `desktop` and `desktop_of`, and the alarm
-    // service's unit as the module names it.
+    // Service, the grant of realtime scheduling and the Settings, there to be
+    // opened and started by no target (rulebook R22.63), and no alarm
+    // service and no broker that wakes the machine, which are the Clocks'
+    // (decision 0138). Technique: boundary values of the choice. Oracle: the
+    // table's `desktop` and `desktop_of`, and the alarm service's unit as the
+    // module names it.
     let whole = build(&desktop(""), &Recording::default());
     let every = build(
         &choosing(&format!(
@@ -1927,9 +1958,10 @@ fn a_desktop_without_a_choice_carries_every_application_and_with_none_the_sessio
         .identifier
         .expect("an identifier");
     assert!(
-        target.contains(&format!("Wants=app-{settings}.service\n")),
-        "{target}"
+        alone.exists(&format!("/usr/lib/systemd/user/app-{settings}.service")),
+        "the Settings are there to be opened"
     );
+    assert!(!target.contains("Wants="), "{target}");
     let alarms = format!(
         "/usr/lib/systemd/user/{}",
         atomos_config::schema::desktop::ALARMS_UNIT

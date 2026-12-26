@@ -244,14 +244,15 @@ question waits for the amendment of decision 0041 (R14.2).
 
 `--version` (`-v`) prints `atomos-clocks <version>` and exits 0, as
 upstream's prints `Clocks 51.0`. GApplication's own options remain; the
-bus starts the Clocks by their own unit, which runs them without
-`--gapplication-service` while the session starts every app (decision
-0239). Before anything, `main` starts GStreamer, which GTK's media files
-ring the sound chooser's previews through, and the alarm service's `main`
-its own, for its bells (`atomos_gstreamer`; R12.4 as amended 2026-12-25,
-measurement 0347), with the types that write GLib's unlocked table of
-value transformations as they are first used, so that no streaming
-thread of GStreamer's writes it beside GTK (measurement 0345).
+bus starts the Clocks by their own unit, which runs them as a
+`GApplication` service, `--gapplication-service` (decision 0239 as amended
+on 2026-12-25): started for the alarm service's `Activate`, they show
+their window. Before anything, `main` starts GStreamer, which GTK's media
+files ring the sound chooser's previews through, and the alarm service's
+`main` its own, for its bells (`atomos_gstreamer`; R12.4 as amended
+2026-12-25, measurement 0347), with the types that write GLib's unlocked
+table of value transformations as they are first used, so that no
+streaming thread of GStreamer's writes it beside GTK (measurement 0345).
 
 ## 6. Tests
 

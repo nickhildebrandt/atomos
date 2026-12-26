@@ -96,9 +96,9 @@ The terminal itself stays unconfined (R18.4, `rules.md:704-715`).
   Files offers on a folder chosen and on the folder it shows. Files runs it as the app's action `open-folders` with
   the folders' URIs, which opens them as `Open` does. Upstream's Console
   had no such entry; GNOME Files offered "Open in Console" itself. Started
-  by the bus for an `Open`, it shows a window in its unit's working
-  directory beside the one asked, while the unit runs it without
-  `--gapplication-service` (decision 0239).
+  by the bus, its unit runs it as a `GApplication` service,
+  `--gapplication-service` (decision 0239 as amended on 2026-12-25): for
+  an `Open` or the action it shows the folder's window alone.
 - **Exit banner.** The tab ends as the service says its shell ended, not
   only at the terminal's end, which a job left behind can hold off; where
   the status is not 0 the banner is upstream's "Command exited with code

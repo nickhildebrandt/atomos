@@ -4,8 +4,10 @@
 //! started under Secure Boot straight into the person's session, the
 //! compositor serving on the machine's screen -- how long after the kernel's
 //! start said, and measured apart on a quiet machine (measurement 0208) --
-//! and every app of the kit drawing its window there, each held, alone on
-//! the screen, to a reference picture of the screen.
+//! no app of the kit running until it is opened, and every app of the kit,
+//! opened by its name on the session bus as a launcher opens it, drawing its
+//! window there, each held, alone on the screen, to a reference picture of
+//! the screen.
 
 #![expect(
     clippy::print_stdout,
@@ -28,6 +30,7 @@ use super::booted::tail;
 use super::building::{
     built_with_its_desktop, enrolled_firmware, its_raw_disk, signing_keys, started_from,
 };
+use super::desktop_apps::{no_app_runs, opened};
 use super::desktop_memory::{KernelFiles, readout};
 use super::desktop_mode_set::{
     VBE_WRITES, black_allowed, black_at_the_mode_set, shown_after_the_mode_set,
@@ -536,61 +539,49 @@ pub(crate) fn spread(times: &[Duration]) -> String {
     )
 }
 
-/// Waits, once the compositor serves -- `served`, by the kernel's clock
-/// ([`served`]) -- until the first app's window is on the screen, and
-/// answers how long after power-on, `powered_on`, that was: the
-/// compositor's background shown -- so the compositor draws, and the
-/// firmware's and the kernel's consoles are gone -- and something other
-/// than it over a twentieth of the screen at least, an app's window, as the
-/// session starts every app of the kit once the compositor serves. Read
-/// from the screen every quarter of a second, and only from then, so that
-/// no picture taken slows the start the time it served by measures; as the
-/// kiosk's program's first frame is read from its journal line. The
-/// comparison of the two images' power-on times in the kiosk module's page.
+/// Waits, once the compositor serves, until it says it reveals the session
+/// through its handover frame -- a client's surface drawn, the shell's bar,
+/// as no app of the kit starts at login: the first screen of the session
+/// its person finds -- and answers when: by the kernel's clock, as the
+/// console stamps the line, and by the host's from power-on, `powered_on`,
+/// to the line's arrival on the console. Read from the console alone, so
+/// that no picture taken slows the start measured; as the kiosk's
+/// program's first frame is read from its compositor's line
+/// ([`first_frame`](super::kiosk_session::first_frame)), so that the two
+/// images' power-on times, compared in the kiosk module's page, are read
+/// alike. A session revealed only at the handover frame's deadline -- its
+/// client drew nothing within it -- fails, as
+/// [`handed_over_from_the_firmware`] fails it.
 ///
 /// The wait is a liveness bound, a boot's category of patience (§5d rule
 /// 35) and never a bound on how long the boot took, which is measured
-/// apart (rule 45): the kernel's time at the compositor's line and the
-/// host's since, past which a boot that hangs fails with its slowest
-/// stretch and the load it met.
-pub(crate) fn first_app_frame(
+/// apart (rule 45).
+pub(crate) fn the_session_revealed(
     machine: Watched<'_>,
     powered_on: Instant,
-    served: Duration,
-) -> Duration {
-    let since = Instant::now();
-    loop {
-        let picture = machine
-            .screen()
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        let background = picture.share_of(BACKGROUND, 2);
-        if (0.05..0.95).contains(&background) {
-            return powered_on.elapsed();
-        }
-        let waited = served.saturating_add(since.elapsed());
-        let patience = Timeout::Boot.duration();
-        if waited >= patience {
-            let stretch = atomos_testkit::timed::slowest(&plain(&machine.said()), waited)
-                .map_or_else(
-                    || "no two lines of its console stamped by then".to_owned(),
-                    |stretch| stretch.to_string(),
-                );
-            panic!(
-                "no app's window was shown {waited:?} after the kernel started, past a \
-                 boot's patience of {patience:?}, the screen mostly {:?}\n\
-                 its slowest stretch by then: {stretch}\n\
-                 the load it met: {}",
-                picture.commonest(),
-                atomos_testkit::contention::Contention::now()
-            );
-        }
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the screen read every 250 ms until the app's first frame; the event it should wait on instead: the compositor's line of the app's first frame, watched on the serial console as said_times waits"
-        )]
-        std::thread::sleep(Duration::from_millis(250));
-    }
+) -> (Duration, Duration) {
+    let revealed =
+        atomos_testkit::timed::reached(|| machine.said(), SCREEN_REVEALED, Timeout::Boot)
+            .unwrap_or_else(|unreached| {
+                panic!(
+                    "the compositor never revealed the session: {}",
+                    atomos_error::said(&*unreached)
+                )
+            });
+    let shown = powered_on.elapsed();
+    let said = plain(&machine.said());
+    assert!(
+        !said.contains(REVEALED_AT_THE_DEADLINE),
+        "the session was revealed only at the handover frame's deadline, no client drawn\n{}",
+        tail(&said)
+    );
+    (revealed, shown)
 }
+
+/// What every one of the compositor's words that it reveals the session
+/// says, whether a client drew, it awaits none, or its client drew nothing
+/// within the handover frame's deadline.
+const SCREEN_REVEALED: &str = "the screen is revealed";
 
 /// What the compositor says when it reads the firmware's logo for its
 /// handover frame (decision 0269), before the place it was drawn at.
@@ -1040,8 +1031,8 @@ pub(crate) fn handed_over_from_the_firmware(watched: &FromPowerOn, display: mach
     );
     // The session shown: the screen no longer the handover frame, which is
     // black but for the logo, and the session's background on it -- beside
-    // the windows of the apps the session starts, which may have drawn by
-    // then and cover part of it.
+    // the shell's bar, which may have drawn by then and covers part of it;
+    // no app is open at login.
     let black = watched.last.share_of([0, 0, 0], 0);
     let background = watched.last.share_of(BACKGROUND, 0);
     assert!(
@@ -1297,16 +1288,12 @@ pub(crate) fn a_killed_compositor_takes_its_lock_s_record_back(
     port: u16,
     key: &Path,
 ) {
-    // The session's own picture before the kill, waited for and not
-    // waited to settle: the session starts every app of the kit, each
-    // window centred, in the order they map, and where the System
-    // Monitor's Resources page lies above every window wide enough to
-    // cover its graphs, they show, redrawn each second, and the screen
-    // never stands still.
-    let before = first_screen_that(
+    // The session's own picture before the kill: its top bar drawn across
+    // its background, and no window, as the session opens no app at login
+    // -- waited for, as the bar's clock may change.
+    let before = super::desktop_shell::bar_drawn(
         machine,
         "the session's own picture before its compositor is killed",
-        |picture| picture.commonest().1 < 0.95,
     );
     let kept = as_ada(port, key, THE_UNIT_S_STORE, "the unit's store read");
     for line in [
@@ -1317,9 +1304,8 @@ pub(crate) fn a_killed_compositor_takes_its_lock_s_record_back(
         assert!(kept.lines().any(|kept| kept == line), "{line}: {kept}");
     }
     let restarts = |said: &str| {
-        said.lines()
-            .find_map(|line| line.strip_prefix("NRestarts="))
-            .and_then(|count| count.trim().parse::<u32>().ok())
+        unit_property(said, "NRestarts")
+            .and_then(|count| count.parse::<u32>().ok())
             .unwrap_or_else(|| panic!("no restarts said: {said}"))
     };
     let first = restarts(&kept);
@@ -1343,18 +1329,14 @@ pub(crate) fn a_killed_compositor_takes_its_lock_s_record_back(
     for line in ["NFileDescriptorStore=1", "ActiveState=active"] {
         assert!(again.lines().any(|kept| kept == line), "{line}: {again}");
     }
-    // The session's own picture, its windows drawn over its background,
-    // as before -- never the one colour of a lock held by no lock screen,
-    // which is the background's alone, and which a locked compositor never
-    // leaves. Waited for, not waited to settle: the apps the session had
-    // open are started again and may keep drawing. Which colour is the
-    // commonest is not compared: the windows are laid out anew, and the
-    // background and a window's may cover near the same share.
+    // The session's own picture, its top bar drawn over its background by
+    // the shell the session starts again for the new compositor, as before
+    // -- never the one colour of a lock held by no lock screen, which is
+    // the background's alone, and which a locked compositor never leaves.
     let (colour_before, share_before) = before.commonest();
-    let (colour, share) = first_screen_that(
+    let (colour, share) = super::desktop_shell::bar_drawn(
         machine,
         "the session's own picture once its compositor was killed and is back",
-        |picture| picture.commonest().1 < 0.95,
     )
     .commonest();
     println!(
@@ -1578,9 +1560,8 @@ const FOR_THE_PICTURES: [(&str, Setting); 3] = [
 
 /// Sets `ada`'s [`FOR_THE_PICTURES`]: her own settings, written as a
 /// settings app writes them, through dconf's service on her bus, before any
-/// app the test starts and any picture it takes. The apps the session
-/// started at boot follow each change as GSettings tells them. Waits until
-/// she can log in first.
+/// app the test opens and any picture it takes. An app open by then follows
+/// each change as GSettings tells it. Waits until she can log in first.
 pub(crate) fn her_settings_for_the_pictures(machine: &Machine, port: u16, key: &Path) {
     until_logged_in(machine, port, key);
     for (setting, value) in FOR_THE_PICTURES {
@@ -1655,80 +1636,41 @@ pub(crate) fn until_logged_in(machine: &Machine, port: u16, key: &Path) {
     }
 }
 
-/// The unit of every app of the kit, in the order of the table of programs:
-/// the unit the session starts it as, named by the one writer of an app's
-/// unit's name (`atomos_peer::unit::app_unit`).
-pub(crate) fn app_units() -> Vec<String> {
+/// The application identifier of every app of the kit, in the order of the
+/// table of programs: its name on the session bus, which a launcher opens
+/// it by (decision 0239).
+pub(crate) fn app_identifiers() -> Vec<&'static str> {
     atomos_programs::desktop()
         .into_iter()
         .filter(|program| program.role == atomos_programs::Role::App)
         .filter_map(|app| app.identifier)
+        .collect()
+}
+
+/// The unit of every app of the kit, in the order of the table of programs:
+/// the unit the session bus starts it as when it is opened, named by the
+/// one writer of an app's unit's name (`atomos_peer::unit::app_unit`).
+pub(crate) fn app_units() -> Vec<String> {
+    app_identifiers()
+        .into_iter()
         .map(atomos_peer::unit::app_unit)
         .collect()
 }
 
-/// Every app of the kit the session started, each running once it came
-/// up after the compositor that serves now started -- an app still active
-/// from a compositor before it is none of this one's (roadmap M0.203) --
-/// and still the same run a second later, `ada` logged in to over SSH
-/// first: their units. An app is active once it owns its name on the
-/// session bus, which GLib takes before GTK opens the display; one that
-/// then failed to connect has ended, or runs again, by the read after. The
-/// machine's claims are told before (a [`DesktopMachine`]'s are).
-pub(crate) fn the_session_s_apps_run(machine: &Machine, port: u16, key: &Path) -> Vec<String> {
-    until_logged_in(machine, port, key);
-    let units = app_units();
-    // The session started every one: each is running, once it has come
-    // up -- a unit still starting says `activating`, and ten apps starting
-    // beside the compositor on a busy machine take their time. Each unit's
-    // state and the moment it came up are read, with the moment the
-    // compositor's process started, on the one clock both managers keep.
-    let up_by = Instant::now() + Timeout::Start.duration();
-    let mut before: Option<String> = None;
-    loop {
-        let (_, said) = logged_in(
-            port,
-            key,
-            &format!(
-                "systemctl show -p ExecMainStartTimestampMonotonic atomos-desktop.service && \
-                 systemctl --user show -p Id -p ActiveState -p ActiveEnterTimestampMonotonic {}",
-                quoted(&units)
-            ),
-        );
-        let up = came_up_after_the_compositor(&said);
-        if units.iter().all(|unit| up.contains(&unit.as_str())) {
-            // The same runs as a read before: each came up once and stayed.
-            if before.as_deref() == Some(said.as_str()) {
-                return units;
-            }
-            before = Some(said.clone());
-        } else {
-            before = None;
-        }
-        assert!(
-            Instant::now() < up_by,
-            "the session's apps did not all come up after the compositor that serves now \
-             started:\n{said}"
-        );
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): every app unit of the session active, asked of ada's service manager over ssh every second; the event it should wait on instead: each unit's start as her service manager says it, the JobRemoved signal for it on her session bus, watched by one `busctl --user monitor` over a single ssh session"
-        )]
-        std::thread::sleep(Duration::from_secs(1));
-    }
-}
-
-/// The value of the property `key` in `block`, one unit's block of what
-/// `systemctl show` says: a `key=value` line each, in an order of its own
-/// -- a service's `Result` and `ExecMainStartTimestampMonotonic` before
-/// the unit's `Id` and `ActiveState`, whatever order they were asked in --
-/// so read by its key, never by its place. Each unit's block is apart from
-/// the next by an empty line.
+/// The value of the property `key` in `block`, one unit's or one
+/// session's block of what `systemctl show` and `loginctl show-*` say: a
+/// `key=value` line each, in an order of its own -- a service's `Result`
+/// and `ExecMainStartTimestampMonotonic` before the unit's `Id` and
+/// `ActiveState`, whatever order they were asked in -- so read by its key,
+/// never by its place: the first such line's, trimmed; none where no line
+/// names `key` or its value is empty. Each unit's block is apart from the
+/// next by an empty line. The desktop's steps' one reader of those lines.
 pub(crate) fn unit_property<'a>(block: &'a str, key: &str) -> Option<&'a str> {
     block
         .lines()
         .find_map(|line| line.strip_prefix(key)?.strip_prefix('='))
         .map(str::trim)
+        .filter(|value| !value.is_empty())
 }
 
 /// The units `said` names active since after the compositor's process
@@ -1736,7 +1678,7 @@ pub(crate) fn unit_property<'a>(block: &'a str, key: &str) -> Option<&'a str> {
 /// of the session's unit, then the person's manager's `Id`, `ActiveState`
 /// and `ActiveEnterTimestampMonotonic` of each unit, a block each
 /// ([`unit_property`]).
-fn came_up_after_the_compositor(said: &str) -> Vec<&str> {
+pub(crate) fn came_up_after_the_compositor(said: &str) -> Vec<&str> {
     let Some(compositor) = unit_property(said, "ExecMainStartTimestampMonotonic")
         .and_then(|at| at.parse::<u64>().ok())
     else {
@@ -1799,12 +1741,15 @@ fn below_the_bar(picture: &Picture, bar: usize) -> Picture {
     }
 }
 
-/// Every app of the kit, started alone in the session by `ada`'s service
-/// manager, draws its window: the screen, once still, is held to the app's
-/// reference picture. The apps the session started are stopped first, so
-/// that each is alone on the screen. The session's memory, idle with no
-/// app, and each app's, idle and alone once it has drawn, are held to their
-/// budgets (measurement 0186), read as root with `root`'s key.
+/// Every app of the kit, opened alone in the session by `ada` as a
+/// launcher opens it -- `Activate` called on its name on the session bus,
+/// which starts its unit ([`opened`]) -- draws its window: the screen, once
+/// still, is held to the app's reference picture. Every app the steps
+/// before left open is stopped first, and no app runs then, held as the
+/// exact set, none ([`no_app_runs`]), so that each is alone on the screen.
+/// The session's memory, idle with no app, and each app's, idle and alone
+/// once it has drawn, are held to their budgets (measurement 0186), read as
+/// root with `root`'s key; each app is stopped after.
 pub(crate) fn every_app_draws(
     machine: &Machine,
     port: u16,
@@ -1815,22 +1760,22 @@ pub(crate) fn every_app_draws(
     let ask = |script: &str, what: &str| as_ada(port, key, script, what);
     let read = |when: &str| readout(port, root, when);
     let as_root = |script: &str| super::pooled::as_root(port, root, script);
-    let units = the_session_s_apps_run(machine, port, key);
+    until_logged_in(machine, port, key);
     every_app_stopped(machine, port, key);
+    no_app_runs(port, key, "an app runs before the first is opened");
     memory_budgets::the_session_s_memory(&budgets, &ask, &as_root, &read);
     let references = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden/desktop");
     let apps = atomos_programs::desktop()
         .into_iter()
         .filter(|program| program.role == atomos_programs::Role::App);
-    for (index, (app, unit)) in apps.zip(&units).enumerate() {
+    for (index, app) in apps.enumerate() {
+        let identifier = app
+            .identifier
+            .unwrap_or_else(|| panic!("{} has no app ID", app.name));
+        let unit = atomos_peer::unit::app_unit(identifier);
         let started = Instant::now();
         let since = machine.said().lines().count();
-        as_ada(
-            port,
-            key,
-            &format!("systemctl --user start '{unit}'"),
-            &format!("{} could not be started", app.name),
-        );
+        opened(port, key, &[identifier]);
         if let Some((_, lines)) = ANSWERED.iter().find(|(name, _)| *name == app.name) {
             until_answered(machine, (app.name, since), lines);
         }
@@ -1875,7 +1820,7 @@ pub(crate) fn every_app_draws(
             look_at(&kept)
         );
         // The breakers once, on the first app.
-        memory_budgets::an_app_s_memory(&budgets, (app, unit), index == 0, &ask, &read);
+        memory_budgets::an_app_s_memory(&budgets, (app, &unit), index == 0, &ask, &read);
         as_ada(
             port,
             key,
@@ -1960,9 +1905,11 @@ const ENDED_APP: &str = "de.ts13.atomos.Calculator";
 /// processes are killed (`SIGKILL`), and the screen, taken as often as QEMU
 /// answers, shows the background it showed before the app within
 /// [`Timeout::Answer`], a liveness bound; a window still there then is said
-/// with how often the unit, which starts its app again two seconds after it
-/// ended, had started it before the kill and says it has now, so that the
-/// app started again is not taken for the old picture. The time from the
+/// with how often the unit had started it again before the kill and says it
+/// has now -- never, as an app's unit never starts it again (`Restart=no`,
+/// rulebook R22.63) -- so that an app started again is not taken for the old
+/// picture. The app is opened as a launcher opens it ([`opened`]), by its
+/// name on the session bus. The time from the
 /// kill to the first such picture is printed with each picture's time and
 /// the share of the screen still the app's, for the reader of the run and
 /// judged by nothing: the compositor's frames on a build VM's software
@@ -1970,17 +1917,14 @@ const ENDED_APP: &str = "de.ts13.atomos.Calculator";
 /// -- a person's wait is measured on a quiet machine (CONTRIBUTING.md §5d
 /// rule 45), which no measurement has done for this yet. That the picture
 /// goes with the first frame after the end is the compositor's tests'
-/// (`tests/ended.rs`). The unit, which starts its app again on its own, is
-/// stopped at the end.
+/// (`tests/ended.rs`). The unit is stopped and its failure reset at the
+/// end.
 pub(crate) fn an_ended_app_leaves_no_picture(machine: &Machine, port: u16, key: &Path) {
     let empty = every_app_stopped(machine, port, key);
-    let unit = format!("app-{ENDED_APP}.service");
-    as_ada(
-        port,
-        key,
-        &format!("systemctl --user start {unit}"),
-        &format!("{ENDED_APP} could not be started"),
-    );
+    let unit = atomos_peer::unit::app_unit(ENDED_APP);
+    // Opened as a launcher opens it, by its name on the session bus: its
+    // unit started alone shows no window (rulebook R22.63).
+    opened(port, key, &[ENDED_APP]);
     let _drawn = first_screen_that(machine, ENDED_APP, |shown| {
         shown.share_of(BACKGROUND, 2) < 0.95
     });
@@ -2031,8 +1975,8 @@ pub(crate) fn an_ended_app_leaves_no_picture(machine: &Machine, port: u16, key: 
         course(&taken)
     );
     if !gone {
-        // Its unit starts the app again two seconds after it ended
-        // (`Restart=always`): a window on the screen may be the new one's.
+        // Its unit never starts the app again (`Restart=no`); were it to, a
+        // window on the screen might be the new one's: said with the unit.
         let restarted = as_ada(
             port,
             key,
@@ -2500,7 +2444,9 @@ const NOT_RESPONDING: &str = "did not answer a ping within 5000 ms: shown as not
 /// What the compositor says of one that answers again after the bound.
 const ANSWERS_AGAIN: &str = "answers again, ";
 
-/// The Calculator alone on the screen, its window with the focus, frozen
+/// The Calculator alone on the screen -- every app stopped, and it opened
+/// by its name on the session bus as a launcher opens it ([`opened`]) --
+/// its window with the focus, frozen
 /// -- its control group's freezer holding every process of the person's
 /// apps, as a main loop that hangs holds an app -- and a key pressed to it
 /// (R22.5; roadmap M22.283): the compositor asks it at the press, says it
@@ -2519,13 +2465,7 @@ pub(crate) fn a_frozen_app_is_shown_as_not_responding(
     root: &Path,
 ) {
     let empty = every_app_stopped(machine, port, key);
-    let calculator = "app-de.ts13.atomos.Calculator.service";
-    as_ada(
-        port,
-        key,
-        &format!("systemctl --user start {calculator}"),
-        "the Calculator could not be started",
-    );
+    opened(port, key, &["de.ts13.atomos.Calculator"]);
     let deadline = Instant::now() + Timeout::Boot.duration();
     let before = loop {
         let shown = settled(machine, "the Calculator");
@@ -2711,10 +2651,10 @@ fn apps_frozen(port: u16, root: &Path) -> bool {
     said.lines().any(|line| line == "frozen 1")
 }
 
-/// An app as [`two_apps_arranged`] places it: started, then dragged by its
+/// An app as [`two_apps_arranged`] places it: opened, then dragged by its
 /// header bar from `from` to `to` on the screen.
 struct Arranged {
-    /// Its application identifier, the name of its unit.
+    /// Its application identifier, its name on the session bus.
     identifier: &'static str,
     /// Where its header bar is taken.
     from: (u32, u32),
@@ -2731,10 +2671,12 @@ struct Arranged {
 /// the screen is held to its reference picture -- the one picture of the
 /// desktop the site shows, so that it is never other than what the machine
 /// draws. Every app is stopped first ([`every_app_stopped`]), whatever the
-/// claims before left open. Answers the screen so held.
+/// claims before left open, and each of the two opened by its name on the
+/// session bus as a launcher opens it ([`opened`]). Answers the screen so
+/// held.
 pub(crate) fn two_apps_arranged(machine: &Machine, port: u16, key: &Path) -> Picture {
     let mut before = every_app_stopped(machine, port, key);
-    // Each app started, drawn, then dragged by an empty part of its header
+    // Each app opened, drawn, then dragged by an empty part of its header
     // bar -- the Clocks' between its + button and its tabs, the
     // Calculator's between its back button and its mode -- by as much as
     // `to` is from `from`.
@@ -2756,15 +2698,7 @@ pub(crate) fn two_apps_arranged(machine: &Machine, port: u16, key: &Path) -> Pic
         to,
     } in apps
     {
-        as_ada(
-            port,
-            key,
-            &format!(
-                "systemctl --user start '{}'",
-                atomos_peer::unit::app_unit(identifier)
-            ),
-            &format!("{identifier} could not be started"),
-        );
+        opened(port, key, &[identifier]);
         let deadline = Instant::now() + Timeout::Boot.duration();
         let drawn = loop {
             let shown = settled(machine, identifier);
@@ -2920,4 +2854,18 @@ fn an_app_runs_for_the_compositor_that_serves_where_it_came_up_after_it_started(
         ),
         Vec::<&str>::new()
     );
+}
+
+#[test]
+fn a_unit_property_is_the_first_line_s_that_names_its_key_and_an_empty_one_is_none() {
+    // Technique: equivalence classes of a `key=value` line: the key named
+    // once, twice, with an empty value, not at all, and a key that begins
+    // another's name. Oracle: specification, systemctl's and loginctl's
+    // `show`.
+    let said = "Result=\nId=a.service\nActiveState= active \nId=b.service\nActiveStateX=no\n";
+    assert_eq!(unit_property(said, "Id"), Some("a.service"));
+    assert_eq!(unit_property(said, "ActiveState"), Some("active"));
+    assert_eq!(unit_property(said, "Result"), None);
+    assert_eq!(unit_property(said, "Leader"), None);
+    assert_eq!(unit_property("ActiveStateX=no\n", "ActiveState"), None);
 }

@@ -370,10 +370,11 @@ window; on files, each in its type's app by D-Bus activation (decision
 Every atomos app is activatable (M22.134, decision 0239): its entry says
 so, it serves its name, and the bus starts it by its own unit; an app
 reached on the bus whose entry does not say so is never asked (the
-window tests' breaker). Files itself, started by the bus for a launcher's
-`Open`, activates first as every start does, and the home window that
-makes takes the first folder asked while it has gone nowhere: one window,
-at the folder, as upstream's `--gapplication-service` start shows.
+window tests' breaker). Files itself is started by the bus as its unit
+runs it, a `GApplication` service (`--gapplication-service`, decision 0239
+as amended on 2026-12-25): for a launcher's `Open` it shows one window, at
+the folder, as upstream's service does (the window tests start the program
+so and count the windows it exports).
 
 No file is ever run: an executable is opened with the app its type has, or
 said to have none ("There is no app installed for “%s” files"); a

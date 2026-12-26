@@ -7,11 +7,11 @@
 //! cases worked out by hand from Loupe's arithmetic, and properties that
 //! hold for every picture, area and zoom.
 
-use atomos_metadata::Orientation;
 use atomos_image_viewer_model::view::viewport::{
     BUTTON_FACTOR, DOUBLE_TAP_FACTOR, LARGEST_ZOOM, Placement, Point, SURFACE_FACTOR, Scroll,
     ScrollUnit, Viewport, WHEEL_FACTOR,
 };
+use atomos_metadata::Orientation;
 use atomos_testkit::floats;
 use proptest::prelude::*;
 
@@ -235,6 +235,29 @@ fn the_whole_is_wanted_only_past_the_frame() {
         !viewport.wants_more_than((2000, 4000)),
         "the whole wants nothing more"
     );
+}
+
+/// Verifies: M22.27. Technique: partition, boundary. Oracle: specification
+/// (the frame's sides against the wanted ones, by hand).
+///
+/// An upright picture's frame is held side for side, untraded.
+#[test]
+fn an_upright_picture_s_frame_is_held_to_its_own_sides() {
+    // A 4000 x 2000 picture upright in 800 x 400: fitted at 0.2 it wants
+    // 800 x 400, stored as shown.
+    let mut viewport = Viewport::new(4000, 2000, Orientation::UPRIGHT);
+    viewport.resized(800.0, 400.0, 1.0);
+    assert!(near(viewport.best_fit(), 0.2, 1e-15));
+    assert!(!viewport.wants_more_than((800, 400)));
+    assert!(viewport.wants_more_than((799, 400)));
+    assert!(viewport.wants_more_than((800, 399)));
+    assert!(
+        viewport.wants_more_than((400, 800)),
+        "a frame's sides are not traded for an upright picture"
+    );
+    viewport.zoom_to_exact(2.0, None);
+    assert!(viewport.wants_more_than((800, 400)));
+    assert!(!viewport.wants_more_than((4000, 2000)));
 }
 
 /// Verifies: M22.27. Technique: boundary. Oracle: specification (Loupe's
