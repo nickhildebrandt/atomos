@@ -1200,13 +1200,16 @@ fn is_the_kits_program(module: &syn::File, ty: &syn::Type) -> bool {
     let syn::Type::Path(written) = ty else {
         return false;
     };
-    match &segments_of(&written.path)[..] {
+    let segments = segments_of(&written.path);
+    match &segments[..] {
         [alone] if alone == PROGRAM => module.items.iter().any(|item| match item {
             syn::Item::Use(used) => brings_in(&used.tree, &mut Vec::new(), Some(PROGRAM)),
             _ => false,
         }),
-        [path @ .., last] => last == PROGRAM && path == KIT_PROGRAM,
-        [] => false,
+        // A type path has a segment at least.
+        _ => segments
+            .split_last()
+            .is_some_and(|(last, path)| last == PROGRAM && path == KIT_PROGRAM),
     }
 }
 
@@ -1956,10 +1959,178 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        DEPENDENCY_RECORDS, MANIFEST_SHAPE, WORKSPACE_VERSIONS, compatibility, headers, matches,
-        names, row, versions,
+        DEPENDENCY_RECORDS, MANIFEST_SHAPE, Reached, WORKSPACE_VERSIONS, compatibility, headers,
+        makes_the_kits_application, matches, names, row, versions,
     };
     use crate::Tree;
+
+    /// How far the start of a member reaches toward the kit's application:
+    /// its manifest's tables `tables` after `[package]`, and its files
+    /// `files`, each a path below the member and its text.
+    fn reached(tables: &str, files: &[(&str, &str)]) -> Reached {
+        let manifest = format!("[package]\nname = \"atomos-a\"\n{tables}");
+        let mut tree = Tree::new();
+        tree.insert("crates/atomos-a/Cargo.toml", manifest.clone());
+        for (path, text) in files {
+            tree.insert(format!("crates/atomos-a/{path}"), *text);
+        }
+        let read: toml::Table = manifest.parse().expect("a manifest");
+        makes_the_kits_application(&tree, "crates/atomos-a/Cargo.toml", &read)
+    }
+
+    /// A module of the member's library that declares the kit's program as
+    /// `program` declares it, and whose `run` does `body`.
+    fn module(program: &str, body: &str) -> String {
+        format!("{program}\n\npub fn run() -> glib::ExitCode {{\n    {body}\n}}\n")
+    }
+
+    /// The kit's program, written out by the kit's path.
+    const WRITTEN_OUT: &str =
+        "pub static PROGRAM: atomos_desktop_kit::program::Program = Program {};";
+
+    #[test]
+    fn a_program_s_start_is_followed_by_its_library_s_name_and_each_program_it_builds() {
+        // Partition of where the programs and the library's name come
+        // from: `[lib]`'s name and `[[bin]]`'s paths, read; an item before
+        // `main`; the kit's program and application by the kit's whole
+        // path. Oracle: the kit's call is reached.
+        let made = module(
+            WRITTEN_OUT,
+            "atomos_desktop_kit::program::application(&PROGRAM, flags())",
+        );
+        assert_eq!(
+            reached(
+                "\n[lib]\nname = \"alib\"\n\n[[bin]]\nname = \"one\"\npath = \"src/one.rs\"\n",
+                &[
+                    (
+                        "src/one.rs",
+                        "use std::process;\n\nfn main() -> glib::ExitCode {\n    alib::made::run()\n}\n",
+                    ),
+                    ("src/made.rs", &made),
+                ],
+            ),
+            Reached::Kit
+        );
+        // A second program, whose file is not there, is not followed: the
+        // member's start is not read as the kit's.
+        assert_eq!(
+            reached(
+                "\n[lib]\nname = \"alib\"\n\n[[bin]]\nname = \"one\"\npath = \"src/one.rs\"\n\n[[bin]]\nname = \"two\"\npath = \"src/two.rs\"\n",
+                &[
+                    (
+                        "src/one.rs",
+                        "fn main() -> glib::ExitCode {\n    alib::made::run()\n}\n",
+                    ),
+                    ("src/made.rs", &made),
+                ],
+            ),
+            Reached::Not
+        );
+    }
+
+    #[test]
+    fn a_main_that_ends_in_no_call_of_a_library_s_module_reaches_nothing() {
+        // Partition of the ends of `main` the rule does not follow: a
+        // method's call, a call of no path, a function of one name alone,
+        // another crate's, the library's own root, and a module that has
+        // no function of the name. Oracle: none reaches the kit, though
+        // the module would.
+        let made = module(
+            WRITTEN_OUT,
+            "atomos_desktop_kit::program::application(&PROGRAM, flags())",
+        );
+        for ends in [
+            "PROGRAM.run()",
+            "(atomos_a::made::run)()",
+            "run()",
+            "other::made::run()",
+            "atomos_a::run()",
+            "atomos_a::made::absent()",
+        ] {
+            let main = format!("fn main() -> glib::ExitCode {{\n    {ends}\n}}\n");
+            assert_eq!(
+                reached("", &[("src/main.rs", &main), ("src/made.rs", &made)]),
+                Reached::Not,
+                "{ends}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_call_of_application_counts_only_with_the_kit_s_static_by_the_kit_s_path() {
+        // Partition of what a call named `application` holds: a module
+        // three deep that is not the kit's; a static handed by value; a
+        // reference to no static's name; a static whose type is a
+        // reference; one whose `Program` is written out by another
+        // module's path; a static of `Program` that no `use` brings in;
+        // one a glob brings in; a call of no path in the body. Oracle:
+        // none is the kit's call.
+        let main = "fn main() -> glib::ExitCode {\n    atomos_a::made::run()\n}\n";
+        for (program, body) in [
+            (
+                WRITTEN_OUT,
+                "other::kit::program::application(&PROGRAM, flags())",
+            ),
+            (
+                WRITTEN_OUT,
+                "atomos_desktop_kit::program::application(PROGRAM, flags())",
+            ),
+            (
+                WRITTEN_OUT,
+                "atomos_desktop_kit::program::application(&program(), flags())",
+            ),
+            (
+                "pub static PROGRAM: &atomos_desktop_kit::program::Program = &Program {};",
+                "atomos_desktop_kit::program::application(&PROGRAM, flags())",
+            ),
+            (
+                "pub static PROGRAM: other::program::Program = Program {};",
+                "atomos_desktop_kit::program::application(&PROGRAM, flags())",
+            ),
+            (
+                "pub static PROGRAM: Program = Program {};",
+                "atomos_desktop_kit::program::application(&PROGRAM, flags())",
+            ),
+            (
+                "use atomos_desktop_kit::program::*;\n\npub static PROGRAM: Program = Program {};",
+                "atomos_desktop_kit::program::application(&PROGRAM, flags())",
+            ),
+            (WRITTEN_OUT, "(make)(&PROGRAM)"),
+        ] {
+            assert_eq!(
+                reached(
+                    "",
+                    &[
+                        ("src/main.rs", main),
+                        ("src/made.rs", &module(program, body))
+                    ]
+                ),
+                Reached::Not,
+                "{program} {body}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_start_followed_to_its_bound_that_calls_nothing_more_reaches_nothing() {
+        // Boundary: the last function the rule follows calls no function
+        // of its own -- the rule has read all, and the program does not
+        // reach the kit (`Not`), where one that calls more is `Limit`.
+        let chain = "pub fn run() -> glib::ExitCode {\n    one()\n}\n\nfn one() {\n    two()\n}\n\nfn two() {\n    three()\n}\n\nfn three() {\n    four()\n}\n\nfn four() {\n    std::process::exit(0)\n}\n";
+        assert_eq!(
+            reached(
+                "",
+                &[
+                    (
+                        "src/main.rs",
+                        "fn main() -> glib::ExitCode {\n    atomos_a::made::run()\n}\n"
+                    ),
+                    ("src/made.rs", chain),
+                ]
+            ),
+            Reached::Not
+        );
+    }
 
     #[test]
     fn a_manifest_that_is_no_toml_is_one_finding_of_section_five() {
