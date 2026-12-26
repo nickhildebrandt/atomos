@@ -729,12 +729,30 @@ path-include /etc/apparmor.d/abi/4.0
 /// which enables nothing that has no file.
 const RUNNER_NOT_UNPACKED: [&str; 5] = atomos_config::expectations::DISPATCHER_NOT_UNPACKED;
 
+/// What follows NetworkManager's script runner ([`RUNNER_NOT_UNPACKED`]),
+/// before [`CLIENT_NOT_UNPACKED`].
+const DPKG_REPLACED_CLIENTS: &str = "\
+# A package's client of its daemon, where atomos's own client speaks the
+# daemon's protocol: one client per protocol, and no program in an image
+# that only stood in for it (decision 0313).
+";
+
+/// What of a package is not unpacked because atomos's own client speaks its
+/// daemon's protocol: Debian's `unbound-control`, its certificates' script
+/// and munin's plugin that runs it, as the resolver's claim asks the
+/// running machine
+/// ([`atomos_config::expectations::RESOLVER_CONTROL_NOT_UNPACKED`]). The
+/// package's scripts start neither; the manual pages stay, as every
+/// package's do.
+const CLIENT_NOT_UNPACKED: [&str; 3] = atomos_config::expectations::RESOLVER_CONTROL_NOT_UNPACKED;
+
 /// Everything dpkg is told: [`DPKG_SETTINGS`], then a `path-exclude` for
 /// each blocked kernel module, one for each package's bus policy that
 /// atomos's own replaces, one for each of [`NO_CALLER`], one for each path
 /// of a package a module's own unit takes the place of ([`NOT_UNPACKED`]),
-/// one for each of NetworkManager's script runner
-/// ([`RUNNER_NOT_UNPACKED`]), and `AppArmor`'s ([`DPKG_APPARMOR`]).
+/// one for each of NetworkManager's script runner ([`RUNNER_NOT_UNPACKED`]),
+/// `AppArmor`'s ([`DPKG_APPARMOR`]), and one for each of a package's client
+/// atomos's own client takes the place of ([`CLIENT_NOT_UNPACKED`]).
 fn dpkg_settings() -> String {
     let mut settings = format!("{DPKG_SETTINGS}\n{DPKG_BLOCKED_MODULES}");
     for name in blocklist::names() {
@@ -760,6 +778,11 @@ fn dpkg_settings() -> String {
     }
     let _ = write!(settings, "\n{DPKG_APPARMOR}");
     for path in crate::hardening::APPARMOR_NOT_UNPACKED {
+        let _ = writeln!(settings, "path-exclude {path}");
+    }
+    settings.push('\n');
+    settings.push_str(DPKG_REPLACED_CLIENTS);
+    for path in CLIENT_NOT_UNPACKED {
         let _ = writeln!(settings, "path-exclude {path}");
     }
     settings
@@ -1762,15 +1785,23 @@ mod tests {
             ("/usr/share/info/coreutils.info.gz", false),
             ("/usr/bin/ls", false),
             // Unbound's units, its System V script and its helper, whose
-            // service its module runs under a unit of its own; Unbound
-            // itself, its control program and its configuration kept.
+            // service its module runs under a unit of its own; its control
+            // program and its certificates' script, whose protocol atomos's
+            // own client speaks; Unbound itself, its checker, every manual
+            // page and its configuration kept.
             ("/usr/lib/systemd/system/unbound.service", true),
             ("/usr/lib/systemd/system/unbound-resolvconf.service", true),
             ("/usr/libexec/unbound-helper", true),
             ("/etc/init.d/unbound", true),
             ("/etc/insserv.conf.d/unbound", true),
+            ("/usr/sbin/unbound-control", true),
+            ("/usr/sbin/unbound-control-setup", true),
+            ("/usr/share/munin/plugins/unbound_munin_", true),
             ("/usr/sbin/unbound", false),
-            ("/usr/sbin/unbound-control", false),
+            ("/usr/sbin/unbound-checkconf", false),
+            ("/usr/share/man/man8/unbound.8.gz", false),
+            ("/usr/share/man/man8/unbound-checkconf.8.gz", false),
+            ("/usr/share/man/man8/unbound-control.8.gz", false),
             ("/etc/unbound/unbound.conf", false),
             ("/usr/lib/systemd/system/kea-dhcp4-server.service", false),
             ("/usr/lib/systemd/system/man-db.timer", true),

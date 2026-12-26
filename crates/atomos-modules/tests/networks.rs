@@ -1868,7 +1868,8 @@ cat /run/kea-lan.log /run/kea-guests.log",
 /// it, and the naming service still running would see what it is to find
 /// when it starts again.
 fn serving_router_script(image: &Rootfs, at: &std::path::Path) -> String {
-    lease_names_laid(at);
+    program_laid(at, &atomos_programs::LEASE_NAMES);
+    program_laid(at, &atomos_programs::UNBOUND_RELOAD);
     let unbound = confined(image, &unbound_unit(), &at.join("unbound.bpf"));
     let kea = confined(
         image,
@@ -1886,6 +1887,7 @@ sleep 0.1; done; }}
 stop() {{ unbound-control stop >/dev/null && {{ wait $unbound || :; }}; }}
 name() {{ setsid {naming} env STATE_DIRECTORY=/var/lib/names {program} lan >>/run/names.log 2>&1 \
 & naming=$!; }}
+reload() {{ {reload} 2>>/run/reload.log; }}
 renamed() {{ kill -s HUP $(cat /proc/$naming/task/$naming/children); }}
 unname() {{ kill -s TERM -- -$naming; wait $naming || :; }}
 client() {{ nsenter -t $client -n \"$@\"; }}
@@ -1927,6 +1929,7 @@ start
 dhcp
 sleep 1 && name",
         program = atomos_programs::LEASE_NAMES.path,
+        reload = atomos_programs::UNBOUND_RELOAD.path,
     )
 }
 
@@ -1989,7 +1992,7 @@ fn a_client_s_lease_is_named_as_kea_hands_it_out() {
          lease 02:00:00:00:00:12 mail\n\
          until_asked mail mail.lan.office.example.com '192.168.10.108 '\n\
          held public '^mail\\.office\\.example\\.com\\.[[:space:]]'\n\
-         unbound-control reload >/dev/null && renamed\n\
+         reload && renamed\n\
          until_asked reloaded desk.lan.office.example.com '192.168.10.100 '\n\
          stop && unname && start && name\n\
          until_asked restarted desk.lan.office.example.com '192.168.10.100 '\n\
@@ -2035,16 +2038,16 @@ fn a_client_s_lease_is_named_as_kea_hands_it_out() {
     );
 }
 
-/// The program that names the leases, `atomos-lease-names`, laid in `at`
-/// where the image carries it: built from this checkout as the oracle
-/// starts (`atomos_testkit::workspace`).
-fn lease_names_laid(at: &std::path::Path) {
+/// `program` of atomos's laid in `at` where the image carries it -- the
+/// service that names the leases, the resolver's reload: built from this
+/// checkout as the oracle starts (`atomos_testkit::workspace`).
+fn program_laid(at: &std::path::Path, program: &atomos_programs::Program) {
     let built = atomos_testkit::workspace::program(
-        atomos_programs::LEASE_NAMES.package,
-        atomos_programs::LEASE_NAMES.name,
+        program.package,
+        program.name,
         std::path::Path::new(env!("CARGO_TARGET_TMPDIR")),
     );
-    let laid = at.join(atomos_programs::LEASE_NAMES.path.trim_start_matches('/'));
+    let laid = at.join(program.path.trim_start_matches('/'));
     std::fs::create_dir_all(laid.parent().expect("beneath the root")).expect("a directory");
     std::fs::copy(&built, &laid).unwrap_or_else(|error| {
         panic!(
@@ -2380,6 +2383,9 @@ fn a_neighbour_s_names_fail_from_the_network_while_their_breakers_hold() {
     let temporary = scratch("atomos-answered-");
     let at = temporary.path();
     laid_out(&built.image, &["etc/unbound/"], at);
+    // The breakers tell the resolver by the test daemon, as on a machine
+    // (decision 0313): built from this checkout and laid where it stands.
+    program_laid(at, &atomos_programs::TESTD);
     let unbound = confined(&built.image, &unbound_unit(), &at.join("unbound.bpf"));
     let serving = format!(
         "ip link set lo up && ip address add 192.168.10.1/24 dev router && ip link set router up \
@@ -2426,7 +2432,7 @@ fn a_neighbour_s_names_fail_from_the_network_while_their_breakers_hold() {
         names.push(asked.name.clone());
     }
     assert_eq!(names, ["files", "files.office.example.com"]);
-    let (ran, said) = contained(&[], &script);
+    let (ran, said) = contained(&[at], &script);
     let answers: Vec<&str> = said.lines().filter(|line| line.contains('=')).collect();
     assert!(ran, "{said}");
     assert_eq!(
