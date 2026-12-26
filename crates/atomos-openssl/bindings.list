@@ -197,8 +197,6 @@ EVP_KDF_HKDF_MODE_EXTRACT_ONLY
 EVP_KDF_derive
 EVP_KDF_fetch
 EVP_KDF_free
-EVP_MAC_CTX
-EVP_MAC_CTX_set_params
 EVP_MAX_MD_SIZE
 EVP_MD
 EVP_MD_CTX
@@ -408,8 +406,6 @@ SSL_CTX_set_options
 SSL_CTX_set_psk_find_session_callback
 SSL_CTX_set_psk_use_session_callback
 SSL_CTX_set_security_level
-SSL_CTX_set_timeout
-SSL_CTX_set_tlsext_ticket_key_evp_cb
 SSL_CTX_set_verify
 SSL_CTX_use_PrivateKey
 SSL_CTX_use_certificate
@@ -446,8 +442,6 @@ SSL_get0_alpn_selected
 SSL_get0_group_name
 SSL_get0_param
 SSL_get1_peer_certificate
-SSL_get1_session
-SSL_get_SSL_CTX
 SSL_get_current_cipher
 SSL_get_error
 SSL_get_ex_data
@@ -470,7 +464,6 @@ SSL_set_connect_state
 SSL_set_ex_data
 SSL_set_quic_tls_cbs
 SSL_set_quic_tls_transport_params
-SSL_set_session
 SSL_set_verify
 SSL_shutdown
 SSL_state_string_long
@@ -597,7 +590,6 @@ evp_cipher_ctx_st
 evp_cipher_st
 evp_kdf_ctx_st
 evp_kdf_st
-evp_mac_ctx_st
 evp_md_ctx_st
 evp_md_st
 evp_pkey_ctx_st
