@@ -323,6 +323,14 @@ pub(crate) const SSL_OP_CIPHER_SERVER_PREFERENCE: u64 = 1 << 22;
 pub(crate) const SSL_OP_NO_SSLv3: u64 = 1 << 25;
 /// ssl.h: `SSL_OP_CRYPTOPRO_TLSEXT_BUG`, `SSL_OP_BIT(31)`.
 pub(crate) const SSL_OP_CRYPTOPRO_TLSEXT_BUG: u64 = 1 << 31;
+/// ssl.h: `SSL_OP_NO_TX_CERTIFICATE_COMPRESSION`, `SSL_OP_BIT(32)`: no
+/// certificate sent compressed (RFC 8879), the peer's offer ignored. Set in
+/// every context (decision 0261, item 5, amended 2026-12-26).
+pub(crate) const SSL_OP_NO_TX_CERTIFICATE_COMPRESSION: u64 = 1 << 32;
+/// ssl.h: `SSL_OP_NO_RX_CERTIFICATE_COMPRESSION`, `SSL_OP_BIT(33)`: no
+/// `compress_certificate` extension offered, so no compressed certificate
+/// is received (RFC 8879). Set in every context, as the one above.
+pub(crate) const SSL_OP_NO_RX_CERTIFICATE_COMPRESSION: u64 = 1 << 33;
 /// ssl.h: `SSL_OP_ALL`, "various bug workarounds that should be rather
 /// harmless".
 pub(crate) const SSL_OP_ALL: u64 = SSL_OP_CRYPTOPRO_TLSEXT_BUG
@@ -520,7 +528,8 @@ mod tests {
 
     use super::{
         ERR_GET_LIB, ERR_GET_REASON, ERR_LIB_SYS, ERR_SYSTEM_FLAG, SSL_OP_ALL,
-        SSL_OP_IGNORE_UNEXPECTED_EOF, SSL_OP_NO_COMPRESSION, SSL_OP_NO_TICKET,
+        SSL_OP_IGNORE_UNEXPECTED_EOF, SSL_OP_NO_COMPRESSION, SSL_OP_NO_RX_CERTIFICATE_COMPRESSION,
+        SSL_OP_NO_TICKET, SSL_OP_NO_TX_CERTIFICATE_COMPRESSION,
     };
 
     /// Verifies: OS-1. Technique: partition. Oracle: specification.
@@ -547,5 +556,8 @@ mod tests {
         assert_eq!(SSL_OP_NO_TICKET, 0x4000);
         assert_eq!(SSL_OP_IGNORE_UNEXPECTED_EOF, 0x80);
         assert_eq!(SSL_OP_NO_COMPRESSION, 0x2_0000);
+        // Above the 32 bits of a C `long`: `SSL_OP_BIT(n)` is a `uint64_t`.
+        assert_eq!(SSL_OP_NO_TX_CERTIFICATE_COMPRESSION, 0x1_0000_0000);
+        assert_eq!(SSL_OP_NO_RX_CERTIFICATE_COMPRESSION, 0x2_0000_0000);
     }
 }

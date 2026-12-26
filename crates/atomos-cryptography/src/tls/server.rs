@@ -408,16 +408,11 @@ mod tests {
         Uninterrupted::new(stream, Timeout::Answer.duration())
     }
 
-    /// No session ticket is issued: OpenSSL's command-line client, told to
-    /// say every message it reads, reads the connection to the server's
-    /// close and finds the handshake finished, the answer, and no
-    /// `NewSessionTicket` (which, issued, comes right after the handshake).
-    #[test]
-    fn a_server_issues_no_session_ticket() {
-        let (port, serving) = serving_once(
-            Server::self_certified("localhost").expect("a server"),
-            b"ok",
-        );
+    /// OpenSSL's command-line client to the loopback's `port`, as
+    /// `localhost`, with what `more` tells it, told to say every message
+    /// it reads and writes (`-msg`) and to read the connection to the
+    /// server's close after asking for a page: what it said.
+    fn said_by_openssl(port: u16, more: &[&str]) -> String {
         let connect = format!("127.0.0.1:{port}");
         let ran = atomos_testkit::run::Run::new("openssl")
             .args([
@@ -429,17 +424,100 @@ mod tests {
                 "-msg",
             ])
             .args(["-ign_eof"])
-            .stdin(b"?\n".to_vec())
+            .args(more)
+            .stdin(b"GET / HTTP/1.0\r\n\r\n".to_vec())
             .timeout(Timeout::Answer)
             .output()
             .expect("openssl's client ran");
+        String::from_utf8_lossy(&ran.stdout).into_owned()
+    }
+
+    /// No session ticket is issued: OpenSSL's command-line client, told to
+    /// say every message it reads, reads the connection to the server's
+    /// close and finds the handshake finished, the answer, and no
+    /// `NewSessionTicket` (which, issued, comes right after the handshake).
+    #[test]
+    fn a_server_issues_no_session_ticket() {
+        let (port, serving) = serving_once(
+            Server::self_certified("localhost").expect("a server"),
+            b"ok",
+        );
+        let said = said_by_openssl(port, &[]);
         serving
             .join()
             .expect("the server's thread")
             .expect("served");
-        let said = String::from_utf8_lossy(&ran.stdout);
         assert!(said.contains("Finished") && said.contains("ok"), "{said}");
         assert!(!said.contains("NewSessionTicket"), "{said}");
+    }
+
+    /// The handshake messages OpenSSL's client said it sent (`>>>`) or
+    /// read (`<<<`), by their names, as `-msg` writes them.
+    fn messages<'a>(said: &'a str, direction: &str) -> Vec<&'a str> {
+        said.lines()
+            .filter_map(|line| line.strip_prefix(direction))
+            .filter(|line| line.contains(", Handshake ["))
+            .filter_map(|line| line.rsplit_once("], ").map(|(_, name)| name))
+            .collect()
+    }
+
+    /// Verifies: a server of the policy's that asks for a client's
+    /// certificate is sent it whole, never compressed (RFC 8879; decision
+    /// 0261, item 5, amended 2026-12-26), so that nothing a client sends is
+    /// inflated before it is authenticated; and its own certificate goes
+    /// out whole. Technique: OpenSSL's own client, whose libssl compresses
+    /// with zlib and zstd, presenting a certificate the server's root
+    /// issued and told to say every message; the control, `openssl s_server
+    /// -verify 1`, whose request offers compression, and to which the same
+    /// client sends its certificate compressed. Oracle: RFC 8879 section 3
+    /// -- a client compresses its certificate only where the server's
+    /// `CertificateRequest` offered it.
+    #[test]
+    fn a_server_of_the_policy_s_is_sent_a_client_s_certificate_whole() {
+        let directory = super::super::tests::directory("compressed");
+        let at = directory.path();
+        let (root, root_key) = authority("the client's root");
+        let (own, key) = ed25519_certified("shipper.test", Some((&root, &root_key)), false);
+        std::fs::write(at.join("client.crt"), pem(&[&own])).expect("written");
+        std::fs::write(
+            at.join("client.key"),
+            key.private_key_to_pem_pkcs8().expect("PEM").expose_secret(),
+        )
+        .expect("written");
+        let certificate = at.join("client.crt");
+        let key = at.join("client.key");
+        let presenting = [
+            "-cert",
+            certificate.to_str().expect("a path"),
+            "-key",
+            key.to_str().expect("a path"),
+        ];
+        let (server, _) = asking(&pem(&[&root]));
+        let (port, serving) = serving_once(server, b"ok");
+        let said = said_by_openssl(port, &presenting);
+        serving
+            .join()
+            .expect("the server's thread")
+            .expect("served");
+        let read = messages(&said, "<<< ");
+        assert!(read.contains(&"CertificateRequest"), "{said}");
+        assert!(read.contains(&"Certificate"), "{said}");
+        assert_eq!(
+            messages(&said, ">>> ")
+                .into_iter()
+                .filter(|name| name.contains("Certificate"))
+                .collect::<Vec<_>>(),
+            ["Certificate", "CertificateVerify"],
+            "{said}"
+        );
+        assert!(!said.contains("CompressedCertificate"), "{said}");
+        super::super::tests::certificates(at, "localhost");
+        let control = super::super::tests::Server::start(at, &["-verify", "1"]);
+        let said = said_by_openssl(control.port(), &presenting);
+        assert!(
+            messages(&said, ">>> ").contains(&"CompressedCertificate"),
+            "the control: {said}"
+        );
     }
 
     /// OpenSSL's own client, `configure`d, asking a [`Server`]: the group
