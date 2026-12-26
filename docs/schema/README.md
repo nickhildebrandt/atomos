@@ -1457,7 +1457,12 @@ one ZFS reads as a kind of device — `mirror`, `raidz`, `draid` or `spare`, or
 a name that begins with one, `log`, or `c` and a digit — which `zpool create`
 refuses. `encrypted: true` is `aes-256-gcm`, its key derived from the vault
 and loaded at boot, written nowhere, so a pool that says it needs a vault and
-a way it opens ([`storage`](../modules/storage.md)).
+a way it opens ([`storage`](../modules/storage.md)). A dataset at a person's
+home, or above it, is given to the person at every start -- but on an
+encrypted pool it is mounted after that, once the pool has its key, and the
+home stays root's until roadmap M6.39 gives it to them after the key: the
+held finding
+[`unbuilt-encrypted-home`](../warnings/unbuilt-encrypted-home.md).
 
 `external: true` lets a pool's members be on disks anybody can take out —
 USB, an SD card, Thunderbolt, FireWire — as a machine started from a stick,

@@ -130,7 +130,7 @@ btrfs subvolume `home-nick` of `atomos-work`, mounted at `/home/nick`
   whoever made it -- root, for a subvolume made by hand. The rules
   `/etc/tmpfiles.d/atomos-homes.conf` give a home a mount holds to its
   person, `0700`, at every start once the local filesystems are mounted,
-  and the claim `mounts:home/home/nick` asks it, broken by the home given to
+  and the claim `storage:home/home/nick` asks it, broken by the home given to
   root and mended by the rules themselves.
 - **It is not encrypted**, as nothing on the work disk is: btrfs has no
   encryption of its own on Debian 13's kernel, and the disk was laid out
