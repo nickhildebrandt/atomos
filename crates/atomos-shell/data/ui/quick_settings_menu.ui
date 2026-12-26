@@ -3,10 +3,12 @@
 <!-- The quick settings menu the top bar's system area opens: gnome-shell's
      QuickSettingsMenu (js/ui/quickSettings.js, main at 119761e), its
      system row and power menu (js/ui/status/system.js), the brightness
-     slider (status/brightness.js) and Do Not Disturb
-     (status/doNotDisturb.js). No Lock until the compositor locks on
-     logind's Lock (roadmap M22.109). The template holds each item once; the code
-     lays the items shown into the grid's rows
+     slider (status/brightness.js), Do Not Disturb
+     (status/doNotDisturb.js) and keep awake (roadmap M12.41, new in the
+     port, GNOME's Caffeine extension as a quick toggle). No Lock until
+     the compositor locks on logind's Lock (roadmap M22.109). The
+     template holds each item once; the code lays the items shown into
+     the grid's rows
      (atomos_shell_model::quick_settings::rows), each submenu under its
      row. -->
 <interface domain="atomos-shell">
@@ -297,6 +299,38 @@
                 <child>
                   <object class="GtkLabel">
                     <property name="label" translatable="yes">Do Not Disturb</property>
+                    <property name="xalign">0</property>
+                    <property name="hexpand">true</property>
+                    <property name="ellipsize">end</property>
+                    <style>
+                      <class name="quick-toggle-title"/>
+                    </style>
+                  </object>
+                </child>
+              </object>
+            </property>
+          </object>
+        </child>
+        <child>
+          <object class="GtkToggleButton" id="keep_awake">
+            <property name="action-name">quick-settings.keep-awake</property>
+            <style>
+              <class name="quick-toggle"/>
+            </style>
+            <property name="child">
+              <object class="GtkBox">
+                <property name="spacing">9</property>
+                <child>
+                  <object class="GtkImage">
+                    <property name="icon-name">keep-awake-symbolic</property>
+                    <style>
+                      <class name="quick-toggle-icon"/>
+                    </style>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkLabel">
+                    <property name="label" translatable="yes">Keep Awake</property>
                     <property name="xalign">0</property>
                     <property name="hexpand">true</property>
                     <property name="ellipsize">end</property>

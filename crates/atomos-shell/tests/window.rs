@@ -37,6 +37,8 @@ mod close_dialog;
 mod command_line;
 #[path = "window/conformance.rs"]
 mod conformance;
+#[path = "window/keep_awake.rs"]
+mod keep_awake;
 #[path = "window/launching.rs"]
 mod launching;
 #[path = "window/overview.rs"]
@@ -67,6 +69,7 @@ fn main() -> ExitCode {
     tests.extend(launching::launching_tests());
     tests.extend(providers::providers_tests());
     tests.extend(quick_settings::quick_settings_tests());
+    tests.extend(keep_awake::keep_awake_tests());
     Harness::new(tests)
         .language(atomos_shell::application::translate_from)
         .schemas(fixture("settings"))
@@ -101,8 +104,12 @@ thread_local! {
 }
 
 /// The application, registered: its startup, which styles the display,
-/// has run.
+/// has run. The testkit's session manager serves before it is: GTK looks
+/// for one as the application starts up, and asks it the inhibitions the
+/// shell holds -- keeping awake's (decision 0209) -- from then on.
 pub(crate) fn registered() -> adw::Application {
+    atomos_desktop_testkit::session::Services::get()
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
     let application = APPLICATION.with(Clone::clone);
     application
         .register(gio::Cancellable::NONE)

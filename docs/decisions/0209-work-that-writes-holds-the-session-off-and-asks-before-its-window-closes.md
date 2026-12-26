@@ -57,6 +57,18 @@ why)` holds what `reason` names off until the inhibitor is dropped (R23.15):
 | `Writing` | LOGOUT, SUSPEND | operations that write, a recording |
 | `Playing` | IDLE, SUSPEND | a medium playing: video, music, a slideshow, a recording played back |
 | `Unsaved` | LOGOUT | a document with changes not saved |
+| `KeptAwake` | IDLE, SUSPEND | the person's keep-awake toggle in the quick settings (roadmap M12.41) |
+
+*Amended 2026-12-25* (roadmap M12.41, block keepawake): the table gains
+`KeptAwake`, a person's own request that the screen stay on and the
+machine awake -- the quick settings' keep-awake toggle, as GNOME's
+Caffeine extension holds it. It asks the session for `Playing`'s flags;
+the variant names the person's choice in the code that holds it, and on
+the bus the reason's words tell it apart from a medium playing. The shell
+holds it with the kit's inhibitor like every app, in the top bar's
+application and with no window -- the choice is the session's, not a
+window's surface's --, and lets it go when the toggle is turned off or the
+shell's component ends.
 
 - **GTK's standard path alone** (the owner's Q-c: "GtkApplication's
   inhibit ... via the standard portal/session path"). The inhibitor calls

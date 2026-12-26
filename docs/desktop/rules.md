@@ -2129,7 +2129,11 @@ own test.
     writes, a recording -- the session's end and sleep (GTK's LOGOUT and
     SUSPEND); `Playing` -- a video, music, a slideshow, a recording played
     back -- the screen's blanking and sleep (IDLE and SUSPEND); `Unsaved`
-    -- a document with unsaved changes -- the session's end (LOGOUT).
+    -- a document with unsaved changes -- the session's end (LOGOUT);
+    `KeptAwake` -- the person's keep-awake toggle in the quick settings
+    (roadmap M12.41) -- the screen's blanking and sleep (IDLE and SUSPEND),
+    held with no window: the person's choice is the session's, not a
+    window's.
   - It is held through GTK's standard path, `gtk::Application::inhibit`,
     in the app's words and with the window it is shown in, and let go when
     it is dropped -- on every path, a panic's and the process's end among

@@ -33,14 +33,20 @@ pub const SYSTEM: Message = Message::in_context("System menu in the top bar", "S
 /// catalogue.
 pub const NOT_RESPONDING: Message = Message::new("“%s” Is Not Responding");
 
+/// Why the shell holds the screen on and the machine awake while the quick
+/// settings' keep-awake toggle is on (roadmap M12.41): new in the port,
+/// what the session lists the shell's inhibition with.
+pub const KEPT_AWAKE: Message = Message::new("Keep awake turned on in the quick settings");
+
 /// Every message the program's code says; the templates' own are in
 /// `data/ui/`.
-pub const ALL: [Message; 5] = [
+pub const ALL: [Message; 6] = [
     WORKSPACE,
     LAUNCH_FAILED,
     BATTERY_PERCENTAGE,
     SYSTEM,
     NOT_RESPONDING,
+    KEPT_AWAKE,
 ];
 
 /// The port's comments to translators, by message: what a placeholder

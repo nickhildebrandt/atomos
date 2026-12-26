@@ -73,6 +73,21 @@ stylesheet stay compiled in by `#[template(file = ...)]` and
 `include_str!`, and no build path runs `glib-compile-resources`, `oggenc`
 or a build script.
 
+*Amended 2026-12-25* (roadmap M12.41, block keepawake): the oracle of
+point 4 may write the bundle itself -- under `ATOMOS_BLESS=1`, by `cargo
+xtask bless --ignored <crate> lib the_compiled_resource_is_glib_s`, as
+`ci/generated.tsv` names it -- in place of point 2's `make-resource.sh`, and
+names that as the remedy: one step, the compiler GLib's as before, and no
+new shell script (the owner, 2026-12-23: a shell script is a makeshift,
+CONTRIBUTING's "Nothing makeshift ships"). The shell's bundle
+(`atomos-shell`, its keep-awake icon) is the first so written. So that
+one way is left, roadmap M12.109 (claimed 2026-12-25, the coordinator's
+ruling on keepawake's review) moves the six apps' bundles -- the
+Calculator's, Clocks', Console's, System Settings', Text Editor's and
+Weather's -- onto their oracles and removes their scripts; point 2's
+script is then struck. Until that row lands, the six scripts are the
+one path left to move, not a second way to keep.
+
 ## Consequences
 
 - The Clocks carry their resource, 1,825,232 bytes, in the program: 23

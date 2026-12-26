@@ -374,6 +374,33 @@ fn a_desktop_app_s_progress_is_told_as_its_own_and_the_host_s_sets_nothing() {
     nothing_failed_to_start(&plain(&machine.said()));
 }
 
+/// Verifies: R23.15, roadmap M12.41. Technique: scenario. Oracle:
+/// observation.
+#[test]
+fn a_desktop_s_keep_awake_is_held_by_the_session_while_it_is_on() {
+    // M12.41 (the owner, 2026-12-20): the quick settings' keep-awake toggle,
+    // turned on by ada's keyboard, has the session hold the screen's
+    // blanking and the machine's sleep off in the shell's name, the bar
+    // showing its cup; turned off, the session lets go; on again, the
+    // shell's top bar restarted lets go, and the new bar starts it off; on
+    // once more, ada's logout is not held off by it, and the session opened
+    // anew holds nothing and shows no cup. (Held at logind too once polkit
+    // is on the image, D-20261222-2233, and the screen kept from blanking
+    // once the compositor counts ada's absence, M22.71, and settingsd reads
+    // logind's hold.)
+    use acceptance::inhibitions::{keep_awake_is_held_while_it_is_on, the_session_manager_serves};
+
+    let at = workspace();
+    let (machine, port, key) = a_desktop_machine(&at);
+    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    it_handed_over(&said);
+    nothing_failed_to_start(&said);
+    let root = at.join("keys/ssh-root");
+    the_session_manager_serves(&machine, port, &key, &root);
+    keep_awake_is_held_while_it_is_on(&machine, port, &key, &root);
+    nothing_failed_to_start(&plain(&machine.said()));
+}
+
 #[test]
 fn a_desktop_s_scan_service_finds_ten_scanners_scans_cancels_and_outlives_a_lost_network() {
     // Roadmap M22.96, decision 0224; desktop-quality SC-2, SC-7, SC-8,

@@ -23,9 +23,10 @@ before and after, and the date written out in full.
 
 At the right end of the bar sits the **system menu**: its icons show the
 battery's charge -- or a power symbol on a machine without a battery --
-and a crossed-out bell while **Do Not Disturb** is on. With
-*show-battery-percentage* set in the desktop's settings, the charge is
-shown beside the battery as a number too. A click opens the quick
+a crossed-out bell while **Do Not Disturb** is on, and a coffee cup
+while **Keep Awake** is on. With *show-battery-percentage* set in the
+desktop's settings, the charge is shown beside the battery as a number
+too. A click opens the quick
 settings, laid out as in GNOME:
 
 - **The system row** at the top: the battery's charge (a click opens
@@ -39,6 +40,15 @@ settings, laid out as in GNOME:
 - **Do Not Disturb**, a button that holds back the banners of every
   notification but an urgent one; the notifications are kept all the
   same.
+- **Keep Awake**, the button with the coffee cup beside it: while it is
+  on, the screen is not dimmed or blanked and the machine does not
+  suspend for your absence, as GNOME's Caffeine extension does. The cup
+  in the bar says it is on, and its tooltip says so in words. It is off
+  again at your next login and after the shell restarts: keeping a
+  machine awake longer than you meant to costs its battery, and leaves an
+  unlocked screen in front of whoever passes by. It holds off only what
+  your absence would do: closing a laptop's lid still locks its screen,
+  and suspends it where it would have without Keep Awake.
 
 The menu is used by the keyboard as by the pointer. Tab moves between its
 buttons in their order and the arrow keys between its rows, Space or
@@ -49,7 +59,10 @@ unless animations are turned off.
 
 Each setting has one owner, and the menu only shows and asks it: the
 brightness and the battery are the settings daemon's, Do Not Disturb is
-the notification daemon's, suspending is the system's, and restarting,
+the notification daemon's, suspending is the system's, keeping awake is
+yours -- the shell asks the session to hold the blanking and the suspend
+off, as every app does while it plays a video, and lets go when you turn
+it off --, and restarting,
 powering off and logging out are the session's, which asks first where an
 app is still busy. What the menu shows is what each owner said, so a
 brightness key pressed while the menu is open moves its slider too. Where
@@ -65,6 +78,8 @@ suspend.
                    --Restart, Power Off,
                      Log Out-------------->  the session's manager
                    --Settings------------->  started by D-Bus activation
+                   --Keep Awake----------->  the session's manager, which
+                                             holds it at the system
 ```
 
 ## The activities overview
@@ -285,8 +300,15 @@ This is the shell's first part. Still to come:
 - the clipboard history on Super+V, which keeps nothing while the screen
   is locked and never a password;
 - more of the quick settings: the sound's volume and devices, the
-  network and airplane mode, Bluetooth, the power profile, keeping the
-  machine awake, and the location;
+  network and airplane mode, Bluetooth, the power profile and the
+  location;
+- what Keep Awake holds is honoured once two parts are there: the
+  compositor telling the settings daemon of your absence -- until then
+  nothing dims or blanks the screen by itself, kept awake or not -- and
+  atomos answering the system's questions of rights in place of polkit,
+  so that the system takes the session's hold: until then it refuses it,
+  which its journal says, and the settings daemon, which honours only
+  the holds the system takes, would not see it;
 - Restart, Power Off and Log Out wait for the session's manager, which
   asks before the session ends where an app is busy: until it runs, the
   power menu offers Suspend alone;
