@@ -2,32 +2,39 @@
 
 //! A role of the shell's granted by the unit that runs the process that
 //! connected: the one way a client of the compositor's socket is given the
-//! privileged globals of a component (`atomos_wayland::access`).
+//! privileged globals of a component or of the greeter
+//! (`atomos_wayland::access`).
 //!
 //! Each component is a system unit of its own, which the image installs:
 //! `atomos-shell-<word>.service` ([`atomos_peer::unit::session_part`]),
 //! run as the person in the person's session slice
 //! ([`atomos_peer::unit::session_slice`]) and started by the system's own
 //! service manager with the session -- never by the compositor (decisions
-//! D-20261222-2030, D-20261223-0720-3 and D-20261223-0822). Every
+//! D-20261222-2030, D-20261223-0720-3 and D-20261223-0822). So is the
+//! greeter, the login screen a compositor in greeter mode serves:
+//! `atomos-greeter.service` ([`atomos_peer::unit::session_program`]), run
+//! as the greeter's account in that account's session slice (block
+//! greeterunit; the coordinator's ruling of 2026-12-23 22:23, Q-652
+//! answered) -- one mechanism for every part of the desktop. Every
 //! connection to the socket is judged once, as it is accepted and before
 //! a byte of it is read: the kernel names the process that connected by
 //! its pidfd and its user (`SO_PEERPIDFD`, `SO_PEERCRED`), and the
 //! process's control group names its unit ([`atomos_peer::Caller::system_unit`],
 //! the unit's own group alone, never one below it). A connection is a
-//! component's where its user is the compositor's own -- the person's --
-//! and its unit is that component's, directly in that person's session
-//! slice; every other is a public client's, a judgment that fails among
-//! them (fail closed).
+//! component's -- or, served as a greeter's ([`Served::Greeter`]), the
+//! greeter's -- where its user is the compositor's own and its unit is
+//! that role's, directly in that user's session slice; every other is a
+//! public client's, a judgment that fails among them (fail closed), which
+//! a greeter's compositor serves not at all.
 //!
 //! **Why no other process passes** (the root-owned path of decision 0216):
 //! the group of a system unit that delegates nothing, its `cgroup.procs`
-//! among it, is root's, so no process of the person's moves itself into
+//! among it, is root's, so no process of the user's moves itself into
 //! it; only root makes a system unit or a drop-in of one, and no image has
 //! a polkitd to let anybody else; `kernel.yama.ptrace_scope` is 2, so no
-//! process of the person's traces a component; and the shell forks nothing
-//! (`atomos-shell`'s `launch`, decision 0238), so everything in a
-//! component's group is the shell's program.
+//! process of the user's traces a component; and neither the shell nor the
+//! greeter starts a program (`atomos-shell`'s `launch`, decision 0238), so
+//! everything in a role's group is that role's program.
 //!
 //! **What is left** (the coordinator's ruling of 2026-12-24 on review
 //! finding 4): a component runs as the person, so whatever the person's
@@ -39,7 +46,8 @@
 //! GDBus. No file a component writes is hers to fill: the fonts a component
 //! draws with are the image's, and no cache of her home is bound in: the
 //! image's own font cache is, built last over the finished image
-//! (CONTRIBUTING §15.18).
+//! (CONTRIBUTING §15.18). The greeter's account has no person's processes:
+//! its compositor and its login screen are all that run as it.
 
 use std::os::unix::net::UnixStream;
 use std::path::Path;
@@ -53,56 +61,113 @@ use atomos_wayland_protocols::role::ShellRole;
 /// Where the processes' files are read on a machine.
 pub const PROCESSES: &str = "/proc";
 
-/// The component whose unit `placement` is, where it is directly in user
-/// `uid`'s session slice: a total function of the unit's name.
+/// What a compositor serves, and so grants by unit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Served {
+    /// A person's desktop: each of the shell's components its role.
+    Desktop,
+    /// The login screen in greeter mode: the greeter its role, and nobody
+    /// else anything.
+    Greeter,
+}
+
+/// The unit a role is granted to: a component's own,
+/// `atomos-shell-<word>.service`, or the greeter's,
+/// `atomos-greeter.service`; none for a role no unit has.
 #[must_use]
-pub fn role_of(placement: &Placement, uid: u32) -> Option<ShellRole> {
-    let unit = placement.in_session(uid)?;
+pub fn unit_of(role: ShellRole) -> Option<String> {
+    if role == ShellRole::Greeter {
+        return Some(atomos_peer::unit::session_program(
+            atomos_programs::GREETER.name,
+        ));
+    }
     atomos_programs::SHELL_PARTS
-        .into_iter()
-        .find(|word| session_part(atomos_programs::SHELL.name, word) == unit)
-        .and_then(ShellRole::from_word)
+        .contains(&role.word())
+        .then(|| session_part(atomos_programs::SHELL.name, role.word()))
+}
+
+/// The role whose unit `placement` is, where it is directly in user
+/// `uid`'s session slice and the role is one a compositor that serves
+/// `served` grants: a total function of the unit's name.
+#[must_use]
+pub fn role_of(placement: &Placement, uid: u32, served: Served) -> Option<ShellRole> {
+    let unit = placement.in_session(uid)?;
+    let granted: &[&str] = match served {
+        Served::Desktop => &atomos_programs::SHELL_PARTS,
+        Served::Greeter => &[ShellRole::Greeter.word()],
+    };
+    granted
+        .iter()
+        .filter_map(|word| ShellRole::from_word(word))
+        .find(|role| unit_of(*role).as_deref() == Some(unit))
 }
 
 /// The access of the client that connected on `stream`, judged for the
-/// compositor that runs as user `uid`, the processes' files read under
-/// `processes`; and the line to say of it, where there is one: a
-/// component's grant, or a judgment that could not be made.
+/// compositor that runs as user `uid` and serves `served`, the processes'
+/// files read under `processes` -- `None` for a client a greeter's
+/// compositor refuses: every one that is not the greeter's --; and the
+/// line to say of it, where there is one: a role's grant, a refusal, or a
+/// judgment that could not be made.
 #[must_use]
 pub fn access(
     stream: &UnixStream,
     uid: u32,
+    served: Served,
     processes: &Path,
-) -> (Access, Option<(Priority, String)>) {
-    match granted(stream, uid, processes) {
-        Ok(Some((role, pid))) => (
-            Access::Shell(role),
-            Some((
-                Priority::Info,
-                format!(
-                    "the shell's {} is served, process {pid} of its unit {}",
-                    role.word(),
-                    session_part(atomos_programs::SHELL.name, role.word())
-                ),
-            )),
-        ),
-        Ok(None) | Err(Refusal::Gone) => (Access::Public, None),
-        Err(refusal) => (
-            Access::Public,
-            Some((
-                Priority::Warning,
-                format!(
-                    "a client is served as a public one, as its unit could not be told: {}",
-                    atomos_error::said(&refusal)
-                ),
-            )),
-        ),
+) -> (Option<Access>, Option<(Priority, String)>) {
+    let judged = granted(stream, uid, served, processes);
+    let said = match (&judged, served) {
+        (Ok(Some((role, pid))), _) => Some((
+            Priority::Info,
+            format!(
+                "{} is served, process {pid} of its unit {}",
+                said_of(*role),
+                unit_of(*role).unwrap_or_default()
+            ),
+        )),
+        (Ok(None) | Err(Refusal::Gone), Served::Desktop) => None,
+        (Err(refusal), Served::Desktop) => Some((
+            Priority::Warning,
+            format!(
+                "a client is served as a public one, as its unit could not be told: {}",
+                atomos_error::said(refusal)
+            ),
+        )),
+        (Ok(None), Served::Greeter) => Some((Priority::Notice, GREETER_ALONE.to_owned())),
+        (Err(refusal), Served::Greeter) => Some((
+            Priority::Notice,
+            format!(
+                "{GREETER_ALONE}, and the unit of this one could not be told: {}",
+                atomos_error::said(refusal)
+            ),
+        )),
+    };
+    let access = match (judged, served) {
+        (Ok(Some((role, _))), _) => Some(Access::Shell(role)),
+        (Ok(None) | Err(_), Served::Desktop) => Some(Access::Public),
+        (Ok(None) | Err(_), Served::Greeter) => None,
+    };
+    (access, said)
+}
+
+/// What a greeter's compositor says of a connection it refuses: closed
+/// before a byte of it is read.
+pub const GREETER_ALONE: &str = "a connection is closed unread: a greeter's compositor serves \
+                                 the login screen's unit alone";
+
+/// The role as a line says it: the greeter, or the shell's component.
+fn said_of(role: ShellRole) -> String {
+    if role == ShellRole::Greeter {
+        "the greeter".to_owned()
+    } else {
+        format!("the shell's {}", role.word())
     }
 }
 
-/// The component the process at the other end of `stream` is, and its
-/// number while it was judged: `None` for a process of another user than
-/// `uid` or of a unit that is no component's.
+/// The role the process at the other end of `stream` is granted by a
+/// compositor that serves `served`, and its number while it was judged:
+/// `None` for a process of another user than `uid` or of a unit that is
+/// no such role's.
 ///
 /// # Errors
 ///
@@ -110,6 +175,7 @@ pub fn access(
 fn granted(
     stream: &UnixStream,
     uid: u32,
+    served: Served,
     processes: &Path,
 ) -> Result<Option<(ShellRole, u32)>, Refusal> {
     let caller = Caller::of(stream)?;
@@ -120,15 +186,17 @@ fn granted(
     Ok(judged
         .verdict()
         .as_ref()
-        .and_then(|placement| role_of(placement, uid))
+        .and_then(|placement| role_of(placement, uid, served))
         .map(|role| (role, judged.pid())))
 }
 
 #[cfg(test)]
 mod tests {
     //! Requirement: a role of the shell's is granted to its component's
-    //! unit, directly in the person's session slice, and to nothing else
-    //! (D-20261222-2030, D-20261223-0720-3; decision 0216's root-owned path).
+    //! unit, directly in the person's session slice, and the greeter's to
+    //! the login screen's unit by a greeter's compositor alone, and to
+    //! nothing else (D-20261222-2030, D-20261223-0720-3; block greeterunit;
+    //! decision 0216's root-owned path).
     //! Technique: equivalence partitioning of the places a
     //! process can run in, and the judgment end to end over a real socket
     //! with the process's `cgroup` file written under a directory of the
@@ -144,7 +212,7 @@ mod tests {
     use atomos_wayland::access::Access;
     use atomos_wayland_protocols::role::ShellRole;
 
-    use super::{access, role_of};
+    use super::{GREETER_ALONE, Served, access, role_of, unit_of};
 
     fn placed(slices: &[&str], unit: &str) -> Placement {
         Placement {
@@ -163,25 +231,44 @@ mod tests {
             ShellRole::Switcher,
         ]) {
             let unit = format!("atomos-shell-{word}.service");
-            assert_eq!(role_of(&placed(&SESSION, &unit), 1000), Some(role));
+            assert_eq!(unit_of(role), Some(unit.clone()));
+            assert_eq!(
+                role_of(&placed(&SESSION, &unit), 1000, Served::Desktop),
+                Some(role)
+            );
             // Another person's slice, the apps' slice, the person's slice
-            // itself: none.
-            assert_eq!(role_of(&placed(&SESSION, &unit), 1001), None);
+            // itself: none; and a greeter's compositor grants no part.
+            assert_eq!(
+                role_of(&placed(&SESSION, &unit), 1001, Served::Desktop),
+                None
+            );
             assert_eq!(
                 role_of(
                     &placed(
                         &["user.slice", "user-1000.slice", "user-1000-app.slice"],
                         &unit
                     ),
-                    1000
+                    1000,
+                    Served::Desktop
                 ),
                 None
             );
             assert_eq!(
-                role_of(&placed(&["user.slice", "user-1000.slice"], &unit), 1000),
+                role_of(
+                    &placed(&["user.slice", "user-1000.slice"], &unit),
+                    1000,
+                    Served::Desktop
+                ),
                 None
             );
-            assert_eq!(role_of(&placed(&["system.slice"], &unit), 1000), None);
+            assert_eq!(
+                role_of(&placed(&["system.slice"], &unit), 1000, Served::Desktop),
+                None
+            );
+            assert_eq!(
+                role_of(&placed(&SESSION, &unit), 1000, Served::Greeter),
+                None
+            );
         }
         // A role no component has, and a name of no role: no grant.
         for unit in [
@@ -190,15 +277,73 @@ mod tests {
             "atomos-shell.service",
             "atomos-shell-panel.scope",
             "app-de.ts13.atomos.Shell.service",
+            "atomos-greeter.service",
         ] {
-            assert_eq!(role_of(&placed(&SESSION, unit), 1000), None, "{unit}");
+            assert_eq!(
+                role_of(&placed(&SESSION, unit), 1000, Served::Desktop),
+                None,
+                "{unit}"
+            );
+        }
+        // Roles no unit has.
+        for role in [ShellRole::Lock, ShellRole::Launcher, ShellRole::InputMethod] {
+            assert_eq!(unit_of(role), None, "{role:?}");
+        }
+    }
+
+    /// The greeter's account's session slice, of user 990.
+    const GREETER_SESSION: [&str; 3] = ["user.slice", "user-990.slice", "user-990-session.slice"];
+
+    #[test]
+    fn the_greeter_is_granted_to_the_login_screen_s_unit_by_a_greeter_s_compositor_alone() {
+        let unit = "atomos-greeter.service";
+        assert_eq!(unit_of(ShellRole::Greeter).as_deref(), Some(unit));
+        assert_eq!(
+            role_of(&placed(&GREETER_SESSION, unit), 990, Served::Greeter),
+            Some(ShellRole::Greeter)
+        );
+        // A desktop's compositor grants it nowhere; nor does a greeter's
+        // in another user's slice, in the account's own slice, in a session's
+        // place or elsewhere.
+        assert_eq!(
+            role_of(&placed(&GREETER_SESSION, unit), 990, Served::Desktop),
+            None
+        );
+        for (slices, uid) in [
+            (&GREETER_SESSION[..], 991),
+            (&["user.slice", "user-990.slice"][..], 990),
+            (&["system.slice"][..], 990),
+            (&[][..], 990),
+        ] {
+            assert_eq!(
+                role_of(&placed(slices, unit), uid, Served::Greeter),
+                None,
+                "{slices:?} {uid}"
+            );
+        }
+        // Another unit of the account's session, the compositor's own among
+        // them, and a part's.
+        for other in [
+            "atomos-greeter-session.service",
+            "atomos-shell-panel.service",
+            "atomos-greeter-x.service",
+        ] {
+            assert_eq!(
+                role_of(&placed(&GREETER_SESSION, other), 990, Served::Greeter),
+                None,
+                "{other}"
+            );
         }
     }
 
     /// The access the test's own process is given on a socket pair, its
     /// `cgroup` file `group` under a directory of the test's own, judged
-    /// for user `uid`.
-    fn judged(group: Option<&str>, uid: u32) -> (Access, Option<(Priority, String)>) {
+    /// for user `uid` by a compositor that serves `served`.
+    fn judged(
+        group: Option<&str>,
+        uid: u32,
+        served: Served,
+    ) -> (Option<Access>, Option<(Priority, String)>) {
         let processes =
             tempfile::tempdir().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let pid = std::process::id().to_string();
@@ -210,7 +355,7 @@ mod tests {
         }
         let (near, _far) =
             UnixStream::pair().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        access(&near, uid, processes.path())
+        access(&near, uid, served, processes.path())
     }
 
     #[test]
@@ -219,8 +364,8 @@ mod tests {
         let group = format!(
             "0::/user.slice/user-{uid}.slice/user-{uid}-session.slice/atomos-shell-panel.service\n"
         );
-        let (access, said) = judged(Some(&group), uid);
-        assert_eq!(access, Access::Shell(ShellRole::Panel));
+        let (access, said) = judged(Some(&group), uid, Served::Desktop);
+        assert_eq!(access, Some(Access::Shell(ShellRole::Panel)));
         let (priority, line) = said.unwrap_or_else(|| panic!("no line"));
         assert_eq!(priority, Priority::Info);
         assert_eq!(
@@ -233,13 +378,54 @@ mod tests {
     }
 
     #[test]
+    fn a_process_of_the_login_screen_s_unit_is_served_as_the_greeter_and_said() {
+        let uid = atomos_syscall::process::getuid().as_raw();
+        let group = format!(
+            "0::/user.slice/user-{uid}.slice/user-{uid}-session.slice/atomos-greeter.service\n"
+        );
+        let (access, said) = judged(Some(&group), uid, Served::Greeter);
+        assert_eq!(access, Some(Access::Shell(ShellRole::Greeter)));
+        assert_eq!(
+            said,
+            Some((
+                Priority::Info,
+                format!(
+                    "the greeter is served, process {} of its unit atomos-greeter.service",
+                    std::process::id()
+                )
+            ))
+        );
+        // The panel's unit, to a greeter's compositor: refused, unread.
+        let panel = format!(
+            "0::/user.slice/user-{uid}.slice/user-{uid}-session.slice/atomos-shell-panel.service\n"
+        );
+        assert_eq!(
+            judged(Some(&panel), uid, Served::Greeter),
+            (None, Some((Priority::Notice, GREETER_ALONE.to_owned())))
+        );
+        assert_eq!(
+            GREETER_ALONE,
+            "a connection is closed unread: a greeter's compositor serves the login screen's \
+             unit alone"
+        );
+    }
+
+    #[test]
     fn any_other_process_is_a_public_client() {
         let uid = atomos_syscall::process::getuid().as_raw();
         // Of no component's unit: public, and nothing said.
         let app = format!(
             "0::/user.slice/user-{uid}.slice/user@{uid}.service/app.slice/app-org.x.service\n"
         );
-        assert_eq!(judged(Some(&app), uid), (Access::Public, None));
+        assert_eq!(
+            judged(Some(&app), uid, Served::Desktop),
+            (Some(Access::Public), None)
+        );
+        // To a greeter's compositor, refused, and said.
+        assert_eq!(
+            judged(Some(&app), uid, Served::Greeter),
+            (None, Some((Priority::Notice, GREETER_ALONE.to_owned())))
+        );
         // Of the panel's unit, but another user's than the compositor's:
         // the kernel's word for the connection is no person of this
         // session.
@@ -247,18 +433,32 @@ mod tests {
         let panel = format!(
             "0::/user.slice/user-{other}.slice/user-{other}-session.slice/atomos-shell-panel.service\n"
         );
-        assert_eq!(judged(Some(&panel), other), (Access::Public, None));
+        assert_eq!(
+            judged(Some(&panel), other, Served::Desktop),
+            (Some(Access::Public), None)
+        );
     }
 
     #[test]
     fn a_process_whose_unit_cannot_be_told_is_a_public_client_and_said() {
         let uid = atomos_syscall::process::getuid().as_raw();
-        let (access, said) = judged(None, uid);
-        assert_eq!(access, Access::Public);
+        let (access, said) = judged(None, uid, Served::Desktop);
+        assert_eq!(access, Some(Access::Public));
         let (priority, line) = said.unwrap_or_else(|| panic!("no line"));
         assert_eq!(priority, Priority::Warning);
         assert!(
             line.starts_with("a client is served as a public one, as its unit could not be told: "),
+            "{line}"
+        );
+        // To a greeter's compositor, refused, and why said.
+        let (access, said) = judged(None, uid, Served::Greeter);
+        assert_eq!(access, None);
+        let (priority, line) = said.unwrap_or_else(|| panic!("no line"));
+        assert_eq!(priority, Priority::Notice);
+        assert!(
+            line.starts_with(&format!(
+                "{GREETER_ALONE}, and the unit of this one could not be told: "
+            )),
             "{line}"
         );
         assert!(Path::new(super::PROCESSES).is_absolute());

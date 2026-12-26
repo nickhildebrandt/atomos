@@ -645,7 +645,8 @@ mod tests {
     }
 
     /// Requirement: a desktop takes its session's own programs whatever
-    /// is chosen, and of the applications those chosen, each with what it
+    /// is chosen -- its login screen and the login daemon among them --,
+    /// and of the applications those chosen, each with what it
     /// needs -- nothing of one not chosen (the owner, 2026-12-22: the
     /// desktop in sensible blocks). Technique: equivalence classes -- no
     /// application, one with needs, every one. Oracle: the manifests'
@@ -659,6 +660,8 @@ mod tests {
             names(desktop_of([])),
             [
                 "atomos-compositor",
+                "atomos-greeter",
+                "atomos-login",
                 "atomos-picture-loader",
                 "atomos-power",
                 "atomos-realtime",
@@ -676,6 +679,8 @@ mod tests {
                 "atomos-clocks",
                 "atomos-clocks-alarms",
                 "atomos-compositor",
+                "atomos-greeter",
+                "atomos-login",
                 "atomos-picture-loader",
                 "atomos-power",
                 "atomos-realtime",
