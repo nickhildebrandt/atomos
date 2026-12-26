@@ -536,7 +536,7 @@ mod tests {
     /// A TLS transport over one end of a socket pair, its handshake made,
     /// and the client's session over the other end.
     fn tls_pair() -> (Transport, Session<UnixStream>) {
-        let acceptor = Acceptor::self_certified("pair.test", &[], None).expect("an acceptor");
+        let acceptor = Acceptor::self_certified("pair.test", &[]).expect("an acceptor");
         let client = Client::trusting_only(acceptor.certificate().as_bytes()).expect("a client");
         let (ours, theirs) = UnixStream::pair().expect("a pair");
         ours.set_nonblocking(true).expect("not waiting");
