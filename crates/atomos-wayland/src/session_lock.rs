@@ -700,9 +700,9 @@ where
 #[macro_export]
 macro_rules! delegate_session_lock {
     ($state:ty) => {
-        wayland_server::delegate_global_dispatch!($state: [atomos_wayland_protocols::ext_session_lock::server::ext_session_lock_manager_v1::ExtSessionLockManagerV1: ()] => $crate::session_lock::SessionLockState);
-        wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::ext_session_lock::server::ext_session_lock_manager_v1::ExtSessionLockManagerV1: ()] => $crate::session_lock::SessionLockState);
-        wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::ext_session_lock::server::ext_session_lock_v1::ExtSessionLockV1: $crate::session_lock::LockData] => $crate::session_lock::SessionLockState);
-        wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::ext_session_lock::server::ext_session_lock_surface_v1::ExtSessionLockSurfaceV1: $crate::session_lock::LockSurfaceData] => $crate::session_lock::SessionLockState);
+        $crate::delegate_global_dispatch!($state: [atomos_wayland_protocols::ext_session_lock::server::ext_session_lock_manager_v1::ExtSessionLockManagerV1: ()] => $crate::session_lock::SessionLockState);
+        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::ext_session_lock::server::ext_session_lock_manager_v1::ExtSessionLockManagerV1: ()] => $crate::session_lock::SessionLockState);
+        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::ext_session_lock::server::ext_session_lock_v1::ExtSessionLockV1: $crate::session_lock::LockData] => $crate::session_lock::SessionLockState);
+        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::ext_session_lock::server::ext_session_lock_surface_v1::ExtSessionLockSurfaceV1: $crate::session_lock::LockSurfaceData] => $crate::session_lock::SessionLockState);
     };
 }
