@@ -79,6 +79,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     }
 
     for network in &config.networks {
+        let first = out.len();
         out.extend(connection(network));
         out.extend(up(network));
         out.extend(on_its_port(network));
@@ -90,10 +91,38 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         out.extend(pppoe(config, network));
         out.extend(secret_from_vault(config, network));
         out.extend(dials_with_its_password(config, network));
+        if speaks_the_cluster(config, network) {
+            for claim in &mut out[first..] {
+                claim.breaker = taking_the_voter(claim.breaker.clone());
+            }
+        }
     }
     out.extend(lease_names(config));
     out.extend(paired(config));
     out
+}
+
+/// Whether `network` is the one this machine's cluster speaks on: its members'
+/// etcd voters reach each other over it (decision 0148).
+fn speaks_the_cluster(config: &Config, network: &Network) -> bool {
+    config
+        .cluster
+        .as_ref()
+        .is_some_and(|cluster| cluster.network == network.name.value)
+}
+
+/// `breaker`, of a claim about the network a member's cluster speaks on
+/// (decision 0148, amended 2026-12-26): what a module's commands break there
+/// -- the link taken down, its profile taken away or changed, its address or
+/// its way out -- can cut this server's voter off from the others as surely as
+/// k3s stopped, so it is broken only while they keep the quorum without it.
+/// The daemon's own breakers change a file and keep the link; a claim left
+/// unbroken stays so.
+fn taking_the_voter(breaker: Breaker) -> Breaker {
+    match breaker {
+        Breaker::Commands { breaks, mends } => Breaker::TakesAVoter { breaks, mends },
+        other => other,
+    }
 }
 
 /// What a member of a router pair claims of the pair (decision 0128): that

@@ -2192,6 +2192,7 @@ dependencies = [
  "atomos-escl-simulator",
  "atomos-hardware",
  "atomos-http",
+ "atomos-https",
  "atomos-image-names",
  "atomos-ingress",
  "atomos-journal",
@@ -2214,6 +2215,7 @@ dependencies = [
  "hex",
  "serde_json",
  "thiserror",
+ "ureq",
 ]
 
 [[package]]
