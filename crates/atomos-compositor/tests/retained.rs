@@ -5,12 +5,14 @@
 //! its clients connecting, mapping a window, resizing it and going --
 //! dying with everything they made still alive, or destroying it first --
 //! over and over. Nothing the compositor allocated for a client, no
-//! descriptor and no thread may stay once the client is gone: whatever
-//! grows in every round is named by the stack that allocated it.
+//! descriptor and no thread may stay once the client is gone: a place of
+//! the heap that grows in every round, a descriptor past the list after
+//! the warm-up, is named by the stack that allocated or opened it.
 
 mod common;
 
-use std::io::BufRead as _;
+use std::io::{BufRead as _, Read as _};
+use std::net::Shutdown;
 use std::os::fd::AsFd as _;
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
@@ -140,24 +142,30 @@ impl Drop for Served {
 #[derive(Debug)]
 struct Ended(String);
 
-/// A client of the compositor at `socket`: its connection, its queue, and
-/// what it was told.
+/// A client of the compositor at `socket`: its connection, its queue, what
+/// it was told, and its own copy of the connection's socket, by which it
+/// sees the compositor's end of the connection ([`Client::gone`]).
 struct Client {
     connection: Connection,
     queue: EventQueue<Told>,
     told: Told,
+    socket: UnixStream,
 }
 
 impl Client {
     /// Connected to `socket`, every global it was told of known.
     fn connected(socket: &Path) -> Result<Self, Ended> {
         let stream = UnixStream::connect(socket).expect("connected");
+        let copy = stream
+            .try_clone()
+            .expect("a copy of the connection's socket");
         let connection = Connection::from_socket(stream).expect("a client");
         let queue = connection.new_event_queue();
         let mut client = Self {
             connection,
             queue,
             told: Told::default(),
+            socket: copy,
         };
         let _registry = client
             .connection
@@ -253,7 +261,6 @@ impl Client {
             xdg_surface,
             toplevel,
             wm_base,
-            compositor,
         })
     }
 
@@ -301,13 +308,79 @@ impl Client {
     }
 }
 
+impl Client {
+    /// The client gone: its connection dropped and its socket shut for
+    /// sending -- the end of the stream the compositor reads of a client
+    /// that closed or crashed -- and what the compositor still says passed
+    /// over until the stream's end from its side, within
+    /// [`Timeout::Start`]: the kernel's word that no copy of the
+    /// connection is open in the compositor any more, its event that it
+    /// let go of the client. Until it, the client's connection is the
+    /// compositor's still, and memcheck lists it (`atomos_testkit::retained`
+    /// holds each list to the first); [`Ended`] where it does not come in
+    /// time. A shut socket is shut whether its peer is there or not: a
+    /// compositor that ended the connection first ends the stream at once.
+    fn gone(self) -> Result<(), Ended> {
+        let Self {
+            connection,
+            queue,
+            socket,
+            ..
+        } = self;
+        drop(queue);
+        drop(connection);
+        socket.shutdown(Shutdown::Write).map_err(|error| {
+            Ended(format!(
+                "the connection not shut, {}",
+                atomos_error::said(&error)
+            ))
+        })?;
+        let deadline = Instant::now() + Timeout::Start.duration();
+        let mut passed = [0_u8; 4096];
+        loop {
+            let left = Timespec::from(deadline.saturating_duration_since(Instant::now()));
+            let mut waited = [PollFd::new(
+                &socket,
+                PollFlags::IN | PollFlags::READ_HANG_UP,
+            )];
+            if poll(&mut waited, Some(&left)).expect("polled") == 0 {
+                return Err(Ended(format!(
+                    "the compositor did not end the connection of a client gone within {:?}",
+                    Timeout::Start.duration()
+                )));
+            }
+            match (&socket).read(&mut passed) {
+                Ok(0) => return Ok(()),
+                // What it still says passed over -- within the deadline
+                // too, which a compositor that never stops saying would
+                // otherwise never meet at the wait.
+                Ok(_) if Instant::now() < deadline => {}
+                Ok(_) => {
+                    return Err(Ended(format!(
+                        "the compositor still spoke to a client gone after {:?}",
+                        Timeout::Start.duration()
+                    )));
+                }
+                Err(error) if error.kind() == std::io::ErrorKind::ConnectionReset => {
+                    return Ok(());
+                }
+                Err(error) => {
+                    return Err(Ended(format!(
+                        "the connection's end not read, {}",
+                        atomos_error::said(&error)
+                    )));
+                }
+            }
+        }
+    }
+}
+
 /// A client's window and what made it.
 struct Window {
     surface: wl_surface::WlSurface,
     xdg_surface: xdg_surface::XdgSurface,
     toplevel: xdg_toplevel::XdgToplevel,
     wm_base: xdg_wm_base::XdgWmBase,
-    compositor: wl_compositor::WlCompositor,
 }
 
 /// A buffer a surface was drawn with, and the global that made it.
@@ -320,8 +393,9 @@ struct Buffer {
 /// to 128 x 96, each drawn; then, where `tidy`, everything it made
 /// destroyed in order -- the shared memory's globals released -- and a
 /// last round trip made before it disconnects; otherwise its connection
-/// simply dropped, as a client that crashed. [`Ended`] where the
-/// compositor ended it first.
+/// simply dropped, as a client that crashed. Either way it is gone once
+/// the compositor ended the connection from its side ([`Client::gone`]).
+/// [`Ended`] where the compositor ended it first.
 fn lived(socket: &Path, tidy: bool) -> Result<(), Ended> {
     let mut client = Client::connected(socket)?;
     let window = client.window("test.atomos.Retained", "Kept nothing")?;
@@ -342,9 +416,9 @@ fn lived(socket: &Path, tidy: bool) -> Result<(), Ended> {
         let _sync = client.connection.display().sync(&client.handle(), ());
         client.until(|told| told.done.len() > synced, "the last round trip")?;
     }
-    drop(window.compositor);
-    drop(client);
-    Ok(())
+    drop(window);
+    drop((first, second));
+    client.gone()
 }
 
 /// The first life, lived again until the compositor serves one to its
@@ -393,6 +467,7 @@ fn retained_by(tidy: bool) {
         "the compositor did not end on SIGTERM: {said}"
     );
     assert_eq!(retention.kept, [], "{retention}{said}");
+    assert_eq!(retention.filled, [], "{retention}{said}");
     assert_eq!(retention.spread, [], "{retention}{said}");
 }
 
