@@ -53,6 +53,16 @@ use atomos_testkit::timeout::Timeout;
 /// The person the session is.
 pub(crate) const UID: u32 = 1000;
 
+/// Where the shell's top bar runs, the person's: the one unit that may ask
+/// the machine's suspend, power-off and restart, as the kernel's group
+/// file names it.
+pub(crate) const PANEL: &str =
+    "0::/user.slice/user-1000.slice/user-1000-session.slice/atomos-shell-panel.service\n";
+
+/// Where an app of the person's runs, as the kernel's group file names it.
+pub(crate) const APP: &str =
+    "0::/user.slice/user-1000.slice/user@1000.service/app.slice/app-org.x.service\n";
+
 /// The person's user, as logind names it.
 pub(crate) const USER: &str = "/org/freedesktop/login1/user/_1000";
 
@@ -202,8 +212,13 @@ pub(crate) struct Said {
     pub(crate) display: &'static str,
     /// The members refused, as polkit refuses them.
     pub(crate) refused: Vec<&'static str>,
-    /// `CanPowerOff`'s and `CanReboot`'s word.
+    /// The members answered as the bus answers a call it delivered and
+    /// heard nothing back for: `NoReply`.
+    pub(crate) unanswered: Vec<&'static str>,
+    /// `CanPowerOff`'s, `CanReboot`'s and `CanSuspend`'s word.
     pub(crate) can: &'static str,
+    /// The members answered with an empty body, of no method's shape.
+    pub(crate) shapeless: Vec<&'static str>,
     /// Whether `Inhibit` is answered without its descriptor.
     pub(crate) no_descriptor: bool,
 }
@@ -214,7 +229,9 @@ impl Said {
         Self {
             display: SESSION,
             refused: Vec::new(),
+            unanswered: Vec::new(),
             can: "yes",
+            shapeless: Vec::new(),
             no_descriptor: false,
         }
     }
@@ -291,6 +308,10 @@ pub(crate) fn logind(bus: &Bus, changed: &Changed, said: &Said, inhibitors: Inhi
                 refused if said.refused.contains(&refused) => {
                     Reply::Refused(specified::ACCESS_DENIED)
                 }
+                unanswered if said.unanswered.contains(&unanswered) => {
+                    Reply::Refused(specified::NO_REPLY)
+                }
+                shapeless if said.shapeless.contains(&shapeless) => Reply::Values(Vec::new()),
                 "Inhibit" if said.no_descriptor => Reply::Values(Vec::new()),
                 "Inhibit" => {
                     let (kept, handed) =
@@ -306,8 +327,8 @@ pub(crate) fn logind(bus: &Bus, changed: &Changed, said: &Said, inhibitors: Inhi
                         ObjectPath::read(said.display).expect("a path").into(),
                     ])))])
                 }
-                "CanPowerOff" | "CanReboot" => Reply::Values(vec![said.can.into()]),
-                "Terminate" | "PowerOff" | "Reboot" => Reply::Values(Vec::new()),
+                "CanPowerOff" | "CanReboot" | "CanSuspend" => Reply::Values(vec![said.can.into()]),
+                "Terminate" | "PowerOff" | "Reboot" | "Suspend" => Reply::Values(Vec::new()),
                 _ => Reply::Refused(specified::UNKNOWN_METHOD),
             }
         }),
@@ -376,6 +397,9 @@ pub(crate) struct Session {
     pub(crate) system: Bus,
     /// The session bus.
     pub(crate) bus: Bus,
+    /// The directory of processes the service reads a caller's unit
+    /// under: the test's own process, every client's, is placed in it.
+    pub(crate) processes: tempfile::TempDir,
 }
 
 impl Session {
@@ -401,12 +425,15 @@ impl Session {
         let changed = Changed::new();
         let inhibitors = Inhibitors::default();
         let logind = logind(&system, &changed, said, Arc::clone(&inhibitors));
+        let processes = tempfile::tempdir().expect("a directory of processes");
         let places = Places {
             system_bus: system.address().to_owned(),
             session_bus: session.address().to_owned(),
             uid: UID,
             asked_at_most,
+            processes: processes.path().to_owned(),
         };
+        placed(processes.path(), PANEL);
         let journal = Journal::telling(&changed);
         let told = Arc::new(Mutex::new(Vec::new()));
         let service = {
@@ -435,7 +462,14 @@ impl Session {
             service: Some(service),
             system,
             bus: session,
+            processes,
         }
+    }
+
+    /// Every client of the session, the test's own process, placed where
+    /// the kernel's group file `group` says.
+    pub(crate) fn placed(&self, group: &str) {
+        placed(self.processes.path(), group);
     }
 
     /// Waits until `done` holds, looked at again as each thing the test
@@ -496,6 +530,14 @@ impl Session {
             .join()
             .expect("the service's thread")
     }
+}
+
+/// The test's own process placed under `processes` where the kernel's
+/// group file `group` says.
+pub(crate) fn placed(processes: &std::path::Path, group: &str) {
+    let directory = processes.join(std::process::id().to_string());
+    std::fs::create_dir_all(&directory).expect("the process's directory");
+    std::fs::write(directory.join("cgroup"), group).expect("its group file");
 }
 
 /// Waits until `name` has an owner on `bus`, as the bus's
@@ -565,6 +607,14 @@ pub(crate) fn inhibit_by(
 pub(crate) fn refused(answer: Result<Message, connection::Error>) -> String {
     match answer {
         Err(connection::Error::Refused { name, .. }) => name,
+        other => panic!("refused, not {other:?}"),
+    }
+}
+
+/// The name and the text of the error a call was refused with.
+pub(crate) fn refused_with(answer: Result<Message, connection::Error>) -> (String, String) {
+    match answer {
+        Err(connection::Error::Refused { name, text }) => (name, text),
         other => panic!("refused, not {other:?}"),
     }
 }

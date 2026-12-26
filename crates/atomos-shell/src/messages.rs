@@ -6,6 +6,7 @@
 
 use atomos_desktop_kit::translation;
 use atomos_gettext::Message;
+use atomos_shell_model::quick_settings::Hindrance;
 
 /// The shell's translation domain.
 pub const DOMAIN: &str = "atomos-shell";
@@ -46,9 +47,34 @@ pub const UNMUTE: Message = Message::new("Unmute");
 /// what the session lists the shell's inhibition with.
 pub const KEPT_AWAKE: Message = Message::new("Keep awake turned on in the quick settings");
 
+/// Why the power menu shows an action it cannot take: the session manager
+/// was refused the question -- logind's refusal, passed on: new in the
+/// port, where gnome-shell hides the action (roadmap M22.377).
+pub const REFUSED: Message = Message::in_context(
+    "Why an action of the power menu cannot be taken",
+    "Not allowed on this computer",
+);
+
+/// Why the power menu shows an action it cannot take: the session manager
+/// did not answer the question: new in the port, likewise.
+pub const UNANSWERED: Message = Message::in_context(
+    "Why an action of the power menu cannot be taken",
+    "The computer did not answer",
+);
+
+/// What the power menu says under an action that `hindrance` keeps it
+/// from taking.
+#[must_use]
+pub const fn hindrance(hindrance: Hindrance) -> Message {
+    match hindrance {
+        Hindrance::Refused => REFUSED,
+        Hindrance::Unanswered | Hindrance::Unreached => UNANSWERED,
+    }
+}
+
 /// Every message the program's code says; the templates' own are in
 /// `data/ui/`.
-pub const ALL: [Message; 8] = [
+pub const ALL: [Message; 10] = [
     WORKSPACE,
     LAUNCH_FAILED,
     BATTERY_PERCENTAGE,
@@ -57,6 +83,8 @@ pub const ALL: [Message; 8] = [
     MUTE,
     UNMUTE,
     KEPT_AWAKE,
+    REFUSED,
+    UNANSWERED,
 ];
 
 /// The port's comments to translators, by message: what a placeholder
@@ -95,8 +123,9 @@ pub fn text(message: &Message) -> String {
 #[cfg(test)]
 mod tests {
     use atomos_gettext::Message;
+    use atomos_shell_model::quick_settings::Hindrance;
 
-    use super::{ALL, note};
+    use super::{ALL, REFUSED, UNANSWERED, hindrance, note};
 
     #[test]
     fn every_message_with_a_placeholder_tells_translators_what_it_stands_for() {
@@ -116,5 +145,16 @@ mod tests {
             );
         }
         assert_eq!(note(&Message::new("Overview")), None);
+    }
+
+    #[test]
+    fn each_hindrance_is_said_in_its_own_words() {
+        // Requirement: M22.377, an entry greyed with a reason a person
+        // understands. Technique: every hindrance (partition). Oracle: the
+        // messages listed for the template, one for each.
+        assert_eq!(hindrance(Hindrance::Refused), REFUSED);
+        assert_eq!(hindrance(Hindrance::Unanswered), UNANSWERED);
+        assert_eq!(hindrance(Hindrance::Unreached), UNANSWERED);
+        assert!(ALL.contains(&REFUSED) && ALL.contains(&UNANSWERED));
     }
 }

@@ -502,6 +502,29 @@ impl Message {
         message.with_body(vec![Value::from(text)])
     }
 
+    /// The refusal of `call` as another call was refused, `refused`: the
+    /// error's name and text the callee answered, which
+    /// [`crate::connection::Error::Refused`] keeps as they came off the
+    /// wire, relayed as they came ([`Message::relaying_error`]) -- logind's
+    /// `AccessDenied` passed on by the session manager, for one. None where
+    /// `refused` is no refusal, or its name does not read, which no name a
+    /// message carried fails.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::NotACall`] as [`Message::method_return`].
+    #[must_use]
+    pub fn relaying_refusal(
+        call: &Self,
+        refused: &crate::connection::Error,
+    ) -> Option<Result<Self, Error>> {
+        let crate::connection::Error::Refused { name, text } = refused else {
+            return None;
+        };
+        let name = ErrorName::read(name).ok()?;
+        Some(Self::relaying_error(call, &name, text))
+    }
+
     /// The message, of the interface `interface`: a name made within
     /// atomos's namespace or a named standard's (decision 0319), never a
     /// free text.
@@ -1425,6 +1448,41 @@ mod tests {
             Message::relaying_error(&signal, name, "no"),
             Err(Error::NotACall)
         ));
+    }
+
+    /// Verifies: REQ-NAMESPACE-11. Technique: partition -- a refusal, a
+    /// refusal whose name does not read, and another failure. Oracle:
+    /// specification, the D-Bus Specification's error message: its
+    /// `ERROR_NAME` the name that came, as it came.
+    #[test]
+    fn a_refusal_is_relayed_under_the_name_it_came_with() {
+        let call = round_trip(
+            &Message::method_call("/a", "Ask")
+                .and_then(|call| call.with_sender(":1.7"))
+                .expect("a call"),
+        );
+        let refused = crate::connection::Error::Refused {
+            name: "org.freedesktop.DBus.Error.AccessDenied".to_owned(),
+            text: "not you".to_owned(),
+        };
+        let relayed = round_trip(
+            &Message::relaying_refusal(&call, &refused)
+                .expect("a refusal")
+                .expect("relayed"),
+        );
+        assert_eq!(relayed.kind(), Kind::Error);
+        assert_eq!(
+            relayed.error_name().map(ToString::to_string).as_deref(),
+            Some("org.freedesktop.DBus.Error.AccessDenied")
+        );
+        assert_eq!(relayed.error_text(), Some("not you"));
+        let unread = crate::connection::Error::Refused {
+            name: "no name".to_owned(),
+            text: String::new(),
+        };
+        assert!(Message::relaying_refusal(&call, &unread).is_none());
+        let unexpected = crate::connection::Error::Unexpected { method: "Ask" };
+        assert!(Message::relaying_refusal(&call, &unexpected).is_none());
     }
 
     /// The compile-fail examples of [`Message::relaying_error`], each
