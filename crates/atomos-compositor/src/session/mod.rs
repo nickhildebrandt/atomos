@@ -46,14 +46,16 @@
 //! ([`crate::kiosk::Blanking`]). A monitor plugged while they are blank
 //! stays blank until input wakes them all.
 //!
-//! A greeter's session ([`Session::start_greeter`]) serves one client, the
-//! greeter it started on a socket it connected itself, and ends with it: its
-//! loop has no listening socket at all ([`event_loop`] makes none; only
-//! [`listen`] adds one, which greeter mode never calls).
+//! A greeter's session ([`Session::set_greeter`]) serves the greeter
+//! alone -- the login screen, a unit of its own whose processes alone the
+//! grant gives the greeter's role (`shell::grant`) -- and closes every
+//! other connection before a byte of it is read; it keeps the virtual
+//! terminals' keys alone. It ends with the login screen's unit, which its
+//! own is bound to, and the login screen's with it: the service manager
+//! stops either with the other.
 
 mod captures;
 mod first_frames;
-mod greeter;
 mod questions;
 mod screen;
 mod serving;
@@ -107,7 +109,7 @@ use crate::lock_record;
 use crate::logind::{self, Change, DeviceNumber, Logind, Pausing};
 use crate::paint::View;
 use crate::questions::{Cancel, Questions};
-use crate::shell::greeter::{Ended, Greeter};
+use crate::shell::grant::Served;
 use crate::shell::{self, HandedRole};
 use crate::statistics::{Statistics, is_late};
 use crate::time::callback_time;
@@ -413,13 +415,9 @@ pub struct Session<S> {
     kiosk_client: Option<Connected>,
     /// A switch logind accepted and has not said made yet, waited for.
     switching: Option<Switching>,
-    /// The greeter, while it runs: a greeter's session's one client.
-    greeter: Option<Greeter>,
-    /// The greeter's pidfd, from its start until the loop takes it
-    /// ([`turn`]), to be watched until it becomes readable.
-    greeter_unwatched: Option<Arc<OwnedFd>>,
-    /// How the greeter ended, once it has: the session stops with it.
-    greeter_ended: Option<Ended>,
+    /// What it serves, and so grants by unit: a desktop's shell's parts,
+    /// or the greeter alone ([`Session::set_greeter`]).
+    served: Served,
     /// What waits for every monitor's first frame ([`Session::once_shown`]).
     first_shown: Option<FirstShown>,
     /// The connection to the login daemon as the session's leader, while
@@ -475,9 +473,7 @@ impl<S: Screen> Session<S> {
             blanking: None,
             kiosk_client: None,
             switching: None,
-            greeter: None,
-            greeter_unwatched: None,
-            greeter_ended: None,
+            served: Served::Desktop,
             first_shown: None,
             questions: None,
         };
@@ -848,6 +844,16 @@ impl<S: Screen> Session<S> {
         self.blanking.as_ref().is_some_and(Blanking::is_blanked)
     }
 
+    /// Makes the session a greeter's: it serves the greeter alone, the
+    /// login screen's unit's connections, and closes every other before a
+    /// byte of it is read ([`Session::accept`]); and it keeps the virtual
+    /// terminals' keys alone from here on, as GNOME's login screen does
+    /// ([`Keys::Greeter`]).
+    pub fn set_greeter(&mut self) {
+        self.served = Served::Greeter;
+        self.input.set_keys(Keys::Greeter);
+    }
+
     /// Keeps the session's lock in `record` from here on, and starts it as
     /// the record handed back says -- locked, before any client is served
     /// or frame drawn, where the compositor before this one left the session
@@ -868,9 +874,9 @@ impl<S: Screen> Session<S> {
     }
 
     /// Serves a client of `role` on `stream`, as [`Session::accept`] serves
-    /// one whose process the grant judged a component's ([`shell::grant`]):
-    /// the way a greeter's session serves the greeter it started, and a test
-    /// a component of the shell, or the input method, its connection. It
+    /// one whose process the grant judged a component's or the greeter's
+    /// ([`shell::grant`]): the way a test serves a component of the shell,
+    /// the greeter, or the input method, its connection. It
     /// sees the privileged globals its role is given (desktop-quality
     /// SE-17), and no other client ever can. A program may hold more than
     /// one such connection. Its `process`, a pidfd of the program, is what
@@ -914,12 +920,20 @@ impl<S: Screen> Session<S> {
                 self.connect_kiosk_client(stream, process);
             }
             Accepted::Client { stream, process } => {
-                let (access, said) =
-                    shell::grant::access(&stream, self.uid, Path::new(shell::grant::PROCESSES));
+                let (access, said) = shell::grant::access(
+                    &stream,
+                    self.uid,
+                    self.served,
+                    Path::new(shell::grant::PROCESSES),
+                );
                 self.said.extend(said);
-                self.accept_as(Accepted::Client { stream, process }, || {
-                    ClientAccess::new(access)
-                });
+                // A greeter's refuses every client but the greeter: the
+                // connection closed here, unread.
+                if let Some(access) = access {
+                    self.accept_as(Accepted::Client { stream, process }, || {
+                        ClientAccess::new(access)
+                    });
+                }
             }
             accepted => self.accept_as(accepted, ClientAccess::public),
         }
