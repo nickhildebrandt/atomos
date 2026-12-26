@@ -1,10 +1,10 @@
 # The machine at the other end of every wire (Q-144): Debian with what asks
-# from a network -- nmap, ssh-audit, and busybox's DHCP client and arping,
-# which finds the machine at its fixed address -- and the
-# test daemon, which audits a TLS server itself
-# (Q-249), finds out at boot, from what QEMU hands it, that it is a prober and
-# which machine it asks about, and is also the DHCP server and the listeners. It declares no network:
-# its cards are the daemon's to put in namespaces of their own.
+# from a network -- nmap, and busybox's DHCP client and arping, which finds
+# the machine at its fixed address -- and the test daemon, which audits a
+# TLS server (Q-249) and an SSH server (roadmap M4.182) itself, finds out at
+# boot, from what QEMU hands it, that it is a prober and which machine it
+# asks about, and is also the DHCP server and the listeners. It declares no
+# network: its cards are the daemon's to put in namespaces of their own.
 
 target: vm
 
@@ -16,7 +16,6 @@ sleep: never
 
 packages:
   - nmap
-  - ssh-audit
   # What logs in with a key the build made an account (Q-159).
   - openssh-client
   # What a device joins a WireGuard network with (Q-159).

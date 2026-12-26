@@ -300,6 +300,7 @@ atomos-template = { path = "../crates/atomos-template" }
 # (`read_answer_line`).
 atomos-test-world = { path = "../crates/atomos-test-world" }
 # The head of an HTTP answer as the TLS checker reads it (`read_https_head`),
+# what an SSH server offers as the SSH auditor reads it (`read_ssh_offer`),
 # a TCP segment as the prober reads it off a wire (`read_tcp_segment`),
 # DNS messages on a stream as the world's resolvers read them
 # (`read_dns_frames`), and a desktop session's key files and manual pages
@@ -786,6 +787,10 @@ path = "targets/negotiate_ppp.rs"
 [[bin]]
 name = "read_https_head"
 path = "targets/read_https_head.rs"
+
+[[bin]]
+name = "read_ssh_offer"
+path = "targets/read_ssh_offer.rs"
 
 [[bin]]
 name = "read_tcp_segment"

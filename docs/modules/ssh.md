@@ -706,7 +706,8 @@ writes `sshd_config` from) -- which key exchanges, ciphers and MACs it offers,
 keys alone, no forwarding, the limits on connections that have not logged in
 -- and holds each to the line the table says `sshd -T` reports (STD-SEC-57);
 the mechanism stage's oracle holds those lines to Debian's own `sshd`; `ssh:audited/<network>` has
-the prober ask `ssh-audit` the same from every network SSH answers on. What it
+the prober's SSH auditor ask the same from every network SSH answers on
+([an SSH server, audited](../boot/testd.md#an-ssh-server-audited)). What it
 costs:
 [measurement 0037](../measurements/0037-ssh.md).
 
@@ -783,7 +784,7 @@ level is the one the code assigns:
 | --- | --- | --- |
 | `ssh:reachable/<network>` | L4 | Port 22 reachable from each network the block names |
 | `ssh:unreachable/<network>` | L4 | Port 22 **not** reachable from every other declared network |
-| `ssh:audited/<network>` | L4 | `ssh-audit`, run by the prober from each network the block names, fails and warns about nothing the server offers there — the cut's algorithms as a client is offered them, judged by a tool that is not ours |
+| `ssh:audited/<network>` | L4 | The prober's SSH auditor, run from each network the block names, finds nothing outside the cut in what the server offers there — the cut's algorithms as a client is offered them, judged by the daemon's own reader of the server's offer, which the mechanism stage holds to `ssh-audit`, a tool that is not ours ([an SSH server, audited](../boot/testd.md#an-ssh-server-audited)) |
 | `ssh:closed/<network>` | L4 | Without a block: port 22 not reachable from any declared network |
 | `ssh:allowed/<account>` | L2 | sshd's own reading for that account (`sshd -T`) has exactly `allowusers <account>` — not a line for a longer name that begins with it |
 | `ssh:denied/<account>` | L2 | For every account the block does not name: `sshd -T -C user=<account>` does not print `allowusers <account>` |

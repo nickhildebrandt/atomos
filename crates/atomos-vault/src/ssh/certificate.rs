@@ -25,10 +25,11 @@
 //! the principals, and the moment is within its validity
 //! (`sshconnect.c`, `check_host_cert`).
 
+use atomos_cryptography::ssh::wire::{Reader, put_string, put_u32, put_u64};
+
 use super::{Error, HostAuthority, unusable};
 use crate::administrator::PublicKey;
 use crate::administrator::key::{ED25519, ED25519_SIGNATURE, KIND as KEY_KIND};
-use crate::wire::{Reader, put_string, put_u32, put_u64};
 
 /// The certificate's kind, its first field and the first word of its line.
 const KIND: &str = "ssh-ed25519-cert-v01@openssh.com";
@@ -365,12 +366,12 @@ fn names(list: &[u8]) -> Option<Vec<String>> {
 
 #[cfg(test)]
 mod tests {
+    use atomos_cryptography::ssh::wire::{put_string, put_u32, put_u64};
     use proptest::prelude::*;
 
     use super::{HOST, HostCertificate, Issuing, KIND, LONGEST, NONCE, undrawn};
     use crate::administrator::PublicKey;
     use crate::ssh::{Error, HostAuthority};
-    use crate::wire::{put_string, put_u32, put_u64};
 
     /// A host key: an authority's public half serves, as both are Ed25519
     /// keys.

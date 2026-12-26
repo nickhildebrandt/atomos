@@ -197,8 +197,8 @@ impl HostAuthority {
             .public()
             .map_err(unusable("the authority's public half could not be read"))?;
         let mut blob = Vec::with_capacity(51);
-        crate::wire::put_string(&mut blob, KIND.as_bytes());
-        crate::wire::put_string(&mut blob, &raw);
+        atomos_cryptography::ssh::wire::put_string(&mut blob, KIND.as_bytes());
+        atomos_cryptography::ssh::wire::put_string(&mut blob, &raw);
         // OpenSSL's Ed25519 public half is always 32 bytes; a blob of
         // another length would be refused here as any other key's is.
         PublicKey::from_blob(&blob).map_err(|_| misshapen())

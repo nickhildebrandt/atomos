@@ -8,9 +8,10 @@
 //! the signature -- so that a signature made for one purpose is no
 //! signature for another.
 
+use atomos_cryptography::ssh::wire::{Reader, put_string};
+
 use super::Error;
 use super::key::{KIND, PrivateKey, PublicKey};
-use crate::wire::{Reader, put_string};
 
 /// What a signature's blob starts with, and the bytes signed do.
 const MAGIC: &[u8] = b"SSHSIG";
@@ -326,7 +327,7 @@ TQuHWb5gMfWYqsXTHcgQs=
 
     #[test]
     fn a_signature_of_another_digest_or_kind_is_refused() {
-        use crate::wire::put_string;
+        use atomos_cryptography::ssh::wire::put_string;
         let key = PrivateKey::generate().expect("a key");
         let public = key.public().expect("public").blob();
         let made = |namespace: &[u8], hash: &[u8], kind: &[u8]| {

@@ -16,10 +16,10 @@
 //! 0074).
 
 use atomos_cryptography::key::{self, Kind, Unopened};
+use atomos_cryptography::ssh::wire::{Reader, put_string};
 use atomos_secret::{SecretBox, SecretString};
 
 use super::{Error, unusable};
-use crate::wire::{Reader, put_string};
 
 /// The one kind of key an administrator holds.
 pub(crate) const KIND: &str = "ssh-ed25519";

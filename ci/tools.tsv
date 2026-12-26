@@ -99,7 +99,7 @@ package	nghttp2-client	-	tests	nghttp, the HTTP/2 client of the ingress oracles
 package	hyperfine	-	tests	the start-up times the desktop's measurements compare
 package	linux-perf	-	tests	perf, which the measurements profile with
 package	openssh-client	-	mechanism,effect	ssh and ssh-keygen: the admin key's oracle (ssh-keygen), the acceptance tests' connection to a machine under test, and cargo xtask hardware, which copies the hardware harness to the test laptop over ssh and starts it there (decision 0263)
-package	ssh-audit	-	tests	the SSH server's algorithms, held to the policy by an oracle
+package	ssh-audit	-	tests	the oracle the test daemon's SSH auditor is held to: every algorithm it fails or warns about, the auditor finds too (roadmap M4.182)
 package	bind9-utils	-	tests	dig and delv, the resolver's oracles
 package	wireguard-tools	-	tests	wg, the WireGuard oracles' peer
 package	python3-virt-firmware	-	tests	the reader of OVMF's variable stores atomos's writer is held to (roadmap M0.47)

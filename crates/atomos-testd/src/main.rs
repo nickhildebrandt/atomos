@@ -28,7 +28,8 @@
 //! app does, as `ask-scanner` ([`scanners`]). On a machine that joins a WLAN it stands
 //! for the access point, as `air`: a simulated radio of its own, bridged to
 //! the prober's wire ([`radios`]). A TLS server of the machine's it audits
-//! from there as `audit-tls` ([`tls`]), and holds a certificate to its
+//! from there as `audit-tls` ([`tls`]), its SSH server as `audit-ssh`
+//! ([`ssh`]), and holds a certificate to its
 //! horizon as `horizon` -- from there, and on a machine that asks another
 //! ([`horizon`]); and a handshake from a forged
 //! source, and a flood of them, it sends and watches for there as
@@ -74,6 +75,7 @@ mod read_cost;
 mod scanners;
 mod settling;
 mod signer;
+mod ssh;
 mod systemd;
 mod threads;
 mod tls;
@@ -312,6 +314,8 @@ fn subcommand(arguments: &[String]) -> Option<ExitCode> {
         Some(ingress::STOPPED_RUNS) => exited(ingress::STOPPED_RUNS, ingress::stopped_runs(rest)),
         // What a server of the machine's shows a client there (Q-249).
         Some("audit-tls") => tls::audit(rest),
+        // What the machine's SSH server offers a client there.
+        Some("audit-ssh") => ssh::audit(rest),
         // Whether a certificate lasts its horizon (`tls` with `valid_for`),
         // asked from a network and on a machine that asks another.
         Some("horizon") => horizon::verb(rest),
@@ -924,6 +928,7 @@ mod tests {
             "ask-nts",
             "confinement",
             "audit-tls",
+            "audit-ssh",
             "air",
             "time-connections",
             "send-syn",

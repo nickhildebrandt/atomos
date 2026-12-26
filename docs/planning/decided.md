@@ -497,6 +497,8 @@ no socket, no group `atomos-admin`, no addition at run time —
 
 **And** (reconciliation R-52, 2026-12-20): `testssl.sh` below is gone -- [Q-249](../QUESTIONS.md#settled) replaced it with atomos's own TLS checker, built in the test daemon.
 
+**And** (proberlean, roadmap M4.182, 2026-12-25): `ssh-audit` below is gone the same way -- the test daemon's own SSH auditor (`audit-ssh`) reads what a server offers before any key is agreed and holds it to the cut atomos's own server offers, and the mechanism stage holds it to `ssh-audit`. What `ssh-audit` asked beside that is not asked: the server's software against a list of vulnerabilities by its version, which says nothing of what an image patched, and its host key's size, which only a key exchange shows -- the cut names Ed25519 alone. With it Python went from the prober, and with Python, by its dependency on dpkg, the package tooling every other image leaves out ([decision 0064](../decisions/0064-the-package-free-image.md)).
+
 **Built:** the prober machine and the daemon's prober role, in the acceptance
 tests — [the prober](the-prober.md), [the daemon as the
 prober](../boot/testd.md#as-the-prober), the world's resolvers on the public

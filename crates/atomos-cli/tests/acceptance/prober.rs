@@ -97,6 +97,41 @@ pub(crate) fn gateway_as_it_ships(at: &Path) -> (PathBuf, String) {
     (gateway, vault_secret(at, "passphrase_gateway"))
 }
 
+/// The prober, built in `at`, goes without the package tooling as every
+/// image does (decision 0064; roadmap M4.182): its record names the tooling
+/// taken out -- apt, dpkg, debconf and adduser among it -- and keeps only
+/// Perl's interpreter, which a program it carries runs, as every image
+/// keeps it for OpenSSL's `c_rehash`: no package of the prober's depends on
+/// the tooling.
+pub(crate) fn the_prober_goes_without_the_package_tooling(at: &Path) {
+    let record: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(at.join("image.manifest.json")).expect("the prober's record"),
+    )
+    .expect("the record is JSON");
+    let tooling = &record["tooling"];
+    let named = |list: &str, field: Option<&str>| -> Vec<String> {
+        tooling[list]
+            .as_array()
+            .unwrap_or_else(|| panic!("the record's tooling has no {list}: {tooling}"))
+            .iter()
+            .filter_map(|entry| field.map_or(entry, |field| &entry[field]).as_str())
+            .map(str::to_owned)
+            .collect()
+    };
+    let removed = named("removed", None);
+    for package in ["apt", "dpkg", "debconf", "adduser"] {
+        assert!(
+            removed.iter().any(|name| name == package),
+            "the prober keeps {package}: {tooling}"
+        );
+    }
+    assert_eq!(
+        named("kept", Some("package")),
+        ["perl-base"],
+        "the prober keeps more of the tooling than Perl's interpreter: {tooling}"
+    );
+}
+
 /// What the prober is handed, written into `at`: the gateway's claims, its
 /// networks and the world it expects, as its test image carries them, and
 /// which of the prober's cards is on which wire. Answers the claims, for what was asked to be compared

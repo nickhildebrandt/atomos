@@ -49,7 +49,7 @@ use atomos_cryptography::tls::audit::{
 use atomos_error::said;
 
 /// How long one connection, and each read or write on it, may take.
-const WITHIN: Duration = Duration::from_secs(10);
+pub(crate) const WITHIN: Duration = Duration::from_secs(10);
 
 /// A connection to `address`, made within [`WITHIN`] and given as long for
 /// each read and write on it, which no signal ends sooner -- a stop and a

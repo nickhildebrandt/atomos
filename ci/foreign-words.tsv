@@ -113,3 +113,4 @@ crates/atomos-pdf-syntax/src/object/keys.rs:gray	ISO 32000-2's names /DefaultGra
 crates/atomos-pdf-syntax/src/object/keys.rs:linearized	ISO 32000-2's name /Linearized, which the constant spells as the file writes it
 crates/atomos-pdf-syntax/src/filter/predictor.rs:colors	ISO 32000-2's name /Colors of a predictor's parameters, read by its constant
 crates/atomos-pdf-syntax/src/xref/repair.rs:catalog	ISO 32000-2's name /Catalog, read by its constant
+ssh_msg_kexinit	RFC 4253 section 7.1 and RFC 4250 section 4.1.2 name the message SSH_MSG_KEXINIT, its number 20
