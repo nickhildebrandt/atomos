@@ -55,6 +55,13 @@
 //! build of a test image tells the service and the daemon reads
 //! ([`coverage`]).
 //!
+//! ## How long a claim is given
+//!
+//! How long the daemon gives a command a claim runs, read from the claim's
+//! argument vector, and how long `atomos test` therefore waits for the
+//! daemon's answers -- no shorter, so that a claim's failure always reaches
+//! the test with its own words ([`patience`]).
+//!
 //! ## The claims a test selects
 //!
 //! How a test names the claims it selects of a machine: those it says fail
@@ -78,6 +85,7 @@
 pub mod answer;
 pub mod clock;
 pub mod coverage;
+pub mod patience;
 pub mod selection;
 
 /// A kind of line the world holds.

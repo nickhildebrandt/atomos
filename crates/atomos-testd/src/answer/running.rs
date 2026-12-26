@@ -1,22 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! Running a program a claim asks: what it printed and what it complained
-//! of beside it, within how long it is given ([`super::patience`]), and a
+//! of beside it, within how long it is given
+//! ([`atomos_test_world::patience`]), and a
 //! program kept running to be talked to; and `date`, asked of a zone.
 
 use std::process::Command;
 
 use atomos_error::said;
-
-use super::patience::patience_of;
-
-/// How long a command a claim runs may take.
-///
-/// Every claim's command answers in well under a second on a machine that
-/// works; one that has not answered in this long is a question that will not
-/// be answered, and waiting on it would leave every claim after it unasked and
-/// the run without the summary a harness waits for.
-pub(crate) const PATIENCE: std::time::Duration = std::time::Duration::from_secs(60);
+use atomos_test_world::patience::patience_of;
 
 /// What a command printed, and what it complained of beside it.
 ///

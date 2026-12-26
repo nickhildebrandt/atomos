@@ -1,10 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! How long the daemon gives a command a claim runs: [`PATIENCE`], or what
-//! the command's own `timeout(1)` lets it run, read from its argument
-//! vector.
+//! How long the test daemon gives a command a claim runs: [`PATIENCE`], or
+//! what the command's own `timeout(1)` lets it run, read from its argument
+//! vector -- which `atomos test` reads too, to wait for the daemon's answers
+//! no shorter than the daemon waits for a claim's.
 
-use super::running::PATIENCE;
+use std::time::Duration;
+
+/// How long a command a claim runs may take.
+///
+/// Every claim's command answers in well under a second on a machine that
+/// works; one that has not answered in this long is a question that will not
+/// be answered, and waiting on it would leave every claim after it unasked and
+/// the run without the summary a harness waits for.
+pub const PATIENCE: Duration = Duration::from_secs(60);
 
 /// How long `argv` is given: [`PATIENCE`] -- or, where it runs what it runs
 /// under a `timeout` of its own, as an operator's test does for as long as
@@ -12,12 +21,13 @@ use super::running::PATIENCE;
 /// `timeout` to end it and say so -- its kill after the `TERM` counted in,
 /// where it is given one (`--kill-after`), so that a script whose cleanup
 /// takes its time is not given up on while `timeout` still waits for it.
-pub(crate) fn patience_of(argv: &[&str]) -> std::time::Duration {
+#[must_use]
+pub fn patience_of(argv: &[&str]) -> Duration {
     (0..argv.len())
         .filter(|&at| argv.get(at) == Some(&"timeout"))
         .find_map(|at| argv.get(at + 1..).and_then(timed))
         .map_or(PATIENCE, |seconds| {
-            PATIENCE.max(std::time::Duration::from_secs(seconds + 10))
+            PATIENCE.max(Duration::from_secs(seconds + 10))
         })
 }
 

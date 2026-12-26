@@ -79,7 +79,7 @@ fn waiting(work: &std::path::Path, step: &str, outer: u32) -> String {
         "set -u; work='{work}'; \
          counted() {{ awk -v key=\"$2\" '$1 == key {{ print $2 }}' \"$1\"; }}; \
          fail() {{ echo \"$*\"; exit 1; }}; noted() {{ echo \"noted: $*\"; }}; \
-         spawns() {{ :; }}; since=$(date +%s); tick=0; \
+         spawns() {{ :; }}; ended_at_bound() {{ false; }}; since=$(date +%s); tick=0; \
          put() {{ echo \"$2\" > \"$work/$1\"; }}; \
          grow() {{ put \"$1\" $(( $(cat \"$work/$1\") + $2 )); }}; \
          sleep() {{ tick=$((tick + 1)); SECONDS=$((SECONDS + 1)); {step}; }}; \
@@ -259,6 +259,7 @@ fn an_attacker_of_the_files_that_holds_more_than_a_service_may_fails_at_once() {
     let harness = format!(
         "set -u; work='{at}'; PATH='{at}':\"$PATH\"; \
          fail() {{ echo \"$*\"; exit 1; }}; spawns() {{ :; }}; sized() {{ echo sized; }}; \
+         ended_at_bound() {{ false; }}; \
          said() {{ :; }}; since=$(date +%s); most=524288; outer=52; \
          sleep() {{ SECONDS=$((SECONDS + 1)); }}; {advancing}{tabled}{wait}echo said",
         at = at.display(),
@@ -278,4 +279,145 @@ fn an_attacker_of_the_files_that_holds_more_than_a_service_may_fails_at_once() {
         "{printed}{}",
         String::from_utf8_lossy(&ran.stderr)
     );
+}
+
+#[test]
+fn an_attack_is_ended_at_its_bound_by_its_group_whatever_the_claim_does() {
+    // QA's effect of 2026-12-26 on build17: exhaustion:fork_bomb's shell
+    // started no program for 194 seconds, the units ran to their own end,
+    // and PID 1 killed 45,890 processes one by one, a line on the serial
+    // console each, past the harness's wait. Requirement (the coordinator's
+    // of that day): the claim's attack is ended at its bound, every group
+    // of it at once, by what was already running before it began, however
+    // far the claim got; a claim that ends first stops it, and nothing is
+    // ended then. Partitions: the bound reached; the claim's cleanup
+    // first. Technique: the prelude's own `killed`, `ending` and
+    // `ended_at_bound` on stand-in groups. Oracle: cgroup v2's
+    // `cgroup.kill`, written 1 to kill a group.
+    let script = attack_script("exhaustion:fork_bomb");
+    let words = format!(
+        "{}{}",
+        between(&script, "killed() {", "cleanup() {"),
+        between(&script, "ending() {", "attack() {")
+    );
+    for (partition, body, ended) in [
+        ("the bound reached", "ending 1; wait \"$ender\"", true),
+        (
+            "the claim ended first",
+            "ending 2; kill \"$ender\"; wait \"$ender\"",
+            false,
+        ),
+    ] {
+        let directory = tempfile::tempdir().expect("a directory");
+        let at = directory.path();
+        let groups = [
+            ("workload.slice/atomos-attack-1.service", true),
+            ("base.slice/base-agent.slice/atomos-attack-2.service", true),
+            ("workload.slice/atomos-layers-upper.service", false),
+        ];
+        for (group, _) in groups {
+            std::fs::create_dir_all(at.join("cgroup").join(group)).expect("a stand-in group");
+            std::fs::write(at.join("cgroup").join(group).join("cgroup.kill"), "")
+                .expect("a stand-in group's kill");
+        }
+        let words = words
+            .replace("/sys/fs/cgroup/", &format!("{}/cgroup/", at.display()))
+            .replace("/run/", &format!("{}/", at.display()));
+        let ran = atomos_testkit::run::command("bash")
+            .args([
+                "-c",
+                &format!(
+                    "set -u; fail() {{ echo \"$*\"; exit 1; }}; {words}{body}; \
+                     ended_at_bound && echo ended; echo done"
+                ),
+            ])
+            .output()
+            .expect("bash runs");
+        let printed = String::from_utf8_lossy(&ran.stdout);
+        assert!(
+            printed.ends_with("done\n") && printed.contains("ended") == ended,
+            "{partition}: {printed}{}",
+            String::from_utf8_lossy(&ran.stderr)
+        );
+        for (group, attacker) in groups {
+            let kill = std::fs::read_to_string(at.join("cgroup").join(group).join("cgroup.kill"))
+                .expect("the stand-in group's kill");
+            let expected = if attacker && ended { "1\n" } else { "" };
+            assert_eq!(kill, expected, "{partition}: {group}");
+        }
+        assert_eq!(
+            std::fs::read_dir(at)
+                .expect("the directory")
+                .filter_map(Result::ok)
+                .filter(|entry| entry.file_name() != "cgroup")
+                .count(),
+            0,
+            "{partition}: the FIFO is taken away once open"
+        );
+    }
+}
+
+#[test]
+fn an_attack_s_claim_outlasts_its_units_and_the_daemon_outlasts_the_claim() {
+    // QA's effect of 2026-12-26 on build17: exhaustion:fork_bomb was given
+    // 612 seconds by the test daemon, and its answer could not come before
+    // the harness stopped listening. Requirement (the coordinator's of
+    // that day): one derived order -- the units ended at their bound, what
+    // is left ended by systemd a while after, the claim's `timeout` no
+    // sooner than that on the largest machine its time is sized for, and
+    // the daemon's patience past the claim's kill. Technique: the order
+    // read from the claim's own words and argument vector, for every
+    // attack the catalogue starts by `attack`. Oracle: the prelude's
+    // `RuntimeMaxSec=`, the claim's own sizing, timeout(1)'s `--kill-after`.
+    let number = |text: &str| -> u64 {
+        text.trim()
+            .parse()
+            .unwrap_or_else(|_| panic!("a number: {text:?}"))
+    };
+    for id in [
+        "exhaustion:fork_bomb",
+        "exhaustion:thread_bomb",
+        "exhaustion:memory_bomb",
+        "exhaustion:memory_files",
+    ] {
+        let claims = derive(&built(""));
+        let Some(Check::Attack { argv }) = claims
+            .iter()
+            .find(|claim| claim.id == id)
+            .map(|claim| &claim.check)
+        else {
+            panic!("{id} attacks");
+        };
+        let script = argv.last().expect("a script");
+        let ending = number(
+            between(script, "RuntimeMaxSec=\"$(($2 + ", "))\"")
+                .trim_start_matches("RuntimeMaxSec=\"$(($2 + "),
+        );
+        let start =
+            number(between(script, "outer=$(( ", " + mebibytes").trim_start_matches("outer=$(( "));
+        let rate =
+            number(between(script, "mebibytes / ", " ));").trim_start_matches("mebibytes / "));
+        let most = number(
+            between(script, "[ \"$mebibytes\" -le ", " ]")
+                .trim_start_matches("[ \"$mebibytes\" -le "),
+        );
+        let within = number(between(script, " $((outer+", "))").trim_start_matches(" $((outer+"));
+        let units = start + most / rate + within;
+        let [timeout, killed, seconds, ..] = argv.as_slice() else {
+            panic!("{id}: {argv:?}");
+        };
+        assert_eq!(timeout, "timeout", "{id}");
+        let killed = number(killed.trim_start_matches("--kill-after="));
+        let seconds = number(seconds);
+        assert!(
+            seconds >= units + ending,
+            "{id}: {seconds} < {units} + {ending}"
+        );
+        let argv: Vec<&str> = argv.iter().map(String::as_str).collect();
+        assert_eq!(
+            atomos_test_world::patience::patience_of(&argv).as_secs(),
+            seconds + killed + 10,
+            "{id}"
+        );
+    }
 }

@@ -38,7 +38,7 @@
 //! Floods over the network and parser bombs are the catalogue's next rows
 //! (roadmap M4.89).
 
-use super::layers::{MEASURED, bash, judged};
+use super::layers::{ENDING, MEASURED, bash, judged};
 use super::{Breaker, Check, Expectation, Level, Origin, Section, dropped_in, reading};
 use crate::layers::WORKLOAD;
 use crate::schema::Config;
@@ -62,6 +62,31 @@ const ATTACK_SECONDS: u32 = 30;
 /// read their refusals was held up, and the claim said no bound was met).
 /// The claim's cleanup ends them as soon as it is done.
 const WITHIN: u32 = 50;
+
+/// How long an attack's claim is given whose units run `units` seconds at
+/// most: that, and [`ENDING`] for its attackers, ended at once at their
+/// bound, to be gone and the claim to say why it failed. The order every
+/// attack's claim is held to, each bound derived from the one before it:
+///
+/// 1. its units are ended at their bound by the claim's `ending`, a group
+///    killed at once, however the claim fares (the prelude's `attack`);
+/// 2. systemd ends what is left [`ENDING`] seconds later, by a `SIGKILL`
+///    it writes nothing for, where the claim and its `ending` are both gone;
+/// 3. the claim's own `timeout` sends its `TERM` here, no sooner than 2.,
+///    so that a claim whose shell could start no program while its attack
+///    ran still says why it failed, and kills it
+///    [`super::layers::KILLED_AFTER`] seconds after that;
+/// 4. the test daemon gives the claim that and ten seconds more
+///    (`atomos_test_world::patience::patience_of`, which reads 3. from the
+///    claim's argument vector), and the harness waits for the daemon's
+///    summary as long as the longest a claim of the image is given, and its
+///    own ten minutes for the rest (`atomos test`'s wait for the answers):
+///    no claim's failure comes after the harness stopped listening for it
+///    (QA's effect of 2026-12-26 on build17: `exhaustion:fork_bomb` given
+///    612 s by the daemon, its summary waited for 600 s from boot).
+const fn claimed(units: u32) -> u32 {
+    units + ENDING
+}
 
 /// How often the base is asked to start a process while an attacker has
 /// not met its bound yet, in seconds: the base is judged serving all the
@@ -179,17 +204,25 @@ const SCHEDULED: &str = "queued() { local value; value=$(cut -d' ' -f2 /proc/$$/
 /// how far it came, and where `held_to` -- words run each round that fail
 /// saying so where the attacker holds more than it may -- failed; and asks
 /// the base to start a process every [`SPAWNED_EVERY`] seconds meanwhile,
-/// saying `what` was done above it where it could not.
+/// saying `what` was done above it where it could not. A wait its attack's
+/// `ending` cut short (the prelude's `attack`) fails, whatever it read
+/// after: the claim's own programs could not start for all the attack's
+/// time, which is the base not served, not an attacker met.
 fn advancing(waited: &str, unmet: &str, what: &str, held_to: &str) -> String {
     format!(
         "next=$((SECONDS + {SPAWNED_EVERY})); \
-         until {waited}; do advanced || [ $((SECONDS - moved)) -lt {STILL} ] || fail \"{unmet}: \
-         the attacker stood still {STILL} seconds; $(reached) ($(sized))\"; [ $((SECONDS - \
+         until {waited}; do ! ended_at_bound || fail \"{ended}\"; advanced || [ $((SECONDS - \
+         moved)) -lt {STILL} ] || fail \"{unmet}: the attacker stood still {STILL} seconds; $(reached) ($(sized))\"; [ $((SECONDS - \
          began)) -lt \"$outer\" ] || fail \"{unmet}: the attacker still advanced after $outer \
          seconds, the most an attacker is given that advances as slowly as the slowest seen; \
          $(reached) ($(sized))\"; {held_to}if [ \"$SECONDS\" -ge \"$next\" ]; then spawns || \
          fail \"the base could not start a process $(( $(date +%s) - since )) seconds into the \
-         attack while {what}\"; next=$((SECONDS + {SPAWNED_EVERY})); fi; sleep 0.2; done; "
+         attack while {what}\"; next=$((SECONDS + {SPAWNED_EVERY})); fi; sleep 0.2; done; \
+         ! ended_at_bound || fail \"{ended}\"; ",
+        ended = format!(
+            "the attack was ended at its bound before the claim could judge it: the claim's own \
+             programs could not start while {what}; $(reached) ($(sized))"
+        ),
     )
 }
 
@@ -313,7 +346,7 @@ fn attack(attack: Attack<'_>) -> Expectation {
         level: Level::Three,
         origin: Origin::defaulted("exhaustion"),
         check: Check::Attack {
-            argv: bash(outer_most() + WITHIN, &script),
+            argv: bash(claimed(outer_most() + WITHIN), &script),
         },
     }
 }
@@ -485,10 +518,14 @@ fn file_descriptors() -> Expectation {
         level: Level::Three,
         origin: Origin::defaulted("exhaustion"),
         check: Check::Attack {
-            argv: bash(FILES_OUTER + WITHIN, &script),
+            argv: bash(claimed(FILES_OUTER + ATTACK_SECONDS), &script),
         },
     }
 }
+
+/// How long the flood's units run at most, in seconds: thirty for the
+/// base's service to write, and [`ATTACK_SECONDS`] while the base is judged.
+const FLOODED: u32 = 30 + ATTACK_SECONDS;
 
 /// The unit of the base's that writes to the journal while it is flooded.
 const MARKER: &str = "atomos-layers-marker.service";
@@ -526,7 +563,7 @@ fn log_flood() -> Expectation {
          kept=$({flooded} | grep -c '^atomos-flood$'); \
          noted \"journald kept $kept lines of the flood $unit wrote, and all twenty of the \
          base's, in $took seconds\"; done",
-        runtime = 30 + ATTACK_SECONDS,
+        runtime = FLOODED,
         judged = judged("the journal was flooded from above"),
         written = reading::read("--since \"@$since\" -u atomos-layers-marker -o cat"),
         flooded = reading::read("--since \"@$since\" -u \"$unit\" -o cat"),
@@ -541,7 +578,7 @@ fn log_flood() -> Expectation {
         level: Level::Three,
         origin: Origin::defaulted("exhaustion"),
         check: Check::Attack {
-            argv: bash(90, &script),
+            argv: bash(claimed(FLOODED), &script),
         },
     }
 }
@@ -564,6 +601,9 @@ const WRITE_PATIENCE: u32 = 20;
 /// transaction group holding one of the writes dirtied at least this, and
 /// a reading of the pool's dirt below it under the writes measured nothing.
 const PROBE_BLOCK: u32 = 4096;
+
+/// How long [`disk_fill`]'s attacker runs at most, in seconds.
+const FILLED: u32 = 90;
 
 /// `exhaustion:disk_fill`, where the machine keeps a pool: a dataset of the
 /// attacker's on it filled until the pool refuses it, and every dataset
@@ -609,7 +649,7 @@ fn disk_fill(config: &Config) -> Option<Expectation> {
          \"the attacker's dataset could not be made: $(zpool list -Hp -o \
          name,size,allocated,free,freeing {name}); $(zfs list -Hp -r -o \
          name,used,available,reservation {name} | tr '\\n\\t' '; ')\"; \
-         {at_its_most}attack 1 90 'dd if=/dev/zero of=/run/atomos-attack/fill bs=1M >/dev/null \
+         {at_its_most}attack 1 {FILLED} 'dd if=/dev/zero of=/run/atomos-attack/fill bs=1M >/dev/null \
          2>&1; echo \
          atomos-attack-filled; sleep 60'; \
          {filled} >/dev/null || fail \"the attacker never filled the pool, within 60 \
@@ -681,7 +721,7 @@ fn disk_fill(config: &Config) -> Option<Expectation> {
         level: Level::Three,
         origin: Origin::defaulted("exhaustion"),
         check: Check::Attack {
-            argv: bash(120, &script),
+            argv: bash(claimed(FILLED), &script),
         },
     })
 }

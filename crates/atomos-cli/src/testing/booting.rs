@@ -952,7 +952,7 @@ pub(super) fn asked_by_both(
             &mut running,
             display,
             "the summary of its answers",
-            ANSWERING,
+            carried.answering(),
             "TESTD ",
             |said| {
                 telling.heard(said);
@@ -1065,6 +1065,29 @@ pub(super) fn refusals(running: &mut Running, carried: &Carried) -> Result<Strin
     Ok(line + "\n")
 }
 
+impl Carried {
+    /// How long the machine is waited for to answer all it claims:
+    /// [`ANSWERING`] for the round, and besides the longest the test daemon
+    /// gives any one of its claims, read from the claim's argument vector as
+    /// the daemon reads it ([`atomos_test_world::patience::patience_of`]):
+    /// a claim that runs to its own end still answers, with its own words,
+    /// before the harness stops listening -- the last of the order an
+    /// attack's bounds are derived in (`atomos_config`'s exhaustion claims;
+    /// QA's effect of 2026-12-26 on build17: `exhaustion:fork_bomb` given
+    /// 612 s by the daemon, its summary waited for 600 s from boot).
+    pub(super) fn answering(&self) -> std::time::Duration {
+        ANSWERING
+            + self
+                .claims
+                .lines()
+                .map(|line| {
+                    atomos_test_world::patience::patience_of(&line.split('\t').collect::<Vec<_>>())
+                })
+                .max()
+                .unwrap_or(atomos_test_world::patience::PATIENCE)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::path::{Path, PathBuf};
@@ -1074,6 +1097,39 @@ mod tests {
     use atomos_test_world::answer::Speaker;
 
     use super::super::tests::{wire, wired};
+
+    #[test]
+    fn the_answers_are_waited_for_past_the_longest_a_claim_is_given() {
+        // QA's effect of 2026-12-26 on build17: exhaustion:fork_bomb was
+        // given 612 seconds by the test daemon, 25 seconds after boot, and
+        // the harness stopped waiting for the summary at ten minutes.
+        // Requirement (the coordinator's of that day): the harness waits
+        // for the answers its round's ten minutes and the longest the
+        // daemon gives any one claim besides, read as the daemon reads it.
+        // Partitions: a claim under a timeout of its own, beside claims
+        // under none; claims under none alone. Oracle: timeout(1)'s
+        // duration and `--kill-after`, and the daemon's ten seconds more.
+        let attack = "exhaustion:fork_bomb\t3\texhaustion:-\tattack\ttimeout\t\
+                      --kill-after=20\t642\tbash\t-c\ttrue";
+        let plain = "system:hostname/file\t1\tatomos.project.yaml: machines.name:20\tfile\t\
+                     /etc/hostname\tgw";
+        let given =
+            atomos_test_world::patience::patience_of(&attack.split('\t').collect::<Vec<_>>());
+        assert_eq!(given.as_secs(), 642 + 20 + 10);
+        assert_eq!(
+            super::super::tests::wired("", &format!("{plain}\n{attack}\n{plain}\n"), Vec::new())
+                .answering(),
+            super::super::ANSWERING + given
+        );
+        assert_eq!(
+            super::super::tests::wired("", &format!("{plain}\n"), Vec::new()).answering(),
+            super::super::ANSWERING + atomos_test_world::patience::PATIENCE
+        );
+        assert_eq!(
+            super::super::tests::wired("", "", Vec::new()).answering(),
+            super::super::ANSWERING + atomos_test_world::patience::PATIENCE
+        );
+    }
 
     #[test]
     fn a_machine_beside_the_image_is_started_with_its_own_memory_and_display_and_nothing_handed() {

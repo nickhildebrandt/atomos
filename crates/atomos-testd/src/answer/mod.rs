@@ -19,11 +19,10 @@ use atomos_error::said;
 use crate::claim::Claim;
 use running::{dated, output_of};
 
-pub(crate) use patience::patience_of;
-pub(crate) use running::{PATIENCE, Ran, Running, output_within, ran_once, start, talk_to};
+pub(crate) use atomos_test_world::patience::{PATIENCE, patience_of};
+pub(crate) use running::{Ran, Running, output_within, ran_once, start, talk_to};
 
 mod password;
-mod patience;
 mod running;
 
 /// What came of asking.

@@ -7,7 +7,7 @@
 //!
 //! **The base keeps serving** is asked the same way here and by every
 //! attack of the exhaustion catalogue ([`super::exhaustion`]), with
-//! [`PRELUDE`]'s words: every service running in the base before is the
+//! [`prelude`]'s words: every service running in the base before is the
 //! same run after -- its invocation unchanged, and nothing it did failed --
 //! the base started a process within twenty seconds while the upper layer
 //! was at its worst, it stalled for memory no longer than a budget, and it
@@ -101,9 +101,27 @@ pub(super) const REFAULT_BUDGET: u64 = 256;
 /// - `spawns` starts a process in the base, `sentinel` the unit that stands
 ///   for its services, and `stand_in` the one that stands for the
 ///   workload's;
-/// - `attack` starts `$1` units in the workload, for `$2` seconds at most
-///   each, running the script `$3`, with `$PROPERTIES` -- kept once failed,
-///   so that one stopped by its time is seen to have been;
+/// - `attack` starts `$1` units in the workload running the script `$3`,
+///   with `$PROPERTIES` -- kept once failed, so that one stopped by its time
+///   is seen to have been -- after `ending` was set to end them `$2`
+///   seconds on;
+/// - `ending` starts, before any attacker, what ends the attack at its
+///   bound however the claim fares: a subshell of bash's own words alone,
+///   which waits `$1` seconds on a FIFO nobody writes to (`read -t`), then
+///   kills every attack's group at once (`cgroup.kill`) and says so on the
+///   FIFO, which `ended` reads (`read -t 0`). Nothing of it starts a
+///   program, so it runs beside a fork bomb that holds every program's
+///   start (`exhaustion:fork_bomb` in QA's effect of 2026-12-26 on build17:
+///   the claim's shell started no program for 194 seconds, the units ran to
+///   their `RuntimeMaxSec=`, and PID 1 then killed 45,890 processes one by
+///   one, a line on the serial console each, for 228 seconds, the claim's
+///   answer and the run's summary past the harness's wait). Each unit's own
+///   end is the kernel's too: killed by `SIGKILL` at once and never by a
+///   `SIGKILL` sent later to what is left (`KillSignal=SIGKILL`,
+///   `SendSIGKILL=no`) -- systemd logs one line for each process its last
+///   `SIGKILL` reaches and none for its first signal (257's
+///   `unit_kill_context`) -- at [`ENDING`] seconds after `$2`, should the
+///   claim and what ends it both be gone; `cleanup` stops what ends it;
 /// - `counted` says the value of the key `$2` in the file `$1`, `within`
 ///   runs the rest of its words every fifth of a second until they succeed,
 ///   for `$1` seconds at most, and `noted` writes what a claim measured to
@@ -111,11 +129,17 @@ pub(super) const REFAULT_BUDGET: u64 = 256;
 ///
 /// One line: the daemon says a failed claim's command on one, and what it
 /// printed after it.
-pub(super) const PRELUDE: &str = "set -u; \
+pub(super) fn prelude() -> String {
+    format!("{PRELUDE_BEGINS}{}{PRELUDE_ENDS}", attack_words())
+}
+
+/// [`prelude`]'s words up to `attack`.
+const PRELUDE_BEGINS: &str = "set -u; \
     base=/sys/fs/cgroup/base.slice; work=/sys/fs/cgroup/workload.slice; PROPERTIES=; \
-    cleanup() { for group in /sys/fs/cgroup/*/atomos-attack-*.service \
+    killed() { for group in /sys/fs/cgroup/*/atomos-attack-*.service \
     /sys/fs/cgroup/*/*/atomos-attack-*.service; do [ ! -e \"$group/cgroup.kill\" ] || echo 1 > \
-    \"$group/cgroup.kill\"; done; \
+    \"$group/cgroup.kill\"; done; }; \
+    cleanup() { [ -z \"${ender:-}\" ] || kill \"$ender\" 2>/dev/null; ender=; killed; \
     timeout --foreground 5 systemctl stop 'atomos-attack-*' atomos-layers-sentinel \
     atomos-layers-upper atomos-layers-spawn >/dev/null 2>&1; timeout --foreground 5 systemctl \
     reset-failed 'atomos-attack-*' atomos-layers-sentinel atomos-layers-upper \
@@ -150,14 +174,29 @@ pub(super) const PRELUDE: &str = "set -u; \
     --unit=atomos-layers-sentinel sleep infinity; }; \
     stand_in() { systemd-run --quiet --collect --slice=workload.slice \
     --unit=atomos-layers-upper sleep infinity; }; \
-    attack() { for i in $(seq 1 \"$1\"); do systemd-run --quiet --slice=workload.slice \
-    --unit=\"atomos-attack-$i\" --expand-environment=no -p RuntimeMaxSec=\"$2\" $PROPERTIES bash -c \"$3\" || fail \
-    \"the attack's unit $i did not start\"; done; }; \
-    within() { local end=$((SECONDS + $1)); shift; until \"$@\"; do [ \"$SECONDS\" -lt \
+    ending() { local fifo=/run/atomos-attack-ending.$$; rm -f \"$fifo\"; mkfifo -m 600 \"$fifo\" \
+    && exec {ending}<>\"$fifo\" && rm -f \"$fifo\" || fail \"the attack's end could not be set: no \
+    FIFO at $fifo\"; { exec >/dev/null 2>&1; read -t \"$1\" -u \"$ending\" && exit; killed; echo \
+    ended >&\"$ending\"; } & ender=$!; }; \
+    ended_at_bound() { [ -n \"${ending:-}\" ] && read -t 0 -u \"$ending\"; }; ";
+
+/// [`prelude`]'s `attack`, its units ended [`ENDING`] seconds after their
+/// bound at the latest.
+fn attack_words() -> String {
+    format!(
+        "attack() {{ ending \"$2\"; for i in $(seq 1 \"$1\"); do systemd-run --quiet \
+         --slice=workload.slice --unit=\"atomos-attack-$i\" --expand-environment=no -p \
+         RuntimeMaxSec=\"$(($2 + {ENDING}))\" -p KillSignal=SIGKILL -p SendSIGKILL=no $PROPERTIES \
+         bash -c \"$3\" || fail \"the attack's unit $i did not start\"; done; }}; "
+    )
+}
+
+/// [`prelude`]'s words after `attack`.
+const PRELUDE_ENDS: &str = "within() { local end=$((SECONDS + $1)); shift; until \"$@\"; do [ \"$SECONDS\" -lt \
     \"$end\" ] || return 1; sleep 0.2; done; }; \
     noted() { echo \"$*\" | systemd-cat -t atomos-layers; }; ";
 
-/// What [`PRELUDE`]'s words judge once the upper layer was at its worst:
+/// What [`prelude`]'s words judge once the upper layer was at its worst:
 /// the base's services the same runs, its stall and its pages read back
 /// within their budgets, measured from `$held`, `$stall` and `$refaults`,
 /// and the sentinel still there.
@@ -178,7 +217,7 @@ pub(super) fn judged(while_what: &str) -> String {
     )
 }
 
-/// What [`PRELUDE`]'s words measure before the upper layer is set upon:
+/// What [`prelude`]'s words measure before the upper layer is set upon:
 /// where the journal stands, `$cursor`, the sentinel started, and the
 /// stand-in in the workload -- systemd makes a
 /// slice's group only while something runs in it, and an image with nothing
@@ -202,6 +241,19 @@ pub(super) const MEASURED: &str = "cleanup; sentinel || fail \"the base's sentin
 /// this as well).
 pub(super) const KILLED_AFTER: u32 = 20;
 
+/// How long an attack's processes, its group killed at once, may take to
+/// be gone and the claim's shell to start programs again, in seconds:
+/// twice the longest seen -- 60,001 processes of a fork bomb at 16 GiB
+/// gone 29.6 s after their stop began, with nothing written for each
+/// (breakwaits' storm-4 of 2026-12-26, "quiet"). Every process of a bomb
+/// that exits unmaps the C library, and does so in turn with every other
+/// (the rwsem of the library's mappings, breakwaits' report section 6), so
+/// that killing them at once makes their end no shorter than this. What an
+/// attack's units are given past their bound before systemd ends them, and
+/// what an attack's claim is given past the most its units run
+/// ([`super::exhaustion`]).
+pub(super) const ENDING: u32 = 60;
+
 /// The argument vector a claim's script runs as, under a timeout of
 /// `seconds` of its own, killed [`KILLED_AFTER`] seconds after that.
 pub(super) fn bash(seconds: u32, script: &str) -> Vec<String> {
@@ -211,7 +263,7 @@ pub(super) fn bash(seconds: u32, script: &str) -> Vec<String> {
         seconds.to_string(),
         "bash".to_owned(),
         "-c".to_owned(),
-        format!("{PRELUDE}{script}"),
+        format!("{}{script}", prelude()),
     ]
 }
 

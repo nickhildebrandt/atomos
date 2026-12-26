@@ -12,13 +12,44 @@ risk analysis's and the penetration tests' ground
 ## How an attack is judged
 
 Each attack runs in units of its own, `atomos-attack-<n>.service`, in
-`workload.slice`, each stopped by systemd fifty seconds after the most its
-attacker is given to meet its bound -- the claim's own time, so that no
-attack outlives its claim even where the claim's own shell can no longer
-fork, and none ends while the claim still reads what its units counted: a
-unit's count of the forks it was refused goes with its cgroup (the breaking
-run of 2026-12-25, a fork bomb's units ended at forty seconds while the
-check that would have read their refusals was held up).
+`workload.slice`, each ended fifty seconds after the most its attacker is
+given to meet its bound -- the claim's own time, so that none ends while
+the claim still reads what its units counted: a unit's count of the forks
+it was refused goes with its cgroup (the breaking run of 2026-12-25, a fork
+bomb's units ended at forty seconds while the check that would have read
+their refusals was held up).
+
+What ends them there was running before the attack began: a subshell of
+the claim's that starts no program -- bash's own words, waiting on a FIFO
+nobody writes to -- and kills every attack's group at once by its
+`cgroup.kill`, however far the claim got, and the claim stops it once it is
+done itself. A claim whose wait it cut short fails, whatever it read after:
+its own programs could not start for all the attack's time, which is the
+base not served. Its units are ended by systemd only sixty seconds later,
+should the claim and what ends them both be gone, and then by a `SIGKILL`
+at once (`KillSignal=SIGKILL`, `SendSIGKILL=no`), for which systemd writes
+nothing: its last `SIGKILL`, sent to each process left after a stop timed
+out, writes a line for each. QA's effect of 2026-12-26 on build17 is why: a
+fork bomb on a machine of one processor and 16 GiB kept the claim's own
+shell from starting any program for 194 seconds -- every program that
+starts or ends maps or unmaps the C library, and waits in turn behind the
+bomb's processes for that file's lock of its mappings -- its units ran to
+their own end, and PID 1 then killed 45,890 processes one by one, a line on
+the serial console each, for 228 seconds, the claim's answer and the run's
+summary coming after the harness stopped waiting. That is what an operator
+meets as well: a fork bomb in the workload, bounded by systemd's default
+for a unit, holds the start of every program outside it for minutes on a
+machine of one processor, and its end by systemd keeps PID 1 busy for
+minutes more.
+
+The bounds are one order, each derived from the one before: the units ended
+at their bound by the claim, and by systemd sixty seconds later; the claim's
+`timeout` no sooner than that on the largest machine its time is sized for,
+so that a claim whose wait was cut short still says why; its kill twenty
+seconds after its `TERM`; the test daemon's patience ten seconds past that,
+read from the claim's argument vector; and the harness's wait for the
+daemon's summary its own ten minutes and the longest the daemon gives any
+one claim besides, read the same way.
 
 The bound -- what each row names, as the workload's own cgroups count it --
 is waited for while the attacker **advances**, not for a time: while the
@@ -38,8 +69,9 @@ second, in QA's effect of 2026-12-25 with the whole suite beside it, and
 was still advancing when its window then, thirty seconds, failed it; of
 161 memory bombs on machines of 16 GiB that day, the slowest met its bound
 in 27 seconds). The claim's timeout is written when the image is built, so
-it is sized for a machine of at most 64 GiB, 532 seconds and fifty to judge
-the base; a machine with more says so and fails. The attacker of the files
+it is sized for a machine of at most 64 GiB, 532 seconds, fifty to judge
+the base and sixty for its attackers to be gone; a machine with more says
+so and fails. The attacker of the files
 is held the same way, its outer bound the 512 Ki files a service may open
 at 16,384 a second, half the slowest seen, and twenty seconds to start; its
 table of descriptors (`FDSize` in its `/proc` status) holding more than a

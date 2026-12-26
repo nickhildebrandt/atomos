@@ -601,12 +601,13 @@ fn every_claim_s_script_is_one_line_bash_reads_and_a_timeout_ends() {
         );
         // At most what an attack's claim is given: its attacker's outer
         // bound on a machine of the most memory its time is sized for, 64
-        // GiB at 128 MiB a second and twenty seconds to start, 532, and
-        // fifty besides to judge the base.
+        // GiB at 128 MiB a second and twenty seconds to start, 532, fifty
+        // besides to judge the base, and sixty for its attackers, ended at
+        // once, to be gone.
         assert!(
             seconds
                 .parse::<u32>()
-                .is_ok_and(|seconds| (30..=582).contains(&seconds)),
+                .is_ok_and(|seconds| (30..=642).contains(&seconds)),
             "{} is given {seconds} seconds",
             claim.id
         );

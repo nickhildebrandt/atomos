@@ -307,8 +307,10 @@ const PROBER: &str = include_str!("../../data/prober.atomos.yaml");
 const PROBER_MEMORY: NonZeroU64 = atomos_qemu::machine::mebibytes(1536);
 
 /// How long the prober has to stand on its wires once started, the image to
-/// answer its own claims once started, and the prober to ask the rest once
-/// the image is up: each several times what a boot on a busy machine takes.
+/// answer its own claims once started -- and besides, the longest one claim
+/// of its is given ([`Carried::answering`]) -- and the prober to ask the rest
+/// once the image is up: each several times what a boot on a busy machine
+/// takes.
 const STANDING: Duration = Duration::from_mins(5);
 const ANSWERING: Duration = Duration::from_mins(10);
 const PROBING: Duration = Duration::from_mins(15);

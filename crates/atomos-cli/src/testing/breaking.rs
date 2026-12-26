@@ -18,8 +18,8 @@ use super::telling::{
     Asking, Counting, Telling, asked_once, broken_told, last_said, operators_step,
 };
 use super::{
-    ANSWERING, ASKED_INSIDE, ASKED_OUTSIDE, BREAKING, BROKEN, Carried, MACHINE_STARTED,
-    PROBER_STARTED, PROBING, STANDING, qemu, report,
+    ASKED_INSIDE, ASKED_OUTSIDE, BREAKING, BROKEN, Carried, MACHINE_STARTED, PROBER_STARTED,
+    PROBING, STANDING, qemu, report,
 };
 
 /// The step the prober breaks what it asks in.
@@ -66,7 +66,7 @@ pub(super) fn broken_by(
             &mut running,
             display,
             "the summary of its answers",
-            ANSWERING,
+            carried.answering(),
             "TESTD ",
             |said| report::summed_up(said, "TESTD "),
         )
