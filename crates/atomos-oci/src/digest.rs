@@ -8,8 +8,8 @@
 //! function that produces bytes is the one that has already checked them.
 //!
 //! This matters more than it looks. A registry is a third party, a mirror is
-//! a fourth, and the base image is the root of everything the build produces.
-//! An unverified layer is arbitrary code in the image, delivered over a
+//! a fourth, and an image's layers are the programs a workload runs on the
+//! machine. An unverified layer is arbitrary code on it, delivered over a
 //! connection somebody else terminates.
 
 /// A digest as registries write it: `sha256:` and sixty-four hexadecimal

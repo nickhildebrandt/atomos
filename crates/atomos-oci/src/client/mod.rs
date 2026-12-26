@@ -314,7 +314,7 @@ impl Client {
     /// Fetch the manifest or index a reference names.
     ///
     /// Returns what came back together with its digest, because that digest is
-    /// what a build's record names its base by (§13) and is not otherwise
+    /// what pins the image (§13) and is not otherwise
     /// recoverable — a registry may serve a different manifest for one tag
     /// tomorrow. And the bytes as they were served, which a store that
     /// keeps the document keeps (Q-142).
