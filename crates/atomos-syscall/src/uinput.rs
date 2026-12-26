@@ -61,6 +61,12 @@ pub const KEY_LEFT_META: u16 = 125;
 pub const BUTTON_LEFT: u16 = 0x110;
 /// `BTN_TOOL_FINGER`: one finger on a touchpad.
 pub const BUTTON_TOOL_FINGER: u16 = 0x145;
+/// `BTN_TOOL_DOUBLETAP`: two fingers on a touchpad.
+pub const BUTTON_TOOL_DOUBLETAP: u16 = 0x14d;
+/// `BTN_TOOL_TRIPLETAP`: three fingers on a touchpad.
+pub const BUTTON_TOOL_TRIPLETAP: u16 = 0x14e;
+/// `BTN_TOOL_QUADTAP`: four fingers on a touchpad.
+pub const BUTTON_TOOL_QUADTAP: u16 = 0x14f;
 /// `BTN_TOUCH`: something touches the surface.
 pub const BUTTON_TOUCH: u16 = 0x14a;
 /// `SW_LID`: the lid is shut.

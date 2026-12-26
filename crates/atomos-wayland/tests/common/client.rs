@@ -22,6 +22,16 @@ use atomos_wayland_protocols::linux_dmabuf::client::zwp_linux_dmabuf_feedback_v1
     self, ZwpLinuxDmabufFeedbackV1,
 };
 use atomos_wayland_protocols::linux_dmabuf::client::zwp_linux_dmabuf_v1::{self, ZwpLinuxDmabufV1};
+use atomos_wayland_protocols::pointer_gestures::client::zwp_pointer_gesture_hold_v1::{
+    self, ZwpPointerGestureHoldV1,
+};
+use atomos_wayland_protocols::pointer_gestures::client::zwp_pointer_gesture_pinch_v1::{
+    self, ZwpPointerGesturePinchV1,
+};
+use atomos_wayland_protocols::pointer_gestures::client::zwp_pointer_gesture_swipe_v1::{
+    self, ZwpPointerGestureSwipeV1,
+};
+use atomos_wayland_protocols::pointer_gestures::client::zwp_pointer_gestures_v1::ZwpPointerGesturesV1;
 use atomos_wayland_protocols::presentation_time::client::wp_presentation::{self, WpPresentation};
 use atomos_wayland_protocols::presentation_time::client::wp_presentation_feedback::{
     self, WpPresentationFeedback,
@@ -153,6 +163,12 @@ pub(crate) enum Event {
     PrimaryOffer(ObjectId, zwp_primary_selection_offer_v1::Event),
     /// Any of `zwp_primary_selection_source_v1`'s.
     PrimarySource(ObjectId, zwp_primary_selection_source_v1::Event),
+    /// Any of `zwp_pointer_gesture_swipe_v1`'s.
+    Swipe(ObjectId, zwp_pointer_gesture_swipe_v1::Event),
+    /// Any of `zwp_pointer_gesture_pinch_v1`'s.
+    Pinch(ObjectId, zwp_pointer_gesture_pinch_v1::Event),
+    /// Any of `zwp_pointer_gesture_hold_v1`'s.
+    Hold(ObjectId, zwp_pointer_gesture_hold_v1::Event),
 }
 
 /// The client's state: the globals it was told of and the events it heard.
@@ -358,6 +374,47 @@ impl Dispatch<WlPointer, ()> for Heard {
         state.events.push(Event::Pointer(pointer.id(), event));
     }
 }
+wayland_client::delegate_noop!(Heard: ZwpPointerGesturesV1);
+
+impl Dispatch<ZwpPointerGestureSwipeV1, ()> for Heard {
+    fn event(
+        state: &mut Self,
+        object: &ZwpPointerGestureSwipeV1,
+        event: zwp_pointer_gesture_swipe_v1::Event,
+        _data: &(),
+        _connection: &Connection,
+        _queue: &QueueHandle<Self>,
+    ) {
+        state.events.push(Event::Swipe(object.id(), event));
+    }
+}
+
+impl Dispatch<ZwpPointerGesturePinchV1, ()> for Heard {
+    fn event(
+        state: &mut Self,
+        object: &ZwpPointerGesturePinchV1,
+        event: zwp_pointer_gesture_pinch_v1::Event,
+        _data: &(),
+        _connection: &Connection,
+        _queue: &QueueHandle<Self>,
+    ) {
+        state.events.push(Event::Pinch(object.id(), event));
+    }
+}
+
+impl Dispatch<ZwpPointerGestureHoldV1, ()> for Heard {
+    fn event(
+        state: &mut Self,
+        object: &ZwpPointerGestureHoldV1,
+        event: zwp_pointer_gesture_hold_v1::Event,
+        _data: &(),
+        _connection: &Connection,
+        _queue: &QueueHandle<Self>,
+    ) {
+        state.events.push(Event::Hold(object.id(), event));
+    }
+}
+
 wayland_client::delegate_noop!(Heard: WlDataDeviceManager);
 wayland_client::delegate_noop!(Heard: ZwpPrimarySelectionDeviceManagerV1);
 

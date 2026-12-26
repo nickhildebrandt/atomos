@@ -50,3 +50,6 @@ pub mod security_context;
 
 /// The protocol `wp_primary_selection_unstable_v1`.
 pub mod primary_selection;
+
+/// The protocol `pointer_gestures_unstable_v1`.
+pub mod pointer_gestures;
