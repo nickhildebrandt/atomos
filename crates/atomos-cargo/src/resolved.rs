@@ -42,6 +42,10 @@ pub const REGENERATE: &str = "cargo xtask features regenerate";
 /// What a crate's row says when the build turns none of its features on.
 pub const NONE: &str = "-";
 
+/// The build root of the workspace with its tests' dependencies: the one
+/// root that builds what a dev-dependency turns on.
+pub const WITH_TESTS: &str = "workspace-tests";
+
 /// The file's head: what it is and who writes it.
 pub const HEAD: &str = "\
 # What cargo resolves: the features each build root turns on in each crate

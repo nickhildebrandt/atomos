@@ -10,6 +10,7 @@ use std::path::Path;
 use atomos_cryptography::certificate::{Certificate, Issuer};
 use atomos_cryptography::key::{Kind, PrivateKey, RsaBits};
 use atomos_cryptography::policy::INTERNAL_CERTIFICATES;
+use atomos_cryptography::policy::keys::KeyKind;
 use atomos_cryptography::tls::admission::{self, Admitted, Asked};
 use atomos_pki::domain::ProjectDomain;
 use atomos_pki::profile::{self, BACKDATING, DAY, Profile, Unissued, Usage};
@@ -25,7 +26,10 @@ fn domain() -> ProjectDomain {
 
 /// A root of the project's, its certificate and its key.
 fn root() -> (Certificate, PrivateKey) {
-    let key = profile::key().expect("a key");
+    let key = profile::key(KeyKind::probe(
+        atomos_cryptography::policy::INTERNAL_CERTIFICATES.key,
+    ))
+    .expect("a key");
     let certificate = profile::issue(
         &Profile::Root {
             domain: &domain(),
@@ -43,7 +47,10 @@ fn root() -> (Certificate, PrivateKey) {
 /// The root's intermediate for `usage`, a year, and its key.
 fn intermediate(usage: Usage) -> (Certificate, PrivateKey) {
     let (root, root_key) = root();
-    let key = profile::key().expect("a key");
+    let key = profile::key(KeyKind::probe(
+        atomos_cryptography::policy::INTERNAL_CERTIFICATES.key,
+    ))
+    .expect("a key");
     let certificate = profile::issue(
         &Profile::Intermediate {
             domain: &domain(),
@@ -123,7 +130,10 @@ fn the_project_s_chain_says_what_its_profiles_say_and_nothing_else() {
             &["CA:TRUE, pathlen:0", words, "DNS:office.example.com"],
             &[],
         );
-        let key = profile::key().expect("a key");
+        let key = profile::key(KeyKind::probe(
+            atomos_cryptography::policy::INTERNAL_CERTIFICATES.key,
+        ))
+        .expect("a key");
         let leaf = profile::issue(
             &Profile::Leaf {
                 domain: &domain(),
@@ -169,7 +179,10 @@ fn a_leaf_is_refused_for_an_address_a_name_outside_the_domain_a_bad_name_or_none
     // alone among them -- no host's name, and none at all.
     let (middle, middle_key) = intermediate(Usage::Serving);
     let issued = |names: &[&str]| {
-        let key = profile::key().expect("a key");
+        let key = profile::key(KeyKind::probe(
+            atomos_cryptography::policy::INTERNAL_CERTIFICATES.key,
+        ))
+        .expect("a key");
         profile::issue(
             &Profile::Leaf {
                 domain: &domain(),
@@ -226,7 +239,7 @@ fn a_leaf_is_refused_for_an_address_a_name_outside_the_domain_a_bad_name_or_none
 fn each_profile_is_signed_by_its_kind_of_issuer_alone() {
     // Combinatorial: every profile against an issuer of the wrong kind.
     let (middle, middle_key) = intermediate(Usage::Serving);
-    let key = PrivateKey::generate(Kind::EcdsaP384).expect("a key");
+    let key = PrivateKey::made(KeyKind::probe(Kind::EcdsaP384)).expect("a key");
     let public = key.public().expect("public");
     let domain = domain();
     let id = SpiffeId::in_domain(&domain, "workload/web").expect("an ID");
@@ -296,7 +309,10 @@ fn a_root_s_lifetime_is_held_to_the_policy() {
     // Boundary values of the policy's lifetimes: at the bound issued, a
     // second past it refused.
     let domain = domain();
-    let key = profile::key().expect("a key");
+    let key = profile::key(KeyKind::probe(
+        atomos_cryptography::policy::INTERNAL_CERTIFICATES.key,
+    ))
+    .expect("a key");
     let public = key.public().expect("public");
     let root = Profile::Root {
         domain: &domain,
@@ -362,7 +378,10 @@ fn a_root_s_lifetime_is_held_to_the_policy() {
 #[test]
 fn an_intermediate_s_lifetime_is_held_to_the_policy_and_its_root() {
     let domain = domain();
-    let key = profile::key().expect("a key");
+    let key = profile::key(KeyKind::probe(
+        atomos_cryptography::policy::INTERNAL_CERTIFICATES.key,
+    ))
+    .expect("a key");
     let public = key.public().expect("public");
     let (root_certificate, root_key) = self::root();
     let middle = Profile::Intermediate {
@@ -397,9 +416,12 @@ fn an_intermediate_s_lifetime_is_held_to_the_policy_and_its_root() {
 
 #[test]
 fn an_admission_s_lifetime_is_what_a_receiver_takes() {
-    let key = profile::key().expect("a key");
+    let key = profile::key(KeyKind::probe(
+        atomos_cryptography::policy::INTERNAL_CERTIFICATES.key,
+    ))
+    .expect("a key");
     let public = key.public().expect("public");
-    let administrator = PrivateKey::generate(Kind::Ed25519).expect("a key");
+    let administrator = PrivateKey::made(KeyKind::probe(Kind::Ed25519)).expect("a key");
     let admission = Profile::Admission {
         principal: "update:gw",
     };
@@ -459,7 +481,7 @@ fn an_admission_s_lifetime_is_what_a_receiver_takes() {
 fn an_admission_is_what_a_receiver_takes_and_no_more() {
     // Requirement: decision 0098 -- the profile's certificate is judged
     // admitted by the receiver's own judgement, the oracle.
-    let administrator = PrivateKey::generate(Kind::Ed25519).expect("a key");
+    let administrator = PrivateKey::made(KeyKind::probe(Kind::Ed25519)).expect("a key");
     let now = NOW + 100;
     let credential = profile::admitted(
         &administrator,
@@ -515,7 +537,7 @@ fn an_admission_is_what_a_receiver_takes_and_no_more() {
 
 #[test]
 fn the_pinned_the_signer_s_and_the_world_s_certificates_say_their_profile() {
-    let key = PrivateKey::generate(Kind::EcdsaP384).expect("a key");
+    let key = PrivateKey::made(KeyKind::probe(Kind::EcdsaP384)).expect("a key");
     let pem = key.pem().expect("PEM");
     let pinned = profile::pinned("GW", pem.expose_secret().as_bytes(), NOW).expect("pinned");
     assert_eq!(pinned.dns_names(), ["gw"]);
@@ -542,7 +564,7 @@ fn the_pinned_the_signer_s_and_the_world_s_certificates_say_their_profile() {
         atomos_error::said(&refused)
     );
 
-    let rsa = PrivateKey::generate(Kind::Rsa(RsaBits::B3072)).expect("a key");
+    let rsa = PrivateKey::made(KeyKind::probe(Kind::Rsa(RsaBits::B3072))).expect("a key");
     let signer = profile::issue(
         &Profile::SecureBootSigner {
             name: "atomos lobby db",
@@ -582,7 +604,7 @@ fn the_pinned_the_signer_s_and_the_world_s_certificates_say_their_profile() {
     assert_eq!(world(0), world(1));
     let authority = Certificate::read_der(&world(0)).expect("read");
     assert_eq!(authority.serial().expect("serial"), [1]);
-    let server_key = PrivateKey::generate(Kind::Ed25519).expect("a key");
+    let server_key = PrivateKey::made(KeyKind::probe(Kind::Ed25519)).expect("a key");
     let server = profile::issue(
         &Profile::WorldServer {
             name: "atomos test world clock",
@@ -609,7 +631,10 @@ fn a_cluster_s_authority_signs_in_its_own_name_too_and_lives_as_a_root() {
     // A cluster's authority (decision 0148): its key's every use, an
     // authority with none below it, no names and no constraint -- and the
     // root's lifetimes at their bounds, the policy's (decision 0346).
-    let key = profile::key().expect("a key");
+    let key = profile::key(KeyKind::probe(
+        atomos_cryptography::policy::INTERNAL_CERTIFICATES.key,
+    ))
+    .expect("a key");
     let public = key.public().expect("public");
     let authority = Profile::ClusterAuthority {
         name: "atomos office server-ca",
@@ -695,7 +720,10 @@ fn a_workload_s_svid_is_signed_by_the_peers_intermediate_alone() {
     // an SVID under the servers' or the clients' intermediate would fail
     // one end. Partition of the issuer's usage.
     let domain = domain();
-    let key = profile::key().expect("a key");
+    let key = profile::key(KeyKind::probe(
+        atomos_cryptography::policy::INTERNAL_CERTIFICATES.key,
+    ))
+    .expect("a key");
     let id = SpiffeId::in_domain(&domain, "workload/web").expect("an ID");
     for above in [Usage::Serving, Usage::Client] {
         let (middle, middle_key) = intermediate(above);
@@ -722,7 +750,10 @@ fn a_workload_s_svid_names_its_spiffe_id_alone_in_the_project_s_trust_domain() {
     // The X.509-SVID standard, 4: one URI SAN, no authority, both ends.
     let (middle, middle_key) = intermediate(Usage::Peering);
     let domain = domain();
-    let key = profile::key().expect("a key");
+    let key = profile::key(KeyKind::probe(
+        atomos_cryptography::policy::INTERNAL_CERTIFICATES.key,
+    ))
+    .expect("a key");
     let id = SpiffeId::in_domain(&domain, "workload/web").expect("an ID");
     let svid = profile::issue(
         &Profile::Workload {
@@ -794,7 +825,10 @@ fn a_leaf_is_signed_by_its_own_usage_s_intermediate_alone() {
     // Requirement: decision 0346 -- each intermediate for one usage, and
     // its leaves of that usage. Combinatorial: every leaf usage under every
     // intermediate usage, and under the root itself.
-    let key = profile::key().expect("a key");
+    let key = profile::key(KeyKind::probe(
+        atomos_cryptography::policy::INTERNAL_CERTIFICATES.key,
+    ))
+    .expect("a key");
     let public = key.public().expect("public");
     let domain = domain();
     let usages = [Usage::Serving, Usage::Peering, Usage::Client];
@@ -853,7 +887,10 @@ fn a_machine_name_of_63_bytes_is_certified_whole() {
     // may be (64 bytes in all): a leaf names it among its alternative
     // names alone, and verifies for it.
     let (middle, middle_key) = intermediate(Usage::Serving);
-    let key = profile::key().expect("a key");
+    let key = profile::key(KeyKind::probe(
+        atomos_cryptography::policy::INTERNAL_CERTIFICATES.key,
+    ))
+    .expect("a key");
     let host = format!("{}.lan.office.example.com", "m".repeat(63));
     let leaf = profile::issue(
         &Profile::Leaf {
@@ -869,4 +906,42 @@ fn a_machine_name_of_63_bytes_is_certified_whole() {
     .expect("a leaf");
     assert_eq!(leaf.dns_names(), std::slice::from_ref(&host));
     assert_eq!(leaf.subject_common_name(), None);
+}
+
+#[test]
+fn a_key_of_the_chain_is_made_of_a_kind_of_the_project_s_certificates_alone() {
+    // Verifies: decision 0346 (every certificate's key of the policy's
+    // kind) by the register's kinds (M4.62).
+    // Technique: partition of the kinds by purpose (oracle: the register's
+    // purpose of each, the project's certificates' algorithm).
+    for kind in KeyKind::ALL {
+        let made = profile::key(kind);
+        if kind.row().purpose == atomos_cryptography::policy::Purpose::InternalCertificates {
+            let key = made.expect("a key of the chain");
+            assert_eq!(
+                key.kind(),
+                Some(atomos_cryptography::policy::INTERNAL_CERTIFICATES.key),
+                "{kind:?}"
+            );
+        } else {
+            let refused = made.map(|_| ()).expect_err("no key of the chain");
+            assert!(matches!(refused, Unissued::Chain { kind: word } if word == kind.word()));
+            assert_eq!(
+                refused.to_string(),
+                format!(
+                    "a key of the kind {} is no key of the project's chain",
+                    kind.word()
+                )
+            );
+        }
+    }
+    // A test's probe of the chain's algorithm is a key of the chain; a
+    // probe of another is not (the review's finding 7).
+    let chain = atomos_cryptography::policy::INTERNAL_CERTIFICATES.key;
+    let key = profile::key(KeyKind::probe(chain)).expect("a probe of the chain");
+    assert_eq!(key.kind(), Some(chain));
+    let refused = profile::key(KeyKind::probe(atomos_cryptography::key::Kind::Ed25519))
+        .map(|_| ())
+        .expect_err("a probe of another algorithm");
+    assert!(matches!(refused, Unissued::Chain { kind: "probe" }));
 }

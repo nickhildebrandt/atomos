@@ -36,7 +36,8 @@ fn wireguard_takes_the_file_a_device_is_handed_as_the_build_meant_it() {
     let config = common::on(PEERED.0, PEERED.1);
     let material = Material::produced(&Material::wanted(&config), &Given::new()).expect("a key");
     let (_, device) = material.pairs().next().expect("the device's pair");
-    let server = WireGuardPair::made().expect("the server's");
+    let server = WireGuardPair::made(atomos_cryptography::policy::keys::KeyKind::WireGuardAccess)
+        .expect("the server's");
     let access = &config.wireguard[0];
     let file = atomos_engine::peers::file(
         &config,
