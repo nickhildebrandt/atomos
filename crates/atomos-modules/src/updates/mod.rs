@@ -268,12 +268,8 @@ impl Legacy for Updates {
             "a version on trial is marked good only after a start in which no unit failed \
              (decision 0067)",
         )?;
-        systemd::boot_check(
-            build.image,
-            ID,
-            &NO_FAILURE_CHECKED,
-            Failed::declared(step)?,
-        )?;
+        let failed = Failed::declared(step)?;
+        systemd::boot_check(build.image, ID, &NO_FAILURE_CHECKED, failed)?;
         let (Some(settings), Some(administrators), Some(brake), Some(entries)) = (
             step.inputs.get("settings"),
             step.inputs.get("administrators"),
