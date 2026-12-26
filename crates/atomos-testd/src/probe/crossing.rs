@@ -441,8 +441,11 @@ mod tests {
                 started.elapsed() < Timeout::Start.duration(),
                 "no listener answered"
             );
-            let tcp = listening::candidate();
-            let udp = listening::candidate();
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "the listener binds its ports by number; one that cannot is started again on others (CONTRIBUTING.md §5d rule 37)"
+            )]
+            let (tcp, udp) = (listening::candidate(), listening::candidate());
             let ports = vec![format!("tcp/{tcp}"), format!("udp/{udp}")];
             let (told, heard) = std::sync::mpsc::channel();
             std::thread::spawn(move || {

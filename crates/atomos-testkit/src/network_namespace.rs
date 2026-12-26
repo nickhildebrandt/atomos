@@ -55,6 +55,15 @@
 //! the network on the one thread there is, then hands libtest's arguments
 //! and the target's tests to the harness of decision 0104, `libtest-mimic`.
 //! Listing the tests (`--list`) enters nothing.
+//!
+//! **One test alone: [`isolated`].** A test of a binary with libtest's
+//! harness whose sockets share a port a protocol fixes -- multicast DNS's
+//! 5353 at a device and at its group, SSDP's 1900, a reflector's sockets at
+//! a group's and every address -- would meet the binary's other tests in
+//! the one network the binary runs in. It runs its body in [`isolated`]:
+//! the binary is run again for that test alone, in a user and a network
+//! namespace `unshare` makes, and there the protocol's own port is the
+//! test's.
 
 use std::io::{ErrorKind, Read as _, Write as _};
 use std::net::{IpAddr, SocketAddr, TcpListener, TcpStream};
@@ -77,6 +86,8 @@ use netlink_packet_core::{NLM_F_ACK, NLM_F_CREATE, NLM_F_EXCL};
 use netlink_packet_route::address::{AddressAttribute, AddressHeaderFlags, AddressMessage};
 use netlink_packet_route::link::{LinkFlags, LinkMessage};
 use netlink_packet_route::{AddressFamily, RouteNetlinkMessage};
+
+use crate::timeout::Timeout;
 
 /// The port a resolver is asked on (RFC 1035, 4.2).
 pub const PORT: u16 = 53;
@@ -215,15 +226,7 @@ pub fn entered(resolvers: &[Resolver], own: &[IpAddr]) -> Result<(), Error> {
     ] {
         std::fs::write(file, written).map_err(failed(file))?;
     }
-    let mut kernel = Rtnetlink::new()?;
-    let loopback = atomos_syscall::net::socket(SocketFamily::INET, SocketType::DGRAM, None)
-        .and_then(|asking| atomos_syscall::net::netdevice::name_to_index(asking, "lo"))
-        .map_err(failed("the loopback's index"))?;
-    kernel.requested(
-        RouteNetlinkMessage::SetLink(up(loopback)),
-        0,
-        "the loopback up",
-    )?;
+    let (mut kernel, loopback) = loopback_up()?;
     for address in resolvers
         .iter()
         .map(|resolver| resolver.address())
@@ -254,6 +257,170 @@ pub fn entered(resolvers: &[Resolver], own: &[IpAddr]) -> Result<(), Error> {
         std::thread::spawn(move || served(&listener, resolver));
     }
     Ok(())
+}
+
+/// The kernel of the calling thread's network namespace, and its loopback's
+/// index, the loopback brought up.
+///
+/// # Errors
+///
+/// [`Error`] where the kernel cannot be asked, has no loopback, or refuses
+/// to bring it up.
+fn loopback_up() -> Result<(Rtnetlink, u32), Error> {
+    let mut kernel = Rtnetlink::new()?;
+    let loopback = atomos_syscall::net::socket(SocketFamily::INET, SocketType::DGRAM, None)
+        .and_then(|asking| atomos_syscall::net::netdevice::name_to_index(asking, "lo"))
+        .map_err(failed("the loopback's index"))?;
+    kernel.requested(
+        RouteNetlinkMessage::SetLink(up(loopback)),
+        0,
+        "the loopback up",
+    )?;
+    Ok((kernel, loopback))
+}
+
+/// Set in the test binary [`isolated`] runs again inside a network of the
+/// test's own: the name of the test it runs there.
+const ISOLATED: &str = "ATOMOS_TESTKIT_ISOLATED";
+
+/// Set beside [`ISOLATED`]: the user and the network namespace the test
+/// binary was run in ([`namespaces`]), which inside are others.
+const OUTSIDE: &str = "ATOMOS_TESTKIT_ISOLATED_OUTSIDE";
+
+/// The calling process's user and network namespaces, as the kernel names
+/// them (`user:[4026531837]`), in that order.
+fn namespaces() -> Vec<String> {
+    ["user", "net"]
+        .iter()
+        .map(|kind| {
+            let link = std::fs::read_link(format!("/proc/self/ns/{kind}")).expect("its namespace");
+            link.display().to_string()
+        })
+        .collect()
+}
+
+/// `test`, the whole body of the libtest test that calls this, run in a
+/// network namespace of the test's own: the loopback up and nothing else,
+/// no card, no route, and no socket but the test's -- for a test whose
+/// sockets share a port a protocol fixes, at several addresses of the
+/// loopback or at one a group or every address shares, which another test
+/// of the same binary could hold at once in the network the binary runs in
+/// (CONTRIBUTING §5d rule 37). There the protocol's own port is the test's.
+///
+/// The test's binary is run again by `unshare --map-current-user
+/// --keep-caps --net` -- told the test by its name, which libtest gives the
+/// thread it runs the test on, with `--exact` -- bounded by `within`, the
+/// caller's bound for the binary's start and its test's body together,
+/// sized by what the body waits for; and inside, before `test` runs, the loopback is brought up, the namespaces proven others than
+/// outside and the user mapped to itself alone, as [`entered`] maps it --
+/// a program the test starts runs as the user it is -- and every
+/// capability of the thread given up, its bounding set too: `test`, and
+/// every thread it starts, and every program they execute, holds no more
+/// than on the machine. The namespace's capabilities, which `--keep-caps`
+/// hands the binary across its `exec`, bring the loopback up and nothing
+/// else. The thread libtest runs its harness on inside keeps them, and
+/// starts nothing; the variables that tell the binary it runs inside reach
+/// what `test` starts, which is no test binary. An ignored test runs too,
+/// where libtest was asked to run it outside. Outside, the run passes where
+/// it ended 0 and libtest said that one test ran and passed; its whole
+/// output is said where not. What the calling test does before it calls
+/// this runs in both processes, so it does nothing else.
+///
+/// # Panics
+///
+/// Where the test is not run on a thread of libtest's, named after it;
+/// where the run cannot be started or does not pass within `within`; and
+/// inside, where the network cannot be made, the
+/// namespaces are not the ones `unshare` made, and where `test` panics.
+pub fn isolated(within: Timeout, test: impl FnOnce()) {
+    let name = std::thread::current()
+        .name()
+        .filter(|name| *name != "main")
+        .map(str::to_owned)
+        .expect("a test libtest runs, on a thread of the test's name");
+    if std::env::var_os(ISOLATED).is_some_and(|inside| inside == name.as_str()) {
+        entered_alone(
+            &std::env::var(OUTSIDE).expect("the namespaces outside, said beside the test"),
+        );
+        test();
+        return;
+    }
+    let ran = crate::run::Run::new("unshare")
+        .args(["--map-current-user", "--keep-caps", "--net"])
+        .args([std::env::current_exe().expect("the test's own binary")])
+        .args(["--exact", &name, "--include-ignored", "--test-threads=1"])
+        .env(ISOLATED, &name)
+        .env(OUTSIDE, namespaces().join(" "))
+        .stderr_to_stdout()
+        .timeout(within)
+        .output()
+        .expect("unshare runs the test's binary");
+    let said = String::from_utf8_lossy(&ran.stdout);
+    assert!(
+        ran.status.success() && said.contains("test result: ok. 1 passed;"),
+        "{name}, in a network of its own, {}:\n{said}",
+        ran.status
+    );
+}
+
+/// Inside [`isolated`]'s network, before its test: the loopback up, the
+/// user and the network namespace proven others than `outside` names, the
+/// user and its group mapped to themselves alone, and the calling thread's
+/// capabilities given up.
+///
+/// # Panics
+///
+/// Where any of them fails, saying which.
+fn entered_alone(outside: &str) {
+    assert_eq!(loopback_up().map(drop), Ok(()), "the loopback up");
+    let inside = namespaces();
+    let outside: Vec<&str> = outside.split(' ').collect();
+    assert_eq!(
+        outside.len(),
+        inside.len(),
+        "the namespaces outside: {outside:?}"
+    );
+    for (was, is) in outside.iter().zip(&inside) {
+        assert_ne!(was, is, "a namespace of the test's own");
+    }
+    let (user, group) = (
+        atomos_syscall::process::geteuid().as_raw().to_string(),
+        atomos_syscall::process::getegid().as_raw().to_string(),
+    );
+    for (file, own) in [
+        ("/proc/self/uid_map", &user),
+        ("/proc/self/gid_map", &group),
+    ] {
+        let mapped = std::fs::read_to_string(file).expect("the map");
+        assert_eq!(
+            mapped.split_ascii_whitespace().collect::<Vec<_>>(),
+            [own.as_str(), own.as_str(), "1"],
+            "{file}: mapped to itself alone"
+        );
+    }
+    // A program executed with capabilities of its file's is given those of
+    // them its bounding set holds: emptied first, so that a program the
+    // test starts holds none either.
+    let last: u32 = std::fs::read_to_string("/proc/sys/kernel/cap_last_cap")
+        .expect("the kernel's last capability")
+        .trim()
+        .parse()
+        .expect("a number");
+    let kept: Vec<u32> = (0..=last)
+        .filter(|bit| {
+            let capability = atomos_syscall::thread::CapabilitySet::from_bits_retain(1 << bit);
+            atomos_syscall::thread::remove_capability_from_bounding_set(capability).is_err()
+        })
+        .collect();
+    assert_eq!(kept, Vec::<u32>::new(), "the bounding set emptied");
+    let none = atomos_syscall::thread::CapabilitySet::empty();
+    let given_up =
+        atomos_syscall::thread::set_capabilities(atomos_syscall::thread::CapabilitySets {
+            effective: none,
+            permitted: none,
+            inheritable: none,
+        });
+    assert_eq!(given_up, Ok(()), "the capabilities given up");
 }
 
 /// The loopback, `index`, brought up.
@@ -453,8 +620,9 @@ pub fn answer(query: &[u8]) -> Option<Vec<u8>> {
 
 #[cfg(test)]
 mod tests {
-    use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
+    use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, UdpSocket};
 
+    use atomos_cryptography::tls::Uninterrupted;
     use atomos_dns::message::{
         self, CLASS_IN, Data, Flag, Flags, Message, OPCODE_UPDATE, Question, RCODE_NOERROR,
         RCODE_REFUSED, TYPE_A, TYPE_NS,
@@ -472,6 +640,7 @@ mod tests {
         Error, ROOT_SERVERS, Resolver, Rtnetlink, acknowledged, answer, entered, on_the_loopback,
         taken, up,
     };
+    use crate::timeout::Timeout;
 
     /// A query for `name`'s records of `kind`, with recursion desired.
     fn query(name: Name, kind: u16) -> Message {
@@ -695,6 +864,90 @@ mod tests {
                  argument (os error 22)"
                     .to_owned()
             )
+        );
+    }
+
+    #[test]
+    fn a_test_isolated_holds_a_protocol_s_port_at_two_addresses_as_its_user_with_no_capability() {
+        // Technique: a system test of `isolated`. Oracle: its promise. The
+        // namespaces others than outside and the user mapped to itself
+        // alone are `entered_alone`'s to prove, which fails the run where
+        // they are not; here, no capability left to the test's thread, nor
+        // to a program it starts, read from each one's status; and a port a
+        // protocol fixes, multicast DNS's, bound at two addresses of the
+        // loopback without `SO_REUSEADDR` and spoken between -- which a new
+        // network does only once its loopback is up.
+        super::isolated(Timeout::Start, || {
+            let program = crate::run::Run::new("cat")
+                .args(["/proc/self/status"])
+                .timeout(Timeout::Start)
+                .output()
+                .expect("a program the test starts");
+            let thread = std::fs::read_to_string("/proc/thread-self/status").expect("its status");
+            for (whose, status) in [
+                ("the thread", thread),
+                (
+                    "a program",
+                    String::from_utf8_lossy(&program.stdout).into_owned(),
+                ),
+            ] {
+                for set in ["CapInh:", "CapPrm:", "CapEff:", "CapBnd:", "CapAmb:"] {
+                    let read = status
+                        .lines()
+                        .find_map(|line| line.strip_prefix(set))
+                        .map(str::trim);
+                    assert_eq!(read, Some("0000000000000000"), "{whose}: {set} {status}");
+                }
+            }
+            let group = UdpSocket::bind((Ipv4Addr::new(127, 0, 0, 2), 5353)).expect("the group");
+            let device = UdpSocket::bind((Ipv4Addr::new(127, 0, 0, 3), 5353)).expect("a device");
+            device
+                .send_to(b"seen", (Ipv4Addr::new(127, 0, 0, 2), 5353))
+                .expect("sent");
+            let mut heard = [0_u8; 8];
+            let (length, from) = Uninterrupted::new(&group, Timeout::Answer.duration())
+                .received(|socket| socket.recv_from(&mut heard))
+                .expect("heard");
+            assert_eq!(
+                (&heard[..length], from),
+                (&b"seen"[..], device.local_addr().expect("its address"))
+            );
+        });
+    }
+
+    #[test]
+    fn a_run_that_runs_no_test_of_the_name_fails() {
+        // Technique: error guessing -- a name no test of the binary has, as
+        // a thread not named after its test would give: libtest runs
+        // nothing and ends 0. Oracle: `isolated`'s promise -- the run
+        // passes only where it said that one test passed.
+        let run = std::thread::Builder::new()
+            .name("no_such_test".to_owned())
+            .spawn(|| super::isolated(Timeout::Start, || {}))
+            .expect("a thread");
+        let failed = run.join().expect_err("failed outside");
+        let said = failed.downcast_ref::<String>().expect("what the run said");
+        assert!(said.contains("test result: ok. 0 passed;"), "{said}");
+    }
+
+    #[test]
+    fn a_test_that_fails_isolated_fails_outside_with_what_it_said() {
+        // Technique: error guessing -- a test whose body panics in its
+        // network. Oracle: `isolated`'s promise -- the run outside fails,
+        // saying the whole of what the test said inside.
+        if std::env::var_os(super::ISOLATED).is_some() {
+            super::isolated(Timeout::Start, || panic!("the words said inside"));
+            return;
+        }
+        let failed = std::panic::catch_unwind(|| {
+            super::isolated(Timeout::Start, || panic!("the words said inside"));
+        })
+        .expect_err("failed outside");
+        let said = failed.downcast_ref::<String>().expect("what the run said");
+        assert!(said.contains("the words said inside"), "{said}");
+        assert!(
+            said.contains("test result: FAILED. 0 passed; 1 failed;"),
+            "{said}"
         );
     }
 }

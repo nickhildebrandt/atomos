@@ -164,6 +164,10 @@ disallowed-methods = [
     { path = "std::thread::sleep", reason = "a test and a program wait for an event, never for a while; a pause the code keeps says why in an expect, a debt listed in ci/pauses.tsv for a test (C-TEST-44) or ci/polls.tsv for a program's poll (C-CODE-44), §5d rule 44" },
     { path = "std::thread::sleep_until", reason = "a test and a program wait for an event, never for a while; a pause the code keeps says why in an expect, a debt listed in ci/pauses.tsv for a test (C-TEST-44) or ci/polls.tsv for a program's poll (C-CODE-44), §5d rule 44", allow-invalid = true },
     { path = "std::thread::park_timeout", reason = "a test and a program wait for an event, never for a while; a pause the code keeps says why in an expect, a debt listed in ci/pauses.tsv for a test (C-TEST-44) or ci/polls.tsv for a program's poll (C-CODE-44), §5d rule 44" },
+    # A port drawn at random is no port of the test's own: another test of the
+    # binary may draw it, a program it starts bind it. It is drawn for a server
+    # proven to hold it, or for code that binds by number and is asked again.
+    { path = "atomos_testkit::listening::candidate", reason = "a drawn port is for a server told its port by number (listening::started) and for code under test that binds by number and is asked again on another candidate where it cannot; a port a protocol fixes is the test's in a network of its own (network_namespace::isolated) (CONTRIBUTING.md §5d rule 37)", allow-invalid = true },
 ]
 
 disallowed-types = [

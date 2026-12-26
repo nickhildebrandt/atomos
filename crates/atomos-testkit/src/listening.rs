@@ -234,6 +234,10 @@ enum Holding {
 /// # Panics
 ///
 /// Where no candidate can be drawn ([`candidate`]).
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a server told its port by number is started on candidates and proven to hold one, or started again on the next (CONTRIBUTING.md §5d rule 37)"
+)]
 pub fn started<T>(
     transport: Transport,
     start: impl FnMut(u16) -> Result<T, std::io::Error>,
@@ -263,8 +267,22 @@ pub fn started<T>(
 /// If the loopback has no port to bind: the machine is out of them.
 #[must_use]
 pub fn refusing() -> (OwnedFd, SocketAddrV4) {
+    held(false)
+}
+
+/// A port of the loopback the kernel gives, held as [`refusing`] holds
+/// it; `shared`, bound with `SO_REUSEADDR`, so that a listener of the
+/// holder's own that sets it too binds the port beside it
+/// ([`crate::received`]), while a socket bound to port 0, a connection
+/// and a socket bound without it are still refused the port.
+///
+/// # Panics
+///
+/// As [`refusing`].
+pub(crate) fn held(shared: bool) -> (OwnedFd, SocketAddrV4) {
     let held = atomos_syscall::net::socket(AddressFamily::INET, SocketType::STREAM, None)
         .expect("a socket of the loopback's");
+    atomos_syscall::net::sockopt::set_socket_reuseaddr(&held, shared).expect("its sharing set");
     atomos_syscall::net::bind(&held, &SocketAddrV4::new(Ipv4Addr::LOCALHOST, 0))
         .expect("a port of the loopback");
     let at = atomos_syscall::net::getsockname(&held)
@@ -380,7 +398,9 @@ fn started_by<T>(
 /// could not, and is asked again on another: a number drawn at random from
 /// the unprivileged ports outside the kernel's own range (the module's
 /// words), never a reservation. A port another process is to bind goes
-/// through [`started`].
+/// through [`started`]; a port a protocol fixes for several of a test's
+/// sockets is the protocol's own, in a network of the test's own
+/// ([`crate::network_namespace::isolated`]), never a candidate.
 ///
 /// # Panics
 ///
@@ -1127,6 +1147,10 @@ mod tests {
         let first: u16 = std::fs::read_to_string(UNPRIVILEGED)
             .map_or(1024, |text| text.trim().parse().expect("a port"));
         for _ in 0..256 {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "the candidate's own test: where it is drawn from"
+            )]
             let port = candidate();
             assert!(port >= first.max(1), "{port}");
             assert!(!(low..=high).contains(&port), "{port} in {low}..={high}");
@@ -1608,6 +1632,10 @@ mod tests {
             .output()
             .expect("openssl runs");
         assert!(made.status.success());
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the start's own test: a taken port first, then candidates, as `started` draws them"
+        )]
         let candidates = std::iter::once(taken).chain(std::iter::repeat_with(candidate));
         let (mut server, port) = started_by(
             candidates,

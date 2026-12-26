@@ -86,6 +86,7 @@ mod testing;
 mod unsafety;
 mod window_waits;
 mod workspace;
+mod written_ports;
 mod yaml_corpus;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -310,8 +311,9 @@ pub enum Set {
     /// items' docs, the names of §5d rules 14 to 19, the helpers written once,
     /// the hardening of the units atomos writes, and the rules of the licence
     /// headers, the processor level, the language, the data's places and the
-    /// desktop's apps, a float drawn in a property test the one way, and a
-    /// window test's waits through the kit.
+    /// desktop's apps, a float drawn in a property test the one way, a
+    /// window test's waits through the kit, and no port a test writes bound
+    /// on the network its binary shares.
     Lint,
     /// The `unsafe` stage's: `unsafe` where §3 grants it, and the gtk-rs
     /// macros the desktop's rulebook allows.
@@ -339,6 +341,7 @@ pub const RULES: &[Rule] = &[
     specification::levels::RULE,
     float_ranges::RULE,
     window_waits::RULE,
+    written_ports::RULE,
     markers::RULE,
     records::RULE,
     places::RULE,
@@ -504,6 +507,81 @@ mod tests {
         super::of(set).iter().map(|rule| rule.paragraph).collect()
     }
 
+    /// The paragraphs of the `lint` stage's rules, in their order, as
+    /// CONTRIBUTING's table of the stages names them.
+    const LINT: &[&str] = &[
+        "\u{a7}5d rule 24",
+        "\u{a7}5d rule 25",
+        "\u{a7}7a rule 17",
+        "\u{a7}3 starters",
+        "\u{a7}5d.32",
+        "\u{a7}5d.48",
+        "\u{a7}5d.49",
+        "\u{a7}7a.1",
+        "\u{a7}7a.2",
+        "\u{a7}7a.10",
+        "\u{a7}5d rule 34",
+        "\u{a7}5d rule 44 deadlines",
+        "\u{a7}5d rule 37 written ports",
+        "\u{a7}9",
+        "\u{a7}8 records",
+        "\u{a7}6 places",
+        "\u{a7}13",
+        "\u{a7}10",
+        "\u{a7}5d rule 11",
+        "\u{a7}5d rule 10",
+        "\u{a7}10 own binaries",
+        "\u{a7}5d rule 46 macros",
+        "M22.74",
+        "\u{a7}5d rule 23",
+        "\u{a7}5d rule 26",
+        "\u{a7}5d rule 5",
+        "\u{a7}5d rule 13",
+        "\u{a7}5d rules 14 and 15",
+        "\u{a7}5d rule 17",
+        "\u{a7}5d rule 18",
+        "\u{a7}5d rule 19",
+        "\u{a7}5d rule 8",
+        "\u{a7}5d rule 27",
+        "\u{a7}5d rule 28",
+        "\u{a7}5d rule 32 build record",
+        "\u{a7}7 unit verifier",
+        "\u{a7}13 digests",
+        "\u{a7}12 baseline",
+        "\u{a7}12 one unit writer",
+        "\u{a7}12 not switchable",
+        "C-FORM-1",
+        "C-FORM-2",
+        "C-ERROR-1",
+        "\u{a7}6",
+        "\u{a7}5d rule 16 bindings",
+        "\u{a7}5d rule 16",
+        "\u{a7}5d rule 22 impls",
+        "\u{a7}5d rule 22 strings",
+        "\u{a7}6 causes",
+        "\u{a7}5d rule 39",
+        "\u{a7}6 secret causes",
+        "Q-230",
+        "\u{a7}7 test levels",
+        "\u{a7}7 core",
+        "\u{a7}7 test kinds",
+        "\u{a7}5d rule 21",
+        "\u{a7}5d rules 20 and 29",
+        "\u{a7}5d rule 30",
+        "\u{a7}5d rule 33",
+        "\u{a7}11 headers",
+        "\u{a7}5 processor",
+        "\u{a7}1",
+        "\u{a7}5d rule 7",
+        "R23",
+        "R9.5",
+        "R23.4",
+        "Q-230 contract",
+        "C-TEST-44",
+        "C-CODE-44",
+        "C-GENERATED-1",
+    ];
+
     /// Verifies: REQ-CI-22. Technique: exhaustive. Oracle: specification.
     /// Every rule is run by one stage of stage 1, as CONTRIBUTING's table of
     /// the stages names them: the `deps` stage's among them.
@@ -511,80 +589,7 @@ mod tests {
     fn each_stage_s_set_is_the_rules_that_name_it() {
         // The oracle: the paragraphs each stage holds, as CONTRIBUTING's
         // table of the stages names them.
-        assert_eq!(
-            paragraphs(Set::Lint),
-            [
-                "\u{a7}5d rule 24",
-                "\u{a7}5d rule 25",
-                "\u{a7}7a rule 17",
-                "\u{a7}3 starters",
-                "\u{a7}5d.32",
-                "\u{a7}5d.48",
-                "\u{a7}5d.49",
-                "\u{a7}7a.1",
-                "\u{a7}7a.2",
-                "\u{a7}7a.10",
-                "\u{a7}5d rule 34",
-                "\u{a7}5d rule 44 deadlines",
-                "\u{a7}9",
-                "\u{a7}8 records",
-                "\u{a7}6 places",
-                "\u{a7}13",
-                "\u{a7}10",
-                "\u{a7}5d rule 11",
-                "\u{a7}5d rule 10",
-                "\u{a7}10 own binaries",
-                "\u{a7}5d rule 46 macros",
-                "M22.74",
-                "\u{a7}5d rule 23",
-                "\u{a7}5d rule 26",
-                "\u{a7}5d rule 5",
-                "\u{a7}5d rule 13",
-                "\u{a7}5d rules 14 and 15",
-                "\u{a7}5d rule 17",
-                "\u{a7}5d rule 18",
-                "\u{a7}5d rule 19",
-                "\u{a7}5d rule 8",
-                "\u{a7}5d rule 27",
-                "\u{a7}5d rule 28",
-                "\u{a7}5d rule 32 build record",
-                "\u{a7}7 unit verifier",
-                "\u{a7}13 digests",
-                "\u{a7}12 baseline",
-                "\u{a7}12 one unit writer",
-                "\u{a7}12 not switchable",
-                "C-FORM-1",
-                "C-FORM-2",
-                "C-ERROR-1",
-                "\u{a7}6",
-                "\u{a7}5d rule 16 bindings",
-                "\u{a7}5d rule 16",
-                "\u{a7}5d rule 22 impls",
-                "\u{a7}5d rule 22 strings",
-                "\u{a7}6 causes",
-                "\u{a7}5d rule 39",
-                "\u{a7}6 secret causes",
-                "Q-230",
-                "\u{a7}7 test levels",
-                "\u{a7}7 core",
-                "\u{a7}7 test kinds",
-                "\u{a7}5d rule 21",
-                "\u{a7}5d rules 20 and 29",
-                "\u{a7}5d rule 30",
-                "\u{a7}5d rule 33",
-                "\u{a7}11 headers",
-                "\u{a7}5 processor",
-                "\u{a7}1",
-                "\u{a7}5d rule 7",
-                "R23",
-                "R9.5",
-                "R23.4",
-                "Q-230 contract",
-                "C-TEST-44",
-                "C-CODE-44",
-                "C-GENERATED-1"
-            ]
-        );
+        assert_eq!(paragraphs(Set::Lint), LINT);
         assert_eq!(paragraphs(Set::Unsafe), ["\u{a7}3", "R6.5", "C-UNSAFE-2"]);
         assert_eq!(
             paragraphs(Set::Docs),

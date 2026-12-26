@@ -18,13 +18,21 @@
 //!
 //! It can go away and come back on the same port ([`Received::away`],
 //! [`Received::back`]): away, nothing listens there, and a connection is
-//! refused as a receiver that is down refuses it. It can be told other
-//! roots to ask its clients' certificates of, on the port it listens on
-//! ([`Received::asking`]), as its operator changes the authority it admits
-//! clients by. It stops when it is dropped.
+//! refused as a receiver that is down refuses it. The port stays its own
+//! meanwhile: a socket of its own holds it from the start, bound with
+//! `SO_REUSEADDR` and never listening ([`crate::listening`]), so that the
+//! kernel gives the number to no socket bound to port 0 and to no
+//! connection, and a listener of its own -- the standard library's sets
+//! `SO_REUSEADDR` too -- can bind it again beside that socket
+//! (CONTRIBUTING §5d rule 37: never a port given up and bound again).
+//!
+//! It can be told other roots to ask its clients' certificates of, on the
+//! port it listens on ([`Received::asking`]), as its operator changes the
+//! authority it admits clients by. It stops when it is dropped.
 
 use std::collections::VecDeque;
 use std::net::{SocketAddr, TcpListener, TcpStream};
+use std::os::fd::OwnedFd;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread::JoinHandle;
@@ -81,10 +89,14 @@ struct Heard {
 #[derive(Debug)]
 pub struct Received {
     address: SocketAddr,
+    /// The socket that holds its port, away or not: bound, never listening.
+    _held: OwnedFd,
     /// The TLS it answers with: the one the next connection is handed.
     server: Arc<Mutex<Arc<Server>>>,
     shared: Arc<Shared>,
-    serving: Option<(Arc<AtomicBool>, JoinHandle<()>)>,
+    /// While it listens: the word to its thread to stop, a descriptor of
+    /// the listener its thread accepts on, and the thread.
+    serving: Option<(Arc<AtomicBool>, TcpListener, JoinHandle<()>)>,
 }
 
 impl Received {
@@ -95,13 +107,16 @@ impl Received {
     /// # Panics
     ///
     /// Where the certificate, the key or the roots are none OpenSSL
-    /// takes, or no port on the loopback can be had.
+    /// takes, no port on the loopback can be had, or no descriptor is
+    /// free for its listener.
     #[must_use]
     pub fn start(certificate: &[u8], key: &[u8], client_roots: &[u8]) -> Self {
-        let listener = TcpListener::bind("127.0.0.1:0").expect("a port on the loopback");
-        let address = listener.local_addr().expect("the port it was given");
+        let (held, address) = crate::listening::held(true);
+        let address = SocketAddr::V4(address);
+        let listener = TcpListener::bind(address).expect("the port it holds");
         let mut received = Self {
             address,
+            _held: held,
             server: Arc::new(Mutex::new(Arc::new(server(certificate, key, client_roots)))),
             shared: Arc::default(),
             serving: None,
@@ -125,6 +140,7 @@ impl Received {
 
     /// `listener` served on a thread of its own, until [`Received::away`].
     fn listen(&mut self, listener: TcpListener) {
+        let shut = listener.try_clone().expect("a descriptor of its listener");
         let stop = Arc::new(AtomicBool::new(false));
         let thread = std::thread::spawn({
             let stop = Arc::clone(&stop);
@@ -144,28 +160,40 @@ impl Received {
                 );
             }
         });
-        self.serving = Some((stop, thread));
+        self.serving = Some((stop, shut, thread));
     }
 
     /// Gone: nothing listens on its port until [`Received::back`].
+    ///
+    /// Its listener is shut, not only closed: a close ends nothing while
+    /// another descriptor of the socket is open, and a program another
+    /// thread starts holds a copy of each from its fork until it executes
+    /// one. Shut, the socket listens for no descriptor of it, and the
+    /// accept its thread waits in ends; a connection it is answering then
+    /// is answered first, each read of it bounded as every read is.
+    ///
+    /// # Panics
+    ///
+    /// Where its listener cannot be shut: never, for a socket that
+    /// listens.
     pub fn away(&mut self) {
-        if let Some((stop, thread)) = self.serving.take() {
+        if let Some((stop, listener, thread)) = self.serving.take() {
             stop.store(true, Ordering::SeqCst);
-            // The listener is waiting for a connection; this is the one it
-            // gets, and it is not answered.
-            let _ = TcpStream::connect(self.address);
+            atomos_syscall::net::shutdown(&listener, atomos_syscall::net::Shutdown::Read)
+                .expect("its listener shut");
             let _ = thread.join();
         }
     }
 
-    /// Back on the port it had.
+    /// Back on the port it holds.
     ///
     /// # Panics
     ///
-    /// Where the port was taken meanwhile.
+    /// Where the port cannot be listened on again: the loopback out of
+    /// memory for a socket, or no descriptor free for it.
     pub fn back(&mut self) {
         if self.serving.is_none() {
-            let listener = TcpListener::bind(self.address).expect("the port it had");
+            let listener = TcpListener::bind(self.address).expect("the port it holds");
             self.listen(listener);
         }
     }
@@ -551,13 +579,38 @@ mod tests {
         assert_eq!(refused(&received, 2), 2, "and again, by the other roots");
         assert_eq!(received.bodies(), Vec::<(u16, Vec<u8>)>::new());
         // Back while it serves is no rebinding: the same listener answers
-        // on the same port. Away twice is away. (Away and back again is the
-        // shipper's tests' to show: a port given up may be another test's
-        // before it is bound again.)
+        // on the same port. Away twice is away.
         received.back();
         assert_eq!(received.address().port(), port);
         assert_eq!(refused(&received, 3), 3, "still refusing as before");
+        // A copy of the listener's descriptor, as a program started on
+        // another thread holds one from its fork until it executes.
+        let (_, listener, _) = received.serving.as_ref().expect("it listens");
+        let copy = listener.try_clone().expect("a copy of its descriptor");
         received.away();
         received.away();
+        // Away, a connection is refused, the copy held or not, and the port
+        // is still its own: a socket that does not share it is refused it.
+        // Back, it answers on that port again.
+        let refusal = std::net::TcpStream::connect(received.address()).expect_err("away");
+        assert_eq!(refusal.kind(), ErrorKind::ConnectionRefused);
+        drop(copy);
+        let other = atomos_syscall::net::socket(
+            atomos_syscall::net::AddressFamily::INET,
+            atomos_syscall::net::SocketType::STREAM,
+            None,
+        )
+        .expect("a socket");
+        let std::net::SocketAddr::V4(address) = received.address() else {
+            unreachable!("a port of the loopback's IPv4 address");
+        };
+        let taken = atomos_syscall::net::bind(&other, &address).map_err(std::io::Error::from);
+        assert_eq!(
+            taken.map_err(|error| error.kind()),
+            Err(ErrorKind::AddrInUse)
+        );
+        received.back();
+        assert_eq!(received.address().port(), port);
+        assert_eq!(refused(&received, 4), 4, "back on its port");
     }
 }

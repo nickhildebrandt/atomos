@@ -440,7 +440,7 @@ mod tests {
     use atomos_syscall::event::{PollFd, PollFlags, poll};
     use atomos_syscall::process::PidfdFlags;
     use atomos_syscall::time::Timespec;
-    use atomos_syscall_process::process::Pid;
+    use atomos_syscall_process::process::{Pid, Signal};
     use atomos_testkit::timeout::Timeout;
 
     use super::{Bound, Overran, Running, end, found, held_to, script, within};
@@ -763,30 +763,61 @@ mod tests {
 
     #[test]
     fn a_program_that_has_ended_and_is_not_yet_reaped_names_nothing() {
-        use std::io::BufRead as _;
-        // The helper's child ends; the helper, `sleep` by then, never reaps
-        // it: it stays a process without a command line, its ID its own.
+        use std::io::{BufRead as _, Read as _};
+        // Technique: a system test of `found` over a process that has
+        // ended under a helper that never reaps it. Oracle: proc(5) -- an
+        // ended process keeps its ID and its parent, state `Z`, and has no
+        // command line until it is reaped.
+        //
+        // The child is ended only once the shell is past every point it
+        // reaps at: dash reaps an ended background job after each built-in
+        // command (`echo` among them), so a child that ended by itself
+        // before the `exec` was gone, and its pidfd was refused (ESRCH,
+        // foldtrain4; 2 of 2,560 runs, 128 at once, on atomos-build8). The
+        // shell's standard error, a pipe the child lets go of at its own
+        // redirection, is closed by the redirection of the `exec` itself,
+        // after which the shell only executes `sleep`, which never reaps:
+        // its end at this side is the event that the child may end.
         let mut helper = atomos_testkit::run::command("sh")
             .arg("-c")
-            .arg("true & echo $!; exec sleep 600")
+            .arg("sleep 600 2>/dev/null & echo $!; exec sleep 600 2>/dev/null")
             .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
             .spawn()
             .unwrap();
         let mut said = String::new();
         std::io::BufReader::new(helper.stdout.take().expect("its output"))
             .read_line(&mut said)
             .expect("the child's ID");
-        let child = said.trim().parse().expect("an ID");
-        // Its end, as its pidfd says it: ready to read once it has ended,
-        // reaped or not.
+        let child: u32 = said.trim().parse().expect("an ID");
+        // Running yet, so its pidfd is had whatever the shell does.
         let pidfd = atomos_syscall::process::pidfd_open(
-            Pid::from_raw(child).expect("a process"),
+            Pid::from_raw(child.try_into().expect("an ID the kernel gives")).expect("a process"),
             PidfdFlags::empty(),
         )
         .expect("its pidfd");
+        // The shell's standard error at its end, within the bound of a
+        // start: the child is ended then, whatever the wait came to, so
+        // that a failure leaves no `sleep` behind.
+        let mut errors = helper.stderr.take().expect("its errors");
         let waited = Timespec::from(Timeout::Start.duration());
+        let closed =
+            poll(&mut [PollFd::new(&errors, PollFlags::IN)], Some(&waited)).expect("polled");
+        atomos_syscall::process::pidfd_send_signal(&pidfd, Signal::KILL).expect("ended");
+        assert!(closed > 0, "the shell never reached its `exec`");
+        let mut said = Vec::new();
+        errors
+            .read_to_end(&mut said)
+            .expect("the shell's errors, to their end at its `exec`");
+        assert!(said.is_empty(), "{}", String::from_utf8_lossy(&said));
+        // Its end, as its pidfd says it: ready to read once it has ended,
+        // reaped or not.
         let ready = poll(&mut [PollFd::new(&pidfd, PollFlags::IN)], Some(&waited)).expect("polled");
         assert!(ready > 0, "never ended");
+        let stat = std::fs::read_to_string(format!("/proc/{child}/stat")).expect("still there");
+        let (_, after) = stat.rsplit_once(')').expect("a stat line");
+        assert_eq!(after.split_ascii_whitespace().next(), Some("Z"), "{stat}");
+        assert_eq!(super::parent_of(child), Some(helper.id()));
         assert_eq!(found(&[helper.id()]), Running::Itself);
         helper.kill().unwrap();
         helper.wait().unwrap();
