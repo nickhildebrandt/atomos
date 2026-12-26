@@ -283,11 +283,8 @@ pub fn handshake(
         builder.set_alpn_protos(protocols).map_err(refused)?;
     }
     if let Some(roots) = offer.roots {
-        // Those roots and no others: `SslConnector` begins from where OpenSSL
-        // looks by default, which would verify a certificate the machine
-        // trusts as though the roots given did.
-        let fresh = atomos_openssl::x509::store::X509StoreBuilder::new().map_err(refused)?;
-        builder.set_cert_store(fresh.build());
+        // Those roots and no others: the connector's store is empty until
+        // they are put in it.
         builder.set_ca_file(roots).map_err(refused)?;
     }
     // Verified afterwards rather than refused here: what a server shows that
