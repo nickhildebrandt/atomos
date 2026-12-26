@@ -24,7 +24,6 @@
 //! of every process that runs the compositor (`/proc/<pid>/fd`), every
 //! [`POLL`], for at most [`ATTACHING`].
 
-use std::io::Read as _;
 use std::os::fd::OwnedFd;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -33,6 +32,7 @@ use atomos_frametrace::marker::Marker;
 use atomos_frametrace::tracefs::{self, Tracefs};
 use atomos_syscall::event::epoll::{self, EventFlags, Events};
 use atomos_syscall::fs::inotify::{self, CreateFlags, WatchFlags};
+use atomos_syscall::io;
 use atomos_syscall::time::{
     self, ClockId, Itimerspec, TimerfdClockId, TimerfdFlags, TimerfdTimerFlags, Timespec,
 };
@@ -634,12 +634,6 @@ fn interrupted(source: Errno) -> Result<usize, Errno> {
     }
 }
 
-/// What the kernel answered, as an I/O error of the standard library
-/// carries it; [`Errno::IO`] where it carries none.
-fn kernel_said(error: &std::io::Error) -> Errno {
-    Errno::from_io_error(error).unwrap_or(Errno::IO)
-}
-
 impl<M: Maker, P: Pace> Timing for Hardware<'_, M, P> {
     fn so_far(&mut self) -> Result<String, Error> {
         Ok(self.tracefs.so_far()?)
@@ -671,11 +665,11 @@ impl<M: Maker, P: Pace> Timing for Hardware<'_, M, P> {
             },
         )
         .map_err(clock("timer's setting"))?;
+        // The count of expiries, eight bytes: a read of the timer gives
+        // them whole or not at all (timerfd_create(2)).
         let mut expiries = [0_u8; 8];
-        std::fs::File::from(timer)
-            .read_exact(&mut expiries)
-            .map_err(|error| kernel_said(&error))
-            .map_err(clock("wait"))
+        io::retry_on_intr(|| io::read(&timer, &mut expiries)).map_err(clock("wait"))?;
+        Ok(())
     }
 }
 
@@ -727,16 +721,7 @@ impl<M: Maker, P: Pace> Watching for Hardware<'_, M, P> {
                 .map_err(&failed)?;
             if ready > 0 {
                 let mut bytes = vec![0_u8; 4_096];
-                let read = std::fs::File::from(
-                    watch
-                        .inotify
-                        .try_clone()
-                        .map_err(|error| kernel_said(&error))
-                        .map_err(&failed)?,
-                )
-                .read(&mut bytes)
-                .map_err(|error| kernel_said(&error))
-                .map_err(&failed)?;
+                let read = io::read(&watch.inotify, &mut bytes).map_err(&failed)?;
                 watch.heard = watch.heard.after(&bytes[..read]);
             }
             let spent = began.elapsed();
@@ -1180,11 +1165,7 @@ mod tests {
         hardware.wait_until(now).expect("at once");
         hardware.wait_until(0).expect("at once");
         assert_eq!(
-            Error::Clock {
-                what: "wait",
-                source: Errno::INTR
-            }
-            .to_string(),
+            super::clock("wait")(Errno::INTR).to_string(),
             "the monotonic clock's wait failed"
         );
     }

@@ -33,6 +33,10 @@ pub const WIDE: &[u8] = include_bytes!("../data/journal/wide.journal");
 /// A file put away by a journald that did not seal: no tags.
 pub const UNSEALED: &[u8] = include_bytes!("../data/journal/unsealed.journal");
 
+/// A file put away as [`UNSEALED`] is, its line the compositor's
+/// introduction of a monitor it shows, of a monitor made up.
+pub const MONITOR: &[u8] = include_bytes!("../data/journal/monitor.journal");
+
 /// The program the oracle is, by its path: never one a `PATH` finds.
 pub const JOURNALCTL: &str = "/usr/bin/journalctl";
 
