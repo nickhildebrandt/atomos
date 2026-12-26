@@ -141,8 +141,10 @@ third of its pace beside a busy workload at equal shares and all of it at
    no unit's own bound is its witness, which any claim that starts the
    unit again takes away (A's effect of 2026-12-26: the journal started
    again failed it in every later round). It does not prove that an
-   early unit really had the bound: no round reads a group early enough
-   (roadmap M4.231). The build holds the workload's own units to the
+   early unit really had the bound: no round reads a group early enough.
+   The test daemon reads the journal's bound as it starts, before any
+   reload, and a QEMU test of 8 GiB holds it at the default (roadmap
+   M4.231). The build holds the workload's own units to the
    bound at the image's least memory: the ceilings they declare --
    `TasksMax=`, times what a socket of a template accepts at once or the
    instances the image starts -- summed must fit, or the build is

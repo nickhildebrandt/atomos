@@ -528,7 +528,10 @@ const UNREACHED: &str = "to set sysctl from command line";
 /// slice makes its siblings' bounds anew (src/core/cgroup.c:5245, :5323
 /// and :3445-3465, systemd v257.13) -- so that the journal's group holds
 /// the later figure by then with the word or without it (the breakwaits
-/// breaker of 2026-12-26 on 8 GiB; roadmap M4.231). On about 4 GiB and
+/// breaker of 2026-12-26 on 8 GiB). The daemon reads the early bound as it
+/// starts, before any reload, on a line of its own
+/// (`atomos_test_world::early`), which the QEMU test `plane_floor` holds
+/// (roadmap M4.231). On about 4 GiB and
 /// less the kernel's `threads-max` is below its first `pid_max`, and both
 /// figures are one.
 fn tasks_from_the_start() -> Expectation {

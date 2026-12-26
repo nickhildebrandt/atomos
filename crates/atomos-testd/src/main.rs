@@ -58,6 +58,7 @@ mod desktop;
 mod dhcp;
 mod disc;
 mod dns;
+mod early;
 mod evidence;
 mod fill;
 mod fixtures;
@@ -154,6 +155,12 @@ fn main() -> ExitCode {
         return ExitCode::FAILURE;
     };
 
+    // The machine's early bound of tasks, read before any claim reloads
+    // systemd and makes every bound anew (roadmap M4.231).
+    println!(
+        "{}",
+        early::said(&early::on_the_machine, std::path::Path::new(early::GROUPS))
+    );
     let (mut claims, unreadable) = claim::read(&contents);
     claim::leave_out(
         &mut claims,
