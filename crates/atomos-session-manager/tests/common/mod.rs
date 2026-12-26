@@ -26,9 +26,10 @@
     reason = "every test binary compiles all of this and none uses all of it"
 )]
 
+use std::cell::{RefCell, RefMut};
 use std::convert::Infallible;
 use std::os::fd::OwnedFd;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, mpsc};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
@@ -38,7 +39,10 @@ use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::names::ObjectPath;
 use atomos_dbus::specified::{self, BUS};
 use atomos_dbus::value::Value;
+use atomos_journal::entry::Entry;
+use atomos_journal::message::Message as Catalogued;
 use atomos_journal::notify::Supervisor;
+use atomos_journal::{Priority, Recorded, Recording, Sending};
 use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_session_manager::ending::{ASKED_AT_MOST, DIALOG, DIALOG_PATH, SHELL};
 use atomos_session_manager::interface::{INHIBITOR, NAME, PATH};
@@ -78,51 +82,85 @@ pub(crate) const SUSPEND: u32 = 4;
 /// GTK's `IDLE`.
 pub(crate) const IDLE: u32 = 8;
 
-/// What the service says, kept for the test to read, each write told.
-#[derive(Clone, Default)]
+/// What the service says, kept for the test to read by the messages'
+/// identities (decision 0256): each entry heard as the service's thread
+/// says it, and told.
 pub(crate) struct Journal {
-    /// Everything said so far.
-    said: Arc<Mutex<Vec<u8>>>,
-    /// Told with each write.
+    /// The service's journal, as the test hears it.
+    receiver: mpsc::Receiver<Recorded>,
+    /// Every entry heard so far.
+    kept: RefCell<Recording>,
+    /// Told with each entry.
+    changed: Changed,
+}
+
+/// The service's journal: each entry sent to the test's [`Journal`], then
+/// told to the session's [`Changed`].
+pub(crate) struct Telling {
+    /// Where each entry is sent.
+    sending: Sending,
+    /// Told with each entry.
     changed: Changed,
 }
 
 impl Journal {
-    /// A journal whose writes are told to `changed`.
-    pub(crate) fn telling(changed: &Changed) -> Self {
-        Self {
-            said: Arc::default(),
+    /// A journal whose entries are told to `changed`: the service's end of
+    /// it, and the test's.
+    pub(crate) fn telling(changed: &Changed) -> (Telling, Self) {
+        let (sender, receiver) = mpsc::channel();
+        let telling = Telling {
+            sending: Sending(sender),
             changed: changed.clone(),
-        }
+        };
+        let journal = Self {
+            receiver,
+            kept: RefCell::default(),
+            changed: changed.clone(),
+        };
+        (telling, journal)
     }
 
-    /// Everything said so far.
-    pub(crate) fn text(&self) -> String {
-        String::from_utf8_lossy(&self.said.lock().expect("the journal")).into_owned()
+    /// Every entry said so far, kept, its borrow taken.
+    fn heard(&self) -> RefMut<'_, Recording> {
+        let mut kept = self.kept.borrow_mut();
+        kept.entries.extend(self.receiver.try_iter());
+        kept
     }
 
-    /// Waits until `words` have been said, looked at again with each write,
-    /// within [`Timeout::Answer`].
+    /// The texts of the entries of `message` said so far, in order.
+    pub(crate) fn of(&self, message: &Catalogued) -> Vec<String> {
+        self.heard()
+            .of(message)
+            .into_iter()
+            .map(|entry| entry.text.clone())
+            .collect()
+    }
+
+    /// The priorities of the entries of `message` said so far, in order.
+    pub(crate) fn priorities_of(&self, message: &Catalogued) -> Vec<Priority> {
+        self.heard()
+            .of(message)
+            .into_iter()
+            .map(|entry| entry.priority)
+            .collect()
+    }
+
+    /// Waits until an entry of `message` that names `datum` has been said,
+    /// looked at again with each entry, within [`Timeout::Answer`].
     #[track_caller]
-    pub(crate) fn awaited(&self, words: &str) {
-        self.changed.awaited(words, Timeout::Answer.duration(), || {
-            self.text().contains(words)
-        });
+    pub(crate) fn awaited(&self, message: &Catalogued, datum: &str) {
+        self.changed.awaited(
+            &format!("{} naming {datum:?}", message.name),
+            Timeout::Answer.duration(),
+            || self.of(message).iter().any(|text| text.contains(datum)),
+        );
     }
 }
 
-impl std::io::Write for Journal {
-    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-        self.said
-            .lock()
-            .expect("the journal")
-            .extend_from_slice(bytes);
+impl atomos_journal::Journal for Telling {
+    fn record(&mut self, entry: &Entry<'_>) {
+        atomos_journal::Journal::record(&mut self.sending, entry);
         self.changed.tell();
-        Ok(bytes.len())
-    }
-
-    fn flush(&mut self) -> std::io::Result<()> {
-        Ok(())
     }
 }
 
@@ -434,19 +472,18 @@ impl Session {
             processes: processes.path().to_owned(),
         };
         placed(processes.path(), PANEL);
-        let journal = Journal::telling(&changed);
+        let (mut telling, journal) = Journal::telling(&changed);
         let told = Arc::new(Mutex::new(Vec::new()));
         let service = {
-            let mut journal = journal.clone();
             let mut watching = Watching {
                 told: Arc::clone(&told),
                 changed: changed.clone(),
                 watchdog,
             };
             std::thread::spawn(move || {
-                let mut service = Service::start(&places, &mut journal)?;
+                let mut service = Service::start(&places, &mut telling)?;
                 loop {
-                    service.serve_once(&mut journal, &mut watching)?;
+                    service.serve_once(&mut telling, &mut watching)?;
                 }
             })
         };

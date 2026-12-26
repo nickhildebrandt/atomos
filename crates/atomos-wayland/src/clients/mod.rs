@@ -356,6 +356,34 @@ impl fmt::Display for Ended {
     }
 }
 
+impl Dropped {
+    /// The client's process, where the compositor knew it.
+    #[must_use]
+    pub const fn pid(&self) -> Option<i32> {
+        match self {
+            Self::Failed { pid, .. }
+            | Self::Overran { pid, .. }
+            | Self::Hogged { pid, .. }
+            | Self::Objects { pid, .. }
+            | Self::Refused { pid, .. } => *pid,
+        }
+    }
+
+    /// The bound it passed, as a word: `failure`, `dispatch`, `window`,
+    /// `objects`, or `protocol-error` where it was ended with
+    /// `wl_display.error`.
+    #[must_use]
+    pub const fn word(&self) -> &'static str {
+        match self {
+            Self::Failed { .. } => "failure",
+            Self::Overran { .. } => "dispatch",
+            Self::Hogged { .. } => "window",
+            Self::Objects { .. } => "objects",
+            Self::Refused { .. } => "protocol-error",
+        }
+    }
+}
+
 impl fmt::Display for Dropped {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -1438,5 +1466,68 @@ mod tests {
             Ended { pid: None }.to_string(),
             "a client ended its connection"
         );
+    }
+
+    /// Requirement: a disconnection's process and bound are read apart
+    /// from its words (decision 0256 §2), as the fields of the
+    /// compositor's entry. Technique: one case of each bound. Oracle: the
+    /// cases' own process and the bound each names.
+    #[test]
+    fn each_disconnection_names_its_process_and_its_bound_apart_from_its_words() {
+        // What a bound's judgement measured is no part of either.
+        let judged = Judged {
+            used: Duration::ZERO,
+            measured: Duration::ZERO,
+            own: Duration::ZERO,
+        };
+        let cases = [
+            (
+                Dropped::Failed {
+                    pid: Some(42),
+                    cause: "injected".to_owned(),
+                },
+                Some(42),
+                "failure",
+            ),
+            (
+                Dropped::Overran {
+                    pid: None,
+                    judged,
+                    costs: Costs::default(),
+                },
+                None,
+                "dispatch",
+            ),
+            (
+                Dropped::Hogged {
+                    pid: Some(9),
+                    judged,
+                    costs: Costs::default(),
+                },
+                Some(9),
+                "window",
+            ),
+            (
+                Dropped::Objects {
+                    pid: Some(7),
+                    objects: 65_537,
+                },
+                Some(7),
+                "objects",
+            ),
+            (
+                Dropped::Refused {
+                    pid: Some(5),
+                    interface: "xdg_wm_base".to_owned(),
+                    code: 0,
+                    message: "a role given twice".to_owned(),
+                },
+                Some(5),
+                "protocol-error",
+            ),
+        ];
+        for (dropped, pid, word) in cases {
+            assert_eq!((dropped.pid(), dropped.word()), (pid, word), "{dropped}");
+        }
     }
 }

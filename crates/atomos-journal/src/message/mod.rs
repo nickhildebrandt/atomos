@@ -28,28 +28,53 @@
 use std::fmt::Write as _;
 
 pub mod access;
+pub mod archive_manager;
 pub mod bus;
+pub mod calculator;
+pub mod camera;
+pub mod clocks;
+pub mod clocks_alarms;
 pub mod compositor;
 pub mod confinement;
 pub mod connection_table;
+pub mod console;
+pub mod console_host;
 mod declaration;
+pub mod desktop;
 pub mod device_signer;
+pub mod document_scanner;
 pub mod exchange_rates;
+pub mod files;
+pub mod forecasts;
+pub mod greeter;
 pub mod gstreamer;
 pub mod hardware_harness;
 pub mod hotplug;
 pub mod ingress;
 pub mod journal;
 pub mod keyring;
+pub mod location;
+pub mod microphones;
 pub mod node;
 pub mod notifications;
+pub mod polkit_agent;
 pub mod pools;
+pub mod portal;
 pub mod printd;
 pub mod realtime;
 pub mod reflect;
 pub mod search;
+pub mod search_feed;
+pub mod session_manager;
+pub mod settingsd;
+pub mod shell;
+pub mod sound_recorder;
+pub mod system_monitor;
+pub mod system_settings;
+pub mod text_editor;
 pub mod time;
 pub mod update;
+pub mod weather;
 
 /// One message of the catalogue.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -83,8 +108,9 @@ impl Message {
 /// The messages one program says.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Program {
-    /// The program, as its unit runs it; or what says the message where
-    /// every program does.
+    /// The program, as its unit runs it; the programs, where a library
+    /// that only they link says the message; or what says it where every
+    /// program, or every app of the desktop, does.
     pub name: &'static str,
     /// Its messages.
     pub messages: &'static [&'static Message],
@@ -93,8 +119,28 @@ pub struct Program {
 /// Every program's messages, in the order of their names.
 pub static PROGRAMS: &[Program] = &[
     Program {
+        name: "atomos-archive-manager",
+        messages: archive_manager::MESSAGES,
+    },
+    Program {
         name: "atomos-bus-launch",
         messages: bus::MESSAGES,
+    },
+    Program {
+        name: "atomos-calculator",
+        messages: calculator::MESSAGES,
+    },
+    Program {
+        name: "atomos-camera",
+        messages: camera::MESSAGES,
+    },
+    Program {
+        name: "atomos-clocks",
+        messages: clocks::MESSAGES,
+    },
+    Program {
+        name: "atomos-clocks-alarms",
+        messages: clocks_alarms::MESSAGES,
     },
     Program {
         name: "atomos-compositor",
@@ -109,12 +155,36 @@ pub static PROGRAMS: &[Program] = &[
         messages: connection_table::MESSAGES,
     },
     Program {
+        name: "atomos-console",
+        messages: console::MESSAGES,
+    },
+    Program {
+        name: "atomos-console-host",
+        messages: console_host::MESSAGES,
+    },
+    Program {
         name: "atomos-device-signer",
         messages: device_signer::MESSAGES,
     },
     Program {
+        name: "atomos-document-scanner",
+        messages: document_scanner::MESSAGES,
+    },
+    Program {
         name: "atomos-exchange-rates",
         messages: exchange_rates::MESSAGES,
+    },
+    Program {
+        name: "atomos-files",
+        messages: files::MESSAGES,
+    },
+    Program {
+        name: "atomos-forecasts",
+        messages: forecasts::MESSAGES,
+    },
+    Program {
+        name: "atomos-greeter",
+        messages: greeter::MESSAGES,
     },
     Program {
         name: "atomos-hardware-harness",
@@ -133,6 +203,10 @@ pub static PROGRAMS: &[Program] = &[
         messages: keyring::MESSAGES,
     },
     Program {
+        name: "atomos-location",
+        messages: location::MESSAGES,
+    },
+    Program {
         name: "atomos-node",
         messages: node::MESSAGES,
     },
@@ -141,8 +215,16 @@ pub static PROGRAMS: &[Program] = &[
         messages: notifications::MESSAGES,
     },
     Program {
+        name: "atomos-polkit-agent",
+        messages: polkit_agent::MESSAGES,
+    },
+    Program {
         name: "atomos-pools",
         messages: pools::MESSAGES,
+    },
+    Program {
+        name: "atomos-portal",
+        messages: portal::MESSAGES,
     },
     Program {
         name: "atomos-printd",
@@ -161,6 +243,38 @@ pub static PROGRAMS: &[Program] = &[
         messages: search::MESSAGES,
     },
     Program {
+        name: "atomos-search-feed",
+        messages: search_feed::MESSAGES,
+    },
+    Program {
+        name: "atomos-session-manager",
+        messages: session_manager::MESSAGES,
+    },
+    Program {
+        name: "atomos-settingsd",
+        messages: settingsd::MESSAGES,
+    },
+    Program {
+        name: "atomos-shell",
+        messages: shell::MESSAGES,
+    },
+    Program {
+        name: "atomos-sound-recorder",
+        messages: sound_recorder::MESSAGES,
+    },
+    Program {
+        name: "atomos-system-monitor",
+        messages: system_monitor::MESSAGES,
+    },
+    Program {
+        name: "atomos-system-settings",
+        messages: system_settings::MESSAGES,
+    },
+    Program {
+        name: "atomos-text-editor",
+        messages: text_editor::MESSAGES,
+    },
+    Program {
         name: "atomos-time",
         messages: time::MESSAGES,
     },
@@ -169,16 +283,28 @@ pub static PROGRAMS: &[Program] = &[
         messages: update::MESSAGES,
     },
     Program {
+        name: "atomos-weather",
+        messages: weather::MESSAGES,
+    },
+    Program {
+        name: "every app of the atomos Desktop",
+        messages: desktop::MESSAGES,
+    },
+    Program {
         name: "every mediator of access",
         messages: access::MESSAGES,
+    },
+    Program {
+        name: "every program",
+        messages: journal::MESSAGES,
     },
     Program {
         name: "every program on GStreamer",
         messages: gstreamer::MESSAGES,
     },
     Program {
-        name: "every program",
-        messages: journal::MESSAGES,
+        name: "the Camera and the Sound Recorder",
+        messages: microphones::MESSAGES,
     },
 ];
 
