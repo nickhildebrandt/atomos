@@ -317,6 +317,14 @@ fn ended(text: &str) -> Vec<(usize, &str)> {
     lines
 }
 
+/// The lines of `text` as systemd's `read_line_full` ends them, at a run
+/// of a line feed, a carriage return and a NUL: a unit file's, and udev's
+/// rules', which udev reads with the same function.
+#[must_use]
+pub fn lines(text: &str) -> Vec<&str> {
+    ended(text).into_iter().map(|(_, line)| line).collect()
+}
+
 /// A line systemd reads no further than: where it begins in the file, and
 /// its length, its continuations joined.
 struct Long {
