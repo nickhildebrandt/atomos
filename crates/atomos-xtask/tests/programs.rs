@@ -1415,6 +1415,34 @@ fn a_step_s_files_that_cannot_be_written_fail_the_run_saying_which() {
 /// would.
 const STRACE: &str = "/usr/bin/strace";
 
+/// Linux's `PATH_MAX` (`linux/limits.h`): a path is at most one byte
+/// shorter, its terminating nought counted.
+const PATH_MAX: usize = 4096;
+
+/// What `strace` shows of a call's string at most (its `-s`): the longest
+/// line the driver writes in one call that a test finds its marker in, so
+/// that none is cut -- the line that says a program is no file this user
+/// may run, the program's path at its longest between the words around
+/// it, in the network whose words are the longer
+/// (`atomos_ci::programs::schedule`). The 256 bytes it was given cut that
+/// line at 259 from a checkout of a long name under the coverage build
+/// (2026-12-26).
+fn shown() -> usize {
+    use atomos_ci::programs::bound::Network;
+    use atomos_ci::programs::network;
+
+    let network = [Network::Own, Network::Machine]
+        .map(|network| network::said(network).len())
+        .into_iter()
+        .max()
+        .unwrap_or_default();
+    "the program could not be started ".len()
+        + network
+        + ": ".len()
+        + (PATH_MAX - 1)
+        + " is no file this user may run".len()
+}
+
 /// Which of the calls that name a marker the kernel refuses.
 #[derive(Debug, Clone, Copy)]
 enum Which {
@@ -1437,7 +1465,7 @@ fn refused(
     let traced = directory();
     let trace = traced.path().join("trace");
     let words = |root: &Path, injected: Option<String>| -> Vec<String> {
-        let mut words = owned(&["-qq", "-s", "256", "-o"]);
+        let mut words = owned(&["-qq", "-s", &shown().to_string(), "-o"]);
         words.push(trace.display().to_string());
         words.extend(["-e".to_owned(), format!("trace={calls}")]);
         words.extend(
