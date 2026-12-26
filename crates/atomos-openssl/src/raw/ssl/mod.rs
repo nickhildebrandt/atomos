@@ -1231,16 +1231,6 @@ impl SslRef {
         unsafe { CStr::from_ptr(name) }.to_str().ok()
     }
 
-    /// Whether the session holds bytes it read from its stream and has not
-    /// handed over yet -- what a record held past a read's room, or a
-    /// record read and not yet decrypted (`SSL_has_pending`): a read made
-    /// now answers them, whatever the stream has.
-    #[must_use]
-    pub fn has_pending(&self) -> bool {
-        // SAFETY: OS-3: the session is live; its buffers are only read.
-        unsafe { ffi::SSL_has_pending(self.as_ptr()) != 0 }
-    }
-
     /// Whether the handshake resumed a session rather than agreeing a key
     /// anew (`SSL_session_reused`).
     #[must_use]

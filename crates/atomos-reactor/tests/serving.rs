@@ -5,13 +5,15 @@
 //! and with more than one connection at once; a connection's deadline,
 //! its input's bound, its budget of a turn, and its source's bound.
 
+use std::cell::RefCell;
 use std::io::{Read as _, Write as _};
 use std::net::{Ipv4Addr, SocketAddr, TcpStream};
+use std::rc::Rc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, mpsc};
 use std::time::Duration;
 
-use atomos_cryptography::tls::nonblocking::{Acceptor, Step};
+use atomos_cryptography::tls::nonblocking::{Acceptor, Session, Step};
 use atomos_cryptography::tls::{Client, Uninterrupted};
 use atomos_reactor::counts::Snapshot;
 use atomos_reactor::{Config, Ending, Error, Handler, Io, Phase, Reactor, Service, Verdict};
@@ -167,6 +169,7 @@ fn total(reactor: &Reactor) -> Snapshot {
             refused_full: sum.refused_full + counts.refused_full,
             requests: sum.requests + counts.requests,
             turns: sum.turns + counts.turns,
+            unwaited: sum.unwaited + counts.unwaited,
             events: sum.events + counts.events,
             most_events: sum.most_events.max(counts.most_events),
             expired: sum.expired + counts.expired,
@@ -833,5 +836,201 @@ fn each_phase_s_deadline_and_the_lifetime_close_a_connection_that_keeps_to_none(
     stream.write_all(b"two\n").expect("written");
     assert_eq!(to_the_end(stream), b"two\n");
     assert_eq!(endings.deadline.load(Ordering::SeqCst), 1);
+    reactor.stop().expect("stopped");
+}
+
+/// A peer's socket whose writes are held rather than sent while `held`
+/// holds a list: what its TLS session writes taken as the bytes of whole
+/// records, for the test to send as it likes.
+struct Holding {
+    stream: Uninterrupted<TcpStream>,
+    held: Rc<RefCell<Option<Vec<u8>>>>,
+}
+
+impl std::io::Read for Holding {
+    fn read(&mut self, room: &mut [u8]) -> std::io::Result<usize> {
+        self.stream.read(room)
+    }
+}
+
+impl std::io::Write for Holding {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        if let Some(held) = self.held.borrow_mut().as_mut() {
+            held.extend_from_slice(bytes);
+            return Ok(bytes.len());
+        }
+        self.stream.write(bytes)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.stream.flush()
+    }
+}
+
+/// A peer of a TLS reactor: its session, shaken, which agreed no
+/// protocol, so that [`Lines`] answers each line as it came; and its
+/// socket, to send what the session's writes held.
+struct Peer {
+    session: Session<Holding>,
+    held: Rc<RefCell<Option<Vec<u8>>>>,
+    socket: TcpStream,
+}
+
+impl Peer {
+    /// A peer of `reactor`, trusting what `client` trusts, its handshake
+    /// done.
+    fn shaken(reactor: &Reactor, client: &Client) -> Self {
+        let stream = connected(reactor);
+        let socket = stream.get_ref().try_clone().expect("a second handle");
+        let held = Rc::new(RefCell::new(None));
+        let holding = Holding {
+            stream,
+            held: Rc::clone(&held),
+        };
+        let mut session = client
+            .session("reactor.test", holding, &[])
+            .expect("a session");
+        assert_eq!(session.handshake().expect("shaken"), Step::Done(()));
+        Self {
+            session,
+            held,
+            socket,
+        }
+    }
+
+    /// The records of `lines`, a record each, as the session writes them:
+    /// held, not sent.
+    fn records(&mut self, lines: &[&[u8]]) -> Vec<u8> {
+        *self.held.borrow_mut() = Some(Vec::new());
+        for line in lines {
+            assert_eq!(
+                self.session.write(line).expect("written"),
+                Step::Done(line.len())
+            );
+        }
+        self.held.borrow_mut().take().expect("what was held")
+    }
+
+    /// `bytes` sent as they are.
+    fn send(&mut self, bytes: &[u8]) {
+        self.socket.write_all(bytes).expect("sent");
+    }
+
+    /// The next `length` bytes the reactor answered, within
+    /// [`Timeout::Answer`] each read.
+    fn answer(&mut self, length: usize) -> Vec<u8> {
+        let mut answer = Vec::new();
+        let mut room = [0; 256];
+        while answer.len() < length {
+            match self.session.read(&mut room).expect("read") {
+                Step::Done(0) => break,
+                Step::Done(count) => answer.extend_from_slice(&room[..count]),
+                Step::Wants(want) => panic!("a socket that waits wants nothing: {want:?}"),
+            }
+        }
+        answer
+    }
+
+    /// `line` sent in its own record, and its echo read.
+    fn echoed(&mut self, line: &[u8]) {
+        let record = self.records(&[line]);
+        self.send(&record);
+        assert_eq!(self.answer(line.len()), line);
+    }
+}
+
+/// A TLS reactor of one thread, serving [`Lines`] -- a turn's budget
+/// `turn` where one is given -- and a client that trusts it.
+fn tls_reactor(turn: Option<usize>) -> (Reactor, Client) {
+    let acceptor = Acceptor::self_certified("reactor.test", &[], None).expect("an acceptor");
+    let root = acceptor.certificate().to_owned();
+    let mut config = config(1);
+    config.tls = Some(acceptor);
+    if let Some(turn) = turn {
+        config.bounds.turn = turn;
+    }
+    let reactor = Reactor::start(config, Lines::default()).expect("started");
+    let client = Client::trusting_only(root.as_bytes()).expect("a client");
+    (reactor, client)
+}
+
+/// The round trips a peer that rests is weighed by: its thread's turns
+/// counted over them.
+const ROUND_TRIPS: u64 = 20;
+
+/// `count` peers of a reactor of one thread each send the first half of a
+/// record and rest; a peer of its own then sends [`ROUND_TRIPS`] lines a
+/// record each, every one answered before the next. Each line costs the
+/// thread a turn that waited for it, and the resting peers no turn that
+/// did not wait: a thread that served one of them again at each turn, for
+/// bytes its session holds a part of a record of, would turn without
+/// waiting for as long as it rests. Then each sends the rest of its
+/// record, and is answered its line.
+fn resting_on_parts_of_records(count: usize) {
+    let (reactor, client) = tls_reactor(None);
+    let mut resting: Vec<(Peer, Vec<u8>)> = (0..count)
+        .map(|_| {
+            let mut peer = Peer::shaken(&reactor, &client);
+            let record = peer.records(&[b"rested\n"]);
+            let (first, rest) = record.split_at(record.len() / 2);
+            peer.send(first);
+            (peer, rest.to_vec())
+        })
+        .collect();
+    let mut probe = Peer::shaken(&reactor, &client);
+    // What the resting peers sent came before this line, on the same
+    // machine: it is read by the time the line is answered.
+    probe.echoed(b"first\n");
+    let before = total(&reactor);
+    for round in 0..ROUND_TRIPS {
+        probe.echoed(format!("round {round}\n").as_bytes());
+    }
+    let after = total(&reactor);
+    let (turned, unwaited) = (after.turns - before.turns, after.unwaited - before.unwaited);
+    assert_eq!(
+        unwaited, 0,
+        "{unwaited} of {turned} turns did not wait over {ROUND_TRIPS} round trips, {count} \
+         peer(s) resting"
+    );
+    for (peer, rest) in &mut resting {
+        peer.send(rest);
+        assert_eq!(peer.answer(7), b"rested\n");
+    }
+    reactor.stop().expect("stopped");
+}
+
+#[test]
+fn a_peer_that_sends_part_of_a_record_and_rests_costs_no_turn_and_the_rest_completes_it() {
+    resting_on_parts_of_records(1);
+}
+
+#[test]
+fn many_peers_resting_on_parts_of_records_hold_no_thread() {
+    resting_on_parts_of_records(32);
+}
+
+#[test]
+fn records_the_reactor_already_has_are_never_left_lying() {
+    // Two records in one send: the session hands over the first alone,
+    // and the second, in the socket still, is read without the peer
+    // sending more.
+    let (reactor, client) = tls_reactor(None);
+    let mut peer = Peer::shaken(&reactor, &client);
+    let records = peer.records(&[b"one\n", b"two\n"]);
+    peer.send(&records);
+    assert_eq!(peer.answer(8), b"one\ntwo\n");
+    reactor.stop().expect("stopped");
+    // A record past a turn's budget: what the session holds decrypted
+    // past a read's room, of which the socket says nothing, is read at the
+    // next turn, the peer sending nothing more.
+    let (reactor, client) = tls_reactor(Some(16));
+    let mut peer = Peer::shaken(&reactor, &client);
+    let lines: Vec<u8> = (0..10)
+        .flat_map(|line| format!("line {line:02}\n").into_bytes())
+        .collect();
+    let record = peer.records(&[lines.as_slice()]);
+    peer.send(&record);
+    assert_eq!(peer.answer(lines.len()), lines);
+    assert!(total(&reactor).spent > 0);
     reactor.stop().expect("stopped");
 }
