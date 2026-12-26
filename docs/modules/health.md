@@ -68,11 +68,16 @@ at the start after -- the gap decision 0094 named, closed.
 Read a record back with
 
 ```text
-journalctl -b -u systemd-pstore.service -o verbose --all
+journalctl -b --identifier=systemd-pstore _UID=0 -o verbose --all
 ```
 
 Each part of the record is one entry, `MESSAGE=PStore dmesg-efi_pstore-…`,
 its text in the field `FILE`; the part numbered 1 holds the panic itself.
+The entries are looked for by the program's name and root's account, both
+of which journald writes into every entry, from the line and from its
+socket. Its unit is not: journald learns a line's unit from its sender's
+`/proc`, and `systemd-pstore` runs once early in the start and may have
+ended by the time journald reads its lines (decision 0256 §1).
 
 ## Parameters
 

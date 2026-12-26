@@ -128,8 +128,13 @@ back only when it collects its garbage -- shows as the same failed claim.
 - A panic before `modprobe@efi_pstore` runs -- in the initramfs, early in
   `sysinit.target` -- leaves no record.
 - The attested report (roadmap M17.17, M17.19) reads a previous boot's
-  panic from this start's journal (`_SYSTEMD_UNIT=systemd-pstore.service`):
-  nothing else needs to be kept for it.
+  panic from this start's journal (`SYSLOG_IDENTIFIER=systemd-pstore
+  _UID=0`): nothing else needs to be kept for it. Not by its unit
+  (`_SYSTEMD_UNIT=systemd-pstore.service`): journald learns a datagram's
+  unit from its sender's `/proc`, and `systemd-pstore`, a oneshot early in
+  the start, may have ended before journald reads its lines (decision 0256
+  §1; the acceptance test found 0 of 16 parts by the unit on
+  atomos-build23, 2026-12-26).
 - Writing a few kilobytes to the firmware's store at a panic is a write to
   flash. A machine that panics in a loop writes them at each, and
   `Unlink=yes` erases them at each start; the store's wear is the firmware's

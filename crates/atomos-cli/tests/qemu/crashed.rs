@@ -154,11 +154,15 @@ fn panicked(machine: &Machine, port: u16, root: &Path, boots: usize) -> String {
 /// or the panic, and the boot before's lines of the test's; and of the
 /// firmware's store, its room, how many parts efivarfs lists -- the names
 /// it found as it was mounted -- and how many records the backend, loaded
-/// again, finds there.
+/// again, finds there. `systemd-pstore`'s lines are found by its name and
+/// root's account (`_UID`, which journald takes from the socket), never by
+/// its unit: journald learns a datagram's unit from its sender's `/proc`,
+/// and `systemd-pstore`, a oneshot early in the start, may have ended
+/// before journald reads its lines (decision 0256 §1).
 fn read_back(mark: &str) -> String {
     format!(
         "exported() {{ journalctl --boot --no-pager --output=export \
-         _SYSTEMD_UNIT=systemd-pstore.service; }}; \
+         SYSLOG_IDENTIFIER=systemd-pstore _UID=0; }}; \
          echo \"records $(exported | grep -ac '^MESSAGE=PStore ')\"; \
          exported | grep -a -e {mark} -e '{PANICKED}' | sed 's/^.*\\] //'; \
          journalctl --boot=-1 --no-pager --output=cat --identifier={IDENTIFIER}; \
