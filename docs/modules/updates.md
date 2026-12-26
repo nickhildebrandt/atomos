@@ -11,9 +11,19 @@ machine whose project admits an administrator, who pushes its versions
 [0098](../decisions/0098-versions-pushed-without-a-management-server.md)) --
 and what decides whether a new version stays.
 
-A version is the moment of the image's locked inputs, `20261209T0130Z`
+A version is the moment of the image's locked inputs, `20261209t0130z`
 ([Q-325](../QUESTIONS.md)), written into the image's own `os-release` and so
-into its UKI's signed `.osrel`. Without a Management Server, an administrator's
+into its UKI's signed `.osrel`, in digits and small letters alone
+(REQ-BOOT-207): its UKI is `EFI/Linux/atomos_20261209t0130z.efi`, and
+`atomos_20261209t0130z+3-0.efi` while it is on trial, and systemd-boot
+starts it where its one-shot names `atomos_20261209t0130z.efi`
+(`bootctl set-oneshot`, `systemctl reboot --boot-loader-entry=`), counted or
+not; a default would name it too, and pins the machine to it: no version is
+written while one stands (`updates:unpinned`). systemd-boot 257 folds such a
+name to small letters and keeps a counted file's case in its entry, so a
+version written in capitals could not be named while on trial
+([decision 0061](../decisions/0061-the-system-on-partitions-of-its-own.md),
+amended 2026-12-25). Without a Management Server, an administrator's
 [`atomos publish`](../cli.md) pushes it to the machine over mutual TLS, hop by hop
 along its chain of generations, each hop waited for until the machine runs
 it and marked it good. What it hands the machine's writer, file by
@@ -388,7 +398,7 @@ unsigned systemd-boot over the build's signed one.
 
 | Claim | Level | What is asked | What it proves |
 | --- | --- | --- | --- |
-| `updates:slot` | L2 | `IMAGE_VERSION` in the image's own `/usr/lib/os-release`, which the build stamps and the UKI's signed `.osrel` carries, is the version of the UKI systemd-boot says it started (`LoaderEntrySelected`, read whole and cut in a pipe, as efivarfs refuses a seek, and compared in any case, as systemd-boot names an entry in small letters), and `/run/systemd/volatile-root` points at the numbers of the system partition the verified root reads | The machine says which version it runs, and where. Broken by moving the link aside |
+| `updates:slot` | L2 | `IMAGE_VERSION` in the image's own `/usr/lib/os-release`, which the build stamps and the UKI's signed `.osrel` carries, is the version of the UKI systemd-boot says it started (`LoaderEntrySelected`, read whole and cut in a pipe, as efivarfs refuses a seek, and compared in any case, as systemd-boot gives a counted file renamed in capitals in its own case), and `/run/systemd/volatile-root` points at the numbers of the system partition the verified root reads | The machine says which version it runs, and where. Broken by moving the link aside |
 | `updates:blessed` | L3 | `systemd-bless-boot status` says `good` -- or `clean`, for a version nothing counted -- waiting up to two minutes for the boot to complete (under `timeout`, which the daemon waits out), and the version's UKI lies under its own name, uncounted, on the ESP at `/efi`. Where it does not hold it says what it found: no `IMAGE_VERSION`, a boot still counted with the units that failed, a boot marked bad, the program failing, or what `EFI/Linux/` holds instead | The version booted stays. Broken by renaming its UKI as one with no tries left |
 | `updates:unpinned` | L2 | No `LoaderEntryOneShot` nor `LoaderEntryDefault` among the firmware's variables but one empty or naming every version (`atomos_*`, `*`), and no `default` in `loader/loader.conf` on the ESP at `/efi` but such a one; what it found said | Nothing tells systemd-boot to start an entry by its name: a pin left from long ago would keep every version written from being started, or kept, and the writer refuses to write while there is one. Broken by a `loader.conf` saying `default @saved` |
 | `updates:writer` | L2 | `systemctl show` of slot A's writer: a network namespace of its own, no socket of any family (`RestrictAddressFamilies=none`, which `systemctl show` says as an empty list), `DevicePolicy=closed`, its slot's two partitions allowed, nothing else -- where it differs, the lines that do said | The process with the disk reaches no network and no other device. Broken by a drop-in giving it the machine's network back |

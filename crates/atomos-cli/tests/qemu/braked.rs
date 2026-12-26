@@ -242,7 +242,7 @@ fn a_restart_with_the_wall_clock_set_forward_neither_resets_nor_shortens_the_cou
     let (newest, image) = update.published_again();
     let ahead = std::time::SystemTime::now() + std::time::Duration::from_hours(48);
     let base = atomos_engine::moment::versioned(ahead);
-    // 20261218T0900Z as a machine's clock is set to it: 2026-12-18T09:00:00.
+    // 20261218t0900z as a machine's clock is set to it: 2026-12-18T09:00:00.
     let base = format!(
         "{}-{}-{}T{}:{}:00",
         &base[0..4],

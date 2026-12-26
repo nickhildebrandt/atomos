@@ -6,7 +6,7 @@
 //! section on long directory entries).
 //!
 //! What a version's UKI is named under `EFI/Linux/` needs it --
-//! `atomos_20261209T0130Z.efi`, and `atomos_20261209T0130Z+3-0.efi` while its
+//! `atomos_20261209t0130z.efi`, and `atomos_20261209t0130z+3-0.efi` while its
 //! boots are counted (decision 0061) -- and what systemd-boot, the firmware
 //! and every FAT reader since Windows 95 read. Both of atomos's FAT writers
 //! write long names through this, the one that writes a volume whole
@@ -237,7 +237,7 @@ mod tests {
 
     #[test]
     fn a_long_name_is_of_the_narrow_set_and_no_longer_than_fat_holds() {
-        assert!(usable("atomos_20261209T0130Z+3-0.efi"));
+        assert!(usable("atomos_20261209t0130z+3-0.efi"));
         assert!(usable(&"a".repeat(255)));
         for refused in ["", ".hidden", "trailing.", "a b", "a:b", "what?", "\u{e4}"] {
             assert!(!usable(refused), "{refused:?}");
@@ -256,7 +256,7 @@ mod tests {
     #[test]
     fn an_alias_is_the_lowest_number_nobody_has() {
         let none = |_: &[u8; 11]| false;
-        assert_eq!(&alias("atomos_20261209T0130Z.efi", none), b"ATOMOS~1EFI");
+        assert_eq!(&alias("atomos_20261209t0130z.efi", none), b"ATOMOS~1EFI");
         assert_eq!(&alias("Linux", none), b"LINUX~1    ");
         assert_eq!(&alias("+-.x", none), b"_~1     X  ");
         let one = |name: &[u8; 11]| name == b"LINUX~1    ";
@@ -277,7 +277,7 @@ mod tests {
 
     #[test]
     fn pieces_read_back_as_the_name_they_carry() {
-        for name in ["Linux", "atomos_20261209T0130Z+3-0.efi", &"b".repeat(26)] {
+        for name in ["Linux", "atomos_20261209t0130z+3-0.efi", &"b".repeat(26)] {
             let shortened = alias(name, |_| false);
             let written = pieces(name, &shortened);
             assert_eq!(written.len() + 1, entries(name));
@@ -296,7 +296,7 @@ mod tests {
 
     #[test]
     fn pieces_that_are_not_one_name_s_read_as_none() {
-        let name = "atomos_20261209T0130Z.efi";
+        let name = "atomos_20261209t0130z.efi";
         let shortened = alias(name, |_| false);
         let written = pieces(name, &shortened);
         // Another alias's.

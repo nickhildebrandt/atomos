@@ -62,7 +62,7 @@ mod tests {
     fn an_object_is_printable_with_no_space_no_comma_and_no_lone_dash() {
         for object in [
             "anna",
-            "20261216T0100Z",
+            "20261216t0100z",
             "deletions:actor",
             "+recovery",
             "-x",

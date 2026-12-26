@@ -1646,7 +1646,7 @@ no RSA-2048 key of the exponent 65537 stops the build before it starts.
 
 A build's version is the moment of its locked inputs, to the minute
 (Q-325), unless `ATOMOS_BUILD_VERSION` names another: a moment to the
-minute, written as a version is, `20261214T0517Z`; anything else is refused
+minute, written as a version is, `20261214t0517z`; anything else is refused
 before the build starts. It is for two builds of the same inputs that must
 be two versions -- an update and the version it updates, in a test of the
 update. Either is written inside the signed image, its `os-release` and the
@@ -3379,11 +3379,11 @@ $ atomos publish office/gw.atomos.yaml --image build/gw.efi --at gw.office.examp
 Verify the build at build/gw.efi · 2 steps
  ✓ [1/2] Hold it to build/gw.manifest.json                                                     0.0 s
  ✓ [2/2] Hold its UKI to office/atomos.project.keys/gw/secure-boot-db.crt                      0.0 s
-note: gw counts 1 publications by ada (20261216T0900Z): the actor's 1 in the last hour of a limit of 5 and 1 in the last day of 20, the project's 1 of 10 and 1 of 40
-note: Push 20261216T0900Z to gw
-note: Waiting for 20261216T0900Z: it was not reached: [..]
-note: Waiting for 20261216T0900Z: it runs 20261216T0900Z, on trial
-note: gw runs 20261216T0900Z, marked good
+note: gw counts 1 publications by ada (20261216t0900z): the actor's 1 in the last hour of a limit of 5 and 1 in the last day of 20, the project's 1 of 10 and 1 of 40
+note: Push 20261216t0900z to gw
+note: Waiting for 20261216t0900z: it was not reached: [..]
+note: Waiting for 20261216t0900z: it runs 20261216t0900z, on trial
+note: gw runs 20261216t0900z, marked good
 ```
 
 **The machine first.** Its report is read before anything is pushed: the
@@ -3499,10 +3499,10 @@ machine counts itself, so an approval never covers more than was shown.
 ```
 $ atomos --yes approve 152d42e2307544fcfac85b7c0a037b0e7ee37f30ac1b4598014797ce447f2aff --because "bert joins the team"
 ┌─ To be approved ─────────────────────────────────────────────────────────────────────────────────┐
-├─ gw, 20261216T0100Z published ───────────────────────────────────────────────────────────────────┤
+├─ gw, 20261216t0100z published ───────────────────────────────────────────────────────────────────┤
 │ Statement  152d42e2307544fcfac85b7c0a037b0e7ee37f30ac1b4598014797ce447f2aff                      │
 │ Signed by  ada                                                                                   │
-│ Act        1 publications: 20261216T0100Z                                                        │
+│ Act        1 publications: 20261216t0100z                                                        │
 │ Act        1 administrator grants: bert                                                          │
 ├─ Approval ───────────────────────────────────────────────────────────────────────────────────────┤
 │ Because  bert joins the team                                                                     │
@@ -3582,11 +3582,11 @@ weakenings: at most 5 an hour and 10 a day by one administrator, 10 and 20 by al
 
 Released: 152d42e2307544fcfac85b7c0a037b0e7ee37f30ac1b4598014797ce447f2aff administrator grants by ada, 1 (bert), by ada and the recovery key
 
-Released: 152d42e2307544fcfac85b7c0a037b0e7ee37f30ac1b4598014797ce447f2aff publications by ada, 1 (20261216T0100Z), by ada and the recovery key
+Released: 152d42e2307544fcfac85b7c0a037b0e7ee37f30ac1b4598014797ce447f2aff publications by ada, 1 (20261216t0100z), by ada and the recovery key
 
 == What the versions kept hold
-gw: 20261216T0100Z published, 152d42e2307544fcfac85b7c0a037b0e7ee37f30ac1b4598014797ce447f2aff, an approval beside it
-gw: 20261216T0000Z published before, d40c1d5382128849d1265030b85093fa8a8205c52a84e69787b4889611553c3e
+gw: 20261216t0100z published, 152d42e2307544fcfac85b7c0a037b0e7ee37f30ac1b4598014797ce447f2aff, an approval beside it
+gw: 20261216t0000z published before, d40c1d5382128849d1265030b85093fa8a8205c52a84e69787b4889611553c3e
 ```
 
 On the machine, `atomos-update brake` shows what the brake counts there --

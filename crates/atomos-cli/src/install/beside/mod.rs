@@ -1174,7 +1174,7 @@ pub(crate) mod tests {
             read("EFI/ATOMOS/ATOMOS.EFI"),
             Some(b"MZ, systemd-boot".to_vec())
         );
-        assert_eq!(read("EFI/Linux/atomos_20261209T0130Z.efi"), Some(uki));
+        assert_eq!(read("EFI/Linux/atomos_20261209t0130z.efi"), Some(uki));
         assert_eq!(
             read("EFI/ATOMOS/SETTINGS.YML"),
             Some(b"hostname: laptop\n".to_vec())
@@ -1306,7 +1306,7 @@ pub(crate) mod tests {
         .row([
             "ESP",
             "shared, at 1 MiB: EFI/atomos/atomos.efi (systemd-boot), \
-             EFI/Linux/atomos_20261209T0130Z.efi, settings.yml, machine.id",
+             EFI/Linux/atomos_20261209t0130z.efi, settings.yml, machine.id",
         ])
         .row(["Boot entry", entry]);
         if let Some(secure_boot) = secure_boot {
@@ -1345,7 +1345,7 @@ pub(crate) mod tests {
         let ready = prepared_here(&place, &settings, &disk);
         let plan_said = ready
             .plan
-            .said(&disk, (&ready.ours, &ready.starting), "20261209T0130Z");
+            .said(&disk, (&ready.ours, &ready.starting), "20261209t0130z");
         finished(
             ready,
             &uki_at,
@@ -1451,9 +1451,9 @@ pub(crate) mod tests {
         let ours = super::Ours::found((&ready.file, ESP.0 * 512), &ready.plan).expect("found");
         let said = ready
             .plan
-            .said(&disk, (&ours, &Starting::default()), "20261209T0130Z");
+            .said(&disk, (&ours, &Starting::default()), "20261209t0130z");
         assert!(
-            format!("{said:?}").contains("EFI/Linux/atomos_20261209T0130Z.efi, settings.yml"),
+            format!("{said:?}").contains("EFI/Linux/atomos_20261209t0130z.efi, settings.yml"),
             "{said:?}"
         );
         assert!(
@@ -1485,7 +1485,7 @@ pub(crate) mod tests {
             read("EFI/BOOT/BOOTX64.EFI"),
             Some(b"MZ, systemd-boot".to_vec())
         );
-        assert_eq!(read("EFI/Linux/atomos_20261209T0130Z.efi"), Some(uki));
+        assert_eq!(read("EFI/Linux/atomos_20261209t0130z.efi"), Some(uki));
         assert_eq!(read("EFI/ATOMOS/PREVIOUS.EFI"), Some(earlier));
         assert_eq!(
             read("EFI/ATOMOS/MACHINE.ID"),
@@ -1570,7 +1570,7 @@ pub(crate) mod tests {
             image: &image,
             verity: &written_system.partition,
             held: written_system.verity,
-            version: "20261209T0130Z",
+            version: "20261209t0130z",
             loader: b"MZ, systemd-boot",
         };
         let table = table_read_back(&file, &plan).expect_err("nothing added yet");
@@ -1803,7 +1803,7 @@ pub(crate) mod tests {
         let loader = b"MZ, systemd-boot".to_vec();
         assert_eq!(read("EFI/BOOT/BOOTX64.EFI"), Some(loader.clone()));
         assert_eq!(read("EFI/ATOMOS/ATOMOS.EFI"), Some(loader));
-        assert_eq!(read("EFI/Linux/atomos_20261209T0130Z.efi"), Some(uki));
+        assert_eq!(read("EFI/Linux/atomos_20261209t0130z.efi"), Some(uki));
         assert_eq!(read("EFI/ATOMOS/PREVIOUS.EFI"), Some(earlier));
         for staged in [
             "EFI/Linux/UKI.NEW",
@@ -1877,7 +1877,7 @@ pub(crate) mod tests {
         );
         assert_eq!(
             through
-                .file("EFI/Linux/atomos_20261209T0130Z.efi", WHOLE)
+                .file("EFI/Linux/atomos_20261209t0130z.efi", WHOLE)
                 .expect("read"),
             Some(uki)
         );
@@ -1969,7 +1969,7 @@ pub(crate) mod tests {
         assert_eq!(
             ran(
                 "mtype",
-                &["-i", &path, "::/EFI/Linux/atomos_20261209T0130Z.efi"]
+                &["-i", &path, "::/EFI/Linux/atomos_20261209t0130z.efi"]
             )
             .0,
             uki
@@ -2060,7 +2060,7 @@ pub(crate) mod tests {
             image: &image,
             verity: &held.partition,
             held: held.verity,
-            version: "20261209T0130Z",
+            version: "20261209t0130z",
             loader: b"MZ, systemd-boot",
         };
         let image_at = atomos_image::disk::boot_image(system.version);
@@ -2150,7 +2150,7 @@ pub(crate) mod tests {
             image: &image,
             verity: &held.partition,
             held: held.verity,
-            version: "20261209T0130Z",
+            version: "20261209t0130z",
             loader: b"MZ, systemd-boot",
         };
         let image_at = atomos_image::disk::boot_image(system.version);
@@ -2566,7 +2566,7 @@ pub(crate) mod tests {
             .map(|entry| format!("{entry:?}"));
         let said = ready
             .plan
-            .said(&disk, (&ready.ours, &ready.starting), "20261209T0130Z");
+            .said(&disk, (&ready.ours, &ready.starting), "20261209t0130z");
         let expected = to_be_written(
             &disk,
             &format!(
@@ -2650,7 +2650,7 @@ pub(crate) mod tests {
                 "{:?}",
                 ready
                     .plan
-                    .said(&disk, (&ready.ours, &trusted), "20261209T0130Z")
+                    .said(&disk, (&ready.ours, &trusted), "20261209t0130z")
             )
             .contains(
                 "on: this machine's db holds the project's db certificate, /keys/secure-boot-db.crt"
@@ -2739,7 +2739,7 @@ pub(crate) mod tests {
              entries may hand theirs",
             atomos_s_entry()
         );
-        let said_before = plan.said(&disk, (&owned, &starting(Ok(3))), "20261209T0130Z");
+        let said_before = plan.said(&disk, (&owned, &starting(Ok(3))), "20261209t0130z");
         assert!(
             format!("{said_before:?}").contains(&row(format!(
                 "{named}; it names the disk as the firmware's own entry Boot0003 does"
@@ -2753,7 +2753,7 @@ pub(crate) mod tests {
                 &owned,
                 &starting(Err("its disk hangs off no PCI root bridge")),
             ),
-            "20261209T0130Z",
+            "20261209t0130z",
         );
         assert!(
             format!("{short:?}").contains(&row(format!(
@@ -2770,7 +2770,7 @@ pub(crate) mod tests {
             )),
             secure_boot: None,
         };
-        let none = plan.said(&disk, (&owned, &unwritten), "20261209T0130Z");
+        let none = plan.said(&disk, (&owned, &unwritten), "20261209t0130z");
         assert!(
             format!("{none:?}").contains(
                 "none written -- this machine was not started by UEFI: the firmware starts the \

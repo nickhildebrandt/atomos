@@ -118,8 +118,8 @@ fn repaired(data: &[u8]) {
     for path in [
         "loader/machine-id",
         "loader/loader.conf",
-        "EFI/Linux/atomos_20261213T1200Z+3-0.efi",
-        "EFI/Linux/20261213T1200Z.new",
+        "EFI/Linux/atomos_20261213t1200z+3-0.efi",
+        "EFI/Linux/20261213t1200z.new",
         esp::ID_FILE,
         sealed_key::HOST_KEY.sealed,
     ] {
@@ -131,8 +131,8 @@ fn repaired(data: &[u8]) {
     let started = [
         Started::default(),
         Started {
-            version: Some("20261213T1200Z".to_owned()),
-            counted: Some("atomos_20261213T1200Z+3-0.efi".to_owned()),
+            version: Some("20261213t1200z".to_owned()),
+            counted: Some("atomos_20261213t1200z+3-0.efi".to_owned()),
         },
     ];
     for set in &sharing {
@@ -161,10 +161,10 @@ fn repaired(data: &[u8]) {
     let _ = volume.put("EFI/Linux/STAGED.NEW", b"a staged UKI");
     let _ = volume.renamed(
         "EFI/Linux/STAGED.NEW",
-        "EFI/Linux/atomos_20261214T0000Z+3-0.efi",
+        "EFI/Linux/atomos_20261214t0000z+3-0.efi",
         None,
     );
-    let _ = volume.removed("EFI/Linux/atomos_20261201T0800Z.efi");
+    let _ = volume.removed("EFI/Linux/atomos_20261201t0800z.efi");
     let _ = volume.sharing(esp::BOOT_IMAGES);
 }
 

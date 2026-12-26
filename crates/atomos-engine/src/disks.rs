@@ -306,7 +306,7 @@ pools:
             image,
             verity: &written.partition,
             held: written.verity,
-            version: "20261209T0130Z",
+            version: "20261209t0130z",
             loader: b"MZ",
         }
     }
@@ -547,7 +547,7 @@ pools:
             laid.sort();
             let mut wanted = vec![
                 atomos_image::disk::BOOT_FILE.to_owned(),
-                atomos_image::disk::boot_image("20261209T0130Z"),
+                atomos_image::disk::boot_image("20261209t0130z"),
                 atomos_image::disk::MEMBERS_FILE.to_owned(),
             ];
             wanted.sort();

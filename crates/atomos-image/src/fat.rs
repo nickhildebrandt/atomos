@@ -10,7 +10,7 @@
 //!
 //! - **Long names where a name needs one.** `EFI`, `BOOT` and `BOOTX64.EFI`
 //!   are 8.3 names and are written as they are; a version's UKI,
-//!   `atomos_20261209T0130Z.efi`, is not, and is written as a long name beside
+//!   `atomos_20261209t0130z.efi`, is not, and is written as a long name beside
 //!   an alias of its directory's own (`long_names`). A name of
 //!   neither kind is refused rather than shortened -- the firmware looks for
 //!   an exact path, and a silently truncated one is a machine that does not
@@ -122,7 +122,7 @@ const END_OF_CHAIN: u32 = 0x0FFF_FFFF;
 #[derive(Debug, Clone, Copy)]
 pub struct File<'a> {
     /// Where it goes, in components separated by `/` —
-    /// `EFI/BOOT/BOOTX64.EFI`, `EFI/Linux/atomos_20261209T0130Z.efi`.
+    /// `EFI/BOOT/BOOTX64.EFI`, `EFI/Linux/atomos_20261209t0130z.efi`.
     pub path: &'a str,
     /// What is in it.
     pub contents: &'a [u8],

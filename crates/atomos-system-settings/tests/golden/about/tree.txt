@@ -114,7 +114,7 @@ Window AtomosSystemSettingsWindow
                                                     Generic GtkBox
                                                       Label GtkLabel "Operating System Build" [named]
                                                     Generic GtkBox
-                                                      Label GtkLabel "20261221T0930Z" [named]
+                                                      Label GtkLabel "20261221t0930z" [named]
                             TabPanel AdwViewStackPage
                           Group GtkRevealer
                             Generic GtkWindowHandle

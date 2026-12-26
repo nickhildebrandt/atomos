@@ -850,7 +850,7 @@ mod tests {
     }
 
     /// The system a build writes beside a UKI of version
-    /// `20261214T0900Z`, and its systemd-boot: what a disk holds in slot A.
+    /// `20261214t0900z`, and its systemd-boot: what a disk holds in slot A.
     fn a_system<'a>(
         image: &'a [u8],
         written: &'a atomos_image::verity::Written,
@@ -859,7 +859,7 @@ mod tests {
             image,
             verity: &written.partition,
             held: written.verity,
-            version: "20261214T0900Z",
+            version: "20261214t0900z",
             loader: b"MZ, systemd-boot",
         }
     }
@@ -907,8 +907,8 @@ mod tests {
         assert_eq!(
             read.started,
             Some(atomos_image::read::Started {
-                version: "20261214T0900Z".to_owned(),
-                name: "atomos_20261214T0900Z.efi".to_owned(),
+                version: "20261214t0900z".to_owned(),
+                name: "atomos_20261214t0900z.efi".to_owned(),
                 loader: b"MZ, systemd-boot".to_vec(),
             })
         );
@@ -1032,7 +1032,7 @@ mod tests {
         let image = vec![7; 2 * atomos_image::verity::BLOCK];
         let written = atomos_image::verity::write(&image, [1; 32], [2; 16]).expect("held");
         let updated = [atomos_image::fat::File {
-            path: "EFI/Linux/atomos_20261215T0900Z+3-0.efi",
+            path: "EFI/Linux/atomos_20261215t0900z+3-0.efi",
             contents: b"MZ, the update's UKI",
         }];
         let disk = temporary.path().join("prober.qcow2");
@@ -1066,7 +1066,7 @@ mod tests {
         // The UKI systemd-boot 257 starts: one that counts no boots above
         // one that does, whatever their versions (decision 0078) -- an
         // update put beside a version not yet ranked below it is not.
-        assert_eq!(started.name, "atomos_20261214T0900Z.efi");
+        assert_eq!(started.name, "atomos_20261214t0900z.efi");
         assert_eq!(
             started.loader, b"MZ, systemd-boot",
             "the loader at the fallback path"

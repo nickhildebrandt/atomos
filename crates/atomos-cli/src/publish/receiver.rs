@@ -185,7 +185,7 @@ mod tests {
 
     impl Files for Nothing {
         fn version(&self) -> &'static str {
-            "20261213T1200Z"
+            "20261213t1200z"
         }
 
         fn manifest(&self) -> &[u8] {

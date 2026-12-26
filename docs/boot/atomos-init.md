@@ -723,7 +723,7 @@ rather than start the machine again into the version's next try.
 
 ```
 atomos-init: atomos Setup gave back the try systemd-boot counted for its start:
-         EFI/Linux/atomos_20261213T0000Z+1-2.efi is atomos_20261213T0000Z+2-1.efi
+         EFI/Linux/atomos_20261213t0000z+1-2.efi is atomos_20261213t0000z+2-1.efi
          again, the count it had before
 ```
 
@@ -763,7 +763,7 @@ and the machine stops for the person who chose Setup.
 ```
 atomos-init: atomos Setup stopped before it gave back the try systemd-boot
          counted for its start, so the try stays counted:
-         /EFI/Linux/atomos_20261213T0000Z+2-1.efi has one fewer than before
+         /EFI/Linux/atomos_20261213t0000z+2-1.efi has one fewer than before
          Setup started
 ```
 

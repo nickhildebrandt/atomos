@@ -137,6 +137,15 @@ pub const CERTIFICATE_X509: Guid = Guid::new(
     [0x87, 0xb5, 0xab, 0x15, 0x5c, 0x2b, 0xf0, 0x72],
 );
 
+/// systemd-boot's vendor (`LOADER_GUID`): of the variables it says what it
+/// started by and is told what to start by, `LoaderEntryOneShot` among them.
+pub const LOADER: Guid = Guid::new(
+    0x4a67_b082,
+    0x0a4c,
+    0x41cf,
+    [0xb6, 0xc7, 0x44, 0x0b, 0x29, 0xbb, 0x8c, 0x4f],
+);
+
 /// Who a certificate atomos enrols is listed as owned by
 /// (`SignatureOwner`): a GUID of atomos's own, drawn once.
 pub const OWNER: Guid = Guid::new(

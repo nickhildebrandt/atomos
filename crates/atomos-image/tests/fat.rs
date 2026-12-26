@@ -250,7 +250,7 @@ fn every_entry_is_dated_as_firmware_takes_a_date_and_the_same_on_every_volume() 
                 contents: b"MZ, the boot loader",
             },
             File {
-                path: "EFI/Linux/atomos_20261209T0130Z.efi",
+                path: "EFI/Linux/atomos_20261209t0130z.efi",
                 contents: b"MZ, a version",
             },
         ],
@@ -418,11 +418,11 @@ fn mtools_reads_long_names_beside_their_aliases() {
                 contents: b"MZ, the boot loader",
             },
             File {
-                path: "EFI/Linux/atomos_20261209T0130Z.efi",
+                path: "EFI/Linux/atomos_20261209t0130z.efi",
                 contents: &first,
             },
             File {
-                path: "EFI/Linux/atomos_20261210T0800Z+3-0.efi",
+                path: "EFI/Linux/atomos_20261210t0800z+3-0.efi",
                 contents: &second,
             },
         ],
@@ -433,8 +433,8 @@ fn mtools_reads_long_names_beside_their_aliases() {
     let path = at.to_string_lossy().into_owned();
     let listing = mtools(&["mdir", "-i", &path, "::/EFI/Linux"]);
     for name in [
-        "atomos_20261209T0130Z.efi",
-        "atomos_20261210T0800Z+3-0.efi",
+        "atomos_20261209t0130z.efi",
+        "atomos_20261210t0800z+3-0.efi",
         "ATOMOS~1 EFI",
         "ATOMOS~2 EFI",
     ] {
@@ -444,8 +444,8 @@ fn mtools_reads_long_names_beside_their_aliases() {
     // the directory's `.` and `..`.
     assert_eq!(listing.matches("1980-01-01   0:00").count(), 4, "{listing}");
     for (name, contents) in [
-        ("atomos_20261209T0130Z.efi", &first),
-        ("atomos_20261210T0800Z+3-0.efi", &second),
+        ("atomos_20261209t0130z.efi", &first),
+        ("atomos_20261210t0800z+3-0.efi", &second),
     ] {
         let produced = atomos_testkit::run::pinned("mtype")
             .args(["-i", &path, &format!("::/EFI/Linux/{name}")])

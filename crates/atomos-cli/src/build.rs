@@ -626,7 +626,7 @@ fn keep_material(
 const VERSION_ASKED: &str = "ATOMOS_BUILD_VERSION";
 
 /// The version `variable` asks a build for, as [`VERSION_ASKED`] holds it:
-/// a moment to the minute, written as a version is, `20261214T0517Z`; none
+/// a moment to the minute, written as a version is, `20261214t0517z`; none
 /// where it is not set.
 ///
 /// # Errors
@@ -640,7 +640,7 @@ fn version_asked(variable: Option<std::ffi::OsString>) -> Result<Option<String>,
     anyhow::ensure!(
         atomos_engine::moment::of_version(&text).is_some(),
         "{VERSION_ASKED}={text}: a version is a moment to the minute, written as \
-         20261214T0517Z"
+         20261214t0517z"
     );
     Ok(Some(text.into_owned()))
 }
@@ -1475,14 +1475,14 @@ mod tests {
     fn a_version_asked_for_is_a_minute_written_as_one_or_refused() {
         assert_eq!(version_asked(None).expect("none asked"), None);
         assert_eq!(
-            version_asked(Some("20261214T0517Z".into())).expect("asked"),
-            Some("20261214T0517Z".to_owned())
+            version_asked(Some("20261214t0517z".into())).expect("asked"),
+            Some("20261214t0517z".to_owned())
         );
         for wrong in [
-            "20261214T0517",
+            "20261214t0517",
             "2026-12-14",
-            "20261214T2517Z",
-            "00000101T0000Z",
+            "20261214t2517z",
+            "00000101t0000z",
             "",
         ] {
             let refused = format!(
@@ -2014,7 +2014,7 @@ mod tests {
                     [0; 16],
                 )
                 .expect("one block"),
-                version: "20261211T1200Z".to_owned(),
+                version: "20261211t1200z".to_owned(),
                 loader: b"MZ".to_vec(),
             },
             bytes: 1,

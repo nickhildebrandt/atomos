@@ -16,7 +16,7 @@ use atomos_update::push::{Conversation, Files, Verdict, answered};
 use atomos_update::report::read;
 
 /// The version the questions are answered for.
-const VERSION: &str = "20261213T1200Z";
+const VERSION: &str = "20261213t1200z";
 
 /// One version's files, each its part's word.
 struct Version;

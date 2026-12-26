@@ -22,7 +22,7 @@
 //!   freshness TUF's timestamp role gives, at the cadence of releases rather
 //!   than of a server that signs online;
 //! - **the version** was built no later than tomorrow, so that one signed
-//!   on a build host whose clock ran ahead -- `20991231T0000Z` -- is
+//!   on a build host whose clock ran ahead -- `20991231t0000z` -- is
 //!   refused rather than taken and sorted above every release after it;
 //! - **the system** is not the one that runs: a version whose root hash is
 //!   the running one's is that system again, and nothing to write -- the
@@ -349,7 +349,7 @@ mod tests {
     };
 
     /// The day of the minimum version the TPM holds: the version that runs,
-    /// `20261201T0800Z`, was marked good.
+    /// `20261201t0800z`, was marked good.
     const FLOOR: &str = "2026-12-01";
 
     /// [`super::judged`], its signatures held to `administrators`, the
@@ -437,27 +437,27 @@ mod tests {
         let other = PrivateKey::generate().expect("a key");
         let list = [administrator("ann", &other), administrator("nick", &key)];
         let verdict = judged(
-            &signed(&manifest("20261213T1200Z"), &key),
+            &signed(&manifest("20261213t1200z"), &key),
             &list,
-            (&settings(), "20261201T0800Z"),
+            (&settings(), "20261201t0800z"),
             today(),
         )
         .expect("judged");
         assert_eq!(
             verdict,
             Verdict::Newer {
-                manifest: Box::new(manifest("20261213T1200Z")),
+                manifest: Box::new(manifest("20261213t1200z")),
                 signer: "nick".to_owned(),
                 hardware: atomos_hardware::judged::Judgement::default(),
             }
         );
         // The system that runs, under its version, is nothing to do.
-        let mut runs = manifest("20261213T1200Z");
+        let mut runs = manifest("20261213t1200z");
         runs.root_hash = RUNNING_ROOT;
         let running = judged(
             &signed(&runs, &key),
             &list,
-            (&settings(), "20261213T1200Z"),
+            (&settings(), "20261213t1200z"),
             today(),
         )
         .expect("judged");
@@ -467,14 +467,14 @@ mod tests {
     #[test]
     fn a_manifest_changed_after_it_was_signed_is_refused_as_tampered() {
         let key = PrivateKey::generate().expect("a key");
-        let mut read_back = signed(&manifest("20261213T1200Z"), &key);
+        let mut read_back = signed(&manifest("20261213t1200z"), &key);
         // A part's hash changed on the way: the signature is over the one
         // that was signed.
         read_back.manifest.system.sha256 = [8; 32];
         let refused = judged(
             &read_back,
             &[administrator("nick", &key)],
-            (&settings(), "20261201T0800Z"),
+            (&settings(), "20261201t0800z"),
             today(),
         )
         .expect_err("tampered");
@@ -495,9 +495,9 @@ mod tests {
         let stranger = PrivateKey::generate().expect("a key");
         let list = [administrator("nick", &key)];
         let refused = judged(
-            &signed(&manifest("20261213T1200Z"), &stranger),
+            &signed(&manifest("20261213t1200z"), &stranger),
             &list,
-            (&settings(), "20261201T0800Z"),
+            (&settings(), "20261201t0800z"),
             today(),
         )
         .expect_err("a stranger");
@@ -514,9 +514,9 @@ mod tests {
         );
         // The administrator's key, on a day after it expired.
         let late = judged(
-            &signed(&manifest("20261213T1200Z"), &key),
+            &signed(&manifest("20261213t1200z"), &key),
             &list,
-            (&settings(), "20261201T0800Z"),
+            (&settings(), "20261201t0800z"),
             "2027-12-02".parse().expect("a day"),
         )
         .expect_err("expired");
@@ -532,13 +532,13 @@ mod tests {
         let key = PrivateKey::generate().expect("a key");
         let list = [administrator("nick", &key)];
         let barred = Manifest {
-            requires: Some("20261205T0900Z".to_owned()),
-            ..manifest("20261213T1200Z")
+            requires: Some("20261205t0900z".to_owned()),
+            ..manifest("20261213t1200z")
         };
         let refused = judged(
             &signed(&barred, &key),
             &list,
-            (&settings(), "20261201T0800Z"),
+            (&settings(), "20261201t0800z"),
             today(),
         )
         .expect_err("behind the barrier");
@@ -549,13 +549,13 @@ mod tests {
         );
         assert_eq!(
             refused.to_string(),
-            "the manifest brings 20261213T1200Z, which is taken only from 20261205T0900Z or \
-             later, and 20261201T0800Z runs: a component steps one generation at a time, so \
-             20261205T0900Z is written first, and marked good, before 20261213T1200Z -- \
+            "the manifest brings 20261213t1200z, which is taken only from 20261205t0900z or \
+             later, and 20261201t0800z runs: a component steps one generation at a time, so \
+             20261205t0900z is written first, and marked good, before 20261213t1200z -- \
              nothing is written (decision 0098)"
         );
         // From the barrier itself, and from after it, taken.
-        for running in ["20261205T0900Z", "20261206T0000Z"] {
+        for running in ["20261205t0900z", "20261206t0000z"] {
             assert!(matches!(
                 judged(
                     &signed(&barred, &key),
@@ -575,7 +575,7 @@ mod tests {
             judged(
                 &signed(&same, &key),
                 &list,
-                (&settings(), "20261201T0800Z"),
+                (&settings(), "20261201t0800z"),
                 today()
             )
             .expect("judged"),
@@ -587,12 +587,12 @@ mod tests {
     fn a_manifest_for_another_machine_or_an_older_version_is_refused() {
         let key = PrivateKey::generate().expect("a key");
         let list = [administrator("nick", &key)];
-        let mut theirs = manifest("20261213T1200Z");
+        let mut theirs = manifest("20261213t1200z");
         theirs.machine = "nas".to_owned();
         let refused = judged(
             &signed(&theirs, &key),
             &list,
-            (&settings(), "20261201T0800Z"),
+            (&settings(), "20261201t0800z"),
             today(),
         )
         .expect_err("another machine's");
@@ -601,13 +601,13 @@ mod tests {
             "the manifest is for the machine nas of the project office, and this is gw of \
              office: nothing is written"
         );
-        let mut elsewhere = manifest("20261213T1200Z");
+        let mut elsewhere = manifest("20261213t1200z");
         elsewhere.project = "home".to_owned();
         assert!(matches!(
             judged(
                 &signed(&elsewhere, &key),
                 &list,
-                (&settings(), "20261201T0800Z"),
+                (&settings(), "20261201t0800z"),
                 today()
             ),
             Err(Refusal::Elsewhere { .. })
@@ -615,9 +615,9 @@ mod tests {
         // Older by the minute, on the minimum's day: the version that runs
         // tells them apart.
         let older = judged(
-            &signed(&manifest("20261201T0759Z"), &key),
+            &signed(&manifest("20261201t0759z"), &key),
             &list,
-            (&settings(), "20261201T0800Z"),
+            (&settings(), "20261201t0800z"),
             today(),
         )
         .expect_err("older");
@@ -629,7 +629,7 @@ mod tests {
         assert!(
             older
                 .to_string()
-                .contains("20261201T0759Z, which is older than 20261201T0800Z"),
+                .contains("20261201t0759z, which is older than 20261201t0800z"),
             "{}",
             atomos_error::said(&older)
         );
@@ -644,9 +644,9 @@ mod tests {
         let key = PrivateKey::generate().expect("a key");
         let list = [administrator("nick", &key)];
         let refused = judged(
-            &signed(&manifest("20261130T2359Z"), &key),
+            &signed(&manifest("20261130t2359z"), &key),
             &list,
-            (&settings(), "20261101T0000Z"),
+            (&settings(), "20261101t0000z"),
             today(),
         )
         .expect_err("below the minimum");
@@ -657,16 +657,16 @@ mod tests {
         );
         assert_eq!(
             refused.to_string(),
-            "the manifest brings 20261130T2359Z, built before 2026-12-01, the day of the minimum \
+            "the manifest brings 20261130t2359z, built before 2026-12-01, the day of the minimum \
              version this machine's TPM holds: a version marked good here is never gone back \
              from, and nothing is written"
         );
         // Of the minimum's day itself: taken, as newer than the name.
         assert!(
             judged(
-                &signed(&manifest("20261201T0000Z"), &key),
+                &signed(&manifest("20261201t0000z"), &key),
                 &list,
-                (&settings(), "20261101T0000Z"),
+                (&settings(), "20261101t0000z"),
                 today(),
             )
             .is_ok()
@@ -674,14 +674,14 @@ mod tests {
         // A minimum ahead of the clock, not enforced: the same release held
         // to the version that runs alone, and taken.
         let running = Running {
-            version: "20261101T0000Z",
+            version: "20261101t0000z",
             root_hash: &RUNNING_ROOT,
             floor: None,
             hardware: Some(&MACHINE),
         };
         assert!(matches!(
             super::judged(
-                &signed(&manifest("20261130T2359Z"), &key),
+                &signed(&manifest("20261130t2359z"), &key),
                 &Ed25519 {
                     administrators: &list
                 },
@@ -696,7 +696,7 @@ mod tests {
     fn a_version_this_machine_falls_short_of_is_refused_and_one_it_carries_warned() {
         let key = PrivateKey::generate().expect("a key");
         let list = [administrator("nick", &key)];
-        let mut larger = manifest("20261213T1200Z");
+        let mut larger = manifest("20261213t1200z");
         larger.requirements = Requirements::new(
             &Level {
                 memory: 4 << 30,
@@ -708,21 +708,21 @@ mod tests {
         let refused = judged(
             &signed(&larger, &key),
             &list,
-            (&settings(), "20261201T0800Z"),
+            (&settings(), "20261201t0800z"),
             today(),
         )
         .expect_err("refused");
         assert!(matches!(refused, Refusal::Hardware { .. }), "{refused:?}");
         assert_eq!(
             refused.to_string(),
-            "the manifest brings 20261213T1200Z, which needs more than this machine has -- \
+            "the manifest brings 20261213t1200z, which needs more than this machine has -- \
              memory: 4096 MiB at the minimum, and the machine has 2048 MiB; processors: 4 \
              processors at the minimum, and the machine has 2 processors -- so it would not run \
              here: the version that runs stays, and nothing is written"
         );
         // Below the recommended level alone: written, each shortfall kept to
         // be said.
-        let mut recommends = manifest("20261213T1200Z");
+        let mut recommends = manifest("20261213t1200z");
         recommends.requirements = Requirements::new(
             &Level::default(),
             &Level {
@@ -733,7 +733,7 @@ mod tests {
         let Verdict::Newer { hardware, .. } = judged(
             &signed(&recommends, &key),
             &list,
-            (&settings(), "20261201T0800Z"),
+            (&settings(), "20261201t0800z"),
             today(),
         )
         .expect("written") else {
@@ -755,7 +755,7 @@ mod tests {
                 (
                     &settings(),
                     Running {
-                        version: "20261201T0800Z",
+                        version: "20261201t0800z",
                         root_hash: &RUNNING_ROOT,
                         floor: Some(FLOOR.parse().expect("a day")),
                         hardware: None,
@@ -767,7 +767,7 @@ mod tests {
         assert!(matches!(unread(&larger), Err(Refusal::Hardware { .. })));
         let modest = Manifest {
             requirements: Requirements::default(),
-            ..manifest("20261213T1200Z")
+            ..manifest("20261213t1200z")
         };
         assert!(matches!(unread(&modest), Ok(Verdict::Newer { .. })));
         // The version that runs, whatever it needs, is nothing to write.
@@ -776,7 +776,7 @@ mod tests {
             judged(
                 &signed(&larger, &key),
                 &list,
-                (&settings(), "20261201T0800Z"),
+                (&settings(), "20261201t0800z"),
                 today(),
             ),
             Ok(Verdict::Running)
@@ -791,11 +791,11 @@ mod tests {
             judged(
                 &signed(manifest, &key),
                 &list,
-                (&settings(), "20261201T0800Z"),
+                (&settings(), "20261201t0800z"),
                 today.parse().expect("a day"),
             )
         };
-        let newer = manifest("20261213T1200Z");
+        let newer = manifest("20261213t1200z");
         assert!(on(&newer, "2027-01-12").is_ok(), "taken on its last day");
         let late = on(&newer, "2027-01-13").expect_err("expired");
         assert!(
@@ -810,8 +810,8 @@ mod tests {
             atomos_error::said(&late)
         );
         // Built tomorrow, by a clock a little ahead, is taken; later is not.
-        assert!(on(&manifest("20261214T2359Z"), "2026-12-13").is_ok());
-        let ahead = on(&manifest("20991231T0000Z"), "2026-12-13").expect_err("ahead");
+        assert!(on(&manifest("20261214t2359z"), "2026-12-13").is_ok());
+        let ahead = on(&manifest("20991231t0000z"), "2026-12-13").expect_err("ahead");
         assert!(
             matches!(ahead, Refusal::Future { .. }),
             "{}",
@@ -823,7 +823,7 @@ mod tests {
             atomos_error::said(&ahead)
         );
         // A moment of no day at all.
-        let nonsense = on(&manifest("20261399T0000Z"), "2026-12-13").expect_err("no day");
+        let nonsense = on(&manifest("20261399t0000z"), "2026-12-13").expect_err("no day");
         assert!(
             matches!(nonsense, Refusal::Future { .. }),
             "{}",
@@ -840,33 +840,33 @@ mod tests {
     fn another_system_under_the_version_that_runs_is_refused() {
         let key = PrivateKey::generate().expect("a key");
         let list = [administrator("nick", &key)];
-        let mut same = manifest("20261201T0800Z");
+        let mut same = manifest("20261201t0800z");
         same.root_hash = RUNNING_ROOT;
         assert_eq!(
             judged(
                 &signed(&same, &key),
                 &list,
-                (&settings(), "20261201T0800Z"),
+                (&settings(), "20261201t0800z"),
                 today(),
             )
             .expect("judged"),
             Verdict::Running
         );
         let twin = judged(
-            &signed(&manifest("20261201T0800Z"), &key),
+            &signed(&manifest("20261201t0800z"), &key),
             &list,
-            (&settings(), "20261201T0800Z"),
+            (&settings(), "20261201t0800z"),
             today(),
         )
         .expect_err("another system");
         assert!(
-            matches!(&twin, Refusal::Twin { version } if version == "20261201T0800Z"),
+            matches!(&twin, Refusal::Twin { version } if version == "20261201t0800z"),
             "{}",
             atomos_error::said(&twin)
         );
         assert_eq!(
             twin.to_string(),
-            "the manifest brings 20261201T0800Z, another system than the one that runs under the \
+            "the manifest brings 20261201t0800z, another system than the one that runs under the \
              same version: two images of the same inputs' moment are told apart by nothing a \
              machine orders by, so nothing is written; a configuration changed alone gets a \
              version of its own once the configuration is a locked input (M9.78)"
@@ -881,12 +881,12 @@ mod tests {
         // would write it again and start it again on every pass.
         let key = PrivateKey::generate().expect("a key");
         let list = [administrator("nick", &key)];
-        let mut again = manifest("20261213T1200Z");
+        let mut again = manifest("20261213t1200z");
         again.root_hash = RUNNING_ROOT;
         let verdict = judged(
             &signed(&again, &key),
             &list,
-            (&settings(), "20261201T0800Z"),
+            (&settings(), "20261201t0800z"),
             today(),
         )
         .expect("judged");

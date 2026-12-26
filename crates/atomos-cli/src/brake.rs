@@ -553,11 +553,11 @@ pub(crate) mod tests {
             .expect("a directory");
         let file = project(temporary.path());
         let (ada, bert) = (administrator("ada"), administrator("bert"));
-        let before = manifest("20261201T0000Z", std::slice::from_ref(&ada));
+        let before = manifest("20261201t0000z", std::slice::from_ref(&ada));
         // A version that adds an administrator to a project of one: it
         // wants the recovery key, whatever the count, and is held back --
         // nothing recorded until it is approved.
-        let after = manifest("20261202T0000Z", &[ada.clone(), bert.clone()]);
+        let after = manifest("20261202t0000z", &[ada.clone(), bert.clone()]);
         let held = counted(
             (&file, "gw"),
             (Some(&before.declared), &after, b"after"),
@@ -566,7 +566,7 @@ pub(crate) mod tests {
         .expect("said");
         assert!(held.held_back);
         assert!(
-            matches!(&held.said[0], Said::Note(note) if note.starts_with("gw counts 1 publications by ada (20261202T0000Z)")),
+            matches!(&held.said[0], Said::Note(note) if note.starts_with("gw counts 1 publications by ada (20261202t0000z)")),
             "{held:?}"
         );
         assert!(
@@ -580,7 +580,7 @@ pub(crate) mod tests {
         assert_eq!(record(&file, "gw").expect("read").entries(), []);
         // Where two are trusted, every publication wants four eyes (H2):
         // held back too.
-        let two = manifest("20261203T0000Z", &[ada.clone(), bert.clone()]);
+        let two = manifest("20261203t0000z", &[ada.clone(), bert.clone()]);
         let held = counted(
             (&file, "gw"),
             (Some(&after.declared), &two, b"two"),
@@ -589,7 +589,7 @@ pub(crate) mod tests {
         .expect("said");
         assert!(held.held_back);
         assert!(
-            matches!(&held.said[0], Said::Note(note) if note.starts_with("gw counts 1 publications by ada (20261203T0000Z), needing four eyes")),
+            matches!(&held.said[0], Said::Note(note) if note.starts_with("gw counts 1 publications by ada (20261203t0000z), needing four eyes")),
             "{held:?}"
         );
         assert!(
@@ -619,10 +619,10 @@ pub(crate) mod tests {
             .expect("a directory");
         let file = project(temporary.path());
         let ada = administrator("ada");
-        let before = manifest("20261201T0000Z", std::slice::from_ref(&ada));
+        let before = manifest("20261201t0000z", std::slice::from_ref(&ada));
         // One publication an hour: the second published all the same, as
         // the machine is to say it blocks it, alerted and recorded so.
-        let mut lowered = manifest("20261204T0000Z", std::slice::from_ref(&ada));
+        let mut lowered = manifest("20261204t0000z", std::slice::from_ref(&ada));
         lowered.declared.limits =
             Limits::default().with(Class::Publications, Scope::Actor, Limit { hour: 1, day: 1 });
         let first = counted(
@@ -698,7 +698,7 @@ pub(crate) mod tests {
         );
         let mut ledger = atomos_brake::ledger::Ledger::default();
         let ada = administrator("ada");
-        let after = manifest("20261202T0000Z", std::slice::from_ref(&ada));
+        let after = manifest("20261202t0000z", std::slice::from_ref(&ada));
         // Two publications: the first's entry is what the second's names.
         for bytes in [&b"x"[..], b"y"] {
             forecast(&ledger, (None, &after, bytes), "ada", &at(0))
@@ -748,7 +748,7 @@ pub(crate) mod tests {
                 .join(super::store::DIRECTORY)
         );
         std::fs::create_dir_all(&gw).expect("made");
-        let signed = manifest("20261202T0000Z", std::slice::from_ref(&ada))
+        let signed = manifest("20261202t0000z", std::slice::from_ref(&ada))
             .signed(&key)
             .expect("signed");
         std::fs::write(gw.join(super::PLANNED), &signed).expect("written");
@@ -762,14 +762,14 @@ pub(crate) mod tests {
         let text = shown(&file, &at(0)).expect("shown");
         assert!(
             text.contains(&format!(
-                "gw: 20261202T0000Z held back, until approved, {}, an approval beside it\n",
+                "gw: 20261202t0000z held back, until approved, {}, an approval beside it\n",
                 hex::encode(statement)
             )),
             "{text}"
         );
         // One that does not read is passed over; one of another key's
         // directory is not this project's to show.
-        assert!(!text.contains("gw: 20261202T0000Z published"), "{text}");
+        assert!(!text.contains("gw: 20261202t0000z published"), "{text}");
         let elsewhere = temporary.path().join("elsewhere");
         assert_eq!(
             super::store_of(&file, "gw", Some(&elsewhere)),
@@ -817,7 +817,7 @@ pub(crate) mod tests {
         let ada = administrator("ada");
         let anna = administrator("anna");
         let before = Declared::administrators(vec![ada.clone(), anna.clone()]);
-        let after = manifest("20261202T0000Z", std::slice::from_ref(&anna));
+        let after = manifest("20261202t0000z", std::slice::from_ref(&anna));
         let mut ledger = atomos_brake::ledger::Ledger::default();
         forecast(&ledger, (Some(&before), &after, b"x"), "ada", &at(0))
             .recorded(&mut ledger, at(0), &Decided::Done)

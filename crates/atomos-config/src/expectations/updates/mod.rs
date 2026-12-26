@@ -603,7 +603,7 @@ fn floored(origin: Origin, settable: bool) -> Expectation {
 /// to, so that every reader reads it -- whose version is of the day before
 /// the epoch: the count 0, which no minimum holds, below every count read
 /// at boot as well.
-const RENAMED: &str = "sed 's/^IMAGE_VERSION=.*/IMAGE_VERSION=20251231T0000Z/' /usr/lib/os-release \
+const RENAMED: &str = "sed 's/^IMAGE_VERSION=.*/IMAGE_VERSION=20251231t0000z/' /usr/lib/os-release \
                        > /run/atomos-broken-os-release && \
                        mount --bind /run/atomos-broken-os-release /usr/lib/os-release";
 
@@ -799,16 +799,16 @@ fn variable(file: &str) -> String {
 
 /// The shell that holds where the entry systemd-boot says it started, in
 /// the variable `file`, is the version `IMAGE_VERSION` names -- counted or
-/// not -- in any case: systemd-boot gives an entry's name in small letters,
-/// and a version is a moment written in capitals (`atomos-init`'s
-/// `slot::version` reads it so), so `updates:slot` failed on every machine
-/// (stage 3 of 88c6e7ca, the first boot that reached it). What does not
-/// hold, said.
+/// not -- in any case: a version is written in small letters
+/// (`atomos_init::esp::is_version`), and the entry of a file renamed in
+/// capitals, which FAT holds as the same file, is given in its name's case
+/// where it counts its tries (`atomos-init`'s `slot::version` reads it so).
+/// What does not hold, said.
 fn selected(file: &str) -> String {
     format!(
         "[ -n \"$IMAGE_VERSION\" ] || {{ echo 'os-release names no IMAGE_VERSION'; exit 1; }}; \
          entry=$({} | tr '[:upper:]' '[:lower:]'); \
-         case \"$entry\" in \"atomos_${{IMAGE_VERSION,,}}.efi\"|\"atomos_${{IMAGE_VERSION,,}}+\"*.efi) ;; \
+         case \"$entry\" in \"atomos_$IMAGE_VERSION.efi\"|\"atomos_$IMAGE_VERSION+\"*.efi) ;; \
          *) echo \"systemd-boot started $entry, and $IMAGE_VERSION runs\"; exit 1;; esac",
         variable(file)
     )
@@ -957,11 +957,11 @@ mod tests {
     use crate::schema::update::{FLOOR, FLOOR_INDEX, PROVEN_INDEX, Published, RAISE};
 
     /// The version the machine in these tests says it runs.
-    const VERSION: &str = "20261213T0900Z";
+    const VERSION: &str = "20261213t0900z";
 
     /// The version the breaker of the minimum's claims binds over the
     /// image's `os-release`: of the day before the floor's epoch.
-    const BEFORE_THE_EPOCH: &str = "20251231T0000Z";
+    const BEFORE_THE_EPOCH: &str = "20251231t0000z";
 
     /// How many seconds the claim of the minimum waits, in these tests, for
     /// its half to be the day of the version that runs.
@@ -2069,9 +2069,9 @@ mod tests {
     #[test]
     #[ignore = "an oracle: needs the pinned bash, cat, tail and tr, and the mechanism stage runs it"]
     fn the_entry_started_is_the_version_named_in_whatever_case_it_is_given() {
-        // systemd-boot names the entry in small letters; the version is
-        // written in capitals. The entry of another version, or of none,
-        // is not it.
+        // A version is written in small letters; an entry may be given in
+        // capitals, its file renamed so on FAT. The entry of another
+        // version, or of none, is not it.
         let temporary = tempfile::tempdir().expect("a directory");
         let file = temporary.path().join("LoaderEntrySelected-4a67b082");
         let path = file.display().to_string();
@@ -2090,28 +2090,28 @@ mod tests {
         };
         for entry in [
             "atomos_20261214t0900z.efi",
-            "atomos_20261214T0900Z.efi",
+            "ATOMOS_20261214T0900Z+2-1.EFI",
             "atomos_20261214t0900z+2-1.efi",
         ] {
-            assert!(held(entry, "20261214T0900Z"), "{entry}");
+            assert!(held(entry, "20261214t0900z"), "{entry}");
         }
         for (entry, version) in [
-            ("atomos_20261213t0900z.efi", "20261214T0900Z"),
-            ("other.efi", "20261214T0900Z"),
+            ("atomos_20261213t0900z.efi", "20261214t0900z"),
+            ("other.efi", "20261214t0900z"),
             ("atomos_20261214t0900z.efi", ""),
         ] {
             assert!(!held(entry, version), "{entry} {version}");
         }
         // What does not hold, said: the entry started beside the version.
-        held("atomos_20261213t0900z.efi", "20261214T0900Z");
+        held("atomos_20261213t0900z.efi", "20261214t0900z");
         let said = atomos_testkit::run::pinned("bash")
             .args(["-c", &super::selected(&path)])
-            .env("IMAGE_VERSION", "20261214T0900Z")
+            .env("IMAGE_VERSION", "20261214t0900z")
             .output()
             .expect("bash runs");
         assert_eq!(
             String::from_utf8_lossy(&said.stdout),
-            "systemd-boot started atomos_20261213t0900z.efi, and 20261214T0900Z runs\n"
+            "systemd-boot started atomos_20261213t0900z.efi, and 20261214t0900z runs\n"
         );
     }
 
@@ -2125,7 +2125,7 @@ mod tests {
         let temporary = tempfile::tempdir().expect("a directory");
         let file = temporary.path().join("LoaderEntrySelected-4a67b082");
         let mut held = vec![6, 0, 0, 0];
-        for unit in "atomos_20261214T0900Z+2-1.efi".encode_utf16().chain([0]) {
+        for unit in "atomos_20261214t0900z+2-1.efi".encode_utf16().chain([0]) {
             held.extend_from_slice(&unit.to_le_bytes());
         }
         std::fs::write(&file, held).expect("written");
@@ -2142,7 +2142,7 @@ mod tests {
         assert!(out.status.success());
         assert_eq!(
             String::from_utf8_lossy(&out.stdout),
-            "atomos_20261214T0900Z+2-1.efi"
+            "atomos_20261214t0900z+2-1.efi"
         );
     }
 
@@ -2200,9 +2200,9 @@ mod tests {
         // A version's entry, or anything else, named: fails, and says what.
         for (variables, conf, says) in [
             (
-                &[("LoaderEntryDefault", "atomos_20261201T0800Z.efi")][..],
+                &[("LoaderEntryDefault", "atomos_20261201t0800z.efi")][..],
                 None,
-                "LoaderEntryDefault names atomos_20261201T0800Z.efi",
+                "LoaderEntryDefault names atomos_20261201t0800z.efi",
             ),
             (
                 &[("LoaderEntryOneShot", "windows.conf")][..],
@@ -2443,7 +2443,7 @@ mod tests {
             "- 1))",
             "/usr/bin/tpm2_nvwrite -C 0x1a70002 -P pcr:sha256:7 -i \
              /run/atomos-broken-record.lowered 0x1a70002",
-            "; else sed 's/^IMAGE_VERSION=.*/IMAGE_VERSION=20251231T0000Z/' \
+            "; else sed 's/^IMAGE_VERSION=.*/IMAGE_VERSION=20251231t0000z/' \
              /usr/lib/os-release",
             "&& touch /run/atomos-broken-record.renamed; fi",
         ] {

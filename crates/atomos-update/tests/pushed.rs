@@ -143,8 +143,8 @@ fn a_pushed_version_is_written_into_the_free_slot_and_the_verdict_said() {
     let update = Update::of(NEWER, &machine.key);
     // A UKI of a version no slot holds that the ESP will not let go of:
     // said, and left.
-    let kept = machine.path("efi/EFI/Linux/atomos_20261001T0800Z.efi/kept");
-    machine.write("efi/EFI/Linux/atomos_20261001T0800Z.efi/kept", b"");
+    let kept = machine.path("efi/EFI/Linux/atomos_20261001t0800z.efi/kept");
+    machine.write("efi/EFI/Linux/atomos_20261001t0800z.efi/kept", b"");
     let (status, verdict) = pushed(&machine, "b", served(&machine, &update));
     assert_eq!(status, 0);
     assert_eq!(
@@ -585,7 +585,7 @@ fn the_velocity_brake_s_verdicts_are_said_and_exit_as_the_writer_s_unit_expects(
     assert_eq!(status, 0, "{verdict:?}");
     // A second administrator, by the one there is: refused at every push,
     // and an approval that does not hold said, releasing nothing.
-    let later = "20261213T1300Z";
+    let later = "20261213t1300z";
     let adding = declaring(later, true);
     let files = adding.served(&machine.key);
     let statement = atomos_cryptography::digest::sha256(&files["manifest"]);
@@ -656,7 +656,7 @@ fn the_velocity_brake_s_verdicts_are_said_and_exit_as_the_writer_s_unit_expects(
     let (status, verdict) = pushed(
         &machine,
         "b",
-        served(&machine, &declaring("20261213T1400Z", false)),
+        served(&machine, &declaring("20261213t1400z", false)),
     );
     assert_eq!(status, 1, "{verdict:?}");
     assert!(

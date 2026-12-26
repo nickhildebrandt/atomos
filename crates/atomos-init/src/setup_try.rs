@@ -301,19 +301,19 @@ mod tests {
 
     #[test]
     fn setup_s_try_is_given_back_under_the_name_before_systemd_boot_s_start() {
-        let root = root_holding("atomos_20261213T0000Z+1-2.efi");
+        let root = root_holding("atomos_20261213t0000z+1-2.efi");
         let given = given_back(
             root.path(),
-            Some(&variable("\\EFI\\Linux\\atomos_20261213T0000Z+1-2.efi")),
+            Some(&variable("\\EFI\\Linux\\atomos_20261213t0000z+1-2.efi")),
         )
         .expect("given back");
-        assert_eq!(names(root.path()), ["atomos_20261213T0000Z+2-1.efi"]);
+        assert_eq!(names(root.path()), ["atomos_20261213t0000z+2-1.efi"]);
         assert_eq!(
             said(&Ok(given)),
             (
                 Priority::Info,
                 "atomos-init: atomos Setup gave back the try systemd-boot counted for its start: \
-                 EFI/Linux/atomos_20261213T0000Z+1-2.efi is atomos_20261213T0000Z+2-1.efi again, \
+                 EFI/Linux/atomos_20261213t0000z+1-2.efi is atomos_20261213t0000z+2-1.efi again, \
                  the count it had before\n"
                     .to_owned()
             )
@@ -453,13 +453,13 @@ mod tests {
     fn setup_stopped_before_its_give_back_says_the_try_stays_counted() {
         assert_eq!(
             kept_said(&Ok(Some(variable(
-                "\\EFI\\Linux\\atomos_20261213T0000Z+2-1.efi"
+                "\\EFI\\Linux\\atomos_20261213t0000z+2-1.efi"
             )))),
             Some((
                 Priority::Warning,
                 "atomos-init: atomos Setup stopped before it gave back the try systemd-boot \
                  counted for its start, so the try stays counted: \
-                 /EFI/Linux/atomos_20261213T0000Z+2-1.efi has one fewer than before Setup \
+                 /EFI/Linux/atomos_20261213t0000z+2-1.efi has one fewer than before Setup \
                  started\n"
                     .to_owned()
             ))

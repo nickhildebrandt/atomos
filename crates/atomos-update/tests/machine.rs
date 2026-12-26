@@ -156,13 +156,13 @@ fn the_version_that_runs_is_the_one_its_image_says() {
     machine.says(&format!("NAME=atomos\nIMAGE_VERSION=\"{RUNNING}\"\n"));
     assert_eq!(updater.version().expect("said"), RUNNING);
     // `/etc/os-release` saying another version is not what is read.
-    machine.write("etc/os-release", "IMAGE_VERSION=20261213T1200Z\n");
+    machine.write("etc/os-release", "IMAGE_VERSION=20261213t1200z\n");
     assert_eq!(updater.version().expect("said"), RUNNING);
     // Nor the name of a UKI on the ESP: the UKI that runs renamed to a
     // newer version's name, counted or not, or none there at all.
     let linux = machine.path("efi/EFI/Linux");
     for renamed in [
-        Some("atomos_20261213T1200Z.efi".to_owned()),
+        Some("atomos_20261213t1200z.efi".to_owned()),
         Some("atomos_20261213t1200z+2-1.efi".to_owned()),
         Some(format!("atomos_{RUNNING}+x.efi")),
         None,
@@ -191,7 +191,8 @@ fn a_machine_that_says_no_version_or_carries_no_settings_is_said() {
         "NAME=atomos\n",
         "IMAGE_VERSION=\n",
         "IMAGE_VERSION=latest\n",
-        "IMAGE_VERSION=20261201t0800z\n",
+        "IMAGE_VERSION=20261201T0800Z\n",
+        "IMAGE_VERSION=20261201t0800Z\n",
     ] {
         machine.says(said);
         let unversioned = updater.version().expect_err("no version");

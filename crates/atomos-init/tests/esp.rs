@@ -269,7 +269,7 @@ fn a_file_put_in_place_takes_its_clusters_and_what_it_replaced_is_given_back_or_
     }
     // A long name put in place, and over: its entry, with the pieces it
     // takes, made once, and the file its name stands for replaced after.
-    let long = "EFI/ATOMOS/atomos_20261209T0130Z.efi";
+    let long = "EFI/ATOMOS/atomos_20261209t0130z.efi";
     for contents in [b"e", b"f"] {
         esp.put("EFI/ATOMOS/L.NEW", contents).expect("put");
         esp.renamed("EFI/ATOMOS/L.NEW", long, None)
@@ -367,8 +367,8 @@ fn a_long_name_is_put_beside_an_alias_of_its_own_and_found_again_in_any_case() {
     // eight-and-three name, and two that would share an alias.
     let (_directory, file) = a_disk_with_another_system_s_esp();
     let mut esp = Shared::open(&file, AT, BYTES).expect("FAT32");
-    let first = "EFI/Linux/atomos_20261209T0130Z+3-0.efi";
-    let second = "EFI/Linux/atomos_20261210T0800Z.efi";
+    let first = "EFI/Linux/atomos_20261209t0130z+3-0.efi";
+    let second = "EFI/Linux/atomos_20261210t0800z.efi";
     esp.put(first, b"the first").expect("put");
     esp.put(second, b"the second").expect("put");
     // Replaced where it is, found by its long name in another case.
@@ -726,7 +726,7 @@ fn an_esp_mkfs_fat_made_takes_atomos_s_files_and_fsck_fat_and_mtools_find_it_who
         .expect("replaced");
     // A long name, under a directory of one, and the other system's long
     // name, as mtools wrote it, read back.
-    let version = "EFI/Linux/atomos_20261209T0130Z+3-0.efi";
+    let version = "EFI/Linux/atomos_20261209t0130z+3-0.efi";
     esp.put(version, &uki[..5000]).expect("put");
     assert_eq!(
         esp.file("EFI/Microsoft/bootmgfw.efi", WHOLE).expect("read"),
@@ -742,7 +742,7 @@ fn an_esp_mkfs_fat_made_takes_atomos_s_files_and_fsck_fat_and_mtools_find_it_who
         Some("EFI/ATOMOS/PREVIOUS.EFI"),
     )
     .expect("put in place");
-    let next = "EFI/Linux/atomos_20261210T0800Z.efi";
+    let next = "EFI/Linux/atomos_20261210t0800z.efi";
     esp.put("EFI/Linux/UKI.NEW", &uki[..3000]).expect("put");
     esp.renamed("EFI/Linux/UKI.NEW", next, None)
         .expect("put in place");
@@ -779,7 +779,7 @@ fn an_esp_mkfs_fat_made_takes_atomos_s_files_and_fsck_fat_and_mtools_find_it_who
     let listing =
         String::from_utf8_lossy(&pinned("mdir", &["-i", &path, "::/EFI/Linux"])).into_owned();
     assert!(
-        listing.contains("atomos_20261209T0130Z+3-0.efi"),
+        listing.contains("atomos_20261209t0130z+3-0.efi"),
         "{listing}"
     );
     assert_eq!(
@@ -860,15 +860,15 @@ fn a_rename_cut_short_is_found_and_the_name_it_left_forgotten_its_clusters_kept(
         .open(&image)
         .expect("opened");
     let (staged, placed) = (
-        "EFI/Linux/20261213T1200Z.new",
-        "EFI/Linux/atomos_20261213T1200Z+3-0.efi",
+        "EFI/Linux/20261213t1200z.new",
+        "EFI/Linux/atomos_20261213t1200z+3-0.efi",
     );
     let uki: Vec<u8> = (0..20_000u32)
         .map(|byte| byte.to_le_bytes()[0] ^ 0x5A)
         .collect();
     {
         let mut esp = Shared::open(&file, 0, BYTES).expect("FAT32");
-        esp.put("EFI/Linux/atomos_20261201T0800Z.efi", b"the running one")
+        esp.put("EFI/Linux/atomos_20261201t0800z.efi", b"the running one")
             .expect("put");
         esp.put(staged, &uki).expect("staged");
         esp.put(placed, b"").expect("its name made");
@@ -904,8 +904,8 @@ fn a_rename_cut_short_is_found_and_the_name_it_left_forgotten_its_clusters_kept(
     assert_eq!(
         esp.sharing("EFI/Linux").expect("listed"),
         [[
-            "20261213T1200Z.new",
-            "atomos_20261213T1200Z+3-0.efi",
+            "20261213t1200z.new",
+            "atomos_20261213t1200z+3-0.efi",
             "DOUBLE"
         ]]
     );
@@ -913,7 +913,7 @@ fn a_rename_cut_short_is_found_and_the_name_it_left_forgotten_its_clusters_kept(
     assert!(esp.forgotten(staged).expect("forgotten"));
     assert_eq!(
         esp.sharing("EFI/Linux").expect("listed"),
-        [["atomos_20261213T1200Z+3-0.efi", "DOUBLE"]]
+        [["atomos_20261213t1200z+3-0.efi", "DOUBLE"]]
     );
     assert!(esp.forgotten("EFI/Linux/DOUBLE").expect("forgotten"));
     assert_eq!(esp.in_use(), in_use, "nothing given back");
@@ -931,7 +931,7 @@ fn a_rename_cut_short_is_found_and_the_name_it_left_forgotten_its_clusters_kept(
     assert!(esp.forgotten("EFI/Linux/a.new").expect("forgotten"));
     assert_eq!(esp.in_use(), in_use, "its cluster given back");
     assert!(matches!(
-        esp.sharing("EFI/Linux/atomos_20261201T0800Z.efi"),
+        esp.sharing("EFI/Linux/atomos_20261201t0800z.efi"),
         Err(Error::NotADirectory { .. })
     ));
     drop(file);
@@ -1022,11 +1022,11 @@ fn a_small_esp() -> (u64, Vec<(u64, Vec<u8>)>) {
     let volume = fat::write(
         &[
             fat::File {
-                path: "EFI/Linux/atomos_20261213T1200Z+3-0.efi",
+                path: "EFI/Linux/atomos_20261213t1200z+3-0.efi",
                 contents: &uki,
             },
             fat::File {
-                path: "EFI/Linux/20261213T1200Z.new",
+                path: "EFI/Linux/20261213t1200z.new",
                 contents: &uki,
             },
             fat::File {
@@ -1076,7 +1076,7 @@ proptest::proptest! {
         let Ok(mut volume) = Shared::open(&disk, 0, bytes) else {
             return Ok(());
         };
-        let _ = volume.file("EFI/Linux/atomos_20261213T1200Z+3-0.efi", WHOLE);
+        let _ = volume.file("EFI/Linux/atomos_20261213t1200z+3-0.efi", WHOLE);
         let Ok(sharing) = volume.sharing(atomos_init::esp::BOOT_IMAGES) else {
             return Ok(());
         };

@@ -15,7 +15,8 @@ staged for a person's restart); [0283](0283-atomos-setup-gives-back-its-boot-cou
 starts the fallback rather than stopping the machine);
 the measurement of 2026-12-24 (systemd-boot's order, `qemu::ranked`, M9.84);
 [0327](0327-who-acts-on-the-service-manager.md) (2026-12-23: the updater's
-`/run` of its own is every case of root's that may open a local socket)
+`/run` of its own is every case of root's that may open a local socket);
+the version in small letters of 2026-12-25 (REQ-BOOT-207, M9.93)
 
 > **Amended 2026-12-20** (reconciliation R-38; Q-585): **the writer writes
 > every boot disk**, each with its own GUIDs and loader entry (the boot
@@ -139,6 +140,22 @@ the measurement of 2026-12-24 (systemd-boot's order, `qemu::ranked`, M9.84);
 > Its removal is a follow-up: it changes the last step of the order of
 > writing and the states a cut leaves, which "The ranking is the last
 > step" below weighs.
+
+> **Amended 2026-12-25** (REQ-BOOT-207, [decision
+> 0061](0061-the-system-on-partitions-of-its-own.md) amended that day;
+> roadmap M9.93; measured by `qemu::ranked`): **every atomos name is in
+> digits and small letters**, its moment `20261209t0130z`, so the case of
+> a name decides nothing below. The amendment of 2026-12-24 says of one
+> name as atomos wrote it then -- its moment's `T` and `Z` upper case --
+> that the entry counting no boots starts first in either order of the
+> directory; under a name with no upper-case letter the two IDs are
+> equal, and systemd-boot starts the one the ESP's directory lists first
+> (`qemu::ranked::of_one_version_and_name_counted_and_uncounted_the_first_the_directory_lists_starts`).
+> What follows stands: the pair is the one a rename of the running
+> version cut short leaves, its two names with the same proven bytes, and
+> `atomos-init` makes them one at the next start by the name systemd-boot
+> started and counted (below, "The pair's two names are made one"),
+> whichever it was.
 
 > **Amended 2026-12-24** (measured: the QEMU cases `qemu::ranked`, the
 > fold foldz; roadmap M9.84): **systemd-boot does not rank an entry that
@@ -434,8 +451,9 @@ itself" needs one step of the writer's (found by the stage-3 boots,
 2026-12-14): systemd-boot 257 ranks an entry that counts no boots above
 one that does where both say the same version *(wrong: corrected
 2026-12-24, above -- of two names the later starts, counted or not; of one
-name as atomos writes it the uncounted starts first by the case of its ID,
-not by its count)*, and every UKI of atomos's
+name as atomos wrote it then the uncounted started first by the case of
+its ID, not by its count; since 2026-12-25 every name is in small letters
+and of one name the directory's order decides, above)*, and every UKI of atomos's
 says Debian's -- *since 2026-12-23 (M24.56, and decision 0078 as amended
 that day) its own: the UKI's `.osrel` is the image's `os-release`, whose
 `IMAGE_VERSION`, the first field systemd-boot takes a version from, is the

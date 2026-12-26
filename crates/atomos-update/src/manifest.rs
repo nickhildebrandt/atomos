@@ -11,7 +11,7 @@
 //! atomos-update
 //! project office
 //! machine gw
-//! version 20261213T1200Z
+//! version 20261213t1200z
 //! requires none
 //! root-hash 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08
 //! system 734003200 2c26b46b68ffc68ff99b453c1d30413413422d706483bfa0f98a5e886266e7ae
@@ -217,7 +217,7 @@ pub struct Manifest {
     pub project: String,
     /// The machine it is for.
     pub machine: String,
-    /// The version: `20261213T1200Z`.
+    /// The version: `20261213t1200z`.
     pub version: String,
     /// The oldest version a machine may run and take this one straight
     /// away: none where any may. A machine running an older one takes the
@@ -542,7 +542,7 @@ pub fn read(bytes: &[u8]) -> Result<Signed, Error> {
         "the machine's name, `machine <name>`",
     )?)?;
     let (version, refused) = line(next(), "version", "the version, `version <moment>`")?;
-    if !is_version(version) {
+    if !atomos_init::esp::is_version(version) {
         return Err(refused);
     }
     let (requires, refused) = line(
@@ -552,7 +552,7 @@ pub fn read(bytes: &[u8]) -> Result<Signed, Error> {
     )?;
     let requires = match requires {
         NO_REQUIREMENT => None,
-        version if is_version(version) => Some(version.to_owned()),
+        version if atomos_init::esp::is_version(version) => Some(version.to_owned()),
         _ => return Err(refused),
     };
     let (root_hash, refused) = line(
@@ -645,17 +645,6 @@ pub fn well_named(name: &str) -> Option<String> {
     well_formed.then(|| name.to_owned())
 }
 
-/// Whether `text` is a version as a build writes one: `20261213T1200Z`.
-#[must_use]
-pub fn is_version(text: &str) -> bool {
-    let bytes = text.as_bytes();
-    bytes.len() == 14
-        && bytes[..8].iter().all(u8::is_ascii_digit)
-        && bytes[8] == b'T'
-        && bytes[9..13].iter().all(u8::is_ascii_digit)
-        && bytes[13] == b'Z'
-}
-
 /// A SHA-256 as 64 lowercase hexadecimal digits.
 #[must_use]
 pub fn sha256(text: &str) -> Option<[u8; 32]> {
@@ -703,7 +692,7 @@ mod tests {
         Manifest {
             project: "office".to_owned(),
             machine: "gw".to_owned(),
-            version: "20261213T1200Z".to_owned(),
+            version: "20261213t1200z".to_owned(),
             requires: None,
             root_hash: [0xab; 32],
             system: Held {
@@ -783,12 +772,12 @@ mod tests {
     fn a_barrier_s_requirement_is_signed_and_read_back() {
         let key = PrivateKey::generate().expect("a key");
         let barred = Manifest {
-            requires: Some("20261201T0800Z".to_owned()),
+            requires: Some("20261201t0800z".to_owned()),
             ..manifest()
         };
         let written = barred.signed(&key).expect("signed");
         assert!(
-            written.contains("\nversion 20261213T1200Z\nrequires 20261201T0800Z\nroot-hash "),
+            written.contains("\nversion 20261213t1200z\nrequires 20261201t0800z\nroot-hash "),
             "{written}"
         );
         let signed = read(written.as_bytes()).expect("read");
@@ -840,14 +829,14 @@ mod tests {
 
     #[test]
     fn each_part_has_its_file_and_its_bound() {
-        let version = "20261213T1200Z";
+        let version = "20261213t1200z";
         let files: Vec<String> = Part::ALL.iter().map(|part| part.file(version)).collect();
         assert_eq!(
             files,
             [
-                "20261213T1200Z.root.raw",
-                "20261213T1200Z.root-verity.raw",
-                "20261213T1200Z.efi"
+                "20261213t1200z.root.raw",
+                "20261213t1200z.root-verity.raw",
+                "20261213t1200z.efi"
             ]
         );
         assert_eq!(Part::System.largest(), atomos_image::disk::SYSTEM);
@@ -903,27 +892,27 @@ mod tests {
         assert_eq!(refused("project office", "machine office"), 2);
         assert_eq!(refused("machine gw", "machine g_w"), 3);
         assert_eq!(
-            refused("version 20261213T1200Z", "version 20261213T120Z"),
+            refused("version 20261213t1200z", "version 20261213t120z"),
             4
         );
         assert_eq!(
-            refused("version 20261213T1200Z", "version 20261213t1200Z"),
+            refused("version 20261213t1200z", "version 20261213t1200Z"),
             4
         );
         assert_eq!(
-            refused("version 20261213T1200Z", "version 2026121xT1200Z"),
+            refused("version 20261213t1200z", "version 2026121xt1200z"),
             4
         );
         assert_eq!(
-            refused("version 20261213T1200Z", "version 20261213T12x0Z"),
+            refused("version 20261213t1200z", "version 20261213t12x0z"),
             4
         );
         assert_eq!(
-            refused("version 20261213T1200Z", "version 20261213T1200Y"),
+            refused("version 20261213t1200z", "version 20261213t1200y"),
             4
         );
         assert_eq!(refused("requires none", "requires None"), 5);
-        assert_eq!(refused("requires none", "requires 20261213T120Z"), 5);
+        assert_eq!(refused("requires none", "requires 20261213t120z"), 5);
         assert_eq!(refused("requires none", "required none"), 5);
         assert_eq!(refused("root-hash abab", "root-hash ABAB"), 6);
         assert_eq!(refused("root-hash abab", "root-hash ab"), 6);
@@ -1209,7 +1198,7 @@ mod tests {
         #[test]
         fn what_reads_is_what_its_statement_says(
             project in "[a-z][a-z0-9-]{0,20}[a-z0-9]",
-            version in "[0-9]{8}T[0-9]{4}Z",
+            version in "[0-9]{8}t[0-9]{4}z",
             bytes in 1u64..=atomos_image::disk::VERITY,
         ) {
             let key = PrivateKey::generate().expect("a key");

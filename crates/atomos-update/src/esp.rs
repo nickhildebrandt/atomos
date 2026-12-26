@@ -190,7 +190,7 @@ fn every_version_s(pattern: &str) -> bool {
             _ => false,
         }
     }
-    ["atomos_20000101T0000Z.efi", "atomos_99991231T2359Z.efi"]
+    ["atomos_20000101t0000z.efi", "atomos_99991231t2359z.efi"]
         .iter()
         .all(|name| matched(pattern.as_bytes(), name.as_bytes()))
 }
@@ -598,15 +598,15 @@ impl Esp {
                 });
             }
         };
-        // In any case, as FAT matches names and systemd-boot may write
-        // them: a version is a moment, written in capitals.
+        // In any case, as FAT matches names: a version is written in small
+        // letters (`atomos_init::esp::is_version`).
         let mut found: Vec<(String, PathBuf)> = listed
             .filter_map(Result::ok)
             .filter_map(|entry| {
                 let name = entry.file_name().into_string().ok()?.to_ascii_lowercase();
                 let named = boot_count::read(&name).ok()?;
                 let version = disk::version_of(named.stem())?;
-                Some((version.to_ascii_uppercase(), entry.path()))
+                Some((version.to_owned(), entry.path()))
             })
             .collect();
         found.sort();
@@ -1176,18 +1176,18 @@ mod tests {
         assert_eq!(esp.images_of_versions().expect("none yet"), []);
         let uki = b"MZ, the new version's UKI".to_vec();
         let back = esp
-            .stage("20261213T1200Z", held(&uki), &mut uki.as_slice())
+            .stage("20261213t1200z", held(&uki), &mut uki.as_slice())
             .expect("staged");
         assert_eq!(back, uki);
         assert!(
-            esp.staged("20261213T1200Z")
-                .ends_with("EFI/Linux/20261213T1200Z.new")
+            esp.staged("20261213t1200z")
+                .ends_with("EFI/Linux/20261213t1200z.new")
         );
         // Staged, it is no version systemd-boot starts.
         assert_eq!(esp.images_of_versions().expect("listed"), []);
-        let placed = esp.put_in_place("20261213T1200Z").expect("in place");
+        let placed = esp.put_in_place("20261213t1200z").expect("in place");
         assert!(
-            placed.ends_with("EFI/Linux/atomos_20261213T1200Z+3-0.efi"),
+            placed.ends_with("EFI/Linux/atomos_20261213t1200z+3-0.efi"),
             "{}",
             placed.display()
         );
@@ -1196,17 +1196,17 @@ mod tests {
         // failed one's, and a file of nobody's.
         let linux = directory.path().join("EFI/Linux");
         // And one the ESP will not let go of: a directory under a UKI's name.
-        std::fs::create_dir(linux.join("atomos_20261001T0800Z.efi")).expect("made");
+        std::fs::create_dir(linux.join("atomos_20261001t0800z.efi")).expect("made");
         for name in [
-            "atomos_20261201T0800Z.efi",
-            "atomos_20261101T0800Z.efi",
-            "atomos_20261110T0800Z+0-3.efi",
+            "atomos_20261201t0800z.efi",
+            "atomos_20261101t0800z.efi",
+            "atomos_20261110t0800z+0-3.efi",
             "other.efi",
         ] {
             std::fs::write(linux.join(name), b"MZ").expect("written");
         }
-        assert!(esp.failed("20261110T0800Z").expect("asked"));
-        assert!(!esp.failed("20261201T0800Z").expect("asked"));
+        assert!(esp.failed("20261110t0800z").expect("asked"));
+        assert!(!esp.failed("20261201t0800z").expect("asked"));
         let versions: Vec<String> = esp
             .images_of_versions()
             .expect("listed")
@@ -1216,14 +1216,14 @@ mod tests {
         assert_eq!(
             versions,
             [
-                "20261001T0800Z",
-                "20261101T0800Z",
-                "20261110T0800Z",
-                "20261201T0800Z",
-                "20261213T1200Z"
+                "20261001t0800z",
+                "20261101t0800z",
+                "20261110t0800z",
+                "20261201t0800z",
+                "20261213t1200z"
             ]
         );
-        let tidied = esp.tidied(["20261201T0800Z", "20261213T1200Z"]);
+        let tidied = esp.tidied(["20261201t0800z", "20261213t1200z"]);
         assert_eq!(tidied.len(), 3);
         assert_eq!(tidied.iter().filter(|tidied| tidied.is_ok()).count(), 2);
         let kept = tidied.iter().find_map(|tidied| tidied.as_ref().err());
@@ -1232,9 +1232,9 @@ mod tests {
             "{kept:?}"
         );
         assert!(linux.join("other.efi").exists(), "nobody's is left alone");
-        assert!(linux.join("atomos_20261201T0800Z.efi").exists());
-        assert!(!linux.join("atomos_20261101T0800Z.efi").exists());
-        let kept = ["20261201T0800Z", "20261213T1200Z"];
+        assert!(linux.join("atomos_20261201t0800z.efi").exists());
+        assert!(!linux.join("atomos_20261101t0800z.efi").exists());
+        let kept = ["20261201t0800z", "20261213t1200z"];
         assert!(esp.has_room(1, kept).is_ok());
         let full = esp
             .has_room(u64::MAX - (1 << 19), kept)
@@ -1256,16 +1256,16 @@ mod tests {
         // The UKI of the version the free slot holds: sixteen gibibytes, and
         // none of them taken -- what its length says is what taking it
         // away frees.
-        let before = std::fs::File::create(linux.join("atomos_20261101T0800Z.efi")).expect("made");
+        let before = std::fs::File::create(linux.join("atomos_20261101t0800z.efi")).expect("made");
         before.set_len(16 << 30).expect("long");
         let statistics = atomos_syscall::fs::statvfs(directory.path()).expect("asked");
         let free = statistics.f_bavail * statistics.f_frsize;
         let bytes = free + (8 << 30);
         // Room once it is taken away, and none while it is kept.
-        esp.has_room(bytes, ["20261201T0800Z", "20261201T0800Z"])
+        esp.has_room(bytes, ["20261201t0800z", "20261201t0800z"])
             .expect("room once tidied");
         let refused = esp
-            .has_room(bytes, ["20261201T0800Z", "20261101T0800Z"])
+            .has_room(bytes, ["20261201t0800z", "20261101t0800z"])
             .expect_err("kept");
         assert!(
             matches!(refused, Error::Room { .. }),
@@ -1273,12 +1273,12 @@ mod tests {
             atomos_error::said(&refused)
         );
         // Asking took nothing away.
-        assert!(linux.join("atomos_20261101T0800Z.efi").exists());
+        assert!(linux.join("atomos_20261101t0800z.efi").exists());
         // Nor is a UKI counted that a staged file of its version is beside:
         // the tidy leaves both.
-        std::fs::write(linux.join("20261101T0800Z.new"), b"").expect("staged");
+        std::fs::write(linux.join("20261101t0800z.new"), b"").expect("staged");
         assert!(
-            esp.has_room(bytes, ["20261201T0800Z", "20261201T0800Z"])
+            esp.has_room(bytes, ["20261201t0800z", "20261201t0800z"])
                 .is_err()
         );
         // An ESP with no directory to sync.
@@ -1297,22 +1297,22 @@ mod tests {
         let esp = Esp::at(directory.path());
         let linux = directory.path().join("EFI/Linux");
         std::fs::create_dir_all(&linux).expect("made");
-        std::fs::write(linux.join("atomos_20261213T1200Z+2-1.efi"), b"MZ").expect("written");
-        std::fs::write(linux.join("atomos_20261201T0800Z.efi"), b"MZ").expect("written");
-        assert!(esp.on_trial("20261213T1200Z").expect("asked"));
-        assert!(!esp.on_trial("20261201T0800Z").expect("asked"));
-        assert!(!esp.on_trial("20261101T0800Z").expect("asked"));
+        std::fs::write(linux.join("atomos_20261213t1200z+2-1.efi"), b"MZ").expect("written");
+        std::fs::write(linux.join("atomos_20261201t0800z.efi"), b"MZ").expect("written");
+        assert!(esp.on_trial("20261213t1200z").expect("asked"));
+        assert!(!esp.on_trial("20261201t0800z").expect("asked"));
+        assert!(!esp.on_trial("20261101t0800z").expect("asked"));
         // Ranked below a new version, its boots to count but none counted:
         // not on trial, as no boot started it so.
-        esp.ranked_below("20261201T0800Z").expect("ranked");
-        assert!(!esp.on_trial("20261201T0800Z").expect("asked"));
+        esp.ranked_below("20261201t0800z").expect("ranked");
+        assert!(!esp.on_trial("20261201t0800z").expect("asked"));
         // All its tries and none counted -- as put in place, or as atomos
         // Setup gave back its own start of it -- is no trial either; one
         // counted done is, however it is spelled.
-        std::fs::write(linux.join("atomos_20261215T1200Z+3-0.efi"), b"MZ").expect("written");
-        std::fs::write(linux.join("atomos_20261216T1200Z+3-01.efi"), b"MZ").expect("written");
-        assert!(!esp.on_trial("20261215T1200Z").expect("asked"));
-        assert!(esp.on_trial("20261216T1200Z").expect("asked"));
+        std::fs::write(linux.join("atomos_20261215t1200z+3-0.efi"), b"MZ").expect("written");
+        std::fs::write(linux.join("atomos_20261216t1200z+3-01.efi"), b"MZ").expect("written");
+        assert!(!esp.on_trial("20261215t1200z").expect("asked"));
+        assert!(esp.on_trial("20261216t1200z").expect("asked"));
     }
 
     #[test]
@@ -1325,15 +1325,15 @@ mod tests {
         // systemd-boot reads noughts before a number: ranked last as any
         // count with no try left.
         for name in [
-            "atomos_20261111T0800Z+0.efi",
-            "atomos_20261112T0800Z+00-3.efi",
+            "atomos_20261111t0800z+0.efi",
+            "atomos_20261112t0800z+00-3.efi",
         ] {
             std::fs::write(linux.join(name), b"MZ").expect("written");
         }
-        std::fs::write(linux.join("atomos_20261113T0800Z+1-2.efi"), b"MZ").expect("written");
-        assert!(esp.failed("20261111T0800Z").expect("asked"));
-        assert!(esp.failed("20261112T0800Z").expect("asked"));
-        assert!(!esp.failed("20261113T0800Z").expect("asked"));
+        std::fs::write(linux.join("atomos_20261113t0800z+1-2.efi"), b"MZ").expect("written");
+        assert!(esp.failed("20261111t0800z").expect("asked"));
+        assert!(esp.failed("20261112t0800z").expect("asked"));
+        assert!(!esp.failed("20261113t0800z").expect("asked"));
     }
 
     /// The names in `linux`, sorted.
@@ -1358,31 +1358,31 @@ mod tests {
         let esp = Esp::at(directory.path());
         let linux = directory.path().join("EFI/Linux");
         std::fs::create_dir_all(&linux).expect("made");
-        std::fs::write(linux.join("atomos_20261201T0800Z.efi"), b"MZ, good").expect("written");
-        assert!(esp.counts_none("20261201T0800Z").expect("asked"));
-        esp.ranked_below("20261201T0800Z").expect("ranked");
-        assert!(!esp.counts_none("20261201T0800Z").expect("asked"));
+        std::fs::write(linux.join("atomos_20261201t0800z.efi"), b"MZ, good").expect("written");
+        assert!(esp.counts_none("20261201t0800z").expect("asked"));
+        esp.ranked_below("20261201t0800z").expect("ranked");
+        assert!(!esp.counts_none("20261201t0800z").expect("asked"));
         assert_eq!(
-            std::fs::read(linux.join("atomos_20261201T0800Z+1.efi")).expect("counted"),
+            std::fs::read(linux.join("atomos_20261201t0800z+1.efi")).expect("counted"),
             b"MZ, good"
         );
         // Counting already, it is left as it is; and a version with no UKI
         // here is nothing to rank.
-        esp.ranked_below("20261201T0800Z").expect("as it was");
-        esp.ranked_below("20261101T0800Z").expect("nothing");
-        assert_eq!(names_in(&linux), ["atomos_20261201T0800Z+1.efi"]);
+        esp.ranked_below("20261201t0800z").expect("as it was");
+        esp.ranked_below("20261101t0800z").expect("nothing");
+        assert_eq!(names_in(&linux), ["atomos_20261201t0800z+1.efi"]);
         // A write that failed after it gives its name back; and nothing
         // where it counted a boot since, or where its name is back already.
-        esp.unranked("20261201T0800Z").expect("given back");
-        assert_eq!(names_in(&linux), ["atomos_20261201T0800Z.efi"]);
-        esp.unranked("20261201T0800Z").expect("as it was");
-        std::fs::write(linux.join("atomos_20261101T0800Z+0-1.efi"), b"MZ").expect("written");
-        esp.unranked("20261101T0800Z").expect("counted a boot");
-        assert!(linux.join("atomos_20261101T0800Z+0-1.efi").exists());
+        esp.unranked("20261201t0800z").expect("given back");
+        assert_eq!(names_in(&linux), ["atomos_20261201t0800z.efi"]);
+        esp.unranked("20261201t0800z").expect("as it was");
+        std::fs::write(linux.join("atomos_20261101t0800z+0-1.efi"), b"MZ").expect("written");
+        esp.unranked("20261101t0800z").expect("counted a boot");
+        assert!(linux.join("atomos_20261101t0800z+0-1.efi").exists());
         // Under both names -- a rename a power cut stopped, which a start
         // makes one: neither is touched.
-        std::fs::write(linux.join("atomos_20261201T0800Z+1.efi"), b"MZ").expect("written");
-        let twice = esp.ranked_below("20261201T0800Z").expect_err("both names");
+        std::fs::write(linux.join("atomos_20261201t0800z+1.efi"), b"MZ").expect("written");
+        let twice = esp.ranked_below("20261201t0800z").expect_err("both names");
         assert!(
             matches!(twice, Error::Twice { .. }),
             "{}",
@@ -1393,23 +1393,23 @@ mod tests {
             "{}",
             atomos_error::said(&twice)
         );
-        esp.unranked("20261201T0800Z").expect("left");
+        esp.unranked("20261201t0800z").expect("left");
         assert_eq!(
             names_in(&linux),
             [
-                "atomos_20261101T0800Z+0-1.efi",
-                "atomos_20261201T0800Z+1.efi",
-                "atomos_20261201T0800Z.efi"
+                "atomos_20261101t0800z+0-1.efi",
+                "atomos_20261201t0800z+1.efi",
+                "atomos_20261201t0800z.efi"
             ]
         );
         // A directory it cannot rename in.
-        std::fs::write(linux.join("atomos_20261110T0800Z.efi"), b"MZ").expect("written");
+        std::fs::write(linux.join("atomos_20261110t0800z.efi"), b"MZ").expect("written");
         let mode = |mode| {
             std::fs::set_permissions(&linux, std::os::unix::fs::PermissionsExt::from_mode(mode))
                 .expect("set");
         };
         mode(0o555);
-        let refused = esp.ranked_below("20261110T0800Z");
+        let refused = esp.ranked_below("20261110t0800z");
         mode(0o755);
         let refused = refused.expect_err("read-only");
         assert!(
@@ -1418,13 +1418,13 @@ mod tests {
             atomos_error::said(&refused)
         );
         moved(
-            Name::path(&linux.join("atomos_20261110T0800Z.efi")),
-            Name::path(&linux.join("atomos_20261110T0800Z+1.efi")),
+            Name::path(&linux.join("atomos_20261110t0800z.efi")),
+            Name::path(&linux.join("atomos_20261110t0800z+1.efi")),
             Existing::Refused,
         )
         .expect("renamed");
         mode(0o555);
-        let refused = esp.unranked("20261110T0800Z");
+        let refused = esp.unranked("20261110t0800z");
         mode(0o755);
         let refused = refused.expect_err("read-only");
         assert!(
@@ -1443,8 +1443,8 @@ mod tests {
         for name in [
             "20261~1.NEW",
             "ATOMOS~1.EFI",
-            "atomos_20261201T0800Z.efi",
-            "20261201T0800Z.new",
+            "atomos_20261201t0800z.efi",
+            "20261201t0800z.new",
             "FEDORA~1.EFI",
         ] {
             std::fs::write(linux.join(name), b"MZ").expect("written");
@@ -1536,10 +1536,10 @@ mod tests {
         // A write cut short before its rename; one cut short in it, both
         // names there; the running version's UKI.
         for name in [
-            "20261101T0800Z.new",
-            "20261110T0800Z.new",
-            "atomos_20261110T0800Z+3-0.efi",
-            "atomos_20261201T0800Z.efi",
+            "20261101t0800z.new",
+            "20261110t0800z.new",
+            "atomos_20261110t0800z+3-0.efi",
+            "atomos_20261201t0800z.efi",
         ] {
             std::fs::write(linux.join(name), b"MZ").expect("written");
         }
@@ -1551,35 +1551,35 @@ mod tests {
                 .map(ToString::to_string)
                 .collect()
         };
-        let tidied = esp.tidied(["20261110T0800Z", "20261201T0800Z"]);
-        assert!(!linux.join("20261101T0800Z.new").exists());
-        assert!(linux.join("atomos_20261110T0800Z+3-0.efi").exists());
+        let tidied = esp.tidied(["20261110t0800z", "20261201t0800z"]);
+        assert!(!linux.join("20261101t0800z.new").exists());
+        assert!(linux.join("atomos_20261110t0800z+3-0.efi").exists());
         let said = doubled(&tidied);
         assert_eq!(said.len(), 1, "{said:?}");
         assert!(
-            said[0].starts_with("the UKI of 20261110T0800Z is on the ESP under its name"),
+            said[0].starts_with("the UKI of 20261110t0800z is on the ESP under its name"),
             "{said:?}"
         );
         // Not kept -- its slot about to be written over -- its UKI renamed
         // aside, neither name taken away; and so again.
-        let aside = linux.join("20261110T0800Z.doubled");
+        let aside = linux.join("20261110t0800z.doubled");
         for _ in 0..2 {
-            let tidied = esp.tidied(["20261201T0800Z", "20261201T0800Z"]);
-            assert!(linux.join("20261110T0800Z.new").exists(), "left whole");
-            assert!(!linux.join("atomos_20261110T0800Z+3-0.efi").exists());
+            let tidied = esp.tidied(["20261201t0800z", "20261201t0800z"]);
+            assert!(linux.join("20261110t0800z.new").exists(), "left whole");
+            assert!(!linux.join("atomos_20261110t0800z+3-0.efi").exists());
             assert_eq!(std::fs::read(&aside).expect("aside"), b"MZ");
-            assert!(linux.join("atomos_20261201T0800Z.efi").exists());
+            assert!(linux.join("atomos_20261201t0800z.efi").exists());
             assert_eq!(doubled(&tidied).len(), 1);
         }
         // A UKI that cannot be renamed aside is said.
         std::fs::remove_file(&aside).expect("taken away");
-        std::fs::write(linux.join("atomos_20261110T0800Z+3-0.efi"), b"MZ").expect("written");
+        std::fs::write(linux.join("atomos_20261110t0800z+3-0.efi"), b"MZ").expect("written");
         let mode = |mode| {
             std::fs::set_permissions(&linux, std::os::unix::fs::PermissionsExt::from_mode(mode))
                 .expect("set");
         };
         mode(0o555);
-        let tidied = esp.tidied(["20261201T0800Z", "20261201T0800Z"]);
+        let tidied = esp.tidied(["20261201t0800z", "20261201t0800z"]);
         mode(0o755);
         let said = doubled(&tidied);
         assert!(
@@ -1592,27 +1592,27 @@ mod tests {
     fn a_version_refused_is_not_tried_again_and_the_newest_refusals_are_kept() {
         let directory = tempfile::tempdir().expect("a directory");
         let esp = Esp::at(directory.path());
-        assert!(!esp.failed("20261213T1200Z").expect("asked"));
-        esp.refuse("20261213T1200Z").expect("noted");
-        esp.refuse("20261213T1200Z").expect("noted once");
-        assert!(esp.failed("20261213T1200Z").expect("asked"));
-        assert!(!esp.failed("20261214T1200Z").expect("asked"));
+        assert!(!esp.failed("20261213t1200z").expect("asked"));
+        esp.refuse("20261213t1200z").expect("noted");
+        esp.refuse("20261213t1200z").expect("noted once");
+        assert!(esp.failed("20261213t1200z").expect("asked"));
+        assert!(!esp.failed("20261214t1200z").expect("asked"));
         for day in 10..30 {
-            esp.refuse(&format!("202612{day}T0000Z")).expect("noted");
+            esp.refuse(&format!("202612{day}t0000z")).expect("noted");
         }
         let kept = std::fs::read_to_string(directory.path().join(super::REFUSED)).expect("there");
         assert_eq!(kept.lines().count(), super::REFUSED_KEPT);
         assert!(
-            !esp.failed("20261213T1200Z").expect("asked"),
+            !esp.failed("20261213t1200z").expect("asked"),
             "the oldest go"
         );
-        assert!(esp.failed("20261229T0000Z").expect("asked"));
+        assert!(esp.failed("20261229t0000z").expect("asked"));
         // A list that does not read is said, and nothing written over it.
         let blocked = Esp::at(&directory.path().join("blocked"));
         std::fs::create_dir_all(directory.path().join("blocked").join(super::REFUSED))
             .expect("a directory in its place");
-        assert!(blocked.failed("20261213T1200Z").is_err());
-        assert!(blocked.refuse("20261213T1200Z").is_err());
+        assert!(blocked.failed("20261213t1200z").is_err());
+        assert!(blocked.refuse("20261213t1200z").is_err());
         // An ESP with no UKIs' directory: nothing to tidy.
         assert!(
             Esp::at(&directory.path().join("bare"))
@@ -1634,7 +1634,7 @@ mod tests {
             .expect("a mode");
         };
         mode(0o500);
-        let unwritten = Esp::at(&shut).refuse("20261213T1200Z");
+        let unwritten = Esp::at(&shut).refuse("20261213t1200z");
         mode(0o700);
         assert!(
             matches!(
@@ -1676,8 +1676,8 @@ mod tests {
             ("default ATOMOS_????????T????Z*\n", None),
             ("default @saved\n", Some("@saved")),
             (
-                "default atomos_20261201T0800Z.efi\n",
-                Some("atomos_20261201T0800Z.efi"),
+                "default atomos_20261201t0800z.efi\n",
+                Some("atomos_20261201t0800z.efi"),
             ),
             ("default debian*\n", Some("debian*")),
             ("default @saved\ndefault atomos_*\n", None),
@@ -1706,13 +1706,13 @@ mod tests {
         assert_eq!(at.pinned(&efivars), None);
         std::fs::write(&default, variable("atomos_*")).expect("written");
         assert_eq!(at.pinned(&efivars), None);
-        std::fs::write(&default, variable("atomos_20261201T0800Z.efi")).expect("written");
+        std::fs::write(&default, variable("atomos_20261201t0800z.efi")).expect("written");
         let pin = at.pinned(&efivars).expect("pinned");
         assert_eq!(
             (pin.by.as_str(), pin.entry.as_str()),
             (
                 "the firmware's variable LoaderEntryDefault",
-                "atomos_20261201T0800Z.efi"
+                "atomos_20261201t0800z.efi"
             )
         );
         std::fs::write(&one_shot, variable("windows.conf")).expect("written");
@@ -1721,7 +1721,7 @@ mod tests {
         std::fs::write(&one_shot, [7, 0, 0]).expect("written");
         assert_eq!(
             at.pinned(&efivars).expect("pinned").entry,
-            "atomos_20261201T0800Z.efi"
+            "atomos_20261201t0800z.efi"
         );
     }
 
@@ -1732,18 +1732,18 @@ mod tests {
         let mut wrong = held(b"MZ, signed");
         wrong.sha256 = [0; 32];
         let refused = esp
-            .stage("20261213T1200Z", wrong, &mut &b"MZ, signed"[..])
+            .stage("20261213t1200z", wrong, &mut &b"MZ, signed"[..])
             .expect_err("not the manifest's");
         assert!(
             matches!(refused, Error::Unheld(Unheld::Hash { .. })),
             "{}",
             atomos_error::said(&refused)
         );
-        assert!(!esp.staged("20261213T1200Z").exists());
+        assert!(!esp.staged("20261213t1200z").exists());
         // A staged name the UKI cannot be written at -- a named pipe, which
         // has no place to write a byte at -- refused naming the step and
         // the file, and taken away.
-        let staged = esp.staged("20261213T1200Z");
+        let staged = esp.staged("20261213t1200z");
         std::fs::create_dir_all(esp.images()).expect("made");
         atomos_syscall::fs::mknodat(
             atomos_syscall::fs::CWD,
@@ -1755,7 +1755,7 @@ mod tests {
         .expect("a FIFO");
         let unwritten = esp
             .stage(
-                "20261213T1200Z",
+                "20261213t1200z",
                 held(b"MZ, signed"),
                 &mut &b"MZ, signed"[..],
             )
@@ -1770,14 +1770,14 @@ mod tests {
         assert!(!staged.exists());
         // Nothing staged, nothing put in place.
         let missing = esp
-            .put_in_place("20261213T1200Z")
+            .put_in_place("20261213t1200z")
             .expect_err("nothing staged");
         assert!(
             missing.to_string().contains("putting the UKI in place"),
             "{}",
             atomos_error::said(&missing)
         );
-        esp.unstaged("20261213T1200Z");
+        esp.unstaged("20261213t1200z");
         // An ESP whose directory of UKIs cannot be listed.
         let blocked = Esp::at(&directory.path().join("EFI/Linux/atomos_x.efi"));
         std::fs::create_dir_all(directory.path().join("EFI/Linux")).expect("made");
@@ -1791,7 +1791,7 @@ mod tests {
         );
         assert!(
             blocked
-                .stage("20261213T1200Z", held(b""), &mut &b""[..])
+                .stage("20261213t1200z", held(b""), &mut &b""[..])
                 .is_err()
         );
     }
@@ -1805,13 +1805,13 @@ mod tests {
         let directory = tempfile::tempdir().expect("a directory");
         let esp = Esp::at(directory.path());
         let uki = b"MZ, staged".to_vec();
-        esp.stage("20261213T1200Z", held(&uki), &mut uki.as_slice())
+        esp.stage("20261213t1200z", held(&uki), &mut uki.as_slice())
             .expect("staged");
         let there = directory
             .path()
-            .join("EFI/Linux/atomos_20261213T1200Z+3-0.efi");
+            .join("EFI/Linux/atomos_20261213t1200z+3-0.efi");
         std::fs::write(&there, b"MZ, in place").expect("written");
-        let refused = esp.put_in_place("20261213T1200Z").expect_err("taken");
+        let refused = esp.put_in_place("20261213t1200z").expect_err("taken");
         assert!(
             matches!(
                 &refused,
@@ -1822,7 +1822,7 @@ mod tests {
         );
         // The one there left as it was, and the staged one taken away.
         assert_eq!(std::fs::read(&there).expect("there"), b"MZ, in place");
-        assert!(!esp.staged("20261213T1200Z").exists());
+        assert!(!esp.staged("20261213t1200z").exists());
     }
 
     /// Verifies: REQ-FILE-4 on the ESP. Technique: state transition -- a

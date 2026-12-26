@@ -309,6 +309,15 @@ pub enum Error {
     )]
     Unversioned,
 
+    /// A version asked for that is not written as a version is
+    /// (`atomos_init::esp::is_version`, REQ-BOOT-207): no image is stamped
+    /// with it, as no machine would read it.
+    #[error(
+        "the version asked for, {0:?}, is no version: a version is its moment to the minute in \
+         digits and small letters, 20261209t0130z"
+    )]
+    Misversioned(String),
+
     /// The image's `os-release` could not be stated in.
     #[error("stating the version in the image's os-release")]
     Stated(#[source] Box<rootfs::Error>),
@@ -415,7 +424,7 @@ pub struct Delivery<'a> {
     /// be that commit -- for the record: none where it does not know it
     /// (decision 0068).
     pub commit: Option<&'a str>,
-    /// The version asked for, written as one is, `20261209T0130Z`
+    /// The version asked for, written as one is, `20261209t0130z`
     /// ([`crate::moment::of_version`]): the moment of the build's inputs
     /// where none is (Q-325, amended 2026-12-23) -- two builds of one input
     /// would be one version, which a test of an update cannot have.
@@ -618,10 +627,13 @@ pub fn build(
 ///
 /// # Errors
 ///
-/// [`Error::Unversioned`] where neither is there.
+/// [`Error::Unversioned`] where neither is there, and
+/// [`Error::Misversioned`] where the one asked for is no version.
 fn versioned(asked: Option<&str>, upstream: &Asked) -> Result<String, Error> {
     if let Some(version) = asked {
-        return Ok(version.to_owned());
+        return atomos_init::esp::is_version(version)
+            .then(|| version.to_owned())
+            .ok_or_else(|| Error::Misversioned(version.to_owned()));
     }
     upstream
         .newest()
@@ -641,7 +653,8 @@ fn versioned(asked: Option<&str>, upstream: &Asked) -> Result<String, Error> {
 ///
 /// # Errors
 ///
-/// [`Error::Unversioned`], or what the root refused.
+/// [`Error::Unversioned`], [`Error::Misversioned`], or what the root
+/// refused.
 fn stamped(
     config: &Config,
     (asked, upstream): (Option<&str>, &Asked),
@@ -1955,12 +1968,12 @@ mod tests {
             // 1_796_774_459 s is 2026-12-09 00:00:59 UTC: its minute.
             assert_eq!(
                 super::versioned(None, &upstream).expect("a version"),
-                "20261209T0000Z"
+                "20261209t0000z"
             );
             // A version asked for is the version, whatever the inputs.
             assert_eq!(
-                super::versioned(Some("20261214T0517Z"), &upstream).expect("asked"),
-                "20261214T0517Z"
+                super::versioned(Some("20261214t0517z"), &upstream).expect("asked"),
+                "20261214t0517z"
             );
         }
     }
@@ -1981,8 +1994,8 @@ mod tests {
                 atomos_error::said(&refused)
             );
             assert_eq!(
-                super::versioned(Some("20261214T0517Z"), &upstream).expect("asked"),
-                "20261214T0517Z"
+                super::versioned(Some("20261214t0517z"), &upstream).expect("asked"),
+                "20261214t0517z"
             );
         }
     }
@@ -2010,14 +2023,36 @@ mod tests {
             .expect("written");
         let stamped = super::stamped(
             &config,
-            (Some("20261214T0517Z"), &super::Asked::Nothing),
+            (Some("20261214t0517z"), &super::Asked::Nothing),
             &mut rootfs,
         )
         .expect("stamped");
-        assert_eq!(stamped, "20261214T0517Z");
+        assert_eq!(stamped, "20261214t0517z");
         assert_eq!(
             String::from_utf8_lossy(rootfs.read("/usr/lib/os-release").expect("there")),
-            format!("ID=debian\nIMAGE_VERSION=20261214T0517Z\n{declared}\n")
+            format!("ID=debian\nIMAGE_VERSION=20261214t0517z\n{declared}\n")
+        );
+        // A version asked for in another spelling: refused, and the root
+        // keeps the version stamped before.
+        let refused = super::stamped(
+            &config,
+            (Some("20261214T0517Z"), &super::Asked::Nothing),
+            &mut rootfs,
+        )
+        .expect_err("no version");
+        assert!(
+            matches!(&refused, super::Error::Misversioned(asked) if asked == "20261214T0517Z"),
+            "{}",
+            atomos_error::said(&refused)
+        );
+        assert!(
+            refused.to_string().contains("20261209t0130z"),
+            "{}",
+            atomos_error::said(&refused)
+        );
+        assert_eq!(
+            String::from_utf8_lossy(rootfs.read("/usr/lib/os-release").expect("there")),
+            format!("ID=debian\nIMAGE_VERSION=20261214t0517z\n{declared}\n")
         );
         // No moment and none asked: refused before the root is touched.
         let refused = super::stamped(&config, (None, &super::Asked::Nothing), &mut rootfs)
@@ -2034,7 +2069,7 @@ mod tests {
             .expect("written");
         let refused = super::stamped(
             &config,
-            (Some("20261214T0517Z"), &super::Asked::Nothing),
+            (Some("20261214t0517z"), &super::Asked::Nothing),
             &mut blocked,
         )
         .expect_err("refused");
@@ -2052,14 +2087,14 @@ mod tests {
         let system = super::System {
             image: image.clone(),
             verity: verity.clone(),
-            version: "20261214T0517Z".to_owned(),
+            version: "20261214t0517z".to_owned(),
             loader: b"MZ, systemd-boot".to_vec(),
         };
         let slot = system.in_its_slot();
         assert_eq!(slot.image, image.as_slice());
         assert_eq!(slot.verity, verity.partition.as_slice());
         assert_eq!(slot.held, verity.verity);
-        assert_eq!(slot.version, "20261214T0517Z");
+        assert_eq!(slot.version, "20261214t0517z");
         assert_eq!(slot.loader, b"MZ, systemd-boot");
     }
 

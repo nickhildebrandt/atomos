@@ -11,7 +11,7 @@
 //! atomos-report
 //! project office
 //! machine gw
-//! version 20261213T1200Z
+//! version 20261213t1200z
 //! root-hash 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08
 //! boot good
 //! minimum 2026-12-13
@@ -167,7 +167,7 @@ pub fn read(bytes: &[u8]) -> Result<Report, Error> {
     let (machine, refused) = line(3, "machine", "the machine's name, `machine <name>`")?;
     let machine = crate::manifest::well_named(machine).ok_or(refused)?;
     let (version, refused) = line(4, "version", "the version that runs, `version <moment>`")?;
-    if !crate::manifest::is_version(version) {
+    if !atomos_init::esp::is_version(version) {
         return Err(refused);
     }
     let (root_hash, refused) = line(
@@ -221,7 +221,7 @@ mod tests {
         Report {
             project: "office".to_owned(),
             machine: "gw".to_owned(),
-            version: "20261213T1200Z".to_owned(),
+            version: "20261213t1200z".to_owned(),
             root_hash: [0xab; 32],
             boot: Boot::Good,
             minimum: Some("2026-12-13".parse().expect("a day")),
@@ -234,7 +234,7 @@ mod tests {
         assert_eq!(
             written,
             format!(
-                "atomos-report\nproject office\nmachine gw\nversion 20261213T1200Z\n\
+                "atomos-report\nproject office\nmachine gw\nversion 20261213t1200z\n\
                  root-hash {}\nboot good\nminimum 2026-12-13\n",
                 "ab".repeat(32)
             )
@@ -252,13 +252,13 @@ mod tests {
 
     #[test]
     fn the_next_hop_waits_for_its_version_marked_good() {
-        assert!(report().settled_on("20261213T1200Z"));
-        assert!(!report().settled_on("20261214T1200Z"));
+        assert!(report().settled_on("20261213t1200z"));
+        assert!(!report().settled_on("20261214t1200z"));
         let on_trial = Report {
             boot: Boot::OnTrial,
             ..report()
         };
-        assert!(!on_trial.settled_on("20261213T1200Z"));
+        assert!(!on_trial.settled_on("20261213t1200z"));
     }
 
     #[test]
@@ -277,7 +277,7 @@ mod tests {
         assert_eq!(refused("project office", "project Office"), 2);
         assert_eq!(refused("machine gw", "machine g w"), 3);
         assert_eq!(refused("machine gw", "machines gw"), 3);
-        assert_eq!(refused("version 20261213T1200Z", "version yesterday"), 4);
+        assert_eq!(refused("version 20261213t1200z", "version yesterday"), 4);
         assert_eq!(refused("root-hash abab", "root-hash ABAB"), 5);
         assert_eq!(refused("boot good", "boot fine"), 6);
         assert_eq!(refused("minimum 2026-12-13", "minimum 2026-12-32"), 7);
@@ -307,7 +307,7 @@ mod tests {
         #[test]
         fn what_reads_is_what_was_written(
             machine in "[a-z][a-z0-9-]{0,20}[a-z0-9]",
-            version in "[0-9]{8}T[0-9]{4}Z",
+            version in "[0-9]{8}t[0-9]{4}z",
             on_trial: bool,
         ) {
             let report = Report {

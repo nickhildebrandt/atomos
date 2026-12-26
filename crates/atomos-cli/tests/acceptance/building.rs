@@ -1181,6 +1181,25 @@ pub(crate) fn db_certificate(keys: &Path) -> Vec<u8> {
 /// UKI on its own.
 pub(crate) const SIGNED_CONFIGURATION: &str = "data/machines/signed/signed.atomos.yaml";
 
+/// [`SIGNED_CONFIGURATION`], built into `at` as it ships, made into an image
+/// for a test with the test daemon alone, and given the build's PCR policy:
+/// the UKI a QEMU test lays on a disk of its own beside what it asks about.
+pub(crate) fn signed_test_image(at: &Path) -> Vec<u8> {
+    let configuration =
+        super::vm::changed_in_its_project(at, SIGNED_CONFIGURATION, |fixture| fixture);
+    built(at, &configuration.display().to_string(), false, None);
+    signed_as_built(
+        at,
+        &atomos_test_image::tested(
+            &std::fs::read(output(at, "efi")).expect("the UKI"),
+            &atomos_test_image::fitting::TestFitting::alone(
+                &std::fs::read(shipped("atomos-testd")).expect("the daemon"),
+            ),
+        )
+        .unwrap_or_else(|why| panic!("the image made from it for a test: {why}")),
+    )
+}
+
 /// Says how large what the build made is, each file the build wrote beside
 /// its image and how many packages its record lists: how large a kiosk's
 /// image is against a desktop's, said by the tests that boot each.

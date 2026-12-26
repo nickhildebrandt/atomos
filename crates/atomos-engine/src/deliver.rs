@@ -1656,25 +1656,25 @@ mod tests {
         rootfs
             .write(
                 super::OS_RELEASE,
-                b"NAME=\"atomos\"\nIMAGE_ID=gw\nIMAGE_VERSION=20261101T0000Z\n",
+                b"NAME=\"atomos\"\nIMAGE_ID=gw\nIMAGE_VERSION=20261101t0000z\n",
                 0o644,
             )
             .expect("written");
         let declaration = format!("ATOMOS_DECLARATION_SHA256={}", "ab".repeat(32));
-        super::stated(&mut rootfs, "20261223T0640Z", Some(&declaration)).expect("stated");
+        super::stated(&mut rootfs, "20261223t0640z", Some(&declaration)).expect("stated");
         let said = |rootfs: &atomos_modulekit::rootfs::Rootfs| {
             String::from_utf8_lossy(rootfs.read(super::OS_RELEASE).expect("there")).into_owned()
         };
         assert_eq!(
             said(&rootfs),
-            format!("NAME=\"atomos\"\nIMAGE_ID=gw\nIMAGE_VERSION=20261223T0640Z\n{declaration}\n")
+            format!("NAME=\"atomos\"\nIMAGE_ID=gw\nIMAGE_VERSION=20261223t0640z\n{declaration}\n")
         );
         // Stated again, as a build from a later state does: the version its
         // own, and no declaration of another build's where it states none.
-        super::stated(&mut rootfs, "20261224T0000Z", None).expect("stated");
+        super::stated(&mut rootfs, "20261224t0000z", None).expect("stated");
         assert_eq!(
             said(&rootfs),
-            "NAME=\"atomos\"\nIMAGE_ID=gw\nIMAGE_VERSION=20261224T0000Z\n"
+            "NAME=\"atomos\"\nIMAGE_ID=gw\nIMAGE_VERSION=20261224t0000z\n"
         );
         // The field the writer reads the digest from, one name.
         assert_eq!(super::DECLARATION, atomos_brake::declaration::FIELD);

@@ -210,7 +210,7 @@ fn bert_released() -> (Workspace, String, [u8; 32]) {
     };
     published(
         (&to, &name),
-        ("manifest.before", "20261216T0000Z"),
+        ("manifest.before", "20261216t0000z"),
         declared(ada_alone.clone()),
         &ada,
     );
@@ -224,7 +224,7 @@ fn bert_released() -> (Workspace, String, [u8; 32]) {
     ));
     let statement = published(
         (&to, &name),
-        ("manifest", "20261216T0100Z"),
+        ("manifest", "20261216t0100z"),
         declared(with_bert),
         &ada,
     );
@@ -252,7 +252,7 @@ fn a_second_administrator_is_admitted_to_a_project_of_one_with_the_recovery_key(
     assert!(ok, "{said}");
     assert!(says_whole(&said, "1 administrator grants: bert"), "{said}");
     assert!(
-        says_whole(&said, "1 publications: 20261216T0100Z"),
+        says_whole(&said, "1 publications: 20261216t0100z"),
         "{said}"
     );
     assert!(
@@ -272,7 +272,7 @@ fn a_second_administrator_is_admitted_to_a_project_of_one_with_the_recovery_key(
     assert_eq!(
         acts,
         [
-            (Class::Publications, 1, vec!["20261216T0100Z".to_owned()]),
+            (Class::Publications, 1, vec!["20261216t0100z".to_owned()]),
             (Class::AdministratorGrants, 1, vec!["bert".to_owned()]),
         ]
     );
@@ -347,7 +347,7 @@ fn several_administrators_approve_by_four_eyes_and_a_plan_is_published_once_comp
     ];
     published(
         (&to, &name),
-        ("manifest", "20261216T0000Z"),
+        ("manifest", "20261216t0000z"),
         Declared::administrators(both.clone()),
         &ada,
     );
@@ -355,7 +355,7 @@ fn several_administrators_approve_by_four_eyes_and_a_plan_is_published_once_comp
     // there; recorded nowhere until approved.
     let statement = published(
         (&to, &name),
-        ("manifest.planned", "20261216T0100Z"),
+        ("manifest.planned", "20261216t0100z"),
         Declared::administrators(both[..1].to_vec()),
         &ada,
     );
@@ -419,13 +419,13 @@ fn three_granted(label: &str) -> (Workspace, String, [u8; 32]) {
     }
     published(
         (&to, &name),
-        ("manifest.before", "20261216T0000Z"),
+        ("manifest.before", "20261216t0000z"),
         Declared::administrators(ada_alone),
         &ada,
     );
     let statement = published(
         (&to, &name),
-        ("manifest", "20261216T0100Z"),
+        ("manifest", "20261216t0100z"),
         Declared::administrators(more),
         &ada,
     );
@@ -704,7 +704,7 @@ fn an_approval_is_refused_for_what_it_cannot_count_or_read() {
     let elsewhere = at.join("elsewhere");
     published(
         (&elsewhere, &name),
-        ("manifest", "20261216T0200Z"),
+        ("manifest", "20261216t0200z"),
         Declared::administrators(vec![administrator(
             "eve",
             foreign.public().expect("public"),
@@ -881,13 +881,13 @@ fn one_approval_names_several_machines_and_a_co_signer_the_actor_added_is_no_sec
     for machine in [name.as_str(), "second"] {
         published_for(
             (&to, &name, machine),
-            ("manifest.before", "20261216T0000Z"),
+            ("manifest.before", "20261216t0000z"),
             Declared::administrators(both.clone()),
             &ada,
         );
         statements.push(published_for(
             (&to, &name, machine),
-            ("manifest", "20261216T0100Z"),
+            ("manifest", "20261216t0100z"),
             Declared::administrators(three.clone()),
             &ada,
         ));
@@ -985,13 +985,13 @@ fn an_approval_by_a_key_the_machine_does_not_trust_names_the_signature_it_still_
     );
     published_for(
         (&to, &name, &name),
-        ("manifest.before", "20261216T0000Z"),
+        ("manifest.before", "20261216t0000z"),
         Declared::administrators(vec![cleo.clone()]),
         &ada,
     );
     published_for(
         (&to, &name, &name),
-        ("manifest", "20261216T0100Z"),
+        ("manifest", "20261216t0100z"),
         Declared::administrators(vec![
             cleo,
             administrator("ada", ada.public().expect("public")),

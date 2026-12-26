@@ -2480,7 +2480,7 @@ mod tests {
         // what to do, never booted in a figure guessed for it.
         std::fs::write(
             directory.join("image.manifest.json"),
-            br#"{"version": "20261209T0130Z"}"#,
+            br#"{"version": "20261209t0130z"}"#,
         )
         .expect("written");
         let said = format!("{:#}", super::carried(path).err().expect("refused"));

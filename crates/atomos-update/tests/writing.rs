@@ -262,7 +262,7 @@ fn nothing_is_written_where_no_uki_is_under_the_name_of_the_version_its_image_sa
     // take the UKI that runs away.
     let machine = Machine::new(Some(BEFORE));
     let running = machine.path(&format!("efi/EFI/Linux/atomos_{RUNNING}.efi"));
-    let misnamed = machine.path("efi/EFI/Linux/atomos_20261101T0000Z.efi");
+    let misnamed = machine.path("efi/EFI/Linux/atomos_20261101t0000z.efi");
     moved(
         Name::path(&running),
         Name::path(&misnamed),
@@ -561,7 +561,7 @@ fn a_version_older_than_the_one_that_runs_is_refused() {
     // Of the minimum's day, and older by the hour: the version that runs
     // tells them apart.
     let error = refused(Left::AsItWas, |machine| {
-        Handing::of(Update::of("20261201T0700Z", &machine.key).served(&machine.key))
+        Handing::of(Update::of("20261201t0700z", &machine.key).served(&machine.key))
     });
     assert!(
         error
@@ -572,7 +572,7 @@ fn a_version_older_than_the_one_that_runs_is_refused() {
     );
     // Of an earlier day: the TPM's minimum refuses it first.
     let error = refused(Left::AsItWas, |machine| {
-        Handing::of(Update::of("20261001T0800Z", &machine.key).served(&machine.key))
+        Handing::of(Update::of("20261001t0800z", &machine.key).served(&machine.key))
     });
     assert!(
         matches!(error, Error::Refused(Refusal::Floor { .. })),
@@ -589,7 +589,7 @@ fn a_version_older_than_the_minimum_takes_no_version_below_it() {
     // version that runs; the TPM's minimum, the day of the version marked
     // good, refuses it, and nothing is written.
     let machine = Machine::new(Some(BEFORE));
-    let lowered = "20261102T0000Z";
+    let lowered = "20261102t0000z";
     moved(
         Name::path(&machine.path(&format!("efi/{}", disk::boot_image(RUNNING)))),
         Name::path(&machine.path(&format!("efi/{}", disk::boot_image(lowered)))),
@@ -597,7 +597,7 @@ fn a_version_older_than_the_minimum_takes_no_version_below_it() {
     )
     .expect("renamed");
     machine.says(&format!("NAME=\"atomos\"\nIMAGE_VERSION={lowered}\n"));
-    let handing = Handing::of(Update::of("20261130T2359Z", &machine.key).served(&machine.key));
+    let handing = Handing::of(Update::of("20261130t2359z", &machine.key).served(&machine.key));
     let below = written::newest(&machine.updater(), &handing, common::pass()).expect_err("below");
     assert!(
         matches!(below, Error::Refused(Refusal::Floor { .. })),
@@ -752,7 +752,7 @@ fn a_minimum_ahead_of_the_clock_holds_a_version_to_the_one_that_runs_alone() {
     assert!(matches!(newer, Newest::Newer { .. }), "{newer:?}");
     let older = written::newest(
         &machine.updater(),
-        &Handing::of(Update::of("20261130T0000Z", &machine.key).served(&machine.key)),
+        &Handing::of(Update::of("20261130t0000z", &machine.key).served(&machine.key)),
         common::pass(),
     )
     .expect_err("older");
@@ -1032,7 +1032,7 @@ fn a_manifest_that_understates_its_image_is_refused_and_never_tried_again() {
         let mut update = Update::of(NEWER, &machine.key);
         update.uki = common::image_uki(
             &update.manifest.root_hash,
-            "20261212T0000Z",
+            "20261212t0000z",
             &update.manifest.declared,
         );
         update.manifest.uki.bytes = update.uki.len() as u64;
@@ -1040,7 +1040,7 @@ fn a_manifest_that_understates_its_image_is_refused_and_never_tried_again() {
         Handing::of(update.served(&machine.key))
     });
     assert!(
-        matches!(&other, Error::OtherVersion { said, named } if said == "20261212T0000Z" && named == NEWER),
+        matches!(&other, Error::OtherVersion { said, named } if said == "20261212t0000z" && named == NEWER),
         "{}",
         atomos_error::said(&other)
     );
@@ -1331,7 +1331,7 @@ fn a_version_a_cut_rename_left_under_two_names_is_never_staged_and_renamed_aside
     assert!(machine.slot_b() == slot_b, "slot B changed");
     // A later version written over its slot: its UKI renamed aside, so
     // that it starts nothing, both names kept, and said.
-    let later = "20261213T1300Z";
+    let later = "20261213t1300z";
     let handing = Handing::of(Update::of(later, &machine.key).served(&machine.key));
     let written = written::written(&machine.updater(), &handing, common::pass(), SlotName::B)
         .expect("written");
@@ -1639,7 +1639,7 @@ fn a_disk_that_reads_back_other_bytes_than_were_written_is_said() {
     );
     // One that cannot be read back at all, being shorter than it was said.
     let short = Spoiling {
-        file: std::fs::File::open(machine.path("efi/EFI/Linux/atomos_20261201T0800Z.efi"))
+        file: std::fs::File::open(machine.path("efi/EFI/Linux/atomos_20261201t0800z.efi"))
             .expect("a short file"),
         spoiled: |_| {},
         failing: Failing::Nothing,

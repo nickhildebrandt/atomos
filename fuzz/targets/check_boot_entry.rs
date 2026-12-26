@@ -11,20 +11,17 @@
 /// One run: the version of the entry, and the file a boot is counted in.
 fn exercise(data: &[u8]) {
     if let Ok(version) = atomos_init::slot::version(data) {
-        assert!(!version.is_empty());
-        assert!(
-            version
-                .bytes()
-                .all(|byte| byte.is_ascii_uppercase() || byte.is_ascii_digit())
-        );
+        assert!(atomos_init::esp::is_version(&version));
         let entry = atomos_init::slot::text(data)
             .unwrap_or_default()
             .to_ascii_lowercase();
         // A profile's entry after the first: the file, `@`, the profile's
         // `ID=` (decision 0260).
-        let file = entry.split_once('@').map_or(entry.as_str(), |(file, _)| file);
+        let file = entry
+            .split_once('@')
+            .map_or(entry.as_str(), |(file, _)| file);
         assert!(file.starts_with("atomos_") && file.ends_with(".efi"));
-        assert!(file.contains(&version.to_ascii_lowercase()));
+        assert!(file.contains(&version));
     }
     if let Some(file) = atomos_init::slot::counted_file(data) {
         assert!(!file.name.is_empty() && !file.name.contains(['\\', '/']));

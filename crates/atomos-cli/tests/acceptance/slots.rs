@@ -1043,11 +1043,11 @@ fn declared_by_the_project(at: &Path) -> atomos_update::manifest::Declared {
 
 /// The version of noon on the day `days` before the one `version` was
 /// built on.
-fn days_before(version: &str, days: i64) -> String {
+pub(crate) fn days_before(version: &str, days: i64) -> String {
     let day = atomos_update::floor::day_of(version)
         .unwrap_or_else(|| panic!("{version} is of a day"))
         .days_later(-days);
-    format!("{}T1200Z", day.to_string().replace('-', ""))
+    format!("{}t1200z", day.to_string().replace('-', ""))
 }
 
 /// What `machine` -- of [`updated`], its update [`Update::Spoiled`] --

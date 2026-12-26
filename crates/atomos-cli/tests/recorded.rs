@@ -66,7 +66,7 @@ fn recorded_by(at: &Path, atomos: &'static str, commit: Option<&str>) {
     .expect("a machine");
     let held = atomos_image::verity::write(&[7; atomos_image::verity::BLOCK], [1; 32], [2; 16])
         .expect("held");
-    let version = "20261209T0130Z";
+    let version = "20261209t0130z";
     let moment = atomos_engine::moment::of_version(version).expect("a version");
     let record = atomos_engine::manifest::Manifest {
         atomos,

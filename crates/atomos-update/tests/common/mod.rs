@@ -30,13 +30,13 @@ use atomos_update::source::{Handed, Handing as Pieces, Request, Source};
 use atomos_vault::administrator::{Administrator, Day, PrivateKey};
 
 /// The version the machine runs.
-pub(crate) const RUNNING: &str = "20261201T0800Z";
+pub(crate) const RUNNING: &str = "20261201t0800z";
 
 /// The version the update brings.
-pub(crate) const NEWER: &str = "20261213T1200Z";
+pub(crate) const NEWER: &str = "20261213t1200z";
 
 /// The version slot B held before, where a test says it held one.
-pub(crate) const BEFORE: &str = "20261101T0800Z";
+pub(crate) const BEFORE: &str = "20261101t0800z";
 
 /// The disk's own identifier.
 pub(crate) fn disk_guid() -> Guid {
