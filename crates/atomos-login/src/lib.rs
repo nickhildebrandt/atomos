@@ -22,8 +22,6 @@
 
 #![forbid(unsafe_code)]
 
-use atomos_journal::Priority;
-
 pub mod authentication;
 pub mod caller;
 pub mod people;
@@ -42,26 +40,3 @@ pub const LINKED: [&str; 4] = [
     "libgcc_s.so.1",
     "libpam.so.0",
 ];
-
-/// Says `text` to the journal at `priority`, through the process's
-/// journal (decision 0256), from the line that calls it: the one place the
-/// daemon writes a line (§5d rule 27).
-#[track_caller]
-#[expect(
-    clippy::disallowed_methods,
-    reason = "free text of a program not yet converted to the journal's catalogue: a debt of ci/journal-unidentified.tsv (CONTRIBUTING.md §5d rule 27)"
-)]
-pub fn say(priority: Priority, text: impl std::fmt::Display) {
-    atomos_journal::record(&atomos_journal::entry::Entry::unidentified(
-        priority,
-        &format!("atomos-login: {text}"),
-    ));
-}
-
-/// [`say()`], the words written as `format!` takes them.
-#[macro_export]
-macro_rules! say {
-    ($priority:expr, $($words:tt)+) => {
-        $crate::say($priority, ::std::format_args!($($words)+))
-    };
-}
