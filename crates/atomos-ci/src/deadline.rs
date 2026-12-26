@@ -22,8 +22,8 @@
 //! xtask deadlines`, the shell script's test steps and acceptance tests,
 //! whose `deadlines_of` asks the driver rather than keep a rule of its own.
 //! A test program's is [`of_program`]: the rule over its tree's runs, and
-//! where it has none there, half an hour, lengthened by the machine's runs
-//! of it and held to its step's deadline, by which the test runner
+//! where it has none there, half an hour, lengthened by its runs kept
+//! elsewhere and held to its step's deadline, by which the test runner
 //! ([`crate::programs`]) bounds each program it runs.
 //! A row whose seconds are no finite, non-negative number says nothing of
 //! how long anything takes and is passed over, as [`crate::history::rows`]
@@ -137,11 +137,12 @@ pub enum Basis {
     Hung,
     /// No run of it counts: the bound of the never measured.
     Unmeasured,
-    /// No run of it counts here, and its runs on the machine, in any tree,
+    /// No run of it counts here, and its runs kept elsewhere -- in another
+    /// tier, another tree, or another machine's history the tree keeps --
     /// lengthened the bound of the never measured to three times the most
     /// `runs` of them took that did not hang ([`of_program`]).
-    Machine {
-        /// How many such runs the machine kept: one at the least.
+    Elsewhere {
+        /// How many such runs were kept: one at the least.
         runs: usize,
     },
     /// No run of it counts here, and its step's deadline, the most a
@@ -165,11 +166,11 @@ impl fmt::Display for Basis {
             }
             Self::Hung => formatter.write_str("held down, as runs of it here hung"),
             Self::Unmeasured => formatter.write_str("never measured here"),
-            Self::Machine { runs: 1 } => formatter
-                .write_str("never measured here; three times what its one run on the machine took"),
-            Self::Machine { runs } => write!(
+            Self::Elsewhere { runs: 1 } => formatter
+                .write_str("never measured here; three times what its one run kept elsewhere took"),
+            Self::Elsewhere { runs } => write!(
                 formatter,
-                "never measured here; three times the most its {runs} runs on the machine took"
+                "never measured here; three times the most its {runs} runs kept elsewhere took"
             ),
             Self::Step => formatter
                 .write_str("never measured here; its step's deadline, the most it is given"),
@@ -299,25 +300,28 @@ fn times_three(seconds: f64) -> Duration {
 /// the same name another branch split, or hung, moves no verdict here.
 /// Where none of them counts, the bound of the never measured -- half an
 /// hour for a test step ([`STEP`]) -- or three times the most a run of it
-/// in `machine` that did not hang took, where that is more; never more
+/// in `elsewhere` that did not hang took, where that is more; never more
 /// than `step`, its step's deadline, and the floor at the least.
 ///
-/// `machine` is its runs on the machine counted, in any tree -- a failed
-/// run is none, as it is none of `own`, and one that hung lengthens
-/// nothing, having taken its deadline, not its time: they only ever
-/// lengthen the bound, so that no other tree's run can make a hang of a
-/// healthy one, and the most of all of them is read, not of the last five,
-/// since the more runs a bound that only lengthens reads, the fewer it
-/// ends wrongly. Before, such a program had its step's deadline whole: one
+/// `elsewhere` is its runs counted in any other tier, tree or machine --
+/// a failed run is none, as it is none of `own`, and one that hung
+/// lengthens nothing, having taken its deadline, not its time: they only
+/// ever lengthen the bound, so that no other tree's run can make a hang of
+/// a healthy one, and the most of all of them is read, not of the last
+/// five, since the more runs a bound that only lengthens reads, the fewer
+/// it ends wrongly. A program that needs more than half an hour and that
+/// nothing kept has measured is cut at its first run, kept as hung, and
+/// held to half an hour from then on: such a program is split (decision
+/// 0144, point 4). Before, such a program had its step's deadline whole: one
 /// never measured in its tree in the tier hung 68 minutes under its step's
 /// 14 918 s, while the machine held seven runs of it of 90 s at most
 /// (roadmap M0.465).
 #[must_use]
-pub fn of_program(own: &[Timed], machine: &[Timed], step: Duration, bounds: Bounds) -> Deadline {
+pub fn of_program(own: &[Timed], elsewhere: &[Timed], step: Duration, bounds: Bounds) -> Deadline {
     if !own.is_empty() {
         return drawn(own, bounds);
     }
-    let (runs, most) = machine
+    let (runs, most) = elsewhere
         .iter()
         .filter(|run| !run.hung && run.seconds.is_finite() && run.seconds >= 0.0)
         .fold((0, 0.0), |(runs, most), run| {
@@ -327,7 +331,7 @@ pub fn of_program(own: &[Timed], machine: &[Timed], step: Duration, bounds: Boun
     let mut deadline = if lengthened > bounds.unmeasured {
         Deadline {
             within: lengthened,
-            basis: Basis::Machine { runs },
+            basis: Basis::Elsewhere { runs },
         }
     } else {
         Deadline {
@@ -1219,12 +1223,12 @@ mod tests {
             "5 min 00 s (the least it is given)"
         );
         assert_eq!(
-            said(seconds(2_100), Basis::Machine { runs: 7 }),
-            "35 min 00 s (never measured here; three times the most its 7 runs on the machine took)"
+            said(seconds(2_100), Basis::Elsewhere { runs: 7 }),
+            "35 min 00 s (never measured here; three times the most its 7 runs kept elsewhere took)"
         );
         assert_eq!(
-            said(seconds(1_809), Basis::Machine { runs: 1 }),
-            "30 min 09 s (never measured here; three times what its one run on the machine took)"
+            said(seconds(1_809), Basis::Elsewhere { runs: 1 }),
+            "30 min 09 s (never measured here; three times what its one run kept elsewhere took)"
         );
         assert_eq!(
             said(seconds(900), Basis::Step),
@@ -1330,7 +1334,7 @@ mod tests {
             of_program(&[], &ended(&[600.4]), COVERAGE_STEP, STEP),
             Deadline {
                 within: seconds(1_801),
-                basis: Basis::Machine { runs: 1 },
+                basis: Basis::Elsewhere { runs: 1 },
             }
         );
         let mut machine = ended(&[700.0]);
@@ -1343,7 +1347,7 @@ mod tests {
             of_program(&[], &machine, COVERAGE_STEP, STEP),
             Deadline {
                 within: seconds(2_100),
-                basis: Basis::Machine { runs: 6 },
+                basis: Basis::Elsewhere { runs: 6 },
             }
         );
     }
