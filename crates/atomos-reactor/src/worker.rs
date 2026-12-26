@@ -164,6 +164,7 @@ pub(crate) fn run<S: Service>(
     let _ = started.send(Ok(wakeup));
     while !worker.stopping {
         let timeout = worker.timeout();
+        let unwaited = timeout == Some(Duration::ZERO);
         worker.events = 0;
         event_loop
             .dispatch(timeout, &mut worker)
@@ -172,7 +173,7 @@ pub(crate) fn run<S: Service>(
         worker.unpark();
         worker.serve_again();
         worker.mind_listener();
-        worker.counts.turn(worker.events);
+        worker.counts.turn(worker.events, unwaited);
     }
     worker.close_all();
     Ok(())
@@ -436,6 +437,10 @@ impl<S: Service> Worker<S> {
         // `EAGAIN`, cost a tenth of the requests a processor second
         // (measurement 0395).
         let mut drained = false;
+        // Whether its last read filled its room, with no read after it:
+        // what it left may wait in the session, where the socket says
+        // nothing of it.
+        let mut filled = false;
         loop {
             if connection.output.queued() >= output {
                 connection.stalled = true;
@@ -452,13 +457,19 @@ impl<S: Service> Worker<S> {
                     Came::Bytes { count, more } => {
                         budget = budget.saturating_sub(count);
                         drained = !more;
+                        filled = more;
                     }
-                    Came::Ended => connection.course = Course::Ended,
+                    Came::Ended => {
+                        connection.course = Course::Ended;
+                        filled = false;
+                    }
                     Came::Waits(want) => {
                         waits_to_write = want == Want::Write;
+                        filled = false;
                         break;
                     }
                     Came::NoBlock => {
+                        filled = false;
                         self.counts.refused_buffer();
                         self.park(place, connection);
                         break;
@@ -491,10 +502,11 @@ impl<S: Service> Worker<S> {
         }
         let answering = !connection.output.is_empty();
         let record = &mut self.record;
-        let sent = connection
+        let waits = connection
             .output
             .flush(&mut connection.transport, &mut self.pool, record)
             .ok()?;
+        let sent = waits.is_none();
         connection.input.release(&mut self.pool);
         let left = !connection.input.is_empty() && connection.course != Course::Closing;
         if sent && answering && left {
@@ -523,11 +535,21 @@ impl<S: Service> Worker<S> {
         // never reads -- at every turn.
         let reads = connection.course == Course::Open && !connection.stalled && !connection.parked;
         // Over TLS, what a read had no room for stays in the session,
-        // where the socket says nothing of it: read at the next turn.
-        if reads && connection.transport.pending() {
+        // where the socket says nothing of it: read at the next turn. Only
+        // that: a part of a record the session holds is read on once the
+        // socket says the rest came, and a connection served again for it
+        // would spin.
+        if reads && filled {
             self.queue_again(place, connection);
         }
-        watched(connection, reads, !sent || waits_to_write)
+        // An answer that waits is watched for what its transport waits for:
+        // a TLS write that must read first is woken by something to read,
+        // never by the room to write the socket has.
+        watched(
+            connection,
+            reads || waits == Some(Want::Read),
+            waits == Some(Want::Write) || waits_to_write,
+        )
     }
 
     /// `connection`, at `place`, closed by its handler and its answer
