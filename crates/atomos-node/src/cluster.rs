@@ -438,10 +438,11 @@ pub fn servers_authority(data: &Path) -> PathBuf {
 /// [`Error::NoToken`] where the authorities' unit has not laid the token
 /// down, [`Error::Untrusted`] where the servers' authority cannot be read,
 /// [`Error::NobodyAnswers`] as [`joining`] says, [`Error::Machine`] where
-/// the kernel does not say what the machine is or the image's slices do
-/// not say what they keep, and [`Error::File`] where a policy or the
-/// workloads' objects cannot be read, or a drop-in, a policy or the objects
-/// cannot be written.
+/// the kernel does not say what the machine is, the image's slices do not
+/// say what they keep or k3s's own group's controllers cannot be enabled
+/// for its children ([`crate::supervised::enabled`]), and [`Error::File`]
+/// where a policy or the workloads' objects cannot be read, or a drop-in, a
+/// policy or the objects cannot be written.
 pub fn join(
     told: &Told,
     places: &Places<'_>,
@@ -454,6 +455,7 @@ pub fn join(
         reserved,
         kernel,
         image,
+        cgroups,
         policy,
         workloads,
         workload_objects,
@@ -490,6 +492,7 @@ pub fn join(
         }
         written(path, &contents, 0o600)?;
     }
+    crate::supervised::enabled(cgroups)?;
     Ok(joining)
 }
 
@@ -509,6 +512,9 @@ pub struct Places<'a> {
     /// The image's root, whose slices' drop-ins say what they keep beside
     /// the base and the workload (`atomos_init::layers::kept`): `/`.
     pub image: &'a Path,
+    /// Where the kernel's control groups are
+    /// ([`crate::supervised::CGROUPS`]).
+    pub cgroups: &'a Path,
     /// The policy of the Pod Security labels the image ships ([`POLICY`]).
     pub policy: &'a Path,
     /// The workloads' objects the image ships ([`WORKLOADS`]).
@@ -529,6 +535,7 @@ impl Places<'static> {
             reserved: Path::new(RESERVED),
             kernel: Path::new(KERNEL),
             image: Path::new("/"),
+            cgroups: Path::new(crate::supervised::CGROUPS),
             policy: Path::new(POLICY),
             workloads: Path::new(WORKLOADS),
             workload_objects: Path::new(WORKLOAD_OBJECTS),
@@ -626,6 +633,17 @@ mod tests {
             .expect("a directory of the test's own")
     }
 
+    /// A root of control groups in `directory`, k3s's group in it having
+    /// the controllers its unit is delegated.
+    fn cgroups(directory: &tempfile::TempDir) -> tempfile::TempDir {
+        let root = tempfile::tempdir_in(directory.path()).expect("a directory");
+        let own = root.path().join(crate::supervised::GROUP);
+        std::fs::create_dir_all(&own).expect("made");
+        std::fs::write(own.join("cgroup.subtree_control"), "").expect("written");
+        std::fs::write(own.join("cgroup.controllers"), "cpu memory pids\n").expect("written");
+        root
+    }
+
     fn entry() -> (Cluster, Vec<u8>) {
         let cluster = Cluster::made("office", SystemTime::now()).expect("made");
         let entry = cluster.entry().expose_secret().clone();
@@ -701,6 +719,7 @@ mod tests {
         let (data, token) = (directory.path().join("k3s"), directory.path().join("token"));
         let written = directory.path().join("run/config.yaml.d/50-joined.yaml");
         let reserved = directory.path().join("run/config.yaml.d/40-reserved.yaml");
+        let cgroups = cgroups(&directory);
         let policy = directory.path().join("pod-security-labels.yaml");
         std::fs::write(&policy, "kind: ValidatingAdmissionPolicy\n").expect("written");
         let workloads = directory.path().join("workloads.yaml");
@@ -714,6 +733,7 @@ mod tests {
             reserved: &reserved,
             kernel: Path::new(KERNEL),
             image: directory.path(),
+            cgroups: cgroups.path(),
             policy: &policy,
             workloads: &workloads,
             workload_objects: &workload_objects,
@@ -1001,6 +1021,7 @@ mod tests {
         };
         let joined = directory.path().join("run/config.yaml.d/50-joined.yaml");
         let reserved = directory.path().join("run/config.yaml.d/40-reserved.yaml");
+        let cgroups = cgroups(&directory);
         let policy = directory.path().join("pod-security-labels.yaml");
         std::fs::write(&policy, "kind: ValidatingAdmissionPolicy\n").expect("written");
         let workloads = directory.path().join("workloads.yaml");
@@ -1014,6 +1035,7 @@ mod tests {
             reserved: &reserved,
             kernel: Path::new(KERNEL),
             image: directory.path(),
+            cgroups: cgroups.path(),
             policy: &policy,
             workloads: &workloads,
             workload_objects: &workload_objects,
@@ -1073,6 +1095,14 @@ mod tests {
                 },
                 unread.as_str(),
             ),
+            // No k3s group to enable its children's controllers in.
+            (
+                Places {
+                    cgroups: directory.path(),
+                    ..places
+                },
+                "the machine, for what the kubelet keeps of it: reading ",
+            ),
         ] {
             let refused = join(&told, &unjoinable, |_, _| true).expect_err("refused");
             assert!(
@@ -1081,6 +1111,13 @@ mod tests {
                 atomos_error::said(&refused)
             );
         }
+    }
+
+    /// What the control group `group` below `cgroups` enables for its
+    /// children.
+    fn enabled_below(cgroups: &Path, group: &str) -> String {
+        std::fs::read_to_string(cgroups.join(group).join("cgroup.subtree_control"))
+            .expect("written")
     }
 
     #[test]
@@ -1094,6 +1131,7 @@ mod tests {
         };
         let joined = directory.path().join("run/config.yaml.d/50-joined.yaml");
         let reserved = directory.path().join("run/config.yaml.d/40-reserved.yaml");
+        let cgroups = cgroups(&directory);
         let policy = directory.path().join("pod-security-labels.yaml");
         std::fs::write(&policy, "kind: ValidatingAdmissionPolicy\n").expect("written");
         let workloads = directory.path().join("workloads.yaml");
@@ -1107,6 +1145,7 @@ mod tests {
             reserved: &reserved,
             kernel: Path::new(KERNEL),
             image: directory.path(),
+            cgroups: cgroups.path(),
             policy: &policy,
             workloads: &workloads,
             workload_objects: &workload_objects,
@@ -1173,6 +1212,12 @@ mod tests {
             assert_eq!(std::fs::read_to_string(&manifest).expect("laid"), shipped);
             assert_eq!(mode_of(&manifest), 0o600);
         }
+        // And k3s's own group's controllers enabled for its children,
+        // k3s's subgroup among them, before k3s starts.
+        assert_eq!(
+            enabled_below(cgroups.path(), crate::supervised::GROUP),
+            "+cpu +memory +pids"
+        );
         // Nobody answers, and it does not found: nothing written.
         std::fs::remove_file(&joined).expect("removed");
         assert!(matches!(
