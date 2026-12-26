@@ -7,7 +7,8 @@ wishes of 2026-12-22 for the Camera, roadmap M22.91, and decision 0223) ·
 [decision 0265](0265-qr-codes-read-by-atomos-qr-adopted-from-rqrr.md) ·
 [decision 0241](0241-the-settings-speak-the-pulseaudio-protocol-and-read-accountsservice.md) ·
 [measurement 0185](../measurements/0185-the-camera-s-av1-encoder.md) ·
-**Amended by:** [0330](0330-the-camera-s-video-encoder-chosen-by-the-machine.md)
+**Amended by:** [0330](0330-the-camera-s-video-encoder-chosen-by-the-machine.md),
+[0399](0399-atomos-media-one-media-engine-on-ffmpeg-s-codecs.md) (points 2 and 9, the microphones' reader)
 
 > **Amended 2026-12-22** (Nick, voice, 23:43 and 23:46, D-20261222-2343,
 > D-20261222-2346): a video is recorded on the graphics processor where it
@@ -26,6 +27,25 @@ wishes of 2026-12-22 for the Camera, roadmap M22.91, and decision 0223) ·
 > owner's rule of 2026-12-23 02:51 (D-20261223-0251-3): no format setting,
 > and a camera's mode chosen in the preferences holds while the window is
 > open.
+
+> **Amended 2026-12-26** by
+> [decision 0399](0399-atomos-media-one-media-engine-on-ffmpeg-s-codecs.md)
+> (the owner, 2026-12-26 22:40 and 22:50, D-20261226-2240 and -2250:
+> atomos Media in GStreamer's place). With the Camera's port onto the
+> engine (the briefs uimediahost3, uimediahost4 and the Camera's port):
+> - point 2: SVT-AV1 encodes by libavcodec's `libsvtav1` in the confined
+>   worker, part of every image with atomos Media, not where GStreamer
+>   has `svtav1enc`; a camera's modes are those its PipeWire stream
+>   offers;
+> - point 9: the camera's stream starts and stops on the engine's own
+>   thread, off the main thread, a stop after a start under way and never
+>   before it, a refusal reaching the window as any failure;
+> - the microphones' reader: `atomos-microphones` reads the sound
+>   server's sources from `atomos-pipewire`'s registry (decision 0332),
+>   whose stream client captures them, so the list and the capture stay
+>   one client of one protocol (the brief uiportmicrophones). The
+>   reasons below for `pulsedeviceprovider` fall: no recording loads
+>   libpulse any more.
 
 ## Context
 

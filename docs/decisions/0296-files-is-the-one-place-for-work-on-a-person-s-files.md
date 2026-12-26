@@ -1,11 +1,12 @@
 # 0296 -- Files is the one place for work on a person's files: archives, metadata, converting and disk usage; Disks is an administration app of its own
 
-**Date:** 2026-12-24 · **Status:** accepted (the owner, voice, 2026-12-24
+**Date:** 2026-12-24 · **Status:** amended 2026-12-26 by 0399 (points 6
+and 11: converting in atomos Media's worker); accepted (the owner, voice, 2026-12-24
 ~01:45, D-20261224-0145-4; the converting design from the research block
 convertdesign, 2026-12-23, adapted by filesintake) · **Evidence:**
 [measurement 0211](../measurements/0211-sampled-size-estimates-and-two-pass-size-targets.md);
 the research blocks' reports `convertdesign-report.md` and
-`filesintake-report.md`
+`filesintake-report.md` · **Amended by:** [0399](0399-atomos-media-one-media-engine-on-ffmpeg-s-codecs.md) (points 6 and 11)
 
 **Amends:**
 - roadmap M22.23: "the read-only parts of Disks folded in" no longer
@@ -37,6 +38,26 @@ the research blocks' reports `convertdesign-report.md` and
 
 **Rows:** M22.213 to M22.225 (converting); M22.321 (disk usage);
 M22.323 to M22.327 (Disks).
+
+> **Amended 2026-12-26** by
+> [decision 0399](0399-atomos-media-one-media-engine-on-ffmpeg-s-codecs.md)
+> (the owner, 2026-12-26 22:40 and 22:50, D-20261226-2240 and -2250:
+> atomos Media in GStreamer's place). **Point 6** reads: video and sound
+> convert in atomos Media's confined worker, `atomos-media-host`, under
+> its convert purpose -- roadmap M22.214's one worker, the player's
+> decoder and the converter's worker one program -- by libavformat and
+> libavcodec of atomos's own build: no autoplugging, streams that already
+> fit copied packet by packet; scaling and turning by libswscale and
+> libavfilter with exactly the named filters, which only the converter
+> uses (and libswscale the video thumbnails); FFmpeg and dav1d are never patched; a missing piece is a stage of
+> atomos Media's converter. Converting an HDR video to an ordinary one is
+> such a stage, by a filter FFmpeg's newest release has ready
+> (D-20261225-0425-2 and D-20261225-0427-4 as 0399 reads them onto
+> FFmpeg; the brief 05-tonemap). The briefs 04-transcoder and 08-smartcut
+> build it so. **Point 11** reads: without the consent the image carries
+> FFmpeg's royalty-free build, so video and sound in VP8, VP9, AV1,
+> Theora, Opus, Vorbis, FLAC and MP3 convert; H.264, HEVC and AAC are
+> refused by name; nothing is built for that case alone.
 
 ## Context
 

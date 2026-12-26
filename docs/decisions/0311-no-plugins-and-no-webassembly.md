@@ -1,6 +1,7 @@
 # 0311 -- No plugins and no WebAssembly: who wants more changes atomos's own source
 
-**Date:** 2026-12-23 · **Status:** accepted 2026-12-23 by the owner (voice,
+**Date:** 2026-12-23 · **Status:** amended 2026-12-26 by 0399 (§3's count;
+GStreamer's elements); accepted 2026-12-23 by the owner (voice,
 06:44, 06:46 and 06:53) · **Supersedes:**
 [0049](0049-modules-as-webassembly-components.md) · **Amends:**
 [0275](0275-resources-every-change-a-typed-declaration.md) (its
@@ -9,7 +10,22 @@ third-party module, people's plugins; the foreign installation program),
 tests), [0051](0051-every-step-has-a-time-limit.md) (a plugin's manifest)
 · **Paragraphs:** §3, §5, §5a · roadmap M13.1-M13.5 (closed), M3.199 ·
 [Q-649](../QUESTIONS.md#settled) ·
-research `primitivesplan` and `pluginboundary` (2026-12-22)
+research `primitivesplan` and `pluginboundary` (2026-12-22) · **Amended
+by:** [0399](0399-atomos-media-one-media-engine-on-ffmpeg-s-codecs.md) (§3's count; GStreamer's elements)
+
+> **Amended 2026-12-26** by
+> [decision 0399](0399-atomos-media-one-media-engine-on-ffmpeg-s-codecs.md)
+> (the owner, 2026-12-26 22:40 and 22:50, D-20261226-2240 and -2250; the
+> binding granted by his rule for C libraries, D-20261222-2036, in the
+> coordinator's ruling of 23:11). Point 5's "§3's five `unsafe` modules
+> and no sixth" counted §3 without `atomos-openssl`, granted the day
+> before ([decision 0261](0261-atomos-openssl-the-one-openssl-boundary.md),
+> the sixth), and §3 now names `atomos-media-codec` too, FFmpeg's one
+> binding, and counts seven. FFmpeg loads no module: FFmpeg's
+> components are chosen when atomos builds it and linked, never found or
+> opened at run time, so point 1 holds unchanged. The plugins point 5
+> names as foreign programs' own lose GStreamer's elements as GStreamer
+> leaves atomos (the brief gstreamerexit).
 
 ## Context
 

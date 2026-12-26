@@ -212,13 +212,13 @@ demands.
 
 Every crate except `atomos-syscall` (with `atomos-syscall-process` beneath
 it and `atomos-pam` beside it), `atomos-graphics`, `atomos-textdomain`, `atomos-multiprecision`,
-`atomos-giac` and `atomos-openssl` carries `#![forbid(unsafe_code)]` at the
-crate root (C-UNSAFE-1).
+`atomos-giac`, `atomos-openssl` and `atomos-media-codec` carries
+`#![forbid(unsafe_code)]` at the crate root (C-UNSAFE-1).
 
-They are the **six** exceptions, each because it holds a clearly delimited
+They are the **seven** exceptions, each because it holds a clearly delimited
 module that cannot do its job without `unsafe`, each under an identifier of
 its own that stays when another is granted or withdrawn (SC, GR, TD, MP,
-GI, OS -- the prefixes of their preconditions, SC's Linux-PAM binding's
+GI, OS, MC -- the prefixes of their preconditions, SC's Linux-PAM binding's
 PAM):
 
 - `atomos-syscall`, its `raw` module (`src/raw/`): every system call atomos
@@ -345,7 +345,35 @@ PAM):
   D-20261224-1337: the link attestation, roadmap M4.189). The
   exception did not grow in kind: the same module, the same library.
 
-A further exception is argued on its own, never a widening of these six.
+- `atomos-media-codec`, its `raw` module (`src/raw/`), in exactly five
+  submodules: the one place atomos talks to FFmpeg -- libavcodec,
+  libavformat, libavutil and libswresample of atomos's own build, dav1d
+  behind libavcodec, and for the converter and the video thumbnails
+  libswscale and libavfilter with their named filters. In an image only
+  atomos Media's confined worker links it, `atomos-media-host` and the
+  same program linked to the `_pool` build; on the build VMs test code
+  may too, the test kit's corpus generator and the metadata engine's
+  decoding oracle (the owner, 2026-12-26 22:40 and 22:50, D-20261226-2240
+  and -2250, with his rule for C libraries, D-20261222-2036, in the
+  coordinator's ruling of 23:11, D-20261226-2311; [decision
+  0399](docs/decisions/0399-atomos-media-one-media-engine-on-ffmpeg-s-codecs.md)).
+  `raw/ffi` holds the declarations, with their layout tests, that
+  `cargo xtask binding` generates from the headers of atomos's build for
+  the symbols its `bindings.list` names and the `deps` stage writes
+  again; `raw/ffi` refuses a libavcodec major other than the pinned one;
+  `raw/io` the read, write and seek callbacks over a descriptor the
+  caller owns; `raw/frame` a frame's planes as bounded slices borrowed
+  from the frame; `raw/pool` `get_buffer2` into the caller's shared
+  memory; `raw/hardware` a VA-API device from a render node's descriptor
+  and a frame's DRM PRIME descriptor read into a description it owns.
+  Each `SAFETY:` comment names the preconditions (MC-1 to MC-n) it relies
+  on. A submodule beyond the five goes to the coordinator before it is
+  built.
+  The crate is the brief 02-mediacodec's; until it lands, the `unsafe`
+  stage below holds the six exceptions that exist, and the block that
+  makes the crate adds its module to the stage.
+
+A further exception is argued on its own, never a widening of these seven.
 
 Each carries `#![deny(unsafe_code)]` instead, and exactly one
 `#[allow(unsafe_code)]`, on its module (`raw/mod.rs` for a module of
@@ -356,7 +384,7 @@ module at the same time. The strength that `forbid` would have given is supplied
 by the check instead, which is why that check is not optional. See
 [Q-004](docs/QUESTIONS.md).
 
-In those six modules:
+In those exceptions' modules:
 
 - They are the only places in the entire workspace with `unsafe`. Not "the
   main places" — the only ones.
@@ -385,7 +413,7 @@ In those six modules:
 **Every public item of a binding crate names the foreign interface it
 reaches, and its documentation opens with that interface's normative
 reference** (learned from rustix, which `atomos-syscall` adopts). A
-binding crate is a crate of the five exceptions above,
+binding crate is a crate of the seven exceptions above,
 `atomos-syscall-process` among them, or a binding a build generates.
 
 - **The name.** An item that reaches one foreign function carries that
@@ -11275,8 +11303,8 @@ built yet, the twelfth is built and leaves with atomos Setup (M8.24),
 and the fifth narrowed to dpkg when apt left:
 
 1. **The `raw` modules of `atomos-syscall`, `atomos-graphics`,
-   `atomos-textdomain`, `atomos-multiprecision`, `atomos-giac` and
-   `atomos-openssl` may use `unsafe`** (§3; SC the owner's
+   `atomos-textdomain`, `atomos-multiprecision`, `atomos-giac`,
+   `atomos-openssl` and `atomos-media-codec` may use `unsafe`** (§3; SC the owner's
    decision A-2 of 2026-12-18, decision 0125, in place of atomos-init's own
    syscall module, part of it moved beneath it into `atomos-syscall-process`
    by decision 0200 with nothing added but the calls named there, and its
@@ -11287,7 +11315,9 @@ and the fifth narrowed to dpkg when apt left:
    `nl_langinfo` on 2026-12-22 (D-20261222-2056-13, item 14.2 (a)) and to
    `newlocale(3)`, `nl_langinfo_l(3)`, `freelocale(3)` and the item
    `_NL_TIME_WEEK_1STDAY` on 2026-12-24 (D-20261224-0545-3; §3, decision
-   0331); OS the owner's of 2026-12-22, decision 0261).
+   0331); OS the owner's of 2026-12-22, decision 0261; MC the owner's of
+   2026-12-26 under his rule for C libraries, in the coordinator's ruling,
+   decision 0399).
 2. **Withdrawn 2026-12-20** with the live installer image (reconciliation
    R-39). The live installer system logged in automatically without a
    password and ran the TUI as the payload of PID 1, because the live system

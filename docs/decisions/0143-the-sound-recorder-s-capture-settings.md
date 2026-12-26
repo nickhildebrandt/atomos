@@ -1,11 +1,37 @@
 # 0143 -- The Sound Recorder's capture settings: microphone, quality, channels and folder
 
-**Date:** 2026-12-20 · **Status:** accepted (the owner's answers Q10 and
+**Date:** 2026-12-20 · **Status:** amended 2026-12-26 by 0399 (the
+microphones' list, the encoders, the MP3 file's header); accepted (the owner's answers Q10 and
 Q11, 2026-12-20; the rest decided in the block and reported) · **Amends:**
 [decision 0111](0111-the-sound-recorder-records-through-gstreamer.md) ·
 [measurement
 0132](../measurements/0132-the-sound-recorder-s-quality-steps.md) · roadmap
-M12.21 · design: `research/desktop-unification.md` §5.3
+M12.21 · design: `research/desktop-unification.md` §5.3 · **Amended
+by:** [0399](0399-atomos-media-one-media-engine-on-ffmpeg-s-codecs.md) (the microphones' list, the encoders, the MP3 file's header)
+
+> **Amended 2026-12-26** by
+> [decision 0399](0399-atomos-media-one-media-engine-on-ffmpeg-s-codecs.md)
+> (the owner, 2026-12-26 22:40 and 22:50, D-20261226-2240 and -2250:
+> atomos Media in GStreamer's place). The owner's answers stand: the
+> microphone chosen, the system's default first; the channels; three
+> quality steps; the folder. Their means change with the app's port onto
+> the engine (the briefs uimediahost2 and the Sound Recorder's port):
+> - **Point 1.** The microphones are the sound server's sources as
+>   `atomos-pipewire`'s registry lists them (decision 0332), and the
+>   capture is that client's stream of the source chosen, so the list
+>   and the capture still cannot disagree; `pulsedeviceprovider` and
+>   `pulsesrc` go.
+> - **Point 3.** The steps are written into libavcodec's encoders in the
+>   worker, by libavcodec's settings for each: libopus at a bit rate of
+>   32, 96 and 160 kbit/s with its `vbr` option `constrained` (its default
+>   is unconstrained); libvorbis at Vorbis's quality 0.2, 0.5 and 0.8
+>   (2, 5 and 8 on libavcodec's scale of 0 to 10); LAME at V7, V4 and V0; FLAC at compression level 8. Measurement
+>   0132's values are the targets; the port measures them again on the
+>   new encoders.
+> - **Point 4.** MP3's Xing and LAME header, which a variable bit rate
+>   needs for its duration and seeking, is written by libavformat's MP3
+>   muxer, with no ID3 tag (its `id3v2_version` 0), as before; no
+>   `xingmux`, and no plugin set decides whether MP3 is made.
 
 ## Context
 
