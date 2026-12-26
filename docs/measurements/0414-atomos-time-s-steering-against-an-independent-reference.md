@@ -113,12 +113,12 @@ operators over NTS from `atomos-time serve` behind the world's relay,
 which serves the machine's own time at every request (decision 0132),
 0120's load, a look every 15 s of the machine's own, 280 looks -- by the
 same test,
-`clocked::the_time_service_of_a_router_on_the_virtual_clock_is_measured_beside_chrony_s_figures`
-in `crates/atomos-cli/tests/qemu/clocked.rs`:
+`clocked::measured::the_time_service_of_a_router_on_the_virtual_clock_is_measured_beside_chrony_s_figures`
+in `crates/atomos-cli/tests/qemu/clocked_measured.rs`:
 
 ```
 vm-qemu.sh <worktree> -- -p atomos-cli --features qemu --test qemu -- \
-  clocked::the_time_service_of_a_router_on_the_virtual_clock_is_measured_beside_chrony_s_figures \
+  clocked::measured::the_time_service_of_a_router_on_the_virtual_clock_is_measured_beside_chrony_s_figures \
   --exact --ignored --nocapture
 ```
 
@@ -607,7 +607,7 @@ millisecond and half the jitter:
 
 | Filter | median | most | worlds |
 | --- | --- | --- | --- |
-| the hour's floor alone (items 15, 14) | 36 times | 66 times | 60 |
+| the hour's floor alone (items 15, 16) | 36 times | 66 times | 60 |
 | item 17 | 0.10 | 0.29 | 60 |
 | item 17, the property | | 0.36 | 1,101 |
 
