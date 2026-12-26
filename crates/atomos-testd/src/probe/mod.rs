@@ -1191,7 +1191,7 @@ fn asked_round(prober: &Prober, claims: &[Claim], clock: &impl settling::Clock, 
 /// The prober's answer to `claim`, asking it having taken `took`, said on
 /// its line with the network it was asked from.
 fn said_probed(prober: &Prober, claim: &Claim, answer: &Answer, took: Duration) {
-    crate::said::line(&answer.line(
+    crate::said::answered(&answer.lines(
         atomos_test_world::answer::Speaker::Prober,
         claim,
         (prober.asked_from(claim), took),
@@ -1287,7 +1287,7 @@ pub(crate) fn run_handed(handed: &Handed, line: Option<&std::fs::File>) -> bool 
             crate::asked::Command::Beyond(id) => (id, tls::When::Beyond),
             _ => return,
         };
-        crate::said::line(&said_again(&prober, &claims, &id, when));
+        crate::said::answered(&said_again(&prober, &claims, &id, when));
     });
     // And then it stays the world, whatever it was handed: the machine on
     // the other end of its wires still asks it for names, an address and the
@@ -1306,7 +1306,7 @@ pub(crate) fn run_handed(handed: &Handed, line: Option<&std::fs::File>) -> bool 
 /// last asked -- or, [`tls::When::Beyond`], a certificate's horizon judged
 /// one second past the last instant it lasts, as the breaking run asks it
 /// (`beyond <id>`), where only a `tls` claim with a horizon is asked.
-fn said_again(prober: &Prober, claims: &[Claim], id: &str, when: tls::When) -> String {
+fn said_again(prober: &Prober, claims: &[Claim], id: &str, when: tls::When) -> Vec<String> {
     let answered = crate::claim::by_id(claims, id).and_then(|claim| {
         let answer = match when {
             tls::When::Now => prober.answered_again(claim, true),
@@ -1318,12 +1318,14 @@ fn said_again(prober: &Prober, claims: &[Claim], id: &str, when: tls::When) -> S
         Some((claim, answer?))
     });
     match answered {
-        Some((claim, (answer, took))) => answer.line(
+        Some((claim, (answer, took))) => answer.lines(
             atomos_test_world::answer::Speaker::Prober,
             claim,
             (prober.asked_from(claim), took),
         ),
-        None => format!("TESTD probed failed {id} [-]\tnot asked: no claim of the prober's"),
+        None => vec![format!(
+            "TESTD probed failed {id} [-]\tnot asked: no claim of the prober's"
+        )],
     }
 }
 
@@ -1986,8 +1988,11 @@ mod tests {
         // How long asking took is measured, and so left out of the line
         // compared: the oracle is the line format of docs/boot/testd.md.
         let said = |id: &str, when| {
-            let line = super::said_again(&prober, &claims, id, when);
-            let mut answer = atomos_test_world::answer::Answer::read(&line).expect("an answer");
+            let lines = super::said_again(&prober, &claims, id, when);
+            let [line] = lines.as_slice() else {
+                panic!("one answer line: {lines:?}")
+            };
+            let mut answer = atomos_test_world::answer::Answer::read(line).expect("an answer");
             answer.took = None;
             answer.written()
         };

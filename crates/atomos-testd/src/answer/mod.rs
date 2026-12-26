@@ -28,7 +28,7 @@ pub(crate) use running::{
 mod kernel_setting;
 mod ownership;
 mod running;
-mod suite;
+pub(crate) mod suite;
 mod systemd_setting;
 
 /// What came of asking.
@@ -140,15 +140,17 @@ impl Answer {
         }
     }
 
-    /// The line that says it of `claim`, `speaker`'s, asked `from` a
+    /// The lines that say it of `claim`, `speaker`'s, asked `from` a
     /// network where the prober asked it, asking it having taken `took`: the
-    /// daemon's answer line, every value it has in it.
-    pub(crate) fn line(
+    /// daemon's answer line, every value it has in it, and for a suite each
+    /// case's after it -- each escaped, none holding a line break, said
+    /// together as one record ([`crate::said::answered`]).
+    pub(crate) fn lines(
         &self,
         speaker: atomos_test_world::answer::Speaker,
         claim: &Claim,
         (from, took): (Option<&str>, std::time::Duration),
-    ) -> String {
+    ) -> Vec<String> {
         use atomos_test_world::answer;
         let verdict = match self.word() {
             "ok" => answer::Verdict::Ok,
@@ -158,31 +160,30 @@ impl Answer {
             _ => answer::Verdict::Unbuilt,
         };
         let (expected, found) = self.values().unzip();
-        let mut line = answer::Answer {
-            reason: self.detail().to_owned(),
-            from: from.map(str::to_owned),
-            took: Some(u64::try_from(took.as_millis()).unwrap_or(u64::MAX)),
-            expected: expected.map(str::to_owned),
-            found: found.map(str::to_owned),
-            ..answer::Answer::new(speaker, verdict, &claim.id, &claim.origin)
-        }
-        .written();
+        let mut lines = vec![
+            answer::Answer {
+                reason: self.detail().to_owned(),
+                from: from.map(str::to_owned),
+                took: Some(u64::try_from(took.as_millis()).unwrap_or(u64::MAX)),
+                expected: expected.map(str::to_owned),
+                found: found.map(str::to_owned),
+                ..answer::Answer::new(speaker, verdict, &claim.id, &claim.origin)
+            }
+            .written(),
+        ];
         // A suite's cases, each on a line of its own after the claim's, of
         // the claim's origin (`docs/boot/testd.md`, "A suite's cases").
         if let Self::Reported(suite) = self {
-            for case in &suite.cases {
-                line.push('\n');
-                line.push_str(
-                    &answer::Answer {
-                        reason: case.message.clone(),
-                        took: case.took,
-                        ..answer::Answer::new(speaker, case.verdict, &case.id, &claim.origin)
-                    }
-                    .written(),
-                );
-            }
+            lines.extend(suite.cases.iter().map(|case| {
+                answer::Answer {
+                    reason: case.message.clone(),
+                    took: case.took,
+                    ..answer::Answer::new(speaker, case.verdict, &case.id, &claim.origin)
+                }
+                .written()
+            }));
         }
-        line
+        lines
     }
 }
 

@@ -634,7 +634,7 @@ fn asked_once(claims: &[claim::Claim], id: &str) {
 /// `took`. The origin travels with the answer: a claim that failed is a line
 /// somebody wrote, and the first question is always which one (§6).
 fn tell(claim: &claim::Claim, answer: &answer::Answer, took: std::time::Duration) {
-    said::line(&answer.line(
+    said::answered(&answer.lines(
         atomos_test_world::answer::Speaker::Machine,
         claim,
         (None, took),

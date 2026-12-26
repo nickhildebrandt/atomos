@@ -449,8 +449,8 @@ fn each_answer_is_said_on_the_line_the_specification_reads_with_its_values() {
         "gw01".to_owned(),
         "gw02".to_owned(),
     );
-    let read =
-        Line::read(&compared.line(Speaker::Machine, &claim, (None, took))).expect("an answer line");
+    let read = Line::read(&compared.lines(Speaker::Machine, &claim, (None, took))[0])
+        .expect("an answer line");
     assert_eq!(
         read,
         Line {
@@ -461,7 +461,7 @@ fn each_answer_is_said_on_the_line_the_specification_reads_with_its_values() {
             ..Line::new(Speaker::Machine, Verdict::Failed, "area:facet", "field:1")
         }
     );
-    let bare = Line::read(&Answer::Ok.line(Speaker::Prober, &claim, (Some("lan"), took)))
+    let bare = Line::read(&Answer::Ok.lines(Speaker::Prober, &claim, (Some("lan"), took))[0])
         .expect("an answer line");
     assert_eq!(
         (
@@ -486,7 +486,7 @@ fn each_answer_is_said_on_the_line_the_specification_reads_with_its_values() {
             Verdict::Ok,
         ),
     ] {
-        let line = Line::read(&answer.line(Speaker::Machine, &claim, (None, took)))
+        let line = Line::read(&answer.lines(Speaker::Machine, &claim, (None, took))[0])
             .expect("an answer line");
         assert_eq!(line.verdict, verdict, "{answer:?}");
         assert_eq!(line.reason, answer.detail());
