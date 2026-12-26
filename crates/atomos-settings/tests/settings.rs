@@ -58,6 +58,30 @@ fn bare(rest: &str) -> String {
 
 // --- the round trip ----------------------------------------------------
 
+/// Requirement: M8.46 -- the sockets the settings bind a network to are
+/// named once each, in order, a bond's by each of its own. Technique:
+/// equivalence partitioning -- a bond's network, a socket's own, a socket
+/// two networks share. Oracle: the settings' own wiring.
+#[test]
+fn the_sockets_named_are_each_bond_s_own_and_each_socket_once() {
+    assert_eq!(
+        gateway().sockets_named(),
+        [
+            "a4:bb:6d:00:1f:01",
+            "a4:bb:6d:00:1f:03",
+            "a4:bb:6d:00:1f:02"
+        ]
+    );
+    assert_eq!(
+        Settings {
+            networks: Vec::new(),
+            ..gateway()
+        }
+        .sockets_named(),
+        Vec::<String>::new()
+    );
+}
+
 #[test]
 fn what_was_written_is_what_comes_back() {
     let written = gateway().written();

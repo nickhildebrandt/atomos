@@ -308,6 +308,28 @@ fn pppoe(declared: &[Declared]) -> impl Fn(&str) -> bool + '_ {
 }
 
 impl Settings {
+    /// The sockets it binds a network to, by hardware address or PCI slot,
+    /// a bond's by each of its own, each once and in order: what the
+    /// installer holds to the machine's drivers and says not detected where
+    /// the machine installing it has none of them (M8.46).
+    #[must_use]
+    pub fn sockets_named(&self) -> Vec<String> {
+        let mut named: Vec<String> = Vec::new();
+        for wiring in &self.networks {
+            let sockets = self
+                .bonds
+                .iter()
+                .find(|bond| bond.name == wiring.socket)
+                .map_or_else(|| vec![wiring.socket.clone()], |bond| bond.sockets.clone());
+            for socket in sockets {
+                if !named.contains(&socket) {
+                    named.push(socket);
+                }
+            }
+        }
+        named
+    }
+
     /// Read a settings file, and refuse one that contradicts itself.
     ///
     /// Reading and checking are one step on purpose: a file that parses and
