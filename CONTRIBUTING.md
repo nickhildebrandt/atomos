@@ -3961,8 +3961,9 @@ and the Settings), `set` (an app's set of applications, `utilities`),
 `carried`, `tested_on_machines`, `profile`, or `host`
 for a program of the build host (the command line, `command-line`; a tool
 the release builds with its programs and runs to make itself, the
-manual's builder, `release-tool`; the workspace's own tasks, `tool`), and
-beside each the `licence` it is conveyed
+manual's builder, `release-tool`; the workspace's own tasks, `tool`, which
+declares `tested_on_machines = true` beside it where a machine's test runs
+the tool), and beside each the `licence` it is conveyed
 under where that is not its crate's own (§11), and `serves` and `waits`,
 which the rule of §5 shipping reads and the table carries not -- and never
 typed by hand: a binary crate that declares neither is refused by the
@@ -3987,7 +3988,11 @@ each needs, and a program no root reaches yet declares
 `tested_on_machines = true` too, and the effect stage builds it as it would
 ship, after the release's programs and apart from them -- no package carries
 it, and a test takes every program of atomos's through the table, which
-names one built for no test (`atomos_testkit::measured::program`). **A program is carried with every program whose
+names one built for no test (`atomos_testkit::measured::program`). A tool a
+machine's test puts on its machine (the hardware test harness) is in the
+table the same way, apart from the programs and with no role
+(`atomos_programs::TESTED_TOOLS`), and built and taken as they are, never
+by a build of its own in a step of the CI. **A program is carried with every program whose
 interface it asks** (C-SHIPPING-1; §5 shipping, roadmap M22.411): what a program asks
 is read from its code -- every name in atomos's namespace the production
 code of its crate and of every crate it links spells -- and what a

@@ -502,8 +502,9 @@ pub fn released(text: &str) -> Result<Vec<Listed>, Unread> {
         .collect())
 }
 
-/// The packages of the programs no image carries yet that a machine's test
-/// runs -- the table `text`'s rows of the set `tested` -- each once with
+/// The packages of the programs no image carries yet and of the tools of
+/// the build host's that a machine's test runs -- the table `text`'s rows
+/// of the set `tested`, a tool's with no directory (`-`) -- each once with
 /// its profile, in the table's order: built as they would ship, with the
 /// release's flags, in cargo runs of their own after the release's, so that
 /// the programs a release ships keep the features cargo unified for them.
