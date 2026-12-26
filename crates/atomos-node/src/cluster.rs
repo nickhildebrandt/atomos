@@ -18,12 +18,14 @@
 //!   cluster's own servers' authority, so that nothing else is taken for
 //!   one -- and where none does, the founder, and no other member, founds
 //!   the cluster. What k3s is told is a file of its configuration's
-//!   drop-ins ([`JOINED`]); and the policy the image ships that holds every
-//!   namespace's Pod Security labels to the restricted standard
-//!   ([`POLICY`]) is laid among the manifests k3s applies at its start,
-//!   on k3s's dataset, which the image cannot reach -- and beside it the
-//!   objects of the workloads the cluster runs ([`WORKLOADS`]), derived from
-//!   their lines as the image was built (roadmap M5.87). Run in k3s's own
+//!   drop-ins ([`JOINED`]); and the policies the image ships -- the one
+//!   that holds every namespace's Pod Security labels to the restricted
+//!   standard ([`POLICY`]), and the one that keeps every object written by
+//!   hand out of a workload's namespace ([`WORKLOAD_OBJECTS`]) -- are laid
+//!   among the manifests k3s applies at its start, on k3s's dataset,
+//!   which the image cannot reach -- and beside them the objects of the
+//!   workloads the cluster runs ([`WORKLOADS`]), derived from their lines as
+//!   the image was built (roadmap M5.87). Run in k3s's own
 //!   unit, which reaches the network and holds no credential.
 //!
 //! What is left: a founder whose data was lost while every other member is
@@ -94,6 +96,14 @@ pub const WORKLOADS: &str = "/etc/rancher/k3s/workloads.yaml";
 /// file every member lays alike, so that an object taken out of it is
 /// withdrawn as the file is applied again.
 pub const WORKLOADS_MANIFEST: &str = "server/manifests/atomos-workloads.yaml";
+
+/// The policy the image ships that keeps every object written by hand out
+/// of a workload's namespace (roadmap M5.88, Q-396).
+pub const WORKLOAD_OBJECTS: &str = "/etc/rancher/k3s/workload-objects.yaml";
+
+/// Below [`DATA`], where that policy is laid for k3s to apply at its
+/// start: among the manifests its deploy controller applies.
+pub const WORKLOAD_OBJECTS_MANIFEST: &str = "server/manifests/atomos-workload-objects.yaml";
 
 /// The credential the keyring gives the authorities' unit: the cluster's
 /// entry of the project's vault.
@@ -417,8 +427,9 @@ pub fn servers_authority(data: &Path) -> PathBuf {
 /// under `data`: how it joins, said to `out` and written as the drop-in
 /// `joined`, with `answers` asking the other members; what the kubelet
 /// keeps, written as the drop-in `reserved`; the policy at `policy` laid
-/// at [`POLICY_MANIFEST`] under `data`; and the workloads' objects at
-/// `workloads` laid at [`WORKLOADS_MANIFEST`] under `data`.
+/// at [`POLICY_MANIFEST`] under `data`; the policy at `workload_objects`
+/// laid at [`WORKLOAD_OBJECTS_MANIFEST`] under `data`; and the workloads'
+/// objects at `workloads` laid at [`WORKLOADS_MANIFEST`] under `data`.
 ///
 /// # Errors
 ///
@@ -427,8 +438,8 @@ pub fn servers_authority(data: &Path) -> PathBuf {
 /// [`Error::NobodyAnswers`] as [`joining`] says, [`Error::Machine`] where
 /// the kernel does not say what the machine is or the kubelet's
 /// controllers cannot be enabled for it ([`crate::kubelet::delegated`]),
-/// and [`Error::File`] where the policy or the workloads' objects cannot be
-/// read, or a drop-in, the policy or the objects cannot be written.
+/// and [`Error::File`] where a policy or the workloads' objects cannot be
+/// read, or a drop-in, a policy or the objects cannot be written.
 pub fn join(
     told: &Told,
     places: &Places<'_>,
@@ -443,6 +454,7 @@ pub fn join(
         cgroups,
         policy,
         workloads,
+        workload_objects,
     } = *places;
     if !token.is_file() {
         return Err(Error::NoToken {
@@ -460,13 +472,16 @@ pub fn join(
     let kept = crate::kubelet::reserved(crate::kubelet::Machine::read(kernel)?);
     let shipped = std::fs::read(policy).map_err(failed("reading", policy))?;
     let objects = std::fs::read(workloads).map_err(failed("reading", workloads))?;
+    let confining = std::fs::read(workload_objects).map_err(failed("reading", workload_objects))?;
     let manifest = data.join(POLICY_MANIFEST);
     let derived = data.join(WORKLOADS_MANIFEST);
+    let confined = data.join(WORKLOAD_OBJECTS_MANIFEST);
     for (path, contents) in [
         (joined, joining.drop_in().into_bytes()),
         (reserved, kept.drop_in().into_bytes()),
         (manifest.as_path(), shipped),
         (derived.as_path(), objects),
+        (confined.as_path(), confining),
     ] {
         if let Some(parent) = path.parent() {
             made(parent)?;
@@ -493,10 +508,13 @@ pub struct Places<'a> {
     /// Where the kernel's control groups are
     /// ([`crate::kubelet::CGROUPS`]).
     pub cgroups: &'a Path,
-    /// The policy the image ships ([`POLICY`]).
+    /// The policy of the Pod Security labels the image ships ([`POLICY`]).
     pub policy: &'a Path,
     /// The workloads' objects the image ships ([`WORKLOADS`]).
     pub workloads: &'a Path,
+    /// The policy of a workload's objects the image ships
+    /// ([`WORKLOAD_OBJECTS`]).
+    pub workload_objects: &'a Path,
 }
 
 impl Places<'static> {
@@ -512,6 +530,7 @@ impl Places<'static> {
             cgroups: Path::new(crate::kubelet::CGROUPS),
             policy: Path::new(POLICY),
             workloads: Path::new(WORKLOADS),
+            workload_objects: Path::new(WORKLOAD_OBJECTS),
         }
     }
 }
@@ -703,6 +722,8 @@ mod tests {
         std::fs::write(&policy, "kind: ValidatingAdmissionPolicy\n").expect("written");
         let workloads = directory.path().join("workloads.yaml");
         std::fs::write(&workloads, "kind: Deployment\n").expect("written");
+        let workload_objects = directory.path().join("workload-objects.yaml");
+        std::fs::write(&workload_objects, "name: atomos-workload-objects\n").expect("written");
         let places = Places {
             data: &data,
             token: &token,
@@ -712,6 +733,7 @@ mod tests {
             cgroups: cgroups.path(),
             policy: &policy,
             workloads: &workloads,
+            workload_objects: &workload_objects,
         };
         let founder = Told {
             founder: true,
@@ -1001,6 +1023,8 @@ mod tests {
         std::fs::write(&policy, "kind: ValidatingAdmissionPolicy\n").expect("written");
         let workloads = directory.path().join("workloads.yaml");
         std::fs::write(&workloads, "kind: Deployment\n").expect("written");
+        let workload_objects = directory.path().join("workload-objects.yaml");
+        std::fs::write(&workload_objects, "name: atomos-workload-objects\n").expect("written");
         let places = Places {
             data: &data,
             token: &token,
@@ -1010,6 +1034,7 @@ mod tests {
             cgroups: cgroups.path(),
             policy: &policy,
             workloads: &workloads,
+            workload_objects: &workload_objects,
         };
         // Each refused, and said, before k3s starts.
         let blocked = directory.path().join("run-file");
@@ -1043,7 +1068,7 @@ mod tests {
                 },
                 "writing ",
             ),
-            // No policy shipped, and no workloads' objects.
+            // Either policy not shipped.
             (
                 Places {
                     policy: &missing,
@@ -1053,36 +1078,35 @@ mod tests {
             ),
             (
                 Places {
+                    workload_objects: &missing,
+                    ..places
+                },
+                unread.as_str(),
+            ),
+            // No workloads' objects shipped.
+            (
+                Places {
                     workloads: &missing,
                     ..places
                 },
                 unread.as_str(),
             ),
+            // No workload's slice to enable the kubelet's controllers in.
+            (
+                Places {
+                    cgroups: directory.path(),
+                    ..places
+                },
+                "the machine, for what the kubelet keeps of it: reading ",
+            ),
         ] {
             let refused = join(&told, &unjoinable, |_, _| true).expect_err("refused");
             assert!(
                 atomos_error::said(&refused).starts_with(said),
-                "{}",
+                "{said}: {}",
                 atomos_error::said(&refused)
             );
         }
-        // No workload's slice to enable the kubelet's controllers in:
-        // refused, said, before k3s starts.
-        let refused = join(
-            &told,
-            &Places {
-                cgroups: directory.path(),
-                ..places
-            },
-            |_, _| true,
-        )
-        .expect_err("refused");
-        assert!(
-            atomos_error::said(&refused)
-                .starts_with("the machine, for what the kubelet keeps of it: reading "),
-            "{}",
-            atomos_error::said(&refused)
-        );
     }
 
     #[test]
@@ -1101,6 +1125,8 @@ mod tests {
         std::fs::write(&policy, "kind: ValidatingAdmissionPolicy\n").expect("written");
         let workloads = directory.path().join("workloads.yaml");
         std::fs::write(&workloads, "kind: Deployment\n").expect("written");
+        let workload_objects = directory.path().join("workload-objects.yaml");
+        std::fs::write(&workload_objects, "name: atomos-workload-objects\n").expect("written");
         let places = Places {
             data: &data,
             token: &token,
@@ -1110,6 +1136,7 @@ mod tests {
             cgroups: cgroups.path(),
             policy: &policy,
             workloads: &workloads,
+            workload_objects: &workload_objects,
         };
         // Before the authorities' unit laid the token down: k3s does not
         // start, and is started again until it has.
@@ -1158,20 +1185,20 @@ mod tests {
             crate::kubelet::reserved(machine).drop_in()
         );
         assert_eq!(mode_of(&reserved), 0o600);
-        // And the policy laid where k3s applies it, as the image ships it.
-        let manifest = data.join(super::POLICY_MANIFEST);
-        assert_eq!(
-            std::fs::read_to_string(&manifest).expect("laid"),
-            "kind: ValidatingAdmissionPolicy\n"
-        );
-        assert_eq!(mode_of(&manifest), 0o600);
-        // And the workloads' objects laid beside it, as the image ships them.
-        let derived = data.join(super::WORKLOADS_MANIFEST);
-        assert_eq!(
-            std::fs::read_to_string(&derived).expect("laid"),
-            "kind: Deployment\n"
-        );
-        assert_eq!(mode_of(&derived), 0o600);
+        // And the policies laid where k3s applies them, and the workloads'
+        // objects beside them, as the image ships them.
+        for (laid, shipped) in [
+            (super::POLICY_MANIFEST, "kind: ValidatingAdmissionPolicy\n"),
+            (
+                super::WORKLOAD_OBJECTS_MANIFEST,
+                "name: atomos-workload-objects\n",
+            ),
+            (super::WORKLOADS_MANIFEST, "kind: Deployment\n"),
+        ] {
+            let manifest = data.join(laid);
+            assert_eq!(std::fs::read_to_string(&manifest).expect("laid"), shipped);
+            assert_eq!(mode_of(&manifest), 0o600);
+        }
         // And the kubelet's controllers enabled down to the pods' slice.
         assert_eq!(
             std::fs::read_to_string(
