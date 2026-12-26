@@ -48,6 +48,7 @@ crates/atomos-syscall/src/drm/tests.rs	1	repetition: the test that holds each io
 crates/atomos-wayland/src/activation.rs	1	generated: the dispatch delegations of atomos-wayland's delegate_dispatch! for xdg-activation's interfaces
 crates/atomos-wayland/src/clients/account.rs	2	repetition: the one Dispatch and the one GlobalDispatch impl written for each interface and its handlers, each request, destruction and bind counted in the account of the call under way -- wayland-server's delegate_dispatch! and delegate_global_dispatch! with the account, which clippy refuses in their place
 crates/atomos-wayland/src/compositor/mod.rs	1	generated: the dispatch delegations of atomos-wayland's delegate_dispatch! for the compositor's interfaces, on the state type a compositor names
+crates/atomos-wayland/src/data_control.rs	1	generated: the dispatch delegations of wayland-server's delegate_dispatch! for data-control's interfaces
 crates/atomos-wayland/src/data_device.rs	1	generated: the dispatch delegations of atomos-wayland's delegate_dispatch! for the data device's interfaces
 crates/atomos-wayland/src/fractional_scale.rs	1	generated: the dispatch delegations of atomos-wayland's delegate_dispatch! for fractional-scale's interfaces
 crates/atomos-wayland/src/input_method.rs	1	generated: the dispatch delegations of atomos-wayland's delegate_dispatch! for input-method-v2's interfaces
