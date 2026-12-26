@@ -356,6 +356,10 @@ const DECLARED: [&[&str]; 3] = [
     &[atomos_init::esp::EFIVARS_MODULE],
 ];
 
+/// Where the kernel keeps the drivers of network cards, below its module
+/// directory: none of them is the initramfs's.
+const NETWORK_CARDS: &str = "kernel/drivers/net/";
+
 /// The processor microcode, as the kernel's early loader looks for it.
 ///
 /// **On every real machine** ([`atomos_config::proprietary`]): almost every
@@ -640,6 +644,22 @@ pub enum Error {
     )]
     Undriven {
         /// The module, as `atomos-init` names it.
+        module: String,
+        /// Which kernel.
+        version: String,
+    },
+
+    /// A network card's driver among what the initramfs carries.
+    #[error(
+        "the initramfs of kernel {version} would carry {module}, a network card's driver, as what \
+         a module of the boot storage or atomos-init needs. The initramfs has no network: the \
+         system is read from its slot on a disk (decision 0061), and a network up before the \
+         system's firewall is loaded has nothing in front of it, as the firewall and the network \
+         manager that waits for it run in the system alone. A module of the boot storage that \
+         needs a card's driver is none the initramfs carries"
+    )]
+    CardInTheInitramfs {
+        /// The module, by its path below the kernel's module directory.
         module: String,
         /// Which kernel.
         version: String,
@@ -1586,6 +1606,16 @@ fn initramfs_modules(
         );
     }
     let carried = tree.restricted(&tree.carried(root_modules));
+    if let Some(card) = carried
+        .dependencies()
+        .modules()
+        .find(|module| module.path.starts_with(NETWORK_CARDS))
+    {
+        return Err(Error::CardInTheInitramfs {
+            module: card.path.clone(),
+            version: version.to_owned(),
+        });
+    }
     let under = format!("/{MODULES}{version}/");
     let mut out = Vec::new();
     for module in carried.dependencies().modules() {
