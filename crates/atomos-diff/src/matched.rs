@@ -15,7 +15,7 @@
 /// The pairs `(i, j)` with `a[i] == b[j]` of a longest common subsequence
 /// of `a` and `b`, both places strictly increasing.
 #[must_use]
-pub(super) fn matched(a: &[u32], b: &[u32]) -> Vec<(usize, usize)> {
+pub fn matched<T: PartialEq>(a: &[T], b: &[T]) -> Vec<(usize, usize)> {
     let mut pairs = Vec::new();
     let mut forward = vec![0_isize; 2 * (a.len() + b.len()) + 2];
     let mut backward = forward.clone();
@@ -41,9 +41,9 @@ struct Vectors<'a> {
 /// The pairs of `a` and `b`, which start at `at` of the whole, added to
 /// `pairs` in order: the common head and tail taken off, and what is
 /// between split where a shortest edit script crosses its middle.
-fn conquered(
-    a: &[u32],
-    b: &[u32],
+fn conquered<T: PartialEq>(
+    a: &[T],
+    b: &[T],
     at: (usize, usize),
     pairs: &mut Vec<(usize, usize)>,
     vectors: &mut Vectors<'_>,
@@ -81,7 +81,11 @@ fn conquered(
 /// overlap within (lefts + rights + 1) / 2 rounds unless the script is every symbol
 /// deleted and every symbol inserted: then, and where either is empty,
 /// nothing is in common, and there is no place to split at.
-fn bisected(left: &[u32], right: &[u32], vectors: &mut Vectors<'_>) -> Option<(usize, usize)> {
+fn bisected<T: PartialEq>(
+    left: &[T],
+    right: &[T],
+    vectors: &mut Vectors<'_>,
+) -> Option<(usize, usize)> {
     if left.is_empty() || right.is_empty() {
         return None;
     }
@@ -205,10 +209,11 @@ mod tests {
         table[0][0]
     }
 
+    /// Verifies: REQ-CI-509. Technique: example. Oracle: specification (Myers 1986).
     #[test]
     fn the_pairs_of_two_sequences_are_their_longest_common_subsequence() {
-        assert_eq!(matched(&[], &[]), []);
-        assert_eq!(matched(&[1, 2, 3], &[]), []);
+        assert_eq!(matched::<u32>(&[], &[]), []);
+        assert_eq!(matched::<u32>(&[1, 2, 3], &[]), []);
         assert_eq!(matched(&[1, 2, 3], &[1, 2, 3]), [(0, 0), (1, 1), (2, 2)]);
         assert_eq!(matched(&[1, 2, 3], &[4, 5]), []);
         assert_eq!(matched(&[1, 2, 3, 4], &[1, 3, 4]), [(0, 0), (2, 1), (3, 2)]);
@@ -218,6 +223,7 @@ mod tests {
         assert_eq!(pairs.len(), 4);
     }
 
+    /// Verifies: REQ-CI-509. Technique: boundary. Oracle: the textbook's table.
     #[test]
     fn a_path_run_off_the_shorter_side_is_given_up_from_either_end() {
         // A path past the shorter side's end is given up, from the start
@@ -233,6 +239,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-CI-509. Technique: boundary. Oracle: specification.
     #[test]
     fn a_long_sequence_rewritten_throughout_is_matched_in_little_memory() {
         let a: Vec<u32> = (0..20_000).collect();
@@ -246,6 +253,7 @@ mod tests {
 
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: REQ-CI-509. Technique: property. Oracle: the textbook's table.
         #[test]
         fn every_pair_matches_in_order_and_none_is_missing(
             a in proptest::collection::vec(0_u32..4, 0..40),

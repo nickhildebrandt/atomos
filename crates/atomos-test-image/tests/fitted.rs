@@ -119,22 +119,9 @@ fn every_test_image_keeps_its_approved_bytes() {
             hex::encode(atomos_cryptography::digest::sha256(&image))
         );
     }
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(DIGESTS);
-    if std::env::var_os("ATOMOS_BLESS").is_some_and(|value| value == "1") {
-        std::fs::write(&path, &said).expect("written");
-        return;
-    }
-    let kept = std::fs::read_to_string(&path).unwrap_or_else(|error| {
-        panic!(
-            "{}: {}; write it with ATOMOS_BLESS=1",
-            path.display(),
-            atomos_error::said(&error)
-        )
-    });
-    assert_eq!(
-        said, kept,
-        "the test images are not the bytes {DIGESTS} keeps; if the change is meant, write it \
-         with ATOMOS_BLESS=1"
+    atomos_testkit::golden::held(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(DIGESTS),
+        said,
     );
 }
 

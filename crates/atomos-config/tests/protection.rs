@@ -349,15 +349,5 @@ fn the_manual_s_page_is_the_matrix_the_claims_make() {
     // golden comparison (oracle: the matrix generated above).
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../manual/src/reference/protection-matrix.md");
-    let generated = page(&by_name());
-    if atomos_testkit::golden::Mode::asked().blesses() {
-        std::fs::write(&path, &generated).expect("the manual's page written");
-        return;
-    }
-    let said = std::fs::read_to_string(&path).unwrap_or_default();
-    assert!(
-        said == generated,
-        "{} is not the matrix the claims make: ATOMOS_BLESS=1 writes it again",
-        path.display()
-    );
+    atomos_testkit::golden::held(path, page(&by_name()));
 }

@@ -166,57 +166,20 @@ fn without_settings() {
 /// The committed compiled schema is what `glib-compile-schemas` makes of
 /// the schema.
 fn compiled_schema() {
-    let directory = crate::scratch("schemas-");
-    let status = atomos_testkit::run::command("/usr/bin/glib-compile-schemas")
-        .arg("--strict")
-        .arg("--targetdir")
-        .arg(directory.path())
-        .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("data"))
-        .status()
-        .unwrap_or_else(|error| {
-            panic!(
-                "glib-compile-schemas could not be started: {}",
-                said(&error)
-            )
-        });
-    assert!(status.success(), "glib-compile-schemas: {status}");
-    let compiled = |path: &Path| {
-        std::fs::read(path).unwrap_or_else(|error| panic!("{}: {}", path.display(), said(&error)))
-    };
-    assert!(
-        compiled(&directory.path().join("gschemas.compiled"))
-            == compiled(&crate::fixture("settings").join("gschemas.compiled")),
-        "the committed gschemas.compiled is not the schema's: run tests/fixtures/settings/make-fixtures.sh"
+    atomos_desktop_testkit::compiled::schemas(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("data"),
+        &crate::fixture("settings"),
+        std::path::Path::new(env!("CARGO_TARGET_TMPDIR")),
     );
 }
 
 /// The committed resource bundle is what `glib-compile-resources` makes of
 /// its list.
 fn compiled_resource() {
-    let directory = crate::scratch("resources-");
     let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("data/resources");
-    let made = directory.path().join("weather.gresource");
-    let status = atomos_testkit::run::command("/usr/bin/glib-compile-resources")
-        .env_clear()
-        .env("XMLLINT", "/usr/bin/xmllint")
-        .arg("--sourcedir")
-        .arg(&data)
-        .arg("--target")
-        .arg(&made)
-        .arg(data.join("de.ts13.atomos.Weather.gresource.xml"))
-        .status()
-        .unwrap_or_else(|error| {
-            panic!(
-                "glib-compile-resources could not be started: {}",
-                said(&error)
-            )
-        });
-    assert!(status.success(), "glib-compile-resources: {status}");
-    let read = |path: &Path| {
-        std::fs::read(path).unwrap_or_else(|error| panic!("{}: {}", path.display(), said(&error)))
-    };
-    assert!(
-        read(&made) == read(&data.join("weather.gresource")),
-        "the committed weather.gresource is not its list's: run data/resources/make-resource.sh"
+    atomos_desktop_testkit::compiled::resource(
+        &data.join("de.ts13.atomos.Weather.gresource.xml"),
+        &data.join("weather.gresource"),
+        std::path::Path::new(env!("CARGO_TARGET_TMPDIR")),
     );
 }

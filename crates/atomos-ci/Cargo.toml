@@ -30,6 +30,10 @@ atomos-conformance = { workspace = true }
 # of the host's packages are installed. A pure leaf of thiserror alone, so
 # that the driver still builds while the product does not.
 atomos-debian = { workspace = true }
+# The rows of a fold's three sides aligned by a longest common subsequence,
+# the one difference of the workspace (decision 0387): a pure leaf, so that
+# the driver still builds while the product does not.
+atomos-diff = { workspace = true }
 # The machine's host name read as DNS's one reader of a host name's text
 # reads it (decision 0271): a pure leaf on nothing of this project, so that
 # the driver still builds while the product does not.

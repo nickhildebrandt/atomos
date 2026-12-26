@@ -500,17 +500,7 @@ fn a_session_admits_chap_or_chap_and_pap_and_every_other_method_is_refused_at_it
     assert!(unknown.contains("leave `authentication` out"), "{unknown}");
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/golden/pppoe-authentication/refusals.txt");
-    if atomos_testkit::golden::Mode::asked().blesses() {
-        std::fs::create_dir_all(path.parent().expect("a directory")).expect("its directory");
-        std::fs::write(&path, &rendered).expect("the golden copy written");
-        return;
-    }
-    let golden = std::fs::read_to_string(&path).unwrap_or_default();
-    assert!(
-        golden == rendered,
-        "{} is not what is refused: ATOMOS_BLESS=1 writes it again\n{rendered}",
-        path.display()
-    );
+    atomos_testkit::golden::held(path, rendered);
 }
 
 #[test]

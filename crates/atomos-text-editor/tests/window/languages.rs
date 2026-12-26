@@ -14,7 +14,7 @@ use atomos_desktop_testkit::harness::Test;
 use atomos_text_editor::resources::SCHEMES;
 use sourceview5::prelude::*;
 
-use super::{registered, said, scratch};
+use super::{registered, said};
 
 /// The tests of this part.
 pub(super) fn language_tests() -> Vec<Test> {
@@ -264,30 +264,11 @@ fn printing_scheme() {
 /// its list. Technique: differential compilation; oracle: GLib's own
 /// resource compiler.
 fn compiled_resource() {
-    let directory = scratch();
     let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("data/resources");
-    let made = directory.path().join("text-editor.gresource");
-    let status = atomos_testkit::run::cleared("/usr/bin/glib-compile-resources")
-        .env("XMLLINT", "/usr/bin/xmllint")
-        .arg("--sourcedir")
-        .arg(&data)
-        .arg("--target")
-        .arg(&made)
-        .arg(data.join("de.ts13.atomos.TextEditor.gresource.xml"))
-        .status()
-        .unwrap_or_else(|error| {
-            panic!(
-                "glib-compile-resources could not be started: {}",
-                said(&error)
-            )
-        });
-    assert!(status.success(), "glib-compile-resources: {status}");
-    let read = |path: &Path| {
-        std::fs::read(path).unwrap_or_else(|error| panic!("{}: {}", path.display(), said(&error)))
-    };
-    assert!(
-        read(&made) == read(&data.join("text-editor.gresource")),
-        "the committed text-editor.gresource is not its list's: run data/resources/make-resource.sh"
+    atomos_desktop_testkit::compiled::resource(
+        &data.join("de.ts13.atomos.TextEditor.gresource.xml"),
+        &data.join("text-editor.gresource"),
+        std::path::Path::new(env!("CARGO_TARGET_TMPDIR")),
     );
 }
 

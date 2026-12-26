@@ -1440,9 +1440,10 @@ mod tests {
 
     /// What `machine` tells QEMU, one argument a line and its run's
     /// directory `run` said as `<run>`, held to the golden copy `case` in
-    /// `tests/golden/machine/`; with `ATOMOS_BLESS=1` written as it is
-    /// instead, for its diff to be read. What each copy changed of the
-    /// command lines before the description is in that directory's README.
+    /// `tests/golden/machine/`; `ATOMOS_BLESS=1` writes it again, for its
+    /// diff to be read. What each copy changed of the command lines before
+    /// the description is in that directory's README.
+    #[track_caller]
     fn golden(case: &str, run: &Path, machine: &atomos_qemu::machine::Machine) {
         let run = run.display().to_string();
         let mut written = machine
@@ -1451,24 +1452,11 @@ mod tests {
             .join("\n")
             .replace(&run, "<run>");
         written.push('\n');
-        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("tests/golden/machine")
-            .join(case);
-        if atomos_testkit::golden::Mode::asked().blesses() {
-            std::fs::write(&path, written).expect("the golden copy");
-            return;
-        }
-        let expected = std::fs::read_to_string(&path).unwrap_or_else(|_| {
-            panic!(
-                "{} is not there: write it with ATOMOS_BLESS=1 and read it",
-                path.display()
-            )
-        });
-        assert!(
-            expected == written,
-            "what QEMU is told of {case} is other than {} holds; if that is meant, \
-             ATOMOS_BLESS=1 writes it again, for its diff to be read\n{written}",
-            path.display()
+        atomos_testkit::golden::held(
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("tests/golden/machine")
+                .join(case),
+            written,
         );
     }
 

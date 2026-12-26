@@ -542,10 +542,11 @@ Model-View-ViewModel.)*
 - **R8.4** *(extends §5d rule 32)* Tests open settings from a compiled fixture,
   `tests/fixtures/settings/gschemas.compiled`, which the harness names
   through `GSETTINGS_SCHEMA_DIR`, in GLib's memory backend:
-  - A `make-fixtures.sh` beside the fixture compiles it with
-    `glib-compile-schemas --strict` (§5d rule 32).
-  - An oracle test compiles it again and holds the committed file to the
-    result.
+  - An oracle test compiles the schema with `glib-compile-schemas
+    --strict` and holds the committed file to the result as its golden
+    (§5d rule 32): `atomos_desktop_testkit::compiled::schemas`, which
+    `ATOMOS_BLESS=1` makes write the file where it differs. No script
+    beside the fixture makes it.
 
 ## 9. Translations
 

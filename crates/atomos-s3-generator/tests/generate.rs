@@ -75,18 +75,8 @@ fn the_code_of_the_fixture_model_is_its_golden_files_on_every_run() {
             "src/operation/enumerations.rs"
         ]
     );
-    let blessing = std::env::var_os("ATOMOS_BLESS").is_some_and(|bless| bless == "1");
     for (path, text) in &files {
-        if blessing {
-            std::fs::create_dir_all(GOLDEN).expect("the golden files' directory made");
-            std::fs::write(golden(path), text).expect("blessed");
-        }
-        let expected = std::fs::read_to_string(golden(path))
-            .unwrap_or_else(|_| panic!("{path} has no golden file: write it with ATOMOS_BLESS=1"));
-        assert_eq!(
-            text, &expected,
-            "{path}: write it with ATOMOS_BLESS=1 and read it"
-        );
+        atomos_testkit::golden::held(golden(path), text);
     }
     let held = std::fs::read_dir(GOLDEN)
         .expect("the golden files listed")

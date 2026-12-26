@@ -1251,41 +1251,20 @@ fn rulebook() {
 /// The committed resource is what GLib's compiler makes of its list.
 fn compiled_resource() {
     let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("data/resources");
-    let directory = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
-    let made = directory.path().join("console.gresource");
-    let status = atomos_testkit::run::command("/usr/bin/glib-compile-resources")
-        .env("XMLLINT", "/usr/bin/xmllint")
-        .arg("--sourcedir")
-        .arg(&data)
-        .arg("--target")
-        .arg(&made)
-        .arg(data.join("de.ts13.atomos.Console.gresource.xml"))
-        .status()
-        .expect("glib-compile-resources ran");
-    assert!(status.success(), "glib-compile-resources: {status}");
-    assert!(
-        std::fs::read(&made).expect("made")
-            == std::fs::read(data.join("console.gresource")).expect("committed"),
-        "data/resources/console.gresource is stale: run make-resource.sh"
+    atomos_desktop_testkit::compiled::resource(
+        &data.join("de.ts13.atomos.Console.gresource.xml"),
+        &data.join("console.gresource"),
+        std::path::Path::new(env!("CARGO_TARGET_TMPDIR")),
     );
 }
 
 /// The committed compiled schema is what GLib's compiler makes of the
 /// schema.
 fn compiled_schema() {
-    let directory = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
-    let status = atomos_testkit::run::command("/usr/bin/glib-compile-schemas")
-        .arg("--strict")
-        .arg("--targetdir")
-        .arg(directory.path())
-        .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("data"))
-        .status()
-        .expect("glib-compile-schemas ran");
-    assert!(status.success(), "glib-compile-schemas: {status}");
-    assert!(
-        std::fs::read(directory.path().join("gschemas.compiled")).expect("made")
-            == std::fs::read(fixture("settings").join("gschemas.compiled")).expect("committed"),
-        "tests/fixtures/settings is stale: run make-fixtures.sh"
+    atomos_desktop_testkit::compiled::schemas(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("data"),
+        &fixture("settings"),
+        std::path::Path::new(env!("CARGO_TARGET_TMPDIR")),
     );
 }
 

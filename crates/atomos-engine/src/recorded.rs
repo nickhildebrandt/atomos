@@ -794,24 +794,8 @@ mod tests {
             .join("../../fuzz/corpus/read_build_record");
         let dirty = format!("{BUILDER}-dirty");
         let seeds = seeds(&dirty);
-        let blessing = atomos_testkit::golden::Mode::asked().blesses();
         for (name, text) in &seeds {
-            let path = corpus.join(name);
-            if blessing {
-                std::fs::write(&path, text).expect("the seed written");
-            }
-            let kept = std::fs::read_to_string(&path).unwrap_or_else(|error| {
-                panic!(
-                    "{} could not be read; ATOMOS_BLESS=1 writes it: {}",
-                    path.display(),
-                    atomos_error::said(&error)
-                )
-            });
-            assert!(
-                &kept == text,
-                "{} is other than the build writes a record; ATOMOS_BLESS=1 writes it again",
-                path.display()
-            );
+            atomos_testkit::golden::held(corpus.join(name), text);
         }
         let seed = |name: &str| {
             seeds

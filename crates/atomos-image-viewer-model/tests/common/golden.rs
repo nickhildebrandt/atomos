@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Golden pictures: a render held to `tests/golden/<id>/<name>.png`,
-//! written there only with `ATOMOS_BLESS=1` (§5d rule 32).
+//! Golden pictures: a render, as the PNG file [`png::written`] makes of
+//! it, held to `tests/golden/<id>/<name>.png` within [`TOLERANCE`] a
+//! channel, and written there only with `ATOMOS_BLESS=1` (§5d rule 32).
 
 use std::path::PathBuf;
 
 use atomos_image_viewer_model::picture::Picture;
+use atomos_testkit::golden::Judged;
 
 use super::png;
 
@@ -14,34 +16,32 @@ use super::png;
 pub(crate) const TOLERANCE: u8 = 1;
 
 /// The path of golden `name` of `id`.
-fn path(id: &str, name: &str) -> PathBuf {
+pub(crate) fn path(id: &str, name: &str) -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("tests/golden")
         .join(id)
         .join(format!("{name}.png"))
 }
 
-/// `picture` held to golden `name` of `id`, or written as it with
-/// `ATOMOS_BLESS=1`.
-pub(crate) fn compare(id: &str, name: &str, picture: &Picture) {
-    let path = path(id, name);
-    if atomos_testkit::golden::Mode::asked().blesses() {
-        std::fs::create_dir_all(path.parent().expect("a directory")).expect("a golden directory");
-        std::fs::write(&path, png::written(picture)).expect("a golden written");
-        return;
+/// How the golden file `kept` holds `picture` where its bytes are not the
+/// PNG file of `picture`: alike where it is a picture of the same size
+/// whose every channel is at most [`TOLERANCE`] off; otherwise what
+/// differs.
+pub(crate) fn judged(picture: &Picture, kept: &[u8]) -> Judged {
+    let Some(golden) = png::readable(kept) else {
+        return Judged::Differs(
+            "the golden is not a PNG file as the tests' writer writes one".to_owned(),
+        );
+    };
+    if (golden.width(), golden.height()) != (picture.width(), picture.height()) {
+        return Judged::Differs(format!(
+            "the golden is {}x{} pixels, the picture {}x{}",
+            golden.width(),
+            golden.height(),
+            picture.width(),
+            picture.height()
+        ));
     }
-    let golden = png::read(&std::fs::read(&path).unwrap_or_else(|error| {
-        panic!(
-            "golden {} unread: {}",
-            path.display(),
-            atomos_error::said(&error)
-        )
-    }));
-    assert_eq!(
-        (golden.width(), golden.height()),
-        (picture.width(), picture.height()),
-        "{name}: the size"
-    );
     let worst = golden
         .pixels()
         .iter()
@@ -49,8 +49,13 @@ pub(crate) fn compare(id: &str, name: &str, picture: &Picture) {
         .map(|(expected, got)| expected.abs_diff(*got))
         .max()
         .unwrap_or(0);
-    assert!(
-        worst <= TOLERANCE,
-        "{name}: a channel is {worst} off its golden"
-    );
+    if worst <= TOLERANCE {
+        Judged::Alike(format!(
+            "a channel is at most {worst} off its golden, within {TOLERANCE}"
+        ))
+    } else {
+        Judged::Differs(format!(
+            "a channel is {worst} off its golden, more than {TOLERANCE}"
+        ))
+    }
 }

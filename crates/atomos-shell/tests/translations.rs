@@ -51,7 +51,6 @@ use std::sync::OnceLock;
 
 use atomos_desktop_testkit::translations::{Catalogues, Error, Template};
 use atomos_shell::messages;
-use atomos_testkit::golden::Mode;
 
 #[test]
 fn the_template_is_the_one_the_sources_make() {
@@ -108,5 +107,5 @@ fn read_against_the_sources() -> Result<Catalogues, Error> {
         .messages("the program's messages", messages::ALL, |message| {
             messages::note(&message)
         })?;
-    Catalogues::load(&directory.join("po"), &template, Mode::asked())
+    Catalogues::load(&directory.join("po"), &template)
 }

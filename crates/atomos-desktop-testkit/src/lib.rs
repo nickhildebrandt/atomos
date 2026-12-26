@@ -11,7 +11,9 @@
 //! [`accessibility`] tree is read and asserted, a label [`colour`] measured
 //! as drawn against libadwaita's and by its contrast, an app's
 //! [`translations`] are compiled for the language a test shows it in and
-//! held to the template its sources make, and what it asks of the
+//! held to the template its sources make, its settings schema and its
+//! resource bundle held to what GLib's compilers make of them
+//! ([`compiled`]), and what it asks of the
 //! [`session`]'s services -- the session manager's inhibitions,
 //! notifications -- is answered by fakes and read back, as what a launcher
 //! asks an app by D-Bus [`activation`] is; a person's keys reach a text
@@ -38,6 +40,7 @@
 pub mod accessibility;
 pub mod activation;
 pub mod colour;
+pub mod compiled;
 pub mod conformance;
 pub mod display;
 pub mod harness;

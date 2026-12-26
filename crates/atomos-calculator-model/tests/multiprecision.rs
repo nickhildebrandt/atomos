@@ -27,12 +27,13 @@ use atomos_calculator_model::number::{AngleUnit, Number};
 use atomos_calculator_model::units::Units;
 use atomos_calculator_model::variables::Variables;
 use atomos_multiprecision::Float;
+use atomos_testkit::golden::Judged;
 
 /// The expressions, four fields a row: base, angle unit, precision,
 /// expression.
 const EXPRESSIONS: &str = include_str!("fixtures/multiprecision/expressions.tsv");
 
-/// The golden's header, which a blessing writes again.
+/// The golden's header, which the text made begins with.
 const HEADER: &str = "\
 # The results of tests/fixtures/multiprecision/expressions.tsv, a row each: the expression's
 # four fields, then `ok`, the result's precision, its real and its imaginary part in exact
@@ -140,40 +141,23 @@ fn same_result(found: &str, expected: &str) -> bool {
     }
 }
 
-#[test]
-fn every_sampled_expression_gives_the_golden_result_to_the_bit() {
-    let units = Units::english();
-    let functions = Functions::new();
-    let made: Vec<(&str, String)> = uncommented(EXPRESSIONS)
-        .map(|row| (row, result_of(row, &units, &functions)))
-        .collect();
-    let path = golden();
-    if atomos_testkit::golden::Mode::asked().blesses() {
-        let mut text = HEADER.to_owned();
-        for (row, result) in &made {
-            for part in [row, "\t", result, "\n"] {
-                text.push_str(part);
-            }
-        }
-        std::fs::write(&path, text)
-            .unwrap_or_else(|error| panic!("{}: {}", path.display(), atomos_error::said(&error)));
-        return;
+/// How the golden `kept` holds `made`, each expression's row and its
+/// result, where its bytes are not the text `made` writes: alike where it
+/// has a row for each expression and each row's result is the same, each
+/// part the same float; otherwise the rows that differ.
+fn judged(made: &[(&str, String)], kept: &[u8]) -> Option<Judged> {
+    let kept = std::str::from_utf8(kept).ok()?;
+    let kept: Vec<&str> = uncommented(kept).collect();
+    if kept.len() != made.len() {
+        return Some(Judged::Differs(format!(
+            "the golden has {} rows, and there are {} expressions: a golden row for each \
+             expression",
+            kept.len(),
+            made.len()
+        )));
     }
-    let committed = std::fs::read_to_string(&path).unwrap_or_else(|error| {
-        panic!(
-            "{}: {}; write it with ATOMOS_BLESS=1",
-            path.display(),
-            atomos_error::said(&error)
-        )
-    });
-    let committed: Vec<&str> = uncommented(&committed).collect();
-    assert_eq!(
-        committed.len(),
-        made.len(),
-        "a golden row for each expression"
-    );
     let mut failures = Vec::new();
-    for ((row, result), golden_row) in made.iter().zip(&committed) {
+    for ((row, result), golden_row) in made.iter().zip(&kept) {
         let expected = golden_row
             .strip_prefix(row)
             .and_then(|rest| rest.strip_prefix('\t'));
@@ -187,9 +171,13 @@ fn every_sampled_expression_gives_the_golden_result_to_the_bit() {
             )),
         }
     }
-    assert!(
-        failures.is_empty(),
-        "{} of {} rows differ from the golden; if the change is meant, write it with ATOMOS_BLESS=1:\n{}",
+    if failures.is_empty() {
+        return Some(Judged::Alike(
+            "its comments, or the text of a part that reads back to the same float".to_owned(),
+        ));
+    }
+    Some(Judged::Differs(format!(
+        "{} of {} rows differ from the golden:\n{}",
         failures.len(),
         made.len(),
         failures
@@ -198,7 +186,23 @@ fn every_sampled_expression_gives_the_golden_result_to_the_bit() {
             .cloned()
             .collect::<Vec<_>>()
             .join("\n")
-    );
+    )))
+}
+
+#[test]
+fn every_sampled_expression_gives_the_golden_result_to_the_bit() {
+    let units = Units::english();
+    let functions = Functions::new();
+    let made: Vec<(&str, String)> = uncommented(EXPRESSIONS)
+        .map(|row| (row, result_of(row, &units, &functions)))
+        .collect();
+    let mut text = HEADER.to_owned();
+    for (row, result) in &made {
+        for part in [row, "\t", result, "\n"] {
+            text.push_str(part);
+        }
+    }
+    atomos_testkit::golden::held_by(golden(), text, |kept| judged(&made, kept));
 }
 
 #[test]

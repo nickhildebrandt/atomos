@@ -704,31 +704,10 @@ fn refused_domain() {
 }
 
 fn compiled_schema() {
-    let directory = tempfile::Builder::new()
-        .prefix("schemas-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let status = atomos_testkit::run::command("/usr/bin/glib-compile-schemas")
-        .arg("--strict")
-        .arg("--targetdir")
-        .arg(directory.path())
-        .arg(fixture("settings"))
-        .status()
-        .unwrap_or_else(|error| {
-            panic!(
-                "glib-compile-schemas could not be started: {}",
-                atomos_error::said(&error)
-            )
-        });
-    assert!(status.success(), "glib-compile-schemas: {status}");
-    let compiled = |path: &Path| {
-        std::fs::read(path)
-            .unwrap_or_else(|error| panic!("{}: {}", path.display(), atomos_error::said(&error)))
-    };
-    assert!(
-        compiled(&directory.path().join("gschemas.compiled"))
-            == compiled(&fixture("settings").join("gschemas.compiled")),
-        "the committed gschemas.compiled is not the schema's: run tests/fixtures/settings/make-fixtures.sh"
+    atomos_desktop_testkit::compiled::schemas(
+        &fixture("settings"),
+        &fixture("settings"),
+        std::path::Path::new(env!("CARGO_TARGET_TMPDIR")),
     );
 }
 

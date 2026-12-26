@@ -4,9 +4,9 @@
 //! (decision 0109): GNOME Weather 50.0's pictures of the conditions, large
 //! and small, the hourly view's symbol and the day parts' thermometer
 //! (`data/icons/hicolor/scalable/status/`, which upstream installed into the
-//! hicolor theme), in `data/resources/weather.gresource`, which
-//! `data/resources/make-resource.sh` compiles once and a test holds to
-//! GLib's compiler.
+//! hicolor theme), in `data/resources/weather.gresource`, which GLib's
+//! compiler makes in the oracle test that holds it, and `ATOMOS_BLESS=1`
+//! writes there.
 
 use std::sync::Once;
 

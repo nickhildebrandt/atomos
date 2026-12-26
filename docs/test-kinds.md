@@ -249,3 +249,4 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-cbor | yes | yes | yes | yes |
 | atomos-security-documents | yes | yes | yes | yes |
 | atomos-recovery | yes | yes | yes | yes |
+| atomos-diff | yes | yes | yes | no -- it parses nothing: it compares two sequences and writes their difference, held by its property tests, which apply each difference back as `patch` does |

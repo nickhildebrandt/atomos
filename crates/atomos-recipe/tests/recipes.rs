@@ -5,8 +5,6 @@
 //! properties, the plans of each build system's kind, a recipe that
 //! contradicts itself, and what the recipes' plans made, read back.
 
-mod common;
-
 use std::fmt::Write as _;
 
 use atomos_recipe::compiler::Compiler;
@@ -17,9 +15,8 @@ use atomos_recipe::profile::{BuildProfile, Language, PROFILE};
 use atomos_recipe::reason::Reason;
 use atomos_recipe::value::{Moment, Version};
 use atomos_recipe::{Inputs, Line, Recipe, read};
+use atomos_testkit::golden;
 use proptest::prelude::*;
-
-use common::blessed;
 
 /// The crate's directory.
 const HERE: &str = env!("CARGO_MANIFEST_DIR");
@@ -109,8 +106,8 @@ fn the_plans_of_the_line_are_the_reviewed_ones() {
         }
         text.push_str(&plan(&recipe, &BASE).to_string());
     }
-    blessed(
-        &std::path::Path::new(HERE).join("tests/fixtures/plans/plans.txt"),
+    golden::held(
+        std::path::Path::new(HERE).join("tests/fixtures/plans/plans.txt"),
         &text,
     );
 }
@@ -127,7 +124,7 @@ fn the_fuzz_target_s_seeds_are_the_line_s_recipes() {
         let text =
             std::fs::read_to_string(std::path::Path::new(HERE).join("data/recipes").join(&file))
                 .expect("the recipe");
-        blessed(&corpus.join(&file), &text);
+        golden::held(corpus.join(&file), &text);
     }
 }
 

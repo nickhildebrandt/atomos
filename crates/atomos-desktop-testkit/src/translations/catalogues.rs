@@ -5,14 +5,13 @@
 //! port that no catalogue need translate, and `LINGUAS`.
 
 use std::fmt::Write as _;
-use std::io;
 use std::path::{Path, PathBuf};
 
 use atomos_gettext::{Catalogue, Entry, Message};
-use atomos_testkit::golden::Mode;
+use atomos_testkit::golden::{self, Mode};
 
 use super::template::Template;
-use super::{Error, named, unreadable, unwritten};
+use super::{Error, named, unreadable};
 
 /// The first line of every file the blessing writes that takes a comment:
 /// an app's catalogues are under its licence (CONTRIBUTING §11).
@@ -53,10 +52,9 @@ pub struct Catalogues {
     directory: PathBuf,
     /// The template the sources make.
     template: Catalogue,
-    /// The template's file, `<domain>.pot`.
-    template_path: PathBuf,
-    /// The template's file as committed.
-    committed: Result<Vec<u8>, io::Error>,
+    /// Why the template's file, `<domain>.pot`, does not hold to the
+    /// template the sources make, where it does not.
+    template_refused: Option<golden::Error>,
     /// Every language's catalogue, in the order of their names.
     languages: Vec<Language>,
     /// The rows of `untranslated.tsv`.
@@ -68,16 +66,21 @@ pub struct Catalogues {
 impl Catalogues {
     /// The `po/` directory `directory` against `template`: the template's
     /// file `<domain>.pot`, every catalogue `<language>.po` in the order of
-    /// their names, `untranslated.tsv` and `LINGUAS`. With [`Mode::Bless`]
-    /// it first writes the template, merges every catalogue with it as
-    /// `msgmerge` merges one -- a translation kept by its context and
-    /// identifier, a new message added untranslated, a message no longer
-    /// in the template dropped, the header kept, and a message whose
-    /// upstream form ended in an ellipsis the port dropped given upstream's
-    /// translation without it, through `atomos_gettext`'s transform -- and
-    /// writes each in the canonical form `atomos_gettext` writes, and
-    /// writes `LINGUAS`.
-    /// `untranslated.tsv` is written by hand.
+    /// their names, `untranslated.tsv` and `LINGUAS`. The template's file is
+    /// a golden file, held to the template the sources make by the
+    /// workspace's one compare-or-bless ([`golden::compared`]) in the mode
+    /// the run was asked for ([`Mode::asked`]).
+    ///
+    /// A run that blesses (`ATOMOS_BLESS=1`) first writes the template,
+    /// merges every catalogue with it as `msgmerge` merges one -- a
+    /// translation kept by its context and identifier, a new message added
+    /// untranslated, a message no longer in the template dropped, the
+    /// header kept, and a message whose upstream form ended in an ellipsis
+    /// the port dropped given upstream's translation without it, through
+    /// `atomos_gettext`'s transform -- and writes each in the canonical form
+    /// `atomos_gettext` writes, and writes `LINGUAS`: each through the one
+    /// compare-or-bless, which writes a file only where it is not already
+    /// those bytes. `untranslated.tsv` is written by hand.
     ///
     /// Every file is read here, once, before any check: a file that cannot
     /// be read fails every test of the app with the same error, and under
@@ -87,12 +90,23 @@ impl Catalogues {
     ///
     /// When a file cannot be read or written, a catalogue is none, or a
     /// row of `untranslated.tsv` is malformed.
-    pub fn load(directory: &Path, template: &Template, mode: Mode) -> Result<Self, Error> {
+    pub fn load(directory: &Path, template: &Template) -> Result<Self, Error> {
+        Self::load_in(directory, template, Mode::asked())
+    }
+
+    /// The `po/` directory `directory` against `template`, as [`Self::load`]
+    /// reads it, in `mode` rather than the mode the run was asked for.
+    fn load_in(directory: &Path, template: &Template, mode: Mode) -> Result<Self, Error> {
         let wanted = template.catalogue();
         let template_path = directory.join(format!("{}.pot", template.domain()));
-        if mode == Mode::Bless {
-            write(&template_path, &wanted.po())?;
-        }
+        // Blessing, a template that cannot be written fails the load; not
+        // blessing, one that does not hold is a finding of its check.
+        let template_refused = match golden::compared(mode, &template_path, &wanted.po(), |_| None)
+        {
+            Ok(_) => None,
+            Err(error) if mode == Mode::Bless => return Err(error.into()),
+            Err(error) => Some(error),
+        };
         let untranslated = rows(&directory.join(UNTRANSLATED))?;
         let mut languages = Vec::new();
         for path in super::files(directory, "po")? {
@@ -110,7 +124,7 @@ impl Catalogues {
             if mode == Mode::Bless {
                 catalogue = merged(&wanted, &catalogue);
                 written = catalogue.po();
-                write(&path, &written)?;
+                blessed(&path, &written)?;
             }
             languages.push(Language {
                 name,
@@ -120,9 +134,8 @@ impl Catalogues {
         }
         let mut held = Self {
             directory: directory.to_owned(),
-            committed: std::fs::read(&template_path),
             template: wanted,
-            template_path,
+            template_refused,
             languages,
             untranslated,
             linguas: Vec::new(),
@@ -133,7 +146,7 @@ impl Catalogues {
             for language in held.complete() {
                 let _ = writeln!(listed, "{language}");
             }
-            write(&linguas_path, listed.as_bytes())?;
+            blessed(&linguas_path, listed.as_bytes())?;
         }
         let listed = std::fs::read_to_string(&linguas_path).map_err(unreadable(&linguas_path))?;
         held.linguas = listed
@@ -146,35 +159,15 @@ impl Catalogues {
     }
 
     /// What keeps the committed template from being the one the sources
-    /// make: its file missing, or each difference between the two.
+    /// make, as the workspace's one compare-or-bless says it
+    /// ([`golden::compared`]): its file missing or unreadable, or how it
+    /// differs from the template, with the remedy.
     #[must_use]
     pub fn template_differences(&self) -> Vec<String> {
-        let path = self.template_path.display();
-        let committed = match &self.committed {
-            Ok(committed) if *committed == self.template.po() => return Vec::new(),
-            Ok(committed) => committed,
-            Err(error) => {
-                return vec![format!(
-                    "{path}: {}; write it with ATOMOS_BLESS=1",
-                    atomos_error::said(error)
-                )];
-            }
-        };
-        let mut found = vec![format!(
-            "{path} is not the template the sources make; if the change is meant, write it with ATOMOS_BLESS=1"
-        )];
-        match atomos_gettext::read(committed) {
-            Ok(catalogue) => found.extend(
-                differences(&self.template, &catalogue)
-                    .into_iter()
-                    .map(|difference| format!("{path}: {difference}")),
-            ),
-            Err(error) => found.push(format!(
-                "{path} is no catalogue: {}",
-                atomos_error::said(&error)
-            )),
-        }
-        found
+        self.template_refused
+            .iter()
+            .map(|error| atomos_error::said(error))
+            .collect()
     }
 
     /// What each catalogue holds otherwise than exactly the template's
@@ -197,17 +190,23 @@ impl Catalogues {
     }
 
     /// Each catalogue not written in the canonical form `atomos_gettext`
-    /// writes.
+    /// writes: the file is its own golden, and what differs is said as the
+    /// golden function says it ([`golden::difference`]).
     #[must_use]
     pub fn uncanonical(&self) -> Vec<String> {
         self.languages
             .iter()
-            .filter(|language| language.catalogue.po() != language.written)
-            .map(|language| {
-                format!(
-                    "{} is not written as atomos_gettext writes it; rewrite it with ATOMOS_BLESS=1",
-                    language.name
-                )
+            .filter_map(|language| {
+                let canonical = language.catalogue.po();
+                (canonical != language.written).then(|| {
+                    let path = self.directory.join(format!("{}.po", language.name));
+                    format!(
+                        "{} is not written as atomos_gettext writes it; {}\n{}",
+                        language.name,
+                        golden::REMEDY,
+                        golden::difference(&path, &language.written, &canonical)
+                    )
+                })
             })
             .collect()
     }
@@ -359,9 +358,11 @@ impl Catalogues {
     }
 }
 
-/// Writes a blessed file.
-fn write(path: &Path, bytes: &[u8]) -> Result<(), Error> {
-    std::fs::write(path, bytes).map_err(unwritten(path))
+/// `bytes` blessed as the file `path`, through the workspace's one
+/// compare-or-bless: written only where the file is not already them.
+fn blessed(path: &Path, bytes: &[u8]) -> Result<(), Error> {
+    golden::compared(Mode::Bless, path, bytes, |_| None)?;
+    Ok(())
 }
 
 /// Whether an entry is a catalogue's header.
@@ -573,11 +574,12 @@ mod tests {
     use std::ffi::OsStr;
     use std::os::unix::ffi::OsStrExt as _;
     use std::path::Path;
+    use std::time::SystemTime;
 
     use atomos_gettext::{Catalogue, Entry, Message};
     use tempfile::TempDir;
 
-    use super::{Catalogues, Mode};
+    use super::{Catalogues, Mode, golden};
     use crate::translations::{Error, Template};
 
     const OPEN: Message = Message::new("Open");
@@ -700,13 +702,31 @@ mod tests {
             .unwrap_or_else(|error| panic!("{}: {}", path.display(), atomos_error::said(&error)))
     }
 
+    /// The modification time of every file of `directory`, in the order of
+    /// their names.
+    fn times(directory: &Path) -> Vec<(String, SystemTime)> {
+        let mut found: Vec<(String, SystemTime)> = std::fs::read_dir(directory)
+            .and_then(|entries| {
+                entries
+                    .map(|entry| -> std::io::Result<(String, SystemTime)> {
+                        let entry = entry?;
+                        let time = entry.metadata()?.modified()?;
+                        Ok((entry.file_name().to_string_lossy().into_owned(), time))
+                    })
+                    .collect()
+            })
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        found.sort();
+        found
+    }
+
     fn read(directory: &Path, mode: Mode) -> Catalogues {
-        Catalogues::load(directory, &template(), mode)
+        Catalogues::load_in(directory, &template(), mode)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
     }
 
     fn refused(directory: &Path) -> Error {
-        match Catalogues::load(directory, &template(), Mode::Compare) {
+        match Catalogues::load_in(directory, &template(), Mode::Compare) {
             Ok(read) => panic!("read {read:?}"),
             Err(error) => error,
         }
@@ -782,6 +802,34 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-CI-796. Technique: state transition. Oracle: specification.
+    #[test]
+    fn a_second_blessing_writes_nothing() {
+        // State transition: a directory blessed once is what blessing
+        // writes, so blessing it again leaves every file as it is, its
+        // time too.
+        let directory = directory();
+        written(
+            directory.path(),
+            "it.po",
+            &catalogue(&[("Gone", None, &["Andato"], false)]),
+        );
+        read(directory.path(), Mode::Bless);
+        // Every file dated to the epoch: a write would date it now.
+        let back = SystemTime::UNIX_EPOCH;
+        for (name, _) in times(directory.path()) {
+            std::fs::File::options()
+                .write(true)
+                .open(directory.path().join(name))
+                .and_then(|file| file.set_modified(back))
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        }
+        let before = times(directory.path());
+        let blessed = read(directory.path(), Mode::Bless);
+        assert_eq!(findings(&blessed), Vec::<String>::new());
+        assert_eq!(times(directory.path()), before);
+    }
+
     #[test]
     fn blessing_gives_a_message_the_port_dropped_an_ellipsis_from_upstream_s_translation_without_it()
      {
@@ -838,41 +886,40 @@ mod tests {
         let directory = directory();
         let pot = directory.path().join("atomos-example.pot");
         std::fs::remove_file(&pot).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let path = pot.display();
         let missing = read(directory.path(), Mode::Compare).template_differences();
-        assert_eq!(missing.len(), 1);
-        assert!(
-            missing[0].ends_with("; write it with ATOMOS_BLESS=1"),
-            "{missing:?}"
+        assert_eq!(
+            missing,
+            [format!("{path} is not there; {}", golden::REMEDY)]
         );
         let mut smaller = Template::new("atomos-example");
         let made = smaller
             .messages("the tests", [OPEN], |_| Some("A verb."))
             .map(|_| ());
         assert!(made.is_ok(), "{made:?}");
-        written(
-            directory.path(),
-            "atomos-example.pot",
-            &smaller.catalogue().po(),
-        );
+        let committed = smaller.catalogue().po();
+        written(directory.path(), "atomos-example.pot", &committed);
         let differing = read(directory.path(), Mode::Compare).template_differences();
-        let path = pot.display();
         assert_eq!(
             differing,
-            [
-                format!(
-                    "{path} is not the template the sources make; if the change is meant, write it with ATOMOS_BLESS=1"
-                ),
-                format!("{path}: missing: \"Save\""),
-                format!("{path}: missing: \"%d file\""),
-            ]
+            [format!(
+                "the output is other than {path}; {}\n{}",
+                golden::REMEDY,
+                golden::difference(&pot, &committed, &template().catalogue().po())
+            )]
+        );
+        assert!(
+            differing[0].contains("\n+msgid \"Save\"\n"),
+            "{differing:?}"
         );
         written(directory.path(), "atomos-example.pot", b"msgid \"open\n");
         let broken = read(directory.path(), Mode::Compare).template_differences();
-        assert_eq!(broken.len(), 2);
+        assert_eq!(broken.len(), 1);
         assert!(
-            broken[1].starts_with(&format!("{path} is no catalogue: ")),
+            broken[0].starts_with(&format!("the output is other than {path}; ")),
             "{broken:?}"
         );
+        assert!(broken[0].contains("\n-msgid \"open\n"), "{broken:?}");
     }
 
     #[test]
@@ -953,9 +1000,20 @@ mod tests {
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         german.extend_from_slice(b"\n\n");
         written(directory.path(), "de.po", &german);
-        assert_eq!(
-            read(directory.path(), Mode::Compare).uncanonical(),
-            ["de is not written as atomos_gettext writes it; rewrite it with ATOMOS_BLESS=1"]
+        let found = read(directory.path(), Mode::Compare).uncanonical();
+        let [said] = found.as_slice() else {
+            panic!("one catalogue is not canonical, found {found:?}");
+        };
+        assert!(
+            said.starts_with(&format!(
+                "de is not written as atomos_gettext writes it; {}\n--- ",
+                golden::REMEDY
+            )),
+            "{said}"
+        );
+        assert!(
+            said.contains("\n-\n"),
+            "the added empty lines are shown: {said}"
         );
     }
 
@@ -1091,7 +1149,7 @@ mod tests {
             "untranslated.tsv",
             b"a\\tb\tone\\ntwo \\\\ three\twhy\n",
         );
-        let catalogues = Catalogues::load(directory.path(), &template, Mode::Compare)
+        let catalogues = Catalogues::load_in(directory.path(), &template, Mode::Compare)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert_eq!(catalogues.misplaced_rows(), Vec::<String>::new());
     }
@@ -1126,13 +1184,18 @@ mod tests {
             "{}",
             atomos_error::said(&error)
         );
-        std::fs::remove_file(directory.path().join("atomos-example.pot"))
+        // A template whose file is a link to a place in a directory that is
+        // not there: none to read, and none to be written through it.
+        let pot = directory.path().join("atomos-example.pot");
+        std::fs::remove_file(&pot).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        std::os::unix::fs::symlink(directory.path().join("nowhere/atomos-example.pot"), &pot)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        std::fs::create_dir(directory.path().join("atomos-example.pot"))
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        let unwritten = Catalogues::load(directory.path(), &template(), Mode::Bless).map(|_| ());
+        let unwritten = Catalogues::load_in(directory.path(), &template(), Mode::Bless).map(|_| ());
         assert!(
-            matches!(unwritten, Err(Error::Unwritten { .. })),
+            matches!(
+                &unwritten,
+                Err(Error::Golden(golden::Error::Unwritten { path, .. })) if *path == pot
+            ),
             "{unwritten:?}"
         );
         let absent = refused(&directory.path().join("absent"));

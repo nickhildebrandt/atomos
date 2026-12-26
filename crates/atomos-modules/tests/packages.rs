@@ -258,7 +258,7 @@ fn how_a_package_is_installed_is_this_projects_decision() {
     .expect("text");
     // The whole file, line by line, each filter under its package and its
     // reason: a filter added or dropped is a reviewed diff of the copy.
-    common::golden_text("apt's settings for dpkg", "apt/dpkg-settings", &dpkg);
+    common::golden_text("apt/dpkg-settings", &dpkg);
     assert!(dpkg.contains("force-unsafe-io"), "{dpkg}");
     assert!(
         !dpkg.contains("/usr/share/locale"),

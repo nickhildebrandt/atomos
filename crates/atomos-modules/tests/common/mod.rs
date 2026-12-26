@@ -841,14 +841,15 @@ impl Built {
         out
     }
 
-    /// `module`'s files held to their golden copy, `tests/golden/<case>.txt`:
-    /// a difference is a failure, unless `ATOMOS_BLESS=1` says the new is the
-    /// right one -- and then it is written, for a person to review as a diff.
+    /// `module`'s files held to their golden copy, `tests/golden/<case>.txt`
+    /// ([`golden_text`]), once the units in the image are the unit
+    /// builder's.
+    #[track_caller]
     pub(crate) fn golden(&self, module: &str, case: &str) {
         self.units_are_the_builders();
         let written = self.written_by(module);
         assert!(!written.is_empty(), "{module} wrote nothing for {case}");
-        golden_text(module, case, &written);
+        golden_text(case, &written);
     }
 
     /// The units the build put in the image, unit by unit, against the ones
@@ -922,29 +923,17 @@ impl Built {
     }
 }
 
-/// `written`, what `what` came to, held to the golden copy of `case`; with
-/// `ATOMOS_BLESS=1` written as the golden copy instead.
-pub(crate) fn golden_text(what: &str, case: &str, written: &str) {
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("tests/golden")
-        .join(format!("{case}.txt"));
-    if atomos_testkit::golden::Mode::asked().blesses() {
-        std::fs::create_dir_all(path.parent().expect("a directory")).expect("the golden directory");
-        std::fs::write(&path, written).expect("the golden copy");
-        return;
-    }
-    let golden = std::fs::read_to_string(&path).unwrap_or_else(|_| {
-        panic!(
-            "{} is not there: write it with ATOMOS_BLESS=1 and read what it holds",
-            path.display()
-        )
-    });
-    assert!(
-        golden == written,
-        "{what} writes other than {} holds; if the change is meant, ATOMOS_BLESS=1 \
-         writes it again, for the diff to be read\n{}",
-        path.display(),
-        difference(&golden, written)
+/// `written` held to the golden copy of `case`, `tests/golden/<case>.txt`
+/// (`atomos_testkit::golden::held`): a difference is a failure, unless
+/// `ATOMOS_BLESS=1` says the new is the right one -- and then it is
+/// written, for a person to review as a diff.
+#[track_caller]
+pub(crate) fn golden_text(case: &str, written: &str) {
+    atomos_testkit::golden::held(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/golden")
+            .join(format!("{case}.txt")),
+        written,
     );
 }
 
@@ -975,34 +964,6 @@ fn golden_entry(path: &str, entry: &Entry) -> String {
     } else {
         let digest = hex::encode(atomos_cryptography::digest::sha256(bytes));
         let _ = writeln!(out, "({} bytes, not text, SHA-256 {digest})", bytes.len());
-    }
-    out
-}
-
-/// What differs between two golden copies, line by line: the first lines
-/// that do, with their numbers.
-fn difference(golden: &str, written: &str) -> String {
-    let (golden, written): (Vec<&str>, Vec<&str>) =
-        (golden.lines().collect(), written.lines().collect());
-    let mut out = String::new();
-    let mut shown = 0;
-    for index in 0..golden.len().max(written.len()) {
-        let (was, is) = (golden.get(index), written.get(index));
-        if was == is {
-            continue;
-        }
-        let _ = writeln!(
-            out,
-            "line {}:\n  golden:  {}\n  written: {}",
-            index + 1,
-            was.unwrap_or(&"(nothing)"),
-            is.unwrap_or(&"(nothing)")
-        );
-        shown += 1;
-        if shown == 10 {
-            out.push_str("...\n");
-            break;
-        }
     }
     out
 }

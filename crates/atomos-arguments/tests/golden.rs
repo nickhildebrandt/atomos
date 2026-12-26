@@ -20,23 +20,7 @@ fn golden(topic: &str, name: &str, now: &str) {
     let path: PathBuf = [env!("CARGO_MANIFEST_DIR"), "tests", "golden", topic, name]
         .iter()
         .collect();
-    if std::env::var_os("ATOMOS_BLESS").is_some_and(|value| value == "1") {
-        std::fs::create_dir_all(path.parent().unwrap_or(&path)).expect("the golden's directory");
-        std::fs::write(&path, now).expect("the golden written");
-    }
-    let kept = std::fs::read_to_string(&path).unwrap_or_else(|error| {
-        panic!(
-            "{}: {}; write it with ATOMOS_BLESS=1",
-            path.display(),
-            atomos_error::said(&error)
-        )
-    });
-    assert!(
-        kept == now,
-        "{} is not what the tree writes now -- write it anew with ATOMOS_BLESS=1 and read the \
-         diff as the change it is:\n{now}",
-        path.display()
-    );
+    atomos_testkit::golden::held(&path, now);
 }
 
 /// Verifies: REQ-ARG-8. Technique: partition. Oracle: specification (the

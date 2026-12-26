@@ -19,11 +19,6 @@ const PAGE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/pdf/diagnost
 /// The table's head, which the rows follow after its separator line.
 const HEAD: &str = "| Identifier | Class | What it says |";
 
-/// Whether the run writes the page's table instead of comparing with it.
-fn blessing() -> bool {
-    atomos_testkit::golden::Mode::asked().blesses()
-}
-
 /// The table's rows as the crate says them, one a code, in `Code::ALL`'s
 /// order.
 fn rows() -> Vec<String> {
@@ -40,10 +35,10 @@ fn rows() -> Vec<String> {
         .collect()
 }
 
-/// The page's lines split around its table's rows: the lines up to the
-/// head's separator, the rows, the lines after them; none where the page
-/// has no such head.
-fn split(page: &str) -> Option<(Vec<&str>, Vec<&str>, Vec<&str>)> {
+/// The page's lines around its table's rows: the lines up to the head's
+/// separator and the lines after the rows; none where the page has no
+/// such head.
+fn split(page: &str) -> Option<(Vec<&str>, Vec<&str>)> {
     let lines: Vec<&str> = page.lines().collect();
     let head = lines.iter().position(|line| *line == HEAD)?;
     let first = head.checked_add(2)?;
@@ -53,8 +48,8 @@ fn split(page: &str) -> Option<(Vec<&str>, Vec<&str>, Vec<&str>)> {
         .iter()
         .take_while(|line| line.starts_with('|'))
         .count();
-    let (rows, rest) = after.split_at(count);
-    Some((before, rows.to_vec(), rest.to_vec()))
+    let rest = after.get(count..)?;
+    Some((before, rest.to_vec()))
 }
 
 /// Verifies: REQ-PDF-2. Technique: golden comparison. Oracle: golden file
@@ -62,23 +57,15 @@ fn split(page: &str) -> Option<(Vec<&str>, Vec<&str>, Vec<&str>)> {
 #[test]
 fn the_catalogue_page_lists_every_code_as_the_crate_says_it() {
     let page = std::fs::read_to_string(PAGE).expect("docs/pdf/diagnostics.md read");
-    let (before, _, after) = split(&page).expect("the page has the catalogue's table");
+    let (before, after) = split(&page).expect("the page has the catalogue's table");
     let said = rows();
-    if blessing() {
-        let mut lines = before;
-        lines.extend(said.iter().map(String::as_str));
-        lines.extend(after);
-        let mut written = lines.join("\n");
-        written.push('\n');
-        std::fs::write(PAGE, written).expect("docs/pdf/diagnostics.md written");
-    }
-    let page = std::fs::read_to_string(PAGE).expect("docs/pdf/diagnostics.md read again");
-    let (_, kept, _) = split(&page).expect("the page has the catalogue's table");
-    assert_eq!(
-        kept, said,
-        "docs/pdf/diagnostics.md's table is not Code::ALL as the crate says it; if the change \
-         is meant, write it with ATOMOS_BLESS=1 cargo test -p atomos-pdf-syntax --test catalogue"
-    );
+    // The page as it is with its table's rows as the crate says them.
+    let mut lines = before;
+    lines.extend(said.iter().map(String::as_str));
+    lines.extend(after);
+    let mut made = lines.join("\n");
+    made.push('\n');
+    atomos_testkit::golden::held(PAGE, made);
 }
 
 /// Verifies: REQ-PDF-2. Technique: syntax testing. Oracle: invariant

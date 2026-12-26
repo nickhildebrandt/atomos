@@ -5,17 +5,14 @@
 //! properties, and the root it makes -- for the target alone, proven by a
 //! program of each language.
 
-mod common;
-
 use std::fmt::Write as _;
 
 use atomos_recipe::line::{self, BASE};
 use atomos_recipe::plan::{Plan, Step};
 use atomos_recipe::toolchain::{self, BUILD, TARGET, Toolchain};
 use atomos_recipe::{Recipe, read};
+use atomos_testkit::golden;
 use proptest::prelude::*;
-
-use common::blessed;
 
 /// The crate's directory.
 const HERE: &str = env!("CARGO_MANIFEST_DIR");
@@ -101,8 +98,8 @@ fn the_toolchain_s_passes_are_the_reviewed_ones() {
         }
         let _ = write!(text, "{planned}");
     }
-    blessed(
-        &std::path::Path::new(HERE).join("tests/fixtures/plans/toolchain.txt"),
+    golden::held(
+        std::path::Path::new(HERE).join("tests/fixtures/plans/toolchain.txt"),
         &text,
     );
 }
@@ -112,8 +109,8 @@ fn the_toolchain_s_passes_are_the_reviewed_ones() {
 /// line's toolchain file, blessed with `ATOMOS_BLESS=1`.
 #[test]
 fn the_fuzz_target_s_seed_is_the_line_s_toolchain() {
-    blessed(
-        &std::path::Path::new(HERE).join("../../fuzz/corpus/read_toolchain/toolchain.yaml"),
+    golden::held(
+        std::path::Path::new(HERE).join("../../fuzz/corpus/read_toolchain/toolchain.yaml"),
         LINE,
     );
 }

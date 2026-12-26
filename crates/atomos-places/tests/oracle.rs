@@ -245,16 +245,7 @@ fn the_table_is_libgweather_s() {
     let xml = std::fs::read_to_string(LOCATIONS_XML)
         .unwrap_or_else(|error| panic!("{LOCATIONS_XML} reads: {}", atomos_error::said(&error)));
     let made = table_of(&xml);
-    if atomos_testkit::golden::Mode::asked().blesses() {
-        std::fs::write(TABLE_PATH, &made)
-            .unwrap_or_else(|error| panic!("{TABLE_PATH}: {}", atomos_error::said(&error)));
-    }
-    let committed = std::fs::read_to_string(TABLE_PATH)
-        .unwrap_or_else(|error| panic!("{TABLE_PATH}: {}", atomos_error::said(&error)));
-    assert!(
-        committed == made,
-        "data/locations.tsv is not what {LOCATIONS_XML} makes; ATOMOS_BLESS=1 writes it"
-    );
+    atomos_testkit::golden::held(TABLE_PATH, &made);
     let read = Table::read(Box::leak(made.into_boxed_str()))
         .unwrap_or_else(|error| panic!("the table made reads: {}", atomos_error::said(&error)));
     let cities = read

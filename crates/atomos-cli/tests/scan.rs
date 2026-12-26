@@ -150,14 +150,6 @@ fn steady(report: &str) -> String {
     steady
 }
 
-/// `written` held to the golden copy `tests/golden/scan/<case>`.
-fn golden(case: &str, written: &str) {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("tests/golden/scan")
-        .join(case);
-    common::golden::held(&path, "the report", written);
-}
-
 #[test]
 fn an_image_with_a_finding_that_holds_it_back_is_reported_and_exits_four() {
     let at = Workspace::new("scan");
@@ -186,7 +178,10 @@ fn an_image_with_a_finding_that_holds_it_back_is_reported_and_exits_four() {
         said.contains("note[feeds-reproduced]: the feeds of feeds.json, fetched "),
         "{said}"
     );
-    golden("gw.json", &steady(&answered));
+    atomos_testkit::golden::held(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden/scan/gw.json"),
+        steady(&answered),
+    );
 
     // The feeds it names, taken again: the same report.
     std::fs::write(at.join("report.json"), &answered).expect("the report");

@@ -1262,23 +1262,39 @@ mod tests {
         let message = b"The quick brown fox jumps over the lazy dog.";
         let signing = key(2);
         let public = signing.public();
-        if std::env::var_os("ATOMOS_BLESS").is_some_and(|value| value == "1") {
-            let mut lines: Vec<String> = Namespace::ALL
-                .into_iter()
-                .map(|namespace| {
-                    let context = std::str::from_utf8(namespace.context()).expect("ASCII");
-                    let made = representative(namespace.field(), message);
-                    format!("m' {context} {}", base64::encode(&made))
+        let mut lines: Vec<String> = Namespace::ALL
+            .into_iter()
+            .map(|namespace| {
+                let context = std::str::from_utf8(namespace.context()).expect("ASCII");
+                let made = representative(namespace.field(), message);
+                format!("m' {context} {}", base64::encode(&made))
+            })
+            .collect();
+        lines.push(format!("spki {}", public.to_text()));
+        lines.push(format!("fingerprint {}", public.fingerprint()));
+        // A hedged signature differs from run to run: the one kept stands
+        // while the key verifies it, so that blessing twice writes nothing.
+        let kept = std::fs::read_to_string(&path)
+            .ok()
+            .and_then(|kept| {
+                kept.lines()
+                    .find_map(|line| line.strip_prefix("s atomos/ledger/v1 "))
+                    .map(str::to_owned)
+            })
+            .filter(|text| {
+                Signature::read_text(text).is_ok_and(|signature| {
+                    public.verify(Namespace::Ledger, message, signature.as_bytes())
                 })
-                .collect();
-            lines.push(format!("spki {}", public.to_text()));
-            lines.push(format!("fingerprint {}", public.fingerprint()));
-            let signature = signing.sign(Namespace::Ledger, message).expect("signed");
-            lines.push(format!("s atomos/ledger/v1 {}", signature.to_text()));
-            let written = lines.join("\n") + "\n";
-            std::fs::write(&path, written).expect("blessed");
-        }
-        let blessed = std::fs::read_to_string(&path).expect("blessed: ATOMOS_BLESS=1 writes it");
+            });
+        let signature = kept.unwrap_or_else(|| {
+            signing
+                .sign(Namespace::Ledger, message)
+                .expect("signed")
+                .to_text()
+        });
+        lines.push(format!("s atomos/ledger/v1 {signature}"));
+        atomos_testkit::golden::held(&path, lines.join("\n") + "\n");
+        let blessed = std::fs::read_to_string(&path).expect("held");
         let mut representatives = 0;
         for line in blessed.lines() {
             let fields: Vec<&str> = line.split(' ').collect();
