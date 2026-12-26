@@ -843,6 +843,22 @@ impl Synchroniser {
                     if measured.is_some() {
                         self.taken(index);
                     }
+                    if let Some(measured) = update.measured {
+                        // Every answer's measurement, for a fault's
+                        // diagnosis and a replay of the filter (M5.239).
+                        let name = &self.servers[index].name;
+                        atomos_journal::debug_to(journal, RECORDED, || {
+                            vec![
+                                Field::new(TIME_SERVER, &Technical(name)),
+                                Field::new(RECORDED_OFFSET, &measured.offset.nanoseconds()),
+                                Field::new(RECORDED_ROUND_TRIP, &measured.delay.nanoseconds()),
+                                Field::new(
+                                    RECORDED_AT,
+                                    &Technical(&measured.localtime.unix_nanoseconds().to_string()),
+                                ),
+                            ]
+                        });
+                    }
                     self.followed(index, update.snapshot.looped, journal);
                     let actions = self.system.handle_source_update(id, update, wall_clock());
                     if let Some(measured) = measured {
@@ -995,7 +1011,15 @@ impl Synchroniser {
                 | SystemAction::UpdateSources(ControllerMessage::Step { .. })
                     if halted.is_some() => {}
                 SystemAction::Clock(action) => {
-                    let outcome = self.steer(steered::request(action), journal);
+                    let request = steered::request(action);
+                    let outcome = self.steer(request, journal);
+                    if let (Request::Frequency(_), Outcome::Made) = (request, outcome) {
+                        // The steering's every change, for a replay of
+                        // the filter (M5.239).
+                        atomos_journal::debug_to(journal, FREQUENCY_MADE, || {
+                            vec![Field::new(FREQUENCY, &Technical(&request.to_string()))]
+                        });
+                    }
                     if outcome.sets_the_clock(action) {
                         self.clock_set(journal);
                     }
@@ -1353,6 +1377,38 @@ pub const ROUND_TRIP: FieldName = FieldName::new("ATOMOS_TIME_ROUND_TRIP");
 /// agreed on.
 pub const AGREEING: FieldName = FieldName::new("ATOMOS_TIME_SOURCES_AGREEING");
 
+/// The debug line of every answer as it was measured ([`TIME_SERVER`]),
+/// before any filter weighed it -- its offset ([`RECORDED_OFFSET`]), its
+/// round trip ([`RECORDED_ROUND_TRIP`]) and the moment it was taken
+/// ([`RECORDED_AT`]) -- so that the filter can be replayed on a run's
+/// answers as they came, and a clock kept apart from its servers told from
+/// a filter that weighed them wrongly (roadmap M5.239).
+pub const RECORDED: &str = "a time server's answer was recorded as measured";
+
+/// The field of [`RECORDED`] that says the offset, in nanoseconds.
+pub const RECORDED_OFFSET: FieldName = FieldName::new("ATOMOS_TIME_RECORDED_OFFSET_NS");
+
+/// The field of [`RECORDED`] that says the round trip, in nanoseconds.
+pub const RECORDED_ROUND_TRIP: FieldName = FieldName::new("ATOMOS_TIME_RECORDED_ROUND_TRIP_NS");
+
+/// The field of [`RECORDED`] that says the moment the answer was taken, in
+/// nanoseconds since 1970.
+pub const RECORDED_AT: FieldName = FieldName::new("ATOMOS_TIME_RECORDED_AT_NS");
+
+/// The debug line of the kernel's frequency correction the steering starts
+/// from ([`FREQUENCY`]): the first of a run's lines a replay of the filter
+/// reads (roadmap M5.239).
+pub const FREQUENCY_FOUND: &str = "the clock's frequency correction was found at the start";
+
+/// The debug line of each frequency correction the steerer made as the
+/// filter asked ([`FREQUENCY`]), in the order made, so that a replay of the
+/// filter is held to the corrections the run made (roadmap M5.239).
+pub const FREQUENCY_MADE: &str = "a frequency correction of the clock was made";
+
+/// The field of [`FREQUENCY_FOUND`] and [`FREQUENCY_MADE`] that says the
+/// correction.
+pub const FREQUENCY: FieldName = FieldName::new("ATOMOS_TIME_FREQUENCY");
+
 /// `text`, an instance of `message` at `priority` about the time server
 /// `server`, said in `journal` from the line that calls it, the server
 /// named in [`TIME_SERVER`].
@@ -1518,6 +1574,20 @@ fn configured(
     }
 }
 
+/// The kernel's frequency correction the steering starts from
+/// ([`frequency`]), said in `journal` for a replay of the filter (roadmap
+/// M5.239).
+fn found_at_the_start(journal: &mut dyn Journal) -> f64 {
+    let found = frequency();
+    atomos_journal::debug_to(journal, FREQUENCY_FOUND, || {
+        vec![Field::new(
+            FREQUENCY,
+            &Technical(&Request::Frequency(found).to_string()),
+        )]
+    });
+    found
+}
+
 /// `atomos-time synchronise`: the clock kept, a round after another until
 /// `stop` is readable -- on the machine the signalfd of `SIGTERM`
 /// ([`stop_signal`]), systemd's word to stop -- over `client`, the key
@@ -1559,7 +1629,7 @@ pub fn synchronise(
         client,
         Resolvers::of(context.resolvers.clone()),
         context,
-        frequency(),
+        found_at_the_start(journal),
     );
     if let Some(over) = asked_over_tls {
         synchroniser.names_over_tls(over);
