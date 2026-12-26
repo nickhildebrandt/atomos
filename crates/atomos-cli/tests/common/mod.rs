@@ -258,6 +258,14 @@ pub(crate) fn says_whole(said: &str, phrase: &str) -> bool {
     bare(said).contains(&bare(phrase))
 }
 
+/// The value of `property` in what `systemctl show -p` printed.
+pub(crate) fn shown_property<'a>(shown: &'a str, property: &str) -> &'a str {
+    shown
+        .lines()
+        .find_map(|line| line.strip_prefix(&format!("{property}=")))
+        .unwrap_or_else(|| panic!("no {property} in:\n{shown}"))
+}
+
 /// The smallest file the build takes for one of the programs it ships: a
 /// static x86-64 executable's header, with nothing after it -- as far as a
 /// build that stops before it runs one reads it.

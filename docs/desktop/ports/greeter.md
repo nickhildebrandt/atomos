@@ -35,22 +35,32 @@ translation there yet, and wait (D4).
 | Port's licence | GPL-3.0-or-later (decision 0103) |
 
 It is no app: no desktop entry, no application ID, no about dialog. It is
-the one client of the compositor in greeter mode, started on the
-connections the compositor made.
+a unit of the system manager of its own, `atomos-greeter.service`, run as
+the account `atomos-greeter` in that account's session slice
+(`user-<uid>-session.slice`), and the one client of the compositor in
+greeter mode. It connects to the login daemon itself, at the socket its
+command line names (`--login-socket PATH`,
+`/run/atomos-login/de.ts13.atomos.Login`), and reaches the compositor as
+any GTK program does, by `WAYLAND_DISPLAY`, which its unit sets. The
+daemon answers it by its unit, and the compositor in greeter mode serves
+it by its unit (block greeterunit, 2026-12-25): no descriptor is handed
+to it.
 
 ## 2. Architecture map
 
 ```text
   compositor, greeter mode                       atomos-login
   +-----------------------------------+          +----------------------+
-  | WAYLAND_SOCKET        connects to |--------->| de.ts13.atomos.Login |
-  | ATOMOS_LOGIN_SOCKET=3 the daemon  |          |  ListPeople, Begin,  |
-  +-----------------|-----------------+          |  Answer, Cancel,     |
-                    | hands both on              |  StartSession        |
-                    v                            +----------^-----------+
-  atomos-greeter                                            |
-  +---------------------------------------------------------|----------+
-  | program.rs   the connection taken, GTK started, the end |          |
+  | serves one client: a process of   |          | de.ts13.atomos.Login |
+  | the unit atomos-greeter.service   |          |  ListPeople, Begin,  |
+  +-----------------^-----------------+          |  Answer, Cancel,     |
+                    | Wayland, at                |  StartSession        |
+                    | WAYLAND_DISPLAY            | the greeter judged   |
+                    |                            | by its unit          |
+                    |                            +----------^-----------+
+  atomos-greeter (atomos-greeter.service)                   | --login-socket PATH
+  +-----------------|---------------------------------------|----------+
+  | program.rs   the daemon connected, GTK started, the end |          |
   | atomos-login-client: connection.rs, the socket on       | Varlink  |
   |   GLib's loop: calls written, replies read -------------+          |
   | greeter.rs   events into the model, its reactions out              |
@@ -161,9 +171,10 @@ at most one call, and the screen, whenever what is shown changes.
   says more follow, a message longer than 64 KiB:
   each ends the attempt with "Authentication error", the entry empty and
   closed, the cause said to the journal, and then the greeter, with exit
-  code 69 -- its unit starts it again with a new connection. The greeter
-  never connects by itself: the daemon answers the leader of the greeter's
-  session alone.
+  code 69 -- its unit starts it again, and the new greeter connects anew.
+  So does a greeter whose command line names no absolute path of the
+  daemon's socket, or that finds nobody listening there: it says why to
+  the journal and ends with 69 before GTK opens anything.
 - **The wait is counted down.** `LockedOut(seconds)` shows "Too many
   failed attempts. Try again in m:ss." a second at a time, with the entry
   closed, and asks again at its end; Escape leaves it for the list. A
@@ -192,9 +203,10 @@ at most one call, and the screen, whenever what is shown changes.
 ## 5. Departures
 
 - **F1. A connection that cannot be lost unseen.** GDM's shell talks to a
-  daemon on the system bus and reconnects; the greeter has one connection,
-  handed to it, and ends where it is lost, so that a fresh one is made by
-  its unit rather than an attempt left half under way.
+  daemon on the system bus and reconnects; the greeter makes one
+  connection, once, and ends where it is lost, so that its unit starts a
+  greeter that makes a fresh one rather than an attempt left half under
+  way.
 - **F2. Every reply held to its call.** A reply is read for the call
   awaited and refused where the call cannot be answered with it; what it
   carries is cut to what a person can be shown -- 512 people, the last 32
@@ -266,10 +278,15 @@ to the sources.
 
 ## 7. What waits
 
-- **The compositor's greeter mode** (block greeter2): no public listener,
-  the greeter its one client, the connections made and handed on, and the
-  greeter's unit, account and PAM service.
-- **The hand-over** (block greeter): the person's session started, the
+- **The compositor's greeter mode** -- built (2026-12-25, block
+  greeterunit, roadmap M22.366): the greeter is the unit
+  `atomos-greeter.service` of the account `atomos-greeter`, its compositor
+  serving it alone on a socket in its unit's runtime directory, the login
+  daemon answering it by its unit; its account and PAM service are laid.
+  What stays the wiring's (block greeter2): the boot to the login screen
+  and the daemon's unit.
+- **The hand-over** (block greeter2, the acceptance of its QEMU case;
+  roadmap M22.366, 2026-12-26): the person's session started, the
   greeter's last frame cross-faded by the person's compositor (the owner,
   2026-12-22, question 14.9: one compositor per session).
 - **The budgets** (block 46-loginsuites): the time from the greeter's

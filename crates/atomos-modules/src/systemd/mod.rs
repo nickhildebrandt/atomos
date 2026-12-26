@@ -549,6 +549,17 @@ pub enum Starts {
     /// However often it is asked (`StartLimitIntervalSec=0`): for a oneshot
     /// each of several others starts again before it runs.
     Unlimited,
+    /// At most `starts` times within `seconds` (`StartLimitBurst=`,
+    /// `StartLimitIntervalSec=`), its own restarts among them, and failed
+    /// at the next: for a service whose failure another unit is to follow
+    /// (`OnFailure=`) once it fails again and again rather than at its
+    /// first end -- the login screen, three starts in a minute (DQ-18).
+    AtMost {
+        /// The starts the window holds, at least one.
+        starts: u32,
+        /// The window, in seconds, at least one.
+        seconds: u32,
+    },
 }
 
 /// How long a service's start may take ([`Service::start_patience`]).
@@ -1206,6 +1217,14 @@ pub enum Restart {
     Always,
     /// Only when it failed.
     OnFailure,
+    /// Only when it failed, after the span it names (`RestartSec=`), and
+    /// alone (`RestartMode=direct`): for a client of a unit that is bound
+    /// to it and started again directly after 100 ms -- the login screen
+    /// and its compositor. Alone, its restart restarts no unit bound to it,
+    /// which keeps its session; after its span, its own start comes behind
+    /// that unit's, which it is ordered after, when that unit's crash
+    /// ended it too.
+    OnFailureAfter(&'static str),
     /// Only when it ended saying "again, later" ([`Backoff::status`]), after a
     /// wait that doubles from the first to the last: for a run that found
     /// the world not ready yet -- a network that came up late. Never for a
@@ -1770,7 +1789,7 @@ impl Restart {
             // `RestartForceExitStatus=` says beside `Restart=no`.
             Self::Never | Self::OnceABoot | Self::Backing(_) => "no",
             Self::Always | Self::Persisting(_) => "always",
-            Self::OnFailure | Self::Recovering(_) => "on-failure",
+            Self::OnFailure | Self::OnFailureAfter(_) | Self::Recovering(_) => "on-failure",
         }
     }
 }
@@ -1836,6 +1855,12 @@ fn what_it_is(out: &mut String, service: &Service) {
     }
     if service.restart == Restart::OnceABoot {
         let _ = writeln!(out, "StartLimitIntervalSec=infinity\nStartLimitBurst=1");
+    }
+    if let Starts::AtMost { starts, seconds } = service.starts {
+        let _ = writeln!(
+            out,
+            "StartLimitIntervalSec={seconds}\nStartLimitBurst={starts}"
+        );
     }
     if let Some(then) = &service.then_starts {
         let _ = writeln!(out, "OnSuccess={then}.service");
@@ -1990,8 +2015,11 @@ fn restarts(out: &mut String, service: &Service) {
     let _ = writeln!(out, "Restart={}", service.restart.directive());
     // What fails for good alone starts [`Service::on_failure`]: a crash a
     // restart answers passes no failed state (`RestartMode=direct`), and
-    // so starts none of them.
-    if !service.on_failure.is_empty() && !matches!(service.restart, Restart::Never) {
+    // so starts none of them; and a client that restarts alone
+    // ([`Restart::OnFailureAfter`]) restarts no unit bound to it with it.
+    if (matches!(service.restart, Restart::OnFailureAfter(_)) || !service.on_failure.is_empty())
+        && !matches!(service.restart, Restart::Never)
+    {
         let _ = writeln!(out, "RestartMode=direct");
     }
     let waits = match service.restart {
@@ -2002,8 +2030,15 @@ fn restarts(out: &mut String, service: &Service) {
         Restart::Recovering(recovery) | Restart::Persisting(recovery) => {
             Some((recovery.first, recovery.steps, recovery.last))
         }
-        Restart::Never | Restart::OnceABoot | Restart::Always | Restart::OnFailure => None,
+        Restart::Never
+        | Restart::OnceABoot
+        | Restart::Always
+        | Restart::OnFailure
+        | Restart::OnFailureAfter(_) => None,
     };
+    if let Restart::OnFailureAfter(wait) = service.restart {
+        let _ = writeln!(out, "RestartSec={wait}");
+    }
     if let Some((first, steps, last)) = waits {
         let _ = writeln!(out, "RestartSec={first}");
         let _ = writeln!(out, "RestartSteps={steps}");
@@ -2068,7 +2103,7 @@ fn what_it_does(out: &mut String, service: &Service) {
         let _ = writeln!(out, "SupplementaryGroups={}", service.groups.join(" "));
     }
     if let Some(session) = &service.session {
-        session_on_its_console(out, session, service.directories.group_access);
+        session::on_its_console(out, session, service.directories.group_access);
     }
     if let Some(console) = service.console {
         session::console_held(out, console);
@@ -2259,54 +2294,6 @@ fn limited(out: &mut String, limits: &Limits, kind: Kind) {
     if limits.unswapped {
         let _ = writeln!(out, "MemorySwapMax=0\nMemoryZSwapMax=0\nLimitCORE=0");
     }
-}
-
-/// A session opened through PAM on its console: what logind needs to make
-/// the session the console's, and to hand it the screen. PAM is told the
-/// console by its path (`TTYPath=`), which is what makes the session the
-/// console's for logind. A program that draws in text holds the console as
-/// its terminal; a compositor holds none -- the console's holder does
-/// ([`session::console_holder`], decision 0293, rule 2), and the session's
-/// unit leaves the console alone: a hang-up of its own would take the
-/// console from the holder.
-fn session_on_its_console(out: &mut String, session: &Session, group_access: GroupAccess) {
-    let tty = format!("tty{}", session.console);
-    let _ = writeln!(out, "PAMName={}", session.pam);
-    let _ = writeln!(out, "TTYPath=/dev/{tty}");
-    if session.screen == Screen::Text {
-        for directive in ["TTYReset", "TTYVHangup", "TTYVTDisallocate"] {
-            let _ = writeln!(out, "{directive}=yes");
-        }
-        // It has to be the console's, or it is not the session on the screen.
-        let _ = writeln!(out, "StandardInput=tty-fail");
-    }
-    // What it makes under /run is the account's alone, as a session's runtime
-    // directory is -- but where its group is given more, in its directories.
-    if group_access == GroupAccess::None {
-        let _ = writeln!(out, "RuntimeDirectoryMode=0700");
-    }
-    let _ = writeln!(
-        out,
-        "StandardOutput={}",
-        if session.screen == Screen::Text {
-            "tty"
-        } else {
-            "journal"
-        }
-    );
-    let _ = writeln!(out, "StandardError=journal");
-    let _ = writeln!(out, "UtmpIdentifier={tty}");
-    let _ = writeln!(out, "UtmpMode=user");
-    // PAM sets the session's runtime directory and bus last of all, over
-    // the unit's own variables, to the person's under /run/user, which the
-    // baseline hides from the session (`ProtectHome=`). systemd takes them
-    // out again once PAM's environment is merged, so that the program is
-    // told of nothing it cannot reach: its own runtime directory systemd
-    // names in `$RUNTIME_DIRECTORY`, and a bus is given on its command line.
-    // `UnsetEnvironment=` takes the unit's own `Environment=` of those names
-    // with it (systemd.exec(5)), which is why a session's service sets
-    // neither (`sayable`).
-    let _ = writeln!(out, "UnsetEnvironment={}", SESSION_UNSET.join(" "));
 }
 
 /// Why the baseline's `directive` is left out of `service`'s unit, if it

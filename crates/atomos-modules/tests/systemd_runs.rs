@@ -880,6 +880,99 @@ fn a_unit_without_a_start_limit_says_so_once_and_its_conflicts_among_its_depende
     );
 }
 
+/// Requirement: a unit started at most so many times in a window says the
+/// window and the count, once each; a window or a count of nought, and a
+/// limit beside a restart that sets its own, are refused, said.
+/// Technique: equivalence partitioning -- a limit with a restart on
+/// failure; nought starts, nought seconds; a limit beside a recovering
+/// restart and beside one a boot. Oracle: systemd.unit(5) --
+/// `StartLimitIntervalSec=` and `StartLimitBurst=`, nought turning the
+/// limit off, the last line read held.
+#[test]
+fn a_unit_started_at_most_so_often_says_its_window_and_its_count() {
+    let unit = unit_of(&Service {
+        starts: Starts::AtMost {
+            starts: 3,
+            seconds: 60,
+        },
+        restart: Restart::OnFailure,
+        ..plain()
+    });
+    assert_eq!(values_of(&unit, "StartLimitIntervalSec"), ["60"], "{unit}");
+    assert_eq!(values_of(&unit, "StartLimitBurst"), ["3"], "{unit}");
+    let recovering = Restart::Recovering(Recovery {
+        first: "1s",
+        steps: 3,
+        last: "1min",
+    });
+    for (starts, seconds, restart, said) in [
+        (0, 60, Restart::OnFailure, "a limit of nought"),
+        (3, 0, Restart::OnFailure, "a limit of nought"),
+        (3, 60, recovering, "a start limit of its own"),
+        (3, 60, Restart::OnceABoot, "a start limit of its own"),
+    ] {
+        let problem = refused(&Service {
+            starts: Starts::AtMost { starts, seconds },
+            restart,
+            ..plain()
+        });
+        assert!(problem.contains(said), "{starts} in {seconds}: {problem}");
+    }
+}
+
+/// Requirement: a unit started again after a span it names on its failure
+/// says the span once, and one whose span is none systemd reads is
+/// refused, said. Technique: equivalence partitioning -- a span, and a
+/// word that is none. Oracle: systemd.service(5) -- `RestartSec=` takes a
+/// time span.
+#[test]
+fn a_unit_started_again_after_a_span_says_it_once() {
+    let unit = unit_of(&Service {
+        restart: Restart::OnFailureAfter("1s"),
+        ..plain()
+    });
+    assert_eq!(values_of(&unit, "Restart"), ["on-failure"], "{unit}");
+    assert_eq!(values_of(&unit, "RestartSec"), ["1s"], "{unit}");
+    let problem = refused(&Service {
+        restart: Restart::OnFailureAfter("soon"),
+        ..plain()
+    });
+    assert!(problem.contains("is not a span of time"), "{problem}");
+}
+
+/// Requirement: a unit started again after a span restarts alone, and one
+/// that starts others on its failure does so whatever its restart; a unit
+/// started again otherwise without either, or never, says neither.
+/// Technique: equivalence partitioning over the two reasons, alone and
+/// together, and neither. Oracle: systemd.service(5) --
+/// `RestartMode=direct` passes no failed state and restarts no unit bound
+/// to it.
+#[test]
+fn a_unit_that_restarts_alone_restarts_directly() {
+    for (restart, on_failure, lines) in [
+        (Restart::OnFailureAfter("1s"), false, 1),
+        (Restart::OnFailure, true, 1),
+        (Restart::OnFailureAfter("1s"), true, 1),
+        (Restart::OnFailure, false, 0),
+        (Restart::Never, true, 0),
+    ] {
+        let unit = unit_of(&Service {
+            on_failure: if on_failure {
+                vec!["atomos-consoles.service".to_owned()]
+            } else {
+                Vec::new()
+            },
+            restart,
+            ..plain()
+        });
+        assert_eq!(
+            values_of(&unit, "RestartMode"),
+            vec!["direct"; lines],
+            "{unit}"
+        );
+    }
+}
+
 /// Requirement: what follows a unit's success is a service systemd starts
 /// by its name, a template's instance among them. Technique: equivalence
 /// partitioning of a service's name -- one that is, an instance, empty, a

@@ -188,18 +188,6 @@ pub fn turn<S: Screen + 'static>(
     session: &mut Session<S>,
     longest: Duration,
 ) -> Result<(), Error> {
-    // A greeter started in the last turn is watched before the loop waits:
-    // its pidfd becomes readable when it ends, once -- it is reaped then,
-    // and the session stops -- and its source goes then.
-    if let Some(process) = session.greeter_unwatched.take() {
-        event_loop
-            .handle()
-            .insert_source(Generic::new(process), |(), session: &mut Session<S>| {
-                session.reap_greeter();
-                Ok(PostAction::Remove)
-            })
-            .map_err(Error::from)?;
-    }
     let wait = wait_of(session, session.now_us()?, longest);
     event_loop.dispatch(Some(wait), session)?;
     listen_on_sandboxes(&event_loop.handle(), session);
@@ -282,7 +270,6 @@ pub fn serve<S: Screen + 'static>(
         };
         turn(event_loop, session, longest)?;
     }
-    session.stop_greeter();
     say(Priority::Info, &session.statistics().said());
     session.finish_record(session.now_us()?);
     session.say_records(journal);

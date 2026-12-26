@@ -12,7 +12,7 @@ use std::fmt::Write as _;
 
 use atomos_config::layers::Layer;
 
-use super::{Kind, Restart, Root, Service, User};
+use super::{GroupAccess, Kind, Restart, Root, Service, User};
 
 /// A login session on one of the machine's consoles, which is what a program
 /// that draws on the screen runs in (Q-109).
@@ -284,6 +284,54 @@ pub(super) fn console_reached(out: &mut String, console: u8) {
     let _ = writeln!(out, "DeviceAllow=/dev/tty{console} rw");
     let _ = writeln!(out, "PrivateDevices=yes");
     let _ = writeln!(out, "BindPaths=/dev/tty{console}");
+}
+
+/// A session opened through PAM on its console: what logind needs to make
+/// the session the console's, and to hand it the screen. PAM is told the
+/// console by its path (`TTYPath=`), which is what makes the session the
+/// console's for logind. A program that draws in text holds the console as
+/// its terminal; a compositor holds none -- the console's holder does
+/// ([`console_holder`], decision 0293, rule 2), and the session's
+/// unit leaves the console alone: a hang-up of its own would take the
+/// console from the holder.
+pub(super) fn on_its_console(out: &mut String, session: &Session, group_access: GroupAccess) {
+    let tty = format!("tty{}", session.console);
+    let _ = writeln!(out, "PAMName={}", session.pam);
+    let _ = writeln!(out, "TTYPath=/dev/{tty}");
+    if session.screen == Screen::Text {
+        for directive in ["TTYReset", "TTYVHangup", "TTYVTDisallocate"] {
+            let _ = writeln!(out, "{directive}=yes");
+        }
+        // It has to be the console's, or it is not the session on the screen.
+        let _ = writeln!(out, "StandardInput=tty-fail");
+    }
+    // What it makes under /run is the account's alone, as a session's runtime
+    // directory is -- but where its group is given more, in its directories.
+    if group_access == GroupAccess::None {
+        let _ = writeln!(out, "RuntimeDirectoryMode=0700");
+    }
+    let _ = writeln!(
+        out,
+        "StandardOutput={}",
+        if session.screen == Screen::Text {
+            "tty"
+        } else {
+            "journal"
+        }
+    );
+    let _ = writeln!(out, "StandardError=journal");
+    let _ = writeln!(out, "UtmpIdentifier={tty}");
+    let _ = writeln!(out, "UtmpMode=user");
+    // PAM sets the session's runtime directory and bus last of all, over
+    // the unit's own variables, to the person's under /run/user, which the
+    // baseline hides from the session (`ProtectHome=`). systemd takes them
+    // out again once PAM's environment is merged, so that the program is
+    // told of nothing it cannot reach: its own runtime directory systemd
+    // names in `$RUNTIME_DIRECTORY`, and a bus is given on its command line.
+    // `UnsetEnvironment=` takes the unit's own `Environment=` of those names
+    // with it (systemd.exec(5)), which is why a session's service sets
+    // neither (`sayable`).
+    let _ = writeln!(out, "UnsetEnvironment={}", SESSION_UNSET.join(" "));
 }
 
 #[cfg(test)]

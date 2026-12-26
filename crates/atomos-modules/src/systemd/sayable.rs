@@ -8,7 +8,7 @@ use atomos_modulekit::rootfs::Rootfs;
 
 use super::{
     Device, Exception, Kind, MESA_ENVIRONMENT, Mounting, Network, Restart, Root, SESSION_UNSET,
-    Screen, Service, Succeeding, SystemCalls, User, families, literal, unloadable,
+    Screen, Service, Starts, Succeeding, SystemCalls, User, families, literal, unloadable,
 };
 
 /// A word of any command of a service's that holds a NUL byte, said, if
@@ -59,6 +59,9 @@ pub(super) fn unsayable(service: &Service) -> Option<String> {
     if let Some(problem) = unsayable_persons_own(service) {
         return Some(problem);
     }
+    if let Some(problem) = unsayable_starts(service) {
+        return Some(problem);
+    }
     if let Some(problem) = a_nul_in_its_commands(service) {
         return Some(problem);
     }
@@ -102,6 +105,10 @@ pub(super) fn unsayable(service: &Service) -> Option<String> {
     }
     if let Some(problem) = unsayable_conditions(&service.conditions)
         .or_else(|| unsayable_time(service.limits.time.as_deref()))
+        .or_else(|| match service.restart {
+            Restart::OnFailureAfter(wait) => unsayable_time(Some(wait)),
+            _ => None,
+        })
         .or_else(|| unraised_files(service.limits.files))
     {
         return Some(problem);
@@ -132,6 +139,33 @@ pub(super) fn unsayable(service: &Service) -> Option<String> {
             .iter()
             .map(|(name, source)| (name.as_str(), source.as_str())),
     )
+}
+
+/// What a unit cannot say of how often `service` may be started, if
+/// anything: a window or a count of none, which systemd reads as no limit
+/// at all ([`Starts::Unlimited`] says that), or a limit beside a restart
+/// that sets its own (systemd.unit(5): the last line read is the one
+/// held).
+fn unsayable_starts(service: &Service) -> Option<String> {
+    let Starts::AtMost { starts, seconds } = service.starts else {
+        return None;
+    };
+    if starts == 0 || seconds == 0 {
+        return Some(format!(
+            "it may be started {starts} times in {seconds} seconds, and a limit of nought turns \
+             systemd's limit off: say that it is unlimited"
+        ));
+    }
+    if matches!(
+        service.restart,
+        Restart::OnceABoot | Restart::Recovering(_) | Restart::Persisting(_)
+    ) {
+        return Some(format!(
+            "it may be started {starts} times in {seconds} seconds, and its restart sets a \
+             start limit of its own"
+        ));
+    }
+    None
 }
 
 /// A command of `service`'s that is a makeshift the closed list does not

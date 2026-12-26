@@ -111,6 +111,37 @@ pub fn session_slice(uid: u32) -> String {
     format!("user-{uid}-session.slice")
 }
 
+/// The slices, outermost first, a unit of user `uid`'s session runs
+/// directly in: `user.slice`, `user-<uid>.slice`, then
+/// [`session_slice`]. What [`session_group`] writes and
+/// [`Placement::in_session`] reads.
+fn session_slices(uid: u32) -> [String; 3] {
+    [
+        "user.slice".to_owned(),
+        format!("user-{uid}.slice"),
+        session_slice(uid),
+    ]
+}
+
+/// The control group of the system unit `unit` directly in user `uid`'s
+/// session slice, as a path from the hierarchy's root:
+/// `/user.slice/user-<uid>.slice/user-<uid>-session.slice/<unit>` -- the
+/// unit's own group, whose `cgroup.procs` lists the processes of that unit
+/// and of no group below it, root's to write, everyone's to read. The one
+/// writer of the path, which a service that judges a caller by its unit
+/// reads the group's processes at ([`crate::Caller::judged_in_session`]),
+/// where it sees no other user's `/proc`; [`Placement::in_session`] reads
+/// the same place from a process's own `cgroup` file.
+#[must_use]
+pub fn session_group(uid: u32, unit: &str) -> String {
+    let mut path = String::new();
+    for component in session_slices(uid).iter().map(String::as_str).chain([unit]) {
+        path.push('/');
+        path.push_str(component);
+    }
+    path
+}
+
 /// The system unit of the part `part` of the session's program
 /// `program`: `<program>-<part>.service`, as `atomos-shell-panel.service`
 /// -- one unit for each part, which the image installs and nobody but
@@ -119,6 +150,18 @@ pub fn session_slice(uid: u32) -> String {
 #[must_use]
 pub fn session_part(program: &str, part: &str) -> String {
     format!("{program}-{part}.service")
+}
+
+/// The system unit of the session's program `program` that runs whole in
+/// one unit: `<program>.service`, as `atomos-greeter.service`, the login
+/// screen of the greeter's session -- which the image installs and nobody
+/// but root can make or change. The one writer of the name, as
+/// [`session_part`] is of a part's: the image's unit is written by it, and
+/// the compositor that serves the program and the login daemon that
+/// answers it read it by it.
+#[must_use]
+pub fn session_program(program: &str) -> String {
+    format!("{program}.service")
 }
 
 /// Bytes of a unit's name at most, and of an app ID (systemd's
@@ -417,12 +460,7 @@ impl Placement {
     /// placement, which is the unit's own group and never one below it.
     #[must_use]
     pub fn in_session(&self, uid: u32) -> Option<&str> {
-        let expected = [
-            "user.slice".to_owned(),
-            format!("user-{uid}.slice"),
-            session_slice(uid),
-        ];
-        (self.slices == expected).then_some(self.unit.as_str())
+        (self.slices == session_slices(uid)).then_some(self.unit.as_str())
     }
 
     /// The app whose unit this is -- a unit [`app_named`] reads as the app's,
@@ -820,6 +858,14 @@ mod tests {
         assert_eq!(
             super::session_part("atomos-shell", "panel"),
             "atomos-shell-panel.service"
+        );
+        assert_eq!(
+            super::session_program("atomos-greeter"),
+            "atomos-greeter.service"
+        );
+        assert_eq!(
+            super::session_group(990, "atomos-greeter.service"),
+            "/user.slice/user-990.slice/user-990-session.slice/atomos-greeter.service"
         );
         let unit = "atomos-shell-panel.service";
         let text = format!("0::/user.slice/user-1000.slice/user-1000-session.slice/{unit}\n");
@@ -1714,6 +1760,29 @@ mod tests {
                     prop_assert_eq!(read.path(), format!("/user.slice/user-{uid}.slice/session-{id}.scope"));
                 }
             }
+        }
+
+        /// Requirement: the group a service reads a session's unit's
+        /// processes at is the place a process of that unit reads as its
+        /// own (D-20261223-0720-3; block greeterunit). Technique: property.
+        /// Oracle: relation -- [`session_group`] read back by [`group`]
+        /// is that unit's own group directly in that person's session
+        /// slice, and no other person's.
+        #[test]
+        fn a_session_s_group_is_read_back_as_its_unit_in_the_person_s_session(
+            uid in any::<u32>(),
+            unit in "[a-z][a-z-]{0,20}\\.service",
+        ) {
+            let text = format!("0::{}\n", super::session_group(uid, &unit));
+            let placement = group(&text).ok().and_then(|group| group.system());
+            prop_assert_eq!(
+                placement.as_ref().and_then(|placement| placement.in_session(uid)),
+                Some(unit.as_str())
+            );
+            prop_assert_eq!(
+                placement.and_then(|placement| placement.in_session(uid.wrapping_add(1)).map(str::to_owned)),
+                None
+            );
         }
 
         #[test]

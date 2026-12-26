@@ -57,16 +57,15 @@ disallowed-methods = [
     # last act, which becomes the real init by its absolute path; and
     # `pidfd_spawn`, the one primitive that starts a program of the image's own
     # by its absolute path with an explicit map of descriptors (§3's clause for
-    # the helpers, decision 0139), called by the helpers' launcher and, under
-    # §15.16 until 01-greeterunit makes the greeter a unit, by the compositor's
-    # start of the greeter in greeter mode (the compositor's supervisor of the
-    # shell's components ended on 2026-12-24, D-20261222-2030). Its crate's tests start a child of their own to see
-    # each call do what it says; the shell's window tests start its binary as
-    # a component's unit starts it, and the greeter's start the greeter as the
-    # compositor does. The testkit's tests of its watched wait start the child
-    # they watch.
+    # the helpers, decision 0139), called by the helpers' launcher alone: the
+    # compositor starts no program (the shell's components and the greeter are
+    # units of the system manager, D-20261222-2030, Q-652 answered 2026-12-25).
+    # Its crate's tests start a child of their own to see each call do what it
+    # says; the shell's and the greeter's window tests start their binaries as
+    # their units start them. The testkit's tests of its watched wait start the
+    # child they watch.
     { path = "atomos_syscall::process::execv", reason = "becomes another program: atomos-init's handover alone, by its absolute path (§3, decision 0009)", allow-invalid = true },
-    { path = "atomos_syscall::spawn::pidfd_spawn", reason = "starts a program of the image's own: the helpers' launcher alone, the shell's tests as a component's unit starts it and the greeter's as the compositor starts it, and the tests of the testkit's watched wait (§3, decision 0139, §15.16)", allow-invalid = true },
+    { path = "atomos_syscall::spawn::pidfd_spawn", reason = "starts a program of the image's own: the helpers' launcher alone, the shell's and the greeter's tests as their units start them, and the tests of the testkit's watched wait (§3, decision 0139)", allow-invalid = true },
     # A test's directory is a tempfile::TempDir, removed when the test ends and
     # made under CARGO_TARGET_TMPDIR in an integration test (CONTRIBUTING.md §5d
     # rule 31, decision 0052). Code outside the tests that needs the system's
