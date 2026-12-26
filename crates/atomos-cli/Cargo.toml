@@ -87,7 +87,13 @@ assets = [
     # lays a program into (M4.102).
     ["target/release/crates/*", "usr/lib/atomos/crates/", "644"],
 ]
-depends = "$auto"
+# What dpkg-shlibdeps reads from the programs' ELF ($auto), and libssl at
+# atomos-openssl's floor, the oldest release with the fixes atomos's calls
+# need (decision 0261, amended 2026-12-26): a symbol version names 3.5.0 at
+# most, never a patch release, so $auto alone lets apt install the package
+# beside a libssl `atomos` refuses at its start. atomos-openssl's test
+# holds this version to its floor.
+depends = "$auto, libssl3t64 (>= 3.5.10)"
 extended-description = """\
 atomos builds a bootable, immutable Debian 13 system image -- a router, a \
 server, a kiosk, a workstation -- from one short declarative YAML file, \

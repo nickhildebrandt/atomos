@@ -28,11 +28,13 @@
 //! (`sk_X509_num`) are `static inline` in the headers and called by their
 //! untyped ones (`OPENSSL_sk_num`) in `stack`.
 //!
-//! OpenSSL 3.5 or newer is required, and refused otherwise twice: by the
-//! dynamic loader, which will not start a program against a libcrypto that
-//! lacks the symbol version `OPENSSL_3.5.0` (the program needs one function
-//! of that version, `VERSION_GATE`), and by [`init`], which checks the
-//! version the library reports before anything else is called.
+//! OpenSSL 3.5.10 or newer is required -- the 3.5 series, as far as the
+//! fixes atomos's own calls need ([`MINIMUM_VERSION`]) -- and refused
+//! otherwise twice: by the dynamic loader, which will not start a program
+//! against a libcrypto that lacks the symbol version `OPENSSL_3.5.0` (the
+//! program needs one function of that version, `VERSION_GATE`), and by
+//! [`init`], which checks the version the library reports, its patch
+//! release too, before anything else is called.
 //!
 //! # Preconditions
 //!
@@ -176,11 +178,42 @@ pub mod x509;
 use std::sync::Once;
 
 /// The oldest OpenSSL this crate runs against, as `OpenSSL_version_num`
-/// reports it (`0xMNN00PP0`): 3.5.0.
-pub(crate) const MINIMUM_VERSION: u64 = 0x3050_0000;
+/// reports it (`0xMNN00PP0`): 3.5.10, the newest release of the 3.5 series
+/// with a fix for a defect a call of atomos meets -- today, or through the
+/// binding's interface, which a caller may use as its documentation allows.
+/// The fixes, each with the upstream release that made it (OpenSSL's own
+/// release notes, `NEWS.md` and `CHANGES.md` of 3.5.10); decision 0261's
+/// amendment of 2026-12-26 holds the same table, with the defects of the
+/// series it names and no call of atomos meets:
+///
+/// | Fixed in | Defect | Where a call of atomos meets it |
+/// |---|---|---|
+/// | 3.5.5 | CVE-2025-66199: a TLS 1.3 `CompressedCertificate` allocates up to 22 MiB before its size is checked | today: every TLS endpoint over a libssl built with zlib or zstd (Debian's; the OpenSSL recipe builds `no-comp`) |
+/// | 3.5.7 | CVE-2026-7383: a heap overflow in the multibyte string conversion (`ASN1_mbstring_ncopy`) | today: a foreign certificate's names read (`ASN1_STRING_to_UTF8`), a name written (`X509_NAME_add_entry_by_NID`) |
+/// | 3.5.7 | CVE-2026-34180: a heap over-read of a DER element longer than 2 GiB | today: every DER reader of a foreign certificate or key |
+/// | 3.5.7 | CVE-2026-45446: the tag of an empty message in AES-GCM-SIV and AES-SIV, forgeable with any associated data | today: the vault's seal over nothing (Q-100); NTS's request, which seals no plaintext |
+/// | 3.5.9 | (no CVE) `EVP_DecryptFinal` answers a stale success for AES-SIV after an earlier message opened on the same context | through the binding: a `CipherCtx` kept across messages (NTS makes one a message today) |
+/// | 3.5.10 | CVE-2026-88823: AES-GCM-SIV takes a piece of associated data of no length as a reset of the pieces before it | through the binding: `CipherCtx`'s associated data in pieces (the seal gives its own in one) |
+/// | 3.5.10 | CVE-2026-95692: AES-GCM-SIV reads past an IV shorter than its nonce and cuts a longer one | nowhere: `CipherCtx` refuses an IV of another length before OpenSSL reads one |
+/// | 3.5.10 | CVE-2026-120666: AES-SIV leaves associated data given after the plaintext out of its tag | nowhere: `CipherCtx` refuses associated data after the data |
+///
+/// The floor is raised in the commit that learns of a fix atomos's calls
+/// need: the `deps` stage's reading of a new OpenSSL release (`ci/adopted`
+/// and the OpenSSL recipe's watch), or a row added here and there. A
+/// distribution's backport that keeps an older version number is refused
+/// on purpose: the number is all a program can read of a library. atomos's
+/// images carry atomos's own OpenSSL, at the floor by its recipe, from stage
+/// B5 of decision 0300 on, and its program on other systems from the
+/// archive of D-20261225-0919 on. Until then both take Debian 13's libssl
+/// (`libssl3t64`, 3.5.10 from trixie-security): the release package
+/// depends on it at the floor (`crates/atomos-cli/Cargo.toml`, whose
+/// version a test here holds to this one); a project's lock that pins it
+/// below the floor is not refused yet, and roadmap M4.224 refuses it before
+/// the build.
+pub(crate) const MINIMUM_VERSION: u64 = 0x3050_00a0;
 
 /// Whether a version `OpenSSL_version_num` reports is one this crate runs
-/// against: 3.5.0 or newer.
+/// against: [`MINIMUM_VERSION`] or newer.
 const fn supported(version: u64) -> bool {
     version >= MINIMUM_VERSION
 }
@@ -195,7 +228,10 @@ const fn supported(version: u64) -> bool {
 /// instead of a call failing later. It is no `#[used]` static: one would
 /// be linked into every program that links the crate, and make libcrypto
 /// a library of one that reaches no OpenSSL at all (`atomos-login`, whose
-/// test holds what it links).
+/// test holds what it links). The gate stays at `OPENSSL_3.5.0` though
+/// the floor is a later patch release: a symbol version names the release
+/// that added the symbol, never a patch release, and every 3.5 release
+/// exports the same ones; the patch release is [`init`]'s to check.
 // SAFETY: OS-1: the address is only held, so that the loader needs the
 // symbol's version; it is never called.
 pub(crate) static VERSION_GATE: unsafe extern "C" fn(*const ffi::X509_VERIFY_PARAM) -> libc::c_int =
@@ -206,13 +242,14 @@ pub(crate) static VERSION_GATE: unsafe extern "C" fn(*const ffi::X509_VERIFY_PAR
 static INIT: Once = Once::new();
 
 /// Initialises OpenSSL once for the process: checks that the library is
-/// 3.5 or newer and loads libssl's error strings. Every constructor that
+/// 3.5.10 or newer and loads libssl's error strings. Every constructor that
 /// reaches OpenSSL calls it first; calling it again does nothing.
 ///
 /// # Panics
 ///
-/// If the library linked reports a version older than 3.5.0, or OpenSSL
-/// cannot initialise itself; neither can be worked around by a caller.
+/// If the library linked reports a version older than 3.5.10, the oldest
+/// with the fixes atomos's calls need, or OpenSSL cannot initialise itself;
+/// neither can be worked around by a caller.
 pub fn init() {
     INIT.call_once(|| {
         std::hint::black_box(VERSION_GATE);
@@ -222,12 +259,14 @@ pub fn init() {
         let version = unsafe { ffi::OpenSSL_version_num() };
         assert!(
             supported(version),
-            "OpenSSL {version:#x} is older than 3.5.0, the oldest atomos runs against"
+            "OpenSSL {version:#x} is older than 3.5.10, the oldest atomos runs against: the \
+             first release of the 3.5 series with every fix atomos's own calls need (decision \
+             0261, amended 2026-12-26)"
         );
         // No handler at exit: a thread of the program may still use OpenSSL
         // while the process ends, and the kernel frees what it holds.
         let options = (ffi::OPENSSL_INIT_LOAD_SSL_STRINGS | ffi::OPENSSL_INIT_NO_ATEXIT) as u64;
-        // SAFETY: OS-1, OS-2: the library is 3.5 or newer (checked above),
+        // SAFETY: OS-1, OS-2: the library is 3.5.10 or newer (checked above),
         // and this is the one call, under `INIT`; a null settings pointer
         // asks for the defaults and is read as such.
         let initialised = unsafe { ffi::OPENSSL_init_ssl(options, std::ptr::null()) };
@@ -574,18 +613,153 @@ mod tests {
         assert_eq!(lines, sorted);
     }
 
+    /// Verifies: the floor is 3.5.10, the release with the last fix
+    /// atomos's calls need, and every release after it is run against.
+    /// Technique: boundary values (the release before, the floor, the next
+    /// minor and major releases).
     #[test]
-    fn a_version_before_3_5_is_refused_and_3_5_and_later_are_run_against() {
+    fn a_version_before_3_5_10_is_refused_and_3_5_10_and_later_are_run_against() {
         assert!(!supported(0x3040_0000), "3.4.0");
         assert!(!supported(0x304f_fff0), "the last 3.4");
         assert!(!supported(0x1010_1170), "1.1.1w");
-        assert!(supported(MINIMUM_VERSION), "3.5.0");
+        assert!(!supported(0x3050_0000), "3.5.0");
+        assert!(!supported(0x3050_0090), "3.5.9");
+        assert_eq!(MINIMUM_VERSION, 0x3050_00a0, "3.5.10");
         assert!(supported(0x3050_00a0), "3.5.10");
+        assert!(supported(0x3050_00b0), "3.5.11");
+        assert!(supported(0x3060_0000), "3.6.0");
         assert!(supported(0x4000_0000), "4.0.0");
     }
 
+    /// `version` (`0xMNN00PP0`) as a release is named: `3.5.10`.
+    fn release(version: u64) -> String {
+        format!(
+            "{}.{}.{}",
+            version >> 28,
+            (version >> 20) & 0xff,
+            (version >> 4) & 0xff
+        )
+    }
+
+    /// The release of libssl the Debian package in `manifest` depends on
+    /// at least, beside what dpkg-shlibdeps reads ($auto): the `X` of its
+    /// `libssl3t64 (>= X)`, read from the `depends` line of
+    /// `[package.metadata.deb]`, which cargo-deb writes into the package's
+    /// `Depends` word for word.
+    fn packaged_floor(manifest: &str) -> Option<&str> {
+        manifest
+            .lines()
+            .skip_while(|line| *line != "[package.metadata.deb]")
+            .take_while(|line| *line == "[package.metadata.deb]" || !line.starts_with('['))
+            .find_map(|line| line.strip_prefix("depends = "))?
+            .split(',')
+            .find_map(|word| {
+                word.trim()
+                    .trim_matches('"')
+                    .trim()
+                    .strip_prefix("libssl3t64 (>= ")
+            })?
+            .split_once(')')
+            .map(|(version, _)| version)
+    }
+
     #[test]
-    fn the_library_linked_is_3_5_or_newer_and_initialises() {
+    fn the_release_package_depends_on_libssl_at_the_floor() {
+        assert_eq!(release(0x3050_00a0), "3.5.10");
+        assert_eq!(release(0x3060_0000), "3.6.0");
+        assert_eq!(release(0x4000_0010), "4.0.1");
+        let manifest = include_str!("../../../atomos-cli/Cargo.toml");
+        assert_eq!(
+            packaged_floor(manifest),
+            Some(release(MINIMUM_VERSION).as_str()),
+            "crates/atomos-cli/Cargo.toml's `depends` names `libssl3t64 (>= {})`, the floor",
+            release(MINIMUM_VERSION)
+        );
+    }
+
+    /// The breaker of the test above: a package that leaves libssl's release
+    /// to $auto, names it outside its `[package.metadata.deb]` or below the
+    /// floor is told.
+    #[test]
+    fn a_package_without_libssl_at_the_floor_is_told() {
+        let deb = |depends: &str| {
+            format!(
+                "[package]\nname = \"atomos-cli\"\n\n[package.metadata.deb]\n{depends}\nname = \"atomos\"\n"
+            )
+        };
+        let floor = release(MINIMUM_VERSION);
+        assert_eq!(packaged_floor(&deb("depends = \"$auto\"")), None);
+        assert_eq!(
+            packaged_floor(&deb("depends = \"$auto, libssl3t64 (>= 3.5.0)\"")),
+            Some("3.5.0")
+        );
+        assert_ne!(
+            packaged_floor(&deb("depends = \"$auto, libssl3t64 (>= 3.5.0)\"")),
+            Some(floor.as_str())
+        );
+        assert_eq!(
+            packaged_floor(&format!(
+                "[package.metadata.other]\ndepends = \"libssl3t64 (>= {floor})\"\n"
+            )),
+            None
+        );
+        assert_eq!(
+            packaged_floor(&deb(&format!(
+                "depends = \"libssl3t64 (>= {floor}), $auto\""
+            ))),
+            Some(floor.as_str())
+        );
+    }
+
+    /// The rows of the fix table in `text`: each line, a doc comment's `/// `
+    /// set aside, whose first cell is a release (`| 3.5.10 | ...`).
+    fn fixes(text: &str) -> Vec<&str> {
+        text.lines()
+            .map(|line| line.strip_prefix("/// ").unwrap_or(line))
+            .filter(|line| {
+                line.strip_prefix("| ")
+                    .is_some_and(|cell| cell.starts_with(|c: char| c.is_ascii_digit()))
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_floor_s_table_is_decision_0261_s() {
+        let here = fixes(include_str!("mod.rs"));
+        let decided = fixes(include_str!(
+            "../../../../docs/decisions/0261-atomos-openssl-the-one-openssl-boundary.md"
+        ));
+        assert!(
+            here.last()
+                .is_some_and(|row| row.starts_with(&format!("| {} |", release(MINIMUM_VERSION)))),
+            "the table's last row is the floor's release: {here:#?}"
+        );
+        assert_eq!(
+            here, decided,
+            "MINIMUM_VERSION's table and decision 0261's amendment differ"
+        );
+    }
+
+    /// The breaker of the test above: a row one table has and the other
+    /// lacks, or a row worded otherwise, is told; the doc comment's marks
+    /// are not.
+    #[test]
+    fn a_fix_table_that_differs_by_a_row_is_told() {
+        let doc =
+            "/// | Fixed in | Defect |\n/// |---|---|\n/// | 3.5.5 | one |\n/// | 3.5.10 | two |\n";
+        let same = "| Fixed in | Defect |\n| --- | --- |\n| 3.5.5 | one |\n| 3.5.10 | two |\n";
+        assert_eq!(fixes(doc), ["| 3.5.5 | one |", "| 3.5.10 | two |"]);
+        assert_eq!(fixes(doc), fixes(same));
+        assert_ne!(fixes(doc), fixes("| 3.5.5 | one |\n"));
+        assert_ne!(
+            fixes(doc),
+            fixes("| 3.5.5 | one |\n| 3.5.10 | two, worded otherwise |\n")
+        );
+        assert_ne!(fixes(doc), fixes(&format!("{same}| 3.5.11 | three |\n")));
+    }
+
+    #[test]
+    fn the_library_linked_is_3_5_10_or_newer_and_initialises() {
         init();
         init();
         // SAFETY: OS-1: `OpenSSL_version_num` takes nothing and reads a

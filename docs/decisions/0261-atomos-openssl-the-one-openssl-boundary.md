@@ -15,7 +15,11 @@ own endpoints strict, the closure after a complete message); and archreview-r32 
 r35 R35-5: the two fences as rules of `atomos-conformance`, the group a
 key was agreed in read through OpenSSL -- see the two amendments at the
 end; and the coordinator's ruling of 2026-12-25 on roadmap M4.158: a
-digest fed in parts, and RSA verified over a digest -- the third amendment
+digest fed in parts, and RSA verified over a digest -- the third amendment;
+and block opensslfloor (2026-12-26, the owner's rule of that day on adopted
+code): the floor at OpenSSL 3.5.10 with the fixes atomos's calls need,
+the release package's libssl held to it, and a cipher context that takes no associated data after its data -- the
+fourth amendment
 
 ## Context
 
@@ -576,3 +580,98 @@ in parts, and `digest::Digested<D>`, its result with its algorithm, for
 signature is verified only over a digest computed here, of the algorithm
 it says. `Sha2::of` and `Revoking::of`, the one-shot forms, are gone with
 `digest::sha384`: one way to compute what a signature names.
+
+## Amendment (2026-12-26, block opensslfloor): the floor at the release atomos's calls need, and associated data before the data
+
+**Why.** The owner, in writing, 2026-12-26 12:00: when adopting, always
+optimise for speed, security and stability, and that holds for packages
+already adopted too. Read against that, the binding's floor was OpenSSL
+3.5.0: `init` compared `OpenSSL_version_num` with 3.5.0, and the
+loader's gate, the symbol version `OPENSSL_3.5.0`, cannot tell patch
+releases apart, since every 3.5 release exports the same versions. A
+library of 3.5.0 to 3.5.9 therefore ran, though calls atomos makes reach
+defects fixed since. And a cipher context took associated data at any
+point of a message, which OpenSSL before 3.5.10 left out of AES-SIV's tag
+when it came after the plaintext, answering success.
+
+**The floor.** `raw::MINIMUM_VERSION` is 3.5.10 (`0x305000a0`), checked
+by `init` before anything else is called; `VERSION_GATE` stays at
+`OPENSSL_3.5.0`, the newest symbol version a 3.5 library has. The
+defects of the series a call of atomos meets -- today, or through the
+binding's interface, which a caller may use as its documentation allows
+-- each with the upstream release that fixed it, read from OpenSSL
+3.5.10's own `NEWS.md` and `CHANGES.md` (Debian's changelog names other
+versions where it carried a fix as a backport onto an earlier release);
+`raw::MINIMUM_VERSION`'s documentation holds the same table:
+
+| Fixed in | Defect | Where a call of atomos meets it |
+|---|---|---|
+| 3.5.5 | CVE-2025-66199: a TLS 1.3 `CompressedCertificate` allocates up to 22 MiB before its size is checked | today: every TLS endpoint over a libssl built with zlib or zstd (Debian's; the OpenSSL recipe builds `no-comp`) |
+| 3.5.7 | CVE-2026-7383: a heap overflow in the multibyte string conversion (`ASN1_mbstring_ncopy`) | today: a foreign certificate's names read (`ASN1_STRING_to_UTF8`), a name written (`X509_NAME_add_entry_by_NID`) |
+| 3.5.7 | CVE-2026-34180: a heap over-read of a DER element longer than 2 GiB | today: every DER reader of a foreign certificate or key |
+| 3.5.7 | CVE-2026-45446: the tag of an empty message in AES-GCM-SIV and AES-SIV, forgeable with any associated data | today: the vault's seal over nothing (Q-100); NTS's request, which seals no plaintext |
+| 3.5.9 | (no CVE) `EVP_DecryptFinal` answers a stale success for AES-SIV after an earlier message opened on the same context | through the binding: a `CipherCtx` kept across messages (NTS makes one a message today) |
+| 3.5.10 | CVE-2026-88823: AES-GCM-SIV takes a piece of associated data of no length as a reset of the pieces before it | through the binding: `CipherCtx`'s associated data in pieces (the seal gives its own in one) |
+| 3.5.10 | CVE-2026-95692: AES-GCM-SIV reads past an IV shorter than its nonce and cuts a longer one | nowhere: `CipherCtx` refuses an IV of another length before OpenSSL reads one |
+| 3.5.10 | CVE-2026-120666: AES-SIV leaves associated data given after the plaintext out of its tag | nowhere: `CipherCtx` refuses associated data after the data |
+
+The defects a call of atomos meets today are all fixed by 3.5.7; 3.5.10
+is the floor for CVE-2026-88823, which the binding's interface reaches,
+and the two that `CipherCtx` now refuses before OpenSSL sees them are held
+by the floor too. Named in the strand that found this, or by the series,
+and met by no call of atomos: CVE-2026-31789 (3.5.6), a hexadecimal
+conversion of a large OCTET STRING, overflows on 32-bit platforms alone,
+and atomos builds for x86-64; CVE-2026-107493 (3.5.10) hurts only a
+caller of `PEM_X509_INFO_read_bio_ex` that passes a stack of its own,
+which OpenSSL's own loaders do not and atomos binds no such call;
+CVE-2026-2673 (3.5.6) misplaces a server's group tuples only where its
+list says `DEFAULT`, which no list of atomos's does; the CRL defects of
+the series (CVE-2026-28388, -35189, -121482) are met only where a store's
+CRLs are checked, which no verification of atomos's asks for.
+
+**The rule.** The floor is raised in the commit that learns of a fix
+atomos's calls need: the `deps` stage's reading of a new OpenSSL release,
+or a row added to this table and to `MINIMUM_VERSION`'s, which a test of
+atomos-openssl holds to the same rows. A distribution's backport that
+keeps an older version number is refused on purpose: the number is all a
+program can read of a library.
+
+**Where Debian's libssl still runs.** atomos's images carry atomos's own
+OpenSSL, at the floor by its recipe, from stage B5 of decision 0300 on,
+which ends the package path; its program on other systems from the
+archive of D-20261225-0919 on (one archive that brings all it needs,
+which leaves the host only its glibc; carried by block 05-hoststore,
+amending decision 0069). Until then both take Debian 13's libssl
+(`libssl3t64`), 3.5.10 from trixie-security, and the floor holds there
+so:
+
+- the release package depends on `libssl3t64 (>= 3.5.10)` beside
+  `$auto` (`crates/atomos-cli/Cargo.toml`): dpkg-shlibdeps reads symbol
+  versions, which name 3.5.0 at most, so `$auto` alone would let apt
+  install the package beside a libssl `atomos` refuses at its start. A
+  test of atomos-openssl holds the package's version to
+  `MINIMUM_VERSION`, and the package stage counts the name once;
+- an image's project lock that pins `libssl3t64` below the floor is not
+  refused yet: its programs would refuse to start at their first call of
+  OpenSSL. Roadmap M4.224 refuses such a lock before the build, naming
+  the package, its version and the floor;
+- every build VM and the router's VM run 3.5.10 (`3.5.10-1~deb13u1`,
+  read 2026-12-26: the lane 21 of the 23 build VMs, the release VM among
+  them, the coordinator the other two and the router's VM). The test
+  laptop's image is open: QA reads its libssl from the image's own list.
+
+**Associated data before the data, by construction.** `CipherCtx` is a
+type of its own around OpenSSL's object and keeps its message's phase:
+once data went through it (an update with an output) or the message was
+finished, associated data is refused (`Refusal::OutOfOrder`) until a key
+or an IV starts the next message; an initialisation with neither leaves
+the phase as it was. Its borrowed form, `CipherCtxRef`, is gone, so no
+update passes the phase. AES-SIV's associated data stays a vector of
+strings, one update each (RFC 5297's S2V), as many as come before the
+data. No caller changed: the seal, NTS and `symm` give their associated
+data first. Held by a state-transition test over ChaCha20-Poly1305,
+AES-256-GCM-SIV and AES-128-SIV both ways, a property that associated
+data in up to five pieces, pieces of nothing among them, seals as the
+whole of it, RFC 8439's and RFC 8452's vectors with their associated data
+in pieces, and Wycheproof's empty messages for both AEADs of the seal and
+of NTS. The seal's time did not change (measurement 0421).

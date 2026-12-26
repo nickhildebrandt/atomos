@@ -149,7 +149,7 @@ fn every_object_type_is_shared() {
     };
     use atomos_openssl::bn::{BigNumContext, BigNumContextRef, BigNumRef};
     use atomos_openssl::cipher::{Cipher, CipherRef};
-    use atomos_openssl::cipher_ctx::{CipherCtx, CipherCtxRef};
+    use atomos_openssl::cipher_ctx::CipherCtx;
     use atomos_openssl::derive::Deriver;
     use atomos_openssl::ec::{EcGroupRef, EcPoint, EcPointRef};
     use atomos_openssl::md::MdRef;
@@ -186,7 +186,6 @@ fn every_object_type_is_shared() {
     shared::<Cipher>();
     shared::<CipherRef>();
     shared::<CipherCtx>();
-    shared::<CipherCtxRef>();
     shared::<Deriver<'static>>();
     shared::<EcGroup>();
     shared::<EcGroupRef>();

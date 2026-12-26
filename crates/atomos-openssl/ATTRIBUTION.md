@@ -125,8 +125,10 @@ Changed throughout:
   and the two declaring macros of rust-openssl's `macros.rs`, together);
   `openssl-macros`' `#[corresponds]` attributes are dropped; `cfg-if` is
   resolved; `openssl-sys`' `init` is `raw::init`, which also refuses a
-  library older than 3.5, beside `raw::VERSION_GATE`, which makes the
-  dynamic loader refuse one.
+  library older than 3.5.10, the first release of the 3.5 series with
+  every fix atomos's calls need (`raw::MINIMUM_VERSION`'s table; 3.5
+  until 2026-12-26), beside `raw::VERSION_GATE`, which makes the dynamic
+  loader refuse one older than 3.5.
 - **The C interface's own types.** Where bindgen declares a type other than
   `openssl-sys` did, the safe layer follows the header: the option, mode
   and flag constants are converted to their sets' types (`as _`, `c_ulong`,
@@ -172,6 +174,16 @@ Changed throughout:
   a null output for any cipher; a cipher that is no AEAD one writes
   through it. Without an output, the cipher must now be an AEAD cipher
   (`EVP_CIPH_FLAG_AEAD_CIPHER`), and is refused otherwise.
+- **Associated data before the data (2026-12-26, block opensslfloor).**
+  rust-openssl's `CipherCtx` took associated data at any point of a
+  message; OpenSSL before 3.5.10 left AES-SIV's late associated data out
+  of the tag while it answered success (CVE-2026-120666). `CipherCtx` is
+  now a type of its own around OpenSSL's object that keeps the message's
+  phase: associated data after the data or after the message was
+  finished is refused (`Refusal::OutOfOrder`) until a key or an IV starts
+  the next message. `CipherCtxRef`, the borrowed form every update went
+  through, is gone, so that no update passes the phase; every method of
+  the context is `CipherCtx`'s.
 - **Secrets and refusals.** A PEM reader handed no passphrase refuses an
   encrypted PEM through a callback of its own (`util::refuse_passphrase`)
   where rust-openssl handed OpenSSL none, whose default asks the terminal;
@@ -222,7 +234,7 @@ Changed throughout:
   `EVP_PKEY_eq`, `Deriver::set_dh_pad` the parameter `pad`, and
   `sha::Sha256` an `EVP_MD_CTX` of SHA-256, not `SHA256_CTX`. The DER
   readers refuse bytes after the one encoding they read
-  (`Refusal::TrailingBytes`), and `CipherCtxRef`'s initialisers a key or
+  (`Refusal::TrailingBytes`), and `CipherCtx`'s initialisers a key or
   an IV of another length than the cipher's, which OpenSSL would read
   past or leave partly unread. `SslVersion`, `Unagreed`, `pkey::Id`,
   `rsa::Padding`, `bn::MsbOption`, `ec::PointConversionForm` and
