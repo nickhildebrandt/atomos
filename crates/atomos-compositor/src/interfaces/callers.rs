@@ -7,7 +7,8 @@
 //! nothing of the program behind it: gnome-shell allows its screenshot to
 //! the holders of well-known names (`DBusSenderChecker`), and any program
 //! of the person may take such a name while its owner does not run. Here
-//! the bus is asked who the sender is (`GetConnectionCredentials`), and it
+//! the bus is asked who the sender is (`GetConnectionCredentials`,
+//! [`Credentials`]), and it
 //! answers with the user it ran as and a pidfd of its process
 //! (`ProcessFD`, which `dbus-daemon` 1.16 and atomos's broker give): the
 //! process that connected, whatever since took its number. That process is
@@ -43,8 +44,8 @@
 use std::os::fd::OwnedFd;
 use std::path::{Component, Path};
 
-use atomos_dbus::connection::{BUS, BUS_PATH};
-use atomos_dbus::message::{self, Kind, Message};
+use atomos_dbus::connection::{self, Credentials};
+use atomos_dbus::message::Message;
 use atomos_dbus::names::BusName;
 use atomos_peer::{Roots, UserUnit};
 use atomos_systemd_client::manager;
@@ -212,58 +213,26 @@ impl Callers {
         )
     }
 
-    /// The question to the bus of who `sender` is.
-    ///
-    /// # Errors
-    ///
-    /// [`message::Error`] for a sender that is no bus name.
-    pub fn asked(sender: &str) -> Result<Message, message::Error> {
-        Message::method_call(BUS_PATH, "GetConnectionCredentials")?
-            .with_interface(BUS)?
-            .with_destination(BUS)?
-            .with_body(vec![sender.into()])
-    }
-
-    /// Whether `sender`, as the bus's `answer` to [`Callers::asked`] says,
-    /// may call: its unit, and its process's pidfd.
+    /// Whether `sender`, as the bus's `answer` to its question of who
+    /// `sender` is ([`Credentials::asked`]) says, may call: its unit, and
+    /// its process's pidfd.
     ///
     /// # Errors
     ///
     /// [`Error`] for an answer that names nobody who may.
-    pub fn judged(&self, sender: &str, mut answer: Message) -> Result<Judged, Error> {
-        let fds = answer.take_fds();
-        if answer.kind() == Kind::Error {
-            return Err(Error::Untold {
-                sender: sender.to_owned(),
-                name: answer.error_name().map_or_default(ToString::to_string),
-                text: answer.error_text().unwrap_or_default().to_owned(),
-            });
-        }
-        let unexpected = || Error::Unexpected {
-            sender: sender.to_owned(),
-        };
-        let credentials = match answer.body() {
-            Ok([credentials]) => credentials.array().ok_or_else(unexpected)?,
-            _ => return Err(unexpected()),
-        };
-        let field = |key: &str| credentials.entry(key).and_then(|value| value.variant());
-        let uid = field("UnixUserID")
-            .and_then(atomos_dbus::value::Value::uint32)
-            .ok_or_else(unexpected)?;
-        if uid != self.uid {
+    pub fn judged(&self, sender: &str, answer: Message) -> Result<Judged, Error> {
+        let credentials = Credentials::told(answer).map_err(|error| untold(sender, error))?;
+        if credentials.uid != self.uid {
             return Err(Error::OtherUser {
                 sender: sender.to_owned(),
-                uid,
+                uid: credentials.uid,
             });
         }
-        let pidfd = field("ProcessFD")
-            .and_then(atomos_dbus::value::Value::unix_fd)
-            .and_then(|index| taken(fds, index))
-            .ok_or_else(|| Error::NoProcessFd {
-                sender: sender.to_owned(),
-            })?;
-        let unit = self.unit_of(sender, &pidfd)?;
-        Ok(Judged { unit, pidfd })
+        let unit = self.unit_of(sender, &credentials.process)?;
+        Ok(Judged {
+            unit,
+            pidfd: credentials.process,
+        })
     }
 
     /// Whether `sender`, `judged` before, is still there and in the same
@@ -418,10 +387,15 @@ fn under_installed(path: &str) -> bool {
             .all(|step| matches!(step, Component::RootDir | Component::Normal(_)))
 }
 
-/// The descriptor at `index` of `fds`, the others closed.
-fn taken(fds: Vec<OwnedFd>, index: u32) -> Option<OwnedFd> {
-    let index = usize::try_from(index).ok()?;
-    fds.into_iter().nth(index)
+/// Why the bus's answer of who `sender` is names nobody, as `error`, the
+/// reading of it, says.
+fn untold(sender: &str, error: connection::Error) -> Error {
+    let sender = sender.to_owned();
+    match error {
+        connection::Error::Refused { name, text } => Error::Untold { sender, name, text },
+        connection::Error::NoProcessFd => Error::NoProcessFd { sender },
+        _ => Error::Unexpected { sender },
+    }
 }
 
 #[cfg(test)]
@@ -429,6 +403,7 @@ mod tests {
     use std::num::NonZeroU32;
     use std::os::fd::OwnedFd;
 
+    use atomos_dbus::connection::Credentials;
     use atomos_dbus::message::Message;
     use atomos_dbus::signature::Type;
     use atomos_dbus::value::{Array, Value};
@@ -449,12 +424,13 @@ mod tests {
     /// The sender the tests ask of.
     const SENDER: &str = ":1.7";
 
-    /// [`Callers::asked`] as the bus reads it: sent, with its serial.
+    /// The question of who [`SENDER`] is as the bus reads it: sent, with
+    /// its serial.
     fn sent() -> Message {
-        delivered(&Callers::asked(SENDER).expect("asked"))
+        delivered(&Credentials::asked(SENDER).expect("asked"))
     }
 
-    /// The bus's answer to [`Callers::asked`]: `fields` of `a{sv}`, and
+    /// The bus's answer to [`sent`]: `fields` of `a{sv}`, and
     /// `fds` beside it.
     fn credentials(fields: Vec<(&str, Value)>, fds: Vec<OwnedFd>) -> Message {
         let call = sent();
@@ -537,20 +513,6 @@ mod tests {
             sessions: written.sessions,
         };
         (Callers::new(uid, roots, &[ASKING]), directory)
-    }
-
-    #[test]
-    fn the_question_asks_the_bus_for_the_sender_s_credentials() {
-        let asked = Callers::asked(SENDER).expect("asked");
-        assert_eq!(
-            asked.member().map(ToString::to_string).as_deref(),
-            Some("GetConnectionCredentials")
-        );
-        assert_eq!(
-            asked.destination().map(ToString::to_string).as_deref(),
-            Some("org.freedesktop.DBus")
-        );
-        assert_eq!(asked.body().expect("a body"), &[Value::from(SENDER)][..]);
     }
 
     #[test]
@@ -639,7 +601,8 @@ mod tests {
                 .map_err(|error| said(&error)),
             Err(format!("the bus named no pidfd of {SENDER}'s process"))
         );
-        // An index past the descriptors that came names none either.
+        // An index past the descriptors that came names none either: an
+        // answer not of its method's shape.
         let answer = credentials(
             vec![
                 ("UnixUserID", Value::Uint32(own_uid())),
@@ -649,7 +612,7 @@ mod tests {
         );
         assert!(matches!(
             callers.judged(SENDER, answer),
-            Err(Error::NoProcessFd { .. })
+            Err(Error::Unexpected { .. })
         ));
     }
 

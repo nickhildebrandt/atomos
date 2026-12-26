@@ -19,6 +19,20 @@
 //! count to 0..[`COUNT`]; the sender's bus name is bounded as D-Bus bounds
 //! every name ([`SENDER_BYTES`]).
 //!
+//! **An app sets its own entry alone** (the owner, Q-629 b: the dock
+//! accepts an update only for the app whose identity is verified, the
+//! sender's unit from the kernel). The sender is told once, at its first
+//! update ([`Launchers::heard`] answers [`Heard::Ask`]): the shell asks the
+//! bus who it is and reads the unit its process runs in, and says what it
+//! found ([`Launchers::told`]). Until then its updates wait, in order and
+//! bounded ([`PENDING`]); then each is merged where its entry is the
+//! sender's app's ([`Identity::App`], `application://<app id>.desktop`) and
+//! refused otherwise -- another app's entry, or a sender that is no app's
+//! own unit ([`Identity::NoApp`]). A unique name is never another
+//! connection's, so what it was told is kept until it leaves the bus; one
+//! that could not be told ([`Identity::Untold`]) is asked again at its next
+//! update.
+//!
 //! An entry belongs to the bus name that sent its last update -- the
 //! sender's unique name, `:1.42` -- and is dropped with every other entry
 //! of that name once the name leaves the bus ([`Launchers::vanished`]),
@@ -26,9 +40,10 @@
 //! new owner: an app that ends mid-download, by a crash or otherwise,
 //! leaves no progress on the dock. dash-to-dock's reader does the same:
 //! its `launcherAPI.js` drops a remote's entries when its bus name's owner
-//! goes away.
+//! goes away. An update that waits for its sender to be told goes with
+//! it: what the bus says of the sender after is no longer heard.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 /// The scheme of an entry's `app_uri`.
 pub const SCHEME: &str = "application://";
@@ -47,6 +62,31 @@ pub const SENDER_BYTES: usize = 255;
 
 /// The largest count held: a badge has room for no more digits.
 pub const COUNT: i64 = 9999;
+
+/// The most senders being told at once: the bus answers who a sender is
+/// within a round trip, so these are only the senders whose first updates
+/// arrived in the same moment -- a session's apps that report progress at
+/// once, and room to spare. A sender told no longer counts.
+pub const ASKING: usize = 256;
+
+/// The most senders being told at once whose first update names one app's
+/// entry: an app's processes and the helpers that report for it. What is
+/// known of a sender before it is told is the entry it names, so this
+/// keeps one app -- under its own name or another's -- from taking every
+/// place of [`ASKING`] from the others.
+pub const ASKING_PER_APP: usize = 8;
+
+/// The most senders told that hold no entry: kept so that a sender of no
+/// app, or one whose entry another sender took, is not asked again at each
+/// update. Beyond it the one told longest ago is forgotten, and asked
+/// again at its next update. A sender that holds an entry is kept while it
+/// does; there are at most [`ENTRIES`] of them.
+pub const TOLD: usize = ENTRIES;
+
+/// The most updates of one sender that wait for it to be told: an app
+/// sends one as its progress moves by a percent, and the bus answers who
+/// it is long before a hundred more.
+pub const PENDING: usize = 64;
 
 /// Why an update was refused.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -75,6 +115,101 @@ pub enum Refused {
     /// The entries held are at their bound, and this one is new.
     #[error("{ENTRIES} entries are held already")]
     Full,
+    /// The sender's updates that wait for it to be told are at their bound.
+    #[error("{sender} waits to be told with {PENDING} updates")]
+    Waiting {
+        /// The sender's bus name.
+        sender: String,
+    },
+    /// The senders being told are at their bound.
+    #[error("{sender} is not asked about: {ASKING} senders are being told")]
+    Crowded {
+        /// The sender's bus name.
+        sender: String,
+    },
+    /// The senders being told whose first update names the same entry are
+    /// at their bound.
+    #[error("{sender} is not asked about: {ASKING_PER_APP} senders that name {id} are being told")]
+    CrowdedApp {
+        /// The sender's bus name.
+        sender: String,
+        /// The desktop identifier their first updates name.
+        id: String,
+    },
+    /// The entry is another app's than the one the sender runs as.
+    #[error("{sender} runs as {app}, and {uri:?} is another app's entry")]
+    AnotherApp {
+        /// The sender's bus name.
+        sender: String,
+        /// The app it runs as.
+        app: String,
+        /// The entry's URI.
+        uri: String,
+    },
+    /// The sender runs as no app: only an app's own unit sets its entry.
+    #[error("{sender} runs as no app, and only an app sets its entry")]
+    NoApp {
+        /// The sender's bus name.
+        sender: String,
+    },
+    /// Who the sender is could not be told.
+    #[error("who {sender} is could not be told")]
+    Untold {
+        /// The sender's bus name.
+        sender: String,
+    },
+}
+
+/// Who a sender is, as the bus and the kernel tell it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Identity {
+    /// A process of the app's own unit, by the app's id
+    /// (`org.gnome.Nautilus`).
+    App(String),
+    /// A process of no app's own unit: of the person's outside every
+    /// app's, or one where apps run that is no app's.
+    NoApp,
+    /// Not told: the bus did not answer, or the process could not be read.
+    Untold,
+}
+
+/// What became of an update heard.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Heard {
+    /// The sender is not told yet, and this is its first: the update waits,
+    /// and the shell asks who the sender is.
+    Ask,
+    /// The sender is being told: the update waits with its others.
+    Waiting,
+    /// Merged as the sender's app's, or refused.
+    Merged(Result<String, Refused>),
+}
+
+/// An update that waits for its sender to be told.
+#[derive(Debug, Clone, PartialEq)]
+struct Pending {
+    uri: String,
+    properties: Vec<(String, Value)>,
+}
+
+/// What is known of a sender.
+#[derive(Debug, Clone, PartialEq)]
+enum Sender {
+    /// Being told: the desktop identifier its first update named, and its
+    /// updates since, in order.
+    Asking {
+        /// The desktop identifier.
+        id: String,
+        /// The updates.
+        waiting: VecDeque<Pending>,
+    },
+    /// Told, as the `since`th sender told.
+    Told {
+        /// Who it is.
+        identity: Identity,
+        /// When it was told, by the count of senders told before it.
+        since: u64,
+    },
 }
 
 /// A property's value, by the D-Bus type it came with.
@@ -152,10 +287,14 @@ struct Held {
     sender: String,
 }
 
-/// The entries of every app that sent one, by desktop identifier.
+/// The entries of every app that sent one, by desktop identifier, and
+/// who each sender is.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Launchers {
     entries: BTreeMap<String, Held>,
+    senders: BTreeMap<String, Sender>,
+    /// How many senders were told so far: the next one's `since`.
+    told: u64,
 }
 
 impl Launchers {
@@ -190,26 +329,170 @@ impl Launchers {
         self.entries.get(id).map(|held| held.sender.as_str())
     }
 
+    /// One `Update` the bus name `sender` sent: merged where the sender is
+    /// told, waiting where it is being told, and the first of a sender not
+    /// told yet, which the shell then asks about ([`Heard::Ask`]).
+    pub fn heard(&mut self, sender: &str, uri: &str, properties: &[(&str, Value)]) -> Heard {
+        if sender.is_empty() || sender.len() > SENDER_BYTES {
+            return Heard::Merged(Err(Refused::Sender {
+                sender: sender.chars().take(SENDER_BYTES).collect(),
+            }));
+        }
+        // What names no application, or no entry could take, is refused
+        // before anything waits: what waits is merged as it is.
+        if let Err(refused) = desktop_id(uri).and(Entry::default().updated(properties)) {
+            return Heard::Merged(Err(refused));
+        }
+        let named = || sender.to_owned();
+        // The desktop identifier the URI names, checked above.
+        let id = uri.strip_prefix(SCHEME).unwrap_or(uri);
+        let (asking, asking_for) = self.asking(id);
+        match self.senders.get_mut(sender) {
+            Some(Sender::Told { identity, .. }) => {
+                let identity = identity.clone();
+                Heard::Merged(self.merged(sender, &identity, uri, properties))
+            }
+            Some(Sender::Asking { waiting, .. }) if waiting.len() < PENDING => {
+                waiting.push_back(Pending::of(uri, properties));
+                Heard::Waiting
+            }
+            Some(Sender::Asking { .. }) => Heard::Merged(Err(Refused::Waiting { sender: named() })),
+            None if asking >= ASKING => Heard::Merged(Err(Refused::Crowded { sender: named() })),
+            None if asking_for >= ASKING_PER_APP => Heard::Merged(Err(Refused::CrowdedApp {
+                sender: named(),
+                id: id.to_owned(),
+            })),
+            None => {
+                self.senders.insert(
+                    sender.to_owned(),
+                    Sender::Asking {
+                        id: id.to_owned(),
+                        waiting: VecDeque::from([Pending::of(uri, properties)]),
+                    },
+                );
+                Heard::Ask
+            }
+        }
+    }
+
+    /// How many senders are being told, and how many of them whose first
+    /// update named the entry `id`.
+    fn asking(&self, id: &str) -> (usize, usize) {
+        self.senders
+            .values()
+            .fold((0, 0), |(asking, asking_for), sender| match sender {
+                Sender::Asking { id: named, .. } => {
+                    (asking + 1, asking_for + usize::from(named.as_str() == id))
+                }
+                Sender::Told { .. } => (asking, asking_for),
+            })
+    }
+
+    /// What the bus and the kernel told of `sender`, asked at its first
+    /// update: its updates that waited, each merged or refused in their
+    /// order. Kept for its later updates where it is told; forgotten where
+    /// it is [`Identity::Untold`], and asked again at its next. Nothing
+    /// where the sender left the bus while it was told.
+    pub fn told(&mut self, sender: &str, identity: Identity) -> Vec<Result<String, Refused>> {
+        let Some(Sender::Asking { waiting, .. }) = self.senders.get_mut(sender) else {
+            return Vec::new();
+        };
+        let pending = std::mem::take(waiting);
+        let merged = pending
+            .into_iter()
+            .map(|update| {
+                let properties: Vec<(&str, Value)> = update
+                    .properties
+                    .iter()
+                    .map(|(key, value)| (key.as_str(), *value))
+                    .collect();
+                self.merged(sender, &identity, &update.uri, &properties)
+            })
+            .collect();
+        if identity == Identity::Untold {
+            self.senders.remove(sender);
+        } else {
+            self.senders.insert(
+                sender.to_owned(),
+                Sender::Told {
+                    identity,
+                    since: self.told,
+                },
+            );
+            self.told += 1;
+            self.forget_idle();
+        }
+        merged
+    }
+
+    /// Forgets the told senders that hold no entry beyond [`TOLD`] of them,
+    /// the one told longest ago first: each is asked again at its next
+    /// update.
+    fn forget_idle(&mut self) {
+        let holders: BTreeSet<&str> = self
+            .entries
+            .values()
+            .map(|held| held.sender.as_str())
+            .collect();
+        let mut idle: Vec<(u64, String)> = self
+            .senders
+            .iter()
+            .filter_map(|(name, sender)| match sender {
+                Sender::Told { since, .. } if !holders.contains(name.as_str()) => {
+                    Some((*since, name.clone()))
+                }
+                Sender::Told { .. } | Sender::Asking { .. } => None,
+            })
+            .collect();
+        let beyond = idle.len().saturating_sub(TOLD);
+        idle.sort_unstable();
+        for (_, name) in idle.into_iter().take(beyond) {
+            self.senders.remove(&name);
+        }
+    }
+
+    /// One update of `sender`, who is `identity`, merged where its entry
+    /// is the sender's app's.
+    fn merged(
+        &mut self,
+        sender: &str,
+        identity: &Identity,
+        uri: &str,
+        properties: &[(&str, Value)],
+    ) -> Result<String, Refused> {
+        let named = || sender.to_owned();
+        match identity {
+            Identity::App(app) => {
+                let id = desktop_id(uri)?;
+                if id.strip_suffix(".desktop") == Some(app.as_str()) {
+                    self.update(sender, uri, properties)
+                } else {
+                    Err(Refused::AnotherApp {
+                        sender: named(),
+                        app: app.clone(),
+                        uri: uri.chars().take(ID_BYTES).collect(),
+                    })
+                }
+            }
+            Identity::NoApp => Err(Refused::NoApp { sender: named() }),
+            Identity::Untold => Err(Refused::Untold { sender: named() }),
+        }
+    }
+
     /// Merges one `Update` the bus name `sender` sent, whose entry it is
     /// from now on: the desktop identifier it changed.
     ///
     /// # Errors
     ///
-    /// [`Refused`] where the sender is no bus name, the URI names no
-    /// application, a property has the wrong type, the progress is no
-    /// number, or the entries are at their bound and this one is new;
-    /// nothing is changed then.
-    pub fn update(
+    /// [`Refused`] where the URI names no application, a property has the
+    /// wrong type, the progress is no number, or the entries are at their
+    /// bound and this one is new; nothing is changed then.
+    fn update(
         &mut self,
         sender: &str,
         uri: &str,
         properties: &[(&str, Value)],
     ) -> Result<String, Refused> {
-        if sender.is_empty() || sender.len() > SENDER_BYTES {
-            return Err(Refused::Sender {
-                sender: sender.chars().take(SENDER_BYTES).collect(),
-            });
-        }
         let id = desktop_id(uri)?;
         let known = self.entries.get(id);
         if known.is_none() && self.entries.len() >= ENTRIES {
@@ -229,8 +512,10 @@ impl Launchers {
     }
 
     /// Drops every entry whose last update the bus name `sender` sent, once
-    /// it has left the bus: the desktop identifiers dropped, in their order.
+    /// it has left the bus, and what was told of it or waits for it: the
+    /// desktop identifiers dropped, in their order.
     pub fn vanished(&mut self, sender: &str) -> Vec<String> {
+        self.senders.remove(sender);
         let gone: Vec<String> = self
             .entries
             .iter()
@@ -241,6 +526,30 @@ impl Launchers {
             self.entries.remove(id);
         }
         gone
+    }
+}
+
+/// The properties an entry holds: what an update is kept for.
+const KEYS: [&str; 5] = [
+    "progress",
+    "progress-visible",
+    "count",
+    "count-visible",
+    "urgent",
+];
+
+impl Pending {
+    /// An update of `uri` with `properties`, kept with the properties an
+    /// entry holds alone: another launcher's change nothing.
+    fn of(uri: &str, properties: &[(&str, Value)]) -> Self {
+        Self {
+            uri: uri.to_owned(),
+            properties: properties
+                .iter()
+                .filter(|(key, _)| KEYS.contains(key))
+                .map(|(key, value)| ((*key).to_owned(), *value))
+                .collect(),
+        }
     }
 }
 
@@ -267,7 +576,8 @@ fn desktop_id(uri: &str) -> Result<&str, Refused> {
 #[cfg(test)]
 mod tests {
     use super::{
-        COUNT, ENTRIES, Entry, ID_BYTES, Launchers, Refused, SENDER_BYTES, Value, desktop_id,
+        ASKING, ASKING_PER_APP, COUNT, ENTRIES, Entry, Heard, ID_BYTES, Identity, Launchers,
+        PENDING, Refused, SENDER_BYTES, TOLD, Value, desktop_id,
     };
 
     const FILES: &str = "application://org.gnome.Nautilus.desktop";
@@ -473,25 +783,24 @@ mod tests {
         assert_eq!(launchers.sender(id), Some(SENDER));
     }
 
+    /// Verifies: R22.35. Technique: boundary value. Oracle: specification
+    /// -- the D-Bus Specification: a bus name has 1 to 255 bytes.
     #[test]
     fn a_sender_is_a_bus_name_by_its_length() {
         let mut launchers = Launchers::new();
         let longest = format!(":{}", "1".repeat(SENDER_BYTES - 1));
-        assert_eq!(
-            launchers.update(&longest, FILES, &[]),
-            Ok("org.gnome.Nautilus.desktop".to_owned())
-        );
+        assert_eq!(launchers.heard(&longest, FILES, &[]), Heard::Ask);
         let before = launchers.clone();
         let long = format!("{longest}1");
         assert_eq!(
-            launchers.update(&long, FILES, &progress(1.0)),
-            Err(Refused::Sender { sender: longest })
+            launchers.heard(&long, FILES, &progress(1.0)),
+            Heard::Merged(Err(Refused::Sender { sender: longest }))
         );
         assert_eq!(
-            launchers.update("", FILES, &progress(1.0)),
-            Err(Refused::Sender {
+            launchers.heard("", FILES, &progress(1.0)),
+            Heard::Merged(Err(Refused::Sender {
                 sender: String::new()
-            })
+            }))
         );
         assert_eq!(launchers, before);
         assert_eq!(
@@ -500,6 +809,302 @@ mod tests {
             }
             .to_string(),
             format!("\"\" is no bus name: a name has 1 to {SENDER_BYTES} bytes")
+        );
+    }
+
+    /// The app Files, by its id.
+    fn files() -> Identity {
+        Identity::App("org.gnome.Nautilus".to_owned())
+    }
+
+    /// Verifies: REQ-PERM-97, R22.35. Technique: state transition -- a sender
+    /// not told, being told, told. Oracle: specification -- the owner's
+    /// Q-629 b: the dock accepts an update only for the app whose identity
+    /// is verified; an update for another app is ignored.
+    #[test]
+    fn a_launcher_entry_update_for_another_app_is_ignored() {
+        let mut launchers = Launchers::new();
+        // What names no application is refused before the sender is asked.
+        assert_eq!(
+            launchers.heard(SENDER, "file:///x", &progress(0.5)),
+            Heard::Merged(Err(Refused::Uri {
+                uri: "file:///x".to_owned()
+            }))
+        );
+        assert_eq!(launchers, Launchers::new());
+        let maps = "application://org.gnome.Maps.desktop";
+        assert_eq!(launchers.heard(SENDER, maps, &progress(0.5)), Heard::Ask);
+        assert_eq!(
+            launchers.heard(SENDER, FILES, &progress(0.25)),
+            Heard::Waiting
+        );
+        // Nothing is shown before the sender is told.
+        assert!(launchers.is_empty());
+        let refused = Refused::AnotherApp {
+            sender: SENDER.to_owned(),
+            app: "org.gnome.Nautilus".to_owned(),
+            uri: maps.to_owned(),
+        };
+        assert_eq!(
+            launchers.told(SENDER, files()),
+            [
+                Err(refused.clone()),
+                Ok("org.gnome.Nautilus.desktop".to_owned())
+            ]
+        );
+        assert_eq!(
+            refused.to_string(),
+            format!("{SENDER} runs as org.gnome.Nautilus, and \"{maps}\" is another app's entry")
+        );
+        // Told, the sender's later updates are merged or refused at once.
+        assert_eq!(
+            launchers.heard(SENDER, maps, &progress(0.9)),
+            Heard::Merged(Err(refused))
+        );
+        assert_eq!(
+            launchers.heard(SENDER, FILES, &progress(0.75)),
+            Heard::Merged(Ok("org.gnome.Nautilus.desktop".to_owned()))
+        );
+        assert_eq!(launchers.entry("org.gnome.Maps.desktop"), Entry::default());
+        assert_eq!(
+            launchers.entry("org.gnome.Nautilus.desktop").progress(),
+            Some(0.75)
+        );
+        // A refusal of the entry's own still says why.
+        assert_eq!(
+            launchers.heard(SENDER, "file:///x", &progress(0.5)),
+            Heard::Merged(Err(Refused::Uri {
+                uri: "file:///x".to_owned()
+            }))
+        );
+        // Told twice, the second word changes nothing.
+        assert_eq!(launchers.told(SENDER, Identity::NoApp), []);
+        assert_eq!(
+            launchers.heard(SENDER, FILES, &progress(1.0)),
+            Heard::Merged(Ok("org.gnome.Nautilus.desktop".to_owned()))
+        );
+    }
+
+    /// Verifies: REQ-PERM-97, R22.35. Technique: partition -- no app, untold.
+    /// Oracle: specification -- the owner's Q-629 b: only an app whose
+    /// identity is verified sets its entry; what was not told is asked
+    /// again.
+    #[test]
+    fn a_sender_of_no_app_sets_nothing_and_one_untold_is_asked_again() {
+        let mut launchers = Launchers::new();
+        assert_eq!(launchers.heard(":1.7", FILES, &progress(0.5)), Heard::Ask);
+        let no_app = Refused::NoApp {
+            sender: ":1.7".to_owned(),
+        };
+        assert_eq!(
+            launchers.told(":1.7", Identity::NoApp),
+            [Err(no_app.clone())]
+        );
+        assert_eq!(
+            launchers.heard(":1.7", FILES, &progress(0.5)),
+            Heard::Merged(Err(no_app.clone()))
+        );
+        assert_eq!(
+            no_app.to_string(),
+            ":1.7 runs as no app, and only an app sets its entry"
+        );
+        assert_eq!(launchers.heard(SENDER, FILES, &progress(0.5)), Heard::Ask);
+        let untold = Refused::Untold {
+            sender: SENDER.to_owned(),
+        };
+        assert_eq!(
+            launchers.told(SENDER, Identity::Untold),
+            [Err(untold.clone())]
+        );
+        assert_eq!(
+            untold.to_string(),
+            format!("who {SENDER} is could not be told")
+        );
+        assert!(launchers.is_empty());
+        // Not kept: its next update asks again. Another launcher's
+        // property waits with it and changes nothing.
+        assert_eq!(
+            launchers.heard(
+                SENDER,
+                FILES,
+                &[
+                    ("progress", Value::Double(0.5)),
+                    ("progress-visible", Value::Boolean(true)),
+                    ("quicklist", Value::Other),
+                ],
+            ),
+            Heard::Ask
+        );
+        assert_eq!(
+            launchers.told(SENDER, files()),
+            [Ok("org.gnome.Nautilus.desktop".to_owned())]
+        );
+    }
+
+    /// Verifies: REQ-PERM-97, R22.35. Technique: state transition -- the sender
+    /// leaves while it is being told. Oracle: invariant -- an app that ended
+    /// leaves no progress on the dock, whenever the bus's answer comes.
+    #[test]
+    fn a_sender_that_leaves_while_it_is_told_leaves_nothing() {
+        let mut launchers = Launchers::new();
+        assert_eq!(launchers.heard(SENDER, FILES, &progress(0.5)), Heard::Ask);
+        assert_eq!(launchers.vanished(SENDER), Vec::<String>::new());
+        assert_eq!(launchers.told(SENDER, files()), []);
+        assert!(launchers.is_empty());
+        // Its name is never another's: it is not asked again, nor told.
+        assert_eq!(launchers, Launchers::new());
+    }
+
+    /// Verifies: R18.2. Technique: boundary value. Oracle: specification --
+    /// R18.2: what another process sends is bounded: the updates that wait
+    /// for one sender, and the senders held.
+    #[test]
+    fn what_waits_and_who_is_held_are_bounded() {
+        let mut launchers = Launchers::new();
+        assert_eq!(launchers.heard(SENDER, FILES, &progress(0.0)), Heard::Ask);
+        for _ in 1..PENDING {
+            assert_eq!(
+                launchers.heard(SENDER, FILES, &progress(0.5)),
+                Heard::Waiting
+            );
+        }
+        let waiting = Refused::Waiting {
+            sender: SENDER.to_owned(),
+        };
+        assert_eq!(
+            launchers.heard(SENDER, FILES, &progress(1.0)),
+            Heard::Merged(Err(waiting.clone()))
+        );
+        assert_eq!(
+            waiting.to_string(),
+            format!("{SENDER} waits to be told with {PENDING} updates")
+        );
+        let merged = launchers.told(SENDER, files());
+        assert_eq!(merged.len(), PENDING);
+        assert!(merged.iter().all(Result::is_ok));
+        assert_eq!(
+            launchers.entry("org.gnome.Nautilus.desktop").progress(),
+            Some(0.5)
+        );
+        // The senders being told that name one app's entry.
+        for number in 0..ASKING_PER_APP {
+            assert_eq!(
+                launchers.heard(&format!(":2.{number}"), FILES, &[]),
+                Heard::Ask
+            );
+        }
+        let crowded = Refused::CrowdedApp {
+            sender: format!(":2.{ASKING_PER_APP}"),
+            id: "org.gnome.Nautilus.desktop".to_owned(),
+        };
+        assert_eq!(
+            launchers.heard(&format!(":2.{ASKING_PER_APP}"), FILES, &[]),
+            Heard::Merged(Err(crowded.clone()))
+        );
+        assert_eq!(
+            crowded.to_string(),
+            format!(
+                ":2.{ASKING_PER_APP} is not asked about: {ASKING_PER_APP} senders that name \
+                 org.gnome.Nautilus.desktop are being told"
+            )
+        );
+        // Every sender being told, whichever entries they name.
+        for number in ASKING_PER_APP..ASKING {
+            assert_eq!(
+                launchers.heard(
+                    &format!(":3.{number}"),
+                    &format!("application://a{number}.desktop"),
+                    &[]
+                ),
+                Heard::Ask
+            );
+        }
+        let beyond = Refused::Crowded {
+            sender: ":3.0".to_owned(),
+        };
+        assert_eq!(
+            launchers.heard(":3.0", "application://b.desktop", &[]),
+            Heard::Merged(Err(beyond.clone()))
+        );
+        assert_eq!(
+            beyond.to_string(),
+            format!(":3.0 is not asked about: {ASKING} senders are being told")
+        );
+        // A sender told no longer counts.
+        assert_eq!(
+            launchers.told(":2.0", Identity::NoApp),
+            [Err(Refused::NoApp {
+                sender: ":2.0".to_owned()
+            })]
+        );
+        assert_eq!(
+            launchers.heard(":3.0", "application://b.desktop", &[]),
+            Heard::Ask
+        );
+    }
+
+    /// Verifies: R18.2, REQ-PERM-97. Technique: boundary value -- [`TOLD`]
+    /// senders told that hold no entry, and more. Oracle: specification --
+    /// R18.2: one app that opens a connection after another, each sending
+    /// one update and staying, keeps no other app's progress off the dock;
+    /// the sender told longest ago is asked again, never refused.
+    #[test]
+    fn one_app_s_many_connections_keep_no_other_app_off_the_dock() {
+        let mut launchers = Launchers::new();
+        let maps = "application://org.gnome.Maps.desktop";
+        let last = TOLD + 4;
+        for number in 0..=last {
+            let sender = format!(":4.{number}");
+            assert_eq!(launchers.heard(&sender, maps, &progress(0.5)), Heard::Ask);
+            assert_eq!(
+                launchers.told(&sender, Identity::App("org.gnome.Maps".to_owned())),
+                [Ok("org.gnome.Maps.desktop".to_owned())]
+            );
+        }
+        let newest = format!(":4.{last}");
+        assert_eq!(
+            launchers.sender("org.gnome.Maps.desktop"),
+            Some(newest.as_str())
+        );
+        assert_eq!(launchers.heard(SENDER, FILES, &progress(0.25)), Heard::Ask);
+        assert_eq!(
+            launchers.told(SENDER, files()),
+            [Ok("org.gnome.Nautilus.desktop".to_owned())]
+        );
+        assert_eq!(
+            launchers.entry("org.gnome.Nautilus.desktop").progress(),
+            Some(0.25)
+        );
+        // Told longest ago and holding no entry: forgotten, asked again.
+        assert_eq!(launchers.heard(":4.0", maps, &progress(0.75)), Heard::Ask);
+        // Told lately: still told, its update merged at once.
+        assert_eq!(
+            launchers.heard(&format!(":4.{}", last - 1), maps, &progress(0.75)),
+            Heard::Merged(Ok("org.gnome.Maps.desktop".to_owned()))
+        );
+    }
+
+    /// Verifies: R18.2. Technique: equivalence partitioning. Oracle:
+    /// specification -- R18.2: what no entry could take is refused where
+    /// it arrives, and nothing of it waits for its sender to be told.
+    #[test]
+    fn an_update_no_entry_could_take_waits_for_nobody() {
+        let mut launchers = Launchers::new();
+        assert_eq!(
+            launchers.heard(SENDER, FILES, &progress(f64::NAN)),
+            Heard::Merged(Err(Refused::NotANumber))
+        );
+        assert_eq!(
+            launchers.heard(SENDER, FILES, &[("count", Value::Boolean(true))]),
+            Heard::Merged(Err(Refused::Type {
+                key: "count".to_owned()
+            }))
+        );
+        assert_eq!(launchers, Launchers::new());
+        assert_eq!(launchers.heard(SENDER, FILES, &progress(0.5)), Heard::Ask);
+        assert_eq!(
+            launchers.told(SENDER, files()),
+            [Ok("org.gnome.Nautilus.desktop".to_owned())]
         );
     }
 }

@@ -16,9 +16,10 @@
 //! of unread things, which running work is not.
 //!
 //! What the dock believes is the dock's to check: the atomos shell accepts
-//! an app's entry only from the app the bus broker identifies as its
-//! sender, by the unit the kernel says the sender runs in (Q-629), so that
-//! no other process can draw progress under another app's icon. The kit's
+//! an app's entry only from the app its sender runs as, told by the pidfd
+//! the bus hands of the sender and the unit the kernel says it runs in
+//! (Q-629; decision 0227, amended 2026-12-26), so that no other process can
+//! draw progress under another app's icon. The kit's
 //! part is to send the truth: the weighted progress of all the app's work
 //! the indicator shows, in whole percent, sent only when that percent
 //! changes or the progress shows or goes -- at most a hundred signals for
@@ -79,7 +80,10 @@ pub(super) fn told(application: &Application, identifier: &str, progress: Option
     let Some((connection, path)) = application.exported() else {
         return;
     };
-    let signal = (uri(identifier), properties(progress)).to_variant();
+    // `(sa{sv})`, the API's: the properties a dictionary of the signal's
+    // own, never one boxed in a variant (`(sv)`), which a dock drops.
+    let signal =
+        glib::Variant::tuple_from_iter([uri(identifier).to_variant(), properties(progress)]);
     // GDBus refuses a signal only on a connection that has closed: the
     // session is ending, and no dock is left to tell.
     let _ = connection.emit_signal(None, &path, INTERFACE, SIGNAL, Some(&signal));

@@ -6,9 +6,12 @@
 //! the shell's `de.ts13.atomos.Notifications1` on the session bus that
 //! `DBUS_SESSION_BUS_ADDRESS` names, and keeps what it holds in
 //! `$XDG_STATE_HOME/atomos/notifications` (`~/.local/state` where the
-//! variable is not set). The shell's interface answers the connection that
-//! owns `de.ts13.atomos.Shell` alone: the daemon asks the bus who does at
-//! its start and follows the bus's word of each change after.
+//! variable is not set, or is set to a relative path, which the XDG Base
+//! Directory Specification says to ignore). The shell's interface answers
+//! the connection that owns `de.ts13.atomos.Shell` alone: the daemon asks
+//! the bus who does at its start and follows the bus's word of each change
+//! after. Who sent a notification it asks the bus and reads from `/proc`
+//! (`atomos_notifications::caller`).
 //!
 //! A change is written within a second of it and at most once a second
 //! (`pacing`), not before its caller is answered: one peer's loop of
@@ -40,6 +43,7 @@ use atomos_dbus::connection::{self, Connection};
 use atomos_dbus::message::{Kind, Message};
 use atomos_event_loop::{EventLoop, Generic, PostAction, Signals};
 use atomos_journal::Priority;
+use atomos_notifications::caller;
 use atomos_notifications::pacing::{self, Pacer};
 use atomos_notifications::record;
 use atomos_notifications::service::{self, NAMES, SHELL};
@@ -63,8 +67,11 @@ enum Error {
     /// No session bus is named.
     #[error("DBUS_SESSION_BUS_ADDRESS names no session bus")]
     NoBus,
-    /// Neither `XDG_STATE_HOME` nor `HOME` is set.
-    #[error("neither XDG_STATE_HOME nor HOME is set: there is no place to keep the notifications")]
+    /// Neither an absolute `XDG_STATE_HOME` nor `HOME` is set.
+    #[error(
+        "neither an absolute XDG_STATE_HOME nor HOME is set: there is no place to keep the \
+         notifications"
+    )]
     NoState,
     /// The bus failed.
     #[error(transparent)]
@@ -91,9 +98,15 @@ fn main() -> ExitCode {
     ExitCode::FAILURE
 }
 
+/// Where the processes' files are read, a notification's sender's among
+/// them.
+const PROCESSES: &str = "/proc";
+
 /// What the daemon holds while it serves.
 struct Daemon {
     store: Store,
+    /// The person's user, whose processes alone may notify.
+    uid: u32,
     /// Where the record is kept.
     path: PathBuf,
     /// The connection that owns the shell's name, where one does.
@@ -106,16 +119,22 @@ struct Daemon {
 impl Daemon {
     /// `message` taken in: the messages that answer it. The bus's word of
     /// the shell's name changes who the shell is; a call is answered, and
-    /// a change it makes waits for its write; anything else is nothing to
-    /// answer.
-    fn answered(&mut self, message: &Message) -> Vec<Message> {
+    /// a change it makes waits for its write -- a notification's sender
+    /// asked of `bus` first --; anything else is nothing to answer.
+    fn answered(&mut self, message: &Message, bus: &mut Connection) -> Vec<Message> {
         if service::follow_shell(&mut self.shell, message) || message.kind() != Kind::MethodCall {
             return Vec::new();
         }
+        let uid = self.uid;
+        let told = || {
+            let sender = message.sender().map_or_default(ToString::to_string);
+            caller::told(bus, &sender, uid, Path::new(PROCESSES), CALL)
+        };
         let answer = service::answer(
             &mut self.store,
             message,
             self.shell.as_deref(),
+            told,
             now_us(),
             atomos_version::STATED,
         );
@@ -164,6 +183,7 @@ fn run() -> Result<Infallible, Error> {
     let address = std::env::var("DBUS_SESSION_BUS_ADDRESS").map_err(|_| Error::NoBus)?;
     let state = std::env::var_os("XDG_STATE_HOME")
         .map(PathBuf::from)
+        .filter(|path| path.is_absolute())
         .or_else(|| std::env::var_os("HOME").map(|home| Path::new(&home).join(".local/state")))
         .ok_or(Error::NoState)?;
     let path = record::path(&state);
@@ -207,6 +227,7 @@ fn run() -> Result<Infallible, Error> {
     );
     let mut daemon = Daemon {
         store,
+        uid: atomos_syscall::process::getuid().as_raw(),
         path,
         shell,
         pacer: Pacer::default(),
@@ -244,7 +265,7 @@ fn serve(
             let Some(message) = bus.receive(Duration::ZERO)? else {
                 return Ok(false);
             };
-            for reply in daemon.answered(&message) {
+            for reply in daemon.answered(&message, bus) {
                 bus.send(&reply, CALL)?;
             }
             Ok::<_, connection::Error>(true)

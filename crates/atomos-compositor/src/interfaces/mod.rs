@@ -58,7 +58,7 @@ use std::rc::Rc;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
-use atomos_dbus::connection::{self, BUS, Connection, REPLY_TIMEOUT};
+use atomos_dbus::connection::{self, BUS, Connection, Credentials, REPLY_TIMEOUT};
 use atomos_dbus::message::{self, Kind, Message};
 use atomos_dbus::names::BusName;
 use atomos_event_loop::{Generic, LoopHandle, Ping, PostAction, Received, make_ping};
@@ -541,7 +541,7 @@ impl Interfaces {
             let answer = Message::error(&call, LIMITS_EXCEEDED, &why)?;
             return self.send(&answer);
         }
-        let question = Callers::asked(&sender)?;
+        let question = Credentials::asked(&sender)?;
         self.ask(
             &question,
             Judging {

@@ -19,7 +19,7 @@ use atomos_shell_model::desktop::{APP_ID_BYTES, Area, Client, Event, TITLE_BYTES
 use atomos_shell_model::file_action::{
     self, ANY_FILE, Declared, FOLDER, FileAction, MOST_FILES, NAME_CHARACTERS, SHOWN, TYPES,
 };
-use atomos_shell_model::launcher::{COUNT, Entry, Launchers, Value};
+use atomos_shell_model::launcher::{COUNT, Entry, Heard, Identity, Launchers, Refused, Value};
 use atomos_shell_model::provided::{self, Action, ITEMS, Item, Time};
 use atomos_shell_model::quick_settings::{self, COLUMNS, Span};
 use atomos_shell_model::{Date, Weekday};
@@ -106,13 +106,27 @@ proptest! {
         flags in any::<(bool, bool, bool)>(),
     ) {
         let mut launchers = Launchers::new();
-        let result = launchers.update(&sender, &uri, &[
+        // The sender told as the app the URI names, where it names one.
+        let app = uri
+            .strip_prefix("application://")
+            .and_then(|id| id.strip_suffix(".desktop"))
+            .unwrap_or("org.example.Other")
+            .to_owned();
+        let heard = launchers.heard(&sender, &uri, &[
             ("progress", Value::Double(progress)),
             ("progress-visible", Value::Boolean(flags.0)),
             ("count", Value::Integer(count)),
             ("count-visible", Value::Boolean(flags.1)),
             ("urgent", Value::Boolean(flags.2)),
         ]);
+        let result = match heard {
+            Heard::Ask => launchers
+                .told(&sender, Identity::App(app))
+                .pop()
+                .unwrap_or_else(|| panic!("the update waited and was not merged")),
+            Heard::Merged(result) => result,
+            Heard::Waiting => panic!("a first update waits"),
+        };
         match result {
             Ok(id) => {
                 let entry = launchers.entry(&id);
@@ -135,13 +149,34 @@ proptest! {
         leaving in 0_u8..5,
     ) {
         let mut launchers = Launchers::new();
+        // Each sender is told as the app of its first update, and merges
+        // that app's entry alone.
+        let mut told_as = std::collections::BTreeMap::new();
         for (sender, app) in &updates {
-            let updated = launchers.update(
-                &format!(":1.{sender}"),
+            let sender = format!(":1.{sender}");
+            let heard = launchers.heard(
+                &sender,
                 &format!("application://{app}.desktop"),
                 &[("urgent", Value::Boolean(true))],
             );
-            prop_assert!(updated.is_ok(), "{:?}", updated);
+            let first = *told_as.entry(sender.clone()).or_insert(*app);
+            let merged = match heard {
+                Heard::Ask => launchers
+                    .told(&sender, Identity::App(app.to_string()))
+                    .pop()
+                    .unwrap_or_else(|| panic!("the update waited and was not merged")),
+                Heard::Merged(merged) => merged,
+                Heard::Waiting => panic!("a told sender's update waits"),
+            };
+            if first == *app {
+                prop_assert_eq!(merged, Ok(format!("{app}.desktop")));
+            } else {
+                prop_assert!(
+                    matches!(merged, Err(Refused::AnotherApp { .. })),
+                    "{:?}",
+                    merged
+                );
+            }
         }
         let before = launchers.clone();
         let leaving = format!(":1.{leaving}");

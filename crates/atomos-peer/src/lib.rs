@@ -217,6 +217,15 @@ pub enum Refusal {
     /// The process's control group does not read.
     #[error("the control group of the process that connected does not read")]
     Unplaced(#[source] unit::Error),
+    /// The bus names another user than the person's as the process's.
+    #[error("the process that connected runs as user {uid}, not as the person")]
+    Stranger {
+        /// The user the bus named.
+        uid: u32,
+    },
+    /// The process runs where apps run, and in no app's own unit.
+    #[error("the process that connected runs where apps run, as no app")]
+    NoApp(#[source] unit::Error),
 }
 
 /// The control group of `unit` of user `uid`'s manager.

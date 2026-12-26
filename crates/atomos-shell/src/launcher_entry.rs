@@ -1,17 +1,33 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The dock's ear on the session bus: every
-//! `com.canonical.Unity.LauncherEntry.Update` signal, from any sender, its
-//! `(s a{sv})` read into the engine's values and merged by the state as
-//! that sender's (rules R14.1: GDBus on the main loop); and the bus's
+//! `com.canonical.Unity.LauncherEntry.Update` signal, its `(s a{sv})` read
+//! into the engine's values and merged by the state as that sender's
+//! (rules R14.1: GDBus on the main loop); and the bus's
 //! `org.freedesktop.DBus.NameOwnerChanged`, by which a unique name that
 //! leaves the bus takes its entries off the dock. What an app sends is
 //! untrusted: the engine bounds and checks it, and a refused update is
 //! said to the journal and dropped.
+//!
+//! **An update sets its sender's app's entry alone** (the owner, Q-629 b;
+//! rulebook R22.35). At a sender's first update the bus is asked who it is
+//! ([`atomos_desktop_kit::credentials`]): the user its process runs as and
+//! a pidfd of that process, by which `atomos-peer` reads the unit the
+//! process runs in of the person's own service manager, the process still
+//! there once read; that unit names the app by systemd's convention
+//! ([`atomos_peer::unit::app_of`], by the one reader of an app's name,
+//! decisions 0227 and 0274). The engine merges what the sender sends for that app's
+//! entry, and nothing for any other's, nor anything of a sender that runs
+//! as no app's own unit ([`judged`]).
 
+use std::path::Path;
+
+use atomos_dbus::connection::Credentials;
+use atomos_desktop_kit::credentials;
 use atomos_desktop_kit::journal;
 use atomos_journal::Priority;
-use atomos_shell_model::launcher::Value;
+use atomos_peer::Refusal;
+use atomos_shell_model::launcher::{Heard, Identity, Refused, Value};
 
 use crate::state::State;
 
@@ -49,7 +65,7 @@ pub struct Listening {
 /// sender's, and for the senders that leave the bus, whose entries `state`
 /// drops; both on the one connection, which hands its messages on in the
 /// order the bus sent them, so that a name's leaving is not heard before
-/// an update it sent.
+/// an update it sent. Who a sender is is asked on it too.
 #[must_use]
 pub fn listen(connection: &gio::DBusConnection, state: &State) -> Listening {
     let updates = connection.subscribe_to_signal(
@@ -62,7 +78,9 @@ pub fn listen(connection: &gio::DBusConnection, state: &State) -> Listening {
         glib::clone!(
             #[weak]
             state,
-            move |signal| heard(&state, signal.sender_name, signal.parameters)
+            #[strong]
+            connection,
+            move |signal| heard(&state, &connection, signal.sender_name, signal.parameters)
         ),
     );
     let owners = connection.subscribe_to_signal(
@@ -103,8 +121,14 @@ pub fn left(parameters: &glib::Variant) -> Option<String> {
 }
 
 /// One update's parameters, which the bus name `sender` sent, merged into
-/// `state`, or said and dropped.
-pub fn heard(state: &State, sender: &str, parameters: &glib::Variant) {
+/// `state`, or said and dropped; at a sender's first, who it is is asked
+/// on `connection`, and its updates wait for the answer.
+pub fn heard(
+    state: &State,
+    connection: &gio::DBusConnection,
+    sender: &str,
+    parameters: &glib::Variant,
+) {
     let Some((uri, properties)) = read(parameters) else {
         journal::say(
             Priority::Notice,
@@ -116,12 +140,91 @@ pub fn heard(state: &State, sender: &str, parameters: &glib::Variant) {
         .iter()
         .map(|(key, value)| (key.as_str(), *value))
         .collect();
-    if let Err(refused) = state.launcher_update(sender, &uri, &named) {
+    match state.launcher_heard(sender, &uri, &named) {
+        Heard::Ask => {
+            let sender = sender.to_owned();
+            glib::spawn_future_local(glib::clone!(
+                #[weak]
+                state,
+                #[strong]
+                connection,
+                async move {
+                    let identity = identified(&connection, &sender, &state.processes()).await;
+                    for merged in state.launcher_told(&sender, identity) {
+                        said(merged);
+                    }
+                }
+            ));
+        }
+        Heard::Waiting => {}
+        Heard::Merged(merged) => said(merged),
+    }
+}
+
+/// An update's refusal said to the journal.
+fn said(merged: Result<String, Refused>) {
+    if let Err(refused) = merged {
         journal::failed(
             Priority::Notice,
             "a launcher entry's update was refused",
             &refused,
         );
+    }
+}
+
+/// Who the bus name `sender` is, as the bus on `connection` says and the
+/// process files under `processes` tell ([`judged`]), asked within GDBus's
+/// default wait, as the shell's other questions to the bus.
+async fn identified(connection: &gio::DBusConnection, sender: &str, processes: &Path) -> Identity {
+    judged(
+        sender,
+        credentials::of(connection, sender, -1).await,
+        atomos_syscall::process::getuid().as_raw(),
+        processes,
+    )
+}
+
+/// Who `sender` is, as the bus `told` it, a process of the person `uid`,
+/// its files under `processes`: the app whose own unit it runs in -- said
+/// to the journal, as what a machine's dock is read by; no app for another
+/// user's process, one of no app's unit or one where apps run as no app;
+/// untold -- and said -- where the bus did not say, its unit could not be
+/// read or it ended.
+#[must_use]
+pub fn judged(
+    sender: &str,
+    told: Result<Credentials, credentials::Error>,
+    uid: u32,
+    processes: &Path,
+) -> Identity {
+    let told = match told {
+        Ok(told) => told,
+        Err(error) => {
+            journal::failed(
+                Priority::Notice,
+                "who sent a launcher entry's update could not be told",
+                &error,
+            );
+            return Identity::Untold;
+        }
+    };
+    match atomos_peer::unit::app_of(&told.process, told.uid, uid, processes) {
+        Ok(Some(app)) => {
+            journal::say(
+                Priority::Info,
+                &format!("a launcher entry's sender {sender} runs as the app {app}"),
+            );
+            Identity::App(app.to_string())
+        }
+        Ok(None) | Err(Refusal::Stranger { .. } | Refusal::NoApp(_)) => Identity::NoApp,
+        Err(refusal) => {
+            journal::failed(
+                Priority::Notice,
+                "where a launcher entry's sender runs could not be read",
+                &refusal,
+            );
+            Identity::Untold
+        }
     }
 }
 
@@ -162,10 +265,94 @@ fn value(variant: &glib::Variant) -> Value {
 
 #[cfg(test)]
 mod tests {
-    use atomos_shell_model::launcher::Value;
+    use std::path::{Path, PathBuf};
+
+    use atomos_dbus::connection::Credentials;
+    use atomos_desktop_kit::credentials;
+    use atomos_shell_model::launcher::{Identity, Value};
     use glib::prelude::*;
 
-    use super::{PROPERTIES, left, read, value};
+    use super::{PROPERTIES, judged, left, read, value};
+
+    /// The person's user.
+    fn uid() -> u32 {
+        atomos_syscall::process::getuid().as_raw()
+    }
+
+    /// What the bus says of this process: its user and a pidfd of it.
+    fn this_process() -> Credentials {
+        let pid = atomos_syscall::process::getpid().expect("ours");
+        let process =
+            atomos_syscall::process::pidfd_open(pid, atomos_syscall::process::PidfdFlags::empty())
+                .expect("a pidfd");
+        Credentials {
+            uid: uid(),
+            process,
+        }
+    }
+
+    /// Process files under `directory` that say this process runs in
+    /// `group` of the person's own manager.
+    fn running_in(directory: &Path, group: &str) -> PathBuf {
+        let processes = directory.join(group.replace('/', "_"));
+        let process = processes.join(std::process::id().to_string());
+        std::fs::create_dir_all(&process).expect("made");
+        let uid = uid();
+        std::fs::write(
+            process.join("cgroup"),
+            format!("0::/user.slice/user-{uid}.slice/user@{uid}.service/{group}\n"),
+        )
+        .expect("written");
+        processes
+    }
+
+    /// Verifies: REQ-PERM-97, R22.35. Technique: partition -- an app's own unit
+    /// and an instance of it, a unit of the session's, a unit where apps run
+    /// that is no app's, another user, a bus that did not say, files that do
+    /// not read. Oracle: specification -- the owner's Q-629 b and decision
+    /// 0227: the app is the sender's unit's; anything else sets no entry,
+    /// and what could not be told is asked again.
+    #[test]
+    fn a_sender_is_the_app_its_unit_names_and_nothing_else_is_an_app() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let at = |group: &str| running_in(directory.path(), group);
+        for (group, expected) in [
+            (
+                "app.slice/app-org.gnome.Maps.service",
+                Identity::App("org.gnome.Maps".to_owned()),
+            ),
+            (
+                "app.slice/app-org.gnome.Maps@2.service",
+                Identity::App("org.gnome.Maps".to_owned()),
+            ),
+            ("session.slice/atomos-shell.service", Identity::NoApp),
+            ("app.slice/run-u7.scope", Identity::NoApp),
+        ] {
+            assert_eq!(
+                judged(":1.7", Ok(this_process()), uid(), &at(group)),
+                expected,
+                "{group}"
+            );
+        }
+        let maps = at("app.slice/app-org.gnome.Maps.service");
+        assert_eq!(
+            judged(":1.7", Ok(this_process()), uid().wrapping_add(1), &maps),
+            Identity::NoApp
+        );
+        let untold = credentials::Error::NoProcessFd {
+            sender: ":1.7".to_owned(),
+        };
+        assert_eq!(judged(":1.7", Err(untold), uid(), &maps), Identity::Untold);
+        assert_eq!(
+            judged(
+                ":1.7",
+                Ok(this_process()),
+                uid(),
+                &directory.path().join("none")
+            ),
+            Identity::Untold
+        );
+    }
 
     fn update(properties: &[(&str, glib::Variant)]) -> glib::Variant {
         let dictionary = glib::VariantDict::new(None);
