@@ -75,6 +75,8 @@ pub const UNPROFILED: &[Debt] = &[
     unprofiled(POWER_UNIT),
     unprofiled("atomos-hotplug.service"),
     unprofiled("atomos-hotplug-open.service"),
+    unprofiled("atomos-hotplug-relay.service"),
+    unprofiled("atomos-hotplug-sleep.service"),
     unprofiled(PRINTD_UNIT),
     unprofiled("atomos-time-serve.service"),
     unprofiled(crate::project::K3S_UNIT),

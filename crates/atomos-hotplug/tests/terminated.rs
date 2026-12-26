@@ -20,8 +20,10 @@ use libtest_mimic::{Arguments, Failed, Trial};
 /// once. Oracle: signalfd(2): a blocked signal is pending until read, and read once; netlink(7):
 /// the kernel's announcements are listened to beside it.
 fn a_stop_is_read_once_it_is_sent_and_only_then() -> Result<(), String> {
-    let (stop, announcements) = program::waited_on()
-        .map_err(|error| format!("waited on: {}", atomos_error::said(&error)))?;
+    let stop =
+        program::stopped().map_err(|error| format!("stopped: {}", atomos_error::said(&error)))?;
+    let announcements = program::announced()
+        .map_err(|error| format!("announced: {}", atomos_error::said(&error)))?;
     announcements
         .drained()
         .map_err(|error| format!("drained: {}", atomos_error::said(&error)))?;
