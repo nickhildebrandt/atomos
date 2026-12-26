@@ -876,8 +876,8 @@ mod tests {
         use std::time::SystemTime;
 
         use atomos_cryptography::tls::Server;
+        use atomos_pki::authority::Root;
         use atomos_testkit::http::{self, Answer, Asked, Greeting, Origin, Settings};
-        use atomos_vault::authority::Root;
 
         use super::super::{Etcd, Files, Reached, Standing, kept_at, looked, whole_at};
 
