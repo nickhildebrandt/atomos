@@ -11,6 +11,7 @@
 #[path = "../common/mod.rs"]
 mod common;
 
+mod authorities;
 mod bonds;
 mod desktop;
 mod dns;

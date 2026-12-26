@@ -253,7 +253,7 @@ fn update_ca_certificates_puts_the_package_s_roots_and_the_module_s_as_the_modul
     );
     assert!(ran, "{said}");
     let debian_s = left(&at.join("certs"));
-    let module_s = bundle::written(&roots).expect("a bundle");
+    let module_s = bundle::written(&roots, bundle::DIRECTORY).expect("a bundle");
     assert_eq!(
         debian_s.links.len(),
         module_s.links.len(),
