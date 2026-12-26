@@ -55,7 +55,10 @@
 //! and the memory each unit holds -- which the bench's image scenarios
 //! compare ([`measured`]). And, run by the desktop session's QEMU test as
 //! root, it traces a rest of the desktop's through the kernel, its wakeups
-//! and its frames, as `trace-rest` ([`rest_trace`]).
+//! and its frames, as `trace-rest` ([`rest_trace`]). A breaker that sets a
+//! zone in a network's view of the resolver, and takes it away again, runs
+//! it as `view-local-zone` and `view-local-zone-remove`, over Unbound's
+//! control socket by atomos's own client ([`resolver`], decision 0313).
 //!
 //! The format it reads and the report it writes are one document,
 //! [`docs/boot/testd.md`](../../../docs/boot/testd.md), because the other half
@@ -115,6 +118,7 @@ mod quorum;
 mod radios;
 mod read_cost;
 mod reloaded;
+mod resolver;
 mod rest_trace;
 mod restricted;
 mod routes;

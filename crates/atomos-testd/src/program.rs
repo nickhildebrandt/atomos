@@ -19,9 +19,9 @@ use crate::{
     alone, answer, asked, attacks, breaking, claim, confinement, devices, dhcp, dns, draft_writes,
     early, endurance, evidence, fill, fixtures, full, horizon, ingress, io_uring, journal, manager,
     mapping, measured, memory, network_state, nts, opened_beneath, opening, page, probe, profiles,
-    provider, quorum, radios, read_cost, reloaded, rest_trace, scanners, service_manager, settling,
-    signer, sockets, ssh, systemd, taken, threads, tls, tracked, transcript, units, unsynchronised,
-    usurped, way, woken, written,
+    provider, quorum, radios, read_cost, reloaded, resolver, rest_trace, scanners, service_manager,
+    settling, signer, sockets, ssh, systemd, taken, threads, tls, tracked, transcript, units,
+    unsynchronised, usurped, way, woken, written,
 };
 
 /// Where the build puts the claims.
@@ -799,6 +799,19 @@ fn reading_itself(path: &[&str], invocation: &Invocation) -> Result<Option<ExitC
         // A device granted to a container as KubeVirt's virt-handler grants
         // a hotplugged volume (roadmap M11.22).
         "grant-device" => exited(verb, devices::grant(&rest)),
+        // A zone of a view of the machine's resolver set and taken away, as
+        // a breaker of a name a network's view answers asks (decision 0313).
+        "view-local-zone" => exited(
+            verb,
+            resolver::view_local_zone(&rest, std::path::Path::new(atomos_unbound_control::SOCKET)),
+        ),
+        "view-local-zone-remove" => exited(
+            verb,
+            resolver::view_local_zone_remove(
+                &rest,
+                std::path::Path::new(atomos_unbound_control::SOCKET),
+            ),
+        ),
         // A key held on a virtual keyboard of its own until it is killed:
         // what `abandon` runs (roadmap M22.709).
         opening::HOLD_KEY => exited(
@@ -2012,6 +2025,8 @@ pub(crate) mod tests {
             &["trace-rest"],
             &["weighed"],
             &["grant-device"],
+            &["view-local-zone"],
+            &["view-local-zone-remove"],
             &["hold-key"],
             &["hold-key", "capslock"],
         ] {

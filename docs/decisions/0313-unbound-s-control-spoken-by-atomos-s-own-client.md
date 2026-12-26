@@ -3,7 +3,8 @@
 **Date:** 2026-12-23 · **Status:** accepted 2026-12-25 (the coordinator, on the
 review of M0.129: built, a detail of the implementation); before: proposed 2026-12-23 by the
 controlclients block (the dependency audit's item 4), for the coordinator's
-review · **Paragraphs:** §3 (no external command), §5, §5d rules 17 and
+review; amended 2026-12-25 (leasenames) and 2026-12-26 (unboundreload: the
+departure ended) · **Paragraphs:** §3 (no external command), §5, §5d rules 17 and
 28, §7, §12b
 
 ## Context
@@ -132,6 +133,103 @@ test that holds it (STRIDE):
   `unbound-control` (`view_local_zone`, the neighbours' breakers) moved
   onto this client with it -- the block unboundreload (roadmap M4.200), ruled
   by the coordinator on 2026-12-25, before 2027-01-15.
+- **Amended 2026-12-26** (unboundreload, roadmap M4.200): **the departure
+  above has ended.** Unbound's unit is reloaded by
+  `ExecReload=/usr/lib/atomos/atomos-unbound-reload`, a program of its own
+  (`crates/atomos-unbound-reload`: one job, run as Unbound's account in
+  Unbound's own sandbox, opening no socket but `AF_UNIX`, on every image
+  that runs Unbound -- the lease names run
+  only where addresses are handed out), and no image carries
+  `unbound-control`, `unbound-control-setup` or munin's plugin, a shell
+  script that runs it (dpkg `path-exclude`,
+  `atomos_config::expectations::RESOLVER_CONTROL_NOT_UNPACKED`; the claim
+  `hardening:not_shipped/unbound_control`, broken by a program put where
+  Debian's was). The client gained four commands, each a variant with its
+  line, its unit tests and a case of the oracle:
+  - `reload` (`Command::Reload`) and `status` (`Command::Status`). Read at
+    Unbound 1.26.3, `reload` is answered `ok` *before* Unbound reads
+    anything (`do_reload`: the loop is told to end, then the answer is
+    sent); Unbound then reads its configuration, builds everything again
+    and says `RELOADING=1` and `READY=1`, while its control socket stays
+    open, so a second connection is accepted only by the loop that runs
+    with the configuration read again. The program therefore tells
+    `reload` and then asks `status`: it returns once Unbound serves the new
+    configuration -- by Unbound's code, where `unbound-control reload`
+    returned at the first answer, which measurement 0225 found systemd to
+    outrun 30 times of 30 without a promise of it.
+    [Measurement 0441](../measurements/0441-unbound-s-reload-by-atomos-s-own-program.md)
+    holds it to the pinned Unbound: the program ended after `RELOADING=1`
+    and `READY=1` in 30 reloads of 30, where `reload`'s answer alone came
+    before `READY=1` in 30 of 30. The `reload` and the view's commands
+    are done only where Unbound answered `ok`.
+  - **A changed property, accepted:** a configuration Unbound cannot parse
+    now ends the resolver at the reload. Before, Debian's client parsed
+    the whole configuration before it told Unbound, refused the reload,
+    and Unbound answered on with the configuration it had (0225); this
+    client reads no configuration and starts no program, and Unbound
+    itself checks nothing before it ends its loop. The reload fails, its
+    line naming the configuration and the directory of its fragments
+    (`atomos_unbound_control::CONFIGURATION`, `FRAGMENTS`), and Unbound's
+    own words, the file and the line it could not parse
+    (`<file>:<line>: error: ...`, then `fatal error: Could not read config
+    file`), stand before that line in the unit's journal (measurement
+    0441); systemd starts the resolver again as its unit says, and it
+    stays down until the file is mended. Accepted by the coordinator's
+    ruling on the block's review (2026-12-26, finding 1), for these
+    reasons: every line of the configuration is written by a typed
+    generator (`atomos_modules::unbound`), and `unbound-checkconf` reads
+    what it writes -- the configuration of every shape the build serves,
+    and every breaker's fragment, in the modules' oracles
+    (`unbound_reads_every_file_this_build_writes_for_it`,
+    `every_breaker_of_the_resolver_leaves_a_configuration_unbound_reads`)
+    -- and the round asks the running resolver of every name it answers;
+    and the reload starts nothing, where a check before it would start
+    `unbound-checkconf` (§3). A writer at run time -- the Network
+    Manager's split DNS to come (roadmap M21.10) -- writes through the
+    same generator, so that no line Unbound cannot parse comes from there
+    either. `fast_reload`, which keeps the old configuration where the new
+    fails, stays out: its manual calls it experimental, and it refuses a
+    change of interfaces, ports or threads.
+  - `view_local_zone` and `view_local_zone_remove` (`Command::ViewLocalZone`,
+    `Command::ViewLocalZoneRemove`), for the breaker of a name a network's
+    view answers, which the test daemon now runs
+    (`atomos-testd view-local-zone`). Threat (tampering): a view's name
+    Unbound reads up to the first space with no escapes, so it is a type,
+    `View`, of ASCII letters, digits, `-`, `_` and `.` alone; and a zone of
+    escaped bytes with a view's name could make a line longer than Unbound
+    reads, so a zone in a view (`InView`) is made only where its longest
+    line is within 1,023 bytes. A view Unbound has not is answered `no
+    view with name: <view>`, which Unbound's own client calls done; this
+    client calls it refused.
+  The oracles keep the pinned `unbound-control` as the differential
+  reference. A departure, open, from the block's brief, which moved every
+  test onto the client as well, owned by roadmap **M4.232**: five oracle
+  files still use the pinned `unbound-control` beside the differential
+  oracle -- none of it on an image. They wait for Unbound by `status`
+  asked again a tenth of a second apart (`networks.rs`:
+  `serving_router_script`, `unbound_asks_over_tls_as_the_build_says_or_not_at_all`,
+  `a_machine_s_own_name_is_answered_by_the_router_as_its_claim_asks`,
+  `a_neighbour_s_names_fail_from_the_network_while_their_breakers_hold`;
+  `threats.rs`: `published`; the test daemon's `resolvers.rs`:
+  `the_world_s_resolvers_over_tls_answer_the_machine_as_a_test_image_trusts_them`,
+  `asked_of`), stop it by `stop` (`networks.rs`:
+  `serving_router_script`, `a_client_s_lease_is_named_as_kea_hands_it_out`,
+  `a_breaker_of_a_lease_s_name_gives_the_name_it_refuses_and_its_mending_takes_it_back`;
+  `threats.rs`:
+  `unbound_refuses_what_a_feed_lists_and_lets_through_what_is_allowed`;
+  the client's own `oracle.rs`: `contained`), read its state by it
+  (`networks.rs`: `list_local_data` in `serving_router_script`,
+  `view_list_local_zones` and `view_list_local_data` in
+  `a_neighbour_s_names_fail_from_the_network_while_their_breakers_hold`;
+  `resolvers.rs`: `lookup` and `list_local_zones` in `asked_of`), ask
+  its status as a member of its group and as a stranger (`hardened.rs`:
+  `a_member_of_the_resolver_s_group_reaches_its_socket_as_its_unit_starts_and_reloads_it`),
+  and reload two zones by `auth_zone_reload` (`threats.rs`:
+  `unbound_refuses_what_a_feed_lists_and_lets_through_what_is_allowed`).
+  Their end is the wait the reload's own oracle uses, on Unbound's
+  `READY=1` to a notification socket of the test's, and the client's
+  commands for the rest, run by the test daemon's verbs. The lease names'
+  oracle no longer uses it.
 - An oracle holds the client to Unbound itself: the pinned Unbound told
   each command by this client and by its own `unbound-control`, which
   answer alike word for word, and the zone read again as asked.

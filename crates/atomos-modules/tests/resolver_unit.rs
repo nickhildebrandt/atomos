@@ -6,7 +6,8 @@
 //! A router that serves a network runs Unbound under a unit of the `unbound`
 //! module's own; dpkg is told to leave Debian's units, the helper they ran
 //! as root and the System V script that ran it too out of the package
-//! (`path-exclude`). What atomos's own unit shadows would pass every other
+//! (`path-exclude`), and Debian's control program, whose protocol atomos's
+//! own client speaks (decision 0313). What atomos's own unit shadows would pass every other
 //! test unseen: a filter that missed a path, or that never reached dpkg,
 //! leaves Debian's unit and its helper in the image, and the machine runs
 //! atomos's all the same. So the whole configuration is built, on a root of
@@ -20,7 +21,9 @@
 
 use std::process::ExitCode;
 
-use atomos_config::expectations::{RESOLVER_NOT_UNPACKED, resolver_unit_file};
+use atomos_config::expectations::{
+    RESOLVER_CONTROL_NOT_UNPACKED, RESOLVER_NOT_UNPACKED, resolver_unit_file,
+};
 use atomos_modulekit::rootfs::{Content, Rootfs};
 use atomos_test_harness::{Threads, Trial};
 
@@ -171,17 +174,17 @@ fn what_the_router_s_image_carries(
     // scenario is the one meant only where Debian's package still brings
     // what the filters leave out.
     let summed = text("/var/lib/dpkg/info/unbound.md5sums");
-    let shipped: Vec<&str> = RESOLVER_NOT_UNPACKED
-        .iter()
-        .copied()
+    let left_out = || {
+        RESOLVER_NOT_UNPACKED
+            .iter()
+            .chain(&RESOLVER_CONTROL_NOT_UNPACKED)
+            .copied()
+    };
+    let shipped: Vec<&str> = left_out()
         .filter(|path| !path.starts_with("/etc/"))
         .collect();
     let units = files_named(image, "unbound.service");
-    let left: Vec<&str> = RESOLVER_NOT_UNPACKED
-        .iter()
-        .copied()
-        .filter(|path| image.exists(path))
-        .collect();
+    let left: Vec<&str> = left_out().filter(|path| image.exists(path)).collect();
     let unit = text(&resolver_unit_file());
     let commands: Vec<&str> = unit
         .lines()
@@ -215,9 +218,8 @@ fn what_the_router_s_image_carries(
                 .all(|path| summed.contains(&format!(" {}\n", path.trim_start_matches('/')))),
         ),
         (
-            "Unbound, its control program and atomos's configuration are there".to_owned(),
+            "Unbound and atomos's configuration are there".to_owned(),
             image.exists("/usr/sbin/unbound")
-                && image.exists("/usr/sbin/unbound-control")
                 && text("/etc/unbound/unbound.conf").contains("    username: \"\"\n"),
         ),
         (
@@ -233,7 +235,7 @@ fn what_the_router_s_image_carries(
             commands
                 == [
                     "ExecStart=/usr/sbin/unbound -d -p",
-                    "ExecReload=/usr/sbin/unbound-control reload",
+                    "ExecReload=/usr/lib/atomos/atomos-unbound-reload",
                 ]
                 && unit.contains("\nUser=unbound\n"),
         ),

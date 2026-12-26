@@ -116,7 +116,7 @@ fn the_resolver_runs_as_its_own_account_and_keeps_only_what_answering_needs() {
         );
     }
     // Its commands, exactly: the resolver in the foreground with no file of
-    // its process's, and a reload asked through its control program.
+    // its process's, and a reload by atomos's own program (decision 0313).
     let commands: Vec<&str> = written
         .lines()
         .filter(|line| line.starts_with("Exec"))
@@ -125,7 +125,7 @@ fn the_resolver_runs_as_its_own_account_and_keeps_only_what_answering_needs() {
         commands,
         [
             "ExecStart=/usr/sbin/unbound -d -p",
-            "ExecReload=/usr/sbin/unbound-control reload",
+            "ExecReload=/usr/lib/atomos/atomos-unbound-reload",
         ],
         "{written}"
     );
@@ -984,6 +984,11 @@ fn a_member_of_the_resolver_s_group_reaches_its_socket_as_its_unit_starts_and_re
     let at = temporary.path();
     laid_out(&built.image, &["etc/"], at);
     accounts_beside_the_machine_s(at, &account);
+    // Its reload, atomos's own program, where the image carries it: built
+    // from this checkout as the oracle starts.
+    let reload = directive("ExecReload");
+    assert_eq!(reload, atomos_programs::UNBOUND_RELOAD.path, "{unit}");
+    reload_laid(at, &reload);
     let confined =
         common::units::confined(&built.image, &resolver_unit_file(), &at.join("unbound.bpf"));
     // As its unit says: its account, its capabilities ambient and its
@@ -1008,7 +1013,8 @@ fn a_member_of_the_resolver_s_group_reaches_its_socket_as_its_unit_starts_and_re
          \"$state $1=answered\"; else echo \"$state $1=refused\"; fi; done; echo \"$state \
          socket=$(stat -c '%a %U:%G' /run/unbound/control)\"; }}\n\
          state=started; asked\n\
-         echo \"reload=$({as_its_unit} {reload})\"\n\
+         r=0; {as_its_unit} {reload} 2> /run/reload.log || r=$?; echo \"reload=$r\"\n\
+         cat /run/reload.log\n\
          state=reloaded; asked\n\
          kill $resolver; wait $resolver || :\n\
          cat /run/resolver.log",
@@ -1016,7 +1022,6 @@ fn a_member_of_the_resolver_s_group_reaches_its_socket_as_its_unit_starts_and_re
         runtime = directive("RuntimeDirectory"),
         umask = directive("UMask"),
         start = directive("ExecStart"),
-        reload = directive("ExecReload"),
     );
     let (ran, out) = contained_with_accounts(&[at], &script);
     assert!(ran, "{out}");
@@ -1034,13 +1039,28 @@ fn a_member_of_the_resolver_s_group_reaches_its_socket_as_its_unit_starts_and_re
             "started member=answered",
             "started stranger=refused",
             "started socket=660 unbound:unbound",
-            "reload=ok",
+            // Done once Unbound answered again with the configuration read
+            // anew, as its own account, reaching the socket as a member.
+            "reload=0",
             "reloaded member=answered",
             "reloaded stranger=refused",
             "reloaded socket=660 unbound:unbound",
         ],
         "{out}"
     );
+}
+
+/// atomos's reload of the resolver, built from this checkout, laid in the
+/// root `at` at `reload`, where its unit runs it.
+fn reload_laid(at: &std::path::Path, reload: &str) {
+    let built = atomos_testkit::workspace::program(
+        atomos_programs::UNBOUND_RELOAD.package,
+        atomos_programs::UNBOUND_RELOAD.name,
+        std::path::Path::new(env!("CARGO_TARGET_TMPDIR")),
+    );
+    let laid = at.join(reload.trim_start_matches('/'));
+    std::fs::create_dir_all(laid.parent().expect("beneath the root")).expect("a directory");
+    std::fs::copy(&built, &laid).expect("the program laid");
 }
 
 /// Requirement: the resolver's unit is one systemd reads whole -- every
@@ -1070,7 +1090,7 @@ fn systemd_verifies_the_resolver_s_unit() {
     std::fs::write(
         &file,
         unit.replace("=/usr/sbin/unbound -d", "=/usr/bin/env -d")
-            .replace("=/usr/sbin/unbound-control reload", "=/usr/bin/env reload"),
+            .replace("=/usr/lib/atomos/atomos-unbound-reload", "=/usr/bin/env"),
     )
     .expect("the unit");
     let argv = atomos_testkit::systemd::verify(&[&file]);
