@@ -490,6 +490,100 @@ fn streams(out: &mut String, service: &Service) {
     if let Some(accepting) = &service.accepting {
         accepting.streams(out, to_console);
     }
+    if let Some(why) = by_the_stream(service, to_console) {
+        why.said(out);
+    }
+}
+
+/// Why the processes of `service` say what they say by the stream systemd
+/// opens for their standard error, which names the unit in its header as
+/// it is opened, rather than by journald's socket: none where they may say
+/// it natively, with each entry's fields.
+///
+/// journald learns a datagram's unit from its sender's `/proc` as it reads
+/// it, which a process that has ended no longer has: of 200 transient
+/// units whose one process said one entry natively and ended, 19 entries
+/// came without their unit (decision 0256, systemd 257.13), and
+/// `journalctl -u` does not find them. journald 257 offers no way to wait
+/// until it has read a datagram -- its socket answers nothing, and its
+/// `Synchronize` is root's alone -- so a process that ends by itself keeps
+/// the stream: journald takes its unit from the stream's header where the
+/// unit runs as root, and reads it from `/proc` at the first line for any
+/// other user, which lost 2 and 12 lines of 1000 where the socket lost 32
+/// and 25 (measurement 0431). systemd gives
+/// every process of a unit one environment, so a unit any of whose
+/// processes ends by itself -- its program, an instance for one
+/// connection, or a command beside its program -- withholds the variable
+/// from all of them; and so does one whose errors go to the console as
+/// well (`to_console`), which only the stream reaches. A daemon that ends
+/// once idle -- the scan service, the device signer -- keeps its native
+/// lines and their fields for its whole life: only its last line is at
+/// risk, and the stream would not make even that sure for a unit not run
+/// as root (decision 0256 as amended 2026-12-26; roadmap M0.206).
+fn by_the_stream(service: &Service, to_console: bool) -> Option<ByTheStream> {
+    let program = &service.program;
+    let beside = !service.run_if.is_empty()
+        || !program.start_before.is_empty()
+        || !program.start_after.is_empty()
+        || !program.stop_after.is_empty()
+        || !program.reload.is_empty();
+    if to_console {
+        Some(ByTheStream::ToTheConsole)
+    } else if program.kind.ends() {
+        Some(ByTheStream::ItsProgramEnds)
+    } else if service.accepting.is_some() {
+        Some(ByTheStream::ItsConnectionEnds)
+    } else if beside {
+        Some(ByTheStream::ACommandBesideEnds)
+    } else {
+        None
+    }
+}
+
+/// Why a unit's processes say what they say by its stream
+/// ([`by_the_stream`]), as its unit says it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum ByTheStream {
+    /// Its errors go to the console as well, which only the stream
+    /// reaches: journald hands the console what reaches it by the stream,
+    /// and nothing that reaches it by its socket.
+    ToTheConsole,
+    /// Its program ends by itself ([`Kind::ends`]).
+    ItsProgramEnds,
+    /// It is an instance for one connection, which ends with it.
+    ItsConnectionEnds,
+    /// A command beside its program ends by itself: a condition, a command
+    /// before or after it, or its reload.
+    ACommandBesideEnds,
+}
+
+impl ByTheStream {
+    /// Why, as its unit says it.
+    const fn why(self) -> &'static str {
+        match self {
+            Self::ToTheConsole => {
+                "what it says reaches the console as well, which only the stream reaches"
+            }
+            Self::ItsProgramEnds => {
+                "its program ends by itself, perhaps before journald has read its last lines"
+            }
+            Self::ItsConnectionEnds => {
+                "each instance ends with its connection, perhaps before journald has read its last lines"
+            }
+            Self::ACommandBesideEnds => {
+                "a command beside its program ends by itself, perhaps before journald has read its last lines"
+            }
+        }
+    }
+
+    /// The unit's lines that say it: the variable that names the stream
+    /// withheld ([`atomos_journal::STREAM`]), and why. Where it is withheld,
+    /// atomos's programs keep the stream -- and systemd's own, which the
+    /// variable tells the same.
+    pub(super) fn said(self, out: &mut String) {
+        let _ = writeln!(out, "# By its stream (decision 0256): {}.", self.why());
+        let _ = writeln!(out, "UnsetEnvironment={}", atomos_journal::STREAM);
+    }
 }
 
 /// The commands of `[Service]`, in the order systemd runs them: before
@@ -814,7 +908,9 @@ fn limited(out: &mut String, limits: &Limits, kind: Kind) {
         // long as the other's need, and only its start is bounded.
         let directive = match kind {
             Kind::Oneshot | Kind::Standing | Kind::Held | Kind::Holding => "TimeoutStartSec",
-            Kind::Simple | Kind::Exec | Kind::Notify | Kind::Forking => "RuntimeMaxSec",
+            Kind::Simple | Kind::Exec | Kind::Batch | Kind::Notify | Kind::Forking => {
+                "RuntimeMaxSec"
+            }
         };
         let _ = writeln!(out, "{directive}={time}");
     }

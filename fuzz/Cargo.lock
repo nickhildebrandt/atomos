@@ -779,7 +779,7 @@ dependencies = [
  "atomos-image-names",
  "atomos-ingress-definition",
  "atomos-init",
- "atomos-installer",
+ "atomos-journal",
  "atomos-kernel-modules",
  "atomos-modulekit",
  "atomos-oci",

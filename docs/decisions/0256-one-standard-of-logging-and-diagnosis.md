@@ -1,6 +1,6 @@
 # 0256 -- One standard of logging and diagnosis: structured entries, a catalogue of messages, checks that say what is wrong
 
-**Date:** 2026-12-22 · **Status:** amended; accepted 2026-12-22, amended 2026-12-25 (every entry a message; the two catalogues ruled, [below](#amended-2026-12-25-every-entry-a-message-the-two-catalogues-ruled-one-say)): the standard as
+**Date:** 2026-12-22 · **Status:** amended; accepted 2026-12-22, amended 2026-12-25 (every entry a message; the two catalogues ruled, [below](#amended-2026-12-25-every-entry-a-message-the-two-catalogues-ruled-one-say)), amended 2026-12-26 (the unit decides how its processes reach the journal, [below](#amended-2026-12-26-the-unit-decides-how-its-processes-reach-the-journal)): the standard as
 such, its reach (every component, read centrally through atomos's own
 tools, the desktop telling its person) by the owner's voice (~09:05, the
 laptop's desktop drawn in software without a word); the facade, the
@@ -106,28 +106,36 @@ identity or fields, from its one `say` (rule 27):
   program whose unit hands its standard error to the console as well
   (`journal+console`) on every machine -- the keyring, whose vault that
   does not open says why there -- keeps the stream (`keep_the_stream()`,
-  first in `main`): journald sends to the console what reaches it by the
-  stream, and nothing that reaches it by its socket. Its plain lines carry
-  their priority and no other field. *Amended (2026-12-25, archreview-r32
-  R32-13, the coordinator's ruling):* an entry of the catalogue, or one
-  with fields of its own, it still sends to journald's socket where the
-  stream is journald's, and as text only where the socket is not there:
-  text keeps neither its `MESSAGE_ID` nor its fields, so the keyring's
-  `keyring-periods` and every program's `entries-left-out` reached
-  journald without the identity they are found by. One socket and one
-  limit per process stay. Such an entry reaches the console only as
-  journald forwards it, and a program that ends may leave it without its
-  unit, as the next paragraph states. A test image needs no such thing:
+  first in `main`; **amended 2026-12-26**: its unit withholds
+  `JOURNAL_STREAM`, [below](#amended-2026-12-26-the-unit-decides-how-its-processes-reach-the-journal)): journald sends to the console what reaches it by the
+  stream, and nothing that reaches it by its socket. Its entries carry
+  their priority and no other field. *Amended 2026-12-25 (archreview-r32
+  R32-13), replaced 2026-12-27 (the coordinator's ruling):* d32a7a081c sent
+  an entry of the catalogue, or one with fields of its own, to journald's
+  socket even where the stream was kept, so that text would not lose its
+  `MESSAGE_ID`. That goes, and a kept stream carries text alone: an entry
+  sent by the socket from a process that ends can lose its unit, and
+  measurement 0431 decided the trade for the stream. The identity is not
+  lost: a text entry of atomos's own program says its message's name at
+  its head (`[keyring-periods] ...`), and one function of `atomos-journal`
+  (`atomos_journal::identity`) finds an entry's message by its
+  `MESSAGE_ID` or by that name, checked against the catalogue -- a foreign
+  program's text never counts --, which every reader of an entry's
+  identity goes through. A test image needs no such thing:
   journald forwards every entry to its console there
   (`systemd.journald.forward_to_console=1`), where the tests read the
   updater's and the test daemon's lines. A program that ends when its
   work is done -- the updater's oneshots, the pools helper, the ingress
   program, the feeds' fetcher, the search feed's instance for one
-  connection -- keeps the stream too: journald learns a datagram's unit
+  connection -- keeps the stream too (**amended 2026-12-26**: by its unit,
+  which withholds `JOURNAL_STREAM`, [below](#amended-2026-12-26-the-unit-decides-how-its-processes-reach-the-journal)): journald learns a datagram's unit
   from its sender's `/proc` (and keeps what it learned while the sender
   lived), which a process that ended before journald read its first
   datagram no longer has; a stream's unit is known as the stream is
-  opened. `journalctl -u`, which the update claims read, finds every line
+  opened (**amended 2026-12-26**: for a unit that runs as root; for
+  another user's journald reads it at the first line, and loses it rarely
+  rather than never, [below](#amended-2026-12-26-the-unit-decides-how-its-processes-reach-the-journal)).
+  `journalctl -u`, which the update claims read, finds every line
   either way. The hardware test harness (decision 0263), copied to a
   machine for one run and in no image, sends its records natively all
   the same, by a send of its own that tells the controller when it
@@ -142,7 +150,8 @@ identity or fields, from its one `say` (rule 27):
   long-running program whose first entry is also its last -- a start
   that fails -- is that case, and `journalctl -u` may miss why its unit
   failed (`MESSAGE_ID` and the program's name still find it). The remedy
-  is roadmap M0.206.
+  is roadmap M0.206; for a process that ends by itself, M0.472 (amended
+  2026-12-26, [below](#amended-2026-12-26-the-unit-decides-how-its-processes-reach-the-journal)).
 - **One journal a process.** `say`, `record` and `Process` -- the
   `Journal` a program hands through its code -- all reach one `System`
   of the process: one socket and one limit, however many parts say.
@@ -564,3 +573,97 @@ shared `desktop` program and a program for a library's group of users,
 program's name on the console and proves `MESSAGE_ID` afterwards --
 within the coordinator's ruling of 2026-12-23 and the owner's standard of
 2026-12-22.
+
+## Amended 2026-12-26: the unit decides how its processes reach the journal
+
+Block shortprogramlines (roadmap M0.472, the short-program half of
+M0.206). foldtrain3's cluster run of 2026-12-25 found atomos-node's
+`cluster-join` saying its line by journald's socket and ending: on one
+node of three the claim `k3s:started` did not find it under `k3s.service`.
+`keep_the_stream()` (§1, "Exceptions, by reason") left the choice to each
+`main`, and a `main` that forgot it -- `cluster-pods`, a second command
+beside k3s, had no call -- lost its lines by chance; the ingress program
+kept the stream for its long-running clients' service as well, by the same
+unconditional call, and lost its fields there.
+
+- **Measured** ([measurement 0431](../measurements/0431-a-short-program-s-lines-and-their-unit.md),
+  systemd 257.13, a build machine of 64 cores at a load of 55 to 22, a
+  program that says one line and ends, run 1000 times a round as a user's
+  oneshot): said by the socket, 32 and 25 lines of 1000 had no unit; said
+  by the stream, 2 and 12. A line said by the stream gave up every field
+  but its priority and the program's name: `MESSAGE_ID`, `CODE_FILE`,
+  `CODE_LINE`, `CODE_FUNC` and every field of the program's own
+  (`ATOMOS_*`). The message's name stays at the head of the text, which a
+  claim matches.
+- **The stream is sure for root alone.** systemd names the unit in the
+  stream's header as it opens it, but journald takes that name only from a
+  peer whose user is root (`journald-stream.c`, `s->ucred.uid == 0`, 257
+  and 263 alike): for any other it too reads the sender's `/proc`, once
+  the first line is read, and a sender that ended is not there. A root
+  unit's stream keeps its unit every time -- the oracle of
+  `atomos-journal`'s `ended_sender` stops journald while its root sender
+  says its line and ends --; a unit of its own user's loses it rarely
+  rather than never: 2 to 16 times less often than by the socket in the
+  two rounds, about 4 times over both (14 of 2000 against 57).
+- **No way keeps both on systemd 257.** journald answers nothing on its
+  socket, and its one barrier, `Synchronize` (`journalctl --sync`), is
+  root's alone there (`/run/systemd/journal/io.systemd.journal`, `0600`)
+  and waits until journald is idle and has written its files to disk.
+  journald learns the sender's PID from the datagram itself
+  (`SCM_CREDENTIALS`) and reads `/proc` only after it took it, so holding a
+  process until the socket's queue is empty (`SIOCOUTQ`, by polling)
+  leaves the race; no systemd up to 263 attributes a datagram by its
+  sender's pidfd. `OBJECT_SYSTEMD_UNIT=` is a privileged program's about
+  another unit, not about itself.
+- **Decided by the unit, in one place.** What a unit is says whether its
+  processes end by themselves, so the unit builder (`atomos-modules`,
+  [systemd-unit](../modules/systemd-unit.md)) withholds `JOURNAL_STREAM`
+  (`UnsetEnvironment=`, systemd.exec(5): the variable exists so that a
+  program may upgrade from its stream to the native protocol) from every
+  unit any of whose processes ends by itself -- a kind that ends
+  (`Kind::ends`: a oneshot, a standing or held one, and a batch run whose
+  start does not wait for its end, `Kind::Batch`, which a timer starts), an
+  instance for one connection, a command beside its program -- and from
+  one whose errors reach the console, which only the stream reaches; and
+  a drop-in over a package's unit that adds a command withholds it too.
+  systemd gives every process of a unit one environment, so a serving
+  program beside such a command keeps the stream as well -- k3s, the
+  leases' names (a script of the build's), unbound and ssh-agent today,
+  none of them a program of atomos's: whatever each makes of the
+  variable, its lines stay under its unit. A daemon that ends once
+  nobody has asked it for a while -- the scan service, the device signer
+  -- keeps its native lines and their fields for its whole life: only its
+  last line is at risk, and the stream would not make even that sure for
+  a unit not run as root. A timer starts only a run that ends and is
+  over, a oneshot or a batch run. The program reads nothing of its own
+  lifetime: `System` speaks natively exactly where the variable names its
+  standard error (§1), as before.
+- **Held by the build.** The audit of every image refuses a system unit,
+  whoever wrote it, that runs a program of atomos's
+  (`atomos_programs::PROGRAMS`) in a process that ends by itself -- a
+  oneshot's, a timed service's, an accepted instance's, a command beside
+  the program -- with the variable left (`Carries::Unattributable`), with
+  its breakers (REQ-IMAGE-344, REQ-IMAGE-345). The person's own units are
+  not read.
+- **`keep_the_stream()` stays for one reason only:** a process whose own
+  confinement holds no socket's call -- the network manager's engine --
+  which its filter would end at its first entry; the calls of the
+  updater, the pools helper, the ingress program, the connection table's
+  sizer, the feeds, the search feed, the USB gate, the time service, the
+  node's cluster commands and the keyring are gone with this amendment.
+- **Stated openly: what a unit not run as root still loses on systemd
+  257.** A program of a unit that ends, said by the stream, loses its
+  unit now and then (2 and 12 lines of 1000 measured) and every field but
+  its priority and name, always; a daemon that ends once idle, and a
+  long-running program whose first entry is its last -- a start that
+  fails --, say their last line natively, and `journalctl -u` may miss it.
+- **Carried by M0.206, its precondition M24.78:** systemd 258 opened
+  `Synchronize` to every user and bounded it: it answers once every entry
+  queued before the call is written, without taking the journal's files
+  offline (NEWS of 258). On it a program may say its lines natively and
+  wait for that answer before it exits, and keep its unit and every
+  field, root or not. systemd's own recipe (roadmap M24.78, v263) brings
+  that version; once the images carry it in place of Debian's 257, the
+  units that end name the stream again and `System` synchronises at its
+  end, measured again then. No question to the owner is left in it.
+

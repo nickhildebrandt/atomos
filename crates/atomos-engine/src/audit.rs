@@ -16,7 +16,7 @@
 //! written to by anybody, a machine's identity, a private key, a privilege
 //! raised, an owner the image does not define ([`laid_after_fits`]).
 //!
-//! ## Sixteen rules
+//! ## The rules
 //!
 //! **Private key material.** A private key inside the image is the same private key on
 //! every machine built from that configuration, which is the fault the package
@@ -174,6 +174,21 @@
 //! password, a weaker cipher. atomos writes nothing there, and every file
 //! the finished image has there is refused, the package that ships it
 //! named.
+//!
+//! **A program's last lines without its unit** (decision 0256 as amended
+//! 2026-12-26). journald learns a datagram's unit from its sender's `/proc`
+//! as it reads it, which a process that has ended no longer has, and
+//! `journalctl -u` does not find such a line; a stream's unit it knows as
+//! the stream is opened. A program of atomos's says its entries by the
+//! datagram where systemd names its standard error the journal's stream
+//! (`JOURNAL_STREAM`), and by the stream where not. So every service unit,
+//! of any writer's, a template among them, with every drop-in over it, that
+//! runs a program of atomos's in a process that ends by itself -- the
+//! program of a oneshot, of an instance for one connection or of a service
+//! a timer starts, and every command beside a unit's program -- withholds
+//! the variable (`UnsetEnvironment=JOURNAL_STREAM`). The unit module writes
+//! it for every such unit it writes; this is where every unit is held to
+//! it, whoever wrote it.
 //!
 //! **It refuses rather than warns.** §12: an image that carries a secret is not
 //! an image to ship with a note attached.
@@ -497,6 +512,29 @@ pub enum Carries {
         giver: &'static str,
     },
 
+    /// A unit that runs a program of atomos's in a process that ends by
+    /// itself, and names it its stream to journald, by which the program
+    /// says its entries natively.
+    #[error(
+        "{unit:?} in the finished image runs {program} ({key}=) in a process that ends by \
+         itself, and names it its stream to journald ({stream}), by which the program says its \
+         entries by journald's socket: journald learns a datagram's unit from its sender's \
+         /proc, which a process that has ended no longer has, so `journalctl -u` misses its last \
+         lines by chance. A unit any of whose processes ends by itself withholds the variable, \
+         UnsetEnvironment={stream}, as the unit module writes it for every such unit, and its \
+         program says its entries by the stream, whose unit journald knows as it is opened \
+         (decision 0256)",
+        stream = atomos_journal::STREAM
+    )]
+    Unattributable {
+        /// The unit, as the image keys its file.
+        unit: String,
+        /// The program of atomos's, by its path.
+        program: String,
+        /// The key of the command that runs it: `ExecStart`, `ExecStartPost`.
+        key: String,
+    },
+
     /// A file in OpenSSH's own directory of `sshd`'s configuration, which
     /// atomos never writes and `sshd` reads before atomos's policy.
     #[error(
@@ -646,7 +684,8 @@ pub fn fit_to_ship(image: &Rootfs) -> Result<(), Carries> {
     the_kiosk_logs_in_alone(image)?;
     every_console_is_declared(image)?;
     every_state_is_classified(image)?;
-    every_credential_after_its_giver(image)
+    every_credential_after_its_giver(image)?;
+    every_ending_program_keeps_its_unit(image)
 }
 
 /// OpenSSH's own directory of `sshd`'s configuration, as the image keys
@@ -797,6 +836,121 @@ pub fn every_credential_after_its_giver(image: &Rootfs) -> Result<(), Carries> {
         }
     }
     Ok(())
+}
+
+/// The rule of a program's last lines, alone: every service unit of
+/// `image` -- of any writer's, a template among them, with every drop-in
+/// over it -- that runs a program of atomos's ([`atomos_programs::PROGRAMS`])
+/// in a process that ends by itself withholds the variable that names the
+/// stream to journald ([`atomos_journal::STREAM`]), so that the program says
+/// its entries by the stream, whose unit journald knows as it is opened
+/// (decision 0256 as amended 2026-12-26). A process ends by itself where it
+/// is the program of a oneshot, of an instance for one connection, or of a
+/// service a timer starts, and where it is any command beside a unit's
+/// program. What [`fit_to_ship`] asks of the finished image.
+///
+/// # Errors
+///
+/// [`Carries::Unattributable`], naming the first such unit in the order of
+/// their names, and its first such command.
+pub fn every_ending_program_keeps_its_unit(image: &Rootfs) -> Result<(), Carries> {
+    let started = started_units(image);
+    // A service a timer starts, and the template of a socket that accepts.
+    let ending: std::collections::BTreeSet<&str> = started
+        .values()
+        .filter(|(ends, _)| *ends)
+        .map(|(_, service)| service.as_str())
+        .collect();
+    for unit in &services(image) {
+        let withheld = unit
+            .service
+            .listed("UnsetEnvironment")
+            .iter()
+            .any(|name| name == atomos_journal::STREAM);
+        if withheld {
+            continue;
+        }
+        let name = unit.path.rsplit('/').next().unwrap_or_default();
+        let ends = unit.service.last("Type") == Some("oneshot") || ending.contains(name);
+        let found = ran(unit).into_iter().find(|(key, program)| {
+            (ends || key != "ExecStart")
+                && atomos_programs::PROGRAMS
+                    .iter()
+                    .any(|ours| ours.path == program)
+        });
+        if let Some((key, program)) = found {
+            return Err(Carries::Unattributable {
+                unit: unit.path.clone(),
+                program,
+                key,
+            });
+        }
+    }
+    Ok(())
+}
+
+/// The program of each command `unit` runs, by the key that runs it, as
+/// systemd reads its lines ([`crate::units::reader::unit_starts`]): an empty
+/// assignment takes back each command of its key before it, a command a
+/// shell runs (`|`) is the shell's, and a line systemd does not read as
+/// written names no program here.
+fn ran(unit: &Loaded) -> Vec<(String, String)> {
+    let at = unit.path.trim_start_matches('/');
+    let of = crate::units::reader::Unit::of(at, at);
+    let mut out: Vec<(String, String)> = Vec::new();
+    for key in crate::units::STARTS {
+        for value in unit.service.assigned(key) {
+            if value.trim().is_empty() {
+                out.retain(|(said, _)| said != key);
+                continue;
+            }
+            for (_, commands) in crate::units::reader::unit_starts(&format!("{key}={value}\n"), &of)
+            {
+                let programs = commands
+                    .into_iter()
+                    .flatten()
+                    .filter(|command| !command.prefixes.contains('|'))
+                    .filter_map(|command| command.words.into_iter().next());
+                out.extend(programs.map(|program| ((*key).to_owned(), program)));
+            }
+        }
+    }
+    out
+}
+
+/// What each timer, socket and path unit of `image` starts, by the unit's
+/// name, each loaded as systemd loads it ([`crate::units::sections`]: the
+/// machine's file before a package's, its drop-ins read, a unit masked
+/// starting nothing): a socket's `Service=`, a timer's or a path unit's
+/// `Unit=` (systemd.socket(5), systemd.timer(5), systemd.path(5)), or the
+/// service of its own name -- `<name>@.service`, the template of an
+/// instance for each connection, for a socket that accepts -- each with
+/// whether what it starts is a run that ends by itself: a timer's, or an
+/// instance for one connection.
+fn started_units(image: &Rootfs) -> std::collections::BTreeMap<String, (bool, String)> {
+    let mut out = std::collections::BTreeMap::new();
+    for (kind, section, key) in [
+        ("timer", "Timer", "Unit"),
+        ("socket", "Socket", "Service"),
+        ("path", "Path", "Unit"),
+    ] {
+        for (name, own) in crate::units::sections(image, kind, section) {
+            let stem = name.trim_end_matches(&format!(".{kind}")).to_owned();
+            let accepts = kind == "socket" && own.last("Accept").is_some_and(crate::units::yes);
+            let started = own.last(key).map_or_else(
+                || {
+                    if accepts {
+                        format!("{stem}@.service")
+                    } else {
+                        format!("{stem}.service")
+                    }
+                },
+                str::to_owned,
+            );
+            out.insert(name, (kind == "timer" || accepts, started));
+        }
+    }
+    out
 }
 
 /// The kiosk's unit, where the image has it, is the one unit of the image
@@ -1282,6 +1436,7 @@ fn no_unit_in_a_packaged_ones_place(image: &Rootfs) -> Result<(), Carries> {
 /// the kernel finds them, a file that may be run.
 fn every_service_starts_what_the_image_has(image: &Rootfs) -> Result<(), Carries> {
     let entries = image.entries();
+    let started = started_units(image);
     let mut enabled = std::collections::BTreeSet::new();
     for (path, entry) in entries {
         let Some(name) = path.strip_prefix(WRITTEN) else {
@@ -1301,7 +1456,7 @@ fn every_service_starts_what_the_image_has(image: &Rootfs) -> Result<(), Carries
             Content::File(contents) if a_service => {
                 starts_what_the_image_has(image, path, contents)?;
             }
-            Content::Symlink(target) => enabled.extend(started_by_link(entries, target)),
+            Content::Symlink(target) => enabled.extend(started_by_link(&started, target)),
             _ => {}
         }
     }
@@ -1315,53 +1470,17 @@ fn every_service_starts_what_the_image_has(image: &Rootfs) -> Result<(), Carries
 
 /// The package's service a link written for this machine starts, as the
 /// image keys its file: the service it points at, or the one the timer,
-/// socket or path unit it points at starts -- its `Unit=`, or the service
-/// of its own name (`<name>@.service` for a socket that accepts). None for
-/// a mask, or a service of this machine's own, which is asked as a file.
+/// socket or path unit it points at starts ([`started_units`]). None for a
+/// mask, or a service of this machine's own, which is asked as a file.
 fn started_by_link(
-    entries: &std::collections::BTreeMap<String, atomos_modulekit::rootfs::Entry>,
+    started: &std::collections::BTreeMap<String, (bool, String)>,
     target: &str,
 ) -> Option<String> {
     let name = target.rsplit('/').next()?;
-    let file = if target.starts_with('/') {
-        target.trim_start_matches('/').to_owned()
-    } else {
-        format!("{WRITTEN}{name}")
-    };
-    let (stem, kind) = name.rsplit_once('.')?;
+    let (_, kind) = name.rsplit_once('.')?;
     let service = match kind {
-        "service" if file.starts_with(SHIPPED) => name.to_owned(),
-        "timer" | "socket" | "path" => {
-            let Some(Content::File(contents)) = entries.get(&file).map(|entry| &entry.content)
-            else {
-                return None;
-            };
-            let text = String::from_utf8_lossy(contents);
-            let said = |key: &str| {
-                text.lines()
-                    .filter_map(|line| line.trim().strip_prefix(key))
-                    .next_back()
-                    .map(str::trim)
-                    .map(str::to_owned)
-            };
-            // What it starts: a socket's `Service=`, a timer's or a path
-            // unit's `Unit=` (systemd.socket(5), systemd.timer(5),
-            // systemd.path(5)), or the unit of its own name.
-            said(if kind == "socket" {
-                "Service="
-            } else {
-                "Unit="
-            })
-            .unwrap_or_else(|| {
-                if kind == "socket"
-                    && said("Accept=").is_some_and(|value| crate::units::yes(&value))
-                {
-                    format!("{stem}@.service")
-                } else {
-                    format!("{stem}.service")
-                }
-            })
-        }
+        "service" if target.trim_start_matches('/').starts_with(SHIPPED) => name.to_owned(),
+        "timer" | "socket" | "path" => started.get(name)?.1.clone(),
         _ => return None,
     };
     Some(format!("{SHIPPED}{service}"))

@@ -514,10 +514,7 @@ fn unsayable_user(service: &Service) -> Option<String> {
         User::Root(case)
             if case.shares_processes().is_none()
                 && !case.ends_at_its_stop()
-                && !matches!(
-                    service.program.kind,
-                    Kind::Oneshot | Kind::Standing | Kind::Held
-                ) =>
+                && !service.program.kind.ends() =>
         {
             return Some(
                 "it runs as root and keeps running, and root runs each process the first of a \

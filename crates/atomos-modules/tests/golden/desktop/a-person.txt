@@ -84,6 +84,8 @@ Before=shutdown.target
 Type=oneshot
 Slice=workload.slice
 StandardError=journal+console
+# By its stream (decision 0256): what it says reaches the console as well, which only the stream reaches.
+UnsetEnvironment=JOURNAL_STREAM
 ExecStart=/usr/lib/atomos/atomos-init consoles-onto-the-screen
 Restart=no
 # As root (§12b): this unit puts the consoles back on the screen where a failure would leave the firmware's logo there: the framebuffer's device is root's until udev gives it to its group, which a failed boot may not have reached.
