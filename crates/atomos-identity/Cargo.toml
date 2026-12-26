@@ -1,0 +1,37 @@
+[package]
+name = "atomos-identity"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "atomos Identity's engine, with no input or output (decision 0388): the directory's persons, groups, devices and assignments of roles, the role catalogue and the system accounts' names the published configuration gives it, and every act on them a decision that keeps the references whole or a refusal that names its rule"
+
+[package.metadata.atomos]
+domain = "plane/identity"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+# The one grammar of every name the operator gives and of a mail address
+# (docs/schema/rules.md, "Names"): a person's, a group's, a device's and a
+# role's name are held to the reader the configuration's are.
+atomos-config = { workspace = true }
+# An identifier written as RFC 9562 writes a UUID: its bytes in hexadecimal
+# by the one writer of hexadecimal (decision 0053).
+hex = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# What a test says of an error, whole (section 5d rule 39).
+atomos-error = { workspace = true }
+# The tier's case count for every property test (section 5d rule 34).
+atomos-testkit = { workspace = true }
+# Random sequences of acts that leave no reference dangling, no name of a
+# system account held, no assignment outside the catalogue (section 7).
+proptest = { workspace = true }
+
+[lints]
+workspace = true
