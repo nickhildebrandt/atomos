@@ -25,6 +25,7 @@ fn context(machine: &Machine) -> Context {
         idle: Timeout::Answer.duration(),
         credentials: None,
         clocks: common::clocks(false),
+        peak: common::held,
     }
 }
 
@@ -235,6 +236,57 @@ fn a_run_asked_for_nothing_it_does_or_on_no_slot_says_so() {
     // A machine that runs from no slot: nothing linked.
     std::fs::remove_dir_all(machine.path("sys/class/block/dm-0")).expect("removed");
     assert_eq!(answered(&context, &["slot-of", "vda2"]), (0, String::new()));
+}
+
+/// How often a part asked what its unit held at most, in
+/// [`a_part_a_unit_starts_asks_what_its_unit_held_and_one_udev_or_a_person_starts_does_not`].
+static ASKED: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// What a unit held at most, as a part a unit starts asks it: counted in
+/// [`ASKED`].
+fn asked() -> Result<Option<atomos_peer::peak::Peak>, atomos_peer::peak::Error> {
+    ASKED.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    common::held()
+}
+
+/// What a part udev or a person starts, and the brake's metrics, never ask.
+fn never_asked() -> Result<Option<atomos_peer::peak::Peak>, atomos_peer::peak::Error> {
+    panic!("a part udev or a person starts asked what a unit held")
+}
+
+/// Verifies: REQ-UPDATE-227. Technique: partition. Oracle: specification.
+///
+/// The modes partitioned by their starter, and a part's exit: a part a
+/// unit starts asks what its unit held as it ends, whatever it exits with;
+/// one udev or a person starts, and the brake's metrics, which a reader
+/// asks for every minute, ask nothing.
+#[test]
+fn a_part_a_unit_starts_asks_what_its_unit_held_and_one_udev_or_a_person_starts_does_not() {
+    let machine = Machine::new(None);
+    let unit = Context {
+        peak: asked,
+        ..context(&machine)
+    };
+    // A part udev starts: nothing asked. A part a unit starts that
+    // succeeds, and one that fails: the hardware of a machine whose
+    // kernel's files are not there.
+    assert_eq!(ran(&unit, &["slot-of", "vda2"]), 0);
+    assert_eq!(ASKED.load(std::sync::atomic::Ordering::SeqCst), 0);
+    assert_eq!(ran(&unit, &["marked-good"]), 0);
+    assert_eq!(ASKED.load(std::sync::atomic::Ordering::SeqCst), 1);
+    assert_eq!(ran(&unit, &["hardware"]), 1);
+    assert_eq!(ASKED.load(std::sync::atomic::Ordering::SeqCst), 2);
+    // Nothing started: nothing asked.
+    assert_eq!(ran(&unit, &["upgrade"]), 2);
+    assert_eq!(ASKED.load(std::sync::atomic::Ordering::SeqCst), 2);
+    let other = Context {
+        peak: never_asked,
+        ..context(&machine)
+    };
+    assert_eq!(ran(&other, &["slot-of", "vda2"]), 0);
+    assert_eq!(ran(&other, &["brake"]), 0);
+    // A connection to the brake's metrics that ends before any call.
+    assert_eq!(ran(&other, &["brake", "metrics"]), 0);
 }
 
 #[test]
