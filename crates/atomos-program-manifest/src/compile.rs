@@ -88,7 +88,8 @@ impl Walls<'_> {
         let mut lines = Vec::new();
         // A network namespace of its own for one that reaches no network,
         // and for one that reaches local sockets alone: a socket bound to a
-        // path is reached across it, as a database's is.
+        // path is reached across it, as a database's is. And for one that
+        // hears the kernel's announcements beside them ([`Network::namespaced`]).
         if self.program.network.namespaced() {
             lines.push("PrivateNetwork=yes".to_owned());
         }
@@ -191,6 +192,20 @@ impl Walls<'_> {
                 lines.push(format!("# ProtectClock= left out: {why}"));
                 continue;
             }
+            if *directive == "ProtectKernelModules" && self.reads_the_module_tables() {
+                // systemd's ProtectKernelModules= makes /usr/lib/modules
+                // inaccessible, whose tables tell the admission service
+                // which driver's family would take an interface (decision
+                // 0310); what else it does holds without it: CAP_SYS_MODULE
+                // is outside the bounding set, the module calls outside
+                // @system-service, and /usr read-only (ProtectSystem=strict).
+                lines.push(
+                    "# ProtectKernelModules= left out: it reads the kernel's module tables, \
+                     which it would hide; loading a module stays closed to it."
+                        .to_owned(),
+                );
+                continue;
+            }
             let value = self
                 .program
                 .exception
@@ -212,9 +227,10 @@ impl Walls<'_> {
         lines
     }
 
-    /// What follows the baseline's `SystemCallFilter=`: the calls its case
-    /// makes beyond the set, `@mount` for one that mounts, `@sandbox` for one
-    /// whose helpers confine themselves, and the groups it is refused.
+    /// What follows the baseline's `SystemCallFilter=`: the calls its
+    /// exception and its root case make beyond the set, the clock's for one
+    /// that keeps or reads it, `@mount` for one that mounts, `@sandbox` for
+    /// one whose helpers confine themselves, and the groups it is refused.
     fn system_calls(self) -> Vec<String> {
         let mut lines = Vec::new();
         if let Some(calls) = self
@@ -230,6 +246,13 @@ impl Walls<'_> {
         {
             // The clock's calls, which @system-service leaves out.
             lines.push("SystemCallFilter=@clock".to_owned());
+        }
+        if let User::Root(case) = self.program.user
+            && !case.calls().is_empty()
+        {
+            // Its root case's own: Landlock's three, with which the program
+            // narrows what it may write below what its unit can name.
+            lines.push(format!("SystemCallFilter={}", case.calls().join(" ")));
         }
         if self.program.mounting == Mounting::OwnNamespace {
             lines.push(format!("SystemCallFilter={}", SystemCalls::Mount.group()));
@@ -287,6 +310,12 @@ impl Walls<'_> {
         } else {
             None
         }
+    }
+
+    /// Whether it is one of root's cases that reads the kernel's module
+    /// tables ([`crate::Root::reads_the_module_tables`]).
+    fn reads_the_module_tables(self) -> bool {
+        matches!(self.program.user, User::Root(case) if case.reads_the_module_tables())
     }
 
     /// Whether it runs among the machine's processes and reads them by

@@ -48,6 +48,9 @@ thiserror = { workspace = true }
 [dev-dependencies]
 # A refusal said with every cause under it, as every test says one.
 atomos-error = { workspace = true }
+# The model's files copied into a test's fixture as a test copies a file
+# (§5d rule 36).
+atomos-testkit = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052).
 tempfile = { workspace = true }

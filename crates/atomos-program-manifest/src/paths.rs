@@ -39,11 +39,31 @@ pub struct Directories {
     /// keeps what nobody else may list. Never beside a [`GroupAccess`] other
     /// than none.
     pub private_runtime: bool,
+    /// Who may enter what it keeps under `/var/lib`: everybody, by
+    /// default, or the service alone. Never its own alone beside a
+    /// [`GroupAccess`] other than none.
+    pub state_entered: Entered,
     /// Under `/etc`, read-only to the service.
     pub configuration: Vec<String>,
     /// What the members of its group may do with what it keeps and leaves
     /// ([`GroupAccess`]): nothing beyond the baseline, by default.
     pub group_access: GroupAccess,
+}
+
+/// Who may enter a service's state directory
+/// ([`Directories::state_entered`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Entered {
+    /// Everybody, as systemd makes it (`StateDirectoryMode=0755`): what is
+    /// in it is kept from others by its files' own modes, the baseline's
+    /// `UMask=0077`.
+    #[default]
+    Everybody,
+    /// The service alone (`StateDirectoryMode=0700`): where others write
+    /// files it reads, which their writer's modes would leave readable --
+    /// the print service's directory, which root hands it -- and where even
+    /// the names of what it keeps are nobody else's.
+    OwnAlone,
 }
 
 /// What the members of a service's group may do with its directories and

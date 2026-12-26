@@ -223,7 +223,7 @@ fn told(pipe: &Path) -> u32 {
 
 /// Whether the process `process` ends within a minute.
 fn ends(process: u32) -> bool {
-    atomos_testkit::processes::ended_within(process, Timeout::Start.duration()).expect("waited")
+    atomos_testkit::processes::ended_within(process, Timeout::Start).expect("waited")
 }
 
 /// The deadline, in seconds, of the steps whose programs run past it:
@@ -760,17 +760,19 @@ fn the_machine_s_history_is_written_under_its_lock() {
     // The steps' files are written before the histories.
     assert!(atomos_testkit::watched::made(
         &results.join("0.done"),
-        Timeout::Start.duration()
+        Timeout::Start
     ));
-    assert_eq!(
-        writer.try_wait().expect("asked"),
-        None,
+    assert!(
+        !atomos_testkit::run::has_ended(&writer).expect("asked"),
         "it did not wait for the lock"
     );
     assert_eq!(std::fs::read_to_string(&history).unwrap_or_default(), "");
     drop(lock);
-    assert!(atomos_testkit::run::ended(&writer, Timeout::Start).expect("waited"));
-    assert!(writer.wait().expect("waited").success());
+    assert!(
+        atomos_testkit::run::reaped(&mut writer, Timeout::Start)
+            .expect("waited")
+            .success()
+    );
     assert_eq!(
         std::fs::read_to_string(&history)
             .expect("written")
@@ -868,8 +870,7 @@ fn a_runner_killed_outright_leaves_no_program_running() {
             .expect("written");
         let program = told(&pipe);
         runner.kill().expect("killed");
-        assert!(atomos_testkit::run::ended(&runner, Timeout::Answer).expect("waited"));
-        runner.wait().expect("reaped");
+        atomos_testkit::run::reaped(&mut runner, Timeout::Answer).expect("reaped");
         assert!(
             ends(program),
             "the program outlived its runner on the {network} network"
@@ -923,8 +924,7 @@ fn a_signal_ends_every_program_s_group_and_the_steps_are_said_as_ended() {
     let orphan = told(&pipe);
     let pid = Pid::from_child(runner.id()).expect("an ID");
     kill_process(pid, Signal::TERM).expect("signalled");
-    assert!(atomos_testkit::run::ended(&runner, Timeout::Start).expect("waited"));
-    let status = runner.wait().expect("reaped");
+    let status = atomos_testkit::run::reaped(&mut runner, Timeout::Start).expect("reaped");
     assert_eq!(status.code(), Some(128 + 15));
     for number in [0, 1] {
         let done = std::fs::read_to_string(results.join(format!("{number}.done"))).expect("said");
@@ -1826,8 +1826,6 @@ fn staged(words: &[&str]) -> Said {
 /// take its program with it (the bond's parent-death signal).
 #[test]
 fn a_signal_to_the_stage_s_group_reaches_its_program_and_the_stage_ends_as_it_did() {
-    use std::os::unix::process::CommandExt as _;
-
     let root = directory();
     let pipe = root.path().join("started");
     atomos_testkit::told::pipe(&pipe);
@@ -1850,7 +1848,7 @@ fn a_signal_to_the_stage_s_group_reaches_its_program_and_the_stage_ends_as_it_di
     let group = Pid::from_child(stage.id()).expect("an ID");
     kill_process_group(group, Signal::TERM).expect("signalled");
     assert!(atomos_testkit::run::ended(&stage, Timeout::Start).expect("waited"));
-    let output = stage.wait_with_output().expect("reaped");
+    let output = atomos_testkit::run::finished(stage, Timeout::Answer).expect("reaped");
     assert_eq!(
         (
             output.status.code(),

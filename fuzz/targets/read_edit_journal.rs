@@ -63,5 +63,5 @@ fn key() -> JournalKey {
 
 /// Each input on the fuzz workspace's one fixed stack (C-FUZZ-1).
 fn main() {
-    atomos_fuzz::run_with(key, |key, data| exercise(key, data));
+    atomos_fuzz::run_with(key, exercise);
 }

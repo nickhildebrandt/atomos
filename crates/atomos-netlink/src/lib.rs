@@ -23,7 +23,10 @@
 //! family's payload its own crate's or, for a family no maintained crate
 //! has, its reader's own type: anything that is
 //! [`netlink_packet_core::NetlinkDeserializable`] is read here, and anything
-//! that is [`netlink_packet_core::NetlinkSerializable`] framed.
+//! that is [`netlink_packet_core::NetlinkSerializable`] framed. The flags,
+//! messages and attributes a caller frames and reads the route family in
+//! are re-exported here, so that a caller takes them from this crate and
+//! depends on neither library itself (`deny.toml`, C-FORMATS-1).
 //!
 //! **The socket is the caller's** (decision 0125: every system call is
 //! `atomos-syscall`'s), and so is how it waits: the Network Manager polls
@@ -77,18 +80,34 @@ use netlink_packet_core::{
 // (decision 0121): a caller frames and reads whatever implements its
 // traits, so it names the very traits this crate was built against.
 pub use netlink_packet_core::{NetlinkDeserializable, NetlinkSerializable};
+// The flags a caller frames a request with beside `NLM_F_REQUEST`: an
+// acknowledgement asked for, and a dump.
+pub use netlink_packet_core::{NLM_F_ACK, NLM_F_DUMP};
+// The family a route family's message is of, which a request names.
+pub use netlink_packet_route::AddressFamily;
 // The route family's messages, which `route` reads into its objects and a
 // caller asks the kernel in, are `netlink-packet-route`'s (decision 0121).
 pub use netlink_packet_route::RouteNetlinkMessage;
 // Each kind of the route family's messages `route` reads one object of.
 pub use netlink_packet_route::address::AddressMessage;
+// An address's attributes, and the scope its header says it is of.
+pub use netlink_packet_route::address::{AddressAttribute, AddressScope};
 // A link's message, read by `route::link`.
 pub use netlink_packet_route::link::LinkMessage;
+// A link's attributes -- its name, which a request asks a link by, and the
+// XDP programs it runs, with the modes they are attached in -- and the
+// flags and link-layer type its header says.
+pub use netlink_packet_route::link::{
+    LinkAttribute, LinkFlags, LinkLayerType, LinkXdp, XdpAttached,
+};
 // A neighbour's message, read by `route::neighbour`, and the state the
 // kernel says a neighbour is in, which `route::KernelNeighbour` holds.
 pub use netlink_packet_route::neighbour::{NeighbourMessage, NeighbourState};
 // A route's message, read by `route::route`.
 pub use netlink_packet_route::route::RouteMessage;
+// A route's attributes and the addresses they hold: its destination, which
+// a request asks the route to, its link and its router.
+pub use netlink_packet_route::route::{RouteAddress, RouteAttribute};
 // A routing rule's message, read by `route::rule`.
 pub use netlink_packet_route::rule::RuleMessage;
 

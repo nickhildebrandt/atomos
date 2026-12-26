@@ -529,6 +529,7 @@ pub fn refusals(table: &str, dependents_text: &str) -> (Vec<Row>, Vec<Finding>) 
             item: library.clone(),
             owners: wrappers,
             everywhere: false,
+            product: Vec::new(),
             reason,
             comments,
         });

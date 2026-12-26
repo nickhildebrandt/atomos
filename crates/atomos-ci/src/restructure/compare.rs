@@ -694,6 +694,11 @@ fn laid(directory: &Path, tree: &Tree) -> Result<(), Unanswered> {
 /// The programs of `release`, a build's release directory, copied into
 /// `kept`, emptied first: the next build in the same directory replaces
 /// them.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a build's programs kept for the comparison of the move: copies of the release's \
+              programs, their modes with them, which the comparison starts"
+)]
 fn copied(release: &Path, kept: &Path) -> Result<(), Unanswered> {
     std::fs::remove_dir_all(kept)
         .or_else(|error| {

@@ -593,9 +593,8 @@ fn a_home_followed_by_its_own_marks_is_kept_with_what_changed_until_the_end() {
                 &say,
             )
         });
-        let (_, walked) = heard
-            .recv_timeout(Timeout::Answer.duration())
-            .expect("the walk said");
+        let (_, walked) =
+            atomos_testkit::waited::received(&heard, Timeout::Answer).expect("the walk said");
         assert!(walked.starts_with("walked: 3 names"), "{walked}");
         fs::write(root.join("made.txt"), b"").expect("made");
         fs::create_dir(root.join("new")).expect("made");

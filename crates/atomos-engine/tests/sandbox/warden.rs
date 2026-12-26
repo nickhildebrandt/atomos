@@ -108,7 +108,8 @@ pub(super) fn not_given_its_ids(work: &Path) {
     drop(told);
     let in_time = atomos_testkit::run::ended(&child, atomos_testkit::timeout::Timeout::Start)
         .expect("waited for");
-    let ended = child.wait_with_output().expect("its end");
+    let ended = atomos_testkit::run::finished(child, atomos_testkit::timeout::Timeout::Answer)
+        .expect("its end");
     assert!(in_time, "it ended at once");
     let words = String::from_utf8_lossy(&ended.stderr);
     assert!(!ended.status.success(), "{words}");

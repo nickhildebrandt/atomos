@@ -26,7 +26,7 @@ use atomos_modulekit::rootfs::Rootfs;
 use atomos_test_image::Error;
 use atomos_test_image::fitting::{
     ALWAYS, Aired, Fitting, Fixture, Laid, SETUP_CREDENTIAL, SETUP_STAGED, SHORT_PERIODS,
-    TestFitting, fitted_for_a_test, simulated_radio,
+    TestFitting, Usb, fitted_for_a_test, simulated_radio,
 };
 use atomos_test_image::layer::Entry;
 
@@ -87,6 +87,7 @@ fn every_fitting() -> TestFitting<'static> {
         }],
         breaking: true,
         short_periods: true,
+        usb: Usb::Held,
         vault: Some("atomos vault\nthe shadow\n"),
         aired: &AIRED,
         setup: true,
@@ -467,7 +468,8 @@ fn specified_every() -> Vec<(&'static str, u32, Fitting)> {
         .collect()
 }
 
-/// Verifies: REQ-TESTIMAGE-1, REQ-TESTIMAGE-2, REQ-TESTIMAGE-3, REQ-TESTIMAGE-10. Technique: partition. Oracle: specification.
+/// Verifies: REQ-TESTIMAGE-1, REQ-TESTIMAGE-2, REQ-TESTIMAGE-3, REQ-TESTIMAGE-10, REQ-BOOT-125,
+/// REQ-SIGN-85. Technique: partition. Oracle: specification.
 ///
 /// Q-184's "what is tested is what ships", and archreview-r9 A-4/A-5: the
 /// fitting every test image has and every fitting there is, on a hardware
@@ -494,6 +496,7 @@ fn a_test_image_is_the_shipped_image_and_exactly_its_declared_fittings() {
                 vec![
                     Fitting::Breaking,
                     Fitting::ShortPeriods,
+                    Fitting::UsbHeld,
                     Fitting::Devices,
                     Fitting::UpdatesSaid,
                     Fitting::Vault,
@@ -737,7 +740,7 @@ fn a_test_image_s_setup_has_the_test_s_line_and_keeps_it_under_a_policy() {
     ));
 }
 
-/// Verifies: REQ-TESTIMAGE-2. Technique: partition. Oracle: specification.
+/// Verifies: REQ-TESTIMAGE-2, REQ-SIGN-38. Technique: partition. Oracle: specification.
 #[test]
 fn a_test_image_is_the_shipped_image_with_a_serial_line() {
     let image = bootable(CAPABLE);
@@ -798,7 +801,7 @@ fn a_test_image_is_the_shipped_image_with_a_serial_line() {
     );
 }
 
-/// Verifies: REQ-TESTIMAGE-1. Technique: partition. Oracle: reference.
+/// Verifies: REQ-TESTIMAGE-1, REQ-SIGN-85. Technique: partition. Oracle: reference.
 #[test]
 fn a_test_image_is_given_a_policy_of_a_key_of_the_run_s_own() {
     // Decision 0065: a test image carries no policy of the machine's key, and
@@ -976,6 +979,24 @@ fn the_receiver_of_the_journal_is_trusted_from_the_world_in_a_test_alone() {
         assert!(shipping.contains(said), "{said}");
     }
     assert!(!shipping.contains("atomos-testd.service.d"), "no page");
+    assert!(
+        !shipping.contains("atomos-node-security.service.d"),
+        "{shipping}"
+    );
+    // A security receiver beside it (roadmap M7.55): its shipper's unit is
+    // told the same, and its name resolves to the host too.
+    let secured = layer(
+        "telemetry\thttps://telemetry.office.example.com:4318/otlp\t-\n\
+         siem\thttps://siem.office.example.com:6514\n",
+    );
+    for said in [
+        "etc/systemd/system/atomos-node-journal.service.d/95-atomos-test-world.conf",
+        "etc/systemd/system/atomos-node-security.service.d/95-atomos-test-world.conf",
+        "127.0.0.1\tlocalhost\n10.0.2.2\ttelemetry.office.example.com\n10.0.2.2\t\
+         siem.office.example.com\n",
+    ] {
+        assert!(secured.contains(said), "{said}");
+    }
     // The metrics' shipper is given the same view where the machine ships
     // its metrics too (roadmap M7.2), and none where it does not.
     assert!(
@@ -1572,7 +1593,7 @@ fn a_test_stands_in_for_setup_where_the_tpm_opens_the_vault_and_nowhere_else() {
 /// Verifies: REQ-TESTIMAGE-6. Technique: scenario. Oracle: specification.
 #[test]
 fn the_stand_in_for_setup_leaves_a_test_s_files_root_s_alone_with_their_modes() {
-    // Decision 0258 beside roadmap M3.151's security fix -- requirement: a
+    // Decision 0258 beside roadmap M3.151's security fix -- a
     // test image that stands in for atomos Setup still lays the files its
     // tests place below the daemon's directory, root's alone (0700), each
     // with the mode it declares, and lays nothing of its own there.
@@ -1784,7 +1805,7 @@ fn an_image_without_its_breakers_is_made_no_test_image() {
     );
 }
 
-/// Verifies: REQ-TESTIMAGE-10. Technique: fault-injection. Oracle: specification.
+/// Verifies: REQ-TESTIMAGE-10, REQ-BOOT-15. Technique: fault-injection. Oracle: specification.
 #[test]
 fn an_image_whose_sections_do_not_read_is_made_no_test_image_and_said_so() {
     // Neither is an image of another form: a section that is not text, and
@@ -1859,11 +1880,46 @@ fn a_test_s_file_is_laid_below_the_daemon_s_directory_with_its_mode() {
     )));
 }
 
+/// Verifies: REQ-TESTIMAGE-3. Technique: partition. Oracle: specification.
+#[test]
+fn two_files_a_test_places_at_one_path_are_refused_rather_than_one_winning() {
+    // Roadmap M3.151: what a test places is laid as it says, so two of its
+    // files at one path are no test image, rather than one in which the
+    // second silently wins. Partition: a path placed twice. Oracle: the
+    // archive's own rule, one entry a path (`initramfs::Error::Duplicate`),
+    // naming the path.
+    let shipped = uki(&bootable(CAPABLE), b"the root filesystem", true).expect("an image");
+    let placed = |content: &'static [u8]| Fixture {
+        to: "/srv/import/token",
+        mode: 0o600,
+        content,
+    };
+    let daemon = TestFitting {
+        fixtures: vec![placed(b"one"), placed(b"another")],
+        ..TestFitting::alone(b"a daemon")
+    };
+    let refused = atomos_test_image::tested(&shipped, &daemon).expect_err("one path placed twice");
+    let path = format!(
+        "{}{}/srv/import/token",
+        deliver::TEST_LAYER,
+        atomos_test_world::FIXTURES
+    );
+    assert!(
+        matches!(
+            &refused,
+            Error::Initramfs(atomos_image::initramfs::Error::Duplicate(at)) if *at == path
+        ),
+        "{refused:?}"
+    );
+}
+
 proptest::proptest! {
-    // Fewer than the tier's count: each case builds a test image whole and
-    // reads both archives back, and the sets of files it draws differ in
-    // count, depth and mode within the first few dozen.
-    #![proptest_config(atomos_testkit::properties::with_cases(32))]
+    #![proptest_config(atomos_testkit::properties::with_cases(
+        32,
+        "Fewer than the tier's count: each case builds a test image whole and reads both \
+        archives back, and the sets of files it draws differ in count, depth and mode \
+        within the first few dozen."
+    ))]
 
     /// Verifies: REQ-TESTIMAGE-6. Technique: property. Oracle: invariant.
     ///
@@ -2196,5 +2252,52 @@ fn a_coverage_run_tells_each_measured_service_where_its_runtime_writes_and_no_ot
             .iter()
             .all(|(name, _, _)| !name.ends_with("/96-atomos-coverage.conf")),
         "{unmeasured:?}"
+    );
+}
+
+/// Verifies: REQ-PERIPHERAL-21, REQ-TESTIMAGE-2, decision 0310 ("The switch"). Technique:
+/// metamorphic -- the same image fitted for a test with and without the kernel holding new USB
+/// devices. Oracle: the decision: the word comes by a test's fitting alone, before the fittings
+/// every test image has, and the line is otherwise the same.
+#[test]
+fn a_test_image_of_new_hardware_at_a_locked_machine_holds_new_usb_devices_and_nothing_else() {
+    let image = bootable(CAPABLE);
+    let shipped = uki(&image, b"x", false).expect("an image");
+    let line = |usb| {
+        let fitted = atomos_test_image::tested(
+            &shipped,
+            &TestFitting {
+                usb,
+                ..TestFitting::alone(b"a daemon")
+            },
+        )
+        .expect("a test image");
+        std::str::from_utf8(carried(&fitted, Section::Cmdline).expect("a command line"))
+            .expect("text")
+            .to_owned()
+    };
+    let (held, plain) = (line(Usb::Held), line(Usb::AsShipped));
+    let fitting = plain.find(" console=ttyS0").expect("the test fitting");
+    let mut wanted = plain.clone();
+    wanted.insert_str(fitting, " usbcore.authorized_default=0");
+    assert_eq!(held, wanted);
+    assert!(fitted_for_a_test(&held));
+    let shipped_line = std::str::from_utf8(carried(&shipped, Section::Cmdline).expect("a line"))
+        .expect("text")
+        .to_owned();
+    // What a shipped image's line carries of the switch, by the switch's
+    // name, is the switch's constant word for word, which says none today:
+    // no other way onto the line, the kernel's own words among them.
+    let switch = atomos_config::expectations::USB_HOLDING
+        .split_once('=')
+        .map_or(atomos_config::expectations::USB_HOLDING, |(name, _)| name);
+    let carried: Vec<&str> = shipped_line
+        .split(' ')
+        .filter(|word| word.split_once('=').map_or(*word, |(name, _)| name) == switch)
+        .collect();
+    assert_eq!(
+        carried,
+        atomos_config::expectations::USB_HOLDING_SHIPPED,
+        "{shipped_line}"
     );
 }

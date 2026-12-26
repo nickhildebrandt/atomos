@@ -26,6 +26,7 @@ use atomos_syscall::net::SendFlags;
 use atomos_testkit::bus::{Bus, Client, Configuration, Scripted};
 use atomos_testkit::changed::Changed;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit::waited;
 
 use common::{Journal, LOGOUT, Said, Session, Watching, awaited_let_go, refused, value};
 
@@ -328,7 +329,7 @@ fn greeting_alone(release: mpsc::Receiver<()>) -> Scripted {
     Scripted::serve(move |client| {
         client.authenticate(true);
         client.welcome();
-        let _ = release.recv_timeout(Timeout::Start.duration());
+        let _ = waited::received(&release, Timeout::Start);
     })
 }
 
@@ -374,7 +375,7 @@ fn a_call_that_comes_in_the_bytes_of_the_name_s_grant_is_answered() {
     drop(release);
     system.ended();
     assert!(matches!(
-        end.recv_timeout(Timeout::Answer.duration()),
+        waited::received(&end, Timeout::Answer),
         Ok(Error::Bus { .. })
     ));
 }
@@ -417,18 +418,16 @@ fn an_answer_that_comes_in_the_bytes_of_the_greeting_is_let_go_at_once() {
         handing
             .send(OwnedFd::from(kept))
             .expect("the kept end handed");
-        let _ = held.recv_timeout(Timeout::Start.duration());
+        let _ = waited::received(&held, Timeout::Start);
     });
     let (release_session, held_session) = mpsc::channel::<()>();
     let session = Scripted::serve(move |client| {
         let request = started(client);
         client.answer(&request, vec![1_u32.into()]);
-        let _ = held_session.recv_timeout(Timeout::Start.duration());
+        let _ = waited::received(&held_session, Timeout::Start);
     });
     let end = served(&system, &session);
-    let kept = handed
-        .recv_timeout(Timeout::Answer.duration())
-        .expect("the kept end");
+    let kept = waited::received(&handed, Timeout::Answer).expect("the kept end");
     awaited_let_go(
         &Arc::new(Mutex::new(vec![kept])),
         &[0],
@@ -438,7 +437,7 @@ fn an_answer_that_comes_in_the_bytes_of_the_greeting_is_let_go_at_once() {
     system.ended();
     session.ended();
     assert!(matches!(
-        end.recv_timeout(Timeout::Answer.duration()),
+        waited::received(&end, Timeout::Answer),
         Ok(Error::Bus { .. })
     ));
 }

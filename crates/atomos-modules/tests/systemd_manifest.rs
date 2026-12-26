@@ -438,14 +438,14 @@ const CALLS: [SystemCalls; 3] = [
 const LEAVES_NOTHING: &str = "it writes only what it takes away again";
 
 /// `program` made one the unit writer takes, by narrowing it alone: root
-/// reaches no network but a local socket its case argues, and runs to its
+/// reaches no network but the sockets its case argues, and runs to its
 /// end; only root mounts, and only where it is not refused the calls that
 /// do it; a `/dev` of its own holds no device; a user of the moment that
 /// writes beside its directories or reaches ZFS says why it leaves
 /// nothing, and nobody else says so.
 fn taken(mut program: ProgramManifest) -> ProgramManifest {
     if let User::Root(case) = program.user {
-        let local = case.local_sockets() && program.network == Network::Unix;
+        let local = case.sockets() == Some(program.network);
         if !local {
             program.network = Network::None;
         }

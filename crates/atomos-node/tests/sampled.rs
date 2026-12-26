@@ -99,6 +99,7 @@ impl Issuer {
         )
         .expect("written");
         let context = Context {
+            selection: atomos_node::selection::Selection::Journal,
             settings: given.join("telemetry"),
             credentials: Some(given.join("credentials")),
             state: Some(state.to_path_buf()),

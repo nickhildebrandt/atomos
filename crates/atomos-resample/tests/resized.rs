@@ -218,9 +218,10 @@ fn a_transparent_pixel_lends_its_neighbours_no_colour() {
 }
 
 proptest! {
-    // 64 cases, fewer than the tier's: each resizes a raster in one band
-    // and in several.
-    #![proptest_config(atomos_testkit::properties::with_cases(64))]
+    #![proptest_config(atomos_testkit::properties::with_cases(
+        64,
+        "64 cases, fewer than the tier's: each resizes a raster in one band and in several."
+    ))]
 
     /// Verifies: REQ-PAINT-8. Technique: metamorphic (the bands a
     /// target's rows are filtered in change nothing). Oracle: the same
