@@ -11,6 +11,8 @@ use std::os::fd::AsFd;
 use std::process::{Child, ChildStderr, Command, Stdio};
 use std::time::Instant;
 
+use atomos_journal::Priority;
+use atomos_journal::message::compositor::COMPOSITOR_SERVING;
 use atomos_syscall::event::{PollFd, PollFlags, poll};
 use atomos_syscall::time::Timespec;
 use atomos_testkit::timeout::Timeout;
@@ -18,8 +20,16 @@ use atomos_testkit::timeout::Timeout;
 /// The program, as cargo built it for the tests.
 pub(crate) const PROGRAM: &str = env!("CARGO_BIN_EXE_atomos-compositor");
 
-/// What the program begins the line it serves on with.
-const SERVING: &str = "<6>serving ";
+/// What the program begins the line it serves on with: its entry
+/// `compositor-serving`, as `atomos_journal::entry::Entry::text` writes it
+/// -- its level, then the message's name.
+fn serving() -> String {
+    format!(
+        "<{}>[{}] serving ",
+        Priority::Info.level(),
+        COMPOSITOR_SERVING.name
+    )
+}
 
 /// The program started headless in a runtime directory of its own.
 pub(crate) struct Started {
@@ -82,15 +92,16 @@ pub(crate) fn started_by(
     let deadline = Instant::now() + Timeout::Start.duration();
     let mut said = String::new();
     let mut before = String::new();
+    let opened = serving();
     let serving = loop {
-        let line = next_line(&mut lines, &mut said, deadline, SERVING);
-        if line.starts_with(SERVING) {
+        let line = next_line(&mut lines, &mut said, deadline, &opened);
+        if line.starts_with(&opened) {
             break line;
         }
         before.push_str(&line);
     };
     let name = serving
-        .strip_prefix(SERVING)
+        .strip_prefix(&opened)
         .and_then(|rest| rest.split(' ').next())
         .unwrap_or_default()
         .to_owned();

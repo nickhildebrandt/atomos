@@ -43,9 +43,11 @@ use std::time::Duration;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
-use atomos_desktop_kit::journal;
 use atomos_desktop_kit::label;
 use atomos_journal::Priority;
+use atomos_journal::message::system_monitor::{
+    SYSTEM_MONITOR_PROCESSES_OMITTED, SYSTEM_MONITOR_SYSTEM_UNREAD,
+};
 use atomos_system_monitor_model::processes::Process as Value;
 use atomos_system_monitor_model::resources;
 use atomos_system_monitor_model::sample::{Sample, Source};
@@ -362,7 +364,10 @@ impl Window {
         let page = self.page();
         let settings = self.settings();
         if settings.string(keys::CURRENT_TAB) != page {
-            settings::kept(settings.set_string(keys::CURRENT_TAB, &page));
+            settings::kept(
+                settings.set_string(keys::CURRENT_TAB, &page),
+                &mut atomos_journal::Process,
+            );
         }
     }
 
@@ -617,9 +622,10 @@ impl Window {
             return;
         }
         if !imp.omitted_said.replace(true) {
-            journal::say(
+            atomos_journal::say(
                 Priority::Warning,
-                &format!("{omitted} processes are not listed: more run than the list holds"),
+                &SYSTEM_MONITOR_PROCESSES_OMITTED,
+                format_args!("{omitted} processes are not listed: more run than the list holds"),
             );
             imp.toasts
                 .add_toast(adw::Toast::new(&messages::translated(messages::OMITTED)));
@@ -629,7 +635,14 @@ impl Window {
     /// Says that the system could not be read: in the journal each time,
     /// to the person once a window.
     fn failed(&self, error: &dyn std::error::Error) {
-        journal::failed(Priority::Warning, "the system could not be read", error);
+        atomos_journal::say(
+            Priority::Warning,
+            &SYSTEM_MONITOR_SYSTEM_UNREAD,
+            format_args!(
+                "the system could not be read: {}",
+                atomos_error::said(error)
+            ),
+        );
         let imp = self.imp();
         if !imp.failure_said.replace(true) {
             imp.toasts
