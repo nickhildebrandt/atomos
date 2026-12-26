@@ -16,7 +16,7 @@ use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::Pid;
 
 use super::unheard::HALTED;
-use super::{Machine, whole_lines};
+use super::{Answered, Machine, whole_lines};
 
 /// How a wait for the daemon's answers is in the test's record.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -36,7 +36,7 @@ impl Machine {
     ///
     /// Where it was not started to be asked again ([`asked`](super::asked)), or no
     /// round ended within `patience`.
-    pub fn ask_again(&mut self, patience: Duration) -> String {
+    pub fn ask_again(&mut self, patience: Duration) -> Answered {
         self.told("ask", round_in, patience)
     }
 
@@ -50,7 +50,7 @@ impl Machine {
     ///
     /// Where it was not started to be asked again ([`asked`](super::asked)), or the
     /// daemon did not say it was done within `patience`.
-    pub fn filled(&mut self, patience: Duration) -> String {
+    pub fn filled(&mut self, patience: Duration) -> Answered {
         self.told("full", filled_in, patience)
     }
 
@@ -64,14 +64,19 @@ impl Machine {
     ///
     /// Where it was not started to be asked again ([`asked`](super::asked)), or the
     /// daemon did not end the run within `patience`.
-    pub fn broken(&mut self, patience: Duration) -> String {
+    pub fn broken(&mut self, patience: Duration) -> Answered {
         self.told("break", broken_in, patience)
     }
 
     /// `line` told the daemon on its line, and what the daemon said from
     /// then ([`Self::answered`]) that `answer` finds the whole answer in --
     /// once it does, within `patience`.
-    fn told(&mut self, line: &str, answer: fn(&str) -> Option<&str>, patience: Duration) -> String {
+    fn told(
+        &mut self,
+        line: &str,
+        answer: fn(&str) -> Option<&str>,
+        patience: Duration,
+    ) -> Answered {
         let _told = crate::evidence::told(&self.serial, line);
         let from = self.answered().len();
         std::io::Write::write_all(
@@ -89,7 +94,7 @@ impl Machine {
         let since = answered.get(from..).unwrap_or_default();
         answer(since).map_or_else(
             || panic!("{}", crate::timed::unanswered(line, patience, since)),
-            str::to_owned,
+            Answered::cut,
         )
     }
 
@@ -119,7 +124,7 @@ impl Machine {
     /// QEMU has ended, which no declared reset accounts for -- naming the
     /// log, the stretch's octets and why.
     #[must_use]
-    pub fn answered(&self) -> String {
+    pub fn answered(&self) -> Answered {
         let log = self.answers_log();
         // Asked before it is read: what QEMU logged before it ended is all
         // in the file, and a record not whole there never will be.
@@ -148,7 +153,7 @@ impl Machine {
                 log.display(),
             );
         }
-        reading.said()
+        Answered::of(&reading)
     }
 
     /// Declare that the test is about to cut the machine short -- reset it,
@@ -188,7 +193,7 @@ impl Machine {
     /// Returns what was said either way: a caller that waited for something
     /// that never came has to be able to show that.
     #[must_use]
-    pub fn until_answered(&self, markers: &[&str], patience: Duration) -> String {
+    pub fn until_answered(&self, markers: &[&str], patience: Duration) -> Answered {
         self.waiting_for_answers(patience, |answered| {
             markers.iter().all(|marker| answered.contains(marker))
         })
@@ -212,7 +217,7 @@ impl Machine {
         &self,
         patience: Duration,
         enough: impl FnMut(&str) -> bool,
-    ) -> String {
+    ) -> Answered {
         self.answers_waited(patience, CONSOLE_LOOK, Recorded::AsWaited, enough)
     }
 
@@ -232,7 +237,7 @@ impl Machine {
         console_look: Duration,
         recorded: Recorded,
         mut enough: impl FnMut(&str) -> bool,
-    ) -> String {
+    ) -> Answered {
         let _waiting =
             (recorded == Recorded::AsWaited).then(|| crate::evidence::waiting(&self.serial));
         let deadline = Instant::now() + patience;
