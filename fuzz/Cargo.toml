@@ -650,6 +650,8 @@ atomos-update = { path = "../crates/atomos-update" }
 # the login daemon's replies read back (`read_login_call`), and the frame of
 # a reply the greeter reads (`read_login_reply`).
 atomos-varlink = { path = "../crates/atomos-varlink" }
+# The USB admission service's relay calls (`read_hotplug_presence_call`).
+atomos-hotplug = { path = "../crates/atomos-hotplug" }
 # The location service's calls, a geolocation service's answer, its
 # settings and the offset it keeps (`read_location_call`,
 # `read_location_answer`, `read_location_settings`, `read_location_offset`).
@@ -1909,6 +1911,10 @@ path = "targets/read_cmake_cache.rs"
 [[bin]]
 name = "read_cargo_tree"
 path = "targets/read_cargo_tree.rs"
+
+[[bin]]
+name = "read_hotplug_presence_call"
+path = "targets/read_hotplug_presence_call.rs"
 
 [[bin]]
 name = "read_location_call"
