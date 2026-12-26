@@ -103,6 +103,7 @@ crates/atomos-config/src/expectations/unit_baseline.rs	expectation derivation, w
 crates/atomos-config/src/expectations/hardening/mod.rs	expectation derivation, which decides whether anything is checked at all (section 23) -- Kernel hardening, claimed rather than assumed
 crates/atomos-config/src/expectations/hardening/command_line.rs	expectation derivation, which decides whether anything is checked at all (section 23) -- the kernel's command line, claimed rather than assumed
 crates/atomos-config/src/expectations/hardening/media.rs	expectation derivation, which decides whether anything is checked at all (section 23) -- the media's mounts and the graphics devices' rules, claimed rather than assumed
+crates/atomos-config/src/expectations/hardening/unbound_control.rs	expectation derivation, which decides whether anything is checked at all (section 23) -- Debian's control program of Unbound, which no image carries
 crates/atomos-config/src/expectations/firewall.rs	expectation derivation, which decides whether anything is checked at all (section 23) -- Expectations derived from the `firewall` block
 crates/atomos-config/src/expectations/files.rs	expectation derivation, which decides whether anything is checked at all (section 23) -- Expectations derived from the `files` block
 crates/atomos-image/src/initramfs.rs	the image's layout on disk -- The initramfs
