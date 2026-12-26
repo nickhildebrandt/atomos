@@ -41,6 +41,7 @@ crates/atomos-engine/src/pool.rs	content	a package file's bytes as they arrive, 
 crates/atomos-engine/src/programs/toolchain.rs	content	the toolchain channel's manifest, named by its digest
 crates/atomos-engine/src/secure_boot.rs	standard	Authenticode's digest of a PE image and PKCS #7's messageDigest; and a certificate's own bytes
 crates/atomos-engine/src/store.rs	content	each piece of a kept entry, and a test image's UKI and daemon, each one value, put into the framed name as fields; and every download's bytes -- a program's, a package's, a recipe's source -- held to the SHA-256 it is pinned by at every read (Q-307)
+crates/atomos-engine/src/variables.rs	content	the file a variable reads, its own bytes, which a build's record names it by in place of its value and a build from the record holds it to (Q-328)
 crates/atomos-engine/src/world.rs	standard	RFC 4034's DS record: the SHA-256 of the owner's wire name and the DNSKEY
 crates/atomos-feeds/src/zone.rs	content	a zone's body, whose digest is its serial
 crates/atomos-image/src/floor/mod.rs	standard	TPM 2.0's Name of an NV index (TPMS_NV_PUBLIC)
