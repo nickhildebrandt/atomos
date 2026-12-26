@@ -64,7 +64,7 @@ source that owes them named in the inventory.
 | CLUSTER | Cluster, replication, high availability, pools, k3s and KubeVirt | `REQ-CLUSTER-<n>` | -- | `atomos-replication`, `atomos-pools` |
 | REPLICATION | atomos's own replication of the volumes that do not replicate themselves: one holder, takeover, fencing, the copies' order | `REQ-REPLICATION-<n>` | [replication.md](replication.md) | `atomos-replication` |
 | STORAGE | ZFS, datasets, quotas, S3, and the machine's disks as the hardware reader tells them | `REQ-STORAGE-<n>` | [storage.md](storage.md) | `atomos-modules`, `atomos-hardware` |
-| IDENTITY | Identity management, the internal CA, device identity, administrators | `REQ-IDENTITY-<n>` | -- | `atomos-vault` |
+| IDENTITY | Identity management, the internal CA, device identity, administrators | `REQ-IDENTITY-<n>` | [identity.md](identity.md) | `atomos-vault`, `atomos-identity` |
 | OBSERVE | The journal, diagnostics, monitoring, the node agent, the checks a running machine judges itself by | `REQ-OBSERVE-<n>` | [observe.md](observe.md) | `atomos-journal`, `atomos-node`; `crates/atomos-catalogue/src/runtime/` |
 | BACKUP | Backup | `REQ-BACKUP-<n>` | [backup.md](backup.md) | `atomos-modules`, `atomos-backup-moment` |
 | VM | Virtual machines | `REQ-VM-<n>` | -- | `atomos-modules` |
@@ -1256,6 +1256,16 @@ at the rates that measurement assumes.
 | crates/atomos-https/src/proxy.rs | major | Q-237 | the proxy an operator gives and the hosts not asked through it; TLS stays end to end |
 | crates/atomos-https/src/retry.rs | major | Q-237 | Retry-After read for 429 and 503 |
 | crates/atomos-https/src/tcp.rs | major | CONTRIBUTING §5d | the TCP connection read through Uninterrupted; a fault is a timeout |
+| crates/atomos-identity/ | major | [0388](../decisions/0388-atomos-identity-s-directory-model.md); REQ-IDENTITY-312; REQ-IDENTITY-314; REQ-IDENTITY-316; REQ-IDENTITY-317; REQ-IDENTITY-318; REQ-IDENTITY-319; REQ-IDENTITY-320; REQ-IDENTITY-321 | atomos Identity's directory: acts from the management API, outside the trust boundary, kept whole or refused |
+| crates/atomos-identity/src/act.rs | major | REQ-IDENTITY-319 | the acts as values, decided by `directory.rs` |
+| crates/atomos-identity/src/directory.rs | critical | REQ-IDENTITY-313; REQ-IDENTITY-315 | who holds which role, and that no person or group takes a system account's name: a fault gives a person a role's data, or a name a machine's service runs as |
+| crates/atomos-identity/src/lib.rs | major | [0388](../decisions/0388-atomos-identity-s-directory-model.md) | the crate's surface |
+| crates/atomos-identity/src/memory.rs | major | REQ-IDENTITY-319 | the store in memory the tests and a preview run against |
+| crates/atomos-identity/src/names.rs | major | REQ-IDENTITY-312; REQ-IDENTITY-321 | the names' grammar, held by the configuration's reader |
+| crates/atomos-identity/src/published.rs | critical | REQ-IDENTITY-313; REQ-IDENTITY-315 | the catalogue a role is assigned from and the images' names no person takes |
+| crates/atomos-identity/src/records.rs | major | REQ-IDENTITY-316; REQ-IDENTITY-320 | the records and their identifiers |
+| crates/atomos-identity/src/refusal.rs | major | REQ-IDENTITY-319 | each refusal's rule |
+| crates/atomos-identity/src/store.rs | major | REQ-IDENTITY-314; REQ-IDENTITY-319 | what a store reads and makes for a decision |
 | crates/atomos-image-names/ | major | M3.259; archreview-r9 A-5 | the test-image paths and names the build, PID 1, the test fitting and the daemon read alike; a name typed twice lays a layer nothing lays over the root |
 | crates/atomos-image-viewer-model/ | major | M22.27; [0233](../decisions/0233-one-metadata-reader.md) | the Image Viewer's photo editor without a screen; renders and corrections fail visibly |
 | crates/atomos-image-viewer-model/src/auto.rs | major | M22.27 | part of the editor's model and render; a fault is a visibly wrong picture |

@@ -1844,6 +1844,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-identity"
+version = "0.1.0"
+dependencies = [
+ "atomos-brake",
+ "atomos-config",
+ "atomos-error",
+ "atomos-testkit",
+ "hex",
+ "proptest",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-image"
 version = "0.1.0"
 dependencies = [
