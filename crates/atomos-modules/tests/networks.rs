@@ -1133,14 +1133,15 @@ fn over_tls() -> Rootfs {
 #[test]
 fn resolvers_named_over_tls_are_asked_over_tls_1_3_proving_that_name() {
     // `dns.tls_name` (M5.4): port 853, each resolver proving the one name against
-    // the machine's trust store -- and TLS 1.3 with its 256-bit suites alone,
-    // as the crypto policy has every client of atomos's.
+    // atomos's own store, which never holds an organisation's authority
+    // (Q-568) -- and TLS 1.3 with its 256-bit suites alone, as the crypto
+    // policy has every client of atomos's.
     let upstream = text(&over_tls(), RESOLVER);
     for line in [
         "\n    forward-tls-upstream: yes\n",
         "\n    forward-addr: 9.9.9.9@853#dns.quad9.net\n",
         "\n    forward-addr: 149.112.112.112@853#dns.quad9.net\n",
-        "\n    tls-cert-bundle: \"/etc/ssl/certs/ca-certificates.crt\"\n",
+        "\n    tls-cert-bundle: \"/etc/atomos/roots.pem\"\n",
         "\n    tls-protocols: \"TLSv1.3\"\n",
         "\n    tls-ciphersuites: \"TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256\"\n",
     ] {
@@ -2459,7 +2460,7 @@ fn unbound_asks_over_tls_as_the_build_says_or_not_at_all() {
          authority trusted && authority stranger && certified dns.test.example right trusted && \
          certified other.test.example other trusted && certified dns.test.example forged \
          stranger\n\
-         mount --bind /run/up/trusted.pem /etc/ssl/certs/ca-certificates.crt\n\
+         mount --bind /run/up/trusted.pem /etc/atomos/roots.pem\n\
          serve() {{ printf 'server:\\n  interface: 10.0.0.53@853\\n  interface: \
          10.0.0.54@853\\n  tls-port: %s\\n  \
          tls-service-key: /run/up/%s.key\\n  tls-service-pem: /run/up/%s.pem\\n  \

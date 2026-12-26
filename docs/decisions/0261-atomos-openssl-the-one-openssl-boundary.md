@@ -785,7 +785,12 @@ would find one: one certificate, in a regular file under the first name of
 its subject's hash. Where the bundle and the names were written together,
 this changes no root a client trusts, only when it is read; a root put into
 Debian's bundle by hand and never linked is no longer found, and
-`update-ca-certificates` or `openssl rehash` links it.
+`update-ca-certificates` or `openssl rehash` links it. On an atomos
+machine the directory is atomos's own, `/etc/atomos/roots` (decision 0391):
+the same roots but an organisation's authority the machine's people trust,
+whose names the trust module writes by the one writer of `/etc/ssl/certs`'s,
+looked up the same way -- so the figures of measurement 0420 hold there as
+measured, and no bundle is read.
 
 **No certificate compression.** Debian's libssl is built with zlib and
 zstd, and OpenSSL 3.5 offers certificate compression (RFC 8879) unless told
