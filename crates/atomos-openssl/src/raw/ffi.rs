@@ -824,6 +824,8 @@ pub const EVP_PKEY_KEY_PARAMETERS: i32 = 132;
 pub const EVP_PKEY_PUBLIC_KEY: i32 = 134;
 /// OpenSSL's `EVP_PKEY_KEYPAIR`, defined in `<openssl/evp.h>`.
 pub const EVP_PKEY_KEYPAIR: i32 = 135;
+/// OpenSSL's `EVP_MD_FLAG_XOF`, defined in `<openssl/evp.h>`.
+pub const EVP_MD_FLAG_XOF: i32 = 2;
 /// OpenSSL's `EVP_CIPH_WRAP_MODE`, defined in `<openssl/evp.h>`.
 pub const EVP_CIPH_WRAP_MODE: i32 = 65538;
 /// OpenSSL's `EVP_CIPH_MODE`, defined in `<openssl/evp.h>`.
@@ -1685,6 +1687,8 @@ unsafe extern "C" {
     pub fn EVP_MD_get_type(md: *const EVP_MD) -> ::std::os::raw::c_int;
     /// OpenSSL's `EVP_MD_get_size`, declared in `<openssl/evp.h>`.
     pub fn EVP_MD_get_size(md: *const EVP_MD) -> ::std::os::raw::c_int;
+    /// OpenSSL's `EVP_MD_get_flags`, declared in `<openssl/evp.h>`.
+    pub fn EVP_MD_get_flags(md: *const EVP_MD) -> ::std::os::raw::c_ulong;
     /// OpenSSL's `EVP_CIPHER_get_block_size`, declared in `<openssl/evp.h>`.
     pub fn EVP_CIPHER_get_block_size(cipher: *const EVP_CIPHER) -> ::std::os::raw::c_int;
     /// OpenSSL's `EVP_CIPHER_get_key_length`, declared in `<openssl/evp.h>`.
@@ -1739,6 +1743,12 @@ unsafe extern "C" {
         size: *mut ::std::os::raw::c_uint,
         type_: *const EVP_MD,
         impl_: *mut ENGINE,
+    ) -> ::std::os::raw::c_int;
+    /// OpenSSL's `EVP_DigestFinalXOF`, declared in `<openssl/evp.h>`.
+    pub fn EVP_DigestFinalXOF(
+        ctx: *mut EVP_MD_CTX,
+        out: *mut ::std::os::raw::c_uchar,
+        outlen: usize,
     ) -> ::std::os::raw::c_int;
     /// OpenSSL's `EVP_EncryptInit_ex`, declared in `<openssl/evp.h>`.
     pub fn EVP_EncryptInit_ex(
@@ -1851,6 +1861,10 @@ unsafe extern "C" {
     pub fn EVP_sha384() -> *const EVP_MD;
     /// OpenSSL's `EVP_sha512`, declared in `<openssl/evp.h>`.
     pub fn EVP_sha512() -> *const EVP_MD;
+    /// OpenSSL's `EVP_sha3_256`, declared in `<openssl/evp.h>`.
+    pub fn EVP_sha3_256() -> *const EVP_MD;
+    /// OpenSSL's `EVP_shake256`, declared in `<openssl/evp.h>`.
+    pub fn EVP_shake256() -> *const EVP_MD;
     /// OpenSSL's `EVP_aes_128_cbc`, declared in `<openssl/evp.h>`.
     pub fn EVP_aes_128_cbc() -> *const EVP_CIPHER;
     /// OpenSSL's `EVP_aes_256_cbc`, declared in `<openssl/evp.h>`.

@@ -13,12 +13,13 @@
 //! [`password`] or from another key ([`mod@derive`]), a [`mac`], CHAP's
 //! response a PPPoE line's concentrator dictates ([`chap`]), the Secret
 //! Service API's encrypted transfer of a secret ([`secret_service`]), the
-//! composite [`signature`] every signature of atomos's is, the key that
-//! signs SSH's certificates ([`ssh`]), the cipher a time packet of NTS is
-//! sealed with ([`nts`]), a key's public half and its signatures in the
-//! forms the standards write them ([`public_key`]), QUIC's packet
-//! protection and TLS handshake for the link between two atomos devices
-//! ([`quic`]), the TPM -- built with the feature `tpm` alone (`tpm`) -- a
+//! composite [`signature`] every signature of atomos's is, HPKE with
+//! MLKEM1024-P384, the suite the vault's key will be wrapped to its holders
+//! by (roadmap M4.18; [`hpke`]), the key that signs SSH's certificates
+//! ([`ssh`]), the cipher a time packet of NTS is sealed with ([`nts`]), a
+//! key's public half and its signatures in the forms the standards write
+//! them ([`public_key`]), QUIC's packet protection and TLS handshake for
+//! the link between two atomos devices ([`quic`]), the TPM -- built with the feature `tpm` alone (`tpm`) -- a
 //! [`tls`] client -- or the TLS server a test stands up for one to ask --
 //! and the socket TLS is made over, which no signal interrupts
 //! ([`tls::Uninterrupted`], what every socket of atomos's given a timeout is
@@ -46,6 +47,7 @@ pub mod chap;
 mod der;
 pub mod derive;
 pub mod digest;
+pub mod hpke;
 pub mod kem;
 pub mod key;
 pub mod mac;

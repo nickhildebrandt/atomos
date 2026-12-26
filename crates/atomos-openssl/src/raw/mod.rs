@@ -399,6 +399,16 @@ mod tests {
         ("EVP_sha384", Offered::Standard, "SHA-384"),
         ("EVP_sha512", Offered::Standard, "SHA-512"),
         (
+            "EVP_sha3_256",
+            Offered::Standard,
+            "SHA3-256, the HPKE suite MLKEM1024-P384's combiner (draft-irtf-cfrg-hybrid-kems)",
+        ),
+        (
+            "EVP_shake256",
+            Offered::Standard,
+            "SHAKE256, the HPKE suite MLKEM1024-P384's key derivation and seed expansion (draft-ietf-hpke-pq)",
+        ),
+        (
             "NID_X9_62_prime256v1",
             Offered::Recognised,
             "a device's P-256 key, named",

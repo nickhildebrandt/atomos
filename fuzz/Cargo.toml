@@ -902,6 +902,14 @@ name = "read_sealed_object"
 path = "targets/read_sealed_object.rs"
 
 [[bin]]
+name = "read_hpke_key"
+path = "targets/read_hpke_key.rs"
+
+[[bin]]
+name = "open_hpke_message"
+path = "targets/open_hpke_message.rs"
+
+[[bin]]
 name = "read_vault"
 path = "targets/read_vault.rs"
 
