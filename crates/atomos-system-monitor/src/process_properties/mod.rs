@@ -170,7 +170,11 @@ impl ProcessProperties {
                 match details {
                     Some(Ok(details)) => dialog.detailed(&details),
                     Some(Err(error)) => {
-                        process_dialog::say(&dialog.imp().banner, &error);
+                        process_dialog::say(
+                            &dialog.imp().banner,
+                            &error,
+                            &mut atomos_journal::Process,
+                        );
                     }
                     None => {}
                 }
