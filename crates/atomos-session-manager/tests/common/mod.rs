@@ -309,7 +309,7 @@ pub(crate) fn logind(bus: &Bus, changed: &Changed, said: &Said, inhibitors: Inhi
                     Reply::Refused(specified::ACCESS_DENIED)
                 }
                 unanswered if said.unanswered.contains(&unanswered) => {
-                    Reply::Refused("org.freedesktop.DBus.Error.NoReply")
+                    Reply::Refused(specified::NO_REPLY)
                 }
                 shapeless if said.shapeless.contains(&shapeless) => Reply::Values(Vec::new()),
                 "Inhibit" if said.no_descriptor => Reply::Values(Vec::new()),

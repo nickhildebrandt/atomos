@@ -154,7 +154,7 @@ fn the_ends_and_their_questions_are_handed_to_the_service() {
     ] {
         assert!(
             matches!(
-                handled(&call(PATH, Some(INTERFACE), member, Vec::new()), &held).expect("handled"),
+                handled(&call(PATH, Some(NAME), member, Vec::new()), &held).expect("handled"),
                 Handled::Can(asked) if asked == action
             ),
             "{member}"

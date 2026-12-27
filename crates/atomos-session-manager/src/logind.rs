@@ -338,7 +338,7 @@ mod tests {
             );
             assert_eq!(
                 asked.interface().map(|name| -> &str { name }),
-                Some(MANAGER)
+                Some(MANAGER.word())
             );
             assert_eq!(asked.body().expect("a body"), []);
             let taken = action.act().expect("a call");

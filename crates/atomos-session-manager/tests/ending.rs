@@ -464,7 +464,7 @@ fn the_bus_s_word_for_logind_is_refused_as_not_answered_not_passed_on() {
         ..Said::desktop()
     });
     let (name, text) = refused_with(session.call("CanSuspend", Vec::new()));
-    assert_eq!(name, GENERAL_ERROR);
+    assert_eq!(name, GENERAL_ERROR.word());
     assert!(
         text.starts_with("logind did not answer: ") && text.contains("NoReply"),
         "{text}"
@@ -482,7 +482,7 @@ fn an_answer_of_logind_s_of_another_shape_is_refused_as_not_answered() {
         ..Said::desktop()
     });
     let (name, text) = refused_with(session.call("CanShutdown", Vec::new()));
-    assert_eq!(name, GENERAL_ERROR);
+    assert_eq!(name, GENERAL_ERROR.word());
     assert!(
         text.starts_with(
             "logind did not answer: the answer to CanPowerOff is not of its method's shape"
