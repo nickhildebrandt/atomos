@@ -111,6 +111,9 @@ pub enum Stage {
     /// The measurements that ask services outside the host (§5d rule 33),
     /// run and recorded, and never failing the tier.
     Measurements,
+    /// Every absolute performance budget judged on a machine reserved for
+    /// it, the run's last job, alone (§5d rule 45, [`crate::budgets`]).
+    Budgets,
     /// The mutants, by the router's VM.
     Mutation,
 }
@@ -118,7 +121,7 @@ pub enum Stage {
 impl Stage {
     /// Every stage, in the order they run: cheap and fast first, so that a
     /// typo fails in seconds rather than after a machine was booted.
-    pub const ALL: [Self; 23] = [
+    pub const ALL: [Self; 24] = [
         Self::Commit,
         Self::Format,
         Self::Lint,
@@ -141,6 +144,7 @@ impl Stage {
         Self::Bench,
         Self::Outstanding,
         Self::Measurements,
+        Self::Budgets,
         Self::Mutation,
     ];
 
@@ -170,6 +174,7 @@ impl Stage {
             Self::Bench => "bench",
             Self::Outstanding => "outstanding",
             Self::Measurements => "measurements",
+            Self::Budgets => "budgets",
             Self::Mutation => "mutation",
         }
     }
@@ -198,7 +203,8 @@ impl Stage {
             | Self::Readme
             | Self::Bench
             | Self::Outstanding
-            | Self::Measurements => &[Tier::Release],
+            | Self::Measurements
+            | Self::Budgets => &[Tier::Release],
             Self::Fuzz | Self::Mutation => &[],
         }
     }
@@ -313,7 +319,11 @@ mod tests {
                 "clippy", "docbuild", "replay", "affected", "coverage", "flakes"
             ]
         );
-        assert_eq!(in_tier(Tier::Release).len(), 20);
+        assert_eq!(in_tier(Tier::Release).len(), 21);
+        // The absolute budgets are judged strictly where the machine is the
+        // run's alone: stage 3's last stage, on the release machine.
+        assert_eq!(Stage::Budgets.tiers(), [Tier::Release]);
+        assert_eq!(in_tier(Tier::Release).last(), Some(&"budgets"));
         // The corpora are replayed in stages 2 and 3, and fuzzed in none.
         assert_eq!(Stage::Replay.tiers(), [Tier::Feature, Tier::Release]);
         // A change's tests repeated in stage 2, every test in stage 3.

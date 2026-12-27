@@ -1443,6 +1443,7 @@ mod tests {
                 memory: 1,
                 tests: true,
                 build: None,
+                alone: false,
             },
             why: String::new(),
             handed: &[],

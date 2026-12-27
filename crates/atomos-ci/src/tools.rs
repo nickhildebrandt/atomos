@@ -234,10 +234,13 @@ fn group(word: &str) -> Option<Vec<Stage>> {
             Stage::Coverage,
             Stage::Flakes,
             Stage::Fuzz,
+            Stage::Budgets,
             Stage::Mutation,
         ]),
         // The stages that run the crates' tests, the oracles among them:
-        // the flakes stage runs the tests in rounds, and the mutation stage once
+        // the flakes stage runs the tests in rounds, the budgets stage the
+        // absolute budgets' programs it builds as the flakes stage built
+        // them, and the mutation stage once
         // on the unchanged workspace -- cargo-mutants' baseline, which
         // fails every mutant of the run where one test fails -- and again
         // for every mutant.
@@ -246,6 +249,7 @@ fn group(word: &str) -> Option<Vec<Stage>> {
             Stage::Mechanism,
             Stage::Coverage,
             Stage::Flakes,
+            Stage::Budgets,
             Stage::Mutation,
         ]),
         _ => None,
@@ -861,6 +865,7 @@ mod tests {
                 Stage::Mechanism,
                 Stage::Coverage,
                 Stage::Flakes,
+                Stage::Budgets,
                 Stage::Mutation
             ]
         );
@@ -1009,6 +1014,7 @@ mod tests {
                 Stage::Mechanism,
                 Stage::Coverage,
                 Stage::Flakes,
+                Stage::Budgets,
                 Stage::Mutation
             ])
         );
@@ -1026,7 +1032,7 @@ mod tests {
     fn the_tests_group_holds_every_stage_that_runs_the_crates_tests() {
         assert_eq!(
             super::words(&super::group("tests").unwrap_or_default()),
-            "affected, mechanism, coverage, flakes and mutation"
+            "affected, mechanism, coverage, flakes, budgets and mutation"
         );
     }
 
@@ -1259,6 +1265,7 @@ mod tests {
                 Stage::Mechanism,
                 Stage::Coverage,
                 Stage::Flakes,
+                Stage::Budgets,
                 Stage::Mutation
             ]
         );
