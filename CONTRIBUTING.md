@@ -1089,44 +1089,84 @@ the object id each of its crates that reads a repository is built on; and
 cargo-deny refuses any of them however it comes in. Keeping Git out is the
 decision itself, a security invariant, not the memory of a removal.
 
-### One owner per data format (C-FORMATS-1, C-FORMATS-2)
+### One owner per core technology (C-TECHNOLOGIES-1, C-FORMATS-2)
 
-**C-FORMATS-1** (STD-UNI-02, STD-SEC-40): every data format atomos reads
-or writes has **one owner**, the crate of the workspace that reads and
-writes it, and no other crate reads it -- one implementation of a
-function (§1, §5d rule 28), and a hostile input met by one bounded,
-fuzzed reader rather than by several, each with its own idea of what a
-hostile input is (the coordinator's rule 1.2 (a) of 2026-12-22). The
-format table, `ci/formats.tsv`, names each format a decision gives one
-owner: its owner, whether the owner reads it, writes it or both, the
-foreign crates it does so with -- its **libraries** -- the fuzz targets
-that read it, and the decision. Where a decision puts the reading and the
-writing in two crates -- a decoder confined in a helper, the one writer of
-pictures -- the format is two rows, one that reads and one that writes,
-each with its owner: a library stands on at most one row that reads it and
-one that writes it (the coordinator's decision of 2026-12-24).
+**C-TECHNOLOGIES-1** (STD-UNI-02, STD-SEC-40): every core technology of
+atomos -- a data format it reads or writes, a protocol it speaks, an
+engine such as its event loop, a library such as its cryptography -- has
+**one owner**, the crate of the workspace (or the module of one,
+`crate::module`) that implements it, and no other crate implements it a
+second time -- one implementation of a function (§1, §5d rule 28), and a
+hostile input met by one bounded, fuzzed reader rather than by several,
+each with its own idea of what a hostile input is (the coordinator's rule
+1.2 (a) of 2026-12-22, the owner's PRIO 0 of 2026-12-26). The technology
+table, `ci/technologies.tsv`, names each: its owner; for a format or a
+protocol whether the owner reads it, writes it or both and the fuzz
+targets that read it (`-` for an engine or a library); the foreign crates
+it does so with -- its **libraries** --; its kind (`kind:`, a format
+where none is written), the layer of the technology register
+(`docs/planning/performance.md`) it stands in (`layer:`); the packages it
+replaces (`replaced:`); the items of the standard library and of foreign
+crates only its owner may call (`primitives:`); and the decision. Where a
+decision puts the reading and the writing in two crates -- a decoder
+confined in a helper, the one writer of pictures -- the format is two rows,
+one that reads and one that writes, each with its owner: a library stands
+on at most one row that reads it and one that writes it (the coordinator's
+decision of 2026-12-24).
+
+Every row says how a second implementation is caught, by one of four
+ways, and the rule refuses a row that names none:
 
 - **A library is its owner's, by construction.** `cargo xtask fix`
   writes each library's entry into `deny.toml`'s `[bans] deny` beside the
   owner table's (§7a rule 17), so that cargo-deny refuses the library over
   the resolved graph, however it is named or imported -- Bazel's
   `visibility`, as Cargo has it -- to every crate but its `wrappers`: its
-  owners, whose built code takes it; the foreign crates of the lock that build on the library
-  (`foreign:`, a dependency's own concern); the crates whose tests alone
-  take it as an implementation independent of the owner, to write or
-  judge their inputs by (`tests:`, §4's differential tests, a
-  dev-dependency only) -- the fuzz project among them, ours though no
-  member, only where a fuzz target of the row's own uses the library to
+  owner; the crates of the workspace whose built code takes it beside the
+  owner as the row says (`users:`, the build side's crates that emit its
+  events through the owner's library; a library's row alone names users,
+  and a new user needs the coordinator's word in its diff, as a new debt
+  does); the foreign crates of the lock that
+  build on the library (`foreign:`, a dependency's own concern); the
+  crates whose tests alone take it as an implementation independent of the
+  owner, to write or judge their inputs by (`tests:`, §4's differential
+  tests, a dev-dependency only) -- the fuzz project among them, ours though
+  no member, only where a fuzz target of the row's own uses the library to
   write its inputs by; and the crates whose debt
-  `ci/format-dependents.tsv` lists.
-- **A crate whose built code takes a library beside the owner is a debt**,
-  a row of `ci/format-dependents.tsv` with its last day and the roadmap
-  row whose work moves the crate onto the owner (C-LISTS-1); a debt paid
-  is a row taken off.
-- **A format of atomos's own code** names no library. Nothing can refuse a
-  second reader written by hand, and a scan for one would be the kind the
-  owner rejected (decision 0279 §2): review finds it, and the table says
-  whose the format is.
+  `ci/technology-dependents.tsv` lists.
+- **A replaced package is refused to every crate, its owner's too.** The
+  packages a technology's owner replaces -- `zbus` by atomos's own D-Bus,
+  `mio` by its event loop, GTK's, GLib's and their C bindings' packages
+  by its own user interface library, GStreamer's by atomos Media -- have
+  entries in `deny.toml` that name no wrapper but the foreign crates of
+  the row, its `tests:` and its debts. A row whose owner is `-` names a
+  technology atomos is still building (the user interface library's
+  plan, decision 0393; atomos Media, decision 0399): it replaces packages
+  and names nothing else its owner would hold.
+- **A primitive is its owner's, by the owner table.** A row's
+  `primitives:` are rows of `ci/owners.tsv` (§7a rule 17), each saying
+  `(ci/technologies.tsv: <technology>)` in its reason and granting the
+  owner's files beside the exceptions it names, each with why -- files, a
+  ledger's (`ci/stderr-writers.tsv`, `ci/datagram-senders.tsv`) or the
+  place of test code -- or no file at all; an owners row that says so
+  stands among its technology's primitives. Clippy then refuses the item
+  everywhere else by its resolved path -- `eprintln!` to every program but
+  the ledger's writers, a datagram's send to every crate but the notify
+  module's and the ledger's senders -- so a second implementation needs a
+  grant in its diff.
+- **A fence, or review.** A row whose reason cites a fence rule
+  (C-CRYPTO-1, the cryptography crates' own) is held by that rule. A
+  technology of atomos's own code with nothing to refuse -- a format
+  written by hand, a protocol on the standard library's sockets -- says
+  `review:` and who carries it: nothing can refuse a second reader written
+  by hand, and a scan for one would be the kind the owner rejected
+  (decision 0279 §2). The table says whose the technology is, and review
+  finds the second.
+- **A crate whose built code takes a library or a replaced package beside
+  the owner is a debt**, a row of `ci/technology-dependents.tsv` with its
+  last day and the roadmap row whose work moves the crate onto the owner
+  (C-LISTS-1, the owner's grant D-20261226-2249); a debt paid is a row
+  taken off.
 - **A format that is not ours names its standard** (C-FORMATS-3, §13a):
   `standard:`, the standard that defines the format and its version, and
   `versions:`, each constant and member of atomos's code that carries that
@@ -1153,25 +1193,44 @@ rows), and until then the four safe crates are open to every crate. The
 other half, whether a decoder runs in a confined helper, is the helper's
 construction (decision 0139), which no crate graph holds.
 
-**Enforcement:** stage 1's `lint` stage runs C-FORMATS-1 (class C), which
-fails an owner that is no crate of the workspace or whose built code does
-not depend on its libraries; a line that holds a control character but the
-tab; a library that is no package of the lock, is read by two rows or
-written by two, or is refused by a row of `ci/owners.tsv` too; a foreign crate that is a
-crate of the workspace, is no package of the lock or builds on no library
-of its row; a crate of `tests:` that is not of the workspace, links a
-library in its built code or depends on none; the fuzz project in `tests:`
-where no fuzz target of its row uses a library of the row it depends on,
-and a library the fuzz project depends on whose row does not name it in
-`tests:`; and a debt of a library no
-format names, of an owner, written twice, of no crate of the workspace
-or of a crate that depends on the library no longer -- and C-FORMATS-2
-(class T), which fails a format read without a fuzz target and a target
-that is no `[[bin]]` at its path, is not there, does not lex or names no
-crate of its owner. The rule of §7a rule 17 fails a `deny.toml` that is
-not what the two tables generate, `cargo xtask fix` writes nothing
-while a row of either list is out of its form, and cargo-deny in the
-`deps` stage refuses each library to every crate its entry does not name.
+**Enforcement:** stage 1's `lint` stage runs C-TECHNOLOGIES-1 (class C),
+which fails an owner that is no crate of the workspace, a module owner
+whose file is not there, an owner whose built code does not depend on its
+libraries or links a package its row replaces with no debt; a line that
+holds a control character but the tab; a row of the wrong kind's access or
+fuzz, a layer the register does not name, a row that says no way a second
+implementation is caught; a library that is no package of the lock, is
+read by two rows or written by two, or is refused by a row of
+`ci/owners.tsv` too; a package replaced twice, replaced and a library, or
+refused by the owner table too; a user that is the owner, no crate of the
+workspace or depends on no library of its row; a primitive that is no row
+of `ci/owners.tsv`, grants files and none of its owner's or does not name
+its technology back, and an owners row naming back a technology that does
+not list it; a foreign crate that is a crate of the workspace, is no
+package of the lock or builds on no package of its row; a crate of
+`tests:` that is not of the workspace, links a library in its built code
+or depends on none; the fuzz project in `tests:` where no fuzz target of
+its row uses a library of the row it depends on, and a library the fuzz
+project depends on whose row does not name it in `tests:`; and a debt of
+a package no technology names, of an owner that may take it, written
+twice, of no crate of the workspace or of a crate that depends on the
+package no longer -- a second crate that links a library or a replaced
+package is said with that crate named -- and C-FORMATS-2 (class T), which
+fails a format or protocol read without a fuzz target and a target that
+is no `[[bin]]` at its path, is not there, does not lex or names no crate
+of its owner. The rule of §7a rule 17 fails a `deny.toml` that is not what
+the two tables generate, `cargo xtask fix` writes nothing while a row
+of either list is out of its form, and cargo-deny in the `deps` stage
+refuses each library and each replaced package to every crate its entry
+does not name.
+
+What rests on review alone is what the rows' `review:` say where a row
+names no library, no replaced package, no primitive and no fence: the
+formats of atomos's own code written by hand (PNG's framing, the archives,
+the journal's files, DNS and DHCPv4 messages, the account databases and
+the others the table lists so), the D-Bus broker, HTTP messages, the
+catalogue of findings and the peer's credentials; each `review:` says what
+a second implementation is read against.
 
 ### Cryptography: one library, the standard, never our own
 
@@ -1768,7 +1827,7 @@ filters on them, apart from the syntax so that a reader of a PDF's objects
 -- the writer, the signature's verifier -- holds no image decoder;
 and decisions 0247 and 0254 as amended 2026-12-26, which made
 atomos-jpeg the one JPEG decoder, a library the decode helper and PDF's
-`DCTDecode` both call, so that neither links the other (C-FORMATS-1);
+`DCTDecode` both call, so that neither links the other (C-TECHNOLOGIES-1);
 and [decision
 0249](docs/decisions/0249-ipp-one-codec-for-the-print-service-and-its-client-printers-by-a-confirmed-key.md),
 which made IPP a crate of its own, `atomos-ipp`: one encoding of its
@@ -1998,7 +2057,7 @@ can test.
 | `atomos-jpeg2000` | The one decoder of JPEG 2000 (decision 0254), adopted from hayro-jpeg2000: codestreams and JP2 files of ITU-T T.800 decoded to 8-bit samples, every plane reserved from a budget before it is allocated and every code-block fuelled, at a reduced resolution where less is drawn |
 | `atomos-jbig2` | The one decoder of JBIG2 (decision 0254), adopted from hayro-jbig2: ITU-T T.88's segments, regions and dictionaries decoded to a page kept one bit a pixel, every bitmap reserved from a budget before it is allocated and every region's work fuelled, so that no stream computes without end |
 | `atomos-ccitt` | The one decoder of CCITT fax pictures (decision 0254), adopted from hayro-ccitt: ITU-T T.4's Group 3 and T.6's Group 4 coding, under every parameter of ISO 32000-2's Table 11, rows kept one bit a pixel and reserved in strips, every row fuelled |
-| `atomos-jpeg` | The one JPEG decoder (decisions 0247 and 0254, C-FORMATS-1): a JPEG's header read and its samples decoded by `zune-jpeg` for a screen or as its components, transformed or as stored, whole or at the smallest scale of the inverse DCT that holds a size, its damage refused or concealed, every byte reserved from a budget before the decode allocates it and its work spent once a row of blocks |
+| `atomos-jpeg` | The one JPEG decoder (decisions 0247 and 0254, C-TECHNOLOGIES-1): a JPEG's header read and its samples decoded by `zune-jpeg` for a screen or as its components, transformed or as stored, whole or at the smallest scale of the inverse DCT that holds a size, its damage refused or concealed, every byte reserved from a budget before the decode allocates it and its work spent once a row of blocks |
 | `atomos-pdf-image` | The image filters of PDF on atomos's codecs (decision 0254): `DCTDecode`, `JPXDecode`, `JBIG2Decode` and `CCITTFaxDecode` read with their parameters, the syntax's one codec of an image, made for one image and the size it is drawn at, each decode budgeted and fuelled |
 | `atomos-lease-names` | The names of the addresses DHCP hands out (decision 0076): one program whose leases come from Kea's files today and the Network Manager's model later, each held to what a lease may be named by a pure policy over each network's file of names, and told to the resolver over its control socket by atomos's own client, everything again once the resolver read its configuration again |
 | `atomos-lease-names-definition` | What a network's leases may be named (decision 0076), as the build writes it and the lease names' program reads it: each network's file of names, where it lies, its one writer and its one reader -- data and a pure reader, none of the program and no call to the kernel |
@@ -4083,7 +4142,7 @@ inherited from the workspace, each by the crate it is:
   0139](docs/decisions/0139-the-desktop-s-helpers-confine-themselves.md)).
 - `atomos-colour` depends on nothing of this project. It is the one
   reader of ICC profiles and the transforms made of them, by `moxcms`
-  (ci/formats.tsv): the decode helper manages a picture's colours with it
+  (ci/technologies.tsv): the decode helper manages a picture's colours with it
   and the display list converts an ICC-based colour with it, so that the
   PDF engine links no helper and neither reads a profile its own way. No
   type of the engine is in its interface. It lays no confinement: a
@@ -5319,7 +5378,7 @@ Where a construction can hold the rule, it does: `ci/owners.tsv` gives a
 library's function to its leaf alone -- serde_json's `classify` to
 `atomos-error` -- and Clippy refuses it elsewhere by its resolved path.
 Where none can (a hand-written split of a line by tabs, a date computed by
-hand), the leaf's row in `ci/formats.tsv` and review hold it.
+hand), the leaf's row in `ci/technologies.tsv` and review hold it.
 
 ### A configuration file is changed by its block's module
 
@@ -5452,7 +5511,7 @@ M1.8's guard, and M0.84 deleted it with its tables. The configuration
 reader's refusal of a removed key, naming the decision
 (`schema::removed`), is no such scan: it says what the reader tells an
 operator, and stays. A format read through a foreign library is
-read by its one owner (§4, C-FORMATS-1), so it goes with its owner's
+read by its one owner (§4, C-TECHNOLOGIES-1), so it goes with its owner's
 code, its library and its row, and no second reader of it is left; one
 of atomos's own code is review's to hold so.
 
@@ -8150,8 +8209,13 @@ the `deps` stage's shipped job runs `cargo deny` with it over the graph of
 each program a release ships, without its development dependencies. The
 compiler refuses a print macro and `dbg!` outside the tests -- Clippy's
 `print_stdout`, `print_stderr` and `dbg_macro`, denied for the workspace --
-and a handle to standard output or standard error, by `std::io::stdout` and
-`std::io::stderr` in `clippy.toml`'s `disallowed-methods`, in every crate but
+and `eprint!` and `eprintln!` by their paths besides, in `clippy.toml`'s
+`disallowed-macros`, which no `expect` lifts but in a file of
+`ci/stderr-writers.tsv`, the ledger of the programs' own writers with why,
+and in test code, granted by place (§7a rule 17; ci/technologies.tsv:
+journal logging) -- and a handle to standard output or standard error, by
+`std::io::stdout` and `std::io::stderr` in `clippy.toml`'s
+`disallowed-methods`, in every crate but
 `atomos-output` and `atomos-tui`, each of which says so in an `expect` at its
 root (decision 0259 §14: the construction in place of the `contract`
 stage's scan). The daemons that run inside an image, which answer a serial
@@ -10004,23 +10068,26 @@ requirements' ISO/IEC/IEEE 29148's and EARS's, the quality model ISO/IEC
     granted to lift it (or the crates that may wrap the crate) -- named, or
     by a ledger, `ci/<list>.tsv:<column>`, every file that column of the
     list names for as long as its row stands, as a pause kept as a debt is
-    granted by its row of `ci/pauses.tsv` or `ci/polls.tsv` (§5d rule 44)
-    --, whether every crate can name its path, and why -- and, where the
-    row refuses a double that stood on develop when the one-technology
-    rule came, its debt: `until:`, `row:` and `granted: Q-715` between
-    `resolves` and `why`, all three or none, the day no later than
-    2027-03-26, the grant of the doubles alone (D-20261226-2249); the whole
-    row is the debt, its grants end with it, and its remover takes the
-    double out with the row (C-LISTS-1 holds the day and the row).
-    `clippy.toml`'s three lists and
+    granted by its row of `ci/pauses.tsv` or `ci/polls.tsv` (§5d rule 44),
+    or by place, `test-code`, every lift in a test's file or in an item
+    `#[test]` or `#[cfg(test)]` makes a test's, below that attribute, as
+    Clippy's own `allow-print-in-tests` grants the print lints --, whether
+    every crate can name its path, and why -- and, where the row refuses a
+    double that stood on develop when the one-technology rule came, its
+    debt: `until:`, `row:` and `granted: Q-715` between `resolves` and
+    `why`, all three or none, the day no later than 2027-03-26, the grant of
+    the doubles alone (D-20261226-2249); the whole row is the debt, its
+    grants end with it, and its remover takes the double out with the row
+    (C-LISTS-1 holds the day and the row). `clippy.toml`'s three lists and
     `deny.toml`'s `deny` list are generated from it between their `BEGIN`
     and `END` lines by `cargo xtask fix`, never written by hand --
-    `deny.toml`'s with the libraries of the format table, `ci/formats.tsv`,
-    after the table's crates, each refused to all but its format's owner
-    (§4, C-FORMATS-1); the
+    `deny.toml`'s with the libraries and replaced packages of the
+    technology table, `ci/technologies.tsv`, after the table's crates, each
+    refused to all but its technology's owner (§4, C-TECHNOLOGIES-1); the
     `lint` stage's rule of this paragraph (`atomos_conformance::owners`)
     fails a file that is not what the tables generate, a lift of
-    `clippy::disallowed_*` in a file no row of its kind grants, a grant
+    `clippy::disallowed_*` in a file no row of its kind grants (outside a
+    test's code where the row grants that place), a grant
     whose file lifts nothing -- a ledger's at the ledger's row --, and a path inside an item that lifts
     `disallowed_methods` or `disallowed_types` that names a row's function
     or type the row does not grant the file (Clippy lifts a lint for all an
@@ -11196,7 +11263,7 @@ than after a QEMU boot, and the tiers that run each:
 | --- | --- | --- |
 | `commit` | every commit message of the scope (§9) | commit, feature, release |
 | `format` | rustfmt: in the commit tier over the packages the change touched since its newest ancestor on `develop`, where the tree has a staged or changed file; every package where the tree is clean -- HEAD as it stands, a commit judged: a train's, a landing's tip -- and where the change touches the toolchain's pin, the workspace's manifest, a configuration of rustfmt's out of every package or the job's own code (`atomos_ci::touched`); every package in the other tiers | commit, feature, release |
-| `lint` | the order rules -- derive order (C-FORM-3), import groups (C-FORM-4) --, clippy.toml's and deny.toml's refusals what the owner table generates, its every grant used and every lift naming what its file is granted alone, every path dependency a crate of the workspace (C-OWNERS-1, §7a rule 17, which holds §3's and §15's places to start a program and §15.9's three programs), each data format's one owner and its libraries, and every format read fuzzed through its owner (C-FORMATS-1, C-FORMATS-2), a format of ours naming itself -- no first line or magic ending in a digit, no member of a serde type or a `json!` document given a version the program fixes, no member naming a version compared or matched with one or with the program's own -- but a format's that is not ours, the items of its row's `versions:` in `ci/formats.tsv` with its `standard:` (C-FORMATS-3, §13a), one file starting a transient unit and one naming its method (C-PROCESS-3, §3 transient units), no starter's system-call number and no starter declared again (C-PROCESS-2, §3 starters), every YAML file beneath a place of the YAML differential (C-YAML-1, §5d.32), no secret printed (C-SECRET-1, §5d.48), the desktop's one motion (C-MOTION-1, §5d.49), the specification of requirements -- every page one table in §7a rule 1's form, every source of the inventory mapped to its requirements, every crate and every module of a crate with critical code levelled by path (C-SPEC-1 to C-SPEC-3, §7a.1, §7a.2, §7a.10) --, the screen lock no key switches off (the desktop's rulebook, R22.61), no conflict's marker (C-COMMIT-1, §9), the width table the Unicode Character Database's files make (C-UNICODE-1, §6b), each located reader of a text format refusing at its place (C-REFUSALS-1, §6, `ci/text-readers.tsv`), the records level with one another, an index's id naming one row among them (C-RECORDS-1, §8 records), the program behaviour catalogue held to the lock and to its controls (C-BEHAVIOUR-1, §13), the source form of decision 0286 -- a member manifest's keys (C-FORM-1), a crate root's attributes (C-FORM-2), every `Result` in a signature naming its error (C-ERROR-1) -- and every budget a row of `ci/budgets.tsv` in its form, on its measurement record, its instrument and breaker in the crates, every scenario of the bench with its shift (C-BUDGETS-1, §5d rule 45); every program an image carries carried with every program whose interface its code asks, or waiting for it by name (C-SHIPPING-1, §5 shipping); since CI-5c (M0.86) the rules of the `contract` stage that read only the tree: English throughout (C-LANGUAGE-1, §1), the processor level (C-PROCESSOR-1, §5) and its guard in every build (C-PROCESSOR-2, §5), the data's places (C-DATA-1, §5d rules 7 and 32), the licence notices (C-LICENCE-2, §11), the apps' conformance call and the manual's directory (the desktop's rulebook's R15.3, §23), the languages an app ships (R9.5), the kit's writer of GLib's messages first in every program on GTK (R13.4), no app's settings keeping its window's size (R23.13), every search entry joined through the kit's `search::Search`, so that Enter acts on what is typed (R23.4), every key of the desktop's schemas held to its row of `docs/desktop/settings.tsv` within GNOME's bound (R1.8), and the module contract's test (C-MODULES-1, Q-230); no product code lifting Clippy's `unwrap_used` or `expect_used` (C-PANIC-1, §6); an error's form: no binding `e` or `err` and its name (C-ERROR-2 and C-ERROR-3, §5d rule 16), its derive (C-ERROR-4, §5d rule 22), a library's error typed (C-ERROR-5, §5d rule 22), its cause said once (C-ERROR-6, §6), said whole where reported (C-ERROR-7, §5d rule 39) and no error a secret passes through holding a cause that could echo it (C-ERROR-8, §6); how a test is written: its name a sentence (C-TESTCODE-1, §5d rule 21), its one module (C-TESTCODE-2, §5d rules 20 and 29), a helper written once and a test's body written once (C-TESTCODE-3 and C-TESTCODE-19, §5d rule 30), an ignored test an oracle a group runs or a measurement (C-TESTCODE-4, §5d rule 33), every package of the oracles' list pinned in its lock (C-ORACLES-1, §7) and an oracle test that asks the pinned environment run by `pinned` groups alone, each such group running one (C-ORACLES-2, §7), every absolute budget a row of `ci/budgets.tsv` the judgement measures, scoped to its test, and every such row a budget's test, and every other test that reads processor time a row of `ci/processor-time-tests.tsv` by its kind (C-BUDGETS-3, §5d rule 45); the names of §5d rules 14 to 19 (C-NAMES-1 to C-NAMES-4), a suppression's reason (C-LINTS-1, §5d rule 23), no `#[non_exhaustive]`, `#[macro_use]` or silent `unreachable!` (C-FORM-5, §5d rule 26), every source file's `//!` and every item's doc beyond its module (C-RUSTDOC-1 and C-RUSTDOC-2, §5d rules 5 and 13), an example a library's root documentation runs, or its debt on `ci/root-examples.tsv` (C-EXAMPLES-1, §5d rule 5's example), every fuzz target's record of its format's checksums, recomputed or a debt on `ci/fuzz-checksums.tsv` (C-CHECKSUMS-1, §7 checksummed formats), every outermost reader of `ci/outermost-readers.tsv` fed raw by a fuzz target that calls it, or a debt, and every driver in a row (C-FUZZ-2, §7 outermost readers), one public path an item (C-SURFACE-1, §5d rule 11), no file over 3,000 lines but those listed (C-LENGTH-1, §5d rule 10) and no path of the test build's directory in a source but those listed (C-BINARIES-1, §10), every file that defines macros on its row of `ci/macros.tsv` and no crate of procedural macros (C-MACROS-1, §5d rule 46) and generated code in the protocols' crate alone (C-GENERATED-2, M22.74), every claim the protection matrix names a cell's one the claims' derivation makes, so that a cell without its claim fails here (C-PROTECTION-1, M5.69), a helper two places need written once (C-HELPERS-1 and C-HELPERS-3 to C-HELPERS-5, §5d rules 8, 28 and 32, §7), a name made by the one framed digest (C-DIGEST-1, §13) and the hardening of the units atomos writes, a program's `opens_beneath` among it (C-HARDENING-1 to C-HARDENING-4, §12); and the tests' inventory: every module's golden cases (C-MODULES-2, Q-230), every module named by a test (C-INVENTORY-1, §7), the core paths (C-INVENTORY-2, §7), and the test kinds' table (C-INVENTORY-3, §7); and a test's pause and a program's poll kept as a debt each with its row of `ci/pauses.tsv` or `ci/polls.tsv` (C-TEST-44, C-CODE-44), every literal duration of a test a pause or its subject on `ci/test-durations.tsv`, never a timeout (C-TEST-35, §5d rule 35), and no deadline on the clock in a window test (C-WAITS-1, §5d rule 44 deadlines), no read of the journal that selects a program that ends by its unit (C-JOURNAL-1, §12d), and a window test named for what is said waiting for its journal entry or listed in `ci/said-tests.tsv` (C-TESTCODE-7, §5d rule 27 said); no port a test writes bound on the network its binary shares (C-PORTS-1, §5d rule 37 written ports); a golden compared and written by `atomos_testkit::golden` alone (C-GOLDEN-1, §5d rule 32 blessing); a float drawn in a property test by `atomos_testkit::floats::within`, never by proptest's range of floats (C-TESTCODE-6, §5d rule 34); every rounded result's accuracy stated and an unbounded one listed (C-ACCURACY-1, §7 accuracy statement); and every property test's failing cases kept beside it (C-TESTCODE-5, §5d rule 51): `atomos-conformance`'s rules read from the files the index holds, Rust by its syntax tree or its tokens; nothing compiled | commit, feature, release |
+| `lint` | the order rules -- derive order (C-FORM-3), import groups (C-FORM-4) --, clippy.toml's and deny.toml's refusals what the owner table generates, its every grant used and every lift naming what its file is granted alone, every path dependency a crate of the workspace (C-OWNERS-1, §7a rule 17, which holds §3's and §15's places to start a program and §15.9's three programs), each core technology's one owner, its libraries, replaced packages and primitives, and every format read fuzzed through its owner (C-TECHNOLOGIES-1, C-FORMATS-2), a format of ours naming itself -- no first line or magic ending in a digit, no member of a serde type or a `json!` document given a version the program fixes, no member naming a version compared or matched with one or with the program's own -- but a format's that is not ours, the items of its row's `versions:` in `ci/technologies.tsv` with its `standard:` (C-FORMATS-3, §13a), one file starting a transient unit and one naming its method (C-PROCESS-3, §3 transient units), no starter's system-call number and no starter declared again (C-PROCESS-2, §3 starters), every YAML file beneath a place of the YAML differential (C-YAML-1, §5d.32), no secret printed (C-SECRET-1, §5d.48), the desktop's one motion (C-MOTION-1, §5d.49), the specification of requirements -- every page one table in §7a rule 1's form, every source of the inventory mapped to its requirements, every crate and every module of a crate with critical code levelled by path (C-SPEC-1 to C-SPEC-3, §7a.1, §7a.2, §7a.10) --, the screen lock no key switches off (the desktop's rulebook, R22.61), no conflict's marker (C-COMMIT-1, §9), the width table the Unicode Character Database's files make (C-UNICODE-1, §6b), each located reader of a text format refusing at its place (C-REFUSALS-1, §6, `ci/text-readers.tsv`), the records level with one another, an index's id naming one row among them (C-RECORDS-1, §8 records), the program behaviour catalogue held to the lock and to its controls (C-BEHAVIOUR-1, §13), the source form of decision 0286 -- a member manifest's keys (C-FORM-1), a crate root's attributes (C-FORM-2), every `Result` in a signature naming its error (C-ERROR-1) -- and every budget a row of `ci/budgets.tsv` in its form, on its measurement record, its instrument and breaker in the crates, every scenario of the bench with its shift (C-BUDGETS-1, §5d rule 45); every program an image carries carried with every program whose interface its code asks, or waiting for it by name (C-SHIPPING-1, §5 shipping); since CI-5c (M0.86) the rules of the `contract` stage that read only the tree: English throughout (C-LANGUAGE-1, §1), the processor level (C-PROCESSOR-1, §5) and its guard in every build (C-PROCESSOR-2, §5), the data's places (C-DATA-1, §5d rules 7 and 32), the licence notices (C-LICENCE-2, §11), the apps' conformance call and the manual's directory (the desktop's rulebook's R15.3, §23), the languages an app ships (R9.5), the kit's writer of GLib's messages first in every program on GTK (R13.4), no app's settings keeping its window's size (R23.13), every search entry joined through the kit's `search::Search`, so that Enter acts on what is typed (R23.4), every key of the desktop's schemas held to its row of `docs/desktop/settings.tsv` within GNOME's bound (R1.8), and the module contract's test (C-MODULES-1, Q-230); no product code lifting Clippy's `unwrap_used` or `expect_used` (C-PANIC-1, §6); an error's form: no binding `e` or `err` and its name (C-ERROR-2 and C-ERROR-3, §5d rule 16), its derive (C-ERROR-4, §5d rule 22), a library's error typed (C-ERROR-5, §5d rule 22), its cause said once (C-ERROR-6, §6), said whole where reported (C-ERROR-7, §5d rule 39) and no error a secret passes through holding a cause that could echo it (C-ERROR-8, §6); how a test is written: its name a sentence (C-TESTCODE-1, §5d rule 21), its one module (C-TESTCODE-2, §5d rules 20 and 29), a helper written once and a test's body written once (C-TESTCODE-3 and C-TESTCODE-19, §5d rule 30), an ignored test an oracle a group runs or a measurement (C-TESTCODE-4, §5d rule 33), every package of the oracles' list pinned in its lock (C-ORACLES-1, §7) and an oracle test that asks the pinned environment run by `pinned` groups alone, each such group running one (C-ORACLES-2, §7), every absolute budget a row of `ci/budgets.tsv` the judgement measures, scoped to its test, and every such row a budget's test, and every other test that reads processor time a row of `ci/processor-time-tests.tsv` by its kind (C-BUDGETS-3, §5d rule 45); the names of §5d rules 14 to 19 (C-NAMES-1 to C-NAMES-4), a suppression's reason (C-LINTS-1, §5d rule 23), no `#[non_exhaustive]`, `#[macro_use]` or silent `unreachable!` (C-FORM-5, §5d rule 26), every source file's `//!` and every item's doc beyond its module (C-RUSTDOC-1 and C-RUSTDOC-2, §5d rules 5 and 13), an example a library's root documentation runs, or its debt on `ci/root-examples.tsv` (C-EXAMPLES-1, §5d rule 5's example), every fuzz target's record of its format's checksums, recomputed or a debt on `ci/fuzz-checksums.tsv` (C-CHECKSUMS-1, §7 checksummed formats), every outermost reader of `ci/outermost-readers.tsv` fed raw by a fuzz target that calls it, or a debt, and every driver in a row (C-FUZZ-2, §7 outermost readers), one public path an item (C-SURFACE-1, §5d rule 11), no file over 3,000 lines but those listed (C-LENGTH-1, §5d rule 10) and no path of the test build's directory in a source but those listed (C-BINARIES-1, §10), every file that defines macros on its row of `ci/macros.tsv` and no crate of procedural macros (C-MACROS-1, §5d rule 46) and generated code in the protocols' crate alone (C-GENERATED-2, M22.74), every claim the protection matrix names a cell's one the claims' derivation makes, so that a cell without its claim fails here (C-PROTECTION-1, M5.69), a helper two places need written once (C-HELPERS-1 and C-HELPERS-3 to C-HELPERS-5, §5d rules 8, 28 and 32, §7), a name made by the one framed digest (C-DIGEST-1, §13) and the hardening of the units atomos writes, a program's `opens_beneath` among it (C-HARDENING-1 to C-HARDENING-4, §12); and the tests' inventory: every module's golden cases (C-MODULES-2, Q-230), every module named by a test (C-INVENTORY-1, §7), the core paths (C-INVENTORY-2, §7), and the test kinds' table (C-INVENTORY-3, §7); and a test's pause and a program's poll kept as a debt each with its row of `ci/pauses.tsv` or `ci/polls.tsv` (C-TEST-44, C-CODE-44), every literal duration of a test a pause or its subject on `ci/test-durations.tsv`, never a timeout (C-TEST-35, §5d rule 35), and no deadline on the clock in a window test (C-WAITS-1, §5d rule 44 deadlines), no read of the journal that selects a program that ends by its unit (C-JOURNAL-1, §12d), and a window test named for what is said waiting for its journal entry or listed in `ci/said-tests.tsv` (C-TESTCODE-7, §5d rule 27 said); no port a test writes bound on the network its binary shares (C-PORTS-1, §5d rule 37 written ports); a golden compared and written by `atomos_testkit::golden` alone (C-GOLDEN-1, §5d rule 32 blessing); a float drawn in a property test by `atomos_testkit::floats::within`, never by proptest's range of floats (C-TESTCODE-6, §5d rule 34); every rounded result's accuracy stated and an unbounded one listed (C-ACCURACY-1, §7 accuracy statement); and every property test's failing cases kept beside it (C-TESTCODE-5, §5d rule 51): `atomos-conformance`'s rules read from the files the index holds, Rust by its syntax tree or its tokens; nothing compiled | commit, feature, release |
 | `unsafe` | `unsafe` only where §3 allows it, each use under its `SAFETY` comment (C-UNSAFE-1), only the gtk-rs macros `ci/gtk-macros.tsv` allows (the desktop's rulebook R6.5), and every precondition of an exception crate held by a running test (C-UNSAFE-2), read from the tokens of every Rust file the index holds | commit, feature, release |
 | `deps` | the dependency rules of `atomos-conformance` over the index (C-DEPS-1, §4; C-CRATES-1 and C-WORKSPACE-1, §5; C-DEPS-2 and C-MANIFEST-1, §5d; every crate's origin declared, C-ORIGIN-1, §5d rule 47; the test programs' line tables and their compression, C-PROFILE-1, §2; and §4's three fences around the cryptography crate, C-CRYPTO-1, C-CRYPTO-2 and C-CRYPTO-3; and what atomos's Rust names of an upstream adopted in part, C-ADOPTED-1, §5d rule 47), and since CI-5c (M0.86) the crates' direction by `ci/dependency-direction.tsv` (C-CRATES-2, §5); what a release ships linking neither the cache epochs' crate nor a reading of TOML (C-CRATES-4, §5); the CI's driver linking what decision 0200's table lists for it, and nothing beside (C-CRATES-5, §5); the graph both workspaces resolve, from their locks as the index holds them -- Cargo and every tool handed the index's files out of the repository, never the working tree -- the licence rule with each program's licence computed, every package published or adopted, every C library Debian's; `cargo deny` over both and over each program a release ships; `cargo audit` against the local advisory snapshot, never fetched; `cargo machete`, in the commit tier over the crates the change touched since `develop` as the `format` stage judges its packages, every crate where it touches the workspace's manifest, `ci/tools.tsv` or the job's own code, and the fuzz targets always; the advisories against adopted code (`cargo xtask adopted`); the features cargo resolves held to the file the cache epochs read (§13) | commit, feature, release |
 | `secrets` | private keys, token forms, high-entropy values given to a secret's name, unsealed vault files (`atomos-secret-patterns`' scan, the driver reading with Git); the changed files in a block, staged and as the working tree holds them, every file in a release, and in each every version a commit since the base wrote; `ci/secrets-allowed.tsv` the named exceptions, each one finding by its digest, never a whole file | commit, feature, release |
@@ -15264,7 +15331,7 @@ Formats that are somebody else's keep their own versions: qcow2's header,
 Argon2's parameters, OpenPGP's packets, an OCI manifest's media type.
 
 The lint stage holds all three (C-FORMATS-3, `atomos-conformance`'s
-`formats::versions` module) in every crate's code outside its tests. A constant or
+`technologies::versions` module) in every crate's code outside its tests. A constant or
 static of text or bytes that is a format's first line or magic -- by its
 name (a word `MAGIC` or `HEADER`, or `FIRST_LINE`), or by its use, written
 at a text's start (a template's first placeholder, a whole line; the start
@@ -15276,7 +15343,7 @@ its type), and so is a `json!` document's member given such a value: the
 rule cannot tell the version of a form from an upstream version a program
 pins as a constant, so a version a format that is not ours pins
 (CycloneDX's, Debian's `Version` field) is named by that format's row of
-the format table, as below. Two
+the technology table, as below. Two
 versions are data and pass: one the program reads at run time from what
 the document describes -- a package's, the image's, an upstream
 release's -- and the program's own, which says what wrote a document or
@@ -15288,7 +15355,7 @@ and held to a fixed value a reader taking one version of its form: both
 are refused. An ordering (`<`, `>=`) and a form's version serde reads as
 an enum's tag are not read; review holds them.
 Each constant and member of a format that is not ours is an item of
-that format's row of `ci/formats.tsv` (§4, its one owner's): `versions:`
+that format's row of `ci/technologies.tsv` (§4, its one owner's): `versions:`
 names it, beside the `standard:` that defines the format, and an item
 that names nothing the rule refuses goes.
 **Whoever raises a component across a generation writes its migration and its
@@ -15462,17 +15529,22 @@ manual promises: the kernel changes those between releases, and a sandbox
 that depended on one would break with an update nobody here made.
 
 **Enforcement:** by construction over the resolved dependency graph
-(decision 0259 §14, measurement 0182): the owner table (`ci/owners.tsv`, §7a
-rule 17) has cargo-deny refuse every async runtime and executor --
-`tokio`, `async-std`, `smol`, `async-executor`, `async-io`, `pollster`,
-`futures` -- and `zbus` and `zvariant` in every crate, and `futures-executor`
-in every crate but `glib`, so that the one executor any crate can run a
-future on is GLib's main context -- and, for apps on atomos's own user
-interface library, its runtime's (the desktop's rulebook R12.1); and it
-refuses GLib and every binding built on it -- each gives its dependents
-GLib as `glib`, and `glib::MainContext::block_on` with it -- to every
-crate but the desktop's and the bindings' own, and the library's runtime
-to every crate but the library's and its apps' (the row its block
+(decision 0259 §14, measurement 0182): the technology table
+(`ci/technologies.tsv`, §4) has cargo-deny refuse every async runtime and
+executor -- `tokio`, `async-std`, `smol`, `async-executor`, `async-io`,
+`pollster`, `futures`, `futures-executor` -- and every other event loop
+(`mio`, `calloop`, `polling`) to every crate, as packages the event loop
+replaces, `futures-executor` let through `glib` alone, a foreign crate of
+the row; `zbus` and `zvariant` likewise, replaced by atomos's own D-Bus.
+The one executor any crate can run a future on is GLib's main context --
+and, for apps on atomos's own user interface library, its runtime's (the
+desktop's rulebook R12.1). The user-interface toolkit's row replaces GLib
+and every binding built on it -- each gives its dependents GLib as
+`glib`, and `glib::MainContext::block_on` with it -- refused to every
+crate but the bindings' own and the desktop's crates that still link
+them, each a dated debt of `ci/technology-dependents.tsv` owed to the
+block that ports it; and the owner table refuses the library's runtime to
+every crate but the library's and its apps' (the row its block
 enters), so that no crate outside the desktop can run a future at all. An `async fn` with no executor does
 nothing; one that hand-writes an executor of its own is held by review, as
 no construction refuses a few lines of the standard library's `Wake`: the
