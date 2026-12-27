@@ -13,6 +13,8 @@
 //!   image is installed with is known, and the one rule that closes it over
 //!   that UKI, which the build and atomos Setup both hold an image to;
 //! - [`capability`]: what a processor and a platform can do, by name;
+//! - [`graphics`]: the graphics cards a machine has, and which of them
+//!   atomos 1.0 draws a session on (decision 0407);
 //! - [`inventory`]: what a machine has, read from what its kernel says
 //!   ([`sysfs`] and [`cpulist`] read the kernel's files) and what its
 //!   processor answers ([`cpuid`]);
@@ -82,6 +84,7 @@ pub mod fact;
 pub mod fitness;
 pub mod free;
 pub mod gpu_metrics;
+pub mod graphics;
 pub mod hwmon;
 pub mod hypervisor;
 pub mod inventory;
