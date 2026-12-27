@@ -48,6 +48,7 @@
 //! these, which review holds.
 
 use std::collections::BTreeMap;
+use std::rc::Rc;
 
 use proc_macro2::{Delimiter, Group, Punct, Spacing, TokenStream, TokenTree};
 use syn::parse::Parser;
@@ -355,39 +356,42 @@ fn flatten(
     Ok(())
 }
 
-/// The lexemes of the file at `path` ([`flatten`]); or the finding of
-/// `rule` that it is no Rust the rule can read: the lexer refuses it, or
-/// its groups nest deeper than [`DEEPEST`], as `syntax::read` bounds every
-/// file a rule reads.
-fn lexemes(
-    path: &str,
-    bytes: &[u8],
-    rule: &'static str,
-    production: bool,
-) -> Result<Vec<Lexeme>, Finding> {
-    let (_, tokens) = syntax::lexed(path, bytes, rule)?;
+/// The lexemes of a file's `tokens` ([`flatten`]), of its code outside its
+/// tests where `production` says so; or the line and column where its
+/// groups nest deeper than [`DEEPEST`], as `syntax::read` bounds every file
+/// a rule reads ([`nested`]).
+fn lexemes(tokens: TokenStream, production: bool) -> Result<Vec<Lexeme>, (usize, usize)> {
     let mut lexemes = Vec::new();
-    flatten(tokens, production, false, 0, &mut lexemes).map_err(|(line, column)| Finding {
-        path: path.to_owned(),
-        line: 0,
-        column: 0,
-        rule,
-        message: format!(
-            "is no Rust the rule can read (line {line}, column {column}: groups nested more than \
-             {DEEPEST} deep)"
-        ),
-    })?;
+    flatten(tokens, production, false, 0, &mut lexemes)?;
     Ok(lexemes)
 }
 
+/// Why a file whose groups nest past [`DEEPEST`] at `line` and `column` is
+/// no Rust a rule can read, as its finding says it.
+fn nested((line, column): (usize, usize)) -> String {
+    format!("line {line}, column {column}: groups nested more than {DEEPEST} deep")
+}
+
+/// Every lexeme of a file, its tests' too ([`every_lexeme`]).
+struct Every(Rc<[Lexeme]>);
+
+/// The lexemes of a file's code outside its tests ([`production_lexemes`]).
+struct Production(Rc<[Lexeme]>);
+
 /// Every lexeme of the file at `path`, its tests' too; or the finding of
-/// `rule` that it is no Rust the rule can read.
+/// `rule` that it is no Rust the rule can read. Read once a run, for every
+/// rule that reads it ([`syntax::from_tokens`]).
 pub(crate) fn every_lexeme(
     path: &str,
     bytes: &[u8],
     rule: &'static str,
-) -> Result<Vec<Lexeme>, Finding> {
-    lexemes(path, bytes, rule, false)
+) -> Result<Rc<[Lexeme]>, Finding> {
+    syntax::from_tokens(path, bytes, rule, |tokens| {
+        lexemes(tokens, false)
+            .map(|lexemes| Every(lexemes.into()))
+            .map_err(nested)
+    })
+    .map(|every| Rc::clone(&every.0))
 }
 
 /// The lexemes of the code of the file at `path` outside its tests -- an
@@ -403,8 +407,13 @@ pub(crate) fn production_lexemes(
     path: &str,
     bytes: &[u8],
     rule: &'static str,
-) -> Result<Vec<Lexeme>, Finding> {
-    lexemes(path, bytes, rule, true)
+) -> Result<Rc<[Lexeme]>, Finding> {
+    syntax::from_tokens(path, bytes, rule, |tokens| {
+        lexemes(tokens, true)
+            .map(|lexemes| Production(lexemes.into()))
+            .map_err(nested)
+    })
+    .map(|production| Rc::clone(&production.0))
 }
 
 /// A finding of `rule` at `lexeme` of `path`, saying `message`.
@@ -1372,7 +1381,7 @@ mod tests {
             "\u{a7}0",
         )
         .expect("Rust");
-        let kinds: Vec<Kind> = lexemes.into_iter().map(|lexeme| lexeme.kind).collect();
+        let kinds: Vec<Kind> = lexemes.iter().map(|lexeme| lexeme.kind.clone()).collect();
         let name = |word: &str| Kind::Name(word.to_owned());
         assert_eq!(
             kinds,
@@ -1603,9 +1612,9 @@ mod tests {
         let texts = |text: &str| -> Vec<String> {
             production_lexemes("a.rs", text.as_bytes(), "\u{a7}0")
                 .expect("Rust")
-                .into_iter()
-                .filter_map(|lexeme| match lexeme.kind {
-                    Kind::Text(text) => Some(text),
+                .iter()
+                .filter_map(|lexeme| match &lexeme.kind {
+                    Kind::Text(text) => Some(text.clone()),
                     _ => None,
                 })
                 .collect()

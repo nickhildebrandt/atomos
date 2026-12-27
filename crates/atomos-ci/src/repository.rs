@@ -4,6 +4,7 @@
 //! index holds -- what the next commit would be, never the working
 //! directory around it (decision 0200, defect D9 of the CI research).
 
+use std::borrow::Cow;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -645,6 +646,9 @@ pub enum Malformed {
         /// Answered.
         answered: usize,
     },
+    /// A line of `log --format=%H %ct` that is not a commit and its time.
+    #[error("a line that is not a commit and its time in seconds since the epoch: {0:?}")]
+    Stamp(String),
 }
 
 /// The entries of `git ls-files --stage -z`: each regular file's object and
@@ -670,11 +674,18 @@ pub fn staged(listed: &[u8]) -> Result<Vec<(String, String)>, Malformed> {
 ///
 /// An entry out of the form.
 pub fn linked(listed: &[u8]) -> Result<Vec<String>, Malformed> {
-    Ok(entries(listed)?
-        .into_iter()
-        .filter(|(mode, _, _)| mode == LINK)
-        .map(|(_, _, path)| path)
-        .collect())
+    let mut links = Vec::new();
+    for entry in listed
+        .split(|byte| *byte == 0)
+        .filter(|entry| !entry.is_empty())
+    {
+        if let Some((mode, _, path)) = merged(entry)?
+            && mode == LINK
+        {
+            links.push(path.into_owned());
+        }
+    }
+    Ok(links)
 }
 
 /// The paths of Git's answer `said`, each ended by a NUL (`-z`).
@@ -693,22 +704,58 @@ pub(crate) fn entries(listed: &[u8]) -> Result<Vec<(String, String, String)>, Ma
         .split(|byte| *byte == 0)
         .filter(|entry| !entry.is_empty())
     {
-        let text = String::from_utf8_lossy(entry);
-        let malformed = || Malformed::Entry(text.to_string());
-        let (head, path) = text.split_once('\t').ok_or_else(malformed)?;
-        let fields: Vec<&str> = head.split(' ').collect();
-        let [mode, object, stage] = fields.as_slice() else {
-            return Err(malformed());
-        };
-        if object.is_empty() || stage.is_empty() || path.is_empty() {
-            return Err(malformed());
-        }
-        if *stage == "0" {
-            entries.push(((*mode).to_owned(), (*object).to_owned(), path.to_owned()));
+        if let Some((mode, object, path)) = merged(entry)? {
+            entries.push((mode.into_owned(), object.into_owned(), path.into_owned()));
         }
     }
     Ok(entries)
 }
+
+/// One entry of `git ls-files --stage -z`, read where it lies: its mode,
+/// object and path where it is merged, none where it is a conflict's
+/// stage -- what [`entries`] keeps, and [`linked`] reads of every entry of
+/// a whole tree without writing out those it does not keep.
+///
+/// # Errors
+///
+/// An entry that is not a mode, an object, a stage and a path.
+fn merged(entry: &[u8]) -> Result<Option<Merged<'_>>, Malformed> {
+    let malformed = || Malformed::Entry(String::from_utf8_lossy(entry).into_owned());
+    let tab = entry
+        .iter()
+        .position(|byte| *byte == b'\t')
+        .ok_or_else(malformed)?;
+    // Read as text where each part is one, as written out where it is not:
+    // a byte that is no UTF-8's is read as the replacement character.
+    let head = String::from_utf8_lossy(&entry[..tab]);
+    let path = String::from_utf8_lossy(&entry[tab + 1..]);
+    let mut fields = head.split(' ').map(str::len);
+    let (Some(mode), Some(object), Some(stage), None) =
+        (fields.next(), fields.next(), fields.next(), fields.next())
+    else {
+        return Err(malformed());
+    };
+    if object == 0 || stage == 0 || path.is_empty() {
+        return Err(malformed());
+    }
+    // Each field by where it lies in the head, a space after each.
+    let staged = part(&head, mode + object + 2, stage);
+    Ok((staged == "0").then(|| (part(&head, 0, mode), part(&head, mode + 1, object), path)))
+}
+
+/// The `length` bytes of `head` from `from`, borrowed where `head` is.
+fn part<'a>(head: &Cow<'a, str>, from: usize, length: usize) -> Cow<'a, str> {
+    match head {
+        Cow::Borrowed(head) => {
+            let head: &'a str = head;
+            Cow::Borrowed(&head[from..from + length])
+        }
+        Cow::Owned(head) => Cow::Owned(head[from..from + length].to_owned()),
+    }
+}
+
+/// A merged entry's mode, object and path ([`merged`]).
+type Merged<'a> = (Cow<'a, str>, Cow<'a, str>, Cow<'a, str>);
 
 /// The objects of `git cat-file --batch`'s answer, in order: each a header
 /// line `<object> <type> <size>`, its bytes and a line's end.
@@ -880,6 +927,48 @@ pub fn commits(root: &Path, after: Option<&str>, places: &[&str]) -> Result<Vec<
         .collect())
 }
 
+/// Every commit up to `HEAD` that changed the file at `path`, the last
+/// first, each with when it was committed, in seconds since the epoch.
+///
+/// # Errors
+///
+/// Git could not be asked, refused, or answered out of its form.
+pub fn changes(root: &Path, path: &str) -> Result<Vec<(String, u64)>, Error> {
+    let arguments = ["log", "--format=%H %ct", "HEAD", "--", path];
+    stamps(&asked(root, &arguments, None)?, &arguments)
+}
+
+/// `said`, Git's answer to `arguments` in the form of `log --format=%H
+/// %ct`, read: each line's commit and time.
+///
+/// # Errors
+///
+/// A line that is not a commit and whole seconds.
+fn stamps(said: &[u8], arguments: &[&str]) -> Result<Vec<(String, u64)>, Error> {
+    stamped(said).map_err(|source| Error::Malformed {
+        asked: format!("git {}", arguments.join(" ")),
+        source,
+    })
+}
+
+/// `said`, Git's answer in the form of `log --format=%H %ct`, read: each
+/// line's commit and its time, a line's end after each.
+///
+/// # Errors
+///
+/// A line that is not a commit, a space and whole seconds.
+pub fn stamped(said: &[u8]) -> Result<Vec<(String, u64)>, Malformed> {
+    String::from_utf8_lossy(said)
+        .lines()
+        .map(|line| {
+            line.split_once(' ')
+                .filter(|(commit, _)| !commit.is_empty())
+                .and_then(|(commit, when)| Some((commit.to_owned(), when.parse().ok()?)))
+                .ok_or_else(|| Malformed::Stamp(line.to_owned()))
+        })
+        .collect()
+}
+
 /// The files under `places` of the commit `revision` names, each with its
 /// bytes, as [`committed`] reads them; none where `revision` names no
 /// commit -- a repository with none yet, or the parent of its first.
@@ -902,8 +991,8 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        Error, Git, Malformed, asked_of, batch, export, files, linked, listed, scratch, staged,
-        staged_form, tree_of,
+        Error, Git, Malformed, asked_of, batch, changes, entries, export, files, linked, listed,
+        scratch, staged, staged_form, stamped, stamps, tree_of,
     };
 
     /// Git asked in `directory`, which must agree.
@@ -1180,6 +1269,113 @@ mod tests {
             batch(b"x blob 18446744073709551615\nabc\n"),
             Err(Malformed::Short(usize::MAX))
         );
+    }
+
+    // Requirement: stage 1's figure counts the runs since its bound last
+    // stepped (the brief rulescost's addendum): every commit that changed
+    // its file, the last first, with its time. Technique: partition (the
+    // commits and their times, none, a line out of the form). Oracle: Git's
+    // own answer for commits made at times given.
+    #[test]
+    fn the_commits_that_changed_a_file_are_read_with_their_times() {
+        assert_eq!(
+            stamped(b"abc 1798254773\ndef 17\n"),
+            Ok(vec![
+                ("abc".to_owned(), 1_798_254_773),
+                ("def".to_owned(), 17)
+            ])
+        );
+        assert_eq!(stamped(b""), Ok(Vec::new()));
+        for wrong in [&b"abc\n"[..], b" 17\n", b"abc soon\n"] {
+            assert!(
+                matches!(stamped(wrong), Err(Malformed::Stamp(_))),
+                "{wrong:?}"
+            );
+        }
+        assert_eq!(
+            Malformed::Stamp("abc".to_owned()).to_string(),
+            "a line that is not a commit and its time in seconds since the epoch: \"abc\""
+        );
+        assert!(matches!(
+            stamps(b"abc\n", &["log"]),
+            Err(Error::Malformed { asked, .. }) if asked == "git log"
+        ));
+        let directory = tempfile::tempdir().expect("a directory");
+        let root = directory.path();
+        git(root, &["init", "-q"]);
+        std::fs::write(root.join("bound"), "1\n").expect("written");
+        std::fs::write(root.join("other"), "1\n").expect("written");
+        git(root, &["add", "other"]);
+        let commit = |message: &str, at: &str| {
+            let said = crate::process::Program::new("git")
+                .args([
+                    "-c",
+                    "user.name=atomos",
+                    "-c",
+                    "user.email=",
+                    "commit",
+                    "-q",
+                    "-m",
+                    message,
+                ])
+                .env("GIT_COMMITTER_DATE", at)
+                .current_dir(root)
+                .output(super::WITHIN)
+                .expect("git ran");
+            assert!(said.exit.success(), "{said:?}");
+        };
+        commit("other", "@1000000000 +0000");
+        assert_eq!(changes(root, "bound").expect("asked"), Vec::new());
+        git(root, &["add", "bound"]);
+        commit("the bound", "@1700000000 +0000");
+        std::fs::write(root.join("other"), "2\n").expect("written");
+        std::fs::write(root.join("bound"), "2\n").expect("written");
+        git(root, &["add", "other", "bound"]);
+        commit("both again", "@1800000000 +0000");
+        let changed = changes(root, "bound").expect("asked");
+        assert_eq!(
+            changed.iter().map(|(_, when)| *when).collect::<Vec<_>>(),
+            [1_800_000_000, 1_700_000_000]
+        );
+        assert!(changed.iter().all(|(commit, _)| commit.len() == 40));
+        assert!(changes(&root.join("nowhere"), "bound").is_err());
+    }
+
+    // Requirement: a tree's links are read from every entry of it, as the
+    // rules over a change read every commit's (the brief rulescost).
+    // Technique: partition (a link, a file, a conflict's stage, a field
+    // that is no UTF-8, entries out of the form). Oracle: the form of `git
+    // ls-files --stage -z`, as entries were read before.
+    #[test]
+    fn an_entry_is_read_where_it_lies_and_written_out_where_it_is_no_text() {
+        let listed = b"120000 aaaa 0\tlink\x00100644 bbbb 0\tfile\x00120000 cccc 1\tconflict\0";
+        assert_eq!(linked(listed), Ok(vec!["link".to_owned()]));
+        let owned = |mode: &str, object: &str, path: &str| {
+            (mode.to_owned(), object.to_owned(), path.to_owned())
+        };
+        assert_eq!(
+            entries(listed),
+            Ok(vec![
+                owned("120000", "aaaa", "link"),
+                owned("100644", "bbbb", "file")
+            ])
+        );
+        assert_eq!(
+            entries(b"10064\xff bbbb 0\tfil\xffe\0"),
+            Ok(vec![owned("10064\u{fffd}", "bbbb", "fil\u{fffd}e")])
+        );
+        for wrong in [
+            &b"100644 bbbb 0 x\tfile\0"[..],
+            b"100644  0\tfile\0",
+            b"100644 bbbb \tfile\0",
+            b"100644 bbbb 0\t\0",
+            b"100644 bbbb 0 file\0",
+        ] {
+            assert!(
+                matches!(linked(wrong), Err(Malformed::Entry(_))),
+                "{wrong:?}"
+            );
+        }
     }
 
     #[test]

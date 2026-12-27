@@ -7,7 +7,13 @@
 //! was measured so, a seventh field after them: the seconds it spent of the
 //! processor, which the driver keeps for each stage beside the clock's
 //! (CONTRIBUTING §5d rule 45). A line of six says the clock's alone: a
-//! test program's, an acceptance test's, which the shell script keeps.
+//! test program's, an acceptance test's, which the shell script keeps. A
+//! whole run's line has two more after its processor time, nine in all:
+//! the machine's [`Load`] a core at the run's start and at its end, which
+//! its processor time rises with on a loaded machine -- the start's what
+//! the machine carried before the run, the end's the run's own jobs among
+//! it -- said beside the figure stage 1's bound is stepped by (`cargo
+//! xtask stage-one`, [`crate::times::stage_one`]).
 //!
 //! An acceptance test that picks its case as it runs -- one of the pairwise
 //! variants a day -- is kept under its name and its case's,
@@ -64,16 +70,59 @@ pub struct Row {
     /// What it spent of the processor, where it was measured so: none in a
     /// line of six fields.
     pub processor: Option<f64>,
+    /// The machine's load it was made under, where it was measured so: a
+    /// whole run's, and only beside its processor time.
+    pub load: Option<Load>,
+}
+
+/// The machine's load a run was made under, a core's share at its start
+/// and at its end: the one-minute load average of `/proc/loadavg` -- the
+/// threads running or ready to run, and those in an uninterruptible wait,
+/// the whole machine's, as proc(5) counts them -- over the machine's
+/// processors online, `/proc/stat`'s. One a core is every core busy; above
+/// it threads wait for one. The end's counts the run's own jobs too.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Load {
+    /// A core's share of the load as the run started.
+    pub start: f64,
+    /// A core's share of the load as it ended.
+    pub end: f64,
+}
+
+impl Load {
+    /// The load a core carries, as the load average `loadavg`,
+    /// `/proc/loadavg`'s text, says it over the processors online that
+    /// `stat`, `/proc/stat`'s text, counts -- a `cpu<n>` line each: none
+    /// where either text is out of the kernel's form, or counts no
+    /// processor.
+    #[must_use]
+    pub fn per_core(loadavg: &str, stat: &str) -> Option<f64> {
+        let load = crate::bench::host::load_of(loadavg)?;
+        let online = stat
+            .lines()
+            .filter(|line| {
+                line.strip_prefix("cpu")
+                    .is_some_and(|rest| rest.starts_with(|first: char| first.is_ascii_digit()))
+            })
+            .count();
+        let cores = u32::try_from(online).ok().filter(|cores| *cores > 0)?;
+        Some(load / f64::from(cores))
+    }
 }
 
 impl Row {
     /// The row as a line of its file, its end included: of seven fields
-    /// where it says its processor time, of six where it does not.
+    /// where it says its processor time, of nine where it says the load
+    /// beside it, of six where it says neither. A load without a
+    /// processor time is not written: only a whole run measures both.
     #[must_use]
     pub fn line(&self) -> String {
-        let processor = self
-            .processor
-            .map_or_else(String::new, |processor| format!("\t{processor:.1}"));
+        let processor = self.processor.map_or_else(String::new, |processor| {
+            let load = self.load.map_or_else(String::new, |load| {
+                format!("\t{:.2}\t{:.2}", load.start, load.end)
+            });
+            format!("\t{processor:.1}{load}")
+        });
         format!(
             "{}\t{}\t{}\t{:.1}\t{}\t{}{processor}\n",
             self.when, self.tier, self.commit, self.seconds, self.result, self.name
@@ -100,6 +149,8 @@ pub struct Fields<'a> {
     pub name: &'a [u8],
     /// What it spent of the processor, where its line says it.
     pub processor: Option<f64>,
+    /// The machine's load it was made under, where its line says it.
+    pub load: Option<Load>,
 }
 
 impl Fields<'_> {
@@ -116,6 +167,7 @@ impl Fields<'_> {
             result: text(self.result),
             name: text(self.name),
             processor: self.processor,
+            load: self.load,
         }
     }
 }
@@ -132,16 +184,17 @@ impl Row {
             result: self.result.as_bytes(),
             name: self.name.as_bytes(),
             processor: self.processor,
+            load: self.load,
         }
     }
 }
 
 /// The rows of a history's bytes, in order, as written. A line that is
-/// neither six fields nor seven, or whose seconds -- of the clock, or of
-/// the processor where it has a seventh field -- are no number, says
-/// nothing of how long anything takes: it is passed over, not read as a
-/// run. A line ends at a line feed, a carriage return before it taken off
-/// with it.
+/// not six fields, seven or nine, or whose seconds -- of the clock, of the
+/// processor where it has a seventh field, or a core's load where it has
+/// nine -- are no number, says nothing of how long anything takes: it is
+/// passed over, not read as a run. A line ends at a line feed, a carriage
+/// return before it taken off with it.
 #[must_use]
 pub fn fields(bytes: &[u8]) -> Vec<Fields<'_>> {
     let number =
@@ -151,18 +204,19 @@ pub fn fields(bytes: &[u8]) -> Vec<Fields<'_>> {
         .map(|line| line.strip_suffix(b"\r").unwrap_or(line))
         .filter_map(|line| {
             let fields: Vec<&[u8]> = line.split(|byte| *byte == b'\t').collect();
-            let (when, tier, commit, seconds, result, name, processor) = match fields.as_slice() {
-                [when, tier, commit, seconds, result, name] => {
-                    (when, tier, commit, seconds, result, name, None)
-                }
-                [when, tier, commit, seconds, result, name, processor] => (
-                    when,
-                    tier,
-                    commit,
-                    seconds,
-                    result,
-                    name,
+            let [when, tier, commit, seconds, result, name, measured @ ..] = fields.as_slice()
+            else {
+                return None;
+            };
+            let (processor, load) = match measured {
+                [] => (None, None),
+                [processor] => (Some(number(processor)?), None),
+                [processor, start, end] => (
                     Some(number(processor)?),
+                    Some(Load {
+                        start: number(start)?,
+                        end: number(end)?,
+                    }),
                 ),
                 _ => return None,
             };
@@ -174,6 +228,7 @@ pub fn fields(bytes: &[u8]) -> Vec<Fields<'_>> {
                 result,
                 name,
                 processor,
+                load,
             })
         })
         .collect()
@@ -340,7 +395,7 @@ mod tests {
     use atomos_directories::{Directories, Variable};
     use proptest::prelude::*;
 
-    use super::{Error, Places, Row, append, fields, read, read_file, rows, without_case};
+    use super::{Error, Load, Places, Row, append, fields, read, read_file, rows, without_case};
 
     /// The places of an environment that holds `named` as
     /// `ATOMOS_CI_HISTORY`, `state` as `XDG_STATE_HOME` and `home` as
@@ -365,6 +420,7 @@ mod tests {
             result: "ok".to_owned(),
             name: name.to_owned(),
             processor: None,
+            load: None,
         }
     }
 
@@ -436,6 +492,86 @@ mod tests {
             .map(|row| (row.when.as_str(), row.processor))
             .collect();
         assert_eq!(said, [("1", None), ("2", Some(3.5))]);
+    }
+
+    // Requirement: a whole run keeps the machine's load a core at its
+    // start and end in its history row (the coordinator's ruling 2 of the
+    // rulescost review, 2026-12-27), and the lines before it still read.
+    // Technique: partition by the number of fields (seven, eight, nine,
+    // ten) and of the load's values (numbers, a word, a load without a
+    // processor time); boundary values of the cores counted (none, one,
+    // several). Oracle: the format this module states, a row's line
+    // reading back as the row (a round trip), and proc(5)'s loadavg.
+    #[test]
+    fn a_whole_run_s_row_keeps_the_load_a_core_beside_its_processor_time() {
+        let loaded = Row {
+            processor: Some(130.04),
+            load: Some(Load {
+                start: 0.254,
+                end: 1.5,
+            }),
+            ..row(60.0, "the commit tier")
+        };
+        let line = loaded.line();
+        assert_eq!(
+            line,
+            "1766000000\tfeature\t6fa85eb5\t60.0\tok\tthe commit tier\t130.0\t0.25\t1.50\n"
+        );
+        assert_eq!(
+            rows(&line),
+            [Row {
+                processor: Some(130.0),
+                load: Some(Load {
+                    start: 0.25,
+                    end: 1.5
+                }),
+                ..row(60.0, "the commit tier")
+            }]
+        );
+        assert_eq!(fields(line.as_bytes())[0].load, rows(&line)[0].load);
+        // A load without a processor time is not written: the line is six.
+        let unmeasured = Row {
+            processor: None,
+            ..loaded
+        };
+        assert_eq!(rows(&unmeasured.line()), [row(60.0, "the commit tier")]);
+        let read = rows(
+            "1\tcommit\ta\t2\tok\tw\t3\t0.5\t0.75\n\
+             2\tcommit\ta\t2\tok\tw\t3\t0.5\n\
+             3\tcommit\ta\t2\tok\tw\t3\tlow\t0.75\n\
+             4\tcommit\ta\t2\tok\tw\t3\t0.5\thigh\n\
+             5\tcommit\ta\t2\tok\tw\tmany\t0.5\t0.75\n\
+             6\tcommit\ta\t2\tok\tw\t3\t0.5\t0.75\t1\n",
+        );
+        let said: Vec<(&str, Option<Load>)> = read
+            .iter()
+            .map(|row| (row.when.as_str(), row.load))
+            .collect();
+        assert_eq!(
+            said,
+            [(
+                "1",
+                Some(Load {
+                    start: 0.5,
+                    end: 0.75
+                })
+            )]
+        );
+        // A core's share of the one-minute load average, over the
+        // processors online: a `cpu<n>` line each, the sum's `cpu` none.
+        let loadavg = "6.00 5.10 4.00 3/912 40211\n";
+        let stat = |cores: usize| -> String {
+            let each = (0..cores)
+                .map(|core| format!("cpu{core} 1 2 3\n"))
+                .collect::<Vec<_>>()
+                .concat();
+            format!("cpu 4 5 6\n{each}cpufreq 1\nintr 7\n")
+        };
+        assert_eq!(Load::per_core(loadavg, &stat(4)), Some(1.5));
+        assert_eq!(Load::per_core(loadavg, &stat(1)), Some(6.0));
+        assert_eq!(Load::per_core(loadavg, &stat(0)), None);
+        assert_eq!(Load::per_core("", &stat(4)), None);
+        assert_eq!(Load::per_core("-1 0 0 1/1 1", &stat(4)), None);
     }
 
     #[test]

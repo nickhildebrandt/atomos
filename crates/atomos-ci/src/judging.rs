@@ -3,7 +3,9 @@
 //! The tasks over a machine's history of times: `cargo xtask judge`, a
 //! run's times judged against it ([`crate::judge`]), and `cargo xtask
 //! deadlines`, the deadline of each job named and the histories replayed
-//! against the deadlines ([`crate::deadline`]).
+//! against the deadlines ([`crate::deadline`]), and `cargo xtask
+//! stage-one`, stage 1's processor time over the histories against its
+//! bound ([`crate::times`]).
 
 use std::path::Path;
 use std::process::ExitCode;
@@ -12,8 +14,8 @@ use std::time::Duration;
 use atomos_output::Output;
 
 use crate::deadline::{self, Bounds};
-use crate::history;
 use crate::task::{RECORDED, USAGE, failed, usage_error};
+use crate::{history, times};
 
 /// `cargo xtask judge`.
 pub(crate) fn judge(arguments: &[String]) -> ExitCode {
@@ -216,6 +218,168 @@ fn replayed(output: &Output, histories: &[String]) -> ExitCode {
             "the deadlines would have ended {passed_ended} run(s) that passed: \
              raise their stages' bounds (atomos_ci::deadline::bounds_of, measurement 0194)"
         ),
+    )
+}
+
+/// `cargo xtask stage-one <history>...`: stage 1's processor time over the
+/// whole runs of the commit tier the machines' stage histories kept since
+/// its bound last stepped ([`times::stage_one`]) -- their count on each
+/// machine, the directory a history lies in naming it, as the driver keeps
+/// one a machine; the least and the most, their level and robust spread,
+/// and the level and three spreads, the figure its next step is written
+/// with (measurement 0220), against the bound in force, as the
+/// repository's index writes it; and the same again in each band of the
+/// machine's load a core the runs were made under: 0 where there is a
+/// figure, 1 where no run was kept since, or what was to be read could not
+/// be.
+pub(crate) fn stage_one_figure(arguments: &[String]) -> ExitCode {
+    let output = Output::new(false);
+    if arguments.is_empty() {
+        usage_error(
+            "stage-one takes the stage histories of the machines that ran stage 1: \
+             stage-one <history>...",
+        );
+        return ExitCode::from(USAGE);
+    }
+    let mut read: Vec<&String> = Vec::new();
+    let mut kept: Vec<(String, Vec<history::Row>)> = Vec::new();
+    for path in arguments {
+        // A history named twice is counted once.
+        if read.contains(&path) {
+            continue;
+        }
+        read.push(path);
+        match history::read_file(Path::new(path)) {
+            Ok(rows) => kept.push((machine_of(path), rows)),
+            Err(error) => return failed(&output, &atomos_error::said(&error)),
+        }
+    }
+    let stepped = std::env::current_dir()
+        .map_err(crate::task::Error::Unplaced)
+        .and_then(|here| Ok(crate::repository::root(&here)?))
+        .and_then(|root| {
+            let bound = crate::task::stage_one(&root)?;
+            let stepped = last_step(&root)?;
+            Ok((bound, stepped))
+        });
+    let (bound, (commit, since)) = match stepped {
+        Ok((bound, Some(stepped))) => (bound, stepped),
+        Ok((_, None)) => {
+            return failed(
+                &output,
+                &format!("no commit up to HEAD wrote a bound in {}", times::STAGE_ONE),
+            );
+        }
+        Err(error) => return failed(&output, &atomos_error::said(&error)),
+    };
+    let Some(figures) = times::stage_one(&kept, since) else {
+        return failed(
+            &output,
+            &format!(
+                "no whole run of the commit tier that says its processor time was kept since \
+                 {commit}, which last stepped the bound of {}: there is no figure yet",
+                times::STAGE_ONE
+            ),
+        );
+    };
+    let mut machines: Vec<&str> = kept.iter().map(|(machine, _)| machine.as_str()).collect();
+    machines.sort_unstable();
+    machines.dedup();
+    atomos_output::answer(&said_figure(&figures, &bound, &commit, &machines));
+    ExitCode::SUCCESS
+}
+
+/// The machine whose history `path` is: the name of the directory it lies
+/// in, as the driver keeps a machine's in one of its own
+/// ([`crate::history::Places::directory`]); the path itself where it lies
+/// in none it names.
+fn machine_of(path: &str) -> String {
+    Path::new(path)
+        .parent()
+        .and_then(Path::file_name)
+        .map_or_else(
+            || path.to_owned(),
+            |name| name.to_string_lossy().into_owned(),
+        )
+}
+
+/// The last commit up to `HEAD` that stepped stage 1's bound -- wrote one
+/// other than its parent's, or the first -- and when it was committed, in
+/// seconds since the epoch; none where no commit wrote one. A commit that
+/// changed the file's comment alone is no step.
+///
+/// # Errors
+///
+/// Git could not be asked, refused, or answered out of its form.
+fn last_step(root: &Path) -> Result<Option<(String, u64)>, crate::task::Error> {
+    let bound_at = |revision: &str| -> Result<Option<Duration>, crate::task::Error> {
+        let tree = crate::repository::commit(root, revision, &[times::STAGE_ONE])?;
+        Ok(tree
+            .as_ref()
+            .and_then(|tree| tree.file(times::STAGE_ONE))
+            .and_then(|bytes| times::Bound::read(&String::from_utf8_lossy(bytes)).ok())
+            .map(|bound| bound.within))
+    };
+    for (commit, when) in crate::repository::changes(root, times::STAGE_ONE)? {
+        if bound_at(&commit)? != bound_at(&format!("{commit}^"))? {
+            return Ok(Some((commit, when)));
+        }
+    }
+    Ok(None)
+}
+
+/// What `figures` say against `bound`, last stepped by `commit`, over the
+/// histories of `machines`, each named with its count of runs, none among
+/// them.
+fn said_figure(
+    figures: &times::Figures,
+    bound: &times::Bound,
+    commit: &str,
+    machines: &[&str],
+) -> String {
+    let all = &figures.all;
+    let counts: Vec<String> = machines
+        .iter()
+        .map(|machine| {
+            let runs = all.machines.get(*machine).copied().unwrap_or_default();
+            format!("  {machine}: {runs}")
+        })
+        .collect();
+    let said_of = |figure: &times::Figure| {
+        format!(
+            "processor: least {:.1} s, most {:.1} s; level {:.1} s, spread {:.1} s; \
+             the level and three spreads: {:.1} s, {:.1} % of the bound left as room",
+            figure.least,
+            figure.most,
+            figure.level,
+            figure.spread,
+            figure.figure(),
+            100.0 * figure.room(bound.within),
+        )
+    };
+    let bands: Vec<String> = figures
+        .bands
+        .iter()
+        .map(|(band, figure)| {
+            format!(
+                "  {}: {} run(s); {}",
+                band.said(),
+                figure.runs(),
+                said_of(figure)
+            )
+        })
+        .collect();
+    format!(
+        "stage 1's bound: {} s, stepped down by {}; {} last stepped by {commit}\n\
+         whole runs of the commit tier kept since: {}, by machine\n{}\n{}\n\
+         by the machine's load a core as the run started:\n{}\n",
+        bound.within.as_secs(),
+        bound.row,
+        times::STAGE_ONE,
+        all.runs(),
+        counts.join("\n"),
+        said_of(all),
+        bands.join("\n"),
     )
 }
 

@@ -325,6 +325,7 @@ impl Phases {
                     commit: commit.to_owned(),
                     seconds: *seconds,
                     processor: None,
+                    load: None,
                     result: kept.to_owned(),
                     name: phase_named(test, phase),
                 })
@@ -569,6 +570,7 @@ mod tests {
             result: result.to_owned(),
             name: test.to_owned(),
             processor: None,
+            load: None,
         }
     }
 
