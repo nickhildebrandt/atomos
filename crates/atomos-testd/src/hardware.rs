@@ -315,6 +315,35 @@ mod tests {
         );
     }
 
+    /// Requirement: decision 0256 §1 -- the unit's lines after the cursor
+    /// that could not be read are said so, never taken for none.
+    /// Technique: error guessing. Oracle: the reason the claim gives.
+    #[test]
+    fn a_journal_that_will_not_read_the_unit_s_lines_says_so_in_their_place() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let (_journal, journalctl) = crate::journal::tests::counting(
+            "journalctl",
+            "case \"$*\" in\n\
+             *--show-cursor*) echo '-- cursor: before';;\n\
+             --sync) ;;\n\
+             *) echo 'no journal files were found' >&2; exit 1;;\n\
+             esac",
+        );
+        let Answer::Failed(why) = seen(
+            "reader.service",
+            &directory.path().join("inventory"),
+            &asking(&["false"], &journalctl, Path::new("/")),
+        ) else {
+            panic!("held");
+        };
+        assert!(
+            why.starts_with("reader.service did not end well: its journal was not read: ")
+                && why.contains("--unit=reader.service --after-cursor=before exited with ")
+                && why.contains("no journal files were found"),
+            "{why}"
+        );
+    }
+
     #[test]
     fn a_machine_that_cannot_be_read_here_fails_saying_so() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
