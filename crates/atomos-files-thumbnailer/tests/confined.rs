@@ -560,7 +560,7 @@ fn the_probe_ends_its_work_as_the_thumbnailer_s_program_does() -> Result<(), Fai
     let mut line = String::new();
     said.read_to_string(&mut line).expect("its standard error");
     let expected = format!(
-        "<3>the thumbnailer's work ended: {}\n",
+        "<3>[helper-work-ended] the thumbnailer's work ended: {}\n",
         std::io::Error::from(Errno::PIPE)
     );
     if line == expected {

@@ -74,8 +74,9 @@ the protocol's specification, with no line of Smithay's, and carries no
 notice of it -- also where Smithay has a module for the same protocol
 (session lock, activation, security context, viewporter,
 presentation time, fractional scale, linux-dmabuf, text input, the input
-method and the virtual keyboard). Some keep the names Smithay's modules
-give the same things (`SessionLockHandler`, `DmabufHandler`,
+method, the virtual keyboard, fifo, commit timing and the toplevel tag).
+Some keep the names Smithay's modules give the same things
+(`SessionLockHandler`, `DmabufHandler`,
 `VirtualKeyboardManagerState`), and each shares the shape
 `wayland-server`'s dispatch gives every implementation; no code was
 translated. The linux-dmabuf module was held against Smithay's
@@ -117,14 +118,14 @@ What of its upstream's `src/` the crate did not take, a unit each, and why
 - `smithay:src/wayland/alpha_modifier/` -- the protocol is not served; which protocols come, and as what, is in `docs/desktop/ports/compositor.md`
 - `smithay:src/wayland/background_effect/` -- the protocol is not served; which protocols come, and as what, is in `docs/desktop/ports/compositor.md`
 - `smithay:src/wayland/buffer/` -- its traits of buffer management; the code taken was rewritten without it
-- `smithay:src/wayland/commit_timing/` -- the protocol is not served; which protocols come, and as what, is in `docs/desktop/ports/compositor.md`
+- `smithay:src/wayland/commit_timing/` -- atomos's own module of the protocol, from its specification, with no line of Smithay's (What is atomos's own)
 - `smithay:src/wayland/content_type/` -- the protocol is not served; which protocols come, and as what, is in `docs/desktop/ports/compositor.md`
 - `smithay:src/wayland/cursor_shape.rs` -- the protocol is not served; which protocols come, and as what, is in `docs/desktop/ports/compositor.md`
 - `smithay:src/wayland/dispatch2.rs` -- its simplified dispatch over `wayland-server`'s; the code taken was rewritten without it
 - `smithay:src/wayland/dmabuf/` -- atomos's own module of the protocol, from its specification, with no line of Smithay's (What is atomos's own)
 - `smithay:src/wayland/drm_lease/` -- the protocol is not served; which protocols come, and as what, is in `docs/desktop/ports/compositor.md`
 - `smithay:src/wayland/drm_syncobj/` -- the protocol is not served; which protocols come, and as what, is in `docs/desktop/ports/compositor.md`
-- `smithay:src/wayland/fifo/` -- the protocol is not served; which protocols come, and as what, is in `docs/desktop/ports/compositor.md`
+- `smithay:src/wayland/fifo/` -- atomos's own module of the protocol, from its specification, with no line of Smithay's (What is atomos's own)
 - `smithay:src/wayland/fixes.rs` -- the protocol is not served; which protocols come, and as what, is in `docs/desktop/ports/compositor.md`
 - `smithay:src/wayland/foreign_toplevel_list/` -- the protocol is not served; which protocols come, and as what, is in `docs/desktop/ports/compositor.md`
 - `smithay:src/wayland/fractional_scale/` -- atomos's own module of the protocol, from its specification, with no line of Smithay's (What is atomos's own)
@@ -151,7 +152,7 @@ What of its upstream's `src/` the crate did not take, a unit each, and why
 - `smithay:src/wayland/xdg_foreign/` -- the protocol is not served; which protocols come, and as what, is in `docs/desktop/ports/compositor.md`
 - `smithay:src/wayland/xdg_system_bell.rs` -- the protocol is not served; which protocols come, and as what, is in `docs/desktop/ports/compositor.md`
 - `smithay:src/wayland/xdg_toplevel_icon.rs` -- the protocol is not served; which protocols come, and as what, is in `docs/desktop/ports/compositor.md`
-- `smithay:src/wayland/xdg_toplevel_tag.rs` -- the protocol is not served; which protocols come, and as what, is in `docs/desktop/ports/compositor.md`
+- `smithay:src/wayland/xdg_toplevel_tag.rs` -- atomos's own module of the protocol, from its specification, with no line of Smithay's (What is atomos's own)
 - `smithay:src/wayland/xwayland_keyboard_grab.rs` -- XWayland's keyboard grab protocol; atomos serves no XWayland
 - `smithay:src/wayland/xwayland_shell.rs` -- XWayland's shell protocol; atomos serves no XWayland
 - `smithay:src/xwayland/` -- XWayland and the X11 window manager; which of them come, and as what, is in `docs/desktop/ports/compositor.md`
@@ -204,7 +205,10 @@ What of its upstream's `src/` the crate did not take, a unit each, and why
 - own -> `src/clients/mod.rs`
 - own -> `src/clients/room.rs` -- room on a client's connection: whether what is sent it now is taken without waiting
 - own -> `src/clients/spent.rs`
+- own -> `src/commit_timing.rs`
+- own -> `src/compositor/queue.rs` -- a surface's queue of content updates, held by fifo-v1's barrier and commit-timing-v1's target time
 - own -> `src/descriptors.rs` -- the descriptors a client has the compositor keep, counted against one bound
+- own -> `src/fifo.rs`
 - own -> `src/fractional_scale.rs`
 - own -> `src/harness/lock.rs`
 - own -> `src/harness/mod.rs`
@@ -220,8 +224,11 @@ What of its upstream's `src/` the crate did not take, a unit each, and why
 - own -> `src/security_context.rs`
 - own -> `src/selection.rs` -- the one implementation of the clipboard and the primary selection
 - own -> `src/session_lock.rs`
+- own -> `src/session_management.rs`
 - own -> `src/shell/mod.rs` -- atomos's private protocol, `atomos_shell_v1`
 - own -> `src/shell/outbox.rs` -- what one component of the shell has been told, what it has still to be told, and the pieces it is told in
+- own -> `src/tearing_control.rs`
 - own -> `src/text_input.rs`
+- own -> `src/toplevel_tag.rs`
 - own -> `src/viewporter.rs`
 - own -> `src/virtual_keyboard.rs`

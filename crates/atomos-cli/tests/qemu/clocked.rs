@@ -174,7 +174,12 @@ impl JournalEntry {
 /// (`atomos_journal::identity`: its `MESSAGE_ID`, or the name a stream's
 /// entry says at its head) -- never by their words -- in the journal's
 /// order.
-fn entries_of(port: u16, root: &Path, selected: &str, message: &Message) -> Vec<JournalEntry> {
+fn entries_read_by_root(
+    port: u16,
+    root: &Path,
+    selected: &str,
+    message: &Message,
+) -> Vec<JournalEntry> {
     let read = as_root(
         port,
         root,
@@ -364,13 +369,13 @@ fn set_once_and_slewed_after(at: &Path, off: Off) {
 
     // Stepped once, by what the clock was off: the steerer's record of the
     // step, its field read.
-    let steps = entries_of(port, &root, "--boot", &CLOCK_STEPPED);
+    let steps = entries_read_by_root(port, &root, "--boot", &CLOCK_STEPPED);
     let (step, stepped_at) = stepped_once(&steps, &journal);
     stepped_by_what_it_was_off(step, off, starts_at, (earliest, latest));
     // Once set, slewed alone: no step asked for again, which the steerer
     // would refuse (`Refusal::AlreadySet`).
     assert!(
-        entries_of(port, &root, "--boot", &CLOCK_STEP_REFUSED).is_empty(),
+        entries_read_by_root(port, &root, "--boot", &CLOCK_STEP_REFUSED).is_empty(),
         "a second step was asked for:\n{journal}"
     );
     // `time-sync.target` reached after the step, not before.
@@ -601,7 +606,7 @@ fn kept_across_the_step(step: i128, port: u16, root: &Path) {
     );
     // And what was verified holds the step: the steerer's entry of it, and
     // so every entry written across it, lies in a file put away.
-    let kept = entries_of(
+    let kept = entries_read_by_root(
         port,
         root,
         "--file='/var/log/journal/*/*@*.journal' --unit=atomos-time-steer.service",
@@ -798,12 +803,12 @@ fn slewed_after_a_pause(machine: &Machine, port: u16, root: &Path) {
         &format!("journalctl --boot --no-pager --output=short-monotonic {UNITS}"),
     );
     assert_eq!(
-        entries_of(port, root, "--boot", &CLOCK_STEPPED).len(),
+        entries_read_by_root(port, root, "--boot", &CLOCK_STEPPED).len(),
         1,
         "the clock was stepped again after the pause:\n{journal}"
     );
     assert!(
-        entries_of(port, root, "--boot", &CLOCK_STEP_REFUSED).is_empty(),
+        entries_read_by_root(port, root, "--boot", &CLOCK_STEP_REFUSED).is_empty(),
         "a step was asked for after the pause:\n{journal}"
     );
 }
@@ -1484,14 +1489,19 @@ fn started_again_with_its_battery_dead(saved: Off) {
     );
     let read = the_world_s(ahead);
     eprintln!("the second start's time service:\n{journal}");
-    let (step, stepped_at) =
-        stepped_once(&entries_of(port, &root, "--boot", &CLOCK_STEPPED), &journal);
+    let (step, stepped_at) = stepped_once(
+        &entries_read_by_root(port, &root, "--boot", &CLOCK_STEPPED),
+        &journal,
+    );
     assert!(
-        entries_of(port, &root, "--boot", &CLOCK_STEP_REFUSED).is_empty(),
+        entries_read_by_root(port, &root, "--boot", &CLOCK_STEP_REFUSED).is_empty(),
         "a second step was asked for:\n{journal}"
     );
     let raised = raised_once(
-        (&entries_of(port, &root, "--boot", &CLOCK_RAISED), &journal),
+        (
+            &entries_read_by_root(port, &root, "--boot", &CLOCK_RAISED),
+            &journal,
+        ),
         (moved_to, moved, epoch),
         stepped_at,
     );

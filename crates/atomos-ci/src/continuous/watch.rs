@@ -421,21 +421,24 @@ mod tests {
             [false, true, true, true]
         );
         let fresh = of_table(&table(Job::Mutation, Some(before(86_400))), now()).expect("read");
-        assert_eq!(warned(&fresh), ["fuzzing"]);
+        assert_eq!(warned(&fresh), ["fuzzing", "sanitizers"]);
         let old = of_table(&table(Job::Mutation, Some(before(86_401))), now()).expect("read");
-        assert_eq!(warned(&old), ["fuzzing", "mutation"]);
+        assert_eq!(warned(&old), ["fuzzing", "mutation", "sanitizers"]);
     }
 
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
         /// Verifies: REQ-CI-652, C-CONTINUOUS-1. Technique: property over every age of
-        /// either job's last good run, two hours ahead to a month, or none.
+        /// each job's last good run, two hours ahead to a month, or none.
         /// Oracle: the bound as specified -- the warned set is exactly the
         /// jobs with no good run, one that ended more than 86,400 seconds
         /// before the watch, or one more than 3,600 seconds after it.
         #[test]
         fn the_warned_jobs_are_exactly_those_past_the_bound(
-            ages in proptest::collection::vec(proptest::option::of(-7_200_i64..2_678_400), 2),
+            ages in proptest::collection::vec(
+                proptest::option::of(-7_200_i64..2_678_400),
+                Job::ALL.len(),
+            ),
         ) {
             let states: Vec<State> = Job::ALL
                 .into_iter()
@@ -561,7 +564,10 @@ mod tests {
             (other[0].subject.as_str(), other[0].warned),
             ("ci/continuous-jobs.tsv", true)
         );
-        assert_eq!(warned(&other), ["ci/continuous-jobs.tsv", "fuzzing"]);
+        assert_eq!(
+            warned(&other),
+            ["ci/continuous-jobs.tsv", "fuzzing", "sanitizers"]
+        );
         assert_eq!(
             of_table("mutation\tsoon\t-\t-\t-\tw\n", now())
                 .expect_err("out of form")
@@ -677,8 +683,8 @@ mod tests {
         .expect("written");
         commit(root, "the table");
         let said = watched(&asked("HEAD"), now()).expect("watched");
-        assert_eq!(warned(&said), ["fuzzing"]);
-        assert_eq!(said.len(), 2);
+        assert_eq!(warned(&said), ["fuzzing", "sanitizers"]);
+        assert_eq!(said.len(), 3);
         std::fs::write(
             root.join(jobs::PATH),
             table(Job::Mutation, Some(before(86_401))),
@@ -687,11 +693,11 @@ mod tests {
         commit(root, "an old table");
         assert_eq!(
             warned(&watched(&asked("HEAD"), now()).expect("watched")),
-            ["fuzzing", "mutation"]
+            ["fuzzing", "mutation", "sanitizers"]
         );
         // The commit before, by any name Git takes, reads as it was.
         let said = watched(&asked("HEAD~1"), now()).expect("watched");
-        assert_eq!(warned(&said), ["fuzzing"]);
+        assert_eq!(warned(&said), ["fuzzing", "sanitizers"]);
         std::fs::write(
             root.join(jobs::PATH),
             format!("{}mutation\t-\t-\t-\t-\tw\tanother column\n", jobs::HEADER),

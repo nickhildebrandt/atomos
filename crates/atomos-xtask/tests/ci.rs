@@ -2651,11 +2651,11 @@ fn the_router_s_finds_are_imported_and_its_campaigns_recorded() {
 
 /// Verifies: REQ-CI-652, C-CONTINUOUS-1. Technique: scenario through the program, end to
 /// end -- `cargo xtask continuous watch` at a commit whose table holds a
-/// fresh good run of fuzzing and mutation's last good run of eleven days
-/// before; then at a revision of no commit, and with command lines out of
-/// its form, without a revision among them. Oracle: rule C-CONTINUOUS-1
-/// and the module's account of the statuses -- the old job warned of by
-/// name, status 4; 1; 3.
+/// fresh good run of fuzzing and of the sanitizers and mutation's last
+/// good run of eleven days before; then at a revision of no commit, and
+/// with command lines out of its form, without a revision among them.
+/// Oracle: rule C-CONTINUOUS-1 and the module's account of the statuses --
+/// the old job warned of by name, status 4; 1; 3.
 #[test]
 fn the_long_running_jobs_are_watched_at_a_commit() {
     let fixture = Fixture::new(TOOLS);
@@ -2681,12 +2681,15 @@ fn the_long_running_jobs_are_watched_at_a_commit() {
         "ci/continuous-jobs.tsv",
         &format!(
             "{}fuzzing\t{}\t0123abcd\tedit: ran its campaign\t{}\tedit: ran its campaign\n\
-             mutation\t{}\t669a2bc2\tshard 27\t{}\tshard 0: its baseline failed (Failure)\n",
+             mutation\t{}\t669a2bc2\tshard 27\t{}\tshard 0: its baseline failed (Failure)\n\
+             sanitizers\t{}\t0123abcd\tno find\t{}\tno find\n",
             atomos_ci::continuous::tables::jobs::HEADER,
             written(60),
             written(60),
             written(11 * 86_400),
             written(3_600),
+            written(60),
+            written(60),
         ),
     );
     fixture.git(&["add", "."]);
@@ -2705,7 +2708,7 @@ fn the_long_running_jobs_are_watched_at_a_commit() {
     let said = fixture.xtask(&["continuous", "watch", root, "HEAD"], &[]);
     assert_eq!(said.code, Some(4), "{said:?}");
     let lines: Vec<&str> = said.output.lines().collect();
-    assert_eq!(lines.len(), 2, "{said:?}");
+    assert_eq!(lines.len(), 3, "{said:?}");
     assert!(
         lines[0].starts_with("fuzzing: its last good run ended "),
         "{said:?}"
@@ -2714,6 +2717,10 @@ fn the_long_running_jobs_are_watched_at_a_commit() {
         lines[1].starts_with(
             "warning: mutation: no good run for 11 d 0 h, past the bound of 24 hours; "
         ) && lines[1].ends_with(" (C-CONTINUOUS-1)"),
+        "{said:?}"
+    );
+    assert!(
+        lines[2].starts_with("sanitizers: its last good run ended "),
         "{said:?}"
     );
     let said = fixture.xtask(&["continuous", "watch", root, "no-such-revision"], &[]);
