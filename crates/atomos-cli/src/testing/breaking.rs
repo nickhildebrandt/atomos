@@ -40,7 +40,11 @@ const EACH_CLAIM: &str = "Break each claim that held, ask it, mend it and ask it
 pub(super) fn broken_by(
     output: &Output,
     (display, first): (&str, &str),
-    (carried, unbroken): (&Carried, &BTreeMap<String, String>),
+    (carried, unbroken, left): (
+        &Carried,
+        &BTreeMap<String, String>,
+        &BTreeMap<String, String>,
+    ),
     run: &Path,
     (image, prober): (&qemu::Machine<'_>, Option<&qemu::Machine<'_>>),
     listening: Option<Listening<'_>>,
@@ -134,7 +138,7 @@ pub(super) fn broken_by(
     })?;
     // What AppArmor refused while every claim was broken and mended, asked
     // at the end of the breaking run.
-    none_refused(&refusals(&mut running, carried)?, display)?;
+    none_refused(&refusals(&mut running, (carried, left))?, display)?;
     Ok(told_while_broken(output, display, said) + &asked_from_the_networks)
 }
 

@@ -181,7 +181,7 @@ fn asked_and_recorded(
     seen?;
     came_back(output, &display, &disturbed, run)?;
     if breaking {
-        broke(output, &boot, run, &prober_said)?;
+        broke(output, &boot, run, (&prober_said, &left))?;
     }
     Ok(())
 }
@@ -396,7 +396,12 @@ pub(super) fn lines_of<'a>(ids: impl Iterator<Item = &'a String>) -> String {
 /// broken, asked, mended and asked again -- each line heard by the boot's
 /// recorder as it is said, and every claim's entry taken into the record -- with a
 /// failure where one held while broken or did not hold again.
-fn broke(output: &Output, boot: &Boot<'_>, run: &Path, first: &str) -> Result<(), Error> {
+fn broke(
+    output: &Output,
+    boot: &Boot<'_>,
+    run: &Path,
+    (first, left): (&str, &BTreeMap<String, String>),
+) -> Result<(), Error> {
     let display = boot.display;
     let at = run.join("broken");
     std::fs::create_dir_all(&at).with_context(|| format!("creating {}", at.display()))?;
@@ -404,7 +409,7 @@ fn broke(output: &Output, boot: &Boot<'_>, run: &Path, first: &str) -> Result<()
         broken_by(
             output,
             (display, first),
-            (boot.carried, boot.unbroken),
+            (boot.carried, boot.unbroken, left),
             &at,
             (image, prober),
             boot.recorder.listening(Phase::Breaking),
