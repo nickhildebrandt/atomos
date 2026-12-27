@@ -400,9 +400,9 @@
     {
       "id": "vulnerable-package",
       "kind": "held until acknowledged",
-      "subject": "busybox 1:1.37.0-6",
+      "subject": "dbus 1.16.2-2",
       "severity": "critical",
-      "text": "gw: CVE-2026-4 of busybox 1:1.37.0-6, rated unknown by its sources: 1:1.37.0-7 mends it"
+      "text": "gw: CVE-2026-4 of dbus 1.16.2-2, rated unknown by its sources: 1.16.2-3 mends it"
     },
     {
       "id": "vulnerable-package",
