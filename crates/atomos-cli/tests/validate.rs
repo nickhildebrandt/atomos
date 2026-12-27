@@ -1229,9 +1229,9 @@ fn a_locale_without_its_codeset_is_refused_at_its_line_with_what_was_expected() 
         .expect("run");
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(!out.status.success(), "{stderr}");
-    let at = format!("{}:2:9: locale: missing the codeset", config.display());
     for said in [
-        format!("error[value-refused]: {at}"),
+        "error[value-refused]: locale: missing the codeset".to_owned(),
+        format!(" --> {}:2:9", config.display()),
         "expected: language_TERRITORY.UTF-8".to_owned(),
         "found:    \"de_DE\"".to_owned(),
         "a codeset is required, and it must be UTF-8".to_owned(),
